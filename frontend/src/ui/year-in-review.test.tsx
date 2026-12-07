@@ -104,7 +104,7 @@ it('tells a thin year without the chapters it has nothing for', () => {
   ).toBeNull()
   expect(region('Sessões').textContent).toContain('Nenhuma Sessão no ano.')
   expect(region('O ano em números').textContent).toContain(
-    'A maior sequência: 1 semana com filme, de 8 fev a 8 fev.',
+    'A maior sequência: 1 dia (8 fev).',
   )
 })
 

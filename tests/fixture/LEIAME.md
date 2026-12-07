@@ -167,6 +167,10 @@ Filmes `tt90165NN`, sem diretor, com 1.000 votos, para `series-order.test.ts`. A
 
 Na regra padrão, para quem não viu nada (o Teo, o Bruno) saem Cais 2 e Cais 3; para a Rosa sai só Cais 2, porque ela viu Cais 2, o anterior de Cais 3. Com "todos os anteriores", Cais 3 também sai para ela, que nunca viu Cais.
 
+## config/
+
+Arquivos que a fixture põe por cima do `config/` do repositório (o global-setup do motor os copia depois dele). Só `film_groups.toml`: os grupos da Escolha de grupo (#415) do repositório são filmes reais, que o Catálogo da fixture não tem, e sem grupo nenhum o Link da Sessão pulava a Escolha de grupo (#940). Os quatro daqui usam filmes da fixture com votos, e um teste que quer outros grupos escreve os seus na cópia.
+
 ## gravacoes/
 
 Respostas das fontes sob demanda como a API devolve, em `<fonte>/<tconst>.json`. Os testes ligam com `FILMES_GRAVACOES` e uma chave qualquer; arquivo ausente vale como "a fonte não conhece o filme". Uma falha de rede se grava em `<fonte>/<chave>.falha.json` (`{"motivo": "Connection reset by peer", "vezes": 2}` falha duas vezes e depois lê `<chave>.json`; sem `vezes`, falha sempre). A fixture não tem nenhuma: `test_fila_reprocessar.py` cria as suas numa cópia das gravações.

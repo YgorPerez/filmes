@@ -8,7 +8,7 @@ const decimal = (value: number) => oneDecimal(value).toLocaleString('pt-BR')
 export const COMPARE = {
   title: (a: string, b: string) => `${a} e ${b}`,
   lead: (a: string, b: string) =>
-    `O gosto de ${a} ao lado do de ${b}, de todos os tempos: onde concordam, onde discordam e o que cada uma mais vê.`,
+    `O gosto de ${a} ao lado do de ${b}, de todos os tempos: onde concordam, onde discordam e o que cada Pessoa mais vê.`,
   back: (name: string) => `← ${name}`,
   unavailable:
     'Não deu para ler a comparação agora. Tente de novo daqui a pouco.',
@@ -16,11 +16,11 @@ export const COMPARE = {
     agreement: 'de acordo',
     /** Below the minimum of films both rated. */
     noAgreement: (minShared: number) =>
-      `de acordo: falta chegar a ${count(minShared)} filmes com nota das duas`,
+      `de acordo: falta chegar a ${count(minShared)} filmes com nota em comum`,
     bothSeen: (n: number) =>
-      n === 1 ? 'filme que as duas viram' : 'filmes que as duas viram',
+      n === 1 ? 'filme visto em comum' : 'filmes vistos em comum',
     shared: (n: number) =>
-      n === 1 ? 'filme com nota das duas' : 'filmes com nota das duas',
+      n === 1 ? 'filme com nota em comum' : 'filmes com nota em comum',
     films: (n: number) => (n === 1 ? 'filme visto' : 'filmes vistos'),
     mean: 'média das Notas',
   },
@@ -28,24 +28,24 @@ export const COMPARE = {
   percent: (value: number) => `${Math.round(value * 100)}%`,
   /** A mean on 1 to 10, "7,4", or a dash without Notas. */
   mean: (value: number | null) => (value === null ? '–' : decimal(value)),
-  eachOne: 'Cada uma',
+  eachOne: 'Cada Pessoa',
   ratings: {
     title: 'Notas',
     caption: (a: string, b: string) =>
       `Parte das Notas de ${a} e de ${b} em cada valor, de 1 a 10`,
-    lead: 'A parte das Notas de cada uma em cada valor, de 1 a 10.',
-    none: 'Nenhum das duas deu Nota ainda.',
+    lead: 'A parte das Notas de cada Pessoa em cada valor, de 1 a 10.',
+    none: 'Ninguém aqui deu Nota ainda.',
   },
   bothLoved: {
-    title: 'As duas adoram',
-    lead: 'Filmes a que as duas deram uma das notas mais altas que costumam dar.',
-    none: 'Ainda nenhum filme com nota alta das duas.',
+    title: 'Adorados em comum',
+    lead: 'Filmes a que cada Pessoa deu uma das notas mais altas que costuma dar.',
+    none: 'Ainda nenhum filme com nota alta em comum.',
   },
   disagreements: {
     title: 'Onde mais discordam',
     lead: 'Cada nota lida na escala de quem a deu.',
     none: (minShared: number) =>
-      `Aparece a partir de ${count(minShared)} filmes com nota das duas.`,
+      `Aparece a partir de ${count(minShared)} filmes com nota em comum.`,
   },
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,

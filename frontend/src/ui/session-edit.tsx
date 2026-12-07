@@ -4,8 +4,13 @@ import {
   type SessionEditRefusal,
 } from '#/content/session-edit'
 import type { SessionEditPage } from '#/platform/session-edit'
+import { searchTagsFor } from '#/content/tag-search'
+import { usePanel } from './dj-panel'
 import { ImportsFrame } from './imports'
-import { Constraints, Moods, SeriesOrder } from './new-session'
+import { useHydrated } from './kit/fetch-form'
+import { Constraints, SeriesOrder } from './new-session'
+import { RequestChoices } from './request-choices'
+import { startingTags } from './tag-chips'
 import { SaveProgram } from './programs'
 import { AttendeeOptions } from './session-attendees'
 import { Alert, Disclosure, Section, Submit, TextField } from './person-parts'
@@ -88,10 +93,6 @@ function SessionEditForm({
   )
 }
 
-/** The request, the Climas, the duration and, under "Mais opções", the
- * Restrições, the similar, the people of "Com" (#650) and the Série na
- * ordem. `open`: the fold comes
- * open, as after a refusal. */
 /** The maximum and the minimum (#540) duration, as the Session asked. */
 function Durations({
   asked,
@@ -121,6 +122,11 @@ function Durations({
   )
 }
 
+/** The request, the same choices as Nova Sessão (#933: the kind, read
+ * only, the Climas, "Ajustar o Painel", the Painel with the tags), the
+ * duration and, under "Mais opções", the Restrições, the similar, the
+ * people of "Com" (#650) and the Série na ordem. `open`: the fold comes
+ * open, as after a refusal. */
 function EditFields({
   page,
   open,
@@ -130,6 +136,10 @@ function EditFields({
 }) {
   const { form } = SESSION_EDIT
   const asked = page.fields
+  const live = useHydrated()
+  const panel = usePanel(page.sliders, asked.panel, asked.moods, () =>
+    startingTags(asked, page.popularTags),
+  )
   return (
     <>
       <TextField
@@ -138,7 +148,16 @@ function EditFields({
         hint={SESSION_EDIT.wordsHint}
         defaultValue={asked.request}
       />
-      <Moods moods={page.moods} asked={asked} />
+      <RequestChoices
+        kind={page.kind}
+        kindFixed
+        moods={page.moods}
+        chosen={asked.moods}
+        sliders={page.sliders}
+        tags={{ popular: page.popularTags, search: searchTagsFor }}
+        panel={panel}
+        live={live}
+      />
       <Durations asked={asked} />
       <Disclosure
         summary={form.details}

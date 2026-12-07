@@ -54,7 +54,6 @@ export function BillboardPanel({
             key={slider.name}
             slider={slider}
             step={steps[slider.name] ?? slider.defaultStep}
-            ends={[]}
             form={false}
             onStep={(name, step) => onPanel({ ...steps, [name]: step })}
           />
