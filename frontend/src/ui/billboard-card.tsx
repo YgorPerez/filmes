@@ -29,7 +29,7 @@ import {
 import { Icon as KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { Icon } from './billboard-icons'
+import { CartazIcon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
 import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
@@ -563,7 +563,7 @@ function Notes({
             className="inline-flex text-star"
           >
             {Array.from({ length: stars }, (_, i) => (
-              <Icon key={i} name="star" className="size-4 fill-current" />
+              <CartazIcon key={i} name="star" className="size-4 fill-current" />
             ))}
           </span>
           <span aria-hidden="true">{card.notesStarsText(stars)}</span>
