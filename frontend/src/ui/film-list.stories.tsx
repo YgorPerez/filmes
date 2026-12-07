@@ -5,7 +5,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { FilmListJson } from '@filmes/engine'
 import { expect, within } from 'storybook/test'
-import { FilmListScreen, ListShelf } from './film-list'
+import { FilmListScreen, FilmListSkeleton, ListShelf } from './film-list'
+import { dark } from './ds/theme-frame'
 import { FILM_LIST } from './film-list.copy'
 import { Reactions } from './reactions'
 import { REACTIONS_DATA } from './reactions.fixture'
@@ -60,7 +61,9 @@ export const Visitor: Story = {
     await expect(
       page.getByRole('heading', { level: 1, name: LIST.title }),
     ).toBeVisible()
-    await expect(page.getByText('1º')).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 2, name: /^1º O Farol/ }),
+    ).toBeVisible()
     await expect(page.getByText(/O farol no fim/)).toBeVisible()
     await expect(page.queryByRole('button')).toBeNull()
   },
@@ -135,3 +138,13 @@ export const Shelf: StoryObj<typeof ListShelf> = {
     await expect(page.getByText('0 filmes')).toBeVisible()
   },
 }
+
+/** While it loads: the screen's own shape, no spinner. */
+export const Loading: Story = {
+  render: () => <FilmListSkeleton />,
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[aria-busy]')).toBeTruthy()
+  },
+}
+
+export const Dark: Story = { decorators: [dark] }

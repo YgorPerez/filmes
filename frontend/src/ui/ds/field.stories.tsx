@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { Select, TextField } from './field'
+import { Choices, Select, TextArea, TextField } from './field'
 import { dark, light } from './theme-frame'
 
 const meta = {
@@ -80,4 +80,43 @@ export const SelectDark: Story = {
       options={[{ value: '', label: 'Qualquer' }]}
     />
   ),
+}
+
+/** Several lines: a comment, with its limit under it. */
+export const Area: Story = {
+  render: () => (
+    <TextArea
+      label="Seu comentário"
+      hint="Até 2.000 letras."
+      name="texto"
+      maxLength={2000}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const field = within(canvasElement).getByRole('textbox', {
+      name: 'Seu comentário',
+    })
+    await userEvent.type(field, 'Que filme.')
+    await expect(field).toHaveValue('Que filme.')
+  },
+}
+
+/** One of a few, each a 44px row. */
+export const OneOfAFew: Story = {
+  render: () => (
+    <Choices
+      legend="Motivo"
+      name="motivo"
+      options={[
+        { value: 'spam', label: 'Spam' },
+        { value: 'harassment', label: 'Assédio' },
+        { value: 'other', label: 'Outro' },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByRole('radio', { name: 'Assédio' }))
+    await expect(page.getByRole('radio', { name: 'Assédio' })).toBeChecked()
+  },
 }

@@ -78,6 +78,32 @@ const PATHS = {
       <path d="M8 4.5v15M16 4.5v15M4 9h4M16 9h4M4 15h4M16 15h4" />
     </>
   ),
+  // A Curtida: filled once she hearted it.
+  heart: (
+    <path d="M12 19s-7.25-4.4-7.25-9.5A3.75 3.75 0 0 1 12 7.6a3.75 3.75 0 0 1 7.25 1.9C19.25 14.6 12 19 12 19z" />
+  ),
+  // A comment: a speech balloon.
+  comment: (
+    <path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4 3.5V16h-.5A1.5 1.5 0 0 1 5 14.5z" />
+  ),
+  // Denunciar: a flag on its pole.
+  flag: <path d="M6 20V4.5M6 5h10.5l-2 3.75 2 3.75H6" />,
+  // Bloquear: the "no entry" ring, larger, for a person.
+  block: (
+    <>
+      <circle cx="12" cy="12" r="8.25" />
+      <path d="M6.2 17.8L17.8 6.2" />
+    </>
+  ),
+  // Private, "só você": a padlock.
+  lock: (
+    <>
+      <rect x="5.5" y="10.5" width="13" height="9" rx="1.5" />
+      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+    </>
+  ),
+  // A Lista: lines with their bullets.
+  list: <path d="M9 7h10M9 12h10M9 17h10M5 7h.01M5 12h.01M5 17h.01" />,
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -2,6 +2,7 @@ import {
   useId,
   type InputHTMLAttributes,
   type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from 'react'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
@@ -150,5 +151,77 @@ export function Select({
         />
       </div>
     </Frame>
+  )
+}
+
+/** A text of several lines (a comment, a Denúncia): the same box, taller,
+ * growing with what she writes where the browser can. */
+export function TextArea({
+  label,
+  hint,
+  error,
+  className,
+  ...area
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  label: string
+  hint?: string
+  error?: string
+}) {
+  const id = useId()
+  return (
+    <Frame id={id} label={label} hint={hint} error={error}>
+      <textarea
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, hint, error)}
+        className={cx(
+          BOX,
+          'min-h-24 resize-y py-3 [field-sizing:content]',
+          className,
+        )}
+        {...area}
+      />
+    </Frame>
+  )
+}
+
+/** One of a few choices, each a row of 44px or more with the browser's
+ * own radio, in a `fieldset` named by its legend (the reason of a
+ * Denúncia). For more than a handful, a `Select`. */
+export function Choices({
+  legend,
+  name,
+  options,
+  required,
+  onChange,
+}: {
+  legend: string
+  name: string
+  options: readonly { value: string; label: string }[]
+  required?: boolean
+  onChange?: (value: string) => void
+}) {
+  return (
+    <fieldset className="font-ui text-fg">
+      <legend className="mb-1.5 text-control-s">{legend}</legend>
+      <div className="flex flex-col">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="flex min-h-11 cursor-pointer items-center gap-3 text-body-m"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              required={required}
+              onChange={() => onChange?.(option.value)}
+              className="size-5 accent-brand"
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }

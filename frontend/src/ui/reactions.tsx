@@ -3,15 +3,16 @@ import type { PublicCommentJson } from '@filmes/engine'
 import type { ReactionAnswer } from '#/content/reaction-form'
 import type { ReactionsData } from '#/platform/reactions'
 import { CommentThread } from './comment-thread'
+import { buttonClass } from './ds/button'
+import { Notice } from './ds/notice'
 import { HeartButton } from './heart-button'
-import { Alert, Notice } from './kit/status'
 import { DONE_ANSWERS, REACTIONS } from './reactions.copy'
 
-// Curtidas and Comentários públicos under an item (#602, map #459): the
-// heart, what the last post said, the comments and their form. One line
-// on a page that has the item's `ReactionsData` (`readReactions`): an entry
-// of the Diário on its page, a Lista (#596) on hers. Nobody logged in
-// reads them, with the way in.
+// Curtidas and Comentários públicos under an item (#602, map #459; on the
+// design system in #993): the heart, what the last post said, the
+// comments and their form. One line on a page that has the item's
+// `ReactionsData` (`readReactions`): an entry of the Diário on its page, a
+// Lista (#596) on hers. Nobody logged in reads them, with the way in.
 
 export function Reactions({
   data,
@@ -37,16 +38,15 @@ export function Reactions({
     <section
       id="curtidas"
       aria-label={REACTIONS.title}
-      className="flex scroll-mt-2xl flex-col gap-xl"
+      className="flex scroll-mt-4 flex-col gap-5 border-t border-line pt-5 font-ui text-fg"
     >
       <HeartRow data={data} back={back} />
       {notice}
-      {answer &&
-        (DONE_ANSWERS.has(answer) ? (
-          <Notice>{REACTIONS.answers[answer]}</Notice>
-        ) : (
-          <Alert>{REACTIONS.answers[answer]}</Alert>
-        ))}
+      {answer && (
+        <Notice tone={DONE_ANSWERS.has(answer) ? 'ok' : 'alert'}>
+          {REACTIONS.answers[answer]}
+        </Notice>
+      )}
       <CommentThread
         target={data.target}
         comments={data.comments}
@@ -66,7 +66,7 @@ export function Reactions({
 function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
   const { viewer } = data
   return (
-    <div className="flex flex-wrap items-center gap-md">
+    <div className="flex flex-wrap items-center gap-3">
       <HeartButton
         target={data.target}
         hearts={data.hearts}
@@ -77,10 +77,7 @@ function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
         back={back}
       />
       {viewer === null && (
-        <a
-          href="/entrar"
-          className="text-link text-ink-2 underline underline-offset-3"
-        >
+        <a href="/entrar" className={buttonClass({ variant: 'quiet' })}>
           {REACTIONS.signIn}
         </a>
       )}

@@ -1,146 +1,103 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   FLAG_REASON_LABELS,
   FLAG_REASONS,
   MODERATION_ACTION,
 } from '#/content/moderation-form'
-import { buttonVariants } from './kit/button-variants'
+import { Button } from './ds/button'
+import { Choices, TextArea } from './ds/field'
+import type { IconName } from './ds/icons'
+import { Sheet } from './ds/sheet'
 import { PostAnswers, PostForm } from './kit/post-form'
 import { MODERATION } from './moderation.copy'
 
-// Denunciar (#604, map #459): a button that opens a dialog with the
-// reason and what happened, posted to `/moderacao/acao`. The same dialog,
-// with other fields, asks before a Bloqueio (`profile-moderation.tsx`).
+// Denunciar (#604, map #459; a sheet of the design system in #993): a
+// quiet button that raises a sheet with the reason and what happened,
+// posted to `/moderacao/acao`. The same sheet, with other fields, asks
+// before a Bloqueio (`profile-moderation.tsx`) and an Ocultar
+// (`comment-moderation.tsx`). Its own button sends, Cancelar closes; Esc
+// and a tap on the dimmed room close too.
 
-/** The button that opens the dialog. */
-function OpenButton({ open, onOpen }: { open: string; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      className={buttonVariants({ variant: 'option' })}
-      onClick={onOpen}
-    >
-      {open}
-    </button>
-  )
-}
+/** The reasons of a Denúncia, as the choices. */
+export const REASON_OPTIONS = FLAG_REASONS.map((value) => ({
+  value,
+  label: FLAG_REASON_LABELS[value],
+}))
 
-/** The dialog's title and lead, which name and describe it. */
-function DialogHead({
-  heading,
-  title,
-  description,
-  lead,
-}: {
-  heading: string
-  title: string
-  description: string
-  lead: string
-}) {
-  return (
-    <>
-      <h2 id={heading} className="font-display text-title">
-        {title}
-      </h2>
-      <p id={description} className="text-ink-2">
-        {lead}
-      </p>
-    </>
-  )
-}
-
-/** A button that opens a modal form posted to `/moderacao/acao`, which
- * goes back to `back`: the title, the lead, the fields, Cancelar and the
- * form's own submit. */
+/** A quiet button that raises a sheet with a form posted to
+ * `/moderacao/acao`, which goes back to `back`: the lead, the fields,
+ * the form's own submit and Cancelar. */
 export function ModerationDialog({
   open,
+  icon,
   title,
   lead,
   back,
   submit,
   sending,
+  danger = false,
   children,
 }: {
+  /** The button that opens it. */
   open: string
+  icon?: IconName
   title: string
   lead: string
   back: string
   submit: string
   sending: string
+  /** A Bloqueio: the submit asks for care. */
+  danger?: boolean
   children: ReactNode
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const heading = useId()
-  const description = useId()
+  const [shown, setShown] = useState(false)
+  const close = () => setShown(false)
   return (
     <>
-      <OpenButton open={open} onOpen={() => dialog.current?.showModal()} />
-      <dialog
-        ref={dialog}
-        aria-labelledby={heading}
-        aria-describedby={description}
-        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-panel border border-rule bg-surface p-xl text-ink backdrop:bg-black/50"
+      <Button
+        variant="quiet"
+        {...(icon && { icon })}
+        onClick={() => setShown(true)}
       >
+        {open}
+      </Button>
+      <Sheet open={shown} onClose={close} title={title} description={lead}>
         {/* The page stays (a Perfil, an entry): once it has the answer,
-            the dialog closes over it. */}
-        <PostAnswers onAnswer={() => () => dialog.current?.close()}>
-          <PostForm action={MODERATION_ACTION} className="flex flex-col gap-lg">
+            the sheet closes over it. */}
+        <PostAnswers onAnswer={() => close}>
+          <PostForm action={MODERATION_ACTION} className="flex flex-col gap-5">
             {(busy) => (
               <>
-                <DialogHead
-                  heading={heading}
-                  title={title}
-                  description={description}
-                  lead={lead}
-                />
                 <input type="hidden" name="voltar" value={back} />
                 {children}
-                <DialogButtons
-                  busy={busy}
-                  close={() => dialog.current?.close()}
-                  submit={busy ? sending : submit}
-                />
+                <div className="flex flex-col gap-2">
+                  <Button
+                    type="submit"
+                    size="lg"
+                    variant={danger ? 'danger' : 'primary'}
+                    disabled={busy}
+                  >
+                    {busy ? sending : submit}
+                  </Button>
+                  <Button
+                    variant="quiet"
+                    size="lg"
+                    onClick={close}
+                    disabled={busy}
+                  >
+                    {MODERATION.flag.cancel}
+                  </Button>
+                </div>
               </>
             )}
           </PostForm>
         </PostAnswers>
-      </dialog>
+      </Sheet>
     </>
   )
 }
 
-/** Cancelar, which closes the dialog, and the submit. */
-function DialogButtons({
-  busy,
-  close,
-  submit,
-}: {
-  busy: boolean
-  close: () => void
-  submit: string
-}) {
-  return (
-    <div className="flex flex-wrap justify-end gap-sm">
-      <button
-        type="button"
-        className={buttonVariants({ variant: 'option' })}
-        onClick={close}
-        disabled={busy}
-      >
-        {MODERATION.flag.cancel}
-      </button>
-      <button
-        type="submit"
-        className={buttonVariants({ variant: 'commit' })}
-        disabled={busy}
-      >
-        {submit}
-      </button>
-    </div>
-  )
-}
-
-/** Denunciar `target` (`profile:beto`), which the dialog calls `subject`
+/** Denunciar `target` (`profile:beto`), which the sheet calls `subject`
  * ("o Perfil de Beto"); the form goes back to `back`. */
 export function FlagDialog({
   target,
@@ -153,11 +110,10 @@ export function FlagDialog({
 }) {
   const { flag } = MODERATION
   const [reason, setReason] = useState<string>()
-  const hint = useId()
-  const text = useId()
   return (
     <ModerationDialog
       open={flag.open}
+      icon="flag"
       title={flag.title(subject)}
       lead={flag.lead}
       back={back}
@@ -166,38 +122,21 @@ export function FlagDialog({
     >
       <input type="hidden" name="acao" value="denunciar" />
       <input type="hidden" name="alvo" value={target} />
-      <fieldset className="flex flex-col gap-sm">
-        <legend className="mb-xs font-semibold">{flag.reason}</legend>
-        {FLAG_REASONS.map((value) => (
-          <label key={value} className="flex items-center gap-sm">
-            <input
-              type="radio"
-              name="motivo"
-              value={value}
-              required
-              onChange={() => setReason(value)}
-            />
-            <span>{FLAG_REASON_LABELS[value]}</span>
-          </label>
-        ))}
-      </fieldset>
-      <div className="flex flex-col gap-xs">
-        <label htmlFor={text} className="font-semibold">
-          {flag.text}
-        </label>
-        <textarea
-          id={text}
-          name="texto"
-          rows={3}
-          maxLength={1000}
-          required={reason === 'other'}
-          aria-describedby={hint}
-          className="rounded-field border border-rule bg-surface px-md py-sm"
-        />
-        <small id={hint} className="text-meta text-ink-2">
-          {flag.textHint}
-        </small>
-      </div>
+      <Choices
+        legend={flag.reason}
+        name="motivo"
+        options={REASON_OPTIONS}
+        required
+        onChange={setReason}
+      />
+      <TextArea
+        label={flag.text}
+        hint={flag.textHint}
+        name="texto"
+        rows={3}
+        maxLength={1000}
+        required={reason === 'other'}
+      />
     </ModerationDialog>
   )
 }
