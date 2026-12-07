@@ -22,7 +22,7 @@ import {
   PENDING_FEEDBACK_PATH,
   sessionDeletePath,
 } from '#/content/session-paths'
-import { DIARY_PATH, groupStatsPath } from '#/content/paths'
+import { DIARY_PATH, groupStatsPath, titlePath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-edit'
 import { ownerPredictionBreakdown } from '#/content/prediction-breakdown'
 import type { CartazPage } from '#/platform/billboard'
@@ -724,6 +724,12 @@ function Tape({ page }: TapeProps) {
   const title = s.chosen
     ? (s.chosen.title ?? session.outsideCatalog)
     : undefined
+  // Its page, as the open Cartaz links each title (#1060); a film the
+  // Catálogo lacks has none.
+  const filmPage =
+    s.chosen?.title != null
+      ? titlePath(s.chosen.id, billboard?.kind === 'show' ? 'show' : 'film')
+      : undefined
   // The Diário takes films; a show Session's episodes are told already.
   const diary =
     s.chosen && billboard?.kind !== 'show'
@@ -741,7 +747,12 @@ function Tape({ page }: TapeProps) {
         {session.returned}
       </h2>
       {title ? (
-        <FilmTitle as="p" title={title} titleClassName="text-title-m" />
+        <FilmTitle
+          as="p"
+          title={title}
+          href={filmPage}
+          titleClassName="text-title-m"
+        />
       ) : (
         <p className="text-title-m">{session.returnedNothing}</p>
       )}

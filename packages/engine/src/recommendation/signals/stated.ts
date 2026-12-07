@@ -10,6 +10,11 @@
 // stated Nota and enter the content path as a seed.
 
 import { Effect } from 'effect'
+import {
+  labelAsIs,
+  portugueseLabelSql,
+  type GenreLabel,
+} from '../../catalog/genre-label.ts'
 import { pythonError } from '../../compat/python-error.ts'
 import { makeEvidence, type Evidence } from '../../evidence/Evidence.ts'
 import { statedStrength } from '../../evidence/ruler.ts'
@@ -37,8 +42,19 @@ const TABLES = [
   { table: 'relatos', kind: 'report', opening: 'segundo o Dono, "{}"' },
 ] as const
 
-const linkText = (predicate: string, entity: string): string =>
-  (LINK[predicate] ?? `${predicate}: {}`).replace('{}', () => entity)
+/** "; do gênero faroeste", or nothing for a genre with no Portuguese
+ * words (#1058). */
+const linkText = (
+  predicate: string,
+  entity: string,
+  genreLabel: GenreLabel,
+  portuguese: boolean,
+): string => {
+  const name = predicate === 'genero' ? genreLabel(entity, portuguese) : entity
+  return name === null
+    ? ''
+    : `; ${(LINK[predicate] ?? `${predicate}: {}`).replace('{}', () => name)}`
+}
 
 export const stated: Signal = {
   module: 'declarados',
@@ -50,7 +66,8 @@ export const stated: Signal = {
         const seen = new Set<string>()
         for (const row of yield* round.db.all(
           `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
-                  a.filme_id, a.predicado, e.rotulo AS entidade
+                  a.filme_id, a.predicado, e.rotulo AS entidade,
+                  ${portugueseLabelSql('e')} AS entidade_pt
            FROM ${table} d
            JOIN arestas a   ON a.entidade_id = d.alvo
            JOIN entidades e ON e.id = d.alvo
@@ -70,7 +87,12 @@ export const stated: Signal = {
             makeEvidence({
               person,
               filmId,
-              text: `${opening.replace('{}', () => text(row, 'texto'))}; ${linkText(text(row, 'predicado'), text(row, 'entidade'))}`,
+              text: `${opening.replace('{}', () => text(row, 'texto'))}${linkText(
+                text(row, 'predicado'),
+                text(row, 'entidade'),
+                round.genreLabel ?? labelAsIs,
+                num(row, 'entidade_pt') === 1,
+              )}`,
               source: text(row, 'fonte'),
               date: text(row, 'data'),
               strength: statedStrength(

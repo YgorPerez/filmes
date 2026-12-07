@@ -998,6 +998,12 @@ describe('a Session’s page, an acrescentar only noted and a told Session', () 
     )
     const tape = screen.getByRole('region', { name: SESSIONS.session.returned })
     expect(tape.textContent).toContain('Pequenos Milagres')
+    // The chosen film leads to its page, as on the open Cartaz (#1060).
+    expect(
+      within(tape)
+        .getByRole('link', { name: 'Pequenos Milagres' })
+        .getAttribute('href'),
+    ).toBe('/filme/tt9000601')
     // A record: no Satisfação of now, which later Sessions change (#272).
     expect(tape.textContent).not.toContain('satisfação')
     expect(

@@ -44,15 +44,20 @@ export function Sheet({
   useEffect(() => {
     const dialog = ref.current
     if (dialog === null) return
-    if (open && !dialog.open) dialog.showModal?.()
+    if (open && !dialog.open) {
+      dialog.showModal?.()
+      // The sheet takes the focus, not its first button: a ring on Fechar
+      // at every opening reads as a selection. The browser leaves it on
+      // the opener when nothing inside asks for it (#1060).
+      if (!dialog.contains(document.activeElement)) dialog.focus()
+    }
     if (!open && dialog.open) dialog.close?.()
   }, [open])
   return (
     <dialog
       ref={ref}
-      // The sheet takes the focus, not its first button: a ring on Fechar
-      // at every opening reads as a selection.
-      autoFocus
+      // Focusable from the script, never by Tab.
+      tabIndex={-1}
       aria-labelledby={heading}
       aria-describedby={description === undefined ? undefined : describing}
       data-size={size}

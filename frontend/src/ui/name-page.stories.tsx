@@ -25,7 +25,7 @@ export const WithViewer: Story = {
       page.getByRole('link', { name: 'O Farol de Areia' }),
     ).toHaveAttribute('href', '/filme/tt9000101')
     await expect(page.getByText(/sua nota: 10 de 10/)).toBeVisible()
-    await expect(page.getByText('Seu Ajuste de direção: muito')).toBeVisible()
+    await expect(page.getByText('Seu Ajuste de direção: mais')).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Nova Sessão com Helena Prado' }),
     ).toHaveAttribute('href', '/sessoes/nova?com=Q9000001')

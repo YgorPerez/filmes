@@ -162,6 +162,60 @@ describe('the content path', () => {
     expect(line?.[0]).toMatch(/^do gênero faroeste, como 4 filmes/u)
   })
 
+  /** Poeira's genre as `label`, with only an English label on Wikidata. */
+  const englishGenre = async (fixture: Fixture, label: string) => {
+    const read = (name: string) =>
+      readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
+    return titledCatalog(fixture, {
+      files: {
+        'entidades.csv': read('entidades.csv').replace(
+          'Q9001904,faroeste',
+          `Q9001904,${label}`,
+        ),
+        'rotulos_wikidata.csv': `${read('rotulos_wikidata.csv')}Q9001904,,${label},,\n`,
+      },
+    })
+  }
+
+  test('a genre with only an English label takes its words from genre_labels.toml (#1058)', async () => {
+    const fixture = useFixture()
+    const vars = await englishGenre(fixture, 'psychological thriller film')
+
+    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+
+    expect(line?.[0]).toMatch(/^do gênero thriller psicológico, como 4/u)
+  })
+
+  test('a genre with no Portuguese words still counts, with no line (#1058)', async () => {
+    const fixture = useFixture()
+    const before = film(await all(fixture), 'Poeira')
+    const vars = await englishGenre(fixture, 'acid western film')
+
+    const after = film(await all(fixture, 100, vars), 'Poeira')
+
+    expect(before.evidence['bruno']?.[0]?.text).toMatch(/^do gênero faroeste/u)
+    expect(after.evidence['bruno']).toEqual([])
+    expect(after.utility['bruno']).toBe(before.utility['bruno'])
+  })
+
+  test('a Declarado about a genre with no Portuguese words leaves the genre out (#1058)', async () => {
+    const fixture = useFixture()
+    const vars = await englishGenre(fixture, 'acid western film')
+    await fixture.ok(
+      personState({
+        person: 'bruno',
+        text: 'adoro esses faroestes',
+        target: 'Q9001904',
+        reaction: 'like',
+      }),
+      vars,
+    )
+
+    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+
+    expect(line?.[0]).toBe('disse "adoro esses faroestes"')
+  })
+
   test('a predicate left out of the weights is no path', async () => {
     const fixture = useFixture()
     const engine = weightsWith(fixture, '\nwriter = 0.8\n', '\n')
