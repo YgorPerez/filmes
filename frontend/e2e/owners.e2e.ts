@@ -204,10 +204,13 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   await expect(
     guide.getByRole('button', { name: 'Copiar endereço' }),
   ).toBeHidden()
-  await guide.getByText('Ver como conectar').click()
-  await expect(
-    guide.getByRole('button', { name: 'Copiar endereço' }),
-  ).toBeVisible()
+  // Tapped before the page hydrates, the fold does nothing: tap again.
+  await expect(async () => {
+    await guide.getByText('Ver como conectar').click({ timeout: 1000 })
+    await expect(
+      guide.getByRole('button', { name: 'Copiar endereço' }),
+    ).toBeVisible({ timeout: 1000 })
+  }).toPass()
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await snap(page, info, 'home-guide')
 
