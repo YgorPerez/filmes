@@ -79,9 +79,11 @@
   --color-on-classind: #ffffff;
 
   --font-*: initial;
-  --font-display: Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display:
+    Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-hand: 'Permanent Marker', 'Comic Sans MS', cursive;
-  --font-body: Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body:
+    Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, SF Mono, Menlo, Consolas, monospace;
 
   --text-*: initial;
