@@ -172,7 +172,7 @@ export default defineTool({
     'Com `keep`, os mantidos ficam no número da versão anterior e só as vagas ganham filme novo; cada filme traz `new` ' +
     '(false no que já estava na tela anterior), e a resposta traz `kept` e `dropped` ({position, id, title, cause}: `seen` com `people`, ' +
     '`swapped`, `constraint` com `constraint` e `label` (e `unseen`: [{people, films}] na Série na ordem), `veto` com `person` e `text`, `min_rating` com `label`, ou `mood`). ' +
-    'O Clima puxa a ordem e nunca tira filme. Com `session`, Climas diferentes dos da versão anterior (por nome, em qualquer ordem) trocam a lista inteira: ' +
+    'O Clima põe na frente os filmes que ele sustenta e nunca tira filme. Com `session`, Climas diferentes dos da versão anterior (por nome, em qualquer ordem) trocam a lista inteira: ' +
     'ignoram `keep`, com aviso, e quem sai sem ser Já vi nem Trocado sai com `cause: mood` e pode voltar. Num refazer, repita os Climas da versão anterior. ' +
     'Uma Restrição ou um Veto do pedido tiram também o mantido que os viola, e o mantido abaixo da nota ou dos votos mínimos do IMDb sai, com aviso; gosto novo não tira mantido. ' +
     'Quando um Presente tem menos Notas que o mínimo, `seenCheck` ({session, people: [{person, name, films}]}) traz a lista Quem já viu?: ' +
