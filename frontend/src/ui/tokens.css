@@ -278,6 +278,10 @@
   --blur-*: initial;
 }
 
+/* Where there is a keyboard to read a key hint for: a mouse or a trackpad
+ * that hovers (#922). A phone, a tablet without one, a TV remote: no. */
+@custom-variant keyboard (@media (hover: hover) and (pointer: fine));
+
 @custom-variant theme-dark {
   @media (prefers-color-scheme: dark) {
     &:not([data-theme='light']) {
