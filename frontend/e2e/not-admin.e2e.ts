@@ -45,5 +45,5 @@ test('a Dono who is not admin finds a film by name', async ({ page }) => {
 
   await expect(
     page.getByRole('region', { name: 'Buscar no Catálogo', exact: true }),
-  ).toContainText('tt9000103')
+  ).toContainText('Cidade de Vidro')
 })

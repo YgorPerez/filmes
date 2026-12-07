@@ -52,7 +52,7 @@ describe('where to watch', () => {
     const providers = byFilm(recommendation.films)
     assert.deepEqual(
       providers.get('tt9000104')?.rent.map((p) => p.name),
-      ['Google Play Movies', 'Apple TV'],
+      ['Google Play Filmes', 'Apple TV'],
     )
     const unknown = (recommendation.films as ReadonlyArray<Film>).filter(
       (f) => !['tt9000104', 'tt9000105', 'tt9000203'].includes(f.id),

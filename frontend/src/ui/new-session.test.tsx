@@ -125,6 +125,15 @@ describe('the Nova Sessão form, what it posts', () => {
     ).toBe(true)
   })
 
+  it('starts on Série from a show page’s "Nova Sessão parecida com esta" (#930)', () => {
+    render(<NewSession options={OPTIONS} similar="tt9050703" kind="show" />)
+
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: copy.kinds.serie })
+        .checked,
+    ).toBe(true)
+  })
+
   it('posts the Presentes, the Regra, the Climas and every Restrição', async () => {
     const { user, form } = show()
     await user.click(screen.getByRole('checkbox', { name: 'Iara' }))
@@ -506,16 +515,16 @@ describe('the Catálogo search', () => {
     }) as HTMLFormElement
     const user = userEvent.setup()
 
-    await user.click(
-      screen.getByRole('button', { name: 'Usar Maré Baixa (2015)' }),
-    )
+    await user.click(screen.getByRole('option', { name: /^Maré Baixa/ }))
     expect(posted(form)).toMatchObject({
       ok: { similar: ['tt9000101', 'tt9000102'] },
     })
-    // Taken twice, it is still one film; its × lets it go.
+    // Taken twice, it is still one film; its × lets it go. The field keeps
+    // the text, so the list opens again on it.
     await user.click(
-      screen.getByRole('button', { name: 'Usar Maré Baixa (2015)' }),
+      screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     )
+    await user.click(screen.getByRole('option', { name: /^Maré Baixa/ }))
     await user.click(
       screen.getByRole('button', {
         name: CATALOG_SEARCH.remove('Maré Baixa (2015)'),

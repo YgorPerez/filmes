@@ -26,7 +26,6 @@ import { isPersonNotice } from '#/content/person-action'
 import { ADJUSTMENT_PREVIEW } from './adjustment-preview.copy'
 import { CAST_NONE } from './adjustment-preview.fixture'
 import type { PreviewAdjustment } from './adjustment-previewer'
-import { CATALOG_SEARCH } from './catalog-search.copy'
 import { PersonScreen } from './person'
 import { PERSON } from './person.copy'
 
@@ -169,13 +168,11 @@ async function typeVeto(text: string) {
     text,
   )
   await user.type(
-    within(form).getByRole('searchbox', { name: /^Diga o quê/ }),
+    within(form).getByRole('combobox', { name: /^Diga o quê/ }),
     'terror',
   )
   await user.click(
-    await within(form).findByRole('button', {
-      name: CATALOG_SEARCH.pickLabel('Terror · gênero'),
-    }),
+    await within(form).findByRole('option', { name: /^Terror.*gênero/ }),
   )
   return { user, form: form as HTMLFormElement }
 }
@@ -425,11 +422,11 @@ async function pickGodfather(title: string, add: string) {
   await user.click(region.getByText(add))
   const form = within(region.getByRole('form', { name: add }))
   await user.type(
-    form.getByRole('searchbox', { name: /^(Diga o quê|Filme)/ }),
+    form.getByRole('combobox', { name: /^(Diga o quê|Filme)/ }),
     'poderoso chefao',
   )
-  const pick = await form.findByRole('button', {
-    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  const pick = await form.findByRole('option', {
+    name: /^O Poderoso Chefão/,
   })
   expect(form.getByText('The Godfather')).toBeTruthy()
   await user.click(pick)

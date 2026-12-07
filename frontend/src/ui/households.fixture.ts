@@ -33,23 +33,30 @@ export const PEOPLE: HouseholdPerson[] = [IARA, TEO]
 /** TMDB's services of Brazil (#494), the most common first: 12 toggles
  * and the rest by search. */
 export const STREAMING_SERVICES: StreamingService[] = [
-  { id: 8, name: 'Netflix', logo: netflix },
-  { id: 119, name: 'Amazon Prime Video', logo: null },
-  { id: 337, name: 'Disney Plus', logo: null },
-  { id: 1899, name: 'Max', logo: null },
-  { id: 307, name: 'Globoplay', logo: null },
-  { id: 350, name: 'Apple TV+', logo: apple },
-  { id: 531, name: 'Paramount Plus', logo: null },
-  { id: 167, name: 'Claro video', logo: claro },
-  { id: 300, name: 'Pluto TV', logo: pluto },
-  { id: 283, name: 'Crunchyroll', logo: null },
-  { id: 11, name: 'MUBI', logo: null },
-  { id: 2, name: 'Apple TV', logo: apple },
-  { id: 3, name: 'Google Play Movies', logo: null },
-  { id: 484, name: 'Claro tv+', logo: claro },
-  { id: 47, name: 'Looke', logo: null },
-  { id: 1771, name: 'Telecine Amazon Channel', logo: null },
-  { id: 227, name: 'Telecine Play', logo: null },
+  { id: 8, name: 'Netflix', logo: netflix, aliases: [] },
+  // A logo that does not load, as the fixture's made-up TMDB paths: its
+  // initials take its place (#938).
+  {
+    id: 119,
+    name: 'Amazon Prime Video',
+    logo: '/logo-que-nao-existe.png',
+    aliases: [],
+  },
+  { id: 337, name: 'Disney+', logo: null, aliases: [] },
+  { id: 1899, name: 'Max', logo: null, aliases: [] },
+  { id: 307, name: 'Globoplay', logo: null, aliases: [] },
+  // Apple TV+ and Apple's store, one service under one name (#938).
+  { id: 350, name: 'Apple TV', logo: apple, aliases: [2] },
+  { id: 531, name: 'Paramount+', logo: null, aliases: [] },
+  { id: 167, name: 'Claro video', logo: claro, aliases: [] },
+  { id: 300, name: 'Pluto TV', logo: pluto, aliases: [] },
+  { id: 283, name: 'Crunchyroll', logo: null, aliases: [] },
+  { id: 11, name: 'MUBI', logo: null, aliases: [] },
+  { id: 3, name: 'Google Play Filmes', logo: null, aliases: [] },
+  { id: 484, name: 'Claro TV+', logo: claro, aliases: [] },
+  { id: 47, name: 'Looke', logo: null, aliases: [] },
+  { id: 1771, name: 'Telecine Amazon Channel', logo: null, aliases: [] },
+  { id: 227, name: 'Telecine Play', logo: null, aliases: [] },
 ]
 
 export const HOUSEHOLD: HouseholdPage = {
@@ -64,7 +71,7 @@ export const HOUSEHOLD: HouseholdPage = {
     chosen: [
       STREAMING_SERVICES[0],
       STREAMING_SERVICES[4],
-      STREAMING_SERVICES[16],
+      STREAMING_SERVICES[15],
     ],
     offered: STREAMING_SERVICES,
   },

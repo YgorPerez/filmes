@@ -575,10 +575,15 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
   const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
   await loginAsBruno(page)
   await page.goto(`/sessoes/${opened.session.id}`)
-  await page.getByRole('button', { name: 'Mostrar QR' }).click()
   const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
   const shown = dialog.getByLabel(/^Código da Sessão: /u)
-  await expect(shown).toBeVisible()
+  // A tap before the Cartaz hydrates is lost on a busy machine: tap until
+  // the dialog opens.
+  await expect(async () => {
+    if ((await dialog.count()) === 0)
+      await page.getByRole('button', { name: 'Mostrar QR' }).click()
+    await expect(shown).toBeVisible({ timeout: 1000 })
+  }).toPass()
   await snap(page, info, 'sessao-qr-codigo')
   const code = (await shown.textContent()) ?? ''
   expect(code).toMatch(/^[A-Z2-9]{6}$/u)
@@ -1112,20 +1117,71 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     const film = wider.films.find((f) => !guest.titles.includes(f.title))
     if (!film) throw new Error('Expected a film off the screen')
     await participant.getByRole('link', { name: 'Indicar um filme' }).click()
-    await participant.getByRole('searchbox').fill(film.id)
-    await participant.getByRole('button', { name: 'Buscar' }).click()
+    // The Catálogo combobox (#924): the search by id offers this film.
+    await participant
+      .getByRole('combobox', { name: 'Título ou IMDb' })
+      .fill(film.id)
+    await participant.getByRole('option').first().click()
     await snap(participant, info, 'indicar-busca')
     // The search by id finds only this film; its row may carry the
     // Catálogo title rather than the Brazilian one the Session shows (#470).
     await participant.getByRole('button', { name: /^Indicar / }).click()
+    // The list says it went in, and her row says who nominated it (#935).
     await expect(
-      participant.getByRole('link', { name: 'Indicar um filme' }),
+      participant.getByText(/^Pronto: .+ está na lista, indicado por você\.$/u),
     ).toBeVisible()
+    await expect(
+      participant.getByText('indicado por você', { exact: true }),
+    ).toBeVisible()
+    await snap(participant, info, 'indicar-feito')
 
     await page.reload()
     await expect(page.getByText(`indicado por ${guest.name}`)).toBeVisible()
     await snap(page, info, 'sessao-cartaz-indicado')
   })
+})
+
+// The Dono's Indicação is a sheet over her Cartaz (#935): the search runs
+// as she types, and the film that went in says "indicado por você".
+test('the Dono nominates a film from a sheet on her Cartaz', async ({
+  page,
+}, info) => {
+  // A group no other test opens.
+  const other = info.project.name === 'desktop' ? 'quim' : 'rosa'
+  const attendees = ['dono', 'iara', other]
+  const opened = await openAsBruno({ attendees, count: 3 })
+  const wider = await engineRun((engine) =>
+    engine.run(recommend({ attendees: ['bruno', 'iara', other], count: 8 })),
+  )
+  const shown = new Set(opened.films.map((f) => f.id))
+  const film = wider.films.find((f) => !shown.has(f.id))
+  if (!film) throw new Error('Expected a film off the screen')
+
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  // Before the page hydrates, the row leads to the link's page instead:
+  // back to the Cartaz until the sheet opens.
+  const cartaz = `/sessoes/${opened.session.id}`
+  const sheet = page.getByRole('dialog', { name: 'Indicar um filme' })
+  await expect(async () => {
+    if (!page.url().endsWith(cartaz)) await page.goto(cartaz)
+    await openMenu(page)
+    await page.getByRole('link', { name: 'Indicar um filme' }).click()
+    await expect(sheet).toBeVisible({ timeout: 2000 })
+  }).toPass()
+  // No Buscar: the search runs as she types.
+  await expect(sheet.getByRole('button', { name: 'Buscar' })).toHaveCount(0)
+  await sheet.getByRole('searchbox').fill(film.id)
+  await sheet.getByRole('button', { name: /^Indicar / }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText(/entrou na Sessão\.$/u)).toBeVisible()
+  await expect(
+    page.getByText('indicado por você', { exact: true }).first(),
+  ).toBeVisible()
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${opened.session.id}$`, 'u'),
+  )
+  await snap(page, info, 'sessao-indicar-folha')
 })
 
 /** Drags the full-screen card up or down past the line, as a finger
@@ -1437,20 +1493,38 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
+  // The draw is a sheet over the Cartaz (#935); a tap before the page
+  // hydrates draws on a new page, which becomes the sheet once it does.
   await page.getByRole('link', { name: 'Surpreenda-me' }).click()
-  const drawn = page.getByRole('region', { name: 'Surpresa' })
-  await expect(drawn.getByRole('button', { name: 'Confirmar' })).toBeVisible()
+  const drawn = page.getByRole('dialog', { name: 'Surpresa' })
+  // The draw reads the Session again: slow on a busy machine.
+  await expect(drawn.getByRole('button', { name: 'Hoje é este' })).toBeVisible({
+    timeout: 15_000,
+  })
+  // From here on, "Outro" draws in place, without reloading the page.
+  await page.evaluate(() => Object.assign(window, { beforeTheDraw: true }))
   const firstFilm = await drawn
     .locator('input[name=filme]')
     .getAttribute('value')
-  await page.getByRole('link', { name: 'Outro' }).click()
+  await drawn.getByRole('link', { name: 'Outro' }).click()
   await expect(page).toHaveURL(new RegExp(`surpresa=${firstFilm}`, 'u'))
   const second = drawn.locator('input[name=filme]')
   await expect(second).not.toHaveValue(firstFilm!)
+  expect(await page.evaluate(() => 'beforeTheDraw' in window)).toBe(true)
   const title = await drawn.locator('p.font-display').textContent()
   await snap(page, info, 'sessao-surpresa')
 
-  await drawn.getByRole('button', { name: 'Confirmar' }).click()
+  // Deixa pra lá closes the sheet; the next draw opens it again.
+  await drawn.getByRole('link', { name: 'Deixa pra lá' }).click()
+  await expect(drawn).toHaveCount(0)
+  await page.getByRole('link', { name: 'Surpreenda-me' }).click()
+  await expect(drawn).toBeVisible()
+  // The draw is seeded, never by the clock: the same film again.
+  await expect(drawn.locator('input[name=filme]')).toHaveValue(firstFilm!)
+  await drawn.getByRole('link', { name: 'Outro' }).click()
+  await expect(drawn.locator('input[name=filme]')).not.toHaveValue(firstFilm!)
+
+  await drawn.getByRole('button', { name: 'Hoje é este' }).click()
   // The block itself: "Quem já viu?" keeps hidden copies of titles above.
   const tonight = page.getByRole('region', { name: 'Hoje é este', exact: true })
   await expect(tonight).toBeVisible()
@@ -1600,7 +1674,8 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
     await dialog.getByRole('radio', { name: /Manter o gosto/ }).check()
   await snap(page, info, 'excluir-sessao-confirmacao')
   await dialog.getByRole('button', { name: 'Excluir Sessão' }).click()
-  await expect(page).toHaveURL(/\/sessoes$/)
+  await expect(page).toHaveURL(/\/sessoes\?feito=excluida$/)
+  await expect(page.getByRole('status')).toHaveText('Sessão excluída.')
   await expect(page.locator(`a[href="/sessoes/${session.id}"]`)).toHaveCount(0)
 
   await page.goto(link)
@@ -1616,12 +1691,15 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
 const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
   (await openAsBruno(request)).session.id
 
-/** The edit form, reached from the Session page's ⋯ menu, filled with
- * what Session `id` asked. */
+/** The edit form, reached from the Session page's head ("Pedido", #548;
+ * the ⋯ menu no longer repeats it, #934), filled with what Session `id`
+ * asked. */
 async function editForm(page: Page, id: string) {
   await page.goto(`/sessoes/${id}`)
-  await openMenu(page)
-  await page.getByRole('link', { name: 'Editar pedido' }).click()
+  await page
+    .locator('main header')
+    .getByRole('link', { name: 'Pedido' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
   await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(

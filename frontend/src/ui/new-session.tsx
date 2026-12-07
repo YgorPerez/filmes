@@ -387,6 +387,7 @@ const similarHref =
     similar: string | undefined,
     query: string | undefined,
     note: string | undefined,
+    kind: 'show' | undefined,
   ) =>
   (id: string) => {
     const params = new URLSearchParams({
@@ -394,6 +395,7 @@ const similarHref =
     })
     if (query !== undefined) params.set('buscar', query)
     if (note !== undefined) params.set('nota', note)
+    if (kind === 'show') params.set('tipo', 'serie')
     return `/sessoes/nova?${params.toString()}`
   }
 
@@ -411,6 +413,7 @@ export function NewSession({
   search = null,
   similar,
   withPeople,
+  kind,
   draft = null,
   note,
   attendees,
@@ -424,6 +427,9 @@ export function NewSession({
   /** The people of "Com" to start with (`?com=`, the name page's "Nova
    * Sessão com", #650): QIDs by comma. */
   withPeople?: string
+  /** Séries de TV to start with (`?tipo=serie`, a show page's "Nova
+   * Sessão parecida com esta", #930). */
+  kind?: 'show'
   draft?: NewSessionDraft | null
   note?: string
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
@@ -439,7 +445,7 @@ export function NewSession({
   const films = similarParam(
     [...(draft?.fields.similar ?? []), similar ?? ''].join(','),
   )
-  const pick = similarHref(films, search?.query, note)
+  const pick = similarHref(films, search?.query, note, kind)
   return (
     <ImportsFrame back={SESSIONS.back} backTo="/sessoes">
       <h1 className="font-display text-counter-title">{form.title}</h1>
@@ -456,6 +462,7 @@ export function NewSession({
           options={options}
           similar={films}
           withPeople={withPeople}
+          kind={kind}
           draft={draft}
           pick={pick}
           search={search}
@@ -474,7 +481,12 @@ export function NewSession({
 const startingFields = (
   draft: NewSessionDraft | null,
   attendees: readonly string[] | undefined,
-): Asked => draft?.fields ?? (attendees ? { attendees: [...attendees] } : {})
+  kind: 'show' | undefined,
+): Asked =>
+  draft?.fields ?? {
+    ...(attendees && { attendees: [...attendees] }),
+    ...(kind && { kind }),
+  }
 
 /** The night the form asks for so far, kept as the Dono changes it: on
  * the bar by Recomendar (#272). */
@@ -510,6 +522,7 @@ type NewSessionFormProps = {
   options: RequestOptions
   similar?: string
   withPeople?: string
+  kind?: 'show'
   draft: NewSessionDraft | null
   pick: (id: string) => string
   search: SearchAnswer | null
@@ -533,6 +546,7 @@ function NewSessionForm({
   options,
   similar,
   withPeople,
+  kind: startKind,
   draft,
   pick,
   search,
@@ -541,7 +555,7 @@ function NewSessionForm({
   attendees,
   programSaved,
 }: NewSessionFormProps) {
-  const asked = startingFields(draft, attendees)
+  const asked = startingFields(draft, attendees, startKind)
   const live = useHydrated()
   const { refused, alert, onSubmit, send, busy, failed } =
     useRequestPost(refusal)
@@ -899,6 +913,7 @@ function Similar({
           answer={search}
           pick={pick}
           onPick={films?.take}
+          keep
         />
         {films ? (
           <ChosenFilms

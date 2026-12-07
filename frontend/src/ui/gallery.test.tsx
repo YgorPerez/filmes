@@ -204,6 +204,55 @@ it('with the JavaScript, applies the filters at once', async () => {
   })
 })
 
+it('without the JavaScript, applies the filters by “Aplicar filtros” only', () => {
+  render(<GalleryScreen gallery={GALLERY} search={{}} />)
+  expect(
+    within(filters()).getByRole('button', {
+      name: 'Aplicar filtros',
+      hidden: true,
+    }),
+  ).toBeTruthy()
+  cleanup()
+
+  // With it, a change applies at once and the button says nothing more.
+  render(
+    <GalleryScreen
+      gallery={GALLERY}
+      search={{}}
+      onSearch={vi.fn<(next: GallerySearch) => void>()}
+    />,
+  )
+  expect(
+    within(filters()).queryByRole('button', {
+      name: 'Aplicar filtros',
+      hidden: true,
+    }),
+  ).toBeNull()
+})
+
+it('has “Os 250 de maior nota” among the shelves only, carried along by the form when on', () => {
+  render(
+    <GalleryScreen
+      gallery={GALLERY}
+      search={{ maior_nota: 'sim', ordem: 'nota' }}
+    />,
+  )
+  const form = filters()
+
+  expect(
+    within(form).queryByRole('checkbox', {
+      name: 'Os 250 de maior nota',
+      hidden: true,
+    }),
+  ).toBeNull()
+  expect(
+    screen
+      .getByRole('navigation', { name: 'Prateleiras' })
+      .querySelector('[aria-current="page"]')?.textContent,
+  ).toBe('Os 250 de maior nota')
+  expect(new FormData(form as HTMLFormElement).get('maior_nota')).toBe('sim')
+})
+
 it('has the Climas as chips, checked by the address, that narrow the Galeria at once', async () => {
   const onSearch = vi.fn<(next: GallerySearch) => void>()
   render(

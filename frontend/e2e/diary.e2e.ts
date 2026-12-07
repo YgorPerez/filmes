@@ -30,18 +30,17 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   await expect(page).toHaveURL(/\/diario$/)
   await expect(entries(page)).toContainText('Nenhuma entrada ainda.')
 
+  // The Catálogo combobox (#924): the film picked opens its form.
   const search = section(page, 'Buscar no Catálogo')
-  await search.getByRole('searchbox').fill('farol')
-  await search.getByRole('button', { name: 'Buscar' }).click()
-  await page
-    .getByRole('link', { name: 'Registrar O Farol de Areia (2012)' })
-    .click()
+  await search.getByRole('combobox').fill('farol')
+  await search.getByRole('option', { name: /^O Farol de Areia/ }).click()
 
   const form = page.getByRole('form', {
     name: 'Registrar O Farol de Areia (2012)',
   })
-  await form.getByLabel('Quando você viu').fill('2026-11-18')
-  await form.getByRole('radio', { name: '9', exact: true }).check()
+  // The day as Brazilians write it (#923).
+  await form.getByLabel('Quando você viu').fill('18/11/2026')
+  await form.getByRole('radio', { name: 'Nota 9', exact: true }).check()
   await form
     .getByRole('textbox', { name: /^Resenha/ })
     .fill('A última meia hora, no farol.')
@@ -63,7 +62,8 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   await expect(edit.getByRole('textbox', { name: /^Resenha/ })).toHaveValue(
     'A última meia hora, no farol.',
   )
-  await edit.getByRole('radio', { name: '7', exact: true }).check()
+  await expect(edit.getByLabel('Quando você viu')).toHaveValue('18/11/2026')
+  await edit.getByRole('radio', { name: 'Nota 7', exact: true }).check()
   await edit.getByRole('checkbox', { name: 'A Resenha tem spoiler' }).check()
   await snap(page, info, 'diario-editar')
   await edit.getByRole('button', { name: 'Salvar' }).click()

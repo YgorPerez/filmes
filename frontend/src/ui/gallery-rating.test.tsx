@@ -53,7 +53,9 @@ describe('GalleryRatingScreen', () => {
     )
 
     expect(screen.getByText('Avaliando como Teo')).toBeTruthy()
-    expect(screen.getByText('8 de 20 para a régua ler o gosto')).toBeTruthy()
+    expect(
+      screen.getByText('8 de 20 Notas para a régua ler o gosto'),
+    ).toBeTruthy()
     expect(screen.getByText('0 notas')).toBeTruthy()
     // The phone's button that opens the filters.
     expect(screen.getByRole('button', { name: 'Filtros' })).toBeTruthy()
@@ -219,6 +221,13 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     expect(
       within(form).queryByRole('radio', { name: 'Não vi', hidden: true }),
     ).toBeNull()
+    // No shelves here: "Os 250 de maior nota" stays a filter (#931).
+    expect(
+      within(form).getByRole('checkbox', {
+        name: /de maior nota$/,
+        hidden: true,
+      }),
+    ).toBeTruthy()
     // The next page comes as the grid scrolls, or by the button (#894).
     await userEvent.click(screen.getByRole('button', { name: 'Mais filmes' }))
     expect(more).toHaveBeenCalled()

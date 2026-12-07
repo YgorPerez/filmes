@@ -19,6 +19,7 @@ const andList = (parts: readonly string[]) =>
  * Nota, the ones seen for the first time, the Notas it replaced (the
  * first few by name) and the films that kept theirs. */
 type Gave = {
+  /** Fatos in or out: only a removal's notice reads it. */
   facts: number
   ratings: number
   seen: number
@@ -51,7 +52,6 @@ const changedText = (n: number, named: readonly ChangedRating[]) => {
 }
 
 const gave = ({
-  facts,
   ratings,
   seen,
   changed = 0,
@@ -75,10 +75,16 @@ const gave = ({
         : `${repeated} filmes ficaram com a Nota que já tinham`),
   ].filter((part) => part !== false)
   if (sentences.length > 0) return sentences.join('. ')
-  return facts === 0 || repeated > 0
-    ? 'nada novo, esses filmes já estavam aqui'
-    : 'nenhuma Nota nem Já visto novo, só o resto do que ele trazia'
+  // Nothing her Notas list sees: one count, the one in the query (#932).
+  return repeated > 0
+    ? `nada novo, ${repeated === 1 ? 'a Nota já estava aqui' : `as ${repeated} Notas já estavam aqui`}`
+    : 'nada novo, esses filmes já estavam aqui'
 }
+
+/** Whether the import changed her films: a Nota, a Já visto or a film on
+ * the watchlist new, or a Nota changed (#932). */
+const news = ({ ratings, seen, changed = 0, watchlist = 0 }: Gave) =>
+  ratings + seen + changed + watchlist > 0
 
 /** "O ZIP do Trakt entrou: entraram 2 Notas novas", but a full stop when
  * the first sentence of what it gave has a colon of its own, so two never
@@ -112,7 +118,7 @@ const tvCame = ({ shows = 0, episodes = 0 }: Gave) => shows + episodes > 0
 
 /** The head of a Trakt read: what came of the films. */
 const synced = (done: Gave) =>
-  done.facts > 0
+  news(done) || (done.repeated ?? 0) > 0
     ? `${entered('Trakt lido', done)}.`
     : tvCame(done)
       ? 'Trakt lido: nenhum filme novo.'
@@ -138,6 +144,19 @@ const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
     watchlist > 0 &&
       count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
   ].filter((part) => part !== false)
+
+/** All three, a zero said too, so the summary of a site leaves nothing
+ * out (#932): "2 Notas, nenhum Já visto sem Nota e nenhum filme na
+ * watchlist". A rated film is no Já visto of its own. */
+const allFilmParts = ({ rated, seen, watchlist }: SourceFilms) => [
+  rated === 0 ? 'nenhuma Nota' : count(rated, 'Nota', 'Notas'),
+  seen === 0
+    ? 'nenhum Já visto sem Nota'
+    : count(seen, 'Já visto sem Nota', 'Já vistos sem Nota'),
+  watchlist === 0
+    ? 'nenhum filme na watchlist'
+    : count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
+]
 
 /** Whose films went through the resolution queue: Letterboxd's, the TV
  * Time backup's (#300), or both; or only another CSV's titles (#645), or
@@ -213,7 +232,7 @@ export const PERSON_IMPORTS = {
     sincronizado: (done: Gave) =>
       `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
     reconectar: (done: Gave) =>
-      `O Trakt recusou a conexão, então o perfil público foi lido: ${done.facts === 0 ? (tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez') : gave(done)}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
+      `O Trakt recusou a conexão, então o perfil público foi lido: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
     removido: (done: Gave) =>
       done.facts === 0
         ? 'Import tirado. Nada saiu do gosto: outro import trazia o mesmo.'
@@ -262,14 +281,18 @@ export const PERSON_IMPORTS = {
     waiting: 'esperam você',
     seeOutside: (n: number) =>
       n === 1 ? 'Ver o filme deixado de fora' : `Ver os ${n} deixados de fora`,
-    /** What another site gave, by film, in the words of its notice
-     * (#274): "TV Time: 2 Notas, 1 Já visto e 1 filme na watchlist". A
-     * rated film is no Já visto of its own. */
+    /** What another site gave in all, by film, in the words of its
+     * notice (#274), every count said (#932): "Trakt: 2 Notas, nenhum Já
+     * visto sem Nota e nenhum filme na watchlist". */
     site: (site: string, films: SourceFilms) => {
-      const parts = filmParts(films)
       // Every film left out (#348): the line stays, for the fold under it.
-      return `${site}: ${parts.length > 0 ? andList(parts) : 'nenhum filme entrou'}`
+      return films.rated + films.seen + films.watchlist === 0
+        ? `${site}: nenhum filme entrou`
+        : `${site}: ${andList(allFilmParts(films))}`
     },
+    /** Under the lines: they count everything the files gave, the notice
+     * only what the last one brought (#932). */
+    siteLead: 'Tudo o que os arquivos de cada site trouxeram até agora.',
     /** Why another site's film was left out: the notice's words (#348). */
     notInCatalog: NOT_IN_CATALOG,
     /** Her own page, Trakt not connected (#274): the recommended way,
@@ -293,6 +316,8 @@ export const PERSON_IMPORTS = {
       traktLabel: 'Ler agora o Trakt',
       rssLabel: (user: string) => `Ler agora o perfil ${user} do Letterboxd`,
     },
+    /** Over the source cards, which stay open after the first import
+     * (#932). */
     again: 'Importar de novo ou de outro site',
   },
   files: {
@@ -328,13 +353,13 @@ export const PERSON_IMPORTS = {
     lead: 'O Letterboxd não deixa outro site entrar na conta. Então são dois caminhos: o ZIP traz o histórico inteiro, uma vez, e o perfil mantém em dia.',
     open: {
       title: 'Abra a página de dados do Letterboxd',
-      text: 'Entre com a conta, pelo navegador do celular ou do computador: o app do Letterboxd não exporta.',
+      text: 'Entre com a conta pelo navegador, no celular ou no computador: o app do Letterboxd não exporta.',
       href: 'https://letterboxd.com/settings/data/',
       link: 'Abrir letterboxd.com/settings/data',
     },
     export: {
       title: 'Toque em “Export your data”',
-      text: 'O Letterboxd baixa na hora um ZIP com o diário, as Notas e a watchlist. Não precisa abrir o ZIP.',
+      text: 'O Letterboxd baixa na hora um ZIP com o diário, as Notas e a watchlist. Não precisa abrir o ZIP: no celular, ele fica em Downloads (no iPhone, no app Arquivos).',
     },
     send: {
       title: 'Envie o ZIP aqui',
@@ -368,9 +393,9 @@ export const PERSON_IMPORTS = {
   trakt: {
     href: 'https://trakt.tv/settings/data',
     steps: [
-      'Abra trakt.tv/settings/data, com a conta do Trakt, pelo computador.',
-      'Em “Export”, baixe o ZIP dos dados.',
-      'Envie o ZIP aqui, sem abrir.',
+      'Abra trakt.tv/settings/data pelo navegador, com a conta do Trakt: no celular também serve, o app do Trakt é que não exporta.',
+      'Em “Export”, baixe o ZIP dos dados. No celular, ele fica em Downloads (no iPhone, no app Arquivos).',
+      'Envie o ZIP aqui, sem abrir: o botão abre os arquivos do aparelho.',
     ],
     file: 'ZIP do Trakt',
     wrongType: 'Esse não é o ZIP do Trakt: ele termina em .zip.',
@@ -380,7 +405,7 @@ export const PERSON_IMPORTS = {
   /** The other services, behind the Letterboxd flow and Trakt. */
   other: {
     title: 'De outro site',
-    lead: 'IMDb, Simkl, Netflix ou o backup do TV Time: baixe o arquivo no site de cada um, pelo computador, e envie aqui como veio.',
+    lead: 'IMDb, Simkl, Netflix ou o backup do TV Time: baixe o arquivo no site de cada um, pelo navegador do celular ou do computador, e envie aqui como veio.',
     file: 'Arquivo do IMDb, do Simkl, da Netflix ou do TV Time',
     wrongType:
       'Esse arquivo não é de nenhum deles: o Simkl e o TV Time dão um .zip, e o IMDb e a Netflix um .csv.',

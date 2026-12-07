@@ -1156,6 +1156,7 @@ describe('setupGuideFromEngine', () => {
           { step: 'connector', done: true, skipped: false },
         ],
         ratings: 0,
+        needed: 20,
         fewRatings: true,
         complete: false,
       },

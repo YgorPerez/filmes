@@ -1,0 +1,256 @@
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import type { SearchAnswer } from '#/platform/catalog-search'
+import { CATALOG_SEARCH } from './catalog-search.copy'
+import { FIELD } from './kit/field'
+import { Icon } from './kit/icon'
+import { useLiveSearch } from './kit/live-search'
+import { useSearchCovers } from './kit/search-covers'
+import { Alert } from './kit/status'
+import { SearchResultRow } from './search-result-row'
+import type { SearchItem } from './search-items'
+
+// The one Catálogo search of the screens that pick a film (#924): a
+// combobox (ARIA 1.2, list autocomplete), as the top bar's box (#476). As
+// she types, the list under the field offers what the Catálogo found, each
+// option the shared result row; the arrows walk it, Enter takes the option
+// walked to (the first, with none walked to), Esc closes the list, a tap
+// takes an option. Enter never sends the form around the field: the field
+// is inside a Diário's, a Lista's or a Casa's form.
+
+/** An option of the list: its row, and what picking it gives. */
+export type ComboOption<T> = {
+  readonly key: string
+  readonly item: SearchItem
+  readonly value: T
+  /** What the row says after its meta ("sua nota 8", "Na lista"). */
+  readonly aside?: ReactNode
+}
+
+/** Where the arrows move `active` among `count` options; -1 is none. */
+const step = (active: number, count: number, key: string) =>
+  key === 'ArrowDown'
+    ? (active + 1) % count
+    : active <= 0
+      ? count - 1
+      : active - 1
+
+/** What the field says under it: why there is no list. */
+function Status({
+  answer,
+  count,
+}: {
+  answer: SearchAnswer | null
+  count: number
+}) {
+  if (answer === null) return null
+  if ('refused' in answer)
+    return <Alert>{CATALOG_SEARCH.refusals[answer.refused]}</Alert>
+  return (
+    // The count is for a screen reader: the list itself shows the films.
+    <p
+      role="status"
+      className={count === 0 ? 'text-meta text-ink-2' : 'sr-only'}
+    >
+      {count === 0 ? CATALOG_SEARCH.none : CATALOG_SEARCH.count(count)}
+    </p>
+  )
+}
+
+export function CatalogCombobox<T>({
+  label,
+  hint,
+  error,
+  name,
+  placeholder,
+  initial = null,
+  initialQuery,
+  search,
+  optionsOf,
+  onPick,
+  keep = false,
+  onType,
+  onAnswer,
+  inputRef,
+  inputProps,
+}: {
+  /** The field's name on the screen: each search of a page has its own
+   * ("Filme para a Coleção", "Filme para Queremos ver"). */
+  label: string
+  hint?: string
+  error?: { id: string; text: string }
+  /** What the field posts as: what was typed, read by the server only when
+   * no option was picked (#447). */
+  name?: string
+  placeholder?: string
+  /** The page's `?buscar=` answer, before she types. */
+  initial?: SearchAnswer | null
+  /** What the field starts with, when not the answer's query. */
+  initialQuery?: string
+  search: (text: string) => Promise<SearchAnswer | null>
+  /** The answer's options, in the list's order. */
+  optionsOf: (answer: SearchAnswer) => readonly ComboOption<T>[]
+  onPick: (value: T, option: ComboOption<T>) => void
+  /** The field keeps what she typed after a pick (Parecido com, which
+   * takes several); by default it empties, ready for the next. */
+  keep?: boolean
+  onType?: (text: string) => void
+  /** Hears each answer that lands (Dar notas asks her Notas of them). */
+  onAnswer?: (answer: SearchAnswer | null) => void
+  inputRef?: Ref<HTMLInputElement>
+  /** The field's own attributes: `data-field`, `aria-describedby`. */
+  inputProps?: Readonly<Record<string, string | boolean | undefined>>
+}) {
+  const { query, setQuery, fill, answer, searching } = useLiveSearch(
+    true,
+    initialQuery ?? initial?.query ?? '',
+    initial,
+    search,
+  )
+  const heard = useEffectEvent((landed: SearchAnswer | null) =>
+    onAnswer?.(landed),
+  )
+  useEffect(() => heard(answer), [answer])
+  const [open, setOpen] = useState(initial !== null)
+  const [active, setActive] = useState(-1)
+  const list = useId()
+  const field = useId()
+  const found = answer && 'found' in answer ? optionsOf(answer) : []
+  const options = open && query.trim() !== '' ? found : []
+  const expanded = options.length > 0
+  const optionId = (index: number) => `${list}-${index}`
+  const covers = useSearchCovers(
+    options.filter((o) => o.item.film).map((o) => o.item.key),
+  )
+
+  const take = (option: ComboOption<T>) => {
+    if (!keep) fill('')
+    setOpen(false)
+    setActive(-1)
+    onPick(option.value, option)
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const { key } = event
+    if (key === 'ArrowDown' || key === 'ArrowUp') {
+      event.preventDefault()
+      if (!open) setOpen(true)
+      if (found.length > 0) setActive(step(active, found.length, key))
+    } else if (key === 'Escape' && expanded) {
+      event.preventDefault()
+      setOpen(false)
+      setActive(-1)
+    } else if (key === 'Enter') {
+      event.preventDefault()
+      const chosen = expanded ? (options[active] ?? options[0]) : undefined
+      if (chosen) take(chosen)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-xs">
+      {/* The label names the field alone: the list sits beside it, out of
+          the label, so an option's text is not the field's name. */}
+      <label htmlFor={field} className="font-display text-field-label">
+        {label}
+        {hint && (
+          <>
+            {' '}
+            <span className="font-body font-normal text-ink-2">{hint}</span>
+          </>
+        )}
+      </label>
+      <span className="relative flex">
+        <input
+          {...inputProps}
+          id={field}
+          ref={inputRef}
+          type="search"
+          name={name}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={expanded}
+          aria-controls={list}
+          aria-activedescendant={
+            expanded && active >= 0 ? optionId(active) : undefined
+          }
+          aria-busy={searching}
+          value={query}
+          placeholder={placeholder}
+          autoComplete="off"
+          enterKeyHint="search"
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setOpen(true)
+            setActive(-1)
+            onType?.(event.target.value)
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={onKeyDown}
+          className={`${FIELD} w-full ${searching ? 'pr-28' : ''}`}
+        />
+        {searching && (
+          <span
+            role="status"
+            className="pointer-events-none absolute top-1/2 right-10 -translate-y-1/2 text-meta text-ink-2"
+          >
+            {CATALOG_SEARCH.searching}
+          </span>
+        )}
+        <ul
+          id={list}
+          role="listbox"
+          aria-label={CATALOG_SEARCH.list}
+          hidden={!expanded}
+          // The mouse down keeps the focus in the field, so the tap lands
+          // before the list closes.
+          onMouseDown={(event) => event.preventDefault()}
+          className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[min(60vh,420px)] overflow-y-auto rounded-card border border-rule bg-surface text-ink"
+        >
+          {options.map((option, index) => (
+            <li
+              key={option.key}
+              id={optionId(index)}
+              role="option"
+              tabIndex={-1}
+              aria-selected={index === active}
+              onClick={() => take(option)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') take(option)
+              }}
+              className={`flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 ${
+                index === active ? 'bg-surface-2' : ''
+              }`}
+            >
+              <SearchResultRow
+                item={option.item}
+                poster={covers[option.item.key] ?? null}
+                aside={option.aside}
+              />
+            </li>
+          ))}
+        </ul>
+      </span>
+      {error && (
+        <span
+          id={error.id}
+          className="flex items-start gap-2xs text-meta text-ink"
+        >
+          <Icon name="alert" className="mt-px size-4 shrink-0" />
+          {error.text}
+        </span>
+      )}
+      {open && !searching && query.trim().length >= 2 && (
+        <Status answer={answer} count={found.length} />
+      )}
+    </div>
+  )
+}

@@ -49,6 +49,8 @@ export const HOUSEHOLDS = {
     removing: 'Tirando…',
     add: 'Pôr na Casa',
     addLabel: 'Pessoa',
+    /** The select's first option: nobody is picked for her (#924). */
+    choose: 'Escolha uma Pessoa',
     adding: 'Pondo…',
     everyone: 'Todas as Pessoas já estão nesta Casa.',
     rename: 'Renomear',
@@ -72,6 +74,7 @@ export const HOUSEHOLDS = {
     nome: 'A Casa precisa de um nome.',
     'nome-longo': 'O nome da Casa vai até 60 letras.',
     pessoa: 'Essa Pessoa não existe mais: alguém a removeu.',
+    quem: 'Escolha quem pôr na Casa.',
     fora: 'Essa Pessoa já não estava na Casa.',
     'ultimo-dono':
       'É o último Dono da Casa: ponha outro Dono antes de tirá-lo.',
