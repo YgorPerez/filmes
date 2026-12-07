@@ -69,6 +69,7 @@ import { Route as OwnerGaleriaAvaliarRouteImport } from './routes/_owner/galeria
 import { Route as OwnerListasIndexRouteImport } from './routes/_owner/listas/index'
 import { Route as OwnerListasIdRouteImport } from './routes/_owner/listas/$id'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
+import { Route as OwnerMeuGostoComoEscolheRouteImport } from './routes/_owner/meu-gosto/como-escolhe'
 import { Route as OwnerMeuGostoExcluirContaRouteImport } from './routes/_owner/meu-gosto/excluir-conta'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
@@ -90,6 +91,7 @@ import { Route as FilmeIdAcaoRouteImport } from './routes/filme/$id/acao'
 import { Route as GaleriaAvaliarEnviarRouteImport } from './routes/galeria/avaliar/enviar'
 import { Route as ImportarPessoaIndexRouteImport } from './routes/importar/$pessoa/index'
 import { Route as ImportarPessoaAcaoRouteImport } from './routes/importar/$pessoa/acao'
+import { Route as MeuGostoComoEscolheEnviarRouteImport } from './routes/meu-gosto/como-escolhe/enviar'
 import { Route as MeuGostoProgramasEnviarRouteImport } from './routes/meu-gosto/programas/enviar'
 import { Route as ParticiparImportarIndexRouteImport } from './routes/participar/importar/index'
 import { Route as ParticiparImportarEnviarRouteImport } from './routes/participar/importar/enviar'
@@ -435,6 +437,12 @@ const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   path: '/meu-gosto/',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerMeuGostoComoEscolheRoute =
+  OwnerMeuGostoComoEscolheRouteImport.update({
+    id: '/meu-gosto/como-escolhe',
+    path: '/meu-gosto/como-escolhe',
+    getParentRoute: () => OwnerRoute,
+  } as any)
 const OwnerMeuGostoExcluirContaRoute =
   OwnerMeuGostoExcluirContaRouteImport.update({
     id: '/meu-gosto/excluir-conta',
@@ -541,6 +549,12 @@ const ImportarPessoaAcaoRoute = ImportarPessoaAcaoRouteImport.update({
   path: '/importar/$pessoa/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MeuGostoComoEscolheEnviarRoute =
+  MeuGostoComoEscolheEnviarRouteImport.update({
+    id: '/meu-gosto/como-escolhe/enviar',
+    path: '/meu-gosto/como-escolhe/enviar',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const MeuGostoProgramasEnviarRoute = MeuGostoProgramasEnviarRouteImport.update({
   id: '/meu-gosto/programas/enviar',
   path: '/meu-gosto/programas/enviar',
@@ -836,6 +850,7 @@ export interface FileRoutesByFullPath {
   '/filme/$id': typeof OwnerFilmeIdRoute
   '/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/listas/$id': typeof OwnerListasIdRoute
+  '/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
@@ -853,6 +868,7 @@ export interface FileRoutesByFullPath {
   '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
+  '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
   '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
@@ -961,6 +977,7 @@ export interface FileRoutesByTo {
   '/filme/$id': typeof OwnerFilmeIdRoute
   '/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/listas/$id': typeof OwnerListasIdRoute
+  '/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
@@ -978,6 +995,7 @@ export interface FileRoutesByTo {
   '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
+  '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
   '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
@@ -1089,6 +1107,7 @@ export interface FileRoutesById {
   '/_owner/filme/$id': typeof OwnerFilmeIdRoute
   '/_owner/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/_owner/listas/$id': typeof OwnerListasIdRoute
+  '/_owner/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/_owner/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/_owner/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/_owner/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
@@ -1106,6 +1125,7 @@ export interface FileRoutesById {
   '/filme/$id/acao': typeof FilmeIdAcaoRoute
   '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
+  '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
   '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
   '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
   '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
@@ -1217,6 +1237,7 @@ export interface FileRouteTypes {
     | '/filme/$id'
     | '/galeria/avaliar'
     | '/listas/$id'
+    | '/meu-gosto/como-escolhe'
     | '/meu-gosto/excluir-conta'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
@@ -1234,6 +1255,7 @@ export interface FileRouteTypes {
     | '/filme/$id/acao'
     | '/galeria/avaliar/enviar'
     | '/importar/$pessoa/acao'
+    | '/meu-gosto/como-escolhe/enviar'
     | '/meu-gosto/programas/enviar'
     | '/participar/importar/enviar'
     | '/participar/indicar/enviar'
@@ -1342,6 +1364,7 @@ export interface FileRouteTypes {
     | '/filme/$id'
     | '/galeria/avaliar'
     | '/listas/$id'
+    | '/meu-gosto/como-escolhe'
     | '/meu-gosto/excluir-conta'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
@@ -1359,6 +1382,7 @@ export interface FileRouteTypes {
     | '/filme/$id/acao'
     | '/galeria/avaliar/enviar'
     | '/importar/$pessoa/acao'
+    | '/meu-gosto/como-escolhe/enviar'
     | '/meu-gosto/programas/enviar'
     | '/participar/importar/enviar'
     | '/participar/indicar/enviar'
@@ -1469,6 +1493,7 @@ export interface FileRouteTypes {
     | '/_owner/filme/$id'
     | '/_owner/galeria/avaliar'
     | '/_owner/listas/$id'
+    | '/_owner/meu-gosto/como-escolhe'
     | '/_owner/meu-gosto/excluir-conta'
     | '/_owner/meu-gosto/fila'
     | '/_owner/meu-gosto/importar'
@@ -1486,6 +1511,7 @@ export interface FileRouteTypes {
     | '/filme/$id/acao'
     | '/galeria/avaliar/enviar'
     | '/importar/$pessoa/acao'
+    | '/meu-gosto/como-escolhe/enviar'
     | '/meu-gosto/programas/enviar'
     | '/participar/importar/enviar'
     | '/participar/indicar/enviar'
@@ -1589,6 +1615,7 @@ export interface RootRouteChildren {
   FilmeIdAcaoRoute: typeof FilmeIdAcaoRoute
   GaleriaAvaliarEnviarRoute: typeof GaleriaAvaliarEnviarRoute
   ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
+  MeuGostoComoEscolheEnviarRoute: typeof MeuGostoComoEscolheEnviarRoute
   MeuGostoProgramasEnviarRoute: typeof MeuGostoProgramasEnviarRoute
   PessoasPessoaAcaoRoute: typeof PessoasPessoaAcaoRoute
   PessoasPessoaReivindicacaoRoute: typeof PessoasPessoaReivindicacaoRoute
@@ -2040,6 +2067,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerMeuGostoIndexRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/meu-gosto/como-escolhe': {
+      id: '/_owner/meu-gosto/como-escolhe'
+      path: '/meu-gosto/como-escolhe'
+      fullPath: '/meu-gosto/como-escolhe'
+      preLoaderRoute: typeof OwnerMeuGostoComoEscolheRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/meu-gosto/excluir-conta': {
       id: '/_owner/meu-gosto/excluir-conta'
       path: '/meu-gosto/excluir-conta'
@@ -2185,6 +2219,13 @@ declare module '@tanstack/react-router' {
       path: '/importar/$pessoa/acao'
       fullPath: '/importar/$pessoa/acao'
       preLoaderRoute: typeof ImportarPessoaAcaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/meu-gosto/como-escolhe/enviar': {
+      id: '/meu-gosto/como-escolhe/enviar'
+      path: '/meu-gosto/como-escolhe/enviar'
+      fullPath: '/meu-gosto/como-escolhe/enviar'
+      preLoaderRoute: typeof MeuGostoComoEscolheEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/meu-gosto/programas/enviar': {
@@ -2509,6 +2550,7 @@ interface OwnerRouteChildren {
   OwnerFilmeIdRoute: typeof OwnerFilmeIdRoute
   OwnerGaleriaAvaliarRoute: typeof OwnerGaleriaAvaliarRoute
   OwnerListasIdRoute: typeof OwnerListasIdRoute
+  OwnerMeuGostoComoEscolheRoute: typeof OwnerMeuGostoComoEscolheRoute
   OwnerMeuGostoExcluirContaRoute: typeof OwnerMeuGostoExcluirContaRoute
   OwnerMeuGostoFilaRoute: typeof OwnerMeuGostoFilaRoute
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
@@ -2549,6 +2591,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerFilmeIdRoute: OwnerFilmeIdRoute,
   OwnerGaleriaAvaliarRoute: OwnerGaleriaAvaliarRoute,
   OwnerListasIdRoute: OwnerListasIdRoute,
+  OwnerMeuGostoComoEscolheRoute: OwnerMeuGostoComoEscolheRoute,
   OwnerMeuGostoExcluirContaRoute: OwnerMeuGostoExcluirContaRoute,
   OwnerMeuGostoFilaRoute: OwnerMeuGostoFilaRoute,
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
@@ -2669,6 +2712,7 @@ const rootRouteChildren: RootRouteChildren = {
   FilmeIdAcaoRoute: FilmeIdAcaoRoute,
   GaleriaAvaliarEnviarRoute: GaleriaAvaliarEnviarRoute,
   ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,
+  MeuGostoComoEscolheEnviarRoute: MeuGostoComoEscolheEnviarRoute,
   MeuGostoProgramasEnviarRoute: MeuGostoProgramasEnviarRoute,
   PessoasPessoaAcaoRoute: PessoasPessoaAcaoRoute,
   PessoasPessoaReivindicacaoRoute: PessoasPessoaReivindicacaoRoute,
