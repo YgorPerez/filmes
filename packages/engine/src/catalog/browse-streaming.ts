@@ -10,12 +10,12 @@
 
 import { Effect, Schema } from 'effect'
 import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
-import type { WatchProviders } from '../sources/WatchProviders.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
+import type { WatchProviders } from '../sources/WatchProviders.ts'
 
 /** A streaming service the Galeria can filter by. */
 export interface BrowseService {
@@ -36,19 +36,29 @@ export interface BrowseStreaming {
 const STREAMING_OFF =
   'O filtro de streaming não vale agora: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.'
 
-/** The asked services, each once, or null with none. Fails
- * `invalid_usage` on one that is not a TMDB provider id. */
-export const servicesOf = (
-  services: ReadonlyArray<number> | undefined,
-): Effect.Effect<ReadonlySet<number> | null, EngineError> =>
-  services === undefined || services.length === 0
-    ? Effect.succeed(null)
-    : services.every((id) => Number.isSafeInteger(id) && id > 0)
-      ? Effect.succeed(new Set(services))
-      : engineError(
-          'invalid_usage',
-          'services: cada serviço é o id de um provedor do TMDB',
-        )
+/** The services part of the list filters (#988), for the caller that asks
+ * TMDB. */
+export interface ServiceFilter {
+  readonly include: ReadonlySet<number> | null
+  readonly exclude: ReadonlySet<number> | null
+}
+
+const offered = (offers: WatchProviders, services: ReadonlySet<number>) =>
+  [...offers.flatrate, ...offers.free, ...offers.ads].some((offer) =>
+    services.has(offer.id),
+  )
+
+/** Whether a film with these Brazilian offers (null: unknown) passes the
+ * services: on one included (when any is) and on none excluded. */
+export const passesServices = (
+  offers: WatchProviders | null,
+  filter: ServiceFilter,
+): boolean =>
+  (filter.include === null ||
+    (offers !== null && offered(offers, filter.include))) &&
+  (filter.exclude === null ||
+    offers === null ||
+    !offered(offers, filter.exclude))
 
 /** Whether the filter can run: without the TMDB key it warns and is off. */
 export const streamingOn: Effect.Effect<boolean, never, Environment | Run> =
@@ -58,15 +68,6 @@ export const streamingOn: Effect.Effect<boolean, never, Environment | Run> =
     yield* (yield* Run).warn(STREAMING_OFF)
     return false
   })
-
-const onService = (
-  offers: WatchProviders | null,
-  services: ReadonlySet<number>,
-) =>
-  offers !== null &&
-  [...offers.flatrate, ...offers.free, ...offers.ads].some((offer) =>
-    services.has(offer.id),
-  )
 
 /** A film's place in the order, where the next page starts after. */
 export interface Position {
@@ -91,20 +92,20 @@ export interface Walk<Row> {
 /** The films asked in one batch. */
 const BATCH = 24
 
-/** Looks at `rows` in order, keeping those `offers` put on one of
- * `services`, until `room` are kept: the kept, how many were looked at,
+/** Looks at `rows` in order, keeping those whose `offers` pass
+ * `services` (#988: on one included, on none excluded), until `room` are kept: the kept, how many were looked at,
  * and whether some were left unlooked. */
 function scan<Row>(
   rows: ReadonlyArray<Row>,
-  offers: ReadonlyArray<WatchProviders | null>,
-  services: ReadonlySet<number>,
+  offers: ReadonlyArray<Parameters<typeof passesServices>[0]>,
+  services: ServiceFilter,
   room: number,
 ) {
   const kept: Row[] = []
   let looked = 0
   while (looked < rows.length && kept.length < room) {
     const row = rows[looked]
-    if (row !== undefined && onService(offers[looked] ?? null, services))
+    if (row !== undefined && passesServices(offers[looked] ?? null, services))
       kept.push(row)
     looked += 1
   }
@@ -112,10 +113,10 @@ function scan<Row>(
 }
 
 /** Walks the films after `from` (`fetch` gives up to `n` of them in the
- * order) and keeps those on one of `services`, until `limit` are kept or
+ * order) and keeps those that pass `services`, until `limit` are kept or
  * `reach` were looked at. */
 export const walkServices = <Row extends WalkRow, E, R>(
-  services: ReadonlySet<number>,
+  services: ServiceFilter,
   bounds: { readonly limit: number; readonly reach: number },
   from: Position | null,
   fetch: (after: Position | null, n: number) => Effect.Effect<Row[], E, R>,

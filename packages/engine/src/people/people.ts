@@ -22,9 +22,16 @@ import {
   pyReprValue,
   pyStrValue,
   pyTruthy,
+  yamlToJson,
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import {
+  checkSettings,
+  encodeSettings,
+  isEmpty,
+  type ChoiceSettings,
+} from '../recommendation/choice-settings.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
@@ -241,6 +248,18 @@ const decodeProfile = (value: YamlValue | undefined): Profile => ({
   public: !(isMapping(value) && value.get('public') === false),
 })
 
+/** Her `settings:` (#1000), checked; nothing when she set none. */
+const decodeSettings = (
+  file: string,
+  value: YamlValue | undefined,
+): Effect.Effect<{ settings?: ChoiceSettings }, EngineError> => {
+  if (value === undefined || value === null) return Effect.succeed({})
+  const settings = checkSettings(yamlToJson(value))
+  return typeof settings === 'string'
+    ? Effect.fail(invalid(`${file}: settings: ${settings}`))
+    : Effect.succeed(isEmpty(settings) ? {} : { settings })
+}
+
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
   const value = field(map, key)
@@ -299,6 +318,7 @@ const decodeParts = (
       ),
       watchlist: yield* decodeWatchlist(file, listOf(frontmatter, 'watchlist')),
       profile: decodeProfile(frontmatter.get('profile')),
+      ...(yield* decodeSettings(file, frontmatter.get('settings'))),
       body,
     }
   })
@@ -400,6 +420,8 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('watchlist', encodeWatchlist(person.watchlist))
   if (!person.profile.public)
     front.set('profile', new Map<string, YamlValue>([['public', false]]))
+  if (person.settings !== undefined && !isEmpty(person.settings))
+    front.set('settings', encodeSettings(person.settings))
   return front
 }
 

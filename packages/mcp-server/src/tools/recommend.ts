@@ -9,6 +9,7 @@ import {
 import { Effect } from 'effect'
 import { z } from 'zod'
 import { withFilmFacts } from '../film-facts.ts'
+import { listFilterInput, resolveListFilters } from '../list-filters.ts'
 import { withSessionLink } from '../session-link.ts'
 import { defineTool, imdbId, invalidUsage, sessionId } from '../tool.ts'
 import { withSeenCheck } from './record-seen.ts'
@@ -74,6 +75,30 @@ export const PANEL = [
     steps: ['mais o pedido', 'pedido', 'equilibrado', 'gosto', 'mais o gosto'],
   },
   {
+    name: 'acclaim',
+    label: 'Aclamado ↔ Tanto faz',
+    defaultStep: 3,
+    steps: [
+      'bem aclamado',
+      'mais aclamado',
+      'normal',
+      'menos aclamado',
+      'tanto faz',
+    ],
+  },
+  {
+    name: 'fairness',
+    label: 'Justo com o grupo ↔ Maioria',
+    defaultStep: 3,
+    steps: [
+      'bem justo',
+      'mais justo',
+      'equilibrado',
+      'mais a maioria',
+      'a maioria',
+    ],
+  },
+  {
     name: 'discovery',
     label: 'Conhecido do gosto ↔ Descoberta',
     defaultStep: 3,
@@ -83,18 +108,6 @@ export const PANEL = [
       '20% de apostas',
       '40% de apostas',
       '60% de apostas',
-    ],
-  },
-  {
-    name: 'variety',
-    label: 'Parecidos entre si ↔ Variados',
-    defaultStep: 1,
-    steps: [
-      'tanto faz',
-      'um pouco variados',
-      'variados',
-      'bem variados',
-      'o mais variado possível',
     ],
   },
 ] as const
@@ -108,16 +121,28 @@ const person = z
   .string()
   .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
 
-/** `asked` with the names in `withPeople` as QIDs (#649). */
-export const withPersonIds = <A extends { withPeople?: ReadonlyArray<string> }>(
+/** `asked` with the names in `withPeople` as QIDs (#649), and the list
+ * filters' names as the engine's ids (#988). */
+export const withPersonIds = <
+  A extends {
+    withPeople?: ReadonlyArray<string>
+    filters?: Parameters<typeof resolveListFilters>[0]
+  },
+>(
   asked: A,
 ) =>
-  asked.withPeople === undefined
-    ? Effect.succeed(asked)
-    : Effect.map(personIds(asked.withPeople), (withPeople) => ({
-        ...asked,
-        withPeople,
-      }))
+  Effect.gen(function* () {
+    const { filters, ...rest } = asked
+    return {
+      ...rest,
+      ...(asked.withPeople !== undefined && {
+        withPeople: yield* personIds(asked.withPeople),
+      }),
+      ...(filters !== undefined && {
+        filters: yield* resolveListFilters(filters),
+      }),
+    }
+  })
 
 export default defineTool({
   name: 'recommend',
@@ -438,6 +463,23 @@ export default defineTool({
           'Nome de mais de uma pessoa é recusado com as opções; fora do Catálogo é unknown_target. Nunca afrouxa: `shortfall.people` ' +
           'diz quando faltam filmes com elas. Com session, fica nos refazeres seguintes sem repetir; pessoas novas trocam a lista inteira',
       ),
+    filters: z
+      .object({
+        include: listFilterInput
+          .optional()
+          .describe(
+            'os valores a incluir: fica o filme de um deles em cada campo (OU dentro do campo, E entre campos)',
+          ),
+        exclude: listFilterInput
+          .optional()
+          .describe('os valores a excluir: sai o filme com qualquer um deles'),
+      })
+      .optional()
+      .describe(
+        'Filtros de lista, como os da Galeria: "terror ou suspense dos anos 90, sem nada da Netflix", "sem anime", "nada do Tarantino". ' +
+          'Gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada e pessoa, cada um com valores a incluir e a excluir. ' +
+          'Nunca afrouxa. Com session, fica nos refazeres seguintes sem repetir; filtros novos substituem, e `{}` tira',
+      ),
     noWithPeople: z
       .boolean()
       .optional()
@@ -495,7 +537,8 @@ export default defineTool({
         'o Painel: um passo de 1 a 5 por régua, só nas réguas que o Dono mexeu; a que falta fica no padrão. ' +
           'Só empurra a ordem, nunca tira filme. Traduza o pedido em passos: "mais desconhecido" é popularity 4, ' +
           '"bem desconhecido" popularity 5; "mais leve" tone 2, "bem pesado" tone 5; "algo recente" era 2, "clássico" era 4, ' +
-          '"bem antigo" era 5; "me surpreende" discovery 4, "sem arriscar" discovery 1; "variados" variety 3. ' +
+          '"bem antigo" era 5; "premiado" ou "aclamado" acclaim 2, "tanto faz a crítica" acclaim 5; ' +
+          '"justo com o grupo" fairness 2, "a maioria decide" fairness 5; "me surpreende" discovery 4, "sem arriscar" discovery 1. ' +
           'Com session, fica nos refazeres seguintes sem repetir; um Painel diferente do da versão ' +
           '(`{}` volta tudo ao padrão) troca a lista inteira. Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
       ),

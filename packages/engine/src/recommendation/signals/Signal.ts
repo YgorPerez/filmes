@@ -88,6 +88,9 @@ export interface Signal {
   /** Whether the film lines are a request bonus, what the request asked
    * for: the Pedido ↔ Gosto slider multiplies them (#490). */
   readonly requested?: boolean
+  /** Whether the film lines are a bonus for the film's acclaim: the
+   * Aclamado ↔ Tanto faz slider multiplies them (#1007). */
+  readonly acclaim?: boolean
 }
 
 const candidateLists = new WeakMap<ReadonlyMap<string, Candidate>, string>()

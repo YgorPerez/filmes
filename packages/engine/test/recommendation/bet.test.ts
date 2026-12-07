@@ -228,16 +228,6 @@ describe('the bet in the Recomendação', () => {
       ids(plain).slice(0, 7),
     )
   })
-
-  test('with MMR on, MMR picks the other places and leaves the bet', async () => {
-    const fixture = useFixture()
-    const vars = betWeights(fixture, ['lambda = 1.0', 'lambda = 0.5'])
-    const plain = await bruno(fixture, vars, { count: 4 })
-    const out = await bruno(fixture, vars, { seed: '2026-11-20-bruno' })
-
-    expect(bets(out)).toEqual([[5, PEQUENOS_MILAGRES]])
-    expect(ids(out).slice(0, 4)).toEqual(ids(plain))
-  })
 })
 
 describe('the bet in the Recomendação', () => {

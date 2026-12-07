@@ -7,6 +7,7 @@ import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './kit/shelf-label'
 import { FilmCover } from './kit/film-cover'
+import { APP_PICK, AppPickSeal } from './kit/sticker'
 import { NOMINATE } from './nominate.copy'
 import { PARTICIPATION } from './session-link.copy'
 import { sessionPath } from '#/content/session-paths'
@@ -275,11 +276,15 @@ function LinkFilmRow({
         />
       </div>
       <div className="flex min-w-0 flex-col gap-xs">
+        {film.appPick && <AppPickSeal className="self-start" />}
         <p className="font-display text-row-title text-balance">
           <span className="text-ink-2 tabular-nums">{`${film.position}. `}</span>
           {film.title}
         </p>
         <FilmFacts film={film} />
+        {film.appPick && (
+          <p className="text-meta text-ink-2">{APP_PICK.hint}</p>
+        )}
         {film.nomination && (
           <p className="font-display text-meta text-ink">
             {NOMINATE.by(film.nomination.by)}

@@ -73,6 +73,7 @@ export const CONSTRAINT_ORDER = [
   'watchlist_only', // só das listas (#504)
   'no_violence', // nada violento (#539)
   'min_duration', // duração mínima (#540)
+  'list_filters', // filtros de lista, com exclusão (#988)
   'exceptions', // as Exceções da Sessão (#537)
 ] as const
 export type ConstraintName = (typeof CONSTRAINT_ORDER)[number]

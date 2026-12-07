@@ -20,6 +20,7 @@ import { minRatingModule, type MinRatingRequest } from './min-rating.ts'
 import { minVotesModule, type MinVotesRequest } from './min-votes.ts'
 import { minDurationModule, type MinDurationRequest } from './min-duration.ts'
 import { languageModule, type LanguageRequest } from './language.ts'
+import { listFiltersModule, type ListFiltersRequest } from './list-filters.ts'
 import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
 import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
 import { onlyOursModule, type OnlyOursRequest } from './only-ours.ts'
@@ -66,6 +67,7 @@ export type ConstraintRequest = YearRequest &
   OnlyOursRequest &
   WatchlistOnlyRequest &
   MinDurationRequest &
+  ListFiltersRequest &
   ExceptionsRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
@@ -94,6 +96,7 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   watchlistOnlyModule,
   noViolenceModule,
   minDurationModule,
+  listFiltersModule,
   exceptionsModule,
 ]
 
@@ -127,9 +130,7 @@ const AUTOMATIC = new Set(['out_of_session', 'exceptions'])
 
 /** `constraintLabel` for a summary of the request: null for a Restrição
  * the engine turned on by itself. */
-export const askedConstraintLabel = (
-  stored: StoredConstraint,
-): string | null =>
+export const askedConstraintLabel = (stored: StoredConstraint): string | null =>
   AUTOMATIC.has(stored.name) ? null : constraintLabel(stored)
 
 /** The stored Restrições of the current version, by name (the last one
