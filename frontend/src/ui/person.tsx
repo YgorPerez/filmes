@@ -68,6 +68,9 @@ import { FavoritesSlip } from './person-favorites'
 import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PushSettings } from './push-settings'
+import { NameSlip } from './person-name'
+import { MyTasteTabs } from './my-taste-tabs'
+import { myTastePath, type MyTasteTab } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
 import { buttonVariants } from './kit/button-variants'
 import { shortDate, weekdayDate } from './dates'
@@ -203,6 +206,8 @@ type PersonScreenProps = {
   /** With the JavaScript, the preview of an Ajuste before it is saved
    * (#544). */
   previewAdjustment?: PreviewAdjustment
+  /** On Meu gosto, the tab open (#926). */
+  tab?: MyTasteTab
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -239,11 +244,16 @@ export function PersonScreen({
   banner,
   children,
   previewAdjustment,
+  tab = 'gosto',
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl min-[900px]:max-w-[1040px]">
+    // Meu gosto is one column at every width (#926): two columns of
+    // fichas of different heights never ended together.
+    <main
+      className={`mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl ${own ? '' : 'min-[900px]:max-w-[1040px]'}`}
+    >
       {banner}
       {!own && (
         <a
@@ -263,10 +273,12 @@ export function PersonScreen({
             <AdjustmentPreviewer.Provider value={previewAdjustment}>
               <EditingItem initial={editing} saved={saved}>
                 <PersonHeader slug={slug} page={page} own={own} />
+                {own && <MyTasteTabs current={tab} />}
                 <PersonColumns
                   slug={slug}
                   page={page}
                   own={own}
+                  tab={tab}
                   start={start}
                   trakt={trakt}
                   pending={pending}
@@ -278,6 +290,7 @@ export function PersonScreen({
                         where="pessoa"
                         done={showDone}
                         finished
+                        slip={own}
                       />
                     )
                   }
@@ -286,13 +299,15 @@ export function PersonScreen({
                   profile={profile}
                   myData={myData}
                   push={push}
-                />
+                >
+                  {own && children}
+                </PersonColumns>
               </EditingItem>
             </AdjustmentPreviewer.Provider>
           </ActionForms>
         </PostedAt.Provider>
       )}
-      {children}
+      {!own && children}
     </main>
   )
 }
@@ -313,15 +328,19 @@ type PersonColumnsProps = {
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
   myData?: ReactNode
   push?: PushSettingsView | null
+  /** Meu gosto's tab (#926). */
+  tab: MyTasteTab
+  /** What Meu gosto's route adds to Conta: Bloqueados (#604). */
+  children?: ReactNode
 }
 
-/** From 900px, two columns in the order a phone reads them (#273): on
- * another Pessoa's page, what the Dono acts on at the left (the open
- * questions, the Vetos, the Já vistos) and her Sessões and Notas at the
- * right; on Meu gosto, the glance and the Notas first. Her Compatibilidade
- * (#403) follows the Notas in both. Then, the whole
- * width, "Afinar" and, on another Pessoa's page, "Remover Pessoa": the
- * DOM, the focus and the screen go the same way at every width. */
+/** Another Pessoa's page from 900px: two columns in the order a phone
+ * reads them (#273), what the Dono acts on at the left (her Favoritos, the
+ * open questions, the Vetos, the Já vistos) and her Sessões and Notas at
+ * the right, her Compatibilidade (#403) after the Notas. Then, the whole
+ * width, "Afinar", the claim link and "Remover Pessoa": the DOM, the focus
+ * and the screen go the same way at every width. Meu gosto is one column,
+ * split in tabs (#926): `OwnTab`. */
 function PersonColumns({
   slug,
   page,
@@ -336,6 +355,8 @@ function PersonColumns({
   profile,
   myData,
   push,
+  tab,
+  children,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
   const posted = spot === undefined ? undefined : sectionOfSpot(spot)
@@ -357,79 +378,70 @@ function PersonColumns({
       trakt={trakt}
     />
   )
+  const refine = (
+    <Refine
+      slug={slug}
+      page={page}
+      open={posted !== undefined && REFINE.has(posted)}
+    />
+  )
+  if (own)
+    return (
+      <OwnTab
+        tab={tab}
+        slug={slug}
+        page={page}
+        start={start}
+        pending={pending}
+        taste={taste}
+        favorites={favorites}
+        notes={notes}
+        refine={refine}
+        shows={shows}
+        programs={programs}
+        stremio={stremio}
+        profile={profile}
+        myData={myData}
+        push={push}
+        keepers={
+          page.keepers && (
+            <KeepersFold
+              slug={slug}
+              keepers={page.keepers}
+              open={posted === 'cuidam' || undefined}
+              status={<SpotStatus id="cuidam" />}
+            />
+          )
+        }
+      >
+        {children}
+      </OwnTab>
+    )
   return (
     <>
       <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
-        {own ? (
-          <OwnColumns
-            slug={slug}
-            page={page}
-            start={start}
-            pending={pending}
-            taste={taste}
-            favorites={favorites}
-            notes={notes}
-            shows={shows}
-            programs={programs}
-            stremio={stremio}
-            profile={profile}
-            myData={myData}
-            push={push}
-          />
-        ) : (
-          <>
-            <div className={column}>
-              {favorites}
-              <Taste slug={slug} page={page} />
-              {stremio}
-            </div>
-            <div className={column}>
-              {shows}
-              <SessionsWith page={page} />
-              {notes}
-            </div>
-          </>
-        )}
+        <div className={column}>
+          {favorites}
+          <Taste slug={slug} page={page} />
+          {stremio}
+        </div>
+        <div className={column}>
+          {shows}
+          <SessionsWith page={page} />
+          {notes}
+        </div>
       </div>
-      <Refine
-        slug={slug}
-        page={page}
-        open={posted !== undefined && REFINE.has(posted)}
-      />
-      {!own && !page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
-      {own && page.keepers && (
-        <KeepersFold
-          slug={slug}
-          keepers={page.keepers}
-          open={posted === 'cuidam' || undefined}
-          status={<SpotStatus id="cuidam" />}
-        />
-      )}
-      {!own && <RemovePerson slug={slug} page={page} />}
-      {own && <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />}
+      {refine}
+      {!page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
+      <RemovePerson slug={slug} page={page} />
     </>
   )
 }
 
 const column = 'flex min-w-0 flex-col gap-2xl'
 
-/** Meu gosto's columns: the glance and the Notas, then what is in it and
- * the taste. */
-function OwnColumns({
-  slug,
-  page,
-  start,
-  pending,
-  taste,
-  favorites,
-  notes,
-  shows,
-  programs,
-  stremio,
-  profile,
-  myData,
-  push,
-}: {
+type OwnTabProps = {
+  tab: MyTasteTab
   slug: string
   page: PersonPage
   start?: MyStart
@@ -437,6 +449,7 @@ function OwnColumns({
   taste: TasteSummary | null
   favorites: ReactNode
   notes: ReactNode
+  refine: ReactNode
   shows: ReactNode
   programs?: ReactNode
   stremio?: ReactNode
@@ -444,28 +457,88 @@ function OwnColumns({
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
   myData?: ReactNode
   push?: PushSettingsView | null
-}) {
+  keepers: ReactNode
+  children?: ReactNode
+}
+
+/** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
+ * her Favoritos, her shows, her Notas, what she said and Afinar, then her
+ * Programas. Dados e apps: the connector and the steps she skipped, Stremio
+ * and her package. Avisos: her browsers. Conta: her name, her Perfil, who
+ * keeps her, whom she blocks, and last, apart, Excluir minha conta. */
+function OwnTab(props: OwnTabProps) {
+  const { tab, slug, page, start, stremio, myData, push } = props
+  switch (tab) {
+    case 'gosto':
+      return <TasteTab {...props} />
+    case 'dados':
+      return (
+        <div className={column}>
+          {start && <MyStartSections start={start} person={slug} />}
+          {stremio}
+          {myData ?? <MyDataDownload />}
+        </div>
+      )
+    case 'avisos':
+      return (
+        <div className={column}>
+          {push !== undefined && <PushSettings initial={push} />}
+        </div>
+      )
+    case 'conta':
+      return <AccountTab {...props} name={page.name} />
+  }
+}
+
+/** Meu gosto's Gosto (#926). */
+function TasteTab({
+  slug,
+  page,
+  start,
+  pending,
+  taste,
+  favorites,
+  notes,
+  refine,
+  shows,
+  programs,
+}: OwnTabProps) {
   return (
-    <>
-      <div className={column}>
-        <Glance page={page} start={start} pending={pending} taste={taste} />
-        {favorites}
-        {shows}
-        {notes}
-      </div>
-      <div className={column}>
-        <Contents page={page} />
-        <Taste slug={slug} page={page} />
-        {programs}
-        {stremio}
-        {/* The connector and the skipped steps go right, so the two
-            columns end near each other on a desktop (#274). */}
-        {start && <MyStartSections start={start} person={slug} />}
-        {push !== undefined && <PushSettings initial={push} />}
-        {profile}
-        {myData ?? <MyDataDownload />}
-      </div>
-    </>
+    <div className={column}>
+      <Glance page={page} start={start} pending={pending} taste={taste} />
+      <Contents page={page} />
+      {favorites}
+      {shows}
+      {notes}
+      <Taste slug={slug} page={page} />
+      {refine}
+      {programs}
+    </div>
+  )
+}
+
+/** Meu gosto's Conta (#926): Excluir minha conta closes it, apart. */
+function AccountTab({
+  slug,
+  name,
+  profile,
+  keepers,
+  children,
+}: OwnTabProps & { name: string }) {
+  const problem = useRefusedField('nome')
+  return (
+    <div className={column}>
+      <NameSlip
+        slug={slug}
+        name={name}
+        status={<SpotStatus id="nome" />}
+        problem={problem}
+      />
+      {profile}
+      {keepers}
+      {children}
+      <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />
+    </div>
   )
 }
 
@@ -990,7 +1063,7 @@ function Glance({
       : goal !== undefined && notes < goal
         ? [glance.steps.rate, RATINGS_PATH]
         : connector && !connector.done && !connector.skipped
-          ? [glance.steps.connector, '#conector']
+          ? [glance.steps.connector, myTastePath('dados', 'conector')]
           : page.openQuestions.length > 0
             ? [glance.steps.questions, '#perguntas']
             : [glance.steps.ask, '/sessoes/nova']

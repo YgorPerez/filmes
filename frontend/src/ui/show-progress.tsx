@@ -9,6 +9,7 @@ import { buttonVariants } from './kit/button-variants'
 import { FilmCover } from './kit/film-cover'
 import { Icon } from './kit/icon'
 import { PostForm } from './kit/post-form'
+import { Slip } from './kit/slip'
 import { Alert } from './kit/status'
 import { SHOW_PROGRESS } from './show-progress.copy'
 import { personTarget, type ShowFormTarget } from './show-form-target'
@@ -274,6 +275,8 @@ export function ShowProgress({
   where: ShowFormWhere
   done?: ShowDone
   finished?: boolean
+  /** In a slip, as every ficha of Meu gosto (#926). */
+  slip?: boolean
 }) {
   return (
     <ShowListSection
@@ -291,23 +294,18 @@ export function ShowListSection({
   target,
   done,
   finished = false,
+  slip = false,
 }: {
   shows: ShowList
   target: ShowFormTarget
   done?: ShowDone
   finished?: boolean
+  slip?: boolean
 }) {
   const ended = finished ? shows.finished : []
   if (shows.watching.length === 0 && ended.length === 0 && !done) return null
-  return (
-    <section
-      id={ANCHOR}
-      aria-labelledby={`${ANCHOR}-titulo`}
-      className="flex scroll-mt-2xl flex-col gap-lg"
-    >
-      <h2 id={`${ANCHOR}-titulo`} className="font-display text-step-title">
-        {SHOW_PROGRESS.title}
-      </h2>
+  const body = (
+    <>
       {done && (
         <ShowDoneStatus
           done={done}
@@ -341,6 +339,24 @@ export function ShowListSection({
           </ul>
         </>
       )}
+    </>
+  )
+  if (slip)
+    return (
+      <Slip id={ANCHOR} title={SHOW_PROGRESS.title}>
+        {body}
+      </Slip>
+    )
+  return (
+    <section
+      id={ANCHOR}
+      aria-labelledby={`${ANCHOR}-titulo`}
+      className="flex scroll-mt-2xl flex-col gap-lg"
+    >
+      <h2 id={`${ANCHOR}-titulo`} className="font-display text-step-title">
+        {SHOW_PROGRESS.title}
+      </h2>
+      {body}
     </section>
   )
 }

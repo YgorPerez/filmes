@@ -4,7 +4,8 @@ import { MODERATION_ACTION } from '#/content/moderation-form'
 import { shortDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
 import { PostForm } from './kit/post-form'
-import { Alert, Section } from './person-parts'
+import { Slip } from './kit/slip'
+import { Alert } from './person-parts'
 import { MODERATION } from './moderation.copy'
 
 /** Bloqueados, in Meu gosto (#604): whom she blocks, each with
@@ -19,7 +20,7 @@ export function BlockedPeople({
 }) {
   const { blocked } = MODERATION
   return (
-    <Section id="bloqueados" title={blocked.title} lead={blocked.lead}>
+    <Slip id="bloqueados" title={blocked.title} lead={blocked.lead}>
       {children}
       {people === null ? (
         <Alert>{blocked.unavailable}</Alert>
@@ -61,6 +62,6 @@ export function BlockedPeople({
           ))}
         </ul>
       )}
-    </Section>
+    </Slip>
   )
 }

@@ -31,6 +31,7 @@ export function Home({
   reminder,
   shows = null,
   showDone,
+  name,
 }: {
   home: HomeData
   shelves?: Promise<HomeShelves>
@@ -39,6 +40,8 @@ export function Home({
   shows?: ShowsView | null
   /** What the last marking did. */
   showDone?: ShowDone
+  /** The guide's question of her name (#926). */
+  name?: ReactNode
 }) {
   const setup = home.setup
   const guiding = setup !== null && isGuiding(setup)
@@ -70,6 +73,7 @@ export function Home({
           person={home.person}
           mcpUrl={home.mcpUrl}
           fold={home.latest !== null}
+          name={name}
         />
       )}
     </main>

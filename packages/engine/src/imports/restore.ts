@@ -93,7 +93,11 @@ export interface RestoreReport {
     readonly sessions: number
     /** The other Pessoas' files (the ones she kept). */
     readonly people: number
-    /** Diário, Listas, Seguir and the other social kinds. */
+    /** Her own Diário's entries (#926): counted apart, they are hers. */
+    readonly diary: number
+    /** Her own Listas. */
+    readonly lists: number
+    /** Seguir, Curtidas, Comentários, Bloqueios and Denúncias. */
     readonly social: number
     /** The Casas she is a member of, with their Coleções. */
     readonly households: number
@@ -182,6 +186,8 @@ const NOT_SOCIAL = new Set([
   'programs',
   'episodes',
   'favorites',
+  'diary',
+  'lists',
   ...HOUSEHOLDS,
   ...DEVICES,
 ])
@@ -195,6 +201,8 @@ const ignoredOf = (pack: Package) => {
     people: count(
       (f) => f.kind === 'people' && f.path !== personFile(pack.self),
     ),
+    diary: count((f) => f.kind === 'diary'),
+    lists: count((f) => f.kind === 'lists'),
     social: count((f) => !NOT_SOCIAL.has(f.kind)),
     households: count((f) => HOUSEHOLDS.has(f.kind)),
     devices: count((f) => DEVICES.has(f.kind)),

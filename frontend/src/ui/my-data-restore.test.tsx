@@ -32,6 +32,8 @@ const REPORT: RestoreReport = {
   ignored: {
     sessions: 2,
     people: 1,
+    diary: 0,
+    lists: 0,
     social: 0,
     households: 0,
     devices: 0,
@@ -44,16 +46,22 @@ it('lists what the package brings, and confirms that same upload', () => {
     name: MY_DATA_RESTORE.previewTitle,
   })
 
+  const [added, ignored] = within(form).getAllByRole('list')
   expect(
-    within(form)
+    within(added!)
       .getAllByRole('listitem')
       .map((item) => item.textContent),
   ).toEqual(['12 Já vistos (com ou sem nota)', '1 Veto'])
+  expect(
+    within(ignored!)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual([
+    MY_DATA_RESTORE.ignored.sessions(2),
+    MY_DATA_RESTORE.ignored.people(1),
+  ])
   expect(within(form).getByText(MY_DATA_RESTORE.fromOther('ana'))).toBeTruthy()
   expect(within(form).getByText(MY_DATA_RESTORE.kept(1))).toBeTruthy()
-  expect(
-    within(form).getByText(/2 Sessões do pacote não voltam/u).textContent,
-  ).toContain('1 arquivo de outras Pessoas')
   const fields = new FormData(form as HTMLFormElement)
   expect([...fields.entries()]).toEqual([
     ['acao', 'confirmar'],
@@ -75,6 +83,8 @@ it('with nothing new, says so and has no Restaurar', () => {
         ignored: {
           sessions: 0,
           people: 0,
+          diary: 0,
+          lists: 0,
           social: 0,
           households: 0,
           devices: 0,
@@ -119,6 +129,8 @@ it('counts in the singular and the plural', () => {
         ignored: {
           sessions: 1,
           people: 1,
+          diary: 1,
+          lists: 2,
           social: 1,
           households: 0,
           devices: 0,
@@ -127,10 +139,12 @@ it('counts in the singular and the plural', () => {
     />,
   )
   expect(screen.getByText(MY_DATA_RESTORE.kept(3))).toBeTruthy()
-  expect(screen.getByText(MY_DATA_RESTORE.ignored(1, 2)).textContent).toContain(
-    '1 Sessão do pacote não volta',
+  expect(
+    screen.getByText(MY_DATA_RESTORE.ignored.sessions(1)).textContent,
+  ).toBe('1 Sessão: tem outras pessoas, e o gosto delas não vira o seu.')
+  // Her own Diário and Listas apart from the other Pessoas' files (#926).
+  expect(screen.getByText(MY_DATA_RESTORE.ignored.mine(1, 2)).textContent).toBe(
+    '1 entrada do seu Diário e 2 Listas suas: a restauração traz só o gosto. Elas continuam no ZIP.',
   )
-  expect(MY_DATA_RESTORE.ignored(0, 1)).toBe(
-    '1 arquivo de outras Pessoas, do Diário, das Listas, de quem você segue, das Casas e dos aparelhos não volta.',
-  )
+  expect(MY_DATA_RESTORE.ignored.social(1)).toContain('1 arquivo de quem')
 })

@@ -806,6 +806,12 @@ export {
   type FavoritesSetInput,
 } from './people/favorites.ts'
 export {
+  NAME_MAX,
+  personRename,
+  type PersonRenameInput,
+  type PersonRenameResult,
+} from './people/rename.ts'
+export {
   stremioAnswer,
   stremioConnect,
   stremioDisconnect,
