@@ -841,7 +841,6 @@ const withBet = (
   r: Ranking,
   betOdds: ReadonlyMap<string, BetCandidate>,
   pool: ReadonlyArray<Ordered>,
-  chosen: ReadonlyArray<Ordered>,
   places: number,
   slots: { readonly count: number; readonly beforeFirst: number },
 ): RankEffect<BetFill> =>
@@ -898,7 +897,7 @@ const placeFresh = (
     const { regular, bets, cautious } =
       first === undefined
         ? noBets(yield* fill(r, ordered, count))
-        : yield* withBet(r, betOdds, ordered, [], count, {
+        : yield* withBet(r, betOdds, ordered, count, {
             count: places.length,
             beforeFirst: first - 1,
           })
@@ -1003,7 +1002,6 @@ const placeRegenerated = (
       r,
       betOdds,
       others,
-      fixed,
       places,
       {
         count: open.length,
