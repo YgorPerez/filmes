@@ -691,8 +691,9 @@ function RatingBar({
   const [empty, setEmpty] = useState(false)
   return (
     <section
+      data-action-bar=""
       aria-label={RATINGS.bar}
-      className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 -mx-lg flex flex-col gap-2xs rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0"
+      className="sticky bottom-0 z-10 -mx-lg flex flex-col gap-2xs rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
     >
       <form
         method="post"

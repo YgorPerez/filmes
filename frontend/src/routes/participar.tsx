@@ -14,6 +14,7 @@ import { GuestJoin } from '#/ui/guest-link'
 import { JoinCodeForm } from '#/ui/join-code'
 import { JOIN_CODE } from '#/ui/join-code.copy'
 import { SiteFooter } from '#/ui/kit/site-footer'
+import { BrandBar } from '#/ui/outside-shell'
 import { LinkHeader, LinkPicker, LinkUnavailable } from '#/ui/session-link'
 import { PARTICIPATION } from '#/ui/session-link.copy'
 
@@ -84,6 +85,7 @@ function SessionLinkRoute() {
     // `overflow-x-clip`: the card dragged at 390px turns past the edge,
     // and the page must not grow sideways mid-swipe (pass 4 F6).
     <div className="flex min-h-dvh flex-col overflow-x-clip bg-ground">
+      <BrandBar column="max-w-[640px] max-[480px]:px-lg" />
       <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
         {typing ? (
           <JoinCodeForm refusal={codigo} page />

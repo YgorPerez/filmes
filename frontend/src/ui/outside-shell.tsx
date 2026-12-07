@@ -22,6 +22,21 @@ export function Brand() {
 
 export const BAR = 'mx-auto flex min-h-[56px] items-center px-2xl py-2xs'
 
+/** The case-black bar with "filmes" as a name, not a link, over a page
+ * someone opens without a Conta (`/entrar`, the Session link): there, the
+ * start page would only be Entrar again. `column` is the page's width, so
+ * "filmes" sits over its left edge (#921: the guest's page had no name of
+ * the site at all). */
+export function BrandBar({ column }: { column: string }) {
+  return (
+    <header className="bg-case">
+      <p className={`${BAR} font-display text-brand text-case-ink ${column}`}>
+        {SHELL.brand}
+      </p>
+    </header>
+  )
+}
+
 /** A page with no Dono (the 404 and the error outside the shell,
  * `/creditos` logged out): the case-black bar with "filmes" leading home,
  * over the page, in the 720px column, and the footer. The page carries its
@@ -41,7 +56,7 @@ export function OutsideShell({
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="bg-case text-case-ink">
-        <div className={`${BAR} max-w-[720px] justify-between`}>
+        <div className={`${BAR} max-w-page justify-between`}>
           <Brand />
           {signIn && (
             <a
