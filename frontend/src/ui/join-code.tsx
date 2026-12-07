@@ -10,15 +10,14 @@ import { JOIN_CODE } from './join-code.copy'
 // Session's six characters from under the Cartaz's QR instead of the long
 // link. A plain form: it works before the JavaScript.
 
-/** The field, with why the server sent the last code back. `page`: it is
- * the whole page (no link at all), so its title is the page's. */
-export function JoinCodeForm({
-  refusal,
-  page = false,
-}: {
+type JoinCodeFormProps = {
   refusal?: JoinCodeRefusal
   page?: boolean
-}) {
+}
+
+/** The field, with why the server sent the last code back. `page`: it is
+ * the whole page (no link at all), so its title is the page's. */
+export function JoinCodeForm({ refusal, page = false }: JoinCodeFormProps) {
   const heading = useId()
   const problem = useId()
   const Title = page ? 'h1' : 'h2'

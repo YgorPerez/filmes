@@ -3,7 +3,7 @@ import { expect, within } from 'storybook/test'
 import { PosterCard } from './poster-card'
 import { SAMPLE_FILMS } from './sample-films'
 import { ShelfItem, ShelfRow, ShelfRowSkeleton } from './shelf-row'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 function Shelf() {
   return (

@@ -75,7 +75,7 @@ import { NameSlip } from './person-name'
 import { MyTasteTabs } from './my-taste-tabs'
 import { myTastePath, type MyTasteTab } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { shortDate, weekdayDate } from './dates'
 import { FilmTitle } from './kit/film-title'
 
@@ -828,7 +828,6 @@ type NotesProps = {
 function Notes({ slug, own, page, pending, trakt }: NotesProps) {
   const { notes } = PERSON
   const { ratings, predictionError } = page
-  const option = buttonClass({ variant: 'secondary' })
   // The count is her scale's, as the glance and the Notas screen say it
   // (#923, #1044); the rest of her Notas in force say why they are apart.
   const scale = page.progress?.rated
@@ -858,30 +857,7 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
           )}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-xs">
-        {own && (
-          // An option: the glance's next step is the page's orange button.
-          <a href={RATINGS_PATH} className={option}>
-            {notes.rate}
-          </a>
-        )}
-        {!own && page.ratingMode && (
-          <a href={ratingModeHref({ pessoa: slug })} className={option}>
-            {notes.ratingMode(page.name)}
-          </a>
-        )}
-        {own && (
-          <a href={DIARY_PATH} className={option}>
-            {notes.diary}
-          </a>
-        )}
-        <a href={importsPath(slug, own)} className={option}>
-          {notes.import}
-        </a>
-        <a href={statsPath(slug)} className={option}>
-          {notes.stats}
-        </a>
-      </div>
+      <NotesLinks slug={slug} own={own} page={page} />
       {trakt && <TraktStatus state={trakt} />}
       {ratings !== null && ratings.length > 0 && (
         <>
@@ -890,6 +866,47 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
         </>
       )}
     </Panel>
+  )
+}
+
+/** Where her Notas come from and go: Dar notas, the rating mode, the
+ * Diário, the import and her Estatísticas. */
+function NotesLinks({
+  slug,
+  own,
+  page,
+}: {
+  slug: string
+  own: boolean
+  page: PersonPage
+}) {
+  const { notes } = PERSON
+  const option = buttonClass({ variant: 'secondary' })
+  return (
+    <div className="flex flex-wrap items-center gap-xs">
+      {own && (
+        // An option: the glance's next step is the page's orange button.
+        <a href={RATINGS_PATH} className={option}>
+          {notes.rate}
+        </a>
+      )}
+      {!own && page.ratingMode && (
+        <a href={ratingModeHref({ pessoa: slug })} className={option}>
+          {notes.ratingMode(page.name)}
+        </a>
+      )}
+      {own && (
+        <a href={DIARY_PATH} className={option}>
+          {notes.diary}
+        </a>
+      )}
+      <a href={importsPath(slug, own)} className={option}>
+        {notes.import}
+      </a>
+      <a href={statsPath(slug)} className={option}>
+        {notes.stats}
+      </a>
+    </div>
   )
 }
 
@@ -1459,36 +1476,53 @@ function Adjustments({ slug, page }: Part) {
         </p>
       )}
       {(['people', 'film'] as const).map((group) => (
-        <section
+        <AdjustmentGroup
           key={group}
-          aria-labelledby={`ajustes-${group}`}
-          className="flex flex-col"
-        >
-          <h3
-            id={`ajustes-${group}`}
-            className="font-display text-label text-ink-2 uppercase"
-          >
-            {adjustments.groups[group]}
-          </h3>
-          <ul className="flex flex-col">
-            {PERSON.linkGroups[group].map((link) => (
-              <li
-                key={link}
-                id={`ajuste-${link}`}
-                className="scroll-mt-2xl border-rule py-md not-first:border-t"
-              >
-                <AdjustmentForm
-                  slug={slug}
-                  link={link}
-                  legend={adjustments.level(PERSON.links[link])}
-                  current={levelOf(link)}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
+          group={group}
+          slug={slug}
+          levelOf={levelOf}
+        />
       ))}
     </Panel>
+  )
+}
+
+/** One group of Ajustes (the people, the film): a form for each link. */
+function AdjustmentGroup({
+  group,
+  slug,
+  levelOf,
+}: {
+  group: 'people' | 'film'
+  slug: string
+  levelOf: (link: string) => PersonPage['adjustments'][number] | undefined
+}) {
+  const { adjustments } = PERSON
+  return (
+    <section aria-labelledby={`ajustes-${group}`} className="flex flex-col">
+      <h3
+        id={`ajustes-${group}`}
+        className="font-display text-label text-ink-2 uppercase"
+      >
+        {adjustments.groups[group]}
+      </h3>
+      <ul className="flex flex-col">
+        {PERSON.linkGroups[group].map((link) => (
+          <li
+            key={link}
+            id={`ajuste-${link}`}
+            className="scroll-mt-2xl border-rule py-md not-first:border-t"
+          >
+            <AdjustmentForm
+              slug={slug}
+              link={link}
+              legend={adjustments.level(PERSON.links[link])}
+              current={levelOf(link)}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

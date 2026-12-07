@@ -7,7 +7,7 @@ import {
 import { readPeopleList } from '#/content/people'
 import { isPeopleNotice, isPeopleRefusal } from '#/content/people-search'
 import { PeopleList } from '#/ui/people'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/pessoas/')({
   // The list sits in a Pessoa's column, so the bar takes it too (#273).

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Icon } from './icons'
-import { formatNota, Poster } from './poster'
+import { Poster } from './poster'
+import { formatNota } from './nota'
 import { Skeleton, SkeletonText } from './skeleton'
 
 // The head of a film's page (#986), the screen the owner found "horrible"
@@ -19,7 +20,7 @@ import { Skeleton, SkeletonText } from './skeleton'
 // parent's 16px gutter (`bleed`) for that. Its sizes follow its own box
 // (a container query), so the desktop's side sheet keeps the phone's.
 
-export type FilmHeaderFilm = {
+type FilmHeaderFilm = {
   title: string
   originalTitle?: string | null
   /** "1994 · 2h 22 · Drama" */
@@ -106,14 +107,31 @@ function Backdrop({ src }: { src: string }) {
   )
 }
 
-export function FilmHeader({
-  film,
-  actions,
-  badge,
-  as: Heading = 'h1',
-  bleed = false,
-  className,
-}: {
+/** IMDb's note and the Nota prevista, when there is either. */
+function Scores({ film }: { film: FilmHeaderFilm }) {
+  if (film.imdb == null && film.predicted == null) return null
+  return (
+    <div className="flex gap-5 pt-3">
+      {film.imdb != null && (
+        <Score
+          value={film.imdb}
+          label={film.imdbVotes ? `IMDb · ${film.imdbVotes}` : 'IMDb'}
+          href={film.imdbHref}
+        />
+      )}
+      {film.predicted != null && (
+        <Score
+          value={film.predicted}
+          label="pra você"
+          srLabel="previsto para você"
+          mark
+        />
+      )}
+    </div>
+  )
+}
+
+type FilmHeaderProps = {
   film: FilmHeaderFilm
   /** The row of actions: one primary, the rest secondary. */
   actions?: ReactNode
@@ -124,7 +142,16 @@ export function FilmHeader({
   /** Run the backdrop past the parent's 16px gutter. */
   bleed?: boolean
   className?: string
-}) {
+}
+
+export function FilmHeader({
+  film,
+  actions,
+  badge,
+  as: Heading = 'h1',
+  bleed = false,
+  className,
+}: FilmHeaderProps) {
   const backdrop = film.backdropUrl ?? null
   return (
     <header
@@ -155,25 +182,7 @@ export function FilmHeader({
             <span>{film.facts}</span>
             {badge}
           </p>
-          {(film.imdb != null || film.predicted != null) && (
-            <div className="flex gap-5 pt-3">
-              {film.imdb != null && (
-                <Score
-                  value={film.imdb}
-                  label={film.imdbVotes ? `IMDb · ${film.imdbVotes}` : 'IMDb'}
-                  href={film.imdbHref}
-                />
-              )}
-              {film.predicted != null && (
-                <Score
-                  value={film.predicted}
-                  label="pra você"
-                  srLabel="previsto para você"
-                  mark
-                />
-              )}
-            </div>
-          )}
+          <Scores film={film} />
         </div>
       </div>
       {actions && <div className="mt-4 flex gap-2 *:flex-1">{actions}</div>}

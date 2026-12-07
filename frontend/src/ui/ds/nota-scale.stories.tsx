@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { NotaScale } from './nota-scale'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 // The 1 to 10 scale (#990): a tap gives the Nota, the chosen cell in the
 // velvet and in bold.

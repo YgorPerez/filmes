@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { listDone, listRefusal } from '#/content/list-form'
 import { readMyLists } from '#/content/lists'
 import { MyListsScreen } from '#/ui/film-lists'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // Her Listas (#596, map #459) and "Nova lista".
 export const Route = createFileRoute('/_owner/listas/')({

@@ -49,26 +49,31 @@ export function SegmentedLinks({
           href={o.href}
           data-route={route || undefined}
           aria-current={o.current ? 'page' : undefined}
-          onClick={
-            go &&
-            ((event: MouseEvent<HTMLAnchorElement>) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey) return
-              event.preventDefault()
-              go(o.href)
-            })
-          }
-          className={cx(
-            'flex min-h-11 flex-1 items-center justify-center rounded-sm px-3 text-control-s no-underline',
-            scroll && 'shrink-0 whitespace-nowrap',
-            'transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
-            o.current
-              ? 'bg-lifted font-bold text-fg'
-              : 'text-fg-2 hover:text-fg',
-          )}
+          onClick={go && openInPlace(go, o.href)}
+          className={linkClass(scroll, o.current)}
         >
           {o.label}
         </a>
       ))}
     </nav>
+  )
+}
+
+/** A plain click opens the view in place; with a modifier key, the
+ * browser does what it always does (a new tab, a new window). */
+function openInPlace(go: (href: string) => void, href: string) {
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return
+    event.preventDefault()
+    go(href)
+  }
+}
+
+function linkClass(scroll: boolean, current: boolean) {
+  return cx(
+    'flex min-h-11 flex-1 items-center justify-center rounded-sm px-3 text-control-s no-underline',
+    scroll && 'shrink-0 whitespace-nowrap',
+    'transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+    current ? 'bg-lifted font-bold text-fg' : 'text-fg-2 hover:text-fg',
   )
 }

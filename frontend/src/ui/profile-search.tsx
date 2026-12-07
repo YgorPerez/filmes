@@ -1,5 +1,5 @@
 import type { FollowSuggestion, ProfileMatch } from '@filmes/engine'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
 import { LinkList } from './ds/link-list'
 import { PROFILE_SEARCH } from './follow.copy'

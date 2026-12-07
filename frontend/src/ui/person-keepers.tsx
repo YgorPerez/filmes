@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Keeper } from '@filmes/engine'
 import { FoldRow } from './kit/fold-row'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { ActionForm, Submit } from './person-parts'
 import { KEEPERS } from './person-keepers.copy'
 

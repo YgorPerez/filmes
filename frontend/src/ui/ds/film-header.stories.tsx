@@ -4,7 +4,7 @@ import backdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import poster from '../fixture-posters/tt9000101.svg?url'
 import { Button } from './button'
 import { FilmHeader, FilmHeaderSkeleton } from './film-header'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 const meta = {
   title: 'Design system/Film header',

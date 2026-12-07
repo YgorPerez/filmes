@@ -1,7 +1,7 @@
 import type { ConsultValue, SchemaTable } from '@filmes/engine'
 import { useEffect, useRef, useState } from 'react'
 import type { ConsultAnswer } from '#/platform/operations'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { OPERATIONS } from './operations.copy'

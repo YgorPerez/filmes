@@ -1,7 +1,7 @@
 import { RATINGS_PATH } from '#/content/paths'
 import { filmPath } from '#/content/releases-address'
 import type { HomeShelves } from '#/platform/shelves'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { PosterCard } from './ds/poster-card'
 import { ShelfItem, ShelfRow, ShelfRowSkeleton } from './ds/shelf-row'
 import { SHELVES } from './shelves.copy'

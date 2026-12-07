@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { PushDeviceView, PushSettingsView } from '#/platform/push'
 import { shortDate } from './dates'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { Alert } from './kit/status'
 import { Panel } from './ds/panel'
 import {

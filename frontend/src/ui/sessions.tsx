@@ -971,18 +971,7 @@ function SpokenNotice({ notice }: { notice: SessionNotice | undefined }) {
   )
 }
 
-/** The Cartaz of the Session, or why it cannot show. */
-function SessionBillboard({
-  id,
-  open,
-  shelf,
-  post,
-  sent,
-  unread,
-  sessionLink,
-  joinCode,
-  justSent,
-}: {
+type SessionBillboardProps = {
   id: string
   open: boolean
   /** The page came back from Enviar: the Cartaz says what changed where
@@ -997,7 +986,20 @@ function SessionBillboard({
   }
   sent: boolean
   unread: ReturnType<typeof unreadOf>
-}) {
+}
+
+/** The Cartaz of the Session, or why it cannot show. */
+function SessionBillboard({
+  id,
+  open,
+  shelf,
+  post,
+  sent,
+  unread,
+  sessionLink,
+  joinCode,
+  justSent,
+}: SessionBillboardProps) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
     <PredictionBreakdownLoader value={ownerPredictionBreakdown}>

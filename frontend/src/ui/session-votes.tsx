@@ -438,11 +438,7 @@ function CardStep({
             state,
           })}
         />
-        {status && (
-          <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-4">
-            {status}
-          </div>
-        )}
+        {status && <DeckStatus status={status} />}
         {/* While Sair asks, the deck waits, and looks it (round 5). */}
         <DeckStage
           film={film}
@@ -462,22 +458,63 @@ function CardStep({
         />
       </DeckDialog>
       {sheet && (
-        <DeckSheet
+        <CardSheet
           film={film}
           people={people}
-          onClose={() => {
-            setSheet(false)
-            heading.current?.focus()
-          }}
+          heading={heading}
+          close={() => setSheet(false)}
+          fling={toss.fling}
           rewatch={rewatch}
           onRewatch={onRewatch}
-          cast={(vote) => {
-            setSheet(false)
-            toss.fling(vote)
-          }}
         />
       )}
     </>
+  )
+}
+
+/** What the last post did, on the deck. */
+function DeckStatus({ status }: { status: ReactNode }) {
+  return (
+    <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-4">
+      {status}
+    </div>
+  )
+}
+
+/** The card's sheet: closing it gives the focus back to the deck's
+ * heading, and a Voto in it closes it and flings the card. */
+function CardSheet({
+  film,
+  people,
+  heading,
+  close,
+  fling,
+  rewatch,
+  onRewatch,
+}: {
+  film: Film
+  people: VoteDeck['people']
+  heading: RefObject<HTMLHeadingElement | null>
+  close: () => void
+  fling: (vote: Vote) => void
+  rewatch: boolean
+  onRewatch: (on: boolean) => void
+}) {
+  return (
+    <DeckSheet
+      film={film}
+      people={people}
+      onClose={() => {
+        close()
+        heading.current?.focus()
+      }}
+      rewatch={rewatch}
+      onRewatch={onRewatch}
+      cast={(vote) => {
+        close()
+        fling(vote)
+      }}
+    />
   )
 }
 
@@ -1643,6 +1680,39 @@ type VoteScreenProps = {
   voter?: Voter | null
 }
 
+/** What the last post did, if anything: sent (`done`), refused, or
+ * lost on the way. */
+function statusOf(
+  done: VoteScreenProps['search']['feito'],
+  refusal: VoteRefusal | undefined,
+  lost: boolean,
+  owner: string | null,
+): ReactNode {
+  if (!done && !refusal && !lost) return null
+  return (
+    <>
+      {done && <Notice>{VOTES.notices[done]}</Notice>}
+      {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
+      <PostFailed failed={lost} />
+    </>
+  )
+}
+
+/** The review's and the ranking's own titles; the cards take the
+ * screen's. */
+const stepTitle = (step: Step) =>
+  step === 'recap' ? VOTES.review : step === 'ranking' ? VOTES.rankPage : null
+
+/** Where the deck keeps her answers in this browser, once the link names
+ * the Session and the Presente. */
+const draftOf = (
+  link: { sessao?: string; presente?: string },
+  revote: boolean,
+) =>
+  link.sessao && link.presente
+    ? draftKey(link.sessao, link.presente, revote)
+    : null
+
 /** The swipe's page under the chosen Presente's name: what the last post
  * did, and the deck, or the night's list once she voted on every film or
  * just sent her Votos. */
@@ -1664,25 +1734,14 @@ export function VoteScreen({
   }
   const screen = screenOf(deck, search, failed)
   const sent = Boolean(feito) && !failed
-  const status =
-    (sent && feito) || refusal || lost ? (
-      <>
-        {sent && feito && <Notice>{VOTES.notices[feito]}</Notice>}
-        {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
-        <PostFailed failed={lost} />
-      </>
-    ) : null
+  const status = statusOf(sent ? feito : undefined, refusal, lost, owner)
   const header = (step: Step) => (
     <>
       <h1
         id="votar"
         className="text-display font-stretch-condensed text-balance"
       >
-        {step === 'recap'
-          ? VOTES.review
-          : step === 'ranking'
-            ? VOTES.rankPage
-            : screenTitle(screen, deck, sent, erro)}
+        {stepTitle(step) ?? screenTitle(screen, deck, sent, erro)}
       </h1>
       {status}
     </>
@@ -1707,11 +1766,7 @@ export function VoteScreen({
               header={header}
               exit={home}
               voter={voter}
-              draft={
-                link.sessao && link.presente
-                  ? draftKey(link.sessao, link.presente, mudar)
-                  : null
-              }
+              draft={draftOf(link, mudar)}
               status={status}
               again={votePath('votar', link, mudar ? { mudar: true } : {})}
               answered={answeredOf(search)}

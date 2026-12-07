@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { JOIN_PATH } from '#/content/join-code'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { LOST } from './lost.copy'
 
 // The pages for an address that leads nowhere (DESIGN.md, Página perdida,

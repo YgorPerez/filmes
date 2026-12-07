@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { Segmented } from './segmented'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 function Kind() {
   const [kind, setKind] = useState<'film' | 'show'>('film')

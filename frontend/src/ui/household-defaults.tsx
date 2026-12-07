@@ -9,7 +9,7 @@ import type { DefaultsChoices } from '#/platform/household-defaults'
 import { DjPanel, PanelButton, usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { FilterFields } from './ds/filter-fields'
 import { FILTER_SHEET } from './ds/filter-sheet.copy'
 import { cycle, type FilterState } from './ds/filter-state'
@@ -81,10 +81,10 @@ function MoodChips({
 }) {
   const live = useHydrated()
   const [state, setState] = useState(() => moodState(defaults))
-  const options = [
-    ...moods,
-    ...noMoods.filter((mood) => !moods.includes(mood)),
-  ].map((mood) => ({ value: mood, label: mood }))
+  const options = [...new Set([...moods, ...noMoods])].map((mood) => ({
+    value: mood,
+    label: mood,
+  }))
   if (!live)
     return (
       <FilterFields
@@ -112,23 +112,34 @@ function MoodChips({
       </span>
       <span className="text-meta text-ink-2">{FILTER_SHEET.hint}</span>
       <div className={pills}>
-        {options.map(({ value: mood }) => {
-          const on = state[MOODS]?.[mood]
-          return (
-            <span key={mood} className="contents">
-              <TriChip
-                label={mood}
-                state={on ?? 'none'}
-                onCycle={() => tap(mood)}
-              />
-              {on && (
-                <input type="hidden" name={moodField(mood, on)} value={mood} />
-              )}
-            </span>
-          )
-        })}
+        {options.map(({ value: mood }) => (
+          <MoodChip
+            key={mood}
+            mood={mood}
+            on={state[MOODS]?.[mood]}
+            onCycle={() => tap(mood)}
+          />
+        ))}
       </div>
     </div>
+  )
+}
+
+/** One Clima's chip, and the field it posts once it is on. */
+function MoodChip({
+  mood,
+  on,
+  onCycle,
+}: {
+  mood: string
+  on: 'include' | 'exclude' | undefined
+  onCycle: () => void
+}) {
+  return (
+    <span className="contents">
+      <TriChip label={mood} state={on ?? 'none'} onCycle={onCycle} />
+      {on && <input type="hidden" name={moodField(mood, on)} value={mood} />}
+    </span>
   )
 }
 

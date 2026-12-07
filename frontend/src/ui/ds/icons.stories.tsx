@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { Icon } from './icons'
-import { dark } from './theme-frame'
+import { dark } from './theme-decorators'
 
 const meta = {
   title: 'Design system/Icon',

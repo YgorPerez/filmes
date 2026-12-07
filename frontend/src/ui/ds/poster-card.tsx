@@ -1,6 +1,7 @@
 import { cx } from './cx'
 import { Icon } from './icons'
-import { formatNota, Poster } from './poster'
+import { Poster } from './poster'
+import { formatNota } from './nota'
 import { Skeleton, SkeletonText } from './skeleton'
 
 // The film's poster card (#986): the unit of every grid (Explorar, the

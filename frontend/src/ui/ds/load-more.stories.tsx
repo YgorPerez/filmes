@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { LoadMore } from './load-more'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 const meta = {
   title: 'Design system/Load more',

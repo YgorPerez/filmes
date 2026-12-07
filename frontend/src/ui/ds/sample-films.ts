@@ -196,7 +196,7 @@ const valuesOf = (f: SampleFilm, group: string): readonly string[] =>
 export function filterSample(filters: FilterState): SampleFilm[] {
   return SAMPLE_FILMS.filter((film) =>
     Object.entries(filters).every(([group, values]) => {
-      const has = valuesOf(film, group)
+      const has = new Set(valuesOf(film, group))
       const entries = Object.entries(values)
       const included = entries
         .filter(([, s]) => s === 'include')
@@ -205,8 +205,8 @@ export function filterSample(filters: FilterState): SampleFilm[] {
         .filter(([, s]) => s === 'exclude')
         .map(([v]) => v)
       return (
-        (included.length === 0 || included.some((v) => has.includes(v))) &&
-        !excluded.some((v) => has.includes(v))
+        (included.length === 0 || included.some((v) => has.has(v))) &&
+        !excluded.some((v) => has.has(v))
       )
     }),
   )

@@ -5,7 +5,7 @@ import {
 } from '#/content/household-form'
 import { readHouseholdsList } from '#/content/households'
 import { HouseholdList } from '#/ui/households'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // The Casas the Dono is in (#487), under the Pessoas tab. `feito=excluida`:
 // one was just deleted; `erro=casa`: the Casa a form was about is gone.

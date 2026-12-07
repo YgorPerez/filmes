@@ -5,7 +5,7 @@ import { GalleryRatingScreen } from '#/ui/gallery-rating'
 import { GALLERY_RATING } from '#/ui/gallery-rating.copy'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { useLeaveQuestion } from '#/ui/kit/leave-guard'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/galeria/avaliar')({
   validateSearch: ratingModeSearch,

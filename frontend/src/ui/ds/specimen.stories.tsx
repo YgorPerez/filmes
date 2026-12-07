@@ -2,7 +2,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { Specimen } from './specimen'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 const meta = {
   title: 'Design system/Specimen',

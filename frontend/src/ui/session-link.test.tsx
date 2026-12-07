@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmCover } from './session-marks'
-import { APP_PICK } from './session-marks'
+import { APP_PICK } from './session-marks.copy'
 import {
   LinkFilms,
   LinkHeader,

@@ -1,7 +1,7 @@
 import type { FilmListJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { LIST_ACTIONS, listEditorPath } from '#/content/list-form'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
 import { Poster } from './ds/poster'

@@ -1,4 +1,4 @@
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 
 // The Hoje screens' buttons in the Sala de cinema (#991, DESIGN.md

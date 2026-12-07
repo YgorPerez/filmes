@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { CREDITS_PATH, SiteFooter } from './kit/site-footer'
 import { SHELL } from './shell.copy'
 import { SkipLink, SkipTarget } from './skip-link'

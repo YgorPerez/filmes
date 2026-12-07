@@ -5,7 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, within } from 'storybook/test'
 import { DiaryEntryScreen, DiaryEntrySkeleton } from './diary-entry-page'
-import { dark } from './ds/theme-frame'
+import { dark } from './ds/theme-decorators'
 import { REACTIONS_DATA } from './reactions.fixture'
 
 const ENTRY: DiaryEntryJson = {

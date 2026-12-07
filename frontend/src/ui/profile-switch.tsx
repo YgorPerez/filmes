@@ -1,6 +1,6 @@
 import { MY_LISTS } from '#/content/list-form'
 import type { ProfileNotice } from '#/content/profile'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { useFetchForm } from './kit/fetch-form'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { Panel } from './ds/panel'

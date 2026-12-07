@@ -5,7 +5,7 @@ import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowButton } from './follow-button'
 import { ProfileScreen, ProfileSkeleton } from './profile'
-import { dark } from './ds/theme-frame'
+import { dark } from './ds/theme-decorators'
 import { PROFILE } from './profile.copy'
 
 const entry = (

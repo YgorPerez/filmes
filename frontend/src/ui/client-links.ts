@@ -68,6 +68,48 @@ const anchorOf = (event: Event) =>
     ? event.target.closest<HTMLAnchorElement>('a[href]')
     : null
 
+/** A left click with no key held: the router may take it. */
+const plainClick = (event: MouseEvent) =>
+  !(
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+
+/** Reads ahead each link once it is on screen. The links on screen are
+ * read when the browser is idle, after the page itself; each page change
+ * (`onPageChange`) looks for new ones. */
+function preloadOnScreen(
+  read: (anchor: HTMLAnchorElement) => void,
+  onPageChange: (run: () => void) => () => void,
+) {
+  const seen = new WeakSet<Element>()
+  const visible = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      visible.unobserve(entry.target)
+      if (entry.target instanceof HTMLAnchorElement) read(entry.target)
+    }
+  })
+  const watch = () => {
+    for (const anchor of document.querySelectorAll(VIEWPORT_LINKS)) {
+      if (seen.has(anchor)) continue
+      seen.add(anchor)
+      visible.observe(anchor)
+    }
+  }
+  const idle = (run: () => void) =>
+    'requestIdleCallback' in window
+      ? window.requestIdleCallback(run, { timeout: 2000 })
+      : globalThis.setTimeout(run, 200)
+  idle(watch)
+  const stop = onPageChange(() => idle(watch))
+  return { visible, stop }
+}
+
 /** Sends the app's links through the router and reads their pages ahead;
  * once, in the root. */
 export function useClientLinks() {
@@ -82,15 +124,7 @@ export function useClientLinks() {
     }
 
     const onClick = (event: MouseEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return
+      if (!plainClick(event)) return
       const anchor = anchorOf(event)
       const href = hrefOf(anchor)
       if (href === null) return
@@ -113,30 +147,10 @@ export function useClientLinks() {
     }
     const onPointerOut = () => clearTimeout(resting)
 
-    const seen = new WeakSet<Element>()
-    const visible = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        visible.unobserve(entry.target)
-        if (entry.target instanceof HTMLAnchorElement)
-          preload(hrefOf(entry.target))
-      }
-    })
-    // The links on screen are read when the browser is idle, after the
-    // page itself; each page change looks for new ones.
-    const watch = () => {
-      for (const anchor of document.querySelectorAll(VIEWPORT_LINKS)) {
-        if (seen.has(anchor)) continue
-        seen.add(anchor)
-        visible.observe(anchor)
-      }
-    }
-    const idle = (run: () => void) =>
-      'requestIdleCallback' in window
-        ? window.requestIdleCallback(run, { timeout: 2000 })
-        : globalThis.setTimeout(run, 200)
-    idle(watch)
-    const stop = router.subscribe('onResolved', () => idle(watch))
+    const { visible, stop } = preloadOnScreen(
+      (anchor) => preload(hrefOf(anchor)),
+      (run) => router.subscribe('onResolved', run),
+    )
 
     document.addEventListener('click', onClick)
     document.addEventListener('pointerdown', onPointerDown)

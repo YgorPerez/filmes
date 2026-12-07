@@ -1,4 +1,4 @@
-import { Icon, ICON_NAMES } from './icons'
+import { IconGrid } from './icons'
 
 // The design system's tokens on one page (#986): the colours with their
 // roles, the type scale in Archivo, the radii and the icons, in whichever
@@ -125,14 +125,7 @@ export function Specimen() {
         ))}
       </ul>
       <Heading>Ícones</Heading>
-      <ul className="flex flex-wrap gap-3 text-fg">
-        {ICON_NAMES.map((name) => (
-          <li key={name} className="flex w-16 flex-col items-center gap-1">
-            <Icon name={name} />
-            <span className="text-caption text-fg-2">{name}</span>
-          </li>
-        ))}
-      </ul>
+      <IconGrid />
     </div>
   )
 }

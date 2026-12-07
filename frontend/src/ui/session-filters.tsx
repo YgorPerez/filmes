@@ -1,4 +1,10 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import {
   SESSION_PARAMS,
   listFieldsOf,
@@ -7,7 +13,7 @@ import {
   type ListState,
 } from '#/content/list-filter-params'
 import { readSessionFilterCount } from '#/content/sessions'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { FilterFields } from './ds/filter-fields'
 import { activeCount } from './ds/filter-state'
 import { Icon } from './ds/icons'
@@ -76,6 +82,59 @@ export type SessionFiltersProps = {
   onChange?: (data: FormData) => void
 }
 
+/** The lists' groups, the Climas said as the Session's, with the chips
+ * the page already has (`picked`). */
+const sessionGroups = (
+  groups: ReturnType<typeof listGroups>,
+  picked: readonly string[],
+) =>
+  groups.map((group) =>
+    group.id === 'moods'
+      ? {
+          ...group,
+          title: LIST_FILTERS.sessionMoods,
+          hint: LIST_FILTERS.sessionMoodsHint(picked),
+        }
+      : group,
+  )
+
+/** The form's data with `next` in place of the filters it holds. */
+function formDataWith(form: HTMLFormElement, next: ListState) {
+  const data = new FormData(form)
+  for (const name of paramNames) data.delete(name)
+  for (const [name, value] of listFieldsOf(next, SESSION_PARAMS)) {
+    data.append(name, value)
+  }
+  return data
+}
+
+/** Before the JavaScript: the filters folded under their summary, open
+ * when one is on. */
+function StaticFilters({
+  initial,
+  groups,
+}: {
+  initial: ListState
+  groups: ComponentProps<typeof FilterFields>['groups']
+}) {
+  return (
+    <details className="font-ui text-fg" open={activeCount(initial) > 0}>
+      <summary
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'list-none rounded-t-seat-top rounded-b-seat-bottom',
+        })}
+      >
+        <Icon name="filter" size={18} />
+        {LIST_FILTERS.summary(activeCount(initial))}
+      </summary>
+      <div className="mt-3 rounded-md border border-line bg-raised p-4">
+        <FilterFields groups={groups} filters={initial} nameOf={nameOf} />
+      </div>
+    </details>
+  )
+}
+
 export function SessionFilters({
   lists,
   initial,
@@ -88,15 +147,7 @@ export function SessionFilters({
   const [picked, setPicked] = useState<readonly string[]>([])
   const { learned, learn } = useLearned(applied)
   const groups = (state: ListState) =>
-    listGroups(lists, state, learned).map((group) =>
-      group.id === 'moods'
-        ? {
-            ...group,
-            title: LIST_FILTERS.sessionMoods,
-            hint: LIST_FILTERS.sessionMoodsHint(picked),
-          }
-        : group,
-    )
+    sessionGroups(listGroups(lists, state, learned), picked)
   const counted = useCallback(
     (state: ListState) => (count ?? countOn(kind))(state),
     [count, kind],
@@ -107,12 +158,7 @@ export function SessionFilters({
     setApplied(next)
     const form = fields.current?.closest('form')
     if (!form || !onChange) return
-    const data = new FormData(form)
-    for (const name of paramNames) data.delete(name)
-    for (const [name, value] of listFieldsOf(next, SESSION_PARAMS)) {
-      data.append(name, value)
-    }
-    onChange(data)
+    onChange(formDataWith(form, next))
   }
   // The page's Clima chips as they are when the sheet opens.
   const readPicked = () => {
@@ -138,24 +184,7 @@ export function SessionFilters({
           />
         </div>
       ) : (
-        <details className="font-ui text-fg" open={activeCount(initial) > 0}>
-          <summary
-            className={buttonClass({
-              variant: 'secondary',
-              className: 'list-none rounded-t-seat-top rounded-b-seat-bottom',
-            })}
-          >
-            <Icon name="filter" size={18} />
-            {LIST_FILTERS.summary(activeCount(initial))}
-          </summary>
-          <div className="mt-3 rounded-md border border-line bg-raised p-4">
-            <FilterFields
-              groups={groups(initial)}
-              filters={initial}
-              nameOf={nameOf}
-            />
-          </div>
-        </details>
+        <StaticFilters initial={initial} groups={groups(initial)} />
       )}
     </section>
   )

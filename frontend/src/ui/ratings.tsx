@@ -37,7 +37,8 @@ import { RatingSearch, type LoadRatings } from './rating-search'
 import { RATINGS } from './ratings.copy'
 import { FilmTitle } from './kit/film-title'
 import { foundTitle } from './search-items'
-import { Button, buttonClass } from './ds/button'
+import { Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 
 // The rating screen (#144; #274 made it say what each tap did; #923 made
 // it keep her place): the Catálogo search right under the title, which

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { IconButton } from './button'
 import { cx } from './cx'
 
@@ -14,18 +14,9 @@ import { cx } from './cx'
 // (Limpar tudo); the body scrolls on its own; the footer stays at the foot,
 // above the phone's safe area.
 
-export type SheetSize = 'auto' | 'full'
+type SheetSize = 'auto' | 'full'
 
-export function Sheet({
-  open,
-  onClose,
-  title,
-  description,
-  size = 'auto',
-  action,
-  footer,
-  children,
-}: {
+type SheetProps = {
   open: boolean
   onClose: () => void
   title: string
@@ -37,10 +28,10 @@ export function Sheet({
   action?: ReactNode
   footer?: ReactNode
   children: ReactNode
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const heading = useId()
-  const describing = useId()
+}
+
+/** Opens the dialog as a modal while `open`, and closes it after. */
+function useModal(ref: RefObject<HTMLDialogElement | null>, open: boolean) {
   useEffect(() => {
     const dialog = ref.current
     if (dialog === null) return
@@ -52,7 +43,41 @@ export function Sheet({
       if (!dialog.contains(document.activeElement)) dialog.focus()
     }
     if (!open && dialog.open) dialog.close?.()
-  }, [open])
+  }, [ref, open])
+}
+
+/** A tap on the dimmed room behind the sheet (the dialog itself, outside
+ * its panel) closes it. */
+function useBackdropClose(
+  ref: RefObject<HTMLDialogElement | null>,
+  onClose: () => void,
+) {
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog === null) return
+    const onClick = (event: MouseEvent) => {
+      if (event.target === dialog) onClose()
+    }
+    dialog.addEventListener('click', onClick)
+    return () => dialog.removeEventListener('click', onClick)
+  }, [ref, onClose])
+}
+
+export function Sheet({
+  open,
+  onClose,
+  title,
+  description,
+  size = 'auto',
+  action,
+  footer,
+  children,
+}: SheetProps) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const heading = useId()
+  const describing = useId()
+  useModal(ref, open)
+  useBackdropClose(ref, onClose)
   return (
     <dialog
       ref={ref}
@@ -66,10 +91,6 @@ export function Sheet({
         event.preventDefault()
         onClose()
       }}
-      // A tap on the dimmed room behind closes it.
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
       className={cx(
         'ds-sheet bg-raised p-0 font-ui text-fg focus-visible:outline-none',
         size === 'full'
@@ -77,42 +98,72 @@ export function Sheet({
           : 'mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-[560px] rounded-t-lg min-[900px]:my-auto min-[900px]:rounded-lg',
       )}
     >
-      <div
-        className={cx(
-          'flex flex-col',
-          size === 'full' ? 'h-dvh' : 'max-h-[88dvh]',
-        )}
+      <SheetPanel
+        size={size}
+        onClose={onClose}
+        title={title}
+        heading={heading}
+        action={action}
+        description={description}
+        describing={describing}
+        footer={footer}
       >
-        {size === 'auto' && (
-          <div
-            aria-hidden="true"
-            className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong min-[900px]:hidden"
-          />
-        )}
-        <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-1">
-          <IconButton icon="close" label="Fechar" onClick={onClose} />
-          <h2 id={heading} className="flex-1 truncate text-title-m">
-            {title}
-          </h2>
-          {action}
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
-          {description !== undefined && (
-            <p
-              id={describing}
-              className="mb-5 text-body-m text-pretty text-fg-2"
-            >
-              {description}
-            </p>
-          )}
-          {children}
-        </div>
-        {footer && (
-          <footer className="shrink-0 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot">
-            {footer}
-          </footer>
-        )}
-      </div>
+        {children}
+      </SheetPanel>
     </dialog>
+  )
+}
+
+/** The sheet's panel: the handle, the header, the body that scrolls and
+ * the footer. */
+function SheetPanel({
+  size,
+  onClose,
+  title,
+  heading,
+  action,
+  description,
+  describing,
+  footer,
+  children,
+}: Omit<SheetProps, 'open' | 'size'> & {
+  size: SheetSize
+  heading: string
+  describing: string
+}) {
+  return (
+    <div
+      className={cx(
+        'flex flex-col',
+        size === 'full' ? 'h-dvh' : 'max-h-[88dvh]',
+      )}
+    >
+      {size === 'auto' && (
+        <div
+          aria-hidden="true"
+          className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong min-[900px]:hidden"
+        />
+      )}
+      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-1">
+        <IconButton icon="close" label="Fechar" onClick={onClose} />
+        <h2 id={heading} className="flex-1 truncate text-title-m">
+          {title}
+        </h2>
+        {action}
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+        {description !== undefined && (
+          <p id={describing} className="mb-5 text-body-m text-pretty text-fg-2">
+            {description}
+          </p>
+        )}
+        {children}
+      </div>
+      {footer && (
+        <footer className="shrink-0 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot">
+          {footer}
+        </footer>
+      )}
+    </div>
   )
 }

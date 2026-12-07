@@ -78,6 +78,19 @@ const factsOf = (page: FilmPage) =>
     ...(page.genres.length > 0 ? [page.genres.join(', ')] : []),
   ].join(' · ')
 
+/** What the page's header shows of the film. */
+const headerFilm = (page: FilmViewProps['page']) => ({
+  title: page.title,
+  originalTitle: page.originalTitle,
+  facts: factsOf(page),
+  posterUrl: page.poster,
+  backdropUrl: page.details.backdrop,
+  imdb: page.imdbRating,
+  imdbVotes: FILM_PAGE.votes(page.votesText),
+  imdbHref: page.imdbUrl,
+  predicted: page.viewer?.predicted?.value ?? null,
+})
+
 export function FilmView({
   page,
   friends = null,
@@ -94,17 +107,7 @@ export function FilmView({
       <FilmHeader
         as={heading}
         bleed
-        film={{
-          title: page.title,
-          originalTitle: page.originalTitle,
-          facts: factsOf(page),
-          posterUrl: page.poster,
-          backdropUrl: page.details.backdrop,
-          imdb: page.imdbRating,
-          imdbVotes: FILM_PAGE.votes(page.votesText),
-          imdbHref: page.imdbUrl,
-          predicted: viewer?.predicted?.value ?? null,
-        }}
+        film={headerFilm(page)}
         badge={ageRating ? <AgeRating rating={ageRating} /> : undefined}
       />
       {viewer ? (

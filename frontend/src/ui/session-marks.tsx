@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from './ds/cx'
 import { TmdbImage, type ImageLoad } from './kit/tmdb-image'
+import { APP_PICK } from './session-marks.copy'
 
 // The marks of the Hoje screens in the Sala de cinema (#991, DESIGN.md),
 // with the props of the Locadora's kit pieces they replace there (the
@@ -80,12 +81,6 @@ export function NewSticker({ className = '' }: { className?: string }) {
     </Sticker>
   )
 }
-
-/** Escolha do app (#1001): the seal's word and what it means. */
-export const APP_PICK = {
-  seal: 'escolha do app',
-  hint: 'O app poria este em primeiro; o grupo pôs outro na frente.',
-} as const
 
 /** The seal on the film the engine would have put first (#1001). */
 export function AppPickSeal({ className = '' }: { className?: string }) {

@@ -11,7 +11,8 @@ import { postNominate } from '#/ui/gallery-nominate'
 import { postSeen } from '#/ui/gallery-seen'
 import { postWatchlist } from '#/ui/gallery-watchlist'
 import { useKeptListPages } from '#/ui/kit/infinite-list'
-import { PageSkeleton, pendingShape } from '#/ui/page-skeleton'
+import { PageSkeleton } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // The Galeria (#556). A change of filters stays on the page (#1040): the
 // loader of the same route does not wait for the new list, the header and

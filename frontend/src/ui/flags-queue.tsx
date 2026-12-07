@@ -5,7 +5,7 @@ import {
   profilePath,
 } from '#/content/moderation-form'
 import { shortDate } from './dates'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { PostForm } from './kit/post-form'
 import { Alert, Section } from './person-parts'
 import { MODERATION, targetLabel } from './moderation.copy'

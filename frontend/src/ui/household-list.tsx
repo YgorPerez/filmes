@@ -7,7 +7,7 @@ import type { HouseholdListSection } from '#/platform/household-list'
 import { shortDate } from './dates'
 import { TargetField } from './film-lookup'
 import { WANTED_COPY } from './household-list.copy'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
 

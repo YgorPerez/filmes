@@ -13,7 +13,7 @@ import { SiteFooter } from './kit/site-footer'
 import { Slip } from './kit/slip'
 import { BrandBar } from './outside-shell'
 import { ShadcnButton as Button } from './shadcn/button'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 
 // The pages without a Dono, so outside the app shell: `/entrar`, and
 // `/trakt` before the login (a Dono sees it in the shell).

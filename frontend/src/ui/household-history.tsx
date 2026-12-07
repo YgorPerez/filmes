@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { householdYearInReviewPath } from '#/content/paths'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { sessionPath } from '#/content/session-paths'
 import type {
   HouseholdHistoryView,

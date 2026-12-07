@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { titlePath } from '#/content/paths'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Sheet } from './ds/sheet'
 import { FILM_PAGE } from './film-page.copy'
@@ -69,29 +69,44 @@ export function FilmViewSheet({
         </a>
       }
     >
-      {state.status === 'loading' ? (
-        <FilmViewSkeleton />
-      ) : page === null || page === 'unknown' || state.status !== 'ready' ? (
-        <EmptyState
-          icon={page === 'unknown' ? 'film' : 'alert'}
-          title={
-            page === 'unknown'
-              ? FILM_PAGE.unknown.title
-              : FILM_PAGE.unavailableTitle
-          }
-        >
-          {page === 'unknown' ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
-        </EmptyState>
-      ) : (
-        <FilmView
-          page={page}
-          friends={state.data.friends}
-          providers={state.data.providers}
-          heading="h2"
-          {...after}
-        />
-      )}
+      <SheetContent state={state} after={after} />
     </Sheet>
+  )
+}
+
+/** What the sheet holds: the film, the skeleton while it comes, or why
+ * there is none. */
+function SheetContent({
+  state,
+  after,
+}: {
+  state: FilmSheetState
+  after: After
+}) {
+  if (state.status === 'loading') return <FilmViewSkeleton />
+  const page = state.status === 'ready' ? state.data.page : null
+  if (page === null || page === 'unknown' || state.status !== 'ready')
+    return <NoFilm unknown={page === 'unknown'} />
+  return (
+    <FilmView
+      page={page}
+      friends={state.data.friends}
+      providers={state.data.providers}
+      heading="h2"
+      {...after}
+    />
+  )
+}
+
+/** The film the Catálogo does not know, or that could not be read. */
+function NoFilm({ unknown }: { unknown: boolean }) {
+  return (
+    <EmptyState
+      icon={unknown ? 'film' : 'alert'}
+      title={unknown ? FILM_PAGE.unknown.title : FILM_PAGE.unavailableTitle}
+    >
+      {unknown ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
+    </EmptyState>
   )
 }
 

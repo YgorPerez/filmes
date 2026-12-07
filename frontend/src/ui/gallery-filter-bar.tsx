@@ -15,7 +15,8 @@ import {
   type ListState,
 } from '#/content/list-filter-params'
 import type { GalleryView } from '#/platform/gallery'
-import { Button, buttonClass } from './ds/button'
+import { Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { Select } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
 import { Icon } from './ds/icons'
@@ -69,6 +70,71 @@ type Marks = {
   readonly topRated: number
 }
 
+const SORT_OPTIONS = GALLERY_SORTS.map((sort) => ({
+  value: sort === 'votos' ? '' : sort,
+  label: GALLERY.sorts[sort],
+}))
+
+const SEEN_OPTIONS = [
+  { value: '', label: GALLERY.seenAny },
+  { value: 'sim', label: GALLERY.seenYes },
+  { value: 'nao', label: GALLERY.seenNo },
+]
+
+/** A select over the draft (`change`), or a plain form's field. */
+const selectProps = (
+  search: GallerySearch,
+  name: 'ordem' | 'nota' | 'votos',
+  change: ((patch: Record<string, unknown>) => void) | undefined,
+) =>
+  change
+    ? {
+        value: search[name] === undefined ? '' : String(search[name]),
+        onChange: (event: { target: { value: string } }) =>
+          change({ [name]: event.target.value }),
+      }
+    : {
+        name,
+        defaultValue: search[name] === undefined ? '' : String(search[name]),
+      }
+
+/** "Na minha lista" or "Os 250 de maior nota": a chip over the draft
+ * (`change`), or a plain form's box. */
+function ExtraToggle({
+  search,
+  name,
+  label,
+  change,
+}: {
+  search: GallerySearch
+  name: 'lista' | 'maior_nota'
+  label: string
+  change: ((patch: Record<string, unknown>) => void) | undefined
+}) {
+  if (change)
+    return (
+      <TriChip
+        label={label}
+        state={search[name] === 'sim' ? 'include' : 'none'}
+        onCycle={() =>
+          change({ [name]: search[name] === 'sim' ? undefined : 'sim' })
+        }
+      />
+    )
+  return (
+    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-control-s">
+      <input
+        type="checkbox"
+        name={name}
+        value="sim"
+        defaultChecked={search[name] === 'sim'}
+        className="size-5 accent-brand"
+      />
+      {label}
+    </label>
+  )
+}
+
 /** The sheet's controls that are not a list: as a plain form's fields
  * (`set` absent) or over the draft. */
 function Extras({
@@ -83,45 +149,20 @@ function Extras({
   const change = (patch: Record<string, unknown>) =>
     set?.(gallerySearch({ ...search, ...patch }))
   const select = (name: 'ordem' | 'nota' | 'votos') =>
-    set
-      ? {
-          value: search[name] === undefined ? '' : String(search[name]),
-          onChange: (event: { target: { value: string } }) =>
-            change({ [name]: event.target.value }),
-        }
-      : {
-          name,
-          defaultValue: search[name] === undefined ? '' : String(search[name]),
-        }
-  const toggle = (name: 'lista' | 'maior_nota', label: string) =>
-    set ? (
-      <TriChip
-        label={label}
-        state={search[name] === 'sim' ? 'include' : 'none'}
-        onCycle={() =>
-          change({ [name]: search[name] === 'sim' ? undefined : 'sim' })
-        }
-      />
-    ) : (
-      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-control-s">
-        <input
-          type="checkbox"
-          name={name}
-          value="sim"
-          defaultChecked={search[name] === 'sim'}
-          className="size-5 accent-brand"
-        />
-        {label}
-      </label>
-    )
+    selectProps(search, name, set && change)
+  const toggle = (name: 'lista' | 'maior_nota', label: string) => (
+    <ExtraToggle
+      search={search}
+      name={name}
+      label={label}
+      change={set && change}
+    />
+  )
   return (
     <>
       <Select
         label={GALLERY.sort}
-        options={GALLERY_SORTS.map((sort) => ({
-          value: sort === 'votos' ? '' : sort,
-          label: GALLERY.sorts[sort],
-        }))}
+        options={SORT_OPTIONS}
         {...select('ordem')}
       />
       <div className="grid grid-cols-2 gap-3">
@@ -140,11 +181,7 @@ function Extras({
         <Segmented
           label={GALLERY.seen}
           name={set ? undefined : 'visto'}
-          options={[
-            { value: '', label: GALLERY.seenAny },
-            { value: 'sim', label: GALLERY.seenYes },
-            { value: 'nao', label: GALLERY.seenNo },
-          ]}
+          options={SEEN_OPTIONS}
           value={search.visto ?? ''}
           onChange={(value) => change({ visto: value })}
         />

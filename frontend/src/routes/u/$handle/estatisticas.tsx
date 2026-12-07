@@ -4,7 +4,7 @@ import { readPublicStatsPage } from '#/content/public-stats'
 import { kindSearch, searchKind, searchYear } from '#/content/stats'
 import { PublicStatsScreen } from '#/ui/public-stats'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // Her Estatísticas on her Perfil (#627, map #586), open to anyone where
 // the Perfil is: a closed one, a Pessoa without her own Conta and an

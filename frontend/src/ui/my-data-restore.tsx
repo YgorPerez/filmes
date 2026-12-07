@@ -1,7 +1,7 @@
 import type { RestoreReport } from '@filmes/engine'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
@@ -78,18 +78,7 @@ function Preview({ token, report }: PreviewProps) {
             <p>{copy.nothing}</p>
           )}
           {kept > 0 && <p className="text-ink-2">{copy.kept(kept)}</p>}
-          {ignored.length > 0 && (
-            <div className="flex flex-col gap-2xs text-ink-2">
-              <p id="restauro-fora" className="font-semibold">
-                {copy.ignored.title}
-              </p>
-              <ul aria-labelledby="restauro-fora" className="list-disc pl-lg">
-                {ignored.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {ignored.length > 0 && <Ignored lines={ignored} />}
           <input type="hidden" name="acao" value="confirmar" />
           <input type="hidden" name="restaurar" value={token} />
           <div className="flex flex-wrap items-center gap-xs">
@@ -112,6 +101,22 @@ function Preview({ token, report }: PreviewProps) {
         </>
       )}
     </PostForm>
+  )
+}
+
+/** What the package has that does not come back. */
+function Ignored({ lines }: { lines: readonly string[] }) {
+  return (
+    <div className="flex flex-col gap-2xs text-ink-2">
+      <p id="restauro-fora" className="font-semibold">
+        {MY_DATA_RESTORE.ignored.title}
+      </p>
+      <ul aria-labelledby="restauro-fora" className="list-disc pl-lg">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

@@ -13,13 +13,8 @@ import { Chip } from './kit/chip'
 import { FilmTitle } from './kit/film-title'
 import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
-import {
-  APP_PICK,
-  AppPickSeal,
-  NewSticker,
-  PriceSticker,
-  Sticker,
-} from './session-marks'
+import { AppPickSeal, NewSticker, PriceSticker, Sticker } from './session-marks'
+import { APP_PICK } from './session-marks.copy'
 import { TapeCase } from './kit/tape-case'
 import { TmdbImage } from './kit/tmdb-image'
 import { TrailerPlayer } from './kit/trailer-player'

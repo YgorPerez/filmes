@@ -426,25 +426,42 @@ function SendBar({ busy, correcting }: SendBarProps) {
             <p className="text-fg-2">
               {correcting ? form.confirmCorrectLead : form.confirmLead}
             </p>
-            <div className="flex flex-wrap justify-end gap-sm">
-              <button
-                type="button"
-                className={buttonVariants({ variant: 'option' })}
-                onClick={() => dialog.current?.close()}
-              >
-                {form.confirmBack}
-              </button>
-              <button
-                type="submit"
-                className={buttonVariants({ variant: 'primary' })}
-                onClick={() => dialog.current?.close()}
-              >
-                {correcting ? form.confirmCorrectSubmit : form.confirmSubmit}
-              </button>
-            </div>
+            <ConfirmButtons
+              correcting={correcting}
+              close={() => dialog.current?.close()}
+            />
           </div>
         </dialog>
       )}
+    </div>
+  )
+}
+
+/** Back, or send: both close the dialog. */
+function ConfirmButtons({
+  correcting,
+  close,
+}: {
+  correcting: boolean
+  close: () => void
+}) {
+  const { form } = FEEDBACK
+  return (
+    <div className="flex flex-wrap justify-end gap-sm">
+      <button
+        type="button"
+        className={buttonVariants({ variant: 'option' })}
+        onClick={close}
+      >
+        {form.confirmBack}
+      </button>
+      <button
+        type="submit"
+        className={buttonVariants({ variant: 'primary' })}
+        onClick={close}
+      >
+        {correcting ? form.confirmCorrectSubmit : form.confirmSubmit}
+      </button>
     </div>
   )
 }
@@ -535,6 +552,16 @@ const FILM_REFUSALS: ReadonlySet<FeedbackRefusal> = new Set<FeedbackRefusal>([
   'nada',
 ])
 
+type FilmChoiceProps = {
+  page: FeedbackPage
+  film?: string
+  other: boolean
+  search: SearchAnswer | null
+  pick: (id: string) => string
+  choice?: string
+  onChoose: (value: string) => void
+}
+
 /** The chosen film or a title to look up. `choice` is the radio marked.
  * With the JavaScript, "Usar" takes the film in place: its radio when the
  * list has it, else "Outro filme" with its id in the field; before it,
@@ -547,15 +574,7 @@ function FilmChoice({
   pick,
   choice,
   onChoose,
-}: {
-  page: FeedbackPage
-  film?: string
-  other: boolean
-  search: SearchAnswer | null
-  pick: (id: string) => string
-  choice?: string
-  onChoose: (value: string) => void
-}) {
+}: FilmChoiceProps) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
   const { title, setTitle, take } = useOtherFilm({

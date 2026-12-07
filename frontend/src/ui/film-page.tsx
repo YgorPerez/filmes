@@ -5,7 +5,7 @@ import type {
 } from '@filmes/engine'
 import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import type { ShowDone } from '#/content/show-progress'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton } from './film-view'

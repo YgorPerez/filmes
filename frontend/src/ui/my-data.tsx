@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { MY_DATA_ZIP } from '#/content/paths'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { Panel } from './ds/panel'
 import { MY_DATA } from './my-data.copy'
 

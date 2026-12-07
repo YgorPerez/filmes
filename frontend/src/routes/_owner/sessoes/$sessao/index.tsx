@@ -27,7 +27,7 @@ import {
   surpriseQuery,
 } from '#/ui/session-queries'
 import type { Surprise } from '#/ui/session-surprise'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
 

@@ -206,9 +206,3 @@ export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
     </main>
   )
 }
-
-/** `pendingComponent` of a route that looks like `shape`. */
-export const pendingShape = (shape: PageShape) =>
-  function PendingPage() {
-    return <PageSkeleton shape={shape} />
-  }

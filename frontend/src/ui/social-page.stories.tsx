@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { dark } from './ds/theme-frame'
+import { dark } from './ds/theme-decorators'
 import { SocialPage } from './social-page'
 
 const meta = {

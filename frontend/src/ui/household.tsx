@@ -15,7 +15,7 @@ import { HouseholdStatsSection } from './household-stats'
 import { HouseholdShows } from './household-shows'
 import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { Screen } from './ds/screen'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
@@ -198,7 +198,6 @@ type MembersProps = {
 /** Who is in the Casa, and the form that puts one more in. */
 function Members({ household, self }: MembersProps) {
   const owners = household.members.filter((m) => m.owner).length
-  const field = useId()
   return (
     <Section id="membros" title={page.members}>
       <ul className="flex flex-col">
@@ -216,45 +215,53 @@ function Members({ household, self }: MembersProps) {
       {household.others.length === 0 ? (
         <p className="text-meta text-ink-2">{page.everyone}</p>
       ) : (
-        <ActionForm
-          slug={household.household}
-          action="por"
-          label={page.add}
-          className="flex flex-wrap items-end gap-md border-t border-dashed border-rule pt-lg"
-        >
-          {(busy) => (
-            <>
-              <label htmlFor={field} className="flex flex-1 flex-col gap-xs">
-                <span className="font-display text-field-label">
-                  {page.addLabel}
-                </span>
-                {/* No one by default (#938): the first was a guest a tap
-                    on "Pôr na Casa" put in without a choice. */}
-                <select
-                  id={field}
-                  name="pessoa"
-                  required
-                  defaultValue=""
-                  className={`${FIELD} w-full`}
-                >
-                  <option value="" disabled>
-                    {page.choose}
-                  </option>
-                  {household.others.map((p) => (
-                    <option key={p.person} value={p.person}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit" disabled={busy} className={option}>
-                {busy ? page.adding : page.add}
-              </button>
-            </>
-          )}
-        </ActionForm>
+        <AddMember household={household} />
       )}
     </Section>
+  )
+}
+
+/** "Pôr na Casa": whom, among the Pessoas not in it. */
+function AddMember({ household }: { household: HouseholdPage }) {
+  const field = useId()
+  return (
+    <ActionForm
+      slug={household.household}
+      action="por"
+      label={page.add}
+      className="flex flex-wrap items-end gap-md border-t border-dashed border-rule pt-lg"
+    >
+      {(busy) => (
+        <>
+          <label htmlFor={field} className="flex flex-1 flex-col gap-xs">
+            <span className="font-display text-field-label">
+              {page.addLabel}
+            </span>
+            {/* No one by default (#938): the first was a guest a tap
+                on "Pôr na Casa" put in without a choice. */}
+            <select
+              id={field}
+              name="pessoa"
+              required
+              defaultValue=""
+              className={`${FIELD} w-full`}
+            >
+              <option value="" disabled>
+                {page.choose}
+              </option>
+              {household.others.map((p) => (
+                <option key={p.person} value={p.person}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" disabled={busy} className={option}>
+            {busy ? page.adding : page.add}
+          </button>
+        </>
+      )}
+    </ActionForm>
   )
 }
 
