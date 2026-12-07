@@ -140,7 +140,9 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
 
   await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
-  await expect(page.getByText('0 de 20 para a régua ler o gosto')).toBeVisible()
+  await expect(
+    page.getByText('0 de 20 Notas para a régua ler o gosto'),
+  ).toBeVisible()
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
   // Tapped before the page hydrates, a poster does nothing: tap again.
@@ -165,7 +167,9 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
 
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(notice(page)).toHaveText('6 filmes gravados.')
-  await expect(page.getByText('5 de 20 para a régua ler o gosto')).toBeVisible()
+  await expect(
+    page.getByText('5 de 20 Notas para a régua ler o gosto'),
+  ).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)
   await section(page, 'Notas').getByText('Ver as 5 Notas').click()
@@ -305,12 +309,14 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
 
 // The Indicação (#567): a Dono of this test alone opens a Session, and
 // from the whole grid nominates a film that passes for her but is not on
-// it; the Cartaz says she nominated it.
+// it; the Cartaz says she nominated it. Each attempt is a Dono of its
+// own: a retry's Session would be a second one in her menu, on the same
+// day and with the same Presentes.
 test('a poster nominates a film for her open Session', async ({
   page,
 }, info) => {
-  const name = `Nina ${info.project.name}`
-  const slug = `nina-${info.project.name}`
+  const name = `Nina ${info.project.name} ${info.retry}`
+  const slug = `nina-${info.project.name}-${info.retry}`
   const email = `${slug}@example.org`
   await addOwner(name, email)
   const opened = await engineRun((engine) =>

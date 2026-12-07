@@ -13,6 +13,7 @@ import { PostForm } from './kit/post-form'
 import { Option } from './kit/option'
 import { Alert, Notice } from './kit/status'
 import { FILM_ACTIONS } from './film-actions.copy'
+import { RatingScale } from './rating-scale'
 
 // The film page's actions (#473): the logged-in Dono gives or changes her
 // Nota, marks Já vi (or Já vi, mas reveria), vetoes the film ("nunca
@@ -22,8 +23,6 @@ import { FILM_ACTIONS } from './film-actions.copy'
 // in a series' words, without Letterboxd, which has no TV (#930). Each
 // form posts to `/filme/<id>/acao`, which runs
 // the `pessoa` action the engine already has and comes back to the page.
-
-const RATINGS = Array.from({ length: 10 }, (_, i) => String(i + 1))
 
 type Kind = 'film' | 'show'
 
@@ -86,31 +85,19 @@ function RatingForm({
   rating: FilmPageViewer['rating']
 }) {
   return (
-    <PostForm action={action} className="flex flex-wrap items-end gap-sm">
+    <PostForm action={action} className="flex flex-col items-start gap-sm">
       {(busy) => (
         <>
           <input type="hidden" name="acao" value="nota" />
           {rating && <input type="hidden" name="substitui" value={rating.id} />}
-          <FieldLabel
-            label={FILM_ACTIONS.rating}
-            hint={FILM_ACTIONS.ratingHint}
-          >
-            <select
+          <div className="w-full">
+            <RatingScale
               name="nota"
-              defaultValue={rating ? String(rating.value) : ''}
+              defaultValue={rating?.value ?? null}
               required
-              className={FIELD}
-            >
-              <option value="" disabled>
-                –
-              </option>
-              {RATINGS.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </FieldLabel>
+              hint={rating ? FILM_ACTIONS.ratingNow(rating.value) : undefined}
+            />
+          </div>
           <button
             type="submit"
             disabled={busy}

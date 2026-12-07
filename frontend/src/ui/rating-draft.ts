@@ -3,7 +3,10 @@
 // writes them. `sent` holds the films of the Pronto on its way: once the
 // screen hears they were written, they leave the draft; refused, they stay.
 // `history` is the order she rated or passed over the films still in the
-// draft, so "Voltar ao anterior" undoes the last one (#274).
+// draft, so "Voltar ao anterior" undoes the last one (#274). Dar notas and
+// the Galeria's rating mode, when the Dono rates for herself, keep their
+// Notas in this one draft (#923): a Nota given on one is pending on the
+// other, and either Pronto writes it.
 
 import { openStorage } from './billboard-marks'
 
@@ -76,8 +79,22 @@ export const storedDraft = (person: string): string | null =>
 export const loadDraft = (person: string): Draft =>
   parseDraft(storedDraft(person))
 
+/** Whoever reads a draft hears of a change: in this tab by `saveDraft`,
+ * in another by the storage event. */
+const listeners = new Set<() => void>()
+
+export const subscribeDraft = (changed: () => void) => {
+  listeners.add(changed)
+  window.addEventListener('storage', changed)
+  return () => {
+    listeners.delete(changed)
+    window.removeEventListener('storage', changed)
+  }
+}
+
 export function saveDraft(person: string, draft: Draft): void {
   openStorage()?.setItem(storageKey(person), JSON.stringify(draft))
+  for (const changed of listeners) changed()
 }
 
 /** After Pronto: written, the sent Notas leave; refused, they stay. */

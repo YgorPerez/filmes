@@ -1,7 +1,9 @@
 import type { Billboard as BillboardModel, BillboardLine } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
+import { useState } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
+import { Icon } from './kit/icon'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
 // "Saiu da prateleira"), and the Força the cards repeat on each Evidência.
@@ -109,5 +111,31 @@ export function Dropped({ billboard }: { billboard: BillboardModel }) {
         ))}
       </ul>
     </details>
+  )
+}
+
+/** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in a toast
+ * fixed at the top of the window, so the Dono sees the list changed
+ * wherever the page lands; it stays until closed. The line on the Cartaz
+ * keeps "por quê". Nothing when the version changed nothing. */
+export function RedoneToast({ billboard }: { billboard: BillboardModel }) {
+  const [closed, setClosed] = useState(false)
+  const arrived = billboard.films.filter((film) => film.new).length
+  if (closed || (billboard.dropped.length === 0 && arrived === 0)) return null
+  return (
+    <div
+      role="status"
+      className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-30 mx-auto flex w-fit max-w-[calc(100vw-32px)] items-center gap-sm rounded-card border-2 border-ink bg-surface py-2xs pr-2xs pl-lg font-display text-control text-ink"
+    >
+      <span>{BILLBOARD.redone(billboard.dropped.length, arrived)}</span>
+      <button
+        type="button"
+        aria-label={BILLBOARD.redoneClose}
+        onClick={() => setClosed(true)}
+        className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round"
+      >
+        <Icon name="close" className="size-5" />
+      </button>
+    </div>
   )
 }

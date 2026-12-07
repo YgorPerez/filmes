@@ -9,8 +9,8 @@ export const FILM_ACTIONS = {
     film: 'O que fazer com este filme',
     show: 'O que fazer com esta série',
   } satisfies ByKind,
-  rating: 'Sua nota',
-  ratingHint: 'de 1 a 10',
+  /** Her Nota now, over the scale that changes it (#923). */
+  ratingNow: (n: number) => `Sua nota agora: ${n}.`,
   rate: 'Dar nota',
   change: 'Mudar nota',
   seen: 'Já vi',

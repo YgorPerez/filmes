@@ -44,6 +44,7 @@ import type { HouseholdDefaults } from '#/content/household-defaults'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
+import { serviceChoices } from './only-ours'
 
 /** A Pessoa as the Casa pages show her: her name, and whether she is a
  * Dono (the tag beside her name). */
@@ -332,10 +333,7 @@ function servicesOf(
   if (services.exitCode !== 0) logEngineError(services)
   const offered = services.exitCode === 0 ? services.output.services : null
   return {
-    chosen: household.services.map(
-      (id) =>
-        offered?.find((s) => s.id === id) ?? { id, name: null, logo: null },
-    ),
+    chosen: serviceChoices(household.services, offered),
     offered: offered === null ? null : [...offered],
   }
 }
