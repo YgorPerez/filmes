@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
   isNoteToken,
@@ -8,7 +9,6 @@ import { within } from '#/content/form-fields'
 import {
   readRequestOptions,
   readSessionPage,
-  readSurprise,
   surpriseParam,
 } from '#/content/sessions'
 import { readCartazWanted } from '#/content/household-list'
@@ -16,6 +16,8 @@ import { CardWanted } from '#/ui/household-list-wanted'
 import { NotFound } from '#/ui/lost'
 import { SessionAttendees } from '#/ui/session-attendees'
 import { SessionScreen } from '#/ui/sessions'
+import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'
+import type { Surprise } from '#/ui/session-surprise'
 import { pendingShape } from '#/ui/page-skeleton'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
@@ -38,18 +40,27 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
       ? search.erroPresentes
       : undefined,
   }),
-  loaderDeps: ({ search }) => ({
-    nota: search.nota,
-    editar: search.editar,
-    surpresa: search.surpresa,
-  }),
+  // `nota` and `surpresa` are no deps: a reply that lands here with its
+  // note, or a draw, changes only them, and the Cartaz stays on screen
+  // while the screen reads them (`session-queries.ts`, #1041).
+  loaderDeps: ({ search }) => ({ editar: search.editar }),
   // A post loads the page again itself, once (`useFetchForm`). A Sessão
   // that does not exist is the 404 (status and page), not a page that
   // says so.
-  loader: async ({ params, deps }) => {
-    const page = await readSessionPage({
-      data: { session: params.sessao, note: deps.nota },
-    })
+  loader: async ({ params, deps, location, context: { queryClient } }) => {
+    const { nota, surpresa } = location.search as {
+      nota?: string
+      surpresa?: string
+    }
+    const [page] = await Promise.all([
+      readSessionPage({ data: { session: params.sessao } }),
+      // The first load and the page without the JavaScript have them
+      // from here; later the screen asks.
+      nota ? queryClient.prefetchQuery(sessionNoteQuery(nota)) : null,
+      surpresa
+        ? queryClient.prefetchQuery(surpriseQuery(params.sessao, surpresa))
+        : null,
+    ])
     if (page === 'unknown') throw notFound()
     const editing = deps.editar && page?.session.attendees.some((a) => a.owner)
     const options = editing ? await readRequestOptions() : null
@@ -57,19 +68,7 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     const wanted = page?.billboard
       ? await readCartazWanted({ data: page.billboard.household ?? null })
       : []
-    const surprise =
-      deps.surpresa && page?.session.open
-        ? await readSurprise({
-            data: { session: params.sessao, after: deps.surpresa },
-          })
-        : null
-    return {
-      page,
-      editing,
-      people: options?.people ?? null,
-      surprise,
-      wanted,
-    }
+    return { page, editing, people: options?.people ?? null, wanted }
   },
   component: SessionRoute,
   pendingComponent: pendingShape('list'),
@@ -85,11 +84,54 @@ function wordsParam(value: unknown): string[] | undefined {
   return all.length > 0 ? all.slice(0, 10) : undefined
 }
 
+/** The page with the note of `?nota=` (its warnings and acrescentar). */
+function useNoted(page: SessionPageData, token: string | undefined) {
+  const note = useQuery({
+    ...sessionNoteQuery(token ?? ''),
+    enabled: token !== undefined,
+  }).data
+  if (!note || !page || page === 'unknown') return page
+  return {
+    ...page,
+    warnings: [...new Set([...note.warnings, ...page.warnings])],
+    addition: note.addition,
+    ...(note.reading && { reading: note.reading }),
+  }
+}
+
+type SessionPageData = Awaited<ReturnType<typeof readSessionPage>>
+
+/** The film of `?surpresa=`: the last draw stays while "Outro" draws the
+ * next (`drawing`), and the first shows the sheet drawing at once. */
+function useSurprise(
+  session: string,
+  param: string | undefined,
+  open: boolean,
+): Surprise | null {
+  const drawn = useQuery({
+    ...surpriseQuery(session, param ?? ''),
+    enabled: param !== undefined && open,
+    placeholderData: keepPreviousData,
+  })
+  if (param === undefined || !open) return null
+  if (drawn.isPlaceholderData)
+    return drawn.data ? { ...drawn.data, drawing: true } : null
+  if (drawn.isSuccess) return drawn.data
+  return drawn.isError ? null : { after: [], draw: null, drawing: true }
+}
+
 function SessionRoute() {
-  const { feito, erro, palavra, erroPresentes, sugestao } = Route.useSearch()
-  const { page, editing, people, surprise, wanted } = Route.useLoaderData()
+  const { feito, erro, palavra, erroPresentes, sugestao, nota, surpresa } =
+    Route.useSearch()
+  const { page: loaded, editing, people, wanted } = Route.useLoaderData()
   const { sessao } = Route.useParams()
-  if (page && editing)
+  const page = useNoted(loaded, nota)
+  const surprise = useSurprise(
+    sessao,
+    surpresa,
+    page !== null && page !== 'unknown' && page.session.open,
+  )
+  if (page && page !== 'unknown' && editing)
     return (
       <SessionAttendees
         session={page.session}

@@ -81,7 +81,7 @@ export function ExploreLanding({
       <LinkList
         title={explore.places}
         items={[
-          { href: '/galeria', ...explore.gallery },
+          { href: '/galeria', ...explore.gallery, preload: true },
           { href: RELEASES_PATH, ...explore.releases },
           { href: '/galeria/avaliar', ...explore.rate },
           { href: '/buscar', ...explore.search },
