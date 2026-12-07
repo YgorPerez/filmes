@@ -123,7 +123,7 @@ function Register({
         <DiaryEntryForm film={{ id: film.id, title }} current={current} />
         <a
           href={DIARY_PATH}
-          className="text-link text-ink-2 underline underline-offset-3"
+          className="inline-flex min-h-11 items-center self-start text-link text-ink-2 underline underline-offset-3"
         >
           {DIARY.otherFilm}
         </a>

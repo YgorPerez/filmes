@@ -48,3 +48,19 @@ export const ThreeViews: Story = {
     ],
   },
 }
+
+/** More views than a phone's width holds (#1044): one line, the track
+ * scrolls sideways. */
+export const Scrolling: Story = {
+  args: {
+    label: 'Partes de Meu gosto',
+    scroll: true,
+    options: [
+      { href: '#gosto', label: 'Gosto', current: true },
+      { href: '#afinar', label: 'Ajustes', current: false },
+      { href: '#dados', label: 'Dados e apps', current: false },
+      { href: '#avisos', label: 'Avisos', current: false },
+      { href: '#conta', label: 'Conta', current: false },
+    ],
+  },
+}

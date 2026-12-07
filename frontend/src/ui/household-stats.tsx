@@ -8,8 +8,9 @@ import { Alert } from './kit/status'
 // A Casa's Estatísticas (#626, map #586), on its page after the Sessões:
 // the group stats of its members over the Sessions that started from it,
 // the same slips as the group's page (#623). Each member keeps the colour
-// of her row in Membros, by her order in the Casa. Folded by default
-// (#938): the line under the title says how many Sessions it counts.
+// of her row in Membros, by her order in the Casa. It folds (#938) and
+// starts open (#1044): the line under the title says how many Sessions it
+// counts.
 
 /** The Casa's Estatísticas; `stats` null when they did not open. */
 export function HouseholdStatsSection({
