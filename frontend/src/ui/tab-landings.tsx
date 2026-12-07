@@ -29,8 +29,9 @@ function Landing({
   lead?: ReactNode
   children: ReactNode
 }) {
+  // The page's `main`, so a screen reader jumps to it (#1060).
   return (
-    <div className="bg-canvas font-ui text-fg">
+    <main className="bg-canvas font-ui text-fg">
       <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:pt-10">
         <header>
           <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
@@ -40,7 +41,7 @@ function Landing({
         </header>
         {children}
       </div>
-    </div>
+    </main>
   )
 }
 

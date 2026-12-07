@@ -62,7 +62,7 @@ describe('NameScreen', () => {
     expect(screen.getByText(/· você já viu$/)).toBeTruthy()
     const you = within(screen.getByRole('list', { name: NAME_PAGE.you }))
     expect(you.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Seu Ajuste de direção: muito',
+      'Seu Ajuste de direção: mais',
       'Você disse: “adoro os filmes dela”',
     ])
   })
