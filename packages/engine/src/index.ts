@@ -870,6 +870,7 @@ export {
 export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
+  serviceWithId,
   WATCH_PROVIDER_KINDS,
   type StreamingService,
   type WatchProvider,

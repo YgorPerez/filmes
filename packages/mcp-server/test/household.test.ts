@@ -125,11 +125,13 @@ describe('household', () => {
         id: 8,
         name: 'Netflix',
         logo: 'https://image.tmdb.org/t/p/w92/lOgO8.jpg',
+        aliases: [],
       },
       {
         id: 119,
         name: 'Amazon Prime Video',
         logo: 'https://image.tmdb.org/t/p/w92/lOgO119.jpg',
+        aliases: [],
       },
     ])
     const set = await c.ok('household', {
