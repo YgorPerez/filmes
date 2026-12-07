@@ -14,9 +14,10 @@ export const PROFILE = {
     following: (n: number) => `segue ${n.toLocaleString('pt-BR')}`,
   },
   closed: 'Seu Perfil está fechado: só você vê esta página.',
+  /** No Lista and no Diário entry to show (#929). */
+  nothingYet: 'Nada público no Diário nem nas Listas ainda.',
   diary: {
     title: 'Diário',
-    empty: 'Nenhum filme no Diário ainda.',
     forgotten: 'não lembra quando',
     rating: (n: number) => `${n}/10`,
     ratingLabel: (n: number) => `nota ${n} de 10`,

@@ -92,6 +92,31 @@ describe('sessionEditPage', () => {
     )
   })
 
+  it('brings the Painel at the version’s steps, the tags and the kind (#933)', async () => {
+    const fixture = useFixture()
+    const id = (
+      await fixture.ok(
+        recommendSession({
+          attendees: ['bruno'],
+          count: 3,
+          panel: { popularity: 4 },
+          tags: ['writers'],
+        }),
+        {},
+        { owner: 'bruno' },
+      )
+    ).session.id
+    const page = await withEdits(fixture, (edits) =>
+      sessionEditPage(id, 'bruno', edits),
+    )
+    expect(page).toMatchObject({
+      kind: 'film',
+      fields: { panel: { popularity: 4 }, tags: ['writers'] },
+    })
+    const form = page !== null && typeof page === 'object' ? page : null
+    expect(form?.sliders.map((s) => s.name)).toContain('popularity')
+  })
+
   it('names the Presentes and every Pessoa to choose from', async () => {
     const fixture = useFixture()
     const id = await open(fixture, ['bruno', 'iara'])
@@ -225,6 +250,27 @@ describe('sessionEditAction', () => {
   })
 })
 
+describe('sessionEditAction, the Painel (#933)', () => {
+  it('moves a slider, and every slider back at its default clears the Painel', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const slider = (step: string): [string, string][] => [
+      ['painel-popularity', step],
+      ['painel-popularity-padrao', '3'],
+    ]
+    const [moved, reset] = await withEdits(fixture, async (edits) => {
+      await sendEdit(edits, id, slider('5'))
+      const after = await sessionEditPage(id, 'bruno', edits)
+      await sendEdit(edits, id, slider('3'))
+      return [after, await sessionEditPage(id, 'bruno', edits)]
+    })
+    expect(moved).toMatchObject({ fields: { panel: { popularity: 5 } } })
+    expect(
+      reset !== null && typeof reset === 'object' && reset.fields,
+    ).not.toHaveProperty('panel')
+  })
+})
+
 describe('sessionEditAction, Só o que temos (#500)', () => {
   it('refuses it with no service, as the Session has no Casa', async () => {
     const fixture = useFixture()
@@ -252,17 +298,22 @@ describe('sessionEditPage, when the engine fails', () => {
     moods: async () => ({ exitCode: 0, output: { moods: [], noMoods: [] } }),
     people: async () => ({ exitCode: 0, output: [] }),
     ours: async () => ({ household: null, offered: null }),
+    panel: async () => ({
+      exitCode: 0,
+      output: { sliders: [], popularTags: [] },
+    }),
     edit: failed,
     ...over,
   })
 
-  it('gives null when the draft, the Climas or the Pessoas fail', async () => {
+  it('gives null when the draft, the Climas, the Pessoas or the Painel fail', async () => {
     const pages = [
       await sessionEditPage('s', 'bruno', stub({ draft: failed })),
       await sessionEditPage('s', 'bruno', stub({ moods: failed })),
       await sessionEditPage('s', 'bruno', stub({ people: failed })),
+      await sessionEditPage('s', 'bruno', stub({ panel: failed })),
     ]
-    expect(pages).toEqual([null, null, null])
+    expect(pages).toEqual([null, null, null, null])
   })
 })
 

@@ -8,6 +8,8 @@
 
 import {
   editSessionRequest,
+  panelSliders,
+  popularTags,
   readHousehold,
   readMoods,
   readPeople,
@@ -18,6 +20,8 @@ import {
   type ErrorOutput,
   type Mood,
   type Outcome,
+  type PanelSlider,
+  type PopularTag,
 } from '@filmes/engine'
 import type {
   SessionRequestEditForm,
@@ -94,6 +98,11 @@ export type SessionEditPage =
       readonly noMoods: readonly string[]
       /** Só o que temos: the Casa's services, or a pick (#500). */
       readonly ours: OnlyOursChoice
+      /** The Painel and the tag picker, as in Nova Sessão (#933). */
+      readonly sliders: readonly PanelSlider[]
+      readonly popularTags: readonly PopularTag[]
+      /** The list's kind, which a redo keeps: shown read-only (#933). */
+      readonly kind: 'film' | 'show'
     }
   | 'unknown'
   | 'closed'
@@ -107,6 +116,7 @@ export interface SessionEdits {
       SessionRequestEditForm & {
         readonly attendees: readonly string[]
         readonly household?: string
+        readonly kind?: 'show'
       }
     >
   >
@@ -115,6 +125,13 @@ export interface SessionEdits {
   ours(household: string | undefined, viewer: string): Promise<OnlyOursChoice>
   /** The Climas as chips, and the ones "Nada de" can turn away. */
   moods(): Promise<Outcome<ReturnType<typeof moodChoices>>>
+  /** The Painel's sliders and the tag picker's popular tags (#933). */
+  panel(): Promise<
+    Outcome<{
+      sliders: readonly PanelSlider[]
+      popularTags: readonly PopularTag[]
+    }>
+  >
   /** The Pessoas `viewer`'s Conta can choose, and the Presentes
    * `attendees` the Session already has. */
   people(
@@ -171,6 +188,18 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
         ? { exitCode: 0, output: moodChoices(read.output) }
         : read
     },
+    panel: async () => {
+      const [sliders, popular] = await Promise.all([
+        run(panelSliders),
+        run(popularTags()),
+      ])
+      if (sliders.exitCode !== 0) return sliders
+      if (popular.exitCode !== 0) return popular
+      return {
+        exitCode: 0,
+        output: { sliders: sliders.output, popularTags: popular.output.tags },
+      }
+    },
     people: (viewer, attendees) =>
       sessionPeople(engine, viewer, true, attendees),
     edit: async (id, form, owner) => {
@@ -190,6 +219,7 @@ const draftFields = ({
   rule: _rule,
   by: _by,
   household: _household,
+  kind: _kind,
   ...fields
 }: Partial<SessionRequestForm>): SessionRequestEditForm => ({
   moods: [],
@@ -225,12 +255,14 @@ export async function sessionEditPage(
 ): Promise<SessionEditPage | null> {
   const current = await edits.draft(id)
   if (current.exitCode !== 0) return noDraft(current)
-  const { attendees, household, ...fields } = current.output
+  const { attendees, household, kind, ...fields } = current.output
   if (!attendees.includes(viewer)) return 'absent'
   const moods = await edits.moods()
   if (moods.exitCode !== 0) return logged(moods)
   const people = await edits.people(viewer, attendees)
   if (people.exitCode !== 0) return logged(people)
+  const panel = await edits.panel()
+  if (panel.exitCode !== 0) return logged(panel)
   const ours = await edits.ours(household, viewer)
   return {
     id,
@@ -239,6 +271,8 @@ export async function sessionEditPage(
     people: people.output,
     ...moods.output,
     ours,
+    ...panel.output,
+    kind: kind === 'show' ? 'show' : 'film',
   }
 }
 

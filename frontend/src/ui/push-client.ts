@@ -63,6 +63,13 @@ async function send(body: unknown): Promise<PushSettingsView> {
   return (await response.json()) as PushSettingsView
 }
 
+/** Whether the server can send Avisos: it has a VAPID key (#922). A
+ * server that does not answer counts as one that cannot. */
+export async function serverTakesPush(): Promise<boolean> {
+  const response = await fetch(PUSH_KEY_PATH)
+  return response.ok
+}
+
 /** The VAPID public key, as `pushManager.subscribe` takes it. */
 async function serverKey(): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch(PUSH_KEY_PATH)

@@ -2,7 +2,15 @@
 // the pages with no form: a told Session, a Dono who was not there.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { ERA, POPULARITY, VARIETY } from './dj-panel.fixture'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
+import { POPULAR_TAGS } from './tag-picker.fixture'
+
+const PANEL = {
+  sliders: [POPULARITY, ERA, VARIETY],
+  popularTags: POPULAR_TAGS,
+  kind: 'film' as const,
+}
 import { SessionEditScreen } from './session-edit'
 
 const meta = {
@@ -19,10 +27,13 @@ const meta = {
         noSlow: true,
         minRating: 8,
         similar: ['tt9006701'],
+        panel: { era: 4 },
+        tags: ['heist'],
       },
       moods: ['leve', 'tenso', 'terror', 'conhecido', 'desconhecido'],
       noMoods: ['leve', 'tenso', 'terror'],
       ours: TO_PICK,
+      ...PANEL,
       attendees: ['bruno', 'iara'],
       people: [
         { person: 'bruno', name: 'Bruno', owner: true },
@@ -42,6 +53,16 @@ export const Filled: Story = {
     const page = within(canvasElement)
     await expect(page.getByLabelText(/O pedido/)).toHaveValue('algo bom')
     await expect(page.getByRole('checkbox', { name: /Iara/ })).toBeChecked()
+    // Nova Sessão's choices (#933): the Climas on the page, the Painel.
+    await expect(
+      within(page.getByRole('region', { name: 'Clima' })).getByRole(
+        'checkbox',
+        { name: 'leve' },
+      ),
+    ).toBeChecked()
+    await expect(
+      page.getByRole('link', { name: 'Ajustar o Painel' }),
+    ).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()
@@ -75,6 +96,7 @@ export const OnlyOursFromHousehold: Story = {
       moods: ['leve', 'tenso'],
       noMoods: ['leve', 'tenso'],
       ours: FROM_HOUSEHOLD,
+      ...PANEL,
     },
   },
   play: async ({ canvasElement }) => {
