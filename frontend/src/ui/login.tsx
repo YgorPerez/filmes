@@ -34,10 +34,7 @@ function LoginLead({
   refusal: LoginRefusal | undefined
   deleted: boolean
 }) {
-  if (refusal)
-    return (
-      <Alert>{LOGIN.refusals[refusal]}</Alert>
-    )
+  if (refusal) return <Alert>{LOGIN.refusals[refusal]}</Alert>
   return deleted ? (
     <p role="status" className="text-balance">
       {LOGIN.deleted}
@@ -55,7 +52,9 @@ function LoginIntro() {
   const spines = ['bg-brand', 'bg-line-strong', 'bg-fg-2']
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-title-m text-balance font-stretch-condensed">{intro.lead}</p>
+      <p className="text-title-m text-balance font-stretch-condensed">
+        {intro.lead}
+      </p>
       <ol
         role="img"
         aria-label={intro.picture}

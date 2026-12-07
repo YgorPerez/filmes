@@ -20,9 +20,7 @@ export function TapeCase({
   className?: string
 }) {
   return (
-    <div
-      className={`relative flex shrink-0 flex-col self-start ${className}`}
-    >
+    <div className={`relative flex shrink-0 flex-col self-start ${className}`}>
       <div
         className={`relative flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-md bg-sunken font-ui text-fg font-stretch-condensed ${small ? 'p-1 text-overline break-words hyphens-auto' : 'p-2.5 text-poster-title'}`}
       >
