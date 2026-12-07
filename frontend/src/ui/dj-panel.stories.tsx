@@ -86,7 +86,7 @@ export const AllDefault: Story = {
     await expect(summary(canvasElement)).toHaveTextContent(DJ_PANEL.allDefault)
     await userEvent.click(button(canvasElement))
     const slider = canvas.getByRole('slider', {
-      name: 'Conhecido ↔ Desconhecido',
+      name: 'Conhecido ou Desconhecido',
     })
     await expect(slider).toBeVisible()
     await expect(slider).toHaveAttribute(
@@ -118,7 +118,7 @@ export const MoodAsStep: Story = {
     ).toBeNull()
     await userEvent.click(button(canvasElement))
     await expect(
-      canvas.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }),
+      canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
     ).toHaveAttribute('aria-valuetext', 'Desconhecido')
   },
 }
