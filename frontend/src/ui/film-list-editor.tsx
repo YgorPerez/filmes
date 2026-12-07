@@ -438,16 +438,14 @@ function SaveBar({ dirty }: { dirty: boolean }) {
   )
 }
 
-/** The title, the description, numbered and who sees it. */
-function Details({
-  list,
-  ranked,
-  onRanked,
-}: {
+type DetailsProps = {
   list: FilmListJson
   ranked: boolean
   onRanked: (ranked: boolean) => void
-}) {
+}
+
+/** The title, the description, numbered and who sees it. */
+function Details({ list, ranked, onRanked }: DetailsProps) {
   const { fields } = LIST_EDITOR
   return (
     <div className="flex flex-col gap-xl">

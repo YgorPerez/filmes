@@ -361,17 +361,7 @@ function LivePills({
   ))
 }
 
-/** The target of a form: `name` is the field it posts (`alvo`, or
- * `filme` for a Já visto, films only). */
-export function TargetField({
-  name,
-  label,
-  hint,
-  scope,
-  groups = [],
-  initial = null,
-  initialGroup,
-}: {
+type TargetFieldProps = {
   name: 'alvo' | 'filme'
   label: string
   hint?: string
@@ -382,7 +372,19 @@ export function TargetField({
   initial?: Target | null
   /** The tag group marked from the start: an edited Veto's. */
   initialGroup?: string
-}) {
+}
+
+/** The target of a form: `name` is the field it posts (`alvo`, or
+ * `filme` for a Já visto, films only). */
+export function TargetField({
+  name,
+  label,
+  hint,
+  scope,
+  groups = [],
+  initial = null,
+  initialGroup,
+}: TargetFieldProps) {
   const live = useHydrated()
   const film = name === 'filme'
   // One or the other (#330): picking a result lets the group go, and

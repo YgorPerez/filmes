@@ -407,20 +407,7 @@ const similarHref =
  * note `note`: the form comes back with it. */
 const NO_STALE = { sessions: [], today: null }
 
-export function NewSession({
-  options,
-  refusal,
-  search = null,
-  similar,
-  withPeople,
-  kind,
-  draft = null,
-  note,
-  attendees,
-  programSaved,
-  added,
-  stale = NO_STALE,
-}: {
+type NewSessionProps = {
   options: RequestOptions | null
   refusal?: SessionRequestRefusal
   search?: SearchAnswer | null
@@ -442,7 +429,22 @@ export function NewSession({
   added?: PersonAdded
   /** Her open Sessões from before today: asked about first (#546). */
   stale?: { sessions: readonly StaleSession[]; today: string | null }
-}) {
+}
+
+export function NewSession({
+  options,
+  refusal,
+  search = null,
+  similar,
+  withPeople,
+  kind,
+  draft = null,
+  note,
+  attendees,
+  programSaved,
+  added,
+  stale = NO_STALE,
+}: NewSessionProps) {
   const { form } = SESSIONS
   // The films of the draft, then the ones "Usar" took since.
   const films = similarParam(
@@ -1232,12 +1234,7 @@ function Popularity({ asked }: { asked: Asked }) {
   )
 }
 
-export function Constraints({
-  asked,
-  noMoods,
-  ours,
-  sendHousehold,
-}: {
+type ConstraintsProps = {
   asked: Asked
   /** The Climas "Só de" and "Nada de" can name. */
   noMoods: readonly string[]
@@ -1245,7 +1242,14 @@ export function Constraints({
   ours: OnlyOursChoice
   /** The form posts the Casa's services with the chip (the edit form). */
   sendHousehold?: boolean
-}) {
+}
+
+export function Constraints({
+  asked,
+  noMoods,
+  ours,
+  sendHousehold,
+}: ConstraintsProps) {
   const { form } = SESSIONS
   return (
     <Section

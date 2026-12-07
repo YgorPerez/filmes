@@ -63,14 +63,13 @@ export function FavoritesSlip({
   )
 }
 
-/** Up, down and out for each film, then the add form or why there is none. */
-function FavoritesEditor({
-  slug,
-  favorites,
-}: {
+type FavoritesEditorProps = {
   slug: string
   favorites: readonly Favorite[]
-}) {
+}
+
+/** Up, down and out for each film, then the add form or why there is none. */
+function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
   const films = favorites.map((f) => f.film)
   return (
     <>

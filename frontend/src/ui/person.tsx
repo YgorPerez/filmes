@@ -815,23 +815,19 @@ function SessionsWith({ page }: { page: PersonPage }) {
   )
 }
 
-/** Her Notas and where they come and go: Dar notas (only on Meu gosto: the
- * screen writes for the Dono logged in), the rating mode for a Pessoa she
- * keeps below the ruler's minimum (#571), her import, and, folded, the CSVs
- * once she has a Nota. The list itself opens on demand: it can be long. */
-function Notes({
-  slug,
-  own,
-  page,
-  pending,
-  trakt,
-}: {
+type NotesProps = {
   slug: string
   own: boolean
   page: PersonPage
   pending: number
   trakt: TraktState
-}) {
+}
+
+/** Her Notas and where they come and go: Dar notas (only on Meu gosto: the
+ * screen writes for the Dono logged in), the rating mode for a Pessoa she
+ * keeps below the ruler's minimum (#571), her import, and, folded, the CSVs
+ * once she has a Nota. The list itself opens on demand: it can be long. */
+function Notes({ slug, own, page, pending, trakt }: NotesProps) {
   const { notes } = PERSON
   const { ratings, predictionError } = page
   const option = buttonVariants({ variant: 'option' })

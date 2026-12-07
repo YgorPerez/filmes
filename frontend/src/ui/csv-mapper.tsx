@@ -113,17 +113,15 @@ function useMapping(slug: string, preview: CsvPreviewer) {
   }
 }
 
-/** "Outro CSV": the file, the mapping, the preview and the import. */
-export function CsvMapper({
-  slug,
-  preview,
-  refused,
-}: {
+type CsvMapperProps = {
   slug: string
   preview: CsvPreviewer
   /** The server's refusal of the last post of this form. */
   refused?: string
-}) {
+}
+
+/** "Outro CSV": the file, the mapping, the preview and the import. */
+export function CsvMapper({ slug, preview, refused }: CsvMapperProps) {
   const state = useMapping(slug, preview)
   const { picked, answer } = state
   const film = state.columns.imdb !== '' || state.columns.title !== ''

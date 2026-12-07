@@ -64,23 +64,8 @@ function Status({
   )
 }
 
-export function CatalogCombobox<T>({
-  label,
-  hint,
-  error,
-  name,
-  placeholder,
-  initial = null,
-  initialQuery,
-  search,
-  optionsOf,
-  onPick,
-  keep = false,
-  onType,
-  onAnswer,
-  inputRef,
-  inputProps,
-}: {
+/** What a screen gives the search. */
+type ComboboxProps<T> = {
   /** The field's name on the screen: each search of a page has its own
    * ("Filme para a Coleção", "Filme para Queremos ver"). */
   label: string
@@ -107,7 +92,88 @@ export function CatalogCombobox<T>({
   inputRef?: Ref<HTMLInputElement>
   /** The field's own attributes: `data-field`, `aria-describedby`. */
   inputProps?: Readonly<Record<string, string | boolean | undefined>>
+}
+
+/** The list under the field: each option the shared result row. */
+function Options<T>({
+  list,
+  options,
+  active,
+  optionId,
+  take,
+  covers,
+}: {
+  list: string
+  options: readonly ComboOption<T>[]
+  active: number
+  optionId: (index: number) => string
+  take: (option: ComboOption<T>) => void
+  covers: ReturnType<typeof useSearchCovers>
 }) {
+  return (
+    <ul
+      id={list}
+      role="listbox"
+      aria-label={CATALOG_SEARCH.list}
+      hidden={options.length === 0}
+      // The mouse down keeps the focus in the field, so the tap lands
+      // before the list closes.
+      onMouseDown={(event) => event.preventDefault()}
+      className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[min(60vh,420px)] overflow-y-auto rounded-card border border-rule bg-surface text-ink"
+    >
+      {options.map((option, index) => (
+        <li
+          key={option.key}
+          id={optionId(index)}
+          role="option"
+          tabIndex={-1}
+          aria-selected={index === active}
+          onClick={() => take(option)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') take(option)
+          }}
+          className={`flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 ${
+            index === active ? 'bg-surface-2' : ''
+          }`}
+        >
+          <SearchResultRow
+            item={option.item}
+            poster={covers[option.item.key] ?? null}
+            aside={option.aside}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Why the field was refused, under it. */
+function FieldError({ id, text }: { id: string; text: string }) {
+  return (
+    <span id={id} className="flex items-start gap-2xs text-meta text-ink">
+      <Icon name="alert" className="mt-px size-4 shrink-0" />
+      {text}
+    </span>
+  )
+}
+
+export function CatalogCombobox<T>({
+  label,
+  hint,
+  error,
+  name,
+  placeholder,
+  initial = null,
+  initialQuery,
+  search,
+  optionsOf,
+  onPick,
+  keep = false,
+  onType,
+  onAnswer,
+  inputRef,
+  inputProps,
+}: ComboboxProps<T>) {
   const { query, setQuery, fill, answer, searching } = useLiveSearch(
     true,
     initialQuery ?? initial?.query ?? '',
@@ -205,49 +271,16 @@ export function CatalogCombobox<T>({
             {CATALOG_SEARCH.searching}
           </span>
         )}
-        <ul
-          id={list}
-          role="listbox"
-          aria-label={CATALOG_SEARCH.list}
-          hidden={!expanded}
-          // The mouse down keeps the focus in the field, so the tap lands
-          // before the list closes.
-          onMouseDown={(event) => event.preventDefault()}
-          className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[min(60vh,420px)] overflow-y-auto rounded-card border border-rule bg-surface text-ink"
-        >
-          {options.map((option, index) => (
-            <li
-              key={option.key}
-              id={optionId(index)}
-              role="option"
-              tabIndex={-1}
-              aria-selected={index === active}
-              onClick={() => take(option)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') take(option)
-              }}
-              className={`flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 ${
-                index === active ? 'bg-surface-2' : ''
-              }`}
-            >
-              <SearchResultRow
-                item={option.item}
-                poster={covers[option.item.key] ?? null}
-                aside={option.aside}
-              />
-            </li>
-          ))}
-        </ul>
+        <Options
+          list={list}
+          options={options}
+          active={active}
+          optionId={optionId}
+          take={take}
+          covers={covers}
+        />
       </span>
-      {error && (
-        <span
-          id={error.id}
-          className="flex items-start gap-2xs text-meta text-ink"
-        >
-          <Icon name="alert" className="mt-px size-4 shrink-0" />
-          {error.text}
-        </span>
-      )}
+      {error && <FieldError {...error} />}
       {open && !searching && query.trim().length >= 2 && (
         <Status answer={answer} count={found.length} />
       )}

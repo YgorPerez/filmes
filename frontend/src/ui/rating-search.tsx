@@ -113,19 +113,21 @@ export function RatingSearch({
   )
 }
 
+type LiveSearchProps = {
+  initial: SearchAnswer | null
+  given: Readonly<Record<string, number>>
+  pending: Readonly<Record<string, number>>
+  onRate: (film: SearchedFilm, rating: number) => void
+  loadRatings?: LoadRatings
+}
+
 function LiveSearch({
   initial,
   given,
   pending,
   onRate,
   loadRatings,
-}: {
-  initial: SearchAnswer | null
-  given: Readonly<Record<string, number>>
-  pending: Readonly<Record<string, number>>
-  onRate: (film: SearchedFilm, rating: number) => void
-  loadRatings?: LoadRatings
-}) {
+}: LiveSearchProps) {
   const [shown, setShown] = useState<readonly string[]>([])
   const rated = useRated(loadRatings, given, shown)
   const [picked, setPicked] = useState<FilmMatch | null>(null)
