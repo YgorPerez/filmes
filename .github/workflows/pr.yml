@@ -80,7 +80,9 @@ jobs:
   check:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The full suite with coverage, fallow and React Doctor passed 15 minutes
+    # on the land of map #919.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
