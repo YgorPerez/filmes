@@ -1,5 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { createFileRoute, notFound } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  notFound,
+  useRouterState,
+} from '@tanstack/react-router'
 import {
   isNoteToken,
   isReplyRefusal,
@@ -16,7 +20,11 @@ import { CardWanted } from '#/ui/household-list-wanted'
 import { NotFound } from '#/ui/lost'
 import { SessionAttendees } from '#/ui/session-attendees'
 import { SessionScreen } from '#/ui/sessions'
-import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'
+import {
+  seenCheckQuery,
+  sessionNoteQuery,
+  surpriseQuery,
+} from '#/ui/session-queries'
 import type { Surprise } from '#/ui/session-surprise'
 import { pendingShape } from '#/ui/page-skeleton'
 
@@ -62,6 +70,13 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
         : null,
     ])
     if (page === 'unknown') throw notFound()
+    // Quem já viu? is a Recomendação of its own (#1059): the first load
+    // and the page without the JavaScript wait for it, on the server; in
+    // the browser the screen asks once the page is in (`useSeenCheck`).
+    if (typeof window === 'undefined' && page?.session.open)
+      await queryClient.prefetchQuery(
+        seenCheckQuery(params.sessao, page.session.version),
+      )
     const editing = deps.editar && page?.session.attendees.some((a) => a.owner)
     const options = editing ? await readRequestOptions() : null
     // The Lista da Casa each card toggles (#502).
@@ -82,6 +97,20 @@ function wordsParam(value: unknown): string[] | undefined {
     (word): word is string => typeof word === 'string' && word.length <= 200,
   )
   return all.length > 0 ? all.slice(0, 10) : undefined
+}
+
+/** The page with its Quem já viu?, once read (`seenCheckQuery`). Asked
+ * only once the router is idle: the server computes it on the one thread
+ * that answers the page's other reads, which must not wait behind it. */
+function useSeenCheck(page: SessionPageData, session: string) {
+  const open = page !== null && page !== 'unknown' && page.session.open
+  const idle = useRouterState({ select: (state) => state.status === 'idle' })
+  const people = useQuery({
+    ...seenCheckQuery(session, open ? page.session.version : 0),
+    enabled: open && idle,
+  }).data
+  if (!open || people === undefined) return page
+  return { ...page, seenCheck: people }
 }
 
 /** The page with the note of `?nota=` (its warnings and acrescentar). */
@@ -125,7 +154,7 @@ function SessionRoute() {
     Route.useSearch()
   const { page: loaded, editing, people, wanted } = Route.useLoaderData()
   const { sessao } = Route.useParams()
-  const page = useNoted(loaded, nota)
+  const page = useSeenCheck(useNoted(loaded, nota), sessao)
   const surprise = useSurprise(
     sessao,
     surpresa,
