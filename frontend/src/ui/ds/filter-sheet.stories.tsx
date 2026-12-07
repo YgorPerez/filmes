@@ -86,3 +86,49 @@ export const LiveCount: Story = {
     ).toBeVisible()
   },
 }
+
+const PEOPLE = [
+  { value: 'Q1', label: 'Fernanda Montenegro' },
+  { value: 'Q2', label: 'Fernanda Torres' },
+  { value: 'Q3', label: 'Walter Salles' },
+]
+
+/** A group too large to list finds its values as she types; a tap on one
+ * found includes it, and the parent keeps its name. */
+export const WithSearch: Story = {
+  args: {
+    filters: {},
+    groups: [
+      ...SAMPLE_GROUPS.slice(0, 1),
+      {
+        id: 'person',
+        title: 'Pessoa',
+        options: [],
+        search: {
+          label: 'Buscar diretor ou ator',
+          find: async (text: string) =>
+            PEOPLE.filter((p) =>
+              p.label.toLowerCase().includes(text.toLowerCase()),
+            ),
+        },
+      },
+    ],
+    onFound: fn(),
+  },
+  play: async ({ args }) => {
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Filtros' }),
+    )
+    await userEvent.type(
+      sheet.getByRole('searchbox', { name: 'Buscar diretor ou ator' }),
+      'fernanda',
+    )
+    await userEvent.click(
+      await sheet.findByRole('button', { name: 'Fernanda Torres' }),
+    )
+    await expect(args.onFound).toHaveBeenCalledWith('person', PEOPLE[1])
+    await expect(args.onChange).toHaveBeenCalledWith({
+      person: { Q2: 'include' },
+    })
+  },
+}

@@ -25,7 +25,7 @@ describe('gallerySearch', () => {
       }),
     ).toEqual({
       genero: 'Drama',
-      decada: 1990,
+      decada: '1990',
       pais: 'Q155',
       idioma: 'Q5146',
       nota: 7.5,
@@ -62,7 +62,7 @@ describe('browseRequestOf', () => {
       browseRequestOf(
         {
           genero: 'Comedy',
-          decada: 1990,
+          decada: '1990',
           pais: 'Q155',
           idioma: 'Q5146',
           nota: 7,
@@ -74,11 +74,12 @@ describe('browseRequestOf', () => {
         'bruno',
       ),
     ).toEqual({
-      genres: ['Comedy'],
-      since: 1990,
-      until: 1999,
-      country: 'Q155',
-      language: 'Q5146',
+      include: {
+        genres: ['Comedy'],
+        countries: ['Q155'],
+        languages: ['Q5146'],
+        decades: [1990],
+      },
       minRating: 7,
       minVotes: 1000,
       person: 'bruno',
@@ -125,13 +126,14 @@ describe('Clima (#557)', () => {
 
   it('asks the engine for the Climas and writes them back in the link', () => {
     expect(browseRequestOf({ clima: 'assustador,pra rir' }, 'bruno')).toEqual({
-      moods: ['assustador', 'pra rir'],
+      include: { moods: ['assustador', 'pra rir'] },
       sort: 'votes',
     })
     expect(galleryHref({ clima: 'pra rir', genero: 'Drama' })).toBe(
       '/galeria?genero=Drama&clima=pra+rir',
     )
-    expect(filtersOn({ clima: 'assustador,pra rir' })).toBe(1)
+    // Each value on is a filter on the band (#989).
+    expect(filtersOn({ clima: 'assustador,pra rir' })).toBe(2)
   })
 })
 
@@ -149,9 +151,9 @@ describe('streaming services (#559)', () => {
   it('asks the engine for the services and writes them back in the link', () => {
     const search = gallerySearch({ servico: '8,337', genero: 'Drama' })
 
-    expect(browseRequestOf(search, 'ygor').services).toEqual([8, 337])
+    expect(browseRequestOf(search, 'ygor').include?.services).toEqual([8, 337])
     expect(galleryHref(search)).toBe('/galeria?genero=Drama&servico=8%2C337')
-    expect(filtersOn(search)).toBe(2)
+    expect(filtersOn(search)).toBe(3)
   })
 })
 
@@ -197,18 +199,71 @@ describe('the shelves (#658)', () => {
     })
 
     expect(browseRequestOf(won, 'ygor')).toMatchObject({
-      award: 'Q179808',
+      include: { awards: ['Q179808'] },
       awardStatus: 'won',
       topRated: true,
     })
     expect(browseRequestOf(nominated, 'ygor')).toMatchObject({
-      award: 'Q179808',
+      include: { awards: ['Q179808'], curatedLists: ['Q42369'] },
       awardStatus: 'nominated',
-      curatedList: 'Q42369',
     })
     expect(galleryHref(nominated)).toBe(
-      '/galeria?curadoria=Q42369&premio=Q179808-indicado',
+      '/galeria?premio=Q179808-indicado&curadoria=Q42369',
     )
     expect(filtersOn(won)).toBe(2)
+  })
+})
+
+describe('include and exclude (#989)', () => {
+  it('reads each list filter twice, what to include and what to exclude', () => {
+    const search = gallerySearch({
+      genero: ['Drama', 'Comedy'],
+      'sem-genero': 'Horror',
+      'sem-clima': 'tenso',
+      'sem-decada': '1980,1985',
+      com: 'Q1',
+      'sem-com': 'Q2,nome',
+      tag: 'heist',
+      'sem-servico': 8,
+    })
+
+    expect(search).toEqual({
+      genero: 'Drama,Comedy',
+      'sem-genero': 'Horror',
+      'sem-clima': 'tenso',
+      'sem-decada': '1980',
+      'sem-servico': '8',
+      tag: 'heist',
+      com: 'Q1',
+      'sem-com': 'Q2',
+    })
+    expect(browseRequestOf(search, 'ygor')).toEqual({
+      include: {
+        genres: ['Drama', 'Comedy'],
+        tags: ['heist'],
+        people: ['Q1'],
+      },
+      exclude: {
+        genres: ['Horror'],
+        moods: ['tenso'],
+        decades: [1980],
+        services: [8],
+        people: ['Q2'],
+      },
+      sort: 'votes',
+    })
+    expect(filtersOn(search)).toBe(9)
+  })
+
+  it('takes a value both included and excluded as excluded', () => {
+    expect(gallerySearch({ genero: 'Drama', 'sem-genero': 'Drama' })).toEqual({
+      'sem-genero': 'Drama',
+    })
+  })
+
+  it('writes both fields in the link, next to each other', () => {
+    expect(galleryHref({ genero: 'Drama', 'sem-genero': 'Horror' })).toBe(
+      '/galeria?genero=Drama&sem-genero=Horror',
+    )
   })
 })

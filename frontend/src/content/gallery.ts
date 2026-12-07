@@ -31,6 +31,28 @@ export const readGallery = createServerFn({ method: 'GET' })
     return appGallery(context.owner.person, data.search, data.cursor)
   })
 
+/** How many films the Galeria's filters leave (#989), for the filter
+ * sheet's button as she taps: about `pessoa` in the rating mode, the
+ * logged-in Dono otherwise. */
+export const readGalleryCount = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const { search, pessoa } = (value ?? {}) as {
+      search?: unknown
+      pessoa?: unknown
+    }
+    return {
+      search: gallerySearch((search ?? {}) as Record<string, unknown>),
+      ...(typeof pessoa === 'string' &&
+        /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
+    }
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appGalleryCount } = await import('#/platform/gallery')
+    return appGalleryCount(context.owner.person, data.search, data.pessoa)
+  })
+
 /** The open Sessions where the logged-in Dono is a Presente, for the
  * posters' Indicação (#567). */
 export const readNominationSessions = createServerFn({ method: 'GET' })

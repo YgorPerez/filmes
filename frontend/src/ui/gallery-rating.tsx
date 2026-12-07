@@ -13,17 +13,15 @@ import {
   unseenSearch,
   type RatingModeSearch,
 } from '#/content/gallery-rating'
-import { filtersOn, type GallerySearch } from '#/content/gallery-search'
+import type { GallerySearch } from '#/content/gallery-search'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { openStorage } from './billboard-marks'
-import { GalleryFilters } from './gallery-filters'
+import { GalleryFilterBar } from './gallery-filter-bar'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
-import { buttonClass } from './ds/button'
 import { cx } from './ds/cx'
 import { EmptyState } from './ds/empty-state'
-import { Icon } from './ds/icons'
 import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
 import { Poster as PosterImage } from './ds/poster'
@@ -295,42 +293,30 @@ function Grid({
   )
 }
 
-/** Whose taste, how far her Notas are from the ruler's minimum, and on
- * the phone the button that opens the filters' sheet. */
+/** Whose taste, and how far her Notas are from the ruler's minimum. */
 function Whose({
   view,
-  on,
   given,
 }: {
   view: Page
-  on: number
   /** The Notas of the draft, said apart from the written ones (#968). */
   given: number
 }) {
   return (
-    <div className="flex items-end justify-between gap-3">
-      <div className="flex min-w-0 flex-col">
-        <p className="text-title-m">
-          {GALLERY_RATING.as(view.name, view.self)}
-        </p>
-        <p className="text-body-m text-fg-2 tabular-nums">
-          {GALLERY_RATING.progress(view.rated, view.needed, view.self, given)}
-        </p>
-      </div>
-      <button
-        type="button"
-        popoverTarget="filtros"
-        className={buttonClass({
-          variant: 'secondary',
-          className: `shrink-0 rounded-t-seat-top rounded-b-seat-bottom min-[900px]:hidden ${on > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : ''}`,
-        })}
-      >
-        <Icon name="filter" size={20} />
-        {GALLERY.filtersOn(on)}
-      </button>
+    <div className="flex min-w-0 flex-col">
+      <p className="text-title-m">{GALLERY_RATING.as(view.name, view.self)}</p>
+      <p className="text-body-m text-fg-2 tabular-nums">
+        {GALLERY_RATING.progress(view.rated, view.needed, view.self, given)}
+      </p>
     </div>
   )
 }
+
+/** The count of the sheet asks for the films she has not seen. */
+const unseenOnly = (draft: GallerySearch): GallerySearch => ({
+  ...draft,
+  visto: 'nao',
+})
 
 /** The page's query split: whose taste (`keep`) and the filters. */
 function queryOf(search: RatingModeSearch) {
@@ -468,17 +454,21 @@ function RatingPage({
           {GALLERY_RATING.keys}
         </p>
       </div>
-      <Whose view={view} on={filtersOn(filters)} given={state.given} />
+      <Whose view={view} given={state.given} />
       <Answer search={search} />
-      <div className="flex flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-8">
-        <GalleryFilters
+      <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">
+        <GalleryFilterBar
           options={gallery.options}
           search={filters}
           onSearch={go}
           path={RATING_MODE_PATH}
           keep={keep}
+          person={view.person}
+          countOf={unseenOnly}
           marks={false}
         />
+      </div>
+      <div className="flex flex-col gap-4">
         <Films
           films={gallery.films.filter((film) => !hidden.has(film.id))}
           state={state}

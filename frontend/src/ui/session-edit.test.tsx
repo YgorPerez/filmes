@@ -2,17 +2,21 @@
 // The edit form of an open Session (#372): filled with the current
 // version, posting to its route, and the pages with no form.
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, expect, it } from 'vite-plus/test'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { PROGRAMS } from './programs.copy'
-import { WITH_PEOPLE } from './with-people.copy'
+import { GALLERY_OPTIONS } from './gallery.fixture'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
 import { REQUEST_CHOICES } from './request-choices.copy'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { parseSessionEdit } from '#/content/session-request'
 import { SessionEditScreen } from './session-edit'
 import { SESSION_EDIT } from './session-edit.copy'
+
+vi.mock('#/content/sessions', () => ({
+  readSessionFilterCount: vi.fn<() => Promise<number>>(async () => 12),
+}))
 
 afterEach(cleanup)
 
@@ -34,6 +38,7 @@ const PAGE = {
   sliders: [POPULARITY],
   popularTags: POPULAR_TAGS,
   kind: 'film' as const,
+  lists: { ...GALLERY_OPTIONS, moods: ['leve', 'tenso'] },
   attendees: ['bruno', 'teo'],
   people: [
     { person: 'bruno', name: 'Bruno', owner: true },
@@ -137,7 +142,6 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  expect(fold(WITH_PEOPLE.fold).open).toBe(true)
   expect(fold(SESSION_EDIT.form.searchFold).open).toBe(false)
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
     ok: {
@@ -244,7 +248,6 @@ it('has Nova Sessão’s folds in its order: Parecido, Com, Mais opções, Salva
   )
   expect(folds).toEqual([
     SESSION_EDIT.form.searchFold,
-    WITH_PEOPLE.fold,
     SESSION_EDIT.form.details,
     PROGRAMS.save.summary,
   ])
@@ -255,10 +258,6 @@ it('has Nova Sessão’s folds in its order: Parecido, Com, Mais opções, Salva
 })
 
 it('opens the fold a refusal is about', () => {
-  render(<SessionEditScreen id={ID} page={PAGE} refusal="com" />)
-  expect(fold(WITH_PEOPLE.fold).open).toBe(true)
-  expect(fold(SESSION_EDIT.form.details).open).toBe(false)
-  cleanup()
   render(<SessionEditScreen id={ID} page={PAGE} refusal="parecido" />)
   expect(fold(SESSION_EDIT.form.searchFold).open).toBe(true)
 })
@@ -268,4 +267,36 @@ it('shows the Session’s kind without a choice, as a redo keeps it (#933)', () 
   expect(screen.getByText('Série')).toBeTruthy()
   expect(screen.getByText(new RegExp(REQUEST_CHOICES.kindFixed))).toBeTruthy()
   expect(screen.queryByRole('radio', { name: 'Filme' })).toBeNull()
+})
+
+it('starts the filter sheet with the Session’s filters and posts them again (#989)', () => {
+  render(
+    <SessionEditScreen
+      id={ID}
+      page={{
+        ...PAGE,
+        fields: {
+          moods: [],
+          noMoods: ['tenso'],
+          filters: {
+            include: { genres: ['Drama'] },
+            exclude: { decades: [1970] },
+          },
+        },
+      }}
+    />,
+  )
+  const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+  expect(screen.getByRole('button', { name: 'Tirar Drama' })).toBeTruthy()
+  expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toMatchObject(
+    {
+      ok: {
+        noMoods: ['tenso'],
+        filters: {
+          include: { genres: ['Drama'] },
+          exclude: { decades: [1970] },
+        },
+      },
+    },
+  )
 })

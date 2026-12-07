@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { isNoteToken } from './billboard-reply'
+import { SESSION_PARAMS, listStateOf } from './list-filter-params'
 import { noteToken, ownerMiddleware, pathSlug, requireOwner } from './owner'
 
 /** What `/sessoes` lists (`sessionList`). A request with no Dono is
@@ -65,6 +66,31 @@ export const readStaleSessions = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appStale } = await import('#/platform/setup-guide')
     return appStale(context.owner.person)
+  })
+
+/** How many Candidatos the filter sheet of Nova Sessão and Editar o
+ * pedido leaves (#989), for its button as she taps: `query` are the
+ * sheet's fields (`SESSION_PARAMS`), `tipo` is `serie` for Séries de TV. */
+export const readSessionFilterCount = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const { query, tipo } = (value ?? {}) as {
+      query?: unknown
+      tipo?: unknown
+    }
+    const fields =
+      typeof query === 'object' && query !== null
+        ? (query as Record<string, unknown>)
+        : {}
+    return {
+      state: listStateOf(fields, SESSION_PARAMS),
+      ...(tipo === 'serie' && { kind: 'show' as const }),
+    }
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appSessionFilterCount } = await import('#/platform/sessions')
+    return appSessionFilterCount(context.owner.person, data.state, data.kind)
   })
 
 /** What the "Nova Sessão" form offers (`requestOptions`). */

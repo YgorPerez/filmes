@@ -168,6 +168,39 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await findInList(page, info, id)
 })
 
+test('the filter sheet of Nova Sessão turns a decade away and keeps only a Clima (#989)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one group per project')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const sheet = page.getByRole('dialog', { name: 'Filtros' })
+  // A tap before the page hydrates opens nothing: tap again.
+  await expect(async () => {
+    await page.getByRole('button', { name: /^Filtros/ }).click()
+    await expect(sheet).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await sheet.getByRole('button', { name: /^leve/ }).click()
+  await sheet.getByRole('button', { name: /^Anos 70/ }).click()
+  await sheet.getByRole('button', { name: /^Anos 70/ }).click()
+  const apply = sheet.getByRole('button', { name: /^Ver \d+ filmes$/ })
+  await expect(apply).toBeVisible()
+  await snap(page, info, 'sessoes-nova-filtros')
+  await apply.click()
+  await expect(
+    page.getByRole('button', { name: 'Tirar sem Anos 70' }),
+  ).toBeVisible()
+  await ask(page)
+
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
+  const written = await sessionFile(openedId(page))
+  expect(written?.moods).toEqual(['leve'])
+  expect(written?.constraints).toEqual(
+    expect.arrayContaining([expect.stringMatching(/^sem /)]),
+  )
+})
+
 test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept (#971)', async ({
   page,
 }, info) => {
@@ -183,9 +216,7 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await page.getByLabel('Mais alguém?', { exact: false }).fill('Zuleica Prado')
   await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?.*pessoa=zuleica-prado/)
-  await expect(page.getByRole('status')).toHaveText(
-    'Pronto: Zuleica Prado vai assistir.',
-  )
+  await expect(notice(page)).toHaveText('Pronto: Zuleica Prado vai assistir.')
   await expect(
     page.getByRole('checkbox', { name: 'Zuleica Prado' }),
   ).toBeChecked()
@@ -262,7 +293,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
     '120',
   )
   await expect(page.getByLabel('Criança')).toHaveValue('7')
-  const said = page.getByRole('status')
+  const said = notice(page)
   await expect(said).toContainText('Entendi: você, Iara')
   await expect(said).toContainText('Deixei “pipoca” de fora')
   await expect(
@@ -341,7 +372,7 @@ test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', a
 
   const select = page.getByLabel('Nota mínima no IMDb')
   await expect(select).toHaveValue('8')
-  await expect(page.getByRole('status')).toContainText('nota 8+ no IMDb')
+  await expect(notice(page)).toContainText('nota 8+ no IMDb')
   await select.selectOption('9')
   await expect(page.getByText(/· nota 9\+/)).toBeVisible()
 })
@@ -424,11 +455,7 @@ test('a tag the picker finds goes into the Session’s version (#588)', async ({
     .getByRole('searchbox', { name: 'Subgênero ou tag' })
     .fill('enemies')
   await page.getByRole('button', { name: 'Pôr enemies to lovers' }).click()
-  await page
-    .getByRole('group', { name: 'Como enemies to lovers pesa' })
-    .getByRole('button', { name: 'só' })
-    .click()
-  await expect(panelLine(page)).toHaveText('só enemies to lovers')
+  await expect(panelLine(page)).toHaveText('enemies to lovers')
   await snap(page, info, 'sessoes-nova-tags')
   await ask(page)
   await expect(page).toHaveURL(
@@ -438,7 +465,7 @@ test('a tag the picker finds goes into the Session’s version (#588)', async ({
     join(engineRoot(), 'data', 'sessions', `${openedId(page)}.md`),
     'utf8',
   )
-  expect(file).toMatch(/only_tag[\s\S]*enemies to lovers/u)
+  expect(file).toMatch(/tag[\s\S]*enemies to lovers/u)
 })
 
 test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
@@ -1815,7 +1842,6 @@ test('the Dono edits the request from the Session page and the Session is redone
   // Nova Sessão's folds, in its order (#971).
   await expect(form.locator('details > summary')).toHaveText([
     'Parecido com um filme?',
-    'Com um diretor ou ator?',
     'Mais opções',
     'Salvar como Programa',
   ])

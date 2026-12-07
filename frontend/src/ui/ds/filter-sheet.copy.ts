@@ -13,11 +13,21 @@ export const FILTER_SHEET = {
   showAll: (n: number) => `Ver todos os ${number(n)}`,
   showFewer: 'Ver menos',
   /** The footer's button: what a tap shows. */
-  apply: (n: number, noun: { one: string; many: string }) =>
+  apply: (n: number, noun: { one: string; many: string; none?: string }) =>
     n === 0
-      ? `Nenhum ${noun.one} com esses filtros`
+      ? `${noun.none ?? `Nenhum ${noun.one}`} com esses filtros`
       : `Ver ${number(n)} ${n === 1 ? noun.one : noun.many}`,
   /** The group's count of values on, beside its title. */
   groupCount: (n: number) =>
     n === 1 ? '1 escolhido' : `${number(n)} escolhidos`,
+}
+
+/** The filters as a plain form, before the script runs (#989). */
+export const FILTER_FIELDS = {
+  hint: 'Marque o que incluir e o que excluir.',
+  include: 'incluir',
+  exclude: 'excluir',
+  /** The checkbox's name for the screen reader: "Incluir Drama". */
+  includeOf: (label: string) => `Incluir ${label}`,
+  excludeOf: (label: string) => `Excluir ${label}`,
 }

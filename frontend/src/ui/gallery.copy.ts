@@ -27,9 +27,6 @@ export const GALLERY = {
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',
-  /** The phone's button that opens the filters, with how many are on. */
-  filtersOn: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),
-  close: 'Fechar',
   apply: 'Aplicar filtros',
   clear: 'Tirar os filtros',
   any: 'Todos',
