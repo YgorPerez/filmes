@@ -1093,6 +1093,7 @@ export { storedImports, storeImport, type Stored } from './imports/stored.ts'
 export { readUpload, type Upload } from './imports/upload.ts'
 export { CsvDictReader, CsvError, type CsvRow } from './imports/csv.ts'
 export { Zip, ZipError } from './imports/zip.ts'
+export { zipStored } from './imports/zip-write.ts'
 export {
   verifyAnswer,
   type Verification,
@@ -1204,6 +1205,11 @@ export { withDatabaseFile } from './sqlite/Sqlite.ts'
 export { reloadData, type DataReload } from './data/reload.ts'
 export { importData, type DataImported } from './data/import.ts'
 export { exportData, type DataExported } from './data/export.ts'
+export {
+  allDocuments,
+  writeDocuments,
+  type StoredDocument,
+} from './data/documents.ts'
 export {
   nightlyBackup,
   nightlyDelay,
