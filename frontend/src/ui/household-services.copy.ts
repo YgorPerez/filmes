@@ -11,11 +11,11 @@ export const SERVICES = {
   noMatch: (query: string) => `Nenhum serviço do Brasil com “${query}”.`,
   /** TMDB's list did not open: the Casa can drop a service, not gain one. */
   offline:
-    'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, não pôr.',
+    'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr.',
   none: 'A Casa ainda não tem nenhum serviço.',
   /** A Serviço of the Casa that TMDB's list does not give now. */
   unknownName: (id: number) => `Serviço ${id}`,
-  save: 'Gravar serviços',
-  saving: 'Gravando…',
+  save: 'Salvar serviços',
+  saving: 'Salvando…',
   attribution: WATCH.attribution,
 } as const

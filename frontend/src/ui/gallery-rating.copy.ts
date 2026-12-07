@@ -7,7 +7,7 @@ const tasteOf = (self: boolean) => (self ? 'o seu gosto' : 'o gosto')
 
 export const GALLERY_RATING = {
   title: 'Avaliar filmes',
-  lead: 'Os filmes mais votados que ainda não foram vistos. Toque numa capa e dê a nota.',
+  lead: 'Os filmes mais votados que ainda não foram vistos. Escolha uma capa e dê a nota.',
   /** Only where there is a keyboard, and not at a phone's width (#922, #968). */
   keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
   as: (name: string, self: boolean) =>
@@ -36,17 +36,16 @@ export const GALLERY_RATING = {
         : `${notes(ratings)} a gravar`
       : `${notes(ratings)} · ${seen} ${seen === 1 ? 'vista' : 'vistas'} sem nota, a gravar`,
   done: 'Pronto',
-  written: (n: number) =>
-    n === 1 ? '1 filme gravado.' : `${n} filmes gravados.`,
+  written: (n: number) => (n === 1 ? '1 filme salvo.' : `${n} filmes salvos.`),
   leave:
-    'As notas ainda não foram gravadas: só o Pronto grava. Sair mesmo assim?',
+    'As notas ainda não foram salvas. Só o Pronto salva. Sair mesmo assim?',
   refusals: {
-    pedido: 'Não deu para gravar: as notas chegaram incompletas.',
-    alvo: 'Um dos filmes não está no Catálogo. Nada foi gravado.',
-    dono: 'Esta Pessoa é Dono: avalia os filmes pela própria conta.',
-    pessoa: 'Não achamos essa Pessoa.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para gravar: algo deu errado do nosso lado.',
+    pedido: 'Não deu para salvar. As notas chegaram incompletas.',
+    alvo: 'Um dos filmes não está no Catálogo. Nada foi salvo.',
+    dono: 'Esta Pessoa é Dono e avalia os filmes pela própria conta.',
+    pessoa: 'Essa Pessoa não existe mais.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   },
   unavailable: 'Não deu para abrir os filmes agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',

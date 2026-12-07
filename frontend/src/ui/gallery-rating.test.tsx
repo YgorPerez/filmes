@@ -212,7 +212,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
         search={{ pessoa: 'teo', feito: 6 }}
       />,
     )
-    expect(screen.getByRole('status').textContent).toBe('6 filmes gravados.')
+    expect(screen.getByRole('status').textContent).toBe('6 filmes salvos.')
 
     rerender(
       <GalleryRatingScreen
@@ -221,7 +221,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
         search={{ pessoa: 'teo', feito: 1 }}
       />,
     )
-    expect(screen.getByRole('status').textContent).toBe('1 filme gravado.')
+    expect(screen.getByRole('status').textContent).toBe('1 filme salvo.')
 
     rerender(
       <GalleryRatingScreen
@@ -231,7 +231,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       />,
     )
     expect(screen.getByRole('status').textContent).toBe(
-      'Um dos filmes não está no Catálogo. Nada foi gravado.',
+      'Um dos filmes não está no Catálogo. Nada foi salvo.',
     )
   })
 
@@ -275,7 +275,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     )
     expect(
       screen.getByText(
-        'Esta Pessoa é Dono: avalia os filmes pela própria conta.',
+        'Esta Pessoa é Dono e avalia os filmes pela própria conta.',
       ),
     ).toBeTruthy()
 

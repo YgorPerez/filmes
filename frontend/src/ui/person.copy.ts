@@ -151,20 +151,19 @@ export const PERSON = {
     nothingChosen: 'sem filme escolhido',
   },
   removePerson: {
-    title: 'Remover Pessoa',
+    title: 'Tirar Pessoa',
     lead: (name: string) =>
       `Para quem entrou por engano: o arquivo de ${name} sai.`,
-    open: (name: string) => `Remover ${name}`,
+    open: (name: string) => `Tirar ${name}`,
     warning: (name: string) =>
       `${name} sai das Pessoas, com os Vetos, os Declarados e as Notas dadas aqui. Não dá para desfazer.`,
-    confirm: (name: string) => `Remover ${name} de vez`,
-    busy: 'Removendo…',
-    owner: (name: string) =>
-      `${name} entra no site: tire o acesso antes de remover.`,
+    confirm: (name: string) => `Tirar ${name} de vez`,
+    busy: 'Tirando…',
+    owner: (name: string) => `${name} entra no site. Tire o acesso primeiro.`,
     sessions: (name: string, n: number) =>
-      `${name} está em ${n === 1 ? '1 Sessão' : `${n} Sessões`}: o arquivo fica, para elas continuarem lendo o gosto.`,
+      `${name} está em ${n === 1 ? '1 Sessão' : `${n} Sessões`}. O arquivo fica, para elas continuarem lendo o gosto.`,
     imported: (name: string) =>
-      `${name} tem histórico importado: tire as importações antes de remover.`,
+      `${name} tem histórico importado. Tire as importações primeiro.`,
   },
   notes: {
     title: 'Notas',
@@ -226,11 +225,10 @@ export const PERSON = {
       : `também ${namesOnly(aliases).join(', ')}`,
   unknown: {
     title: 'Pessoa não encontrada',
-    lead: 'Ninguém com esse nome nas Pessoas. O endereço pode ter mudado, ou a Pessoa foi removida.',
+    lead: 'Ninguém com esse nome nas Pessoas. O endereço pode ter mudado, ou a Pessoa foi tirada.',
     back: 'Ver as Pessoas',
   },
-  unavailable:
-    'Não deu para abrir a Pessoa: o site está com um problema, e ele ficou registrado no log do servidor.',
+  unavailable: 'Não deu para abrir a Pessoa. O erro ficou registrado.',
   /** Correcting an item in place (#330). */
   edit: {
     open: 'Editar',
@@ -249,11 +247,11 @@ export const PERSON = {
     /** Beside the item an edit just saved. */
     saved: 'Editado',
     /** Another "Editar", or Esc, while the open form has changes. */
-    held: 'Esta edição tem mudanças: grave ou cancele antes de sair dela.',
+    held: 'Esta edição tem mudanças. Salve ou cancele antes de sair.',
     /** A Já visto's film stays: another film is another Já visto. */
-    filmFixed: 'Para trocar o filme, tire este Já visto e acrescente o certo.',
+    filmFixed: 'Para trocar o filme, tire este Já visto e ponha o certo.',
     /** The Fonte of an edit: left empty, the one it had stays. */
-    sourceHint: 'de onde veio; apagada, fica a de antes',
+    sourceHint: 'de onde veio; em branco, fica a de antes',
     /** Why an imported item has no "Editar", for a screen reader. */
     readOnly: 'corrija na origem',
   },
@@ -265,35 +263,35 @@ export const PERSON = {
   removeSureShort: 'Tirar de vez',
   removeKeep: 'Manter',
   removeWarning: 'Sai do arquivo e não volta.',
-  save: 'Gravar',
-  saving: 'Gravando…',
+  save: 'Salvar',
+  saving: 'Salvando…',
   imported: 'importado',
   fromFeedback: 'do Feedback',
   /** What a save or a Tirar did, by the ficha that posted it (#273):
    * "Veto gravado.", not where the file is. */
   savedIn: {
     vetos: {
-      gravado: 'Veto gravado.',
+      gravado: 'Veto salvo.',
       removido: 'Veto tirado.',
       editado: 'Veto editado.',
     },
     declarados: {
-      gravado: 'Declarado gravado.',
+      gravado: 'Declarado salvo.',
       removido: 'Declarado tirado.',
       editado: 'Declarado editado.',
     },
     relatos: {
-      gravado: 'Relato gravado.',
+      gravado: 'Relato salvo.',
       removido: 'Relato tirado.',
       editado: 'Relato editado.',
     },
     vistos: {
-      gravado: 'Já visto gravado.',
+      gravado: 'Já visto salvo.',
       removido: 'Já visto tirado.',
       editado: 'Já visto editado.',
     },
     favoritos: {
-      gravado: 'Favoritos gravados.',
+      gravado: 'Favoritos salvos.',
     },
     nome: {
       gravado: 'Nome salvo.',
@@ -303,26 +301,26 @@ export const PERSON = {
    * "ela". */
   notices: (name: string) =>
     ({
-      gravado: 'Gravado.',
-      igual: 'Já estava assim: nada mudou.',
-      ajustado: 'Ajuste gravado.',
+      gravado: 'Salvo.',
+      igual: 'Já estava assim.',
+      ajustado: 'Ajuste salvo.',
       removido: 'Tirado.',
       editado: 'Editado.',
-      pulada: 'Pergunta pulada: volta uma vez, quando o assunto aparecer.',
-      saiu: 'Pulada duas vezes: a pergunta saiu da lista.',
-      respondida: 'Resposta gravada como Declarado; a pergunta saiu da lista.',
+      pulada: 'Pergunta pulada. Ela volta uma vez, quando o assunto aparecer.',
+      saiu: 'Pulada duas vezes, a pergunta saiu da lista.',
+      respondida: 'Resposta salva como Declarado. A pergunta saiu da lista.',
       criada: `Pessoa criada. Conte aqui o gosto de ${name}.`,
-      'acesso-dado': `Acesso dado: ${name} já entra no site e no conector com esse e-mail.`,
-      'acesso-tirado': `Acesso tirado: ${name} não entra mais. O gosto continua aqui.`,
-      removida: 'Pessoa removida.',
+      'acesso-dado': `Acesso dado. ${name} já entra no site e no conector com esse e-mail.`,
+      'acesso-tirado': `Acesso tirado. ${name} não entra mais, e o gosto continua aqui.`,
+      removida: 'Pessoa tirada.',
       'cuidador-tirado':
-        'Pronto: essa conta não vê mais a sua Pessoa nem as suas Notas.',
+        'Essa conta não vê mais a sua Pessoa nem as suas Notas.',
     }) satisfies Record<PersonNotice, string>,
   refusals: (name: string) =>
     ({
       alvo: 'Esse filme ou nome não está no Catálogo. Busque de novo e escolha um resultado.',
       pedido:
-        'Faltou um campo, ou um valor não vale: confira o texto, o alvo e a Nota de 1 a 10.',
+        'Falta um campo ou um valor não vale. Confira o texto, o alvo e a Nota de 1 a 10.',
       item: `Esse item já não está no arquivo de ${name}.`,
       repetido: `Assim ele ficaria igual a outro item do arquivo de ${name}. Nada mudou.`,
       email: `Para entrar, ${name} precisa de um e-mail do Google válido.`,
@@ -330,18 +328,17 @@ export const PERSON = {
       'ja-dono': `${name} já tem acesso. Para trocar o e-mail, tire o acesso antes.`,
       'proprio-acesso': 'O seu próprio acesso não sai por aqui.',
       'nome-usado':
-        'Outra Pessoa já atende por esse nome. Escolha outro, com o sobrenome por exemplo.',
+        'Outra Pessoa já tem esse nome. Escolha outro, com o sobrenome, por exemplo.',
       'nome-longo': 'O nome vai até 40 letras.',
-      'nome-reservado': '“Dono” é uma palavra do filmes. Escolha outro nome.',
-      'e-dono': `${name} entra no site: tire o acesso antes de remover.`,
-      'tem-import': `${name} tem histórico importado: tire as importações antes de remover.`,
-      'em-sessao': `${name} está numa Sessão: o arquivo fica, para a Sessão continuar lendo o gosto.`,
+      'nome-reservado': '"Dono" é uma palavra do filmes. Escolha outro nome.',
+      'e-dono': `${name} entra no site. Tire o acesso primeiro.`,
+      'tem-import': `${name} tem histórico importado. Tire as importações primeiro.`,
+      'em-sessao': `${name} está numa Sessão. O arquivo fica, para a Sessão continuar lendo o gosto.`,
       exportar: 'Não deu para gerar o CSV agora. Tente de novo daqui a pouco.',
       'meus-dados':
         'Não deu para montar o arquivo dos seus dados agora. Tente de novo daqui a pouco.',
-      indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-      falha:
-        'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+      indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+      falha: 'Não deu para salvar. O erro ficou registrado.',
     }) satisfies Record<PersonRefusal, string>,
 
   // Fields.
@@ -353,7 +350,7 @@ export const PERSON = {
   targetSearch: 'Busque pelo nome',
   /** Before the JavaScript, the field takes the ID. */
   idHint: 'tt… de um filme ou Q… de uma pessoa, gênero ou série',
-  groupsLabel: 'ou, em vez disso, um grupo',
+  groupsLabel: 'ou um grupo',
   targetChip: (label: string, kind: string) => `${label} · ${kind}`,
   film: 'Filme',
   filmKind: 'filme',
@@ -410,7 +407,7 @@ export const PERSON = {
       n === 1 ? '1 fora do normal' : `${n} fora do normal`,
     noneChanged: 'todos normais',
     /** Beside the Ajuste just saved, after its ✓. */
-    saved: 'Ajuste gravado',
+    saved: 'Ajuste salvo',
     level: (link: string) => `Ajuste de ${link}`,
     change: 'Mudar',
   },
@@ -440,7 +437,7 @@ export const PERSON = {
   access: {
     title: 'Acesso',
     lead: (name: string) =>
-      `Com acesso, ${name} vira Dono: entra no site e no conector do Claude com o e-mail do Google e vê tudo da casa.`,
+      `Com acesso, ${name} vira Dono. Entra no site e no conector do Claude com o e-mail do Google e vê tudo da casa.`,
     none: 'Sem acesso.',
     owner: (email: string | null) =>
       email === null ? 'Tem acesso.' : `Entra com ${email}.`,
@@ -550,8 +547,8 @@ export const PERSON = {
       return 'Uma reação precisa de um alvo: diga sobre o quê.'
     if (problem === 'unpicked')
       return field === 'filme'
-        ? 'Toque num resultado da busca para escolher o filme.'
-        : 'Toque num resultado da busca para escolher o alvo.'
+        ? 'Escolha um resultado da busca para o filme.'
+        : 'Escolha um resultado da busca para o alvo.'
     return REQUIRED[field] ?? 'Falta preencher este campo.'
   },
 } as const

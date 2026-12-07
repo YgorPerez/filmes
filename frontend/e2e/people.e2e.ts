@@ -64,7 +64,7 @@ async function vetoOutsideCatalog(page: Page) {
   const form = await addForm(page, 'Vetos', 'Acrescentar Veto')
   await form.getByLabel('O Veto, como foi dito').fill('nunca')
   await form.getByLabel(/^Diga o quê/).fill('Q1')
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   return form
 }
 
@@ -79,17 +79,17 @@ async function addTwoVetoes(page: Page) {
   let form = await addForm(page, 'Vetos', 'Acrescentar Veto')
   await form.getByLabel('O Veto, como foi dito').fill('nunca vê terror')
   await target(form, /^Diga o quê/, 'terror', /^Terror/)
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   // Said inside the ficha that posted it, under her name.
   await expect(section(page, 'Vetos').getByRole('status')).toHaveText(
-    'Veto gravado.',
+    'Veto salvo.',
   )
   await expect(section(page, 'Vetos')).toContainText('“nunca vê terror”')
 
   form = await addForm(page, 'Vetos', 'Acrescentar Veto')
   await form.getByLabel('O Veto, como foi dito').fill('nada lento')
   await form.getByText('lento', { exact: true }).click()
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(section(page, 'Vetos')).toContainText('“nada lento”')
 }
 
@@ -103,7 +103,7 @@ async function castAdjustmentToNothing(page: Page) {
     .locator('#ajuste-cast')
     .getByRole('region', { name: 'O que muda no top 10' })
   await preview.getByRole('button', { name: 'Salvar' }).click()
-  await expect(cast().getByRole('status')).toHaveText('Ajuste gravado')
+  await expect(cast().getByRole('status')).toHaveText('Ajuste salvo')
   await expect(cast().getByRole('radio', { name: 'nada' })).toBeChecked()
 }
 
@@ -113,7 +113,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   await form.getByLabel('O que foi dito').fill('adoro os filmes dela')
   await target(form, /^Sobre o quê/, 'sofia rangel', /^Sofia Rangel/)
   await form.getByLabel('Reação').selectOption({ label: 'ama' })
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   // The target in words, its name a link; "específico" is gone (#274).
   const stated = section(page, 'Declarados')
   await expect(stated).toContainText('ama Sofia Rangel')
@@ -121,7 +121,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
 
   form = await addForm(page, 'Relatos', 'Acrescentar Relato')
   await form.getByLabel('O que foi dito').fill('odeia filme lento')
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(section(page, 'Relatos')).toContainText('odeia filme lento')
 
   form = await addForm(page, 'Já vistos', 'Acrescentar Já visto')
@@ -130,7 +130,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
     .getByRole('group', { name: 'Nota de 1 a 10' })
     .getByRole('radio', { name: 'Nota 8', exact: true })
     .check()
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(section(page, 'Já vistos')).toContainText('Casa Cheia')
   await expect(section(page, 'Já vistos')).toContainText('nota 8')
   await snap(page, info, 'pessoa-com-gosto')
@@ -144,7 +144,7 @@ async function editSeen(page: Page, info: TestInfo) {
   await expect(form).toContainText('Editando o Já visto')
   await snap(page, info, 'pessoa-editando')
   await form.getByRole('radio', { name: 'Nota 9', exact: true }).check()
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(seen.getByRole('status')).toHaveText('Editado')
   await expect(seen).toContainText('nota 9')
   await expect(seen).toContainText('editado')
@@ -216,8 +216,8 @@ test('the Dono answers or skips an open question', async ({ page }, info) => {
     const answer = questions.getByRole('form', { name: /^Responder/ })
     await answer.getByLabel('A resposta de Quim').fill('adora')
     await answer.getByLabel(/^Reação/).selectOption({ label: 'ama' })
-    await answer.getByRole('button', { name: 'Gravar' }).click()
-    await expect(notice(page)).toContainText('Resposta gravada como Declarado')
+    await answer.getByRole('button', { name: 'Salvar' }).click()
+    await expect(notice(page)).toContainText('Resposta salva como Declarado')
     await expect(questions).toContainText('Nenhuma pergunta aberta.')
     await refine(page)
     await expect(section(page, 'Declarados')).toContainText('ama Helena Prado')
@@ -248,7 +248,7 @@ test('the Dono answers or skips an open question', async ({ page }, info) => {
     .getByRole('button', { name: 'Pular: a Iara curte terror?' })
     .click()
   await expect(notice(page)).toHaveText(
-    'Pulada duas vezes: a pergunta saiu da lista.',
+    'Pulada duas vezes, a pergunta saiu da lista.',
   )
   await expect(questions).toContainText('Nenhuma pergunta aberta.')
   expect((await engineView('iara')).openQuestions).toEqual([])

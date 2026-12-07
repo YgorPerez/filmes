@@ -263,7 +263,7 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   await expect(
     page.getByRole('form', { name: LETTERBOXD_UPLOAD }).getByRole('alert'),
   ).toContainText(
-    'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
+    'Esse arquivo não é do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
   )
 
   await upload(
@@ -592,7 +592,7 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
       .getByRole('button', { name: `Nota ${rating}` })
       .click()
     await expect(
-      search.getByText(`nota ${rating}, ainda não gravada`),
+      search.getByText(`nota ${rating}, ainda não salva`),
     ).toBeVisible()
     // The page stayed: the search keeps what she typed, and its list, open
     // again, says the Nota.
@@ -601,7 +601,7 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
   await rate('fronteira', 'Fronteira (2008)', 6)
   await rate('milagres', 'Pequenos Milagres (2019)', 8)
 
-  const mine = section(page, 'Ainda não gravadas')
+  const mine = section(page, 'Ainda não salvas')
   await expect(mine.getByRole('listitem')).toHaveCount(2)
   await snap(page, info, 'notas-rascunho')
   await page
@@ -613,9 +613,9 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
   // the other one.
   await expect(
     notice(page).filter({ hasNotText: 'Resultado para' }),
-  ).toHaveText('2 Notas gravadas no seu gosto.')
+  ).toHaveText('2 Notas salvas no seu gosto.')
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
-  await expect(section(page, 'Ainda não gravadas')).toHaveCount(0)
+  await expect(section(page, 'Ainda não salvas')).toHaveCount(0)
   await page.getByRole('button', { name: 'Dar mais notas' }).click()
   await expect(
     page.getByRole('link', { name: 'Abrir a Galeria para avaliar' }),
@@ -647,7 +647,7 @@ test.describe('with the JavaScript off', () => {
       /\/meu-gosto\/importar\?erro=origem&de=letterboxd$/,
     )
     await expect(page.getByRole('alert')).toContainText(
-      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
+      'Esse arquivo não é do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
     )
   })
 })

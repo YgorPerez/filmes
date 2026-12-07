@@ -14,7 +14,8 @@ export const PAIRWISE = {
     `${owner ?? 'Quem abriu a Sessão'} vê suas respostas e decide se viram gosto.`,
   noneTitle: 'Nenhuma pergunta agora',
   none: 'Não há perguntas para você agora.',
-  unavailable: 'As perguntas estão indisponíveis agora.',
+  unavailable:
+    'Não deu para abrir as perguntas agora. Tente de novo daqui a pouco.',
   back: 'Voltar aos filmes',
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
@@ -28,6 +29,6 @@ export const PAIRWISE = {
       liked ? `Viu e gostou de ${film}` : `Viu e não gostou de ${film}`,
     record: (name: string) => `Gravar no gosto de ${name}`,
     discard: 'Descartar',
-    sending: 'Enviando decisão…',
+    sending: 'Salvando…',
   },
 } as const

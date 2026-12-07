@@ -133,7 +133,7 @@ it('says why when nothing was written, and leaves the toggle as it was', async (
   await userEvent.click(toggle('As Horas Lentas'))
 
   expect(screen.getByRole('status').textContent).toBe(
-    'Não deu para gravar agora. Tente de novo daqui a pouco.',
+    'Não deu para salvar agora. Tente de novo daqui a pouco.',
   )
   expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('false')
 })

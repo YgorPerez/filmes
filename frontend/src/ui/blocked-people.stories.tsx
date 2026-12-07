@@ -15,10 +15,9 @@ type Story = StoryObj<typeof meta>
 export const Two: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('link', { name: /Bloqueados/ })).toHaveAttribute(
-      'href',
-      '/amigos/bloqueados',
-    )
+    await expect(
+      canvas.getByRole('link', { name: /Bloqueados/ }),
+    ).toHaveAttribute('href', '/amigos/bloqueados')
     await expect(canvas.getByText('2 pessoas')).toBeVisible()
   },
 }

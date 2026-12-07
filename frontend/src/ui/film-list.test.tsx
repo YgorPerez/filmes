@@ -159,7 +159,7 @@ describe('ListShelf and MyListsScreen', () => {
     rerender(<MyListsScreen lists={null} refusal="titulo" />)
     expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([
       'A Lista precisa de um título.',
-      'As Listas não abriram agora. Tente de novo daqui a pouco.',
+      'Não deu para abrir as Listas agora. Tente de novo daqui a pouco.',
     ])
   })
 })

@@ -6,20 +6,19 @@ const year = (y: number | null) => (y === null ? '' : ` (${y})`)
 
 export const WANTED_COPY = {
   title: 'Queremos ver',
-  lead: 'Os filmes que a Casa quer ver. Qualquer um da Casa põe e tira; nas Sessões dela, eles sobem na lista.',
+  lead: 'Os filmes que a Casa quer ver. Qualquer um da Casa põe e tira. Nas Sessões da Casa, eles sobem na lista.',
   empty: 'Ninguém pôs filme ainda. Busque abaixo, ou ponha pelo Cartaz.',
   year,
   added: (name: string, on: string) => `${name} pôs em ${on}`,
   remove: 'Tirar',
   removeLabel: (title: string) => `Tirar ${title} da lista`,
-  removing: 'Tirando…',
+  removing: 'Salvando…',
   /** The search's field: the Casa's page has two (#924). */
   film: 'Filme para Queremos ver',
   addForm: 'Pôr um filme em Queremos ver',
   add: 'Pôr na lista',
-  adding: 'Pondo…',
-  failedList:
-    'Não deu para abrir a lista: o site está com um problema, e ele ficou registrado no log do servidor.',
+  adding: 'Salvando…',
+  failedList: 'Não deu para abrir a lista agora. Tente de novo daqui a pouco.',
   notices: {
     posto: 'Filme posto na lista.',
     tirado: 'Filme tirado da lista.',

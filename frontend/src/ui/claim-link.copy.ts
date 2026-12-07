@@ -22,17 +22,18 @@ export const CLAIM_KEEPER = {
   revoke: 'Desligar o link',
   fresh: 'Mande este link só para quem vai entrar. Ele aparece só agora:',
   owner: (name: string) =>
-    `${name} já entra com a própria conta: não há o que entregar.`,
-  unavailable: 'Não deu para ler esta Pessoa agora. Tente daqui a pouco.',
+    `${name} já entra com a própria conta. Não há o que entregar.`,
+  unavailable:
+    'Não deu para ler esta Pessoa agora. Tente de novo daqui a pouco.',
   notices: {
     criado: 'Link criado.',
-    revogado: 'Link desligado: quem o abrir verá que não vale mais.',
+    revogado: 'Link desligado. Quem o abrir vê que não vale mais.',
   } satisfies Record<ClaimKeeperNotice, string>,
   refusals: {
     pedido: 'Não entendi o pedido. Tente de novo.',
     dono: 'Esta Pessoa já entra com a própria conta.',
-    falha: 'Algo deu errado. Tente de novo mais tarde.',
-    indisponivel: 'Indisponível agora. Tente daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
   } satisfies Record<ClaimKeeperRefusal, string>,
 } as const
 
@@ -41,13 +42,13 @@ export const CLAIM_LANDING = {
   brand: 'filmes',
   title: (name: string) => `Você é ${name}?`,
   lead: (name: string) =>
-    `Entre com a sua conta Google para ficar com a Pessoa ${name} no filmes: as Notas, os Vetos e as Sessões passam a ser seus.`,
+    `Entre com a sua conta Google para ficar com a Pessoa ${name} no filmes. As Notas, os Vetos e as Sessões passam a ser seus.`,
   google: 'Entrar com Google',
   closedTitle: 'Este link não vale mais',
   closed: {
     unknown:
       'Este link está incompleto ou não existe. Peça um novo a quem o mandou.',
-    used: 'Este link já foi usado. Se foi você, é só entrar.',
+    used: 'Este link já foi usado. Se foi você, entre.',
     expired: 'Este link venceu. Peça um novo a quem o mandou.',
     revoked: 'Este link foi desligado. Peça um novo a quem o mandou.',
   } satisfies Record<ClaimLinkClosed, string>,
@@ -58,5 +59,5 @@ export const CLAIM_LANDING = {
     email:
       'Outra Pessoa do filmes já tem o e-mail desta conta Google. Entre com outra conta.',
   } satisfies Record<ClaimRefusal, string>,
-  unavailable: 'O filmes está indisponível agora. Tente daqui a pouco.',
+  unavailable: 'Não deu para abrir o link agora. Tente de novo daqui a pouco.',
 } as const

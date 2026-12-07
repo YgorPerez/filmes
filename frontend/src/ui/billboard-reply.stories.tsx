@@ -48,7 +48,7 @@ export const AdditionBox: Story = {
     await expect(
       canvas.getByRole('heading', { level: 2, name: 'Responder' }),
     ).toBeVisible()
-    await userEvent.click(canvas.getByText('Mudar o clima (refaz a lista)'))
+    await userEvent.click(canvas.getByText('Mudar o Clima (refaz a lista)'))
     await expect(canvas.getByRole('group', { name: /^Clima/u })).toBeVisible()
   },
 }

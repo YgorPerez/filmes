@@ -7,7 +7,7 @@ export const CATALOG_SEARCH = {
   title: 'Buscar no Catálogo',
   leadFilms: 'Ache um filme pelo título, sem ligar para acento.',
   leadAll:
-    'Ache um filme, diretor ou ator para usar num Veto ou Declarado. Usar põe o ID nos campos de alvo.',
+    'Ache um filme, diretor ou ator para um Veto ou Declarado. Usar põe o ID no campo do alvo.',
   label: 'Título ou nome',
   hint: '“Título (ano)” filtra pelo ano',
   submit: 'Buscar',
@@ -47,6 +47,6 @@ export const CATALOG_SEARCH = {
     // The server's refusal, which it logs, and the browser's failure to
     // reach it, which nothing logs and a retry may fix.
     indisponivel:
-      'A busca não funcionou. Confira a conexão; se ela estiver boa, o site está com um problema, e ele ficou registrado no log do servidor.',
+      'Não deu para buscar agora. Confira a conexão e tente de novo daqui a pouco.',
   } satisfies Record<SearchRefusal, string>,
 }

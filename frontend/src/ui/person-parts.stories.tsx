@@ -121,7 +121,7 @@ export const SectionWithForm: Story = {
               { key: 'slow', label: 'lento' },
             ]}
           />
-          <Submit>Gravar</Submit>
+          <Submit>Salvar</Submit>
         </ActionForm>
       </Disclosure>
     </Section>
@@ -138,7 +138,7 @@ export const FilmTarget: Story = {
   render: () => (
     <ActionForm slug="iara" action="visto" label="Acrescentar Já visto">
       <TargetField name="filme" label="Filme" scope="films" />
-      <Submit>Gravar</Submit>
+      <Submit>Salvar</Submit>
     </ActionForm>
   ),
   play: async ({ canvasElement }) => {
@@ -159,7 +159,7 @@ export const EmptySection: Story = {
 export const Status: Story = {
   render: () => (
     <div className="flex flex-col gap-xl">
-      <Notice>Gravado.</Notice>
+      <Notice>Salvo.</Notice>
       <Alert>Esse ID não está no Catálogo.</Alert>
     </div>
   ),

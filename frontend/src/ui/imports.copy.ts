@@ -179,8 +179,7 @@ const QUEUED_FROM: Record<Resolved, string> = {
   netflix: 'da Netflix',
 }
 
-const UNAVAILABLE =
-  'Não deu para abrir os imports: o site está com um problema, e ele ficou registrado no log do servidor.'
+const UNAVAILABLE = 'Não deu para abrir os imports. O erro ficou registrado.'
 
 const KINDS: Record<string, string> = {
   letterboxd: 'ZIP do Letterboxd',
@@ -208,7 +207,7 @@ export const PERSON_IMPORTS = {
     own
       ? 'Traga o que você já viu e as Notas que deu em outro site. O filmes guarda o arquivo e lê esses filmes.'
       : `Traga o que ${name} já viu e as Notas que deu em outro site. O filmes guarda o arquivo e lê esses filmes.`,
-  unknown: 'Nenhuma Pessoa com esse nome no repo de dados.',
+  unknown: 'Nenhuma Pessoa com esse nome.',
   unavailable: UNAVAILABLE,
   /** After a notice of a replaced Nota: where to change it back. */
   changedLink: 'Ver e mudar as Notas',
@@ -228,45 +227,44 @@ export const PERSON_IMPORTS = {
       `${entered('O histórico da Netflix entrou', done)}.${seriesLeft(done.series)}`,
     csv: (done: Gave) =>
       `${entered('O CSV entrou', done)}.${left(done.outside)}`,
-    repetido: () => 'Esse arquivo já tinha entrado antes: nada mudou.',
+    repetido: () => 'Esse arquivo já tinha entrado. Nada mudou.',
     sincronizado: (done: Gave) =>
       `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
     reconectar: (done: Gave) =>
-      `O Trakt recusou a conexão, então o perfil público foi lido: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
+      `O Trakt recusou a conexão, e o filmes leu o perfil público: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
     removido: (done: Gave) =>
       done.facts === 0
         ? 'Import tirado. Nada saiu do gosto: outro import trazia o mesmo.'
         : 'Import tirado: o que só ele trazia saiu do gosto.',
   } satisfies Record<ImportNotice, (done: Gave) => string>,
   refusals: {
-    pedido: 'Faltou um campo, ou um valor não vale. Confira o formulário.',
+    pedido: 'Falta um campo ou um valor não vale. Confira o formulário.',
     arquivo:
-      'Não deu para ler esse arquivo. Envie o ZIP como o site te deu, sem abrir, ou o CSV do IMDb como ele veio.',
+      'Não deu para ler esse arquivo. Envie o ZIP como baixou, sem abrir, ou o CSV do IMDb como veio.',
     origem:
-      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix. Confira os passos acima.',
+      'Esse arquivo não é do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix. Confira os passos acima.',
     grande:
-      'O arquivo passa de 20 MB. O ZIP do Letterboxd, do Trakt ou do Simkl e o CSV do IMDb costumam ter poucos MB: confira se é o certo.',
+      'O arquivo passa de 20 MB. O ZIP do Letterboxd, do Trakt ou do Simkl e o CSV do IMDb costumam ter poucos MB. Confira se é o certo.',
     consentimento:
       'Sem o sim da Pessoa, o filmes não lê o diário do Letterboxd. Pergunte e marque a caixa.',
     usuario:
       'Isso não é um nome de perfil do Letterboxd. Use só o nome, que aparece no endereço do perfil (letterboxd.com/nome), ou o endereço inteiro.',
     rss: 'O Letterboxd não tem um perfil com esse nome. Confira como ele aparece no endereço do perfil (letterboxd.com/nome).',
     fonte: 'O Letterboxd não respondeu agora. Tente de novo daqui a pouco.',
-    item: 'Esse import já não está aqui: alguém o tirou.',
+    item: 'Esse import não está mais aqui.',
     'trakt-usuario':
       'O Trakt não tem um perfil com esse nome. Use o nome que aparece no endereço do perfil (trakt.tv/users/nome).',
     'trakt-privado':
       'Esse perfil do Trakt é privado. Torne-o público no Trakt, ou conecte a conta (só a própria Pessoa pode conectar).',
     'trakt-sem':
-      'Ainda não há Trakt para ler: conecte a conta ou escreva o nome do perfil público.',
+      'Ainda não há Trakt para ler. Conecte a conta ou escreva o nome do perfil público.',
     'trakt-off':
       'Este site ainda não lê o Trakt. Use o ZIP do Trakt, em De outro site.',
     'trakt-fonte': 'O Trakt não respondeu agora. Tente de novo daqui a pouco.',
     'limite-imports':
       'Sua conta já fez o máximo de imports de hoje. Tente de novo amanhã.',
     indisponivel: 'Não deu para importar agora. Tente de novo daqui a pouco.',
-    falha:
-      'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+    falha: 'Não deu para importar. O erro ficou registrado.',
   } satisfies Record<ImportRefusal, string>,
 
   /** What the imports gave, first once there is any. */
@@ -350,16 +348,16 @@ export const PERSON_IMPORTS = {
   /** The guided Letterboxd flow (#270): the ZIP once, the profile after. */
   letterboxd: {
     title: 'Do Letterboxd',
-    lead: 'O Letterboxd não deixa outro site entrar na conta. Então são dois caminhos: o ZIP traz o histórico inteiro, uma vez, e o perfil mantém em dia.',
+    lead: 'O Letterboxd não deixa outro site entrar na conta. O ZIP traz o histórico inteiro uma vez, e o perfil o mantém em dia.',
     open: {
       title: 'Abra a página de dados do Letterboxd',
-      text: 'Entre com a conta pelo navegador, no celular ou no computador: o app do Letterboxd não exporta.',
+      text: 'Entre com a conta pelo navegador, no celular ou no computador. O app do Letterboxd não exporta.',
       href: 'https://letterboxd.com/settings/data/',
       link: 'Abrir letterboxd.com/settings/data',
     },
     export: {
       title: 'Toque em “Export your data”',
-      text: 'O Letterboxd baixa na hora um ZIP com o diário, as Notas e a watchlist. Não precisa abrir o ZIP: no celular, ele fica em Downloads (no iPhone, no app Arquivos).',
+      text: 'O Letterboxd baixa na hora um ZIP com o diário, as Notas e a watchlist. Não abra o ZIP. No celular, ele fica em Downloads (no iPhone, no app Arquivos).',
     },
     send: {
       title: 'Envie o ZIP aqui',
@@ -393,9 +391,9 @@ export const PERSON_IMPORTS = {
   trakt: {
     href: 'https://trakt.tv/settings/data',
     steps: [
-      'Abra trakt.tv/settings/data pelo navegador, com a conta do Trakt: no celular também serve, o app do Trakt é que não exporta.',
+      'Abra trakt.tv/settings/data pelo navegador, com a conta do Trakt. Serve no celular; o app do Trakt não exporta.',
       'Em “Export”, baixe o ZIP dos dados. No celular, ele fica em Downloads (no iPhone, no app Arquivos).',
-      'Envie o ZIP aqui, sem abrir: o botão abre os arquivos do aparelho.',
+      'Envie o ZIP aqui, sem abrir.',
     ],
     file: 'ZIP do Trakt',
     wrongType: 'Esse não é o ZIP do Trakt: ele termina em .zip.',
@@ -405,7 +403,7 @@ export const PERSON_IMPORTS = {
   /** The other services, behind the Letterboxd flow and Trakt. */
   other: {
     title: 'De outro site',
-    lead: 'IMDb, Simkl, Netflix ou o backup do TV Time: baixe o arquivo no site de cada um, pelo navegador do celular ou do computador, e envie aqui como veio.',
+    lead: 'IMDb, Simkl, Netflix ou o backup do TV Time. Baixe o arquivo no site de cada um, pelo navegador, e envie aqui como veio.',
     file: 'Arquivo do IMDb, do Simkl, da Netflix ou do TV Time',
     wrongType:
       'Esse arquivo não é de nenhum deles: o Simkl e o TV Time dão um .zip, e o IMDb e a Netflix um .csv.',
@@ -436,7 +434,7 @@ export const PERSON_IMPORTS = {
         // backup kept from before, so no link.
         href: null,
         steps: [
-          'O TV Time fechou em julho de 2026: vale o backup que você guardou.',
+          'O TV Time fechou em julho de 2026. Vale o backup que você guardou.',
           'O gdpr-data.zip que o TV Time mandou, o export do próprio app (os tvtime-*.csv ou .json, no ZIP ou um por vez) ou o tv-time-export.zip do TV Time Liberator.',
           'Envie o ZIP aqui, sem abrir.',
         ],
@@ -458,6 +456,6 @@ export const PERSON_IMPORTS = {
   picker: {
     pick: 'Escolher o arquivo',
     none: 'Nenhum arquivo escolhido',
-    change: 'Tocar para trocar',
+    change: 'Trocar o arquivo',
   },
 } as const

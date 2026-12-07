@@ -43,7 +43,7 @@ const manifest = (catalogs: ReadonlyArray<StremioCatalogEntry>) => ({
   version: '1.1.0',
   name: 'filmes',
   description:
-    'O que o filmes recomenda pra você, por Clima e a Aposta, a Sessão de hoje e a sua lista. Marca o que você abre para perguntar no dia seguinte se viu.',
+    'Recomendados pra você, a Sessão de hoje e a sua lista. No dia seguinte, o filmes pergunta se você viu o que abriu.',
   resources: [
     'catalog',
     { name: 'subtitles', types: ['movie'], idPrefixes: ['tt'] },

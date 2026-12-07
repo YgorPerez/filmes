@@ -7,5 +7,5 @@ export const STALE_SESSIONS = {
   text: 'Viram algum filme? Contar ajuda a acertar nas próximas.',
   feedback: 'Contar como foi',
   nothing: 'Não vimos nada',
-  deleting: 'Tirando…',
+  deleting: 'Salvando…',
 } as const

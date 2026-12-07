@@ -79,6 +79,6 @@ export const CHOICE_DONE: Readonly<Record<ChoiceDone, string>> = {
 
 export const CHOICE_REFUSALS: Readonly<Record<ChoiceRefusal, string>> = {
   invalido: 'Algum valor não vale. Confira e salve de novo.',
-  falha: 'Não deu para salvar agora. Tente de novo.',
-  indisponivel: 'O app está ocupado. Tente de novo em um minuto.',
+  falha: 'Não deu para salvar. O erro ficou registrado.',
+  indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
 }

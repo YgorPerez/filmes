@@ -35,7 +35,7 @@ export const LOGIN = {
   lead: 'Sua lista da noite e as suas Sessões ficam aqui.',
   /** Who gets in: anyone with Google (#497). */
   access:
-    'Qualquer conta Google entra. Na primeira vez, o filmes abre um espaço para o seu gosto; se alguém já guardava o seu gosto com este e-mail, ele passa a ser seu.',
+    'Qualquer conta Google entra. Se alguém já guardava o seu gosto com este e-mail, ele passa a ser seu.',
   google: 'Entrar com Google',
   otherAccount: 'Usar outra conta Google',
   /** Sign-in is off on this server: the quiet way to try it again. */
@@ -45,10 +45,11 @@ export const LOGIN = {
     'Sua conta foi excluída. Se entrar de novo com o mesmo Google, você começa uma conta nova, vazia.',
   refusals: {
     reivindicar:
-      'Já existe uma Pessoa no filmes com este e-mail do Google, e ela já é de outra conta. Entre com a conta Google que você usou antes, ou com outra.',
+      'Este e-mail do Google já é de uma Pessoa com outra conta. Entre com a conta Google que você usou antes, ou com outra.',
     expirou: 'Este pedido para entrar venceu ou já foi usado. Entre de novo.',
     google: 'O Google não confirmou sua entrada. Tente de novo.',
-    indisponivel: 'A entrada com Google está indisponível. Tente mais tarde.',
+    indisponivel:
+      'Não deu para entrar com o Google agora. Tente de novo daqui a pouco.',
     'muitas-contas':
       'Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.',
   } satisfies Record<LoginRefusal, string>,
@@ -68,7 +69,7 @@ export const TRAKT_SCREEN = {
   unavailable: 'A conexão com o Trakt está indisponível.',
   login: 'Entre com a sua conta Google para conectar sua conta do Trakt.',
   connected:
-    'Sua conta está conectada: o filmes lê seu histórico a cada Sessão nova e envia o filme escolhido. Ao desconectar, ele deixa de ler e de enviar e apaga os dados de acesso. O que já entrou no seu gosto e seu histórico no Trakt ficam como estão.',
+    'Sua conta está conectada. O filmes lê seu histórico a cada Sessão nova e envia o filme escolhido. Se você desconectar, ele para de ler e de enviar e apaga os dados de acesso. O que já entrou no seu gosto e o seu histórico no Trakt ficam como estão.',
   does: [
     {
       title: 'O filmes lê do seu Trakt',

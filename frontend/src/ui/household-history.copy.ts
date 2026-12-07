@@ -7,7 +7,7 @@ export const HISTORY = {
   lead: 'As Sessões que saíram desta Casa, da mais nova para a mais antiga. A Satisfação de uma Sessão da Casa conta só estas.',
   /** None yet: a Session of the same people opened without the Casa is
    * not one of hers, which a first look does not guess (#973). */
-  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas, aberta sem a Casa, não conta aqui: abra uma pela Casa para ela aparecer.',
+  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você abrir pela Casa.',
   /** Nova Sessão filled from the Casa, as its chip fills it. */
   start: 'Abrir uma Sessão pela Casa',
   /** A member's Satisfação over the Casa's Sessions, as the line of the
@@ -18,7 +18,7 @@ export const HISTORY = {
   /** Nobody reacted in one yet. */
   noSatisfaction: 'Ninguém disse ainda o que achou de uma Sessão da Casa.',
   unavailable:
-    'As Sessões da Casa não abriram agora. Tente de novo daqui a pouco.',
+    'Não deu para carregar as Sessões da Casa agora. Tente de novo daqui a pouco.',
   open: 'Sessão aberta',
   nothingChosen: 'Não viram nada',
   rating: (name: string, rating: number) => `${name} deu ${rating} de 10`,

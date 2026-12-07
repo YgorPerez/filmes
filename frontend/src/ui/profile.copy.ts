@@ -23,11 +23,11 @@ export const PROFILE = {
     rating: (n: number) => `${n}/10`,
     ratingLabel: (n: number) => `nota ${n} de 10`,
     rewatched: 'revisto',
-    spoiler: 'Resenha com spoiler: mostrar',
+    spoiler: 'Mostrar spoiler',
     /** The next page of the Diário (#895). */
     pages: {
       more: 'Mais do Diário',
-      loading: 'Carregando mais do Diário…',
+      loading: 'Carregando…',
       failed: 'Não deu para trazer mais do Diário.',
       retry: 'Tentar de novo',
     },
@@ -36,17 +36,17 @@ export const PROFILE = {
   },
   entry: {
     of: 'Diário de',
-    private: 'Entrada privada: só você a vê, e ninguém curte nem comenta.',
+    private: 'Entrada privada. Só você a vê, e ninguém curte nem comenta.',
   },
 } as const
 
 export const PROFILE_SWITCH = {
   title: 'Perfil público',
-  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. Nunca o e-mail, as Notas dos imports nem as Sessões.',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail, as Notas dos imports e as Sessões nunca aparecem.',
   on: 'Aberto',
   off: 'Fechado',
   switchLabel: 'Perfil público',
-  see: 'Ver meu perfil',
+  see: 'Ver meu Perfil',
   lists: 'Suas Listas',
   notices: {
     aberto: 'Seu Perfil está aberto: qualquer pessoa com o link o vê.',

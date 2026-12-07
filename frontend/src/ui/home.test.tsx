@@ -385,7 +385,7 @@ describe('Home, the setup guide, the MCP URL and skipped steps', () => {
     expect(writeText).toHaveBeenCalledWith('https://cinema.example/mcp')
     expect(screen.getByRole('button', { name: 'Copiado' })).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe(
-      'Copiado. Agora cole no Claude, em Conectores.',
+      'Copiado. Cole no Claude, em Conectores.',
     )
   })
 

@@ -50,15 +50,15 @@ export const FILM_ACTIONS = {
   elsewhere: 'Em outros sites',
   newTab: '(abre em outra aba)',
   notices: {
-    nota: 'Nota gravada.',
-    visto: 'Já vi gravado.',
+    nota: 'Nota salva.',
+    visto: 'Já vi salvo.',
     reveria: 'Gravado: você já viu e reveria.',
     vetado: 'Veto gravado: o filme não aparece mais nas suas Sessões.',
     'veto-removido': 'Veto tirado.',
     declarado: 'Gravado no seu gosto.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
-    igual: 'Isso já estava gravado: nada mudou.',
+    igual: 'Isso já estava gravado.',
   } satisfies Record<FilmNotice, string>,
   /** What a show's page says in place of the film's. */
   showNotices: {
@@ -67,8 +67,7 @@ export const FILM_ACTIONS = {
   refusals: {
     pedido: 'Faltou um campo, ou a nota não é de 1 a 10.',
     item: 'Esse Veto já não está no seu arquivo.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    falha:
-      'Não deu para gravar: o site teve um problema, e ele ficou registrado.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<FilmRefusal, string>,
 } as const

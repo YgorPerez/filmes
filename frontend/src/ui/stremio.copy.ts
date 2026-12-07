@@ -3,9 +3,9 @@ import type { StremioAnswer } from '#/content/stremio'
 /** The Stremio add-on (#698): her ficha and the next-day question. */
 export const STREMIO = {
   title: 'Stremio',
-  lead: 'Um add-on só seu: no Stremio aparecem os Recomendados pra você, a Sessão de hoje, as suas Prateleiras por Clima, a Aposta e a Minha lista. Quando você abre um filme por ele, no dia seguinte o filmes pergunta se você viu.',
+  lead: 'Um add-on só seu. No Stremio aparecem os Recomendados pra você, a Sessão de hoje, as suas Prateleiras por Clima, a Aposta e a Minha lista. Quando você abre um filme por ele, o filmes pergunta no dia seguinte se você viu.',
   trakt:
-    'Para marcar sozinho tudo o que você termina de ver, ligue também o Trakt no Stremio (Configurações → Trakt) e conecte o mesmo Trakt aqui no filmes: o filmes lê o histórico dele, e aí nem precisa perguntar.',
+    'Para marcar sozinho o que você termina de ver, ligue o Trakt no Stremio, em Configurações, Trakt, e conecte o mesmo Trakt aqui. O filmes lê o histórico dele e não precisa perguntar.',
   connected: (since: string) => `Conectado desde ${since}.`,
   disconnected: 'Ainda não conectado.',
   connect: 'Conectar ao Stremio',
@@ -27,7 +27,7 @@ export const STREMIO = {
     on: (day: string) => `em ${day}`,
     rate: 'Dê uma nota',
     rating: 'Nota de 1 a 10',
-    submit: 'Gravar nota',
+    submit: 'Salvar',
     notSeen: 'Não vi',
     formLabel: (title: string) => `Se viu ${title}`,
   },
@@ -36,13 +36,13 @@ export const STREMIO = {
 /** What the page says after a post (`?stremio=`). */
 export const STREMIO_ANSWERS = {
   conectado: 'Stremio conectado. Instale o add-on pelo link abaixo.',
-  desconectado: 'Stremio desconectado: o link parou de funcionar.',
-  respondido: 'Nota gravada, com o filme entre os Já vistos.',
-  'nao-viu': 'Certo, não perguntamos mais desse filme.',
+  desconectado: 'Stremio desconectado. O link parou de funcionar.',
+  respondido: 'Nota salva. O filme entrou nos Já vistos.',
+  'nao-viu': 'Anotado. O filmes não pergunta mais desse filme.',
   'outra-dona': STREMIO.otherOwner,
   'sem-pergunta': 'Essa pergunta já foi respondida.',
-  indisponivel: 'Não deu agora. Tente de novo daqui a pouco.',
-  falha: 'Algo deu errado do nosso lado.',
+  indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+  falha: 'Não deu para salvar. O erro ficou registrado.',
 } satisfies Record<StremioAnswer, string>
 
 /** The answers that are good news. */

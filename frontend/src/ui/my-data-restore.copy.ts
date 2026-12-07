@@ -7,7 +7,7 @@ const count = (one: string, many: string) => (n: number) =>
 
 export const MY_DATA_RESTORE = {
   title: 'Restaurar de um pacote',
-  lead: 'Mande o ZIP de "Baixar meus dados", desta conta ou de outra, e veja antes o que entra no seu gosto. O que você já tem fica como está; nada é apagado.',
+  lead: 'Mande o ZIP de "Baixar meus dados", desta conta ou de outra. Antes de gravar, você vê o que entra no seu gosto. Nada do que você já tem muda.',
   file: {
     label: 'O ZIP de "Baixar meus dados"',
     wrongType: 'Escolha o arquivo .zip que "Baixar meus dados" baixou.',
@@ -51,7 +51,7 @@ export const MY_DATA_RESTORE = {
     devices: (n: number) =>
       `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos, Stremio): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
     social: (n: number) =>
-      `${count('arquivo', 'arquivos')(n)} de quem você segue, Curtidas, Comentários e Bloqueios: ${n === 1 ? 'é' : 'são'} da sua vida pública, que não volta por aqui.`,
+      `${count('arquivo', 'arquivos')(n)} de quem você segue, Curtidas, Comentários e Bloqueios: ${n === 1 ? 'é' : 'são'} da sua parte pública, que não volta por aqui.`,
   },
   counts: {
     seen: count('Já visto (com ou sem nota)', 'Já vistos (com ou sem nota)'),
@@ -67,8 +67,8 @@ export const MY_DATA_RESTORE = {
   },
   confirm: 'Restaurar',
   restoring: 'Restaurando…',
-  cancel: 'Deixa pra lá',
-  done: 'Pacote restaurado: o gosto dele já está no seu.',
+  cancel: 'Cancelar',
+  done: 'Pacote restaurado. O gosto dele já está no seu.',
   refusals: {
     'sem-arquivo': 'Escolha o ZIP antes de mandar.',
     'nao-e-pacote':
@@ -76,10 +76,9 @@ export const MY_DATA_RESTORE = {
     versao:
       'Esse pacote é de uma versão que o filmes não lê. Baixe os dados de novo e mande o arquivo novo.',
     'sem-conta':
-      'Sua Pessoa ainda não tem uma conta: entre de novo com o Google e tente outra vez.',
-    expirou:
-      'O pacote mandado já não está aqui (passou meia hora). Mande o ZIP de novo.',
-    falha: 'Não deu para restaurar o pacote. Nada foi gravado.',
+      'Sua Pessoa ainda não tem uma conta. Entre de novo com o Google e tente outra vez.',
+    expirou: 'Passou meia hora e o pacote saiu daqui. Mande o ZIP de novo.',
+    falha: 'Não deu para restaurar o pacote. Nada foi salvo.',
     indisponivel:
       'Não deu para ler o pacote agora. Tente de novo daqui a pouco.',
   } satisfies Record<RestoreRefusal, string>,

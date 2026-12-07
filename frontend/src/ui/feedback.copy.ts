@@ -2,8 +2,7 @@ import type { FeedbackRefusal } from '#/content/feedback-form'
 
 export const FEEDBACK = {
   back: 'Voltar',
-  unavailable:
-    'Não deu para abrir a Sessão: o site está com um problema, e ele ficou registrado no log do servidor.',
+  unavailable: 'Não deu para abrir a Sessão. O erro ficou registrado.',
 
   form: {
     title: 'Contar como foi',
@@ -55,7 +54,7 @@ export const FEEDBACK = {
     comment: 'Comentário',
     openComment: 'comentar',
     submit: 'Gravar e fechar a Sessão',
-    submitting: 'Gravando…',
+    submitting: 'Salvando…',
     /** The bar's button asks before it records (#936). */
     confirm: 'Gravar e fechar a Sessão?',
     confirmLead:
@@ -110,9 +109,8 @@ export const FEEDBACK = {
     ambiguo:
       'Mais de um filme tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
     pedido: 'Um valor do formulário não vale. Confira e grave de novo.',
-    fechada: 'Essa Sessão já está fechada.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    falha:
-      'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+    fechada: 'Esta Sessão já está fechada.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<FeedbackRefusal, string>,
 } as const
