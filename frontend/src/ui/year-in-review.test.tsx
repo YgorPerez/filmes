@@ -25,7 +25,7 @@ it('opens with her name, the year and the numbers', () => {
     }),
   ).toBeTruthy()
   expect(
-    screen.getByRole('link', { name: '← Estatísticas' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Estatísticas' }).getAttribute('href'),
   ).toBe('/pessoas/bruno/estatisticas')
   for (const [value, label] of [
     ['112', 'filmes'],
@@ -104,7 +104,7 @@ it('tells a thin year without the chapters it has nothing for', () => {
   ).toBeNull()
   expect(region('Sessões').textContent).toContain('Nenhuma Sessão no ano.')
   expect(region('O ano em números').textContent).toContain(
-    'A maior sequência: 1 dia (8 fev).',
+    'A maior sequência: 1 semana com filme (8 fev).',
   )
 })
 

@@ -21,9 +21,9 @@ it('names the two, back to the first, with the tiles', () => {
   expect(
     screen.getByRole('heading', { level: 1, name: 'Bruno e Quim' }),
   ).toBeTruthy()
-  expect(
-    screen.getByRole('link', { name: '← Bruno' }).getAttribute('href'),
-  ).toBe('/pessoas/bruno')
+  expect(screen.getByRole('link', { name: 'Bruno' }).getAttribute('href')).toBe(
+    '/pessoas/bruno',
+  )
   for (const [value, label] of [
     ['72%', 'de acordo'],
     ['31', 'filmes vistos em comum'],
@@ -66,9 +66,9 @@ it('puts each ranking in two columns, one per Pessoa', () => {
 
 it('says when the two share too few Notas', () => {
   render(<CompareScreen slug="bruno" own page={FEW} />)
-  expect(
-    screen.getByRole('link', { name: '← Bruno' }).getAttribute('href'),
-  ).toBe('/meu-gosto')
+  expect(screen.getByRole('link', { name: 'Bruno' }).getAttribute('href')).toBe(
+    '/meu-gosto',
+  )
   expect(screen.getAllByText('–')[0]?.nextSibling?.textContent).toBe(
     'de acordo: falta chegar a 10 filmes com nota em comum',
   )
