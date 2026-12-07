@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import type { PairwisePage, PickGroup } from '#/platform/pairwise'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { GROUP_PICK } from './group-pick.copy'
 import type { PairwiseLink } from './pairwise'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './session-marks'
 
 /** One group: a checkbox with the group's name, its labels and its three
  * tapes, each over its title. The whole card is the checkbox's label, so a
  * tap anywhere on it marks the group; marked, it takes the 2px `ink`
- * outline on `surface-2`, as an Opção (DESIGN.md). */
+ * outline on `sunken`, as an Opção (DESIGN.md). */
 function GroupCard({
   group,
   full,
@@ -23,7 +23,7 @@ function GroupCard({
 }) {
   const [checked, setChecked] = useState(false)
   return (
-    <label className="flex cursor-pointer flex-col gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface p-md has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-disabled:cursor-default has-disabled:opacity-60">
+    <label className="flex cursor-pointer flex-col gap-sm rounded-md border border-line bg-raised p-md has-checked:border-2 has-checked:border-fg has-checked:bg-sunken has-disabled:cursor-default has-disabled:opacity-60">
       <span className="flex items-center gap-sm">
         <input
           type="checkbox"
@@ -34,13 +34,11 @@ function GroupCard({
             setChecked(e.target.checked)
             onToggle(e.target.checked)
           }}
-          className="size-5 shrink-0 accent-ink"
+          className="size-5 shrink-0 accent-brand"
         />
-        <span className="font-display text-control font-bold text-ink">
-          {group.name}
-        </span>
+        <span className="text-control-m font-bold text-fg">{group.name}</span>
       </span>
-      <span className="text-meta text-ink-2">{group.labels.join(' · ')}</span>
+      <span className="text-caption text-fg-2">{group.labels.join(' · ')}</span>
       <span className="grid max-w-[312px] grid-cols-3 gap-sm">
         {group.films.map((film) => (
           <span key={film.id} className="flex min-w-0 flex-col gap-2xs">
@@ -51,7 +49,7 @@ function GroupCard({
               small
               className="w-full"
             />
-            <span className="text-label text-balance text-ink-2">
+            <span className="text-control-s text-balance text-fg-2">
               {film.title}
             </span>
           </span>
@@ -147,10 +145,13 @@ export function GroupPickQuestion({
   const { max, choices } = groups
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1 id="pergunta" className="font-display text-page-title text-balance">
+      <h1
+        id="pergunta"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {GROUP_PICK.title}
       </h1>
-      <p className="max-w-[60ch] text-pretty text-ink-2">
+      <p className="max-w-[60ch] text-pretty text-fg-2">
         {GROUP_PICK.lead(owner, max)}
       </p>
       {failed && <Alert>{GROUP_PICK.failed(max)}</Alert>}
@@ -169,7 +170,7 @@ export function GroupPickQuestion({
             />
             <p
               aria-live="polite"
-              className="text-meta font-bold text-ink tabular-nums"
+              className="text-caption font-bold text-fg tabular-nums"
             >
               {GROUP_PICK.picked(picked, max)}
             </p>

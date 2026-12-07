@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { SESSION_QR } from './session-link.copy'
 
 // "Mostrar QR" (#396): the Link da Sessão as a QR code, full screen, so

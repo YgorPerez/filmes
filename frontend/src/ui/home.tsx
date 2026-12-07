@@ -9,14 +9,14 @@ import { Shelves, ShelvesLoading } from './shelves'
 import { ShowProgress } from './show-progress'
 import { StaleSessions } from './stale-sessions'
 
-// The home in the Locadora de bairro (DESIGN.md, Home): the counter where
-// the Dono asks for a film, her Prateleiras under it (#654), the latest
+// The home, Hoje's landing, in the Sala de cinema (DESIGN.md, #991): the
+// question and "Pedir filme", her Prateleiras under it (#654), the latest
 // Sessão she was in with its pending Feedback (or, with none and no guide,
 // where it will show), her shows in progress (Continuar assistindo, #520),
 // and, for a new account, the setup guide while a step is pending: once she
-// has been in a Sessão, the home leaves it to Meu gosto (#972). Before all, "Como foi?" for
-// each open Sessão from before today (#546). No list of screens: the tabs
-// are the way to every other one (map #218).
+// has been in a Sessão, the home leaves it to Meu gosto (#972). Before all,
+// "Como foi?" for each open Sessão from before today (#546). The route
+// ends it with the list of what lives under Hoje (`TodayMore`, #987).
 
 /** The shelves once the engine has ranked them. */
 function LoadedShelves({ shelves }: { shelves: Promise<HomeShelves> }) {
@@ -48,7 +48,7 @@ export function Home({
   // A Dono with a Sessão is past the start: the guide is for a new account.
   const guiding = setup !== null && home.latest === null && isGuiding(setup)
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-2xl">
+    <main className="mx-auto flex max-w-page flex-col gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:pt-10">
       <StaleSessions sessions={home.stale} today={home.today} back="/" />
       <Ask />
       {reminder}

@@ -9,15 +9,15 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { FilmCover } from './kit/film-cover'
-import { APP_PICK } from './kit/sticker'
+import { FilmCover } from './session-marks'
+import { APP_PICK } from './session-marks'
 import {
   LinkFilms,
   LinkHeader,
   LinkPicker,
   LinkUnavailable,
 } from './session-link'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { PARTICIPATION } from './session-link.copy'
 import { PEOPLE, VIEW, VOTED } from './session-link.fixture'
 import { VOTES } from './session-votes.copy'
@@ -127,7 +127,7 @@ it('before any Voto, lists the films and asks for every Voto', () => {
   const no = within(rule).getByText(VOTES.rule.no)
   expect(no.className).toContain('font-bold')
   expect(no.className).not.toContain('border')
-  expect(no.querySelector('.bg-sticker-pink')).not.toBeNull()
+  expect(no.querySelector('.bg-brand-tint')).not.toBeNull()
 })
 
 it('after her Votos, says she is done; the newcomer is an optional extra (#939)', () => {

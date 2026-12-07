@@ -2,7 +2,7 @@ import type { Billboard as BillboardModel } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import { chosenMoods, type Marks } from './billboard-marks'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { Icon } from './kit/icon'
 import { FIELD } from './kit/field'
 import { Option } from './kit/option'
@@ -37,7 +37,7 @@ function SendButton({
 
 function Status({ message }: { message: string }) {
   return message ? (
-    <p role="status" className="text-meta text-pretty">
+    <p role="status" className="text-caption text-pretty">
       {message}
     </p>
   ) : null
@@ -65,22 +65,20 @@ function MoodChips({
   return (
     <details
       open={marks.moods !== null}
-      className="group/moods border-t border-rule"
+      className="group/moods border-t border-line"
     >
       {/* The kit's fold (#272): the drawn +, a × while open. */}
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-display text-field-label select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-s select-none [&::-webkit-details-marker]:hidden">
         {reply.moodsOpen}
         <Icon
           name="plus"
-          className="size-[18px] text-ink-2 transition-[rotate] group-open/moods:rotate-45 motion-reduce:transition-none"
+          className="size-[18px] text-fg-2 transition-[rotate] group-open/moods:rotate-45 motion-reduce:transition-none"
         />
       </summary>
       <fieldset className="flex flex-col gap-xs pb-xs">
-        <legend className="mb-xs font-display text-field-label">
+        <legend className="mb-xs text-control-s">
           {reply.moods}{' '}
-          <span className="font-body font-normal text-ink-2">
-            {reply.moodsHint}
-          </span>
+          <span className="font-normal text-fg-2">{reply.moodsHint}</span>
         </legend>
         <div className="flex flex-wrap gap-sm">
           {billboard.moodChoices.map((mood) => (
@@ -121,19 +119,20 @@ export function ReplyBox({
   return (
     <section
       aria-labelledby="responder"
-      className="flex flex-col gap-md rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
     >
       {/* Visible, at the step of a page's titles: it sits among the film
           titles, and must not read below them (#277). */}
-      <h2 id="responder" className="scroll-mt-24 font-display text-page-title">
+      <h2
+        id="responder"
+        className="scroll-mt-24 text-display font-stretch-condensed"
+      >
         {reply.title}
       </h2>
       <label className="flex flex-col gap-xs">
-        <span className="font-display text-field-label">
+        <span className="text-control-s">
           {reply.addition}{' '}
-          <span className="font-body font-normal text-ink-2">
-            {reply.additionHint}
-          </span>
+          <span className="font-normal text-fg-2">{reply.additionHint}</span>
         </span>
         <textarea
           id="acrescentar"
@@ -147,9 +146,9 @@ export function ReplyBox({
         <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
       )}
       {panel}
-      {kept && <p className="text-meta text-ink-2">{reply.kept}</p>}
+      {kept && <p className="text-caption text-fg-2">{reply.kept}</p>}
       <noscript>
-        <p className="text-meta text-ink-2">{reply.noScript}</p>
+        <p className="text-caption text-fg-2">{reply.noScript}</p>
       </noscript>
     </section>
   )
@@ -157,7 +156,7 @@ export function ReplyBox({
 
 /** On the window's bottom: the screen's own action bar takes the place
  * of the app's tabs, which hide while it is on the page (#921). */
-const BAR = 'bottom-0 rounded-t-panel border-x border-t'
+const BAR = 'bottom-0 rounded-t-md border-x border-t'
 
 type Unread = { words: readonly string[]; onEdit: () => void }
 
@@ -166,7 +165,7 @@ type Unread = { words: readonly string[]; onEdit: () => void }
 function Unread({ unread }: { unread: Unread }) {
   return (
     <div role="alert" className="flex flex-col gap-sm py-2xs">
-      <p className="text-meta text-pretty text-ink">
+      <p className="text-caption text-pretty text-fg">
         {reply.unread(unread.words)}
       </p>
       <div className="flex flex-wrap justify-end gap-sm">
@@ -205,12 +204,12 @@ function Marked({
     panel !== null && reply.panelChosen(panel),
   ].filter((item): item is string => typeof item === 'string')
   return (
-    <p className="min-w-0 text-meta text-ink-2">
+    <p className="min-w-0 text-caption text-fg-2">
       {summary || (chosen.length === 0 ? reply.hint : '')}
       {chosen.map((item, i) => (
         <span key={item}>
           {(summary !== '' || i > 0) && ' · '}
-          <strong className="font-bold text-ink">{item}</strong>
+          <strong className="font-bold text-fg">{item}</strong>
         </span>
       ))}
     </p>
@@ -250,7 +249,7 @@ export function ReplyBar({
     <section
       data-action-bar=""
       aria-label={reply.bar}
-      className={`sticky z-10 flex flex-col gap-2xs border-rule bg-surface px-lg pt-sm pb-bar-safe ${BAR}`}
+      className={`sticky z-10 flex flex-col gap-2xs border-line bg-raised px-lg pt-sm pb-bar-safe ${BAR}`}
     >
       {unread ? (
         <Unread unread={unread} />

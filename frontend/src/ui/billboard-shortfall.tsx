@@ -13,7 +13,7 @@ export function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
   return (
     <div
       role="note"
-      className="flex flex-col gap-xs rounded-card border border-rule bg-surface px-md py-sm text-meta text-pretty text-ink"
+      className="flex flex-col gap-xs rounded-md border border-line bg-raised px-md py-sm text-caption text-pretty text-fg"
     >
       {billboard.shortfall && <p>{billboard.shortfall}</p>}
       {warnings.map((warning) => (

@@ -1591,7 +1591,7 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   const second = drawn.locator('input[name=filme]')
   await expect(second).not.toHaveValue(firstFilm!)
   expect(await page.evaluate(() => 'beforeTheDraw' in window)).toBe(true)
-  const title = await drawn.locator('p.font-display').textContent()
+  const title = await drawn.locator('p.text-title-m').textContent()
   await snap(page, info, 'sessao-surpresa')
 
   // Deixa pra lá closes the sheet; the next draw opens it again.

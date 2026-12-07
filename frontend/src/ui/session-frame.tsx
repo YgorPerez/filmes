@@ -1,0 +1,34 @@
+import type { ReactNode } from 'react'
+import { Icon } from './ds/icons'
+
+// The page of a Hoje screen in the Sala de cinema (#991): the room's tone
+// edge to edge, the page's column with a 16px gutter on the phone, and the
+// way back first, a link with the back arrow, 44px tall. Nova Sessão,
+// Contar como foi, Editar o pedido and Editar Presentes have it; a screen
+// with its own action bar keeps this way back on the phone.
+
+export function SessionFrame({
+  back,
+  backTo,
+  children,
+}: {
+  /** Where the way back leads, in words ("Sessões"). */
+  back: string
+  backTo: string
+  children: ReactNode
+}) {
+  return (
+    <div className="bg-canvas font-ui text-fg">
+      <main className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:pt-6">
+        <a
+          href={backTo}
+          className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm px-2 text-control-m text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+        >
+          <Icon name="back" size={20} />
+          {back}
+        </a>
+        {children}
+      </main>
+    </div>
+  )
+}

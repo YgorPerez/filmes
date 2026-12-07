@@ -1,5 +1,5 @@
 import type { WaitingAnswers } from '@filmes/engine'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import type { FormEventHandler } from 'react'
 import { GROUP_PICK } from './group-pick.copy'
 import { REWATCH } from './billboard-rewatch.copy'
@@ -58,12 +58,12 @@ export function PairwiseAnswers({
   return (
     <section
       aria-labelledby="perguntas-par-a-par"
-      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
     >
-      <h2 id="perguntas-par-a-par" className="font-display text-step-title">
+      <h2 id="perguntas-par-a-par" className="text-title-m">
         {owner.title}
       </h2>
-      <p className="text-ink-2">{owner.lead}</p>
+      <p className="text-fg-2">{owner.lead}</p>
       {waiting.map((hers) => (
         <form
           key={hers.person}
@@ -73,7 +73,7 @@ export function PairwiseAnswers({
           aria-label={hers.name}
           className="flex flex-col gap-sm"
         >
-          <h3 className="font-display font-bold">{hers.name}</h3>
+          <h3 className="font-bold">{hers.name}</h3>
           <WaitingList waiting={hers} />
           <input type="hidden" name="presente" value={hers.person} />
           <div className="flex flex-wrap gap-sm">
