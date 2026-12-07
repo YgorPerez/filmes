@@ -82,6 +82,41 @@ it('offers the films and the people of what the Dono types', async () => {
   ])
 })
 
+it('offers the Séries de TV, the one the query names first (#1042)', async () => {
+  const go = vi.fn<(href: string) => void>()
+  const search = (query: string) =>
+    Promise.resolve<SearchAnswer>({
+      query,
+      found: {
+        ...FOUND.found,
+        query,
+        shows: [
+          {
+            id: 'tt9050701',
+            title: 'Vila Serena',
+            year: 2019,
+            endYear: 2022,
+            seasons: 3,
+            votes: 52000,
+            rating: 8.4,
+            exact: true,
+          },
+        ],
+      },
+    })
+  render(<GlobalSearch go={go} search={search} />)
+  const user = userEvent.setup()
+  await user.type(box(), 'vila serena')
+
+  const list = await screen.findByRole('listbox')
+  const options = within(list).getAllByRole('option')
+  expect(options[0]?.textContent).toContain('Vila Serena')
+  expect(options[0]?.textContent).toContain('3 temporadas')
+  expect(options[1]?.textContent).toContain('Fronteira')
+  await user.click(options[0]!)
+  expect(go).toHaveBeenCalledWith('/serie/tt9050701')
+})
+
 it('walks the list with the arrows and goes to the film with Enter', async () => {
   const { user, go } = show()
   await user.type(box(), 'fron')

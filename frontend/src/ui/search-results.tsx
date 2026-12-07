@@ -9,12 +9,18 @@ import { Icon } from './ds/icons'
 import { PageHeader } from './ds/page-header'
 import { Poster } from './ds/poster'
 import { useSearchCovers } from './kit/search-covers'
-import { filmItem, nameItem, type SearchItem } from './search-items'
+import {
+  filmItem,
+  nameItem,
+  showItem,
+  showsFirst,
+  type SearchItem,
+} from './search-items'
 import { SEARCH } from './search.copy'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
-// `/buscar?q=` (#476), where Enter in Explorar's box leads: the films and
-// the directors, writers and actors of the Catálogo that the text finds,
+// `/buscar?q=` (#476), where Enter in Explorar's box leads: the films, the
+// Séries de TV (`/serie/<id>`, #1042) and the directors, writers and actors of the Catálogo that the text finds,
 // each a row to its page (`/filme/<id>`, `/nome/<id>`); the genres and the
 // series, which have no page, as text. Its own form searches again, a
 // plain GET, so the page works before the JavaScript. Redrawn on the
@@ -73,9 +79,16 @@ function Results({ answer }: { answer: SearchAnswer | null }) {
         {CATALOG_SEARCH.refusals[answer.refused]}
       </p>
     )
-  const { films, people, genres, series } = answer.found
+  const { films, shows, people, genres, series } = answer.found
   const { groups } = CATALOG_SEARCH
-  if (films.length + people.length + genres.length + series.length === 0)
+  if (
+    films.length +
+      shows.length +
+      people.length +
+      genres.length +
+      series.length ===
+    0
+  )
     return (
       <div role="status">
         <EmptyState icon="search" title={CATALOG_SEARCH.none}>
@@ -88,7 +101,17 @@ function Results({ answer }: { answer: SearchAnswer | null }) {
       <p role="status" className="sr-only">
         {SEARCH.results(answer.query)}
       </p>
-      <Rows title={groups.films} items={films.map(filmItem)} />
+      {showsFirst(answer.found) ? (
+        <>
+          <Rows title={groups.shows} items={shows.map(showItem)} />
+          <Rows title={groups.films} items={films.map(filmItem)} />
+        </>
+      ) : (
+        <>
+          <Rows title={groups.films} items={films.map(filmItem)} />
+          <Rows title={groups.shows} items={shows.map(showItem)} />
+        </>
+      )}
       <Rows title={groups.people} items={people.map(nameItem)} />
       <Labels title={groups.genres} entities={genres} />
       <Labels title={groups.series} entities={series} />
