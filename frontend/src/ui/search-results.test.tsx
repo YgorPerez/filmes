@@ -41,6 +41,42 @@ describe('SearchScreen', () => {
     ).toBeNull()
   })
 
+  it('lists the Séries de TV, each to its page, first when the query names one (#1042)', () => {
+    const show = {
+      id: 'tt9050701',
+      title: 'Vila Serena',
+      year: 2019,
+      endYear: 2022,
+      seasons: 3,
+      votes: 52000,
+      rating: 8.4,
+      exact: true,
+    }
+    if (!('found' in SEARCH_ANSWER)) throw new Error('a found answer')
+    const found = { ...SEARCH_ANSWER.found, shows: [show] }
+    render(<SearchScreen answer={{ ...SEARCH_ANSWER, found }} />)
+    const shows = region(CATALOG_SEARCH.groups.shows)
+    const link = within(shows).getByRole('link', { name: /Vila Serena/ })
+    expect(link.getAttribute('href')).toBe('/serie/tt9050701')
+    expect(link.textContent).toContain('3 temporadas')
+    // A film is exact too ("Fronteira"): the films stay first.
+    const order = screen
+      .getAllByRole('region')
+      .map((r) => r.getAttribute('aria-label'))
+    expect(order.indexOf(CATALOG_SEARCH.groups.films)).toBeLessThan(
+      order.indexOf(CATALOG_SEARCH.groups.shows),
+    )
+    cleanup()
+    const films = found.films.map((f) => ({ ...f, exact: false }))
+    render(
+      <SearchScreen
+        answer={{ ...SEARCH_ANSWER, found: { ...found, films } }}
+      />,
+    )
+    const first = screen.getAllByRole('region')[0]
+    expect(first?.getAttribute('aria-label')).toBe(CATALOG_SEARCH.groups.shows)
+  })
+
   it('keeps the text in its own search form, a GET to /buscar', () => {
     render(<SearchScreen answer={SEARCH_ANSWER} />)
     const form = screen.getByRole('search', { name: SEARCH.title })
