@@ -6,6 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { parseSessionRequest } from '#/content/session-request'
+import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
@@ -39,7 +40,10 @@ const form = () =>
 
 const posted = () => parseSessionRequest(new FormData(form()))
 
-const line = () => screen.getByRole('link', { name: /^Painel:/u }).textContent
+/** What "Ajustar o Painel" says beside it (#933). */
+const line = () =>
+  screen.getByRole('link', { name: DJ_PANEL.adjust }).nextElementSibling
+    ?.textContent
 
 const field = () => screen.getByRole('searchbox', { name: TAG_PICKER.label })
 

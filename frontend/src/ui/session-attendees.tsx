@@ -21,46 +21,50 @@ export function AttendeeOptions({
     <Section id="presentes" title={SESSIONS.form.attendees}>
       <div className="flex flex-wrap gap-sm">
         {people.map((person) => (
-          <span key={person.person} className="flex items-center gap-2xs">
-            <Option
-              name="presentes"
-              value={person.person}
-              defaultChecked={
-                attending ? attending.has(person.person) : person.owner
-              }
-            >
-              <span className="flex items-center gap-sm">
-                {person.name}
-                {person.owner && <OwnerTag />}
-              </span>
-            </Option>
-            {person.ratingMode && <RateLink person={person} />}
-          </span>
+          <Option
+            key={person.person}
+            name="presentes"
+            value={person.person}
+            defaultChecked={
+              attending ? attending.has(person.person) : person.owner
+            }
+          >
+            <span className="flex items-center gap-sm">
+              {person.name}
+              {person.owner && <OwnerTag />}
+            </span>
+          </Option>
         ))}
       </div>
+      <FewRatings people={people.filter((p) => p.ratingMode)} />
     </Section>
   )
 }
 
-/** Beside a Presente below the ruler's minimum: the rating mode for her,
- * or for the Dono herself (#571). */
-function RateLink({ person }: { person: SessionPerson }) {
+/** Under the chips, apart from them (#933): the Presentes below the
+ * ruler's minimum, each with the rating mode for her, or for the Dono
+ * herself (#571). */
+function FewRatings({ people }: { people: readonly SessionPerson[] }) {
+  if (people.length === 0) return null
   return (
-    <a
-      href={
-        person.owner
-          ? RATING_MODE_PATH
-          : ratingModeHref({ pessoa: person.person })
-      }
-      aria-label={
-        person.owner
-          ? SESSIONS.form.ratingModeOwnLabel
-          : SESSIONS.form.ratingModeLabel(person.name)
-      }
-      className={buttonVariants({ variant: 'link', className: 'px-sm' })}
-    >
-      {SESSIONS.form.ratingMode}
-    </a>
+    <p className="flex flex-wrap items-center gap-x-md text-meta text-ink-2">
+      {SESSIONS.form.fewRatings}
+      {people.map((person) => (
+        <a
+          key={person.person}
+          href={
+            person.owner
+              ? RATING_MODE_PATH
+              : ratingModeHref({ pessoa: person.person })
+          }
+          className={buttonVariants({ variant: 'link', className: 'px-0' })}
+        >
+          {person.owner
+            ? SESSIONS.form.ratingModeOwnLabel
+            : SESSIONS.form.ratingModeLabel(person.name)}
+        </a>
+      ))}
+    </p>
   )
 }
 
