@@ -925,6 +925,35 @@ describe('a Session’s page, a told Session', () => {
     expect(tape.textContent).toContain('“a Iara riu do trailer”')
   })
 
+  it('offers the film they saw to her Diário, which telling does not write (#973)', () => {
+    const told = (kind?: 'show') =>
+      render(
+        <SessionScreen
+          page={{
+            ...PAGE,
+            session: {
+              ...CLOSED,
+              chosen: { id: 'tt9000104', title: 'As Horas Lentas' },
+            },
+            billboard: { ...TOLD, kind },
+          }}
+        />,
+      )
+    told()
+    const tape = screen.getByRole('region', { name: SESSIONS.session.returned })
+    expect(
+      within(tape)
+        .getByRole('link', { name: SESSIONS.session.diary })
+        .getAttribute('href'),
+    ).toBe('/diario?filme=tt9000104#registrar')
+    cleanup()
+    // A show's night is told by its episodes.
+    told('show')
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.diary }),
+    ).toBeNull()
+  })
+
   it('a told Session where nothing was seen says so, over the whole shelf', () => {
     render(
       <SessionScreen
@@ -936,6 +965,9 @@ describe('a Session’s page, a told Session', () => {
       />,
     )
     expect(screen.getByText(SESSIONS.session.returnedNothing)).toBeTruthy()
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.diary }),
+    ).toBeNull()
     expect(screen.getByText(SESSIONS.session.shelf)).toBeTruthy()
     expect(screen.getAllByRole('article')).toHaveLength(2)
   })

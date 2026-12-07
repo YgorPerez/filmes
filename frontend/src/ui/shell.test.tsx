@@ -24,12 +24,10 @@ const show = ({
   path = '/',
   admin = false,
   alert = null,
-  wide = false,
 }: {
   path?: string
   admin?: boolean
   alert?: PushStatus | null
-  wide?: boolean
 } = {}) =>
   render(
     <AppShell
@@ -41,7 +39,6 @@ const show = ({
       }}
       path={path}
       alert={alert}
-      wide={wide}
     >
       <main>a página</main>
     </AppShell>,
@@ -274,20 +271,23 @@ describe('AppShell, the alert and the footer', () => {
     ).toBeNull()
   })
 
-  it('puts the bar, the strip and the footer on the page’s column, wide or not', () => {
+  it('keeps the bar, the tabs, the strip and the footer on one column on every page', () => {
     /** The max-width classes of a strip's inner column. */
     const column = (el: Element | null) =>
       (el?.firstElementChild?.className ?? '')
         .split(' ')
         .filter((c) => c.includes('max-w-'))
-    for (const wide of [false, true]) {
-      show({ admin: true, alert: ALERT, wide })
+    const columns = new Set<string>()
+    for (const path of ['/', '/sessoes', '/galeria', '/filme/tt0000001']) {
+      show({ admin: true, alert: ALERT, path })
       const bar = column(screen.getByRole('banner'))
       expect(bar).toEqual(column(screen.getByRole('contentinfo')))
       expect(bar).toEqual(column(screen.getByRole('alert').parentElement))
-      expect(bar.includes('min-[900px]:max-w-wide')).toBe(wide)
+      expect(bar).toEqual(column(tabBars()[0]!))
+      columns.add(bar.join(' '))
       cleanup()
     }
+    expect([...columns]).toEqual(['max-w-page min-[900px]:max-w-wide'])
   })
 })
 

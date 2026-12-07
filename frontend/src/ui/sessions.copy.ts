@@ -151,6 +151,9 @@ export const SESSIONS = {
     again: 'Pedir filme de novo com essa turma',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
+    /** The film they saw, into her own Diário: telling a Session does not
+     * write one (#973). */
+    diary: 'Registrar no Diário',
     /** The Cartaz's stars and comments on the film they saw (#272). */
     onCartaz: 'No Cartaz:',
     stars: (n: number) => `${n} de 5 ★`,
