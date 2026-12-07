@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { DJ_PANEL } from './dj-panel.copy'
+import { Button } from './ds/button'
 import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import type { TagAnswer } from '#/platform/catalog-search'
@@ -108,13 +109,9 @@ function PanelHead({ heading }: { heading: string }) {
 function PanelFoot({ onClose }: { onClose: () => void }) {
   return (
     <div className="sticky bottom-0 -mx-xl border-t border-rule bg-surface px-xl pt-sm pb-tab-safe min-[900px]:hidden">
-      <button
-        type="button"
-        onClick={onClose}
-        className={buttonVariants({ variant: 'primary', className: 'w-full' })}
-      >
+      <Button size="lg" onClick={onClose}>
         {DJ_PANEL.done}
-      </button>
+      </Button>
     </div>
   )
 }
