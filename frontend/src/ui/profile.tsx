@@ -76,7 +76,7 @@ export function ProfileScreen({
           <li>
             <a
               href={`/u/${profile.handle}/seguidores`}
-              className="text-ink-2 underline underline-offset-3"
+              className="tap-target text-ink-2 underline underline-offset-3"
             >
               {counts.followers(profile.counts.followers)}
             </a>
@@ -84,7 +84,7 @@ export function ProfileScreen({
           <li>
             <a
               href={`/u/${profile.handle}/seguindo`}
-              className="text-ink-2 underline underline-offset-3"
+              className="tap-target text-ink-2 underline underline-offset-3"
             >
               {counts.following(profile.counts.following)}
             </a>
@@ -92,7 +92,7 @@ export function ProfileScreen({
           <li>
             <a
               href={publicStatsPath(profile.handle)}
-              className="text-ink-2 underline underline-offset-3"
+              className="tap-target text-ink-2 underline underline-offset-3"
             >
               {PUBLIC_STATS.link}
             </a>
@@ -164,7 +164,7 @@ function Entry({
       <h3 className="font-display text-row-title text-balance">
         <a
           href={diaryEntryPath(handle, entry.id)}
-          className="underline-offset-3 hover:underline"
+          className="tap-target underline-offset-3 hover:underline"
         >
           {entry.title}
         </a>
