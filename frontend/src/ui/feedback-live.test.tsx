@@ -99,6 +99,14 @@ const form = () =>
 
 const submit = () => screen.getByRole('button', { name: FEEDBACK.form.submit })
 
+/** The bar's button, then the confirmation it asks for (#936). */
+async function send(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(submit())
+  await user.click(
+    screen.getByRole('button', { name: FEEDBACK.form.confirmSubmit }),
+  )
+}
+
 it('shows the refusal the post came back with on top, keeping the form', async () => {
   const answered = vi.fn<typeof fetch>(() =>
     Promise.resolve(
@@ -114,7 +122,7 @@ it('shows the refusal the post came back with on top, keeping the form', async (
 
   await user.click(screen.getByRole('radio', { name: /O Farol de Areia/ }))
   await user.type(screen.getByLabelText('Comentário: Iara'), 'dormiu')
-  await user.click(submit())
+  await send(user)
 
   expect((await screen.findByRole('alert')).textContent).toBe(
     FEEDBACK.refusals.comentario,
@@ -142,13 +150,34 @@ it('says it is recording while the post runs, and takes no second post', async (
   const user = userEvent.setup()
 
   await user.click(screen.getByRole('radio', { name: /O Farol de Areia/ }))
-  await user.click(submit())
+  await send(user)
 
   const recording = screen.getByRole('button', {
     name: FEEDBACK.form.submitting,
   }) as HTMLButtonElement
   expect(recording.disabled).toBe(true)
   form().requestSubmit()
+  expect(answered).toHaveBeenCalledOnce()
+})
+
+it('asks before it records: a tap on the bar alone posts nothing (#936)', async () => {
+  const answered = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+  vi.stubGlobal('fetch', answered)
+  render(<FeedbackScreen session={PAGE.id} page={PAGE} />)
+  const user = userEvent.setup()
+
+  await user.click(screen.getByRole('radio', { name: /O Farol de Areia/ }))
+  await user.click(submit())
+  expect(answered).not.toHaveBeenCalled()
+  expect(
+    screen.getByRole('heading', { name: FEEDBACK.form.confirm }),
+  ).toBeTruthy()
+  await user.click(
+    screen.getByRole('button', { name: FEEDBACK.form.confirmBack }),
+  )
+  expect(answered).not.toHaveBeenCalled()
+
+  await send(user)
   expect(answered).toHaveBeenCalledOnce()
 })
 
@@ -175,7 +204,7 @@ it('goes to the Sessão the post closed, through the router', async () => {
   await user.click(
     await screen.findByRole('radio', { name: /O Farol de Areia/ }),
   )
-  await user.click(submit())
+  await send(user)
 
   await waitFor(() =>
     expect(router.state.location.href).toBe(

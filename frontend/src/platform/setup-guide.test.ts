@@ -91,6 +91,7 @@ const session = (id: string, attendees: string[]): LatestSession => ({
   moods: [],
   constraints: [],
   version: 1,
+  toTell: false,
   additions: [],
 })
 

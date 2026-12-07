@@ -90,6 +90,9 @@ export type SessionItem = {
   constraints: string[]
   /** The current version: 2 after one redo (#272). */
   version: number
+  /** Open and its current version from before today: "para contar" from
+   * the day after (#936). */
+  toTell: boolean
   /** What the Dono added from the Cartaz, in order. */
   additions: string[]
   /** The Casa it started from (#489): its name to a Dono in it, `deleted`
@@ -188,6 +191,7 @@ function item(
     moods: [...s.moods],
     constraints: [...s.constraints],
     version: s.version,
+    toTell: s.toTell,
     additions: [...s.additions],
     household:
       s.household === null ||
