@@ -13,8 +13,8 @@ export const CREDITS_PATH = '/creditos'
  * 720px of most pages, `wide` the 1040px of a two-column page from 900px,
  * `link` the Session link's 640px, `card` the 464px of `/entrar`'s card. */
 const WIDTHS = {
-  page: 'max-w-[720px]',
-  wide: 'max-w-[720px] min-[900px]:max-w-[1040px]',
+  page: 'max-w-page',
+  wide: 'max-w-page min-[900px]:max-w-wide',
   link: 'max-w-[640px] max-[480px]:px-lg',
   card: 'max-w-[464px]',
 } as const
