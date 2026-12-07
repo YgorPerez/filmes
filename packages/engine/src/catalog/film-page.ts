@@ -24,6 +24,7 @@ import { compareTuple } from '../compat/compare.ts'
 import { pyRound } from '../compat/number.ts'
 import { imdbRatingLabel, votesText } from '../billboard/model.ts'
 import { formatRating } from '../data/rating.ts'
+import { LETTERBOXD_KIND } from '../imports/letterboxd.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
@@ -49,7 +50,12 @@ import {
   type ShowSeason,
 } from './show-page.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type Connection,
+  type Row,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
 import { displayTitleSql } from './title.ts'
 
 export interface FilmPageRequest {
@@ -86,6 +92,29 @@ export interface FilmSeries {
 export interface ViewerFact {
   readonly date: string
   readonly source: string
+}
+
+/** A Declarado she wrote, or a tag or a review her Letterboxd brought. */
+export type StatementKind = 'said' | 'tag' | 'review'
+
+/** The Letterboxd import writes each tag as the Declarado "tag: <tag>". */
+const TAG_PREFIX = 'tag: '
+
+const statementOf = (row: Row) => {
+  const said = text(row, 'texto')
+  const imported = text(row, 'fato_id').startsWith(`${LETTERBOXD_KIND}:`)
+  const kind: StatementKind = !imported
+    ? 'said'
+    : said.startsWith(TAG_PREFIX)
+      ? 'tag'
+      : 'review'
+  return {
+    id: text(row, 'fato_id'),
+    text: kind === 'tag' ? said.slice(TAG_PREFIX.length) : said,
+    kind,
+    date: text(row, 'data'),
+    source: text(row, 'fonte'),
+  }
 }
 
 /** One line of "Por que": an Evidence of the viewer's on the film. */
@@ -125,9 +154,15 @@ export interface FilmPageViewer {
     /** On the film itself, not on one of its entities. */
     readonly onFilm: boolean
   }>
-  /** What she said of the film herself. */
+  /** What she said of the film herself (#930): a Declarado she wrote
+   * (`said`), or, from her Letterboxd, a tag she put on the film (`tag`,
+   * the tag alone in `text`) or her review (`review`). */
   readonly statements: ReadonlyArray<
-    ViewerFact & { readonly id: string; readonly text: string }
+    ViewerFact & {
+      readonly id: string
+      readonly text: string
+      readonly kind: StatementKind
+    }
   >
   /** Her Nota prevista, 1 to 10; null when her taste neighbours did not
    * rate the film. */
@@ -136,7 +171,8 @@ export interface FilmPageViewer {
     readonly text: string
     readonly raters: number
   } | null
-  /** Her Evidence on the film, the strongest first; empty: "sem fato". */
+  /** Her Evidence on the film, the strongest first, without her Já visto
+   * (#930); empty: "sem fato". */
   readonly lines: ReadonlyArray<FilmPageLine>
   /** Her place in a Série de TV (#529); null on a film. */
   readonly progress: ShowPageProgress | null
@@ -392,12 +428,7 @@ const viewerOf = (
         target: text(v, 'rotulo'),
         onFilm: text(v, 'alvo') === id,
       })),
-      statements: statements.map((s) => ({
-        id: text(s, 'fato_id'),
-        text: text(s, 'texto'),
-        date: text(s, 'data'),
-        source: text(s, 'fonte'),
-      })),
+      statements: statements.map(statementOf),
       predicted:
         prediction === undefined
           ? null
@@ -406,8 +437,10 @@ const viewerOf = (
               text: imdbRatingLabel(prediction.value),
               raters: prediction.raters,
             },
+      // Her Já visto is in her facts above the lines (#930): as a line, it
+      // opened the list as what weighs most against the film.
       lines: evidence
-        .filter((e) => e.shown && e.filmId === id)
+        .filter((e) => e.shown && !e.seen && e.filmId === id)
         .sort(strongestFirst(round.weights))
         .map((e) => ({
           strength: e.strength,

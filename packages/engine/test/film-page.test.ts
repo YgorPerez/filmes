@@ -1,10 +1,18 @@
 // The film page (#472): everything the Catálogo knows of one film, and,
 // for whoever looks, her own Fatos on it and why she would like it.
-import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  cpSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
   filmPage,
+  importLetterboxd,
+  personCreate,
   personSeen,
   personState,
   personVeto,
@@ -15,6 +23,14 @@ import {
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
 import { RECORDED } from './sources/support.ts'
 import { titledCatalog } from './titled-catalog.ts'
+import { zipOf } from './imports/zip.ts'
+
+const folderZip = (folder: string) =>
+  zipOf(
+    readdirSync(folder)
+      .sort()
+      .map((name) => [name, readFileSync(join(folder, name))] as const),
+  )
 
 /** O Farol de Areia with an original title and an IMDb BR title. */
 const FAROL = {
@@ -89,20 +105,45 @@ test('the viewer’s Nota, Já visto and Evidence on a film she rated', async ()
     vetoes: [],
     statements: [],
   })
-  expect(page.viewer?.lines.slice(0, 2)).toEqual([
-    {
-      strength: 'strong',
-      text: 'já viu',
-      source: 'Letterboxd do Bruno',
-      against: true,
-    },
-    {
-      strength: 'strong',
-      text: 'deu 9 de 10 a Maré Baixa (2015), também de Helena Prado',
-      source: 'Letterboxd do Bruno',
-      against: false,
-    },
-  ])
+  // #930: her Já visto is in `seen`, not the first of the lines.
+  expect(page.viewer?.lines[0]).toEqual({
+    strength: 'strong',
+    text: 'deu 9 de 10 a Maré Baixa (2015), também de Helena Prado',
+    source: 'Letterboxd do Bruno',
+    against: false,
+  })
+  expect(page.viewer?.lines.map((line) => line.text)).not.toContain('já viu')
+})
+
+// #930: the tags and the review her Letterboxd brought are hers, but not
+// sentences she said: each comes with what it is, the tag without "tag: ".
+test('the tags and the review of her Letterboxd, apart from what she said', async () => {
+  const fixture = useFixture()
+  await fixture.ok(personCreate({ name: 'Olga' }))
+  await fixture.ok(
+    importLetterboxd({
+      person: 'olga',
+      original: 'letterboxd-olga.zip',
+      content: folderZip(join(ROOT, 'tests/fixture/letterboxd/olga')),
+      author: { name: 'Dono', email: 'dono@example.org' },
+    }),
+    RECORDED,
+  )
+
+  const page = await fixture.ok(filmPage({ id: 'tt9000101', viewer: 'olga' }))
+
+  expect(
+    page.viewer?.statements.map(({ kind, text }) => ({ kind, text })),
+  ).toEqual(
+    expect.arrayContaining([
+      {
+        kind: 'review',
+        text: 'Lindo, triste e lento. Vi duas vezes, "de novo".',
+      },
+      { kind: 'tag', text: 'cinema' },
+      { kind: 'tag', text: 'chuva' },
+    ]),
+  )
 })
 
 test('a film the viewer never rated: no Nota, and her Nota prevista', async () => {
@@ -177,6 +218,7 @@ test('the viewer’s Veto on one of the film’s entities and her Declarado on i
       text: 'odiei o final',
       date: '2026-11-02',
       source: 'conversa',
+      kind: 'said',
     },
   ])
 })

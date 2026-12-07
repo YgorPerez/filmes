@@ -41,6 +41,13 @@ export const Rated: Story = {
     const page = within(canvasElement)
     await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
     await expect(page.getByText(/Seu Veto: “nunca vê terror”/)).toBeVisible()
+    // #930: her Letterboxd tags as tags, the list under a neutral title.
+    await expect(
+      page.getByText('Você marcou com as tags cinema e chuva'),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('list', { name: 'O que o filmes sabe' }),
+    ).toBeVisible()
   },
 }
 
