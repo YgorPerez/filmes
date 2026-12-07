@@ -8,7 +8,8 @@ import { MY_TASTE_TABS_COPY } from './my-taste-tabs.copy'
 
 // Meu gosto's tabs (#926): Gosto, Dados e apps, Avisos, Conta, each a link
 // (`?aba=`), so switching works without the JavaScript, as the
-// Estatísticas' year tabs. The one open is marked, `aria-current`.
+// Estatísticas' year tabs; with it, the router opens them (`data-route`,
+// #1041). The one open is marked, `aria-current`.
 
 const TAB = buttonClass({
   variant: 'secondary',
@@ -24,6 +25,7 @@ export function MyTasteTabs({ current }: { current: MyTasteTab }) {
           <li key={tab}>
             <a
               href={myTastePath(tab)}
+              data-route
               aria-current={tab === current ? 'page' : undefined}
               className={TAB}
             >

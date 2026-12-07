@@ -4,7 +4,8 @@
 // the button pressed, to the same route, whose 303 the server turns into
 // `{ to }` (`answerFetch`, in `server.ts`); the page then goes to `to`
 // through the router, keeping the scroll, and loads again what it shows
-// when `to` is the page it was on. A post is never sent twice: the server
+// when `to` is the page it was on, before the address changes when it can
+// (#1041). A post is never sent twice: the server
 // may have done it even when its answer did not come back.
 
 import type { QueryClient } from '@tanstack/react-query'
@@ -19,6 +20,24 @@ export { useHydrated }
  * refusal shown in place), false to let the page go there, or what to do
  * once the page got there and loaded. */
 export type Answered = boolean | (() => void)
+
+/** Whether `to` opens the very matches on screen: the same routes with
+ * the same params and loader deps, so only what no loader reads changed. */
+function sameMatches(
+  router: NonNullable<ReturnType<typeof useRouter>>,
+  to: string,
+): boolean {
+  try {
+    const url = new URL(to, window.location.origin)
+    const next = router
+      .matchRoutes(url.pathname, router.options.parseSearch(url.search))
+      .map((match) => match.id)
+    const now = router.state.matches.map((match) => match.id)
+    return next.length === now.length && next.every((id, i) => id === now[i])
+  } catch {
+    return false
+  }
+}
 
 /** The answer's `to`; null for one that is not `{ to }` (a 403, a 500). */
 async function answerOf(response: Response): Promise<string | null> {
@@ -58,11 +77,20 @@ export function useFetchForm(
       router.options.context
     context?.queryClient?.removeQueries({ queryKey: ownerQuery.queryKey })
     void context?.queryClient?.invalidateQueries({ refetchType: 'none' })
-    await router.navigate({ href: to, resetScroll: false })
-    // The post changed what the page shows, and a route that stays (only
-    // its query changes) keeps its loader's data: load it again, the post
-    // still running until it is in.
-    if (stays) await router.invalidate({ sync: true })
+    if (stays && sameMatches(router, to)) {
+      // The page keeps its data's matches (only a notice changes in the
+      // address): read them again first, the post still running, then go
+      // to `to`, so the notice comes with what the post changed and never
+      // sits beside the page from before (#1041).
+      await router.invalidate({ sync: true })
+      await router.navigate({ href: to, resetScroll: false })
+    } else {
+      await router.navigate({ href: to, resetScroll: false })
+      // The post changed what the page shows, and a route that stays (only
+      // its query changes) keeps its loader's data: load it again, the post
+      // still running until it is in.
+      if (stays) await router.invalidate({ sync: true })
+    }
     const loaded = router.state.matches.every(
       (match) => match.status !== 'error',
     )

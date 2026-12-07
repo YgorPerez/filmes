@@ -115,7 +115,14 @@ function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
         </ul>
       )}
       {favorites.length < FAVORITES_MAX ? (
-        <ActionForm slug={slug} action="favoritos" label={FAVORITES.add}>
+        // A new list draws a new form: the film just saved leaves the
+        // search, so it is not added twice (#1041).
+        <ActionForm
+          key={films.join(',')}
+          slug={slug}
+          action="favoritos"
+          label={FAVORITES.add}
+        >
           <input type="hidden" name="filmes" value={films.join(',')} />
           <input type="hidden" name="adicionar" value="sim" />
           <TargetField name="filme" label={FAVORITES.film} scope="films" />
