@@ -39,7 +39,8 @@ it('names a Casa’s members and tells its year, with the chosen film’s poster
       2026,
       'bruno',
     )
-    if (page === null || page === 'unknown') throw new Error(String(page))
+    if (page === null || page === 'unknown' || 'soon' in page)
+      throw new Error(JSON.stringify(page))
 
     expect(page.people).toEqual([
       { slug: 'bruno', name: 'Bruno' },
@@ -59,7 +60,7 @@ it('names a Casa’s members and tells its year, with the chosen film’s poster
   }
 })
 
-it('says unknown for a Casa she is not in, a group without her and a year not offered', async () => {
+it('says unknown for a Casa she is not in and a group without her', async () => {
   const fixture = useFixture()
   const engine = makeEngine({ ...fixture.vars, ...DECEMBER })
   try {
@@ -74,6 +75,7 @@ it('says unknown for a Casa she is not in, a group without her and a year not of
         'bruno',
       ),
     ).toBe('unknown')
+    // A year not offered yet is the page that says when it opens (#927).
     expect(
       await groupYearInReviewPage(
         engine,
@@ -81,7 +83,22 @@ it('says unknown for a Casa she is not in, a group without her and a year not of
         2027,
         'bruno',
       ),
-    ).toBe('unknown')
+    ).toEqual({
+      soon: true,
+      household: null,
+      people: [
+        { slug: 'bruno', name: 'Bruno' },
+        { slug: 'iara', name: 'Iara' },
+      ],
+    })
+    expect(
+      await groupYearInReviewPage(
+        engine,
+        { household: 'casa-do-bruno' },
+        2027,
+        'bruno',
+      ),
+    ).toMatchObject({ soon: true, household: expect.any(String) })
     expect(
       await groupReviewYears(engine, { people: ['iara', 'quim'] }, 'bruno'),
     ).toEqual([])
