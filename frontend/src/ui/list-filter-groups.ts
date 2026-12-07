@@ -11,7 +11,9 @@ import { searchCatalog } from './kit/film-search'
 import { LIST_FILTERS } from './list-filters.copy'
 
 // The groups of the list filters' sheet (#989), from the engine's options
-// and what the state has on.
+// and what the state has on. No value carries a count: the engine's
+// options count the whole Catálogo, films and Séries together, and the
+// sheet's button counts the selection, so the two disagreed (#1040).
 
 /** The decades the sheet offers, the newest first. */
 const DECADES = Array.from({ length: 11 }, (_, i) => 2020 - i * 10)
@@ -37,7 +39,7 @@ export const findPeople = async (text: string): Promise<FilterOption[]> => {
 }
 
 const browse = (options: readonly BrowseOption[]): FilterOption[] =>
-  options.map((o) => ({ value: o.id, label: o.label, count: o.films }))
+  options.map((o) => ({ value: o.id, label: o.label }))
 
 /** What each group offers, before the values on are added. */
 function offered(
@@ -56,20 +58,14 @@ function offered(
     })),
     countries: browse(options.countries),
     languages: browse(options.languages),
-    awards: options.awards.map((a) => ({
-      value: a.id,
-      label: a.label,
-      count: a.won,
-    })),
+    awards: options.awards.map((a) => ({ value: a.id, label: a.label })),
     curatedLists: options.curatedLists.map((l) => ({
       value: l.id,
       label: l.label,
-      count: l.films,
     })),
     tags: options.tags.map((t) => ({
       value: t.name,
       label: t.label ?? t.name,
-      count: t.films,
     })),
     people: [],
   }
@@ -116,7 +112,10 @@ export function listGroups(
       id: group,
       title: LIST_FILTERS.groups[group],
       options: [...missing, ...listed],
-      ...(group === 'services' && { hint: LIST_FILTERS.servicesHint }),
+      ...(group === 'services' && {
+        hint: LIST_FILTERS.servicesHint,
+        uncounted: true,
+      }),
       ...(group === 'tags' && {
         search: { label: LIST_FILTERS.findTag, find: findTags },
       }),

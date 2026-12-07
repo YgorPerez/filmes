@@ -184,7 +184,9 @@ test('the filter sheet of Nova Sessão turns a decade away and keeps only a Clim
   await sheet.getByRole('button', { name: /^leve/ }).click()
   await sheet.getByRole('button', { name: /^Anos 70/ }).click()
   await sheet.getByRole('button', { name: /^Anos 70/ }).click()
-  const apply = sheet.getByRole('button', { name: /^Ver \d+ filmes$/ })
+  const apply = sheet.getByRole('button', {
+    name: /^Usar filtros · \d+ filmes$/,
+  })
   await expect(apply).toBeVisible()
   await snap(page, info, 'sessoes-nova-filtros')
   await apply.click()

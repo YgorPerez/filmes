@@ -73,14 +73,7 @@ function ValueRow({
   const state = stateOf(filters, group, option.value)
   return (
     <li className="flex items-center gap-2 py-1">
-      <span className="min-w-0 flex-1 text-control-s">
-        {option.label}
-        {option.count !== undefined && (
-          <span className="ml-1.5 text-caption text-fg-2 tabular-nums">
-            {option.count.toLocaleString('pt-BR')}
-          </span>
-        )}
-      </span>
+      <span className="min-w-0 flex-1 text-control-s">{option.label}</span>
       <SeatBox
         name={nameOf(group, 'include')}
         value={option.value}
