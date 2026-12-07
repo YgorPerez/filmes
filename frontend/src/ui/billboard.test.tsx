@@ -867,18 +867,6 @@ describe('the Painel on the Cartaz (#495)', () => {
     expect(summary()).toBeNull()
   })
 
-  it('a slider whose default is an end step reads from there', () => {
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(slider(/Variados/)).toHaveProperty('value', '1')
-
-    fireEvent.change(slider(/Variados/), { target: { value: '3' } })
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: variety 3\n')
-
-    // Back to the version's: nothing to ask.
-    fireEvent.change(slider(/Variados/), { target: { value: '1' } })
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
-  })
-
   it('the line on top opens the fold', async () => {
     const user = userEvent.setup()
     render(

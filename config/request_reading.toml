@@ -304,8 +304,3 @@ words = [
 4 = ["surpreende", "me surpreende", "surpreenda", "me surpreenda", "surpreender", "arrisca", "arrisque", "arriscar", "arriscado", "arriscada"]
 5 = ["arrisca bastante", "arrisca muito", "bem arriscado", "bem arriscada", "muito arriscado"]
 
-[panel.variety]
-2 = ["um pouco variado", "um pouco variados", "um pouco variada", "um pouco variadas"]
-3 = ["variado", "variados", "variada", "variadas", "diversificado", "diversificados"]
-4 = ["bem variado", "bem variados", "bem variada", "bem variadas", "muito variado", "muito variados"]
-5 = ["o mais variado possível", "o mais variados possível", "variado ao máximo", "variados ao máximo"]

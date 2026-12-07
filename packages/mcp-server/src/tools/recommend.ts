@@ -110,18 +110,6 @@ export const PANEL = [
       '60% de apostas',
     ],
   },
-  {
-    name: 'variety',
-    label: 'Parecidos entre si ↔ Variados',
-    defaultStep: 1,
-    steps: [
-      'tanto faz',
-      'um pouco variados',
-      'variados',
-      'bem variados',
-      'o mais variado possível',
-    ],
-  },
 ] as const
 
 /** A step of the Painel. Its range, and a slider the Painel lacks, are
@@ -550,7 +538,7 @@ export default defineTool({
           'Só empurra a ordem, nunca tira filme. Traduza o pedido em passos: "mais desconhecido" é popularity 4, ' +
           '"bem desconhecido" popularity 5; "mais leve" tone 2, "bem pesado" tone 5; "algo recente" era 2, "clássico" era 4, ' +
           '"bem antigo" era 5; "premiado" ou "aclamado" acclaim 2, "tanto faz a crítica" acclaim 5; ' +
-          '"justo com o grupo" fairness 2, "a maioria decide" fairness 5; "me surpreende" discovery 4, "sem arriscar" discovery 1; "variados" variety 3. ' +
+          '"justo com o grupo" fairness 2, "a maioria decide" fairness 5; "me surpreende" discovery 4, "sem arriscar" discovery 1. ' +
           'Com session, fica nos refazeres seguintes sem repetir; um Painel diferente do da versão ' +
           '(`{}` volta tudo ao padrão) troca a lista inteira. Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
       ),

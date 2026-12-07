@@ -23,7 +23,7 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
-import type { Panel } from '../recommendation/panel.ts'
+import { withoutRetired, type Panel } from '../recommendation/panel.ts'
 import type { RuleName } from '../recommendation/rule.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
@@ -129,7 +129,7 @@ export const versionRequest = (
   if (storedKind(context) === 'show') request.kind = 'show'
   const panel = json(get(context, 'panel'))
   if (typeof panel === 'object' && panel !== null && !Array.isArray(panel))
-    request.panel = panel as Panel
+    request.panel = withoutRetired(panel as Panel)
   const stored = json(get(context, 'constraints'))
   for (const item of Array.isArray(stored) ? stored : [])
     fromStored(request, item as StoredConstraint & Record<string, unknown>)

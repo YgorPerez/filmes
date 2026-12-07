@@ -940,16 +940,6 @@ describe('the Painel in words', () => {
       { fairness: 5 },
       'Justo com o grupo ↔ Maioria: a maioria',
     ],
-    [
-      'filmes variados',
-      { variety: 3 },
-      'Parecidos entre si ↔ Variados: variados',
-    ],
-    [
-      'bem variados',
-      { variety: 4 },
-      'Parecidos entre si ↔ Variados: bem variados',
-    ],
   ])('"%s" puts the slider on its step', async (text, panel, label) => {
     const reading = await read(useFixture(), text)
 
@@ -985,7 +975,7 @@ describe('the Painel in words', () => {
 
   test('a slider the Painel does not have is invalid_config', async () => {
     const fixture = useFixture()
-    breakVocabulary(fixture, /\[panel\.variety\]/, '[panel.volume]')
+    breakVocabulary(fixture, /\[panel\.discovery\]/, '[panel.volume]')
 
     expect(await fixture.run(readRequest({ text: 'algo' }))).toMatchObject({
       output: { error: { code: 'invalid_config' } },
@@ -994,11 +984,7 @@ describe('the Painel in words', () => {
 
   test('a step outside 1 to 5 is invalid_config', async () => {
     const fixture = useFixture()
-    breakVocabulary(
-      fixture,
-      /\n2 = \["um pouco variado"/,
-      '\n6 = ["um pouco variado"',
-    )
+    breakVocabulary(fixture, /\n4 = \["surpreende"/, '\n6 = ["surpreende"')
 
     expect(await fixture.run(readRequest({ text: 'algo' }))).toMatchObject({
       output: { error: { code: 'invalid_config' } },
