@@ -79,15 +79,17 @@ function ProfileRoute() {
           diary={page.diary}
           more={list}
           lists={
-            <ListShelf
-              lists={page.lists}
-              href={(list) => publicListPath(profile.handle, list.id)}
-              more={
-                viewer === profile.handle
-                  ? { href: MY_LISTS, text: FILM_LIST.shelf.mine }
-                  : undefined
-              }
-            />
+            page.lists.length === 0 ? undefined : (
+              <ListShelf
+                lists={page.lists}
+                href={(list) => publicListPath(profile.handle, list.id)}
+                more={
+                  viewer === profile.handle
+                    ? { href: MY_LISTS, text: FILM_LIST.shelf.mine }
+                    : undefined
+                }
+              />
+            )
           }
           follow={
             follow && (

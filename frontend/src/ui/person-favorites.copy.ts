@@ -2,7 +2,7 @@
 
 export const FAVORITES = {
   title: 'Favoritos',
-  lead: 'Até 4 filmes, na ordem dela. Não mexem na Recomendação.',
+  lead: 'Até 4 filmes, na ordem escolhida. Não mexem na Recomendação.',
   ownLead: 'Até 4 filmes, na sua ordem. Não mexem na Recomendação.',
   empty: 'Nenhum Favorito ainda.',
   edit: 'Editar Favoritos',

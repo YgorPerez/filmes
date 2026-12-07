@@ -49,6 +49,7 @@
   --color-card-stock-ink: #17324f;
   --color-star: #b07a00;
   --color-focus: #2c62c4;
+  --color-danger: #b3261e;
   /* One per Presente, by her order in the Session (The One Color Per
    * Person Rule); the initial on top is `on-person`. */
   --color-on-person: #ffffff;
@@ -244,6 +245,15 @@
    * leaves under itself for that bar. */
   --spacing-tab-safe: max(14px, env(safe-area-inset-bottom));
   --spacing-tab-clearance: calc(68px + env(safe-area-inset-bottom));
+  /* A screen's own action bar (#921): on the window's bottom, so it takes
+   * the tab bar's place, with the safe area under its controls. */
+  --spacing-bar-safe: max(8px, env(safe-area-inset-bottom));
+
+  /* The page's column (#921): `max-w-page`, the 720px of most pages, and
+   * `max-w-wide`, the one wide variant (1040px from 900px). The bar, the
+   * footer and the page take the same one, so they start on one edge. */
+  --container-page: 720px;
+  --container-wide: 1040px;
   /* A full-screen layer's breath under the top safe area (the swipe's
    * card, #377). */
   --spacing-top-safe: max(14px, env(safe-area-inset-top));
@@ -268,6 +278,10 @@
   --shadow-*: initial;
   --blur-*: initial;
 }
+
+/* Where there is a keyboard to read a key hint for: a mouse or a trackpad
+ * that hovers (#922). A phone, a tablet without one, a TV remote: no. */
+@custom-variant keyboard (@media (hover: hover) and (pointer: fine));
 
 @custom-variant theme-dark {
   @media (prefers-color-scheme: dark) {
@@ -296,6 +310,7 @@
     --color-card-stock: #1b2b46;
     --color-card-stock-ink: #dbe9ff;
     --color-star: #ffd23f;
+    --color-danger: #ff8a80;
     --color-focus: #6c9cf0;
     --color-on-person: #121417;
     --color-person-1: #6c9cf0;

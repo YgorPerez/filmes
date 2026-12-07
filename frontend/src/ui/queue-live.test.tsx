@@ -32,6 +32,7 @@ const QUEUE_PAGE: QueuePage = {
       year: 2001,
       reason: 'nem o Wikidata nem o TMDB acharam o filme',
       people: ['quim'],
+      ratings: [{ person: 'quim', rating: 7, source: 'Letterboxd' }],
       candidates: [
         {
           tmdb: '9102',

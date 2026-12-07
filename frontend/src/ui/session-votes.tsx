@@ -787,8 +787,8 @@ function DeckHelp() {
     >
       <VoteRule />
       <p className="text-case-ink-2">
-        <span className="pointer-fine:hidden">{VOTES.hint.touch}</span>
-        <span className="hidden pointer-fine:inline">{VOTES.hint.keys}</span>
+        <span className="keyboard:hidden">{VOTES.hint.touch}</span>
+        <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
       </p>
     </div>
   )

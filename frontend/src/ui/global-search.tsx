@@ -144,7 +144,7 @@ export function GlobalSearch({
       action="/buscar"
       role="search"
       aria-label={SEARCH.label}
-      className="relative min-w-0 flex-1 min-[900px]:ml-auto min-[900px]:max-w-[280px]"
+      className="relative min-w-0 flex-1 min-[900px]:ml-auto min-[900px]:max-w-[360px]"
     >
       <span className="pointer-events-none absolute top-1/2 left-md -translate-y-1/2 text-case-ink-2">
         <Icon name="search" className="size-[18px]" />
@@ -193,8 +193,10 @@ export function GlobalSearch({
   )
 }
 
+/** Under the box, on its left edge and its width (#921: it opened to the
+ * left of it); on a phone, the bar's width under the bar. */
 const POPUP =
-  'absolute inset-x-0 top-[calc(100%+6px)] z-20 min-[900px]:left-auto min-[900px]:w-[360px] overflow-hidden rounded-card border border-rule bg-surface text-ink max-[899px]:fixed max-[899px]:inset-x-2xl max-[899px]:top-[60px]'
+  'absolute inset-x-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-card border border-rule bg-surface text-ink max-[899px]:fixed max-[899px]:inset-x-2xl max-[899px]:top-[60px]'
 
 /** What opens under the box: the suggestions, or, with `clear`, the
  * recent ones under a title with "Limpar". The mouse down keeps the focus

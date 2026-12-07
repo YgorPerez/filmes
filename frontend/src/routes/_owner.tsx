@@ -50,12 +50,16 @@ function OwnerLayout() {
   const wide = useMatches({
     select: (matches) => matches.some((match) => match.staticData.wide),
   })
+  const ownSearch = useMatches({
+    select: (matches) => matches.some((match) => match.staticData.ownSearch),
+  })
   return (
     <AppShell
       owner={owner}
       path={tabPath(pathname, search, owner.person)}
       alert={Route.useLoaderData()}
       wide={wide}
+      search={!ownSearch}
     >
       <Outlet />
     </AppShell>

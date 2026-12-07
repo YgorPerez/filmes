@@ -17,7 +17,8 @@ import { RatingStrip } from './rating-strip'
 // "Quero ver" (#566; "Na minha lista" on the poster) and the Indicação
 // (#567, `NominateRows`) join "Abrir a página do filme". The strip needs
 // the script, as the rating mode's does (#569): without it, no "Já vi";
-// the menu is a `<details>` and works.
+// the menu is a `<details>` and works. "Já vi", "Desfazer" and "…" are
+// each a 44×44px target at least (#931), the text at the edge of it.
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -98,7 +99,7 @@ function Actions({
         className={buttonVariants({
           variant: 'link',
           className:
-            'cursor-pointer list-none [&::-webkit-details-marker]:hidden',
+            'min-w-touch cursor-pointer list-none justify-end [&::-webkit-details-marker]:hidden',
         })}
       >
         <span aria-hidden="true">…</span>
@@ -153,7 +154,10 @@ function Row({
           aria-expanded={open}
           aria-label={GALLERY.seenButton(film.title, mark)}
           onClick={onSeen}
-          className={buttonVariants({ variant: 'link' })}
+          className={buttonVariants({
+            variant: 'link',
+            className: 'min-w-touch',
+          })}
         >
           {GALLERY.seenShort}
         </button>
@@ -162,7 +166,10 @@ function Row({
         <button
           type="button"
           onClick={onUndo}
-          className={buttonVariants({ variant: 'link' })}
+          className={buttonVariants({
+            variant: 'link',
+            className: 'min-w-touch',
+          })}
         >
           {GALLERY.undo}
         </button>
@@ -285,7 +292,10 @@ export function SeenSheet({
 }) {
   if (film === null && refused === null) return null
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+    <div
+      data-action-bar=""
+      className="sticky bottom-0 z-10 flex flex-col gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
+    >
       {refused !== null && (
         <p role="status" className="font-display text-meta-strong">
           {refused}

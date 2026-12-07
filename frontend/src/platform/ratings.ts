@@ -5,9 +5,11 @@
 import {
   filmCard,
   personRate,
+  personRatingOf,
   personRatingsOf,
   ratingQueue,
   tasteSummary,
+  type CurrentRating,
   type Engine,
   type FilmCard,
   type TasteSummary,
@@ -48,6 +50,8 @@ export interface Ratings {
     person: string,
     films: readonly string[],
   ): Promise<Outcome<Readonly<Record<string, number>>>>
+  /** Her Nota in force of one film, with its Fonte (#923). */
+  ratingOf(person: string, film: string): Promise<Outcome<CurrentRating | null>>
   /** Writes the Notas to the Dono `owner`, who signs the commit. */
   rate(
     ratings: readonly GivenRating[],
@@ -64,6 +68,8 @@ export function ratingsFromEngine(engine: Engine): Ratings {
       engine.run(tasteSummary({ person }), { owner: person }),
     ratingsOf: (person, films) =>
       engine.run(personRatingsOf({ person, films }), { owner: person }),
+    ratingOf: (person, film) =>
+      engine.run(personRatingOf({ person, film }), { owner: person }),
     rate: (ratings, owner) =>
       engine.run(
         personRate({
@@ -131,6 +137,22 @@ export async function myRatingsOf(
   if (found.exitCode !== 0) {
     logEngineError(found)
     return {}
+  }
+  return found.output
+}
+
+/** The logged-in Dono's Nota in force of `film`, with its Fonte; null
+ * without one, or when the engine cannot run (logged: the Diário's form
+ * does without). */
+export async function myRatingOf(
+  film: string,
+  owner: Pick<Rater, 'person'>,
+  ratings: Ratings,
+): Promise<CurrentRating | null> {
+  const found = await ratings.ratingOf(owner.person, film)
+  if (found.exitCode !== 0) {
+    logEngineError(found)
+    return null
   }
   return found.output
 }

@@ -126,8 +126,8 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   form = await addForm(page, 'Já vistos', 'Acrescentar Já visto')
   await target(form, /^Filme/, 'casa cheia', /^Usar Casa Cheia/)
   await form
-    .getByRole('group', { name: 'Nota' })
-    .getByRole('radio', { name: '8', exact: true })
+    .getByRole('group', { name: 'Nota de 1 a 10' })
+    .getByRole('radio', { name: 'Nota 8', exact: true })
     .check()
   await form.getByRole('button', { name: 'Gravar' }).click()
   await expect(section(page, 'Já vistos')).toContainText('Casa Cheia')
@@ -142,7 +142,7 @@ async function editSeen(page: Page, info: TestInfo) {
   const form = seen.getByRole('form', { name: 'Editar Casa Cheia' })
   await expect(form).toContainText('Editando o Já visto')
   await snap(page, info, 'pessoa-editando')
-  await form.getByRole('radio', { name: '9', exact: true }).check()
+  await form.getByRole('radio', { name: 'Nota 9', exact: true }).check()
   await form.getByRole('button', { name: 'Gravar' }).click()
   await expect(seen.getByRole('status')).toHaveText('Editado')
   await expect(seen).toContainText('nota 9')
@@ -289,7 +289,7 @@ test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
       name: /Notas de Bruno e de Quim/,
     }),
   ).toBeAttached()
-  await expect(section(page, 'As duas adoram')).toContainText('Ponte Aérea')
+  await expect(section(page, 'Adorados em comum')).toContainText('Ponte Aérea')
   await snap(page, info, 'comparar')
   const same = await page.goto('/pessoas/bruno/comparar/bruno')
   expect(same?.status()).toBe(404)

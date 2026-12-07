@@ -14,6 +14,7 @@ type SearchAnswer = NonNullable<ComponentProps<typeof RatingScreen>['search']>
 const QUEUE: RatingQueue = {
   person: 'teo',
   rated: 3,
+  needed: 20,
   films: [
     {
       id: 'tt9000601',
@@ -125,18 +126,18 @@ export const AfterATap: Story = {
         name: RATINGS.undoLabel('Pequenos Milagres'),
       }),
     ).toBeVisible()
-    await expect(canvas.getByText(RATINGS.progress(4, 10))).toBeVisible()
+    await expect(canvas.getByText(RATINGS.progress(4, 20))).toBeVisible()
   },
 }
 
-/** Ten reached: said once, the rating mode behind "Continuar dando
+/** The régua's goal reached (#923): said once, the rating mode behind "Continuar dando
  * notas". */
 export const GoalReached: Story = {
-  args: { queue: { ...QUEUE, rated: 9 }, film: CARD.id, picked: CARD },
+  args: { queue: { ...QUEUE, rated: 19 }, film: CARD.id, picked: CARD },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: 'Nota 8' }))
-    await expect(canvas.getByText(RATINGS.goal(10))).toBeVisible()
+    await expect(canvas.getByText(RATINGS.goal(20))).toBeVisible()
   },
 }
 
@@ -157,7 +158,7 @@ export const AlreadyRated: Story = {
 
 /** After Pronto: no bar, "Pedir filme" is the one orange button (#274). */
 export const Written: Story = {
-  args: { written: 3, queue: { ...QUEUE, rated: 12 } },
+  args: { written: 3, queue: { ...QUEUE, rated: 22 } },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).queryByRole('region', { name: RATINGS.bar }),

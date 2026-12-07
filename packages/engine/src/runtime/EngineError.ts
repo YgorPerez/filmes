@@ -185,6 +185,9 @@ const ERROR_REASONS = [
   // package of "Baixar meus dados", and one of a version it cannot read.
   'not_my_data',
   'unknown_version',
+  // A Retrospectiva of a year not offered yet (#927, `invalid_usage`): the
+  // current one before December 1st, or a year to come.
+  'not_offered',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

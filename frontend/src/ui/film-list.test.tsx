@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Listas (#596): the public page, the shelf, `/listas` and the editor,
 // whose order changes in place with the JavaScript and posts as it stands.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { FilmListJson } from '@filmes/engine'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -256,51 +256,96 @@ it('puts a film of the search at the end, once', async () => {
   expect(screen.getByText(/já está na Lista/)).toBeTruthy()
 })
 
-it('drops a dragged film where it lands', () => {
+/** jsdom lays nothing out: each row is 100 px high, one under another. */
+function layRows() {
+  return vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      const top = Number(this.dataset.listIndex ?? 0) * 100
+      return DOMRect.fromRect({ x: 0, y: top, width: 300, height: 100 })
+    })
+}
+
+const pointer = (type: string, clientY = 0) =>
+  window.dispatchEvent(new MouseEvent(type, { clientY }))
+
+it('drags a film by its handle with a finger, where it lands', () => {
+  const laid = layRows()
   const { container } = render(<FilmListEditor list={LIST} search={null} />)
-  const grips = container.querySelectorAll('[draggable=true]')
-  const rows = container.querySelectorAll('ol > li > div')
-  const dataTransfer = {
-    setData: () => {},
-    effectAllowed: '',
-    dropEffect: '',
-  }
-  fireEvent.dragStart(grips[2]!, { dataTransfer })
-  fireEvent.dragOver(rows[0]!, { dataTransfer })
-  fireEvent.drop(rows[0]!, { dataTransfer })
+  const grips = container.querySelectorAll('[data-drag-handle]')
+  fireEvent.pointerDown(grips[2]!, { pointerType: 'touch' })
+  act(() => {
+    pointer('pointermove', 10)
+  })
+  act(() => {
+    pointer('pointerup')
+  })
   expect(posted(container).map(([film]) => film)).toEqual([
     'tt9000103',
     'tt9000101',
     'tt9000102',
   ])
-  // A drop on its own place changes nothing.
-  fireEvent.dragStart(grips[0]!, { dataTransfer })
-  fireEvent.dragEnd(grips[0]!, { dataTransfer })
-  fireEvent.drop(rows[1]!, { dataTransfer })
+  // The focus stays on the film moved, and the move is said.
+  expect(document.activeElement?.getAttribute('aria-label')).toContain(
+    'Quermesse',
+  )
+  expect(screen.getByText('Quermesse no 1º lugar de 3.')).toBeTruthy()
+  // Salvar and the warning stay at the bottom of the screen.
+  expect(screen.getByRole('status').parentElement?.className).toContain(
+    'sticky',
+  )
+  // A drag that ends in its own place changes nothing.
+  fireEvent.pointerDown(grips[0]!, { pointerType: 'touch' })
+  act(() => {
+    pointer('pointerup')
+  })
   expect(posted(container).map(([film]) => film)[0]).toBe('tt9000103')
+  laid.mockRestore()
 })
 
 it('scrolls the window while a film is dragged near its edges', () => {
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame'],
+  })
   const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
   const { container } = render(<FilmListEditor list={LIST} search={null} />)
-  const grip = container.querySelectorAll('[draggable=true]')[0]!
-  fireEvent.dragStart(grip, {
-    dataTransfer: { setData: () => {}, effectAllowed: '' },
+  const grip = container.querySelectorAll('[data-drag-handle]')[0]!
+  fireEvent.pointerDown(grip, { pointerType: 'touch' })
+  act(() => {
+    pointer('pointermove', 10)
   })
-  const over = (clientY: number) =>
-    window.dispatchEvent(new MouseEvent('dragover', { clientY }))
-  over(10)
-  over(window.innerHeight - 10)
-  over(window.innerHeight / 2)
+  act(() => {
+    vi.advanceTimersToNextFrame()
+  })
+  act(() => {
+    pointer('pointermove', window.innerHeight - 10)
+  })
+  act(() => {
+    vi.advanceTimersToNextFrame()
+  })
+  act(() => {
+    pointer('pointermove', window.innerHeight / 2)
+  })
+  act(() => {
+    vi.advanceTimersToNextFrame()
+  })
   expect(scrolled.mock.calls).toEqual([
-    [0, -24],
-    [0, 24],
+    [0, -8],
+    [0, 8],
   ])
-  // The drag whose row left the page is over at the next move.
-  fireEvent.mouseMove(window)
-  over(10)
+  // Once the finger is lifted, nothing scrolls.
+  act(() => {
+    pointer('pointermove', 10)
+  })
+  act(() => {
+    pointer('pointerup')
+  })
+  act(() => {
+    vi.advanceTimersToNextFrame()
+  })
   expect(scrolled).toHaveBeenCalledTimes(2)
   scrolled.mockRestore()
+  vi.useRealTimers()
 })
 
 it('says a refusal, and deletes in a second step', () => {

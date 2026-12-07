@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Lançamentos page (#641): Nos cinemas and Chegando by week, the Nota
+// The Lançamentos page (#641): Nos cinemas and Chegando by date, the Nota
 // prevista, the sort in the address, the Catálogo's films leading to their
 // page and the others crediting TMDB; empty, and without TMDB.
 import { cleanup, render, screen, within } from '@testing-library/react'
@@ -16,26 +16,25 @@ afterEach(cleanup)
 const section = (name: string) => screen.getByRole('region', { name })
 
 // Releases:
-it('splits what is in cinemas from what is coming, each by week', () => {
+it('splits what is in cinemas from what is coming, both oldest first', () => {
   render(<Releases page={RELEASES_BOTH} order="data" />)
 
-  const now = section('Nos cinemas')
-  // Newest first: the week of 16 nov before the week of 9 nov.
-  expect(
-    within(now)
-      .getAllByRole('heading', { level: 3 })
-      .map((h) => h.textContent),
-  ).toEqual(['Semana de 16 nov', 'Semana de 9 nov'])
-  expect(within(now).getAllByRole('listitem')[0]?.textContent).toContain(
-    'Ventania',
-  )
-  const coming = section('Chegando')
-  expect(
-    within(coming)
-      .getAllByRole('heading', { level: 3 })
-      .map((h) => h.textContent),
-  ).toEqual(['Semana de 7 dez'])
-  expect(within(coming).getByText('10 dez')).toBeTruthy()
+  const titles = (name: string) =>
+    within(section(name))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+  // In the order of the dates, as Chegando: 12 nov before 19 nov.
+  const now = titles('Nos cinemas')
+  expect(now).toHaveLength(2)
+  expect(now[0]).toContain('Pequenos Milagres')
+  expect(now[1]).toContain('Ventania')
+  const coming = titles('Chegando')
+  expect(coming[0]).toContain('Deserto Branco')
+  expect(coming[1]).toContain('Maré Alta')
+  // One grid a section, each poster with its date: no weeks.
+  expect(screen.queryAllByRole('heading', { level: 3 })).toEqual([])
+  expect(within(section('Chegando')).getAllByRole('list')).toHaveLength(1)
+  expect(within(section('Chegando')).getByText('10 dez')).toBeTruthy()
 })
 
 it('links a Catálogo film to its page, with the Nota prevista', () => {
@@ -59,7 +58,7 @@ it('credits TMDB for a film outside the Catálogo, with no page link', () => {
   ).toBe('https://www.themoviedb.org/movie/64002')
 })
 
-it('by Nota prevista, keeps the order it was given, without weeks', () => {
+it('by Nota prevista, keeps the order it was given', () => {
   const page = {
     ...RELEASES_BOTH,
     items: RELEASES_BOTH.items.toSorted(

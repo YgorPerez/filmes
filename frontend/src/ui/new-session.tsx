@@ -1,11 +1,8 @@
-import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import type { StaleSession } from '@filmes/engine'
 import {
-  DEFAULT_KIND_CHOICE,
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
-  KIND_CHOICES,
-  type KindChoice,
   MAX_CHILD_AGE,
   MIN_RATINGS,
   RULE_CHOICES,
@@ -25,8 +22,8 @@ import type {
 } from '#/platform/sessions'
 import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
-import { DjPanel, usePanel } from './dj-panel'
-import { DjSummary } from './dj-panel-parts'
+import { usePanel } from './dj-panel'
+import { RequestChoices } from './request-choices'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags } from './tag-chips'
 import { HouseholdChips } from './household-chips'
@@ -37,6 +34,7 @@ import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { Option } from './kit/option'
+import { buttonVariants } from './kit/button-variants'
 import { AttendeeOptions } from './session-attendees'
 import {
   Alert,
@@ -356,8 +354,8 @@ function limitsOf(data: FormData): string[] {
 }
 
 /** The night the form asks for so far, as the shelf label would say it:
- * who ("você", "vocês dois"), the duration and the Restrições; the
- * Climas go on the Painel's line (#493). */
+ * who ("você", "vocês dois"), the Climas (on the page since #933), the
+ * duration and the Restrições. */
 function nightOf(data: FormData, options: RequestOptions): string[] {
   const people = data.getAll('presentes').map(String)
   const one = options.people.find((p) => p.person === people[0])
@@ -372,6 +370,7 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
   return [
     who,
     data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,
+    ...data.getAll('climas').map(String),
     durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
     ...limitsOf(data),
   ].filter((item): item is string => item !== null)
@@ -388,6 +387,7 @@ const similarHref =
     similar: string | undefined,
     query: string | undefined,
     note: string | undefined,
+    kind: 'show' | undefined,
   ) =>
   (id: string) => {
     const params = new URLSearchParams({
@@ -395,6 +395,7 @@ const similarHref =
     })
     if (query !== undefined) params.set('buscar', query)
     if (note !== undefined) params.set('nota', note)
+    if (kind === 'show') params.set('tipo', 'serie')
     return `/sessoes/nova?${params.toString()}`
   }
 
@@ -412,6 +413,7 @@ export function NewSession({
   search = null,
   similar,
   withPeople,
+  kind,
   draft = null,
   note,
   attendees,
@@ -425,6 +427,9 @@ export function NewSession({
   /** The people of "Com" to start with (`?com=`, the name page's "Nova
    * Sessão com", #650): QIDs by comma. */
   withPeople?: string
+  /** Séries de TV to start with (`?tipo=serie`, a show page's "Nova
+   * Sessão parecida com esta", #930). */
+  kind?: 'show'
   draft?: NewSessionDraft | null
   note?: string
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
@@ -440,7 +445,7 @@ export function NewSession({
   const films = similarParam(
     [...(draft?.fields.similar ?? []), similar ?? ''].join(','),
   )
-  const pick = similarHref(films, search?.query, note)
+  const pick = similarHref(films, search?.query, note, kind)
   return (
     <ImportsFrame back={SESSIONS.back} backTo="/sessoes">
       <h1 className="font-display text-counter-title">{form.title}</h1>
@@ -457,6 +462,7 @@ export function NewSession({
           options={options}
           similar={films}
           withPeople={withPeople}
+          kind={kind}
           draft={draft}
           pick={pick}
           search={search}
@@ -475,13 +481,17 @@ export function NewSession({
 const startingFields = (
   draft: NewSessionDraft | null,
   attendees: readonly string[] | undefined,
-): Asked => draft?.fields ?? (attendees ? { attendees: [...attendees] } : {})
+  kind: 'show' | undefined,
+): Asked =>
+  draft?.fields ?? {
+    ...(attendees && { attendees: [...attendees] }),
+    ...(kind && { kind }),
+  }
 
 /** The night the form asks for so far, kept as the Dono changes it: on
  * the bar by Recomendar (#272). */
 function useNight(options: RequestOptions, asked: Asked) {
   const [night, setNight] = useState<string[] | null>(null)
-  const [moods, setMoods] = useState<readonly string[]>(asked.moods ?? [])
   const [attendees, setAttendees] = useState<readonly string[]>([])
   const [kind, setKind] = useState<'film' | 'show'>(
     asked.kind === 'show' ? 'show' : 'film',
@@ -490,7 +500,6 @@ function useNight(options: RequestOptions, asked: Asked) {
     (form: HTMLFormElement) => {
       const data = new FormData(form)
       setNight(nightOf(data, options))
-      setMoods(data.getAll('climas').map(String))
       setKind(data.get('tipo') === 'serie' ? 'show' : 'film')
       const people = data.getAll('presentes').map(String)
       setAttendees((now) => (now.join() === people.join() ? now : people))
@@ -506,13 +515,14 @@ function useNight(options: RequestOptions, asked: Asked) {
     },
     [read],
   )
-  return { night, moods, attendees, kind, listen, start }
+  return { night, attendees, kind, listen, start }
 }
 
 type NewSessionFormProps = {
   options: RequestOptions
   similar?: string
   withPeople?: string
+  kind?: 'show'
   draft: NewSessionDraft | null
   pick: (id: string) => string
   search: SearchAnswer | null
@@ -536,6 +546,7 @@ function NewSessionForm({
   options,
   similar,
   withPeople,
+  kind: startKind,
   draft,
   pick,
   search,
@@ -544,13 +555,14 @@ function NewSessionForm({
   attendees,
   programSaved,
 }: NewSessionFormProps) {
-  const asked = startingFields(draft, attendees)
+  const asked = startingFields(draft, attendees, startKind)
   const live = useHydrated()
-  const { refused, alert, onSubmit, busy, failed } = useRequestPost(refusal)
+  const { refused, alert, onSubmit, send, busy, failed } =
+    useRequestPost(refusal)
+  const choice = useTodayChoice(options.today, onSubmit, send)
   const films = useChosenFilms(similar)
   const {
     night,
-    moods,
     attendees: present,
     kind,
     listen,
@@ -573,7 +585,7 @@ function NewSessionForm({
       method="post"
       action="/sessoes/nova/enviar"
       aria-label={SESSIONS.form.label}
-      onSubmit={onSubmit}
+      onSubmit={choice.onSubmit}
       onChange={listen}
       className="flex flex-col gap-3xl"
     >
@@ -599,16 +611,16 @@ function NewSessionForm({
         busy={busy !== null}
       />
       <AttendeeOptions people={options.people} selected={asked.attendees} />
-      <Kind asked={asked} />
       <Presets presets={options.presets} busy={busy} />
-      <DjPanel
-        id="painel"
-        sliders={options.sliders}
+      <RequestChoices
+        kind={asked.kind === 'show' ? 'show' : 'film'}
         moods={options.moods}
         chosen={asked.moods}
+        sliders={options.sliders}
         tags={{ popular: options.popularTags, search: searchTagsFor }}
         panel={panel}
         live={live}
+        similar={films.chosen.map((film) => film.label ?? film.id)}
         seeds={live && <SeedGrid {...grid} chosen={films.chosen} />}
       />
       <Duration
@@ -634,17 +646,12 @@ function NewSessionForm({
           busy={busy !== null}
         />
       </div>
-      <RecommendBar night={night} busy={busy} today={options.today}>
-        <DjSummary
-          panel="painel"
-          sliders={options.sliders}
-          steps={panel.steps}
-          moods={moods}
-          tags={panel.chips.chips}
-          similar={films.chosen.map((film) => film.label ?? film.id)}
-          onOpen={live ? panel.onOpen : undefined}
-        />
-      </RecommendBar>
+      <RecommendBar
+        night={night}
+        busy={busy}
+        today={options.today}
+        choice={live ? choice : null}
+      />
     </form>
   )
 }
@@ -741,58 +748,105 @@ function Details({
   )
 }
 
+/** Whether `submitter` opens a Session: Recomendar, or Enter with no
+ * search waiting in its field; "Ler", a Programa or "Continuar nela" do
+ * not. */
+function opens(form: HTMLFormElement, submitter: HTMLElement | null) {
+  const name = submitter?.getAttribute('name') ?? ''
+  if (name === '') return true
+  if (name !== 'tecla') return false
+  const search = new FormData(form).get('buscar')
+  return typeof search !== 'string' || search.trim() === ''
+}
+
+/** With an open Session of today (#548), the choice between it and
+ * another comes when the Dono sends the form (#933), not before: the
+ * first Recomendar asks, "Continuar nela" goes to its edit with this form,
+ * and "Abrir outra" sends this form as it is. */
+function useTodayChoice(
+  today: TodaySession | null,
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void,
+  send: (form: HTMLFormElement, submitter: HTMLElement | null) => void,
+) {
+  const [asking, setAsking] = useState<HTMLFormElement | null>(null)
+  return {
+    asking: asking !== null,
+    onSubmit: (event: FormEvent<HTMLFormElement>) => {
+      const { submitter } = event.nativeEvent as SubmitEvent
+      if (today !== null && opens(event.currentTarget, submitter)) {
+        event.preventDefault()
+        setAsking(event.currentTarget)
+        return
+      }
+      onSubmit(event)
+    },
+    another: () => {
+      if (asking === null) return
+      setAsking(null)
+      send(asking, null)
+    },
+  }
+}
+
 /** Recomendar stays a thumb away, above the tabs, with the night so far
- * (#272). With an open Session of today (`today`, #548), the bar offers
- * to continue in it ("Continuar nela", to its edit filled with this form)
- * or to open another. */
+ * (#272). With an open Session of today (`today`, #548), the choice to
+ * continue in it ("Continuar nela", to its edit filled with this form) or
+ * open another comes once the Dono presses Recomendar (`choice`, #933);
+ * before the JavaScript, "Continuar nela" sits beside Recomendar. */
 function RecommendBar({
   night,
   busy,
   today,
-  children,
+  choice,
 }: {
   night: readonly string[] | null
   busy: string | null
   today: TodaySession | null
-  /** The Painel's line, above the rest (#493). */
-  children: ReactNode
+  /** The choice at submit time, once the JavaScript runs. */
+  choice: { asking: boolean; another: () => void } | null
 }) {
   const { form } = SESSIONS
+  const asking = today !== null && (choice === null || choice.asking)
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
-      {children}
-      {today && (
-        <p className="text-ink">
+    <div
+      data-action-bar=""
+      className="sticky bottom-0 z-10 flex flex-col gap-xs rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
+    >
+      {asking && (
+        <p role={choice ? 'alert' : undefined} className="text-ink">
           {form.today(
             today.attendees.filter((p) => !p.owner).map((p) => p.name),
           )}
+          {choice && ` ${form.todayAsk}`}
         </p>
       )}
-      <div className="flex items-center justify-between gap-md">
+      <div className="flex flex-wrap items-center justify-between gap-md">
         <p className="min-w-0 font-display text-label text-ink-2 uppercase">
           {night?.join(' · ')}
         </p>
-        {today ? (
-          <div className="flex shrink-0 gap-sm">
-            <Submit disabled={busy !== null}>{form.another}</Submit>
-            <Submit
-              variant="primary"
-              name="continuar"
-              value={today.id}
-              disabled={busy !== null}
-            >
+        <div className="flex shrink-0 flex-wrap gap-sm">
+          {asking && (
+            <Submit name="continuar" value={today.id} disabled={busy !== null}>
               {form.continueToday}
             </Submit>
-          </div>
-        ) : (
-          <Submit
-            variant="primary"
-            disabled={busy !== null}
-            className="shrink-0"
-          >
-            {busy !== null && busy !== 'ler' ? form.submitting : form.submit}
-          </Submit>
-        )}
+          )}
+          {asking && choice ? (
+            <button
+              type="button"
+              onClick={choice.another}
+              disabled={busy !== null}
+              className={buttonVariants({ variant: 'primary' })}
+            >
+              {form.another}
+            </button>
+          ) : (
+            <Submit variant="primary" disabled={busy !== null}>
+              {busy !== null && busy !== 'ler' && busy !== 'continuar'
+                ? form.submitting
+                : form.submit}
+            </Submit>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -941,30 +995,6 @@ function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
   )
 }
 
-/** Films or Séries de TV (#512): the whole list is one kind. */
-function Kind({ asked }: { asked: Asked }) {
-  const { form } = SESSIONS
-  const chosen: KindChoice =
-    asked.kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE
-  return (
-    <Section id="tipo" title={form.kind}>
-      <div className={pills} role="radiogroup" aria-labelledby="tipo">
-        {(Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => (
-          <Option
-            key={value}
-            type="radio"
-            name="tipo"
-            value={value}
-            defaultChecked={value === chosen}
-          >
-            {form.kinds[value]}
-          </Option>
-        ))}
-      </div>
-    </Section>
-  )
-}
-
 /** The Série na ordem (#165): three modes, the default checked and
  * marked. */
 export function SeriesOrder({ asked }: { asked: Asked }) {
@@ -1045,33 +1075,6 @@ function Presets({
           </li>
         ))}
       </ul>
-    </Section>
-  )
-}
-
-export function Moods({
-  moods,
-  asked,
-}: {
-  moods: readonly string[]
-  asked: Asked
-}) {
-  const { form } = SESSIONS
-  const chosen = new Set(asked.moods)
-  return (
-    <Section id="climas" title={form.moods} lead={form.moodsLead}>
-      <div className={pills}>
-        {moods.map((mood) => (
-          <Option
-            key={mood}
-            name="climas"
-            value={mood}
-            defaultChecked={chosen.has(mood)}
-          >
-            {mood}
-          </Option>
-        ))}
-      </div>
     </Section>
   )
 }
