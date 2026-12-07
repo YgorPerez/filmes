@@ -77,7 +77,7 @@ const checkMood = (page: Page, name: string) => mood(page, name).check()
 /** Nova Sessão once it has hydrated: the bar by Recomendar says the night
  * only then, and a click before it posts the form plainly. */
 const newSessionReady = (page: Page) =>
-  expect(page.getByText('Só você', { exact: true })).toBeVisible()
+  expect(page.getByText(/^Só você(?: · |$)/u)).toBeVisible()
 
 const openedId = (page: Page) =>
   decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
