@@ -360,13 +360,17 @@ it('says what the connector is even behind Meu gosto, and folds how to add it', 
   )
 })
 
-it('folds the connector once she has a Sessão, even as the only step left', () => {
-  const { container } = show({
-    ...guiding({ taste: 'done' }, 12),
-    latest: SESSION,
-  })
-  expect(screen.getByRole('button', { name: 'Ver como conectar' })).toBeTruthy()
-  expect(container.textContent).not.toContain('Este passo se marca sozinho')
+it('shows the guide to a new account only: once she was in a Sessão, it is gone, steps pending or not (#972)', () => {
+  show({ ...guiding({}, 12), latest: SESSION })
+  expect(guide()).toBeNull()
+  // The guide asks her name: a Dono with a Sessão is not asked again.
+  render(
+    <Home
+      home={{ ...SET_UP, ...guiding(), latest: SESSION }}
+      name={<p>Como quer ser chamado?</p>}
+    />,
+  )
+  expect(screen.queryByText('Como quer ser chamado?')).toBeNull()
 })
 
 it('at zero Notas, says how long it takes instead of ten empty dots', () => {
