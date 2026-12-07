@@ -112,7 +112,10 @@ export function ReplyBox({
 }: {
   billboard: BillboardModel
   marks: Marks
-  kept: boolean
+  /** The marks are kept in this browser; null while the page hydrates,
+   * when the line holds its place unseen: shown only then, it moved the
+   * page under a tap (#984). */
+  kept: boolean | null
   onAddition: (text: string) => void
   onMoods: (moods: string[]) => void
   /** The Painel's fold, under the Climas (#495). */
@@ -147,7 +150,13 @@ export function ReplyBox({
         <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
       )}
       {panel}
-      {kept && <p className="text-meta text-ink-2">{reply.kept}</p>}
+      {kept !== false && (
+        <p
+          className={`text-meta text-ink-2 ${kept === null ? 'invisible' : ''}`}
+        >
+          {reply.kept}
+        </p>
+      )}
       <noscript>
         <p className="text-meta text-ink-2">{reply.noScript}</p>
       </noscript>

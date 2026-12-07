@@ -5,6 +5,7 @@ import {
   MODERATION_ACTION,
 } from '#/content/moderation-form'
 import { buttonVariants } from './kit/button-variants'
+import { useHydrated } from './kit/fetch-form'
 import { PostAnswers, PostForm } from './kit/post-form'
 import { MODERATION } from './moderation.copy'
 
@@ -12,13 +13,16 @@ import { MODERATION } from './moderation.copy'
 // reason and what happened, posted to `/moderacao/acao`. The same dialog,
 // with other fields, asks before a Bloqueio (`profile-moderation.tsx`).
 
-/** The button that opens the dialog. */
+/** The button that opens the dialog. Before the page hydrates it opens
+ * nothing, so it waits disabled: a tap then would be lost (#984). */
 function OpenButton({ open, onOpen }: { open: string; onOpen: () => void }) {
+  const live = useHydrated()
   return (
     <button
       type="button"
       className={buttonVariants({ variant: 'option' })}
       onClick={onOpen}
+      disabled={!live}
     >
       {open}
     </button>

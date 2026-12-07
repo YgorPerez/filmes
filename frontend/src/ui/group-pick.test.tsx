@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 // The Escolha de grupo (#415): the groups a new Presente picks on the Link
 // da Sessão before the pairs, and her line in the Dono's section.
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { GroupPickQuestion } from './group-pick'
@@ -56,6 +58,23 @@ it('once 3 groups are marked, the others wait until one is unmarked', async () =
   await user.click(boxes[0]!)
   expect(boxes[3]!.disabled).toBe(false)
   expect(screen.getByText(GROUP_PICK.picked(2, 3))).toBeTruthy()
+})
+
+it('counts a group marked before the page hydrates (#984)', async () => {
+  const page = <GroupPickQuestion groups={GROUPS} link={LINK} back={BACK} />
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(page)
+  document.body.append(container)
+  // The server's page: a tap marks the box, and no React hears it.
+  container.querySelector<HTMLInputElement>('input[value="tides"]')!.checked =
+    true
+  const root = await act(async () => hydrateRoot(container, page))
+  try {
+    expect(screen.getByText(GROUP_PICK.picked(1, 3))).toBeTruthy()
+  } finally {
+    act(() => root.unmount())
+    container.remove()
+  }
 })
 
 it('says when the pick was not kept', () => {

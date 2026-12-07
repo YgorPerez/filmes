@@ -1,5 +1,5 @@
 import type { StreamingService } from '@filmes/engine'
-import { useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { householdActionPath } from '#/content/household-form'
 import type { HouseholdServices } from '#/platform/households'
 import { SERVICES } from './household-services.copy'
@@ -7,6 +7,8 @@ import { buttonVariants } from './kit/button-variants'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FoldSection } from './kit/fold-section'
+import { useHydrated } from './kit/fetch-form'
+import { useMarkedAtHydration } from './kit/marked-at-hydration'
 import { PostForm } from './kit/post-form'
 import { asHeld } from './service-ids'
 import { ServiceLogo } from './service-logo'
@@ -77,6 +79,9 @@ function Others({
   toggle: (id: number, on: boolean) => void
 }) {
   const [query, setQuery] = useState('')
+  // The search answers only with the JavaScript: until the page hydrates,
+  // what is typed would be lost, so it waits disabled (#984).
+  const live = useHydrated()
   // The Casa's, and each one toggled here, stay in place when unmarked.
   const [kept, setKept] = useState<ReadonlySet<number>>(
     () => new Set(rest.filter((s) => picked.has(s.id)).map((s) => s.id)),
@@ -93,6 +98,7 @@ function Others({
         <input
           type="search"
           value={query}
+          disabled={!live}
           placeholder={SERVICES.searchPlaceholder}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -125,18 +131,18 @@ function Others({
   )
 }
 
-/** The Serviços picked on the form: the Casa's, then each pressed. */
-function usePicked(services: HouseholdServices) {
-  const [picked, setPicked] = useState<ReadonlySet<number>>(
-    () => new Set(services.chosen.map((s) => s.id)),
+/** The Serviços picked on the form: the Casa's, then each pressed. A
+ * service marked or unmarked before the page hydrates counts as the box
+ * shows it, read under `boxes` (#984). */
+function usePicked(
+  services: HouseholdServices,
+  boxes: RefObject<HTMLElement | null>,
+) {
+  const { marked, mark } = useMarkedAtHydration(boxes, () =>
+    services.chosen.map((s) => String(s.id)),
   )
-  const toggle = (id: number, on: boolean) =>
-    setPicked((now) => {
-      const next = new Set(now)
-      if (on) next.add(id)
-      else next.delete(id)
-      return next
-    })
+  const picked: ReadonlySet<number> = new Set([...marked].map(Number))
+  const toggle = (id: number, on: boolean) => mark(String(id), on)
   return { picked, toggle }
 }
 
@@ -179,7 +185,8 @@ export function HouseholdServicesSection({
   services,
   open = false,
 }: HouseholdServicesSectionProps) {
-  const { picked, toggle } = usePicked(services)
+  const boxes = useRef<HTMLDivElement>(null)
+  const { picked, toggle } = usePicked(services, boxes)
   // A service TMDB lists under another id shows under the Casa's (#938).
   const held = new Set(services.chosen.map((s) => s.id))
   const offered =
@@ -213,24 +220,28 @@ export function HouseholdServicesSection({
                 {unlisted.length === 0 && ` ${SERVICES.none}`}
               </p>
             )}
-            {common.length + unlisted.length > 0 && (
-              <ul
-                aria-label={offered === null ? SERVICES.title : SERVICES.common}
-                className={GRID}
-              >
-                {[...common, ...unlisted].map((service) => (
-                  <Toggle
-                    key={service.id}
-                    service={service}
-                    checked={picked.has(service.id)}
-                    onChange={(on) => toggle(service.id, on)}
-                  />
-                ))}
-              </ul>
-            )}
-            {rest.length > 0 && (
-              <Others rest={rest} picked={picked} toggle={toggle} />
-            )}
+            <div ref={boxes} className="flex flex-col gap-lg">
+              {common.length + unlisted.length > 0 && (
+                <ul
+                  aria-label={
+                    offered === null ? SERVICES.title : SERVICES.common
+                  }
+                  className={GRID}
+                >
+                  {[...common, ...unlisted].map((service) => (
+                    <Toggle
+                      key={service.id}
+                      service={service}
+                      checked={picked.has(service.id)}
+                      onChange={(on) => toggle(service.id, on)}
+                    />
+                  ))}
+                </ul>
+              )}
+              {rest.length > 0 && (
+                <Others rest={rest} picked={picked} toggle={toggle} />
+              )}
+            </div>
             <ServicesSubmit busy={busy} listed={offered !== null} />
           </>
         )}
