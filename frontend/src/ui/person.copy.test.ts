@@ -58,7 +58,7 @@ describe('the Pessoa copy', () => {
       PERSON.summary.likes('Rosa', [], ['Clara Bastos', 'Nina Vale']),
     ).toBe('Pelas Notas, Rosa gosta da direção de Clara Bastos e Nina Vale.')
     expect(PERSON.refine(['Ajustes', 'Declarados (2)'])).toBe(
-      'Afinar: Ajustes e Declarados (2)',
+      'Ajustes e Declarados (2)',
     )
     expect(PERSON.savedIn.vetos.gravado).toBe('Veto salvo.')
     expect(PERSON.sessions.reaction(null)).toBe('sem reação')
@@ -120,8 +120,8 @@ describe('the Pessoa copy', () => {
       'pulada 3 vezes',
     ])
     expect([adjustments.changed(1), adjustments.changed(2)]).toEqual([
-      '1 fora do normal',
-      '2 fora do normal',
+      '1 fora do padrão',
+      '2 fora do padrão',
     ])
     expect(PERSON.removePerson.sessions('Quim', 1)).toMatch(
       /^Quim está em 1 Sessão\./,

@@ -105,9 +105,9 @@ it('speaks to her on her own page, and leads to the import with nothing seen', (
   expect(
     screen.getByRole('heading', { level: 1, name: 'Suas estatísticas' }),
   ).toBeTruthy()
-  expect(
-    screen.getByRole('link', { name: 'Meu gosto' }).getAttribute('href'),
-  ).toBe('/meu-gosto')
+  expect(screen.getByRole('link', { name: 'Você' }).getAttribute('href')).toBe(
+    '/voce',
+  )
   expect(screen.getByText(/Você ainda não tem nenhum filme visto/)).toBeTruthy()
   expect(
     screen.getByRole('link', { name: 'Importar' }).getAttribute('href'),
@@ -210,7 +210,7 @@ it('of a year: tiles, the streak, the days and the months', () => {
   expect(tile('lançados antes')).toBe('12')
   expect(
     within(calendar).getByText(
-      'A maior sequência de semanas com filme foi de 1 de jan. de 2025 a 19 de jan. de 2025.',
+      'A maior sequência de semanas com filme foi de 1 jan a 19 jan de 2025.',
     ),
   ).toBeTruthy()
   const table = (caption: string) =>

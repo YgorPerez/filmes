@@ -54,8 +54,9 @@ async function target(
   await form.getByRole('option', { name: pick }).first().click()
 }
 
-/** Opens "Afinar", where the Ajustes, Declarados and Relatos are. */
-const refine = (page: Page) => page.getByText(/^Afinar:/).click()
+/** Opens the fold of the Ajustes, Declarados and Relatos on another
+ * Pessoa's page (#1044: the line names them, without "Afinar:"). */
+const refine = (page: Page) => page.locator('#afinar > summary').click()
 
 /** Sends a Veto to an id the Catálogo does not have, which the server
  * refuses, and gives its form. Before the JavaScript, the target's field
@@ -98,13 +99,13 @@ async function castAdjustmentToNothing(page: Page) {
   // 10 first (#544), "Salvar" saves it, "gravado" beside it.
   await refine(page)
   const cast = () => page.getByRole('group', { name: /^Ajuste de elenco/ })
-  await cast().getByText('nada', { exact: true }).click()
+  await cast().getByText('Não conta', { exact: true }).click()
   const preview = page
     .locator('#ajuste-cast')
     .getByRole('region', { name: 'O que muda no top 10' })
   await preview.getByRole('button', { name: 'Salvar' }).click()
   await expect(cast().getByRole('status')).toHaveText('Ajuste salvo')
-  await expect(cast().getByRole('radio', { name: 'nada' })).toBeChecked()
+  await expect(cast().getByRole('radio', { name: 'Não conta' })).toBeChecked()
 }
 
 async function addStatedReportAndSeen(page: Page, info: TestInfo) {
