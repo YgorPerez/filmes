@@ -53,9 +53,7 @@ describe('GalleryRatingScreen', () => {
     )
 
     expect(screen.getByText('Avaliando como Teo')).toBeTruthy()
-    expect(
-      screen.getByText('8 de 20 para a régua ler o gosto dela'),
-    ).toBeTruthy()
+    expect(screen.getByText('8 de 20 para a régua ler o gosto')).toBeTruthy()
     expect(screen.getByText('0 notas')).toBeTruthy()
     // The phone's button that opens the filters.
     expect(screen.getByRole('button', { name: 'Filtros' })).toBeTruthy()
@@ -235,7 +233,9 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       />,
     )
     expect(
-      screen.getByText('Esta Pessoa é Dona: ela mesma avalia os filmes dela.'),
+      screen.getByText(
+        'Esta Pessoa é Dono: avalia os filmes pela própria conta.',
+      ),
     ).toBeTruthy()
 
     rerender(

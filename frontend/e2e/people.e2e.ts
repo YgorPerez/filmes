@@ -289,7 +289,7 @@ test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
       name: /Notas de Bruno e de Quim/,
     }),
   ).toBeAttached()
-  await expect(section(page, 'As duas adoram')).toContainText('Ponte Aérea')
+  await expect(section(page, 'Adorados em comum')).toContainText('Ponte Aérea')
   await snap(page, info, 'comparar')
   const same = await page.goto('/pessoas/bruno/comparar/bruno')
   expect(same?.status()).toBe(404)
