@@ -1,7 +1,8 @@
 // The Stremio add-on (#698) on the server: the add-on's own HTTP answers at
 // `/stremio/<token>/...`, and the forms of a Pessoa's Stremio ficha.
 //
-// The add-on answers the manifest, its three catalogs and `subtitles`,
+// The add-on answers the manifest, her catalogs (the fixed three, and one
+// per Prateleira by Clima and the Aposta, #1008) and `subtitles`,
 // with no `stream`: it serves no video and links no source. A `subtitles`
 // request is Stremio starting a film, which the engine records as an
 // "abriu no Stremio" mark; the answer is always an empty list. The path
@@ -9,18 +10,18 @@
 // (`request-log.ts`, `nginx/log-without-query.conf`). Server only.
 
 import {
+  isStremioCatalog,
   personView,
   stremioAnswer,
   stremioCatalog,
+  stremioCatalogs,
   stremioConnect,
   stremioDisconnect,
   stremioOpened,
-  stremioOwner,
   stremioQuestions,
   stremioStatus,
-  STREMIO_CATALOGS,
   type Engine,
-  type StremioCatalogKey,
+  type StremioCatalogEntry,
   type StremioQuestion,
 } from '@filmes/engine'
 import {
@@ -36,31 +37,22 @@ import { ownerAuthor } from './people'
 
 // --- the add-on --------------------------------------------------------------
 
-const CATALOG_NAMES: Record<StremioCatalogKey, string> = {
-  recommended: 'Recomendados pra você',
-  session: 'Sessão de hoje',
-  watchlist: 'Minha lista',
-}
-
-const MANIFEST = {
+/** Her manifest, with the catalogs she has today. */
+const manifest = (catalogs: ReadonlyArray<StremioCatalogEntry>) => ({
   id: 'cloud.temestudo.cinema',
-  version: '1.0.0',
+  version: '1.1.0',
   name: 'filmes',
   description:
-    'O que o filmes recomenda pra você, a Sessão de hoje e a sua lista. Marca o que você abre para perguntar no dia seguinte se viu.',
+    'O que o filmes recomenda pra você, por Clima e a Aposta, a Sessão de hoje e a sua lista. Marca o que você abre para perguntar no dia seguinte se viu.',
   resources: [
     'catalog',
     { name: 'subtitles', types: ['movie'], idPrefixes: ['tt'] },
   ],
   types: ['movie'],
   idPrefixes: ['tt'],
-  catalogs: STREMIO_CATALOGS.map((id) => ({
-    type: 'movie',
-    id,
-    name: CATALOG_NAMES[id],
-  })),
+  catalogs: catalogs.map(({ id, name }) => ({ type: 'movie', id, name })),
   behaviorHints: { configurable: false, configurationRequired: false },
-}
+})
 
 /** Stremio's apps fetch from any origin. */
 const CORS = {
@@ -85,13 +77,10 @@ export const stremioPreflight = () =>
   new Response(null, { status: 204, headers: CORS })
 
 /** `catalog/movie/<id>.json` or `catalog/movie/<id>/<extra>.json`. */
-const CATALOG = /^catalog\/movie\/([a-z]+)(?:\/[^/]*)?\.json$/
+const CATALOG = /^catalog\/movie\/([a-z0-9-]+)(?:\/[^/]*)?\.json$/
 /** `subtitles/movie/<tt>.json` or with Stremio's extra
  * (`/videoHash=...&videoSize=....json`). */
 const SUBTITLES = /^subtitles\/movie\/([^/]+?)(?:\/[^/]*)?\.json$/
-
-const isCatalog = (key: string): key is StremioCatalogKey =>
-  (STREMIO_CATALOGS as ReadonlyArray<string>).includes(key)
 
 /** One request to the add-on: `rest` is the path after the token. An
  * unknown token is 404 on every resource. */
@@ -101,12 +90,14 @@ export async function stremioAddon(
   rest: string,
 ): Promise<Response> {
   if (rest === 'manifest.json') {
-    const owner = await engine.run(stremioOwner(token))
-    return owner.exitCode === 0 ? json(MANIFEST) : notFound()
+    const out = await engine.run(stremioCatalogs({ token }))
+    if (out.exitCode === 0) return json(manifest(out.output.catalogs))
+    if (out.output.error.code !== 'unknown_target') logEngineError(out)
+    return notFound()
   }
   const catalog = CATALOG.exec(rest)?.[1]
   if (catalog !== undefined) {
-    if (!isCatalog(catalog)) return notFound()
+    if (!isStremioCatalog(catalog)) return notFound()
     const out = await engine.run(stremioCatalog({ token, catalog }))
     if (out.exitCode !== 0) {
       if (out.output.error.code !== 'unknown_target') logEngineError(out)
