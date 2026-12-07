@@ -56,6 +56,7 @@ describe('the Presentes and the rating mode (#571)', () => {
           moods: [],
           constraints: [],
           version: 1,
+          toTell: false,
           additions: [],
         }}
         people={PEOPLE}
