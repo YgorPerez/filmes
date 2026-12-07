@@ -33,7 +33,7 @@ export const MY_DATA_RESTORE = {
         ? `${count('Sessão', 'Sessões')(sessions)} do pacote não ${sessions === 1 ? 'volta' : 'voltam'} (têm outras pessoas).`
         : null,
       others > 0
-        ? `${others.toLocaleString('pt-BR')} ${others === 1 ? 'arquivo' : 'arquivos'} de outras Pessoas, do Diário, das Listas e de quem você segue não ${others === 1 ? 'volta' : 'voltam'}.`
+        ? `${others.toLocaleString('pt-BR')} ${others === 1 ? 'arquivo' : 'arquivos'} de outras Pessoas, do Diário, das Listas, de quem você segue, das Casas e dos aparelhos não ${others === 1 ? 'volta' : 'voltam'}.`
         : null,
     ]
       .filter((line): line is string => line !== null)
@@ -47,6 +47,8 @@ export const MY_DATA_RESTORE = {
     adjustments: count('Ajuste', 'Ajustes'),
     groupPicks: count('Escolha de grupo', 'Escolhas de grupo'),
     programs: count('Programa', 'Programas'),
+    episodes: count('episódio visto', 'episódios vistos'),
+    favorites: count('Favorito', 'Favoritos'),
   },
   confirm: 'Restaurar',
   restoring: 'Restaurando…',
