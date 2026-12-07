@@ -171,7 +171,9 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   ).replace(/ \(\d{4}\)$/, '')
   await buttons.nth(5).click()
   await page.getByRole('button', { name: 'Vi, sem nota' }).click()
-  await expect(page.getByText('5 notas · 1 vista sem nota')).toBeVisible()
+  await expect(
+    page.getByText('5 notas · 1 vista sem nota, a gravar'),
+  ).toBeVisible()
   await snap(page, info, 'galeria-avaliar')
 
   await page.getByRole('button', { name: 'Pronto' }).click()
@@ -185,6 +187,59 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   for (const title of titles)
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
   await expect(section(page, 'Já vistos').getByText(seen)).toBeVisible()
+})
+
+// Leaving the rating mode with a draft (#968): a tab asks first, and
+// staying keeps the draft; grading keeps the page where it was and the
+// poster its title; a "Não vi" film stays out on the next visit.
+test('the rating mode asks before a tab takes the draft away', async ({
+  page,
+}, info) => {
+  const name = `Lia ${info.project.name}`
+  const slug = `lia-${info.project.name}`
+  await addPerson(name)
+  await loginAsBruno(page)
+  await page.goto(`/galeria/avaliar?pessoa=${slug}`)
+  const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  const strip = page.getByRole('group', { name: /^Nota de / })
+  await expect(async () => {
+    await buttons.nth(1).click()
+    await expect(strip).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  const before = await page.evaluate(() => window.scrollY)
+  await strip.getByRole('button', { name: 'Nota 8' }).click()
+  await expect(buttons.nth(1)).toHaveAccessibleName(/, nota 8$/)
+  expect(await page.evaluate(() => window.scrollY)).toBe(before)
+  await expect(buttons.nth(1)).toContainText(/\S/)
+  await expect(
+    page.getByText('0 de 20 Notas para a régua ler o gosto (+1 a gravar)'),
+  ).toBeVisible()
+
+  // The bar's "filmes" (the tabs hide under the action bar on a phone):
+  // the browser asks, and staying keeps the draft.
+  const home = page.getByRole('link', { name: 'filmes, início' })
+  const asked: string[] = []
+  page.once('dialog', (dialog) => {
+    asked.push(dialog.type())
+    void dialog.dismiss()
+  })
+  await home.click()
+  await expect.poll(() => asked).toEqual(['beforeunload'])
+  await expect(page).toHaveURL(/\/galeria\/avaliar/)
+  await expect(page.getByText('1 nota a gravar')).toBeVisible()
+
+  // A "Não vi" film is not back on the next visit.
+  const first = (await buttons.nth(0).getAttribute('aria-label')) ?? ''
+  await buttons.nth(0).click()
+  await strip.getByRole('button', { name: 'Não vi' }).click()
+  await expect(page.getByRole('button', { name: first })).toHaveCount(0)
+
+  page.once('dialog', (dialog) => void dialog.accept())
+  await home.click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.goto(`/galeria/avaliar?pessoa=${slug}`)
+  await expect(buttons.first()).toBeVisible()
+  await expect(page.getByRole('button', { name: first })).toHaveCount(0)
 })
 
 // The poster's Já vi (#562): a Dono of this test alone (each project has
