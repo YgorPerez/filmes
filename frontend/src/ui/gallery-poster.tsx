@@ -9,6 +9,7 @@ import { MENU_ROW } from './kit/menu-row'
 import { Sticker } from './kit/sticker'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { RatingStrip } from './rating-strip'
+import { useFilmLinkClick } from './film-view-sheet'
 
 // A poster of the Galeria (#556, #562): the tape that opens the film's page
 // (`/filme/<id>`), the JÁ VI stamp with her Nota, and under it the one-tap
@@ -20,6 +21,8 @@ import { RatingStrip } from './rating-strip'
 // the menu is a `<details>` and works, opening under the "…" (`sideOf`).
 // "Já vi", "Desfazer" and "…" are
 // each a 44×44px target at least (#931), the text at the edge of it.
+// With the JavaScript, a tap on the poster opens the film's sheet over the
+// grid (#990, `FilmSheetHost`); without it, the page.
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -225,6 +228,7 @@ export function GalleryPoster({
   /** The Indicação's rows (#567); none, no rows. */
   nominate?: NominateMenu
 }) {
+  const onOpen = useFilmLinkClick(film.id)
   return (
     <div
       id={anchor}
@@ -232,6 +236,7 @@ export function GalleryPoster({
     >
       <a
         href={filmPath(film.id)}
+        onClick={onOpen}
         aria-label={GALLERY.poster(film.title, film.year)}
         className="group flex flex-col gap-xs rounded-case no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
