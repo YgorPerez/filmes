@@ -15,9 +15,11 @@ const RATINGS = Array.from({ length: 10 }, (_, i) => i + 1)
 function FilmToggle({
   film,
   onToggle,
+  dense,
 }: {
   film: SeenCheckFilm
   onToggle: (checked: boolean) => void
+  dense: boolean
 }) {
   const [checked, setChecked] = useState(false)
   const title = SEEN_CHECK.film(film.title, film.year)
@@ -27,7 +29,11 @@ function FilmToggle({
         <FilmCover
           poster={film.poster}
           title={film.title}
-          sizes="(min-width: 560px) 120px, 45vw"
+          sizes={
+            dense
+              ? '(min-width: 560px) 96px, 30vw'
+              : '(min-width: 560px) 120px, 45vw'
+          }
           className="w-full"
         />
         <span className="flex items-start gap-xs">
@@ -83,6 +89,8 @@ function PersonGrid({
   person: SeenCheckPerson
   action: string
   fields: Readonly<Record<string, string>>
+  /** The Cartaz names whose grid it is; the link's is her own, and
+   * denser (#967). */
   named: boolean
   open: boolean
   kind: TitleKind
@@ -101,6 +109,7 @@ function PersonGrid({
         action={action}
         fields={fields}
         kind={kind}
+        dense={!named}
         marked={marked}
         onToggle={(on) => setMarked((n) => n + (on ? 1 : -1))}
       />
@@ -116,10 +125,12 @@ function PersonForm({
   marked,
   onToggle,
   kind,
+  dense,
 }: {
   person: SeenCheckPerson
   action: string
   fields: Readonly<Record<string, string>>
+  dense: boolean
   marked: number
   onToggle: (checked: boolean) => void
   kind: TitleKind
@@ -140,10 +151,23 @@ function PersonForm({
             <legend className="sr-only">
               {SEEN_CHECK.legend(person.name, kind)}
             </legend>
-            {/* Two columns on a phone (#934), five from 560px. */}
-            <ul className="grid grid-cols-2 gap-sm min-[560px]:grid-cols-5">
+            {/* Two columns on a phone (#934), five from 560px; on the
+                link, where she scrolls 30 films on a phone, three and six
+                (#967). */}
+            <ul
+              className={
+                dense
+                  ? 'grid grid-cols-3 gap-xs min-[560px]:grid-cols-6'
+                  : 'grid grid-cols-2 gap-sm min-[560px]:grid-cols-5'
+              }
+            >
               {person.films.map((film) => (
-                <FilmToggle key={film.id} film={film} onToggle={onToggle} />
+                <FilmToggle
+                  key={film.id}
+                  film={film}
+                  onToggle={onToggle}
+                  dense={dense}
+                />
               ))}
             </ul>
           </fieldset>

@@ -9,6 +9,7 @@
 // click opens the Como foi page.
 
 import {
+  castVotes,
   confirmTonight,
   pushSubscriptions,
   recommendSession,
@@ -233,12 +234,24 @@ test('a push shows the Aviso, and its click opens the Como foi page', async ({
 // The Session link (#583): a Presente without a login opts in for herself
 // after sending her Votos; the write signs as the Session's Dono.
 
-/** Opens a Session of one film as Bruno with `person`; its shared link. */
+/** Opens a Session of one film as Bruno with `person`; its shared link.
+ * Bruno has said yes to it, so Hoje é este comes out once `person`
+ * sends her Votos: the offer waits for it (#967). */
 async function sharedLink(page: Page, person: string) {
   const opened = await engineRun((engine) =>
     engine.run(recommendSession({ attendees: ['dono', person], count: 1 }), {
       owner: 'bruno',
     }),
+  )
+  await engineRun((engine) =>
+    engine.run(
+      castVotes({
+        session: opened.session.id,
+        person: 'bruno',
+        version: 1,
+        votes: opened.films.map((f) => ({ film: f.id, vote: 'yes' as const })),
+      }),
+    ),
   )
   await page.goto(`/sessoes/${opened.session.id}`)
   await page.getByLabel('Mais ações da Sessão').click()

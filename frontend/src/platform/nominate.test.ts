@@ -13,6 +13,7 @@ import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
 import { nominateAction, nominateAnswer } from './nominate'
 import { issueSessionLink, resolveSessionLink } from './session-link'
+import { voteDeck } from './session-votes'
 
 const ORIGIN = 'https://cinema.example'
 const SAME = { origin: 'null', 'sec-fetch-site': 'same-origin' }
@@ -95,6 +96,32 @@ test('the link names her own Indicação "indicado por você", and Bruno sees he
       by: ['Teo'],
       yours: false,
     })
+  } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test('her own Indicação is her sim on the deck: not offered back, and sent as one (#967)', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  try {
+    await nominate(setup, setup.film.id)
+    const deckOf = (presente: string, viewer: string | null) =>
+      voteDeck(
+        { ...setup.link, presente },
+        setup.engine,
+        setup.database,
+        viewer,
+      )
+    const own = (await deckOf('teo', null))!.films.find(
+      (f) => f.id === setup.film.id,
+    )
+    expect(own?.mine).toBe('yes')
+    // Bruno did not nominate it: it waits for his Voto.
+    const his = (await deckOf('bruno', 'bruno'))!.films.find(
+      (f) => f.id === setup.film.id,
+    )
+    expect(his?.mine).toBeNull()
   } finally {
     await setup.engine.dispose()
   }

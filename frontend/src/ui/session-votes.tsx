@@ -36,6 +36,7 @@ import { NEVER_AGAIN } from './never-again.copy'
 import { useOrder, type Undone } from './vote-order'
 import { VoteRanking } from './vote-ranking'
 import { VoteCard } from './vote-card'
+import { draftKey, useDraft, writeDraft } from './vote-draft'
 import { placed, resting, useSwipe, useThrow, type Vote } from './vote-swipe'
 
 // The group swipe's deck (#182, #275, #377, #420): one film at a time
@@ -88,8 +89,18 @@ type Film = VoteDeck['films'][number]
 /** The Votos cast so far, a film each in order, and what the live region
  * says. After each Voto, the next card's title takes the focus; after the
  * last, the recap's title, and the live region says the count. */
-function useVotes(films: readonly Film[], kept: readonly Vote[] = []) {
+function useVotes(
+  films: readonly Film[],
+  kept: readonly Vote[] = [],
+  draft: string | null = null,
+) {
   const [votes, setVotes] = useState<Vote[]>([...kept])
+  useDraft(
+    draft,
+    films.map((f) => f.id),
+    votes,
+    setVotes,
+  )
   const [said, setSaid] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const recap = useRef<HTMLHeadingElement>(null)
@@ -832,13 +843,16 @@ type VoteCardsProps = {
   exit?: string | null
   /** Who votes, named on the deck's bar. */
   voter?: Voter | null
+  /** Where her swipe in progress is kept across a reload (#967), until
+   * she sends; null keeps nothing. */
+  draft?: string | null
 }
 
 /** The deck's state: her votes, her Ordem, her reveria and the step she
  * is on. */
-function useDeck(deck: VoteDeck, revote: boolean) {
+function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
   const { films, standing, kept } = deckParts(deck, revote)
-  const voting = useVotes(films, kept)
+  const voting = useVotes(films, kept, draft)
   const { votes, say, film, recap, change } = voting
   const order = useOrder({
     deck,
@@ -863,10 +877,12 @@ export function VoteCards({
   header,
   exit = null,
   voter = null,
+  draft = null,
 }: VoteCardsProps) {
   const { films, standing, voting, order, step, rewatch } = useDeck(
     deck,
     revote,
+    draft,
   )
   const { votes, film } = voting
   return (
@@ -875,7 +891,11 @@ export function VoteCards({
       <form
         method="post"
         action={action}
-        onSubmit={onSubmit}
+        onSubmit={(event) => {
+          // Sent: the swipe is no longer in progress.
+          if (draft) writeDraft(draft, [], [])
+          onSubmit?.(event)
+        }}
         aria-busy={sending}
         className="flex flex-col gap-lg"
       >
@@ -1186,6 +1206,10 @@ function RecapActions({
   ask: () => void
   restartRef: (button: HTMLButtonElement | null) => void
 }) {
+  // Pôr em ordem runs on the page's script: before it is in, a tap would
+  // be lost, so the button waits disabled, as the deck's buttons do
+  // (#967).
+  const live = useHydrated()
   return (
     // Sticks to the screen's foot: on a phone, five rows push Pôr em ordem
     // out of sight (#939).
@@ -1195,7 +1219,7 @@ function RecapActions({
           type="button"
           onClick={rank}
           className={buttonVariants()}
-          disabled={sending}
+          disabled={sending || !live}
         >
           {VOTES.rankStart}
         </button>
@@ -1582,6 +1606,11 @@ export function VoteScreen({
               header={header}
               exit={home}
               voter={voter}
+              draft={
+                link.sessao && link.presente
+                  ? draftKey(link.sessao, link.presente, mudar)
+                  : null
+              }
             />
           )}
           {screen === 'results' && deck && (
