@@ -114,6 +114,34 @@ export function TextField({
   )
 }
 
+/** A few lines of free text (#990): what she thinks of a film. */
+export function TextArea({
+  label,
+  hint,
+  error,
+  className,
+  rows = 3,
+  ...area
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  label: string
+  hint?: string
+  error?: string
+}) {
+  const id = useId()
+  return (
+    <Frame id={id} label={label} hint={hint} error={error}>
+      <textarea
+        id={id}
+        rows={rows}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, hint, error)}
+        className={cx(BOX, 'resize-y py-3', className)}
+        {...area}
+      />
+    </Frame>
+  )
+}
+
 export function Select({
   label,
   hint,
@@ -150,37 +178,6 @@ export function Select({
           className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-2"
         />
       </div>
-    </Frame>
-  )
-}
-
-/** A text of several lines (a comment, a Denúncia): the same box, taller,
- * growing with what she writes where the browser can. */
-export function TextArea({
-  label,
-  hint,
-  error,
-  className,
-  ...area
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
-  label: string
-  hint?: string
-  error?: string
-}) {
-  const id = useId()
-  return (
-    <Frame id={id} label={label} hint={hint} error={error}>
-      <textarea
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, hint, error)}
-        className={cx(
-          BOX,
-          'min-h-24 resize-y py-3 [field-sizing:content]',
-          className,
-        )}
-        {...area}
-      />
     </Frame>
   )
 }

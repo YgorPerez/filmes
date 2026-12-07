@@ -5,6 +5,7 @@ import { GalleryRatingScreen } from '#/ui/gallery-rating'
 import { GALLERY_RATING } from '#/ui/gallery-rating.copy'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { useLeaveQuestion } from '#/ui/kit/leave-guard'
+import { pendingShape } from '#/ui/page-skeleton'
 
 export const Route = createFileRoute('/_owner/galeria/avaliar')({
   validateSearch: ratingModeSearch,
@@ -13,6 +14,7 @@ export const Route = createFileRoute('/_owner/galeria/avaliar')({
     await context.queryClient.ensureInfiniteQueryData(ratingModeQuery(deps))
   },
   component: RatingModeRoute,
+  pendingComponent: pendingShape('grid'),
 })
 
 function RatingModeRoute() {

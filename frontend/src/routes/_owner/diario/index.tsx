@@ -6,6 +6,7 @@ import { DiaryScreen } from '#/ui/diary'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { PostAnswers } from '#/ui/kit/post-form'
 import { myDiaryQuery } from '#/ui/social-queries'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // Her Diário (#593): the Catálogo search and the form that registers the
 // film she picked, then her entries, newest first, each with Editar. The
@@ -36,6 +37,7 @@ export const Route = createFileRoute('/_owner/diario/')({
     return { search, picked, current }
   },
   component: DiaryRoute,
+  pendingComponent: pendingShape('list'),
 })
 
 function DiaryRoute() {
