@@ -1,0 +1,22 @@
+# Rótulos em português dos gêneros do Wikidata (P136) que não têm rótulo
+# pt nem pt-br lá (#1058), pela chave do rótulo em inglês, em minúsculas
+# (ADR 0002). Um gênero sem rótulo em português, aqui ou em tag_labels.toml,
+# não aparece em linha nenhuma: a Evidência dele conta, mas sem texto.
+
+["psychological thriller film"]
+label = "thriller psicológico"
+
+["psychological drama film"]
+label = "drama psicológico"
+
+["political thriller film"]
+label = "thriller político"
+
+["erotic thriller film"]
+label = "thriller erótico"
+
+["legal drama film"]
+label = "drama de tribunal"
+
+["neo-noir"]
+label = "neo-noir"
