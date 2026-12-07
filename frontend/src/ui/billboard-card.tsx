@@ -232,8 +232,19 @@ function Chips({ film }: { film: BillboardFilm }) {
 /** What the card says about the film besides the reasons: who put it
  * forward (#506), the Casa's Coleção (#656) and Lista (#502), none a Fato,
  * then its awards, curated lists and critics. */
-function FilmNotes({ film }: { film: BillboardFilm }) {
-  const notes = [film.nomination, film.collection, film.householdList]
+function FilmNotes({
+  film,
+  nomination = true,
+}: {
+  film: BillboardFilm
+  /** False in the closed card's fold: its header already says it. */
+  nomination?: boolean
+}) {
+  const notes = [
+    nomination ? film.nomination : undefined,
+    film.collection,
+    film.householdList,
+  ]
   const facts = [
     ...(film.awards ?? []),
     ...(film.curatedLists ?? []),
@@ -274,8 +285,9 @@ function Synopsis({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The closed card's header (#934): the title, a Série's seasons and the
- * chips; the rest is in the fold. */
+/** The closed card's header (#934): the title, a Série's seasons, the
+ * chips and who put the film forward (#506), the short line that says why
+ * it is there; the rest is in the fold. */
 function CompactHeader({
   film,
   id,
@@ -298,6 +310,9 @@ function CompactHeader({
       />
       {film.show && <p className="text-meta text-ink-2">{film.show}</p>}
       <Chips film={film} />
+      {film.nomination && (
+        <p className="font-display text-meta text-ink">{film.nomination}</p>
+      )}
     </div>
   )
 }
@@ -727,7 +742,7 @@ function ClosedCard({
         </summary>
         <div className="flex flex-col gap-lg pt-sm">
           <Synopsis film={film} />
-          <FilmNotes film={film} />
+          <FilmNotes film={film} nomination={false} />
           <FilmDetails details={film.details} density="compact" />
           {film.trailer && (
             <TrailerPlayer trailer={film.trailer} title={film.title} />
