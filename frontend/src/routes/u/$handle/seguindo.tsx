@@ -54,6 +54,7 @@ function FollowingRoute() {
       name={view.profile.name}
       list={view.list}
       more={list}
+      own={owner?.person === view.profile.handle}
     />
   )
   return (

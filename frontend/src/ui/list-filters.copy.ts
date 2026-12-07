@@ -25,9 +25,14 @@ export const LIST_FILTERS = {
   undo: 'Desfazer',
   /** The plain form's disclosure, before the script runs. */
   summary: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),
-  /** Nova Sessão's and Editar o pedido's section. */
-  sessionTitle: 'Filtros',
-  sessionLead: 'Um toque inclui, dois excluem.',
+  /** The Clima group in Nova Sessão's and Editar o pedido's sheet: the
+   * page's Clima chips pull the order, these keep or take out (#1040). */
+  sessionMoods: 'Só de um Clima, ou nada dele',
+  /** Under it: the page's picks, which the group does not repeat. */
+  sessionMoodsHint: (picked: readonly string[]) =>
+    picked.length === 0
+      ? 'Os Climas da página só põem os filmes deles na frente. Aqui, incluir deixa só o Clima e excluir tira.'
+      : `Na página: ${picked.join(', ')}, que só vêm na frente. Aqui, incluir deixa só o Clima e excluir tira.`,
   servicesHint:
-    'Assinatura, grátis ou com anúncios. O número do botão não conta este filtro. Dados: JustWatch.',
+    'Assinatura, grátis ou com anúncios. Cada filme é conferido só depois, por isso o botão diz “até”. Dados: JustWatch.',
 }

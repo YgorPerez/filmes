@@ -2,8 +2,19 @@
 // #451): `title` is `titulo_br`, else TMDB's pt-BR title, else the
 // original; `originalTitle` is the original when it differs, else null.
 import { expect, test } from 'vite-plus/test'
-import { filmCard, filmCards, personView, ratingQueue } from '../src/index.ts'
-import { useFixture } from './fixture.ts'
+import {
+  addToHouseholdList,
+  filmCard,
+  filmCards,
+  listCreate,
+  listGet,
+  listSessions,
+  personState,
+  personView,
+  ratingQueue,
+  readHouseholdList,
+} from '../src/index.ts'
+import { doc, useFixture } from './fixture.ts'
 import { engineRecommendation, evidenceOf } from './recommendation/support.ts'
 import { titledCatalog } from './titled-catalog.ts'
 
@@ -77,5 +88,80 @@ test('the Notas and the Fila show the Brazilian title', async () => {
   expect([farol?.title, farol?.originalTitle]).toEqual([
     'O Farol',
     'The Sand Lighthouse',
+  ])
+})
+
+// #1034: the screens the personas found with the Catálogo's title.
+
+test('a Lista and the Casa’s Queremos ver show the Brazilian title', async () => {
+  const fixture = useFixture()
+  const vars = await titledCatalog(fixture, FAROL)
+  const as = { owner: 'bruno' }
+
+  const created = await fixture.ok(
+    listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
+    vars,
+    as,
+  )
+  await fixture.ok(
+    addToHouseholdList({ household: 'casa-do-bruno', film: 'tt9000101' }),
+    vars,
+    as,
+  )
+  const list = await fixture.ok(
+    listGet({ id: created.id, viewer: 'bruno' }),
+    vars,
+    as,
+  )
+  const household = await fixture.ok(
+    readHouseholdList({ household: 'casa-do-bruno' }),
+    vars,
+    as,
+  )
+
+  expect(list.items.map((i) => i.title)).toEqual(['O Farol'])
+  expect(household.films.map((f) => f.title)).toEqual(['O Farol'])
+})
+
+test('Meu gosto names a film by the Brazilian title, whatever label her file kept', async () => {
+  const fixture = useFixture()
+  // Written while the Catálogo had no Brazilian title: the file keeps
+  // "O Farol de Areia".
+  await fixture.ok(
+    personState({
+      person: 'bruno',
+      text: 'adora filme de farol',
+      source: 'conversa',
+      reaction: 'like',
+      target: 'tt9000101',
+    }),
+  )
+  const vars = await titledCatalog(fixture, FAROL)
+
+  const view = await fixture.ok(personView('bruno'), vars)
+
+  expect(
+    view.stated.find((s) => s.text === 'adora filme de farol')?.label,
+  ).toBe('O Farol')
+})
+
+test('the Sessões list names the chosen film from the Catálogo, or nothing when it has none', async () => {
+  const fixture = useFixture()
+  const vars = await titledCatalog(fixture, FAROL)
+  const told = (chosen: string) =>
+    '---\ndate: 2026-11-18\nattendees: [bruno]\nrule: {name: default}\n' +
+    'recommendation: [{position: 1, id: tt9000302, title: Casa Cheia}]\n' +
+    `chosen: ${chosen}\nfeedback: {recorded_on: 2026-11-19, reactions: []}\n---\n`
+  fixture.docs.write(doc('sessions', '2026-11-18-bruno.md'), told('tt9000101'))
+  fixture.docs.write(
+    doc('sessions', '2026-11-17-bruno.md'),
+    told('tt0000001').replace('2026-11-18', '2026-11-17'),
+  )
+
+  const { sessions } = await fixture.ok(listSessions, vars)
+
+  expect(sessions.map((s) => [s.id, s.chosenTitle])).toEqual([
+    ['2026-11-18-bruno', 'O Farol'],
+    ['2026-11-17-bruno', null],
   ])
 })

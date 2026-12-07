@@ -71,6 +71,8 @@ function EntryRoute() {
       <DiaryEntryScreen
         author={page.author}
         entry={page.entry}
+        cover={page.cover}
+        linked={Boolean(owner)}
         reactions={reactions}
         answer={search.reacao}
         editing={search.comentario}

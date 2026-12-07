@@ -1,6 +1,8 @@
 // The Catálogo search of the screens that take films (#128; a Pessoa's
 // targets search as she types since #273, in `people.e2e.ts`), over the build
-// and on the fixture copy, with JavaScript off. Each "Usar" is a plain link. Read only but for one Session the engine
+// and on the fixture copy, with JavaScript off. Each "Usar" is a plain link,
+// and a new Sessão's Filtros and tags are a plain form (#1038). Read only but
+// for the Sessions it opens: one the engine
 // opens for Bruno alone, whose Feedback is filled and never sent.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
@@ -120,3 +122,26 @@ test('Nova Sessão: Enter in the search box searches, opening nothing', async ({
   await expect(results(page).first()).toContainText('O Farol de Areia (2012)')
   await expect(page.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
 })
+
+// #1038 (P1-8): before the JavaScript, the Filtros open as a plain fold and
+// the tags are checkboxes, and both reach the Sessão's request.
+test('the Filtros and the tags of a new Sessão are a form', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+
+  await page.getByText('Filtros', { exact: true }).last().click()
+  await box(page, 'Excluir Drama').click()
+  await box(page, 'família').click()
+  await page.getByRole('button', { name: 'Recomendar' }).click()
+
+  await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
+  await expect(page.getByText('tag family · sem Drama')).toBeVisible()
+})
+
+/** A plain form's box (`Excluir Drama`): the box is drawn by its label. */
+const box = (page: Page, name: string) =>
+  page
+    .locator('label')
+    .filter({ has: page.getByRole('checkbox', { name, exact: true }) })

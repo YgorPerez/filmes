@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { DJ_PANEL } from './dj-panel.copy'
+import { Button } from './ds/button'
 import { buttonVariants } from './kit/button-variants'
 import { Icon } from './kit/icon'
 import type { TagAnswer } from '#/platform/catalog-search'
@@ -92,12 +93,13 @@ const SHEET_OPEN =
 const SHEET_CLOSED = 'max-[899px]:hidden'
 
 /** The panel's title. */
-function PanelHead({ heading }: { heading: string }) {
+function PanelHead({ heading, level }: { heading: string; level: 2 | 3 }) {
+  const Heading = level === 2 ? 'h2' : 'h3'
   return (
     <div className="flex flex-col gap-xs">
-      <h2 id={heading} className="font-display text-title">
+      <Heading id={heading} className="font-display text-title">
         {DJ_PANEL.title}
-      </h2>
+      </Heading>
       <p className="text-meta text-ink-2">{DJ_PANEL.lead}</p>
     </div>
   )
@@ -108,13 +110,9 @@ function PanelHead({ heading }: { heading: string }) {
 function PanelFoot({ onClose }: { onClose: () => void }) {
   return (
     <div className="sticky bottom-0 -mx-xl border-t border-rule bg-surface px-xl pt-sm pb-tab-safe min-[900px]:hidden">
-      <button
-        type="button"
-        onClick={onClose}
-        className={buttonVariants({ variant: 'primary', className: 'w-full' })}
-      >
+      <Button size="lg" onClick={onClose}>
         {DJ_PANEL.done}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -169,16 +167,18 @@ const Scrim = ({ onClose }: { onClose: () => void }) => (
 export function DjPanel({
   id,
   sliders,
-  tags: { popular, search },
+  tags,
   panel: { steps, setStep: onStep, chips, open, onClose },
   live,
   seeds,
+  level = 2,
 }: {
   /** For the summary line's link (`#id`). */
   id: string
   sliders: readonly PanelSlider[]
-  /** The tag picker's popular tags and search (#588). */
-  tags: {
+  /** The tag picker's popular tags and search (#588); none, no picker
+   * (a Casa's Padrões, which keep no tag, #1040). */
+  tags?: {
     popular: readonly PopularTag[]
     search: (text: string) => Promise<TagAnswer>
   }
@@ -188,6 +188,8 @@ export function DjPanel({
   live: boolean
   /** The Grade de sementes, last (#499). */
   seeds?: ReactNode
+  /** The heading's level: 3 inside a section of its own (the Padrões). */
+  level?: 2 | 3
 }) {
   const heading = useId()
   const sheet = useRef<HTMLElement>(null)
@@ -208,7 +210,7 @@ export function DjPanel({
         onKeyDown={live ? closeOnEscape : undefined}
         className={`flex scroll-mt-2xl flex-col gap-xl rounded-card border border-rule bg-surface p-xl outline-none ${live ? (open ? SHEET_OPEN : SHEET_CLOSED) : ''}`}
       >
-        <PanelHead heading={heading} />
+        <PanelHead heading={heading} level={level} />
         {sliders.map((slider) => (
           <SliderRow
             key={slider.name}
@@ -217,12 +219,14 @@ export function DjPanel({
             onStep={onStep}
           />
         ))}
-        <TagPicker
-          popular={popular}
-          chips={chips}
-          search={search}
-          live={live}
-        />
+        {tags && (
+          <TagPicker
+            popular={tags.popular}
+            chips={chips}
+            search={tags.search}
+            live={live}
+          />
+        )}
         {seeds}
         {live && <PanelFoot onClose={onClose} />}
       </section>

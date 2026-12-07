@@ -162,7 +162,7 @@ const DECADES = [
 
 const decadeOf = (f: SampleFilm) => `${Math.floor(f.year / 10) * 10}`
 
-/** The preview's filter groups, with how many sample films have each. */
+/** The preview's filter groups. */
 export const SAMPLE_GROUPS: readonly FilterGroup[] = [
   {
     id: 'genre',
@@ -170,7 +170,6 @@ export const SAMPLE_GROUPS: readonly FilterGroup[] = [
     options: GENRES.map((g) => ({
       value: g,
       label: g,
-      count: SAMPLE_FILMS.filter((f) => f.genres.includes(g)).length,
     })),
   },
   {

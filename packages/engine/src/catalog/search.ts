@@ -28,6 +28,7 @@ import {
 import { LINK_PREDICATE } from '../sqlite/vocabulary.ts'
 import { genreInPortuguese, WIKIDATA_GENRE } from './genres.ts'
 import { searchKey } from './search-key.ts'
+import { displayTitleSql } from './title.ts'
 
 export const SEARCH_KINDS = [
   'film',
@@ -352,7 +353,7 @@ const entityMatch = (
       id,
     )
     const known = yield* db.all(
-      `SELECT DISTINCT f.id, f.titulo, f.ano, f.votos FROM arestas a
+      `SELECT DISTINCT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.votos FROM arestas a
        JOIN filmes f ON f.id = a.filme_id
        WHERE a.entidade_id = ?1
          AND a.predicado IN (SELECT value FROM json_each(?2))

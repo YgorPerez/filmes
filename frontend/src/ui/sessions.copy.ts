@@ -60,7 +60,8 @@ export const SESSIONS = {
     pendingEmpty: 'Nada para devolver.',
     pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
     feedback: 'Contar como foi',
-    chosen: (title: string) => `Viram ${title}`,
+    chosen: (title: string | null) =>
+      title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
     nothing: 'Não viram nada',
     /** A row's state (#272). */
     /** Her Sessions' Estatísticas (#623). */
@@ -149,6 +150,8 @@ export const SESSIONS = {
     /** A told Session opens with the tape given back (#272). */
     returned: 'Fita devolvida',
     returnedNothing: 'Não viram nada da prateleira.',
+    /** The chosen film the Catálogo does not have (#1034). */
+    outsideCatalog: 'Um filme fora do Catálogo',
     again: 'Pedir filme de novo com essa turma',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
@@ -205,7 +208,8 @@ export const SESSIONS = {
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
     moods: 'Clima',
-    moodsLead: 'Os filmes do Clima vêm primeiro; nenhum sai da lista.',
+    moodsLead:
+      'Os filmes do Clima vêm primeiro; nenhum sai da lista. Só de um Clima, ou nada dele, fica em Filtros.',
     /** The Programas' chips (#402). */
     presets: 'Programas',
     presetsLead:
@@ -249,6 +253,9 @@ export const SESSIONS = {
         age === '0' ? 'com criança' : `com criança de ${age} anos`,
       /** The years, the language and the triggers, counted. */
       more: (n: number) => `+ ${n} ${n === 1 ? 'limite' : 'limites'}`,
+      /** The filter sheet's values but the Climas, counted (#1040): a
+       * genre she included is a filter, not a limit. */
+      filters: (n: number) => `+ ${n} ${n === 1 ? 'filtro' : 'filtros'}`,
     },
     reading: {
       understood: (labels: readonly string[]) =>

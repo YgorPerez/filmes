@@ -15,7 +15,6 @@ import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
 import { ListFilterControls, useLearned } from './list-filters'
-import { Section } from './person-parts'
 
 // The list filters of Nova Sessão and Editar o pedido on the filter sheet
 // (#989, map #985): gênero, Clima, década, onde assistir, país, idioma
@@ -24,7 +23,11 @@ import { Section } from './person-parts'
 // the band and the sheet keep the state and hidden fields post it; before
 // the script, or with none, a native disclosure holds each value's two
 // checkboxes. The fields are `SESSION_PARAMS`' (`so-climas`, `sem-climas`,
-// `com`, `genero`...), which the form's parser reads.
+// `com`, `genero`...), which the form's parser reads. No heading of its
+// own (#1040): the "Filtros" button says it. The sheet's Clima group is
+// "Só de" and "Nada de", apart from the page's Clima chips, which only
+// pull the order: it says so, and names the page's picks (#1040). Its
+// button says "Usar filtros": nothing is shown until the form is sent.
 
 const asIs = (state: ListState) => state
 const replaced = (_: ListState, next: ListState) => next
@@ -82,8 +85,18 @@ export function SessionFilters({
 }: SessionFiltersProps): ReactNode {
   const live = useHydrated()
   const [applied, setApplied] = useState(initial)
+  const [picked, setPicked] = useState<readonly string[]>([])
   const { learned, learn } = useLearned(applied)
-  const groups = (state: ListState) => listGroups(lists, state, learned)
+  const groups = (state: ListState) =>
+    listGroups(lists, state, learned).map((group) =>
+      group.id === 'moods'
+        ? {
+            ...group,
+            title: LIST_FILTERS.sessionMoods,
+            hint: LIST_FILTERS.sessionMoodsHint(picked),
+          }
+        : group,
+    )
   const counted = useCallback(
     (state: ListState) => (count ?? countOn(kind))(state),
     [count, kind],
@@ -101,12 +114,13 @@ export function SessionFilters({
     }
     onChange(data)
   }
+  // The page's Clima chips as they are when the sheet opens.
+  const readPicked = () => {
+    const form = fields.current?.closest('form')
+    setPicked(form ? new FormData(form).getAll('climas').map(String) : [])
+  }
   return (
-    <Section
-      id="filtros"
-      title={LIST_FILTERS.sessionTitle}
-      lead={LIST_FILTERS.sessionLead}
-    >
+    <section id="filtros" aria-label={LIST_FILTERS.summary(0)}>
       {live ? (
         <div ref={fields}>
           <Hidden state={applied} />
@@ -119,6 +133,8 @@ export function SessionFilters({
             onApply={apply}
             onFound={learn}
             noun={kind === 'show' ? SHOWS : FILMS}
+            use
+            onOpen={readPicked}
           />
         </div>
       ) : (
@@ -141,6 +157,6 @@ export function SessionFilters({
           </div>
         </details>
       )}
-    </Section>
+    </section>
   )
 }

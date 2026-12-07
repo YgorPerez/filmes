@@ -17,20 +17,20 @@ describe('Login', () => {
     expect(html).toContain(LOGIN.refusals[refusal])
   })
 
-  it('makes the retry the orange button when sign-in is unavailable', () => {
+  it('makes the retry the primary button when sign-in is unavailable', () => {
     const html = renderToStaticMarkup(<Login refusal="indisponivel" />)
     expect(html).not.toContain(LOGIN.google)
     const retry = new RegExp(
       `<a href="/auth/google" class="([^"]*)">${LOGIN.retry}</a>`,
       'u',
     ).exec(html)
-    expect(retry?.[1]).toContain('bg-sticker-orange')
-    expect(retry?.[1]).not.toContain('border-rule')
+    expect(retry?.[1]).toContain('bg-brand')
+    expect(retry?.[1]).not.toContain('border-line')
   })
 
   it('says what the site is for and who gets in, before a trip to Google', () => {
     const html = renderToStaticMarkup(<Login />)
-    expect(html).toContain(`aria-label="${LOGIN.taglineLabel}"`)
+    expect(html).toContain(LOGIN.taglineLabel)
     expect(html).toMatch(/<h1 id="entrar"[^>]*>Entrar<\/h1>/u)
     expect(html).toContain(LOGIN.access)
     // The lead says what she gets there, not the button again.

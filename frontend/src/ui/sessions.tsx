@@ -719,7 +719,9 @@ function Tape({ page }: TapeProps) {
   const billboard = page.billboard
   const card = billboard?.films.find((film) => film.reactions)
   const reactions = card?.reactions ?? billboard?.chosen?.reactions ?? []
-  const title = s.chosen?.title
+  const title = s.chosen
+    ? (s.chosen.title ?? session.outsideCatalog)
+    : undefined
   // The Diário takes films; a show Session's episodes are told already.
   const diary =
     s.chosen && billboard?.kind !== 'show'

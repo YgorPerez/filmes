@@ -12,6 +12,7 @@ import { Icon } from './ds/icons'
 import { PageHeader } from './ds/page-header'
 import { Segmented } from './ds/segmented'
 import { NAME_PAGE } from './name-page.copy'
+import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's
@@ -57,12 +58,14 @@ type Order = 'newest' | 'votes'
 function NameBody({ page }: { page: NamePage }) {
   const [order, setOrder] = useState<Order>('newest')
   const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
+  // From the film she came from, back to it (#1039).
+  const back = useBack(BACK_TO_EXPLORE)
   return (
     <>
       <PageHeader
         title={page.name}
         lead={roles.length > 1 ? roles.join(' · ') : undefined}
-        back={BACK_TO_EXPLORE}
+        back={back}
       />
       <a
         href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
