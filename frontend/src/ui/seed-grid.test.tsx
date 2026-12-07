@@ -66,19 +66,29 @@ const tile = (name: string) =>
 
 // SeedGrid:
 it('shows the tiles, "novo pra vocês" under the unseen ones', async () => {
-  render(<Held />)
+  render(<Held attendees={['bruno', 'iara']} />)
   await screen.findByRole('button', { name: /^O Farol de Areia/u })
   expect(gridItems().length).toBe(GRID_TILES.length)
   expect(
     within(tile('Maré Baixa').parentElement as HTMLElement).getByText(
-      SEED_GRID.newToThem,
+      'novo pra vocês',
     ),
   ).toBeTruthy()
   expect(
     within(tile('O Farol de Areia').parentElement as HTMLElement).queryByText(
-      SEED_GRID.newToThem,
+      'novo pra vocês',
     ),
   ).toBeNull()
+})
+
+it('says "novo pra você" to a Presente alone (#966)', async () => {
+  render(<Held />)
+  await screen.findByRole('button', { name: /^O Farol de Areia/u })
+  expect(
+    within(tile('Maré Baixa').parentElement as HTMLElement).getByText(
+      'novo pra você',
+    ),
+  ).toBeTruthy()
 })
 
 it('a tap picks the tile, opens 3 after it once, and a second tap lets it go', async () => {
