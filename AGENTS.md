@@ -43,6 +43,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   nginx/                   vhost, TLS, os IPs do Cloudflare (cloudflare-ips.conf), formato de log sem query e rotação que o deploy instala na VPS
   Dockerfile               a imagem: só o .output do build
   .storybook/              o Storybook: uma história por peça de src/ui/ (<nome>.stories.tsx ao lado dela; ADR 0008)
+  src/ui/ds/                o sistema de design do redesenho ("Sala de cinema", DESIGN.md, ADR 0013): tokens.css e uma peça por arquivo; as telas mudam para ele ticket a ticket, e as que não mudaram seguem docs/design/locadora-de-bairro.md
   lint/                    stories.ts, no pnpm check: peça de src/ui/ sem história falha
 config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json) e as Tags do modelo (model-tags.jsonl, ADR 0009), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/

@@ -1,0 +1,154 @@
+import {
+  useId,
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+} from 'react'
+import { cx } from './cx'
+import { Icon, type IconName } from './icons'
+
+// Fields (#986): a label always above, never a placeholder in its place;
+// the hint under it, then the error, which says what is wrong and how to
+// fix it, with the alert mark (never by colour alone). The box is 48px tall
+// on the sunken tone, so a field is told from a button at a glance; the
+// focus is the brand's ink, 2px.
+//
+// The select is the browser's own `<select>`, dressed: on a phone it opens
+// the system's picker, which every first-time visitor already knows how
+// to use, scrolls a long list well and reads aloud right. A list of many
+// values that can be several at once is not a select: it is a group of
+// chips in the filter sheet.
+
+const BOX =
+  'block min-h-12 w-full rounded-md border-(length:--border-width-stroke) border-transparent bg-sunken px-3.5 font-ui text-body-m text-fg placeholder:text-fg-2 focus:border-brand-ink focus:outline-none aria-invalid:border-error'
+
+function Frame({
+  id,
+  label,
+  hint,
+  error,
+  hideLabel = false,
+  children,
+}: {
+  id: string
+  label: string
+  hint?: string
+  error?: string
+  hideLabel?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <div className="font-ui text-fg">
+      <label
+        htmlFor={id}
+        className={hideLabel ? 'sr-only' : 'mb-1.5 block text-control-s'}
+      >
+        {label}
+      </label>
+      {children}
+      {hint && !error && (
+        <p id={`${id}-hint`} className="mt-1.5 text-caption text-fg-2">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p
+          id={`${id}-error`}
+          className="mt-1.5 flex items-start gap-1 text-caption text-error"
+        >
+          <Icon name="alert" size={16} className="shrink-0" />
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+const describedBy = (id: string, hint?: string, error?: string) =>
+  error ? `${id}-error` : hint ? `${id}-hint` : undefined
+
+export function TextField({
+  label,
+  hint,
+  error,
+  icon,
+  hideLabel,
+  className,
+  ...input
+}: InputHTMLAttributes<HTMLInputElement> & {
+  label: string
+  /** Only for the screen reader: a search whose lens and placeholder
+   * already say what it is. */
+  hideLabel?: boolean
+  hint?: string
+  error?: string
+  /** A drawn icon at the start (the search's lens). */
+  icon?: IconName
+}) {
+  const id = useId()
+  return (
+    <Frame
+      id={id}
+      label={label}
+      hint={hint}
+      error={error}
+      hideLabel={hideLabel}
+    >
+      <div className="relative">
+        {icon && (
+          <Icon
+            name={icon}
+            size={20}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-2"
+          />
+        )}
+        <input
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, hint, error)}
+          className={cx(BOX, icon && 'pl-10', className)}
+          {...input}
+        />
+      </div>
+    </Frame>
+  )
+}
+
+export function Select({
+  label,
+  hint,
+  error,
+  options,
+  className,
+  ...select
+}: SelectHTMLAttributes<HTMLSelectElement> & {
+  label: string
+  hint?: string
+  error?: string
+  options: readonly { value: string; label: string }[]
+}) {
+  const id = useId()
+  return (
+    <Frame id={id} label={label} hint={hint} error={error}>
+      <div className="relative">
+        <select
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, hint, error)}
+          className={cx(BOX, 'cursor-pointer appearance-none pr-10', className)}
+          {...select}
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <Icon
+          name="chevronDown"
+          size={20}
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-2"
+        />
+      </div>
+    </Frame>
+  )
+}
