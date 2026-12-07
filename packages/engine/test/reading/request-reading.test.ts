@@ -928,6 +928,18 @@ describe('the Painel in words', () => {
       { discovery: 4 },
       'Conhecido do gosto ↔ Descoberta: 40% de apostas',
     ],
+    ['algo premiado', { acclaim: 2 }, 'Aclamado ↔ Tanto faz: mais aclamado'],
+    ['tanto faz a crítica', { acclaim: 5 }, 'Aclamado ↔ Tanto faz: tanto faz'],
+    [
+      'justo com o grupo',
+      { fairness: 2 },
+      'Justo com o grupo ↔ Maioria: mais justo',
+    ],
+    [
+      'a maioria decide',
+      { fairness: 5 },
+      'Justo com o grupo ↔ Maioria: a maioria',
+    ],
     [
       'filmes variados',
       { variety: 3 },
