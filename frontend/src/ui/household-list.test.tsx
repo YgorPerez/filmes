@@ -15,8 +15,6 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
-import type { ReactElement } from 'react'
-import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Billboard } from './billboard'
 import { BillboardCard } from './billboard-card'
@@ -31,23 +29,12 @@ import {
   WantedToggle,
 } from './household-list-toggle'
 import { CardWanted, SheetWanted } from './household-list-wanted'
-import {
-  CASA_LIST,
-  LIST_SECTION,
-  SEARCHED,
-  VOLEI_LIST,
-} from './household-list.fixture'
+import { CASA_LIST, LIST_SECTION, VOLEI_LIST } from './household-list.fixture'
 
 afterEach(() => {
   cleanup()
-  document.body.innerHTML = ''
   vi.unstubAllGlobals()
 })
-
-/** The panel as the server sends it, before the JavaScript. */
-const plain = (node: ReactElement) => {
-  document.body.innerHTML = renderToString(node)
-}
 
 const fields = (form: HTMLFormElement) =>
   Object.fromEntries(new FormData(form) as unknown as [string, string][])
@@ -55,11 +42,7 @@ const fields = (form: HTMLFormElement) =>
 describe('HouseholdListPanel', () => {
   it('lists the films with who put them, each with Tirar', () => {
     render(
-      <HouseholdListPanel
-        household="casa-do-bruno"
-        section={LIST_SECTION}
-        query=""
-      />,
+      <HouseholdListPanel household="casa-do-bruno" section={LIST_SECTION} />,
     )
     const items = screen.getAllByRole('listitem')
     expect(items.map((li) => li.textContent)).toEqual([
@@ -71,113 +54,46 @@ describe('HouseholdListPanel', () => {
     }) as HTMLFormElement
     expect(form.getAttribute('action')).toBe('/casas/casa-do-bruno/lista')
     expect(fields(form)).toEqual({ acao: 'tirar', filme: 'tt9005602' })
-    // With the JavaScript, the Catálogo combobox and "Pôr na lista" (#924).
     const add = screen.getByRole('form', {
-      name: WANTED_COPY.addForm,
+      name: 'Pôr um filme em Queremos ver',
     }) as HTMLFormElement
-    expect(within(add).getByRole('combobox').getAttribute('id')).toBe(
-      within(add).getByText(WANTED_COPY.search).getAttribute('for'),
-    )
+    expect(add.getAttribute('action')).toBe('/casas/casa-do-bruno/lista')
     expect(fields(add)).toMatchObject({ acao: 'por', filme: '' })
-  })
-
-  it('before the JavaScript, searches by a plain GET to the Casa', () => {
-    plain(
-      <HouseholdListPanel
-        household="casa-do-bruno"
-        section={LIST_SECTION}
-        query=""
-      />,
-    )
-    expect(screen.getByRole('search').getAttribute('action')).toBe(
-      '/casas/casa-do-bruno#lista',
-    )
-  })
-
-  it('offers the search’s films that are not on it yet', () => {
-    plain(
-      <HouseholdListPanel
-        household="casa-do-bruno"
-        section={{ ...LIST_SECTION, search: SEARCHED }}
-        query="jardim"
-      />,
-    )
-    expect(screen.getByText('Na lista')).toBeTruthy()
-    expect(document.body.textContent).not.toMatch(/tt\d{7}/u)
-    const add = screen.getByRole('form', {
-      name: 'Pôr Jardim de Inverno na lista',
-    }) as HTMLFormElement
-    expect(fields(add)).toEqual({ acao: 'por', filme: 'tt9000302' })
-  })
-
-  it('says why a search found nothing', () => {
-    plain(
-      <HouseholdListPanel
-        household="c"
-        section={{ films: [], search: { query: 'j', refused: 'curta' } }}
-        query="j"
-      />,
-    )
-    expect(screen.getByRole('alert').textContent).toContain('2 letras')
-    expect(screen.getByText(/Ninguém pôs filme/)).toBeTruthy()
-    plain(
-      <HouseholdListPanel
-        household="c"
-        section={{
-          films: [],
-          search: { query: 'x', refused: 'indisponivel' },
-        }}
-        query="x"
-      />,
-    )
-    expect(screen.getByRole('alert').textContent).toContain('Não deu')
-    plain(
-      <HouseholdListPanel
-        household="c"
-        section={{
-          films: [],
-          search: {
-            query: 'x',
-            found: {
-              query: 'x',
-              films: [],
-              people: [],
-              genres: [],
-              series: [],
-              shows: [],
-            },
-          },
-        }}
-        query="x"
-      />,
-    )
-    expect(screen.getByText(/Nenhum filme/)).toBeTruthy()
+    expect(screen.getByLabelText('Filme para Queremos ver')).toBeTruthy()
   })
 })
 
 describe('HouseholdListPanel, more', () => {
   it('says what the last post did, and when the list cannot open', () => {
-    plain(
+    const { rerender } = render(
       <HouseholdListPanel
         household="c"
         section={LIST_SECTION}
-        query=""
         notice="posto"
       />,
     )
     expect(screen.getByRole('status').textContent).toBe('Filme posto na lista.')
-    plain(
+    rerender(
       <HouseholdListPanel
         household="c"
         section={LIST_SECTION}
-        query=""
         notice="falha"
       />,
     )
     expect(screen.getByRole('alert').textContent).toContain('mudar a lista')
-    plain(<HouseholdListPanel household="c" section={null} query="" />)
+    rerender(
+      <HouseholdListPanel
+        household="c"
+        section={LIST_SECTION}
+        notice="filme"
+      />,
+    )
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Escolha um filme da busca.',
+    )
+    rerender(<HouseholdListPanel household="c" section={null} />)
     expect(screen.getByRole('alert').textContent).toContain('abrir a lista')
-    expect(screen.queryByRole('search')).toBeNull()
+    expect(screen.queryByRole('form')).toBeNull()
   })
 })
 
@@ -358,7 +274,7 @@ describe('where the list shows', () => {
       <HouseholdScreen
         household={HOUSEHOLD}
         self="bruno"
-        list={{ section: LIST_SECTION, query: '' }}
+        list={{ section: LIST_SECTION }}
       />,
     )
     const titles = screen
@@ -385,23 +301,23 @@ describe('where the list shows', () => {
     expect(WANTED_COPY.year(null)).toBe('')
   })
 
-  it('says a Tirar is running while it posts', async () => {
+  it('says a Tirar and a Pôr are running while they post', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise<Response>(() => {})),
     )
     render(
-      <HouseholdListPanel
-        household="casa-do-bruno"
-        section={{ ...LIST_SECTION, search: SEARCHED }}
-        query="jardim"
-      />,
+      <HouseholdListPanel household="casa-do-bruno" section={LIST_SECTION} />,
     )
     await userEvent.click(
       screen.getByRole('button', { name: 'Tirar Piada Pronta da lista' }),
     )
     expect(await screen.findByText('Tirando…')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: WANTED_COPY.add }))
+    ;(
+      screen.getByRole('form', {
+        name: 'Pôr um filme em Queremos ver',
+      }) as HTMLFormElement
+    ).requestSubmit()
     expect(await screen.findByText('Pondo…')).toBeTruthy()
   })
 })

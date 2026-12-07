@@ -14,23 +14,17 @@ export const WANTED_COPY = {
   removeLabel: (title: string) => `Tirar ${title} da lista`,
   removing: 'Tirando…',
   /** The search's field: the Casa's page has two (#924). */
-  search: 'Filme para Queremos ver',
-  searchSubmit: 'Buscar',
-  add: 'Pôr na lista',
+  film: 'Filme para Queremos ver',
   addForm: 'Pôr um filme em Queremos ver',
-  addLabel: (title: string) => `Pôr ${title} na lista`,
+  add: 'Pôr na lista',
   adding: 'Pondo…',
-  listed: 'Na lista',
-  short: 'Digite pelo menos 2 letras.',
-  none: 'Nenhum filme com esse nome no Catálogo.',
-  unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
   failedList:
     'Não deu para abrir a lista: o site está com um problema, e ele ficou registrado no log do servidor.',
   notices: {
     posto: 'Filme posto na lista.',
     tirado: 'Filme tirado da lista.',
+    filme: 'Escolha um filme da busca.',
     falha: 'Não deu para mudar a lista agora. Tente de novo daqui a pouco.',
-    escolha: 'Escolha um filme da busca.',
   } satisfies Record<HouseholdListNotice, string>,
   /** The toggle of a card or the film sheet. */
   toggle: (name: string, one: boolean) =>

@@ -56,7 +56,7 @@ vi.mock('#/content/catalog-search', async (original) => ({
 }))
 vi.mock('#/content/ratings', () => ({
   readFilmCard: fake('card', () => [{ id: 'tt9000101' }]),
-  readMyRating: fake('rating', () => []),
+  readMyRating: fake('rating', () => [{ rating: 8 }]),
 }))
 vi.mock('#/content/feed', () => ({
   readFeedPage: fake('feed', () => pages.feed),
@@ -311,7 +311,7 @@ test('the Diário’s loader fills her first page, the search and the picked fil
   expect(await load({ buscar: 'farol', filme: 'tt9000101' })).toEqual({
     search: { found: 'farol' },
     picked: { id: 'tt9000101' },
-    current: null,
+    current: { rating: 8 },
   })
   expect(await load({})).toEqual({
     search: null,

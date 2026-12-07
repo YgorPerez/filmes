@@ -30,36 +30,72 @@ test('lists the services of Brazil, the most common first, with their logos', as
       id: 8,
       name: 'Netflix',
       logo: 'https://image.tmdb.org/t/p/w92/lOgO8.jpg',
+      aliases: [],
     },
     {
       id: 119,
       name: 'Amazon Prime Video',
       logo: 'https://image.tmdb.org/t/p/w92/lOgO119.jpg',
+      aliases: [],
     },
     {
       id: 337,
-      name: 'Disney Plus',
+      name: 'Disney+',
       logo: 'https://image.tmdb.org/t/p/w92/lOgO337.jpg',
+      aliases: [],
     },
     {
       id: 1899,
       name: 'Max',
       logo: 'https://image.tmdb.org/t/p/w92/lOgO1899.jpg',
+      aliases: [],
     },
     {
       id: 307,
       name: 'Globoplay',
       logo: 'https://image.tmdb.org/t/p/w92/lOgO307.jpg',
+      aliases: [],
     },
   ])
-  expect(services).toHaveLength(18)
+  // Apple TV+ (350) and Apple's store (2) are one service, Apple TV.
+  expect(services).toHaveLength(17)
   expect(services.at(-1)).toEqual({
     id: 546,
     name: 'WOW Presents Plus',
     logo: null,
+    aliases: [],
   })
   expect(out.attributions).toEqual([TMDB_ATTRIBUTION, JUSTWATCH_ATTRIBUTION])
   expect(out.warnings).toEqual([])
+})
+
+test('names each service once, the way it goes by in Brazil', async () => {
+  const fixture = useFixture()
+  const out = await fixture.ok(streamingServices, TMDB, AS_BRUNO)
+  const services = out.services ?? []
+  const names = services.map((s) => s.name)
+  expect(names).toContain('Paramount+')
+  expect(names).toContain('Claro TV+')
+  expect(names).not.toContain('Disney Plus')
+  expect(names).not.toContain('Apple TV+')
+  expect(services.filter((s) => s.name === 'Apple TV')).toEqual([
+    {
+      id: 350,
+      name: 'Apple TV',
+      logo: 'https://image.tmdb.org/t/p/w92/lOgO350.jpg',
+      aliases: [2],
+    },
+  ])
+})
+
+test('a Casa that has the id of a collapsed service keeps it, and gains the other', async () => {
+  const fixture = useFixture()
+  const set = await fixture.ok(
+    setHouseholdServices({ household: 'casa-do-bruno', services: [2, 8] }),
+    TMDB,
+    AS_BRUNO,
+  )
+  expect(set.services).toEqual([2, 8])
 })
 
 test('without TMDB there is no list, and the request warns', async () => {

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react'
+import { useId, useRef, useState, type ComponentProps } from 'react'
 import {
   REPORT_CHOICES,
   isFeedbackRefusal,
@@ -116,7 +116,8 @@ export function FeedbackScreen({
             editAttendees={editAttendees}
             nothing={nothing}
           />
-          {!correcting && page.quickLinks && page.quickLinks.length > 0 && (
+          {/* In a correction too, for whoever has no reaction yet (#936). */}
+          {page.quickLinks && page.quickLinks.length > 0 && (
             <QuickLinks links={page.quickLinks} />
           )}
         </>
@@ -376,25 +377,76 @@ function Reactions({
 }
 
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
- * records the correction (#344). */
+ * records the correction (#344). With the JavaScript, the bar's button
+ * only asks first (#936): it sits where the thumb rests, and recording
+ * closes the Session. Before it, the button posts. */
 function SendBar({ busy, correcting }: { busy: boolean; correcting: boolean }) {
   const { form } = FEEDBACK
+  const live = useHydrated()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useId()
   const label = correcting ? form.correctSubmit : form.submit
   return (
     <div
       data-action-bar=""
       className="sticky bottom-0 z-10 rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
     >
-      <Submit variant="primary" disabled={busy} className="w-full sm:w-auto">
-        {busy ? form.submitting : label}
-      </Submit>
+      {live ? (
+        <button
+          type="button"
+          disabled={busy}
+          className={buttonVariants({
+            variant: 'primary',
+            className: 'w-full sm:w-auto',
+          })}
+          onClick={() => dialog.current?.showModal()}
+        >
+          {busy ? form.submitting : label}
+        </button>
+      ) : (
+        <Submit variant="primary" disabled={busy} className="w-full sm:w-auto">
+          {busy ? form.submitting : label}
+        </Submit>
+      )}
+      {live && (
+        <dialog
+          ref={dialog}
+          aria-labelledby={heading}
+          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-panel border border-rule bg-surface p-xl text-ink backdrop:bg-black/50"
+        >
+          <div className="flex flex-col gap-lg">
+            <h2 id={heading} className="font-display text-title">
+              {correcting ? form.confirmCorrect : form.confirm}
+            </h2>
+            <p className="text-ink-2">
+              {correcting ? form.confirmCorrectLead : form.confirmLead}
+            </p>
+            <div className="flex flex-wrap justify-end gap-sm">
+              <button
+                type="button"
+                className={buttonVariants({ variant: 'option' })}
+                onClick={() => dialog.current?.close()}
+              >
+                {form.confirmBack}
+              </button>
+              <button
+                type="submit"
+                className={buttonVariants({ variant: 'primary' })}
+                onClick={() => dialog.current?.close()}
+              >
+                {correcting ? form.confirmCorrectSubmit : form.confirmSubmit}
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
     </div>
   )
 }
 
 /** The film radio marked first: "não vimos nada" when the corrected
  * Session told it (#344), a film of the list, `outro`, or with none asked,
- * the one the Cartaz points to (#272, #398). */
+ * the Hoje é este (#398), else none (#936). */
 function firstChoice(
   page: FeedbackPage,
   film: string | undefined,
@@ -403,7 +455,7 @@ function firstChoice(
 ): string | undefined {
   if (nothing) return 'nada'
   if (shelfOf(page).some((item) => item.id === film)) return film
-  return other ? 'outro' : likelyFilm(page)
+  return other ? 'outro' : tonightFilm(page)
 }
 
 /** Every film the Session showed: the current shelf, then the ones that
@@ -413,18 +465,12 @@ const shelfOf = (page: FeedbackPage) => [
   ...page.earlier,
 ]
 
-/** The film the Cartaz points to: the one a Dono confirmed for tonight
- * (Hoje é este, #398), else the one with the most stars (the first of a
- * tie, #272), else the only one on the shelf. */
-function likelyFilm(page: FeedbackPage): string | undefined {
-  if (shelfOf(page).some((item) => item.id === page.tonight))
-    return page.tonight
-  const starred = shelfOf(page)
-    .filter((item) => (page.stars[item.id] ?? 0) > 0)
-    .toSorted((a, b) => (page.stars[b.id] ?? 0) - (page.stars[a.id] ?? 0))
-  if (starred[0]) return starred[0].id
-  return page.recommendation.length === 1
-    ? page.recommendation[0]?.id
+/** The film a Dono confirmed for tonight (Hoje é este, #398), if the
+ * shelf showed it. Nothing else is guessed (#936): the stars of a film
+ * the Dono Trocou made it the guess, and a wrong film was easy to record. */
+function tonightFilm(page: FeedbackPage): string | undefined {
+  return shelfOf(page).some((item) => item.id === page.tonight)
+    ? page.tonight
     : undefined
 }
 
@@ -526,8 +572,11 @@ function FilmChoice({
   })
   return (
     <Section id="filme" title={form.film(alone)}>
-      <fieldset className="group/film flex min-w-0 flex-col gap-sm">
-        <legend className="sr-only">{form.film(alone)}</legend>
+      {/* Named by the section's heading: one "O que vocês viram?" (#936). */}
+      <fieldset
+        aria-labelledby="filme"
+        className="group/film flex min-w-0 flex-col gap-sm"
+      >
         <ShelfOptions page={page} radio={radio} />
         <Option {...radio('outro')}>
           {page.kind === 'show' ? FEEDBACK.show.other : form.other}

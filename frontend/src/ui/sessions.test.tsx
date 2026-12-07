@@ -47,6 +47,7 @@ const OPEN: SessionItem = {
   moods: ['leve'],
   constraints: ['até 2h', 'com criança de 7 anos'],
   version: 1,
+  toTell: true,
   additions: [],
 }
 
@@ -57,6 +58,7 @@ const CLOSED: SessionItem = {
   request: null,
   attendees: [{ person: 'quim', name: 'Quim', owner: false }],
   open: false,
+  toTell: false,
   chosen: { id: 'tt9000601', title: 'Pequenos Milagres' },
   moods: [],
   constraints: [],
@@ -106,7 +108,8 @@ describe('the Sessions list', () => {
         .getAttribute('href'),
     ).toBe('/sessoes/2026-11-20-iara')
     expect(open!.textContent).toContain(SESSIONS.list.toTell)
-    expect(open!.textContent).toContain(SESSIONS.list.version(2))
+    // No version number: the engine's, not hers (#936).
+    expect(open!.textContent).not.toContain('versão')
     // The words, then what she added; not the Climas again (#272).
     expect(open!.textContent).toContain('eu e a Iara + chegou a Rosa')
     expect(open!.textContent).not.toContain('até 2h')
@@ -118,6 +121,18 @@ describe('the Sessions list', () => {
         .getAttribute('href'),
     ).toBe('/sessoes/2026-11-20-iara/contar')
     expect(nothing!.textContent).toContain('Não viram nada')
+  })
+
+  it('says “aberta”, not “para contar”, on the day the Session was opened (#936)', () => {
+    render(<SessionList sessions={[{ ...OPEN, toTell: false }]} />)
+    const [row] = screen.getAllByRole('listitem')
+    expect(row!.textContent).toContain(SESSIONS.list.open)
+    expect(row!.textContent).not.toContain(SESSIONS.list.toTell)
+  })
+
+  it('says “Sessão excluída.” after Excluir (#936)', () => {
+    render(<SessionList sessions={[CLOSED]} deleted />)
+    expect(screen.getByRole('status').textContent).toBe(SESSIONS.list.deleted)
   })
 
   it('says the Climas and Restrições when the Dono typed no words', () => {
