@@ -10,10 +10,11 @@ export const GALLERY_RATING = {
   lead: 'Os filmes mais votados que ainda não foram vistos. Toque numa capa e dê a nota: as teclas 1 a 9, e 0 para 10.',
   as: (name: string, self: boolean) =>
     self ? 'Avaliando o seu gosto' : `Avaliando como ${name}`,
+  /** The count and the goal as every screen says them (#923). */
   progress: (rated: number, needed: number, self: boolean) =>
     rated >= needed
       ? `${notes(rated)}: a régua já lê ${tasteOf(self)}`
-      : `${rated} de ${needed} para a régua ler ${tasteOf(self)}`,
+      : `${rated} de ${needed} Notas para a régua ler ${tasteOf(self)}`,
   strip: (title: string) => `Nota de ${title}`,
   ratingOf: (n: number) => `Nota ${n}`,
   seen: 'Vi, sem nota',

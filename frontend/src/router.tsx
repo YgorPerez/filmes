@@ -50,5 +50,8 @@ declare module '@tanstack/react-router' {
     /** The page's column is 1040px from 900px: the shell's bar and footer
      * take its width (`AppShell`'s `wide`). */
     wide?: boolean
+    /** The page has a Catálogo search of its own (Dar notas, the Diário,
+     * Buscar): the shell's bar leaves its search box out (#923). */
+    ownSearch?: boolean
   }
 }

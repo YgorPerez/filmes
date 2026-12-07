@@ -2,10 +2,13 @@ import type { RatingRefusal } from '#/content/rating-form'
 
 const notas = (n: number) => (n === 1 ? '1 Nota' : `${n} Notas`)
 
+/** A no-break space: a runtime never wraps inside its value (#923). */
+const NBSP = String.fromCharCode(160)
+
 const minutes = (n: number) =>
   n < 60
-    ? `${n} min`
-    : `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}`
+    ? `${n}${NBSP}min`
+    : `${Math.floor(n / 60)}${NBSP}h${NBSP}${String(n % 60).padStart(2, '0')}`
 
 export const RATINGS = {
   back: 'Meu gosto',
@@ -15,10 +18,8 @@ export const RATINGS = {
     'Não deu para abrir a tela de Notas: o site está com um problema, e ele ficou registrado no log do servidor.',
   queueLabel: 'Filme para dar Nota',
   rate: (n: number) => `Nota ${n}`,
-  scale: 'Nota de 1 a 10',
-  scaleLow: '1 · não gostei',
-  scaleHigh: 'adorei · 10',
-  notSeen: 'Não vi',
+  /** The scale of a film found, in its own row (#923). */
+  scaleOf: (title: string) => `Nota de 1 a 10 para ${title}`,
   /** The film on the card, in words. */
   directedBy: (names: readonly string[]) => `Direção: ${names.join(', ')}`,
   runtime: minutes,
@@ -33,11 +34,12 @@ export const RATINGS = {
     `Nota ${rating} para ${title}.`,
   announceSkipped: (title: string) => `${title} pulado.`,
   announceUndone: (title: string) => `De volta a ${title}.`,
-  /** Where the Fila's card was (#571). */
+  /** Where the Fila's card was (#571); the link's words are not the
+   * title's (#923). */
   ratingMode: {
     title: 'Avaliar o que já vi',
     text: 'Na Galeria, os filmes mais votados que você ainda não marcou: dê nota a muitos de uma vez.',
-    link: 'Avaliar o que já vi',
+    link: 'Abrir a Galeria para avaliar',
   },
   /** The bar: how many she has, toward the goal until she reaches it. */
   progress: (n: number, goal: number) =>
@@ -75,6 +77,8 @@ export const RATINGS = {
   pickLabel: (title: string) => `Dar nota a ${title}`,
   /** A film she already gave a Nota (#274). */
   yourRating: (rating: number) => `sua nota ${rating}`,
+  /** A film found with a Nota in the draft (#923). */
+  pendingRating: (rating: number) => `nota ${rating}, ainda não gravada`,
   change: 'Mudar',
   changeLabel: (title: string) => `Mudar a Nota de ${title}`,
   ratedNow: (rating: number) =>

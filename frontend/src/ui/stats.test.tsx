@@ -31,7 +31,7 @@ it('opens with the tiles, her Notas and the decades', () => {
     screen.getByText('3 filmes sem duração conhecida ficaram fora das horas.'),
   ).toBeTruthy()
   expect(
-    within(region('Notas')).getByText('318 Notas, média 7,2 de 10.'),
+    within(region('Notas')).getByText('318 Notas de filmes, média 7,2 de 10.'),
   ).toBeTruthy()
   expect(within(region('Décadas')).getByRole('table').textContent).toContain(
     '1990',

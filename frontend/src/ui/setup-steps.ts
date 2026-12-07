@@ -2,8 +2,8 @@
 // and Meu gosto (`my-start.tsx`). Code, not a component: it stays out of the
 // component files, as Fast Refresh needs.
 //
-// The guide shows two steps (#271): Meu gosto, done by 10 Notas or by an
-// import, and the connector. The engine still keeps a third, the import,
+// The guide shows two steps (#271): Meu gosto, done by `[rating_percentile]
+// min_ratings` Notas (#923) or by an import, and the connector. The engine still keeps a third, the import,
 // whose "done" already makes Meu gosto done; the screens leave it out.
 
 /** What this file reads of a step (`SetupStepView`) and of the guide. */

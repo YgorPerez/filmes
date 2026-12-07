@@ -3,10 +3,13 @@ import type { QueueNotice, QueueRefusal } from '#/content/import-action'
 const count = (n: number, one: string, many: string) =>
   n === 1 ? `1 ${one}` : `${n} ${many}`
 
+/** A no-break space: a runtime never wraps inside its value (#923). */
+const NBSP = String.fromCharCode(160)
+
 const minutes = (n: number) =>
   n < 60
-    ? `${n} min`
-    : `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}`
+    ? `${n}${NBSP}min`
+    : `${Math.floor(n / 60)}${NBSP}h${NBSP}${String(n % 60).padStart(2, '0')}`
 
 /** A country or a language by its code, in Portuguese ("Alemanha",
  * "alemão"); the code itself where the runtime has no name for it. */

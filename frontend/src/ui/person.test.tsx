@@ -12,6 +12,7 @@ import {
 } from '#/content/person-action'
 import type { PersonPage } from '#/platform/people'
 import { PERSON } from './person.copy'
+import { RATING_SCALE } from './rating-scale.copy'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import {
   RATING_SCREEN_SOURCE,
@@ -379,11 +380,11 @@ describe('PersonScreen forms', () => {
     )
     const fields = within(form)
     await pick(user, form, /^Filme/, 'Fronteira (2008)')
-    // The 1 to 10 the rating screen and the Feedback use (#330).
+    // The one scale of a Nota every screen uses (#330, #923).
     await user.click(
-      within(fields.getByRole('group', { name: PERSON.rating })).getByRole(
+      within(fields.getByRole('group', { name: RATING_SCALE.label })).getByRole(
         'radio',
-        { name: '7' },
+        { name: RATING_SCALE.option(7) },
       ),
     )
     expect(posted(form)).toEqual({
@@ -610,7 +611,7 @@ describe('PersonScreen edit', () => {
   it('opens a Já visto with its Nota on the 1 to 10 scale, the film fixed', async () => {
     const { form } = await edit('Casa Cheia')
     expect(document.activeElement).toBe(
-      within(form).getByRole('radio', { name: '9' }),
+      within(form).getByRole('radio', { name: RATING_SCALE.option(9) }),
     )
     expect(within(form).getByText(PERSON.edit.filmFixed)).toBeTruthy()
     expect(posted(form)).toEqual({
@@ -1175,6 +1176,7 @@ const setupView = (
   state: Partial<Record<SetupStep, 'done' | 'skipped'>> = {},
 ): SetupView => ({
   ratings: 3,
+  needed: 20,
   fewRatings: true,
   steps: SETUP_STEPS.map((step) => ({
     step,
@@ -1360,6 +1362,8 @@ describe('Remover Pessoa', () => {
 
 const MY_PAGE: PersonPage = {
   ...IARA,
+  // Her count and the one goal, as every screen says them (#923).
+  progress: { rated: 1, needed: 20 },
   person: 'bruno',
   name: 'Bruno',
   aliases: ['eu'],
@@ -1437,7 +1441,7 @@ describe('Meu gosto in the second person', () => {
     render(<PersonScreen slug="bruno" page={MY_PAGE} />)
     const glance = section(PERSON.glance.title)
     expect(screen.getAllByRole('region')[0]).toBe(glance)
-    expect(glance.textContent).toContain('1 Nota · faltam 9 para 10')
+    expect(glance.textContent).toContain('1 Nota · faltam 19 para 20')
     expect(
       within(glance).getByRole('link', { name: PERSON.glance.steps.rate }),
     ).toHaveProperty('pathname', '/meu-gosto/notas')
@@ -1446,7 +1450,12 @@ describe('Meu gosto in the second person', () => {
   })
 
   it('says she has no Nota yet, with no countdown from zero (#274)', () => {
-    render(<PersonScreen slug="bruno" page={{ ...MY_PAGE, ratings: [] }} />)
+    render(
+      <PersonScreen
+        slug="bruno"
+        page={{ ...MY_PAGE, ratings: [], progress: { rated: 0, needed: 20 } }}
+      />,
+    )
     const glance = section(PERSON.glance.title)
     expect(glance.textContent).toContain('Nenhuma Nota ainda')
     expect(glance.textContent).not.toContain('faltam')
@@ -1546,11 +1555,12 @@ it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#56
   expect(within(seen).queryByText('Fronteira')).toBeNull()
 })
 
-it('names the next step after ten Notas', () => {
+it('names the next step once she has the Notas of the goal (#923)', () => {
   const setup = (done: boolean): MyStart => ({
     mcpUrl: 'https://filmes.example/mcp',
     setup: {
       ratings: 10,
+      needed: 20,
       fewRatings: true,
       steps: SETUP_STEPS.map((step) => ({
         step,
@@ -1559,7 +1569,11 @@ it('names the next step after ten Notas', () => {
       })),
     },
   })
-  const rated = { ...MY_PAGE, ratings: TEN_RATINGS }
+  const rated = {
+    ...MY_PAGE,
+    ratings: TEN_RATINGS,
+    progress: { rated: 20, needed: 20 },
+  }
   expect(glanceSteps(setup(false), rated)).toEqual([
     PERSON.glance.steps.connector,
   ])
