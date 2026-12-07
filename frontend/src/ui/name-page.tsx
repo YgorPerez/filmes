@@ -20,10 +20,12 @@ import { FilmTitle } from './kit/film-title'
 // new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
 // the film page and the Cartaz: "7,4 IMDb · 28 mil votos".
 
-/** The page, or the block that says the engine failed (`null`). */
+/** The page, or the block that says the engine failed (`null`). Its
+ * route is a wide one, so the column is the wide one too: the heading,
+ * the films and the bar start on one edge (#921). */
 export function NameScreen({ page }: { page: NamePage | null }) {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl max-[480px]:px-lg">
+    <main className="mx-auto flex w-full max-w-page flex-col gap-2xl px-2xl py-3xl max-[480px]:px-lg min-[900px]:max-w-wide">
       {page === null ? (
         <Alert>{NAME_PAGE.unavailable}</Alert>
       ) : (
@@ -130,7 +132,7 @@ function markOf(viewer: NameFilm['viewer']): string[] {
 export function UnknownName() {
   const { unknown } = NAME_PAGE
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
+    <main className="mx-auto flex w-full max-w-page flex-col gap-2xl px-2xl py-3xl min-[900px]:max-w-wide">
       <div className="flex flex-col gap-xs">
         <h1 className="font-display text-page-title text-balance">
           {unknown.title}

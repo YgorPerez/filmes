@@ -291,17 +291,21 @@ it('finds a film by its Brazilian title and shows it over the original', async (
   ).toBeTruthy()
 })
 
-it('opens the Painel from its line, and Pronto or Esc closes it', async () => {
+it('opens the Painel from "Ajustar o Painel", and Pronto at its foot or Esc closes it', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
   const panel = document.getElementById('painel')
   expect(panel?.className).toContain('max-[899px]:hidden')
-  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  await user.click(screen.getByRole('link', { name: DJ_PANEL.adjust }))
   expect(panel?.className).toContain('max-[899px]:fixed')
   expect(document.activeElement).toBe(panel)
-  await user.click(screen.getByRole('button', { name: DJ_PANEL.done }))
+  expect(panel?.className).toContain('max-[899px]:overscroll-contain')
+  const done = screen.getByRole('button', { name: DJ_PANEL.done })
+  // Pronto is the sheet's last thing, at its foot.
+  expect(panel?.lastElementChild?.contains(done)).toBe(true)
+  await user.click(done)
   expect(panel?.className).toContain('max-[899px]:hidden')
-  await user.click(screen.getByRole('link', { name: /^Painel:/u }))
+  await user.click(screen.getByRole('link', { name: DJ_PANEL.adjust }))
   await user.keyboard('{Escape}')
   expect(panel?.className).toContain('max-[899px]:hidden')
 })
@@ -332,7 +336,8 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   )
   await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
   expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
-  expect(screen.getByRole('link', { name: /^Painel:/u }).textContent).toContain(
-    'parecidos com O Farol de Areia (2012) e Maré Baixa (2015)',
-  )
+  expect(
+    screen.getByRole('link', { name: DJ_PANEL.adjust }).nextElementSibling
+      ?.textContent,
+  ).toContain('parecidos com O Farol de Areia (2012) e Maré Baixa (2015)')
 })

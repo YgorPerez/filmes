@@ -15,6 +15,8 @@ import { FRIENDS_WATCHED } from './friends-watched.fixture'
 
 const meta = {
   component: FilmScreen,
+  // Each link and button a finger can hit (#922).
+  parameters: { tapTargets: true },
   args: { page: FILM_PAGE_SAMPLE },
 } satisfies Meta<typeof FilmScreen>
 

@@ -7,8 +7,8 @@ import { UnknownPerson } from '#/ui/person'
 
 // A group's Retrospectiva of a year (#625), at
 // `/estatisticas/retrospectiva/<ano>?p=a,b`, from the group's
-// Estatísticas. No slug, a name of no one, a group the Dono is not in or a
-// year not offered yet is the 404.
+// Estatísticas. No slug, a name of no one or a group the Dono is not in is
+// the 404; a year not offered yet says when it opens (#927).
 export const Route = createFileRoute('/_owner/estatisticas/retrospectiva/$ano')(
   {
     validateSearch: (search) => ({ p: groupSlugs(search.p).join(',') }),

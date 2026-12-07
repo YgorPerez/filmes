@@ -118,7 +118,7 @@ export const compareStats = (
     if (a.slug === b.slug)
       return yield* engineError(
         'invalid_usage',
-        `${a.name} não se compara com ela mesma`,
+        `${a.name} veio dos dois lados: compare duas Pessoas diferentes`,
       )
     const { weights } = yield* Environment
     const { min_shared: minShared, films } = weights.compatibility
