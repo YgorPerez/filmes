@@ -13,11 +13,12 @@ export const VOTES = {
   review: 'Revise seus votos',
   /** The veto rule, with não, sim and vi marked as the buttons they
    * name (pass 3 F1). Each starts with "Um": a sentence that starts with
-   * "Não" read as a negation, "doesn't take the film out" (#967). */
+   * "Não" read as a negation, "doesn't take the film out" (#967), and
+   * "Um ✕ não tira" still did: "já" puts the não as the subject (#1037). */
   rule: {
     lead: 'Um',
     no: 'não',
-    noDoes: 'tira o filme da noite pra todo mundo.',
+    noDoes: 'já tira o filme da noite, pra todo mundo.',
     yes: 'sim',
     yesDoes: 'põe o filme na sua ordem, que você monta no fim.',
     seen: 'vi',
@@ -25,7 +26,7 @@ export const VOTES = {
   },
   /** The rule as one sentence, for tests and the screen reader. */
   ruleText:
-    'Um não tira o filme da noite pra todo mundo. Um sim põe o filme na sua ordem, que você monta no fim. Um vi também tira o filme e diz se você gostou.',
+    'Um não já tira o filme da noite, pra todo mundo. Um sim põe o filme na sua ordem, que você monta no fim. Um vi também tira o filme e diz se você gostou.',
   /** How to vote: the arrow keys only where there is a keyboard. */
   hint: {
     touch:

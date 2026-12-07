@@ -6,6 +6,9 @@ export const PAIRWISE = {
   lead: (owner: string | null) =>
     `Toque no filme que você gostou mais, se viu os dois. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
   progress: (n: number, total: number) => `Pergunta ${n} de ${total}`,
+  /** While her answer goes (#1037): the tap shows it was taken, so she
+   * does not tap again on a pair that is leaving. */
+  saving: 'Guardando…',
   canStop: 'Pode parar quando quiser.',
   skip: 'Não vi um dos dois',
   failed: 'Não deu para guardar essa resposta. Responda a pergunta abaixo.',

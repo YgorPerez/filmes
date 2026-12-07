@@ -121,7 +121,7 @@ function SessionLinkRoute() {
           </>
         )}
       </main>
-      <SiteFooter width="link" />
+      <SiteFooter />
     </div>
   )
 }

@@ -61,7 +61,7 @@ function QuickReactionRoute() {
           failed={search.erro === 1}
         />
       </main>
-      <SiteFooter width="link" />
+      <SiteFooter />
     </div>
   )
 }

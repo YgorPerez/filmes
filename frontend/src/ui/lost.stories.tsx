@@ -68,6 +68,10 @@ export const Alone: Story = {
       'href',
       '/entrar',
     )
+    // The guest told to put in a code (#1037).
+    await expect(
+      page.getByRole('link', { name: 'Tenho um código de Sessão' }),
+    ).toHaveAttribute('href', '/participar')
     await expect(page.queryByRole('link', { name: 'Ver Sessões' })).toBeNull()
     await expect(
       page.queryByRole('link', { name: 'Ir para o início' }),

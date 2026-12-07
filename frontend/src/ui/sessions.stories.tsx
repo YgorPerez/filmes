@@ -1,7 +1,7 @@
 // The Sessions list and a Session's page with its Cartaz.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
 import { SessionAttendees } from './session-attendees'
@@ -180,6 +180,7 @@ export const SessionAfterReply: Story = {
 
 const LINKS = {
   sessionLink: 'https://cinema.example/participar?sessao=x&chave=y',
+  joinCode: 'K7Q2MX',
   voteLink: '/participar/votar?sessao=x&chave=y&presente=bruno',
 }
 
@@ -216,7 +217,8 @@ export const SessionConfirmed: Story = {
 }
 
 /** A Sessão of one (#966): no Votar, QR nor Votos to wait for, and the
- * words in the singular. */
+ * words in the singular; one quiet "Chamar alguém" lets a guest in by the
+ * code (#1037). */
 export const SessionSolo: Story = {
   render: () => (
     <SessionScreen
@@ -237,6 +239,41 @@ export const SessionSolo: Story = {
     await expect(page.getByText('Já viu um filme?')).toBeVisible()
     await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
     await expect(page.queryByText(/Voto/u)).toBeNull()
+    await expect(page.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    await expect(page.queryByText('K7Q2MX')).toBeNull()
+    await userEvent.click(page.getByRole('button', { name: 'Chamar alguém' }))
+    const dialog = await page.findByRole('dialog', {
+      name: 'Entrem pelo celular',
+    })
+    await expect(
+      within(dialog).getByLabelText('Código da Sessão: K 7 Q 2 M X'),
+    ).toBeVisible()
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Fechar' }),
+    )
+  },
+}
+
+/** A group's way in, in sight (#1037): Mostrar QR, Compartilhar and the
+ * code on one line, and Pessoas and Pedido the whole width under the
+ * names, beside Votar. */
+export const SessionInvite: Story = {
+  render: () => <SessionScreen page={{ ...PAGE, ...LINKS }} />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('button', { name: 'Mostrar QR' })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Compartilhar' }),
+    ).toBeVisible()
+    await expect(
+      page.getByLabelText('Código da Sessão: K 7 Q 2 M X'),
+    ).toBeVisible()
+    // Pessoas and Pedido on one row (#1037).
+    const people = page.getByRole('link', { name: 'Pessoas' })
+    const request = page.getByRole('link', { name: 'Pedido' })
+    await expect(people.getBoundingClientRect().top).toBe(
+      request.getBoundingClientRect().top,
+    )
   },
 }
 
