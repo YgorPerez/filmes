@@ -70,7 +70,7 @@ export const Preview: Story = {
     const form = within(canvasElement).getByRole('form', {
       name: MY_DATA_RESTORE.previewTitle,
     })
-    await expect(within(form).getAllByRole('listitem')).toHaveLength(5)
+    await expect(within(form).getAllByRole('listitem')).toHaveLength(7)
     await expect(
       within(form).getByRole('button', { name: MY_DATA_RESTORE.confirm }),
     ).toBeVisible()
