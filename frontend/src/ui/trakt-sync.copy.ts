@@ -14,7 +14,7 @@ export const TRAKT_SYNC = {
     'O filmes lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o filme escolhido.',
   /** A server with no Trakt client id: the ZIP is the way. */
   zipOnly:
-    'Baixe o ZIP dos dados no Trakt, pelo computador, e envie aqui como veio.',
+    'Baixe o ZIP dos dados no Trakt, pelo navegador do celular ou do computador, e envie aqui como veio.',
   /** The ZIP, folded under the recommended way. */
   zip: 'Ou envie o ZIP do Trakt',
   connectLink: 'Conectar o Trakt',

@@ -64,6 +64,7 @@ import {
   fetchLetterboxdRss,
   letterboxdRssUrl,
   readLetterboxdRss,
+  RSS_ORIGIN,
 } from './letterboxd-rss.ts'
 import { storedImports, storeImport } from './stored.ts'
 import { readTvTimeBackup, TVTIME_KIND } from './tvtime-backup.ts'
@@ -719,6 +720,22 @@ const insertFacts = (
       )
   })
 
+/** The Nota the file gave the film, the most recent one, for the queue to
+ * show (#932): the ratings file's, or a diary entry's. Null without one. */
+const latestRating = (rows: readonly LetterboxdRow[]) =>
+  rows
+    .filter(
+      (row): row is LetterboxdRow & { rating: number } =>
+        row.rating !== null && row.file !== 'watchlist',
+    )
+    .toSorted((a, b) => rowDay(a).localeCompare(rowDay(b)))
+    .at(-1) ?? null
+
+/** Where a queued film's Nota came from, as the queue names it: the RSS
+ * is Letterboxd's too. */
+const ratingSource = (origin: string) =>
+  origin === RSS_ORIGIN ? 'Letterboxd' : origin
+
 const loadPerson = (
   db: Connection,
   person: Person,
@@ -730,6 +747,7 @@ const loadPerson = (
     for (const [id, filmRows] of byFilm(rows)) {
       const [first] = filmRows
       if (first === undefined) continue
+      const rated = latestRating(filmRows)
       const r = yield* resolve(
         db,
         first.name,
@@ -738,8 +756,8 @@ const loadPerson = (
         tmdbIdOf(filmRows),
       )
       yield* db.run(
-        `INSERT INTO itens_letterboxd (pessoa, id, nome, ano, situacao, caminho, filme_id, razao)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO itens_letterboxd (pessoa, id, nome, ano, situacao, caminho, filme_id, razao, nota, fonte_nota)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         person.slug,
         id,
         first.name,
@@ -748,6 +766,8 @@ const loadPerson = (
         r.path,
         r.filmId,
         r.reason,
+        rated === null ? null : rated.rating,
+        rated === null ? null : ratingSource(rated.origin),
       )
       if (r.status === 'resolvido' && r.filmId !== null)
         for (const row of filmRows)
