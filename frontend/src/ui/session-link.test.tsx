@@ -146,6 +146,44 @@ it('after her Votos, says she is done; the newcomer is an optional extra (#939)'
   expect(link(VOTES.revote).getAttribute('href')).toBe('/votar?mudar=1')
 })
 
+it('her own Indicação is no film to vote on: nothing came in after her Votos (#967)', () => {
+  const films = VOTED.films.map((f) =>
+    f.mine === null ? { ...f, nomination: { by: ['você'], yours: true } } : f,
+  )
+  render(
+    <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
+  )
+  expect(screen.getByText(PARTICIPATION.voted)).toBeTruthy()
+  expect(screen.queryByText(PARTICIPATION.arrivedLead(1))).toBeNull()
+  expect(screen.queryByText(PARTICIPATION.arrived)).toBeNull()
+})
+
+it('before her Votos, her own Indicação alone does not count as voted (#967)', () => {
+  const films = VIEW.films.map((f, i) =>
+    i === 0 ? { ...f, nomination: { by: ['você'], yours: true } } : f,
+  )
+  render(
+    <LinkFilms view={{ ...VIEW, films }} vote={VOTE} questions="/perguntas" />,
+  )
+  expect(link(PARTICIPATION.vote).getAttribute('href')).toBe('/votar')
+})
+
+it('Quem já viu? comes above the films (#967)', () => {
+  render(
+    <LinkFilms
+      view={VIEW}
+      vote={VOTE}
+      questions="/perguntas"
+      seenCheck={<p>Quem já viu?</p>}
+    />,
+  )
+  const seen = screen.getByText('Quem já viu?')
+  const list = screen.getByRole('list', { name: PARTICIPATION.films })
+  expect(
+    seen.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
 it('with every film voted, offers to change the Votos; without questions, no invite', () => {
   const films = VOTED.films.map((f) => ({ ...f, mine: 'no' as const }))
   render(

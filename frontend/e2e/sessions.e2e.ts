@@ -1176,6 +1176,19 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
       participant.getByText('indicado por você', { exact: true }),
     ).toBeVisible()
     await snap(participant, info, 'indicar-feito')
+    // Nothing keeps asking the server: the page goes quiet (#967).
+    await participant.waitForLoadState('networkidle')
+
+    // Her Indicação is her sim: the deck does not offer it back (#967).
+    const total = guest.titles.length
+    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    await firstYes(participant, total)
+    const second = participant.getByText(`Filme 2 de ${total}`, { exact: true })
+    await expect(second).toBeVisible()
+    // A reload mid-swipe comes back to the card she was on (#967).
+    await participant.reload()
+    await expect(second).toBeVisible()
+    await participant.waitForLoadState('networkidle')
 
     await page.reload()
     await expect(page.getByText(`indicado por ${guest.name}`)).toBeVisible()
