@@ -8,9 +8,11 @@ export const SEARCH = {
   list: 'Sugestões',
   all: (query: string) => `Ver tudo para “${query}”`,
   title: 'Buscar',
-  lead: 'Filmes pelo título em português ou no original, e diretores, roteiristas e atores pelo nome, sem ligar para acento.',
   submit: 'Buscar',
+  fieldPlaceholder: 'Filme ou pessoa',
+  emptyTitle: 'O que você procura?',
   empty: 'Escreva um título ou um nome para buscar.',
+  noneHint: 'Confira a grafia, ou busque por outro título ou nome.',
   results: (query: string) => `Resultado para “${query}”`,
   /** The last searches and opened films, with the box empty (#659). */
   recent: {

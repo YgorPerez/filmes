@@ -67,17 +67,16 @@ describe('NameScreen', () => {
     ])
   })
 
-  it('sorts by votes with the toggle, and back', () => {
+  it('sorts by votes with the switch, and back', () => {
     render(<NameScreen page={NAME_PAGE_SAMPLE} />)
-    const toggle = screen.getByRole('button', { name: NAME_PAGE.byVotes })
-    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('radio', { name: NAME_PAGE.byVotes }))
     expect(titlesIn('Direção')).toEqual([
       'Cidade de Vidro',
       'O Farol de Areia',
       'As Horas Lentas',
       'Sal e Ferrugem',
     ])
-    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole('radio', { name: NAME_PAGE.newest }))
     expect(titlesIn('Direção')[0]).toBe('Sal e Ferrugem')
   })
 
@@ -98,7 +97,9 @@ describe('NameScreen', () => {
 
   it('says the engine failed', () => {
     render(<NameScreen page={null} />)
-    expect(screen.getByText(NAME_PAGE.unavailable)).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain(
+      NAME_PAGE.unavailable,
+    )
   })
 })
 

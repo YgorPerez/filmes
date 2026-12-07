@@ -39,8 +39,8 @@ export function Poster({
           className="size-full object-cover"
         />
       ) : (
-        // The title is written beside the poster wherever it shows, so
-        // the one on the cover stays out of the link's name.
+        // The title beside the poster already names the film: the reader
+        // hears it once.
         <div
           aria-hidden="true"
           className="flex size-full flex-col justify-end p-2.5"

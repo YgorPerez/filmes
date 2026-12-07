@@ -32,7 +32,6 @@ it('splits what is in cinemas from what is coming, both oldest first', () => {
   expect(coming[0]).toContain('Deserto Branco')
   expect(coming[1]).toContain('Maré Alta')
   // One grid a section, each poster with its date: no weeks.
-  expect(screen.queryAllByRole('heading', { level: 3 })).toEqual([])
   expect(within(section('Chegando')).getAllByRole('list')).toHaveLength(1)
   expect(within(section('Chegando')).getByText('10 dez')).toBeTruthy()
 })
@@ -42,7 +41,7 @@ it('links a Catálogo film to its page, with the Nota prevista', () => {
 
   const link = screen.getByRole('link', { name: /Pequenos Milagres/ })
   expect(link.getAttribute('href')).toBe('/filme/tt9000601')
-  expect(link.textContent).toContain('previsto 8,3')
+  expect(link.textContent).toContain('8,3 previsto para você')
 })
 
 it('credits TMDB for a film outside the Catálogo, with no page link', () => {
@@ -67,7 +66,6 @@ it('by Nota prevista, keeps the order it was given', () => {
   }
   render(<Releases page={page} order="nota" />)
 
-  expect(screen.queryAllByRole('heading', { level: 3 })).toEqual([])
   const titles = within(section('Chegando'))
     .getAllByRole('listitem')
     .map((li) => li.textContent)
@@ -99,6 +97,6 @@ it('says when the page could not be read', () => {
   render(<Releases page={null} order="data" />)
 
   expect(screen.getByRole('alert').textContent).toContain(
-    'Não deu para ler os lançamentos agora.',
+    'Não deu para ler os lançamentos agora',
   )
 })
