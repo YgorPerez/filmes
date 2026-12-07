@@ -1,9 +1,14 @@
 // A show's seasons on its title page (#529): halfway through, with the
 // next episode and "Marcar até aqui"; finished; with the answer of a
-// marking and its undo; and with no viewer.
+// marking and its undo; with no viewer; and with no episode in the
+// Catálogo (#1042).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { SHOW_PAGE_FINISHED, SHOW_PAGE_SAMPLE } from './film-page.fixture'
+import {
+  SHOW_PAGE_FINISHED,
+  SHOW_PAGE_NO_EPISODES,
+  SHOW_PAGE_SAMPLE,
+} from './film-page.fixture'
 import { ShowSeasons } from './show-seasons'
 import { SHOW_SEASONS } from './show-seasons.copy'
 
@@ -65,5 +70,14 @@ export const NoViewer: Story = {
       canvas.getByRole('list', { name: 'Temporada 1' }),
     ).toBeVisible()
     await expect(canvas.queryByRole('button')).toBeNull()
+  },
+}
+
+export const NoEpisodes: Story = {
+  args: { page: SHOW_PAGE_NO_EPISODES },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(SHOW_SEASONS.noEpisodes)).toBeVisible()
+    await expect(canvas.queryByText(/terminou/u)).toBeNull()
   },
 }

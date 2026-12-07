@@ -29,6 +29,8 @@ export const FEEDBACK = {
     other: 'Outro filme',
     /** The films that left the shelf in a redo (#272). */
     earlier: 'Também passaram pela prateleira',
+    /** Their folded line, once tonight's film is marked (#1036). */
+    earlierFolded: (n: number) => `Também passaram pela prateleira (${n})`,
     /** The stars the Cartaz gave a film. */
     stars: (n: number) => `${n} de 5 ★`,
     search: 'Título ou ID do IMDb',

@@ -31,6 +31,15 @@ export const SEEN_CHECK = {
       ? `Toque ${kind === 'show' ? 'nas' : 'nos'} ${w.many} que você já viu. ${w.them} da lista desta Sessão; a nota é opcional.`
       : `Quem tem poucas notas: toque ${kind === 'show' ? 'nas' : 'nos'} ${w.many} que cada um já viu. ${w.them} da lista, e o resto fica no lugar. A nota é opcional.`
   },
+  /** The Cartaz's one line over every grid (#1036): "Teo tem filmes
+   * para marcar", "Teo e Iara têm séries para marcar". */
+  folded: (names: readonly string[], kind: TitleKind = 'film') => {
+    const who =
+      names.length <= 1
+        ? names.join('')
+        : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
+    return `${who} ${names.length === 1 ? 'tem' : 'têm'} ${WORDS[kind].many} para marcar`
+  },
   /** The folded grid's line, on the Session's page and on the link. */
   summary: (name: string, count: number, kind: TitleKind = 'film') =>
     `${name}: ${count === 1 ? `1 ${WORDS[kind].one}` : `${count} ${WORDS[kind].many}`} para marcar`,

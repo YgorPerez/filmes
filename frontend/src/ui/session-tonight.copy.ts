@@ -54,10 +54,12 @@ export const TONIGHT = {
   told: (title: string) => `Hoje é este: ${title}.`,
   /** MCP Apps: the confirmation did not go. */
   failed: 'Não deu para confirmar. Tente de novo ou diga no chat.',
-  after: 'Depois do filme,',
-  tell: 'conte como foi',
+  after: 'Depois do filme, conte como foi.',
+  tell: 'Contar como foi',
   /** Todos toparam (#647): a film every Presente sent a yes to. */
   allYes: (title: string) => `Todos toparam ${title}`,
+  /** Hoje é este when it is the film Todos toparam (#1036): one card. */
+  allYesTonight: 'Todos toparam: hoje é este?',
 } as const
 
 /** Surpreenda-me (#652): a film drawn from the Session's list. */

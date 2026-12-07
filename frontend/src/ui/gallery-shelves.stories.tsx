@@ -20,7 +20,7 @@ export const OnAShelf: Story = {
   args: { search: { premio: 'Q179808' } },
   play: async ({ canvasElement }) => {
     const nav = within(canvasElement).getByRole('navigation', {
-      name: 'Prateleiras',
+      name: 'Destaques',
     })
     await expect(
       within(nav).getByRole('link', { name: 'Palma de Ouro' }),

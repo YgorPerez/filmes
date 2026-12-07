@@ -143,6 +143,8 @@ export function ListFilterControls<T>({
   noun,
   extra,
   on,
+  use,
+  onOpen,
 }: {
   applied: T
   /** The groups of the state the sheet shows: the draft's while open. */
@@ -157,6 +159,10 @@ export function ListFilterControls<T>({
   extra?: (draft: T, set: (next: T) => void) => ReactNode
   /** How many filters the band's button says; the list's own when absent. */
   on?: (value: T) => number
+  /** The sheet fills a form: its button says "Usar filtros". */
+  use?: boolean
+  /** The sheet opens: the screen reads what it shows beside it. */
+  onOpen?: () => void
 }) {
   const sheet = useFilterSheet({ applied, count, onApply })
   const [removed, setRemoved] = useState<Removed<T> | null>(null)
@@ -172,6 +178,7 @@ export function ListFilterControls<T>({
         count={on?.(applied) ?? activeCount(list)}
         onOpen={() => {
           setRemoved(null)
+          onOpen?.()
           sheet.openSheet()
         }}
         onChange={(next) => {
@@ -206,6 +213,7 @@ export function ListFilterControls<T>({
           sheet.apply()
         }}
         onFound={onFound}
+        use={use}
         extra={extra?.(sheet.draft, sheet.setDraft)}
       />
       <ToastRegion>
