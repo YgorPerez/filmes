@@ -101,7 +101,7 @@ function Card({ item }: { item: FeedCard }) {
         <p className="text-caption text-fg-2">
           <a
             href={`/u/${person.handle}`}
-            className="font-semibold text-fg underline-offset-3 hover:underline"
+            className="inline-flex min-h-11 items-center font-semibold text-fg underline-offset-3 hover:underline"
           >
             {headline(item)}
           </a>{' '}
