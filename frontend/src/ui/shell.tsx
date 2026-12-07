@@ -23,9 +23,9 @@ import { SHELL } from './shell.copy'
 // one fixed bar at the bottom, never two. An admin also sees, under the
 // bar, the strip of a push that keeps failing. Under the page, the footer
 // with the sources' credits (#292). Every Dono page sits in it; `/entrar`
-// does not. The bar and the footer share the page's column (`max-w-page`,
-// or `max-w-wide` from 900px for a `wide` page), so at the desktop
-// "filmes", the page and the footer start on one left edge.
+// does not. The bar, the tabs, the strip and the footer keep one column on
+// every page (`max-w-page`, and `max-w-wide` from 900px), so switching tabs
+// never moves "filmes" or the tabs; a narrower page centers in it (#973).
 // `OutsideShell` (`outside-shell.tsx`) is the frame of a page with no
 // Dono: the bar with "filmes" alone, the page and the footer.
 
@@ -71,9 +71,9 @@ const isCurrent = (tab: Tab, path: string) =>
     under(path, root),
   )
 
-/** The page's column: the 720px of most pages, or the wide variant. */
-export const columnOf = (wide: boolean) =>
-  wide ? 'max-w-page min-[900px]:max-w-wide' : 'max-w-page'
+/** The frame's column, the same on every page: 720px, and 1040px from
+ * 900px, the widest page's (#973). */
+const FRAME = 'max-w-page min-[900px]:max-w-wide'
 
 /** The icon on the orange disc of the current tab (85%), in `on-sticker`
  * in both themes (The Sticker Ink Rule). */
@@ -89,15 +89,7 @@ function TabIcon({ icon, current }: { icon: IconName; current: boolean }) {
   )
 }
 
-function Tabs({
-  path,
-  place,
-  wide,
-}: {
-  path: string
-  place: 'top' | 'bottom'
-  wide: boolean
-}) {
+function Tabs({ path, place }: { path: string; place: 'top' | 'bottom' }) {
   const bottom = place === 'bottom'
   return (
     <nav
@@ -113,7 +105,7 @@ function Tabs({
         className={
           bottom
             ? 'mx-auto flex max-w-page'
-            : `mx-auto flex items-center gap-2xs px-2xl pb-2xs ${columnOf(wide)}`
+            : `mx-auto flex items-center gap-2xs px-2xl pb-2xs ${FRAME}`
         }
       >
         {TABS.map((tab) => {
@@ -187,13 +179,10 @@ function useActionBarRoom() {
 
 /** The strip under the top bar while pushes keep failing (`alert`, after
  * three in a row), for an admin: `surface-2`, ink and the alert icon. */
-function PushStrip({ status, wide }: { status: PushStatus; wide: boolean }) {
+function PushStrip({ status }: { status: PushStatus }) {
   return (
     <div className="border-b border-rule bg-surface-2 text-ink">
-      <Alert
-        strip
-        className={`mx-auto px-2xl py-md text-meta ${columnOf(wide)}`}
-      >
+      <Alert strip className={`mx-auto px-2xl py-md text-meta ${FRAME}`}>
         {SHELL.pushBanner(status.pending, status.failures)}{' '}
         <a
           href="/operacoes#envio"
@@ -251,12 +240,10 @@ function AccountMenu({
   owner,
   alert,
   path,
-  wide,
 }: {
   owner: ShellOwner
   alert: PushStatus | null
   path: string
-  wide: boolean
 }) {
   const { pages } = SHELL
   return (
@@ -281,11 +268,7 @@ function AccountMenu({
         id="conta"
         popover="auto"
         aria-label={SHELL.menu}
-        className={`fixed inset-auto top-[60px] m-0 max-h-[calc(100dvh-76px)] w-[240px] overflow-y-auto rounded-card border border-rule bg-surface p-xs text-ink ${
-          wide
-            ? 'right-[max(16px,calc((100vw-var(--container-page))/2+16px))] min-[900px]:right-[max(16px,calc((100vw-var(--container-wide))/2+16px))]'
-            : 'right-[max(16px,calc((100vw-var(--container-page))/2+16px))]'
-        }`}
+        className="fixed inset-auto top-[60px] right-[max(16px,calc((100vw-var(--container-page))/2+16px))] m-0 max-h-[calc(100dvh-76px)] w-[240px] overflow-y-auto rounded-card border border-rule bg-surface p-xs text-ink min-[900px]:right-[max(16px,calc((100vw-var(--container-wide))/2+16px))]"
       >
         <div className="px-md pt-sm pb-xs">
           <p className="truncate font-display text-row-title">{owner.name}</p>
@@ -348,21 +331,18 @@ function AccountMenu({
 
 /** Every Dono page: the top bar (with the tabs from 900px), the push strip
  * for an admin, the page, the footer, and the tabs at the bottom on the
- * phone. `path` is the page's, to mark its tab (`""` marks none). `wide`:
- * the page's column is the wide one from 900px (Meu gosto, a Pessoa, the
- * Galeria, a film, a name, Operações). */
+ * phone. `path` is the page's, to mark its tab (`""` marks none). Each page
+ * sets its own column inside the frame's. */
 export function AppShell({
   owner,
   path,
   alert,
-  wide = false,
   search = true,
   children,
 }: {
   owner: ShellOwner
   path: string
   alert: PushStatus | null
-  wide?: boolean
   /** The bar's search box; a page with a Catálogo search of its own leaves
    * it out, so the screen has one field to search in (#923). */
   search?: boolean
@@ -373,27 +353,22 @@ export function AppShell({
   return (
     <div className="group/shell flex min-h-dvh flex-col">
       <header className="bg-case text-case-ink">
-        <div className={`${BAR} gap-lg min-[900px]:gap-xl ${columnOf(wide)}`}>
+        <div className={`${BAR} gap-lg min-[900px]:gap-xl ${FRAME}`}>
           <Brand />
           {search ? <GlobalSearch /> : <div className="min-w-0 flex-1" />}
           <div className="flex shrink-0 items-center">
-            <AccountMenu owner={owner} alert={alert} path={path} wide={wide} />
+            <AccountMenu owner={owner} alert={alert} path={path} />
           </div>
         </div>
-        <Tabs path={section} place="top" wide={wide} />
+        <Tabs path={section} place="top" />
       </header>
       {/* On Operações the push's own section says it, first. */}
-      {alert && !under(path, '/operacoes') && (
-        <PushStrip status={alert} wide={wide} />
-      )}
+      {alert && !under(path, '/operacoes') && <PushStrip status={alert} />}
       <div className="flex flex-1 flex-col pb-tab-clearance min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0">
         <div>{children}</div>
-        <SiteFooter
-          width={wide ? 'wide' : 'page'}
-          current={path === CREDITS_PATH}
-        />
+        <SiteFooter width="wide" current={path === CREDITS_PATH} />
       </div>
-      <Tabs path={section} place="bottom" wide={wide} />
+      <Tabs path={section} place="bottom" />
     </div>
   )
 }

@@ -21,7 +21,7 @@ import {
   PENDING_FEEDBACK_PATH,
   sessionDeletePath,
 } from '#/content/session-paths'
-import { groupStatsPath } from '#/content/paths'
+import { DIARY_PATH, groupStatsPath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-edit'
 import { ownerPredictionBreakdown } from '#/content/prediction-breakdown'
 import type { CartazPage } from '#/platform/billboard'
@@ -694,6 +694,11 @@ function Tape({ page }: { page: CartazPage }) {
   const card = billboard?.films.find((film) => film.reactions)
   const reactions = card?.reactions ?? billboard?.chosen?.reactions ?? []
   const title = s.chosen?.title
+  // The Diário takes films; a show Session's episodes are told already.
+  const diary =
+    s.chosen && billboard?.kind !== 'show'
+      ? `${DIARY_PATH}?${new URLSearchParams({ filme: s.chosen.id }).toString()}#registrar`
+      : null
   const again = `/sessoes/nova?${new URLSearchParams({
     presentes: s.attendees.map((a) => a.person).join(','),
   }).toString()}`
@@ -729,6 +734,11 @@ function Tape({ page }: { page: CartazPage }) {
         <a href={again} className={buttonVariants({ variant: 'option' })}>
           {session.again}
         </a>
+        {diary && (
+          <a href={diary} className={buttonVariants({ variant: 'link' })}>
+            {session.diary}
+          </a>
+        )}
         {/* A Dono who was there corrects what was told (#344). */}
         {s.attendees.some((a) => a.owner) && (
           <a

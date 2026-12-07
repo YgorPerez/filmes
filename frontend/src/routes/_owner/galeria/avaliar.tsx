@@ -16,7 +16,6 @@ export const Route = createFileRoute('/_owner/galeria/avaliar')({
   loader: async ({ deps, context }) => {
     await context.queryClient.ensureInfiniteQueryData(ratingModeQuery(deps))
   },
-  staticData: { wide: true },
   component: RatingModeRoute,
 })
 

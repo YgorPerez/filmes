@@ -18,7 +18,6 @@ export const Route = createFileRoute('/_owner/galeria/')({
     ])
     return { sessions }
   },
-  staticData: { wide: true },
   component: GalleryRoute,
 })
 
