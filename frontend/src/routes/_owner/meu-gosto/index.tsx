@@ -29,6 +29,7 @@ import { PersonScreen } from '#/ui/person'
 import { ProfileSwitch } from '#/ui/profile-switch'
 import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218), in four tabs
 // (#926): Gosto (her glance, Favoritos, Notas, taste, Afinar and
@@ -121,6 +122,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     return { page, moderation, ...tab }
   },
   component: MyTasteRoute,
+  pendingComponent: pendingShape('person'),
 })
 
 function MyTasteRoute() {

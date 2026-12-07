@@ -82,22 +82,21 @@ export const SelectDark: Story = {
   ),
 }
 
-/** Several lines: a comment, with its limit under it. */
+/** A few lines of free text (#990). */
 export const Area: Story = {
   render: () => (
     <TextArea
-      label="Seu comentário"
-      hint="Até 2.000 letras."
+      label="O que você acha deste filme?"
+      hint="Fica no seu gosto e pesa nas próximas Sessões."
       name="texto"
-      maxLength={2000}
     />
   ),
   play: async ({ canvasElement }) => {
-    const field = within(canvasElement).getByRole('textbox', {
-      name: 'Seu comentário',
-    })
-    await userEvent.type(field, 'Que filme.')
-    await expect(field).toHaveValue('Que filme.')
+    await expect(
+      within(canvasElement).getByRole('textbox', {
+        name: 'O que você acha deste filme?',
+      }),
+    ).toHaveAttribute('rows', '3')
   },
 }
 

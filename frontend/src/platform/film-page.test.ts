@@ -1,9 +1,10 @@
 // The film page (#472) on the real engine fixture: the logged-in Dono's
-// own part, and an id out of the Catálogo.
+// own part, and an id out of the Catálogo; Onde assistir (#990).
 import { makeEngine } from '@filmes/engine'
 import { expect, it, vi } from 'vite-plus/test'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support.ts'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { filmPageFor, friendsWatchedFor } from './film-page'
+import { filmPageFor, friendsWatchedFor, watchProvidersFor } from './film-page'
 
 const withEngine = async <A>(
   vars: Record<string, string | undefined>,
@@ -66,4 +67,31 @@ it('gives the friends who watched the film, and null when the engine fails', asy
   } finally {
     log.mockRestore()
   }
+})
+
+it('gives where to watch the film, and null out of the Catálogo', async () => {
+  const fixture = useFixture()
+  const tmdb = {
+    ...fixture.vars,
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+  await withEngine(tmdb, async (run) => {
+    const providers = await watchProvidersFor(run, 'tt9000104')
+    expect(providers?.flatrate.map((p) => p.name)).toEqual([
+      'Netflix',
+      'Claro video',
+    ])
+    expect(await watchProvidersFor(run, 'tt0000000')).toBeNull()
+  })
+})
+
+it('gives no place to watch without TMDB', async () => {
+  const fixture = useFixture()
+  await withEngine(
+    { ...fixture.vars, FILMES_TMDB_CHAVE: undefined },
+    async (run) => {
+      expect(await watchProvidersFor(run, 'tt9000104')).toBeNull()
+    },
+  )
 })

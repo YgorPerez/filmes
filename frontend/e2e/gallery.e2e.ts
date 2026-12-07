@@ -104,8 +104,16 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   expect(await posters(page).count()).toBeLessThan(118)
   await snap(page, info, 'galeria-fim')
 
+  // #990: a poster opens the film's page in a sheet over the grid, which
+  // links the page itself.
   await posters(page).last().getByRole('link').first().click()
-  await expect(page).toHaveURL(/\/filme\/tt\d+$/)
+  const sheet = page.getByRole('dialog')
+  await expect(
+    sheet.getByRole('heading', { name: 'Filme', exact: true }),
+  ).toBeVisible()
+  await expect(page).toHaveURL(/\/galeria$/)
+  await sheet.getByRole('link', { name: 'Abrir página' }).click()
+  await expect(page).toHaveURL(/\/(filme|serie)\/tt\d+$/)
 })
 
 // The editorial shelves (#658): a link of the row opens the Galeria with
@@ -216,7 +224,8 @@ test('the rating mode asks before a tab takes the draft away', async ({
   ).toBeVisible()
 
   // Leaving by a link (the footer's: the tabs hide under the action bar
-  // on a phone): the browser asks, and staying keeps the draft.
+  // on a phone): the route asks (the link goes through the router, #995),
+  // and staying keeps the draft.
   const away = page.getByRole('link', { name: 'Créditos das fontes' })
   const asked: string[] = []
   page.once('dialog', (dialog) => {
@@ -224,7 +233,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
     void dialog.dismiss()
   })
   await away.click()
-  await expect.poll(() => asked).toEqual(['beforeunload'])
+  await expect.poll(() => asked).toEqual(['confirm'])
   await expect(page).toHaveURL(/\/galeria\/avaliar/)
   await expect(page.getByText('1 nota a gravar')).toBeVisible()
 
