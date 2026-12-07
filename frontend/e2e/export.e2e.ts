@@ -120,6 +120,10 @@ test('the download needs a Dono', async ({ request }) => {
 test('Meu gosto downloads all her data as a ZIP (#605)', async ({ page }) => {
   await loginAsBruno(page)
   await tab(page, 'Meu gosto').click()
+  await page
+    .getByRole('navigation', { name: 'Partes de Meu gosto' })
+    .getByRole('link', { name: 'Dados e apps' })
+    .click()
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     section(page, 'Seus dados')
@@ -157,6 +161,10 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
   )
   await loginAs(page, `${from}@example.org`)
   await tab(page, 'Meu gosto').click()
+  await page
+    .getByRole('navigation', { name: 'Partes de Meu gosto' })
+    .getByRole('link', { name: 'Dados e apps' })
+    .click()
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     section(page, 'Seus dados')
@@ -173,6 +181,10 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
 
   await loginAs(page, `destino-${project}@example.org`)
   await tab(page, 'Meu gosto').click()
+  await page
+    .getByRole('navigation', { name: 'Partes de Meu gosto' })
+    .getByRole('link', { name: 'Dados e apps' })
+    .click()
   const upload = page.getByRole('form', { name: 'Restaurar de um pacote' })
   await upload.locator('input[type=file]').setInputFiles(zip)
   await upload.getByRole('button', { name: 'Ver o que entra' }).click()

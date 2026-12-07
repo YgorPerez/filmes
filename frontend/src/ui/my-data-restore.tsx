@@ -1,5 +1,5 @@
 import type { RestoreReport } from '@filmes/engine'
-import { MY_TASTE } from '#/content/paths'
+import { myTastePath } from '#/content/my-taste-tabs'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'
 import { buttonVariants } from './kit/button-variants'
 import { FilePicker } from './kit/file-picker'
@@ -27,18 +27,33 @@ const KINDS = [
 const sum = (counts: RestoreReport['added']) =>
   KINDS.reduce((total, kind) => total + counts[kind], 0)
 
+/** What stays out of the package, one line per kind with why (#926). */
+const ignoredLines = ({
+  sessions,
+  people,
+  diary,
+  lists,
+  social,
+  households,
+  devices,
+}: RestoreReport['ignored']) => {
+  const { ignored } = MY_DATA_RESTORE
+  return [
+    sessions > 0 ? ignored.sessions(sessions) : null,
+    diary + lists > 0 ? ignored.mine(diary, lists) : null,
+    people > 0 ? ignored.people(people) : null,
+    social > 0 ? ignored.social(social) : null,
+    households > 0 ? ignored.households(households) : null,
+    devices > 0 ? ignored.devices(devices) : null,
+  ].filter((line) => line !== null)
+}
+
 /** What the package would bring, and the confirm. */
 function Preview({ token, report }: { token: string; report: RestoreReport }) {
   const copy = MY_DATA_RESTORE
   const added = KINDS.filter((kind) => report.added[kind] > 0)
   const kept = sum(report.kept)
-  const ignored = copy.ignored(
-    report.ignored.sessions,
-    report.ignored.people +
-      report.ignored.social +
-      report.ignored.households +
-      report.ignored.devices,
-  )
+  const ignored = ignoredLines(report.ignored)
   return (
     <PostForm
       action={RESTORE_PATH}
@@ -61,7 +76,18 @@ function Preview({ token, report }: { token: string; report: RestoreReport }) {
             <p>{copy.nothing}</p>
           )}
           {kept > 0 && <p className="text-ink-2">{copy.kept(kept)}</p>}
-          {ignored && <p className="text-ink-2">{ignored}</p>}
+          {ignored.length > 0 && (
+            <div className="flex flex-col gap-2xs text-ink-2">
+              <p id="restauro-fora" className="font-semibold">
+                {copy.ignored.title}
+              </p>
+              <ul aria-labelledby="restauro-fora" className="list-disc pl-lg">
+                {ignored.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <input type="hidden" name="acao" value="confirmar" />
           <input type="hidden" name="restaurar" value={token} />
           <div className="flex flex-wrap items-center gap-xs">
@@ -75,7 +101,7 @@ function Preview({ token, report }: { token: string; report: RestoreReport }) {
               </button>
             )}
             <a
-              href={`${MY_TASTE}#meus-dados`}
+              href={myTastePath('dados', 'meus-dados')}
               className={buttonVariants({ variant: 'link' })}
             >
               {copy.cancel}

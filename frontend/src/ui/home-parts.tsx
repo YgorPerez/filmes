@@ -725,12 +725,16 @@ export function Guide({
   person,
   mcpUrl,
   fold = false,
+  name,
 }: {
   setup: SetupView
   person: string
   mcpUrl: string | null
   /** She has a Sessão: the connector stays folded. */
   fold?: boolean
+  /** Her name, asked first (#926): the one Google gave, to keep or
+   * change; with what the last post of it did. */
+  name?: ReactNode
 }) {
   const tastePending = guideSteps(setup).some(
     (s) => s.step === 'taste' && stateOf(s) === 'pending',
@@ -750,6 +754,7 @@ export function Guide({
           </p>
         )}
       </div>
+      {name}
       <StepList setup={setup} person={person} mcpUrl={mcpUrl} fold={fold} />
     </section>
   )

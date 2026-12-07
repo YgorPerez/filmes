@@ -22,6 +22,8 @@ import {
   recommendSession,
   recordSeenBatch,
   restoreMyData,
+  diaryAdd,
+  listCreate,
   signIn,
   subscribePush,
   personWatchlistOf,
@@ -161,6 +163,31 @@ const packageOf = async (fixture: Fixture, conta: Conta) =>
   (await fixture.ok(exportMyData({ account: conta.account }))).content
 
 describe('restoreMyData', () => {
+  test('counts her own Diário and Listas apart from the other kinds (#926)', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'Ana')
+    for (const film of ['tt9000101', 'tt9000102'])
+      await fixture.ok(diaryAdd({ film }), {}, ana.as)
+    await fixture.ok(listCreate({ title: 'Faróis' }), {}, ana.as)
+    const zip = await packageOf(fixture, ana)
+
+    const report = await fixture.ok(
+      restoreMyData({ account: ana.account, zip, dryRun: true }),
+      {},
+      ana.as,
+    )
+
+    expect(report.ignored).toEqual({
+      sessions: 0,
+      people: 0,
+      diary: 2,
+      lists: 1,
+      social: 0,
+      households: 0,
+      devices: 0,
+    })
+  })
+
   test('a package restored into a fresh Conta brings her taste back', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'Ana')
@@ -182,6 +209,8 @@ describe('restoreMyData', () => {
       ignored: {
         sessions: 1,
         people: 0,
+        diary: 0,
+        lists: 0,
         social: 0,
         households: 1,
         devices: 1,

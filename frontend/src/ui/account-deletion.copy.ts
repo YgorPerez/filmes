@@ -3,6 +3,8 @@
 export const ACCOUNT_DELETION = {
   title: 'Excluir minha conta',
   link: 'Excluir minha conta',
+  /** Its slip's stub on Meu gosto's Conta (#926). */
+  zone: 'Zona de perigo',
   linkLead:
     'Apaga sua conta e seu gosto, sem volta. Antes de apagar, a página diz o que sai e o que fica por um tempo.',
   goesNow: 'Isto apaga agora, sem volta:',

@@ -274,6 +274,9 @@ export const PERSON = {
     favoritos: {
       gravado: 'Favoritos gravados.',
     },
+    nome: {
+      gravado: 'Nome salvo.',
+    },
   } satisfies Record<string, Partial<Record<PersonNotice, string>>>,
   /** What the last form did, by her name (#273): every Pessoa is not
    * "ela". */
@@ -305,6 +308,10 @@ export const PERSON = {
       'email-usado': 'Esse e-mail já é de outra Pessoa.',
       'ja-dono': `${name} já tem acesso. Para trocar o e-mail, tire o acesso antes.`,
       'proprio-acesso': 'O seu próprio acesso não sai por aqui.',
+      'nome-usado':
+        'Outra Pessoa já atende por esse nome. Escolha outro, com o sobrenome por exemplo.',
+      'nome-longo': 'O nome vai até 40 letras.',
+      'nome-reservado': '“Dono” é uma palavra do filmes. Escolha outro nome.',
       'e-dono': `${name} entra no site: tire o acesso antes de remover.`,
       'tem-import': `${name} tem histórico importado: tire as importações antes de remover.`,
       'em-sessao': `${name} está numa Sessão: o arquivo fica, para a Sessão continuar lendo o gosto.`,
@@ -547,4 +554,5 @@ const REQUIRED: Record<string, string> = {
   texto: 'Falta o texto: o que foi dito.',
   filme: 'Falta o filme: busque pelo título e escolha um resultado.',
   email: 'Falta o e-mail do Google.',
+  nome: 'Falta o nome.',
 }

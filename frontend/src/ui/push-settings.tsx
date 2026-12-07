@@ -3,7 +3,7 @@ import type { PushDeviceView, PushSettingsView } from '#/platform/push'
 import { shortDate } from './dates'
 import { buttonVariants } from './kit/button-variants'
 import { Alert } from './kit/status'
-import { Section } from './person-parts'
+import { Slip } from './kit/slip'
 import {
   currentEndpoint,
   pushPermission,
@@ -47,7 +47,7 @@ type PanelProps = Change & {
 export function PushSettingsPanel(props: PanelProps) {
   const { view, endpoint, busy, failure, onRemove, onKinds } = props
   return (
-    <Section id="avisos" title={COPY.title} lead={COPY.lead}>
+    <Slip id="avisos" title={COPY.title} lead={COPY.lead}>
       <HereSwitch
         here={view.ready ? props.here : 'unready'}
         busy={busy}
@@ -63,7 +63,7 @@ export function PushSettingsPanel(props: PanelProps) {
         onRemove={onRemove}
         onKinds={onKinds}
       />
-    </Section>
+    </Slip>
   )
 }
 
