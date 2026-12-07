@@ -110,7 +110,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'casa-padroes')
 
   await page.goto('/sessoes/nova')
-  await expect(page.getByText('Só você', { exact: true })).toBeVisible()
+  await expect(page.getByText(/^Só você(?: · |$)/u)).toBeVisible()
   const casa = page.getByRole('region', { name: 'Casa' })
   await expect(casa).toContainText(`Bruno, ${other} · leve · até 1h40`)
   await casa.getByRole('button', { name }).click()
