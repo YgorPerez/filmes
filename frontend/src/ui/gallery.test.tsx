@@ -365,6 +365,6 @@ describe('Filmes / Séries (#531)', () => {
 it('says the Galeria cannot open when the engine cannot run', () => {
   render(<GalleryScreen gallery={null} search={{}} />)
 
-  expect(screen.getByText('A Galeria não abriu agora.')).toBeTruthy()
+  expect(screen.getByText('Não deu para abrir a Galeria agora.')).toBeTruthy()
   expect(screen.queryByRole('list', { name: 'Filmes' })).toBeNull()
 })

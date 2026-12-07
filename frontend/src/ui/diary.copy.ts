@@ -19,15 +19,13 @@ const ratingSource = (source: string): string => {
 export const DIARY = {
   title: 'Diário',
   lead: 'Cada filme que você vê, com o dia, a nota e o que achou. Quem vê o seu Perfil vê as entradas públicas.',
-  unavailable:
-    'Não deu para abrir o Diário: o site está com um problema, e ele ficou registrado no log do servidor.',
+  unavailable: 'Não deu para abrir o Diário.',
   searchLead: 'Procure o filme que você viu para registrar.',
   pick: 'Registrar',
   pickLabel: (title: string) => `Registrar ${title}`,
   /** The form of a new entry, under the film she picked. */
   register: (title: string) => `Registrar ${title}`,
-  registerLead:
-    'Só o filme é obrigatório: o resto você completa quando quiser.',
+  registerLead: 'Só o filme é obrigatório.',
   otherFilm: 'Outro filme',
   listTitle: 'Suas entradas',
   count: entries,
@@ -35,7 +33,7 @@ export const DIARY = {
    * Session's Contar como foi is not in it until she registers the film
    * (#973). */
   empty:
-    'Nenhuma entrada ainda. A nota que você dá ao contar uma Sessão fica no seu gosto, não aqui: busque o filme acima para registrá-lo no Diário.',
+    'Nenhuma entrada ainda. Busque um filme acima para registrar. A Nota que você dá ao contar uma Sessão vai para o seu gosto, não para o Diário.',
   notices: {
     registrado: 'Filme registrado no Diário.',
     editado: 'Entrada salva.',
@@ -43,11 +41,10 @@ export const DIARY = {
   } satisfies Record<DiaryNotice, string>,
   refusals: {
     pedido:
-      'Algo no formulário não valeu: a data não pode estar no futuro, a nota vai de 1 a 10 e a Resenha tem até 20.000 letras.',
+      'Confira o formulário: a data não pode estar no futuro, a nota vai de 1 a 10 e a Resenha tem até 20.000 letras.',
     alvo: 'Esse filme não está no Catálogo, ou a entrada já foi apagada.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo mais tarde.',
-    falha:
-      'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar.',
   } satisfies Record<DiaryRefusal, string>,
   /** The form's fields. */
   watched: 'Quando você viu',
@@ -59,7 +56,7 @@ export const DIARY = {
   noRating: 'sem Nota',
   /** The Nota she already has of the film, which the form starts from. */
   currentRating: (rating: number, source: string) =>
-    `Sua Nota atual: ${rating} (${ratingSource(source)}). Ela já vem marcada; mude se quiser.`,
+    `Sua Nota atual: ${rating} (${ratingSource(source)}). Ela já vem marcada.`,
   rewatched: 'Já tinha visto antes',
   writeup: 'Resenha',
   writeupHint: 'opcional, até 20.000 letras',
@@ -68,7 +65,7 @@ export const DIARY = {
   public: 'Público, no seu Perfil',
   private: 'Só você',
   save: 'Registrar',
-  saving: 'Registrando…',
+  saving: 'Salvando…',
   saveEdit: 'Salvar',
   savingEdit: 'Salvando…',
   cancel: 'Cancelar',
@@ -93,7 +90,7 @@ export const DIARY = {
   showSpoiler: 'Mostrar spoiler',
   /** The next page of a long Diário (#895). */
   more: 'Mais entradas',
-  loadingMore: 'Carregando mais entradas…',
+  loadingMore: 'Carregando…',
   moreFailed: 'Não deu para trazer mais entradas.',
   retry: 'Tentar de novo',
 }

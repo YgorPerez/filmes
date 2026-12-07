@@ -36,8 +36,7 @@ export const QUEUE = {
   backFrom: (name: string) => `Importar · ${name}`,
   title: 'Fila de resolução',
   lead: 'Filmes dos arquivos importados que o filmes não achou sozinho no Catálogo. As Notas deles só contam no gosto depois que você disser qual filme é. A decisão vale para todas as Pessoas que têm o filme.',
-  unavailable:
-    'Não deu para abrir a fila: o site está com um problema, e ele ficou registrado no log do servidor.',
+  unavailable: 'Não deu para abrir a fila. O erro ficou registrado.',
   empty: 'Nenhum filme esperando. Tudo resolvido.',
   /** What waits on the film: whose taste it goes to, "seu" for the
    * logged-in Pessoa (`you`) and the others by name (#932). */
@@ -134,10 +133,10 @@ export const QUEUE = {
         ? `${title} confirmado: as Notas dele entraram no gosto de quem o tem.`
         : 'Filme confirmado: as Notas dele entraram no gosto de quem o tem.',
     descartado: (title?: string) =>
-      title ? `${title} saiu da fila.` : 'Filme descartado: saiu da fila.',
+      title ? `${title} saiu da fila.` : 'O filme saiu da fila.',
     reaberto: (title?: string) =>
       title ? `${title} voltou para a fila.` : 'O filme voltou para a fila.',
-    igual: () => 'Já estava decidido assim: nada mudou.',
+    igual: () => 'Já estava decidido assim.',
     reprocessado: (_title?: string, resolved = 0, left = 0) =>
       `Procurei de novo: ${count(resolved, 'filme saiu', 'filmes saíram')} da fila, ${left === 1 ? '1 continua' : `${left} continuam`}.`,
   } satisfies Record<
@@ -149,13 +148,12 @@ export const QUEUE = {
   /** TMDB's notice, in Portuguese. */
   attribution: 'Usa a API do TMDB, sem aval do TMDB.',
   refusals: {
-    pedido: 'Faltou um campo, ou um valor não vale. Confira o formulário.',
+    pedido: 'Falta um campo ou um valor não vale. Confira o formulário.',
     filme: 'Cole um link de filme do IMDb ou do TMDB, ou o tt… dele.',
     'sem-imdb':
       'O TMDB não tem o ID do IMDb desse filme. Procure o título no Catálogo, ou cole o link do IMDb.',
-    item: 'Esse filme já não está na fila: alguém decidiu antes, ou a decisão já foi desfeita.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    falha:
-      'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+    item: 'Esse filme não está mais na fila. Alguém decidiu antes ou desfez a decisão.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<QueueRefusal, string>,
 } as const

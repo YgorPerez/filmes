@@ -70,7 +70,7 @@ it('says when the two share too few Notas', () => {
     '/meu-gosto',
   )
   expect(screen.getAllByText('–')[0]?.nextSibling?.textContent).toBe(
-    'de acordo: falta chegar a 10 filmes com nota em comum',
+    'de acordo a partir de 10 filmes com nota em comum',
   )
   expect(
     within(region('Onde mais discordam')).getByText(

@@ -160,16 +160,16 @@ describe('HouseholdScreen, more', () => {
     expect(bruno?.textContent).toContain('último Dono')
     expect(bruno?.textContent).not.toContain('você')
     const forms = [
-      ['Tirar Teo da Casa', 'Tirando…'],
-      ['Pôr na Casa', 'Pondo…'],
-      ['Renomear', 'Gravando…'],
-      ['Excluir Casa', 'Excluindo…'],
+      'Tirar Teo da Casa',
+      'Pôr na Casa',
+      'Renomear',
+      'Excluir Casa',
     ] as const
     const pick = within(
       screen.getByRole('form', { name: 'Pôr na Casa' }),
     ).getByRole('combobox') as HTMLSelectElement
     pick.value = 'quim'
-    for (const [form, busy] of forms) {
+    for (const form of forms) {
       const posting = screen.getByRole('form', {
         name: form,
       }) as HTMLFormElement
@@ -178,7 +178,7 @@ describe('HouseholdScreen, more', () => {
       if (who) fireEvent.change(who, { target: { value: 'quim' } })
       posting.requestSubmit()
       expect(
-        await within(posting).findByRole('button', { name: busy }),
+        await within(posting).findByRole('button', { name: 'Salvando…' }),
       ).toHaveProperty('disabled', true)
     }
   })

@@ -42,8 +42,7 @@ export const spoken = (label: string, owner?: string): string => {
 export const SESSIONS = {
   /** The way back of a Hoje screen (#991). */
   today: 'Hoje',
-  unavailable:
-    'Não deu para abrir as Sessões: o site está com um problema, e ele ficou registrado no log do servidor.',
+  unavailable: 'Não deu para abrir as Sessões. O erro ficou registrado.',
   films,
 
   list: {
@@ -102,30 +101,29 @@ export const SESSIONS = {
       anotada:
         'Estrelas e comentários ficaram na Sessão. Eles não mexem no gosto de ninguém.',
       'perguntas-gravadas':
-        'Respostas gravadas. O escolhido de cada par ganhou uma Nota fraca e o outro ficou como Já visto.',
+        'Respostas salvas. O escolhido de cada par ganhou uma Nota fraca e o outro ficou como Já visto.',
       'perguntas-descartadas': 'Respostas descartadas.',
-      contada: 'Feedback gravado e Sessão fechada.',
-      corrigida: 'Correção gravada: o que foi contado agora é este.',
+      contada: 'Feedback salvo e Sessão fechada.',
+      corrigida: 'Correção salva.',
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
-      vistos: 'Já vistos gravados. A lista foi refeita sem eles.',
+      vistos: 'Já vistos salvos. A lista foi refeita sem eles.',
       'vistos-nenhum': 'Nenhum filme marcado: a lista ficou como estava.',
     } satisfies Record<SessionNotice, string>,
     refusals: {
       nada: 'Nada marcado ainda.',
       leitura:
-        'Não entendi parte do acrescentar, e nada foi gravado. Corrija o texto ou envie assim mesmo.',
+        'Não entendi parte do acrescentar, e nada foi salvo. Corrija o texto ou envie assim mesmo.',
       texto:
         'A resposta não bate com o Cartaz desta Sessão. Recarregue a página e marque de novo.',
       fechada: 'Esta Sessão já está fechada.',
       regerar:
-        'A resposta ficou gravada, mas não deu para refazer a Recomendação agora. Tente de novo daqui a pouco.',
+        'A resposta ficou salva, mas não deu para refazer a Recomendação agora. Tente de novo daqui a pouco.',
       hoje: 'Esse filme saiu da lista. Veja a sugestão de novo.',
       'hoje-presente':
         'Só um Dono entre os Presentes confirma o filme de hoje.',
       indisponivel:
-        'Não deu para gravar a resposta agora. Tente de novo daqui a pouco.',
-      falha:
-        'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+        'Não deu para salvar a resposta agora. Tente de novo daqui a pouco.',
+      falha: 'Não deu para salvar. O erro ficou registrado.',
     } satisfies Record<ReplyRefusal, string>,
     warnings: 'Avisos',
     addition: (text: string) =>
@@ -172,7 +170,8 @@ export const SESSIONS = {
     correct: 'Continuar para a correção',
     refusals: {
       vazio: 'Escolha pelo menos uma Pessoa.',
-      falha: 'Não foi possível editar os Presentes. Tente de novo.',
+      falha:
+        'Não deu para editar os Presentes agora. Tente de novo daqui a pouco.',
     },
   },
   form: {
@@ -186,9 +185,9 @@ export const SESSIONS = {
      * there, by name, and checked. */
     addPerson: {
       label: 'Mais alguém?',
-      hint: 'escreva o nome; quem vai entrar no site você acrescenta em Pessoas, com o e-mail',
+      hint: 'só o nome. Quem vai entrar no site, ponha em Pessoas, com o e-mail',
       submit: 'Acrescentar',
-      submitting: 'Acrescentando…',
+      submitting: 'Salvando…',
       added: (name: string) => `Pronto: ${name} vai assistir.`,
     },
     ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
@@ -210,7 +209,7 @@ export const SESSIONS = {
     /** The Programas' chips (#402). */
     presets: 'Programas',
     presetsLead:
-      'Toque num para marcar os Climas e as Restrições dele, sem perder o que já marcou.',
+      'Cada um marca os Climas e as Restrições dele, sem tirar o que você já marcou.',
     /** What a Programa marks, after its chip. */
     presetSummary: {
       since: (year: number) => `desde ${year}`,
@@ -220,7 +219,7 @@ export const SESSIONS = {
     count: 'Quantos filmes',
     countHint: 'deixe em branco para usar o padrão',
     words: 'Em uma frase',
-    wordsHint: 'opcional. Toque em Ler para preencher o pedido.',
+    wordsHint: 'opcional. Ler preenche o pedido.',
     wordsPlaceholder: 'eu e a Iara, algo leve, até 2h',
     read: 'Ler',
     /** The bar's who while only the Dono is checked (#272). */
@@ -365,7 +364,6 @@ export const SESSIONS = {
     'limite-sessoes':
       'Sua conta já tem o máximo de Sessões abertas. Conte como foi ou exclua uma antes de abrir outra.',
     indisponivel: 'Não deu para recomendar agora. Tente de novo daqui a pouco.',
-    falha:
-      'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<SessionRequestRefusal, string>,
 } as const

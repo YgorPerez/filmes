@@ -152,7 +152,8 @@ export const VOTES = {
   refusals: {
     regerar: (owner: string | null) =>
       `Seus votos foram contados, mas a lista não foi refeita. Fale com ${who(owner)}.`,
-    indisponivel: () => 'Não deu pra enviar os votos agora. Tente de novo.',
+    indisponivel: () =>
+      'Não deu para enviar os votos agora. Tente de novo daqui a pouco.',
     falha: (owner: string | null) =>
       `Deu um problema do nosso lado. Fale com ${who(owner)}.`,
   },

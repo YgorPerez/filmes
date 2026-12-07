@@ -20,7 +20,7 @@ export const GUEST_JOIN = {
       'Já tem alguém com esse nome no filmes. Use outro, com o sobrenome, ou peça pra quem te mandou o link pôr você na lista.',
     limite:
       'A conta de quem te mandou o link já cuida do máximo de Pessoas. Peça pra essa pessoa tirar alguém ou pôr você na lista.',
-    falha: 'Não deu pra entrar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para entrar agora. Tente de novo daqui a pouco.',
   } satisfies Record<JoinRefusal, string>,
 } as const
 
@@ -80,9 +80,9 @@ export const GUEST_IMPORT = {
     fonte:
       'O Letterboxd ou o Trakt não respondeu. Tente de novo daqui a pouco.',
     'trakt-off': 'O Trakt não está ligado aqui. Mande o arquivo.',
-    pedido: 'Não deu pra entender o pedido. Tente de novo.',
-    falha: 'Não deu pra trazer agora. Tente de novo mais tarde.',
-    indisponivel: 'Não deu pra trazer agora. Tente de novo daqui a pouco.',
+    pedido: 'Não deu para entender o pedido. Tente de novo.',
+    falha: 'Não deu para trazer o seu gosto.',
+    indisponivel: 'Não deu para trazer agora. Tente de novo daqui a pouco.',
   } satisfies Record<GuestImportRefusal, string>,
 } as const
 

@@ -24,7 +24,7 @@ export const OthersProfile: Story = {
     const dialog = canvas.getByRole('dialog', { name: 'Bloquear Beto?' })
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveAccessibleDescription(
-      /desbloquear em Amigos, Bloqueados/,
+      /desbloquear, vá em Amigos, Bloqueados/,
     )
   },
 }

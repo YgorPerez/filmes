@@ -230,7 +230,7 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
     .getByRole('button', { name: 'Sim, gravar a correção' })
     .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=corrigida$`))
-  await expect(page.getByText('Correção gravada')).toBeVisible()
+  await expect(page.getByText('Correção salva')).toBeVisible()
   await snap(page, info, 'sessao-corrigida')
   const told = await engineRun((engine) => engine.run(recordedFeedback(id)))
   expect(told?.reactions.find((r) => r.person === 'bruno')?.rating).toBe(6)

@@ -40,7 +40,7 @@ export const TONIGHT = {
   waiting: (missing: Missing) => missingVotes(missing),
   ask: 'Sugerir com os Votos de agora',
   confirm: 'Confirmar',
-  confirming: 'Confirmando…',
+  confirming: 'Salvando…',
   /** Whoever cannot confirm. */
   ownerConfirms: 'Um Dono entre os Presentes confirma.',
   closed: 'Os Votos fecharam.',

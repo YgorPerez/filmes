@@ -88,7 +88,7 @@ it('says a film already on the list was nominated anyway', async () => {
   await nominateTo(/qua, 18 nov$/)
 
   expect(screen.getByRole('status').textContent).toBe(
-    'As Horas Lentas já estava na lista da Sessão; agora diz que você indicou.',
+    'As Horas Lentas já estava na Sessão. Agora diz que você indicou.',
   )
 })
 

@@ -30,6 +30,7 @@ export const YEAR_IN_REVIEW_CARD = {
       `retrospectiva-${year}-${handle}.png`,
     title: (name: string, year: number) =>
       `Retrospectiva de ${year} de ${name}`,
-    failed: 'A imagem não veio. Tente de novo ou baixe a imagem.',
+    failed:
+      'Não deu para compartilhar a imagem. Tente de novo ou baixe a imagem.',
   },
 }

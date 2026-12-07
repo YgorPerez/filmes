@@ -72,7 +72,7 @@ export const TouchDrag: Story = {
     await fireEvent.pointerDown(first, { ...touch, button: 0 })
     await waitFor(() =>
       expect(canvasElement.querySelector('[data-list-index="0"]')).toHaveClass(
-        'bg-surface',
+        'bg-sunken',
       ),
     )
     await fireEvent.pointerMove(window, {

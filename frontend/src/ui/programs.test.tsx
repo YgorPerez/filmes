@@ -37,7 +37,7 @@ describe('ProgramList', () => {
     })
 
     const remove = region.getByRole('form', {
-      name: 'Tirar o Programa Sexta com a Iara',
+      name: 'Excluir o Programa Sexta com a Iara',
     }) as HTMLFormElement
     expect(fieldsOf(remove)).toEqual({
       acao: 'tirar',

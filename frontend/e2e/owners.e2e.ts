@@ -103,10 +103,10 @@ async function writeOwnTaste(page: Page, dono: Dono) {
   await area.getByText('Acrescentar Declarado', { exact: true }).click()
   const form = area.getByRole('form', { name: 'Acrescentar Declarado' })
   await form.getByLabel('O que foi dito').fill(`a ${dono.name} gosta de drama`)
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   // The notice shows in the section that posted; Meu gosto has other
   // statuses (the Avisos switch, #582).
-  await expect(area.getByRole('status')).toHaveText('Declarado gravado.')
+  await expect(area.getByRole('status')).toHaveText('Declarado salvo.')
   await expect(area).toContainText(`a ${dono.name} gosta de drama`)
 }
 
@@ -152,8 +152,8 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
   await expect(form).toContainText('descrição de Bruno')
   await snap(bruno, info, 'relato-bruno-on-vera-form')
   await form.getByLabel('O que foi dito').fill('a Vera adora suspense')
-  await form.getByRole('button', { name: 'Gravar' }).click()
-  await expect(notice(bruno)).toHaveText('Relato gravado.')
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(notice(bruno)).toHaveText('Relato salvo.')
   await expect(told).toContainText('a Vera adora suspense')
   await bruno.close()
 

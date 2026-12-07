@@ -12,7 +12,7 @@ export const RELEASES = {
   tmdbLabel: (title: string) => `${title} no TMDB`,
   noSourceTitle: 'O TMDB não respondeu',
   noSource:
-    'Os lançamentos vêm do TMDB, que não respondeu agora. Tente de novo mais tarde.',
-  failed: 'Não deu para ler os lançamentos agora',
+    'Os lançamentos vêm do TMDB, que não respondeu agora. Tente de novo daqui a pouco.',
+  failed: 'Não deu para carregar os lançamentos agora',
   failedHint: 'Tente de novo daqui a pouco.',
 } as const

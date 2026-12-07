@@ -35,7 +35,7 @@ export const FILM_PAGE = {
    * quotes around it. */
   review: 'Sua resenha',
   predicted: (value: string, raters: number) =>
-    `Nota prevista para você: ${value} · pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
+    `Nota prevista para você: ${value}, pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
   why: 'Por que você vai gostar',
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
@@ -43,8 +43,7 @@ export const FILM_PAGE = {
   withoutFact: 'Nenhum fato seu sobre este filme ainda.',
   withoutFactShow: 'Nenhum fato seu sobre esta série ainda.',
   unavailableTitle: 'A página não abriu',
-  unavailable:
-    'O site teve um problema, e ele ficou registrado. Tente de novo em instantes.',
+  unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {
     title: 'Esse filme não está na prateleira',
     lead: 'Ele não está no Catálogo, ou o endereço veio cortado.',

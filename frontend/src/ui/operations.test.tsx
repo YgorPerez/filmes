@@ -749,7 +749,7 @@ describe('the push, a clear queue and pushing off', () => {
     })
     const area = region(OPERATIONS.push.title)
     expect(within(area).getByRole('status').textContent).toBe(
-      'Em dia · último envio em 20 nov 2026, 12:00.',
+      'Em dia. Último envio em 20 nov 2026, 12:00.',
     )
   })
 
@@ -757,7 +757,7 @@ describe('the push, a clear queue and pushing off', () => {
     show(page({ push: { ...STATUS, lastError: 'not a git repository' } }))
     const area = region(OPERATIONS.push.title)
     expect(within(area).getByRole('alert').textContent).toContain(
-      'Não foi possível ler a fila de envio.',
+      'Não deu para carregar a fila de envio.',
     )
     expect(within(area).queryByText(/Em dia/)).toBeNull()
   })

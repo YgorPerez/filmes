@@ -120,7 +120,7 @@ export const STATS = {
   ratedCaption: (title: string) =>
     `${title} de maior nota, pela média de 1 a 10`,
   /** No item has enough rated films for "Maior nota". */
-  fewRated: 'Nenhum tem filmes com Nota suficientes para entrar aqui ainda.',
+  fewRated: 'Ainda faltam filmes com Nota para esta lista.',
   calendar: {
     title: 'Calendário',
     streak: (weeks: number) =>

@@ -97,6 +97,6 @@ it('says when the page could not be read', () => {
   render(<Releases page={null} order="data" />)
 
   expect(screen.getByRole('alert').textContent).toContain(
-    'Não deu para ler os lançamentos agora',
+    'Não deu para carregar os lançamentos agora',
   )
 })

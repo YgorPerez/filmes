@@ -46,13 +46,11 @@ export function SessionDelete({
           </h2>
           <p id={description} className="text-fg-2">
             A Sessão sai da lista, da Satisfação e do Histórico de apostas. O
-            link deixa de aceitar respostas e as perguntas par a par pendentes
-            são descartadas. O que já foi enviado ao Trakt fica lá.
+            link para de aceitar respostas, e as respostas par a par que
+            esperavam decisão saem. O que já foi para o Trakt fica lá.
           </p>
           {hasFacts && <FactsChoice />}
-          <p className="text-caption text-fg-2">
-            A exclusão não pode ser desfeita pelo app.
-          </p>
+          <p className="text-caption text-fg-2">O app não desfaz a exclusão.</p>
           <PostFailed failed={failed} />
           <DeleteActions
             busy={busy !== null}
@@ -81,7 +79,7 @@ function FactsChoice() {
       </label>
       <label className="flex items-start gap-sm">
         <input type="radio" name="modo" value="erase" required />
-        <span>Apagar tudo. Os Fatos da Sessão são removidos.</span>
+        <span>Apagar tudo, com os Fatos da Sessão.</span>
       </label>
     </fieldset>
   )

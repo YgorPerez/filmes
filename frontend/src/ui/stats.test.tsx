@@ -93,9 +93,7 @@ it('says when nothing has enough Notas for the highest rated', async () => {
     .setup()
     .click(within(genres).getByRole('button', { name: 'Maior nota' }))
   expect(
-    within(genres).getByText(
-      'Nenhum tem filmes com Nota suficientes para entrar aqui ainda.',
-    ),
+    within(genres).getByText('Ainda faltam filmes com Nota para esta lista.'),
   ).toBeTruthy()
   expect(
     screen.getByText('4 filmes sem duração conhecida ficaram fora das horas.'),

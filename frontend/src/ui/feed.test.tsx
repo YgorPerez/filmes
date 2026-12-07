@@ -73,7 +73,7 @@ it('asks for the next page by hand, and says when it failed (#895)', () => {
   rerender(
     <FeedScreen page={page} more={{ more, loading: false, failed: true }} />,
   )
-  expect(screen.getByText('Não deu para carregar mais agora.')).toBeTruthy()
+  expect(screen.getByText('Não deu para trazer mais.')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
   // The last page says it is the end, with no button.
   rerender(

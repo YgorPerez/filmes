@@ -60,7 +60,7 @@ export const GuideQuestion: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Como quer ser chamado?')).toBeVisible()
     await expect(
-      canvas.getByText(/Outra Pessoa já atende por esse nome/),
+      canvas.getByText(/Outra Pessoa já tem esse nome/),
     ).toBeVisible()
   },
 }

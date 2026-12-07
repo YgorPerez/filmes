@@ -200,22 +200,12 @@ describe('FlagsQueue', () => {
 })
 
 describe('BlockedPeople', () => {
-  it('unblocks each, back to Meu gosto', () => {
-    render(
-      <BlockedPeople
-        people={[{ handle: 'beto', name: 'Beto', since: '2026-11-20' }]}
-      />,
-    )
+  it('links to Bloqueados under Amigos, with the count', () => {
+    render(<BlockedPeople count={1} />)
     expect(
-      fieldsOf(screen.getByRole('button', { name: 'Desbloquear Beto' })),
-    ).toEqual({ acao: 'desbloquear', perfil: 'beto', voltar: '/meu-gosto' })
-  })
-
-  it('says when there is none, or when it cannot read them', () => {
-    const { rerender } = render(<BlockedPeople people={[]} />)
-    expect(screen.getByText('Você não bloqueou ninguém.')).toBeTruthy()
-    rerender(<BlockedPeople people={null} />)
-    expect(screen.getByRole('alert')).toBeTruthy()
+      screen.getByRole('link', { name: /Bloqueados/ }).getAttribute('href'),
+    ).toBe('/amigos/bloqueados')
+    expect(screen.getByText('1 pessoa')).toBeTruthy()
   })
 })
 

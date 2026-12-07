@@ -85,7 +85,7 @@ test('Bruno wants a film from its page, rates it in one tap, and Meu gosto → N
   })
   await actions.getByRole('button', { name: 'Nota 7', exact: true }).click()
 
-  await expect(page.getByRole('status')).toHaveText('Nota gravada.')
+  await expect(page.getByRole('status')).toHaveText('Nota salva.')
   await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
   await expect(
     actions.getByRole('button', { name: 'Nota 7', exact: true }),

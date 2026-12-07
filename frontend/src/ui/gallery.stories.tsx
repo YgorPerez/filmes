@@ -164,7 +164,7 @@ export const Unavailable: Story = {
   args: { gallery: null },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText('A Galeria não abriu agora.'),
+      within(canvasElement).getByText('Não deu para abrir a Galeria agora.'),
     ).toBeVisible()
   },
 }

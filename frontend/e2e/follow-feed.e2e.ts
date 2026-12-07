@@ -81,7 +81,7 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   await expect(page).toHaveURL(
     new RegExp(`/u/${writer.slug}\\?seguir=seguindo$`),
   )
-  await expect(notice(page)).toContainText('aparece no seu Feed')
+  await expect(notice(page)).toContainText('aparecem no seu Feed')
   await expect(page.getByText(`Você segue ${writer.name}.`)).toBeVisible()
   await snap(page, info, 'perfil-seguindo')
 

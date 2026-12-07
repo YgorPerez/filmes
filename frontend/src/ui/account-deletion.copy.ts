@@ -35,7 +35,8 @@ export const ACCOUNT_DELETION = {
     handle: 'O que você digitou não é o seu nome de usuário. Nada foi apagado.',
     indisponivel:
       'Este servidor ainda não exclui contas. Nada foi apagado; tente de novo mais tarde.',
-    falha: 'A exclusão falhou e nada foi apagado. Tente de novo mais tarde.',
+    falha:
+      'Não deu para excluir a conta. Nada foi apagado; tente de novo daqui a pouco.',
   },
   unavailable:
     'Este servidor ainda não exclui contas: os dados ainda moram no histórico do git. Tente de novo depois da mudança para o banco.',

@@ -19,16 +19,16 @@ import {
 } from '#/content/list-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { useHydrated } from './kit/fetch-form'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
+import { TextArea, TextField } from './ds/field'
+import { Notice } from './ds/notice'
+import { Panel } from './ds/panel'
 import { Icon } from './kit/icon'
 import { useBeforeUnload } from './kit/leave-guard'
 import { Option } from './kit/option'
 import { Screen } from './ds/screen'
 import { Button, buttonClass } from './ds/button'
-import { Alert, Notice } from './kit/status'
 import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
-import { LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'
+import { FILM_LIST, LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'
 import { SessionFilmLookup } from './film-lookup'
 
 // Her Lista's editor (#596, map #459), at `/listas/<id>`: the title, the
@@ -283,14 +283,14 @@ function Editor({
       }
     >
       {refusal ? (
-        <Alert>{MY_LISTS_COPY.refusals[refusal]}</Alert>
+        <Notice tone="alert">{MY_LISTS_COPY.refusals[refusal]}</Notice>
       ) : (
-        done && <Notice>{MY_LISTS_COPY.done[done]}</Notice>
+        done && <Notice tone="ok">{MY_LISTS_COPY.done[done]}</Notice>
       )}
       <form
         method="post"
         action={LIST_ACTIONS.save}
-        className="flex flex-col gap-3xl"
+        className="flex flex-col gap-6"
         onSubmit={() => {
           sent.current = true
           onUnsaved?.(false)
@@ -312,87 +312,79 @@ function Editor({
           {text.save}
         </button>
         <input type="hidden" name="id" value={list.id} />
-        <Details list={list} ranked={ranked} onRanked={setRanked} />
-        <section
-          id="filmes"
-          aria-labelledby="filmes-titulo"
-          className="flex scroll-mt-2xl flex-col gap-lg"
-        >
-          <div className="flex flex-col gap-xs">
-            <h2 id="filmes-titulo" className="font-display text-title">
-              {text.films.title}
-            </h2>
-            {live && items.length > 1 && (
-              <p className="text-ink-2">{text.films.lead}</p>
+        <Panel id="sobre-titulo" title={text.about}>
+          <Details list={list} ranked={ranked} onRanked={setRanked} />
+        </Panel>
+        <div id="filmes" className="scroll-mt-4">
+          <Panel
+            id="filmes-titulo"
+            title={text.films.title}
+            aside={items.length > 0 ? FILM_LIST.films(items.length) : undefined}
+            lead={live && items.length > 1 ? text.films.lead : undefined}
+          >
+            {items.length === 0 ? (
+              <p className="text-body-m text-fg-2">{text.films.empty}</p>
+            ) : (
+              <VirtualGrid
+                ordered
+                items={items}
+                keyOf={(item) => item.film}
+                label={text.films.title}
+                columns={ONE_COLUMN}
+                estimateRow={ROW_HEIGHT}
+                className="flex flex-col"
+                renderItem={(item, index) => (
+                  <Row
+                    item={item}
+                    index={index}
+                    count={items.length}
+                    ranked={ranked}
+                    live={live}
+                    dragging={dragged === item.film}
+                    onNote={(note) =>
+                      change(
+                        items.map((i, n) => (n === index ? { ...i, note } : i)),
+                      )
+                    }
+                    onMove={(by) => move(index, by)}
+                    onRemove={() => remove(index)}
+                    onDragStart={() => {
+                      dragFrom.current = index
+                      setDragged(item.film)
+                    }}
+                  />
+                )}
+              />
             )}
-          </div>
-          {items.length === 0 ? (
-            <p className="text-ink-2">{text.films.empty}</p>
-          ) : (
-            <VirtualGrid
-              ordered
-              items={items}
-              keyOf={(item) => item.film}
-              label={text.films.title}
-              columns={ONE_COLUMN}
-              estimateRow={ROW_HEIGHT}
-              className="flex flex-col"
-              renderItem={(item, index) => (
-                <Row
-                  item={item}
-                  index={index}
-                  count={items.length}
-                  ranked={ranked}
-                  live={live}
-                  dragging={dragged === item.film}
-                  onNote={(note) =>
-                    change(
-                      items.map((i, n) => (n === index ? { ...i, note } : i)),
-                    )
-                  }
-                  onMove={(by) => move(index, by)}
-                  onRemove={() => remove(index)}
-                  onDragStart={() => {
-                    dragFrom.current = index
-                    setDragged(item.film)
-                  }}
-                />
-              )}
-            />
-          )}
-          {/* What the form saves, from the state: a row off the page has
+            {/* What the form saves, from the state: a row off the page has
               no fields. Before the JavaScript, each row has its own. */}
-          {live &&
-            items.map((item) => (
-              <span key={item.film} hidden>
-                <input type="hidden" name="filme" value={item.film} />
-                <input type="hidden" name="nota" value={item.note} />
-              </span>
-            ))}
-          <p aria-live="polite" className="sr-only">
-            {said}
-          </p>
-        </section>
-        <section
-          id="adicionar"
-          aria-labelledby="adicionar-titulo"
-          className="flex scroll-mt-2xl flex-col gap-lg"
-        >
-          <h2 id="adicionar-titulo" className="font-display text-title">
-            {text.add.title}
-          </h2>
-          <SessionFilmLookup
-            name={SEARCH_FIELD}
-            label={text.add.label}
-            answer={search}
-            onPick={add}
-            pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
-          />
-        </section>
+            {live &&
+              items.map((item) => (
+                <span key={item.film} hidden>
+                  <input type="hidden" name="filme" value={item.film} />
+                  <input type="hidden" name="nota" value={item.note} />
+                </span>
+              ))}
+            <p aria-live="polite" className="sr-only">
+              {said}
+            </p>
+          </Panel>
+        </div>
+        <div id="adicionar" className="scroll-mt-4">
+          <Panel id="adicionar-titulo" title={text.add.title}>
+            <SessionFilmLookup
+              name={SEARCH_FIELD}
+              label={text.add.label}
+              answer={search}
+              onPick={add}
+              pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
+            />
+          </Panel>
+        </div>
         <SaveBar dirty={dirty} />
       </form>
-      <details className="flex flex-col gap-md border-t border-rule pt-xl">
-        <summary className="min-h-touch cursor-pointer content-center text-ink-2 underline underline-offset-3">
+      <details className="flex flex-col gap-3 border-t border-line pt-6 font-ui">
+        <summary className="min-h-11 cursor-pointer content-center text-control-m text-fg-2 underline underline-offset-3">
           {text.remove.summary}
         </summary>
         <form
@@ -402,11 +394,11 @@ function Editor({
             sent.current = true
             onUnsaved?.(false)
           }}
-          className="flex flex-col items-start gap-md pt-md"
+          className="flex flex-col items-start gap-3 pt-3"
         >
-          <p className="text-ink-2">{text.remove.lead}</p>
+          <p className="text-body-m text-fg-2">{text.remove.lead}</p>
           <input type="hidden" name="id" value={list.id} />
-          <Button type="submit" variant="secondary">
+          <Button type="submit" variant="danger">
             {text.remove.confirm}
           </Button>
         </form>
@@ -424,13 +416,13 @@ function SaveBar({ dirty }: { dirty: boolean }) {
       data-action-bar={dirty ? '' : undefined}
       className={
         dirty
-          ? 'sticky bottom-0 z-10 flex flex-wrap items-center gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe'
-          : 'flex flex-wrap items-center gap-md'
+          ? 'sticky bottom-0 z-10 flex flex-wrap items-center gap-3 rounded-t-md border-x border-t border-line bg-raised px-4 pt-2 pb-bar-safe font-ui'
+          : 'flex flex-wrap items-center gap-3 font-ui'
       }
     >
       <Button type="submit">{text.save}</Button>
       {dirty && (
-        <span role="status" className="text-meta text-ink-2">
+        <span role="status" className="text-caption text-fg-2">
           {text.unsaved}
         </span>
       )}
@@ -448,37 +440,32 @@ type DetailsProps = {
 function Details({ list, ranked, onRanked }: DetailsProps) {
   const { fields } = LIST_EDITOR
   return (
-    <div className="flex flex-col gap-xl">
-      <FieldLabel label={fields.title}>
-        <input
-          name="titulo"
-          required
-          maxLength={100}
-          defaultValue={list.title}
-          autoComplete="off"
-          className={`${FIELD} w-full`}
-        />
-      </FieldLabel>
-      <FieldLabel label={fields.description} hint={fields.descriptionHint}>
-        <textarea
-          name="descricao"
-          rows={3}
-          defaultValue={list.description ?? ''}
-          className={`${FIELD} w-full`}
-        />
-      </FieldLabel>
-      <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-5">
+      <TextField
+        label={fields.title}
+        name="titulo"
+        required
+        maxLength={100}
+        defaultValue={list.title}
+        autoComplete="off"
+      />
+      <TextArea
+        label={fields.description}
+        hint={fields.descriptionHint}
+        name="descricao"
+        rows={3}
+        defaultValue={list.description ?? ''}
+      />
+      <div className="flex flex-col gap-1">
         <div className="self-start">
           <Option name="numerada" checked={ranked} onChange={onRanked}>
             {fields.ranked}
           </Option>
         </div>
-        <p className="text-meta text-ink-2">{fields.rankedHint}</p>
+        <p className="text-caption text-fg-2">{fields.rankedHint}</p>
       </div>
-      <fieldset className="flex flex-col gap-sm">
-        <legend className="mb-xs font-display text-field-label">
-          {fields.visibility}
-        </legend>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-control-s">{fields.visibility}</legend>
         <Option
           type="radio"
           shape="row"
@@ -488,7 +475,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
         >
           <span className="flex flex-col">
             <span>{fields.public}</span>
-            <span className="font-normal text-ink-2">{fields.publicHint}</span>
+            <span className="font-normal text-fg-2">{fields.publicHint}</span>
           </span>
         </Option>
         <Option
@@ -500,7 +487,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
         >
           <span className="flex flex-col">
             <span>{fields.private}</span>
-            <span className="font-normal text-ink-2">{fields.privateHint}</span>
+            <span className="font-normal text-fg-2">{fields.privateHint}</span>
           </span>
         </Option>
       </fieldset>
@@ -508,7 +495,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
   )
 }
 
-const ARROW = `${buttonClass({ variant: 'secondary' })} min-w-touch px-md`
+const ARROW = `${buttonClass({ variant: 'secondary' })} min-w-11 px-3`
 
 /** A film of the Lista: its place when numbered, the title, her note, and
  * the arrows and "Tirar". */
@@ -554,39 +541,37 @@ function Row({
   return (
     <div
       data-list-index={index}
-      className={`flex flex-col gap-sm border-t border-rule py-lg ${dragging ? 'bg-surface' : ''}`}
+      className={`flex flex-col gap-2 border-t border-line py-4 first:border-t-0 ${dragging ? 'bg-sunken' : ''}`}
     >
       {!live && <input type="hidden" name="filme" value={item.film} />}
-      <div className="flex items-start gap-sm">
+      <div className="flex items-start gap-2">
         {live && (
           <span
             aria-hidden="true"
             data-drag-handle=""
             onPointerDown={grab}
-            className="grid min-h-touch min-w-touch cursor-grab touch-none place-items-center text-ink-2 select-none"
+            className="grid min-h-11 min-w-11 cursor-grab touch-none place-items-center text-fg-2 select-none"
           >
             <Icon name="grip" className="size-[18px]" />
           </span>
         )}
-        <h3 className="flex min-w-0 flex-1 gap-sm self-center font-display text-row-title text-balance">
+        <h3 className="flex min-w-0 flex-1 gap-2 self-center text-title-s text-balance">
           {ranked && (
-            <span className="text-ink-2 tabular-nums">{index + 1}º</span>
+            <span className="text-fg-2 tabular-nums">{index + 1}º</span>
           )}
           <span className="min-w-0 break-words">{name}</span>
         </h3>
       </div>
-      <label className="flex flex-col gap-xs">
-        <span className="sr-only">{films.note(name)}</span>
-        <textarea
-          name={live ? undefined : 'nota'}
-          rows={2}
-          value={item.note}
-          placeholder={films.notePlaceholder}
-          onChange={(e) => onNote(e.target.value)}
-          className={`${FIELD} w-full`}
-        />
-      </label>
-      <div className="flex flex-wrap gap-sm">
+      <TextArea
+        label={films.note(name)}
+        hideLabel
+        hint={films.noteHint}
+        name={live ? undefined : 'nota'}
+        rows={2}
+        value={item.note}
+        onChange={(e) => onNote(e.target.value)}
+      />
+      <div className="flex flex-wrap gap-2">
         <button
           type="submit"
           id={buttonId(item.film, 'up')}
