@@ -455,7 +455,8 @@ describe('billboardsFromEngine with the Painel (#495)', () => {
 })
 
 /** A Session of Bruno's 4 films, by the fixture's ranking tt9000104
- * (1h44), tt9000203 (1h49), tt9000403 (1h40) and tt9000105 (1h57). */
+ * (1h44, 2021), tt9000203 (1h49, 2022), tt9000403 (1h40, 2016) and
+ * tt9001001 (1h43, 2019). */
 const openedOfBruno = async (fixture: Fixture, since?: number) => {
   commitAll(fixture.data)
   const engine = makeEngine(fixture.vars)
@@ -507,7 +508,7 @@ describe('billboardsFromEngine reads the acrescentar into the request', () => {
         'tt9000104',
         'tt9000203',
         'tt9000403',
-        'tt9000105',
+        'tt9001001',
       ])
     } finally {
       await engine.dispose()
@@ -517,25 +518,25 @@ describe('billboardsFromEngine reads the acrescentar into the request', () => {
   it('takes out a kept film that breaks a new Restrição', async () => {
     const { engine, add, model } = await openedOfBruno(useFixture())
     try {
-      const done = await add('até 110 minutos')
+      const done = await add('até 104 minutos')
 
       expect(done).toMatchObject({
         exitCode: 0,
         output: {
           regenerated: true,
-          note: { reading: { understood: ['até 1h50'], notUnderstood: [] } },
+          note: { reading: { understood: ['até 1h44'], notUnderstood: [] } },
         },
       })
       const redone = await model()
       expect(redone.dropped.map((d) => [d.id, d.reason])).toEqual([
-        ['tt9000105', 'até 1h50'],
+        ['tt9000203', 'até 1h44'],
       ])
       expect(
         redone.films.filter((f) => !f.new).map((f) => [f.position, f.id]),
       ).toEqual([
         [1, 'tt9000104'],
-        [2, 'tt9000203'],
         [3, 'tt9000403'],
+        [4, 'tt9001001'],
       ])
     } finally {
       await engine.dispose()
@@ -628,7 +629,6 @@ describe('billboardsFromEngine reads Parecidos and years in the acrescentar', ()
       })
       expect((await model()).dropped.map((d) => [d.id, d.reason])).toEqual([
         ['tt9000203', 'até 2021'],
-        ['tt9000105', 'até 2021'],
       ])
     } finally {
       await engine.dispose()
@@ -684,7 +684,7 @@ describe('billboardsFromEngine with an acrescentar it cannot read', () => {
     try {
       const long = 'leve '.repeat(120).trim()
 
-      const done = await add(long, '4 tt9000105 · trocar\n')
+      const done = await add(long, '4 tt9001001 · trocar\n')
 
       expect(done).toEqual({
         exitCode: 0,
