@@ -785,7 +785,9 @@ Círculo de 24px na cor do Presente, inicial em Rubik 700 11px em on-person. Vaz
 
 ### Gráficos
 
-As Estatísticas e a Retrospectiva desenham com peças do kit em `src/ui/`, em SVG inline, sem biblioteca de gráfico (mapa #586).
+As Estatísticas e a Retrospectiva desenham com peças do kit em `src/ui/`, em SVG inline ou em caixas de HTML, sem biblioteca de gráfico (mapa #586). As colunas são caixas, para o texto não crescer com a largura.
+
+- **Largura e título.** Cada gráfico ocupa a largura da página e leva o título à vista em cima (#927); no celular, o que não cabe rola de lado.
 
 - **Cor.** Só os tokens que já existem. Uma série por Pessoa usa a cor dela (person-1 a person-6, dark-person no escuro), na ordem das Pessoas da tela, com a inicial ou o nome ao lado, como manda The One Color Per Person Rule. O resto vai em tinta: ink na barra ou no ponto, ink-2 nos rótulos e eixos, rule-strong no que falta (o resto de uma barra de progresso, o dia sem filme no calendário), rule nas grades. Um gráfico não usa cor de adesivo nem de gênero como série: o laranja continua só o do número e do botão, e o gênero se escreve.
 - **O número escrito.** Todo valor do gráfico aparece também em texto: o rótulo ao lado da barra, o total ao lado do título, ou uma tabela acessível (`<table>` visível ou ligada por `aria-describedby`) quando o gráfico é denso, como o calendário. Força e Presente nunca só por cor: a Força com os pontos e a palavra, o Presente com a inicial ou o nome.

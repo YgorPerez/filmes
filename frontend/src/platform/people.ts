@@ -692,6 +692,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: Restaurar de um pacote (#642).
   not_my_data: 'indisponivel',
   unknown_version: 'indisponivel',
+  // Not met on create: a Retrospectiva not offered yet (#927).
+  not_offered: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
