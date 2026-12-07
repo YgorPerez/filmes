@@ -33,6 +33,12 @@ export function getRouter() {
     ),
     defaultErrorComponent: Failed,
   })
+  // The router's first render, as the page hydrates, would scroll to the
+  // top: whoever scrolled before it (to tap a link low on the Cartaz) saw
+  // the page jump and the tap land elsewhere, and a reload lost the place
+  // the browser kept (#984). The page keeps where it is; each navigation
+  // after sets this again (`resetScroll`).
+  router._scroll.n = false
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router
 }
