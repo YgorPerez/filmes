@@ -151,7 +151,7 @@ it('says why when nothing was written, and leaves the poster as it was', async (
   await userEvent.click(screen.getByRole('button', { name: 'Nota 3' }))
 
   expect(screen.getByRole('status').textContent).toBe(
-    'Não deu para gravar agora. Tente de novo daqui a pouco.',
+    'Não deu para salvar agora. Tente de novo daqui a pouco.',
   )
   expect(
     within(item('As Horas Lentas')).queryByText(/^Já vi/, {
@@ -160,7 +160,7 @@ it('says why when nothing was written, and leaves the poster as it was', async (
   ).toBeNull()
 })
 
-it('has no Já vi before the script, and the “…” menu opens the film’s page', () => {
+it('has no Já vi before the script, and the “…” menu opens the film’s page', async () => {
   render(<GalleryScreen gallery={GALLERY} search={{}} />)
 
   expect(
@@ -171,9 +171,14 @@ it('has no Já vi before the script, and the “…” menu opens the film’s p
   const menu = within(item('As Horas Lentas'))
     .getByText('Mais ações')
     .closest('details')!
+  // Closed, the menu has no rows at all (#1043).
+  expect(within(menu).queryByRole('link')).toBeNull()
+  await userEvent.click(within(menu).getByText('Mais ações'))
   expect(
-    within(menu)
-      .getByRole('link', { name: 'Abrir a página do filme' })
-      .getAttribute('href'),
+    (
+      await within(menu).findByRole('link', {
+        name: 'Abrir a página do filme',
+      })
+    ).getAttribute('href'),
   ).toBe('/filme/tt9000104')
 })

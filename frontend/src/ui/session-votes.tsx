@@ -12,9 +12,9 @@ import {
   type VoteRefusal,
 } from '#/content/session-votes-address'
 import type { VoteDeck } from '#/platform/session-votes'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { linkContentNotes } from '#/content/content-notes'
@@ -61,13 +61,13 @@ import { placed, resting, useSwipe, useThrow, type Vote } from './vote-swipe'
 // the one that counts.
 
 /** The form field each answer posts in. */
-const FIELD: Readonly<Record<Vote, string>> = {
+const FIELD = {
   yes: 'sim',
   no: 'nao',
   like: 'gostei',
   dislike: 'naogostei',
   never: 'nuncamais',
-}
+} as const satisfies Record<Vote, string>
 
 const isSeen = (vote: Vote | undefined) => vote === 'like' || vote === 'dislike'
 
@@ -117,9 +117,7 @@ function useVotes(
     moved.current = true
     const next = films[votes.length + 1]
     setSaid(
-      next
-        ? VOTES.now(votes.length + 2, films.length, next.title)
-        : VOTES.end(...tally([...votes, vote])),
+      next ? VOTES.now(votes.length + 2, films.length, next.title) : VOTES.end,
     )
     setVotes((v) => [...v, vote].slice(0, films.length))
   }
@@ -299,6 +297,12 @@ type CardStepProps = {
   /** She saw it and would rewatch it (#401). */
   rewatch: boolean
   onRewatch: (on: boolean) => void
+  /** What the last post did, said on the deck, which covers the page's
+   * header (#1038). */
+  status?: ReactNode
+  /** Before the JavaScript, the deck's address with her answers so far
+   * (#1038): each card's button asks for it again, on the next card. */
+  again: string | null
 }
 
 /** The deck's own state: the sheet open, Sair asking, her first Voto
@@ -417,6 +421,8 @@ function CardStep({
   said,
   rewatch,
   onRewatch,
+  status,
+  again,
   ...top
 }: CardStepProps) {
   const { state, toss, swipe } = useCardStep(film, cast)
@@ -432,6 +438,7 @@ function CardStep({
             state,
           })}
         />
+        {status && <DeckStatus status={status} />}
         {/* While Sair asks, the deck waits, and looks it (round 5). */}
         <DeckStage
           film={film}
@@ -447,45 +454,96 @@ function CardStep({
           cast={toss.fling}
           busy={toss.leaving}
           quitting={quitting}
+          post={{ film: film.id, again: top.place < top.total ? again : null }}
         />
       </DeckDialog>
       {sheet && (
-        <DeckSheet
+        <CardSheet
           film={film}
           people={people}
-          onClose={() => {
-            setSheet(false)
-            heading.current?.focus()
-          }}
+          heading={heading}
+          close={() => setSheet(false)}
+          fling={toss.fling}
           rewatch={rewatch}
           onRewatch={onRewatch}
-          cast={(vote) => {
-            setSheet(false)
-            toss.fling(vote)
-          }}
         />
       )}
     </>
   )
 }
 
-/** The round buttons, under the stage. */
+/** What the last post did, on the deck. */
+function DeckStatus({ status }: { status: ReactNode }) {
+  return (
+    <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-4">
+      {status}
+    </div>
+  )
+}
+
+/** The card's sheet: closing it gives the focus back to the deck's
+ * heading, and a Voto in it closes it and flings the card. */
+function CardSheet({
+  film,
+  people,
+  heading,
+  close,
+  fling,
+  rewatch,
+  onRewatch,
+}: {
+  film: Film
+  people: VoteDeck['people']
+  heading: RefObject<HTMLHeadingElement | null>
+  close: () => void
+  fling: (vote: Vote) => void
+  rewatch: boolean
+  onRewatch: (on: boolean) => void
+}) {
+  return (
+    <DeckSheet
+      film={film}
+      people={people}
+      onClose={() => {
+        close()
+        heading.current?.focus()
+      }}
+      rewatch={rewatch}
+      onRewatch={onRewatch}
+      cast={(vote) => {
+        close()
+        fling(vote)
+      }}
+    />
+  )
+}
+
+/** The round buttons, under the stage. Before the JavaScript (#1038), on
+ * the last card each one posts her Votos with its own; on another, it
+ * asks for the deck again (`again`) with her answers so far in the query,
+ * and the deck opens on the next card: nothing is sent before the end,
+ * as with the JavaScript. */
 function DeckButtons({
   cast,
   busy,
   quitting,
+  post,
 }: {
   cast: (vote: Vote) => void
   busy: boolean
   quitting: boolean
+  post: Post
 }) {
+  const live = useHydrated()
   return (
-    <div className="mx-auto w-full max-w-[640px] px-2xl pt-sm pb-tab-safe">
+    <div className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe">
+      {!live && post.again && <AgainFields again={post.again} />}
       <VoteButtons
         labelled
         cast={cast}
         busy={busy || quitting}
         dim={quitting}
+        post={post}
       />
     </div>
   )
@@ -570,7 +628,8 @@ function DeckDialog({
       // Esc closes the sheet over it, never the deck.
       onCancel={(event) => event.preventDefault()}
       data-theme="dark"
-      className="m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-case p-0 text-case-ink"
+      // Before the JavaScript opens it, it still covers the page (#1038).
+      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-raised p-0 text-fg"
     >
       <p role="status" className="sr-only">
         {said}
@@ -612,7 +671,7 @@ function DeckSheet({
       onClose={onClose}
       dark
     >
-      <div className="sticky bottom-0 flex flex-col gap-md rounded-panel bg-case py-md">
+      <div className="sticky bottom-0 flex flex-col gap-md rounded-md bg-raised py-md">
         <RewatchToggle on={rewatch} onChange={onRewatch} />
         <SheetWantedToggle film={film.id} />
         <VoteButtons labelled cast={cast} />
@@ -660,20 +719,22 @@ function DeckBar({
   exit: { href: string; voted: boolean; ask: () => void } | null
   help: { open: boolean; toggle: () => void } | null
 }) {
+  // Before the JavaScript (#1038), Sair cannot ask first, so it is a plain
+  // link, and the browser's back takes an answer back.
+  const live = useHydrated()
   return (
-    <div className="mx-auto flex w-full max-w-[640px] items-center gap-xs px-2xl pt-top-safe">
-      {exit && <DeckExit {...exit} />}
+    <div className="mx-auto flex w-full max-w-page items-center gap-xs px-4 pt-top-safe">
+      {exit && <DeckExit {...exit} voted={exit.voted && live} />}
       <DeckPlace place={place} total={total} voter={voter} />
       {help && <HelpButton {...help} />}
-      {back && (
+      {back && live && (
         <button
           type="button"
           onClick={back.undo}
           disabled={back.busy}
           className={buttonVariants({
             variant: 'link',
-            className:
-              '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-case-ink',
+            className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
           })}
         >
           <Icon name="undo" className="size-5" />
@@ -696,7 +757,7 @@ function DeckExit({
   ask: () => void
 }) {
   const look =
-    '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-round text-case-ink'
+    '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg'
   return voted ? (
     <button
       type="button"
@@ -725,13 +786,13 @@ function DeckPlace({
   voter: Voter | null
 }) {
   return (
-    <p className="flex min-w-0 flex-1 items-center gap-xs text-meta text-case-ink-2 tabular-nums">
+    <p className="flex min-w-0 flex-1 items-center gap-xs text-caption text-fg-2 tabular-nums">
       {voter && (
         <>
           <span aria-hidden="true">
             <Avatar person={voter} />
           </span>
-          <strong className="truncate font-display text-case-ink max-[480px]:sr-only">
+          <strong className="truncate text-fg max-[480px]:sr-only">
             {voter.name}
           </strong>
           <span aria-hidden="true" className="max-[480px]:hidden">
@@ -753,11 +814,11 @@ function HelpButton({ open, toggle }: { open: boolean; toggle: () => void }) {
       aria-expanded={open}
       aria-controls={HELP}
       aria-label={VOTES.help}
-      className="grid size-touch cursor-pointer place-items-center rounded-round font-display text-control text-case-ink"
+      className="grid size-touch cursor-pointer place-items-center rounded-full text-control-m text-fg"
     >
       <span
         aria-hidden="true"
-        className="grid size-7 place-items-center rounded-round border-(length:--border-width-stroke) border-case-ink"
+        className="grid size-7 place-items-center rounded-full border border-line-strong"
       >
         ?
       </span>
@@ -782,16 +843,16 @@ function DeckLeave({
   stay: () => void
 }) {
   return (
-    <div className="mx-auto w-full max-w-[492px] px-2xl pb-xs">
+    <div className="mx-auto w-full max-w-[492px] px-4 pb-xs">
       <div
         role="group"
         aria-label={VOTES.leaveAsk(voted)}
-        className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg text-ink"
+        className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-fg"
       >
         <p
           ref={(question) => question?.focus()}
           tabIndex={-1}
-          className="font-display font-bold outline-none"
+          className="font-bold outline-none"
         >
           {VOTES.leaveAsk(voted)}
         </p>
@@ -817,10 +878,10 @@ function DeckHelp() {
   return (
     <div
       id={HELP}
-      className="mx-auto flex w-full max-w-[492px] flex-col gap-2xs px-2xl pb-xs text-meta"
+      className="mx-auto flex w-full max-w-[492px] flex-col gap-2xs px-4 pb-xs text-caption"
     >
       <VoteRule />
-      <p className="text-case-ink-2">
+      <p className="text-fg-2">
         <span className="keyboard:hidden">{VOTES.hint.touch}</span>
         <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
       </p>
@@ -846,13 +907,43 @@ type VoteCardsProps = {
   /** Where her swipe in progress is kept across a reload (#967), until
    * she sends; null keeps nothing. */
   draft?: string | null
+  /** What the last post did, said over the cards (`CardStep`). */
+  status?: ReactNode
+  /** Before the JavaScript, the deck's address each card asks for again
+   * (#1038), and her answers so far, which it came with. */
+  again?: string | null
+  answered?: ReadonlyMap<string, Vote>
+}
+
+/** Her answers the deck's address came with (#1038), from the first card
+ * on, up to the first card without one. */
+function answeredSoFar(
+  films: readonly Film[],
+  answered: ReadonlyMap<string, Vote>,
+): Vote[] {
+  const votes: Vote[] = []
+  for (const film of films) {
+    const vote = answered.get(film.id)
+    if (!vote) break
+    votes.push(vote)
+  }
+  return votes
 }
 
 /** The deck's state: her votes, her Ordem, her reveria and the step she
  * is on. */
-function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
+function useDeck(
+  deck: VoteDeck,
+  revote: boolean,
+  draft: string | null,
+  answered: ReadonlyMap<string, Vote>,
+) {
   const { films, standing, kept } = deckParts(deck, revote)
-  const voting = useVotes(films, kept, draft)
+  const voting = useVotes(
+    films,
+    answered.size > 0 ? answeredSoFar(films, answered) : kept,
+    draft,
+  )
   const { votes, say, film, recap, change } = voting
   const order = useOrder({
     deck,
@@ -868,6 +959,8 @@ function useDeck(deck: VoteDeck, revote: boolean, draft: string | null) {
   return { films, standing, voting, order, step, rewatch }
 }
 
+const NONE_ANSWERED: ReadonlyMap<string, Vote> = new Map()
+
 export function VoteCards({
   deck,
   revote = false,
@@ -878,11 +971,15 @@ export function VoteCards({
   exit = null,
   voter = null,
   draft = null,
+  status,
+  again = null,
+  answered = NONE_ANSWERED,
 }: VoteCardsProps) {
   const { films, standing, voting, order, step, rewatch } = useDeck(
     deck,
     revote,
     draft,
+    answered,
   )
   const { votes, film } = voting
   return (
@@ -917,6 +1014,8 @@ export function VoteCards({
             exit={exit}
             voter={voter}
             rewatch={rewatch}
+            status={status}
+            again={again}
           />
         ) : (
           <AfterCards
@@ -943,6 +1042,8 @@ function DeckCard({
   exit,
   voter,
   rewatch,
+  status,
+  again,
 }: {
   film: Film
   films: readonly Film[]
@@ -951,6 +1052,8 @@ function DeckCard({
   exit: string | null
   voter: Voter | null
   rewatch: ReturnType<typeof useRewatch>
+  status: ReactNode
+  again: string | null
 }) {
   const { votes, heading, cast, back, said } = voting
   return (
@@ -969,6 +1072,8 @@ function DeckCard({
       said={said}
       rewatch={rewatch.films.has(film.id)}
       onRewatch={(on) => rewatch.set(film.id, on)}
+      status={status}
+      again={again}
     />
   )
 }
@@ -1035,58 +1140,81 @@ const BUTTONS = [
     vote: 'no',
     label: VOTES.no,
     icon: 'close',
-    look: 'size-15 text-sticker-pink',
+    look: 'size-15 text-fg',
   },
   {
     vote: 'dislike',
     label: VOTES.dislike,
     icon: 'thumbsDown',
-    look: 'size-12 text-case-ink',
+    look: 'size-12 text-fg',
   },
   {
     vote: 'like',
     label: VOTES.like,
     icon: 'star',
-    look: 'size-12 text-case-ink',
+    look: 'size-12 text-fg',
   },
   {
     vote: 'yes',
     label: VOTES.yes,
     icon: 'heart',
-    look: 'size-15 text-sticker-green',
+    look: 'size-15 text-brand-ink',
   },
 ] as const
 
+/** The card a deck's button answers before the JavaScript, and, but on
+ * the last card, the deck's address it asks for again. */
+type Post = { film: string; again: string | null }
+
+/** The query of the deck's address, as the form's own fields: a GET
+ * form drops its action's query. */
+function AgainFields({ again }: { again: string }) {
+  const query = new URLSearchParams(again.split('?')[1] ?? '')
+  return [...query].map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ))
+}
+
 /** The four round buttons, named by what they answer; in the sheet, where
  * no rule shows, with their word under them (`labelled`). Before the page
- * hydrates they do nothing, so they wait disabled: a tap then would be
- * lost; so do they while a card flies (`busy`). */
+ * hydrates, the deck's post their Voto on the card (`post`, #1038) and the
+ * sheet's wait disabled: a tap then would be lost; they wait while a card
+ * flies too (`busy`). */
 function VoteButtons({
   cast,
   busy = false,
   dim = false,
   labelled = false,
+  post,
 }: {
   cast: (vote: Vote) => void
   busy?: boolean
   /** Waiting for longer than a card's flight: they look off too. */
   dim?: boolean
   labelled?: boolean
+  post?: Post
 }) {
   const live = useHydrated()
+  const plain = !live && post !== undefined
   return (
     <div className="flex items-start justify-center gap-lg">
       {BUTTONS.map((button) => (
         <button
           key={button.vote}
-          type="button"
-          disabled={!live || busy}
-          onClick={() => cast(button.vote)}
+          type={plain ? 'submit' : 'button'}
+          {...(plain && { name: FIELD[button.vote], value: post.film })}
+          {...(plain &&
+            post.again && {
+              formMethod: 'get',
+              formAction: post.again.split('?')[0],
+            })}
+          disabled={!plain && (!live || busy)}
+          onClick={plain ? undefined : () => cast(button.vote)}
           aria-label={labelled ? undefined : button.label}
-          className="flex w-16 cursor-pointer flex-col items-center gap-xs font-body text-meta leading-tight text-case-ink disabled:cursor-default"
+          className="flex w-16 cursor-pointer flex-col items-center gap-xs text-caption leading-tight text-fg disabled:cursor-default"
         >
           <span
-            className={`grid place-items-center rounded-round border border-case-ink/15 bg-case-ink/8 ${button.look} ${live && !dim ? '' : 'opacity-60'}`}
+            className={`grid place-items-center rounded-full border border-fg/15 bg-fg/8 ${button.look} ${(live || plain) && !dim ? '' : 'opacity-60'}`}
           >
             <Icon
               name={button.icon}
@@ -1137,16 +1265,12 @@ function VoteRecap({
   return (
     <>
       <div className="flex flex-col gap-xs">
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          className="font-display text-step-title outline-none"
-        >
+        <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
           {VOTES.summary(...tally(votes))}
         </h2>
         {/* The page's title already says "Revise": the line says only
             how (#939). */}
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {revote ? VOTES.kept : VOTES.recap}
         </p>
       </div>
@@ -1162,7 +1286,7 @@ function VoteRecap({
         ))}
       </ul>
       {leaving.length > 0 && (
-        <p className="font-display font-bold">{VOTES.leaving(leaving)}</p>
+        <p className="font-bold">{VOTES.leaving(leaving)}</p>
       )}
       {asking ? (
         <RestartAsk
@@ -1213,7 +1337,7 @@ function RecapActions({
   return (
     // Sticks to the screen's foot: on a phone, five rows push Pôr em ordem
     // out of sight (#939).
-    <div className="sticky bottom-0 z-10 -mx-2xl flex flex-wrap items-center justify-between gap-lg bg-ground px-2xl pt-sm pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg">
+    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-lg bg-canvas px-4 pt-sm pb-tab-safe">
       {rank ? (
         <button
           type="button"
@@ -1256,12 +1380,12 @@ function RestartAsk({
     <div
       role="group"
       aria-label={VOTES.restartAsk(answers)}
-      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg"
     >
       <p
         ref={(question) => question?.focus()}
         tabIndex={-1}
-        className="font-display font-bold outline-none"
+        className="font-bold outline-none"
       >
         {VOTES.restartAsk(answers)}
       </p>
@@ -1292,25 +1416,25 @@ const CHOICES = [
     vote: 'no',
     label: VOTES.no,
     icon: 'close',
-    on: 'border-sticker-pink bg-sticker-pink text-on-sticker',
+    on: 'border-excluded bg-excluded text-on-excluded',
   },
   {
     vote: 'dislike',
     label: VOTES.recapDisliked,
     icon: 'thumbsDown',
-    on: 'border-ink bg-surface text-ink',
+    on: 'border-fg bg-raised text-fg',
   },
   {
     vote: 'like',
     label: VOTES.recapLiked,
     icon: 'star',
-    on: 'border-ink bg-surface text-ink',
+    on: 'border-fg bg-raised text-fg',
   },
   {
     vote: 'yes',
     label: VOTES.yes,
     icon: 'heart',
-    on: 'border-sticker-green bg-sticker-green text-on-sticker',
+    on: 'border-brand bg-brand text-on-brand',
   },
 ] as const
 
@@ -1330,17 +1454,17 @@ function RecapRow({
   onChange: (to: Vote) => void
 }) {
   return (
-    <li className="flex flex-col gap-xs border-b border-rule py-md last:border-b-0">
+    <li className="flex flex-col gap-xs border-b border-line py-md last:border-b-0">
       <span className="flex min-w-0 flex-col">
-        <span className="font-display">{title}</span>
+        <span className="">{title}</span>
         {vote === 'never' && (
-          <span className="text-meta text-ink-2">{NEVER_AGAIN.label}</span>
+          <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>
         )}
       </span>
       <div
         role="group"
         aria-label={VOTES.voteOn(title)}
-        className="grid grid-cols-4 gap-2xs rounded-card border-(length:--border-width-stroke) border-rule bg-surface p-1"
+        className="grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1"
       >
         {CHOICES.map((choice) => (
           <RecapChoice
@@ -1377,7 +1501,7 @@ function RecapChoice({
       aria-pressed={chosen}
       disabled={sending}
       onClick={() => onChange(choice.vote)}
-      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-field border-2 px-2xs py-xs text-center font-body text-meta leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-ink-2 hover:text-ink'}`}
+      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 px-2xs py-xs text-center text-caption leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-fg-2 hover:text-fg'}`}
     >
       <Icon name={choice.icon} className="size-[18px]" />
       {choice.label}
@@ -1406,14 +1530,10 @@ function VoteResults({
   const unvoted = deck.films.filter((f) => !f.mine).length
   return (
     <div className="flex flex-col gap-lg">
-      <h2
-        ref={heading}
-        tabIndex={-1}
-        className="font-display text-step-title outline-none"
-      >
+      <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
         {VOTES.lineup}
       </h2>
-      {sent && <p className="text-ink-2">{VOTES.after}</p>}
+      {sent && <p className="text-fg-2">{VOTES.after}</p>}
       {/* Films that came in after her Votos: an extra she may skip
           (#939), before the list, in sight on a phone. */}
       {unvoted > 0 && unvoted < deck.films.length && (
@@ -1425,7 +1545,7 @@ function VoteResults({
         arrived={unvoted < deck.films.length}
       />
       {sent && deck.stale && deck.stale.length > 0 && (
-        <p className="text-meta text-ink-2">{VOTES.stale(deck.stale)}</p>
+        <p className="text-caption text-fg-2">{VOTES.stale(deck.stale)}</p>
       )}
       {deck.films.length > 0 && (
         <VotedActions
@@ -1456,7 +1576,7 @@ type VoteSearch = {
   erro?: VoteRefusal | undefined
   mudar?: boolean | undefined
   fora?: string | undefined
-}
+} & Partial<Record<(typeof FIELD)[Vote], string[] | undefined>>
 
 /** The post of the Votos: `retry` once a write failed that a new try may
  * fix; `lost`, the post that did not reach the server. A failed redo still needs a fresh deck: the server already counted
@@ -1538,6 +1658,15 @@ function useHeldDeck(deck: VoteDeck | null, voting: boolean, mudar: boolean) {
   return voting ? held.deck : deck
 }
 
+/** Her answers so far in the deck's query, by film (#1038). */
+function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
+  return new Map(
+    (Object.keys(FIELD) as Vote[]).flatMap((vote) =>
+      (search[FIELD[vote]] ?? []).map((film) => [film, vote] as const),
+    ),
+  )
+}
+
 type VoteScreenProps = {
   deck: VoteDeck | null
   search: VoteSearch
@@ -1550,6 +1679,39 @@ type VoteScreenProps = {
   /** Who votes, named on the deck. */
   voter?: Voter | null
 }
+
+/** What the last post did, if anything: sent (`done`), refused, or
+ * lost on the way. */
+function statusOf(
+  done: VoteScreenProps['search']['feito'],
+  refusal: VoteRefusal | undefined,
+  lost: boolean,
+  owner: string | null,
+): ReactNode {
+  if (!done && !refusal && !lost) return null
+  return (
+    <>
+      {done && <Notice>{VOTES.notices[done]}</Notice>}
+      {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
+      <PostFailed failed={lost} />
+    </>
+  )
+}
+
+/** The review's and the ranking's own titles; the cards take the
+ * screen's. */
+const stepTitle = (step: Step) =>
+  step === 'recap' ? VOTES.review : step === 'ranking' ? VOTES.rankPage : null
+
+/** Where the deck keeps her answers in this browser, once the link names
+ * the Session and the Presente. */
+const draftOf = (
+  link: { sessao?: string; presente?: string },
+  revote: boolean,
+) =>
+  link.sessao && link.presente
+    ? draftKey(link.sessao, link.presente, revote)
+    : null
 
 /** The swipe's page under the chosen Presente's name: what the last post
  * did, and the deck, or the night's list once she voted on every film or
@@ -1572,18 +1734,16 @@ export function VoteScreen({
   }
   const screen = screenOf(deck, search, failed)
   const sent = Boolean(feito) && !failed
+  const status = statusOf(sent ? feito : undefined, refusal, lost, owner)
   const header = (step: Step) => (
     <>
-      <h1 id="votar" className="font-display text-page-title text-balance">
-        {step === 'recap'
-          ? VOTES.review
-          : step === 'ranking'
-            ? VOTES.rankPage
-            : screenTitle(screen, deck, sent, erro)}
+      <h1
+        id="votar"
+        className="text-display font-stretch-condensed text-balance"
+      >
+        {stepTitle(step) ?? screenTitle(screen, deck, sent, erro)}
       </h1>
-      {sent && feito && <Notice>{VOTES.notices[feito]}</Notice>}
-      {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
-      <PostFailed failed={lost} />
+      {status}
     </>
   )
   const voting = screen === 'vote' && deck !== null
@@ -1606,11 +1766,10 @@ export function VoteScreen({
               header={header}
               exit={home}
               voter={voter}
-              draft={
-                link.sessao && link.presente
-                  ? draftKey(link.sessao, link.presente, mudar)
-                  : null
-              }
+              draft={draftOf(link, mudar)}
+              status={status}
+              again={votePath('votar', link, mudar ? { mudar: true } : {})}
+              answered={answeredOf(search)}
             />
           )}
           {screen === 'results' && deck && (

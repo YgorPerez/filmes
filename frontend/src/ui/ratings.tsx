@@ -14,9 +14,8 @@ import type { SearchAnswer } from '#/platform/catalog-search'
 import { useFetchForm, type Answered } from './kit/fetch-form'
 import { usePostedFeedback } from './kit/posted-feedback'
 import { Chip } from './kit/chip'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
 import { PosterCover, TapeCase } from './kit/tape-case'
-import { ImportsFrame } from './imports'
 import { Alert, Meta, Notice, PostFailed } from './person-parts'
 import {
   lastTaken,
@@ -38,8 +37,8 @@ import { RatingSearch, type LoadRatings } from './rating-search'
 import { RATINGS } from './ratings.copy'
 import { FilmTitle } from './kit/film-title'
 import { foundTitle } from './search-items'
-import { buttonVariants } from './kit/button-variants'
-import { Button } from './shadcn/button'
+import { Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 
 // The rating screen (#144; #274 made it say what each tap did; #923 made
 // it keep her place): the Catálogo search right under the title, which
@@ -146,8 +145,11 @@ export function RatingScreen({
 }) {
   const { feedback, onAnswer } = usePostedFeedback()
   return (
-    <ImportsFrame back={RATINGS.back} backTo={MY_TASTE}>
-      <PageHead title={RATINGS.title} lead={RATINGS.lead} />
+    <Screen
+      title={RATINGS.title}
+      lead={RATINGS.lead}
+      back={{ href: MY_TASTE, label: RATINGS.back }}
+    >
       {refusal && (
         <div ref={feedback}>
           <Alert>{RATINGS.refusals[refusal]}</Alert>
@@ -170,7 +172,7 @@ export function RatingScreen({
           loadRatings={loadRatings}
         />
       )}
-    </ImportsFrame>
+    </Screen>
   )
 }
 
@@ -488,7 +490,7 @@ function RatingModeLink() {
       <p className="text-evidence text-pretty text-ink-2">{ratingMode.text}</p>
       <a
         href={RATING_MODE_PATH}
-        className={buttonVariants({ variant: 'option' })}
+        className={buttonClass({ variant: 'secondary' })}
       >
         {ratingMode.link}
       </a>
@@ -544,10 +546,10 @@ function WrittenNote({
         </p>
       )}
       <div className="flex flex-wrap gap-sm">
-        <a href="/sessoes/nova" className={buttonVariants()}>
+        <a href="/sessoes/nova" className={buttonClass()}>
           {RATINGS.ask}
         </a>
-        <Button variant="option" onClick={onMore}>
+        <Button variant="secondary" onClick={onMore}>
           {RATINGS.moreRatings}
         </Button>
       </div>
@@ -563,7 +565,7 @@ function GoalBlock({ goal, onMore }: { goal: number; onMore: () => void }) {
         {RATINGS.goal(goal)}
       </p>
       <p className="text-ink-2">{RATINGS.goalLead}</p>
-      <Button variant="option" className="self-start" onClick={onMore}>
+      <Button variant="secondary" className="self-start" onClick={onMore}>
         {RATINGS.more}
       </Button>
     </section>
@@ -596,7 +598,7 @@ function LastTaken({
         {entry ? RATINGS.lastRated(title) : RATINGS.lastSkipped(title)}
       </span>
       <Button
-        variant="link"
+        variant="quiet"
         aria-label={RATINGS.undoLabel(title)}
         onClick={onUndo}
       >
@@ -639,7 +641,7 @@ function DraftList({
               />
             </span>
             <Button
-              variant="link"
+              variant="quiet"
               aria-label={RATINGS.remove(entry.title)}
               onClick={() => onRemove(id)}
             >
@@ -704,8 +706,8 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
           aria-label={
             busy === null ? RATINGS.doneLabel(rated.length) : undefined
           }
-          className={buttonVariants({
-            variant: rated.length > 0 ? 'primary' : 'option',
+          className={buttonClass({
+            variant: rated.length > 0 ? 'primary' : 'secondary',
             className: 'shrink-0',
           })}
           disabled={busy !== null}

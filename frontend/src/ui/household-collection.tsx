@@ -5,7 +5,7 @@ import {
 } from '#/content/household-collection'
 import type { CollectionFilm } from '#/platform/household-collection'
 import { COLLECTION } from './household-collection.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button-class'
 import { FoldSection } from './kit/fold-section'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
@@ -50,7 +50,7 @@ function FilmRow({
               type="submit"
               disabled={busy}
               aria-label={busy ? undefined : COLLECTION.removeLabel(film.title)}
-              className={buttonVariants({ variant: 'option' })}
+              className={buttonClass({ variant: 'secondary' })}
             >
               {busy ? COLLECTION.removing : COLLECTION.remove}
             </button>
@@ -94,8 +94,8 @@ function AddForm({ household }: { household: string }) {
           <button
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'commit',
+            className={buttonClass({
+              variant: 'secondary',
               className: 'self-start',
             })}
           >
@@ -126,7 +126,6 @@ export function HouseholdCollectionSection({
       id="colecao"
       title={COLLECTION.title}
       summary={films === null ? undefined : COLLECTION.count(films.length)}
-      open={notice !== undefined || refusal !== undefined}
     >
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {COLLECTION.lead}
@@ -146,7 +145,12 @@ export function HouseholdCollectionSection({
               ))}
             </ul>
           )}
-          <AddForm household={household} />
+          {/* A changed Coleção draws a new form: the film just put in
+              leaves the search, so it is not added twice (#1041). */}
+          <AddForm
+            key={films.map((f) => `${f.film}:${f.format}`).join(',')}
+            household={household}
+          />
         </>
       )}
     </FoldSection>

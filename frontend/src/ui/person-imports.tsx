@@ -13,15 +13,15 @@ import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { FoldRow } from './kit/fold-row'
 import { PostAnswers, PostForm } from './kit/post-form'
 import { usePostedFeedback } from './kit/posted-feedback'
+import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
-import { ImportsFrame } from './imports'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
-import { Slip } from './kit/slip'
-import { PageHead } from './kit/page-head'
+import { Panel } from './ds/panel'
+import { Screen } from './ds/screen'
 import { RowArrow } from './kit/row-arrow'
 import {
   Alert,
@@ -32,8 +32,8 @@ import {
   Section,
   Submit,
 } from './person-parts'
-import { buttonVariants } from './kit/button-variants'
-import { Button } from './shadcn/button'
+import { Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { TraktReadNow, TraktSync, type TraktLinkView } from './trakt-sync'
 
 const COPY = PERSON_IMPORTS
@@ -100,9 +100,22 @@ export function PersonImportsScreen({
   const own = typeof page === 'object' && page?.own === true
   const name = typeof page === 'object' && page !== null ? page.name : slug
   const { feedback, onAnswer } = usePostedFeedback()
+  // From the Hoje guide, back to Hoje (#1039).
+  const back = useBack({
+    href: personPath(slug, own),
+    label: COPY.back(name, own),
+  })
   return (
     <PostAnswers onAnswer={onAnswer}>
-      <ImportsFrame back={COPY.back(name, own)} backTo={personPath(slug, own)}>
+      <Screen
+        title={COPY.title(name, own)}
+        lead={
+          typeof page === 'object' && page !== null
+            ? COPY.lead(name, own)
+            : undefined
+        }
+        back={back}
+      >
         {page === null || page === 'unknown' ? (
           <Alert>{page === null ? COPY.unavailable : COPY.unknown}</Alert>
         ) : (
@@ -116,7 +129,7 @@ export function PersonImportsScreen({
             previewCsv={previewCsv}
           />
         )}
-      </ImportsFrame>
+      </Screen>
     </PostAnswers>
   )
 }
@@ -154,10 +167,6 @@ function ImportsPage({
   )
   return (
     <>
-      <PageHead
-        title={COPY.title(page.name, page.own)}
-        lead={COPY.lead(page.name, page.own)}
-      />
       <PageFeedback
         refusal={inForm ? undefined : refusal}
         done={done}
@@ -337,8 +346,8 @@ function RemoveImport({
     <details className="group shrink-0">
       <summary
         aria-label={files.removeLabel(original)}
-        className={buttonVariants({
-          variant: 'option',
+        className={buttonClass({
+          variant: 'secondary',
           className:
             'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
         })}
@@ -353,7 +362,7 @@ function RemoveImport({
               <input type="hidden" name="arquivo" value={file} />
               <Button
                 type="submit"
-                variant="option"
+                variant="secondary"
                 disabled={busy}
                 className="self-start"
               >
@@ -391,7 +400,7 @@ const goneWith = (page: PersonImports, kind: string) => {
 function Files({ slug, page }: Part) {
   const { files } = COPY
   return (
-    <Slip
+    <Panel
       id="arquivos"
       title={files.title}
       aside={String(page.imports.length)}
@@ -424,7 +433,7 @@ function Files({ slug, page }: Part) {
           </Item>
         ))}
       </Items>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -470,8 +479,8 @@ function Waiting({
       </ul>
       <a
         href={queue}
-        className={buttonVariants({
-          variant: 'option',
+        className={buttonClass({
+          variant: 'secondary',
           className: 'self-start border-transparent',
         })}
       >
@@ -628,8 +637,8 @@ function TraktOff() {
       <Meta parts={[results.traktOff]} />
       <a
         href={TRAKT_PATH}
-        className={buttonVariants({
-          variant: 'option',
+        className={buttonClass({
+          variant: 'secondary',
           className: 'self-start',
         })}
       >
@@ -695,7 +704,7 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
   const traktOff =
     page.own && page.traktLink?.available === true && !page.traktLink.connected
   return (
-    <Slip id="resultado" title={results.title}>
+    <Panel id="resultado" title={results.title}>
       {letterboxd && (
         <LetterboxdResult
           report={page.letterboxd}
@@ -741,7 +750,7 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
         </SyncStatus>
       )}
       {traktOff && <TraktOff />}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -797,8 +806,8 @@ function LetterboxdGuide({
             href={guide.open.href}
             target="_blank"
             rel="noreferrer"
-            className={buttonVariants({
-              variant: 'option',
+            className={buttonClass({
+              variant: 'secondary',
               className: 'self-start',
             })}
           >
@@ -851,9 +860,9 @@ function LetterboxdUpload({
             copy={picker}
             error={refused && COPY.refusals[refused]}
           />
-          <Submit variant="primary" disabled={busy}>
+          <Button type="submit" className="self-start" disabled={busy}>
             {busy ? guide.send.busy : guide.send.submit}
-          </Submit>
+          </Button>
         </>
       )}
     </ImportForm>

@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { DjPanel, PanelButton, usePanel } from './dj-panel'
 import { DJ_PANEL } from './dj-panel.copy'
-import { ERA, POPULARITY, VARIETY } from './dj-panel.fixture'
+import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
 import type { ChosenFilm } from './film-lookup'
 import { movedSteps } from './preset-summary'
 import { SEED_GRID } from './seed-grid.copy'
@@ -35,7 +35,7 @@ function Held({
     drop: (id) => setSimilar((now) => now.filter((f) => f.id !== id)),
     loaders,
   })
-  const sliders = [POPULARITY, ERA, VARIETY]
+  const sliders = [POPULARITY, ERA, DISCOVERY]
   const state = usePanel(sliders, panel, moods, () =>
     startingTags(tags ?? {}, POPULAR_TAGS),
   )
@@ -125,10 +125,10 @@ export const MoodAsStep: Story = {
 
 /** Tags picked (#588): the line lists them, a "só" one as "só X". */
 export const WithTags: Story = {
-  args: { tags: { tags: ['heist'], onlyTags: ['time loop'] } },
+  args: { tags: { tags: ['heist', 'time loop'] } },
   play: async ({ canvasElement }) => {
     await expect(summary(canvasElement)).toHaveTextContent(
-      'assalto · só time loop',
+      'assalto · time loop',
     )
   },
 }

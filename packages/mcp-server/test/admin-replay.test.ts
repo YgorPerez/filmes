@@ -20,7 +20,13 @@ test('replays the Sessions without a report (#553)', async () => {
   const fixture = useFixture()
   makeAdmin(fixture, 'bruno')
   const reports = join(fixture.root, 'avaliacoes')
-  const c = await connect(fixture, 'bruno', { FILMES_AVALIACOES: reports })
+  // In the admin worker, as the app runs it (#1032).
+  const c = await connect(
+    fixture,
+    'bruno',
+    { FILMES_AVALIACOES: reports },
+    { worker: true },
+  )
   const opened = await c.ok('recommend', { attendees: ['bruno'], count: 5 })
 
   const replay = await c.ok('evaluate', { replaySessions: true })

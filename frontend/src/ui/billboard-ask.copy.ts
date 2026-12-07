@@ -3,9 +3,9 @@
 
 export const ASK = {
   title: 'Nada agradou? O que vocês querem hoje?',
-  lead: 'As duas últimas listas saíram inteiras. Diga o que mudou e o Cartaz refaz com o pedido novo.',
+  lead: 'Nenhum filme ficou nas duas últimas listas. Diga o que vocês querem e o Cartaz refaz a lista.',
   moods: 'Clima',
-  moodsHint: 'outro Clima troca a lista inteira',
+  moodsHint: 'outro Clima refaz a lista inteira',
   presets: 'Programa',
   request: 'Pedido',
   requestHint: '“algo leve pra rir”, “só 1h30”, “nada de terror”',

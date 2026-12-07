@@ -1,4 +1,4 @@
-// The top bar's search box (#476), on the case's black as in the bar: the
+// The Catálogo search box (#476), on Explorar's canvas (#987): the
 // list it offers as the Dono types, walked with the arrows. The search is
 // the fixture's answer, whatever is typed. Focused and empty, the last
 // searches and opened films this browser kept (#659), or nothing.
@@ -17,7 +17,7 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <div className="flex min-h-[420px] items-start bg-case p-2xl">
+      <div className="flex min-h-[420px] items-start bg-canvas p-4">
         <Story />
       </div>
     ),
@@ -65,7 +65,9 @@ export const Recent: Story = {
 export const Suggestions: Story = {
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement)
-    const box = page.getByRole('combobox', { name: 'Buscar filmes e pessoas' })
+    const box = page.getByRole('combobox', {
+      name: 'Buscar filmes, séries e pessoas',
+    })
     await userEvent.type(box, 'fronteira')
     const list = await page.findByRole('listbox')
     await expect(within(list).getAllByRole('option')).toHaveLength(4)

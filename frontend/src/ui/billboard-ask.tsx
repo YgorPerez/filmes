@@ -31,12 +31,12 @@ function Chips({
 }) {
   return (
     <fieldset className="flex flex-col gap-xs">
-      <legend className="mb-xs font-display text-field-label">
+      <legend className="mb-xs text-control-s">
         {legend}
         {hint && (
           <>
             {' '}
-            <span className="font-body font-normal text-ink-2">{hint}</span>
+            <span className="font-normal text-fg-2">{hint}</span>
           </>
         )}
       </legend>
@@ -107,12 +107,15 @@ export function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
   return (
     <section
       aria-labelledby="pedir"
-      className="flex flex-col gap-md rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
     >
-      <h2 id="pedir" className="font-display text-page-title text-balance">
+      <h2
+        id="pedir"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {ASK.title}
       </h2>
-      <p className="text-meta text-pretty text-ink-2">{ASK.lead}</p>
+      <p className="text-caption text-pretty text-fg-2">{ASK.lead}</p>
       {billboard.moodChoices.length > 0 && (
         <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
       )}
@@ -122,11 +125,9 @@ export function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
         onAddition={onAddition}
       />
       <label className="flex flex-col gap-xs">
-        <span className="font-display text-field-label">
+        <span className="text-control-s">
           {ASK.request}{' '}
-          <span className="font-body font-normal text-ink-2">
-            {ASK.requestHint}
-          </span>
+          <span className="font-normal text-fg-2">{ASK.requestHint}</span>
         </span>
         <textarea
           id="pedido-novo"

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { mergeClasses } from './class-merge'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 
 type FoldSectionProps = {
   /** For a link to the section (`#id`); its title's id is `<id>-titulo`. */
@@ -8,20 +8,20 @@ type FoldSectionProps = {
   title: string
   /** What it holds, under the title: shown folded and open. */
   summary?: string
-  /** Open from the start. */
+  /** Open from the start: the default (#1044). */
   open?: boolean
   /** A card around it; off, the rule above. */
   boxed?: boolean
   children: ReactNode
 }
 
-// A section card of a page that starts folded (#938): its title, a line of
-// what it holds, and the drawn + that turns into a × while open, as the
-// FoldRow; a tap anywhere on the head opens it. For a page's sections
-// that are set once and seldom changed (the Casa's Serviços, Coleção and
-// Estatísticas), so the page on a phone is the sections used every day.
-// It stays a region named by its title while folded, and opens from the
-// start when its form came back. `boxed={false}` is for a section whose
+// A section card that folds (#938): its title, a line of what it holds,
+// and the drawn × that turns into a + while folded, as the FoldRow; a tap
+// anywhere on the head folds it. For a page's sections that are set once
+// and seldom changed (the Casa's Serviços, Coleção and Estatísticas). They
+// start open (#1044): folded, each one was a hidden third tap, and the
+// owner wants no hidden menus; she folds what she does not need. It stays
+// a region named by its title while folded. `boxed={false}` is for a section whose
 // insides are cards of their own (the Estatísticas' slips): no card around
 // them, only the rule above the head.
 
@@ -29,7 +29,7 @@ export function FoldSection({
   id,
   title,
   summary,
-  open,
+  open = true,
   boxed = true,
   children,
 }: FoldSectionProps) {

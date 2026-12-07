@@ -33,3 +33,15 @@ export const Account: Story = {
     )
   },
 }
+
+/** Ajustes (#1044): the Ajustes, Declarados and Relatos, once a fold. */
+export const Refine: Story = {
+  args: { current: 'afinar' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('link', { name: 'Ajustes' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  },
+}

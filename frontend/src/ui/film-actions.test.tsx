@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // The film page's actions (#473): what the Dono can do, by what she
-// already did, and what the page says after a form.
+// already did, and what the page says after a form. Since the redesign
+// (#990) what takes typing and the film elsewhere sit further down the
+// page, out of the one-tap actions' region.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { FilmScreen } from './film-page'
@@ -87,33 +89,37 @@ describe('FilmActions', () => {
       part.getByRole('button', { name: FILM_ACTIONS.rewatch }),
     ).toBeTruthy()
     expect(part.getByRole('button', { name: FILM_ACTIONS.veto })).toBeTruthy()
-    expect(part.getByRole('button', { name: FILM_ACTIONS.state })).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: FILM_ACTIONS.state }),
+    ).toBeTruthy()
     expect(
       part
         .getByRole('link', { name: FILM_ACTIONS.similar.film })
         .getAttribute('href'),
     ).toBe('/sessoes/nova?parecido=tt9016502')
     expect(
-      part
-        .getByRole('link', { name: FILM_ACTIONS.letterboxd })
+      screen
+        .getByRole('link', { name: new RegExp(`^${FILM_ACTIONS.letterboxd}`) })
         .getAttribute('href'),
     ).toBe('https://letterboxd.com/imdb/tt9016502/')
     // #930: what she thinks, labelled, and whether it counts for or against.
     expect(
-      part.getByRole('textbox', { name: /^O que você acha deste filme\?/ }),
+      screen.getByRole('textbox', { name: /^O que você acha deste filme\?/ }),
     ).toBeTruthy()
     expect(
-      part.getByRole('radiogroup', { name: FILM_ACTIONS.side }),
+      screen.getByRole('radiogroup', { name: FILM_ACTIONS.side }),
     ).toBeTruthy()
-    expect(part.getByLabelText(FILM_ACTIONS.vetoText)).toBeTruthy()
+    expect(screen.getByLabelText(FILM_ACTIONS.vetoText)).toBeTruthy()
   })
 
   it('leaves the new Sessão to the first button on a film on her list, and takes it off her own (#970)', () => {
     render(<FilmScreen page={FILM_PAGE_ON_MY_LIST} />)
     const part = actions()
+    // The new Sessão is the first button, and only there.
     expect(
-      part.queryByRole('link', { name: FILM_ACTIONS.similar.film }),
-    ).toBeNull()
+      part.getAllByRole('link', { name: FILM_ACTIONS.similar.film }),
+    ).toHaveLength(1)
+    expect(leadButton().textContent).toBe(FILM_ACTIONS.similar.film)
     const off = part.getByRole('button', { name: FILM_ACTIONS.unwant })
     expect(
       off.closest('form')?.querySelector<HTMLInputElement>('[name=acao]')
@@ -137,10 +143,10 @@ describe('FilmActions', () => {
         .getAttribute('href'),
     ).toBe('/sessoes/nova?parecido=tt9050703&tipo=serie')
     expect(
-      part.getByRole('textbox', { name: /^O que você acha desta série\?/ }),
+      screen.getByRole('textbox', { name: /^O que você acha desta série\?/ }),
     ).toBeTruthy()
     expect(
-      part.queryByRole('link', { name: FILM_ACTIONS.letterboxd }),
+      screen.queryByRole('link', { name: new RegExp(FILM_ACTIONS.letterboxd) }),
     ).toBeNull()
     expect(screen.getByRole('status').textContent).toBe(
       FILM_ACTIONS.showNotices.vetado,

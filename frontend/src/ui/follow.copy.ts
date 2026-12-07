@@ -12,7 +12,7 @@ export const FOLLOW = {
   label: (name: string) => `Seguir ${name}`,
   notices: {
     seguindo: (name: string) =>
-      `Você segue ${name}. O que ${name} deixa público no Diário e nas Listas aparece no seu Feed.`,
+      `Você segue ${name}. O Diário e as Listas públicos de ${name} aparecem no seu Feed.`,
     deixou: (name: string) => `Você deixou de seguir ${name}.`,
     falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
   },
@@ -22,18 +22,35 @@ export const FOLLOW_LIST = {
   followers: {
     title: (name: string) => `Quem segue ${name}`,
     empty: (name: string) => `Ninguém segue ${name} ainda.`,
+    emptyHint: 'Quem seguir este Perfil aparece aqui.',
   },
   following: {
     title: (name: string) => `Quem ${name} segue`,
     empty: (name: string) => `${name} não segue ninguém ainda.`,
+    emptyHint: 'Quem este Perfil seguir aparece aqui.',
+  },
+  /** Her own lists (#1039): said to her, with the way to find people. */
+  own: {
+    followers: {
+      title: 'Quem segue você',
+      empty: 'Ninguém segue você ainda.',
+      emptyHint:
+        'Quem seguir seu Perfil aparece aqui. Um Diário público ajuda a ser encontrado.',
+    },
+    following: {
+      title: 'Quem você segue',
+      empty: 'Você ainda não segue ninguém.',
+      emptyHint:
+        'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
+    },
   },
   total: people,
   since: (date: string) => `desde ${date}`,
-  back: (name: string) => `Voltar ao Perfil de ${name}`,
+  back: (name: string) => `Perfil de ${name}`,
   /** The next page of the list (#895). */
   pages: {
     more: 'Mais pessoas',
-    loading: 'Carregando mais pessoas…',
+    loading: 'Carregando…',
     failed: 'Não deu para trazer mais pessoas.',
     retry: 'Tentar de novo',
   },
@@ -44,7 +61,7 @@ export const FEED = {
   lead: 'O que as pessoas que você segue deixam público no Diário e nas Listas.',
   empty: {
     title: 'Seu Feed está vazio',
-    body: 'Busque alguém pelo nome abaixo, ou abra o Perfil que a pessoa te passou, e siga: o que ela deixa público no Diário e nas Listas aparece aqui.',
+    body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O Diário e as Listas públicos de quem você segue aparecem aqui.',
   },
   watched: (name: string) => `${name} viu`,
   rewatched: (name: string) => `${name} reviu`,
@@ -52,15 +69,15 @@ export const FEED = {
   changedList: (name: string) => `${name} mudou uma Lista`,
   rating: (n: number) => `${n}/10`,
   ratingLabel: (n: number) => `nota ${n} de 10`,
-  spoiler: 'Resenha com spoiler: mostrar',
+  spoiler: 'Mostrar spoiler',
   films: (n: number) =>
     `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
   ranked: 'numerada',
-  seeEntry: 'Ver no Perfil',
+  seeEntry: 'Curtir e comentar',
   seeList: 'Ver a Lista',
   more: 'Carregar mais',
   loading: 'Carregando…',
-  failed: 'Não deu para carregar mais agora.',
+  failed: 'Não deu para trazer mais.',
   retry: 'Tentar de novo',
   end: 'Isso é tudo por enquanto.',
 } as const

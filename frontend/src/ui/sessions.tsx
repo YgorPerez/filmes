@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import type { QueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import {
   isReplyRefusal,
@@ -21,7 +22,7 @@ import {
   PENDING_FEEDBACK_PATH,
   sessionDeletePath,
 } from '#/content/session-paths'
-import { DIARY_PATH, groupStatsPath } from '#/content/paths'
+import { DIARY_PATH, groupStatsPath, titlePath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-edit'
 import { ownerPredictionBreakdown } from '#/content/prediction-breakdown'
 import type { CartazPage } from '#/platform/billboard'
@@ -36,12 +37,13 @@ import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { ChosenReactions } from './billboard-chosen'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
+import { plainWarnings } from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
@@ -49,7 +51,6 @@ import { SeenCheck } from './seen-check'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { ShareSessionLink } from './session-link-share'
 import {
   SessionSurprise,
   type Surprise,
@@ -57,6 +58,8 @@ import {
 } from './session-surprise'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
+import { SessionFrame } from './session-frame'
+import { sessionNoteQuery } from './session-queries'
 import { SESSIONS, spoken } from './sessions.copy'
 import { FilmTitle } from './kit/film-title'
 
@@ -100,7 +103,7 @@ const askedOf = (s: SessionItem) => {
 function RowState({ session: s }: { session: SessionItem }) {
   const { list } = SESSIONS
   return (
-    <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-meta text-ink-2">
+    <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2">
       <SessionDate date={s.date} />
       {s.household && (
         <span>
@@ -108,8 +111,8 @@ function RowState({ session: s }: { session: SessionItem }) {
         </span>
       )}
       <span
-        className={`rounded-pill border px-sm font-display text-label uppercase ${
-          s.open ? 'border-ink text-ink' : 'border-rule text-ink-2'
+        className={`rounded-full border px-sm text-control-s uppercase ${
+          s.open ? 'border-fg text-fg' : 'border-line text-fg-2'
         }`}
       >
         {s.toTell ? list.toTell : s.open ? list.open : list.told}
@@ -127,13 +130,11 @@ function SessionRow({ session: s }: { session: SessionItem }) {
         head={
           <a
             href={sessionPath(s.id)}
-            className="flex min-h-touch items-center gap-lg text-ink no-underline hover:underline"
+            className="flex min-h-touch items-center gap-lg text-fg no-underline hover:underline"
           >
             <Avatars people={s.attendees} />
             <span className="flex min-w-0 flex-1 flex-col gap-2xs">
-              <span className="font-display text-step-title">
-                {names(s.attendees)}
-              </span>
+              <span className="text-title-m">{names(s.attendees)}</span>
               <RowState session={s} />
             </span>
             <RowArrow />
@@ -146,7 +147,7 @@ function SessionRow({ session: s }: { session: SessionItem }) {
               {s.open ? shelfOf(s) : outcome(s)}
             </p>
             {asked && (
-              <p className="mt-2xs text-meta text-ink-2 wrap-anywhere">
+              <p className="mt-2xs text-caption text-fg-2 wrap-anywhere">
                 {asked}
               </p>
             )}
@@ -168,10 +169,10 @@ function EmptyList({ pendingOnly }: { pendingOnly: boolean }) {
   const { list } = SESSIONS
   return (
     <section className="flex flex-col items-start gap-md">
-      <h2 className="font-display text-title">
+      <h2 className="text-title-m">
         {pendingOnly ? list.pendingEmpty : list.empty}
       </h2>
-      <p className="max-w-[60ch] text-ink-2">
+      <p className="max-w-[60ch] text-fg-2">
         {pendingOnly ? list.pendingEmptyLead : list.emptyLead}
       </p>
       {!pendingOnly && <NewSessionLink>{list.emptyAction}</NewSessionLink>}
@@ -207,9 +208,9 @@ export function SessionList({
     { href: PENDING_FEEDBACK_PATH, label: list.pending, current: pendingOnly },
   ]
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-xl px-2xl py-3xl">
+    <SessionFrame back={SESSIONS.today} backTo="/">
       <header className="flex flex-wrap items-center justify-between gap-lg">
-        <h1 className="font-display text-counter-title">{list.title}</h1>
+        <h1 className="text-display font-stretch-condensed">{list.title}</h1>
         <div className="flex flex-wrap items-center gap-sm">
           {viewer !== undefined && (sessions?.length ?? 0) > 0 && (
             <a
@@ -227,7 +228,7 @@ export function SessionList({
       </header>
       <nav
         aria-label={list.filters}
-        className="flex flex-wrap gap-sm border-b border-rule pb-xl"
+        className="flex flex-wrap gap-sm border-b border-line pb-xl"
       >
         {filters.map(({ href, label, current }) => (
           <a
@@ -237,7 +238,7 @@ export function SessionList({
             className={buttonVariants({
               variant: 'option',
               className:
-                'aria-[current=page]:border-2 aria-[current=page]:border-ink aria-[current=page]:bg-surface-2',
+                'aria-[current=page]:border-2 aria-[current=page]:border-fg aria-[current=page]:bg-sunken',
             })}
           >
             {label}
@@ -259,7 +260,7 @@ export function SessionList({
           ))}
         </ul>
       )}
-    </main>
+    </SessionFrame>
   )
 }
 
@@ -269,8 +270,8 @@ export function SessionList({
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
  * not take; `suggest`, that the Dono asked for Hoje é este from the Votos
- * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). No
- * Voltar: the Sessões tab is the way back (#272). */
+ * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). The
+ * way back leads to Hoje, where the Sessões live (#991). */
 export function SessionScreen({
   page,
   notice,
@@ -287,7 +288,7 @@ export function SessionScreen({
   surprise?: Surprise | null
 }) {
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl pt-xl pb-3xl">
+    <SessionFrame back={SESSIONS.today} backTo="/">
       {page === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : page === 'unknown' ? (
@@ -303,7 +304,7 @@ export function SessionScreen({
           surprise={surprise}
         />
       )}
-    </main>
+    </SessionFrame>
   )
 }
 
@@ -312,8 +313,8 @@ function UnknownSession() {
   const { session } = SESSIONS
   return (
     <section className="flex flex-col gap-lg">
-      <h1 className="font-display text-counter-title">{session.unknown}</h1>
-      <p className="text-ink-2">{session.unknownLead}</p>
+      <h1 className="text-display font-stretch-condensed">{session.unknown}</h1>
+      <p className="text-fg-2">{session.unknownLead}</p>
       <div className="flex flex-wrap gap-sm">
         <a
           href={SESSIONS_PATH}
@@ -366,11 +367,11 @@ function SessionSeenCheck({
   )
 }
 
-/** The page's head in one line (#272): the day with the "?" of the
- * Forças beside it (#934), who was there, the Dono's Votar (#376: the
- * group swipe, as her) and the ⋯ menu with the Link para os Presentes and
- * "Contar como foi"; under the names, the edit buttons of an open Session
- * (#548). */
+/** The page's head (#272): the day with the "?" of the Forças beside it
+ * (#934), the Dono's Votar (#376: the group swipe, as her) and the ⋯ menu
+ * with "Contar como foi"; under them, who
+ * was there and, for an open Session, the edit buttons on the same row
+ * (#548, #1036): the films come first on a phone's screen. */
 function SessionHead({
   page,
   onNominated,
@@ -381,10 +382,10 @@ function SessionHead({
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   return (
-    <header className="flex items-start justify-between gap-md">
-      <div className="flex min-w-0 flex-col gap-2xs">
-        <div className="flex items-center gap-sm">
-          <h1 className="font-display text-counter-title">
+    <header className="flex flex-col gap-2xs">
+      <div className="flex items-start justify-between gap-md">
+        <div className="flex min-w-0 items-center gap-sm">
+          <h1 className="text-display font-stretch-condensed">
             <SessionDate date={s.date} />
           </h1>
           {page.billboard && (
@@ -396,22 +397,24 @@ function SessionHead({
             </BillboardKind>
           )}
         </div>
-        <p className="flex min-w-0 items-center gap-sm text-meta text-ink-2">
+        <div className="flex shrink-0 items-center gap-sm">
+          {page.voteLink && voting(page) && (
+            <a
+              href={page.voteLink}
+              className={buttonVariants({ variant: 'option' })}
+            >
+              {SESSIONS.session.vote}
+            </a>
+          )}
+          <SessionMenu page={page} onNominated={onNominated} />
+        </div>
+      </div>
+      <div className="flex min-w-0 items-center gap-sm">
+        <p className="flex min-w-0 flex-1 items-center gap-sm text-caption text-fg-2">
           <Avatars people={s.attendees} />
           <span className="min-w-0 truncate">{names(s.attendees)}</span>
         </p>
         {s.open && canEditAttendees && <EditButtons id={s.id} />}
-      </div>
-      <div className="flex shrink-0 items-center gap-sm">
-        {page.voteLink && voting(page) && (
-          <a
-            href={page.voteLink}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {SESSIONS.session.vote}
-          </a>
-        )}
-        <SessionMenu page={page} onNominated={onNominated} />
       </div>
     </header>
   )
@@ -419,11 +422,11 @@ function SessionHead({
 
 /** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
  * an open Session in the head itself, where the Dono looks to change the
- * night instead of opening another Session. */
+ * night instead of opening another Session; beside the names (#1036). */
 function EditButtons({ id }: { id: string }) {
-  const option = buttonVariants({ variant: 'option' })
+  const option = buttonVariants({ variant: 'option', className: 'px-3' })
   return (
-    <p className="flex flex-wrap gap-sm pt-xs">
+    <p className="flex shrink-0 gap-xs">
       <a href={`${sessionPath(id)}?editar=presentes`} className={option}>
         <Icon name="people" />
         {SESSIONS.session.editPeople}
@@ -436,8 +439,8 @@ function EditButtons({ id }: { id: string }) {
   )
 }
 
-/** The head's ⋯ menu: the Session's actions and the Link para os
- * Presentes. */
+/** The head's ⋯ menu: the Session's actions. The Link para os Presentes
+ * is on the Cartaz itself, by the QR (#1037). */
 function SessionMenu({
   page,
   onNominated,
@@ -454,18 +457,15 @@ function SessionMenu({
     >
       <summary
         aria-label={SESSIONS.session.menu}
-        className="grid size-touch cursor-pointer list-none place-items-center rounded-round border-(length:--border-width-stroke) border-rule bg-surface font-display text-title leading-none text-ink [&::-webkit-details-marker]:hidden"
+        className="grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg [&::-webkit-details-marker]:hidden"
       >
         <span aria-hidden="true">⋯</span>
       </summary>
-      <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-card border border-rule bg-surface p-xs">
+      <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-md border border-line bg-raised p-xs">
         <HeadActions page={page} onNominated={onNominated} />
-        {page.sessionLink && (
-          <ShareSessionLink key={s.id} url={page.sessionLink} />
-        )}
         {page.deletion && (
           // Last, past a rule and in danger's red (#934).
-          <div className="mt-xs border-t border-rule pt-xs">
+          <div className="mt-xs border-t border-line pt-xs">
             <SessionDelete
               action={sessionDeletePath(s.id)}
               hasFacts={page.deletion.hasFacts}
@@ -506,7 +506,8 @@ function NominateRow({
   return (
     <>
       <a href={href} onClick={openSheet} className={MENU_ROW}>
-        <Icon name="film" />
+        {/* Not Contar como foi's film (#1037). */}
+        <Icon name="plus" />
         {NOMINATE.invite}
       </a>
       {open &&
@@ -635,12 +636,12 @@ function AdditionSaid({
   const { session } = SESSIONS
   const read = reading ? readingText(addition, reading, owner) : null
   return (
-    <p role="status" className="text-meta text-pretty text-ink-2">
+    <p role="status" className="text-caption text-pretty text-fg-2">
       {read ? read.text : session.addition(addition)}
       {(read === null || read.taste) && (
         <>
           {' '}
-          <a href="/pessoas" className="font-semibold text-ink">
+          <a href="/pessoas" className="font-semibold text-fg">
             {session.additionLink}
           </a>
         </>
@@ -649,26 +650,31 @@ function AdditionSaid({
   )
 }
 
+/** The page's warnings the Cartaz's strip does not say already (#550):
+ * in plain words, each once (#1036). */
+function pageWarnings(page: CartazPage): string[] {
+  const strip =
+    page.billboard?.open === true
+      ? new Set(plainWarnings(page.billboard.warnings ?? []))
+      : new Set<string>()
+  return plainWarnings(page.warnings).filter((w) => !strip.has(w))
+}
+
 /** What the last reply or the form left to say, as quiet lines: the
- * warnings, and the acrescentar, which is gosto only after the Dono's
- * yes. */
+ * warnings, in one line (#1036), and the acrescentar, which is gosto only
+ * after the Dono's yes. */
 function Said({ page }: { page: CartazPage }) {
-  const { session } = SESSIONS
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
+  const warnings = pageWarnings(page)
   return (
     <>
-      {page.warnings.length > 0 && (
-        <div
-          role="status"
-          className="flex flex-col gap-xs rounded-field border border-rule bg-surface-2 px-3 py-2.5"
-        >
-          <span className="font-semibold">{session.warnings}</span>
-          <ul className="list-disc pl-5 text-meta">
-            {page.warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        </div>
+      {warnings.length > 0 && (
+        <p role="status" className="text-caption text-pretty text-fg-2">
+          <span className="font-semibold text-fg">
+            {SESSIONS.session.warnings}:
+          </span>{' '}
+          {warnings.join(' ')}
+        </p>
       )}
       {page.addition && (
         <AdditionSaid
@@ -715,7 +721,15 @@ function Tape({ page }: TapeProps) {
   const billboard = page.billboard
   const card = billboard?.films.find((film) => film.reactions)
   const reactions = card?.reactions ?? billboard?.chosen?.reactions ?? []
-  const title = s.chosen?.title
+  const title = s.chosen
+    ? (s.chosen.title ?? session.outsideCatalog)
+    : undefined
+  // Its page, as the open Cartaz links each title (#1060); a film the
+  // Catálogo lacks has none.
+  const filmPage =
+    s.chosen?.title != null
+      ? titlePath(s.chosen.id, billboard?.kind === 'show' ? 'show' : 'film')
+      : undefined
   // The Diário takes films; a show Session's episodes are told already.
   const diary =
     s.chosen && billboard?.kind !== 'show'
@@ -727,22 +741,20 @@ function Tape({ page }: TapeProps) {
   return (
     <section
       aria-labelledby="fita-devolvida"
-      className="flex flex-col gap-lg rounded-card border-2 border-ink bg-surface p-xl"
+      className="flex flex-col gap-lg rounded-md border-2 border-fg bg-raised p-xl"
     >
-      <h2
-        id="fita-devolvida"
-        className="font-display text-label text-ink-2 uppercase"
-      >
+      <h2 id="fita-devolvida" className="text-control-s text-fg-2 uppercase">
         {session.returned}
       </h2>
       {title ? (
         <FilmTitle
           as="p"
           title={title}
-          titleClassName="font-display text-title"
+          href={filmPage}
+          titleClassName="text-title-m"
         />
       ) : (
-        <p className="font-display text-title">{session.returnedNothing}</p>
+        <p className="text-title-m">{session.returnedNothing}</p>
       )}
       {billboard && reactions.length > 0 && (
         <ChosenReactions
@@ -786,11 +798,11 @@ function CartazNotes({ notes }: { notes: Notes | undefined }) {
   if (!notes || (notes.stars === null && notes.comments.length === 0))
     return null
   return (
-    <p className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs text-meta text-ink-2">
+    <p className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs text-caption text-fg-2">
       <span>{session.onCartaz}</span>
       {notes.stars !== null && <span>{session.stars(notes.stars)}</span>}
       {notes.comments.map((comment) => (
-        <span key={comment} className="font-hand text-hand-small text-ink">
+        <span key={comment} className="text-body-m text-fg">
           “{comment}”
         </span>
       ))}
@@ -825,6 +837,12 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
   const [sentReplies, setSentReplies] = useState(0)
   const [editing, setEditing] = useState(false)
   const [rejection, setRejection] = useState<Rejection | null>(null)
+  // The app's client, through the router (none in a piece's test).
+  const queryClient = (
+    useRouter({ warn: false })?.options.context as
+      | { queryClient?: QueryClient }
+      | undefined
+  )?.queryClient
   const post = useFetchForm((to) => {
     const url = new URL(to, window.location.origin)
     if (
@@ -839,6 +857,10 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
       return true
     }
     setRejection(null)
+    // The note the reply left (`?nota=`) is read beside the new Cartaz,
+    // not after it (#1041).
+    const note = url.searchParams.get('nota')
+    if (note) void queryClient?.prefetchQuery(sessionNoteQuery(note))
     const done = url.searchParams.get('feito')
     if (!billboard || (done !== 'regerada' && done !== 'anotada')) return false
     // The marks go once the new Cartaz is in: kept if it fails to load.
@@ -909,11 +931,11 @@ function ClosedShelf({
   const { session } = SESSIONS
   return (
     <details className="group/shelf flex flex-col">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-display text-row-title [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-title-s [&::-webkit-details-marker]:hidden">
         {chosen ? session.others(others) : session.shelf}
         <Icon
           name="plus"
-          className="size-[18px] text-ink-2 transition-transform group-open/shelf:rotate-45 motion-reduce:transition-none"
+          className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-45 motion-reduce:transition-none"
         />
       </summary>
       <div className="pt-lg">{children}</div>
@@ -943,24 +965,13 @@ function unreadOf(
 function SpokenNotice({ notice }: { notice: SessionNotice | undefined }) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
   return (
-    <p role="status" className="text-meta text-ink-2">
+    <p role="status" className="text-caption text-fg-2">
       {SESSIONS.session.notices[notice]}
     </p>
   )
 }
 
-/** The Cartaz of the Session, or why it cannot show. */
-function SessionBillboard({
-  id,
-  open,
-  shelf,
-  post,
-  sent,
-  unread,
-  sessionLink,
-  joinCode,
-  justSent,
-}: {
+type SessionBillboardProps = {
   id: string
   open: boolean
   /** The page came back from Enviar: the Cartaz says what changed where
@@ -975,7 +986,20 @@ function SessionBillboard({
   }
   sent: boolean
   unread: ReturnType<typeof unreadOf>
-}) {
+}
+
+/** The Cartaz of the Session, or why it cannot show. */
+function SessionBillboard({
+  id,
+  open,
+  shelf,
+  post,
+  sent,
+  unread,
+  sessionLink,
+  joinCode,
+  justSent,
+}: SessionBillboardProps) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
     <PredictionBreakdownLoader value={ownerPredictionBreakdown}>
@@ -991,14 +1015,17 @@ function SessionBillboard({
         unread={unread}
         // Closed, the label is above the tape given back (#346).
         request={open}
-        // The QR lets the others vote: none alone or once confirmed (#966).
-        sessionLink={isSolo(shelf) || isConfirmed(shelf) ? null : sessionLink}
+        // The way in, until Hoje é este is confirmed (#966). Alone, one
+        // quiet "Chamar alguém": a guest joining is the way out of solo
+        // (#1037).
+        sessionLink={isConfirmed(shelf) ? null : sessionLink}
         joinCode={joinCode}
+        solo={isSolo(shelf)}
         legend={false}
         justSent={justSent}
         after={
           open && (
-            <p className="flex flex-wrap items-center gap-sm text-ink-2">
+            <p className="flex flex-wrap items-center gap-sm text-fg-2">
               {SESSIONS.session.seenIt(isSolo(shelf))}{' '}
               <FeedbackLink session={id} />
             </p>
@@ -1059,9 +1086,12 @@ function TonightTop(props: TonightProps) {
   const { id, billboard, tonight, surprise } = props
   const { waiting, confirm, shown } = tonightOf(props)
   const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
+  // Todos toparam the film Hoje é este suggests: one card, one Confirmar
+  // (#1036).
+  const same = shown && !tonight.confirmed && allYes?.id === tonight.film
   return (
     <>
-      {allYes && (
+      {allYes && !same && (
         <SessionAllYes
           film={allYes.id}
           title={allYes.title}
@@ -1076,6 +1106,7 @@ function TonightTop(props: TonightProps) {
           confirm={confirm}
           ask={null}
           feedback={feedbackPath(id)}
+          allYes={same}
           details={
             billboard.films.find((f) => f.id === tonight.film)?.details ?? null
           }

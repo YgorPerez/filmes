@@ -19,7 +19,7 @@ function Fold({
   const [marks, setMarks] = useState<Marks>(emptyMarks)
   const [open, setOpen] = useState(startOpen)
   return (
-    <div className="max-w-[640px] rounded-card border border-rule bg-surface p-xl">
+    <div className="max-w-[640px] rounded-md border border-line bg-raised p-xl">
       <BillboardPanel
         billboard={billboard}
         marks={marks}
@@ -50,8 +50,7 @@ export const Folded: Story = {
   },
 }
 
-/** Open, at the version's steps: the Variados starts at its left end, its
- * default. */
+/** Open, at the version's steps: the Descoberta starts at its default. */
 export const Open: Story = {
   args: { billboard: { ...MODEL, panel: { popularity: 4 } }, startOpen: true },
   play: async ({ canvasElement }) => {
@@ -60,8 +59,8 @@ export const Open: Story = {
       canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
     ).toHaveValue('4')
     await expect(
-      canvas.getByRole('slider', { name: 'Parecidos entre si ou Variados' }),
-    ).toHaveValue('1')
+      canvas.getByRole('slider', { name: 'Conhecido do gosto ou Descoberta' }),
+    ).toHaveValue('3')
   },
 }
 

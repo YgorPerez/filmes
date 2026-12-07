@@ -2,8 +2,7 @@ import type { FeedbackRefusal } from '#/content/feedback-form'
 
 export const FEEDBACK = {
   back: 'Voltar',
-  unavailable:
-    'Não deu para abrir a Sessão: o site está com um problema, e ele ficou registrado no log do servidor.',
+  unavailable: 'Não deu para abrir a Sessão. O erro ficou registrado.',
 
   form: {
     title: 'Contar como foi',
@@ -15,6 +14,8 @@ export const FEEDBACK = {
       title === null
         ? 'Esta Sessão já foi contada: não viram nada da prateleira.'
         : `Esta Sessão já foi contada: viram ${title}.`,
+    /** The film they saw is not in the Catálogo (#1034). */
+    toldOutside: 'Esta Sessão já foi contada: viram um filme fora do Catálogo.',
     toSession: 'Ver a Sessão',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
@@ -30,6 +31,8 @@ export const FEEDBACK = {
     other: 'Outro filme',
     /** The films that left the shelf in a redo (#272). */
     earlier: 'Também passaram pela prateleira',
+    /** Their folded line, once tonight's film is marked (#1036). */
+    earlierFolded: (n: number) => `Também passaram pela prateleira (${n})`,
     /** The stars the Cartaz gave a film. */
     stars: (n: number) => `${n} de 5 ★`,
     search: 'Título ou ID do IMDb',
@@ -39,8 +42,8 @@ export const FEEDBACK = {
     /** Alone, nothing about the others (#346). */
     reactionsLead: (alone: boolean) =>
       alone
-        ? 'A nota é a mesma de 1 a 10 do Cartaz. Sem reação, o filme fica só como Já visto.'
-        : 'A nota é a mesma de 1 a 10 do Cartaz. Para os outros, basta dizer se gostou. Sem reação, o filme fica só como Já visto.',
+        ? 'A nota vai de 1 a 10, como a do Já vi. Sem reação, o filme fica só como Já visto.'
+        : 'A nota vai de 1 a 10, como a do Já vi. Para os outros, basta dizer se gostou. Sem reação, o filme fica só como Já visto.',
     /** The Dono who looks, in her row, as the Cartaz says her (#346). */
     you: 'Você',
     ownRatingLabel: 'Sua nota, de 1 a 10',
@@ -55,7 +58,7 @@ export const FEEDBACK = {
     comment: 'Comentário',
     openComment: 'comentar',
     submit: 'Gravar e fechar a Sessão',
-    submitting: 'Gravando…',
+    submitting: 'Salvando…',
     /** The bar's button asks before it records (#936). */
     confirm: 'Gravar e fechar a Sessão?',
     confirmLead:
@@ -110,9 +113,8 @@ export const FEEDBACK = {
     ambiguo:
       'Mais de um filme tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
     pedido: 'Um valor do formulário não vale. Confira e grave de novo.',
-    fechada: 'Essa Sessão já está fechada.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    falha:
-      'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+    fechada: 'Esta Sessão já está fechada.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<FeedbackRefusal, string>,
 } as const

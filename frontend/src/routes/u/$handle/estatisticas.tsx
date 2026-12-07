@@ -4,6 +4,7 @@ import { readPublicStatsPage } from '#/content/public-stats'
 import { kindSearch, searchKind, searchYear } from '#/content/stats'
 import { PublicStatsScreen } from '#/ui/public-stats'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { pendingShape } from '#/ui/page-pending'
 
 // Her Estatísticas on her Perfil (#627, map #586), open to anyone where
 // the Perfil is: a closed one, a Pessoa without her own Conta and an
@@ -26,6 +27,7 @@ export const Route = createFileRoute('/u/$handle/estatisticas')({
   headers: () => PROFILE_HEADERS,
   notFoundComponent: PublicStatsNotFound,
   component: PublicStatsRoute,
+  pendingComponent: pendingShape('stats'),
 })
 
 function PublicStatsNotFound() {
@@ -38,7 +40,7 @@ function PublicStatsRoute() {
   const { page } = Route.useLoaderData()
   const kind = searchKind(Route.useSearch().tipo)
   return (
-    <PublicShell owner={owner}>
+    <PublicShell owner={owner} handle={handle}>
       <PublicStatsScreen handle={handle} page={page} kind={kind} />
     </PublicShell>
   )

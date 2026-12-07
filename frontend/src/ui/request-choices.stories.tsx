@@ -5,14 +5,14 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { usePanel } from './dj-panel'
 import { DJ_PANEL } from './dj-panel.copy'
-import { ERA, POPULARITY, VARIETY } from './dj-panel.fixture'
+import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
 import { RequestChoices } from './request-choices'
 import { REQUEST_CHOICES } from './request-choices.copy'
 import { SESSIONS } from './sessions.copy'
 import { startingTags } from './tag-chips'
 import { POPULAR_TAGS, searchFixtureTags } from './tag-picker.fixture'
 
-const SLIDERS = [POPULARITY, ERA, VARIETY]
+const SLIDERS = [POPULARITY, ERA, DISCOVERY]
 const MOODS = ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido']
 
 /** The choices in a form, the Painel's state held as the form holds it. */

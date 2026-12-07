@@ -3,7 +3,7 @@ import type { JoinCodeRefusal } from '#/content/join-code'
 /** "Tenho um código" on `/participar` (#646). */
 export const JOIN_CODE = {
   title: 'Tenho um código',
-  lead: 'Digite as 6 letras e números que aparecem embaixo do QR, no Cartaz de quem abriu a Sessão.',
+  lead: 'Digite as 6 letras e números que quem abriu a Sessão vê no Cartaz, junto do QR.',
   label: 'Código da Sessão',
   hint: 'maiúsculas ou minúsculas',
   enter: 'Entrar',

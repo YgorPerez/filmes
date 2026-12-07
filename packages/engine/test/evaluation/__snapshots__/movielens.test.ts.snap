@@ -61,7 +61,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
           },
           "people": {},
         },
-        "coverageTop5": 0.5424,
+        "coverageTop5": 0.8124,
         "filmsTop5": 5000,
         "heldOut4Plus": 264,
         "people": 1000,
@@ -72,8 +72,8 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         },
         "recall50": 0,
         "retrieved": 0,
-        "similarityTop5": 0.1586031229285309,
-        "withEvidence": 2712,
+        "similarityTop5": 0.34986581138517525,
+        "withEvidence": 4062,
       },
       "people": {
         "calibration": {
@@ -206,7 +206,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.3163417813978276,
+        "similarityTop5": 0.34178290552781043,
         "withEvidence": 14,
       },
     },
@@ -269,14 +269,10 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -299,11 +295,6 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -394,9 +385,6 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "factor": 0.25,
         "window": 5,
       },
-      "seen": {
-        "weight": 3,
-      },
       "similar": {
         "candidates": 50,
         "genomeTags": 15,
@@ -443,8 +431,8 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -539,7 +527,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
           },
           "people": {},
         },
-        "coverageTop5": 0.7,
+        "coverageTop5": 0.8,
         "filmsTop5": 10,
         "heldOut4Plus": 1,
         "people": 2,
@@ -550,8 +538,8 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         },
         "recall50": 1,
         "retrieved": 1,
-        "similarityTop5": 0.2583333333333333,
-        "withEvidence": 7,
+        "similarityTop5": 0.4875,
+        "withEvidence": 8,
       },
       "people": {
         "calibration": {
@@ -684,7 +672,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.3604166666666666,
+        "similarityTop5": 0.39583333333333337,
         "withEvidence": 12,
       },
     },
@@ -748,14 +736,10 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -778,11 +762,6 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -873,9 +852,6 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "factor": 0.25,
         "window": 5,
       },
-      "seen": {
-        "weight": 3,
-      },
       "similar": {
         "candidates": 50,
         "genomeTags": 15,
@@ -922,8 +898,8 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -1163,7 +1139,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         },
         "recall50": 0.8,
         "retrieved": 4,
-        "similarityTop5": 0.27708333333333335,
+        "similarityTop5": 0.303125,
         "withEvidence": 14,
       },
     },
@@ -1225,14 +1201,10 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -1255,11 +1227,6 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       },
       "curatedLists": {
         "weight": 0.1,
-      },
-      "diversity": {
-        "depth": 10,
-        "lambda": 1,
-        "pool": 30,
       },
       "era": {
         "defaultFloor": 1970,
@@ -1350,9 +1317,6 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "factor": 0.25,
         "window": 5,
       },
-      "seen": {
-        "weight": 3,
-      },
       "similar": {
         "candidates": 50,
         "genomeTags": 15,
@@ -1399,8 +1363,8 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,

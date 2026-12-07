@@ -92,7 +92,9 @@ const appServers = E2E_FILES.map((file, index) => {
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: '**/*.e2e.ts',
+  // Only the files that have a server: a positional `shows.e2e.ts` is a
+  // substring filter that would also run `household-shows.e2e.ts`.
+  testMatch: E2E_FILES.map((file) => `**/${file}`),
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',

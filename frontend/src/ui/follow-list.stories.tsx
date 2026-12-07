@@ -2,7 +2,8 @@
 // empty one, and a long one that asks for its next page (#895).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { FollowListScreen } from './follow-list'
+import { FollowListScreen, FollowListSkeleton } from './follow-list'
+import { dark } from './ds/theme-decorators'
 import { FOLLOW_LIST } from './follow.copy'
 
 const person = (handle: string, name: string, since: string) => ({
@@ -40,7 +41,7 @@ export const Followers: Story = {
     await expect(
       page.getByRole('heading', { name: FOLLOW_LIST.followers.title('Beto') }),
     ).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Ana' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: /^Ana/ })).toHaveAttribute(
       'href',
       '/u/ana',
     )
@@ -56,6 +57,20 @@ export const FollowingNoOne: Story = {
     await expect(
       within(canvasElement).getByText(FOLLOW_LIST.following.empty('Beto')),
     ).toBeVisible()
+  },
+}
+
+/** Her own empty Seguindo (#1039): said to her, with the people search. */
+export const OwnFollowingNoOne: Story = {
+  args: {
+    side: 'following',
+    own: true,
+    list: { total: 0, more: false, people: [] },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText(FOLLOW_LIST.own.following.empty)).toBeVisible()
+    await expect(page.getByRole('search')).toBeVisible()
   },
 }
 
@@ -77,3 +92,13 @@ export const LongList: Story = {
     await expect(args.more?.more).toHaveBeenCalled()
   },
 }
+
+/** While it loads: the screen's own shape, no spinner. */
+export const Loading: Story = {
+  render: () => <FollowListSkeleton />,
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[aria-busy]')).toBeTruthy()
+  },
+}
+
+export const Dark: Story = { decorators: [dark] }

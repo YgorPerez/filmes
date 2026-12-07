@@ -27,7 +27,10 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null)
 const NOT_FOUND = 'Página não encontrada'
 
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
-  '/_owner/': 'Início',
+  '/_owner/': 'Hoje',
+  '/_owner/explorar': 'Explorar',
+  '/_owner/amigos': 'Amigos',
+  '/_owner/voce': 'Você',
   '/entrar': 'Entrar',
   '/_owner/sessoes/': 'Sessões',
   '/_owner/sessoes/nova': 'Nova Sessão',

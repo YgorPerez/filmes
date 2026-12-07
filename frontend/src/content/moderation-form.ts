@@ -11,6 +11,10 @@ import { field, oneOf, within } from './form-fields'
 /** Where every Moderação form posts. */
 export const MODERATION_ACTION = '/moderacao/acao'
 
+/** Bloqueados, under Amigos (#993): where a Bloquear and a Desbloquear
+ * land, since the Perfil she blocked is gone for her. */
+export const BLOCKED_PATH = '/amigos/bloqueados'
+
 /** A public Perfil's address (#594). */
 export const profilePath = (handle: string) =>
   `/u/${encodeURIComponent(handle)}`
@@ -139,9 +143,10 @@ export function parseModeration(form: FormData): ModerationAction | undefined {
 }
 
 /** The pages a Moderação form goes back to: a Perfil, and the pages of an
- * entry of her Diário and of a Lista, whose comments it reports (#602). */
+ * entry of her Diário and of a Lista, whose comments it reports (#602),
+ * and Bloqueados (#993). */
 const BACK =
-  /^\/(?:meu-gosto|operacoes|u\/[a-z0-9-]+(?:\/(?:diario|lista)\/[0-9a-z-]+)?)$/
+  /^\/(?:meu-gosto|operacoes|amigos\/bloqueados|u\/[a-z0-9-]+(?:\/(?:diario|lista)\/[0-9a-z-]+)?)$/
 
 /** The page in `voltar`, when it is one of them; Meu gosto otherwise. */
 export const moderationBack = (form: FormData): string => {

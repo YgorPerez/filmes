@@ -133,13 +133,13 @@ const PATHS = {
   ),
 } as const
 
-export type IconName = keyof typeof PATHS
+export type KitIconName = keyof typeof PATHS
 
-export function Icon({
+export function KitIcon({
   name,
   className = 'size-5',
 }: {
-  name: IconName
+  name: KitIconName
   className?: string
 }) {
   return (

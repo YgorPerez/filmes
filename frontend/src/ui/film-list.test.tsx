@@ -71,16 +71,19 @@ describe('FilmListScreen', () => {
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
     ).toEqual([
-      '1ºO Farol de Areia (2012)',
-      '2ºMaré Baixa (2015)',
-      '3ºQuermesse',
+      '1º O Farol de Areia (2012)',
+      '2º Maré Baixa (2015)',
+      '3º Quermesse',
     ])
     expect(screen.getByText('O mar.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Ana' }).getAttribute('href')).toBe(
-      '/u/ana',
-    )
+    // The way back is her Perfil, at her Listas.
+    expect(
+      screen.getByRole('link', { name: 'Lista de Ana' }).getAttribute('href'),
+    ).toBe('/u/ana#listas')
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Editar esta Lista' })).toBeNull()
+    // A visitor has no film page to open: `/filme` is behind the login.
+    expect(screen.queryByRole('link', { name: /O Farol/ })).toBeNull()
   })
 
   it('lets another Pessoa copy it, and her edit it', () => {
@@ -93,6 +96,12 @@ describe('FilmListScreen', () => {
       />,
     )
     expect(screen.getByRole('button', { name: 'Copiar para mim' })).toBeTruthy()
+    // Each film opens its page for whoever is logged in (#1039).
+    expect(
+      screen
+        .getByRole('link', { name: 'O Farol de Areia (2012)' })
+        .getAttribute('href'),
+    ).toBe('/filme/tt9000101')
     expect(
       container.querySelector<HTMLInputElement>('input[name=id]')?.value,
     ).toBe('faróis-1')
@@ -139,7 +148,7 @@ describe('ListShelf and MyListsScreen', () => {
     )
     expect(screen.getByRole('status').textContent).toBe('Lista excluída.')
     expect(
-      screen.getByRole('link', { name: 'Faróis' }).getAttribute('href'),
+      screen.getByRole('link', { name: /^Faróis/ }).getAttribute('href'),
     ).toBe('/listas/far%C3%B3is-1')
     expect(
       screen.getByRole('textbox', { name: 'Título' }).closest('form')?.action,
@@ -147,7 +156,7 @@ describe('ListShelf and MyListsScreen', () => {
     rerender(<MyListsScreen lists={null} refusal="titulo" />)
     expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([
       'A Lista precisa de um título.',
-      'As Listas não abriram agora. Tente de novo daqui a pouco.',
+      'Não deu para abrir as Listas agora. Tente de novo daqui a pouco.',
     ])
   })
 })

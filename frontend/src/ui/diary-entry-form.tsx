@@ -8,7 +8,7 @@ import { FieldLabel } from './kit/field-label'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
-import { Button } from './shadcn/button'
+import { Button } from './ds/button'
 
 // The form of one Diário entry (#593): a new one for the film she picked,
 // or an edit of hers. The day she watched it, as dd/mm/aaaa (empty is
@@ -165,7 +165,7 @@ export function DiaryEntryForm({
                 type="submit"
                 // The new entry is the page's main action; an edit keeps
                 // the orange for it (One Orange Button).
-                variant={editing ? 'commit' : 'primary'}
+                variant={editing ? 'secondary' : 'primary'}
                 disabled={busy}
               >
                 {busy ? submit.busy : submit.idle}
@@ -208,7 +208,7 @@ function RemoveEntry({ id, page }: { id: string; page: number }) {
             <p className="text-meta text-ink-2">{DIARY.removeWarning}</p>
             <Button
               type="submit"
-              variant="commit"
+              variant="secondary"
               className="self-start"
               disabled={busy}
             >

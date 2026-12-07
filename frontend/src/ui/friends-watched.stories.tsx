@@ -19,7 +19,7 @@ export const TwoFriends: Story = {
     const block = within(canvasElement)
     await expect(block.getByText('Média dos amigos: 7,5 de 10')).toBeVisible()
     await expect(block.getByText('O farol apaga no fim.')).not.toBeVisible()
-    await userEvent.click(block.getByText(/Resenha com spoiler/))
+    await userEvent.click(block.getByText('Mostrar spoiler'))
     await expect(block.getByText('O farol apaga no fim.')).toBeVisible()
   },
 }

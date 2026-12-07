@@ -80,7 +80,7 @@ it('marks the films on her lists', () => {
   ).toBeNull()
 })
 
-it('puts a film on her list and takes it off, from the “…” menu', async () => {
+it('puts a film on her list and takes it off, from the bookmark beside Já vi (#1043)', async () => {
   const send = answering({ watchlist: 'filmes' }, { watchlist: null })
   screenWith(send)
 
@@ -108,8 +108,9 @@ it('puts a film on her list and takes it off, from the “…” menu', async ()
   ])
 })
 
-it('names the service of a film only an import brought, with no toggle', () => {
+it('names the service of a film only an import brought, with no toggle', async () => {
   screenWith(answering())
+  await userEvent.click(within(item('Jardim Suspenso')).getByText('Mais ações'))
 
   expect(
     within(item('Jardim Suspenso')).queryByRole('button', {
@@ -117,7 +118,9 @@ it('names the service of a film only an import brought, with no toggle', () => {
     }),
   ).toBeNull()
   expect(
-    within(item('Jardim Suspenso')).getByText('Na sua lista do Letterboxd'),
+    await within(item('Jardim Suspenso')).findByText(
+      'Na sua lista do Letterboxd',
+    ),
   ).toBeTruthy()
   expect(
     within(item('Jardim Suspenso')).getByText(
@@ -133,7 +136,7 @@ it('says why when nothing was written, and leaves the toggle as it was', async (
   await userEvent.click(toggle('As Horas Lentas'))
 
   expect(screen.getByRole('status').textContent).toBe(
-    'Não deu para gravar agora. Tente de novo daqui a pouco.',
+    'Não deu para salvar agora. Tente de novo daqui a pouco.',
   )
   expect(toggle('As Horas Lentas').getAttribute('aria-pressed')).toBe('false')
 })

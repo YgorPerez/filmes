@@ -928,15 +928,17 @@ describe('the Painel in words', () => {
       { discovery: 4 },
       'Conhecido do gosto ↔ Descoberta: 40% de apostas',
     ],
+    ['algo premiado', { acclaim: 2 }, 'Aclamado ↔ Tanto faz: mais aclamado'],
+    ['tanto faz a crítica', { acclaim: 5 }, 'Aclamado ↔ Tanto faz: tanto faz'],
     [
-      'filmes variados',
-      { variety: 3 },
-      'Parecidos entre si ↔ Variados: variados',
+      'justo com o grupo',
+      { fairness: 2 },
+      'Justo com o grupo ↔ Maioria: mais justo',
     ],
     [
-      'bem variados',
-      { variety: 4 },
-      'Parecidos entre si ↔ Variados: bem variados',
+      'a maioria decide',
+      { fairness: 5 },
+      'Justo com o grupo ↔ Maioria: a maioria',
     ],
   ])('"%s" puts the slider on its step', async (text, panel, label) => {
     const reading = await read(useFixture(), text)
@@ -973,7 +975,7 @@ describe('the Painel in words', () => {
 
   test('a slider the Painel does not have is invalid_config', async () => {
     const fixture = useFixture()
-    breakVocabulary(fixture, /\[panel\.variety\]/, '[panel.volume]')
+    breakVocabulary(fixture, /\[panel\.discovery\]/, '[panel.volume]')
 
     expect(await fixture.run(readRequest({ text: 'algo' }))).toMatchObject({
       output: { error: { code: 'invalid_config' } },
@@ -982,11 +984,7 @@ describe('the Painel in words', () => {
 
   test('a step outside 1 to 5 is invalid_config', async () => {
     const fixture = useFixture()
-    breakVocabulary(
-      fixture,
-      /\n2 = \["um pouco variado"/,
-      '\n6 = ["um pouco variado"',
-    )
+    breakVocabulary(fixture, /\n4 = \["surpreende"/, '\n6 = ["surpreende"')
 
     expect(await fixture.run(readRequest({ text: 'algo' }))).toMatchObject({
       output: { error: { code: 'invalid_config' } },

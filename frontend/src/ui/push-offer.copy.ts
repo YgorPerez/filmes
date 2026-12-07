@@ -5,7 +5,7 @@ export const PUSH_OFFER = {
   lead: 'Amanhã chega um aviso neste aparelho: você dá a nota do filme em 1 toque.',
   yes: 'Quero',
   later: 'Agora não',
-  busy: 'Um momento…',
+  busy: 'Salvando…',
   done: 'Pronto: amanhã chega o lembrete neste aparelho.',
   failure: {
     off: 'Os avisos ainda não estão ligados no filmes.',

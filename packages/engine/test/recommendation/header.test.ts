@@ -1,7 +1,8 @@
 // `tests/test_cabecalho.py`: the card header of each film, the IMDb link,
 // genres, poster, Portuguese title and synopsis. Presentation fields,
 // outside the Evidence. Bruno's top 5 in the fixture is As Horas Lentas,
-// Sal e Ferrugem, Noite de Estreia, Cidade de Vidro and A Volta do Mar.
+// Noite de Estreia, A Volta do Mar, A Casa das Marés and Vento Norte; Sal e
+// Ferrugem, with no IMDb rating, is the sixth.
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -22,7 +23,7 @@ const ask = (
 ): Promise<Recommendation> =>
   engineRecommendation(fixture, { attendees: ['dono'], ...constraints }, vars)
 
-/** Every Candidate of the Dono: the films below his Já vistos too. */
+/** Every Candidate of the Dono, not the top five only. */
 const askAll = (fixture: Fixture, vars = {}): Promise<Recommendation> =>
   engineRecommendation(fixture, { attendees: ['dono'], count: 100 }, vars)
 
@@ -34,7 +35,7 @@ describe('the card header', () => {
   })
 
   test("the IMDb genres come in Portuguese, in the IMDb's order", async () => {
-    const out = await ask(useFixture())
+    const out = await askAll(useFixture())
 
     expect(film(out, 'As Horas Lentas').genres).toEqual(['Drama', 'Mistério'])
     expect(film(out, 'Sal e Ferrugem').genres).toEqual([
@@ -104,7 +105,7 @@ describe('the card header', () => {
   })
 
   test('the Portuguese title and a one-sentence synopsis come from the TMDB in pt-BR', async () => {
-    const out = await ask(useFixture(), TMDB)
+    const out = await askAll(useFixture(), TMDB)
 
     const hours = film(out, 'As Horas Lentas')
     expect(hours.originalTitle).toBeNull()
@@ -166,7 +167,7 @@ describe('the card header', () => {
   })
 
   test('the IMDb rating and votes come from the database', async () => {
-    const out = await ask(useFixture())
+    const out = await askAll(useFixture())
 
     const hours = film(out, 'As Horas Lentas')
     expect([hours.imdbRating, hours.imdbVotes]).toEqual([7.4, 28000])

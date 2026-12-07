@@ -46,7 +46,11 @@ import {
 import { prepareRegenerate, type Regenerate } from '../recommendation/kept.ts'
 import type { Nomination } from '../recommendation/nomination.ts'
 import { resolveMoods } from '../recommendation/moods.ts'
-import { resolvePanel, type Panel } from '../recommendation/panel.ts'
+import {
+  resolvePanel,
+  withoutRetired,
+  type Panel,
+} from '../recommendation/panel.ts'
 import {
   rankRequest,
   requestCount,
@@ -172,7 +176,7 @@ const storedPanel = (front: YamlMapping): Panel => {
   const context = front.get('context')
   const panel = isMapping(context) ? context.get('panel') : undefined
   return panel !== undefined && pyTruthy(panel) && isMapping(panel)
-    ? (yamlToJson(panel) as Panel)
+    ? withoutRetired(yamlToJson(panel) as Panel)
     : {}
 }
 
@@ -428,13 +432,16 @@ const sessionRequest = (
   EngineServices
 > =>
   Effect.gen(function* () {
-    if (session === undefined)
+    if (session === undefined) {
+      // "Só filmes que ninguém viu" is on unless the Dono turns it off (#996).
+      const asking = { ...request, unseen: request.unseen ?? true }
       return {
-        asking: request,
-        asked: yield* readAsked(request),
+        asking,
+        asked: yield* readAsked(asking),
         regenerate: undefined,
         warnings: [],
       }
+    }
     const front = yield* openSessionFront(session)
     const kind = storedKind(front.get('context'))
     if (request.kind !== undefined && request.kind !== kind)
@@ -627,6 +634,7 @@ const recommendInSession = (
       asked,
       asking.kind,
       recommendation.panel,
+      recommendation.settings,
     )
     // The version keeps only the Recomendação's own warnings (#550).
     const stored = {

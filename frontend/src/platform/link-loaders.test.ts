@@ -1,8 +1,10 @@
 // The Link da Sessão's loaders (#376, #646, #935): the page's title says
 // what the link opened (a Presente's films, the picker, "Tenho um código"
 // or why it no longer opens), the chat preview names who calls, and the
-// films page reads the Quem já viu? grid only before she pressed Pronto.
+// films page reads the Quem já viu? grid apart (#1059), on the server, only
+// before she pressed Pronto.
 // The server functions are faked: their own tests run the engine.
+import { QueryClient } from '@tanstack/react-query'
 import { isRedirect } from '@tanstack/react-router'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { Route as QuickReaction } from '#/routes/como-foi/$sessao/$pessoa/index'
@@ -15,6 +17,7 @@ import { PARTICIPATION } from '#/ui/session-link.copy'
 
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,
+  asked: [] as string[],
   seen: [] as string[],
   deck: [] as string[],
   reaction: { state: 'expired' } as unknown,
@@ -22,10 +25,13 @@ const answers = vi.hoisted(() => ({
 
 vi.mock('#/content/session-link', async (original) => ({
   ...(await original<object>()),
-  readSessionLink: () => Promise.resolve(answers.link),
+  readSessionLink: (input: { data: object }) => {
+    answers.asked.push(JSON.stringify(input.data))
+    return Promise.resolve(answers.link)
+  },
   readLinkSeenCheck: (input: { data: object }) => {
     answers.seen.push(JSON.stringify(input.data))
-    return Promise.resolve({ people: [] })
+    return Promise.resolve(null)
   },
   readVoteDeck: (input: { data: object }) => {
     answers.deck.push(JSON.stringify(input.data))
@@ -63,16 +69,18 @@ describe('the link’s page', () => {
       'beforeLoad',
     )({
       search: { sessao: 's1', chave: 'k' },
-      location: { pathname: '/participar' },
+      location: { pathname: '/participar', search: {} },
+      context: { queryClient: new QueryClient() },
     })) as Record<string, unknown>
     expect(context).toMatchObject({ participation: VIEW, typing: false })
     const none = (await option(
       Participate,
       'beforeLoad',
-    )({ search: {}, location: { pathname: '/participar' } })) as Record<
-      string,
-      unknown
-    >
+    )({
+      search: {},
+      location: { pathname: '/participar', search: {} },
+      context: { queryClient: new QueryClient() },
+    })) as Record<string, unknown>
     expect(none.typing).toBe(true)
   })
 
@@ -129,29 +137,86 @@ describe('the link’s films page', () => {
       vistos: undefined,
       indicado: undefined,
     })
-    expect(
-      option(
-        LinkFilms,
-        'loaderDeps',
-      )({
-        search: { sessao: 's1', chave: 'k', presente: 'iara', vistos: 'feito' },
-      }),
-    ).toEqual({ sessao: 's1', chave: 'k', presente: 'iara', vistos: 'feito' })
   })
 
-  it('reads the grid until she pressed Pronto', async () => {
-    answers.seen = []
-    const load = (vistos?: string) =>
-      option(
+  it('reads the link without the grid, and the grid on her films page until she pressed Pronto', async () => {
+    answers.link = { link: VIEW, closed: null }
+    answers.asked = []
+    await option(
+      Participate,
+      'beforeLoad',
+    )({
+      search: { sessao: 's1', chave: 'k', presente: 'iara' },
+      location: { pathname: '/participar', search: {} },
+      context: { queryClient: new QueryClient() },
+    })
+    expect(JSON.parse(answers.asked[0]!)).toEqual({
+      sessao: 's1',
+      chave: 'k',
+      presente: 'iara',
+    })
+    const films = async (vistos?: string) => {
+      answers.seen = []
+      await option(
         LinkFilms,
         'loader',
-      )({ deps: { sessao: 's1', chave: 'k', presente: 'iara', vistos } })
-    expect(await load()).toEqual({ seenCheck: { people: [] } })
-    expect(answers.seen).toEqual([
-      JSON.stringify({ sessao: 's1', chave: 'k', presente: 'iara' }),
+      )({
+        context: {
+          participation: { ...VIEW, version: 2, selected: { person: 'iara' } },
+          queryClient: new QueryClient(),
+        },
+        location: {
+          search: { sessao: 's1', chave: 'k', presente: 'iara', vistos },
+        },
+      })
+      return answers.seen.map((data) => JSON.parse(data) as object)
+    }
+    expect(await films()).toEqual([
+      { sessao: 's1', chave: 'k', presente: 'iara' },
     ])
-    expect(await load('feito')).toEqual({ seenCheck: null })
-    expect(answers.seen).toHaveLength(1)
+    expect(await films('feito')).toEqual([])
+  })
+
+  it('leaves the grid to the screen in the browser, so her films come first (#1059)', async () => {
+    vi.stubGlobal('window', {})
+    try {
+      answers.seen = []
+      await option(
+        LinkFilms,
+        'loader',
+      )({
+        context: {
+          participation: { ...VIEW, version: 2, selected: { person: 'iara' } },
+          queryClient: new QueryClient(),
+        },
+        location: { search: { sessao: 's1', chave: 'k', presente: 'iara' } },
+      })
+      expect(answers.seen).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('reads the link once for a preload and the tap that follows (#1041)', async () => {
+    answers.link = { link: VIEW, closed: null }
+    answers.asked = []
+    const queryClient = new QueryClient()
+    const open = () =>
+      option(
+        Participate,
+        'beforeLoad',
+      )({
+        search: { sessao: 's1', chave: 'k', presente: 'iara' },
+        location: { pathname: '/participar', search: {} },
+        context: { queryClient },
+      })
+    await Promise.all([open(), open()])
+    await open()
+    expect(answers.asked).toHaveLength(1)
+    // A post marks it stale: the next opening reads it again.
+    await queryClient.invalidateQueries({ refetchType: 'none' })
+    await open()
+    expect(answers.asked).toHaveLength(2)
   })
 })
 

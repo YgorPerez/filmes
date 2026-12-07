@@ -17,7 +17,7 @@ export function BetStamp({
 }) {
   return (
     <span
-      className={`inline-block -rotate-6 rounded-cover border-2 border-stamp bg-surface px-sm pt-xs pb-1.25 font-display text-sticker text-stamp uppercase motion-safe:animate-stick ${className}`}
+      className={`inline-block rounded-xs bg-mark px-1.5 py-0.5 text-overline text-on-mark uppercase ${className}`}
     >
       {children}
     </span>

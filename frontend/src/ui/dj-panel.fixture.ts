@@ -31,17 +31,17 @@ export const ERA = {
   ],
 } as unknown as PanelSlider
 
-/** A slider whose default is an end step (#491, the Variados): the
- * engine's sliders may have the default anywhere. */
-export const VARIETY = {
-  name: 'variety',
-  label: 'Parecidos entre si ↔ Variados',
-  defaultStep: 1,
+/** A third slider (#488, the Descoberta), whose default step's label is
+ * not "tanto faz". */
+export const DISCOVERY = {
+  name: 'discovery',
+  label: 'Conhecido do gosto ↔ Descoberta',
+  defaultStep: 3,
   steps: [
-    { step: 1, label: 'tanto faz', value: 1 },
-    { step: 2, label: 'um pouco variados', value: 0.95 },
-    { step: 3, label: 'variados', value: 0.9 },
-    { step: 4, label: 'bem variados', value: 0.85 },
-    { step: 5, label: 'o mais variado possível', value: 0.8 },
+    { step: 1, label: 'só o conhecido', value: 0 },
+    { step: 2, label: '10% de apostas', value: 0.1 },
+    { step: 3, label: '20% de apostas', value: 0.2 },
+    { step: 4, label: '40% de apostas', value: 0.4 },
+    { step: 5, label: '60% de apostas', value: 0.6 },
   ],
 } as unknown as PanelSlider

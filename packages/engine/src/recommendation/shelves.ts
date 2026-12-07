@@ -76,6 +76,8 @@ export class ShelfCache extends Context.Service<
     readonly get: (person: string, date: string) => Shelves | undefined
     /** Keeps `shelves`, and forgets every other day's. */
     readonly set: (shelves: Shelves) => void
+    /** Drops hers: what she changed shows before the day ends. */
+    readonly forget: (person: string) => void
   }
 >()('@filmes/engine/recommendation/ShelfCache') {
   static readonly layer: Layer.Layer<ShelfCache> = Layer.effect(
@@ -91,6 +93,9 @@ export class ShelfCache extends Context.Service<
           for (const [person, old] of kept)
             if (old.date !== shelves.date) kept.delete(person)
           kept.set(shelves.person, shelves)
+        },
+        forget: (person) => {
+          kept.delete(person)
         },
       })
     }),

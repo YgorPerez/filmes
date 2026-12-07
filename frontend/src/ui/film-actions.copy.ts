@@ -9,6 +9,8 @@ export const FILM_ACTIONS = {
     film: 'O que fazer com este filme',
     show: 'O que fazer com esta série',
   } satisfies ByKind,
+  /** The scale's name (#990). */
+  yourRating: 'Sua nota',
   /** Her Nota now, over the scale that changes it (#923). */
   ratingNow: (n: number) => `Sua nota agora: ${n}.`,
   /** Under the scale (#970): a tap on a number gives the Nota. */
@@ -16,10 +18,19 @@ export const FILM_ACTIONS = {
   want: 'Quero ver',
   unwant: 'Tirar da minha lista',
   logDiary: 'Registrar no diário',
-  seen: 'Já vi',
+  /** Under the Nota (#1043), as in Avaliar. */
+  seen: 'Vi, sem nota',
   rewatch: 'Já vi, mas reveria',
   veto: 'Nunca mais',
   vetoText: 'Por quê? (opcional)',
+  /** Under the reason (#990): an empty one is still a Veto. */
+  vetoHint: {
+    film: 'Sem motivo, fica “nunca mais”. O filme sai das suas Sessões.',
+    show: 'Sem motivo, fica “nunca mais”. A série sai das suas Sessões.',
+  } satisfies ByKind,
+  vetoWithReason: 'Vetar com o motivo',
+  /** Where she writes what she thinks (#990). */
+  tasteTitle: 'No seu gosto',
   unveto: (text: string) => `Tirar o Veto “${text}”`,
   statement: {
     film: 'O que você acha deste filme?',
@@ -34,18 +45,21 @@ export const FILM_ACTIONS = {
     film: 'Nova Sessão parecida com este',
     show: 'Nova Sessão parecida com esta',
   } satisfies ByKind,
+  trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   letterboxd: 'Abrir no Letterboxd',
+  elsewhere: 'Em outros sites',
+  newTab: '(abre em outra aba)',
   notices: {
-    nota: 'Nota gravada.',
-    visto: 'Já vi gravado.',
+    nota: 'Nota salva.',
+    visto: 'Já vi salvo.',
     reveria: 'Gravado: você já viu e reveria.',
     vetado: 'Veto gravado: o filme não aparece mais nas suas Sessões.',
     'veto-removido': 'Veto tirado.',
     declarado: 'Gravado no seu gosto.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
-    igual: 'Isso já estava gravado: nada mudou.',
+    igual: 'Isso já estava salvo.',
   } satisfies Record<FilmNotice, string>,
   /** What a show's page says in place of the film's. */
   showNotices: {
@@ -54,8 +68,7 @@ export const FILM_ACTIONS = {
   refusals: {
     pedido: 'Faltou um campo, ou a nota não é de 1 a 10.',
     item: 'Esse Veto já não está no seu arquivo.',
-    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
-    falha:
-      'Não deu para gravar: o site teve um problema, e ele ficou registrado.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<FilmRefusal, string>,
 } as const

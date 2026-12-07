@@ -1,6 +1,6 @@
 // `tests/test_caminho_conteudo.py` and `tests/test_ajuste_e_corte.py`: the
 // content path by writer, cast, series and genre besides the director, a
-// Pessoa's Ajuste to a link, and the cut of the N strongest.
+// Pessoa's Ajuste to a link, and the diminishing return of the Evidence.
 //
 // In the fixture (see its LEIAME), each film from 1901 to 1904 links to
 // Bruno's Notas by one predicate only: Maré Cheia by its writer, Voo Noturno
@@ -22,7 +22,8 @@ import {
   recommend,
   type Level,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { ROOT, useFixture, type Fixture } from '../fixture.ts'
+import { titledCatalog } from '../titled-catalog.ts'
 import {
   engineRecommendation,
   evidenceOf,
@@ -143,6 +144,76 @@ describe('the content path', () => {
         0.09,
       ],
     ])
+  })
+
+  test('a genre with only an English label says it in Portuguese where the tags have it (#1034)', async () => {
+    const fixture = useFixture()
+    const entities = readFileSync(
+      join(ROOT, 'tests/fixture/catalogo/entidades.csv'),
+      'utf8',
+    ).replace('Q9001904,faroeste', 'Q9001904,western film')
+    expect(entities).toContain('Q9001904,western film')
+    const vars = await titledCatalog(fixture, {
+      files: { 'entidades.csv': entities },
+    })
+
+    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+
+    expect(line?.[0]).toMatch(/^do gênero faroeste, como 4 filmes/u)
+  })
+
+  /** Poeira's genre as `label`, with only an English label on Wikidata. */
+  const englishGenre = async (fixture: Fixture, label: string) => {
+    const read = (name: string) =>
+      readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
+    return titledCatalog(fixture, {
+      files: {
+        'entidades.csv': read('entidades.csv').replace(
+          'Q9001904,faroeste',
+          `Q9001904,${label}`,
+        ),
+        'rotulos_wikidata.csv': `${read('rotulos_wikidata.csv')}Q9001904,,${label},,\n`,
+      },
+    })
+  }
+
+  test('a genre with only an English label takes its words from genre_labels.toml (#1058)', async () => {
+    const fixture = useFixture()
+    const vars = await englishGenre(fixture, 'psychological thriller film')
+
+    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+
+    expect(line?.[0]).toMatch(/^do gênero thriller psicológico, como 4/u)
+  })
+
+  test('a genre with no Portuguese words still counts, with no line (#1058)', async () => {
+    const fixture = useFixture()
+    const before = film(await all(fixture), 'Poeira')
+    const vars = await englishGenre(fixture, 'acid western film')
+
+    const after = film(await all(fixture, 100, vars), 'Poeira')
+
+    expect(before.evidence['bruno']?.[0]?.text).toMatch(/^do gênero faroeste/u)
+    expect(after.evidence['bruno']).toEqual([])
+    expect(after.utility['bruno']).toBe(before.utility['bruno'])
+  })
+
+  test('a Declarado about a genre with no Portuguese words leaves the genre out (#1058)', async () => {
+    const fixture = useFixture()
+    const vars = await englishGenre(fixture, 'acid western film')
+    await fixture.ok(
+      personState({
+        person: 'bruno',
+        text: 'adoro esses faroestes',
+        target: 'Q9001904',
+        reaction: 'like',
+      }),
+      vars,
+    )
+
+    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+
+    expect(line?.[0]).toBe('disse "adoro esses faroestes"')
   })
 
   test('a predicate left out of the weights is no path', async () => {
@@ -309,25 +380,51 @@ describe('the Ajuste to a link', () => {
   })
 })
 
-describe('the cut of the N strongest', () => {
+describe('every Evidence counts, with diminishing returns', () => {
+  // #997: sorted by magnitude, the i-th contribution weighs decay^(i − 1);
+  // the Já visto stays outside and counts whole.
   const sigmoid = (sum: number) => pyRound(1 / (1 + pyExp(-sum)), 4)
-  const largest = (values: number[]) =>
-    values.reduce((best, v) => (Math.abs(v) > Math.abs(best) ? v : best))
-  const withCut = (fixture: Fixture) =>
-    weightsWith(fixture, '\nmax_evidence = 5\n', '\nmax_evidence = 1\n')
+  const decayed = (values: number[], decay: number) =>
+    [...values]
+      .sort((a, b) => Math.abs(b) - Math.abs(a))
+      .reduce((sum, v, i) => sum + v * decay ** i, 0)
+  const withDecay = (fixture: Fixture, decay: number) =>
+    weightsWith(fixture, '\ndecay = 0.8\n', `\ndecay = ${decay}\n`)
 
-  test('only the N strongest add to the utility', async () => {
+  test('the strongest counts whole and each one after counts less', async () => {
     const fixture = useFixture()
-    const f = film(await all(fixture, 60, withCut(fixture)), 'As Horas Lentas')
+    const f = film(await all(fixture, 60), 'As Horas Lentas')
     const contributions = (f.evidence['bruno'] ?? []).map((e) => e.contribution)
     expect(contributions.length).toBeGreaterThan(1)
 
-    expect(f.utility['bruno']).toBe(sigmoid(largest(contributions)))
+    expect(f.utility['bruno']).toBe(sigmoid(decayed(contributions, 0.8)))
   })
 
-  test('a Já visto is outside the cut and always counts', async () => {
+  test('a weaker Evidence still raises the utility', async () => {
     const fixture = useFixture()
-    const f = film(await all(fixture, 60, withCut(fixture)), 'O Farol de Areia')
+    const f = film(await all(fixture, 60), 'As Horas Lentas')
+    const contributions = (f.evidence['bruno'] ?? []).map((e) => e.contribution)
+    const [strongest] = [...contributions].sort(
+      (a, b) => Math.abs(b) - Math.abs(a),
+    )
+
+    expect(f.utility['bruno']).toBeGreaterThan(sigmoid(strongest ?? 0))
+  })
+
+  test('the decay is the config’s: a smaller one gives less', async () => {
+    const fixture = useFixture()
+    const f = film(
+      await all(fixture, 60, withDecay(fixture, 0.5)),
+      'As Horas Lentas',
+    )
+    const contributions = (f.evidence['bruno'] ?? []).map((e) => e.contribution)
+
+    expect(f.utility['bruno']).toBe(sigmoid(decayed(contributions, 0.5)))
+  })
+
+  test('a Já visto is outside the decay and always counts whole', async () => {
+    const fixture = useFixture()
+    const f = film(await all(fixture, 60), 'O Farol de Areia')
     const evidence = f.evidence['bruno'] ?? []
     const seen = evidence
       .filter((e) => e.text === 'já viu')
@@ -338,7 +435,9 @@ describe('the cut of the N strongest', () => {
     expect(seen).toHaveLength(1)
     expect(others.length).toBeGreaterThan(0)
 
-    expect(f.utility['bruno']).toBe(sigmoid((seen[0] ?? 0) + largest(others)))
+    expect(f.utility['bruno']).toBe(
+      sigmoid((seen[0] ?? 0) + decayed(others, 0.8)),
+    )
   })
 })
 

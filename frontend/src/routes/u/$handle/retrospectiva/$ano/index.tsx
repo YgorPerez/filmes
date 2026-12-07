@@ -10,6 +10,7 @@ import { pathYear } from '#/content/year-in-review'
 import { YEAR_IN_REVIEW_CARD } from '#/ui/year-in-review-card.copy'
 import { PublicYearInReviewScreen } from '#/ui/public-year-in-review'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { pendingShape } from '#/ui/page-pending'
 
 // Her Retrospectiva of a year on her Perfil (#627, map #586), open to
 // anyone where the Perfil is. A Perfil she has not for the visitor, or a
@@ -53,6 +54,7 @@ export const Route = createFileRoute('/u/$handle/retrospectiva/$ano/')({
   headers: () => PROFILE_HEADERS,
   notFoundComponent: PublicYearInReviewNotFound,
   component: PublicYearInReviewRoute,
+  pendingComponent: pendingShape('stats'),
 })
 
 function PublicYearInReviewNotFound() {
@@ -65,7 +67,7 @@ function PublicYearInReviewRoute() {
   const { page, year } = Route.useLoaderData()
   const kind = searchKind(Route.useSearch().tipo)
   return (
-    <PublicShell owner={owner}>
+    <PublicShell owner={owner} handle={handle}>
       <PublicYearInReviewScreen
         handle={handle}
         year={year}

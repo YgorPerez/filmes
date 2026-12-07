@@ -1,7 +1,7 @@
 // The home's Prateleiras (#654), over the build and the fixture copy:
 // Bruno, given 9 Notas more to reach the 20 of `[rating_percentile]
 // min_ratings`, sees "Para você" under the counter, and a tap lands on the
-// film's page; Vera, with no Nota, sees no shelf. Writes Bruno's 9 Notas,
+// film's page; Vera, with no Nota, sees no shelf, and why. Writes Bruno's 9 Notas,
 // the same on a retry and in the other project.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
@@ -45,7 +45,7 @@ test('Para você on the home, and a tap opens the film', async ({
   await expect(page).toHaveURL(new RegExp(`${href}$`))
 })
 
-test('a Dono with few Notas gets no shelf', async ({ page }) => {
+test('a Dono with few Notas gets no shelf, and reads why', async ({ page }) => {
   await loginAs(page, 'vera@example.org')
 
   await expect(
@@ -53,6 +53,13 @@ test('a Dono with few Notas gets no shelf', async ({ page }) => {
   ).toBeVisible()
   await expect(page.getByText('Separando os filmes…')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Para você' })).toHaveCount(0)
+  // #1042: the place says why, and leads to Dar notas.
+  const few = page.getByRole('region', { name: 'Suas Prateleiras' })
+  await expect(few).toContainText('aparecem com 20 Notas suas')
+  await expect(few.getByRole('link', { name: 'Dar notas' })).toHaveAttribute(
+    'href',
+    '/meu-gosto/notas',
+  )
 })
 
 test('the top bar keeps one edge on every tab, wide page or narrow', async ({
@@ -72,15 +79,9 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
     '/meu-gosto',
   ]) {
     await page.goto(path)
-    const brand = await page
-      .getByRole('link', { name: 'filmes, início' })
-      .boundingBox()
-    const tabs = await page
-      .getByRole('navigation', { name: 'Seções' })
-      .first()
-      .getByRole('link')
-      .first()
-      .boundingBox()
+    const bar = page.getByRole('navigation', { name: 'Principal' })
+    const brand = await bar.getByText('filmes', { exact: true }).boundingBox()
+    const tabs = await bar.getByRole('link').first().boundingBox()
     const footer = await page
       .getByRole('link', { name: 'Créditos das fontes' })
       .boundingBox()

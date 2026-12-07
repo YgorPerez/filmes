@@ -1,6 +1,6 @@
 // A poster of the Galeria (#562): idle, with its 1–10 strip open, rated
 // (with Desfazer), seen without a Nota, and "Quero ver" off, on and
-// imported (#566). The menu in a phone's grid (#970): inside the window,
+// imported (#566), a bookmark beside Já vi since #1043. The menu in a phone's grid (#970): inside the window,
 // its long rows wrapped.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
@@ -105,10 +105,11 @@ const menu = async (canvasElement: HTMLElement) => {
   return page
 }
 
-/** "Quero ver" off (#566): the toggle in the "…" menu. */
+/** "Quero ver" off (#566): the bookmark beside Já vi, out of the "…" menu
+ * (#1043). */
 export const WantToWatchOff: Story = {
   play: async ({ canvasElement, args }) => {
-    const page = await menu(canvasElement)
+    const page = within(canvasElement)
     const toggle = page.getByRole('button', { name: 'Quero ver' })
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await userEvent.click(toggle)
@@ -121,7 +122,7 @@ export const WantToWatchOff: Story = {
 export const WantToWatchOn: Story = {
   args: { list: 'filmes' },
   play: async ({ canvasElement }) => {
-    const page = await menu(canvasElement)
+    const page = within(canvasElement)
     await expect(page.getByText('Na minha lista')).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Quero ver' }),
@@ -176,8 +177,8 @@ export const MenuInTheGrid: Story = {
     const summary = within(canvasElement).getAllByText('Mais ações')[0]!
     await userEvent.click(summary)
     const page = within(summary.closest('details')!)
-    const want = page.getByRole('button', { name: 'Quero ver' })
-    const menu = want.parentElement!
+    const open = page.getByRole('link', { name: 'Abrir a página do filme' })
+    const menu = open.parentElement!
     const box = menu.getBoundingClientRect()
     await expect(box.left).toBeGreaterThanOrEqual(0)
     await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
@@ -188,9 +189,12 @@ export const MenuInTheGrid: Story = {
     await expect(row.getBoundingClientRect().right).toBeLessThanOrEqual(
       box.right,
     )
-    // "Quero ver" starts where the Sessão rows do.
-    await expect(want.getBoundingClientRect().left).toBe(
+    // "Abrir a página do filme" starts where the Sessão rows do.
+    await expect(open.getBoundingClientRect().left).toBe(
       row.getBoundingClientRect().left,
     )
+    // A row that acted closes the menu (#1043).
+    await userEvent.click(row)
+    await expect(summary.closest('details')).not.toHaveAttribute('open')
   },
 }

@@ -1,10 +1,12 @@
 // Operações (map #72, W7), only for a Pessoa with `admin: true`: the push
 // of filmes-dados (#121's status, and a push now), the last run of the
 // daily Avisos (#584), `evaluate` with its live
-// progress and its report (#103), and the read-only SQL console (`consult`,
-// #102). The forms post to `/operacoes/acao`; the console is a GET of the
-// page, and the report downloads from `/operacoes/relatorio.md`. Server
-// only.
+// progress and its report (#103), the replay of the Sessions (#553) and the
+// read-only SQL console (`consult`, #102). The forms post to
+// `/operacoes/acao`; the console is a GET of the page, and the report
+// downloads from `/operacoes/relatorio.md`. `evaluate` and the replay run in
+// the admin worker (#1032): the post starts the run and the page shows it
+// running, then its result. Server only.
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -30,6 +32,7 @@ import {
   type Measures,
   type NotificationRun,
   type OnlineMeasures,
+  type AdminJobs,
   type Outcome,
   type PushStatus,
   type SchemaTable,
@@ -39,7 +42,7 @@ import {
   parseOperation,
   type OperationsRefusal,
 } from '#/content/operations-form'
-import { appEngine, logEngineError } from './engine'
+import { appAdminJobs, appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 
 /** What Operações needs of the logged-in Dono (`platform/owners.ts`'s
@@ -145,14 +148,26 @@ export type ReplayAnswer =
   | SessionsReplay
   | { error: { code: string; message: string } }
 
+/** The process's replay of the Sessions: none yet, running, or how the
+ * last one ended (its result, or the engine's error). */
+export type ReplayJob =
+  | { state: 'idle' }
+  | { state: 'running'; by: string; startedAt: string }
+  | {
+      state: 'done'
+      by: string
+      startedAt: string
+      finishedAt: string
+      result: ReplayAnswer
+    }
+
 /** What `/operacoes` shows; `push` is null when the engine cannot run
  * here. */
 export type OperationsPage = {
   push: PushStatus | null
   evaluation: EvaluationPanel
   consult: ConsultAnswer | null
-  /** Only when the query asked for it (`repetir=sim`). */
-  replay: ReplayAnswer | null
+  replay: ReplayJob
   /** The tables and views the console can read; null when the engine
    * cannot say. */
   schema: SchemaTable[] | null
@@ -183,9 +198,24 @@ const failed = (code: ErrorCode, message: string): Outcome<never> => ({
   output: { error: { code, message } },
 })
 
-/** The screen's operations on `engine`. `evaluate` reads the live database:
- * it is in WAL mode (#125), so writes go on while it measures. */
-export function operationsFromEngine(engine: Engine): Operations {
+/** The heavy reads on `engine` itself, on its event loop: for a test. */
+const onEngine = (
+  engine: Engine,
+): Pick<AdminJobs, 'evaluate' | 'replaySessions'> => ({
+  replaySessions: () => engine.run(replaySessions),
+  evaluate: (grid, listen) =>
+    engine.run(
+      evaluate({ grid, ...(listen && { onProgress: progressTo(listen) }) }),
+    ),
+})
+
+/** The screen's operations on `engine`, with `evaluate` and the replay in
+ * `jobs` (the app's admin worker, #1032). `evaluate` reads the live
+ * database: it is in WAL mode (#125), so writes go on while it measures. */
+export function operationsFromEngine(
+  engine: Engine,
+  jobs: Pick<AdminJobs, 'evaluate' | 'replaySessions'> = onEngine(engine),
+): Operations {
   return {
     consult: (sql) => engine.run(consult(sql)),
     schema: () => engine.run(consultSchema),
@@ -194,9 +224,8 @@ export function operationsFromEngine(engine: Engine): Operations {
     push: () => engine.run(pushNow),
     notificationRun: () => engine.run(lastNotificationRun),
     evaluationsFolder: () => engine.run(evaluationsFolder),
-    replaySessions: () => engine.run(replaySessions),
-    evaluate: (grid, listen) =>
-      engine.run(evaluate({ grid, onProgress: progressTo(listen) })),
+    replaySessions: () => jobs.replaySessions(),
+    evaluate: (grid, listen) => jobs.evaluate(grid, listen),
   }
 }
 
@@ -377,6 +406,59 @@ export class EvaluationRuns {
   }
 }
 
+/** The replay of the Sessions, or the engine's error (a throw too). */
+async function replayAnswer(operations: Operations): Promise<ReplayAnswer> {
+  const outcome = await operations
+    .replaySessions()
+    .catch((error: unknown) =>
+      failed(
+        'internal',
+        error instanceof Error ? error.message : String(error),
+      ),
+    )
+  if (outcome.exitCode === 0) return outcome.output
+  logEngineError(outcome)
+  return { error: outcome.output.error }
+}
+
+/** The replay of the Sessions, one at a time per process, with its last
+ * result kept for the page to show until the next one. */
+export class ReplayRuns {
+  #job: ReplayJob = { state: 'idle' }
+  #running: Promise<void> = Promise.resolve()
+  readonly #operations: Operations
+  readonly #now: () => Date
+
+  constructor(operations: Operations, now: () => Date = () => new Date()) {
+    this.#operations = operations
+    this.#now = now
+  }
+
+  get current(): ReplayJob {
+    return this.#job
+  }
+
+  /** Starts a replay for `by` (the admin's name): the promise ends with
+   * it. While one runs, the asking joins it: nothing new starts. */
+  start(by: string): Promise<void> {
+    if (this.#job.state === 'running') return this.#running
+    const started = { by, startedAt: this.#now().toISOString() }
+    this.#job = { ...started, state: 'running' }
+    this.#running = replayAnswer(this.#operations).then((result) => {
+      this.#job = {
+        ...started,
+        state: 'done',
+        finishedAt: this.#now().toISOString(),
+        result,
+      }
+    })
+    return this.#running
+  }
+}
+
+/** The page's runs: `evaluate` and the replay of the Sessions. */
+export type Runs = { evaluation: EvaluationRuns; replay: ReplayRuns }
+
 /** Each Pessoa's name by her slug; none when the engine cannot say (the
  * report then keeps the slugs). */
 async function peopleNames(
@@ -437,21 +519,11 @@ export async function consultAnswer(
   return { sql, error: outcome.output.error }
 }
 
-/** The replay of the Sessions, or the engine's error. */
-async function replayAnswer(operations: Operations): Promise<ReplayAnswer> {
-  const outcome = await operations.replaySessions()
-  if (outcome.exitCode === 0) return outcome.output
-  logEngineError(outcome)
-  return { error: outcome.output.error }
-}
-
-/** What `/operacoes` shows, with the console's answer when `sql` came and
- * the replay of the Sessions when `replay` is asked. */
+/** What `/operacoes` shows, with the console's answer when `sql` came. */
 export async function operationsPage(
   operations: Operations,
-  runs: EvaluationRuns,
+  runs: Runs,
   sql: string | undefined,
-  replay = false,
 ): Promise<OperationsPage> {
   const status = await operations.pushStatus()
   if (status.exitCode !== 0) logEngineError(status)
@@ -461,9 +533,9 @@ export async function operationsPage(
   if (notifications.exitCode !== 0) logEngineError(notifications)
   return {
     push: status.exitCode === 0 ? status.output : null,
-    evaluation: await evaluationPanel(operations, runs),
+    evaluation: await evaluationPanel(operations, runs.evaluation),
     consult: sql === undefined ? null : await consultAnswer(operations, sql),
-    replay: replay ? await replayAnswer(operations) : null,
+    replay: runs.replay.current,
     schema: schema.exitCode === 0 ? [...schema.output] : null,
     notifications: notifications.exitCode === 0 ? notifications.output : null,
   }
@@ -512,7 +584,7 @@ export async function operationsAction(
   request: Request,
   owner: Operator | null,
   operations: Operations,
-  runs: EvaluationRuns,
+  runs: Runs,
   origin: string | undefined,
 ): Promise<Response> {
   const poster = formPoster(request, owner, origin)
@@ -521,7 +593,12 @@ export async function operationsAction(
   const action = parseOperation(await request.formData())
   if (action === undefined) return refused('pedido')
   if (action.kind === 'evaluate')
-    return evaluateAction(operations, runs, poster.name, action.grid)
+    return evaluateAction(operations, runs.evaluation, poster.name, action.grid)
+  if (action.kind === 'replay') {
+    // The replay goes on after the answer; the page shows it running.
+    void runs.replay.start(poster.name)
+    return back('feito=repetindo#repetir')
+  }
   const pushed = await operations.push()
   if (pushed.exitCode !== 0) {
     logEngineError(pushed)
@@ -559,19 +636,31 @@ export async function reportDownload(
 
 // --- the app's -----------------------------------------------------------------
 
-const appOperations = () => operationsFromEngine(appEngine())
+const appOperations = () => operationsFromEngine(appEngine(), appAdminJobs())
 
-let runs: EvaluationRuns | undefined
-/** The process's one evaluation at a time. */
-const appRuns = () => (runs ??= new EvaluationRuns(appOperations()))
+let runs: Runs | undefined
+/** The process's runs, each one at a time. */
+const appRuns = (): Runs => {
+  if (runs) return runs
+  const operations = appOperations()
+  runs = {
+    evaluation: new EvaluationRuns(operations),
+    replay: new ReplayRuns(operations),
+  }
+  return runs
+}
 
 /** `/operacoes` for the app. */
-export const appOperationsPage = (sql: string | undefined, replay = false) =>
-  operationsPage(appOperations(), appRuns(), sql, replay)
+export const appOperationsPage = (sql: string | undefined) =>
+  operationsPage(appOperations(), appRuns(), sql)
 
 /** The evaluation's progress for the app. */
 export const appEvaluationPanel = () =>
-  evaluationPanel(appOperations(), appRuns())
+  evaluationPanel(appOperations(), appRuns().evaluation)
+
+/** The replay's state for the app, which the page reads again while it
+ * runs. */
+export const appReplayJob = (): ReplayJob => appRuns().replay.current
 
 /** The push banner for the logged-in Dono. */
 export const appPushAlert = (owner: Operator) =>

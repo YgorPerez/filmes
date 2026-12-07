@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { buttonVariants } from './button-variants'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 import { TRAILER } from './trailer-player.copy'
 
-// The film's trailer played in place (#636): a button, "Ver trailer",
+// The film's trailer played in place (#636): a button, "Ver o trailer",
 // that only when tapped swaps in YouTube's player from the nocookie host,
 // playing at once (the tap is the gesture). Nothing of YouTube loads
 // before it: no thumbnail, no script. Fechar or Esc takes the player out

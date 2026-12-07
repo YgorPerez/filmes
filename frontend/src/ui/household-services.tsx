@@ -3,7 +3,7 @@ import { useRef, useState, type RefObject } from 'react'
 import { householdActionPath } from '#/content/household-form'
 import type { HouseholdServices } from '#/platform/households'
 import { SERVICES } from './household-services.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button-class'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FoldSection } from './kit/fold-section'
@@ -67,17 +67,15 @@ function Toggle({
 
 const GRID = 'grid grid-cols-1 gap-sm min-[420px]:grid-cols-2 sm:grid-cols-3'
 
-/** The services not among the common ones: the Casa's always, and the
- * ones whose name has what was typed. */
-function Others({
-  rest,
-  picked,
-  toggle,
-}: {
+type OthersProps = {
   rest: readonly StreamingService[]
   picked: ReadonlySet<number>
   toggle: (id: number, on: boolean) => void
-}) {
+}
+
+/** The services not among the common ones: the Casa's always, and the
+ * ones whose name has what was typed. */
+function Others({ rest, picked, toggle }: OthersProps) {
   const [query, setQuery] = useState('')
   // The search answers only with the JavaScript: until the page hydrates,
   // what is typed would be lost, so it waits disabled (#984).
@@ -153,7 +151,7 @@ function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
       <button
         type="submit"
         disabled={busy}
-        className={buttonVariants({ variant: 'commit' })}
+        className={buttonClass({ variant: 'secondary' })}
       >
         {busy ? SERVICES.saving : SERVICES.save}
       </button>
@@ -176,14 +174,14 @@ type HouseholdServicesSectionProps = {
   /** The Casa's slug. */
   household: string
   services: HouseholdServices
-  /** Open from the start: its form came back. */
+  /** Open from the start (#1044): the default. */
   open?: boolean
 }
 
 export function HouseholdServicesSection({
   household,
   services,
-  open = false,
+  open = true,
 }: HouseholdServicesSectionProps) {
   const boxes = useRef<HTMLDivElement>(null)
   const { picked, toggle } = usePicked(services, boxes)

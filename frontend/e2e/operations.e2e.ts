@@ -8,11 +8,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
-  accountMenu,
   engineRoot,
   expect,
   loginAsBruno,
   makeBrunoAdmin,
+  openVia,
   section,
   snap,
   test,
@@ -24,8 +24,7 @@ test.beforeAll(() => {
 
 test('the admin consults the database, read-only', async ({ page }, info) => {
   await loginAsBruno(page)
-  const menu = await accountMenu(page)
-  await menu.getByRole('link', { name: 'Operações' }).click()
+  await openVia(page, 'Você', 'Operações')
   await expect(page).toHaveURL(/\/operacoes$/)
   await expect(page.getByRole('heading', { name: 'Operações' })).toBeVisible()
   await snap(page, info, 'operacoes')
@@ -147,4 +146,30 @@ test('the admin can retry a refused evaluation and read the report', async ({
   const evaluation = section(page, 'Avaliar a Recomendação')
   const grid = await refusedEvaluation(page, info, evaluation)
   await evaluationReport(page, info, evaluation, grid)
+})
+
+test('the admin replays the Sessions in the worker while the site answers', async ({
+  page,
+  request,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'one replay per server')
+  await loginAsBruno(page)
+  await page.goto('/operacoes')
+  const replay = section(page, 'Repetir as Sessões')
+  await replay.getByRole('button', { name: 'Repetir as Sessões' }).click()
+  await expect(page).toHaveURL(/feito=repetindo/)
+  // The replay runs in the admin worker (#1032): the app keeps answering.
+  const health = await request.get('/saude')
+  expect(await health.text()).toBe('ok\n')
+  // Without waiting on the page's own asking: a reload shows the result.
+  await expect(async () => {
+    await page.goto('/operacoes#repetir')
+    await expect(replay.getByText('Média das Sessões')).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+  await expect(
+    replay.getByRole('button', { name: 'Repetir de novo' }),
+  ).toBeVisible()
+  await snap(page, info, 'operacoes-repetir')
 })

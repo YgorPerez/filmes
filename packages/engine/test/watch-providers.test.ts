@@ -161,7 +161,10 @@ describe('watchProviders, for one film', () => {
 describe('on the Cartaz', () => {
   test('each card TMDB knows carries where to watch it; the others none', async () => {
     const fixture = useFixture()
-    const session = await fixture.ok(recommendSession({ attendees: ['dono'] }))
+    // Sal e Ferrugem (tt9000105) is among Bruno's first seven (#997).
+    const session = await fixture.ok(
+      recommendSession({ attendees: ['dono'], count: 7 }),
+    )
 
     const out = await fixture.ok(
       billboard({ session: session.session.id }),

@@ -2,7 +2,7 @@
 // disabled and says what it does while the post runs.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { Button } from '../shadcn/button'
+import { ShadcnButton as Button } from '../shadcn/button'
 import { PostForm } from './post-form'
 
 const meta = {

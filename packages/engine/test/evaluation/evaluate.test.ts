@@ -382,7 +382,7 @@ const expectGridShape = (grid: NonNullable<Evaluation['grid']>) => {
   for (const section of ['path.weight', 'strength.multiplier'])
     for (const tried of Object.values(values[section]!))
       expect(tried).toHaveLength(3)
-  expect(values['utility']).toEqual({ maxEvidence: [3, 5, 8, 10] })
+  expect(values['utility']).toEqual({ decay: [0.5, 0.7, 0.8, 0.9] })
   expect(values['rating_decay']).toEqual({
     halfLifeYears: [2.5, 5, 10, 20],
   })
@@ -391,7 +391,7 @@ const expectGridShape = (grid: NonNullable<Evaluation['grid']>) => {
   }>
   expect(best).toHaveLength(3)
   for (const entry of best) {
-    expect(entry.weights['utility']).toHaveProperty('maxEvidence')
+    expect(entry.weights['utility']).toHaveProperty('decay')
     expect(entry.weights['rating_decay']).toHaveProperty('halfLifeYears')
   }
 }

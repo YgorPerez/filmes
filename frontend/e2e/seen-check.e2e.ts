@@ -7,7 +7,14 @@
 
 import { billboardModel, recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, snap, test } from './support'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  sessionLinkOn,
+  snap,
+  test,
+} from './support'
 
 const openWith = (person: string) =>
   engineRun((engine) =>
@@ -59,12 +66,7 @@ async function unfold(page: Page, line: RegExp, grid: Locator) {
 }
 
 const linkFor = async (page: Page, person: string) => {
-  await page.getByLabel('Mais ações da Sessão').click()
-  const shared = await page
-    .getByRole('link', { name: 'Link para os Presentes' })
-    .getAttribute('href')
-  if (!shared) throw new Error('the Session had no link')
-  const href = new URL(shared)
+  const href = new URL(await sessionLinkOn(page))
   href.searchParams.set('presente', person)
   return href.href
 }
@@ -79,6 +81,8 @@ test('the Dono marks three films Teo has seen and the next version has none of t
   await page.goto(`/sessoes/${session}`)
   const grid = page.getByRole('form', { name: 'Filmes que Teo já viu' })
   await expect(grid).toBeHidden()
+  // One line over the Cartaz (#1036), then Teo's own.
+  await page.getByText(/^Bruno e Teo têm filmes para marcar$/u).click()
   await unfold(page, /^Teo: \d+ filmes para marcar$/u, grid)
   await snap(page, info, 'quem-ja-viu-antes')
 
@@ -88,7 +92,7 @@ test('the Dono marks three films Teo has seen and the next version has none of t
     new RegExp(`/sessoes/${session}\\?feito=vistos$`),
   )
   await expect(
-    page.getByText('Já vistos gravados. A lista foi refeita sem eles.'),
+    page.getByText('Já vistos salvos. A lista foi refeita sem eles.'),
   ).toBeVisible()
   await expect(grid).toHaveCount(0)
   await expectGone(
@@ -122,7 +126,7 @@ test('Quim marks three films on the Session link and the next version has none o
 
     await expect(quim).toHaveURL(/vistos=feito/u)
     await expect(quim.getByRole('status').first()).toContainText(
-      'Já vistos gravados',
+      'Já vistos salvos',
     )
     await expect(grid).toHaveCount(0)
     await expectGone(

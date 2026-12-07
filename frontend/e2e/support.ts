@@ -4,6 +4,7 @@
 // engine over the file's fixture copy (`servers.ts`), to check what the app
 // wrote or to prepare what a screen needs.
 
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -59,6 +60,54 @@ export async function addPerson(name: string, by = 'bruno') {
   })
 }
 
+/** `base` and a word of this run of the test alone: its title, project,
+ * repeat and retry. Two runs of one test at once (`--repeat-each`), or a
+ * retry after a first attempt that wrote, never share what it names. */
+export function ownName(base: string): string {
+  const { titlePath, project, repeatEachIndex, retry } = test.info()
+  const hash = createHash('sha1')
+    .update([...titlePath, project.name, repeatEachIndex, retry].join('\0'))
+    .digest()
+  const letters = [...hash.subarray(0, 6)]
+    .map((byte) => String.fromCodePoint(97 + (byte % 26)))
+    .join('')
+  return `${base} ${letters[0]!.toUpperCase()}${letters.slice(1)}`
+}
+
+const ownPeople = new Map<string, { person: string; name: string }>()
+
+/** A Pessoa of this run of the test alone (`ownName`), created by Bruno
+ * the first time it is asked for: a guest's Votos, Já vi and Trocados, or
+ * a Session the engine reuses for the same Presentes (#547), never reach
+ * another test (#1054). Gives her slug and name. */
+export async function ownPerson(
+  base: string,
+): Promise<{ person: string; name: string }> {
+  const name = ownName(base)
+  const known = ownPeople.get(name)
+  if (known) return known
+  const { person } = await engineRun((engine) =>
+    engine.run(personCreate({ name }), { owner: 'bruno' }),
+  )
+  const own = { person, name }
+  ownPeople.set(name, own)
+  return own
+}
+
+/** A Dono of this run of the test alone (`ownName`), who logs in with
+ * the e-mail it gives: Bruno's and Vera's Sessions, avisos and Programas
+ * are every other test's too (#1054). */
+export async function ownOwner(
+  base: string,
+): Promise<{ person: string; name: string; email: string }> {
+  const name = ownName(base)
+  const email = `${name.toLowerCase().replace(' ', '.')}@example.org`
+  const { person } = await engineRun((engine) =>
+    engine.run(personCreate({ name, owner: true, email })),
+  )
+  return { person, name, email }
+}
+
 /** A Dono of one test alone, who logs in with `email`; on a retry she is
  * already there. */
 export async function addOwner(name: string, email: string) {
@@ -80,17 +129,37 @@ export async function loginAs(page: Page, email: string) {
   await expect(page).toHaveURL(/\/$/)
 }
 
-/** A tab of the app shell, the one on screen: at the bottom on the phone,
- * in the top bar from 900px. */
+/** A tab of the app shell (#987): Hoje, Explorar, Amigos or Você, at the
+ * bottom on the phone and in the top bar from 900px. */
 export const tab = (page: Page, name: string) =>
   page
-    .getByRole('navigation', { name: 'Seções' })
+    .getByRole('navigation', { name: 'Principal' })
     .getByRole('link', { name, exact: true })
 
-/** Opens the menu of the Dono's avatar (Operações for an admin, Sair). */
-export async function accountMenu(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: /^Sua conta:/ }).click()
-  return page.getByRole('navigation', { name: 'Conta' })
+/** Opens Você, the tab with her name, Operações for an admin and Sair, and
+ * gives its page. */
+export async function youTab(page: Page): Promise<Locator> {
+  await tab(page, 'Você').click()
+  await expect(page).toHaveURL(/\/voce$/u)
+  return page.locator('body')
+}
+
+/** Who is logged in: Você's landing is titled with her name. */
+export async function expectSignedInAs(page: Page, name: string) {
+  const you = await youTab(page)
+  await expect(you.getByRole('heading', { level: 1, name })).toBeVisible()
+}
+
+/** A row of a tab's landing (`ds/link-list.tsx`), by the screen's name:
+ * the row's name is the screen's, then its line. */
+export const landingLink = (page: Page, name: string) =>
+  page.getByRole('link', { name: new RegExp(`^${name}(\\s|$)`, 'u') })
+
+/** A screen through its tab (#987): the tab, then the row of its landing
+ * (Hoje's rows are at the end of the home). */
+export async function openVia(page: Page, tabName: string, row: string) {
+  await tab(page, tabName).click()
+  await landingLink(page, row).click()
 }
 
 /** Makes Bruno admin on the copy (`operations.e2e.ts`, `owners.e2e.ts`):
@@ -172,17 +241,38 @@ export async function snap(
     : page.screenshot({ path, fullPage: true }))
 }
 
+/** The Link para os Presentes on a Session's Cartaz: in the dialog that
+ * "Mostrar QR" (a group) or "Chamar alguém" (a Dono alone) opens (#1037).
+ * Gives its address and closes the dialog. The button does nothing before
+ * the page hydrates, so the click is tried again until the dialog opens. */
+export async function sessionLinkOn(page: Page): Promise<string> {
+  const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
+  await expect(async () => {
+    await page
+      .getByRole('button', { name: /^(Mostrar QR|Chamar alguém)$/u })
+      .click()
+    await expect(dialog).toBeVisible({ timeout: 2000 })
+  }).toPass()
+  const href = await dialog
+    .getByRole('link', { name: 'Link para os Presentes' })
+    .getAttribute('href')
+  if (!href) throw new Error('the Session had no link')
+  await dialog.getByRole('button', { name: 'Fechar' }).click()
+  return new URL(href, page.url()).href
+}
+
 /** A section of the page by its exact title. */
 export const section = (page: Page, name: string) =>
   page.getByRole('region', { name, exact: true })
 
 /** What the last action did (`role="status"`), not the state line beside a
  * switch (the push switch on Meu gosto says whether this device gets
- * avisos, also as a status). */
+ * avisos, also as a status), nor a toast region with no toast in it (the
+ * filter sheet's, #989). */
 export const notice = (page: Page) =>
   page
     .getByRole('status')
-    .and(page.locator(':not([role="switch"] ~ [role="status"])'))
+    .and(page.locator(':not([role="switch"] ~ [role="status"]):not(:empty)'))
 
 /** A new Casa of Bruno's, named `name`, with `members` checked; logs Bruno
  * in and gives the Casa's slug, from its page. */

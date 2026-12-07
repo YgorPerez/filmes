@@ -61,11 +61,11 @@ describe('GalleryRatingScreen', () => {
 
     expect(screen.getByText('Avaliando como Teo')).toBeTruthy()
     expect(
-      screen.getByText('8 de 20 Notas para a régua ler o gosto'),
+      screen.getByText('Mais 12 notas e o filmes já conhece o gosto'),
     ).toBeTruthy()
     expect(screen.getByText('Nenhuma nota a gravar')).toBeTruthy()
-    // The phone's button that opens the filters.
-    expect(screen.getByRole('button', { name: 'Filtros' })).toBeTruthy()
+    // The disclosure that opens the filters' plain form.
+    expect(screen.getByText('Filtros', { selector: 'summary' })).toBeTruthy()
     expect(pronto()).toHaveProperty('disabled', true)
   })
 
@@ -89,14 +89,16 @@ describe('GalleryRatingScreen', () => {
       within(strip()).getByRole('button', { name: 'Vi, sem nota' }),
     )
 
-    expect(poster('Pequenos Milagres (2019), nota 8')).toBeTruthy()
-    expect(poster('Noite de Estreia (2022), nota 10')).toBeTruthy()
+    expect(poster('Pequenos Milagres (2019), Já vi · 8')).toBeTruthy()
+    expect(poster('Noite de Estreia (2022), Já vi · 10')).toBeTruthy()
     expect(
       screen.getByText('2 notas · 1 vista sem nota, a gravar'),
     ).toBeTruthy()
     // The goal counts the written Notas, and says the others wait (#968).
     expect(
-      screen.getByText('8 de 20 Notas para a régua ler o gosto (+2 a gravar)'),
+      screen.getByText(
+        'Mais 12 notas e o filmes já conhece o gosto (+2 a gravar)',
+      ),
     ).toBeTruthy()
     expect(pronto().closest('form')?.getAttribute('action')).toBe(
       '/galeria/avaliar/enviar?genero=Drama&pessoa=teo',
@@ -196,7 +198,7 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
     expect(onUnsaved).toHaveBeenLastCalledWith(true)
     expect(
       screen.getByText(
-        '3 de 20 Notas para a régua ler o seu gosto (+1 a gravar)',
+        'Mais 17 notas e o filmes já conhece o seu gosto (+1 a gravar)',
       ),
     ).toBeTruthy()
     expect(screen.getByText('1 nota a gravar')).toBeTruthy()
@@ -212,7 +214,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
         search={{ pessoa: 'teo', feito: 6 }}
       />,
     )
-    expect(screen.getByRole('status').textContent).toBe('6 filmes gravados.')
+    expect(screen.getByRole('status').textContent).toBe('6 filmes salvos.')
 
     rerender(
       <GalleryRatingScreen
@@ -221,7 +223,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
         search={{ pessoa: 'teo', feito: 1 }}
       />,
     )
-    expect(screen.getByRole('status').textContent).toBe('1 filme gravado.')
+    expect(screen.getByRole('status').textContent).toBe('1 filme salvo.')
 
     rerender(
       <GalleryRatingScreen
@@ -231,7 +233,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       />,
     )
     expect(screen.getByRole('status').textContent).toBe(
-      'Um dos filmes não está no Catálogo. Nada foi gravado.',
+      'Um dos filmes não está no Catálogo. Nada foi salvo.',
     )
   })
 
@@ -247,7 +249,9 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     )
 
     expect(screen.getByText('Avaliando o seu gosto')).toBeTruthy()
-    expect(screen.getByText('23 notas: a régua já lê o seu gosto')).toBeTruthy()
+    expect(
+      screen.getByText('23 notas: o filmes já conhece o seu gosto'),
+    ).toBeTruthy()
     const form = screen.getByRole('search', { name: 'Filtros', hidden: true })
     expect(form.getAttribute('action')).toBe('/galeria/avaliar')
     expect(
@@ -275,7 +279,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     )
     expect(
       screen.getByText(
-        'Esta Pessoa é Dono: avalia os filmes pela própria conta.',
+        'Esta Pessoa é Dono e avalia os filmes pela própria conta.',
       ),
     ).toBeTruthy()
 

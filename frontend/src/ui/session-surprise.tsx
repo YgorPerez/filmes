@@ -1,16 +1,36 @@
 import { useRouter } from '@tanstack/react-router'
 import { useId, useRef, type MouseEvent, type ReactNode } from 'react'
-import { buttonVariants } from './kit/button-variants'
+import { Skeleton, SkeletonText } from './ds/skeleton'
+import { buttonVariants } from './session-actions'
 import { useHydrated } from './kit/fetch-form'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './session-marks'
 import { ConfirmForm, type Confirm } from './session-tonight'
 import { SURPRISE } from './session-tonight.copy'
 
 /** A draw as the page has it (`SurpriseState`): the films drawn before
- * and the drawn film, null once "Outro" drew them all. */
+ * and the drawn film, null once "Outro" drew them all. `drawing`: the
+ * next draw is on its way (#1041): the sheet keeps the last one, or its
+ * skeleton on the first. */
 export type Surprise = {
   after: readonly string[]
   draw: { film: string; title: string; left: number } | null
+  drawing?: boolean
+}
+
+/** The first draw while it comes: the poster and the lines where they
+ * will land. */
+function DrawingSkeleton() {
+  return (
+    <div className="grid grid-cols-[96px_1fr] items-start gap-md">
+      <Skeleton className="aspect-[2/3] w-full rounded-sm" />
+      <div className="flex min-w-0 flex-col gap-xs">
+        <SkeletonText width="70%" className="text-title-m" />
+        <SkeletonText width="90%" />
+        <SkeletonText width="60%" className="text-caption" />
+      </div>
+      <span className="sr-only">{SURPRISE.drawing}</span>
+    </div>
+  )
 }
 
 /** The drawn film as the Cartaz shows it: its poster and the title of
@@ -29,8 +49,13 @@ function InPlace({
   children: ReactNode
 }) {
   const router = useRouter({ warn: false })
+  // A tap while the page still hydrates is the browser's: the router
+  // listens to the address only once its effects ran, and a navigate
+  // before that changes the address and nothing else (the draw that never
+  // opened, #1041).
+  const hydrated = useHydrated()
   const go = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!router) return
+    if (!router || !hydrated) return
     event.preventDefault()
     void router.navigate({ href, resetScroll: false })
   }
@@ -54,21 +79,38 @@ type DrawnProps = {
  * lá"; once "Outro" drew them all, "Sortear de novo". */
 function Drawn({
   page,
-  surprise: { draw, after },
+  surprise: { draw, after, drawing = false },
   look,
   confirm,
   heading,
 }: DrawnProps) {
   const ask = `${page}?surpresa=sim`
+  if (drawing && draw === null)
+    return (
+      <>
+        <h2 id={heading} className="text-caption text-fg-2">
+          {SURPRISE.heading}
+        </h2>
+        <DrawingSkeleton />
+        <p>
+          <InPlace href={page} className="underline">
+            {SURPRISE.drop}
+          </InPlace>
+        </p>
+      </>
+    )
   return (
     <>
-      <h2 id={heading} className="text-meta text-ink-2">
+      <h2 id={heading} className="text-caption text-fg-2">
         {SURPRISE.heading}
       </h2>
       {draw === null ? (
-        <p className="text-ink-2">{SURPRISE.done}</p>
+        <p className="text-fg-2">{SURPRISE.done}</p>
       ) : (
-        <div className="grid grid-cols-[96px_1fr] items-start gap-md">
+        <div
+          aria-busy={drawing || undefined}
+          className={`grid grid-cols-[96px_1fr] items-start gap-md transition-opacity duration-(--duration-state) ${drawing ? 'opacity-50' : ''}`}
+        >
           <FilmCover
             poster={look?.poster ?? null}
             title={draw.title}
@@ -77,11 +119,9 @@ function Drawn({
             className="w-full"
           />
           <div className="flex min-w-0 flex-col gap-xs">
-            <p className="font-display text-step-title text-balance">
-              {draw.title}
-            </p>
-            {look?.reason && <p className="text-ink">{look.reason}</p>}
-            <p className="text-meta text-ink-2">{SURPRISE.how}</p>
+            <p className="text-title-m text-balance">{draw.title}</p>
+            {look?.reason && <p className="text-fg">{look.reason}</p>}
+            <p className="text-caption text-fg-2">{SURPRISE.how}</p>
           </div>
         </div>
       )}
@@ -142,7 +182,7 @@ function SurpriseSheet({
         dropped.current = true
         void router.navigate({ href: page, resetScroll: false })
       }}
-      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-card border border-rule bg-surface p-0 text-ink backdrop:bg-case/80"
+      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-md border border-line bg-raised p-0 text-fg backdrop:bg-scrim"
     >
       <section className="flex flex-col gap-md p-xl max-[480px]:p-lg">
         {children}
@@ -202,7 +242,7 @@ export function SessionSurprise({
   return (
     <section
       aria-labelledby={heading}
-      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
     >
       {drawn}
     </section>

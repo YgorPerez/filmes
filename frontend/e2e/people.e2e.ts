@@ -9,7 +9,8 @@
 import { personSkip, personView } from '@filmes/engine'
 import { type Page, type TestInfo } from '@playwright/test'
 import {
-  tab,
+  expectSignedInAs,
+  openVia,
   engineRun,
   expect,
   loginAs,
@@ -54,8 +55,9 @@ async function target(
   await form.getByRole('option', { name: pick }).first().click()
 }
 
-/** Opens "Afinar", where the Ajustes, Declarados and Relatos are. */
-const refine = (page: Page) => page.getByText(/^Afinar:/).click()
+/** Opens the fold of the Ajustes, Declarados and Relatos on another
+ * Pessoa's page (#1044: the line names them, without "Afinar:"). */
+const refine = (page: Page) => page.locator('#afinar > summary').click()
 
 /** Sends a Veto to an id the Catálogo does not have, which the server
  * refuses, and gives its form. Before the JavaScript, the target's field
@@ -64,7 +66,7 @@ async function vetoOutsideCatalog(page: Page) {
   const form = await addForm(page, 'Vetos', 'Acrescentar Veto')
   await form.getByLabel('O Veto, como foi dito').fill('nunca')
   await form.getByLabel(/^Diga o quê/).fill('Q1')
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   return form
 }
 
@@ -79,17 +81,17 @@ async function addTwoVetoes(page: Page) {
   let form = await addForm(page, 'Vetos', 'Acrescentar Veto')
   await form.getByLabel('O Veto, como foi dito').fill('nunca vê terror')
   await target(form, /^Diga o quê/, 'terror', /^Terror/)
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   // Said inside the ficha that posted it, under her name.
   await expect(section(page, 'Vetos').getByRole('status')).toHaveText(
-    'Veto gravado.',
+    'Veto salvo.',
   )
   await expect(section(page, 'Vetos')).toContainText('“nunca vê terror”')
 
   form = await addForm(page, 'Vetos', 'Acrescentar Veto')
   await form.getByLabel('O Veto, como foi dito').fill('nada lento')
   await form.getByText('lento', { exact: true }).click()
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(section(page, 'Vetos')).toContainText('“nada lento”')
 }
 
@@ -98,13 +100,13 @@ async function castAdjustmentToNothing(page: Page) {
   // 10 first (#544), "Salvar" saves it, "gravado" beside it.
   await refine(page)
   const cast = () => page.getByRole('group', { name: /^Ajuste de elenco/ })
-  await cast().getByText('nada', { exact: true }).click()
+  await cast().getByText('Não conta', { exact: true }).click()
   const preview = page
     .locator('#ajuste-cast')
     .getByRole('region', { name: 'O que muda no top 10' })
   await preview.getByRole('button', { name: 'Salvar' }).click()
-  await expect(cast().getByRole('status')).toHaveText('Ajuste gravado')
-  await expect(cast().getByRole('radio', { name: 'nada' })).toBeChecked()
+  await expect(cast().getByRole('status')).toHaveText('Ajuste salvo')
+  await expect(cast().getByRole('radio', { name: 'Não conta' })).toBeChecked()
 }
 
 async function addStatedReportAndSeen(page: Page, info: TestInfo) {
@@ -113,7 +115,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   await form.getByLabel('O que foi dito').fill('adoro os filmes dela')
   await target(form, /^Sobre o quê/, 'sofia rangel', /^Sofia Rangel/)
   await form.getByLabel('Reação').selectOption({ label: 'ama' })
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   // The target in words, its name a link; "específico" is gone (#274).
   const stated = section(page, 'Declarados')
   await expect(stated).toContainText('ama Sofia Rangel')
@@ -121,7 +123,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
 
   form = await addForm(page, 'Relatos', 'Acrescentar Relato')
   await form.getByLabel('O que foi dito').fill('odeia filme lento')
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(section(page, 'Relatos')).toContainText('odeia filme lento')
 
   form = await addForm(page, 'Já vistos', 'Acrescentar Já visto')
@@ -130,7 +132,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
     .getByRole('group', { name: 'Nota de 1 a 10' })
     .getByRole('radio', { name: 'Nota 8', exact: true })
     .check()
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(section(page, 'Já vistos')).toContainText('Casa Cheia')
   await expect(section(page, 'Já vistos')).toContainText('nota 8')
   await snap(page, info, 'pessoa-com-gosto')
@@ -144,7 +146,7 @@ async function editSeen(page: Page, info: TestInfo) {
   await expect(form).toContainText('Editando o Já visto')
   await snap(page, info, 'pessoa-editando')
   await form.getByRole('radio', { name: 'Nota 9', exact: true }).check()
-  await form.getByRole('button', { name: 'Gravar' }).click()
+  await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(seen.getByRole('status')).toHaveText('Editado')
   await expect(seen).toContainText('nota 9')
   await expect(seen).toContainText('editado')
@@ -172,7 +174,7 @@ test('the Dono reads and changes a Pessoa’s taste', async ({ page }, info) => 
   const name = slug === 'rosa' ? 'Rosa' : 'Teo'
   await loginAsBruno(page)
 
-  await tab(page, 'Pessoas').click()
+  await openVia(page, 'Amigos', 'Pessoas')
   await expect(page).toHaveURL(/\/pessoas$/)
   await expect(page.getByRole('heading', { name: 'Pessoas' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Bruno.*Dono/ })).toBeVisible()
@@ -216,8 +218,8 @@ test('the Dono answers or skips an open question', async ({ page }, info) => {
     const answer = questions.getByRole('form', { name: /^Responder/ })
     await answer.getByLabel('A resposta de Quim').fill('adora')
     await answer.getByLabel(/^Reação/).selectOption({ label: 'ama' })
-    await answer.getByRole('button', { name: 'Gravar' }).click()
-    await expect(notice(page)).toContainText('Resposta gravada como Declarado')
+    await answer.getByRole('button', { name: 'Salvar' }).click()
+    await expect(notice(page)).toContainText('Resposta salva como Declarado')
     await expect(questions).toContainText('Nenhuma pergunta aberta.')
     await refine(page)
     await expect(section(page, 'Declarados')).toContainText('ama Helena Prado')
@@ -248,7 +250,7 @@ test('the Dono answers or skips an open question', async ({ page }, info) => {
     .getByRole('button', { name: 'Pular: a Iara curte terror?' })
     .click()
   await expect(notice(page)).toHaveText(
-    'Pulada duas vezes: a pergunta saiu da lista.',
+    'Pulada duas vezes, a pergunta saiu da lista.',
   )
   await expect(questions).toContainText('Nenhuma pergunta aberta.')
   expect((await engineView('iara')).openQuestions).toEqual([])
@@ -317,7 +319,8 @@ test('the bar and the page start at one edge on every Pessoas screen', async ({
   for (const path of ['/pessoas', '/pessoas/quim', '/pessoas/ninguem']) {
     await page.goto(path)
     const brand = await page
-      .getByRole('link', { name: 'filmes, início' })
+      .getByRole('navigation', { name: 'Principal' })
+      .getByText('filmes', { exact: true })
       .boundingBox()
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
     expect(title?.x).toBe(brand?.x)
@@ -393,9 +396,7 @@ test('the Dono adds a Dono, who logs in with her e-mail', async ({
 
   await page.context().clearCookies()
   await loginAs(page, 'farias@example.org')
-  await expect(
-    page.getByRole('button', { name: 'Sua conta: Farias' }),
-  ).toBeVisible()
+  await expectSignedInAs(page, 'Farias')
 })
 
 test.describe('before the JavaScript', () => {

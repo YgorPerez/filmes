@@ -6,7 +6,7 @@ import { CATALOG_SEARCH } from './catalog-search.copy'
 import { PERSON } from './person.copy'
 import { FIELD } from './kit/field'
 import { useGetForm, useHydrated } from './kit/fetch-form'
-import { Button } from './shadcn/button'
+import { ShadcnButton as Button } from './shadcn/button'
 import {
   searchCatalog,
   searchFilms,
@@ -16,7 +16,7 @@ import {
 import { FieldLabel } from './kit/field-label'
 import { leave } from './kit/leave'
 import { useSearchCovers } from './kit/search-covers'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { Alert } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
 import { CatalogCombobox, type ComboOption } from './catalog-combobox'
@@ -819,7 +819,7 @@ function useFilmLabels(
     .join(',')
   useEffect(() => {
     if (unknown === '') return
-    let live = true
+    const stale = new AbortController()
     for (const id of unknown.split(','))
       searchFilms(id).then(
         (answer) => {
@@ -827,13 +827,11 @@ function useFilmLabels(
             answer && 'found' in answer
               ? answer.found.films.find((f) => f.id === id)
               : undefined
-          if (live && film) onLabel(id, foundText(film))
+          if (!stale.signal.aborted && film) onLabel(id, foundText(film))
         },
         () => undefined,
       )
-    return () => {
-      live = false
-    }
+    return () => stale.abort()
   }, [unknown, onLabel])
 }
 

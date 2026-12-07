@@ -33,7 +33,7 @@ path:
   weight:
     cast: 0.375
 utility:
-  maxEvidence: 5
+  decay: 0.8
 \`\`\`
 `
 
@@ -73,7 +73,7 @@ describe('parseReport', () => {
         blocks: [
           {
             kind: 'code',
-            text: 'path:\n  weight:\n    cast: 0.375\nutility:\n  maxEvidence: 5',
+            text: 'path:\n  weight:\n    cast: 0.375\nutility:\n  decay: 0.8',
           },
         ],
       },
@@ -102,10 +102,10 @@ describe('weightsToml', () => {
   it('gives the weights back as config/weights.toml writes them', () => {
     expect(
       weightsToml(
-        "path:\n  weight:\n    cast: 0.5\n    genre: 0.3\nutility:\n  maxEvidence: 5\nmood:\n  name: 'leve'",
+        "path:\n  weight:\n    cast: 0.5\n    genre: 0.3\nutility:\n  decay: 0.8\nmood:\n  name: 'leve'",
       ),
     ).toBe(
-      '[path.weight]\ncast = 0.5\ngenre = 0.3\n\n[utility]\nmax_evidence = 5\n\n[mood]\nname = "leve"',
+      '[path.weight]\ncast = 0.5\ngenre = 0.3\n\n[utility]\ndecay = 0.8\n\n[mood]\nname = "leve"',
     )
   })
 

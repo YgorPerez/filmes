@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
-import { readMyModeration } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
 import {
   MY_TASTE_TABS,
@@ -14,12 +13,13 @@ import { readMyPrograms } from '#/content/programs-page'
 import { readPushSettings } from '#/content/push'
 import { readTasteSummary } from '#/content/ratings'
 import { personSearch, readProblemParam } from '#/content/person-action'
-import { readMyStart, readPersonPage, readShows } from '#/content/people'
+import { readMyStart, readShows } from '#/content/people'
 import { profileNotice, readProfileSwitch } from '#/content/profile'
 import { readStremioPanel } from '#/content/stremio-page'
 import { readTraktPage } from '#/content/trakt'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { BlockedPeople } from '#/ui/blocked-people'
+import { ChoiceSettingsLink } from '#/ui/choice-settings'
 import { HiddenNotice } from '#/ui/hidden-notice'
 import { ModerationStatus } from '#/ui/moderation-status'
 import { MyDataDownload } from '#/ui/my-data'
@@ -28,10 +28,13 @@ import { PersonScreen } from '#/ui/person'
 import { ProfileSwitch } from '#/ui/profile-switch'
 import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
+import { myModerationQuery, myPageQuery } from '#/ui/my-taste-queries'
+import { MY_TASTE } from '#/content/paths'
+import { pendingShape } from '#/ui/page-pending'
 
-// Meu gosto: the logged-in Dono's own Pessoa page (map #218), in four tabs
-// (#926): Gosto (her glance, Favoritos, Notas, taste, Afinar and
-// Programas), Dados e apps (the connector and the setup guide's leftovers,
+// Meu gosto: the logged-in Dono's own Pessoa page (map #218), in five tabs
+// (#926): Gosto (her glance, Favoritos, Notas, taste and Programas),
+// Ajustes (her Ajustes, Declarados and Relatos, #1044), Dados e apps (the connector and the setup guide's leftovers,
 // Stremio, "Seus dados" with its download, #605, and restore, #642),
 // Avisos (#582) and Conta (her name, her Perfil's switch, #594, who keeps
 // her, whom she blocks, #604, and Excluir minha conta). Each tab loads only
@@ -87,6 +90,9 @@ async function loadTab(tab: MyTasteTab, person: string, restaurar?: string) {
       ])
       return { ...none, start, stremio, restore }
     }
+    // Her Ajustes, Declarados and Relatos are in her page (#1044).
+    case 'afinar':
+      return none
     case 'avisos':
       return { ...none, push: await readPushSettings() }
     case 'conta':
@@ -110,16 +116,27 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     tab: myTasteTab(search),
     restaurar: search.restaurar,
   }),
-  loader: async ({ context, deps }) => {
+  // A switch of tab (`stay`, or its preload from Meu gosto itself) keeps
+  // her page and Moderação from the query cache, which a post marks
+  // stale; coming from another page reads them again (#1041).
+  loader: async ({ context, deps, cause }) => {
     const person = context.owner.person
+    const { queryClient } = context
+    const switching =
+      cause === 'stay' ||
+      (cause === 'preload' &&
+        typeof window !== 'undefined' &&
+        window.location.pathname === MY_TASTE)
+    const fresh = switching ? {} : { staleTime: 0 }
     const [page, moderation, tab] = await Promise.all([
-      readPersonPage({ data: person }),
-      readMyModeration(),
+      queryClient.fetchQuery({ ...myPageQuery(person), ...fresh }),
+      queryClient.fetchQuery({ ...myModerationQuery(), ...fresh }),
       loadTab(deps.tab, person, deps.restaurar),
     ])
     return { page, moderation, ...tab }
   },
   component: MyTasteRoute,
+  pendingComponent: pendingShape('person'),
 })
 
 function MyTasteRoute() {
@@ -167,7 +184,12 @@ function MyTasteRoute() {
       saved={item}
       shows={shows}
       showDone={readShowDone(search)}
-      programs={<ProgramList programs={programs} answer={programa} />}
+      programs={
+        <>
+          <ChoiceSettingsLink />
+          <ProgramList programs={programs} answer={programa} />
+        </>
+      }
       stremio={
         <StremioSection
           slug={owner.person}
@@ -190,12 +212,11 @@ function MyTasteRoute() {
       }
       banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
     >
-      <BlockedPeople people={moderation.blocked}>
-        <ModerationStatus
-          notice={search.moderacao}
-          refusal={search['moderacao-erro']}
-        />
-      </BlockedPeople>
+      <ModerationStatus
+        notice={search.moderacao}
+        refusal={search['moderacao-erro']}
+      />
+      <BlockedPeople count={moderation.blocked?.length ?? null} />
     </PersonScreen>
   )
 }

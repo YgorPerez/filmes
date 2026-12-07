@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { FAVORITES_MAX } from '#/content/person-action'
 import type { FavoriteJson } from '@filmes/engine'
 import { FoldRow } from './kit/fold-row'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { ActionForm, Submit } from './person-parts'
 import { TargetField } from './film-lookup'
 import { FAVORITES } from './person-favorites.copy'
@@ -40,7 +40,7 @@ export function FavoritesSlip({
   status?: ReactNode
 }) {
   return (
-    <Slip
+    <Panel
       id="favoritos"
       title={FAVORITES.title}
       aside={`${favorites.length}/${FAVORITES_MAX}`}
@@ -59,7 +59,7 @@ export function FavoritesSlip({
       <FoldRow summary={FAVORITES.edit} open={open}>
         <FavoritesEditor slug={slug} favorites={favorites} />
       </FoldRow>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -76,46 +76,25 @@ function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
       {favorites.length > 0 && (
         <ul className="flex flex-col">
           {favorites.map((f, i) => (
-            <li
+            <FavoriteRow
               key={f.film}
-              className="flex flex-wrap items-center justify-between gap-sm border-rule py-sm not-first:border-t"
-            >
-              <span className="min-w-0 flex-1 basis-[200px]">
-                {FAVORITES.titled(f.title, f.year)}
-              </span>
-              <span className="flex flex-wrap gap-xs">
-                {i > 0 && (
-                  <Change
-                    slug={slug}
-                    films={moved(films, i, i - 1)}
-                    label={FAVORITES.up(f.title)}
-                  >
-                    ↑
-                  </Change>
-                )}
-                {i < favorites.length - 1 && (
-                  <Change
-                    slug={slug}
-                    films={moved(films, i, i + 1)}
-                    label={FAVORITES.down(f.title)}
-                  >
-                    ↓
-                  </Change>
-                )}
-                <Change
-                  slug={slug}
-                  films={films.filter((film) => film !== f.film)}
-                  label={FAVORITES.remove(f.title)}
-                >
-                  {FAVORITES.removeShort}
-                </Change>
-              </span>
-            </li>
+              slug={slug}
+              favorite={f}
+              index={i}
+              films={films}
+            />
           ))}
         </ul>
       )}
       {favorites.length < FAVORITES_MAX ? (
-        <ActionForm slug={slug} action="favoritos" label={FAVORITES.add}>
+        // A new list draws a new form: the film just saved leaves the
+        // search, so it is not added twice (#1041).
+        <ActionForm
+          key={films.join(',')}
+          slug={slug}
+          action="favoritos"
+          label={FAVORITES.add}
+        >
           <input type="hidden" name="filmes" value={films.join(',')} />
           <input type="hidden" name="adicionar" value="sim" />
           <TargetField name="filme" label={FAVORITES.film} scope="films" />
@@ -125,6 +104,54 @@ function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
         <p className="text-meta text-ink-2">{FAVORITES.full}</p>
       )}
     </>
+  )
+}
+
+/** One Favorito: its title, then up, down and out. */
+function FavoriteRow({
+  slug,
+  favorite: f,
+  index: i,
+  films,
+}: {
+  slug: string
+  favorite: Favorite
+  index: number
+  films: readonly string[]
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-sm border-rule py-sm not-first:border-t">
+      <span className="min-w-0 flex-1 basis-[200px]">
+        {FAVORITES.titled(f.title, f.year)}
+      </span>
+      <span className="flex flex-wrap gap-xs">
+        {i > 0 && (
+          <Change
+            slug={slug}
+            films={moved(films, i, i - 1)}
+            label={FAVORITES.up(f.title)}
+          >
+            ↑
+          </Change>
+        )}
+        {i < films.length - 1 && (
+          <Change
+            slug={slug}
+            films={moved(films, i, i + 1)}
+            label={FAVORITES.down(f.title)}
+          >
+            ↓
+          </Change>
+        )}
+        <Change
+          slug={slug}
+          films={films.filter((film) => film !== f.film)}
+          label={FAVORITES.remove(f.title)}
+        >
+          {FAVORITES.removeShort}
+        </Change>
+      </span>
+    </li>
   )
 }
 

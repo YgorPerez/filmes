@@ -220,6 +220,8 @@ test('the Session records its Casa, its redo keeps it, and the Cartaz says the l
       attendees: ['bruno', 'iara'],
       count: 100,
       household: CASA,
+      // Bruno has seen Jardim Suspenso; off, it stays and the redo keeps it off (#996).
+      unseen: false,
     }),
   )
   const file = opened.session.file

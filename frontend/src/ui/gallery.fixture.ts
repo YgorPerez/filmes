@@ -21,6 +21,10 @@ const TITLES = [
 ]
 
 export const GALLERY_OPTIONS: GalleryView['options'] = {
+  tags: [
+    { name: 'heist', label: 'assalto', films: 31 },
+    { name: 'time loop', label: 'loop no tempo', films: 12 },
+  ],
   genres: [
     { id: 'Drama', label: 'Drama', films: 52 },
     { id: 'Comedy', label: 'Comédia', films: 21 },

@@ -17,6 +17,7 @@ import {
   loginAsBruno,
   newCasa,
   notice,
+  openVia,
   recommendNew,
   snap,
   tab,
@@ -33,11 +34,10 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
 }, info) => {
   const name = `Casa ${info.project.name}`
   await loginAsBruno(page)
-  await tab(page, 'Pessoas').click()
-  await snap(page, info, 'pessoas')
-  await page.getByRole('link', { name: 'Ver as Casas' }).click()
+  // The Casas are under Você (#987).
+  await openVia(page, 'Você', 'Casas')
   await expect(page).toHaveURL(/\/casas$/)
-  await expect(tab(page, 'Pessoas')).toHaveAttribute('aria-current', 'page')
+  await expect(tab(page, 'Você')).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'casas')
 
   await page.getByRole('link', { name: 'Nova Casa' }).click()
@@ -55,7 +55,7 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
 
   await page.getByText('Renomear', { exact: true }).click()
   await page.getByRole('textbox', { name: 'Nome da Casa' }).fill(`${name} 2`)
-  await page.getByRole('button', { name: 'Gravar nome' }).click()
+  await page.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} 2`)
 
   await page.getByRole('button', { name: 'Tirar Quim da Casa' }).click()
@@ -97,10 +97,12 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   const defaults = page.getByRole('region', { name: 'Padrões' })
   await expect(defaults).toContainText('Sem padrões')
   await defaults.getByText('Mudar os padrões', { exact: true }).click()
-  await defaults
+  // One row of three-state chips (#1040): a tap starts the Session with it.
+  const leve = defaults
     .getByRole('group', { name: 'Clima' })
-    .getByRole('checkbox', { name: 'leve' })
-    .check()
+    .getByRole('button', { name: /^leve/ })
+  await leve.click()
+  await expect(leve).toHaveAttribute('data-state', 'include')
   await defaults.getByRole('checkbox', { name: 'Nada triste' }).check()
   await defaults.getByLabel('Duração máxima', { exact: false }).fill('100')
   await snap(page, info, 'casa-padroes-form')
@@ -110,7 +112,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'casa-padroes')
 
   await page.goto('/sessoes/nova')
-  await expect(page.getByText('Só você · escolha quem mais')).toBeVisible()
+  await expect(page.getByText(/^Só você(?: · |$)/u)).toBeVisible()
   const casa = page.getByRole('region', { name: 'Casa' })
   await expect(casa).toContainText(`Bruno, ${other} · leve · até 1h40`)
   await casa.getByRole('button', { name }).click()
@@ -162,7 +164,7 @@ test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', asy
   const other = info.project.name === 'desktop' ? 'Iara' : 'Teo'
   const slug = await newCasa(page, name, [other])
   const history = page.getByRole('region', { name: 'Sessões da Casa' })
-  await expect(history).toContainText('aberta sem a Casa, não conta aqui')
+  await expect(history).toContainText('só aparece aqui se você abrir pela Casa')
   await snap(page, info, 'casa-sem-sessoes')
   await history
     .getByRole('link', { name: 'Abrir uma Sessão pela Casa' })
@@ -181,14 +183,13 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   await newCasa(page, name)
 
   const services = page.getByRole('region', { name: 'Serviços' })
-  // Folded until opened (#938).
-  await services.getByRole('heading', { name: 'Serviços' }).click()
+  // Open from the start (#1044).
   await services.getByRole('checkbox', { name: 'Netflix' }).check()
   await services.getByRole('searchbox', { name: /Outro serviço/ }).fill('look')
   await services.getByRole('checkbox', { name: 'Looke' }).check()
   await snap(page, info, 'casa-servicos')
-  await services.getByRole('button', { name: 'Gravar serviços' }).click()
-  await expect(notice(page)).toHaveText('Serviços gravados.')
+  await services.getByRole('button', { name: 'Salvar serviços' }).click()
+  await expect(notice(page)).toHaveText('Serviços salvos.')
 
   await page.reload()
   await expect(

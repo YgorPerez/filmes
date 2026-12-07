@@ -10,6 +10,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FETCH_HEADER } from '#/content/fetch-answer'
 import { votePath, voteSearch } from '#/content/session-votes-address'
@@ -17,7 +18,7 @@ import { PARTICIPATION } from './session-link.copy'
 import { VOTES } from './session-votes.copy'
 import { VoteCards, VoteScreen } from './session-votes'
 import { BILLBOARD } from './billboard.copy'
-import { NEW_STICKER } from './kit/sticker'
+import { NEW_STICKER } from './session-marks'
 import { SHEET } from './film-sheet.copy'
 import { FILM_DETAILS } from './film-details.copy'
 import { NEVER_AGAIN } from './never-again.copy'
@@ -614,7 +615,7 @@ it('the arrow keys vote, the next title takes the focus and is announced; the re
   await user.keyboard('{ArrowLeft}{ArrowRight}')
   // After the last card: the count is said and the recap's title has the
   // focus.
-  expect(screen.getByRole('status').textContent).toBe(VOTES.end(2, 1))
+  expect(screen.getByRole('status').textContent).toBe(VOTES.end)
   expect(document.activeElement).toBe(
     screen.getByRole('heading', { name: VOTES.summary(2, 1) }),
   )
@@ -950,7 +951,7 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
       'Uma faroleira descobre que a ilha onde vive está afundando.',
     ),
   ).toBeTruthy()
-  expect(sheet.getByText('Por que você vai gostar')).toBeTruthy()
+  expect(sheet.getByText('Por que pode ser para você')).toBeTruthy()
   const why = within(sheet.getByRole('list', { name: 'Por que' }))
   expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     'Você: deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
@@ -1072,7 +1073,7 @@ it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts
   await user.keyboard('{ArrowDown}')
   await user.keyboard('{ArrowUp}')
 
-  expect(screen.getByRole('status').textContent).toBe(VOTES.end(0, 0, 3))
+  expect(screen.getByRole('status').textContent).toBe(VOTES.end)
   expect(
     screen.getByRole('heading', { name: VOTES.summary(0, 0, 3) }),
   ).toBeTruthy()
@@ -1377,4 +1378,98 @@ it('her Ordem says its own step, not the recap’s count (#967)', async () => {
   expect(screen.getByRole('status').textContent).toBe(VOTES.rankSaid)
   await user.click(screen.getByRole('button', { name: VOTES.rankBack }))
   expect(screen.getByRole('status').textContent).toBe(VOTES.recap)
+})
+
+// Before the JavaScript (#1038): the deck as the server sends it. Each
+// card's button asks for the deck again with her answers so far, and
+// only the last card posts them, as the JavaScript's deck does.
+
+/** The page as the server sends it, in the document. */
+function served(search: Parameters<typeof VoteScreen>[0]['search']) {
+  document.body.innerHTML = renderToString(
+    <VoteScreen deck={DECK} search={search} home={HOME} />,
+  )
+  const form = document.querySelector('form')
+  if (!form) throw new Error('Expected the deck’s form')
+  const button = (name: string) => {
+    const found = [...form.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === name || b.textContent === name,
+    )
+    if (!found) throw new Error(`Expected the button ${name}`)
+    return found
+  }
+  return { form, button, fields: [...new FormData(form)] }
+}
+
+it('before the JavaScript, a card’s button asks for the deck again with her answer, on the next card (#1038)', () => {
+  const [first, second] = DECK.films
+  const { button, fields } = served(LINK)
+
+  expect(document.body.textContent).toContain(VOTES.of(1, 3))
+  const yes = button(VOTES.yes)
+  expect(yes.disabled).toBe(false)
+  expect(yes.type).toBe('submit')
+  expect([yes.name, yes.value]).toEqual(['sim', first!.id])
+  expect(yes.getAttribute('formmethod')).toBe('get')
+  expect(yes.getAttribute('formaction')).toBe('/participar/votar')
+  // A GET form drops its action's query: the link goes as fields.
+  expect(fields).toEqual([
+    ['versao', '2'],
+    ['sessao', LINK.sessao],
+    ['chave', LINK.chave],
+    ['presente', LINK.presente],
+  ])
+  expect([button(VOTES.no).name, button(VOTES.no).value]).toEqual([
+    'nao',
+    first!.id,
+  ])
+
+  // Back with her sim: the second card, and the sim goes on.
+  const next = served({ ...LINK, sim: [first!.id] })
+  expect(document.body.textContent).toContain(VOTES.of(2, 3))
+  expect(next.fields).toContainEqual(['sim', first!.id])
+  expect(next.button(VOTES.no).value).toBe(second!.id)
+})
+
+it('before the JavaScript, the last card’s button posts every Voto (#1038)', () => {
+  const [first, second, third] = DECK.films
+  const { form, button, fields } = served({
+    ...LINK,
+    sim: [first!.id],
+    nao: [second!.id],
+  })
+
+  expect(document.body.textContent).toContain(VOTES.of(3, 3))
+  const yes = button(VOTES.yes)
+  expect(yes.type).toBe('submit')
+  expect(yes.value).toBe(third!.id)
+  expect(yes.hasAttribute('formmethod')).toBe(false)
+  expect(form.getAttribute('method')).toBe('post')
+  expect(form.getAttribute('action')).toBe(votePath('votos', LINK))
+  expect(fields).toEqual([
+    ['versao', '2'],
+    ['sim', first!.id],
+    ['nao', second!.id],
+  ])
+})
+
+it('before the JavaScript, the deck covers the page and Sair is a plain link (#1038)', () => {
+  served(LINK)
+
+  expect(document.querySelector('dialog')?.className).toMatch(
+    /(^| )fixed( |$)/u,
+  )
+  expect(document.querySelector(`a[href="${HOME}"]`)).toBeTruthy()
+  expect(document.body.textContent).not.toContain(VOTES.back)
+})
+
+it('the deck’s query keeps the film ids of her answers so far (#1038)', () => {
+  expect(
+    voteSearch({ sim: 'tt1', nao: ['tt2', 'x y', 3], gostei: '' }),
+  ).toMatchObject({
+    sim: ['tt1'],
+    nao: ['tt2', '3'],
+    gostei: undefined,
+    nuncamais: undefined,
+  })
 })

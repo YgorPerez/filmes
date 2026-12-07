@@ -11,10 +11,10 @@ export const MY_START = {
     lead: HOME.guide.steps.connector.text,
     state: { done: 'conectado', pending: 'falta conectar' },
     pending: HOME.guide.auto,
-    done: 'O Claude já entra com o seu e-mail. Em outro aparelho, adicione o mesmo endereço.',
+    done: 'O Claude já entra com o seu e-mail. Em outro aparelho, ponha o mesmo endereço.',
   },
   skipped: {
     title: 'Passos pulados',
-    lead: 'Ficaram para depois no guia da home. Dá para retomar daqui.',
+    lead: 'Você os deixou para depois no guia do Início. Retome daqui.',
   },
 } as const

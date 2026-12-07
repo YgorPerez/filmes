@@ -95,7 +95,7 @@ test('says what the last post did, and when the Coleção did not open', () => {
     />,
   )
   expect(screen.getByText('Esse filme não está no Catálogo.')).toBeTruthy()
-  expect(screen.getByText(/A Coleção não abriu agora/)).toBeTruthy()
+  expect(screen.getByText(/Não deu para abrir a Coleção agora/)).toBeTruthy()
   expect(screen.queryByRole('form')).toBeNull()
 })
 
@@ -124,16 +124,14 @@ test('"Tirar" and "Pôr na Coleção" say what they do and wait', async () => {
     screen.getByRole('button', { name: 'Tirar Sem Ano da Coleção' }),
   )
   expect(
-    (screen.getByRole('button', { name: 'Tirando…' }) as HTMLButtonElement)
+    (screen.getByRole('button', { name: 'Salvando…' }) as HTMLButtonElement)
       .disabled,
   ).toBe(true)
-  ;(
-    screen.getByRole('form', {
-      name: 'Pôr um filme na Coleção',
-    }) as HTMLFormElement
-  ).requestSubmit()
-  expect(await screen.findByRole('button', { name: 'Pondo…' })).toHaveProperty(
-    'disabled',
-    true,
-  )
+  const add = screen.getByRole('form', {
+    name: 'Pôr um filme na Coleção',
+  }) as HTMLFormElement
+  add.requestSubmit()
+  expect(
+    await within(add).findByRole('button', { name: 'Salvando…' }),
+  ).toHaveProperty('disabled', true)
 })

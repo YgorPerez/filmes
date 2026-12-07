@@ -144,6 +144,7 @@ export const TodayOpen: Story = {
       ...meta.args.options,
       today: {
         id: '2026-11-20-iara',
+        openedAt: '2026-11-20T23:05:00.000Z',
         attendees: [
           { person: 'bruno', name: 'Bruno', owner: true },
           { person: 'iara', name: 'Iara', owner: false },
@@ -154,7 +155,9 @@ export const TodayOpen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.queryByText(SESSIONS.form.today(['Iara']), { exact: false }),
+      canvas.queryByText(SESSIONS.form.today(['Iara'], '20h05'), {
+        exact: false,
+      }),
     ).toBeNull()
     await userEvent.click(
       canvas.getByRole('button', { name: SESSIONS.form.submit }),

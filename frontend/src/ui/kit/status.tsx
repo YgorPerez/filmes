@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 
 // What a Dono screen says about the last thing it did: the alert (ink and
 // the alert icon, no sticker colour) for a refusal or a failure, and the

@@ -271,9 +271,7 @@ describe('the target search (#447)', () => {
     const said = document.getElementById(
       target.getAttribute('aria-describedby') ?? '',
     )
-    expect(said?.textContent).toBe(
-      'Toque num resultado da busca para escolher o alvo.',
-    )
+    expect(said?.textContent).toBe('Escolha um resultado da busca para o alvo.')
   })
 })
 
@@ -835,7 +833,7 @@ describe('PersonScreen', () => {
     expect(screen.queryByText(/^Pelas Notas|nota alta/)).toBeNull()
   })
 
-  it('reads in the order it shows: the Vetos before the Notas, Remover last', () => {
+  it('reads in the order it shows: the Vetos before the Notas, Tirar Pessoa last', () => {
     show()
     const order = [
       section(PERSON.vetoes.title),
@@ -984,13 +982,16 @@ describe('PersonScreen', () => {
 describe('PersonScreen', () => {
   it("has no Relato form on the logged-in Dono's own page: what he says is Declarado", () => {
     const own = { ...IARA, person: 'bruno', name: 'Bruno', owner: true }
-    show({ ...own, reports: [] })
+    render(
+      <PersonScreen slug="bruno" page={{ ...own, reports: [] }} tab="afinar" />,
+    )
     expect(
       screen.queryByRole('region', { name: PERSON.reports.title }),
     ).toBeNull()
     cleanup()
-    // What another Dono told of his taste, he sees; he cannot add to it.
-    show(own)
+    // What another Dono told of his taste, he sees, on Meu gosto's Ajustes
+    // (#1044); he cannot add to it.
+    render(<PersonScreen slug="bruno" page={own} tab="afinar" />)
     const reports = section(PERSON.reports.title)
     expect(within(reports).getByText('“odeia filme lento”')).toBeTruthy()
     expect(within(reports).queryByText(PERSON.reports.add)).toBeNull()
@@ -1317,7 +1318,7 @@ describe('the Acesso section', () => {
   })
 })
 
-describe('Remover Pessoa', () => {
+describe('Tirar Pessoa', () => {
   const remove = PERSON.removePerson
 
   const fold = () => document.getElementById('remover-pessoa') as HTMLElement
@@ -1499,6 +1500,7 @@ it('says a Letterboxd tag in words', () => {
         ...MY_PAGE,
         stated: [{ ...IARA.stated[1]!, text: 'tag: chuva' }],
       }}
+      tab="afinar"
     />,
   )
   expect(screen.getByText('Marcou com a tag “chuva”')).toBeTruthy()
@@ -1510,6 +1512,18 @@ it('shows the empty Já vistos as a slip with its add fold, and says the Ajustes
   const seen = section(PERSON.seen.title)
   expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
   expect(within(seen).getByText(PERSON.seen.add)).toBeTruthy()
+  // The Ajustes are their own tab (#1044), with the way to Como o app
+  // escolhe, which tunes the same elos.
+  expect(
+    screen.queryByRole('region', { name: PERSON.adjustments.title }),
+  ).toBeNull()
+  cleanup()
+  render(<PersonScreen slug="bruno" page={MY_PAGE} tab="afinar" />)
+  expect(
+    within(section(PERSON.adjustments.title))
+      .getByRole('link', { name: PERSON.adjustments.choice.link })
+      .getAttribute('href'),
+  ).toBe('/meu-gosto/como-escolhe')
   expect(
     within(section(PERSON.adjustments.title)).getByText(
       PERSON.adjustments.noneChanged,
@@ -1547,6 +1561,12 @@ it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#56
   const seen = section(PERSON.seen.title)
   expect(within(seen).getByText('A Última Estação')).toBeTruthy()
   expect(within(seen).queryByText('Fronteira')).toBeNull()
+  // Each Já visto opens the film's page (#1039).
+  expect(
+    within(seen)
+      .getByRole('link', { name: 'A Última Estação' })
+      .getAttribute('href'),
+  ).toBe('/filme/tt9000702')
 })
 
 it('names the next step once she has the Notas of the goal (#923)', () => {
@@ -1568,9 +1588,8 @@ it('names the next step once she has the Notas of the goal (#923)', () => {
     ratings: TEN_RATINGS,
     progress: { rated: 20, needed: 20 },
   }
-  expect(glanceSteps(setup(false), rated)).toEqual([
-    PERSON.glance.steps.connector,
-  ])
+  // The connector is not the page's step (#1044): Dados e apps has it.
+  expect(glanceSteps(setup(false), rated)).toEqual([PERSON.glance.steps.ask])
   expect(
     glanceSteps(setup(true), { ...rated, openQuestions: IARA.openQuestions }),
   ).toEqual([PERSON.glance.steps.questions])
@@ -1590,17 +1609,31 @@ describe('Meu gosto in the second person', () => {
         notice="gravado"
       />,
     )
-    expect(
-      within(section(PERSON.adjustments.title)).getByText(
-        PERSON.adjustments.changed(1),
-      ),
-    ).toBeTruthy()
     expect(screen.getByText(PERSON.notices('Bruno').gravado)).toBeTruthy()
     expect(
       within(screen.getByRole('navigation', { name: PERSON.contents }))
         .getAllByRole('link')
         .map((a) => a.textContent),
     ).toEqual(['Vetos 1', 'Declarados 2', 'Relatos 1', 'Ajustes 1'])
+    // The Ajustes, Declarados and Relatos are on their own tab (#1044).
+    expect(
+      within(screen.getByRole('navigation', { name: PERSON.contents }))
+        .getByRole('link', { name: 'Ajustes 1' })
+        .getAttribute('href'),
+    ).toBe('/meu-gosto?aba=afinar#ajustes')
+    cleanup()
+    render(
+      <PersonScreen
+        slug="bruno"
+        page={{ ...MY_PAGE, adjustments: IARA.adjustments }}
+        tab="afinar"
+      />,
+    )
+    expect(
+      within(section(PERSON.adjustments.title)).getByText(
+        PERSON.adjustments.changed(1),
+      ),
+    ).toBeTruthy()
   })
 })
 
@@ -1891,4 +1924,17 @@ describe('Meu gosto’s tabs (#926)', () => {
     )
     expect(within(section('Seu nome')).getByText('Nome salvo.')).toBeTruthy()
   })
+})
+
+it('takes a Declarado about a film to its page in the app, an entity to the Wikidata (#1039)', () => {
+  render(<PersonScreen slug="iara" page={IARA} />)
+  const stated = section(PERSON.stated.title)
+  const film = within(stated).getByRole('link', { name: 'O Farol de Areia' })
+  expect(film.getAttribute('href')).toBe('/filme/tt9000101')
+  expect(film.getAttribute('target')).toBeNull()
+  const entity = within(stated).getByRole('link', { name: 'Sofia Rangel' })
+  expect(entity.getAttribute('href')).toBe(
+    'https://www.wikidata.org/wiki/Q9000018',
+  )
+  expect(entity.getAttribute('target')).toBe('_blank')
 })

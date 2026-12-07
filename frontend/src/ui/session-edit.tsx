@@ -6,16 +6,13 @@ import {
 import type { SessionEditPage } from '#/platform/session-edit'
 import { searchTagsFor } from '#/content/tag-search'
 import { usePanel } from './dj-panel'
-import { ImportsFrame } from './imports'
+import { SessionFrame } from './session-frame'
 import { useHydrated } from './kit/fetch-form'
-import {
-  Constraints,
-  SeriesOrder,
-  useChosenFilms,
-  WithPeopleFold,
-} from './new-session'
+import { Constraints, SeriesOrder, useChosenFilms } from './new-session'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { RequestChoices } from './request-choices'
+import { KeptFilters, SessionFilters } from './session-filters'
+import { sessionListState } from './session-list-state'
 import { startingTags } from './tag-chips'
 import { SaveProgram } from './programs'
 import { AttendeeOptions } from './session-attendees'
@@ -46,8 +43,10 @@ export function SessionEditScreen({
   programSaved?: boolean
 }) {
   return (
-    <ImportsFrame back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
-      <h1 className="font-display text-counter-title">{SESSION_EDIT.title}</h1>
+    <SessionFrame back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
+      <h1 className="text-display font-stretch-condensed">
+        {SESSION_EDIT.title}
+      </h1>
       {page === null ? (
         <Alert>{SESSION_EDIT.unavailable}</Alert>
       ) : page === 'unknown' ? (
@@ -64,7 +63,7 @@ export function SessionEditScreen({
           programSaved={programSaved}
         />
       )}
-    </ImportsFrame>
+    </SessionFrame>
   )
 }
 
@@ -91,7 +90,7 @@ function SessionEditForm({
       <button type="submit" hidden>
         {SESSION_EDIT.submit}
       </button>
-      <p className="text-ink-2">{SESSION_EDIT.lead}</p>
+      <p className="text-fg-2">{SESSION_EDIT.lead}</p>
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
       <input type="hidden" name="presentes-campo" value="sim" />
@@ -191,10 +190,10 @@ type EditFieldsProps = {
 
 /** The request, the same choices as Nova Sessão (#933: the kind, read
  * only, the Climas, "Ajustar o Painel", the Painel with the tags), the
- * duration, then the folds in Nova Sessão's order (#971): "Parecido com um
- * filme?", "Com um diretor ou ator?" (#650), "Mais opções" (the
- * Restrições and the Série na ordem) and "Salvar como Programa". A fold
- * comes open when the Session asked it, or a refusal is about it. */
+ * filter sheet (#989), the duration, then the folds in Nova Sessão's order
+ * (#971): "Parecido com um filme?", "Mais opções" (the Restrições and the
+ * Série na ordem) and "Salvar como Programa". A fold comes open when the
+ * Session asked it, or a refusal is about it. */
 function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
   const { form } = SESSION_EDIT
   const asked = page.fields
@@ -220,6 +219,15 @@ function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
         panel={panel}
         live={live}
       />
+      {page.lists ? (
+        <SessionFilters
+          lists={page.lists}
+          initial={sessionListState(asked)}
+          kind={page.kind}
+        />
+      ) : (
+        <KeptFilters state={sessionListState(asked)} />
+      )}
       <Durations asked={asked} />
       <div className="flex flex-col gap-sm">
         <EditSimilar
@@ -227,7 +235,6 @@ function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
           refused={refusal === 'parecido'}
           live={live}
         />
-        <WithPeopleFold people={asked.withPeople ?? []} refused={refusal} />
         <Disclosure
           summary={form.details}
           open={
@@ -238,12 +245,7 @@ function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
           }
         >
           <div className="flex flex-col gap-3xl">
-            <Constraints
-              asked={asked}
-              noMoods={page.noMoods}
-              ours={page.ours}
-              sendHousehold
-            />
+            <Constraints asked={asked} ours={page.ours} sendHousehold />
             <SeriesOrder asked={asked} />
           </div>
         </Disclosure>

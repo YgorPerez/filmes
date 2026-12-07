@@ -4,7 +4,7 @@
 // login opens `/u/<handle>`: her name and the public entry, never the
 // private one nor her e-mail, "Entrar" in the bar and none of the Dono's
 // tabs, and `noindex`. She closes her Perfil on Meu gosto: the visitor's
-// page is the 404; "Ver meu perfil" still opens it for her. She opens it
+// page is the 404; "Ver meu Perfil" still opens it for her. She opens it
 // again.
 
 import { diaryAdd, diaryList } from '@filmes/engine'
@@ -69,7 +69,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await expect(anonymous.getByText(/dormi no meio/)).toHaveCount(0)
     await expect(anonymous.getByRole('link', { name: 'Entrar' })).toBeVisible()
     await expect(
-      anonymous.getByRole('navigation', { name: 'Seções' }),
+      anonymous.getByRole('navigation', { name: 'Principal' }),
     ).toHaveCount(0)
     const html = await anonymous.content()
     expect(html).not.toContain(dona.email)
@@ -91,6 +91,10 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await expect(
       notice(page).filter({ hasText: 'Seu Perfil está fechado' }),
     ).toBeVisible()
+    // It stays on the Conta tab (#1041).
+    await expect(page).toHaveURL(
+      /\/meu-gosto\?aba=conta&perfil=fechado#perfil$/,
+    )
     await expect(
       page.getByRole('switch', { name: 'Perfil público' }),
     ).not.toBeChecked()
@@ -112,7 +116,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await snap(anonymous, info, 'profile-closed-404')
 
     // She still sees hers, with the note that only she does.
-    await page.getByRole('link', { name: 'Ver meu perfil' }).click()
+    await page.getByRole('link', { name: 'Ver meu Perfil' }).click()
     await expect(page).toHaveURL(new RegExp(`/u/${dona.slug}$`))
     await expect(page.getByText(/só você vê esta página/)).toBeVisible()
     await expect(page.getByText(/dormi no meio/)).toBeVisible()
@@ -122,8 +126,10 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     // Opened again, as a retry expects to find it.
     await page.goto('/meu-gosto?aba=conta')
     const toggle = page.getByRole('switch', { name: 'Perfil público' })
-    if ((await toggle.getAttribute('aria-checked')) === 'false')
+    if ((await toggle.getAttribute('aria-checked')) === 'false') {
       await toggle.click()
+      await expect(page).toHaveURL(/perfil=aberto/)
+    }
     await expect(
       page.getByRole('switch', { name: 'Perfil público' }),
     ).toBeChecked()

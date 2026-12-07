@@ -35,6 +35,21 @@ describe('FollowButton', () => {
     ).toBe('deixar')
   })
 
+  it('right after Deixar de seguir, says so over Seguir (#1044)', () => {
+    render(
+      <FollowButton
+        handle="beto"
+        name="Beto"
+        following={false}
+        notice="deixou"
+      />,
+    )
+    expect(screen.getByRole('status').textContent).toBe(
+      'Você deixou de seguir Beto.',
+    )
+    expect(screen.getByRole('button', { name: 'Seguir' })).toBeTruthy()
+  })
+
   it('later, the state line alone says she follows', () => {
     render(<FollowButton handle="beto" name="Beto" following />)
     expect(screen.getByText('Você segue Beto.')).toBeTruthy()
@@ -81,12 +96,10 @@ describe('FollowListScreen', () => {
     ).toBeTruthy()
     expect(screen.getByText('2 pessoas')).toBeTruthy()
     expect(
-      screen.getByRole('link', { name: 'Pessoa 1' }).getAttribute('href'),
+      screen.getByRole('link', { name: /^Pessoa 1/ }).getAttribute('href'),
     ).toBe('/u/p1')
     expect(
-      screen
-        .getByRole('link', { name: 'Voltar ao Perfil de Beto' })
-        .getAttribute('href'),
+      screen.getByRole('link', { name: 'Perfil de Beto' }).getAttribute('href'),
     ).toBe('/u/beto')
     expect(screen.queryByRole('navigation')).toBeNull()
   })

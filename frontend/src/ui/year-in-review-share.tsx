@@ -1,12 +1,12 @@
 import { useState, useSyncExternalStore } from 'react'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button-class'
 import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
 
 // Her Retrospectiva's image to share (#628): "Compartilhar" opens the
 // system share sheet with the PNG itself where the browser shares files (a
 // phone), else saves it as "Baixar imagem" does. "Baixar imagem" is a plain
 // link, so it works before the script and without it. Dismissing the sheet
-// says nothing.
+// says nothing. On her own Retrospectiva and on her Perfil's (#1044).
 
 const noSubscription = () => () => {}
 
@@ -76,7 +76,7 @@ export function YearInReviewShare({
         {hydrated && (
           <button
             type="button"
-            className={buttonVariants({ variant: 'primary' })}
+            className={buttonClass()}
             onClick={async () =>
               setFailed(!(await shareImage(href, fileName, title)))
             }
@@ -87,7 +87,7 @@ export function YearInReviewShare({
         <a
           href={href}
           download={fileName}
-          className={buttonVariants({ variant: 'option' })}
+          className={buttonClass({ variant: 'secondary' })}
         >
           {copy.download}
         </a>

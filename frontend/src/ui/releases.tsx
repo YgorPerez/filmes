@@ -7,81 +7,63 @@ import {
 } from '#/content/releases-address'
 import type { ReleasesPage } from '#/platform/releases'
 import { shortDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
-import { FilmCover } from './kit/film-cover'
-import { PageHead } from './kit/page-head'
-import { Alert } from './kit/status'
+import { EmptyState } from './ds/empty-state'
+import { PageHeader } from './ds/page-header'
+import { PosterCard } from './ds/poster-card'
+import { SegmentedLinks } from './ds/segmented-links'
 import { RELEASES } from './releases.copy'
+import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 // The Lançamentos page (#641): what is in Brazil's cinemas (released on
 // Today or before) and what is coming, each one grid of posters in the
 // order of the dates, the oldest first (#931: the cinemas' weeks ran
 // backwards while the coming ones ran forwards, and a week of one film
-// was a row of one poster in the wide column). Each poster says its date.
-// By Nota prevista (`?ordem=nota`), each section keeps the engine's order.
-// A film the Catálogo has leads to its page (#472) and carries the Dono's
-// Nota prevista; one it does not shows its date and TMDB's credit.
+// was a row of one poster in the wide column). Each card says its date
+// where the year goes. By Nota prevista (`?ordem=nota`), each section keeps
+// the engine's order. A film the Catálogo has leads to its page (#472)
+// and carries the Dono's Nota prevista in the aisle light; one it does not
+// is a card with no link and TMDB's credit under it. Redrawn on the design
+// system's poster cards in #992, with the order as a segmented control.
 
 type Section = 'now' | 'coming'
 
-function ReleaseFace({ item, year }: { item: Release; year: number }) {
-  return (
-    <>
-      <FilmCover
-        poster={item.poster}
-        title={item.title}
-        sizes="(min-width: 900px) 150px, (min-width: 600px) 19vw, 31vw"
-        className="w-full"
-      />
-      <span className="font-display text-meta-strong text-pretty">
-        {item.title}
-      </span>
-      <span className="text-meta text-ink-2">{shortDate(item.date, year)}</span>
-      {item.predicted !== null && (
-        <span className="text-meta text-ink-2">
-          {RELEASES.predicted(item.predicted)}
-        </span>
-      )}
-    </>
-  )
-}
+/** The same width as the Galeria's cards, for the `srcset`. */
+const GRID =
+  'grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
 
-function ReleaseItem({ item, year }: { item: Release; year: number }) {
-  if (item.filmId !== null)
-    return (
-      <li>
-        <a
-          href={filmPath(item.filmId)}
-          className="flex flex-col gap-2xs text-ink no-underline hover:underline"
-        >
-          <ReleaseFace item={item} year={year} />
-        </a>
-      </li>
-    )
+function ReleaseItem({
+  item,
+  year,
+  first,
+}: {
+  item: Release
+  year: number
+  first: boolean
+}) {
+  const card = (
+    <PosterCard
+      film={{
+        title: item.title,
+        posterUrl: item.poster,
+        predicted: item.predicted,
+      }}
+      facts={shortDate(item.date, year)}
+      href={item.filmId === null ? undefined : filmPath(item.filmId)}
+      priority={first}
+    />
+  )
+  if (item.filmId !== null) return <li>{card}</li>
   return (
-    <li className="flex flex-col gap-2xs">
-      <ReleaseFace item={item} year={year} />
+    <li className="flex flex-col">
+      {card}
       <a
         href={tmdbFilmUrl(item.tmdbId)}
         aria-label={RELEASES.tmdbLabel(item.title)}
-        className="tap-target self-start text-meta text-ink-2 underline underline-offset-3"
+        className="inline-flex min-h-11 items-center self-start font-ui text-caption text-brand-ink underline underline-offset-4"
       >
         {RELEASES.tmdb}
       </a>
     </li>
-  )
-}
-
-const GRID =
-  'grid grid-cols-3 gap-x-lg gap-y-xl min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
-
-function Posters({ items, year }: { items: readonly Release[]; year: number }) {
-  return (
-    <ul className={GRID}>
-      {items.map((item) => (
-        <ReleaseItem key={item.tmdbId} item={item} year={year} />
-      ))}
-    </ul>
   )
 }
 
@@ -96,37 +78,32 @@ function ReleaseSection({
 }) {
   const id = `lancamentos-${section}`
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-lg">
-      <h2 id={id} className="font-display text-title">
-        {RELEASES.sections[section]}
-      </h2>
+    <section aria-labelledby={id} className="flex flex-col gap-3 font-ui">
+      <div className="flex items-baseline gap-2">
+        <h2 id={id} className="text-title-m text-fg">
+          {RELEASES.sections[section]}
+        </h2>
+        {items.length > 0 && (
+          <span className="text-caption text-fg-2 tabular-nums">
+            {RELEASES.count(items.length)}
+          </span>
+        )}
+      </div>
       {items.length === 0 ? (
-        <p className="text-ink-2">{RELEASES.empty[section]}</p>
+        <p className="text-body-m text-fg-2">{RELEASES.empty[section]}</p>
       ) : (
-        <Posters items={items} year={year} />
+        <ul className={GRID}>
+          {items.map((item, i) => (
+            <ReleaseItem
+              key={item.tmdbId}
+              item={item}
+              year={year}
+              first={section === 'now' && i < 3}
+            />
+          ))}
+        </ul>
       )}
     </section>
-  )
-}
-
-function SortLinks({ order }: { order: ReleasesOrder }) {
-  return (
-    <nav aria-label={RELEASES.sort.label} className="flex flex-wrap gap-sm">
-      {(['data', 'nota'] as const).map((value) => (
-        <a
-          key={value}
-          href={releasesPath(value)}
-          aria-current={value === order ? 'page' : undefined}
-          className={buttonVariants({
-            variant: 'option',
-            className:
-              'aria-[current=page]:border-2 aria-[current=page]:border-ink aria-[current=page]:bg-surface-2',
-          })}
-        >
-          {RELEASES.sort[value]}
-        </a>
-      ))}
-    </nav>
   )
 }
 
@@ -138,13 +115,26 @@ function ReleasesBody({
   order: ReleasesOrder
 }) {
   if (page.items.length === 0 && page.warnings.length > 0)
-    return <Alert>{RELEASES.noSource}</Alert>
+    return (
+      <div role="alert">
+        <EmptyState icon="alert" title={RELEASES.noSourceTitle}>
+          {RELEASES.noSource}
+        </EmptyState>
+      </div>
+    )
   const year = Number(page.today.slice(0, 4))
   const now = page.items.filter((item) => item.date <= page.today)
   const coming = page.items.filter((item) => item.date > page.today)
   return (
     <>
-      <SortLinks order={order} />
+      <SegmentedLinks
+        label={RELEASES.sort.label}
+        options={(['data', 'nota'] as const).map((value) => ({
+          href: releasesPath(value),
+          label: RELEASES.sort[value],
+          current: value === order,
+        }))}
+      />
       <ReleaseSection section="now" items={now} year={year} />
       <ReleaseSection section="coming" items={coming} year={year} />
     </>
@@ -159,13 +149,23 @@ export function Releases({
   order: ReleasesOrder
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-page flex-col gap-xl px-2xl py-3xl min-[900px]:max-w-wide">
-      <PageHead title={RELEASES.title} lead={RELEASES.lead} />
-      {page === null ? (
-        <Alert>{RELEASES.failed}</Alert>
-      ) : (
-        <ReleasesBody page={page} order={order} />
-      )}
-    </main>
+    <div className="bg-canvas font-ui text-fg">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+        <PageHeader
+          title={RELEASES.title}
+          lead={RELEASES.lead}
+          back={BACK_TO_EXPLORE}
+        />
+        {page === null ? (
+          <div role="alert">
+            <EmptyState icon="alert" title={RELEASES.failed}>
+              {RELEASES.failedHint}
+            </EmptyState>
+          </div>
+        ) : (
+          <ReleasesBody page={page} order={order} />
+        )}
+      </main>
+    </div>
   )
 }

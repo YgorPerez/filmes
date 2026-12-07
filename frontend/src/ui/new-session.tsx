@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
@@ -7,10 +7,16 @@ import {
   MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
+  UNSEEN_SHOWN,
   type SessionRequestForm,
   type SessionRequestRefusal,
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
+import {
+  SESSION_PARAMS,
+  fieldsOf,
+  listStateOf,
+} from '#/content/list-filter-params'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { OnlyOursChoice } from '#/platform/only-ours'
 import type { PageReading } from '#/platform/reading'
@@ -22,19 +28,21 @@ import type {
 } from '#/platform/sessions'
 import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
+import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
 import { RequestChoices } from './request-choices'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags } from './tag-chips'
 import { HouseholdChips } from './household-chips'
-import { ImportsFrame } from './imports'
+import { SessionFrame } from './session-frame'
 import { OnlyOurs } from './only-ours'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { Option } from './kit/option'
-import { buttonVariants } from './kit/button-variants'
+import { MarkText, Option, PRESSED_PILL } from './kit/option'
+import { KitIcon as Icon } from './kit/icon'
+import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
 import {
   Alert,
@@ -55,8 +63,8 @@ import {
 } from './film-lookup'
 import { durationOf, presetSummary } from './preset-summary'
 import { SESSIONS, spoken } from './sessions.copy'
-import { WithPeople } from './with-people'
-import { WITH_PEOPLE } from './with-people.copy'
+import { KeptFilters, SessionFilters } from './session-filters'
+import { sessionListState } from './session-list-state'
 import { StaleSessions } from './stale-sessions'
 
 // --- "Em uma frase" ------------------------------------------------------------
@@ -125,7 +133,7 @@ function SimilarChoices({
 }) {
   return (
     <div className="flex flex-col gap-xs">
-      <p className="text-meta">
+      <p className="text-caption">
         {SESSIONS.form.reading.similarAmbiguous(ambiguity.words)}
       </p>
       <ul className="flex flex-col">
@@ -174,11 +182,11 @@ function ReadingSaid({
         ))}
       </Notice>
       {missing.map((a) => (
-        <p key={a.words} className="text-meta">
+        <p key={a.words} className="text-caption">
           {said.missing(a.words)}{' '}
           <a
             href={`/sessoes/nova?${new URLSearchParams({ buscar: a.words }).toString()}`}
-            className="font-semibold text-ink"
+            className="font-semibold text-fg"
           >
             {said.missingSearch}
           </a>
@@ -213,7 +221,7 @@ function Sentence({
 }) {
   const { form } = SESSIONS
   return (
-    <div className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
+    <div className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl">
       <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <TextField
@@ -272,6 +280,7 @@ const ruleChoice = (rule: Asked['rule']) =>
  * it. */
 const DETAILS_REFUSALS: ReadonlySet<SessionRequestRefusal> =
   new Set<SessionRequestRefusal>([
+    'duracao-min',
     'de',
     'quantos',
     'anos',
@@ -287,24 +296,22 @@ const DETAILS_REFUSALS: ReadonlySet<SessionRequestRefusal> =
 const detailsAsked = (asked: Asked) =>
   [
     asked.count,
+    asked.minDuration,
     asked.since,
     asked.until,
-    asked.language,
     asked.child,
     asked.by,
     asked.minRating,
     asked.minVotes,
   ].some((value) => value !== undefined) ||
   Boolean(
-    asked.unseen ||
+    asked.unseen === false ||
     asked.noSlow ||
     asked.noViolence ||
     asked.noSad ||
     asked.watchlistOnly ||
     asked.onlyOurs,
   ) ||
-  (asked.noMoods?.length ?? 0) > 0 ||
-  (asked.onlyMoods?.length ?? 0) > 0 ||
   (asked.triggers?.length ?? 0) > 0 ||
   (asked.rule !== undefined && asked.rule !== 'default') ||
   (asked.seriesOrder !== undefined &&
@@ -332,12 +339,16 @@ function limitsOf(data: FormData): string[] {
   const onlyMoods = data.getAll('so-climas').map(String)
   const child = fieldText(data, 'crianca')
   const rating = fieldText(data, 'nota-minima')
+  const lists = listStateOf(fieldsOf(data), SESSION_PARAMS)
   const more = [
     filled('desde') || filled('ate'),
     filled('idioma'),
     listed(data, 'gatilhos').length > 0,
     filled('votos-minimos'),
   ].filter(Boolean).length
+  const filters = Object.entries(lists)
+    .filter(([group]) => group !== 'moods')
+    .reduce((n, [, values]) => n + Object.keys(values).length, 0)
   return [
     rating === '' ? null : night.minRating(Number(rating)),
     onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
@@ -345,11 +356,12 @@ function limitsOf(data: FormData): string[] {
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-violencia') ? night.noViolence : null,
     data.has('sem-tristeza') ? night.noSad : null,
-    data.has('sem-ja-visto') ? night.unseen : null,
+    data.has(UNSEEN_SHOWN) && !data.has('sem-ja-visto') ? night.seenToo : null,
     data.has('so-das-listas') ? night.watchlistOnly : null,
     data.has('so-o-que-temos') ? night.onlyOurs : null,
     child === '' ? null : night.child(child),
     more > 0 ? night.more(more) : null,
+    filters > 0 ? night.filters(filters) : null,
   ].filter((item): item is string => item !== null)
 }
 
@@ -452,8 +464,8 @@ export function NewSession({
   )
   const pick = similarHref(films, search?.query, note, kind)
   return (
-    <ImportsFrame back={SESSIONS.back} backTo="/sessoes">
-      <h1 className="font-display text-counter-title">{form.title}</h1>
+    <SessionFrame back={SESSIONS.today} backTo="/">
+      <h1 className="text-display font-stretch-condensed">{form.title}</h1>
       <StaleSessions
         sessions={stale.sessions}
         today={stale.today}
@@ -478,7 +490,7 @@ export function NewSession({
           added={added}
         />
       )}
-    </ImportsFrame>
+    </SessionFrame>
   )
 }
 
@@ -503,8 +515,7 @@ function useNight(options: RequestOptions, asked: Asked) {
     asked.kind === 'show' ? 'show' : 'film',
   )
   const read = useCallback(
-    (form: HTMLFormElement) => {
-      const data = new FormData(form)
+    (data: FormData) => {
       setNight(nightOf(data, options))
       setKind(data.get('tipo') === 'serie' ? 'show' : 'film')
       const people = data.getAll('presentes').map(String)
@@ -513,15 +524,15 @@ function useNight(options: RequestOptions, asked: Asked) {
     [options],
   )
   const listen = (event: FormEvent<HTMLFormElement>) =>
-    read(event.currentTarget)
+    read(new FormData(event.currentTarget))
   // What the form starts with, once it is in the page.
   const start = useCallback(
     (form: HTMLFormElement | null) => {
-      if (form) read(form)
+      if (form) read(new FormData(form))
     },
     [read],
   )
-  return { night, attendees, kind, listen, start }
+  return { night, attendees, kind, listen, start, read }
 }
 
 type NewSessionFormProps = {
@@ -575,6 +586,7 @@ function NewSessionForm({
     kind,
     listen,
     start,
+    read,
   } = useNight(options, asked)
   const grid = useSeedGrid({
     attendees: present,
@@ -636,10 +648,25 @@ function NewSessionForm({
         similar={films.chosen.map((film) => film.label ?? film.id)}
         seeds={live && <SeedGrid {...grid} chosen={films.chosen} />}
       />
-      <Duration
-        maxDuration={asked.maxDuration}
-        minDuration={asked.minDuration}
-      />
+      {options.lists ? (
+        <SessionFilters
+          lists={options.lists}
+          initial={sessionListState({
+            ...asked,
+            withPeople: peopleOf(asked, withPeople),
+          })}
+          kind={kind}
+          onChange={read}
+        />
+      ) : (
+        <KeptFilters
+          state={sessionListState({
+            ...asked,
+            withPeople: peopleOf(asked, withPeople),
+          })}
+        />
+      )}
+      <Duration maxDuration={asked.maxDuration} />
       <div className="flex flex-col gap-sm">
         <Similar
           open={similarOpen(search, similar, refused, films.chosen)}
@@ -647,10 +674,6 @@ function NewSessionForm({
           similar={similar}
           pick={pick}
           films={live ? films : null}
-        />
-        <WithPeopleFold
-          people={peopleOf(asked, withPeople)}
-          refused={refused}
         />
         <Details options={options} asked={asked} refused={refused} />
         <SaveProgram
@@ -683,35 +706,101 @@ function EnterSends({ note }: { note: string | undefined }) {
   )
 }
 
+/** The maximum's common answers (#1043): a tap fills the minutes, so a
+ * phone in one hand never types "120". "Tanto faz" empties the field. */
+const DURATION_CHIPS: readonly { minutes: string; label: string }[] = [
+  { minutes: '90', label: '1h30' },
+  { minutes: '120', label: '2h' },
+  { minutes: '150', label: '2h30' },
+  { minutes: '', label: SESSIONS.form.durationAny },
+]
+
+/** Writes a value into a field as a typing would: the form's `onChange`
+ * (the bar by Recomendar) hears it. */
+const fill = (input: HTMLInputElement, value: string) => {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )?.set?.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** "Quanto tempo vocês têm?": chips for the maximum over its minutes
+ * field, which stays for any other time and without JavaScript. The
+ * minimum is in Mais opções (#1043). */
 function Duration({
   maxDuration,
-  minDuration,
 }: {
   maxDuration: Parameters<typeof inputValue>[0]
-  minDuration: Parameters<typeof inputValue>[0]
 }) {
   const { form } = SESSIONS
+  const field = useRef<HTMLInputElement>(null)
+  const [minutes, setMinutes] = useState(() => inputValue(maxDuration) ?? '')
+  const live = useHydrated()
   return (
     <Section id="duracao" title={form.time}>
+      {live && (
+        <div
+          role="group"
+          aria-label={form.time}
+          className="flex flex-wrap gap-sm"
+        >
+          {DURATION_CHIPS.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              aria-pressed={minutes === chip.minutes}
+              onClick={() => {
+                if (field.current) fill(field.current, chip.minutes)
+                setMinutes(chip.minutes)
+              }}
+              className={buttonVariants({
+                variant: 'option',
+                className: `gap-sm ${PRESSED_PILL}`,
+              })}
+            >
+              {minutes === chip.minutes && (
+                <Icon name="check" className="size-4 shrink-0" />
+              )}
+              <MarkText>{chip.label}</MarkText>
+            </button>
+          ))}
+        </div>
+      )}
       <div className={grid}>
         <TextField
           name="duracao"
           type="number"
           min={1}
-          label={form.duration}
+          label={live ? form.durationOther : form.duration}
           hint={form.durationHint}
           defaultValue={inputValue(maxDuration)}
-        />
-        <TextField
-          name="duracao-min"
-          type="number"
-          min={1}
-          label={form.minDuration}
-          hint={form.durationHint}
-          defaultValue={inputValue(minDuration)}
+          inputRef={field}
+          onInput={() => setMinutes(field.current?.value ?? '')}
         />
       </div>
     </Section>
+  )
+}
+
+/** The Duração mínima (#540), in Mais opções (#1043). */
+function MinDuration({
+  minDuration,
+}: {
+  minDuration: Parameters<typeof inputValue>[0]
+}) {
+  const { form } = SESSIONS
+  return (
+    <div className={grid}>
+      <TextField
+        name="duracao-min"
+        type="number"
+        min={1}
+        label={form.minDuration}
+        hint={form.durationHint}
+        defaultValue={inputValue(minDuration)}
+      />
+    </div>
   )
 }
 
@@ -749,11 +838,8 @@ function Details({
       }
     >
       <div className="flex flex-col gap-3xl">
-        <Constraints
-          asked={asked}
-          noMoods={options.noMoods}
-          ours={oursOf(options, asked)}
-        />
+        <MinDuration minDuration={asked.minDuration} />
+        <Constraints asked={asked} ours={oursOf(options, asked)} />
         <Rule options={options} asked={asked} />
         <SeriesOrder asked={asked} />
       </div>
@@ -805,47 +891,49 @@ function useTodayChoice(
   }
 }
 
-/** Recomendar stays a thumb away, above the tabs, with the night so far
- * (#272). With an open Session of today (`today`, #548), the choice to
- * continue in it ("Continuar nela", to its edit filled with this form) or
- * open another comes once the Dono presses Recomendar (`choice`, #933);
- * before the JavaScript, "Continuar nela" sits beside Recomendar. */
-function RecommendBar({
-  night,
-  busy,
-  today,
-  choice,
-}: {
+type RecommendBarProps = {
   night: readonly string[] | null
   busy: string | null
   today: TodaySession | null
   /** The choice at submit time, once the JavaScript runs. */
   choice: { asking: boolean; another: () => void } | null
-}) {
+}
+
+/** Recomendar stays a thumb away, above the tabs, with the night so far
+ * (#272). With an open Session of today (`today`, #548), the choice to
+ * continue in it ("Continuar nela", to its edit filled with this form) or
+ * open another comes once the Dono presses Recomendar (`choice`, #933);
+ * before the JavaScript, "Continuar nela" sits beside Recomendar. */
+function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
   const { form } = SESSIONS
   const asking = today !== null && (choice === null || choice.asking)
   return (
     <div
       data-action-bar=""
-      className="sticky bottom-0 z-10 flex flex-col gap-xs rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
+      className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot"
     >
       {asking && (
-        <p role={choice ? 'alert' : undefined} className="text-ink">
+        <p role={choice ? 'alert' : undefined} className="text-fg">
           {form.today(
             today.attendees.filter((p) => !p.owner).map((p) => p.name),
+            clockTime(today.openedAt),
           )}
           {choice && ` ${form.todayAsk}`}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-md">
-        <p className="min-w-0 font-display text-label text-ink-2 uppercase">
-          {night?.join(' · ')}
-        </p>
+        <p className="min-w-0 text-caption text-fg-2">{night?.join(' · ')}</p>
         <div className="flex shrink-0 flex-wrap gap-sm">
           {asking && (
-            <Submit name="continuar" value={today.id} disabled={busy !== null}>
+            <button
+              type="submit"
+              name="continuar"
+              value={today.id}
+              disabled={busy !== null}
+              className={buttonVariants({ variant: 'option' })}
+            >
               {form.continueToday}
-            </Submit>
+            </button>
           )}
           {asking && choice ? (
             <button
@@ -857,11 +945,15 @@ function RecommendBar({
               {form.another}
             </button>
           ) : (
-            <Submit variant="primary" disabled={busy !== null}>
+            <button
+              type="submit"
+              disabled={busy !== null}
+              className={buttonVariants({ variant: 'primary' })}
+            >
               {busy !== null && busy !== 'ler' && busy !== 'continuar'
                 ? form.submitting
                 : form.submit}
-            </Submit>
+            </button>
           )}
         </div>
       </div>
@@ -958,29 +1050,6 @@ function Similar({
 const peopleOf = (asked: Asked, withPeople: string | undefined) =>
   asked.withPeople ?? withPeople?.split(',') ?? []
 
-/** "Com um diretor ou ator?" (#650), open with people asked or a refusal
- * about them. */
-export function WithPeopleFold({
-  people,
-  refused,
-}: {
-  people: readonly string[]
-  /** The form's refusal; Editar o pedido's too (#971). */
-  refused: string | null | undefined
-}) {
-  return (
-    <Disclosure
-      summary={WITH_PEOPLE.fold}
-      open={people.length > 0 || refused === 'com'}
-    >
-      <div className="flex flex-col gap-sm">
-        <p className="text-meta text-ink-2">{WITH_PEOPLE.lead}</p>
-        <WithPeople initial={people} />
-      </div>
-    </Disclosure>
-  )
-}
-
 function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
   const { form } = SESSIONS
   const chosen = ruleChoice(asked.rule)
@@ -1045,7 +1114,7 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
           >
             {form.seriesOrders[value]}
             {value === DEFAULT_SERIES_ORDER_CHOICE && (
-              <span className="font-body text-meta font-normal text-ink-2">
+              <span className="text-caption font-normal text-fg-2">
                 {' · '}
                 {form.seriesOrderDefault}
               </span>
@@ -1086,7 +1155,7 @@ function Presets({
             >
               {preset.name}
             </Submit>
-            <span className="text-meta text-ink-2">
+            <span className="text-caption text-fg-2">
               {preset.own
                 ? `${PROGRAMS.own} · ${presetSummary(preset.fields)}`
                 : presetSummary(preset.fields)}
@@ -1098,51 +1167,13 @@ function Presets({
   )
 }
 
-/** "Só de" (#444) and "Nada de" (#346): the Climas as chips, the same
- * names as above, to recognize rather than type; a Clima of popularity is
- * not among them (#387). */
-function MoodChips({
-  name,
-  label,
-  hint,
-  moods,
-  chosen,
-}: {
-  name: string
-  label: string
-  hint: string
-  moods: readonly string[]
-  chosen: readonly string[] | undefined
-}) {
-  const checked = new Set(chosen)
-  return (
-    <div role="group" aria-labelledby={name} className="flex flex-col gap-xs">
-      <span id={name} className="font-display text-field-label">
-        {label}
-      </span>
-      <span className="text-meta text-ink-2">{hint}</span>
-      <div className={pills}>
-        {moods.map((mood) => (
-          <Option
-            key={mood}
-            name={name}
-            value={mood}
-            defaultChecked={checked.has(mood)}
-          >
-            {mood}
-          </Option>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 /** One shape for the on/off Restrições (#346). */
 function OnOff({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
     <div className={pills}>
-      <Option name="sem-ja-visto" defaultChecked={asked.unseen}>
+      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+      <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
         {form.unseen}
       </Option>
       <Option name="sem-lento" defaultChecked={asked.noSlow}>
@@ -1236,20 +1267,13 @@ function Popularity({ asked }: { asked: Asked }) {
 
 type ConstraintsProps = {
   asked: Asked
-  /** The Climas "Só de" and "Nada de" can name. */
-  noMoods: readonly string[]
   /** Só o que temos (#500): the Casa's services, or the picker. */
   ours: OnlyOursChoice
   /** The form posts the Casa's services with the chip (the edit form). */
   sendHousehold?: boolean
 }
 
-export function Constraints({
-  asked,
-  noMoods,
-  ours,
-  sendHousehold,
-}: ConstraintsProps) {
+export function Constraints({ asked, ours, sendHousehold }: ConstraintsProps) {
   const { form } = SESSIONS
   return (
     <Section
@@ -1264,28 +1288,13 @@ export function Constraints({
         asked={asked.onlyOurs}
         sendHousehold={sendHousehold}
       />
-      <MoodChips
-        name="so-climas"
-        label={form.onlyMoods}
-        hint={form.onlyMoodsHint}
-        moods={noMoods}
-        chosen={asked.onlyMoods}
-      />
-      <MoodChips
-        name="sem-climas"
-        label={form.noMoods}
-        hint={form.noMoodsHint}
-        moods={noMoods}
-        chosen={asked.noMoods}
-      />
       <ChildAndYears asked={asked} />
       <Popularity asked={asked} />
-      <TextField
-        name="idioma"
-        label={form.language}
-        hint={form.languageHint}
-        defaultValue={asked.language}
-      />
+      {asked.language && (
+        // The original language is the sheet's now (#989): a language
+        // the chat or an old Session asked rides along as it was.
+        <input type="hidden" name="idioma" value={asked.language} />
+      )}
       <TextField
         name="gatilhos"
         label={form.triggers}

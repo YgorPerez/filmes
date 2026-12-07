@@ -41,7 +41,7 @@ describe('weights', () => {
 
     const { weights } = await fixture.ok(environment)
 
-    expect(weights.utility).toEqual({ k: 1, max_evidence: 5 })
+    expect(weights.utility).toEqual({ k: 1, decay: 0.8 })
     expect(weights.catalog).toEqual({ min_votes: 1000, min_imdb_rating: 7 })
     expect(weights.similar.weight.genome).toBe(0.35)
   })
@@ -65,15 +65,11 @@ describe('weights', () => {
 
   test('FILMES_PESOS points to another file', async () => {
     const fixture = useFixture()
-    const file = weightsWith(
-      fixture,
-      '\nmax_evidence = 5\n',
-      '\nmax_evidence = 2\n',
-    )
+    const file = weightsWith(fixture, '\ndecay = 0.8\n', '\ndecay = 0.5\n')
 
     const { weights } = await fixture.ok(environment, { FILMES_PESOS: file })
 
-    expect(weights.utility.max_evidence).toBe(2)
+    expect(weights.utility.decay).toBe(0.5)
   })
 
   test('a missing file is missing_config, naming it', async () => {
@@ -102,7 +98,7 @@ describe('weights', () => {
 
   test('a value of the wrong type is invalid_config', async () => {
     const fixture = useFixture()
-    const file = weightsWith(fixture, 'max_evidence = 5', 'max_evidence = 2.5')
+    const file = weightsWith(fixture, 'decay = 0.8', 'decay = "0.8"')
 
     const error = await errorOf(fixture, environment, { FILMES_PESOS: file })
 

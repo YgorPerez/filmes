@@ -1,6 +1,26 @@
-import { evaluate, replaySessions } from '@filmes/engine'
+import { Effect } from 'effect'
+import {
+  engineError,
+  evaluate,
+  replaySessions,
+  type Outcome,
+} from '@filmes/engine'
 import { z } from 'zod'
 import { defineTool } from '../tool.ts'
+
+/** The worker's outcome as the tool's result: its value, or its error. */
+const fromWorker = <A>(outcome: () => Promise<Outcome<A>>) =>
+  Effect.flatMap(Effect.promise(outcome), (done) =>
+    done.exitCode === 0
+      ? Effect.succeed(done.output)
+      : Effect.fail(
+          engineError(
+            done.output.error.code,
+            done.output.error.message,
+            done.output.error.reason,
+          ),
+        ),
+  )
 
 export default defineTool({
   name: 'evaluate',
@@ -35,8 +55,19 @@ export default defineTool({
       ),
   }),
   admin: true,
-  run: ({ grid, replaySessions: replay }, { progress }) =>
-    replay
-      ? replaySessions
-      : evaluate({ grid: grid ?? false, onProgress: progress }),
+  // In the app, the run goes to the admin worker (#1032), and the call
+  // waits on it; a second call joins the running one.
+  run: ({ grid, replaySessions: replay }, { progress, adminJobs }) => {
+    if (adminJobs === undefined)
+      return replay
+        ? replaySessions
+        : evaluate({ grid: grid ?? false, onProgress: progress })
+    return replay
+      ? fromWorker(() => adminJobs.replaySessions())
+      : fromWorker(() =>
+          adminJobs.evaluate(grid ?? false, (event) => {
+            void Effect.runPromise(progress(event))
+          }),
+        )
+  },
 })

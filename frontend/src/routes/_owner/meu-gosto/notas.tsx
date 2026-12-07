@@ -3,6 +3,7 @@ import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
 import { isRatingRefusal, writtenCount } from '#/content/rating-form'
 import { readFilmCard, readMyRatings, readRatingQueue } from '#/content/ratings'
 import { RatingScreen } from '#/ui/ratings'
+import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/meu-gosto/notas')({
   validateSearch: (search) => ({
@@ -25,8 +26,8 @@ export const Route = createFileRoute('/_owner/meu-gosto/notas')({
     const rated = ids.length > 0 ? await readMyRatings({ data: { ids } }) : {}
     return { queue, search, picked, rated }
   },
-  staticData: { ownSearch: true },
   component: RatingRoute,
+  pendingComponent: pendingShape('list'),
 })
 
 /** The card of the film on screen, asked as it comes up. */

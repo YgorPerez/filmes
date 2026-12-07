@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 // The Escolha de grupo (#415): the groups a new Presente picks on the Link
 // da Sessão before the pairs, and her line in the Dono's section.
-import { act, cleanup, render, screen, within } from '@testing-library/react'
-import { hydrateRoot } from 'react-dom/client'
-import { renderToString } from 'react-dom/server'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { GroupPickQuestion } from './group-pick'
 import { GROUP_PICK } from './group-pick.copy'
@@ -48,6 +47,17 @@ it('asks the groups first, as a plain form with the link and a checkbox per grou
     ).toBe(value)
 })
 
+it('a group checked while the page hydrates counts once it has (#1054)', () => {
+  const question = <GroupPickQuestion groups={GROUPS} link={LINK} back={BACK} />
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(question)
+  document.body.append(container)
+  container.querySelector<HTMLInputElement>('input[name="grupo"]')!.checked =
+    true
+  render(question, { container, hydrate: true })
+  expect(screen.getByText(GROUP_PICK.picked(1, 3))).toBeTruthy()
+})
+
 it('once 3 groups are marked, the others wait until one is unmarked', async () => {
   const user = userEvent.setup()
   render(<GroupPickQuestion groups={GROUPS} link={LINK} back={BACK} />)
@@ -58,23 +68,6 @@ it('once 3 groups are marked, the others wait until one is unmarked', async () =
   await user.click(boxes[0]!)
   expect(boxes[3]!.disabled).toBe(false)
   expect(screen.getByText(GROUP_PICK.picked(2, 3))).toBeTruthy()
-})
-
-it('counts a group marked before the page hydrates (#984)', async () => {
-  const page = <GroupPickQuestion groups={GROUPS} link={LINK} back={BACK} />
-  const container = document.createElement('div')
-  container.innerHTML = renderToString(page)
-  document.body.append(container)
-  // The server's page: a tap marks the box, and no React hears it.
-  container.querySelector<HTMLInputElement>('input[value="tides"]')!.checked =
-    true
-  const root = await act(async () => hydrateRoot(container, page))
-  try {
-    expect(screen.getByText(GROUP_PICK.picked(1, 3))).toBeTruthy()
-  } finally {
-    act(() => root.unmount())
-    container.remove()
-  }
 })
 
 it('says when the pick was not kept', () => {

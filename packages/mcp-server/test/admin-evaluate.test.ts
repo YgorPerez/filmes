@@ -1,6 +1,6 @@
 // The admin tool `evaluate` (#110, avaliar.test), only for a Pessoa with
-// `admin: true`: the report and its progress, the weight grid and the
-// replay of the Sessions. Apart from admin.test.ts, which it made slow.
+// `admin: true`: the report and its progress, and the weight grid; the
+// replay of the Sessions is in admin-replay.test.ts. Apart from admin.test.ts, which it made slow.
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,11 +18,17 @@ const makeAdmin = (fixture: Fixture, slug: string) => {
   )
 }
 
-test('writes the report and notifies its progress, in order', async () => {
+test('writes the report and notifies its progress, in order, from the worker', async () => {
   const fixture = useFixture()
   makeAdmin(fixture, 'bruno')
   const reports = join(fixture.root, 'avaliacoes')
-  const c = await connect(fixture, 'bruno', { FILMES_AVALIACOES: reports })
+  // In the admin worker, as the app runs it (#1032).
+  const c = await connect(
+    fixture,
+    'bruno',
+    { FILMES_AVALIACOES: reports },
+    { worker: true },
+  )
 
   const steps: { progress: number; total?: number; message?: string }[] = []
   const result = await c.client.callTool(

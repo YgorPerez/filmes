@@ -26,7 +26,10 @@ test('a director’s films link to their pages, with Bruno’s Nota', async ({
   await expect(directing.getByText(/sua nota: 10 de 10/)).toBeVisible()
   await snap(page, info, 'nome')
 
-  await page.getByRole('button', { name: 'Mais votados primeiro' }).click()
+  await page
+    .getByRole('radiogroup', { name: 'Ordem dos filmes' })
+    .getByText('Mais votados')
+    .click()
   await expect(directing.getByRole('link').first()).toHaveText(
     'Cidade de Vidro',
   )
@@ -38,6 +41,6 @@ test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
 
   expect(response?.status()).toBe(404)
   await expect(
-    page.getByRole('heading', { name: 'Esse nome não está na prateleira' }),
+    page.getByRole('heading', { name: 'Esse nome não está no Catálogo' }),
   ).toBeVisible()
 })

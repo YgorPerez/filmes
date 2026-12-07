@@ -34,7 +34,7 @@ export interface WithPersonRequest {
 }
 
 /** The edges that put a person in a film. */
-const PERSON_PREDICATES: ReadonlyArray<string> = [
+export const PERSON_PREDICATES: ReadonlyArray<string> = [
   LINK_PREDICATE.director,
   LINK_PREDICATE.writer,
   LINK_PREDICATE.cast,

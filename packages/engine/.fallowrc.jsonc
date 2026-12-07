@@ -1,0 +1,10 @@
+// What fallow's static graph does not see. Nothing here loosens a limit.
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "dynamicallyLoaded": [
+    // The admin worker (#1032): `admin-jobs.ts` starts it as a worker
+    // thread, by path, and the app's build bundles it by path
+    // (`frontend/vite.worker.config.ts`). No import points to it.
+    "src/evaluation/admin-worker.ts",
+  ],
+}

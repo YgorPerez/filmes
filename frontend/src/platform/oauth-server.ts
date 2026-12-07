@@ -757,8 +757,8 @@ export class OAuthServer {
     const page = signed
       ? this.deviceAnswer(signed, key)
       : devicePage(
-          'Tente de novo',
-          '<p>O filmes não conseguiu ler a sua conta agora. Tente de novo daqui a pouco.</p>',
+          'Não deu para entrar',
+          '<p>Não deu para ler a sua conta agora. Tente de novo daqui a pouco.</p>',
           503,
         )
     page.headers.append('set-cookie', clear)
@@ -795,7 +795,7 @@ export class OAuthServer {
     if (account)
       return devicePage(
         'Pronto, conectado',
-        `<p>O aplicativo agora usa o filmes como ${escapeHtml(account.login.person)}. Pode fechar esta página e voltar a ele.</p>`,
+        `<p>O aplicativo agora usa o filmes como ${escapeHtml(account.login.person)}. Feche esta página e volte a ele.</p>`,
       )
     return signed.kind === 'limited'
       ? devicePage(

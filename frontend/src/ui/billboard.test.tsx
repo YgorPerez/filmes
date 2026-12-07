@@ -19,7 +19,8 @@ import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { parseMarks } from './billboard-marks'
 import { BILLBOARD } from './billboard.copy'
-import { NEW_STICKER } from './kit/sticker'
+import { NEW_STICKER } from './session-marks'
+import { APP_PICK } from './session-marks.copy'
 import { CHOSEN as CHOSEN_COPY } from './billboard-chosen.copy'
 
 const KEY = 'filmes-cartaz:2026-11-20-iara:v2'
@@ -65,12 +66,30 @@ describe('the Falta strip', () => {
 describe('the Recomendação warnings', () => {
   const lifted =
     'Lopo tem o Veto "nunca vê romance", mas o pedido é romântico: o Veto não vale nesta Recomendação'
-  const noKey = 'TMDB sem chave de API (defina FILMES_TMDB_CHAVE)'
+  const noKey =
+    'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
 
   it('appear in the strip, each on its own line, while open', () => {
     render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
     const lines = within(screen.getByRole('note')).getAllByText(/./)
-    expect(lines.map((line) => line.textContent)).toEqual([lifted, noKey])
+    expect(lines.map((line) => line.textContent)).toEqual([
+      lifted,
+      'Sem capas e sinopses agora.',
+    ])
+  })
+
+  it('never name an environment variable (#1036)', () => {
+    const onlyOurs =
+      'Só o que temos não vale nesta Recomendação: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.'
+    const omdb =
+      'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); os filmes saem sem a nota da crítica'
+    render(<Billboard billboard={{ ...MODEL, warnings: [onlyOurs, omdb] }} />)
+    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'Só o que temos não vale nesta Recomendação: sem o TMDB agora, não há como saber onde cada filme está.',
+      'Agora, os filmes saem sem a nota da crítica.',
+    ])
+    expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 
   it('are absent once the Session closes', () => {
@@ -162,6 +181,16 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(card(2).getByText(BILLBOARD.card.betHint)).toBeTruthy()
     expect(stamp.hasAttribute('title')).toBe(false)
     expect(card(1).queryByText(BILLBOARD.card.bet)).toBeNull()
+  })
+
+  it('the seal of the app’s first pick on that film only, with its words (#1001)', () => {
+    const films = MODEL.films.map((f, i) =>
+      i === 1 ? { ...f, appPick: true as const } : f,
+    )
+    render(<Billboard billboard={{ ...MODEL, films }} />)
+    expect(card(2).getByText(APP_PICK.seal)).toBeTruthy()
+    expect(card(2).getByText(APP_PICK.hint)).toBeTruthy()
+    expect(card(1).queryByText(APP_PICK.seal)).toBeNull()
   })
 
   it('the request on the shelf label, the legend and what left', () => {
@@ -337,12 +366,18 @@ describe('the Cartaz shows, Evidence, dots and the cover', () => {
     ])
   })
 
-  it('the cover opens the film on the IMDb, with no dot or number on the case', () => {
+  it('the cover and the title open the film page, the IMDb a chip, with no dot or number on the case', () => {
     render(<Billboard billboard={MODEL} />)
     const cover = card(1).getByRole('link', { name: 'Capa de As Horas Lentas' })
-    expect(cover.getAttribute('href')).toBe(
-      'https://www.imdb.com/title/tt9000104/',
-    )
+    expect(cover.getAttribute('href')).toBe('/filme/tt9000104')
+    expect(
+      card(1)
+        .getByRole('link', { name: 'As Horas Lentas' })
+        .getAttribute('href'),
+    ).toBe('/filme/tt9000104')
+    expect(
+      card(1).getByRole('link', { name: /IMDb/ }).getAttribute('href'),
+    ).toBe('https://www.imdb.com/title/tt9000104/')
     expect(within(cover).queryByRole('button')).toBeNull()
     expect(
       within(cover.parentElement!.parentElement!).queryByText('8,3'),
@@ -396,20 +431,23 @@ describe('the Cartaz shows, the chosen film', () => {
 })
 
 describe('the Cartaz shows, the Ficha técnica (#572)', () => {
-  it('the ClassInd badge in the chips and the compact Ficha, the rest folded', () => {
+  it('the ClassInd badge in the chips and the Ficha open in "Mais sobre", no fold of its own', () => {
     render(<Billboard billboard={MODEL} />)
     expect(
       card(1).getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
     ).toBeTruthy()
+    const more = card(1)
+      .getByText(BILLBOARD.marks.more('film'))
+      .closest('details')!
     expect(
-      card(1).getByText(
+      within(more).getByText(
         'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
       ),
     ).toBeTruthy()
-    const fold = card(1).getByText('Ficha técnica').closest('details')!
-    expect(fold.open).toBe(false)
-    expect(within(fold).getByText('Helena Prado')).toBeTruthy()
-    expect(within(fold).getByText('Nuno Brás')).toBeTruthy()
+    // One tap opens it all (#1039): no "Ficha técnica" fold inside.
+    expect(card(1).queryByText('Ficha técnica')).toBeNull()
+    expect(within(more).getByText('Helena Prado')).toBeTruthy()
+    expect(within(more).getByText('Nuno Brás')).toBeTruthy()
   })
 
   it('a film with nothing known has neither badge nor Ficha', () => {
@@ -792,7 +830,14 @@ describe('the marks, Nunca mais (#400)', () => {
   it('marks the Trocar, says why and goes in the text in its place', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
+    // The Veto is said before the tap, and the stars say they are no Nota
+    // (#1043).
+    expect(card(2).getByText(/^Grava um Veto/)).toBeTruthy()
+    expect(
+      card(2).getByRole('group', { name: 'o que achou da sugestão' }),
+    ).toBeTruthy()
     await user.click(never(2))
+    expect(card(2).queryByText(/^Grava um Veto/)).toBeNull()
     expect(pressed(never(2))).toBe(true)
     expect(pressed(swap(2))).toBe(true)
     expect(card(2).getByText(/^Trocar marcado: nunca mais/)).toBeTruthy()
@@ -856,18 +901,6 @@ describe('the Painel on the Cartaz (#495)', () => {
     fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '3' } })
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
     expect(summary()).toBeNull()
-  })
-
-  it('a slider whose default is an end step reads from there', () => {
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(slider(/Variados/)).toHaveProperty('value', '1')
-
-    fireEvent.change(slider(/Variados/), { target: { value: '3' } })
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: variety 3\n')
-
-    // Back to the version's: nothing to ask.
-    fireEvent.change(slider(/Variados/), { target: { value: '1' } })
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
   })
 
   it('the line on top opens the fold', async () => {
@@ -1131,7 +1164,9 @@ describe('the marks kept in the browser', () => {
     await user.click(rating('Iara', 1, '8'))
     await user.click(card(2).getByRole('button', { name: 'Trocar' }))
     await user.type(screen.getByLabelText(/Acrescentar/), 'chegou a Ana')
-    expect(screen.getByText(BILLBOARD.reply.kept)).toBeTruthy()
+    expect(
+      screen.getByText(BILLBOARD.reply.kept).getAttribute('aria-hidden'),
+    ).toBeNull()
     expect(Object.keys(localStorage)).toEqual([KEY])
     const before = text()
     cleanup()
@@ -1183,7 +1218,10 @@ describe('the marks kept in the browser', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
     await user.click(card(1).getByRole('button', { name: 'Trocar' }))
     expect(text()).toContain('1 tt9000104 · trocar')
-    expect(screen.queryByText(BILLBOARD.reply.kept)).toBeNull()
+    // Its room stays, unread, so nothing below it moves (#1054).
+    expect(
+      screen.getByText(BILLBOARD.reply.kept).getAttribute('aria-hidden'),
+    ).toBe('true')
     blocked.mockRestore()
   })
 

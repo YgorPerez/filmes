@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 
 /** A field's label (DESIGN.md, Campos): Rubik 700 14px, with the hint in
  * the system's 14px `ink-2` beside it, over the field. With `error`, what

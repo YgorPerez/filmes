@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { isNoteToken } from './billboard-reply'
+import { SESSION_PARAMS, listStateOf } from './list-filter-params'
 import { noteToken, ownerMiddleware, pathSlug, requireOwner } from './owner'
 
 /** What `/sessoes` lists (`sessionList`). A request with no Dono is
@@ -31,16 +32,19 @@ export function toldSession(
     | readonly {
         id: string
         open: boolean
-        chosen: { title: string } | null
+        chosen: { title: string | null } | null
         attendees: readonly { owner: boolean }[]
       }[]
     | null,
   id: string,
-): { title: string | null; mine: boolean } | undefined {
+): { title: string | null; outside?: true; mine: boolean } | undefined {
   const told = sessions?.find((s) => s.id === id && !s.open)
   return (
     told && {
       title: told.chosen?.title ?? null,
+      // They saw a film the Catálogo does not have (#1034).
+      ...(told.chosen !== null &&
+        told.chosen.title === null && { outside: true as const }),
       // The Dono looking was there: she may correct it (#344).
       mine: told.attendees.some((a) => a.owner),
     }
@@ -65,6 +69,31 @@ export const readStaleSessions = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appStale } = await import('#/platform/setup-guide')
     return appStale(context.owner.person)
+  })
+
+/** How many Candidatos the filter sheet of Nova Sessão and Editar o
+ * pedido leaves (#989), for its button as she taps: `query` are the
+ * sheet's fields (`SESSION_PARAMS`), `tipo` is `serie` for Séries de TV. */
+export const readSessionFilterCount = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const { query, tipo } = (value ?? {}) as {
+      query?: unknown
+      tipo?: unknown
+    }
+    const fields =
+      typeof query === 'object' && query !== null
+        ? (query as Record<string, unknown>)
+        : {}
+    return {
+      state: listStateOf(fields, SESSION_PARAMS),
+      ...(tipo === 'serie' && { kind: 'show' as const }),
+    }
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appSessionFilterCount } = await import('#/platform/sessions')
+    return appSessionFilterCount(context.owner.person, data.state, data.kind)
   })
 
 /** What the "Nova Sessão" form offers (`requestOptions`). */
@@ -133,6 +162,37 @@ export const readSessionPage = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appCartazPage } = await import('#/platform/billboard')
     return appCartazPage(data.session, data.note, context.owner.person)
+  })
+
+/** Quem já viu? of the Session (#543), apart from its page (#1059): a
+ * Recomendação of its own, which the page does not wait for. */
+export const readSessionSeenCheck = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appSessionSeenCheck } = await import('#/platform/billboard')
+    return appSessionSeenCheck(data, context.owner.person)
+  })
+
+/** What a reply or a form left for the Session's page under `?nota=`
+ * (`Notes`): its warnings, the acrescentar and what the reading made of
+ * it; null once the process forgot it. Apart from the page, so a post
+ * that lands on the page it was on only reads this (#1041). */
+export const readSessionNote = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(noteToken)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appNotes } = await import('#/platform/notes')
+    const note = appNotes().recall(data)
+    return note
+      ? {
+          warnings: note.warnings,
+          addition: note.addition,
+          ...(note.reading && { reading: note.reading }),
+        }
+      : null
   })
 
 /** Surpreenda-me (#652): a film drawn from the open Session's list for

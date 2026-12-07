@@ -278,6 +278,9 @@ describe('the PT wording', () => {
   })
 })
 
+/** Any decay: with one Evidence outside the Já visto, it changes nothing. */
+const DECAY = 0.8
+
 type Weighted = Record<string, Record<string, Tagged>>
 
 const weightsOf = (pesos: Weighted) => {
@@ -296,7 +299,7 @@ const weightsOf = (pesos: Weighted) => {
     },
     utility: {
       k: num(u['k'] ?? null),
-      max_evidence: num(u['evidencias_maximas'] ?? null),
+      decay: DECAY,
     },
   }
 }
@@ -331,8 +334,17 @@ describe('Evidence and utility', () => {
       seen: row.ja_visto,
     })
 
+  // Python cut the sum to the N strongest; the diminishing return (#997)
+  // replaced the cut, so its utility is compared only where the two agree:
+  // a cut of at least one and at most one Evidence outside the Já visto.
+  const decayAgrees = (row: (typeof rows)[number]) =>
+    num(row.pesos['utilidade']?.['evidencias_maximas'] ?? null) >= 1 &&
+    row.evidencias.filter((e) => !e.ja_visto && e.tipo !== 'palpite').length <=
+      1
+
   test('contribution, its rounding and the utility are utilidade.py’s', () => {
     expect(rows.length).toBeGreaterThanOrEqual(10_000)
+    expect(rows.filter(decayAgrees).length).toBeGreaterThan(1_000)
     const wrong = rows.flatMap((row) => {
       const weights = weightsOf(row.pesos)
       const evidence = row.evidencias.map(evidenceOf)
@@ -343,7 +355,7 @@ describe('Evidence and utility', () => {
       }
       return matches(got.contributions, row.contribuicoes) &&
         matches(got.json, row.json) &&
-        matches(got.utility, row.out)
+        (!decayAgrees(row) || matches(got.utility, row.out))
         ? []
         : [{ row, got }]
     })

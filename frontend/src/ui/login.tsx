@@ -5,20 +5,21 @@ import {
   type TraktError,
 } from '#/content/trakt-form'
 import { MY_TASTE } from '#/content/paths'
+import { JOIN_PATH } from '#/content/join-code'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './login.copy'
-import { ShelfLabel } from './kit/shelf-label'
 import { Alert } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
 import { SiteFooter } from './kit/site-footer'
 import { Slip } from './kit/slip'
 import { BrandBar } from './outside-shell'
-import { Button } from './shadcn/button'
+import { ShadcnButton as Button } from './shadcn/button'
+import { buttonClass } from './ds/button-class'
 
 // The pages without a Dono, so outside the app shell: `/entrar`, and
 // `/trakt` before the login (a Dono sees it in the shell).
 //
-// `/entrar`: the case-black bar with "filmes", what filmes is (#921) and
-// one card with the one orange button. The button is a link, since `/auth/google` answers a GET with the
+// `/entrar`: the bar with "filmes", what filmes is (#921) and one raised
+// card with the one brand button (#1035, the Sala de cinema system). The button is a link, since `/auth/google` answers a GET with the
 // redirect to Google. When sign-in is off here the orange button says
 // "Tentar de novo" (#345): the retry is the only thing to do there, and the
 // same link lands on Google once the server has sign-in again, or back on
@@ -34,12 +35,7 @@ function LoginLead({
   refusal: LoginRefusal | undefined
   deleted: boolean
 }) {
-  if (refusal)
-    return (
-      <Alert className="bg-surface text-evidence">
-        {LOGIN.refusals[refusal]}
-      </Alert>
-    )
+  if (refusal) return <Alert>{LOGIN.refusals[refusal]}</Alert>
   return deleted ? (
     <p role="status" className="text-balance">
       {LOGIN.deleted}
@@ -54,24 +50,26 @@ function LoginLead({
  * so `/entrar` loads no image. */
 function LoginIntro() {
   const { intro } = LOGIN
-  const spines = ['bg-genre-blue', 'bg-genre-violet', 'bg-genre-yellow']
+  const spines = ['bg-brand', 'bg-line-strong', 'bg-fg-2']
   return (
-    <div className="flex flex-col gap-xl">
-      <p className="font-display text-step-title text-balance">{intro.lead}</p>
+    <div className="flex flex-col gap-4">
+      <p className="text-title-m text-balance font-stretch-condensed">
+        {intro.lead}
+      </p>
       <ol
         role="img"
         aria-label={intro.picture}
-        className="flex flex-col gap-xs rounded-panel bg-case p-md"
+        className="flex flex-col gap-2 rounded-lg border border-line bg-raised p-3"
       >
         {intro.films.map((film, index) => (
           <li
             key={film.title}
-            className="flex items-stretch gap-md rounded-case bg-surface py-sm pr-md pl-sm"
+            className="flex items-stretch gap-3 rounded-md bg-sunken py-2 pr-3 pl-2"
           >
-            <span className={`w-1.5 shrink-0 rounded-pill ${spines[index]}`} />
+            <span className={`w-1.5 shrink-0 rounded-full ${spines[index]}`} />
             <span className="flex min-w-0 flex-col">
-              <span className="font-display text-row-title">{`${index + 1}. ${film.title}`}</span>
-              <span className="text-meta text-pretty text-ink-2">
+              <span className="text-title-s">{`${index + 1}. ${film.title}`}</span>
+              <span className="text-caption text-pretty text-fg-2">
                 {film.why}
               </span>
             </span>
@@ -80,7 +78,7 @@ function LoginIntro() {
       </ol>
       <ol
         aria-label={intro.stepsLabel}
-        className="flex list-decimal flex-col gap-2xs pl-2xl"
+        className="flex list-decimal flex-col gap-1 pl-6 text-body-m"
       >
         {intro.steps.map((step) => (
           <li key={step}>{step}</li>
@@ -108,28 +106,39 @@ export function Login({
   return (
     <div className="flex min-h-dvh flex-col">
       <BrandBar column="max-w-[464px]" />
-      <main className="mx-auto flex w-full max-w-[464px] flex-col gap-3xl px-2xl pt-3xl pb-3xl sm:pt-14">
+      <main className="mx-auto flex w-full max-w-[464px] flex-col gap-8 px-4 py-8 sm:pt-14">
         <LoginIntro />
         <section
           aria-labelledby="entrar"
-          className="overflow-hidden rounded-panel"
+          className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg"
         >
-          <div className="bg-case p-xs">
-            <ShelfLabel items={LOGIN.tagline} label={LOGIN.taglineLabel} />
-          </div>
-          <div className="flex flex-col gap-2xl bg-card-stock p-2xl text-card-stock-ink sm:p-3xl">
-            <h1 id="entrar" className="font-display text-counter-title">
+          <p className="text-overline text-fg-2">{LOGIN.taglineLabel}</p>
+          <div className="flex flex-col gap-4">
+            <h1
+              id="entrar"
+              className="text-display text-balance font-stretch-condensed"
+            >
               {LOGIN.title}
             </h1>
             <LoginLead refusal={refusal} deleted={deleted} />
             <a
               href="/auth/google"
-              className={buttonVariants({ className: 'sm:self-start' })}
+              className={buttonClass({ className: 'sm:self-start' })}
             >
               {buttonLabel}
             </a>
+            {/* Votar numa Sessão needs no account (#1037). */}
+            <a
+              href={JOIN_PATH}
+              className={buttonClass({
+                variant: 'quiet',
+                className: 'sm:self-start',
+              })}
+            >
+              {LOGIN.joinCode}
+            </a>
             {refusal !== 'reivindicar' && (
-              <p className="border-t border-dashed border-card-stock-ink/40 pt-lg text-meta text-pretty">
+              <p className="border-t border-line pt-4 text-caption text-pretty text-fg-2">
                 {LOGIN.access}
               </p>
             )}

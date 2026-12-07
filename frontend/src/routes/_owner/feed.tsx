@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { profileQueryText, readProfileSearch } from '#/content/profile-search'
-import { FeedScreen } from '#/ui/feed'
+import { FeedScreen, FeedSkeleton } from '#/ui/feed'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { ProfileSearch } from '#/ui/profile-search'
 import { feedQuery } from '#/ui/social-queries'
@@ -29,6 +29,7 @@ export const Route = createFileRoute('/_owner/feed')({
     }
     return { people }
   },
+  pendingComponent: FeedSkeleton,
   component: FeedRoute,
 })
 

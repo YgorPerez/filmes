@@ -1,5 +1,8 @@
-// Já visto [seen]: the Pessoa already watched the Candidate. Weighs against,
-// always strong (`recomendacao/sinais/ja_visto.py`).
+// Já visto [seen]: the Pessoa already watched the Candidate. A line that
+// says so ("já viu", the Cartaz's JÁ VI), always strong, that weighs
+// nothing (#996): the utility leaves it out, and "Só filmes que ninguém
+// viu" (`unseen`, on by default in a Sessão) is what keeps a seen film off
+// the list (`recomendacao/sinais/ja_visto.py` weighed it against).
 //
 // Reads the `ja_vistos` view, the same as the "sem Já visto" Restrição:
 // every Nota of the Pessoa and the `ja_visto` rows (Feedback, watched
@@ -45,7 +48,7 @@ export const seen: Signal = {
             strength: SEEN_STRENGTH,
             kind: kindOf(text(row, 'tipo')),
             factId: text(row, 'fato_id'),
-            base: -round.weights.seen.weight,
+            base: 0,
             seen: true,
           }),
         ),

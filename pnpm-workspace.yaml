@@ -10,7 +10,7 @@ catalog:
   # The root `prepare` applies its patch to `typescript` and to the Vite+
   # Oxlint. Each version of it accepts a short list of Oxlint and
   # `oxlint-tsgolint` versions: bump the two together with `vite-plus`.
-  '@effect/tsgo': 0.53.4
+  '@effect/tsgo': 0.67.7
   # The Retrospectiva's share image (#628): the SVG to PNG, in WebAssembly,
   # so the server bundle carries no native binary for the Alpine image.
   '@resvg/resvg-wasm': 2.6.2
@@ -22,17 +22,17 @@ catalog:
   '@types/node': 24.19.1
   # The stories' browser provider (`frontend/vitest.stories.config.ts`),
   # with the same version as Vitest.
-  '@vitest/browser-playwright': 5.0.5
-  '@vitest/coverage-v8': 5.0.5
+  '@vitest/browser-playwright': 5.1.0
+  '@vitest/coverage-v8': 5.1.0
   # Schema only decodes the same with the same `effect` in the engine and in
   # the app.
   effect: 4.0.2
   typescript: 7.0.2
   # The workspace's Vite is the Vite+ core, and Vitest is the one it brings
   # (`vp toolchain`). The three go up together.
-  vite: npm:@voidzero-dev/vite-plus-core@1.3.0
-  vite-plus: 1.3.0
-  vitest: 5.0.5
+  vite: npm:@voidzero-dev/vite-plus-core@1.5.1
+  vite-plus: 1.5.1
+  vitest: 5.1.0
 
 # Packages whose post-install script may run. pnpm blocks the ones not on the
 # list and fails the install.
@@ -45,6 +45,13 @@ allowBuilds:
 overrides:
   vite@*: 'catalog:'
   vitest@*: 'catalog:'
+  # Dependabot (#1009): the patched versions of what other packages bring.
+  # cross-spawn comes with eslint and the MCP client; minimatch with eslint;
+  # glob 13 with Storybook's react-docgen plugin, which only calls
+  # `globSync`, the same in glob 14.
+  cross-spawn@<7.1.1: 7.1.1
+  glob@<14.0.6: 14.0.7
+  minimatch@<11.0.10: 11.0.10
 
 # React Doctor brings its own Oxlint, and its plugin only runs on that
 # version. It keeps its own, but outside `node_modules/.pnpm/node_modules`:
@@ -64,7 +71,7 @@ minimumReleaseAge: 1440
 trustPolicy: no-downgrade
 
 # The plugins ask for `vite` and `vitest` by version range, and the Vite+ core
-# has its own numbering (1.3.0). What `vp migrate` writes.
+# has its own numbering (1.5.1). What `vp migrate` writes.
 peerDependencyRules:
   allowAny:
     - vite

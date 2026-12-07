@@ -4,6 +4,7 @@ import { readGroupYearInReviewPage } from '#/content/group-year-in-review'
 import { pathYear } from '#/content/year-in-review'
 import { GroupYearInReviewScreen } from '#/ui/group-year-in-review'
 import { UnknownPerson } from '#/ui/person'
+import { pendingShape } from '#/ui/page-pending'
 
 // A group's Retrospectiva of a year (#625), at
 // `/estatisticas/retrospectiva/<ano>?p=a,b`, from the group's
@@ -24,6 +25,7 @@ export const Route = createFileRoute('/_owner/estatisticas/retrospectiva/$ano')(
     },
     notFoundComponent: UnknownPerson,
     component: GroupYearInReviewRoute,
+    pendingComponent: pendingShape('stats'),
   },
 )
 

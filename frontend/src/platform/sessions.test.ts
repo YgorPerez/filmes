@@ -177,6 +177,21 @@ describe('parseSessionRequest, the Restrições', () => {
   })
 })
 
+describe('parseSessionRequest, “Só filmes que ninguém viu” (#996)', () => {
+  it('is off when the form showed the chip unchecked, and left to the engine’s default otherwise', () => {
+    expect(parse([['sem-ja-visto-campo', 'sim']])).toMatchObject({
+      ok: { unseen: false },
+    })
+    expect(
+      parse([
+        ['sem-ja-visto-campo', 'sim'],
+        ['sem-ja-visto', 'sim'],
+      ]),
+    ).not.toHaveProperty('ok.unseen')
+    expect(parse([])).not.toHaveProperty('ok.unseen')
+  })
+})
+
 describe('parseSessionRequest, the Com field (#650)', () => {
   it('takes the people chosen, by QID, once each', () => {
     expect(parse([['com', 'Q9000001, Q9000002,Q9000001']])).toEqual({
@@ -926,6 +941,8 @@ describe('sessionsFromEngine, today’s open Session (#548)', () => {
       const options = await requestOptions(sessionsFromEngine(engine, 'bruno'))
       expect(options?.today).toEqual({
         id: opened.session.id,
+        // To name it in the offer (#1037).
+        openedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
         attendees: [
           { person: 'bruno', name: 'Bruno', owner: true },
           { person: 'iara', name: 'Iara', owner: false },

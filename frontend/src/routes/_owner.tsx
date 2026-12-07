@@ -3,7 +3,6 @@ import {
   Outlet,
   redirect,
   useLocation,
-  useMatches,
 } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/film-covers'
 import { readPushAlert } from '#/content/operations'
@@ -16,7 +15,7 @@ import { AppShell } from '#/ui/shell'
 // logged in, and the others go to `/entrar`. Server functions check again on
 // their own (`content/owner.ts`): a page gate does not protect them. Every
 // page sits in the app shell (`ui/shell.tsx`); an admin also sees there the
-// strip of a push that keeps failing. An address under it that leads
+// strip of a push that keeps failing; Você's landing reads it too. An address under it that leads
 // nowhere (or a page only an admin opens) is the 404 inside the shell.
 // Each Catálogo search under it reads its films' posters here (#924).
 
@@ -52,16 +51,12 @@ function OwnerNotFound() {
 function OwnerLayout() {
   const { owner } = Route.useRouteContext()
   const { pathname, search } = useLocation()
-  const ownSearch = useMatches({
-    select: (matches) => matches.some((match) => match.staticData.ownSearch),
-  })
   return (
     <SearchCoversProvider value={loadCovers}>
       <AppShell
         owner={owner}
         path={tabPath(pathname, search, owner.person)}
         alert={Route.useLoaderData()}
-        search={!ownSearch}
       >
         <Outlet />
       </AppShell>

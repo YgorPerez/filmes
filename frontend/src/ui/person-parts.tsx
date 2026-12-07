@@ -20,9 +20,9 @@ import { FIELD } from './kit/field'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { FieldLabel } from './kit/field-label'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { Alert, Notice, PostFailed } from './kit/status'
-import { Button } from './shadcn/button'
+import { ShadcnButton as Button } from './shadcn/button'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms

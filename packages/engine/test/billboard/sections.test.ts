@@ -242,14 +242,14 @@ describe('the Cartaz by Motivo', () => {
       ['Porque você gosta de Helena Prado', false, [1]],
       ['Porque você gosta de Otávio Lins', false, [2]],
       ['Porque você gosta de Rui Tavares', false, [3]],
-      // Sal e Ferrugem shares no IMDb genre with Bruno's Helena dramas: her
-      // link is weak there (#535), and it comes after the others.
-      ['Porque você gosta de Helena Prado', true, [4]],
+      ['Porque você gostou de O Farol de Areia (2012)', false, [4]],
       ['Aposta', false, [5]],
       ['Porque você gosta de Marta Quintal', false, [6]],
-      ['Porque você gostou de O Farol de Areia (2012)', false, [7]],
-      ['Porque você gosta de Trilogia da Fronteira', false, [8]],
-      ['Porque você gosta de Ana Ruiz', false, [9]],
+      // Sal e Ferrugem shares no IMDb genre with Bruno's Helena dramas: her
+      // link is weak there (#535), and it comes after the others.
+      ['Porque você gosta de Helena Prado', true, [7]],
+      ['Porque você gosta de Ana Ruiz', false, [8]],
+      ['Porque você gosta de Trilogia da Fronteira', false, [9]],
       ['Porque você gostou de Fronteira (2008)', false, [10]],
       ['Porque você gostou de O Farol de Areia (2012)', true, [11]],
     ])
@@ -262,9 +262,10 @@ describe('the Cartaz by Motivo', () => {
 describe('the Cartaz by Motivo', () => {
   test('the shown films are grouped in the order the Dono sees them', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    // The fourth, Sal e Ferrugem, is Helena Prado's like the first.
-    const [first, second, , fourth] = session.films
+    const session = await recommend(fixture, { attendees: ['dono'], count: 7 })
+    // Sal e Ferrugem is Helena Prado's like the first.
+    const [first, second] = session.films
+    const fourth = session.films.find((f) => f.id === 'tt9000105')
 
     const model = await fixture.ok(
       billboardModel({

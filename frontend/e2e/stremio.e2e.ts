@@ -44,7 +44,10 @@ test('connect, the add-on by its token, and the next-day question', async ({
 
   const manifest = await request.get(manifestUrl)
   expect(manifest.status()).toBe(200)
-  expect((await manifest.json()).catalogs).toHaveLength(3)
+  const catalogs: { id: string }[] = (await manifest.json()).catalogs
+  expect(catalogs.map((c) => c.id)).toEqual(
+    expect.arrayContaining(['recommended', 'session', 'watchlist', 'mood-1']),
+  )
   const catalog = await request.get(`${base}catalog/movie/recommended.json`)
   expect(catalog.status()).toBe(200)
   expect((await catalog.json()).metas.length).toBeGreaterThan(0)
@@ -66,7 +69,7 @@ test('connect, the add-on by its token, and the next-day question', async ({
   await snap(page, info, 'stremio-pergunta', asked)
 
   await asked.getByLabel('Nota de 1 a 10').selectOption('9')
-  await asked.getByRole('button', { name: 'Gravar nota' }).click()
-  await expect(notice(page).filter({ hasText: 'Nota gravada' })).toBeVisible()
+  await asked.getByRole('button', { name: 'Salvar' }).click()
+  await expect(notice(page).filter({ hasText: 'Nota salva' })).toBeVisible()
   await expect(asked.getByText(/Casa Cheia/)).toHaveCount(0)
 })

@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/join-code'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { PostForm } from './kit/post-form'
@@ -10,15 +10,14 @@ import { JOIN_CODE } from './join-code.copy'
 // Session's six characters from under the Cartaz's QR instead of the long
 // link. A plain form: it works before the JavaScript.
 
-/** The field, with why the server sent the last code back. `page`: it is
- * the whole page (no link at all), so its title is the page's. */
-export function JoinCodeForm({
-  refusal,
-  page = false,
-}: {
+type JoinCodeFormProps = {
   refusal?: JoinCodeRefusal
   page?: boolean
-}) {
+}
+
+/** The field, with why the server sent the last code back. `page`: it is
+ * the whole page (no link at all), so its title is the page's. */
+export function JoinCodeForm({ refusal, page = false }: JoinCodeFormProps) {
   const heading = useId()
   const problem = useId()
   const Title = page ? 'h1' : 'h2'
@@ -26,11 +25,11 @@ export function JoinCodeForm({
     <section aria-labelledby={heading} className="flex flex-col gap-sm">
       <Title
         id={heading}
-        className={`font-display ${page ? 'text-page-title' : 'text-step-title-small'}`}
+        className={`${page ? 'text-display font-stretch-condensed' : 'text-title-s'}`}
       >
         {JOIN_CODE.title}
       </Title>
-      <p className="max-w-[60ch] text-pretty text-ink-2">{JOIN_CODE.lead}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">{JOIN_CODE.lead}</p>
       <PostForm
         action={JOIN_CODE_ACTION}
         label={JOIN_CODE.title}
@@ -52,11 +51,13 @@ export function JoinCodeForm({
                 maxLength={9}
                 autoComplete="off"
                 autoCapitalize="characters"
+                inputMode="text"
+                enterKeyHint="go"
                 autoCorrect="off"
                 spellCheck={false}
                 aria-invalid={refusal ? true : undefined}
                 aria-describedby={refusal ? problem : undefined}
-                className={`${FIELD} max-w-[12ch] font-display text-page-title tracking-widest uppercase`}
+                className={`${FIELD} w-full max-w-[280px] text-display font-stretch-condensed tracking-widest uppercase`}
               />
             </FieldLabel>
             <button
