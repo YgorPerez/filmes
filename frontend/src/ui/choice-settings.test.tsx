@@ -70,6 +70,16 @@ describe('ChoiceSettingsScreen', () => {
     expect(Object.fromEntries(new FormData(reset))).toEqual({ acao: 'padrao' })
   })
 
+  it('a post that changes her values shows the new ones, not the old picks', () => {
+    const { rerender } = render(<ChoiceSettingsScreen settings={CHANGED} />)
+
+    rerender(<ChoiceSettingsScreen settings={AT_DEFAULT} done="padrao" />)
+
+    const fields = Object.fromEntries(new FormData(form(CHOICE.title)))
+    expect(fields['link-director']).toBe('1')
+    expect(fields['film-min_votes']).toBe('1000')
+  })
+
   it('says what the post did', () => {
     render(<ChoiceSettingsScreen settings={CHANGED} done="salvo" />)
     expect(screen.getByRole('status').textContent).toBe(CHOICE_DONE.salvo)

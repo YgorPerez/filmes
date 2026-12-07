@@ -190,6 +190,9 @@ export function ChoiceSettingsScreen({
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
       <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>
       <PostForm
+        // The lists start from her values: a post that changes them
+        // (Salvar, Voltar ao padrão) builds them anew.
+        key={JSON.stringify(values)}
         action={CHOICE_ACTION}
         label={CHOICE.title}
         className="flex flex-col gap-xl"
