@@ -1571,7 +1571,8 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
     await dialog.getByRole('radio', { name: /Manter o gosto/ }).check()
   await snap(page, info, 'excluir-sessao-confirmacao')
   await dialog.getByRole('button', { name: 'Excluir Sessão' }).click()
-  await expect(page).toHaveURL(/\/sessoes$/)
+  await expect(page).toHaveURL(/\/sessoes\?feito=excluida$/)
+  await expect(page.getByRole('status')).toHaveText('Sessão excluída.')
   await expect(page.locator(`a[href="/sessoes/${session.id}"]`)).toHaveCount(0)
 
   await page.goto(link)

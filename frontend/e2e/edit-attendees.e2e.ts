@@ -94,6 +94,10 @@ test('editing the Presentes of a told Session opens the correction', async ({
     .check()
   await snap(page, info, 'told-correction')
   await page.getByRole('button', { name: 'Gravar a correção' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar a correção' })
+    .click()
 
   await expect(page.getByText('Correção gravada')).toBeVisible()
   expect(await sessionDetails(id)).toMatchObject({

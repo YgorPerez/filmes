@@ -79,6 +79,10 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=contada$`))
   expect(await ratings(id)).toEqual(
     [

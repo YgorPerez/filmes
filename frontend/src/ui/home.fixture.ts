@@ -47,6 +47,7 @@ export const LATEST: LatestSession = {
   moods: [],
   constraints: ['até 2h'],
   version: 1,
+  toTell: false,
   additions: [],
 }
 
