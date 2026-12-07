@@ -609,7 +609,11 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
     .getByRole('button', { name: 'Pronto: gravar 2 Notas' })
     .click()
 
-  await expect(notice(page)).toHaveText('2 Notas gravadas no seu gosto.')
+  // The live search's result line is a status too (#923): the notice is
+  // the other one.
+  await expect(
+    notice(page).filter({ hasNotText: 'Resultado para' }),
+  ).toHaveText('2 Notas gravadas no seu gosto.')
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(section(page, 'Ainda não gravadas')).toHaveCount(0)
   await page.getByRole('button', { name: 'Dar mais notas' }).click()

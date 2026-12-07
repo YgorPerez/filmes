@@ -62,6 +62,7 @@ const SESSION: LatestSession = {
   moods: [],
   constraints: [],
   version: 1,
+  toTell: false,
   additions: [],
 }
 

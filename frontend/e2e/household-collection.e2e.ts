@@ -44,6 +44,9 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
 }, info) => {
   const slug = await newCasa(page, `Coleção ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
+  // Folded until opened (#938), with how many films it has.
+  await expect(collection).toContainText('nenhum filme')
+  await collection.getByRole('heading', { name: 'Coleção' }).click()
   await expect(collection).toContainText(EMPTY)
   // Sal e Ferrugem has no streaming offer in Brazil (the TMDB recordings).
   await collection
@@ -74,6 +77,7 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
 test('"Tirar" takes a film out of the Coleção', async ({ page }, info) => {
   const slug = await newCasa(page, `Tirar ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
+  await collection.getByRole('heading', { name: 'Coleção' }).click()
   await collection
     .getByRole('combobox', { name: 'Filme para a Coleção' })
     .fill('Noite de Estreia')
@@ -98,6 +102,8 @@ test('the keyboard alone picks a film for the Coleção (#924)', async ({
 }, info) => {
   await newCasa(page, `Teclado ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
+  // Folded until opened (#938).
+  await collection.getByRole('heading', { name: 'Coleção' }).click()
   const box = collection.getByRole('combobox', { name: 'Filme para a Coleção' })
   await box.focus()
   await page.keyboard.type('Noite de Estreia')

@@ -64,6 +64,8 @@ const HOUSEHOLD_REFUSALS = [
   'nome-longo',
   // The Pessoa to put in or take out is not in filmes-dados.
   'pessoa',
+  // "Pôr na Casa" with no one picked (#938).
+  'quem',
   // Taking out someone who is not in the Casa.
   'fora',
   // Taking out the Casa's last Dono.
@@ -116,7 +118,7 @@ export function parseHouseholdAction(
   }
   if (action === undefined) return 'acao'
   const person = field(form, 'pessoa')
-  if (person === undefined) return 'pessoa'
+  if (person === undefined) return action === 'por' ? 'quem' : 'pessoa'
   return { kind: action === 'por' ? 'add' : 'remove', person }
 }
 

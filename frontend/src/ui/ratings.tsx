@@ -652,7 +652,7 @@ function DraftList({
   )
 }
 
-/** The bar stuck above the tabs (the Cartaz's send bar): the last Notas
+/** The bar stuck to the bottom in place of the tabs (the one action bar, #943): the last Notas
  * of the draft on small discs, how many she has toward the goal, and
  * Pronto, the screen's one orange button, which posts the draft (by
  * `fetch` once the JavaScript is in). With nothing to send, Pronto is a

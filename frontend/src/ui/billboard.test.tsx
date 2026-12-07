@@ -190,9 +190,10 @@ describe('the Cartaz shows, the header and the trailer', () => {
     expect(horas.getByText('Mistério')).toBeTruthy()
     const sal = card(2)
     expect(sal.queryByRole('img', { name: /^Capa/ })).toBeNull()
-    // No rating says so, never a chip that reads cut (#272).
+    // No rating: the votes alone, never a chip that reads cut (#272), nor
+    // "sem nota" on a Candidato, which needs one (#930).
     expect(sal.getByRole('link', { name: /IMDb/ }).textContent).toBe(
-      'IMDb: sem nota · 870 votos',
+      'IMDb · 870 votos',
     )
   })
 

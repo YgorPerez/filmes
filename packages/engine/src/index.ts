@@ -113,6 +113,7 @@ export {
   type FilmPageLine,
   type FilmPageRequest,
   type FilmPageViewer,
+  type StatementKind,
   type FilmPerson,
   type FilmSeries,
   type SeriesFilm,
@@ -870,6 +871,7 @@ export {
 export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
+  serviceWithId,
   WATCH_PROVIDER_KINDS,
   type StreamingService,
   type WatchProvider,
