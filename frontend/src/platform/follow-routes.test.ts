@@ -16,8 +16,14 @@ describe('the search of the follow and Feed pages', () => {
       seguir: 'seguindo',
     })
     expect(profile({ seguir: 'talvez' })).toEqual({ seguir: undefined })
-    for (const route of [Followers, Following, Feed])
+    for (const route of [Followers, Following])
       expect(route.options.validateSearch).toBeUndefined()
+    // The Feed keeps only the people search (#929).
+    const feed = Feed.options.validateSearch as (s: object) => object
+    expect(feed({ antes: 'x', pessoa: ' ana ' })).toEqual({
+      pessoa: expect.any(String),
+    })
+    expect(feed({ antes: 'x' })).toEqual({})
   })
 
   it('knows its notices and page tokens', () => {
