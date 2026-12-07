@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import {
+  makeAdminJobs,
   makeEngine,
   type ConsultResult,
   type ErrorCode,
@@ -10,6 +11,7 @@ import {
   type EvaluationProgress,
   type Outcome,
   type PushStatus,
+  type SessionsReplay,
 } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -19,6 +21,8 @@ import {
   consultAnswer,
   EvaluationRuns,
   evaluationPanel,
+  health,
+  ReplayRuns,
   latestReport,
   operationsAction,
   previousMeasure,
@@ -29,6 +33,12 @@ import {
   type Operations,
   type Operator,
 } from './operations'
+
+/** The page's runs on `ops`. */
+const runsOf = (ops: Operations) => ({
+  evaluation: new EvaluationRuns(ops),
+  replay: new ReplayRuns(ops),
+})
 
 const ADMIN: Operator = { name: 'Bruno', admin: true }
 const DONO: Operator = { ...ADMIN, admin: false }
@@ -396,7 +406,7 @@ describe('EvaluationRuns, when the run throws', () => {
 // the page:
 it('says the evaluation is not configured without FILMES_AVALIACOES', async () => {
   const ops = fake()
-  const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+  const page = await operationsPage(ops, runsOf(ops), undefined)
   expect(page).toEqual({
     push: STATUS,
     evaluation: {
@@ -406,18 +416,40 @@ it('says the evaluation is not configured without FILMES_AVALIACOES', async () =
       previous: null,
     },
     consult: null,
-    replay: null,
+    replay: { state: 'idle' },
     schema: [{ name: 'filmes', kind: 'table', columns: ['id', 'titulo'] }],
     notifications: null,
   })
 })
 
-it('replays the Sessions only when asked, and says when it failed', async () => {
-  const ops = fake()
-  const runs = new EvaluationRuns(ops)
-  expect(
-    (await operationsPage(ops, runs, undefined, true)).replay,
-  ).toMatchObject({ error: { code: 'internal' } })
+it('starts the replay by a post, shows it running, then how it ended', async () => {
+  const { promise, resolve } = Promise.withResolvers<Outcome<SessionsReplay>>()
+  let asked = 0
+  const ops = fake({
+    replaySessions: () => {
+      asked += 1
+      return promise
+    },
+  })
+  const runs = runsOf(ops)
+  expect(location(await act(post({ acao: 'repetir' }), ADMIN, ops, runs))).toBe(
+    '/operacoes?feito=repetindo#repetir',
+  )
+  // A second post joins the running replay.
+  await act(post({ acao: 'repetir' }), ADMIN, ops, runs)
+  expect(asked).toBe(1)
+  expect((await operationsPage(ops, runs, undefined)).replay).toMatchObject({
+    state: 'running',
+    by: 'Bruno',
+  })
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  resolve(failure('internal'))
+  await runs.replay.start('Bruno')
+  log.mockRestore()
+  expect((await operationsPage(ops, runs, undefined)).replay).toMatchObject({
+    state: 'done',
+    result: { error: { code: 'internal' } },
+  })
 })
 
 it('shows the daily Avisos’ last run', async () => {
@@ -430,7 +462,7 @@ it('shows the daily Avisos’ last run', async () => {
     failed: 0,
   }
   const ops = fake({ notificationRun: async () => ok(run) })
-  const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+  const page = await operationsPage(ops, runsOf(ops), undefined)
   expect(page.notifications).toEqual(run)
 })
 
@@ -441,7 +473,7 @@ it('shows nothing it could not read, and logs why', async () => {
     schema: async () => failure('internal'),
     notificationRun: async () => failure('internal'),
   })
-  const page = await operationsPage(ops, new EvaluationRuns(ops), undefined)
+  const page = await operationsPage(ops, runsOf(ops), undefined)
   expect(page).toMatchObject({
     push: null,
     schema: null,
@@ -511,7 +543,7 @@ describe('the page, keeping and failing', () => {
       evaluationsFolder: async () => failure('invalid_config'),
       consult: async () => failure('missing_database'),
     })
-    const page = await operationsPage(ops, new EvaluationRuns(ops), 'SELECT 1')
+    const page = await operationsPage(ops, runsOf(ops), 'SELECT 1')
     expect(page.push).toBeNull()
     expect(page.evaluation.folder).toBe('unavailable')
     expect(page.consult).toMatchObject({ error: { code: 'missing_database' } })
@@ -538,7 +570,7 @@ const act = (
   request: Request,
   owner: Operator | null,
   ops: Operations = fake(),
-  runs = new EvaluationRuns(ops),
+  runs = runsOf(ops),
 ) => operationsAction(request, owner, ops, runs, ORIGIN)
 
 const location = (response: Response) => response.headers.get('Location')
@@ -585,13 +617,13 @@ describe('the form route, evaluating', () => {
       evaluationsFolder: async () => ok('/tmp/avaliacoes'),
       evaluate: pending.evaluate,
     })
-    const runs = new EvaluationRuns(ops)
+    const runs = runsOf(ops)
     expect(
       location(
         await act(post({ acao: 'avaliar', grade: 'sim' }), ADMIN, ops, runs),
       ),
     ).toBe('/operacoes?feito=avaliando#avaliar')
-    expect(runs.current).toMatchObject({
+    expect(runs.evaluation.current).toMatchObject({
       state: 'running',
       by: 'Bruno',
       grid: true,
@@ -653,23 +685,31 @@ describe('operationsFromEngine', () => {
   })
 })
 
-describe('operationsFromEngine replaying', () => {
-  it('replays the fixture’s Sessions, none yet', async () => {
+describe('operationsFromEngine replaying in the admin worker (#1032)', () => {
+  it('answers /saude and the page while the replay runs', async () => {
     const fixture = useFixture()
     const engine = makeEngine(fixture.vars)
+    const jobs = makeAdminJobs(fixture.vars)
     try {
-      const ops = operationsFromEngine(engine)
-      const page = await operationsPage(
-        ops,
-        new EvaluationRuns(ops),
-        undefined,
-        true,
-      )
-      expect(page.replay).toMatchObject({
-        sessions: [],
-        summary: { sessions: 0, refusedTop5: null },
+      const ops = operationsFromEngine(engine, jobs)
+      const runs = runsOf(ops)
+      let finished = false
+      const replay = runs.replay.start('Bruno').then(() => {
+        finished = true
+      })
+      // Cheap requests on the app's engine, while the worker replays.
+      const saude = await health(engine)
+      expect(await saude.text()).toBe('ok\n')
+      const page = await operationsPage(ops, runs, undefined)
+      expect(page.replay).toMatchObject({ state: 'running' })
+      expect(finished).toBe(false)
+      await replay
+      expect(runs.replay.current).toMatchObject({
+        state: 'done',
+        result: { sessions: [], summary: { sessions: 0, refusedTop5: null } },
       })
     } finally {
+      await jobs.dispose()
       await engine.dispose()
     }
   })

@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import type { SessionsReplay } from '@filmes/engine'
-import type { ReplayAnswer } from '#/platform/operations'
+import type { ReplayAnswer, ReplayJob } from '#/platform/operations'
 import { OPERATIONS } from './operations.copy'
-import { Alert, Section, Submit } from './operations-parts'
+import { ActionPost, Alert, Section } from './operations-parts'
 
 const COPY = OPERATIONS.replay
 
@@ -58,25 +59,87 @@ function Sessions({ replay }: { replay: SessionsReplay }) {
   )
 }
 
-/** The replay of the Sessions (#553): a button that asks for it by the
- * query (`repetir=sim`, it writes nothing) and, after, the averages and
- * each Session. */
-export function ReplaySection({ replay }: { replay: ReplayAnswer | null }) {
+/** How often the page asks for the replay while it runs. */
+const POLL_MS = 2000
+
+function Running({ job }: { job: Extract<ReplayJob, { state: 'running' }> }) {
+  return (
+    <div
+      aria-live="polite"
+      className="flex flex-col gap-sm rounded-field bg-surface-2 p-lg"
+    >
+      <p className="font-semibold">{COPY.running}</p>
+      <div className="flex flex-wrap items-center justify-between gap-sm text-meta text-ink-2">
+        <p>{COPY.startedBy(job.by, job.startedAt)}</p>
+        <a
+          href="/operacoes#repetir"
+          className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+        >
+          {COPY.refresh}
+        </a>
+      </div>
+    </div>
+  )
+}
+
+function Result({ replay }: { replay: ReplayAnswer }) {
+  if ('error' in replay) return <Alert>{COPY.failed}</Alert>
+  return (
+    <>
+      <Summary replay={replay} />
+      {replay.sessions.length === 0 ? (
+        <p className="text-meta text-ink-2">{COPY.none}</p>
+      ) : (
+        <Sessions replay={replay} />
+      )}
+    </>
+  )
+}
+
+/** The replay of the Sessions (#553), which runs in the admin worker
+ * (#1032): a button that starts it (it writes nothing), the run while it
+ * goes (the page asks again on its own; without JavaScript, a reload
+ * shows it) and, after, the averages and each Session. */
+export function ReplaySection({
+  initial,
+  read,
+  pollMs = POLL_MS,
+}: {
+  initial: ReplayJob
+  read: () => Promise<ReplayJob>
+  pollMs?: number
+}) {
+  const [job, setJob] = useState(initial)
+  useEffect(() => {
+    if (job.state !== 'running') return undefined
+    let live = true
+    const timer = setTimeout(() => {
+      void read().then((next) => {
+        if (live) setJob(next)
+      })
+    }, pollMs)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [job, read, pollMs])
+
   return (
     <Section id="repetir" title={COPY.title} lead={COPY.lead}>
-      <form method="get" action="/operacoes#repetir">
-        <input type="hidden" name="repetir" value="sim" />
-        <Submit variant="option">{COPY.run}</Submit>
-      </form>
-      {replay !== null && 'error' in replay && <Alert>{COPY.failed}</Alert>}
-      {replay !== null && !('error' in replay) && (
+      {job.state === 'running' ? (
+        <Running job={job} />
+      ) : (
+        <ActionPost
+          action="repetir"
+          {...(job.state === 'done' && { label: COPY.again })}
+        />
+      )}
+      {job.state === 'done' && (
         <>
-          <Summary replay={replay} />
-          {replay.sessions.length === 0 ? (
-            <p className="text-meta text-ink-2">{COPY.none}</p>
-          ) : (
-            <Sessions replay={replay} />
-          )}
+          <p className="text-meta text-ink-2">
+            {COPY.done(job.by, job.finishedAt)}
+          </p>
+          <Result replay={job.result} />
         </>
       )}
     </Section>

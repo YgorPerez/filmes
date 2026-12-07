@@ -10,7 +10,7 @@
 // its own Run: it sees only what the account has Acesso to (#516).
 
 import { createMcpServer, TOOLS } from '@filmes/mcp-server'
-import type { Engine } from '@filmes/engine'
+import type { AdminJobs, Engine } from '@filmes/engine'
 import {
   buildOAuthProtectedResourceMetadata,
   createMcpHandler,
@@ -18,7 +18,7 @@ import {
   type McpHttpHandler,
 } from '@modelcontextprotocol/server'
 import { authFromEnvironment, type Auth } from './auth'
-import { appEngine } from './engine'
+import { appAdminJobs, appEngine } from './engine'
 import {
   accountOf,
   adminOf,
@@ -44,8 +44,12 @@ const plain = (status: number, message: string) =>
     },
   })
 
-/** The `/mcp` handler of the SDK over `engine`, one per process. */
-export function mcpHandler(engine: () => Engine): McpHttpHandler {
+/** The `/mcp` handler of the SDK over `engine`, one per process, with
+ * `evaluate` in the process's admin worker (`adminJobs`, #1032) when given. */
+export function mcpHandler(
+  engine: () => Engine,
+  adminJobs?: () => AdminJobs,
+): McpHttpHandler {
   return createMcpHandler((ctx) => {
     const owner = ownerOf(ctx.authInfo)
     const account = accountOf(ctx.authInfo)
@@ -61,6 +65,7 @@ export function mcpHandler(engine: () => Engine): McpHttpHandler {
       owner,
       account,
       admin: adminOf(ctx.authInfo),
+      ...(adminJobs && { adminJobs: adminJobs() }),
       oauthScope: MCP_SCOPE,
       ...(ctx.authInfo?.extra?.chatgpt === true && { tools: SESSION_TOOLS }),
       ...(APP_ORIGIN && {
@@ -130,5 +135,5 @@ export const handleMcpRequest = (request: Request) =>
   mcpRequest(
     request,
     authFromEnvironment(),
-    (handler ??= mcpHandler(appEngine)),
+    (handler ??= mcpHandler(appEngine, appAdminJobs)),
   )

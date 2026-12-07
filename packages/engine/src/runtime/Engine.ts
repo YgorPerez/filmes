@@ -67,11 +67,13 @@ const dataStoreLayer = limitWrites.pipe(
 /** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). With the sqlite store
  * and a backup folder, the nightly backup runs for as long as the engine
- * (`nightly.ts`). */
+ * (`nightly.ts`), unless `nightly` is false (the admin worker's engine,
+ * which lives beside the app's). */
 export const engineLayer = (
   vars: Vars,
+  { nightly = true }: { readonly nightly?: boolean } = {},
 ): Layer.Layer<EngineServices, EngineError> =>
-  nightlyLayer.pipe(
+  (nightly ? nightlyLayer : Layer.empty).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Today.layer,
@@ -145,9 +147,16 @@ export interface Engine {
  * `run` returns that error. */
 export const makeEngine = (
   vars: Vars,
-  options: { readonly trakt?: TraktConnection } = {},
+  options: {
+    readonly trakt?: TraktConnection
+    /** Whether this engine runs the nightly backup; false for a second
+     * engine in the same process, as the admin worker's. */
+    readonly nightly?: boolean
+  } = {},
 ): Engine => {
-  const runtime = ManagedRuntime.make(engineLayer(vars))
+  const runtime = ManagedRuntime.make(
+    engineLayer(vars, { nightly: options.nightly ?? true }),
+  )
   return {
     run: async (effect, runOptions = {}) => {
       const exit = await runtime.runPromiseExit(
