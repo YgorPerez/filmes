@@ -618,16 +618,16 @@ const requestWho = (
     : `Vocês ${IN_WORDS[people.length] ?? people.length}`
 }
 
-/** The reading of the request (`_pedido`). The duration reads as its
- * Restrição's label ("até 2h"), as the Sessions list and Contar say it
- * (#272). */
-const requestOf = (
+/** The shelf label's parts that the Session's context gives: the
+ * duration as its Restrição's label ("até 2h"), the Nota mínima (asked,
+ * or `floor` when the request asked none; null leaves it out), the
+ * Climas and the other Restrições the Dono asked for. The Cartaz and the
+ * Link da Sessão say the request with it, the same words (#939). */
+export const requestLabelParts = (
   front: YamlMapping,
-  people: ReadonlyArray<BillboardPerson>,
-  minRating: number,
-): BillboardRequest => {
+  floor: string | null,
+): string[] => {
   const context = front.get('context')
-  const who = requestWho(people)
   const parts: string[] = []
   const max = get(context, 'max_duration')
   if (max !== undefined && pyTruthy(max))
@@ -645,17 +645,31 @@ const requestOf = (
   )
   // A Nota mínima asked (#648) says itself where the floor would.
   const asked = stored.find((item) => item.name === 'min_rating')
-  parts.push(
-    asked
-      ? (askedConstraintLabel(asked) ?? '')
-      : `nota ${numberText(minRating)}+ no IMDb`,
-  )
+  const rating = asked ? askedConstraintLabel(asked) : floor
+  if (rating !== null) parts.push(rating ?? '')
   parts.push(...texts(get(context, 'moods')))
   for (const item of stored) {
     if (item === asked) continue
     const label = askedConstraintLabel(item)
     if (label) parts.push(label)
   }
+  return parts
+}
+
+/** The reading of the request (`_pedido`). The duration reads as its
+ * Restrição's label ("até 2h"), as the Sessions list and Contar say it
+ * (#272). */
+const requestOf = (
+  front: YamlMapping,
+  people: ReadonlyArray<BillboardPerson>,
+  minRating: number,
+): BillboardRequest => {
+  const context = front.get('context')
+  const who = requestWho(people)
+  const parts = requestLabelParts(
+    front,
+    `nota ${numberText(minRating)}+ no IMDb`,
+  )
   const rule = front.get('rule')
   const name = get(rule, 'name')
   if (name === 'average') parts.push('pela média')
@@ -671,7 +685,9 @@ const requestOf = (
     additions: additionsOf(front),
     who,
     parts,
-    unseen: stored.some((item) => item.name === 'unseen'),
+    unseen: mappings(get(context, 'constraints')).some(
+      (item) => (yamlToJson(item) as StoredConstraint).name === 'unseen',
+    ),
   }
 }
 

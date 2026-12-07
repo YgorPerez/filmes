@@ -1000,6 +1000,15 @@ async function sendVotesSwapping(
   await expect(
     participant.getByRole('heading', { name: 'Votos enviados' }),
   ).toBeVisible()
+  // She is done; the film that came in is an extra she may skip (#939).
+  await expect(
+    participant.getByText(/^Não precisa fazer mais nada\./u),
+  ).toBeVisible()
+  await expect(
+    participant.getByText('Chegou 1 filme depois dos seus votos.', {
+      exact: false,
+    }),
+  ).toBeVisible()
   await participant.getByRole('link', { name: 'Votar no que chegou' }).click()
   const newcomer = participant.getByRole('article')
   await expect(newcomer).toHaveCount(1)
