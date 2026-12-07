@@ -24,6 +24,9 @@ const meta = {
     questions: '/participar/perguntas?sessao=2026-11-20-iara&chave=k',
     voter: VIEW.selected,
   },
+  // The swipe in progress is kept in localStorage per Sessão and Presente
+  // (#967): each story starts on a fresh deck.
+  beforeEach: () => localStorage.clear(),
   // The link's page column, as `routes/participar.tsx` lays it out.
   decorators: [
     (Story) => (

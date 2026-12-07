@@ -159,8 +159,11 @@ export async function voteDeck(
   )
   const deck = {
     version: link.version,
+    // Her own Indicação counts as her sim (#967): it is not offered back
+    // to her, and her Votos send it as one, so it goes in her Ordem.
     films: link.films.map((film) => ({
       ...film,
+      mine: film.mine ?? (film.nomination?.yours ? ('yes' as const) : null),
       sheet: sheets.get(film.id) ?? null,
     })),
     people,
