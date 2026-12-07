@@ -34,9 +34,9 @@ it('a Casa’s year opens with its name, back to the Casa, and the numbers', () 
       name: 'Casa do Vôlei: Retrospectiva de 2025',
     }),
   ).toBeTruthy()
-  expect(
-    screen.getByRole('link', { name: '← Casa' }).getAttribute('href'),
-  ).toBe('/casas/casa-do-volei')
+  expect(screen.getByRole('link', { name: 'Casa' }).getAttribute('href')).toBe(
+    '/casas/casa-do-volei',
+  )
   for (const [label, value] of [
     ['Sessões', '4'],
     ['contadas', '3'],
@@ -92,7 +92,7 @@ it('a group’s year names them and goes back to their Estatísticas', () => {
   ).toBeTruthy()
   expect(
     screen
-      .getByRole('link', { name: '← Estatísticas do grupo' })
+      .getByRole('link', { name: 'Estatísticas do grupo' })
       .getAttribute('href'),
   ).toBe('/estatisticas/grupo?p=bruno,iara')
   expect(
