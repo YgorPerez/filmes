@@ -707,7 +707,9 @@ function TapeReturned({ page }: { page: CartazPage }) {
   )
 }
 
-function Tape({ page }: { page: CartazPage }) {
+type TapeProps = { page: CartazPage }
+
+function Tape({ page }: TapeProps) {
   const { session } = SESSIONS
   const s = page.session
   const billboard = page.billboard

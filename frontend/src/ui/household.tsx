@@ -150,14 +150,13 @@ function MemberRow({
   )
 }
 
-/** Who is in the Casa, and the form that puts one more in. */
-function Members({
-  household,
-  self,
-}: {
+type MembersProps = {
   household: HouseholdPage
   self: string
-}) {
+}
+
+/** Who is in the Casa, and the form that puts one more in. */
+function Members({ household, self }: MembersProps) {
   const owners = household.members.filter((m) => m.owner).length
   const field = useId()
   return (

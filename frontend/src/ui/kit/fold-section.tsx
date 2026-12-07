@@ -2,6 +2,19 @@ import type { ReactNode } from 'react'
 import { mergeClasses } from './class-merge'
 import { Icon } from './icon'
 
+type FoldSectionProps = {
+  /** For a link to the section (`#id`); its title's id is `<id>-titulo`. */
+  id: string
+  title: string
+  /** What it holds, under the title: shown folded and open. */
+  summary?: string
+  /** Open from the start. */
+  open?: boolean
+  /** A card around it; off, the rule above. */
+  boxed?: boolean
+  children: ReactNode
+}
+
 // A section card of a page that starts folded (#938): its title, a line of
 // what it holds, and the drawn + that turns into a × while open, as the
 // FoldRow; a tap anywhere on the head opens it. For a page's sections
@@ -19,18 +32,7 @@ export function FoldSection({
   open,
   boxed = true,
   children,
-}: {
-  /** For a link to the section (`#id`); its title's id is `<id>-titulo`. */
-  id: string
-  title: string
-  /** What it holds, under the title: shown folded and open. */
-  summary?: string
-  /** Open from the start. */
-  open?: boolean
-  /** A card around it; off, the rule above. */
-  boxed?: boolean
-  children: ReactNode
-}) {
+}: FoldSectionProps) {
   const heading = `${id}-titulo`
   return (
     <section

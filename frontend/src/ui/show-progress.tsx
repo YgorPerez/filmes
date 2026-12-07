@@ -287,6 +287,14 @@ export function ShowProgress({
   )
 }
 
+type ShowListSectionProps = {
+  shows: ShowList
+  target: ShowFormTarget
+  done?: ShowDone
+  finished?: boolean
+  slip?: boolean
+}
+
 /** A list's shows in progress and, with `finished`, the finished ones,
  * with forms sent to `target`: hers, or a Casa's (#526). */
 export function ShowListSection({
@@ -295,13 +303,7 @@ export function ShowListSection({
   done,
   finished = false,
   slip = false,
-}: {
-  shows: ShowList
-  target: ShowFormTarget
-  done?: ShowDone
-  finished?: boolean
-  slip?: boolean
-}) {
+}: ShowListSectionProps) {
   const ended = finished ? shows.finished : []
   if (shows.watching.length === 0 && ended.length === 0 && !done) return null
   const body = (

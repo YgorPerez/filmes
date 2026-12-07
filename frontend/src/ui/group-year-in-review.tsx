@@ -90,15 +90,13 @@ export function GroupYearInReviewScreen({
   )
 }
 
-function Story({
-  review,
-  covers,
-  members,
-}: {
+type StoryProps = {
   review: GroupYearInReview
   covers: Covers
   members: readonly Member[]
-}) {
+}
+
+function Story({ review, covers, members }: StoryProps) {
   const name = nameIn(members)
   return (
     <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2xl">

@@ -16,25 +16,7 @@ function langOf(language: string | null | undefined): string | undefined {
   return language
 }
 
-/** The title and, below, the original. `className` goes on the block,
- * `titleClassName` on the title and `originalClassName` on the original,
- * merged over their defaults. */
-export function FilmTitle({
-  title,
-  original,
-  year,
-  originalLanguage,
-  as: Tag = 'span',
-  href,
-  newTab = false,
-  id,
-  titleRef,
-  tabIndex,
-  before,
-  className,
-  titleClassName,
-  originalClassName,
-}: {
+type FilmTitleProps = {
   title: string
   /** The original title, null when it is the same as `title`. */
   original?: string | null
@@ -54,7 +36,27 @@ export function FilmTitle({
   className?: string
   titleClassName?: string
   originalClassName?: string
-}) {
+}
+
+/** The title and, below, the original. `className` goes on the block,
+ * `titleClassName` on the title and `originalClassName` on the original,
+ * merged over their defaults. */
+export function FilmTitle({
+  title,
+  original,
+  year,
+  originalLanguage,
+  as: Tag = 'span',
+  href,
+  newTab = false,
+  id,
+  titleRef,
+  tabIndex,
+  before,
+  className,
+  titleClassName,
+  originalClassName,
+}: FilmTitleProps) {
   const name = year ? `${title} (${year})` : title
   // A span inside a button or a row's span; a div around a heading.
   const Block = Tag === 'span' ? 'span' : 'div'

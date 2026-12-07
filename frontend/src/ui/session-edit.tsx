@@ -183,21 +183,19 @@ function EditSimilar({
   )
 }
 
+type EditFieldsProps = {
+  page: Exclude<SessionEditPage, string>
+  refusal: SessionEditRefusal | undefined
+  programSaved: boolean
+}
+
 /** The request, the same choices as Nova Sessão (#933: the kind, read
  * only, the Climas, "Ajustar o Painel", the Painel with the tags), the
  * duration, then the folds in Nova Sessão's order (#971): "Parecido com um
  * filme?", "Com um diretor ou ator?" (#650), "Mais opções" (the
  * Restrições and the Série na ordem) and "Salvar como Programa". A fold
  * comes open when the Session asked it, or a refusal is about it. */
-function EditFields({
-  page,
-  refusal,
-  programSaved,
-}: {
-  page: Exclude<SessionEditPage, string>
-  refusal: SessionEditRefusal | undefined
-  programSaved: boolean
-}) {
+function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
   const { form } = SESSION_EDIT
   const asked = page.fields
   const live = useHydrated()

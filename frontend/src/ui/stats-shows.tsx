@@ -6,20 +6,19 @@ import { StatTile } from './kit/stat-tile'
 import { RankingSlip } from './stats-ranking'
 import { monthName, STATS } from './stats.copy'
 
+type ShowsSectionsProps = {
+  shows: StatsShows
+  /** The year of the tab; null is all time. */
+  year: number | null
+}
+
 // Her Séries de TV in the Estatísticas (#629, map #586), apart from the
 // films: how many shows and episodes, the hours of episodes, the shows
 // started and finished, episodes per month (a year) or per year (all
 // time), the shows with the most episodes, the creators and the genres.
 // The page shows them under "Séries" and "Tudo".
 
-export function ShowsSections({
-  shows,
-  year,
-}: {
-  shows: StatsShows
-  /** The year of the tab; null is all time. */
-  year: number | null
-}) {
+export function ShowsSections({ shows, year }: ShowsSectionsProps) {
   const copy = STATS.shows
   return (
     <>

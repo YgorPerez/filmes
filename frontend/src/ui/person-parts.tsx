@@ -293,6 +293,17 @@ export function ActionForm({
   )
 }
 
+type RemoveFormProps = {
+  slug: string
+  what: 'stated' | 'report' | 'veto' | 'seen'
+  id: string
+  label: string
+  /** While it asks: its row hides what else it offers. */
+  onAsking?: (asking: boolean) => void
+  /** Whether it may ask now: an edit with changes elsewhere holds it. */
+  mayAsk?: () => boolean
+}
+
 /** "Tirar": takes one item out of her file. With the JavaScript, it asks
  * first, in place (#330): beside "Editar", a slip of the thumb would lose
  * the item. Before it, the post goes at once. */
@@ -303,16 +314,7 @@ export function RemoveForm({
   label,
   onAsking,
   mayAsk = () => true,
-}: {
-  slug: string
-  what: 'stated' | 'report' | 'veto' | 'seen'
-  id: string
-  label: string
-  /** While it asks: its row hides what else it offers. */
-  onAsking?: (asking: boolean) => void
-  /** Whether it may ask now: an edit with changes elsewhere holds it. */
-  mayAsk?: () => boolean
-}) {
+}: RemoveFormProps) {
   const live = useHydrated()
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (

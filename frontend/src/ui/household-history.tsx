@@ -44,15 +44,17 @@ function SatisfactionList({
   )
 }
 
+type HouseholdHistorySectionProps = {
+  /** The Casa's slug, for the links to its Retrospectivas (#625). */
+  household: string
+  history: HouseholdHistoryView | null
+}
+
 /** The Casa's Sessões; `history` null when they did not open. */
 export function HouseholdHistorySection({
   household,
   history,
-}: {
-  /** The Casa's slug, for the links to its Retrospectivas (#625). */
-  household: string
-  history: HouseholdHistoryView | null
-}) {
+}: HouseholdHistorySectionProps) {
   const heading = useId()
   return (
     <section

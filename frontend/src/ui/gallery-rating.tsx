@@ -398,6 +398,15 @@ function Films({
   )
 }
 
+type RatingPageProps = {
+  view: Page
+  gallery: GalleryView
+  more?: MorePages
+  search: RatingModeSearch
+  onSearch?: (next: RatingModeSearch) => void
+  onUnsaved?: (unsaved: boolean) => void
+}
+
 function RatingPage({
   view,
   gallery,
@@ -405,14 +414,7 @@ function RatingPage({
   search,
   onSearch,
   onUnsaved,
-}: {
-  view: Page
-  gallery: GalleryView
-  more?: MorePages
-  search: RatingModeSearch
-  onSearch?: (next: RatingModeSearch) => void
-  onUnsaved?: (unsaved: boolean) => void
-}) {
+}: RatingPageProps) {
   const state = useDraft(
     view.person,
     view.self,

@@ -376,11 +376,13 @@ function Reactions({
   )
 }
 
+type SendBarProps = { busy: boolean; correcting: boolean }
+
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
  * records the correction (#344). With the JavaScript, the bar's button
  * only asks first (#936): it sits where the thumb rests, and recording
  * closes the Session. Before it, the button posts. */
-function SendBar({ busy, correcting }: { busy: boolean; correcting: boolean }) {
+function SendBar({ busy, correcting }: SendBarProps) {
   const { form } = FEEDBACK
   const live = useHydrated()
   const dialog = useRef<HTMLDialogElement>(null)
