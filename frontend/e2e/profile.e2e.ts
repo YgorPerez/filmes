@@ -69,7 +69,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await expect(anonymous.getByText(/dormi no meio/)).toHaveCount(0)
     await expect(anonymous.getByRole('link', { name: 'Entrar' })).toBeVisible()
     await expect(
-      anonymous.getByRole('navigation', { name: 'Seções' }),
+      anonymous.getByRole('navigation', { name: 'Principal' }),
     ).toHaveCount(0)
     const html = await anonymous.content()
     expect(html).not.toContain(dona.email)

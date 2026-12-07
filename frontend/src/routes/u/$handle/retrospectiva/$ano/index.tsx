@@ -65,7 +65,7 @@ function PublicYearInReviewRoute() {
   const { page, year } = Route.useLoaderData()
   const kind = searchKind(Route.useSearch().tipo)
   return (
-    <PublicShell owner={owner}>
+    <PublicShell owner={owner} handle={handle}>
       <PublicYearInReviewScreen
         handle={handle}
         year={year}

@@ -13,8 +13,8 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  openVia,
   section,
-  tab,
   test,
 } from './support'
 
@@ -54,11 +54,11 @@ test('the Dono downloads her own IMDb CSV and a Pessoa’s, equal to the engine�
   page,
 }) => {
   await loginAsBruno(page)
-  await tab(page, 'Meu gosto').click()
+  await openVia(page, 'Você', 'Meu gosto')
   await download(page, 'bruno')
   await expect(page).toHaveURL(/\/meu-gosto$/)
 
-  await tab(page, 'Pessoas').click()
+  await openVia(page, 'Amigos', 'Pessoas')
   await page.getByRole('link', { name: /Iara/ }).click()
   await download(page, 'iara')
   await expect(page).toHaveURL(/\/pessoas\/iara$/)
@@ -68,7 +68,7 @@ test('the Dono downloads a Pessoa’s Letterboxd CSV, equal to the engine’s', 
   page,
 }) => {
   await loginAsBruno(page)
-  await tab(page, 'Pessoas').click()
+  await openVia(page, 'Amigos', 'Pessoas')
   await page.getByRole('link', { name: /Iara/ }).click()
   await download(page, 'iara', 'letterboxd')
   await expect(page).toHaveURL(/\/pessoas\/iara$/)
@@ -89,7 +89,7 @@ test('a download that fails shows the page with the reason, not a file', async (
   page,
 }) => {
   await loginAsBruno(page)
-  await tab(page, 'Meu gosto').click()
+  await openVia(page, 'Você', 'Meu gosto')
   // The login ran out while the page was open: the link goes to log in.
   await page.context().clearCookies()
   await section(page, 'Notas')
@@ -119,7 +119,7 @@ test('the download needs a Dono', async ({ request }) => {
 
 test('Meu gosto downloads all her data as a ZIP (#605)', async ({ page }) => {
   await loginAsBruno(page)
-  await tab(page, 'Meu gosto').click()
+  await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
     .getByRole('link', { name: 'Dados e apps' })
@@ -160,7 +160,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
     ),
   )
   await loginAs(page, `${from}@example.org`)
-  await tab(page, 'Meu gosto').click()
+  await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
     .getByRole('link', { name: 'Dados e apps' })
@@ -180,7 +180,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
   await page.context().clearCookies()
 
   await loginAs(page, `destino-${project}@example.org`)
-  await tab(page, 'Meu gosto').click()
+  await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
     .getByRole('link', { name: 'Dados e apps' })

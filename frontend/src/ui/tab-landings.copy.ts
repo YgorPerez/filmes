@@ -1,0 +1,66 @@
+// The words of the tab landings (#987): what lives under each tab, one
+// line each.
+
+export const TAB_LANDINGS = {
+  today: {
+    title: 'Mais em Hoje',
+    sessions: { label: 'Sessões', hint: 'Todas, abertas e contadas' },
+    newSession: { label: 'Nova Sessão', hint: 'Escolher o filme de hoje' },
+    toTell: { label: 'Para contar', hint: 'Sessões que esperam o Como foi' },
+  },
+  explore: {
+    title: 'Explorar',
+    places: 'Onde procurar',
+    gallery: {
+      label: 'Galeria',
+      hint: 'O Catálogo inteiro, com filtros e prateleiras',
+    },
+    releases: { label: 'Lançamentos', hint: 'Nos cinemas e chegando' },
+    rate: { label: 'Avaliar pela Galeria', hint: 'Dar notas pelas capas' },
+    search: { label: 'Buscar', hint: 'Filmes, séries e pessoas' },
+  },
+  friends: {
+    title: 'Amigos',
+    follow: 'Quem você segue',
+    feed: { label: 'Feed', hint: 'O que seus amigos viram e listaram' },
+    findPeople: { label: 'Encontrar pessoas', button: 'Procurar' },
+    following: { label: 'Seguindo', hint: 'Quem você segue' },
+    followers: { label: 'Seguidores', hint: 'Quem segue você' },
+    watchWith: 'Quem vê com você',
+    people: {
+      label: 'Pessoas',
+      hint: 'Convidados, crianças e quem você cuida',
+    },
+  },
+  you: {
+    signedInAs: 'Entrou com',
+    taste: 'Seu gosto',
+    myTaste: { label: 'Meu gosto', hint: 'Vetos, Ajustes e o que você disse' },
+    ratings: { label: 'Notas', hint: 'Dar nota aos filmes que você viu' },
+    choice: {
+      label: 'Como o app escolhe',
+      hint: 'Nota mínima, pesos e bônus',
+    },
+    imports: { label: 'Importar', hint: 'Letterboxd, Trakt, IMDb e outros' },
+    queue: { label: 'Fila do import', hint: 'Filmes que o import não achou' },
+    record: 'Seu registro',
+    diary: { label: 'Diário', hint: 'Os filmes que você viu, dia a dia' },
+    lists: { label: 'Listas', hint: 'Suas listas de filmes' },
+    stats: { label: 'Estatísticas', hint: 'Seus números e a Retrospectiva' },
+    profile: { label: 'Seu Perfil', hint: 'O que os outros veem' },
+    households: { label: 'Casas', hint: 'Quem mora junto e o que tem' },
+    settings: 'Conta e aparelhos',
+    data: { label: 'Dados e apps', hint: 'Trakt, Stremio, baixar seus dados' },
+    trakt: { label: 'Trakt', hint: 'Conectar sua conta do Trakt' },
+    notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
+    account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
+    operations: { label: 'Operações', hint: 'Só para admin' },
+    pushFailing: 'envio falhando',
+    deleteAccount: {
+      label: 'Excluir minha conta',
+      hint: 'Apaga a conta e o que é só seu',
+    },
+    credits: { label: 'Créditos', hint: 'De onde vêm os dados' },
+    logout: 'Sair',
+  },
+} as const

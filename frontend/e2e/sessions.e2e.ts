@@ -25,13 +25,13 @@ import {
   type TestInfo,
 } from '@playwright/test'
 import {
-  tab,
   engineRoot,
   engineRun,
   expect,
   loginAs,
   loginAsBruno,
   notice,
+  openVia,
   recommendNew,
   roomForOpenSessions,
   snap,
@@ -103,7 +103,7 @@ const sessionLinkFor = async (page: Page, person: string) => {
 
 /** The open Session `id` in the list, with the way to its Feedback. */
 async function findInList(page: Page, info: TestInfo, id: string) {
-  await tab(page, 'Sessões').click()
+  await openVia(page, 'Hoje', 'Sessões')
   const row = page
     .getByRole('list', { name: 'Sessões' })
     .getByRole('listitem')
@@ -123,7 +123,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   test.skip(info.project.name !== 'desktop', 'one group per project')
   await loginAsBruno(page)
   await snap(page, info, 'inicio')
-  await tab(page, 'Sessões').click()
+  await openVia(page, 'Hoje', 'Sessões')
   await expect(page).toHaveURL(/\/sessoes$/)
   await snap(page, info, 'sessoes-lista')
 

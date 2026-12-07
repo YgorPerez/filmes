@@ -1,0 +1,212 @@
+import type { ReactNode } from 'react'
+import { RELEASES_PATH } from '#/content/releases-address'
+import { TRAKT_PATH } from '#/content/trakt-form'
+import { buttonClass } from './ds/button'
+import { TextField } from './ds/field'
+import { LinkList } from './ds/link-list'
+import { TAB_LANDINGS } from './tab-landings.copy'
+
+// The tab landings (#987, map #985): Explorar, Amigos and Você open on the
+// list of what lives under them, one row per screen (`ds/link-list.tsx`),
+// so every screen is one tap from its tab's landing and there is no other
+// menu. Hoje is the home, which keeps its own screen and ends with the
+// same list (`TodayMore`). Built from the design system's pieces; the
+// screens they lead to move in their own tickets (#991–#994).
+
+const { today, explore, friends, you } = TAB_LANDINGS
+
+/** A landing's column and room: the design system's canvas under it. */
+function Landing({
+  title,
+  lead,
+  children,
+}: {
+  title: string
+  /** Under the title: the e-mail she entered with, on Você. */
+  lead?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="bg-canvas font-ui text-fg">
+      <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:pt-10">
+        <header>
+          <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
+            {title}
+          </h1>
+          {lead && <p className="mt-1 text-body-m text-fg-2">{lead}</p>}
+        </header>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** The end of Hoje (the home): the Sessões no card there leads to. */
+export function TodayMore({
+  toTell,
+}: {
+  /** The Sessões waiting for their Como foi. */
+  toTell: string
+}) {
+  return (
+    <div className="bg-canvas font-ui">
+      <div className="mx-auto max-w-page px-4 py-6">
+        <LinkList
+          title={today.title}
+          items={[
+            { href: '/sessoes', ...today.sessions },
+            { href: '/sessoes/nova', ...today.newSession },
+            { href: toTell, ...today.toTell },
+          ]}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Explorar: the Catálogo search, then the places to browse. */
+export function ExploreLanding({
+  search,
+}: {
+  /** The Catálogo search box (`global-search.tsx`). */
+  search: ReactNode
+}) {
+  return (
+    <Landing title={explore.title}>
+      {search}
+      <LinkList
+        title={explore.places}
+        items={[
+          { href: '/galeria', ...explore.gallery },
+          { href: RELEASES_PATH, ...explore.releases },
+          { href: '/galeria/avaliar', ...explore.rate },
+          { href: '/buscar', ...explore.search },
+        ]}
+      />
+    </Landing>
+  )
+}
+
+/** Amigos: find someone to follow, the Feed and her follows, and the
+ * Pessoas she watches with. `handle` is her Perfil's. */
+export function FriendsLanding({ handle }: { handle: string }) {
+  const perfil = `/u/${encodeURIComponent(handle)}`
+  return (
+    <Landing title={friends.title}>
+      <form method="get" action="/feed" className="flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <TextField
+            type="search"
+            name="pessoa"
+            label={friends.findPeople.label}
+            icon="search"
+            autoComplete="off"
+          />
+        </div>
+        <button
+          type="submit"
+          className={buttonClass({
+            variant: 'secondary',
+            className: 'min-h-12',
+          })}
+        >
+          {friends.findPeople.button}
+        </button>
+      </form>
+      <LinkList
+        title={friends.follow}
+        items={[
+          { href: '/feed', ...friends.feed },
+          { href: `${perfil}/seguindo`, ...friends.following },
+          { href: `${perfil}/seguidores`, ...friends.followers },
+        ]}
+      />
+      <LinkList
+        title={friends.watchWith}
+        items={[{ href: '/pessoas', ...friends.people }]}
+      />
+    </Landing>
+  )
+}
+
+/** Você: her name and e-mail, her taste, her record, her account and
+ * devices, Operações for an admin, and Sair. */
+export function YouLanding({
+  name,
+  email,
+  handle,
+  stats,
+  admin,
+  pushFailing,
+}: {
+  name: string
+  email: string
+  /** Her Perfil's handle (her slug). */
+  handle: string
+  /** Her Estatísticas' address. */
+  stats: string
+  admin: boolean
+  /** The push keeps failing: Operações says so, for an admin. */
+  pushFailing: boolean
+}) {
+  return (
+    <Landing
+      title={name}
+      lead={
+        <>
+          <span className="sr-only">{you.signedInAs} </span>
+          {email}
+        </>
+      }
+    >
+      <LinkList
+        title={you.taste}
+        items={[
+          { href: '/meu-gosto', ...you.myTaste },
+          { href: '/meu-gosto/notas', ...you.ratings },
+          { href: '/meu-gosto/como-escolhe', ...you.choice },
+          { href: '/meu-gosto/importar', ...you.imports },
+          { href: '/meu-gosto/fila', ...you.queue },
+        ]}
+      />
+      <LinkList
+        title={you.record}
+        items={[
+          { href: '/diario', ...you.diary },
+          { href: '/listas', ...you.lists },
+          { href: stats, ...you.stats },
+          { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
+          { href: '/casas', ...you.households },
+        ]}
+      />
+      <LinkList
+        title={you.settings}
+        items={[
+          { href: '/meu-gosto?aba=dados', ...you.data },
+          { href: TRAKT_PATH, ...you.trakt },
+          { href: '/meu-gosto?aba=avisos', ...you.notifications },
+          { href: '/meu-gosto?aba=conta', ...you.account },
+          ...(admin
+            ? [
+                {
+                  href: '/operacoes',
+                  ...you.operations,
+                  aside: pushFailing ? you.pushFailing : undefined,
+                },
+              ]
+            : []),
+          { href: '/meu-gosto/excluir-conta', ...you.deleteAccount },
+          { href: '/creditos', ...you.credits },
+        ]}
+      />
+      <form method="post" action="/auth/logout">
+        <button
+          type="submit"
+          className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+        >
+          {you.logout}
+        </button>
+      </form>
+    </Landing>
+  )
+}

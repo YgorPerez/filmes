@@ -277,6 +277,10 @@ Sobre o `<dialog>` nativo: o foco fica dentro, Esc fecha, um toque na sala escur
 
 Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com "filmes" à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
 
+### Lista de lugares: `link-list.tsx`
+
+O que mora numa aba, uma linha por tela: o nome, uma linha do que tem lá e a seta. As páginas de Explorar, Amigos e Você são essas listas, e o fim de Hoje também, então toda tela fica a um toque da página da aba. Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline.
+
 ### Botões: `button.tsx`
 
 primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink), danger (contorno e texto na cor de erro, nunca cheio). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`).
