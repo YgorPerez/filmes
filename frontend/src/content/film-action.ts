@@ -12,10 +12,13 @@ const FILM_ACTIONS = [
   'vetar',
   'remover-veto',
   'declarar',
+  'quero-ver',
+  'tirar-da-lista',
 ] as const
 
 /** A Nota, a Já vi, a Já vi mas reveria, a Veto on the film or one taken
- * out, or a Declarado about the film. A Nota that `replaces` her current
+ * out, a Declarado about the film, or the film put on her Lista do filmes
+ * or taken off it (#970). A Nota that `replaces` her current
  * one edits it in place, when it is in her file. */
 export type FilmAction =
   | { kind: 'rate'; rating: number; replaces?: string }
@@ -24,6 +27,8 @@ export type FilmAction =
   | { kind: 'veto'; text: string }
   | { kind: 'unveto'; id: string }
   | { kind: 'state'; text: string; reaction: 'like' | 'dislike' }
+  | { kind: 'want' }
+  | { kind: 'unwant' }
 
 /** The Veto's text when the form leaves it empty, as the Cartaz's Nunca
  * mais (#400). */
@@ -62,6 +67,8 @@ const READERS: Record<(typeof FILM_ACTIONS)[number], Reader> = {
       reaction: side === 'a-favor' ? 'like' : 'dislike',
     }
   },
+  'quero-ver': () => ({ kind: 'want' }),
+  'tirar-da-lista': () => ({ kind: 'unwant' }),
 }
 
 /** The form's action, or null when a field is missing or holds what the
@@ -79,6 +86,9 @@ const FILM_NOTICES = [
   'vetado',
   'veto-removido',
   'declarado',
+  // On her Lista do filmes, or off it (#970).
+  'na-lista',
+  'fora-da-lista',
   // It was there already: nothing changed.
   'igual',
 ] as const

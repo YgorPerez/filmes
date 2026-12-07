@@ -17,7 +17,8 @@ import { RatingStrip } from './rating-strip'
 // "Quero ver" (#566; "Na minha lista" on the poster) and the Indicação
 // (#567, `NominateRows`) join "Abrir a página do filme". The strip needs
 // the script, as the rating mode's does (#569): without it, no "Já vi";
-// the menu is a `<details>` and works. "Já vi", "Desfazer" and "…" are
+// the menu is a `<details>` and works, opening under the "…" (`sideOf`).
+// "Já vi", "Desfazer" and "…" are
 // each a 44×44px target at least (#931), the text at the edge of it.
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
@@ -57,25 +58,27 @@ function WantToWatch({
       onClick={onList}
       className={MENU_ROW}
     >
-      <span className={on ? '' : 'invisible'}>
-        <Icon name="check" />
-      </span>
       {GALLERY.wantToWatch}
+      {on && <Icon name="check" />}
     </button>
   )
 }
 
-/** Where the menu opens: to the left of the "…", but to its right on a
- * poster of the grid's first column (3 columns, 4 from 560px, 5 from
- * 1040px, as `Grid` lays them), which would open past the screen. */
+/** Where the menu opens, under the "…" (#970). Below 560px, across the
+ * whole grid (the `<ul>` is its containing block, the poster is not
+ * positioned there), so no poster's menu runs past the screen at 360px
+ * and its long rows wrap. From 560px, on the poster: from its left edge
+ * on the left half of the row (4 columns, 5 from 1040px, as `Grid` lays
+ * them), from its right edge on the right half. */
 function sideOf(n: number) {
-  const first = (columns: number) => (n - 1) % columns === 0
+  const left = (columns: number) =>
+    ((n - 1) % columns) + 1 <= Math.ceil(columns / 2)
   return [
-    first(3) ? 'max-[559px]:right-auto max-[559px]:left-0' : '',
-    first(4)
-      ? 'min-[560px]:max-[1039px]:right-auto min-[560px]:max-[1039px]:left-0'
-      : '',
-    first(5) ? 'min-[1040px]:right-auto min-[1040px]:left-0' : '',
+    'max-[559px]:inset-x-0',
+    left(4)
+      ? 'min-[560px]:max-[1039px]:left-0'
+      : 'min-[560px]:max-[1039px]:right-0',
+    left(5) ? 'min-[1040px]:left-0' : 'min-[1040px]:right-0',
   ].join(' ')
 }
 
@@ -94,7 +97,7 @@ function Actions({
   nominate?: NominateMenu
 }) {
   return (
-    <details ref={closeOnOutside} className="relative">
+    <details ref={closeOnOutside}>
       <summary
         className={buttonVariants({
           variant: 'link',
@@ -106,7 +109,7 @@ function Actions({
         <span className="sr-only">{GALLERY.actions}</span>
       </summary>
       <div
-        className={`absolute right-0 bottom-full z-20 mb-xs w-max rounded-card border border-rule bg-surface p-xs ${sideOf(n)}`}
+        className={`absolute z-20 mt-xs rounded-card border border-rule bg-surface p-xs min-[560px]:w-max min-[560px]:max-w-80 ${sideOf(n)}`}
       >
         <WantToWatch list={list} onList={onList} />
         {nominate && (
@@ -221,7 +224,10 @@ export function GalleryPoster({
   nominate?: NominateMenu
 }) {
   return (
-    <div id={anchor} className="flex min-w-0 flex-col gap-2xs">
+    <div
+      id={anchor}
+      className="flex min-w-0 flex-col gap-2xs min-[560px]:relative"
+    >
       <a
         href={filmPath(film.id)}
         aria-label={GALLERY.poster(film.title, film.year)}

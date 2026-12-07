@@ -6,6 +6,8 @@
 
 import {
   favoritesSet,
+  watchlistAdd,
+  watchlistRemove,
   personRename,
   grantAccess,
   peopleCounts,
@@ -342,6 +344,15 @@ function changeFile(
     case 'rename':
       return map(run(personRename({ ...by, name: action.name })), (r) =>
         newOrSame(r.new),
+      )
+    case 'want':
+      return map(run(watchlistAdd({ ...by, film: action.film })), (r) =>
+        newOrSame(r.new),
+      )
+    case 'unwant':
+      return map(
+        run(watchlistRemove({ ...by, film: action.film })),
+        (): PersonNotice => 'removido',
       )
   }
 }
