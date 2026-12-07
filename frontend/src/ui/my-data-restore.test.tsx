@@ -18,6 +18,8 @@ const NONE = {
   watchlist: 0,
   imports: 0,
   programs: 0,
+  episodes: 0,
+  favorites: 0,
 }
 
 const REPORT: RestoreReport = {
@@ -27,7 +29,15 @@ const REPORT: RestoreReport = {
   dryRun: true,
   added: { ...NONE, seen: 12, vetoes: 1 },
   kept: { ...NONE, stated: 1 },
-  ignored: { sessions: 2, people: 1, diary: 0, lists: 0, social: 0 },
+  ignored: {
+    sessions: 2,
+    people: 1,
+    diary: 0,
+    lists: 0,
+    social: 0,
+    households: 0,
+    devices: 0,
+  },
 }
 
 it('lists what the package brings, and confirms that same upload', () => {
@@ -70,7 +80,15 @@ it('with nothing new, says so and has no Restaurar', () => {
         ...REPORT,
         sameAccount: true,
         added: NONE,
-        ignored: { sessions: 0, people: 0, diary: 0, lists: 0, social: 0 },
+        ignored: {
+          sessions: 0,
+          people: 0,
+          diary: 0,
+          lists: 0,
+          social: 0,
+          households: 0,
+          devices: 0,
+        },
       }}
     />,
   )
@@ -108,7 +126,15 @@ it('counts in the singular and the plural', () => {
       preview={{
         ...REPORT,
         kept: { ...NONE, seen: 3 },
-        ignored: { sessions: 1, people: 1, diary: 1, lists: 2, social: 1 },
+        ignored: {
+          sessions: 1,
+          people: 1,
+          diary: 1,
+          lists: 2,
+          social: 1,
+          households: 0,
+          devices: 0,
+        },
       }}
     />,
   )

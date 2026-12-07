@@ -13,6 +13,7 @@ import {
   listHouseholds,
   readHousehold,
   readPeople,
+  readVisiblePeople,
   removeHouseholdMember,
   renameHousehold,
   setHouseholdServices,
@@ -23,6 +24,7 @@ import {
   type HouseholdHistory,
   type HouseholdJson,
   type Outcome,
+  type Person,
   type StreamingService,
   type StreamingServicesJson,
 } from '@filmes/engine'
@@ -122,7 +124,12 @@ export type HouseholdPage = HouseholdEntry & {
 
 /** What the pages and the forms need from the engine, as the Dono. */
 export interface Households {
+  /** Every Pessoa, to name the members (another Dono's own Pessoa among
+   * them too, when she put herself in). */
   people(): Promise<Outcome<HouseholdPerson[]>>
+  /** The Pessoas the Dono's Conta has Acesso to (#516, #920): the only
+   * ones a picker offers. */
+  pickable(owner: Owner): Promise<Outcome<HouseholdPerson[]>>
   /** TMDB's streaming services of Brazil (#494). */
   services(): Promise<Outcome<StreamingServicesJson>>
   /** Its Sessions and the Satisfação over them (#492). */
@@ -143,18 +150,16 @@ const mapped =
   (done: Outcome<A>): Outcome<B> =>
     done.exitCode === 0 ? { exitCode: 0, output: f(done.output) } : done
 
+/** The Pessoas as the Casa pages show them. */
+const shown = mapped((people: readonly Person[]) =>
+  people.map(({ slug, name, owner }) => ({ person: slug, name, owner })),
+)
+
 export function householdsFromEngine(engine: Engine): Households {
   return {
-    people: () =>
-      engine.run(readPeople).then(
-        mapped((people) =>
-          people.map(({ slug, name, owner }) => ({
-            person: slug,
-            name,
-            owner,
-          })),
-        ),
-      ),
+    people: () => engine.run(readPeople).then(shown),
+    pickable: (owner) =>
+      engine.run(readVisiblePeople, { owner: owner.person }).then(shown),
     services: () => engine.run(streamingServices),
     history: (household, owner) =>
       engine.run(householdHistory({ household }), { owner: owner.person }),
@@ -242,7 +247,7 @@ export async function newHouseholdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPerson[] | null> {
-  const people = await households.people()
+  const people = await households.pickable(owner)
   if (people.exitCode !== 0) return failed(people)
   return people.output.filter((p) => p.person !== owner.person)
 }
@@ -254,9 +259,10 @@ export async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people, services, history] = await Promise.all([
+  const [found, people, pickable, services, history] = await Promise.all([
     households.read(household, owner),
     households.people(),
+    households.pickable(owner),
     households.services(),
     households.history(household, owner),
   ])
@@ -265,6 +271,7 @@ export async function householdPage(
       ? 'unknown'
       : failed(found)
   if (people.exitCode !== 0) return failed(people)
+  if (pickable.exitCode !== 0) return failed(pickable)
   const h = found.output
   const members = new Set(h.members)
   const creator = people.output.find((p) => p.person === h.createdBy)
@@ -272,7 +279,7 @@ export async function householdPage(
     ...entryOf(h, people.output),
     createdBy: creator?.name ?? h.createdBy,
     createdOn: h.createdOn,
-    others: people.output.filter((p) => !members.has(p.person)),
+    others: pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
     services: servicesOf(h, services),
     history: historyOf(history, people.output),

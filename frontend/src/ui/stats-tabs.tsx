@@ -6,14 +6,18 @@ import { YEAR_IN_REVIEW } from './year-in-review.copy'
 // The year tabs of the Estatísticas (#621): "Tudo", then each year she has
 // an Assistida in, the latest first. Each tab is a link (`?ano=2025`), so
 // switching works without JavaScript. A year with her Retrospectiva on
-// offer (#624) leads to it under the tabs. The kind switch (#629) sits
-// above them. On her Perfil (#627) the links
-// are the public ones.
+// offer (#624) leads to it under the tabs; in the app every year tab does,
+// since the Retrospectiva of a year not offered yet says when it opens, and
+// "Tudo" leads to the latest one on offer (#927). The kind switch (#629)
+// sits above them. On her Perfil (#627) the links are the public ones.
 
 /** Where a tab and a Retrospectiva lead. */
 export interface StatsLinks {
   readonly stats: (slug: string, year: number | null, kind: StatsKind) => string
   readonly review: (slug: string, year: number, kind: StatsKind) => string
+  /** The Retrospectiva page tells a year not offered yet too (#927), so
+   * every year tab leads to it. */
+  readonly anyYear?: boolean
 }
 
 const TAB = buttonVariants({
@@ -49,7 +53,24 @@ export function StatsKindTabs({
   )
 }
 
-const OWN_LINKS: StatsLinks = { stats: statsPath, review: yearInReviewPath }
+const OWN_LINKS: StatsLinks = {
+  stats: statsPath,
+  review: yearInReviewPath,
+  anyYear: true,
+}
+
+/** The Retrospectiva the tabs lead to: the year shown, or all time the
+ * latest on offer; null for none. */
+const reviewOf = (
+  current: number | null,
+  reviewYears: ReadonlyArray<number>,
+  links: StatsLinks,
+) =>
+  current === null
+    ? (reviewYears[0] ?? null)
+    : links.anyYear === true || reviewYears.includes(current)
+      ? current
+      : null
 
 export function StatsYearTabs({
   slug,
@@ -64,7 +85,7 @@ export function StatsYearTabs({
   years: ReadonlyArray<number>
   /** The year shown; null is all time. */
   current: number | null
-  /** The years of her Retrospectivas on offer. */
+  /** The years of her Retrospectivas on offer, the latest first. */
   reviewYears: ReadonlyArray<number>
   /** What the page counts (#629), kept by every tab. */
   kind?: StatsKind
@@ -73,6 +94,7 @@ export function StatsYearTabs({
 }) {
   if (years.length === 0) return null
   const tabs = [null, ...years.toReversed()]
+  const review = reviewOf(current, reviewYears, links)
   return (
     <div className="flex flex-col items-start gap-md">
       <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
@@ -87,12 +109,12 @@ export function StatsYearTabs({
           </a>
         ))}
       </nav>
-      {current !== null && reviewYears.includes(current) && (
+      {review !== null && (
         <a
-          href={links.review(slug, current, kind)}
+          href={links.review(slug, review, kind)}
           className={buttonVariants({ variant: 'link' })}
         >
-          {YEAR_IN_REVIEW.link.year(current)} →
+          {YEAR_IN_REVIEW.link.year(review)} →
         </a>
       )}
     </div>

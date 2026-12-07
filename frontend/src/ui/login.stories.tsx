@@ -15,9 +15,18 @@ type Story = StoryObj<typeof meta>
 
 export const SignIn: Story = {
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const button = canvas.getByRole('link', { name: LOGIN.google })
+    await expect(button).toHaveAttribute('href', '/auth/google')
+    // What filmes is comes first, above the button (#921).
+    const intro = canvas.getByText(LOGIN.intro.lead)
+    await expect(intro).toBeVisible()
     await expect(
-      within(canvasElement).getByRole('link', { name: LOGIN.google }),
-    ).toHaveAttribute('href', '/auth/google')
+      canvas.getByRole('img', { name: LOGIN.intro.picture }),
+    ).toBeVisible()
+    await expect(
+      intro.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   },
 }
 

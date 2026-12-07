@@ -1,8 +1,9 @@
 // "Avisos neste aparelho" on Meu gosto (#582) over the build, on the
 // fixture copy: with the notifications permission granted and a stubbed
 // `pushManager`, the switch stores this browser's Inscrição de aviso for
-// the logged-in Pessoa, and turning it off removes it. The server of the
-// e2e has no VAPID key, so the page gets a stand-in one. Each project has
+// the logged-in Pessoa, and turning it off removes it. The server has a
+// throwaway VAPID key (`playwright.config.ts`), and the subscriptions point
+// at the stand-in Google's push service. Each project has
 // its own Dono, on the same copy. Then the service worker's side (#584): a
 // push delivered through the DevTools protocol shows the Aviso, and its
 // click opens the Como foi page.
@@ -13,7 +14,9 @@ import {
   recommendSession,
   sessionTonight,
 } from '@filmes/engine'
+import { createECDH, randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
+import { localPushEndpoint } from './servers'
 import {
   engineRun,
   expect,
@@ -24,17 +27,34 @@ import {
   test,
 } from './support'
 
+/** A browser's subscription at `endpoint` with real keys, so an Aviso the
+ * server sends to it encrypts and reaches the stand-in push service. */
+const subscriptionAt = (endpoint: string) => {
+  const browserKey = createECDH('prime256v1')
+  browserKey.generateKeys()
+  return {
+    endpoint,
+    keys: {
+      p256dh: browserKey.getPublicKey().toString('base64url'),
+      auth: randomBytes(16).toString('base64url'),
+    },
+  }
+}
+
 /** A `pushManager` that subscribes without a push service; the
  * subscription outlives a page load, as a real one does. */
-function stubPushManager(endpoint: string) {
+function stubPushManager({
+  endpoint,
+  keys,
+}: {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}) {
   const KEY = 'stub-push-subscribed'
   const subscribed = () => sessionStorage.getItem(KEY) !== null
   const subscription = {
     endpoint,
-    toJSON: () => ({
-      endpoint,
-      keys: { p256dh: 'BStubKey', auth: 'stubAuth' },
-    }),
+    toJSON: () => ({ endpoint, keys }),
     unsubscribe: async () => {
       sessionStorage.removeItem(KEY)
       return true
@@ -60,12 +80,9 @@ test('the switch stores her browser’s subscription and takes it out', async ({
     info.project.name === 'desktop'
       ? ['bruno', 'bruno@example.org']
       : ['vera', 'vera@example.org']
-  const endpoint = `https://push.example/${info.project.name}`
+  const endpoint = localPushEndpoint(info.project.name)
   await context.grantPermissions(['notifications'])
-  await page.addInitScript(stubPushManager, endpoint)
-  await page.route('**/avisos/chave', (route) =>
-    route.fulfill({ json: { publicKey: 'BAEC' } }),
-  )
+  await page.addInitScript(stubPushManager, subscriptionAt(endpoint))
   const stored = async () =>
     (await engineRun((engine) => engine.run(pushSubscriptions(person)))).map(
       (s) => s.endpoint,
@@ -238,7 +255,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
 }, info) => {
   const [person, name] =
     info.project.name === 'desktop' ? ['rosa', 'Rosa'] : ['quim', 'Quim']
-  const endpoint = `https://push.example/link-${info.project.name}`
+  const endpoint = localPushEndpoint(`link-${info.project.name}`)
   const stored = async (slug: string) =>
     (await engineRun((engine) => engine.run(pushSubscriptions(slug)))).map(
       (s) => s.endpoint,
@@ -251,10 +268,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
   try {
     await guest.grantPermissions(['notifications'])
     const participant = await guest.newPage()
-    await participant.addInitScript(stubPushManager, endpoint)
-    await participant.route('**/avisos/chave', (route) =>
-      route.fulfill({ json: { publicKey: 'BAEC' } }),
-    )
+    await participant.addInitScript(stubPushManager, subscriptionAt(endpoint))
     await participant.goto(link.href)
     await participant.getByRole('link', { name, exact: true }).click()
     await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
@@ -288,7 +302,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     // Another Session's link cannot subscribe her: she is not among its
     // Presentes.
     const refused = await participant.evaluate(
-      async ({ sessao, chave, presente }) =>
+      async ({ sessao, chave, presente, subscription }) =>
         (
           await fetch('/participar/avisos', {
             method: 'POST',
@@ -298,10 +312,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
               chave,
               presente,
               action: 'subscribe',
-              subscription: {
-                endpoint: 'https://push.example/other',
-                keys: { p256dh: 'BStubKey', auth: 'stubAuth' },
-              },
+              subscription,
             }),
           })
         ).status,
@@ -309,6 +320,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
         sessao: other.searchParams.get('sessao'),
         chave: other.searchParams.get('chave'),
         presente: person,
+        subscription: subscriptionAt(localPushEndpoint('other')),
       },
     )
     expect(refused).toBe(404)

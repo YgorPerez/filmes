@@ -2,8 +2,9 @@ import { ChartTable } from './chart-table'
 
 // A year of Assistidas as a calendar (#611): a column per week, a row per
 // weekday from Sunday, each day darker the more films it had (1, 2, 3, 4
-// or more). 53 weeks scroll sideways on a phone. The drawing is for the
-// eye; the table lists each day with films.
+// or more), under the chart's title. It fills the page's width (#927),
+// and 53 weeks scroll sideways on a phone. The drawing is for the eye; the
+// table lists each day with films.
 
 export interface CalendarDay {
   /** `YYYY-MM-DD`. */
@@ -81,19 +82,24 @@ export function CalendarHeat({
     .filter((day) => day.count > 0)
     .toSorted((a, b) => utc(a.date) - utc(b.date))
   return (
-    <figure className="m-0">
+    <figure className="m-0 flex w-full flex-col gap-xs">
+      {/* The title the eye reads; the table's caption is the one a screen
+       * reader reads. */}
+      <p aria-hidden="true" className="text-meta font-semibold text-ink">
+        {caption}
+      </p>
       <div
         aria-label={caption}
-        className="overflow-x-auto"
+        className="w-full overflow-x-auto"
         role="region"
         tabIndex={0}
       >
         <svg
           aria-hidden="true"
           focusable="false"
-          height={height}
+          className="block h-auto w-full"
+          style={{ minWidth: width }}
           viewBox={`0 0 ${width} ${height}`}
-          width={width}
         >
           {cells.map((cell) => (
             <g key={cell.date}>

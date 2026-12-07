@@ -12,7 +12,7 @@ export const STREMIO = {
   renew: 'Gerar um link novo',
   renewHint: 'O link antigo para de funcionar.',
   disconnect: 'Desconectar',
-  otherOwner: 'O Stremio de outra Dona é ela quem conecta, na página dela.',
+  otherOwner: 'Cada Dono conecta o próprio Stremio, em Meu gosto.',
   link: {
     title: 'Seu link do Stremio',
     install: 'Instalar no Stremio',
