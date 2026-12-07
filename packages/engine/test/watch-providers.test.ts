@@ -42,7 +42,7 @@ const HOURS = {
   ],
   ads: [],
   rent: [
-    { id: 3, name: 'Google Play Movies', logo: null },
+    { id: 3, name: 'Google Play Filmes', logo: null },
     {
       id: 2,
       name: 'Apple TV',
