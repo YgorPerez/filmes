@@ -9,14 +9,19 @@ import { buttonClass } from './ds/button'
 import { EmptyState } from './ds/empty-state'
 import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton } from './film-view'
+import { ScreenBackLink } from './ds/screen'
+import { useBack } from './came-from'
+import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 // The film page (#472), `/filme/<id>`, and a Série de TV's (#529),
 // `/serie/<id>`: the room's canvas around `FilmView` (#990), the same view
 // the Galeria's sheet shows. The column is the phone's first, 16px
-// gutters, and keeps the tab bar's room at the foot.
+// gutters, and keeps the tab bar's room at the foot. Over it, the way back:
+// to the page she came from in the app (the Galeria, the Cartaz, a
+// search), else to Explorar (#1039).
 
 const MAIN =
-  'mx-auto flex w-full max-w-[720px] flex-col bg-canvas px-4 pt-4 pb-tab-room font-ui text-fg min-[900px]:pt-6'
+  'mx-auto flex w-full max-w-[720px] flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:pt-6'
 
 /** The page, or the block that says the engine failed (`null`), with what
  * the last action did (`notice`) or why not (`refusal`); without `friends`
@@ -38,8 +43,10 @@ export function FilmScreen({
   providers?: WatchProviders | null
   done?: ShowDone
 }) {
+  const back = useBack(BACK_TO_EXPLORE)
   return (
     <main className={MAIN}>
+      <ScreenBackLink back={back} />
       {page === null ? (
         <div className="py-10">
           <EmptyState icon="alert" title={FILM_PAGE.unavailableTitle}>
@@ -64,6 +71,7 @@ export function FilmScreen({
 export function FilmScreenSkeleton() {
   return (
     <main className={MAIN}>
+      <ScreenBackLink back={BACK_TO_EXPLORE} />
       <FilmViewSkeleton />
     </main>
   )
