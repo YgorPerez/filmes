@@ -438,8 +438,8 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -912,8 +912,8 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -1384,8 +1384,8 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,

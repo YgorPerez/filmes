@@ -358,7 +358,7 @@ describe('the Cartaz model', () => {
 
   test('the card header has the w500 poster, rating, Portuguese title and synopsis', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
+    const session = await recommend(fixture, { attendees: ['dono'], count: 6 })
     const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
     const out = await fixture.ok(
@@ -414,7 +414,7 @@ describe('the synopsis (#385)', () => {
 
   test('a film with no overview in either language has no synopsis', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
+    const session = await recommend(fixture, { attendees: ['dono'], count: 6 })
     const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
     const out = await fixture.ok(
@@ -475,7 +475,7 @@ describe('the Ficha técnica on the card (#572)', () => {
 describe('the trailer (#289)', () => {
   test('each card links the official YouTube trailer, pt-BR first, then English', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
+    const session = await recommend(fixture, { attendees: ['dono'], count: 6 })
     const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
     const out = await fixture.ok(
@@ -541,7 +541,7 @@ describe('the Cartaz model', () => {
 
   test('leaving by a Restrição or a Veto says which', async () => {
     const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono'] })
+    const first = await recommend(fixture, { attendees: ['dono'], count: 6 })
     const id = first.session.id
     const f = first.films
     await fixture.ok(
@@ -559,7 +559,10 @@ describe('the Cartaz model', () => {
     ).dropped.map((s) => `${s.position} ${s.title} (${s.reason})`)
 
     expect(reasons).toContain(`1 ${f[0]!.title} (seu Veto: “não vejo esse”)`)
-    expect(reasons).toContain(`4 ${f[3]!.title} (até 1h50)`)
+    // Sal e Ferrugem runs over 1h50.
+    const salt = f.findIndex((g) => g.id === 'tt9000105')
+    expect(salt).toBeGreaterThan(0)
+    expect(reasons).toContain(`${salt + 1} ${f[salt]!.title} (até 1h50)`)
   })
 })
 

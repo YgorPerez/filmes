@@ -185,8 +185,8 @@ exports[`avaliar, as recorded > gives the recorded result and report 1`] = `
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -689,8 +689,8 @@ Quanto das Notas retidas foi 4 ou mais, pela Força mais alta a favor do filme n
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
@@ -904,7 +904,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           "weak": 0.3,
         },
         "utility": {
-          "maxEvidence": 5,
+          "decay": 0.8,
         },
       },
     },
@@ -1109,7 +1109,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           "weak": 0.3,
         },
         "utility": {
-          "maxEvidence": 5,
+          "decay": 0.8,
         },
       },
     },
@@ -1314,7 +1314,7 @@ exports[`avaliar, as recorded > the grid gives the recorded best weights and rep
           "weak": 0.3,
         },
         "utility": {
-          "maxEvidence": 5,
+          "decay": 0.8,
         },
       },
     },
@@ -1591,7 +1591,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               "weak": 0.3,
             },
             "utility": {
-              "maxEvidence": 5,
+              "decay": 0.8,
             },
           },
         },
@@ -1796,7 +1796,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               "weak": 0.3,
             },
             "utility": {
-              "maxEvidence": 5,
+              "decay": 0.8,
             },
           },
         },
@@ -2001,7 +2001,7 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
               "weak": 0.3,
             },
             "utility": {
-              "maxEvidence": 5,
+              "decay": 0.8,
             },
           },
         },
@@ -2076,11 +2076,11 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
           ],
         },
         "utility": {
-          "maxEvidence": [
-            3,
-            5,
-            8,
-            10,
+          "decay": [
+            0.5,
+            0.7,
+            0.8,
+            0.9,
           ],
         },
       },
@@ -2493,8 +2493,8 @@ Foram testados 465 conjuntos. A ordem usa a média do Recall@50 entre as amostra
         "weight": 1,
       },
       "utility": {
+        "decay": 0.8,
         "k": 1,
-        "maxEvidence": 5,
       },
       "watchProviders": {
         "reach": 200,
