@@ -1,9 +1,10 @@
-// The marks under a film: Já vi per Presente with a Nota and what each
-// thought, Trocar, the stars and the comment.
+// The marks under a film: on the closed card, Trocar and Já vi per
+// Presente with a Nota and what each thought; in the card's fold (#934),
+// Nunca mais, the stars and the comment.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
-import { FilmMarksControls } from './billboard-card-marks'
+import { FilmMarksControls, FoldedMarksControls } from './billboard-card-marks'
 import { MODEL } from './billboard.fixture'
 import type { FilmMarks } from './billboard-marks'
 
@@ -43,6 +44,23 @@ type Story = StoryObj<typeof meta>
 export const Unmarked: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const swap = canvas.getByRole('button', { name: 'Trocar' })
+    await userEvent.click(swap)
+    await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** The fold's marks (#934): Nunca mais, the stars, Já vi, mas reveria and
+ * Comentar. */
+function HeldFolded(props: Parameters<typeof FoldedMarksControls>[0]) {
+  const [marks, setMarks] = useState(props.marks)
+  return <FoldedMarksControls {...props} marks={marks} onChange={setMarks} />
+}
+
+export const InTheFold: Story = {
+  render: (args) => <HeldFolded {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
     const star = canvas.getByRole('button', { name: '3 de 5' })
     await userEvent.click(star)
     await expect(star).toHaveAttribute('aria-pressed', 'true')
@@ -61,6 +79,7 @@ export const SeenWithRatings: Story = {
 }
 
 export const StarsAndComment: Story = {
+  render: (args) => <HeldFolded {...args} />,
   args: {
     marks: { ...NO_MARKS, stars: 4, comment: 'parece bom pra domingo' },
   },

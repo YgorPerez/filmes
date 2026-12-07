@@ -230,10 +230,10 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
     await user.click(screen.getByLabelText(SESSIONS.session.menu))
     const { menu } = opened()
     const rows = within(menu).getAllByRole('listitem')
+    // Pessoas and Pedido are in the head of an open Session: the menu
+    // does not repeat them (#934).
     expect(rows.map((row) => row.textContent)).toEqual([
       SESSIONS.list.feedback,
-      SESSIONS.editAttendees.title,
-      SESSION_EDIT.menu,
       SESSIONS.session.groupStats,
       'Link para os Presentes',
       'Copiar link',
@@ -679,8 +679,9 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
         refusal="regerar"
       />,
     )
-    // The redo is said by the Cartaz's own line ("Refeito: ..."), #272.
-    expect(screen.getByText(/^Refeito:/)).toBeTruthy()
+    // The redo is said by the Cartaz's own line ("Refeito: ..."), #272,
+    // and again in the toast at the top of the window, #934.
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(2)
     const [warnings, addition] = screen.getAllByRole('status')
     expect(warnings!.textContent).toBe(
       `${SESSIONS.session.warnings}só 2 passaram nas Restrições`,
