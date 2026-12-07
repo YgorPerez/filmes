@@ -41,7 +41,11 @@ export const TAB_LANDINGS = {
   you: {
     signedInAs: 'Entrou com',
     taste: 'Seu gosto',
-    myTaste: { label: 'Meu gosto', hint: 'Vetos, Ajustes e o que você disse' },
+    myTaste: { label: 'Meu gosto', hint: 'Seu gosto, Vetos e Já vistos' },
+    adjustments: {
+      label: 'Ajustes',
+      hint: 'O quanto conta cada elo e o que você disse',
+    },
     ratings: { label: 'Notas', hint: 'Dar nota aos filmes que você viu' },
     choice: {
       label: 'Como o app escolhe',
@@ -62,11 +66,6 @@ export const TAB_LANDINGS = {
     account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
     operations: { label: 'Operações', hint: 'Só para admin' },
     pushFailing: 'envio falhando',
-    deleteAccount: {
-      label: 'Excluir minha conta',
-      hint: 'Exclui a conta e o que é só seu',
-    },
-    credits: { label: 'Créditos', hint: 'De onde vêm os dados' },
     logout: 'Sair',
   },
 } as const
