@@ -24,6 +24,7 @@ import {
   loginAs,
   loginAsBruno,
   section,
+  sessionLinkOn,
   snap,
   test,
 } from './support'
@@ -254,12 +255,7 @@ async function sharedLink(page: Page, person: string) {
     ),
   )
   await page.goto(`/sessoes/${opened.session.id}`)
-  await page.getByLabel('Mais ações da Sessão').click()
-  const href = await page
-    .getByRole('link', { name: 'Link para os Presentes' })
-    .getAttribute('href')
-  if (!href) throw new Error('the Session had no link')
-  return new URL(href, page.url())
+  return new URL(await sessionLinkOn(page))
 }
 
 test('a Presente opts in to the Lembrete from the Session link', async ({

@@ -34,6 +34,7 @@ import {
   openVia,
   recommendNew,
   roomForOpenSessions,
+  sessionLinkOn,
   snap,
   test,
 } from './support'
@@ -87,16 +88,11 @@ const sessionFile = async (id: string) =>
     (s) => s.id === id,
   )
 
-/** The Link para os Presentes sits in the head's ⋯ menu (#272). */
+/** The head's ⋯ menu (#272). */
 const openMenu = (page: Page) => page.getByLabel('Mais ações da Sessão').click()
 
 const sessionLinkFor = async (page: Page, person: string) => {
-  await openMenu(page)
-  const shared = await page
-    .getByRole('link', { name: 'Link para os Presentes' })
-    .getAttribute('href')
-  if (!shared) throw new Error('the Session had no link')
-  const href = new URL(shared)
+  const href = new URL(await sessionLinkOn(page))
   href.searchParams.set('presente', person)
   return href.href
 }
@@ -588,11 +584,8 @@ test('the Dono shares the current films with a Presente who has no login', async
   await loginAsBruno(page)
   const ownerPage = await page.goto(`/sessoes/${opened.session.id}`)
   expect(ownerPage?.headers()['cache-control']).toContain('no-store')
-  await page.getByLabel('Mais ações da Sessão').click()
-  const link = page.getByRole('link', { name: 'Link para os Presentes' })
-  await expect(link).toBeVisible()
   await snap(page, info, 'sessao-link')
-  const href = new URL((await link.getAttribute('href')) ?? '', page.url())
+  const href = new URL(await sessionLinkOn(page))
   await asParticipant(browser, undefined, async (participant) => {
     const response = await participant.goto(href.href)
     expect(response?.headers()).toMatchObject({
@@ -679,14 +672,10 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
 async function sharedLinkOf(page: Page, path: string) {
   await loginAsBruno(page)
   await page.goto(path)
-  await openMenu(page)
-  const share = page.getByRole('link', { name: 'Link para os Presentes' })
-  const shared = await share.getAttribute('href')
-  if (!shared) throw new Error('the Session had no link')
+  const shared = await sessionLinkOn(page)
   await page.reload()
-  await openMenu(page)
-  await expect(share).toHaveAttribute('href', shared)
-  return { share, shared }
+  expect(await sessionLinkOn(page)).toBe(shared)
+  return shared
 }
 
 /** The link opens no films without the Presente's choice, nor for another
@@ -733,7 +722,9 @@ test('the link only works for its Session while it is open', async ({
   const session = await open('teo')
   const other = await open('iara')
   const path = `/sessoes/${session}`
-  const { share, shared } = await sharedLinkOf(page, path)
+  const shared = await sharedLinkOf(page, path)
+  const invite = (on: Page) =>
+    on.getByRole('button', { name: /^(Mostrar QR|Chamar alguém)$/u })
 
   await asParticipant(browser, undefined, async (participant, guest) => {
     await linkOpensOnlyItsSession(participant, shared, session, other)
@@ -746,15 +737,13 @@ test('the link only works for its Session while it is open', async ({
         name: 'Sex, 20 nov',
       }),
     ).toBeVisible()
-    await expect(
-      participant.getByRole('link', { name: 'Link para os Presentes' }),
-    ).toHaveCount(0)
+    await expect(invite(participant)).toHaveCount(0)
 
     await engineRun((engine) =>
       engine.run(recordFeedback({ session, film: null }), { owner: 'bruno' }),
     )
     await page.reload()
-    await expect(share).toHaveCount(0)
+    await expect(invite(page)).toHaveCount(0)
     await participant.goto(shared)
     await expect(
       participant.getByRole('heading', { name: 'Essa Sessão já fechou' }),
@@ -1770,8 +1759,8 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
       ),
     )
     await page.reload()
-    await openMenu(page)
   }
+  await openMenu(page)
   await snap(page, info, 'excluir-sessao-menu')
   await page.getByRole('button', { name: 'Excluir', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Excluir Sessão?' })
@@ -1878,10 +1867,14 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   await page.getByRole('checkbox', { name: 'Teo' }).check()
   await page.getByLabel('Em uma frase', { exact: false }).fill('algo leve')
   // The choice comes once she presses Recomendar (#933), not before.
-  await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toHaveCount(0)
+  await expect(
+    page.getByText(/^Você já abriu a Sessão de hoje com/),
+  ).toHaveCount(0)
   await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
   const go = page.getByRole('button', { name: 'Continuar nela' })
-  await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toBeVisible()
+  await expect(
+    page.getByText(/^Você já abriu a Sessão de hoje com/),
+  ).toBeVisible()
   const id = (await go.getAttribute('value')) ?? ''
   const before = await sessionFile(id)
   await snap(page, info, 'sessoes-nova-continuar')

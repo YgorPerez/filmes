@@ -8,12 +8,9 @@ const who = (owner: string | null) => owner ?? 'quem te mandou o link'
 
 export const PARTICIPATION = {
   share: 'Link para os Presentes',
-  copy: 'Copiar link',
-  copied: 'Link copiado',
   /** What Compartilhar sends with the link (#655). */
   shareTitle: 'Filme de hoje',
   shareText: 'Vem escolher o filme de hoje:',
-  manual: 'Selecione o link abaixo para copiar.',
   /** The link's tab and its preview in a chat. */
   preview: (owner: string | null, names: readonly string[]) => ({
     title: owner
@@ -84,6 +81,10 @@ export const PARTICIPATION = {
  * read by the room. */
 export const SESSION_QR = {
   show: 'Mostrar QR',
+  /** A Dono alone (#1037): the one quiet way to let someone in. */
+  invite: 'Chamar alguém',
+  /** Beside the buttons of a group's Cartaz (#1037). */
+  codeShort: 'Código',
   title: 'Entrem pelo celular',
   lead: 'Aponte a câmera para o código: cada um toca no seu nome e vota nos filmes.',
   image: 'QR code do link para os Presentes',
