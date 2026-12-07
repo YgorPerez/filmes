@@ -301,7 +301,7 @@ describe('recomendar opens the Session', () => {
     // The child Restrição's report and stored keys differ
     // (`maxAgeRating`, `max_age_rating`).
     const asked = Effect.runSync(
-      readConstraints({ maxDuration: 120, unseen: true, child: 7 }),
+      readConstraints({ maxDuration: 120, unseen: false, child: 7 }),
     )
 
     const context = sessionContext('duas horas', ['leve'], asked)
@@ -312,7 +312,7 @@ describe('recomendar opens the Session', () => {
       moods: ['leve'],
       constraints: [
         { name: 'child', age: 7, max_age_rating: '6' },
-        { name: 'unseen' },
+        { name: 'unseen', off: true },
       ],
     })
   })

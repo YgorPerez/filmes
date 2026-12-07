@@ -21,7 +21,9 @@ const openWithOthers = async (fixture: ReturnType<typeof useFixture>) => {
     OWNER,
   )
   const wider = await fixture.ok(
-    recommend({ attendees: ['bruno', 'iara'], count: 12 }),
+    // A film they saw would not pass the Session's "Só filmes que ninguém
+    // viu", on by default (#996).
+    recommend({ attendees: ['bruno', 'iara'], count: 12, unseen: true }),
   )
   const shown = new Set(opened.films.map((f) => f.id))
   const others = wider.films.filter((f) => !shown.has(f.id))

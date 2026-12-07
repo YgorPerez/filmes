@@ -107,6 +107,7 @@ test('an exception does not lift a Veto or `unseen`', async () => {
   const seen = await recommend(fixture, {
     attendees: ['dono'],
     count: 100,
+    unseen: false,
   })
   const seenOnly = ids(seen).find((id) => !ids(out).includes(id))
   expect(seenOnly).toBeDefined()

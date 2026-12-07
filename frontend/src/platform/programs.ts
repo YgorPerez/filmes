@@ -84,7 +84,8 @@ const presetFieldsOf = ({
       since,
       until,
       language,
-      unseen,
+      // On by default in a Sessão (#996): only the "off" is the Programa's.
+      unseen: unseen === false ? false : undefined,
       noSlow,
       noSad,
     }).filter(([, value]) => value !== undefined),

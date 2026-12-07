@@ -101,6 +101,8 @@ describe('recommend', () => {
       attendees: ['dono', 'Iara'],
       rule: 'by',
       by: 'iara',
+      // Inverno em Lisboa, Iara's first, is one Bruno saw (#996).
+      unseen: false,
     })
 
     assert.deepEqual(output.rule, { name: 'by', person: 'iara' })
@@ -185,9 +187,13 @@ describe('recommend', () => {
     assert.ok(
       dashed.startsWith("o Clima '--sem-ja-visto' não está no vocabulário"),
     )
-    // A Clima that looks like a flag asks for no Restrição: only the Série
-    // na ordem, on by default (#165).
-    assert.deepEqual(Object.keys(output.constraints), ['series_order'])
+    // A Clima that looks like a flag asks for no Restrição: only the ones
+    // on by default, "Só filmes que ninguém viu" (#996) and the Série na
+    // ordem (#165).
+    assert.deepEqual(Object.keys(output.constraints), [
+      'unseen',
+      'series_order',
+    ])
     assert.ok(Array.isArray(output.films[0].filmLines))
   })
 
@@ -201,6 +207,8 @@ describe('recommend', () => {
       language: 'pt',
       childAge: 7,
       triggers: ['a dog dies'],
+      // Maré Baixa, the one left, is one Bruno rated (#996).
+      unseen: false,
     })
 
     assert.deepEqual(Object.keys(output.constraints).sort(), [
@@ -209,6 +217,7 @@ describe('recommend', () => {
       'language',
       'series_order',
       'trigger',
+      'unseen',
     ])
     assert.equal(output.constraints.child.age, 7)
     assert.deepEqual(output.constraints.trigger.themes, ['a dog dies'])
@@ -342,15 +351,18 @@ describe('recommend', () => {
   test('withPeople takes a name or a QID and keeps only their films', async () => {
     const { ok } = await connect(useFixture())
 
+    // Ponte Aérea is one Bruno saw: the Session keeps it with unseen off.
     const byName = await ok('recommend', {
       attendees: ['dono'],
       count: 100,
       withPeople: ['Rita Lobo'],
+      unseen: false,
     })
     const byId = await ok('recommend', {
       attendees: ['dono'],
       count: 100,
       withPeople: ['Q9001902'],
+      unseen: false,
     })
 
     // Escala em Lisboa has her past the first 3 credits.

@@ -240,6 +240,8 @@ export const SESSIONS = {
       noViolence: 'nada violento',
       noSad: 'nada triste',
       unseen: 'nada repetido',
+      /** "Só filmes que ninguém viu" turned off (#996). */
+      seenToo: 'já vistos também',
       watchlistOnly: 'só das listas',
       /** As the Cartaz's top says it (#500). */
       onlyOurs: 'só no que vocês têm',

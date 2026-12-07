@@ -169,6 +169,7 @@ describe('the Nova Sessão form, what it posts', () => {
       screen.getByLabelText(copy.triggers, { exact: false }),
       'animal morre',
     )
+    // On by default (#996): a tap turns it off.
     await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
     await user.click(screen.getByRole('checkbox', { name: copy.noViolence }))
@@ -195,7 +196,7 @@ describe('the Nova Sessão form, what it posts', () => {
         language: 'pt',
         child: 7,
         triggers: ['animal morre'],
-        unseen: true,
+        unseen: false,
         noSlow: true,
         noViolence: true,
         noSad: true,
@@ -580,7 +581,6 @@ const DRAFT: NewSessionDraft = {
     child: 7,
     triggers: ['aranha'],
     similar: ['tt9001904'],
-    unseen: true,
     noSlow: true,
     noViolence: true,
     noSad: true,
@@ -848,7 +848,7 @@ describe('the bar by Recomendar (#272)', () => {
     showDraft(DRAFT)
     const bar = screen.getByText(/nada lento/u)
     expect(bar.textContent).toBe(
-      'Iara · leve · até 2h · nada lento · nada violento · nada triste · nada repetido · com criança de 7 anos · + 3 limites',
+      'Iara · leve · até 2h · nada lento · nada violento · nada triste · com criança de 7 anos · + 3 limites',
     )
     const user = userEvent.setup()
     await user.click(noMood('pra rir'))
@@ -856,6 +856,9 @@ describe('the bar by Recomendar (#272)', () => {
     expect(bar.textContent).toContain(
       'até 2h · nada pra rir nem tenso · nada lento',
     )
+    // "Só filmes que ninguém viu" is the default: the bar says it off (#996).
+    await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
+    expect(bar.textContent).toContain('nada triste · já vistos também')
   })
 
   it('says só de a Clima (#444)', async () => {

@@ -131,7 +131,8 @@ describe('seenCheck', () => {
     const fixture = useFixture()
     const opened = await open(fixture)
     const ranked = await fixture.ok(
-      recommend({ attendees: ['dono', 'teo'], count: 30 }),
+      // As the Session asks: no film a Presente saw (#996).
+      recommend({ attendees: ['dono', 'teo'], count: 30, unseen: true }),
       own(fixture),
       { owner: 'bruno' },
     )

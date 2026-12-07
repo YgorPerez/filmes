@@ -335,7 +335,9 @@ export default defineTool({
     unseen: z
       .boolean()
       .optional()
-      .describe('tira os filmes que algum Presente já viu'),
+      .describe(
+        'só filmes que nenhum Presente viu: ligado por padrão em toda Sessão; `false` desliga, e o filme visto concorre sem peso contra',
+      ),
     noSad: z
       .boolean()
       .optional()

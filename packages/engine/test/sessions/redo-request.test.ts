@@ -23,7 +23,8 @@ const ASKED: RecommendSessionRequest = {
   child: 7,
   language: 'pt',
   triggers: ['spider'],
-  unseen: true,
+  // Only the off is stored, since on is the default (#996).
+  unseen: false,
   noSlow: true,
   noViolence: true,
   noSad: true,
@@ -61,7 +62,7 @@ describe('sessionRedoRequest', () => {
       child: 7,
       language: 'pt',
       triggers: ['spider'],
-      unseen: true,
+      unseen: false,
       noSlow: true,
       noViolence: true,
       noSad: true,
@@ -84,7 +85,8 @@ describe('sessionRedoRequest', () => {
   test('leaves out what the version did not ask, and a Restrição that no longer exists', async () => {
     const fixture = useFixture()
     const opened = await fixture.ok(
-      recommendSession({ attendees: ['dono'], child: 0 }),
+      // With every film Bruno saw left in, a child's list still has some.
+      recommendSession({ attendees: ['dono'], child: 0, unseen: false }),
     )
     const id = opened.session.id
     const file = doc('sessions', `${id}.md`)
@@ -104,6 +106,7 @@ describe('sessionRedoRequest', () => {
       count: opened.films.length,
       moods: [],
       child: 0,
+      unseen: false,
     })
   })
 
