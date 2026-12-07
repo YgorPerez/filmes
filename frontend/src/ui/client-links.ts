@@ -27,7 +27,7 @@ type AppRouter = ReturnType<typeof useRouter>
  * browser should. */
 export function routerHref(
   anchor: HTMLAnchorElement,
-  router: Pick<AppRouter, 'getMatchedRoutes' | 'buildLocation'>,
+  router: Pick<AppRouter, 'getMatchedRoutes' | 'options'>,
   here: Location,
 ): string | null {
   if (anchor.hasAttribute('download') || anchor.hasAttribute('data-reload'))
@@ -51,7 +51,8 @@ export function routerHref(
   const href = `${url.pathname}${url.search}${url.hash}`
   // The router writes some queries its own way (`p=a,b` as `p=a%2Cb`): an
   // address it would not keep as the link wrote it is the browser's.
-  return router.buildLocation({ to: '/', href }).href === href ? href : null
+  const { parseSearch, stringifySearch } = router.options
+  return stringifySearch(parseSearch(url.search)) === url.search ? href : null
 }
 
 const anchorOf = (event: Event) =>
