@@ -68,6 +68,14 @@ function Results({
   )
 }
 
+type NominateSheetProps = {
+  session: string
+  onClose: () => void
+  onDone: (reply: string) => void
+  send?: SendNominate
+  search?: (text: string) => Promise<SearchAnswer | null>
+}
+
 /** Opens as a modal once mounted; Esc and Fechar close it (`onClose`).
  * `onDone` gets the reply once a film went in. `send` and `search` are
  * the app's unless a story gives its own. */
@@ -77,13 +85,7 @@ export function NominateSheet({
   onDone,
   send = postNominate,
   search = searchFilms,
-}: {
-  session: string
-  onClose: () => void
-  onDone: (reply: string) => void
-  send?: SendNominate
-  search?: (text: string) => Promise<SearchAnswer | null>
-}) {
+}: NominateSheetProps) {
   const heading = useId()
   const dialog = useRef<HTMLDialogElement | null>(null)
   const field = useRef<HTMLInputElement | null>(null)

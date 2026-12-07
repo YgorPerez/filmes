@@ -117,6 +117,16 @@ function PersonGrid({
   )
 }
 
+type PersonFormProps = {
+  person: SeenCheckPerson
+  action: string
+  fields: Readonly<Record<string, string>>
+  dense: boolean
+  marked: number
+  onToggle: (checked: boolean) => void
+  kind: TitleKind
+}
+
 /** The grid's form: the marks and "Pronto". */
 function PersonForm({
   person,
@@ -126,15 +136,7 @@ function PersonForm({
   onToggle,
   kind,
   dense,
-}: {
-  person: SeenCheckPerson
-  action: string
-  fields: Readonly<Record<string, string>>
-  dense: boolean
-  marked: number
-  onToggle: (checked: boolean) => void
-  kind: TitleKind
-}) {
+}: PersonFormProps) {
   return (
     <PostForm
       action={action}

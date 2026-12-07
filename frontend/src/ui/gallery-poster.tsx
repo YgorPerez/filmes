@@ -127,6 +127,18 @@ function Actions({
   )
 }
 
+type RowProps = {
+  film: GalleryFilm
+  n: number
+  mark: Mark
+  open: boolean
+  list: string | null
+  onSeen?: () => void
+  onUndo?: () => void
+  onList?: () => void
+  nominate?: NominateMenu
+}
+
 /** "Já vi", "Desfazer" and the "…" menu, under the tape. */
 function Row({
   film,
@@ -138,17 +150,7 @@ function Row({
   onUndo,
   onList,
   nominate,
-}: {
-  film: GalleryFilm
-  n: number
-  mark: Mark
-  open: boolean
-  list: string | null
-  onSeen?: () => void
-  onUndo?: () => void
-  onList?: () => void
-  nominate?: NominateMenu
-}) {
+}: RowProps) {
   return (
     <div className="flex flex-wrap items-center gap-x-sm">
       {onSeen && (

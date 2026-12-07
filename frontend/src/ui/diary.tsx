@@ -33,20 +33,7 @@ const filmTitle = (film: FilmCard) => {
   return film.year === null ? title : `${title} (${film.year})`
 }
 
-/** Her Diário (`DIARY_PATH`, #593): what the last post did, the search
- * that picks the film to register (or the form of the one she picked),
- * then her entries. `diary` is null when the engine cannot run here. */
-export function DiaryScreen({
-  diary,
-  search,
-  picked,
-  current,
-  editing,
-  notice,
-  refusal,
-  more,
-  onEdit,
-}: {
+type DiaryScreenProps = {
   diary: DiaryPage | null
   search: SearchAnswer | null
   /** The film she picked to register, when the Catálogo has it. */
@@ -61,7 +48,22 @@ export function DiaryScreen({
   more?: MorePages
   /** Opens an entry's form without leaving the page. */
   onEdit?: (id: string) => void
-}) {
+}
+
+/** Her Diário (`DIARY_PATH`, #593): what the last post did, the search
+ * that picks the film to register (or the form of the one she picked),
+ * then her entries. `diary` is null when the engine cannot run here. */
+export function DiaryScreen({
+  diary,
+  search,
+  picked,
+  current,
+  editing,
+  notice,
+  refusal,
+  more,
+  onEdit,
+}: DiaryScreenProps) {
   return (
     <ImportsFrame back={DIARY.back} backTo={MY_TASTE}>
       <PageHead title={DIARY.title} lead={DIARY.lead} />

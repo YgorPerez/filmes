@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
   formProblem,
+  nameSearch,
   parseAction,
   personSearch,
   problemParam,
@@ -124,5 +125,55 @@ describe('Favoritos (#660)', () => {
       field: 'filme',
       problem: 'required',
     })
+  })
+})
+
+describe('formProblem, field by field', () => {
+  it.each<[Record<string, string>, unknown]>([
+    [{ acao: 'renomear' }, { field: 'nome', problem: 'required' }],
+    [{ acao: 'renomear', nome: 'Iara' }, null],
+    [{ acao: 'favoritos' }, null],
+    [
+      { acao: 'favoritos', adicionar: 'sim', filme: 'Q1' },
+      { field: 'filme', problem: 'film' },
+    ],
+    [{ acao: 'favoritos', adicionar: 'sim', filme: 'tt1' }, null],
+    [{ acao: 'responder' }, { field: 'texto', problem: 'required' }],
+    [{ acao: 'dar-acesso' }, { field: 'email', problem: 'required' }],
+    [
+      { acao: 'editar', tipo: 'seen', nota: '11/10' },
+      { field: 'nota', problem: 'rating' },
+    ],
+    [{ acao: 'editar', tipo: 'seen', nota: '8/10' }, null],
+    [{ acao: 'editar', tipo: 'seen' }, null],
+    [
+      { acao: 'declarar', filme_busca: 'cais' },
+      { field: 'filme', problem: 'unpicked' },
+    ],
+    [
+      { acao: 'vetar', alvo_busca: 'terror' },
+      { field: 'alvo', problem: 'unpicked' },
+    ],
+    [{ acao: 'outra' }, null],
+  ])('%o: %o', (fields, problem) => {
+    expect(formProblem(form(fields))).toEqual(problem)
+  })
+})
+
+describe('nameSearch', () => {
+  it('keeps what the Guia’s name form did, and nothing else', () => {
+    expect(nameSearch({ em: 'vetos', feito: 'gravado' })).toEqual({})
+    expect(nameSearch({ em: 'nome', feito: 'gravado', erro: 'x' })).toEqual({
+      em: 'nome',
+      feito: 'gravado',
+      erro: undefined,
+      campo: undefined,
+    })
+  })
+
+  it('keeps an item’s fato_id and drops anything else', () => {
+    const search = personSearch({ editar: 'vetos:3f2a', item: 'a b' })
+    expect(search.editar).toBe('vetos:3f2a')
+    expect(search.item).toBeUndefined()
   })
 })

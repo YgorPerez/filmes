@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { RATINGS_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
-import { CatalogSearch, filmOptions } from './film-lookup'
+import { CatalogSearch } from './film-lookup'
+import { filmOptions } from './search-items'
 import { CatalogCombobox } from './catalog-combobox'
 import { useHydrated } from './kit/fetch-form'
 import { searchFilms } from './kit/film-search'
@@ -113,20 +114,24 @@ export function RatingSearch({
   )
 }
 
+type LiveSearchProps = {
+  initial: SearchAnswer | null
+  given: Readonly<Record<string, number>>
+  pending: Readonly<Record<string, number>>
+  onRate: (film: SearchedFilm, rating: number) => void
+  loadRatings?: LoadRatings
+}
+
 function LiveSearch({
   initial,
   given,
   pending,
   onRate,
   loadRatings,
-}: {
-  initial: SearchAnswer | null
-  given: Readonly<Record<string, number>>
-  pending: Readonly<Record<string, number>>
-  onRate: (film: SearchedFilm, rating: number) => void
-  loadRatings?: LoadRatings
-}) {
-  const [shown, setShown] = useState<readonly string[]>([])
+}: LiveSearchProps) {
+  const [shown, setShown] = useState<readonly string[]>(() =>
+    initial && 'found' in initial ? initial.found.films.map((f) => f.id) : [],
+  )
   const rated = useRated(loadRatings, given, shown)
   const [picked, setPicked] = useState<FilmMatch | null>(null)
   const field = useRef<HTMLInputElement>(null)

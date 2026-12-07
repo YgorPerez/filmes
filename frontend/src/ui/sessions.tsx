@@ -707,7 +707,9 @@ function TapeReturned({ page }: { page: CartazPage }) {
   )
 }
 
-function Tape({ page }: { page: CartazPage }) {
+type TapeProps = { page: CartazPage }
+
+function Tape({ page }: TapeProps) {
   const { session } = SESSIONS
   const s = page.session
   const billboard = page.billboard
@@ -1023,9 +1025,8 @@ type TonightProps = {
  * is among the Presentes, and her Confirmar. */
 function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   const attends = billboard.attendees.some((person) => person.owner)
-  const missing = billboard.attendees.filter((person) =>
-    tonight.waiting.includes(person.slug),
-  )
+  const waits = new Set(tonight.waiting)
+  const missing = billboard.attendees.filter((person) => waits.has(person.slug))
   const waiting = {
     you: missing.some((person) => person.owner),
     others: missing.filter((p) => !p.owner).map((person) => person.name),

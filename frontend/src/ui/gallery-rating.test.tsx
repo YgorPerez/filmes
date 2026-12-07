@@ -166,7 +166,7 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
     )
 
     expect(leave()).toBe(false)
-    expect(onUnsaved).toHaveBeenLastCalledWith(false)
+    expect(onUnsaved).not.toHaveBeenCalled()
     await userEvent.click(poster('Pequenos Milagres (2019)'))
     await userEvent.keyboard('7')
     expect(leave()).toBe(true)

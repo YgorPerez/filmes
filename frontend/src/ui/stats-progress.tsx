@@ -54,17 +54,15 @@ const seriesRows = ({ complete, almostComplete }: Progress['series']) => [
   })),
 ]
 
-export function ProgressSlip({
-  progress,
-  person,
-  year,
-}: {
+type ProgressSlipProps = {
   progress: Progress
   /** Her slug: a Lista of someone else names its owner. */
   person: string
   /** The year shown; null is all time. */
   year: number | null
-}) {
+}
+
+export function ProgressSlip({ progress, person, year }: ProgressSlipProps) {
   const copy = STATS.progress
   const { topRated, watchlist } = progress
   const lists: ReadonlyArray<Row> = [

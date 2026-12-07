@@ -172,17 +172,19 @@ const summaryOf = (services: HouseholdServices) =>
         .map((s) => s.name ?? SERVICES.unknownName(s.id))
         .join(', ')
 
-export function HouseholdServicesSection({
-  household,
-  services,
-  open = false,
-}: {
+type HouseholdServicesSectionProps = {
   /** The Casa's slug. */
   household: string
   services: HouseholdServices
   /** Open from the start: its form came back. */
   open?: boolean
-}) {
+}
+
+export function HouseholdServicesSection({
+  household,
+  services,
+  open = false,
+}: HouseholdServicesSectionProps) {
   const boxes = useRef<HTMLDivElement>(null)
   const { picked, toggle } = usePicked(services, boxes)
   // A service TMDB lists under another id shows under the Casa's (#938).

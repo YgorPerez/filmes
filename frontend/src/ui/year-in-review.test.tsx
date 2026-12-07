@@ -129,3 +129,24 @@ it('says when the engine cannot run', () => {
     ),
   ).toBeTruthy()
 })
+
+it('says when the Retrospectiva could not be read', () => {
+  show(null)
+  expect(
+    screen.getByText(
+      'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
+    ),
+  ).toBeTruthy()
+})
+
+it('says when a year opens, with its Estatísticas meanwhile', () => {
+  show({ name: 'Bruno', soon: true } as never, true)
+  expect(
+    screen.getByRole('heading', { name: 'Ainda pouco em 2025' }),
+  ).toBeTruthy()
+  expect(
+    screen
+      .getByRole('link', { name: 'Ver as Estatísticas de 2025 →' })
+      .getAttribute('href'),
+  ).toContain('/pessoas/bruno/estatisticas')
+})

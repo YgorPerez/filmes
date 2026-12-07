@@ -8,7 +8,7 @@ import type {
 import { useState } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
-import type { FilmMarks } from './billboard-marks'
+import { hasFoldedMarks, type FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
 import { FilmTitle } from './kit/film-title'
 import { Hint } from './kit/hint'
@@ -21,15 +21,11 @@ import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
-import {
-  FilmMarksControls,
-  FoldedMarksControls,
-  hasFoldedMarks,
-} from './billboard-card-marks'
+import { FilmMarksControls, FoldedMarksControls } from './billboard-card-marks'
 import { Icon as KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { Icon } from './billboard-icons'
+import { CartazIcon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
 import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
@@ -462,6 +458,13 @@ const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
 const lineKeyOf = (line: BillboardLine) =>
   `${line.people.join(' ')}:${line.text}`
 
+type WhyProps = {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  open: boolean
+  part?: 'all' | 'head' | 'rest'
+}
+
 /** "Por que cada um vai gostar": its label is a label, never a heading,
  * so five cards do not make five equal headings (#277). A card with no
  * reason of its own (no line, no Nota prevista, no cautious Aposta) has no
@@ -469,17 +472,7 @@ const lineKeyOf = (line: BillboardLine) =>
  * the closed card's head of it (the label, the Nota prevista, the
  * cautious Aposta, the first lines and who has no Fato) or the other
  * lines, for the fold (#934). */
-function Why({
-  film,
-  people,
-  open,
-  part = 'all',
-}: {
-  film: BillboardFilm
-  people: readonly BillboardPerson[]
-  open: boolean
-  part?: 'all' | 'head' | 'rest'
-}) {
+function Why({ film, people, open, part = 'all' }: WhyProps) {
   const { card } = BILLBOARD
   const kind = useTitleKind()
   const known = byslug(people)
@@ -563,7 +556,7 @@ function Notes({
             className="inline-flex text-star"
           >
             {Array.from({ length: stars }, (_, i) => (
-              <Icon key={i} name="star" className="size-4 fill-current" />
+              <CartazIcon key={i} name="star" className="size-4 fill-current" />
             ))}
           </span>
           <span aria-hidden="true">{card.notesStarsText(stars)}</span>
@@ -699,21 +692,17 @@ function Extras({ film }: { film: BillboardFilm }) {
   )
 }
 
-/** The closed card of a Session that takes a reply (#934): the head, the
- * reason, Trocar and Já vi, and the fold with the rest. */
-function ClosedCard({
-  film,
-  people,
-  level,
-  marks,
-  onChange,
-}: {
+type ClosedCardProps = {
   film: BillboardFilm
   people: readonly BillboardPerson[]
   level: Level
   marks: FilmMarks
   onChange: (marks: FilmMarks) => void
-}) {
+}
+
+/** The closed card of a Session that takes a reply (#934): the head, the
+ * reason, Trocar and Já vi, and the fold with the rest. */
+function ClosedCard({ film, people, level, marks, onChange }: ClosedCardProps) {
   const kind = useTitleKind()
   const [opened, setOpened] = useState(false)
   return (

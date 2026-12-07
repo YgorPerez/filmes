@@ -16,19 +16,21 @@ import { PROFILE_SEARCH } from './follow.copy'
 /** The shortest text the engine searches (`PROFILE_SEARCH_MIN`). */
 const MIN_LETTERS = 2
 
-export function ProfileSearch({
-  query,
-  results,
-  suggestions,
-  suggest,
-}: {
+type ProfileSearchProps = {
   /** The text searched; '' for none. */
   query: string
   results: readonly ProfileMatch[]
   suggestions: readonly FollowSuggestion[]
   /** Whether to show the suggestions: only on the empty Feed. */
   suggest: boolean
-}) {
+}
+
+export function ProfileSearch({
+  query,
+  results,
+  suggestions,
+  suggest,
+}: ProfileSearchProps) {
   const field = useId()
   const t = PROFILE_SEARCH
   return (

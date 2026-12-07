@@ -48,8 +48,10 @@ const ignoredLines = ({
   ].filter((line) => line !== null)
 }
 
+type PreviewProps = { token: string; report: RestoreReport }
+
 /** What the package would bring, and the confirm. */
-function Preview({ token, report }: { token: string; report: RestoreReport }) {
+function Preview({ token, report }: PreviewProps) {
   const copy = MY_DATA_RESTORE
   const added = KINDS.filter((kind) => report.added[kind] > 0)
   const kept = sum(report.kept)

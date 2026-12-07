@@ -1,7 +1,7 @@
 import type { BillboardFilm, BillboardPerson } from '@filmes/engine'
 import { useState } from 'react'
 import type { FilmMarks } from './billboard-marks'
-import { Icon } from './billboard-icons'
+import { CartazIcon } from './billboard-icons'
 import { useTitleKind } from './billboard-kind'
 import { REWATCH } from './billboard-rewatch.copy'
 import { buttonVariants } from './kit/button-variants'
@@ -81,7 +81,9 @@ export function RewatchMarks({
             className: 'gap-2xs px-xl aria-pressed:px-1',
           })}
         >
-          {on.has(p.slug) && <Icon name="check" className="size-4 shrink-0" />}
+          {on.has(p.slug) && (
+            <CartazIcon name="check" className="size-4 shrink-0" />
+          )}
           <MarkText>{p.label}</MarkText>
         </button>
       ))}

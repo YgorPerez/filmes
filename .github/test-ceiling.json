@@ -22,6 +22,7 @@
     "packages/engine/test/people/taste.test.ts": 17,
     "packages/engine/test/recommendation/critics.test.ts": 17,
     "packages/mcp-server/test/admin-evaluate.test.ts": 14,
+    "packages/mcp-server/test/admin-replay.test.ts": 8,
     "frontend/scripts/db-publish.test.ts": 45,
     "frontend/scripts/vps.test.ts": 27,
     "packages/engine/test/evaluation/metrics.test.ts": 15,

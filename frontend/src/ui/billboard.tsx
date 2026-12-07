@@ -416,6 +416,15 @@ function PageTop({
   )
 }
 
+type ShelfProps = {
+  billboard: BillboardModel
+  replying: boolean
+  marks: Marks
+  change: (next: Marks) => void
+  canKeep: boolean | null
+  panel: ReturnType<typeof usePanelFold>
+}
+
 /** The shelf: why it is empty, the Filme escolhido, the cards and, while
  * the Dono replies, the acrescentar and the Climas. */
 function Shelf({
@@ -425,14 +434,7 @@ function Shelf({
   change,
   canKeep,
   panel,
-}: {
-  billboard: BillboardModel
-  replying: boolean
-  marks: Marks
-  change: (next: Marks) => void
-  canKeep: boolean | null
-  panel: ReturnType<typeof usePanelFold>
-}) {
+}: ShelfProps) {
   const empty = billboard.films.length === 0
   return (
     <>

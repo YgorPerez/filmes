@@ -15,6 +15,7 @@ import type { TagAnswer } from '#/platform/catalog-search'
 import { useTagChips, type TagChip } from './tag-chips'
 import { SliderRow, type PanelSteps } from './dj-panel-parts'
 import { TagPicker } from './tag-picker'
+import { stepOfMood } from './dj-panel-moods'
 
 // The Painel (#493, map #455), as the DJ of Wave: one slider per entry of
 // the engine's `panelSliders()`, snapped to its 5 steps, in words only with
@@ -26,22 +27,6 @@ import { TagPicker } from './tag-picker'
 // default) and the arrows move one step. On a phone, once the JavaScript
 // runs, the panel is a sheet "Ajustar o Painel" opens, its scroll kept
 // inside and Pronto at its foot; elsewhere it stays in the page.
-
-/** The step whose label is the Clima `mood`, if a slider has one. */
-const stepOfMood = (sliders: readonly PanelSlider[], mood: string) => {
-  for (const slider of sliders) {
-    const at = slider.steps.find((s) => s.label === mood)
-    if (at) return { slider: slider.name, step: at.step }
-  }
-  return null
-}
-
-/** The Climas the chips show: every one but those a slider has as a
- * step. */
-export const chipMoods = (
-  sliders: readonly PanelSlider[],
-  moods: readonly string[],
-) => moods.filter((mood) => stepOfMood(sliders, mood) === null)
 
 /** Each slider's step to start with: the one asked, or the one a Clima
  * asked names, or its default. */

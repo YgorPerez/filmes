@@ -185,9 +185,10 @@ function Editor({
   // (Salvar, Excluir) do not.
   const sent = useRef(false)
   useBeforeUnload(dirty, sent)
-  useEffect(() => {
-    if (!sent.current) onUnsaved?.(dirty)
-  }, [dirty, onUnsaved])
+  const markDirty = () => {
+    setDirty(true)
+    onUnsaved?.(true)
+  }
   const [said, say] = useState('')
   // The film dragged, by its id (its row may leave the page on the way),
   // and where it was when the drag started.
@@ -205,7 +206,7 @@ function Editor({
 
   const change = (next: EditorItem[]) => {
     setItems(next)
-    setDirty(true)
+    markDirty()
   }
 
   /** Moves the film at `index` and keeps the focus on it: on the same
@@ -303,7 +304,7 @@ function Editor({
               event.target.name === SEARCH_FIELD
             )
           )
-            setDirty(true)
+            markDirty()
         }}
       >
         {/* Enter in a field: the form's first button, which saves, or
@@ -438,16 +439,14 @@ function SaveBar({ dirty }: { dirty: boolean }) {
   )
 }
 
-/** The title, the description, numbered and who sees it. */
-function Details({
-  list,
-  ranked,
-  onRanked,
-}: {
+type DetailsProps = {
   list: FilmListJson
   ranked: boolean
   onRanked: (ranked: boolean) => void
-}) {
+}
+
+/** The title, the description, numbered and who sees it. */
+function Details({ list, ranked, onRanked }: DetailsProps) {
   const { fields } = LIST_EDITOR
   return (
     <div className="flex flex-col gap-xl">

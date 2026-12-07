@@ -7,17 +7,19 @@ import { Slip } from './kit/slip'
 import { Meta } from './person-parts'
 import { COMPATIBILITY } from './person-compatibility.copy'
 
-export function CompatibilitySection({
-  name,
-  viewer,
-  compatibility,
-}: {
+type CompatibilitySectionProps = {
   /** Hers, the Pessoa of the page. */
   name: string
   /** The logged-in Dono's slug: her own page is Meu gosto. */
   viewer: string
   compatibility: Compatibility
-}) {
+}
+
+export function CompatibilitySection({
+  name,
+  viewer,
+  compatibility,
+}: CompatibilitySectionProps) {
   const { person, others, minShared } = compatibility
   // Her own page speaks to her (#972).
   const own = person === viewer

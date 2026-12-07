@@ -21,7 +21,7 @@ import { Alert } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
 import { CatalogCombobox, type ComboOption } from './catalog-combobox'
 import { SearchResultRow } from './search-result-row'
-import { filmItem, foundTitle, nameItem } from './search-items'
+import { filmItem, filmOptions, foundTitle, nameItem } from './search-items'
 import {
   Item,
   Meta,
@@ -361,17 +361,7 @@ function LivePills({
   ))
 }
 
-/** The target of a form: `name` is the field it posts (`alvo`, or
- * `filme` for a Já visto, films only). */
-export function TargetField({
-  name,
-  label,
-  hint,
-  scope,
-  groups = [],
-  initial = null,
-  initialGroup,
-}: {
+type TargetFieldProps = {
   name: 'alvo' | 'filme'
   label: string
   hint?: string
@@ -382,7 +372,19 @@ export function TargetField({
   initial?: Target | null
   /** The tag group marked from the start: an edited Veto's. */
   initialGroup?: string
-}) {
+}
+
+/** The target of a form: `name` is the field it posts (`alvo`, or
+ * `filme` for a Já visto, films only). */
+export function TargetField({
+  name,
+  label,
+  hint,
+  scope,
+  groups = [],
+  initial = null,
+  initialGroup,
+}: TargetFieldProps) {
   const live = useHydrated()
   const film = name === 'filme'
   // One or the other (#330): picking a result lets the group go, and
@@ -722,17 +724,6 @@ type SessionLookupProps = Pick & {
   keep?: boolean
   onType?: () => void
 }
-
-/** A found film as a combobox option. */
-const filmOption = (film: FilmMatch): ComboOption<FilmMatch> => ({
-  key: film.id,
-  item: filmItem(film),
-  value: film,
-})
-
-/** The films of an answer as the combobox's options. */
-export const filmOptions = (answer: SearchAnswer) =>
-  'found' in answer ? answer.found.films.map(filmOption) : []
 
 /** The lookup with the JavaScript: picking a film gives it to `onPick` (or
  * opens `pick`'s address). The field posts what she typed; with `fill`,
