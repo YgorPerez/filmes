@@ -25,6 +25,19 @@ export const readOwner = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(({ context }) => ownerView(context.owner))
 
+/** Who is logged in, in the router's TanStack Query client (#995): the
+ * server reads it for the page it renders and hands it over with the page;
+ * in the browser each navigation takes it from there at once instead of
+ * waiting for the server, and reads it again behind the page when it is
+ * older than `staleTime`. A post drops it (`useFetchForm`), since it may
+ * have changed the name; logging in or out loads a whole page. */
+export const ownerQuery = {
+  queryKey: ['owner'] as const,
+  queryFn: () => readOwner(),
+  staleTime: 5 * 60_000,
+  revalidateIfStale: true,
+}
+
 /** `readOwner`'s answer: the Dono's public fields, or null without one. */
 export const ownerView = (
   owner: { name: string; person: string; admin: boolean; email: string } | null,

@@ -11,6 +11,7 @@ import { CommentModeration } from '#/ui/comment-moderation'
 import { DiaryEntryScreen } from '#/ui/diary-entry-page'
 import { ModerationStatus } from '#/ui/moderation-status'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // One entry of a Pessoa's Diário (#602, map #459), with its Curtidas and
 // comments: open to whoever sees her Perfil, outside `_owner` as the
@@ -42,6 +43,7 @@ export const Route = createFileRoute('/u/$handle/diario/$id')({
   headers: () => PROFILE_HEADERS,
   notFoundComponent: EntryNotFound,
   component: EntryRoute,
+  pendingComponent: pendingShape('text'),
 })
 
 /** The pt-BR 404, in the frame of whoever looks. */

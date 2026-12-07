@@ -4,6 +4,7 @@ import { FollowListScreen } from '#/ui/follow-list'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { followListQuery, followListView } from '#/ui/social-queries'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // Who follows a Perfil (#599, map #459), open to anyone where the
 // Perfil is: a closed one, a Pessoa without her own Conta and an unknown
@@ -23,6 +24,7 @@ export const Route = createFileRoute('/u/$handle/seguidores')({
   headers: () => PROFILE_HEADERS,
   notFoundComponent: FollowersNotFound,
   component: FollowersRoute,
+  pendingComponent: pendingShape('list'),
 })
 
 function FollowersNotFound() {

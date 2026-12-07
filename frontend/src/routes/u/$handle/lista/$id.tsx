@@ -10,6 +10,7 @@ import { FilmListScreen } from '#/ui/film-list'
 import { ModerationStatus } from '#/ui/moderation-status'
 import { Reactions } from '#/ui/reactions'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // A Lista under her Perfil (#596, map #459), open to anyone, as the Perfil
 // is: a visitor reads it in the bar with "filmes" and Entrar, a Dono in the
@@ -41,6 +42,7 @@ export const Route = createFileRoute('/u/$handle/lista/$id')({
   headers: () => PROFILE_HEADERS,
   notFoundComponent: ListNotFound,
   component: PublicListRoute,
+  pendingComponent: pendingShape('grid'),
 })
 
 /** The pt-BR 404, in the frame of whoever looks. */

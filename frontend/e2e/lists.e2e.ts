@@ -162,7 +162,7 @@ test('the editor asks before leaving with changes not saved', async ({
     void dialog.dismiss()
   })
   await back.click()
-  await expect.poll(() => asked).toEqual(['beforeunload'])
+  await expect.poll(() => asked).toEqual(['confirm'])
   await expect(page).toHaveURL(/\/listas\/[^/?]+/)
   await expect(editorFilms(page)).toHaveText([/O Farol de Areia/])
 
