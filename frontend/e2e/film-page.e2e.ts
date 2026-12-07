@@ -46,9 +46,10 @@ test('a film Bruno rated: the credits link to their pages, and his Nota', async 
     page.getByRole('link', { name: 'Helena Prado' }),
   ).toHaveAttribute('href', '/nome/Q9000001')
   await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
-  await expect(
-    page.getByRole('list', { name: 'Por que' }).getByRole('listitem').first(),
-  ).toContainText('já viu')
+  // #930: a film he saw has the neutral title, and "já viu" is not a line.
+  const known = page.getByRole('list', { name: 'O que o filmes sabe' })
+  await expect(known.getByRole('listitem').first()).toBeVisible()
+  await expect(known).not.toContainText('já viu')
   await snap(page, info, 'filme')
 })
 
@@ -73,7 +74,7 @@ test('Bruno rates a film from its page, and Meu gosto → Notas has it', async (
   const actions = page.getByRole('region', {
     name: 'O que fazer com este filme',
   })
-  await actions.getByLabel(/Sua nota/).selectOption('7')
+  await actions.getByRole('radio', { name: 'Nota 7', exact: true }).check()
   await actions.getByRole('button', { name: 'Dar nota' }).click()
 
   await expect(page.getByRole('status')).toHaveText('Nota gravada.')

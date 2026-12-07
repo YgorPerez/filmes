@@ -87,8 +87,8 @@ export const QuickLinks: Story = {
   },
 }
 
-/** What the Cartaz knew (#272): the starred film comes chosen, with its
- * stars, and the films that left the shelf are there too. */
+/** What the Cartaz knew (#272): the stars and the films that left the
+ * shelf are there, but no film comes chosen by its stars (#936). */
 export const FromTheCartaz: Story = {
   args: {
     page: {
@@ -104,7 +104,7 @@ export const FromTheCartaz: Story = {
       canvas.getByRole('radio', {
         name: new RegExp(PAGE.recommendation[1]!.title),
       }),
-    ).toBeChecked()
+    ).not.toBeChecked()
     await expect(canvas.getByText(FEEDBACK.form.earlier)).toBeVisible()
     await expect(canvas.getByText('+ chegou a Rosa')).toBeVisible()
   },
@@ -159,9 +159,54 @@ export const Told: Story = {
   },
 }
 
-/** Correcting a told Session (#344): the form comes with what was told. */
+/** Hoje é este (#398): its film is the one that comes chosen (#936). */
+export const Tonight: Story = {
+  args: { page: { ...PAGE, tonight: PAGE.recommendation[1]!.id } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('radio', {
+        name: new RegExp(PAGE.recommendation[1]!.title),
+      }),
+    ).toBeChecked()
+  },
+}
+
+/** Gravar asks first (#936): the button sits where the thumb rests. */
+export const ConfirmClose: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      canvas.getByRole('radio', { name: /O Farol de Areia/ }),
+    )
+    await userEvent.click(
+      canvas.getByRole('button', { name: FEEDBACK.form.submit }),
+    )
+    await expect(
+      canvas.getByRole('dialog', { name: FEEDBACK.form.confirm }),
+    ).toBeVisible()
+    await userEvent.click(
+      canvas.getByRole('button', { name: FEEDBACK.form.confirmBack }),
+    )
+    await expect(
+      canvas.queryByRole('dialog', { name: FEEDBACK.form.confirm }),
+    ).toBeNull()
+  },
+}
+
+/** Correcting a told Session (#344): the form comes with what was told,
+ * and the Como foi link of whoever has no reaction yet (#936). */
 export const Correcting: Story = {
   args: {
+    page: {
+      ...PAGE,
+      quickLinks: [
+        {
+          person: 'quim',
+          name: 'Quim',
+          url: 'https://cinema.example/como-foi/s/quim?chave=k',
+        },
+      ],
+    },
     correcting: true,
     film: 'tt9000601',
     draft: {
@@ -182,6 +227,9 @@ export const Correcting: Story = {
     ).toBeChecked()
     await expect(
       canvas.getByRole('button', { name: FEEDBACK.form.correctSubmit }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Copiar link de Quim' }),
     ).toBeVisible()
   },
 }

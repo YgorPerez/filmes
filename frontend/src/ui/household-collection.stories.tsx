@@ -1,7 +1,7 @@
 // A Casa's Coleção (#656): the films it has on disc or as a file, with
 // "Tirar", and the Catálogo search that puts one more in.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { HouseholdCollectionSection } from './household-collection'
 import { COLLECTION_FILMS } from './household-collection.fixture'
 
@@ -14,9 +14,28 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** Folded by default (#938): its head says how many films it has, and a
+ * tap opens it. */
+const openFold = async (canvasElement: HTMLElement) => {
+  await userEvent.click(
+    within(canvasElement).getByRole('heading', { name: 'Coleção' }),
+  )
+}
+
+export const Folded: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('2 filmes')).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Pôr na Coleção' }),
+    ).not.toBeVisible()
+  },
+}
+
 /** Two films, one on disc and one as a file. */
 export const WithFilms: Story = {
   play: async ({ canvasElement }) => {
+    await openFold(canvasElement)
     const canvas = within(canvasElement)
     const remove = canvas.getByRole('button', {
       name: 'Tirar Sal e Ferrugem da Coleção',
@@ -31,6 +50,7 @@ export const WithFilms: Story = {
 export const Empty: Story = {
   args: { films: [] },
   play: async ({ canvasElement }) => {
+    await openFold(canvasElement)
     await expect(
       within(canvasElement).getByText(
         'A Casa ainda não tem nenhum filme na Coleção.',
@@ -49,6 +69,7 @@ export const Refused: Story = { args: { refusal: 'catalogo' } }
 export const Unavailable: Story = {
   args: { films: null },
   play: async ({ canvasElement }) => {
+    await openFold(canvasElement)
     await expect(
       within(canvasElement).queryByRole('form'),
     ).not.toBeInTheDocument()

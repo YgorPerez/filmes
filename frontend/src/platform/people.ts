@@ -121,17 +121,25 @@ export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
   /** She is no Dono and has fewer Notas than the ruler's minimum: the
    * Dono who looks may rate for her in the rating mode (#571). */
   ratingMode?: boolean
+  /** Her Notas on her scale and `[rating_percentile] min_ratings`: the
+   * one count and goal every screen says (#923); absent when the engine
+   * could not read them. */
+  progress?: { rated: number; needed: number }
 }
 
 /** What the screens and the actions need from the engine. */
 export interface People {
-  list(): Promise<Outcome<PersonEntry[]>>
+  /** As `viewer` (the logged-in Dono's slug) sees them (#920). */
+  list(viewer?: string): Promise<Outcome<PersonEntry[]>>
   view(person: string): Promise<Outcome<PersonView>>
   sessions(person: string): Promise<Outcome<PersonSessions>>
   /** The genres and directors of the films she gave a high Nota. */
   taste(person: string): Promise<Outcome<TasteSummary>>
   /** Her Compatibilidade with each other Pessoa (#403). */
-  compatibility(person: string): Promise<Outcome<Compatibility>>
+  compatibility(
+    person: string,
+    viewer?: string,
+  ): Promise<Outcome<Compatibility>>
   /** Her Notas on her scale against the ruler's minimum (#571). */
   progress(person: string): Promise<Outcome<RatingProgress>>
   tagGroups(): Promise<Outcome<TagGroupChoice[]>>
@@ -174,11 +182,16 @@ const chain = async <A, B>(
 const newOrSame = (added: boolean): PersonNotice =>
   added ? 'gravado' : 'igual'
 
+/** The run options of `viewer`: a Dono with no Conta yet sees no other
+ * Conta's Pessoa (#920). */
+const asViewer = (viewer: string | undefined) =>
+  viewer === undefined ? undefined : { owner: viewer }
+
 export function peopleFromEngine(engine: Engine): People {
   return {
-    list: () =>
-      chain(engine.run(readVisiblePeople), (people) =>
-        map(engine.run(peopleCounts), (counts) =>
+    list: (viewer) =>
+      chain(engine.run(readVisiblePeople, asViewer(viewer)), (people) =>
+        map(engine.run(peopleCounts, asViewer(viewer)), (counts) =>
           people.map(({ slug, name, aliases, owner }, i) => ({
             person: slug,
             name,
@@ -195,7 +208,8 @@ export function peopleFromEngine(engine: Engine): People {
       ),
     sessions: (person) => engine.run(personSessions(person)),
     taste: (person) => engine.run(tasteSummary({ person })),
-    compatibility: (person) => engine.run(personCompatibility({ person })),
+    compatibility: (person, viewer) =>
+      engine.run(personCompatibility({ person }), asViewer(viewer)),
     keepers: (person) => map(engine.run(personKeepers(person)), (k) => [...k]),
     progress: (person) => engine.run(ratingProgress({ person })),
 
@@ -432,8 +446,9 @@ const refusedItem: Outcome<never> = {
 /** What `/pessoas` lists; null when the engine cannot run here. */
 export async function peopleList(
   people: People,
+  viewer?: string,
 ): Promise<PersonEntry[] | null> {
-  const list = await people.list()
+  const list = await people.list(viewer)
   if (list.exitCode !== 0) {
     logEngineError(list)
     return null
@@ -459,7 +474,7 @@ export async function personPage(
     people.tagGroups(),
     people.sessions(person),
     people.taste(person),
-    people.compatibility(person),
+    people.compatibility(person, owner.person),
     people.progress(person),
   ])
   if (groups.exitCode !== 0) {
@@ -488,6 +503,12 @@ export async function personPage(
     likes: taste.exitCode === 0 ? taste.output : null,
     compatibility: compatibility.exitCode === 0 ? compatibility.output : null,
     ratingMode: progress.exitCode === 0 && callsRatingMode(progress.output),
+    ...(progress.exitCode === 0 && {
+      progress: {
+        rated: progress.output.rated,
+        needed: progress.output.needed,
+      },
+    }),
   }
   if (!owner.admin) return read
   const access = await accessOf(page.person, people)
@@ -681,6 +702,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: Restaurar de um pacote (#642).
   not_my_data: 'indisponivel',
   unknown_version: 'indisponivel',
+  // Not met on create: a Retrospectiva not offered yet (#927).
+  not_offered: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
@@ -780,7 +803,8 @@ export const appSetupGuide = (connected: (email: string) => boolean) =>
 export const appPeople = () => peopleFromEngine(appEngine())
 
 /** The list for the app. */
-export const appPeopleList = () => peopleList(appPeople())
+export const appPeopleList = (owner: Owner) =>
+  peopleList(appPeople(), owner.person)
 
 /** A Pessoa's page for the app, as the logged-in Dono sees it. */
 export const appPersonPage = (person: string, owner: Owner) =>

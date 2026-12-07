@@ -25,6 +25,7 @@ export const setupOf = (
     skipped: state[step] === 'skipped',
   })),
   ratings,
+  needed: 20,
   fewRatings,
 })
 
@@ -47,6 +48,7 @@ export const LATEST: LatestSession = {
   moods: [],
   constraints: ['até 2h'],
   version: 1,
+  toTell: false,
   additions: [],
 }
 

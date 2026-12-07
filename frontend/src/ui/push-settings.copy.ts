@@ -10,6 +10,8 @@ export const PUSH_SETTINGS = {
     on: 'Ligado: este aparelho recebe os avisos.',
     off: 'Desligado neste aparelho.',
     busy: 'Um momento…',
+    /** The server has no VAPID key: nothing to turn on yet (#922). */
+    unready: 'Os avisos ainda não estão ligados no filmes.',
   },
   /** An iPhone or iPad in Safari: push only from the installed app. */
   install:

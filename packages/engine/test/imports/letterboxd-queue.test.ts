@@ -77,6 +77,18 @@ const ratedFilms = async (fixture: Fixture) =>
     ).map((row) => row.filme_id),
   )
 
+describe('viewQueue', () => {
+  test('a queued film says the Nota her file gave it, 1 to 10, and where from (#932)', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await importZip(fixture, 'olga', olgaZip(), RECORDED) // no TMDB key
+    const { items } = await fixture.ok(viewQueue, RECORDED)
+    expect(items.find((item) => item.name === RIO)?.ratings).toEqual([
+      { person: 'olga', rating: 8, source: 'Letterboxd' },
+    ])
+  })
+})
+
 describe('reprocessLetterboxd', () => {
   test('resolves what TMDB was not asked in the import', async () => {
     const fixture = useFixture()

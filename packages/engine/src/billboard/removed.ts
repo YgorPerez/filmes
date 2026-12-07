@@ -1,7 +1,9 @@
 // What the tag Restrições took out, on the Cartaz (#538): the films of the
 // current version's `removed` (#537), by Restrição, each with the tag that
 // took it, for "Trazer de volta". A film a Veto by tag group took is left
-// out: the Exceções never lift a Veto. Only an open Session shows it.
+// out: the Exceções never lift a Veto. Only an open Session shows it. The
+// tag is shown by its pt-BR label from `config/tag_labels.toml` (#560); a
+// hidden or unlabelled tag is not shown at all (#934).
 
 import { Effect } from 'effect'
 import {
@@ -11,16 +13,20 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import { tagLabels } from '../catalog/tag-labels.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { constraintLabel } from '../recommendation/constraints/index.ts'
+import type { Environment } from '../runtime/Environment.ts'
+import type { EngineError } from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
 /** A film a tag Restrição took out. */
 export interface BillboardRemovedFilm {
   readonly id: string
   readonly title: string
-  /** The tag that took it ("depressing"). */
-  readonly tag: string
+  /** The pt-BR label of the tag that took it ("deprimente"), or null
+   * when `tag_labels.toml` hides the tag or has no label for it. */
+  readonly tag: string | null
 }
 
 /** The films one tag Restrição took out of the top. */
@@ -68,13 +74,26 @@ const titleOf = (db: Connection, id: string) =>
 export const removedStrip = (
   db: Connection,
   front: YamlMapping,
-): Effect.Effect<ReadonlyArray<BillboardRemoved>, SqliteError> =>
+): Effect.Effect<
+  ReadonlyArray<BillboardRemoved>,
+  SqliteError | EngineError,
+  Environment
+> =>
   Effect.gen(function* () {
     const stored = storedOf(front)
+    const removals = removalsOf(front)
+    const { labels } =
+      removals.length > 0
+        ? yield* tagLabels
+        : { labels: new Map<string, string>() }
     const groups = new Map<string, BillboardRemovedFilm[]>()
-    for (const { filmId, constraint, tag } of removalsOf(front)) {
+    for (const { filmId, constraint, tag } of removals) {
       const films = groups.get(constraint) ?? []
-      films.push({ id: filmId, title: yield* titleOf(db, filmId), tag })
+      films.push({
+        id: filmId,
+        title: yield* titleOf(db, filmId),
+        tag: labels.get(tag.toLowerCase()) ?? null,
+      })
       groups.set(constraint, films)
     }
     return [...groups].map(([constraint, films]) => {

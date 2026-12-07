@@ -81,6 +81,15 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
 
   await page.goto('/galeria')
   await expect(posters(page).first()).toBeVisible()
+  // Nothing loads past the screen until its end comes on it, so "Mais
+  // filmes" follows the last poster drawn, with no blank gap (#931).
+  const button = page.getByRole('button', { name: 'Mais filmes' })
+  await expect(button).toBeAttached()
+  await expect(async () => {
+    const last = await posters(page).last().boundingBox()
+    const foot = await button.boundingBox()
+    expect(foot!.y - (last!.y + last!.height)).toBeLessThan(100)
+  }).toPass()
   // Scrolling brings the pages one after the other, up to the last, with
   // nothing in the address; the grid draws only the rows near the screen.
   await scrollUntil(page, () =>
@@ -141,7 +150,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
 
   await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
   await expect(
-    page.getByText('0 de 20 para a régua ler o gosto dela'),
+    page.getByText('0 de 20 Notas para a régua ler o gosto'),
   ).toBeVisible()
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
@@ -168,7 +177,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(notice(page)).toHaveText('6 filmes gravados.')
   await expect(
-    page.getByText('5 de 20 para a régua ler o gosto dela'),
+    page.getByText('5 de 20 Notas para a régua ler o gosto'),
   ).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)
@@ -309,12 +318,14 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
 
 // The Indicação (#567): a Dono of this test alone opens a Session, and
 // from the whole grid nominates a film that passes for her but is not on
-// it; the Cartaz says she nominated it.
+// it; the Cartaz says she nominated it. Each attempt is a Dono of its
+// own: a retry's Session would be a second one in her menu, on the same
+// day and with the same Presentes.
 test('a poster nominates a film for her open Session', async ({
   page,
 }, info) => {
-  const name = `Nina ${info.project.name}`
-  const slug = `nina-${info.project.name}`
+  const name = `Nina ${info.project.name} ${info.retry}`
+  const slug = `nina-${info.project.name}-${info.retry}`
   const email = `${slug}@example.org`
   await addOwner(name, email)
   const opened = await engineRun((engine) =>
@@ -350,8 +361,9 @@ test('a poster nominates a film for her open Session', async ({
   })
   await snap(page, info, 'galeria-indicar')
 
+  // Her own Indicação names her "você" (#935).
   await page.goto(`/sessoes/${opened.session.id}`)
-  await expect(page.getByText(`indicado por ${name}`)).toBeVisible()
+  await expect(page.getByText('indicado por você')).toBeVisible()
 })
 
 test.describe('without JavaScript', () => {

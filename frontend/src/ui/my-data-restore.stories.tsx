@@ -17,6 +17,8 @@ const NONE = {
   watchlist: 0,
   imports: 0,
   programs: 0,
+  episodes: 0,
+  favorites: 0,
 }
 
 const REPORT: RestoreReport = {
@@ -31,9 +33,17 @@ const REPORT: RestoreReport = {
     watchlist: 9,
     vetoes: 2,
     programs: 1,
+    episodes: 18,
+    favorites: 4,
   },
   kept: { ...NONE, seen: 3 },
-  ignored: { sessions: 4, people: 1, social: 6 },
+  ignored: {
+    sessions: 4,
+    people: 1,
+    social: 6,
+    households: 1,
+    devices: 2,
+  },
 }
 
 const meta = {
@@ -60,7 +70,7 @@ export const Preview: Story = {
     const form = within(canvasElement).getByRole('form', {
       name: MY_DATA_RESTORE.previewTitle,
     })
-    await expect(within(form).getAllByRole('listitem')).toHaveLength(5)
+    await expect(within(form).getAllByRole('listitem')).toHaveLength(7)
     await expect(
       within(form).getByRole('button', { name: MY_DATA_RESTORE.confirm }),
     ).toBeVisible()

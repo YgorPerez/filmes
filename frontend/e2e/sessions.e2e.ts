@@ -32,6 +32,7 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  recommendNew,
   roomForOpenSessions,
   snap,
   test,
@@ -41,24 +42,29 @@ import {
 // the 30 a Conta keeps open (#527).
 test.beforeAll(() => roomForOpenSessions(200))
 
-/** Opens a new Session from the form: "Recomendar", or "Abrir outra" when
- * the Dono already has an open Session of today (#548). */
-const ask = (page: Page) =>
-  page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
+/** Opens a new Session from the form (`recommendNew`). */
+const ask = recommendNew
 
-/** A Clima asked, apart from the same chip under "Nada de" (#346); in
- * the Painel (#493), which on a phone is a sheet. */
+/** A Clima asked, apart from the same chip under "Nada de" (#346); on the
+ * page, outside the Painel (#933). */
 const mood = (page: Page, name: string) =>
   page
-    .getByRole('group', { name: 'Clima', exact: true, includeHidden: true })
+    .getByRole('region', { name: 'Clima', exact: true })
     .getByRole('checkbox', { name, includeHidden: true })
 
-/** Does `act` in the Painel: on a phone its line opens the sheet first,
- * and Esc closes it after. */
+/** What "Ajustar o Painel" says beside it: the steps off the default,
+ * the tags, the Parecido (#933). */
+const panelLine = (page: Page) =>
+  page
+    .getByRole('link', { name: 'Ajustar o Painel' })
+    .locator('xpath=following-sibling::span')
+
+/** Does `act` in the Painel: on a phone "Ajustar o Painel" opens the
+ * sheet first, and Esc closes it after. */
 async function inPanel(page: Page, act: () => Promise<void>) {
   const panel = page.locator('#painel')
   const sheet = !(await panel.isVisible())
-  if (sheet) await page.getByRole('link', { name: /^Painel:/u }).click()
+  if (sheet) await page.getByRole('link', { name: 'Ajustar o Painel' }).click()
   await act()
   if (sheet) {
     await page.keyboard.press('Escape')
@@ -66,8 +72,7 @@ async function inPanel(page: Page, act: () => Promise<void>) {
   }
 }
 
-const checkMood = (page: Page, name: string) =>
-  inPanel(page, () => mood(page, name).check())
+const checkMood = (page: Page, name: string) => mood(page, name).check()
 
 /** Nova Sessão once it has hydrated: the bar by Recomendar says the night
  * only then, and a click before it posts the form plainly. */
@@ -351,8 +356,8 @@ test('a step of the Painel goes into the Session’s version (#493)', async ({
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const line = page.getByRole('link', { name: /^Painel:/u })
-  await expect(line).toHaveText('Tudo no padrão')
+  const line = panelLine(page)
+  await expect(line).toHaveText('tudo no padrão')
   await inPanel(page, async () => {
     const slider = page.getByRole('slider', {
       name: 'Conhecido ↔ Desconhecido',
@@ -389,9 +394,7 @@ test('a tag the picker finds goes into the Session’s version (#588)', async ({
     .getByRole('group', { name: 'Como enemies to lovers pesa' })
     .getByRole('button', { name: 'só' })
     .click()
-  await expect(page.getByRole('link', { name: /^Painel:/u })).toHaveText(
-    'só enemies to lovers',
-  )
+  await expect(panelLine(page)).toHaveText('só enemies to lovers')
   await snap(page, info, 'sessoes-nova-tags')
   await ask(page)
   await expect(page).toHaveURL(
@@ -423,7 +426,7 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   const second = grid.getByRole('listitem').nth(1).getByRole('button')
   await second.click()
   await expect(page.getByText('Sua escolha · 2')).toBeVisible()
-  await expect(page.getByRole('link', { name: /^Painel:/u })).toContainText(
+  await expect(panelLine(page)).toContainText(
     'parecidos com O Farol de Areia (2012) e ',
   )
   await snap(page, info, 'sessoes-nova-sementes')
@@ -572,10 +575,15 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
   const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
   await loginAsBruno(page)
   await page.goto(`/sessoes/${opened.session.id}`)
-  await page.getByRole('button', { name: 'Mostrar QR' }).click()
   const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
   const shown = dialog.getByLabel(/^Código da Sessão: /u)
-  await expect(shown).toBeVisible()
+  // A tap before the Cartaz hydrates is lost on a busy machine: tap until
+  // the dialog opens.
+  await expect(async () => {
+    if ((await dialog.count()) === 0)
+      await page.getByRole('button', { name: 'Mostrar QR' }).click()
+    await expect(shown).toBeVisible({ timeout: 1000 })
+  }).toPass()
   await snap(page, info, 'sessao-qr-codigo')
   const code = (await shown.textContent()) ?? ''
   expect(code).toMatch(/^[A-Z2-9]{6}$/u)
@@ -740,10 +748,35 @@ async function expectSwapped(
 // two films she liked more; the answers wait on the Session's page until
 // the Dono records them.
 
-/** Prefers one film of the first pair and has not seen the second pair;
- * gives the form and the two films of the first pair. */
+/** The fixture's groups (`tests/fixture/config/film_groups.toml`, #940). */
+const FIXTURE_GROUPS = [
+  'Faróis e marés',
+  'Barulho e fronteira',
+  'Casa cheia',
+  'Inverno e estrada',
+]
+
+/** The Escolha de grupo comes first for a Presente with few Notas (#415,
+ * #940): she picks "Faróis e marés". */
+async function pickAGroup(participant: Page, info: TestInfo) {
+  const groups = participant.getByRole('form', {
+    name: 'Qual destes grupos tem mais a sua cara?',
+  })
+  await expect(groups.getByRole('checkbox')).toHaveCount(FIXTURE_GROUPS.length)
+  for (const group of FIXTURE_GROUPS)
+    await expect(groups.getByRole('checkbox', { name: group })).toBeVisible()
+  await snap(participant, info, 'escolha-de-grupo')
+  await groups.getByRole('checkbox', { name: FIXTURE_GROUPS[0] }).check()
+  await expect(groups).toContainText('1 de 3 escolhidos')
+  await groups.getByRole('button', { name: 'Pronto' }).click()
+}
+
+/** Picks a group, then prefers one film of the first pair and has not
+ * seen the second pair; gives the form and the two films of the first
+ * pair. */
 async function answerTwoQuestions(participant: Page, info: TestInfo) {
   await participant.getByRole('link', { name: 'Responder perguntas' }).click()
+  await pickAGroup(participant, info)
   const question = participant.getByRole('form', {
     name: 'Qual dos dois você gostou mais?',
   })
@@ -772,6 +805,7 @@ async function brunoRecordsAnswers(
   await page.reload()
   const answers = page.getByRole('form', { name })
   await expect(answers.getByRole('listitem')).toHaveText([
+    'Escolheu o grupo Faróis e marés: O Farol de Areia, Cidade de Vidro, Maré Baixa',
     `Preferiu ${chosen} a ${other}`,
   ])
   await snap(page, info, 'sessao-perguntas-dono')
@@ -1089,14 +1123,62 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     // The search by id finds only this film; its row may carry the
     // Catálogo title rather than the Brazilian one the Session shows (#470).
     await participant.getByRole('button', { name: /^Indicar / }).click()
+    // The list says it went in, and her row says who nominated it (#935).
     await expect(
-      participant.getByRole('link', { name: 'Indicar um filme' }),
+      participant.getByText(/^Pronto: .+ está na lista, indicado por você\.$/u),
     ).toBeVisible()
+    await expect(
+      participant.getByText('indicado por você', { exact: true }),
+    ).toBeVisible()
+    await snap(participant, info, 'indicar-feito')
 
     await page.reload()
     await expect(page.getByText(`indicado por ${guest.name}`)).toBeVisible()
     await snap(page, info, 'sessao-cartaz-indicado')
   })
+})
+
+// The Dono's Indicação is a sheet over her Cartaz (#935): the search runs
+// as she types, and the film that went in says "indicado por você".
+test('the Dono nominates a film from a sheet on her Cartaz', async ({
+  page,
+}, info) => {
+  // A group no other test opens.
+  const other = info.project.name === 'desktop' ? 'quim' : 'rosa'
+  const attendees = ['dono', 'iara', other]
+  const opened = await openAsBruno({ attendees, count: 3 })
+  const wider = await engineRun((engine) =>
+    engine.run(recommend({ attendees: ['bruno', 'iara', other], count: 8 })),
+  )
+  const shown = new Set(opened.films.map((f) => f.id))
+  const film = wider.films.find((f) => !shown.has(f.id))
+  if (!film) throw new Error('Expected a film off the screen')
+
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  // Before the page hydrates, the row leads to the link's page instead:
+  // back to the Cartaz until the sheet opens.
+  const cartaz = `/sessoes/${opened.session.id}`
+  const sheet = page.getByRole('dialog', { name: 'Indicar um filme' })
+  await expect(async () => {
+    if (!page.url().endsWith(cartaz)) await page.goto(cartaz)
+    await openMenu(page)
+    await page.getByRole('link', { name: 'Indicar um filme' }).click()
+    await expect(sheet).toBeVisible({ timeout: 2000 })
+  }).toPass()
+  // No Buscar: the search runs as she types.
+  await expect(sheet.getByRole('button', { name: 'Buscar' })).toHaveCount(0)
+  await sheet.getByRole('searchbox').fill(film.id)
+  await sheet.getByRole('button', { name: /^Indicar / }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText(/entrou na Sessão\.$/u)).toBeVisible()
+  await expect(
+    page.getByText('indicado por você', { exact: true }).first(),
+  ).toBeVisible()
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${opened.session.id}$`, 'u'),
+  )
+  await snap(page, info, 'sessao-indicar-folha')
 })
 
 /** Drags the full-screen card up or down past the line, as a finger
@@ -1408,20 +1490,38 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
+  // The draw is a sheet over the Cartaz (#935); a tap before the page
+  // hydrates draws on a new page, which becomes the sheet once it does.
   await page.getByRole('link', { name: 'Surpreenda-me' }).click()
-  const drawn = page.getByRole('region', { name: 'Surpresa' })
-  await expect(drawn.getByRole('button', { name: 'Confirmar' })).toBeVisible()
+  const drawn = page.getByRole('dialog', { name: 'Surpresa' })
+  // The draw reads the Session again: slow on a busy machine.
+  await expect(drawn.getByRole('button', { name: 'Hoje é este' })).toBeVisible({
+    timeout: 15_000,
+  })
+  // From here on, "Outro" draws in place, without reloading the page.
+  await page.evaluate(() => Object.assign(window, { beforeTheDraw: true }))
   const firstFilm = await drawn
     .locator('input[name=filme]')
     .getAttribute('value')
-  await page.getByRole('link', { name: 'Outro' }).click()
+  await drawn.getByRole('link', { name: 'Outro' }).click()
   await expect(page).toHaveURL(new RegExp(`surpresa=${firstFilm}`, 'u'))
   const second = drawn.locator('input[name=filme]')
   await expect(second).not.toHaveValue(firstFilm!)
+  expect(await page.evaluate(() => 'beforeTheDraw' in window)).toBe(true)
   const title = await drawn.locator('p.font-display').textContent()
   await snap(page, info, 'sessao-surpresa')
 
-  await drawn.getByRole('button', { name: 'Confirmar' }).click()
+  // Deixa pra lá closes the sheet; the next draw opens it again.
+  await drawn.getByRole('link', { name: 'Deixa pra lá' }).click()
+  await expect(drawn).toHaveCount(0)
+  await page.getByRole('link', { name: 'Surpreenda-me' }).click()
+  await expect(drawn).toBeVisible()
+  // The draw is seeded, never by the clock: the same film again.
+  await expect(drawn.locator('input[name=filme]')).toHaveValue(firstFilm!)
+  await drawn.getByRole('link', { name: 'Outro' }).click()
+  await expect(drawn.locator('input[name=filme]')).not.toHaveValue(firstFilm!)
+
+  await drawn.getByRole('button', { name: 'Hoje é este' }).click()
   // The block itself: "Quem já viu?" keeps hidden copies of titles above.
   const tonight = page.getByRole('region', { name: 'Hoje é este', exact: true })
   await expect(tonight).toBeVisible()
@@ -1571,7 +1671,8 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
     await dialog.getByRole('radio', { name: /Manter o gosto/ }).check()
   await snap(page, info, 'excluir-sessao-confirmacao')
   await dialog.getByRole('button', { name: 'Excluir Sessão' }).click()
-  await expect(page).toHaveURL(/\/sessoes$/)
+  await expect(page).toHaveURL(/\/sessoes\?feito=excluida$/)
+  await expect(page.getByRole('status')).toHaveText('Sessão excluída.')
   await expect(page.locator(`a[href="/sessoes/${session.id}"]`)).toHaveCount(0)
 
   await page.goto(link)
@@ -1587,12 +1688,15 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
 const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
   (await openAsBruno(request)).session.id
 
-/** The edit form, reached from the Session page's ⋯ menu, filled with
- * what Session `id` asked. */
+/** The edit form, reached from the Session page's head ("Pedido", #548;
+ * the ⋯ menu no longer repeats it, #934), filled with what Session `id`
+ * asked. */
 async function editForm(page: Page, id: string) {
   await page.goto(`/sessoes/${id}`)
-  await openMenu(page)
-  await page.getByRole('link', { name: 'Editar pedido' }).click()
+  await page
+    .locator('main header')
+    .getByRole('link', { name: 'Pedido' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
   await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
@@ -1614,6 +1718,15 @@ test('the Dono edits the request from the Session page and the Session is redone
   const form = await editForm(page, id)
   await form.getByLabel('O pedido', { exact: false }).fill('algo curto')
   await form.getByLabel('Duração máxima', { exact: false }).fill('120')
+  // Nova Sessão's choices (#933): the kind, fixed, the Climas on the page
+  // and the Painel, which stays in the page on a desktop.
+  await expect(form.getByText('para trocar, abra outra Sessão')).toBeVisible()
+  await expect(
+    form
+      .getByRole('region', { name: 'Clima', exact: true })
+      .getByRole('link', { name: 'Ajustar o Painel' }),
+  ).toBeVisible()
+  await form.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }).fill('4')
   await form.getByText('Mais opções', { exact: true }).click()
   await form.getByRole('checkbox', { name: 'Nada lento' }).check()
   await snap(page, info, 'sessao-editar-pedido')
@@ -1628,6 +1741,11 @@ test('the Dono edits the request from the Session page and the Session is redone
     request: 'algo curto',
     constraints: ['até 2h', 'nada lento'],
   })
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${id}.md`),
+    'utf8',
+  )
+  expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
 })
 
 test('a new Session offers to continue today’s open one, which gets a new version (#548)', async ({
@@ -1641,6 +1759,9 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   await page.getByRole('checkbox', { name: 'Iara' }).check()
   await page.getByRole('checkbox', { name: 'Teo' }).check()
   await page.getByLabel('Em uma frase', { exact: false }).fill('algo leve')
+  // The choice comes once she presses Recomendar (#933), not before.
+  await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
   const go = page.getByRole('button', { name: 'Continuar nela' })
   await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toBeVisible()
   const id = (await go.getAttribute('value')) ?? ''

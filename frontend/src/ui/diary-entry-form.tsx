@@ -1,16 +1,20 @@
 import { useId } from 'react'
+import type { CurrentRating } from '@filmes/engine'
+import { brDay } from '#/content/diary-form'
 import { DIARY_SEND_PATH } from '#/content/paths'
 import { DIARY } from './diary.copy'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
-import { RatingField } from './person-parts'
+import { RatingScale } from './rating-scale'
 import { Button } from './shadcn/button'
 
 // The form of one Diário entry (#593): a new one for the film she picked,
-// or an edit of hers. The day she watched it (empty is today on a new one)
-// or "Não lembro", the Nota of 1 to 10 or none, whether she had seen it
+// or an edit of hers. The day she watched it, as dd/mm/aaaa (empty is
+// today on a new one), or "Não lembro"; the Nota of 1 to 10 or none, which
+// on a new entry starts from the Nota she has of the film and says where
+// it came from, so the entry never contradicts it unseen (#923); whether she had seen it
 // before, the Resenha with its Spoiler mark, and who sees it. It posts to
 // `DIARY_SEND_PATH`, which goes back to the page with what it did. An edit
 // carries its removal too, folded: opening the fold is the confirm.
@@ -31,12 +35,15 @@ const control = `${FIELD} w-full`
 
 export function DiaryEntryForm({
   film,
+  current,
   entry,
   page = 1,
   cancelTo,
 }: {
   /** The film of a new entry. */
   film?: { readonly id: string; readonly title: string }
+  /** Her Nota of the film of a new entry, and its Fonte (#923). */
+  current?: CurrentRating | null
   /** The entry an edit changes. */
   entry?: DiaryEntryValues
   /** The page of her Diário the edit comes back to. */
@@ -78,9 +85,13 @@ export function DiaryEntryForm({
                   hint={editing ? DIARY.watchedKeepHint : DIARY.watchedHint}
                 >
                   <input
-                    type="date"
+                    type="text"
                     name="data"
-                    defaultValue={entry?.watched ?? ''}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder={DIARY.watchedFormat}
+                    pattern="\d{1,2}/\d{1,2}/\d{4}"
+                    defaultValue={entry?.watched ? brDay(entry.watched) : ''}
                     className={control}
                   />
                 </FieldLabel>
@@ -92,10 +103,16 @@ export function DiaryEntryForm({
                 {DIARY.forgot}
               </Option>
             </div>
-            <RatingField
+            <RatingScale
               name="nota"
-              label={DIARY.rating}
-              defaultValue={entry?.rating ? `${entry.rating}/10` : ''}
+              formValue={(n) => `${n}/10`}
+              defaultValue={entry ? entry.rating : (current?.rating ?? null)}
+              none={DIARY.noRating}
+              hint={
+                !editing && current
+                  ? DIARY.currentRating(current.rating, current.source)
+                  : undefined
+              }
             />
             <Option
               name="revisao"

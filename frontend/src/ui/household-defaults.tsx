@@ -188,7 +188,6 @@ function PanelGroup({
           key={slider.name}
           slider={slider}
           step={steps[slider.name] ?? slider.defaultStep}
-          ends={[]}
           onStep={onStep}
         />
       ))}

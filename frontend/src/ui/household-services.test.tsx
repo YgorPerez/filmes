@@ -42,6 +42,62 @@ describe('HouseholdServicesSection', () => {
   })
 })
 
+describe('HouseholdServicesSection, one name per service (#938)', () => {
+  it('starts folded, its line naming the Casa’s services', () => {
+    render(<HouseholdScreen household={HOUSEHOLD} self="bruno" />)
+    const region = screen.getByRole('region', { name: 'Serviços' })
+    expect(region.querySelector('details')?.open).toBe(false)
+    expect(region.querySelector('summary')?.textContent).toBe(
+      'ServiçosNetflix, Globoplay, Telecine Play',
+    )
+  })
+
+  it('opens when its form came back', () => {
+    render(
+      <HouseholdScreen household={HOUSEHOLD} self="bruno" notice="servicos" />,
+    )
+    const region = screen.getByRole('region', { name: 'Serviços' })
+    expect(region.querySelector('details')?.open).toBe(true)
+  })
+
+  it('shows a service TMDB lists under two ids once, under the one the Casa has', () => {
+    render(
+      <HouseholdServicesSection
+        household="casa-do-bruno"
+        services={{
+          chosen: [{ id: 2, name: 'Apple TV', logo: null }],
+          offered: STREAMING_SERVICES,
+        }}
+      />,
+    )
+    const apple = screen.getAllByRole('checkbox', { name: 'Apple TV' })
+    expect(apple).toHaveLength(1)
+    expect((apple[0] as HTMLInputElement).checked).toBe(true)
+    expect(posted()).toEqual([
+      ['acao', 'servicos'],
+      ['servico', '2'],
+    ])
+  })
+
+  it('draws a logo that fails as the service’s initials', () => {
+    render(
+      <HouseholdServicesSection
+        household="casa-do-bruno"
+        services={{ chosen: [], offered: STREAMING_SERVICES }}
+      />,
+    )
+    const amazon = screen
+      .getByRole('checkbox', { name: 'Amazon Prime Video' })
+      .closest('label')!
+    fireEvent.error(amazon.querySelector('img')!)
+    expect(amazon.querySelector('img')).toBeNull()
+    expect(
+      amazon.querySelector<HTMLElement>('[data-logo="initials"]')?.dataset
+        .initials,
+    ).toBe('AP')
+  })
+})
+
 describe('HouseholdServicesSection (2)', () => {
   it('shows the 12 most common as toggles, and the rest by search', () => {
     render(
@@ -67,7 +123,7 @@ describe('HouseholdServicesSection (2)', () => {
     fireEvent.change(search, { target: { value: 'TV+' } })
     expect(names(screen.getByRole('list', { name: 'Outro serviço' }))).toEqual([
       'Telecine Play',
-      'Claro tv+',
+      'Claro TV+',
     ])
     // A common one is no search result.
     fireEvent.change(search, { target: { value: 'Netflíx' } })

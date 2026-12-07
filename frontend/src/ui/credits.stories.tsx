@@ -7,7 +7,8 @@ import { CREDITS_PAGE } from './credits.copy'
 
 const meta = {
   component: Credits,
-  parameters: { layout: 'fullscreen' },
+  // Each link and button a finger can hit (#922).
+  parameters: { layout: 'fullscreen', tapTargets: true },
   args: {
     credits: [
       {

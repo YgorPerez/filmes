@@ -7,19 +7,18 @@
 // (`e2e/servers.ts`). The files end in `.e2e.ts`, so Vitest leaves them
 // alone.
 
+import { generateKeyPairSync } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { defineConfig, devices } from '@playwright/test'
 import buildEngineFixture from '../packages/engine/test/global-setup.ts'
 import { FIXTURE_ENV, FIXTURE_TODAY } from '../packages/engine/test/paths.ts'
 import {
-  BASE_PORT,
   E2E_FILES,
+  GOOGLE_PORT,
   serverOf,
   type E2EServer,
 } from './e2e/servers.ts'
-
-const googlePort = Number(process.env.E2E_GOOGLE_PORT ?? BASE_PORT + 1)
 
 // The copies of the engine's fixture for this run alone (the app may write
 // the sources' cache next to the database), built once: the workers read
@@ -33,6 +32,14 @@ if (!process.env.E2E_SERVERS) {
     cpSync(process.env[FIXTURE_ENV]!, engine, { recursive: true })
   }
 }
+
+// A throwaway VAPID key for this run, in the format of `prepare-vps.sh`
+// (base64 PKCS#8 P-256): with it the servers say the avisos are on, as in
+// production. Every endpoint the e2e stores is on the stand-in Google
+// (`localPushEndpoint`), so a push never leaves the machine.
+process.env.E2E_VAPID_KEY ??= generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  .privateKey.export({ format: 'der', type: 'pkcs8' })
+  .toString('base64')
 
 // The files whose server keeps the Pessoas in users.sqlite (#465), empty
 // at the start: deleting an account (#606) runs only there.
@@ -49,7 +56,7 @@ const appEnv = (
     `APP_ORIGIN=${origin}`,
     'GOOGLE_CLIENT_ID=e2e',
     'GOOGLE_CLIENT_SECRET=e2e',
-    `GOOGLE_STUB_ORIGIN=http://localhost:${googlePort}`,
+    `GOOGLE_STUB_ORIGIN=http://localhost:${GOOGLE_PORT}`,
     `AUTH_DATABASE_PATH=${authDatabase}`,
     `DATA_REPO_PATH=${engine}/data`,
     `FILMES_CONFIG=${engine}/config`,
@@ -65,6 +72,7 @@ const appEnv = (
     'FILMES_TMDB_CHAVE=e2e',
     'FILMES_OMDB_CHAVE=e2e',
     'FILMES_DDD_CHAVE=e2e',
+    `FILMES_VAPID_CHAVE=${process.env.E2E_VAPID_KEY}`,
     `PORT=${port}`,
   ].join(' ')
 
@@ -107,8 +115,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `PORT=${googlePort} node e2e/fake-google.ts`,
-      url: `http://localhost:${googlePort}/`,
+      command: `PORT=${GOOGLE_PORT} node e2e/fake-google.ts`,
+      url: `http://localhost:${GOOGLE_PORT}/`,
       reuseExistingServer: false,
     },
     ...appServers,

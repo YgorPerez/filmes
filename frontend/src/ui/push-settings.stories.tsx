@@ -26,7 +26,7 @@ const DEVICES = [
 const meta = {
   component: PushSettingsPanel,
   args: {
-    view: { kinds: ['reminder'], devices: [] },
+    view: { ready: true, kinds: ['reminder'], devices: [] },
     here: 'off',
     endpoint: null,
     busy: false,
@@ -57,6 +57,9 @@ export const Off: Story = {
       'aria-checked',
       'false',
     )
+    // A 44px tap target around the drawn track (#922).
+    const { height, width } = switchOf(canvasElement).getBoundingClientRect()
+    await expect(Math.min(height, width)).toBeGreaterThanOrEqual(44)
     await expect(within(canvasElement).getByText(COPY.none)).toBeVisible()
   },
 }
@@ -65,7 +68,11 @@ export const On: Story = {
   args: {
     here: 'on',
     endpoint: PHONE,
-    view: { kinds: ['reminder', 'invite', 'arrival'], devices: DEVICES },
+    view: {
+      ready: true,
+      kinds: ['reminder', 'invite', 'arrival'],
+      devices: DEVICES,
+    },
   },
   play: async ({ canvasElement }) => {
     await expect(switchOf(canvasElement)).toHaveAttribute(
@@ -88,7 +95,7 @@ export const Busy: Story = {
     here: 'on',
     endpoint: PHONE,
     busy: true,
-    view: { kinds: ['reminder'], devices: DEVICES },
+    view: { ready: true, kinds: ['reminder'], devices: DEVICES },
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(COPY.state.busy)).toBeVisible()
@@ -109,7 +116,10 @@ export const Unsupported: Story = {
 }
 
 export const Denied: Story = {
-  args: { here: 'denied', view: { kinds: ['reminder'], devices: DEVICES } },
+  args: {
+    here: 'denied',
+    view: { ready: true, kinds: ['reminder'], devices: DEVICES },
+  },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
       COPY.denied,
@@ -117,11 +127,14 @@ export const Denied: Story = {
   },
 }
 
+/** No VAPID key on the server: off and disabled, said before any tap
+ * (#922). */
 export const ServerWithoutKey: Story = {
-  args: { failure: 'off' },
+  args: { view: { ready: false, kinds: ['reminder'], devices: [] } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
-      COPY.failure.off,
+    await expect(switchOf(canvasElement)).toBeDisabled()
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      COPY.state.unready,
     )
   },
 }
