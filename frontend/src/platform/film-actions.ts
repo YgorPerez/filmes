@@ -1,5 +1,6 @@
 // The film page's actions (#473): a Nota, a Já vi (or Já vi, mas
-// reveria), a Veto on the film or one taken out, a Declarado about it.
+// reveria), a Veto on the film or one taken out, a Declarado about it, the
+// film on her Lista do filmes or off it (#970).
 // Each is a `pessoa` action the engine already has, run through `People`
 // as the logged-in Dono on herself, who signs the commit; then back to
 // `/filme/<id>`, which reads the change. Server only.
@@ -27,6 +28,8 @@ const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
   veto: 'vetado',
   unveto: 'veto-removido',
   state: 'declarado',
+  want: 'na-lista',
+  unwant: 'fora-da-lista',
 }
 
 /** The `pessoa` actions that make up the film action, run in turn. */
@@ -73,6 +76,10 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
           source: SOURCE,
         },
       ]
+    case 'want':
+      return [{ kind: 'want', film }]
+    case 'unwant':
+      return [{ kind: 'unwant', film }]
   }
 }
 

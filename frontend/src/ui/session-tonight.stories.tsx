@@ -77,7 +77,9 @@ export const OnTheLink: Story = {
   },
 }
 
+/** Confirmed: "conte como foi" a 44px target (#970). */
 export const Confirmed: Story = {
+  parameters: { tapTargets: true },
   args: {
     tonight: {
       film: 'tt9000403',

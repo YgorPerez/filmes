@@ -144,7 +144,7 @@ export function ExplainedPredicted({
               aria-controls={shown?.person === entry.slug ? panel : undefined}
               aria-label={BREAKDOWN.open(entry.label, entry.text)}
               onClick={() => toggle(entry.slug, film)}
-              className="relative cursor-pointer underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
+              className="relative inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
             >
               {entry.label} {entry.text}
             </button>

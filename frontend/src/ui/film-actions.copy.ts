@@ -11,8 +11,11 @@ export const FILM_ACTIONS = {
   } satisfies ByKind,
   /** Her Nota now, over the scale that changes it (#923). */
   ratingNow: (n: number) => `Sua nota agora: ${n}.`,
-  rate: 'Dar nota',
-  change: 'Mudar nota',
+  /** Under the scale (#970): a tap on a number gives the Nota. */
+  rateHint: 'Um toque no número grava a nota.',
+  want: 'Quero ver',
+  unwant: 'Tirar da minha lista',
+  logDiary: 'Registrar no diário',
   seen: 'Já vi',
   rewatch: 'Já vi, mas reveria',
   veto: 'Nunca mais',
@@ -40,6 +43,8 @@ export const FILM_ACTIONS = {
     vetado: 'Veto gravado: o filme não aparece mais nas suas Sessões.',
     'veto-removido': 'Veto tirado.',
     declarado: 'Gravado no seu gosto.',
+    'na-lista': 'Na sua lista para ver.',
+    'fora-da-lista': 'Fora da sua lista para ver.',
     igual: 'Isso já estava gravado: nada mudou.',
   } satisfies Record<FilmNotice, string>,
   /** What a show's page says in place of the film's. */
