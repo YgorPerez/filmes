@@ -22,8 +22,8 @@ export const GROUP_YEAR_IN_REVIEW = {
     household === null
       ? `O ${year} de ${together(names)} no cinema, contado pelas Sessões que dividiram.`
       : `O ${year} no cinema, contado pelas Sessões que saíram desta Casa.`,
-  backToHousehold: '← Casa',
-  backToGroup: '← Estatísticas do grupo',
+  backToHousehold: 'Casa',
+  backToGroup: 'Estatísticas do grupo',
   unavailable:
     'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
   empty: (household: string | null, names: readonly string[], year: number) =>

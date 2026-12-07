@@ -59,7 +59,7 @@ export const STATS = {
     own
       ? `Você não tem nenhum filme visto com data em ${year}.`
       : `${name} não tem nenhum filme visto com data em ${year}.`,
-  back: (own: boolean, name: string) => (own ? '← Meu gosto' : `← ${name}`),
+  back: (own: boolean, name: string) => (own ? 'Meu gosto' : name),
   unavailable:
     'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
   empty: (own: boolean, name: string) =>
@@ -127,10 +127,10 @@ export const STATS = {
       weeks === 1
         ? 'semana na maior sequência'
         : 'semanas seguidas, a maior sequência',
-    /** One day only (#927): "1 dia", not "de 10 de jan. a 10 de jan.". */
+    /** One day only (#927, #969): "1 semana", in weeks as the streak counts, not "de 10 de jan. a 10 de jan.". */
     streakSpan: (start: string, end: string) =>
       start === end
-        ? `A maior sequência de semanas com filme: 1 dia (${dayName(start)}).`
+        ? `A maior sequência de semanas com filme: 1 semana (${dayName(start)}).`
         : `A maior sequência de semanas com filme foi de ${dayName(start)} a ${dayName(end)}.`,
     busyDays: (n: number) =>
       n === 1 ? 'dia com 2 ou mais filmes' : 'dias com 2 ou mais filmes',

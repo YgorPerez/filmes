@@ -41,7 +41,7 @@ export const OneDayStreak: Story = {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByText(
-        'A maior sequência de semanas com filme: 1 dia (10 de jan. de 2024).',
+        'A maior sequência de semanas com filme: 1 semana (10 de jan. de 2024).',
       ),
     ).toBeVisible()
   },
