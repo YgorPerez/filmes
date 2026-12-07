@@ -87,6 +87,8 @@ export const LIST_EDITOR = {
   },
   save: 'Salvar',
   unsaved: 'Há mudanças não salvas.',
+  /** Leaving the editor with them (#968). */
+  leave: 'Há mudanças não salvas na Lista. Sair sem salvar?',
   see: 'Ver como os outros veem',
   remove: {
     summary: 'Excluir esta Lista',
