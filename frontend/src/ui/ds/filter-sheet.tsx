@@ -219,14 +219,14 @@ export function FilterSheet({
       onClose={onClose}
       title={FILTER_SHEET.title}
       size="full"
+      // Nothing to clear, no Limpar tudo: disabled, it read as a pink
+      // link (#1035).
       action={
-        <Button
-          variant="quiet"
-          disabled={none}
-          onClick={() => onChange(EMPTY_FILTERS)}
-        >
-          {FILTER_SHEET.clearAll}
-        </Button>
+        none ? undefined : (
+          <Button variant="quiet" onClick={() => onChange(EMPTY_FILTERS)}>
+            {FILTER_SHEET.clearAll}
+          </Button>
+        )
       }
       footer={
         <Button
