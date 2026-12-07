@@ -1,6 +1,5 @@
 import { useState, type ComponentProps } from 'react'
 import {
-  RATING_CHOICES,
   REPORT_CHOICES,
   isFeedbackRefusal,
   type FeedbackDraft,
@@ -33,6 +32,7 @@ import {
 } from './person-parts'
 import { SessionFilmLookup } from './film-lookup'
 import { QUICK_REACTION } from './quick-reaction.copy'
+import { RatingScale } from './rating-scale'
 import { names } from './session-names'
 import { sessionLabel } from './billboard-request'
 import {
@@ -661,47 +661,10 @@ function Stars({ stars }: { stars: number | undefined }) {
   )
 }
 
-/** The 1 to 10 as radios (#272), the Cartaz's Escala de nota for a form
- * that posts before the JavaScript: ten circles, the chosen one orange; a
- * 5 by 2 grid on a phone. */
-function RatingRadios({
-  name,
-  label,
-  value,
-}: {
-  name: string
-  label: string
-  value: string
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className="grid grid-cols-5 gap-0.75 min-[480px]:grid-cols-10"
-    >
-      {RATING_CHOICES.map((n) => (
-        <label
-          key={n}
-          className="group/rating relative grid h-touch min-w-0 cursor-pointer place-items-center rounded-rail bg-surface-2 font-display text-field-label text-ink tabular-nums has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus"
-        >
-          <input
-            type="radio"
-            name={name}
-            value={`nota:${n}`}
-            defaultChecked={value === `nota:${n}`}
-            aria-label={n}
-            className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
-          />
-          <span
-            aria-hidden="true"
-            className="grid size-7 place-items-center rounded-round group-has-checked/rating:bg-sticker-orange group-has-checked/rating:text-on-sticker"
-          >
-            {n}
-          </span>
-        </label>
-      ))}
-    </div>
-  )
+/** The Nota a kept reaction holds, `nota:N`; none for the others. */
+const keptRating = (value: string) => {
+  const match = /^nota:(\d+)$/.exec(value)
+  return match ? Number(match[1]) : null
 }
 
 /** One Presente's reaction (#272): her avatar in the Session's colour and
@@ -730,14 +693,19 @@ function Reaction({
         </span>
       </legend>
       <div className="clear-left pt-sm">
-        <RatingRadios
+        {/* The one scale of a Nota (#923); "sem nota" is a pill below,
+            on the same field. */}
+        <RatingScale
           name={name}
+          formValue={(n) => `nota:${n}`}
+          defaultValue={keptRating(value)}
           label={
             attendee.owner
               ? form.ownRatingLabel
               : form.ratingLabel(attendee.name)
           }
-          value={value}
+          showLabel={false}
+          ends={false}
         />
       </div>
       <ReactionPills attendee={attendee} name={name} value={value} />

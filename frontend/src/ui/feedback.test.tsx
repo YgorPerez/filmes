@@ -12,6 +12,7 @@ import {
 } from '#/content/feedback-form'
 import type { FeedbackPage, FeedbackSession } from '#/platform/feedback'
 import { FEEDBACK } from './feedback.copy'
+import { RATING_SCALE } from './rating-scale.copy'
 import { FeedbackScreen } from './feedback'
 
 afterEach(cleanup)
@@ -71,13 +72,13 @@ const posted = (form: HTMLElement) => {
 /** Her Nota on the 1 to 10 (#272). */
 const rate = (name: string, n: string) =>
   within(
-    screen.getByRole('radiogroup', { name: FEEDBACK.form.ratingLabel(name) }),
-  ).getByRole('radio', { name: n })
+    screen.getByRole('group', { name: FEEDBACK.form.ratingLabel(name) }),
+  ).getByRole('radio', { name: RATING_SCALE.option(Number(n)) })
 /** The Dono's own Nota. */
 const ownRating = (n: string) =>
   within(
-    screen.getByRole('radiogroup', { name: FEEDBACK.form.ownRatingLabel }),
-  ).getByRole('radio', { name: n })
+    screen.getByRole('group', { name: FEEDBACK.form.ownRatingLabel }),
+  ).getByRole('radio', { name: RATING_SCALE.option(Number(n)) })
 /** Her reaction's radio by its value: a Relato's pill, or "sem reação". */
 const reaction = (person: string, value: string) =>
   document.querySelector(
@@ -180,12 +181,12 @@ describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
     show()
     for (const name of ['Iara', 'Quim'])
       expect(
-        screen.getByRole('radiogroup', {
+        screen.getByRole('group', {
           name: FEEDBACK.form.ratingLabel(name),
         }),
       ).toBeTruthy()
     expect(
-      screen.getByRole('radiogroup', { name: FEEDBACK.form.ownRatingLabel }),
+      screen.getByRole('group', { name: FEEDBACK.form.ownRatingLabel }),
     ).toBeTruthy()
   })
 })
@@ -196,7 +197,7 @@ describe('FeedbackScreen, the Dono and alone (#346)', () => {
     expect(screen.getByRole('group', { name: FEEDBACK.form.you })).toBeTruthy()
     expect(screen.queryByRole('group', { name: /Bruno/ })).toBeNull()
     expect(
-      screen.getByRole('radiogroup', { name: FEEDBACK.form.ownRatingLabel }),
+      screen.getByRole('group', { name: FEEDBACK.form.ownRatingLabel }),
     ).toBeTruthy()
   })
 

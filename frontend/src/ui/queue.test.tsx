@@ -11,6 +11,7 @@ import {
 } from '#/content/import-action'
 import type { QueuePage } from '#/platform/imports'
 import { QUEUE } from './queue.copy'
+import { RATINGS } from './ratings.copy'
 import { QueueScreen } from './queue'
 
 afterEach(cleanup)
@@ -123,8 +124,9 @@ describe('QueueScreen', () => {
     expect(screen.getByText(QUEUE.attribution)).toBeTruthy()
     // The twins told apart by director, runtime and country; the German
     // synopsis is not shown (#274).
+    // A runtime never wraps inside its value (#923).
     expect(wind.textContent).toContain(
-      'Direção: Helena Prado · 1 h 44 · Brasil',
+      `Direção: Helena Prado · ${RATINGS.runtime(104)} · Brasil`,
     )
     expect(wind.textContent).toContain(QUEUE.noOverview)
   })
@@ -158,7 +160,7 @@ describe('QueueScreen', () => {
     const button = within(card('Vento Norte (2020)')).getByRole('button', {
       name: QUEUE.pickLabel(
         'Vento Norte (2020)',
-        'Direção: Jonas Weber · 1 h 28 · Alemanha, Dinamarca · em alemão',
+        `Direção: Jonas Weber · ${RATINGS.runtime(88)} · Alemanha, Dinamarca · em alemão`,
       ),
     })
     // One orange button: the first suggestion of the first card (#274).
