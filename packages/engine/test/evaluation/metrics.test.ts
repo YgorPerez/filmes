@@ -221,24 +221,6 @@ describe('evaluate: similarity of the top 5', () => {
   })
 })
 
-describe('evaluate: similarity of the top 5', () => {
-  test('falls with MMR in the order, and Recall@50 stays (#177)', async () => {
-    const fixture = useFixture()
-    const before = await evaluated(fixture)
-    const after = await evaluated(
-      fixture,
-      weightsWith(fixture, 'lambda = 1.0', 'lambda = 0.8'),
-    )
-
-    expect(after.offline.people.similarityTop5!).toBeLessThan(
-      before.offline.people.similarityTop5!,
-    )
-    // MMR only reorders the first 30 films of the order: the top 50 keeps
-    // the same films.
-    expect(after.offline.people.recall50).toBe(before.offline.people.recall50)
-  })
-})
-
 describe('evaluate: satisfaction and disagreement', () => {
   test('come from the reactions of the latest Sessions', async () => {
     const fixture = useFixture()

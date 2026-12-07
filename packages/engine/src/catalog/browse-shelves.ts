@@ -71,7 +71,7 @@ const AwardsToml = Schema.Record(
   Schema.Struct({ win: Schema.String }),
 )
 
-const readShelves = Effect.gen(function* () {
+export const readShelves = Effect.gen(function* () {
   const environment = yield* Environment
   return {
     lists: yield* environment.readConfig('curated_lists', CuratedListsToml),
@@ -83,7 +83,7 @@ const readShelves = Effect.gen(function* () {
 const ON_LIST = `f.id IN (SELECT filme_id FROM arestas
    WHERE predicado IN ('colecao', 'competicao') AND entidade_id = ?)`
 
-const predicatesOf = (status: AwardStatus) =>
+export const predicatesOf = (status: AwardStatus) =>
   status === 'won' ? `('premio')` : `('premio', 'indicacao')`
 
 const awardClause = (award: string, status: AwardStatus): Clause => ({

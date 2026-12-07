@@ -2,12 +2,12 @@
 // the pages with no form: a told Session, a Dono who was not there.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { ERA, POPULARITY, VARIETY } from './dj-panel.fixture'
+import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 
 const PANEL = {
-  sliders: [POPULARITY, ERA, VARIETY],
+  sliders: [POPULARITY, ERA, DISCOVERY],
   popularTags: POPULAR_TAGS,
   kind: 'film' as const,
 }

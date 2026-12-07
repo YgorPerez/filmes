@@ -287,13 +287,20 @@ words = [
 4 = ["clássico", "clássicos", "clássica", "clássicas", "antigo", "antigos", "antiga", "antigas", "mais antigo", "mais antigos", "das antigas", "velho", "velhos"]
 5 = ["bem antigo", "bem antigos", "bem clássico", "bem clássicos", "muito antigo", "muito antigos", "bem velho", "bem velhos"]
 
+[panel.acclaim]
+1 = ["bem aclamado", "bem aclamados", "bem aclamada", "bem aclamadas", "muito aclamado", "muito aclamados", "bem premiado", "bem premiados", "muito premiado", "muito premiados"]
+2 = ["aclamado", "aclamados", "aclamada", "aclamadas", "mais aclamado", "mais aclamados", "premiado", "premiados", "premiada", "premiadas", "elogiado pela crítica", "elogiados pela crítica"]
+4 = ["menos aclamado", "menos aclamados", "menos premiado", "menos premiados"]
+5 = ["tanto faz a crítica", "tanto faz os prêmios", "esquece a crítica"]
+
+[panel.fairness]
+1 = ["bem justo", "justo com todo mundo", "justo com todos", "bem justo com o grupo"]
+2 = ["mais justo", "justo com o grupo", "justo com a galera"]
+4 = ["mais a maioria", "pela maioria"]
+5 = ["a maioria decide", "maioria decide", "a maioria manda", "maioria manda"]
+
 [panel.discovery]
 1 = ["sem risco", "sem arriscar", "nada arriscado", "sem aposta", "sem apostas"]
 4 = ["surpreende", "me surpreende", "surpreenda", "me surpreenda", "surpreender", "arrisca", "arrisque", "arriscar", "arriscado", "arriscada"]
 5 = ["arrisca bastante", "arrisca muito", "bem arriscado", "bem arriscada", "muito arriscado"]
 
-[panel.variety]
-2 = ["um pouco variado", "um pouco variados", "um pouco variada", "um pouco variadas"]
-3 = ["variado", "variados", "variada", "variadas", "diversificado", "diversificados"]
-4 = ["bem variado", "bem variados", "bem variada", "bem variadas", "muito variado", "muito variados"]
-5 = ["o mais variado possível", "o mais variados possível", "variado ao máximo", "variados ao máximo"]
