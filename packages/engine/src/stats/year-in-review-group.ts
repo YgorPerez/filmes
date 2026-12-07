@@ -145,6 +145,7 @@ export const groupYearInReview = (request: GroupYearInReviewRequest) =>
       return yield* engineError(
         'invalid_usage',
         `a Retrospectiva de ${year} abre em 1º de dezembro de ${year}`,
+        'not_offered',
       )
     const stats = yield* groupStats({ ...who.request, period: { year } })
     const told = stats.chosen.flatMap((c) => measured(c) ?? [])

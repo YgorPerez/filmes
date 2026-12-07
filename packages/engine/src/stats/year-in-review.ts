@@ -246,6 +246,7 @@ export const yearStory = (
       return yield* engineError(
         'invalid_usage',
         `a Retrospectiva de ${year} abre em 1º de dezembro de ${year}`,
+        'not_offered',
       )
     const tuning = (yield* Environment).weights.stats
     return yield* (yield* Sqlite).read((db) =>

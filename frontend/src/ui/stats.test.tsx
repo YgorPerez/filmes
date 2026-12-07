@@ -154,7 +154,9 @@ it('marks the year shown and says it in the lead', () => {
   expect(screen.getByText(/Os filmes que você viu, em 2025/)).toBeTruthy()
 })
 
-it('leads from a year to its Retrospectiva, when it is on offer (#624)', () => {
+it('leads from every year to its Retrospectiva, all time to the latest (#624, #927)', () => {
+  const linkTo = () =>
+    screen.getByRole('link', { name: /^Retrospectiva de/ }).getAttribute('href')
   const { unmount } = render(
     <StatsScreen slug="bruno" own={false} page={YEAR} />,
   )
@@ -164,14 +166,17 @@ it('leads from a year to its Retrospectiva, when it is on offer (#624)', () => {
       .getAttribute('href'),
   ).toBe('/pessoas/bruno/retrospectiva/2025')
   unmount()
-  // All time, and 2022, which has none on offer.
-  render(<StatsScreen slug="bruno" own={false} page={FULL} />)
+  // All time, the latest on offer.
+  const all = render(<StatsScreen slug="bruno" own={false} page={FULL} />)
+  expect(linkTo()).toBe('/pessoas/bruno/retrospectiva/2025')
+  all.unmount()
+  // 2022 has none on offer: its page says when it opens.
   const earlier = {
     ...YEAR,
     stats: { ...YEAR.stats, period: { year: 2022 } },
   }
   render(<StatsScreen slug="bruno" own={false} page={earlier} />)
-  expect(screen.queryByRole('link', { name: /^Retrospectiva/ })).toBeNull()
+  expect(linkTo()).toBe('/pessoas/bruno/retrospectiva/2022')
 })
 
 it('has no tabs without an Assistida with a date', () => {

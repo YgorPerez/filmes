@@ -1,7 +1,9 @@
 // Vitest global setup: the fixture every engine test starts from, built once.
 //
 // - the fixture's filmes-dados and the repo's `config/`, copied as they are
-//   (English keys, ADR 0002);
+//   (English keys, ADR 0002), with `tests/fixture/config/` over it: the
+//   files a fixture needs in place of the repo's (the groups of the
+//   Escolha de grupo, whose real films the fixture's Catálogo lacks, #940);
 // - the derived database, built from them by the engine's own `rebuild`
 //   over `tests/fixture/catalogo` (#105);
 // - `users.sqlite`, the same filmes-dados written through the sqlite
@@ -34,6 +36,7 @@ const INPUTS = [
   'tests/fixture/catalogo',
   'tests/fixture/dados',
   'tests/fixture/gravacoes',
+  'tests/fixture/config',
   'packages/engine/src',
   'config',
 ]
@@ -139,6 +142,9 @@ async function build(target: string): Promise<void> {
     cpSync(join(ROOT, 'config'), join(work, 'config'), {
       recursive: true,
       filter: (path) => !SKIPPED.has(basename(path)),
+    })
+    cpSync(join(ROOT, 'tests/fixture/config'), join(work, 'config'), {
+      recursive: true,
     })
     await buildDatabase(work, join(work, 'filmes.sqlite'))
     await buildUsers(work, join(work, 'users.sqlite'))
