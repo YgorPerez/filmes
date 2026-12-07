@@ -1,0 +1,181 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  createContext,
+  useContext,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
+import { titlePath } from '#/content/paths'
+import { buttonClass } from './ds/button'
+import { EmptyState } from './ds/empty-state'
+import { Sheet } from './ds/sheet'
+import { FILM_PAGE } from './film-page.copy'
+import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
+import { answerOf, filmViewQuery, type FilmViewData } from './film-view-query'
+import { PostAnswers } from './kit/post-form'
+
+// The Galeria's film sheet (#990): a tap on a poster opens the film's page
+// over the grid, the same `FilmView` as `/filme/<id>`, in the design
+// system's full sheet (the whole phone; a panel on the right from 900px,
+// the grid in view). While it reads, the page's skeleton. Its actions post
+// as on the page, and an answer that comes back to the film's page stays
+// in the sheet: the sheet reads the film again and says what was done.
+// An answer that goes elsewhere (the Diário, a new Sessão) goes there.
+// Without the JavaScript the poster is a link to the page.
+
+type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
+
+export type FilmSheetState =
+  | { status: 'loading' }
+  | { status: 'failed' }
+  | { status: 'ready'; data: FilmViewData }
+
+/** The sheet over the Galeria, as `state` has the film. */
+export function FilmViewSheet({
+  id,
+  kind = 'film',
+  open,
+  onClose,
+  state,
+  after = {},
+}: {
+  id: string
+  kind?: 'film' | 'show'
+  open: boolean
+  onClose: () => void
+  state: FilmSheetState
+  /** What the last action did. */
+  after?: After
+}) {
+  const page = state.status === 'ready' ? state.data.page : null
+  const shown = page !== null && page !== 'unknown' ? page.kind : kind
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      size="full"
+      title={FILM_PAGE.sheetTitle[shown]}
+      action={
+        <a
+          href={titlePath(id, shown)}
+          className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
+        >
+          {FILM_PAGE.openPage}
+        </a>
+      }
+    >
+      {state.status === 'loading' ? (
+        <FilmViewSkeleton />
+      ) : page === null || page === 'unknown' || state.status !== 'ready' ? (
+        <EmptyState
+          icon={page === 'unknown' ? 'film' : 'alert'}
+          title={
+            page === 'unknown'
+              ? FILM_PAGE.unknown.title
+              : FILM_PAGE.unavailableTitle
+          }
+        >
+          {page === 'unknown' ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
+        </EmptyState>
+      ) : (
+        <FilmView
+          page={page}
+          friends={state.data.friends}
+          providers={state.data.providers}
+          heading="h2"
+          {...after}
+        />
+      )}
+    </Sheet>
+  )
+}
+
+/** The sheet of film `id`, read by its query; an action's answer that
+ * comes back to the film stays here. */
+function GalleryFilmSheet({
+  id,
+  kind,
+  onClose,
+}: {
+  id: string
+  kind?: 'film' | 'show'
+  onClose: () => void
+}) {
+  const query = useQuery(filmViewQuery(id))
+  const client = useQueryClient()
+  const [after, setAfter] = useState<After>({})
+  const state: FilmSheetState = query.isPending
+    ? { status: 'loading' }
+    : query.isError
+      ? { status: 'failed' }
+      : { status: 'ready', data: query.data }
+  return (
+    <PostAnswers
+      onAnswer={(to) => {
+        const answer = answerOf(to, id)
+        if (answer === null) return false
+        setAfter(answer)
+        void client.invalidateQueries({ queryKey: filmViewQuery(id).queryKey })
+        return true
+      }}
+    >
+      <FilmViewSheet
+        id={id}
+        kind={kind}
+        open
+        onClose={onClose}
+        state={state}
+        after={after}
+      />
+    </PostAnswers>
+  )
+}
+
+/** Opens a film's sheet over the screen; null where no sheet is set up. */
+const OpenFilm = createContext<((id: string) => void) | null>(null)
+
+/** The `onClick` of a link to a film's page (#990): where a sheet is set
+ * up, a plain click opens it in place of the page; a click that asks for
+ * a new tab or window (a modifier key, the middle button) is the link's. */
+export function useFilmLinkClick(id: string) {
+  const open = useContext(OpenFilm)
+  if (open === null) return undefined
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return
+    event.preventDefault()
+    open(id)
+  }
+}
+
+/** The film sheet for the links under it (`useFilmLinkClick`), of the
+ * `kind` the screen lists. */
+export function FilmSheetHost({
+  kind,
+  children,
+}: {
+  kind?: 'film' | 'show'
+  children: ReactNode
+}) {
+  const [film, setFilm] = useState<string | null>(null)
+  return (
+    <OpenFilm.Provider value={setFilm}>
+      {children}
+      {film !== null && (
+        <GalleryFilmSheet
+          key={film}
+          id={film}
+          kind={kind}
+          onClose={() => setFilm(null)}
+        />
+      )}
+    </OpenFilm.Provider>
+  )
+}
