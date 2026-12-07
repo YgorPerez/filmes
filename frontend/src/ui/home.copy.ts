@@ -68,7 +68,7 @@ export const HOME = {
   guide: {
     title: 'Para começar',
     payoff:
-      'Dá para pedir filme já. Sem notas, a lista sai só com palpites; com 10, cada filme vem com o seu motivo.',
+      'Dá para pedir filme já. Sem notas, a lista sai só com palpites; com as suas notas, cada filme vem com o seu motivo.',
     state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },
     doneRatings: (n: number) =>
       n === 1 ? 'feito, 1 nota' : `feito, ${n} notas`,
@@ -78,8 +78,10 @@ export const HOME = {
     resume: 'Retomar',
     close: 'Fechar',
     quick: 'Leva uns 2 minutos.',
-    counter: (n: number) => `${Math.min(n, 10)} de 10`,
-    counterLabel: (n: number) => `${Math.min(n, 10)} de 10 Notas`,
+    /** The one count and goal every screen says (#923). */
+    counter: (n: number, goal: number) => `${Math.min(n, goal)} de ${goal}`,
+    counterLabel: (n: number, goal: number) =>
+      `${Math.min(n, goal)} de ${goal} Notas`,
     copied: 'Copiado',
     pasteIt: 'Copiado. Agora cole no Claude, em Conectores.',
     copyAddress: 'Copiar endereço',
@@ -88,7 +90,7 @@ export const HOME = {
     steps: {
       taste: {
         name: 'Meu gosto',
-        title: 'Meu gosto: dê 10 notas ou importe',
+        title: 'Meu gosto: dê notas ou importe',
         text: 'Dê nota a filmes que você já viu, ou traga as suas notas do Letterboxd, do Trakt, do IMDb ou do Simkl.',
         rate: 'Dar notas',
         ratingMode: 'Avaliar o que já vi',

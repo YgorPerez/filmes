@@ -25,6 +25,7 @@ export const setupOf = (
     skipped: state[step] === 'skipped',
   })),
   ratings,
+  needed: 20,
   fewRatings,
 })
 

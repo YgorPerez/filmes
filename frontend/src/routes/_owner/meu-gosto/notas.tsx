@@ -25,11 +25,16 @@ export const Route = createFileRoute('/_owner/meu-gosto/notas')({
     const rated = ids.length > 0 ? await readMyRatings({ data: { ids } }) : {}
     return { queue, search, picked, rated }
   },
+  staticData: { ownSearch: true },
   component: RatingRoute,
 })
 
 /** The card of the film on screen, asked as it comes up. */
 const loadCard = (id: string) => readFilmCard({ data: { id } })
+
+/** Her Notas of the films the live search finds (#923). */
+const loadRatings = (ids: readonly string[]) =>
+  readMyRatings({ data: { ids: [...ids] } })
 
 function RatingRoute() {
   const { feito, erro, filme } = Route.useSearch()
@@ -44,6 +49,7 @@ function RatingRoute() {
       written={feito}
       refusal={erro}
       loadCard={loadCard}
+      loadRatings={loadRatings}
     />
   )
 }
