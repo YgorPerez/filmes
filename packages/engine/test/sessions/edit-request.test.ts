@@ -389,3 +389,32 @@ describe('editSessionRequest, with Só o que temos (#496)', () => {
     expect(edited.constraints['only_ours']).toBeUndefined()
   })
 })
+
+describe('editSessionRequest, with the list filters (#988)', () => {
+  test('the draft carries them, and an edit without them drops them', async () => {
+    const fixture = useFixture()
+    const filters = {
+      include: { genres: ['Drama'] },
+      exclude: { people: ['Q9000001'] },
+    }
+    const first = await open(fixture, {
+      attendees: ['dono'],
+      count: 5,
+      filters,
+    })
+    const id = first.session.id
+
+    const draft = await fixture.ok(sessionRequestEditDraft(id))
+    expect(draft.filters).toEqual(filters)
+
+    const kept = plain(
+      await fixture.ok(editSessionRequest(id, draft), {}, AS_DONO),
+    )
+    expect(kept.constraints['list_filters']).toMatchObject(filters)
+
+    const edited = plain(
+      await fixture.ok(editSessionRequest(id, { moods: [] }), {}, AS_DONO),
+    )
+    expect(edited.constraints['list_filters']).toBeUndefined()
+  })
+})

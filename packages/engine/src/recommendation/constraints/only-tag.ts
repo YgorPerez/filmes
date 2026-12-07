@@ -28,6 +28,36 @@ export interface OnlyTagRequest {
 
 const marks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
 
+/** The queries of the films (among `within`, a JSON list, when given) one
+ * of the Tags backs: "só de uma tag" and the list filters (#988) keep by
+ * them. */
+export const tagMembership = (
+  tags: ReadonlyArray<Tag>,
+  weights: Weights,
+  within?: string,
+): ReadonlyArray<readonly [string, ReadonlyArray<string | number>]> => {
+  const among =
+    within === undefined
+      ? ''
+      : ' AND +filme_id IN (SELECT value FROM json_each(?))'
+  const at = within === undefined ? [] : [within]
+  const names = [...new Set(tags.flatMap((t) => [...t.genome, ...t.movielens]))]
+  const genres = [...new Set(tags.flatMap((t) => t.genres))]
+  const imdb = [...new Set(tags.flatMap((t) => t.imdbGenres))]
+  const queries = [...ownTagQueries(names, within, weights)]
+  if (genres.length > 0)
+    queries.push([
+      `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND entidade_id IN (${marks(genres)})${among}`,
+      [...genres, ...at],
+    ])
+  if (imdb.length > 0)
+    queries.push([
+      `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(imdb)})${among}`,
+      [...imdb, ...at],
+    ])
+  return queries
+}
+
 /** The films among `films` one of the Tags backs. */
 const kept = (
   db: Connection,
@@ -35,26 +65,7 @@ const kept = (
   weights: Weights,
   films: ReadonlyMap<string, Candidate>,
 ): Effect.Effect<Set<string>, SqliteError> =>
-  Effect.gen(function* () {
-    const within = filmsJson(films)
-    const names = [
-      ...new Set(tags.flatMap((t) => [...t.genome, ...t.movielens])),
-    ]
-    const genres = [...new Set(tags.flatMap((t) => t.genres))]
-    const imdb = [...new Set(tags.flatMap((t) => t.imdbGenres))]
-    const queries = [...ownTagQueries(names, within, weights)]
-    if (genres.length > 0)
-      queries.push([
-        `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND entidade_id IN (${marks(genres)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
-        [...genres, within],
-      ])
-    if (imdb.length > 0)
-      queries.push([
-        `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(imdb)}) AND +filme_id IN (SELECT value FROM json_each(?))`,
-        [...imdb, within],
-      ])
-    return yield* filmsOf(db, queries)
-  })
+  filmsOf(db, tagMembership(tags, weights, filmsJson(films)))
 
 /** "só a tag heist", "só as tags heist ou time loop". */
 const labelOf = (names: ReadonlyArray<string>): string =>
