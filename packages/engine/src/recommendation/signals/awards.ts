@@ -14,6 +14,7 @@ export const AWARDS_TABLE = 'awards'
 
 export const awards: Signal = {
   module: 'premios',
+  acclaim: true,
   forFilm: (round) =>
     Effect.gen(function* () {
       const weights = round.weights.awards
