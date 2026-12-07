@@ -54,7 +54,7 @@ function useNames(
     .join(',')
   useEffect(() => {
     if (unknown === '') return
-    let live = true
+    const stale = new AbortController()
     for (const id of unknown.split(','))
       searchCatalog(id, 'people').then(
         (answer) => {
@@ -62,13 +62,11 @@ function useNames(
             answer && 'found' in answer
               ? answer.found.people.find((p) => p.id === id)
               : undefined
-          if (live && found) onName(id, found.label)
+          if (!stale.signal.aborted && found) onName(id, found.label)
         },
         () => undefined,
       )
-    return () => {
-      live = false
-    }
+    return () => stale.abort()
   }, [unknown, onName])
 }
 

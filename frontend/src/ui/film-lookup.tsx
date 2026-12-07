@@ -830,7 +830,7 @@ function useFilmLabels(
     .join(',')
   useEffect(() => {
     if (unknown === '') return
-    let live = true
+    const stale = new AbortController()
     for (const id of unknown.split(','))
       searchFilms(id).then(
         (answer) => {
@@ -838,13 +838,11 @@ function useFilmLabels(
             answer && 'found' in answer
               ? answer.found.films.find((f) => f.id === id)
               : undefined
-          if (live && film) onLabel(id, foundText(film))
+          if (!stale.signal.aborted && film) onLabel(id, foundText(film))
         },
         () => undefined,
       )
-    return () => {
-      live = false
-    }
+    return () => stale.abort()
   }, [unknown, onLabel])
 }
 
