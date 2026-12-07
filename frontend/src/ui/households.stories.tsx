@@ -36,6 +36,7 @@ export const Unavailable: Story = { args: { households: null } }
 
 /** The new-Casa form: the name and who else, each on a 44px row. */
 export const New: Story = {
+  parameters: { tapTargets: true },
   render: () => <NewHousehold people={PEOPLE} />,
   play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement)

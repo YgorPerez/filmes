@@ -240,3 +240,23 @@ describe('what the last post did', () => {
     expect(screen.queryByRole('search')).toBeNull()
   })
 })
+
+it('says where her Nota came from in words: a Session by its day, never its id', () => {
+  const hint = (source: string) => {
+    show({
+      picked: CARD,
+      current: { rating: 8, source, date: '2026-11-20' },
+    })
+    const text = screen.getByText(/Sua Nota atual/).textContent
+    cleanup()
+    return text
+  }
+  expect(hint('Feedback da Sessão 2026-11-20')).toContain(
+    'Sua Nota atual: 8 (da Sessão de sex, 20 nov).',
+  )
+  expect(hint('cartaz 2026-11-20-bruno-iara')).toContain(
+    '(da Sessão de sex, 20 nov)',
+  )
+  expect(hint('diário')).toContain('(do Diário)')
+  expect(hint('Trakt de Bruno')).toContain('(Trakt de Bruno)')
+})

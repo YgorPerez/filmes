@@ -3,7 +3,7 @@ import type { FormEventHandler } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
 import { buttonVariants } from './kit/button-variants'
-import { TONIGHT } from './session-tonight.copy'
+import { TONIGHT, type Missing } from './session-tonight.copy'
 import { WatchProvidersBlock } from './watch-providers'
 import { FilmTitle } from './kit/film-title'
 
@@ -22,6 +22,8 @@ export type TonightFilm = {
 
 type Ask = string | (() => void)
 
+const NOBODY: Missing = { you: false, others: [] }
+
 /** Where Confirmar posts tonight's film (`filme`), and how in the app. */
 export type Confirm = {
   action: string
@@ -39,7 +41,7 @@ export type Confirm = {
  * foi" (`feedback`). Both say where to watch it (#482). */
 export function SessionTonight({
   tonight,
-  waiting,
+  waiting = NOBODY,
   shown,
   confirm = null,
   ask = null,
@@ -47,8 +49,9 @@ export function SessionTonight({
   details = null,
 }: {
   tonight: TonightFilm
-  /** The names of the Presentes who have not voted yet. */
-  waiting: readonly string[]
+  /** Who has not voted yet: the Dono who looks, and the others by name;
+   * nobody by default. */
+  waiting?: Missing
   /** The suggestion shows: everyone voted, or the Dono asked. */
   shown: boolean
   /** Where Confirmar posts; null for whoever cannot confirm. */
@@ -123,13 +126,13 @@ function Suggestion({
   label,
 }: {
   film: string
-  waiting: readonly string[]
+  waiting: Missing
   confirm: Confirm | null
   label: string
 }) {
   return (
     <>
-      {waiting.length > 0 && (
+      {(waiting.you || waiting.others.length > 0) && (
         <p className="text-ink-2">{TONIGHT.sofar(waiting)}</p>
       )}
       {confirm ? (
@@ -142,13 +145,7 @@ function Suggestion({
 }
 
 /** Before everyone voted: who is missing, and the Dono's ask. */
-function Waiting({
-  waiting,
-  ask,
-}: {
-  waiting: readonly string[]
-  ask: Ask | null
-}) {
+function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
   return (
     <section
       aria-label={TONIGHT.suggested}
@@ -173,15 +170,19 @@ function Waiting({
   )
 }
 
-/** Confirmed: the Votos closed, and "conte como foi". */
+/** Confirmed: the Votos closed, and "conte como foi." in one sentence:
+ * plain text, so no gap falls before its period (#966). */
 function Closed({ feedback }: { feedback: string | null }) {
   return (
-    <p className="flex flex-wrap items-center gap-xs">
+    <p>
       {TONIGHT.closed}
       {feedback && (
         <>
           {` ${TONIGHT.after} `}
-          <a href={feedback} className="underline">
+          <a
+            href={feedback}
+            className="inline-flex min-h-touch items-center underline"
+          >
             {TONIGHT.tell}
           </a>
           .

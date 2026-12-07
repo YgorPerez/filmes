@@ -52,20 +52,25 @@ export function PosterCover({
   load?: ImageLoad
 }) {
   const [failed, setFailed] = useState<string | null>(null)
-  if (src === null || failed === src)
-    return fallback ?? <span aria-hidden="true">{title}</span>
+  const spine = fallback ?? <span aria-hidden="true">{title}</span>
+  if (src === null || failed === src) return spine
+  // The title under the poster: while it loads, or broken before the
+  // error is heard, the cover says the title, never a blank (#968).
   return (
-    <TmdbImage
-      src={src}
-      kind="poster"
-      sizes={sizes}
-      load={load}
-      alt={alt}
-      onError={() => setFailed(src)}
-      ref={(img) => {
-        if (img?.complete && img.naturalWidth === 0) setFailed(src)
-      }}
-      className="absolute inset-0 size-full object-cover"
-    />
+    <>
+      {spine}
+      <TmdbImage
+        src={src}
+        kind="poster"
+        sizes={sizes}
+        load={load}
+        alt={alt}
+        onError={() => setFailed(src)}
+        ref={(img) => {
+          if (img?.complete && img.naturalWidth === 0) setFailed(src)
+        }}
+        className="absolute inset-0 size-full object-cover"
+      />
+    </>
   )
 }

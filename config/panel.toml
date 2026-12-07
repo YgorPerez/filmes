@@ -107,5 +107,5 @@ steps = [
   { label = "um pouco variados", value = 0.95 },
   { label = "variados", value = 0.9 },
   { label = "bem variados", value = 0.85 },
-  { label = "o mais variados", value = 0.8 },
+  { label = "o mais variado possível", value = 0.8 },
 ]

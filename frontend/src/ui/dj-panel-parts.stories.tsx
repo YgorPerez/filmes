@@ -42,18 +42,30 @@ export const AtDefault: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('slider', { name: VARIETY.label }),
+      canvas.getByRole('slider', { name: 'Parecidos entre si ou Variados' }),
     ).toHaveAttribute('aria-valuetext', `Tanto faz, ${DJ_PANEL.defaultStep}`)
     await expect(canvas.queryByText(/[+−]\d/u)).toBeNull()
   },
 }
 
-/** Off the default: the line on top lists the steps moved. */
+/** Off the default: the line on top lists the steps moved, and the ink
+ * runs from the default's step to the chosen one, not from the left
+ * (#971). */
 export const Moved: Story = {
-  args: { panel: { popularity: 5, variety: 3 } },
+  args: { panel: { popularity: 5, era: 1, variety: 3 } },
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
     await expect(
-      within(canvasElement).getByRole('link', { name: /^Painel:/u }),
-    ).toHaveTextContent('Bem desconhecido · Variados')
+      canvas.getByRole('link', { name: /^Painel:/u }),
+    ).toHaveTextContent('Painel: Bem desconhecido · Bem novo · Variados')
+    const fill = (name: string) => {
+      const { style } = canvas.getByRole('slider', { name })
+      return [
+        style.getPropertyValue('--fill-from'),
+        style.getPropertyValue('--fill-to'),
+      ]
+    }
+    await expect(fill('Conhecido ou Desconhecido')).toEqual(['0.5', '1'])
+    await expect(fill('Novo ou Clássico')).toEqual(['0', '0.5'])
   },
 }

@@ -75,6 +75,13 @@ describe('HouseholdHistorySection, more', () => {
     expect(
       screen.getByText(/Nenhuma Sessão saiu desta Casa ainda/),
     ).toBeTruthy()
+    // A Session of the same people without the Casa is not one (#973):
+    // the way to one opens Nova Sessão filled from the Casa.
+    expect(
+      screen
+        .getByRole('link', { name: 'Abrir uma Sessão pela Casa' })
+        .getAttribute('href'),
+    ).toBe('/sessoes/nova?casa=casa-do-bruno')
     rerender(
       <HouseholdHistorySection
         household="casa-do-bruno"

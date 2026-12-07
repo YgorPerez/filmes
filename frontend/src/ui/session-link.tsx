@@ -344,9 +344,7 @@ export function LinkFilms({
     >
       <LinkFilmsHead view={view} />
       <LinkAllYes view={view} />
-      {view.tonight && (
-        <SessionTonight tonight={view.tonight} waiting={[]} shown />
-      )}
+      {view.tonight && <SessionTonight tonight={view.tonight} shown />}
       {seenCheck}
       {films.length === 0 ? (
         <p>{PARTICIPATION.empty}</p>

@@ -54,7 +54,7 @@ export const PanelOffDefault: Story = {
     await expect(line).toHaveTextContent('Desconhecido · Bem clássico')
     await userEvent.click(line)
     await expect(
-      canvas.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }),
+      canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
     ).toBeVisible()
   },
 }

@@ -45,7 +45,7 @@ export const Folded: Story = {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByText(/Mexer no Painel/))
     await expect(
-      canvas.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }),
+      canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
     ).toBeVisible()
   },
 }
@@ -57,10 +57,10 @@ export const Open: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }),
+      canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
     ).toHaveValue('4')
     await expect(
-      canvas.getByRole('slider', { name: 'Parecidos entre si ↔ Variados' }),
+      canvas.getByRole('slider', { name: 'Parecidos entre si ou Variados' }),
     ).toHaveValue('1')
   },
 }
@@ -77,7 +77,7 @@ export const SummaryOffDefault: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('link', { name: /^Painel:/ }),
-    ).toHaveTextContent('Desconhecido · Bem clássico')
+    ).toHaveTextContent('Painel: Desconhecido · Bem clássico')
   },
 }
 

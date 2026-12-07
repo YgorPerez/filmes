@@ -20,7 +20,7 @@ it('counts one and many in the tiles and the notes', () => {
     '1 filme sem duração conhecida ficou fora das horas.',
   )
   expect(STATS.ratings.lead(1, 8)).toBe('1 Nota de filme, média 8 de 10.')
-  expect(STATS.back(true, 'Bruno')).toBe('← Meu gosto')
+  expect(STATS.back(true, 'Bruno')).toBe('Meu gosto')
   expect(STATS.link(true, 'Bruno')).toBe('Suas estatísticas')
   expect(STATS.link(false, 'Bruno')).toBe('Estatísticas de Bruno')
   expect(STATS.empty(false, 'Bruno')).toContain('o Letterboxd de Bruno')
@@ -42,7 +42,7 @@ it('says the calendar in one and many', () => {
     'A maior sequência de semanas com filme foi de 5 de jan. de 2025 a 9 de fev. de 2025.',
   )
   expect(calendar.streakSpan('2024-01-10', '2024-01-10')).toBe(
-    'A maior sequência de semanas com filme: 1 dia (10 de jan. de 2024).',
+    'A maior sequência de semanas com filme: 1 semana (10 de jan. de 2024).',
   )
 })
 

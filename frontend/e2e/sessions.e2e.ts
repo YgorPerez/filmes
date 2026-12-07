@@ -168,6 +168,39 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await findInList(page, info, id)
 })
 
+test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept (#971)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Pessoa per project')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await checkMood(page, 'leve')
+  // Iara has few Notas, but is not coming: no link for her (#971).
+  await expect(
+    page.getByRole('link', { name: 'Avaliar o que Iara já viu' }),
+  ).toHaveCount(0)
+  await page.getByLabel('Mais alguém?', { exact: false }).fill('Zuleica Prado')
+  await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?.*pessoa=zuleica-prado/)
+  await expect(page.getByRole('status')).toHaveText(
+    'Pronto: Zuleica Prado vai assistir.',
+  )
+  await expect(
+    page.getByRole('checkbox', { name: 'Zuleica Prado' }),
+  ).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
+  await expect(mood(page, 'leve')).toBeChecked()
+  await snap(page, info, 'sessoes-nova-pessoa')
+  // The same name again is refused under the field, over what was typed.
+  await page.getByLabel('Mais alguém?', { exact: false }).fill('Zuleica Prado')
+  await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
+  await expect(page).toHaveURL(/pessoa-erro=/)
+  await expect(page.getByLabel('Mais alguém?', { exact: false })).toHaveValue(
+    'Zuleica Prado',
+  )
+})
+
 test('“Nova Sessão com” a director opens a Session of her films only (#650)', async ({
   page,
 }, info) => {
@@ -360,7 +393,7 @@ test('a step of the Painel goes into the Session’s version (#493)', async ({
   await expect(line).toHaveText('tudo no padrão')
   await inPanel(page, async () => {
     const slider = page.getByRole('slider', {
-      name: 'Conhecido ↔ Desconhecido',
+      name: 'Conhecido ou Desconhecido',
     })
     await slider.focus()
     await page.keyboard.press('ArrowRight')
@@ -818,7 +851,7 @@ async function brunoRecordsAnswers(
     await route.continue()
   })
   const record = answers.getByRole('button', {
-    name: `Gravar as respostas de ${name}`,
+    name: `Gravar no gosto de ${name}`,
   })
   await record.click()
   try {
@@ -1277,7 +1310,7 @@ test('a Presente swipes up and down on films she saw; they leave and wait for th
   await expect(items.nth(1)).toContainText(`Viu e não gostou de ${second}`)
   await snap(page, info, 'sessao-vi-dono')
   await answers
-    .getByRole('button', { name: `Gravar as respostas de ${name}` })
+    .getByRole('button', { name: `Gravar no gosto de ${name}` })
     .click()
   await expect(page).toHaveURL(/\?feito=perguntas-gravadas$/u)
   await expect(page.getByRole('form', { name })).toHaveCount(0)
@@ -1478,13 +1511,15 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
-  await expect(page.getByText(/^Esperando os Votos de você e /u)).toBeVisible()
+  await expect(page.getByText(/^Falta o seu Voto e /u)).toBeVisible()
   await page
     .getByRole('link', { name: 'Sugerir com os Votos de agora' })
     .click()
   const suggestion = page.getByRole('form', { name: 'Hoje é este?' })
   await expect(suggestion).toBeVisible()
-  await expect(page.getByText(/^Com os Votos de agora: faltam/u)).toBeVisible()
+  await expect(
+    page.getByText(/^Com os Votos de agora\. Falta o seu Voto/u),
+  ).toBeVisible()
   await snap(page, info, 'sessao-hoje-com-os-votos-de-agora')
 
   await castYes(session, person, films, false)
@@ -1751,7 +1786,16 @@ test('the Dono edits the request from the Session page and the Session is redone
       .getByRole('region', { name: 'Clima', exact: true })
       .getByRole('link', { name: 'Ajustar o Painel' }),
   ).toBeVisible()
-  await form.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }).fill('4')
+  await form
+    .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
+    .fill('4')
+  // Nova Sessão's folds, in its order (#971).
+  await expect(form.locator('details > summary')).toHaveText([
+    'Parecido com um filme?',
+    'Com um diretor ou ator?',
+    'Mais opções',
+    'Salvar como Programa',
+  ])
   await form.getByText('Mais opções', { exact: true }).click()
   await form.getByRole('checkbox', { name: 'Nada lento' }).check()
   await snap(page, info, 'sessao-editar-pedido')
