@@ -54,10 +54,11 @@ creator = 1.0
 [utility]
 # Utilidade individual de 0 a 1: u = 1 / (1 + exp(-k * soma das contribuições)).
 k = 1.0
-# Só as N contribuições de maior módulo de cada Pessoa no filme entram na soma; o
-# Já visto fica fora do corte e sempre conta. Sem o corte, quem tem mil Notas
-# encosta em dezenas de Evidências por filme e fica com utilidade ~1 em tudo.
-max_evidence = 5
+# Toda Evidência conta, com retorno decrescente (#997): pela ordem do módulo, a
+# i-ésima contribuição vale decay^(i-1). A soma nunca passa de 1 / (1 - decay)
+# vezes a mais forte (5 com 0,8, o teto do antigo corte das 5 mais fortes), então
+# quem tem mil Notas não encosta em 1. O Já visto fica fora e sempre conta inteiro.
+decay = 0.8
 
 [adjustment.level]
 # Ajuste de uma Pessoa a um elo do caminho de conteúdo (`pessoa ajustar`): o

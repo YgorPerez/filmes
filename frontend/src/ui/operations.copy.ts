@@ -36,7 +36,7 @@ const WEIGHT_NAMES: Readonly<Record<string, string>> = {
   'strength.multiplier.moderate': 'Força moderada',
   'strength.multiplier.weak': 'Força fraca',
   'strength.multiplier.guess': 'palpite',
-  'utility.max_evidence': 'Evidências por filme',
+  'utility.decay': 'retorno decrescente das Evidências',
   'rating_decay.half_life_years': 'meia-vida da Nota (anos)',
 }
 
