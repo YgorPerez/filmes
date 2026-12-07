@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
@@ -39,7 +39,8 @@ import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { Option } from './kit/option'
+import { MarkText, Option, PRESSED_PILL } from './kit/option'
+import { Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
 import {
@@ -278,6 +279,7 @@ const ruleChoice = (rule: Asked['rule']) =>
  * it. */
 const DETAILS_REFUSALS: ReadonlySet<SessionRequestRefusal> =
   new Set<SessionRequestRefusal>([
+    'duracao-min',
     'de',
     'quantos',
     'anos',
@@ -293,6 +295,7 @@ const DETAILS_REFUSALS: ReadonlySet<SessionRequestRefusal> =
 const detailsAsked = (asked: Asked) =>
   [
     asked.count,
+    asked.minDuration,
     asked.since,
     asked.until,
     asked.child,
@@ -662,10 +665,7 @@ function NewSessionForm({
           })}
         />
       )}
-      <Duration
-        maxDuration={asked.maxDuration}
-        minDuration={asked.minDuration}
-      />
+      <Duration maxDuration={asked.maxDuration} />
       <div className="flex flex-col gap-sm">
         <Similar
           open={similarOpen(search, similar, refused, films.chosen)}
@@ -705,35 +705,101 @@ function EnterSends({ note }: { note: string | undefined }) {
   )
 }
 
+/** The maximum's common answers (#1043): a tap fills the minutes, so a
+ * phone in one hand never types "120". "Tanto faz" empties the field. */
+const DURATION_CHIPS: readonly { minutes: string; label: string }[] = [
+  { minutes: '90', label: '1h30' },
+  { minutes: '120', label: '2h' },
+  { minutes: '150', label: '2h30' },
+  { minutes: '', label: SESSIONS.form.durationAny },
+]
+
+/** Writes a value into a field as a typing would: the form's `onChange`
+ * (the bar by Recomendar) hears it. */
+const fill = (input: HTMLInputElement, value: string) => {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )?.set?.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** "Quanto tempo vocês têm?": chips for the maximum over its minutes
+ * field, which stays for any other time and without JavaScript. The
+ * minimum is in Mais opções (#1043). */
 function Duration({
   maxDuration,
-  minDuration,
 }: {
   maxDuration: Parameters<typeof inputValue>[0]
-  minDuration: Parameters<typeof inputValue>[0]
 }) {
   const { form } = SESSIONS
+  const field = useRef<HTMLInputElement>(null)
+  const [minutes, setMinutes] = useState(inputValue(maxDuration) ?? '')
+  const live = useHydrated()
   return (
     <Section id="duracao" title={form.time}>
+      {live && (
+        <div
+          role="group"
+          aria-label={form.time}
+          className="flex flex-wrap gap-sm"
+        >
+          {DURATION_CHIPS.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              aria-pressed={minutes === chip.minutes}
+              onClick={() => {
+                if (field.current) fill(field.current, chip.minutes)
+                setMinutes(chip.minutes)
+              }}
+              className={buttonVariants({
+                variant: 'option',
+                className: `gap-sm ${PRESSED_PILL}`,
+              })}
+            >
+              {minutes === chip.minutes && (
+                <Icon name="check" className="size-4 shrink-0" />
+              )}
+              <MarkText>{chip.label}</MarkText>
+            </button>
+          ))}
+        </div>
+      )}
       <div className={grid}>
         <TextField
           name="duracao"
           type="number"
           min={1}
-          label={form.duration}
+          label={live ? form.durationOther : form.duration}
           hint={form.durationHint}
           defaultValue={inputValue(maxDuration)}
-        />
-        <TextField
-          name="duracao-min"
-          type="number"
-          min={1}
-          label={form.minDuration}
-          hint={form.durationHint}
-          defaultValue={inputValue(minDuration)}
+          inputRef={field}
+          onInput={() => setMinutes(field.current?.value ?? '')}
         />
       </div>
     </Section>
+  )
+}
+
+/** The Duração mínima (#540), in Mais opções (#1043). */
+function MinDuration({
+  minDuration,
+}: {
+  minDuration: Parameters<typeof inputValue>[0]
+}) {
+  const { form } = SESSIONS
+  return (
+    <div className={grid}>
+      <TextField
+        name="duracao-min"
+        type="number"
+        min={1}
+        label={form.minDuration}
+        hint={form.durationHint}
+        defaultValue={inputValue(minDuration)}
+      />
+    </div>
   )
 }
 
@@ -771,6 +837,7 @@ function Details({
       }
     >
       <div className="flex flex-col gap-3xl">
+        <MinDuration minDuration={asked.minDuration} />
         <Constraints asked={asked} ours={oursOf(options, asked)} />
         <Rule options={options} asked={asked} />
         <SeriesOrder asked={asked} />

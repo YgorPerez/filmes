@@ -36,12 +36,13 @@ export const FILM_PAGE = {
   review: 'Sua resenha',
   predicted: (value: string, raters: number) =>
     `Nota prevista para você: ${value}, pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
-  why: 'Por que você vai gostar',
+  /** Not a promise the lines may not keep (#1043). */
+  why: 'Por que pode ser para você',
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
   whyNeutral: 'O que o filmes sabe',
-  withoutFact: 'Nenhum fato seu sobre este filme ainda.',
-  withoutFactShow: 'Nenhum fato seu sobre esta série ainda.',
+  /** No Evidência yet: no "fato", an internal word (#1043). */
+  withoutFact: 'Ainda não sabemos o suficiente do seu gosto.',
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {

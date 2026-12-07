@@ -476,22 +476,25 @@ export function GalleryScreen({
       <Page>
         <PageHeader
           title={GALLERY.title}
-          lead={GALLERY.lead}
+          lead={search.tipo === 'serie' ? GALLERY.leadShows : GALLERY.lead}
           back={BACK_TO_EXPLORE}
         />
         <KindSwitch search={search} go={onSearch} />
-        <GalleryShelves
-          search={search}
-          topRated={gallery.options.topRated.size}
-          go={onSearch}
-        />
+        {/* The prizes and lists are of films: none under Séries (#1043). */}
+        {search.tipo !== 'serie' && (
+          <GalleryShelves
+            search={search}
+            topRated={gallery.options.topRated.size}
+            go={onSearch}
+          />
+        )}
         <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">
           <GalleryFilterBar
             options={gallery.options}
             search={search}
             keep={kindOnly(search)}
             onSearch={onSearch}
-            shelves
+            shelves={search.tipo !== 'serie'}
             noun={
               search.tipo === 'serie'
                 ? { one: 'série', many: 'séries', none: 'Nenhuma série' }

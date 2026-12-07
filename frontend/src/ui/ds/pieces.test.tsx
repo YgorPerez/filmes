@@ -165,6 +165,31 @@ describe('design system pieces', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('closes the toast by itself, held while the focus is in it (#1043)', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const onClose = vi.fn<() => void>()
+      render(
+        <Toast
+          message="Tirei Anos 90."
+          action="Desfazer"
+          onClose={onClose}
+          closeAfter={6000}
+        />,
+      )
+      fireEvent.focus(screen.getByRole('button', { name: 'Desfazer' }))
+      vi.advanceTimersByTime(10_000)
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.blur(screen.getByRole('button', { name: 'Desfazer' }))
+      vi.advanceTimersByTime(5999)
+      expect(onClose).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(onClose).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('closes a sheet on Esc and on a tap in the dimmed room, not inside', () => {
     const onClose = vi.fn<() => void>()
     render(

@@ -184,16 +184,6 @@ function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
   const rewatch = viewer.statements.some((s) => s.text === REWATCH_STATEMENT)
   const own = viewer.vetoes.filter((v) => v.onFilm)
   return [
-    ...(viewer.seen
-      ? []
-      : [
-          {
-            key: 'seen',
-            kind: 'visto',
-            label: FILM_ACTIONS.seen,
-            icon: 'eye',
-          } as const,
-        ]),
     ...(rewatch
       ? []
       : [
@@ -284,6 +274,28 @@ function RatingForm({
   )
 }
 
+/** Já vi with no Nota, as the Nota's last answer (#1043): one way to say
+ * she saw it, beside the scale, never a button of its own above. */
+function SeenWithoutRating({ action }: { action: string }) {
+  return (
+    <PostForm action={action} className="flex">
+      {(busy) => (
+        <>
+          <input type="hidden" name="acao" value="visto" />
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonClass({ variant: 'quiet', className: 'px-0' })}
+          >
+            <Icon name="eye" size={20} className="shrink-0" />
+            {FILM_ACTIONS.seen}
+          </button>
+        </>
+      )}
+    </PostForm>
+  )
+}
+
 /** What she does most with film (or show) `film`, for her: the first
  * button, the one-tap actions and her Nota. */
 export function FilmActions({
@@ -319,8 +331,9 @@ export function FilmActions({
         </div>
       )}
       {status}
-      <div className="pt-2">
+      <div className="flex flex-col gap-1 pt-2">
         <RatingForm action={action} rating={viewer.rating} />
+        {!viewer.seen && <SeenWithoutRating action={action} />}
       </div>
     </section>
   )

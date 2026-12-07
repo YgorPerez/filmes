@@ -614,7 +614,7 @@ it('the arrow keys vote, the next title takes the focus and is announced; the re
   await user.keyboard('{ArrowLeft}{ArrowRight}')
   // After the last card: the count is said and the recap's title has the
   // focus.
-  expect(screen.getByRole('status').textContent).toBe(VOTES.end(2, 1))
+  expect(screen.getByRole('status').textContent).toBe(VOTES.end)
   expect(document.activeElement).toBe(
     screen.getByRole('heading', { name: VOTES.summary(2, 1) }),
   )
@@ -950,7 +950,7 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
       'Uma faroleira descobre que a ilha onde vive está afundando.',
     ),
   ).toBeTruthy()
-  expect(sheet.getByText('Por que você vai gostar')).toBeTruthy()
+  expect(sheet.getByText('Por que pode ser para você')).toBeTruthy()
   const why = within(sheet.getByRole('list', { name: 'Por que' }))
   expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     'Você: deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
@@ -1072,7 +1072,7 @@ it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts
   await user.keyboard('{ArrowDown}')
   await user.keyboard('{ArrowUp}')
 
-  expect(screen.getByRole('status').textContent).toBe(VOTES.end(0, 0, 3))
+  expect(screen.getByRole('status').textContent).toBe(VOTES.end)
   expect(
     screen.getByRole('heading', { name: VOTES.summary(0, 0, 3) }),
   ).toBeTruthy()

@@ -112,7 +112,9 @@ function TonightTitle({
         {ageRating && <AgeRating rating={ageRating} />}
       </div>
       <p className="text-fg-2">
-        {[TONIGHT.first, tonight.reason].filter(Boolean).join(' · ')}
+        {[TONIGHT.first, tonight.reason && TONIGHT.reason(tonight.reason)]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
     </>
   )
