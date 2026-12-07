@@ -6,6 +6,25 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* What is scrolled into view or focused stops above the fixed bars
+   * (#921): the phone's tabs, or a screen's own action bar, whose height
+   * the app shell measures into `--action-bar-room`. */
+  html:has([data-tab-bar]) {
+    scroll-padding-bottom: var(--spacing-tab-clearance);
+  }
+
+  @media (width >= 900px) {
+    html:has([data-tab-bar]) {
+      scroll-padding-bottom: 0;
+    }
+  }
+
+  html:has([data-action-bar]) {
+    scroll-padding-bottom: calc(
+      var(--action-bar-room, 96px) + var(--spacing-sm)
+    );
+  }
+
   body {
     background: var(--color-ground);
     color: var(--color-ink);
