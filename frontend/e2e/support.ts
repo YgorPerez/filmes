@@ -114,10 +114,21 @@ export function roomForOpenSessions(open: number) {
   )
 }
 
-/** Opens a new Session from Nova Sessão: Recomendar, then "Abrir outra"
- * when the Dono already has an open Session of today, which asks only
- * then (#548, #933). */
+/** Sends Nova Sessão: Recomendar, then "Abrir outra" when the Dono
+ * already has an open Session of today, which asks only then (#548, #933).
+ * Waits for whichever comes first, the question or the form's answer: a
+ * refusal comes back in place (#235), with no new address to wait for. */
 export async function recommendNew(page: Page) {
+  const answered = page
+    .waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/sessoes/nova/enviar',
+    )
+    .then(
+      () => false,
+      () => false,
+    )
   await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
   const another = page.getByRole('button', { name: 'Abrir outra' })
   const asked = await Promise.race([
@@ -125,10 +136,7 @@ export async function recommendNew(page: Page) {
       () => true,
       () => false,
     ),
-    page.waitForURL(/[?&]feito=aberta/u).then(
-      () => false,
-      () => false,
-    ),
+    answered,
   ])
   if (asked) await another.click()
 }
