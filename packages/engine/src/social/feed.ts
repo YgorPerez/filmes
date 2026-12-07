@@ -15,6 +15,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** Items in a page of the Feed when the request names no size. */
 export const FEED_PAGE_SIZE = 20
@@ -117,7 +118,7 @@ const keyOf = (at: string, kind: 'd' | 'l', id: string) =>
 const diaryRows = (db: Connection, people: string) =>
   Effect.map(
     db.all(
-      `SELECT d.id, d.person, d.film_id AS film, f.titulo AS title, f.ano AS year,
+      `SELECT d.id, d.person, d.film_id AS film, ${displayTitleSql('f')} AS title, f.ano AS year,
               d.watched, d.rating, d.rewatched, d.writeup, d.spoiler,
               d.visibility, d.created
          FROM diary_entries d LEFT JOIN filmes f ON f.id = d.film_id
@@ -155,7 +156,7 @@ const diaryRows = (db: Connection, people: string) =>
 const listItems = (db: Connection, people: string) =>
   Effect.map(
     db.all(
-      `SELECT i.list, i.film, f.titulo AS title, f.ano AS year
+      `SELECT i.list, i.film, ${displayTitleSql('f')} AS title, f.ano AS year
          FROM film_list_items i
          JOIN film_lists l ON l.id = i.list
          LEFT JOIN filmes f ON f.id = i.film

@@ -48,6 +48,7 @@ import {
   type HouseholdEpisode,
 } from './Household.ts'
 import { requester, visible } from './households.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** Where the Casa stopped in a show. */
 export interface HouseholdShowProgress {
@@ -97,7 +98,10 @@ const showProgress = (
     }
     const last = ordered[at]
     if (entry === undefined || last === undefined) return null
-    const row = yield* db.get('SELECT titulo FROM filmes WHERE id = ?', show)
+    const row = yield* db.get(
+      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+      show,
+    )
     const found: HouseholdShowProgress = {
       show,
       title: row === undefined ? show : text(row, 'titulo'),
@@ -307,7 +311,10 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
 
 const showTitle = (db: Connection, show: string) =>
   Effect.flatMap(
-    db.get("SELECT titulo FROM filmes WHERE id = ? AND kind = 'show'", show),
+    db.get(
+      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+      show,
+    ),
     (row) =>
       row === undefined
         ? Effect.fail(

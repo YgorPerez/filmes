@@ -149,6 +149,8 @@ export const PERSON = {
             ? 'mais ou menos'
             : 'não gostou',
     nothingChosen: 'sem filme escolhido',
+    /** The chosen film the Catálogo does not have (#1034). */
+    outsideCatalog: 'um filme fora do Catálogo',
   },
   removePerson: {
     title: 'Tirar Pessoa',
