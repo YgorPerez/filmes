@@ -56,6 +56,26 @@ test('a nominated film that passes enters right after the Mantidos with its line
   })
 })
 
+test('the Cartaz names whoever looks as "você" on her own Indicação (#935)', async () => {
+  const fixture = useFixture()
+  const { session, others } = await openWithOthers(fixture)
+  const film = others[0]!.id
+  await fixture.ok(
+    nominateFilm({ session, person: 'iara', film }),
+    undefined,
+    OWNER,
+  )
+
+  const nominated = (billboard: { films: ReadonlyArray<{ id: string }> }) =>
+    billboard.films.find((f) => f.id === film)
+  const hers = await fixture.ok(billboardModel({ session }), undefined, {
+    owner: 'iara',
+  })
+  expect(nominated(hers)).toMatchObject({ nomination: 'indicado por você' })
+  const his = await fixture.ok(billboardModel({ session }), undefined, OWNER)
+  expect(nominated(his)).toMatchObject({ nomination: 'indicado por Iara' })
+})
+
 test('a nominated film blocked by a Veto is refused with the reason, and nothing changes', async () => {
   const fixture = useFixture()
   const { session, others } = await openWithOthers(fixture)

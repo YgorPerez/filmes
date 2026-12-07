@@ -10,12 +10,13 @@ import {
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
   FILM_PAGE_VETOED,
+  SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
 
 afterEach(cleanup)
 
-const actions = () =>
-  within(screen.getByRole('region', { name: FILM_ACTIONS.title }))
+const actions = (kind: 'film' | 'show' = 'film') =>
+  within(screen.getByRole('region', { name: FILM_ACTIONS.title[kind] }))
 
 describe('FilmActions', () => {
   it('offers a Nota, Já vi, Nunca mais and a Declarado on a film with nothing yet', () => {
@@ -34,7 +35,7 @@ describe('FilmActions', () => {
     expect(part.getByRole('button', { name: FILM_ACTIONS.state })).toBeTruthy()
     expect(
       part
-        .getByRole('link', { name: FILM_ACTIONS.similar })
+        .getByRole('link', { name: FILM_ACTIONS.similar.film })
         .getAttribute('href'),
     ).toBe('/sessoes/nova?parecido=tt9016502')
     expect(
@@ -42,6 +43,33 @@ describe('FilmActions', () => {
         .getByRole('link', { name: FILM_ACTIONS.letterboxd })
         .getAttribute('href'),
     ).toBe('https://letterboxd.com/imdb/tt9016502/')
+    // #930: what she thinks, labelled, and whether it counts for or against.
+    expect(
+      part.getByRole('textbox', { name: /^O que você acha deste filme\?/ }),
+    ).toBeTruthy()
+    expect(
+      part.getByRole('radiogroup', { name: FILM_ACTIONS.side }),
+    ).toBeTruthy()
+    expect(part.getByLabelText(FILM_ACTIONS.vetoText)).toBeTruthy()
+  })
+
+  it('speaks of a series on a show’s page, with no Letterboxd (#930)', () => {
+    render(<FilmScreen page={SHOW_PAGE_SAMPLE} notice="vetado" />)
+    const part = actions('show')
+    expect(
+      part
+        .getByRole('link', { name: FILM_ACTIONS.similar.show })
+        .getAttribute('href'),
+    ).toBe('/sessoes/nova?parecido=tt9050703&tipo=serie')
+    expect(
+      part.getByRole('textbox', { name: /^O que você acha desta série\?/ }),
+    ).toBeTruthy()
+    expect(
+      part.queryByRole('link', { name: FILM_ACTIONS.letterboxd }),
+    ).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(
+      FILM_ACTIONS.showNotices.vetado,
+    )
   })
 
   it('changes a Nota in place, and leaves Já vi out once seen', () => {

@@ -10,8 +10,8 @@ export const NAME_PAGE = {
     producer: 'Produção',
   } satisfies Record<NameRole, string>,
   byVotes: 'Mais votados primeiro',
-  imdb: (rating: string | null, votes: string) =>
-    rating ? `IMDb ${rating} · ${votes} votos` : `${votes} votos no IMDb`,
+  /** The new Sessão with the name in "Com" (#650, #930). */
+  newSession: (name: string) => `Nova Sessão com ${name}`,
   billing: (place: number) => `${place}º no elenco`,
   rated: (value: number) => `sua nota: ${value} de 10`,
   seen: 'você já viu',

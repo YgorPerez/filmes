@@ -38,9 +38,22 @@ describe('NameScreen', () => {
       expect.stringMatching(/\/filme\/tt9001902$/),
     )
     expect(screen.getByText('The Slow Hours')).toBeTruthy()
+    // #930: the IMDb as the film page and the Cartaz say it.
     expect(
-      screen.getByText('2021 · 8 mil votos no IMDb · 2º no elenco'),
+      screen.getByText('2021 · IMDb · 8 mil votos · 2º no elenco'),
     ).toBeTruthy()
+  })
+
+  it('opens a new Sessão with the name in "Com" (#650, #930)', () => {
+    render(<NameScreen page={NAME_PAGE_SAMPLE} />)
+    expect(
+      screen.getByRole('link', {
+        name: NAME_PAGE.newSession('Helena Prado'),
+      }),
+    ).toHaveProperty(
+      'href',
+      expect.stringMatching(/\/sessoes\/nova\?com=Q9000001$/),
+    )
   })
 
   it('marks the Dono’s Nota and Já visto, and shows her Ajuste and Declarado', () => {

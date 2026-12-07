@@ -113,6 +113,7 @@ export {
   type FilmPageLine,
   type FilmPageRequest,
   type FilmPageViewer,
+  type StatementKind,
   type FilmPerson,
   type FilmSeries,
   type SeriesFilm,
@@ -431,7 +432,7 @@ export {
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
 export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
-export { storedNominations } from './sessions/nominations.ts'
+export { storedNominations as sessionNominations } from './sessions/nominations.ts'
 export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
 export {
   guestImportAuthor,

@@ -40,7 +40,9 @@ export const TONIGHT = {
 export const SURPRISE = {
   ask: 'Surpreenda-me',
   heading: 'Surpresa',
-  how: 'Sorteado da lista da Sessão; o começo dela sai mais.',
+  how: 'Sorteado entre os filmes da lista: os primeiros têm mais chance.',
+  /** Accepting the drawn film (#935). */
+  accept: 'Hoje é este',
   other: 'Outro',
   drop: 'Deixa pra lá',
   done: 'Todos os filmes da lista já saíram no sorteio.',

@@ -101,7 +101,8 @@ export const FILM_PAGE_SAMPLE: FilmPage = {
   },
 }
 
-/** The same film, rated and seen by the viewer. */
+/** The same film, rated and seen by the viewer, with what she said of it
+ * and the tags and the review her Letterboxd brought (#930). */
 export const FILM_PAGE_RATED: FilmPage = {
   ...FILM_PAGE_SAMPLE,
   viewer: {
@@ -129,6 +130,28 @@ export const FILM_PAGE_RATED: FilmPage = {
         text: 'odiei o final',
         date: '2026-11-02',
         source: 'conversa',
+        kind: 'said',
+      },
+      {
+        id: 'letterboxd:1f2e3d4c5b6a',
+        text: 'Lindo, triste e lento. Vi duas vezes, "de novo".',
+        date: '2025-06-01',
+        source: 'Letterboxd do Bruno',
+        kind: 'review',
+      },
+      {
+        id: 'letterboxd:a6b5c4d3e2f1',
+        text: 'cinema',
+        date: '2025-06-01',
+        source: 'Letterboxd do Bruno',
+        kind: 'tag',
+      },
+      {
+        id: 'letterboxd:0a1b2c3d4e5f',
+        text: 'chuva',
+        date: '2025-06-01',
+        source: 'Letterboxd do Bruno',
+        kind: 'tag',
       },
     ],
     predicted: null,
@@ -136,9 +159,9 @@ export const FILM_PAGE_RATED: FilmPage = {
     lines: [
       {
         strength: 'strong',
-        text: 'já viu',
+        text: 'deu 9 de 10 a Cais (2010), da mesma série',
         source: 'Letterboxd do Bruno',
-        against: true,
+        against: false,
       },
     ],
   },
@@ -254,6 +277,7 @@ export const FILM_PAGE_VETOED: FilmPage = {
         text: 'já vi, mas reveria',
         date: '2026-11-20',
         source: 'página do filme',
+        kind: 'said',
       },
     ],
   },

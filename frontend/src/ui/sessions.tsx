@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { useRouter } from '@tanstack/react-router'
 import {
   isReplyRefusal,
   type ReplyRefusal,
@@ -23,7 +33,7 @@ import { titleKind } from './billboard.copy'
 import { Legend } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
-import { useFetchForm } from './kit/fetch-form'
+import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
 import { buttonVariants } from './kit/button-variants'
@@ -40,7 +50,11 @@ import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { ShareSessionLink } from './session-link-share'
-import { SessionSurprise, type Surprise } from './session-surprise'
+import {
+  SessionSurprise,
+  type Surprise,
+  type SurpriseLook,
+} from './session-surprise'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { SESSIONS, spoken } from './sessions.copy'
@@ -338,7 +352,13 @@ function SessionSeenCheck({
  * group swipe, as her) and the ⋯ menu with the Link para os Presentes and
  * "Contar como foi"; under the names, the edit buttons of an open Session
  * (#548). */
-function SessionHead({ page }: { page: CartazPage }) {
+function SessionHead({
+  page,
+  onNominated,
+}: {
+  page: CartazPage
+  onNominated: (reply: string) => void
+}) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   return (
@@ -371,7 +391,7 @@ function SessionHead({ page }: { page: CartazPage }) {
             {SESSIONS.session.vote}
           </a>
         )}
-        <SessionMenu page={page} />
+        <SessionMenu page={page} onNominated={onNominated} />
       </div>
     </header>
   )
@@ -398,7 +418,13 @@ function EditButtons({ id }: { id: string }) {
 
 /** The head's ⋯ menu: the Session's actions and the Link para os
  * Presentes. */
-function SessionMenu({ page }: { page: CartazPage }) {
+function SessionMenu({
+  page,
+  onNominated,
+}: {
+  page: CartazPage
+  onNominated: (reply: string) => void
+}) {
   const s = page.session
   return (
     <details
@@ -413,7 +439,7 @@ function SessionMenu({ page }: { page: CartazPage }) {
         <span aria-hidden="true">⋯</span>
       </summary>
       <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-card border border-rule bg-surface p-xs">
-        <HeadActions page={page} />
+        <HeadActions page={page} onNominated={onNominated} />
         {page.sessionLink && (
           <ShareSessionLink key={s.id} url={page.sessionLink} />
         )}
@@ -431,12 +457,68 @@ function SessionMenu({ page }: { page: CartazPage }) {
   )
 }
 
+const NominateSheet = lazy(async () => ({
+  default: (await import('./session-nominate')).NominateSheet,
+}))
+
+/** "Indicar um filme" (#935): the sheet over the Cartaz once the
+ * JavaScript is in, the link's Indicação page before it. The sheet goes
+ * to the page's body: the menu that holds the row closes. Once a film went
+ * in, the Cartaz loads again with its "indicado por você". */
+function NominateRow({
+  session,
+  href,
+  onNominated,
+}: {
+  session: string
+  href: string
+  onNominated: (reply: string) => void
+}) {
+  const hydrated = useHydrated()
+  const router = useRouter({ warn: false })
+  const [open, setOpen] = useState(false)
+  const openSheet = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!hydrated) return
+    event.preventDefault()
+    event.currentTarget.closest('details')?.removeAttribute('open')
+    setOpen(true)
+  }
+  return (
+    <>
+      <a href={href} onClick={openSheet} className={MENU_ROW}>
+        <Icon name="film" />
+        {NOMINATE.invite}
+      </a>
+      {open &&
+        createPortal(
+          <Suspense fallback={null}>
+            <NominateSheet
+              session={session}
+              onClose={() => setOpen(false)}
+              onDone={(reply) => {
+                onNominated(reply)
+                void router?.invalidate()
+              }}
+            />
+          </Suspense>,
+          document.body,
+        )}
+    </>
+  )
+}
+
 /** The ⋯ menu's actions: "Contar como foi" while open; for a Dono who was
  * there, "Editar Presentes" (#371) once the Session is told (open, the
  * head has "Pessoas" and "Pedido", #548, and the menu does not repeat
  * them, #934); "Indicar"; and "Estatísticas deste grupo" (#623).
  * "Excluir" (#370) comes after the link, last. */
-function HeadActions({ page }: { page: CartazPage }) {
+function HeadActions({
+  page,
+  onNominated,
+}: {
+  page: CartazPage
+  onNominated: (reply: string) => void
+}) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   const inHead = s.open && canEditAttendees
@@ -463,10 +545,11 @@ function HeadActions({ page }: { page: CartazPage }) {
       )}
       {page.nominateLink && (
         <li>
-          <a href={page.nominateLink} className={MENU_ROW}>
-            <Icon name="film" />
-            {NOMINATE.invite}
-          </a>
+          <NominateRow
+            session={s.id}
+            href={page.nominateLink}
+            onNominated={onNominated}
+          />
         </li>
       )}
       <li>
@@ -918,6 +1001,21 @@ function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   return { attends, waiting, confirm, shown }
 }
 
+/** The drawn film's poster and Motivo, as its card and section have them
+ * (#935); null with nothing drawn. */
+function surpriseLook(
+  billboard: TonightProps['billboard'],
+  { draw }: Surprise,
+): SurpriseLook | null {
+  if (draw === null) return null
+  const section = billboard.sections.find((s) => s.films.includes(draw.film))
+  return {
+    poster: billboard.films.find((f) => f.id === draw.film)?.poster ?? null,
+    reason:
+      section === undefined || section.kind === 'other' ? null : section.title,
+  }
+}
+
 /** What the Votos decided, over the Cartaz (#934: only when there is a
  * film to say): Todos toparam (#647), Hoje é este once shown (#398) and
  * the film Surpreenda-me drew (#652). */
@@ -951,6 +1049,7 @@ function TonightTop(props: TonightProps) {
         <SessionSurprise
           page={sessionPath(id)}
           surprise={surprise}
+          look={surpriseLook(billboard, surprise)}
           confirm={confirm}
         />
       )}
@@ -1044,6 +1143,8 @@ function SessionView({
     rejection,
   } = useReplyPost(s.id, billboard)
   const { refused, unreadWords, asking } = refusalOf(rejection, refusal, words)
+  // What the Indicar sheet's last film said (#935).
+  const [nominated, setNominated] = useState<string | null>(null)
   const closed = !s.open
   const shelf =
     closed && billboard !== null ? foldedShelf(billboard) : billboard
@@ -1060,7 +1161,8 @@ function SessionView({
       : null
   return (
     <>
-      <SessionHead page={page} />
+      <SessionHead page={page} onNominated={setNominated} />
+      {nominated !== null && <Notice>{nominated}</Notice>}
       <SpokenNotice notice={notice} />
       <ReplyAlerts
         refused={asking ? undefined : refused}
