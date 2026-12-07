@@ -1616,12 +1616,15 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
 const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
   (await openAsBruno(request)).session.id
 
-/** The edit form, reached from the Session page's ⋯ menu, filled with
- * what Session `id` asked. */
+/** The edit form, reached from the Session page's head ("Pedido", #548;
+ * the ⋯ menu no longer repeats it, #934), filled with what Session `id`
+ * asked. */
 async function editForm(page: Page, id: string) {
   await page.goto(`/sessoes/${id}`)
-  await openMenu(page)
-  await page.getByRole('link', { name: 'Editar pedido' }).click()
+  await page
+    .locator('main header')
+    .getByRole('link', { name: 'Pedido' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
   await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
