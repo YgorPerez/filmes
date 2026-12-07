@@ -151,7 +151,7 @@ export function ExplainedPredicted({
               onClick={() => toggle(entry.slug, film)}
               className="relative inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
             >
-              {entry.label} {entry.text}
+              {entry.label} {entry.text} {BREAKDOWN.how}
             </button>
           </span>
         ))}

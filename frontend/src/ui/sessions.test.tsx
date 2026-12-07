@@ -576,7 +576,7 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
   it('a Dono not among the Presentes cannot confirm', () => {
     render(<SessionScreen page={withTonight({}, false)} />)
     expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
-    const who = screen.getByText('Um Dono entre os Presentes confirma.')
+    const who = screen.getByText('Quem abriu a Sessão confirma.')
     expect(who).toBeTruthy()
   })
 

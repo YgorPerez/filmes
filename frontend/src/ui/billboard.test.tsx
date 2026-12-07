@@ -828,7 +828,14 @@ describe('the marks, Nunca mais (#400)', () => {
   it('marks the Trocar, says why and goes in the text in its place', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
+    // The Veto is said before the tap, and the stars say they are no Nota
+    // (#1043).
+    expect(card(2).getByText(/^Grava um Veto/)).toBeTruthy()
+    expect(
+      card(2).getByRole('group', { name: 'o que achou da sugestão' }),
+    ).toBeTruthy()
     await user.click(never(2))
+    expect(card(2).queryByText(/^Grava um Veto/)).toBeNull()
     expect(pressed(never(2))).toBe(true)
     expect(pressed(swap(2))).toBe(true)
     expect(card(2).getByText(/^Trocar marcado: nunca mais/)).toBeTruthy()

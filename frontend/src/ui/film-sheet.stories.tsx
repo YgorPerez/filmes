@@ -40,7 +40,7 @@ export const Guest: Story = {
     const dialog = within(
       within(canvasElement.ownerDocument.body).getByRole('dialog'),
     )
-    await expect(dialog.getByText('Por que você vai gostar')).toBeVisible()
+    await expect(dialog.getByText('Por que pode ser para você')).toBeVisible()
     await expect(
       dialog.getByRole('heading', { name: FILM_DETAILS.heading }),
     ).toBeVisible()

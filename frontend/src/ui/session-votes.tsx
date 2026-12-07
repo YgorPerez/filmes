@@ -117,9 +117,7 @@ function useVotes(
     moved.current = true
     const next = films[votes.length + 1]
     setSaid(
-      next
-        ? VOTES.now(votes.length + 2, films.length, next.title)
-        : VOTES.end(...tally([...votes, vote])),
+      next ? VOTES.now(votes.length + 2, films.length, next.title) : VOTES.end,
     )
     setVotes((v) => [...v, vote].slice(0, films.length))
   }

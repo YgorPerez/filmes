@@ -79,13 +79,9 @@ export const VOTES = {
   recap: 'Toque em outro voto pra mudar antes de enviar.',
   /** Mudar votos: the recap opens on her earlier Votos (#340). */
   kept: 'Seus votos de antes estão marcados e valem até você enviar os novos. Mude o que quiser aqui.',
-  /** What a screen reader hears after the last card. */
-  end: (yes: number, no: number, seen = 0) =>
-    `Fim: ${[
-      count(yes, 'sim', 'sins'),
-      count(no, 'não', 'nãos'),
-      ...(seen > 0 ? [count(seen, 'já visto', 'já vistos')] : []),
-    ].join(', ')}. Revise e envie.`,
+  /** What a screen reader hears after the last card. The count is the
+   * recap's own line, never said twice (#1043). */
+  end: 'Fim dos filmes. Revise e envie.',
   /** The name of a recap row's switch. */
   voteOn: (title: string) => `Voto em ${title}`,
   leaving: (titles: readonly string[]) =>
@@ -98,14 +94,13 @@ export const VOTES = {
   rankTitle: 'Qual você quer mais?',
   rankHint: {
     touch:
-      'Arraste pela alça pra pôr na sua ordem: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
-    keys: 'Arraste pela alça ou use ↑ ↓ nela pra pôr na sua ordem: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
+      'Arraste pela alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
+    keys: 'Arraste pela alça ou use ↑ ↓ nela: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
   },
   rankList: 'Sua ordem',
   /** What a screen reader hears on her Ordem, in place of the recap's
    * count (#967). */
-  rankSaid:
-    'Sua ordem: o primeiro é o que você mais quer. Mude a ordem pela alça e envie.',
+  rankSaid: 'Agora, a sua ordem.',
   /** The handle's name, with where the film is now. */
   rankMove: (title: string, n: number, total: number) =>
     `Mover ${title}, ${n}º de ${total}`,

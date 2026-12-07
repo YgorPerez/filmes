@@ -232,7 +232,9 @@ it('counts the list shown, says when an Indicação added one and labels the req
     />,
   )
   expect(screen.getByText(PARTICIPATION.lead(3, 1))).toBeTruthy()
-  expect(PARTICIPATION.lead(3, 1)).toMatch(/^Os 3 da noite: 2 que/u)
+  expect(PARTICIPATION.lead(3, 1)).toMatch(
+    /^Os 3 filmes da noite: 2 recomendados/u,
+  )
   expect(screen.getByText('nada triste')).toBeTruthy()
   expect(screen.queryByText('nota 8+ no IMDb')).toBeNull()
 })
@@ -326,8 +328,19 @@ it('suggests tonight’s film once everyone voted (#398)', () => {
   expect(screen.getByRole('heading', { name: 'Hoje é este?' })).toBeTruthy()
   const reason = '1º na ordem do grupo · Porque você gosta de Rui Tavares'
   expect(screen.getByText(reason)).toBeTruthy()
-  expect(screen.getByText('Um Dono entre os Presentes confirma.')).toBeTruthy()
+  expect(screen.getByText('Quem abriu a Sessão confirma.')).toBeTruthy()
   expect(link(VOTES.revote)).toBeTruthy()
+})
+
+it('says one film’s link in the singular (#1043)', () => {
+  const view = {
+    ...VOTED,
+    tonight: { ...TONIGHT_FILM, reason: 'Ligados a Eric Stoltz' },
+  }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(
+    screen.getByText('1º na ordem do grupo · Ligado a Eric Stoltz'),
+  ).toBeTruthy()
 })
 
 it('closes the Votos once a Dono confirmed tonight’s film (#398)', () => {
@@ -342,7 +355,7 @@ it('names the film every Presente said yes to (#647)', () => {
   const view = { ...VOTED, allYes: ['tt9000701'] }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
   expect(screen.getByText('Todos toparam Noite de Estreia')).toBeTruthy()
-  expect(screen.getByText('Um Dono entre os Presentes confirma.')).toBeTruthy()
+  expect(screen.getByText('Quem abriu a Sessão confirma.')).toBeTruthy()
 })
 
 it('the Dono who opened the Session confirms Todos toparam from the link (#647)', () => {

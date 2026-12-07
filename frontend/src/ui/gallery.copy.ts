@@ -17,6 +17,8 @@ const LOOKED_IN = {
 export const GALLERY = {
   title: 'Galeria',
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
+  /** Under Séries (#1043). */
+  leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
   count: (n: number) => (n === 1 ? '1 filme' : `${thousands(n)} filmes`),
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',

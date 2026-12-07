@@ -94,7 +94,7 @@ export function ChosenReactions({
   people: readonly BillboardPerson[]
   level?: Level
   /** The lines alone, under a title of the caller's: the told Session's
-   * "Fita devolvida" (#272). */
+   * "Sessão contada" (#272, #1043). */
   bare?: boolean
 }) {
   const Label = level === 3 ? 'h4' : 'h3'

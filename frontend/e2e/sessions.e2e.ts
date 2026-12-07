@@ -77,7 +77,7 @@ const checkMood = (page: Page, name: string) => mood(page, name).check()
 /** Nova Sessão once it has hydrated: the bar by Recomendar says the night
  * only then, and a click before it posts the form plainly. */
 const newSessionReady = (page: Page) =>
-  expect(page.getByText('Só você · escolha quem mais')).toBeVisible()
+  expect(page.getByText(/^Só você(?: · |$)/u)).toBeVisible()
 
 const openedId = (page: Page) =>
   decodeURIComponent(new URL(page.url()).pathname.split('/').at(-1) ?? '')
@@ -215,7 +215,9 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await expect(
     page.getByRole('link', { name: 'Avaliar o que Iara já viu' }),
   ).toHaveCount(0)
-  await page.getByLabel('Mais alguém?', { exact: false }).fill('Zuleica Prado')
+  await page
+    .getByLabel('Vai ver com alguém?', { exact: false })
+    .fill('Zuleica Prado')
   await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?.*pessoa=zuleica-prado/)
   await expect(notice(page)).toHaveText('Pronto: Zuleica Prado vai assistir.')
@@ -226,12 +228,14 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await expect(mood(page, 'leve')).toBeChecked()
   await snap(page, info, 'sessoes-nova-pessoa')
   // The same name again is refused under the field, over what was typed.
-  await page.getByLabel('Mais alguém?', { exact: false }).fill('Zuleica Prado')
+  await page
+    .getByLabel('Vai ver com alguém?', { exact: false })
+    .fill('Zuleica Prado')
   await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
   await expect(page).toHaveURL(/pessoa-erro=/)
-  await expect(page.getByLabel('Mais alguém?', { exact: false })).toHaveValue(
-    'Zuleica Prado',
-  )
+  await expect(
+    page.getByLabel('Vai ver com alguém?', { exact: false }),
+  ).toHaveValue('Zuleica Prado')
 })
 
 test('“Nova Sessão com” a director opens a Session of her films only (#650)', async ({
