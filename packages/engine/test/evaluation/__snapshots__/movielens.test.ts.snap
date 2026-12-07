@@ -269,14 +269,10 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -743,14 +739,10 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
@@ -1215,14 +1207,10 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
         "weight": 0.1,
       },
       "bet": {
-        "excludedGenres": [
-          "Documentary",
-        ],
         "maxFacts": 1,
         "maxPredictedIncrease": 2,
         "minPredicted": 7,
         "minPredictedFloor": 6,
-        "minRuntime": 80,
         "minSuccessRate": 0.3,
         "position": 5,
         "priorFailures": 2,
