@@ -573,7 +573,8 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
     render(<SessionScreen page={withTonight({ confirmed: true })} />)
     expect(screen.getByRole('heading', { name: 'Hoje é este' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
-    const tell = screen.getByRole('link', { name: 'conte como foi' })
+    const card = screen.getByRole('region', { name: 'Hoje é este' })
+    const tell = within(card).getByRole('link', { name: 'Contar como foi' })
     expect(tell.getAttribute('href')).toBe('/sessoes/2026-11-20-iara/contar')
   })
 })
@@ -658,6 +659,19 @@ describe('a Session’s page, Todos toparam (#647)', () => {
     render(<SessionScreen page={withTonight({})} />)
     expect(screen.queryByText(/Todos toparam/u)).toBeNull()
   })
+
+  it('is one card with one Confirmar when Hoje é este suggests the same film (#1036)', () => {
+    const same = { film: 'tt9000104', allYes: ['tt9000104'] }
+    render(<SessionScreen page={withTonight(same)} />)
+    expect(screen.queryByText(/^Todos toparam As Horas Lentas/u)).toBeNull()
+    const card = screen.getByRole('region', {
+      name: 'Todos toparam: hoje é este?',
+    })
+    expect(
+      within(card).getAllByRole('button', { name: 'Confirmar' }),
+    ).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Confirmar' })).toHaveLength(1)
+  })
 })
 
 describe('a Session’s page once Hoje é este is confirmed (#966)', () => {
@@ -696,6 +710,25 @@ describe('a Session’s page once Hoje é este is confirmed (#966)', () => {
       />,
     )
     expect(screen.getByText(NOMINATE.invite)).toBeTruthy()
+  })
+})
+
+describe('a Session’s page, its warnings (#1036)', () => {
+  const noKey =
+    'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
+
+  it('says a source with no key once, in plain words', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          warnings: [noKey],
+          billboard: { ...MODEL, warnings: [noKey] },
+        }}
+      />,
+    )
+    expect(screen.getAllByText(/Sem capas e sinopses agora/u)).toHaveLength(1)
+    expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 })
 
@@ -831,7 +864,7 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     expect(screen.getAllByText(/^Refeito:/)).toHaveLength(2)
     const [warnings, addition] = screen.getAllByRole('status')
     expect(warnings!.textContent).toBe(
-      `${SESSIONS.session.warnings}só 2 passaram nas Restrições`,
+      `${SESSIONS.session.warnings}: só 2 passaram nas Restrições`,
     )
     expect(addition!.textContent).toContain('chegou a Ana')
     expect(within(addition!).getByRole('link').getAttribute('href')).toBe(
