@@ -151,7 +151,12 @@ test('a push shows the Aviso, and its click opens the Como foi page', async ({
   ])
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}/contar`)
+  // The button waits disabled until the page hydrates (#984); the copy is
+  // done once it says so.
   await page.getByRole('button', { name: `Copiar link de ${name}` }).click()
+  await expect(
+    page.getByText(`Copiado. Agora mande para ${name}.`),
+  ).toBeVisible()
   const link = await page.evaluate(() => navigator.clipboard.readText())
   // The tab the worker controls, where the click lands.
   await page.evaluate(async () => {
