@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
+import { youTab } from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
@@ -8,7 +9,7 @@ async function loginAs(page: Page, email: string) {
   await page.getByRole('button', { name: 'Continuar' }).click()
 }
 
-test('a Dono logs in with Google, sees her name in the menu and logs out', async ({
+test('a Dono logs in with Google, sees her name in Você and logs out', async ({
   page,
 }) => {
   await page.goto('/')
@@ -18,18 +19,16 @@ test('a Dono logs in with Google, sees her name in the menu and logs out', async
   await expect(
     page.getByRole('heading', { name: 'O que vai ser hoje?' }),
   ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: 'Sua conta: Bruno' }),
-  ).toBeVisible()
 
   await page.goto('/entrar')
   await expect(page).toHaveURL(/\/$/)
 
-  await page.getByRole('button', { name: 'Sua conta: Bruno' }).click()
-  await page
-    .getByRole('navigation', { name: 'Conta' })
-    .getByRole('button', { name: 'Sair' })
-    .click()
+  const you = await youTab(page)
+  await expect(
+    you.getByRole('heading', { level: 1, name: 'Bruno' }),
+  ).toBeVisible()
+  await expect(you.getByText('bruno@example.org')).toBeVisible()
+  await you.getByRole('button', { name: 'Sair' }).click()
   await expect(page).toHaveURL(/\/entrar$/)
   await page.goto('/')
   await expect(page).toHaveURL(/\/entrar$/)
@@ -47,9 +46,6 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(page).toHaveURL(/\/$/)
   await expect(
     page.getByRole('heading', { name: 'Para começar' }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: `Sua conta: ${handle}` }),
   ).toBeVisible()
 
   // The guide asks her name first (#926), with the one she came with.

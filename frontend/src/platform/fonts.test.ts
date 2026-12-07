@@ -9,6 +9,7 @@ const get = (path: string, method = 'GET') =>
 describe('the /fonts/ route', () => {
   it('serves each face as woff2, cached', async () => {
     for (const file of [
+      'archivo-latin-var.woff2',
       'rubik-latin-500.woff2',
       'rubik-latin-700.woff2',
       'rubik-latin-800.woff2',
@@ -31,17 +32,22 @@ describe('the /fonts/ route', () => {
     expect(response?.headers.get('content-type')).toBe(
       'text/css; charset=utf-8',
     )
-    expect(css.match(/@font-face/gu)).toHaveLength(4)
+    expect(css.match(/@font-face/gu)).toHaveLength(5)
+    expect(css).toContain("font-family: 'Archivo'")
+    expect(css).toContain('font-weight: 100 900;')
+    expect(css).toContain('font-stretch: 62% 125%;')
     expect(css).toContain("font-family: 'Rubik'")
     expect(css).toContain("font-family: 'Permanent Marker'")
     expect(css).toContain("url('./rubik-latin-800.woff2') format('woff2')")
-    expect(css.match(/font-display: swap/gu)).toHaveLength(4)
+    expect(css.match(/font-display: swap/gu)).toHaveLength(5)
   })
 
   it('serves the licenses the fonts come with', async () => {
+    const archivo = get('/fonts/archivo-OFL.txt')
     const rubik = get('/fonts/rubik-OFL.txt')
     const marker = get('/fonts/permanent-marker-LICENSE.txt')
 
+    expect(await archivo!.text()).toContain('SIL Open Font License')
     expect(await rubik!.text()).toContain('SIL Open Font License')
     expect(await marker!.text()).toContain('Apache License')
     expect(rubik?.headers.get('content-type')).toBe('text/plain; charset=utf-8')

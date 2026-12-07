@@ -44,5 +44,9 @@ function FollowersRoute() {
       more={list}
     />
   )
-  return <PublicShell owner={owner}>{screen}</PublicShell>
+  return (
+    <PublicShell owner={owner} handle={handle}>
+      {screen}
+    </PublicShell>
+  )
 }

@@ -54,7 +54,7 @@ function PublicListRoute() {
   const search = Route.useSearch()
   const back = publicListPath(page.list.owner, page.list.id)
   return (
-    <PublicShell owner={owner}>
+    <PublicShell owner={owner} handle={page.list.owner}>
       <FilmListScreen
         {...page}
         reactions={
