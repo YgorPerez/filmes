@@ -648,6 +648,30 @@ FILE="${paths.data}/db/$DB.sqlite"
 echo "$DB $(stat -c %s "$FILE") $(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr -d ' ')"
 `
 }
+
+/** Where `anon:copy` (#1005) leaves its snapshot of users.sqlite, in the
+ * backups folder the app's user writes to, by its path on the VPS and in
+ * the container. */
+const USERS_SNAPSHOT = `${DATA_REPO.backups}/anon-copy-users.sqlite`
+
+/** The snapshot `anon:copy` pulls: a `VACUUM INTO` of users.sqlite, run
+ * by a throwaway container of the live image, as the nightly backup copies
+ * it: one moment of the file even while the app writes. Prints its path
+ * on the VPS. */
+export function usersSnapshotScript(paths: VpsPaths = ON_VPS) {
+  return String.raw`${chooseImage('live')}
+rm -f "${paths.data}/${USERS_SNAPSHOT}"
+docker run --rm --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  -v ${paths.data}:/data "${APP.container}:sha-$SHA" \
+  node -e 'const { DatabaseSync } = process.getBuiltinModule("node:sqlite"); new DatabaseSync("${USERS_DB}").prepare("VACUUM INTO ?").run("/data/${USERS_SNAPSHOT}")'
+echo "${paths.data}/${USERS_SNAPSHOT}"
+`
+}
+
+/** Takes the snapshot out of the VPS once it came down. */
+export function dropUsersSnapshotScript(paths: VpsPaths = ON_VPS) {
+  return `rm -f "${paths.data}/${USERS_SNAPSHOT}"\n`
+}
 // --- the cutover to users.sqlite (#483, ADR 0010) ----------------------------
 //
 // One switch, step by step, each run by `vps.ts --store <step>` from the
