@@ -34,6 +34,8 @@ const GONE: HouseholdJson = {
 const port = (over: Partial<Households>): Households => ({
   people: () =>
     Promise.resolve(ok([{ person: 'bruno', name: 'Bruno', owner: true }])),
+  pickable: () =>
+    Promise.resolve(ok([{ person: 'bruno', name: 'Bruno', owner: true }])),
   services: () =>
     Promise.resolve(ok({ services: [], attributions: [], warnings: [] })),
   list: () => Promise.resolve(ok([GONE])),
