@@ -24,6 +24,7 @@ colors:
   card-stock-ink: '#17324f'
   star: '#b07a00'
   focus: '#2c62c4'
+  danger: '#b3261e'
   on-person: '#ffffff'
   person-1: '#2c62c4'
   person-2: '#1b7a50'
@@ -58,6 +59,7 @@ colors:
   dark-card-stock-ink: '#dbe9ff'
   dark-star: '#ffd23f'
   dark-focus: '#6c9cf0'
+  dark-danger: '#ff8a80'
   dark-on-person: '#121417'
   dark-person-1: '#6c9cf0'
   dark-person-2: '#4cbf8a'
@@ -604,6 +606,7 @@ Os cards ficam sob o título do Motivo deles, na ordem da Recomendação: um tí
 - **Background:** superfície sobre o chão, fio de 1px.
 - **Internal Padding:** 16px em cima, 14px nos lados e embaixo.
 - **Corpo:** título, original embaixo, sinopse e chips.
+- **Fechado (#934):** enquanto a Sessão aceita resposta, o card mostra só a capa, o título com os chips, o começo de "Por que" (a Nota prevista, duas linhas e quem não tem fato) e Trocar com os Já vi; a dobra "Mais sobre o filme e opções" (field-label, o + desenhado que vira ×, 44px) abre a sinopse, a Ficha técnica compacta, o trailer, onde assistir, as outras razões, Nunca mais, as estrelas, o reveria e Comentar. Todos os cards têm o mesmo esqueleto, com ou sem sinopse.
 - **Chips:** ano, duração e gêneros em superfície 2 (o gênero com o ponto da cor dele antes do nome); o chip do IMDb sem fundo, com contorno de 1,5px em fio, "7,4 IMDb · 28 mil votos". Ao lado, igual a ele, o chip "trailer", link para o trailer oficial no YouTube numa aba nova, só quando o TMDB tem um; nunca um player no card. Cada um desses dois links tem 44px de altura, com o chip desenhado dentro (#272, #277).
 - **Onde assistir (#482):** quando o TMDB conhece o filme, logo abaixo do corpo, aberto por fio tracejado como "Por que": o rótulo "ONDE ASSISTIR" em label tinta clara e uma linha por tipo de oferta com alguma, "assinatura", "grátis ou com anúncios" (as duas do TMDB juntas), "aluguel" e "compra", em meta tinta clara, seguida dos logos de 32px (raio 8px, fio de 1px; o nome do serviço no alt) ou, sem logo, o nome numa pílula em superfície 2. Embaixo, o link "ver onde assistir" para a página do TMDB, que leva à JustWatch, numa aba nova, com 44px de altura, e "dados: JustWatch" em texto de fonte: a única atribuição num card, porque os termos da JustWatch a pedem onde o dado aparece. Sem oferta no Brasil, "Não achei onde assistir no Brasil." no lugar das linhas, sem link. Sem chave do TMDB ou filme que o TMDB não conhece: nada. O mesmo bloco vai na ficha do filme e em Hoje é este, abaixo do Motivo.
 - **Trocado:** só a arte da capa cai para 70% de opacidade, sob o adesivo TROCAR. Título, sinopse, "Por que" e controles ficam inteiros: texto esmaecido perde o contraste AA.
@@ -645,6 +648,7 @@ Três pontos de 7px em tinta: ●●● forte, ●●○ moderada, ●○○ fra
 - **State:** marcada ganha contorno de 2px em tinta, fundo superfície 2, peso 700 e um ícone de ✓ de 16px antes do texto, com 8px de vão e 9,5px de cada lado. Marcar não muda a largura da pílula: o espaço do ✓ e do peso 700 já está reservado, então a linha nunca quebra de novo ao marcar. `aria-pressed` acompanha. O ✓ responde só ao controle da própria opção, nunca a um marcado em volta (numa dobra, num fieldset).
 - **Gravar e Tirar de vez** (o passo decisivo de um formulário quando o laranja da tela já tem dono): a pílula da opção, com o fio de 1,5px, em peso 700. Nunca o contorno de 2px da marcada, que diz "escolhido": sob um grupo marcado, o Gravar lia como mais uma escolha (#347).
 - **Foco:** anel de 2px em focus (dark-focus no escuro), afastado 2px. Vale para todo controle.
+- **Ação destrutiva num menu:** "Excluir" vem por último, depois de um fio de 1px, com o texto e o ícone em danger (dark-danger no escuro). É o único uso de danger; um erro continua tinta com o ícone de alerta (#934).
 - Os controles do card: primeiro Trocar e as estrelas; depois a linha de Já vi, que começa com o rótulo "JÁ VI" e tem uma opção por Presente ("Você", "Teo") e "Todos", em pílulas mais justas (14px de cada lado, o ✓ a 4px), para três Presentes e Todos caberem numa linha de 390px com folga (#272, #277); a ordem é a mesma com qualquer número de Presentes: o rótulo, "Todos" e então os nomes, e uma linha longa quebra depois de um nome, nunca antes de Todos (#272); por último o link "Comentar", cujo campo abre no lugar dele (já com o foco) ou fica aberto quando já tem texto: o card não carrega campo vazio.
 - Marcar Já vi de uma Pessoa abre, logo abaixo, a **nota de Já vi**: cartão azul (card-stock, raio 8px, 10px 12px) com o avatar e "Nota do Teo" em Rubik 700 14px, a escala de 1 a 10 e o campo "o que Teo achou (opcional)".
 - **Trocar marcado sozinho** (#326): com "Só filmes que ninguém viu" ligado, o Já vi de qualquer Presente marca o Trocar; de 1 a 3 estrelas também (4 ou mais, ou nenhuma, desmarcam, a não ser que o Dono tenha marcado à mão). O Dono pode desmarcar. Enquanto vale, uma linha em meta tinta clara embaixo dos botões diz por quê: "Trocar marcado: você já viu", "Trocar marcado: Iara e você já viram", "Trocar marcado: 2 estrelas".
@@ -673,6 +677,8 @@ Caixa em superfície, fio de 1px, raio 12px, 14px de padding, depois do último 
 ### Barra de envio
 
 O Clima escolhido, quando não é o da versão, vem em negrito no resumo ("Clima: leve, pra rir"), porque refaz a lista inteira. Depois de enviada, a mesma resposta deixa o Enviar como "Enviado ✓", desligado, até uma marcação mudar; um status velho ("Nada marcado ainda.") some na primeira marcação.
+
+Sem nada marcado, o Enviar fica desligado e o resumo diz o que marcar (#934). Depois do Enviar que refez a lista, "Refeito: 2 saíram, 2 novos." aparece também num aviso fixo no topo da janela: superfície, contorno de 2px em tinta, control em Rubik e o × de 44px que o fecha.
 
 O resumo do que foi marcado e o Enviar ficam numa barra que gruda no pé da tela enquanto o Cartaz está nela, a um polegar de qualquer filme (#221). Superfície, fio de 1px, 8px 12px, o resumo em meta tinta clara à esquerda (em frase: "1 Trocar, 1 Já vi e estrelas em 1 filme"; vazio sem nada marcado) e o Enviar à direita; a linha de status ("Nada marcado ainda.") embaixo. No app, a barra encosta na barra de abas do celular (68px acima do pé) e, a partir de 900px, no pé da janela, com raio de 14px só em cima e fio em cima e dos lados. Sem resposta (Sessão com Feedback), não há barra.
 

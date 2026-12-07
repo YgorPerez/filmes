@@ -27,8 +27,9 @@ export function SessionSurprise({
   const ask = `${page}?surpresa=sim`
   if (surprise === null)
     return (
+      // A link, below Votar and Sugerir in weight (#934).
       <p>
-        <a href={ask} className={buttonVariants({ variant: 'option' })}>
+        <a href={ask} className={buttonVariants({ variant: 'link' })}>
           {SURPRISE.ask}
         </a>
       </p>

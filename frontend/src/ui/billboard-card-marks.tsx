@@ -13,14 +13,15 @@ import { NeverAgainToggle } from './never-again'
 import { NEVER_AGAIN } from './never-again.copy'
 
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
-// Estrelas): Trocar and the stars on one line; "Todos" and Já vi per
+// Estrelas). On the closed card (#934): Trocar, "Todos" and Já vi per
 // Presente, each Já vi opening her note (the 1 to 10 scale and what she
-// thought) on the blue card stock; Já vi, mas reveria per Presente
-// (`billboard-rewatch.tsx`, #401); last Comentar, whose field opens in its
-// place, so a card carries no empty field. A Trocar that came on by
+// thought) on the blue card stock. In the card's fold: Nunca mais and the
+// stars; Já vi, mas reveria per Presente (`billboard-rewatch.tsx`, #401);
+// last Comentar, whose field opens in its place, so a card carries no
+// empty field. A Trocar that came on by
 // itself (a Já vi with "Só filmes que ninguém viu", or 1 to 3 stars:
 // `withSwap` in `billboard-marks.ts`) says why under the buttons (#326).
-// Beside Trocar, her Nunca mais (#400, `never-again.tsx`), which turns the
+// In the fold, her Nunca mais (#400, `never-again.tsx`), which turns the
 // Trocar on and says so the same way.
 
 /** An option that stays pressed, with the ✓ before the word, the same
@@ -235,11 +236,9 @@ function SwapWhy({
   return why && <p className="text-meta text-ink-2">{why}</p>
 }
 
-/** The marks of one film: Trocar and the stars on one line, the reason
- * of a Trocar the Cartaz turned on, then Já vi per Presente with each
- * one's note, and last Comentar, where the comment opens. */
-/** Trocar, her Nunca mais (#400) and the stars, on one line. */
-function SwapRow({
+/** Her Nunca mais (#400) and the stars, on one line, in the card's fold
+ * (#934). */
+function MoreRow({
   film,
   marks,
   onChange,
@@ -250,12 +249,6 @@ function SwapRow({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-sm">
-      <Toggle
-        pressed={marks.swap}
-        onChange={(swap) => onChange({ ...marks, swap })}
-      >
-        {BILLBOARD.marks.swap}
-      </Toggle>
       <NeverAgainToggle
         pressed={marks.never}
         onChange={(never) => onChange({ ...marks, never })}
@@ -379,6 +372,16 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
   )
 }
 
+/** Whether a film has a mark in the card's fold (#934): it opens with
+ * the card, so a mark is never out of sight. */
+export const hasFoldedMarks = (marks: FilmMarks) =>
+  marks.stars > 0 ||
+  marks.never ||
+  marks.rewatch.length > 0 ||
+  marks.comment.trim() !== ''
+
+/** The marks a closed card shows (#934): Trocar, the reason of a Trocar
+ * the Cartaz turned on, then Já vi per Presente with each one's note. */
 export function FilmMarksControls({
   film,
   people,
@@ -388,14 +391,21 @@ export function FilmMarksControls({
   const seen = new Set(marks.seen)
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
-      <SwapRow film={film} marks={marks} onChange={onChange} />
+      <div className="flex flex-wrap items-center gap-x-sm gap-y-sm">
+        <Toggle
+          pressed={marks.swap}
+          onChange={(swap) => onChange({ ...marks, swap })}
+        >
+          {BILLBOARD.marks.swap}
+        </Toggle>
+        <SeenGroup
+          film={film}
+          people={people}
+          marks={marks}
+          onChange={onChange}
+        />
+      </div>
       <SwapWhy marks={marks} people={people} />
-      <SeenGroup
-        film={film}
-        people={people}
-        marks={marks}
-        onChange={onChange}
-      />
       {people
         .filter((p) => seen.has(p.slug))
         .map((p) => (
@@ -407,6 +417,22 @@ export function FilmMarksControls({
             onChange={onChange}
           />
         ))}
+    </div>
+  )
+}
+
+/** The marks in the card's fold (#934): Nunca mais and the stars, Já vi,
+ * mas reveria per Presente (#401) and last Comentar, whose field opens in
+ * its place. */
+export function FoldedMarksControls({
+  film,
+  people,
+  marks,
+  onChange,
+}: MarksProps) {
+  return (
+    <div className="flex flex-col gap-sm">
+      <MoreRow film={film} marks={marks} onChange={onChange} />
       <RewatchMarks
         film={film}
         people={people}

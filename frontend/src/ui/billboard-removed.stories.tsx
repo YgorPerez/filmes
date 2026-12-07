@@ -12,14 +12,14 @@ const REMOVED = [
     constraint: 'no_sad',
     text: '2 tirados por nada triste',
     films: [
-      { id: 'tt9000601', title: 'Pequenos Milagres', tag: 'sad' },
-      { id: 'tt9000701', title: 'Deserto Branco', tag: 'tearjerker' },
+      { id: 'tt9000601', title: 'Pequenos Milagres', tag: 'triste' },
+      { id: 'tt9000701', title: 'Deserto Branco', tag: null },
     ],
   },
   {
     constraint: 'no_slow',
     text: '1 tirado por nada lento',
-    films: [{ id: 'tt9000702', title: 'As Horas Lentas', tag: 'slow' }],
+    films: [{ id: 'tt9000702', title: 'As Horas Lentas', tag: 'lento' }],
   },
 ]
 
@@ -46,7 +46,7 @@ type Story = StoryObj<typeof meta>
 export const Folded: Story = {
   play: async ({ canvasElement }) => {
     await expect(canvasElement).toHaveTextContent(
-      '2 tirados por nada triste: Pequenos Milagres (sad), Deserto Branco (tearjerker)',
+      '2 tirados por nada triste: Pequenos Milagres (triste), Deserto Branco (tearjerker)',
     )
   },
 }
