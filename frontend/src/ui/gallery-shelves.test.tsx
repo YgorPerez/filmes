@@ -61,7 +61,7 @@ it('with the JavaScript, a shelf goes to its Galeria without loading the page', 
   expect(onSearch).toHaveBeenCalledWith({ curadoria: 'Q1204187' })
 })
 
-it('has the curated list, the award and the top rated in the filters, as the address says', () => {
+it('has the curated list and the award in the filters, and keeps the top rated, as the address says', () => {
   render(
     <GalleryScreen
       gallery={GALLERY_PAGE}
@@ -89,10 +89,13 @@ it('has the curated list, the award and the top rated in the filters, as the add
     'Palma de Ouro',
     'Palma de Ouro (indicados)',
   ])
+  // The top rated is a shelf, not a chip of the form, which carries it
+  // along (#931).
   expect(
-    within(form).getByRole('checkbox', {
+    within(form).queryByRole('checkbox', {
       name: 'Os 250 de maior nota',
       hidden: true,
     }),
-  ).toHaveProperty('checked', true)
+  ).toBeNull()
+  expect(new FormData(form as HTMLFormElement).get('maior_nota')).toBe('sim')
 })

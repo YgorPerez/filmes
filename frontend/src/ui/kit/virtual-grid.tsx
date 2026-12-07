@@ -24,8 +24,11 @@ import { mergeClasses } from './class-merge'
 // twenty. The list stays a `<ul>` of `<li>`, the CSS grid lays the row out,
 // and `columns` tells the virtualizer how many fit a row at each width (the
 // same breakpoints as the classes). A list of one column is a plain list.
-// The first row that comes near the end calls `onEnd`, where the infinite
-// query fetches the next page. Before the script is on, every item is on
+// When a row near the end comes on screen, `onEnd` is called, where the
+// infinite query fetches the next page. On screen, not merely drawn: the
+// rows drawn past the screen asking for more would load a page whose rows
+// nobody sees, and the undrawn ones stood as a blank gap above the
+// button that asks for more (#931). Before the script is on, every item is on
 // the page, as the server drew it.
 //
 // The virtualizer is TanStack Virtual's core, read through a store
@@ -43,7 +46,7 @@ export type GridColumns = ReadonlyArray<{
 /** How many rows past the screen stay drawn, each way. */
 const OVERSCAN = 3
 
-/** The rows from the end that ask for more. */
+/** The rows from the end that, on screen, ask for more. */
 const END_ROWS = 2
 
 function columnsAt(columns: GridColumns, width: number) {
@@ -101,13 +104,15 @@ function useListPlace(list: RefObject<HTMLElement | null>) {
   return place
 }
 
-/** What the grid draws: the rows near the screen and the whole height. */
+/** What the grid draws: the rows near the screen, the whole height, and
+ * the last row on screen (-1 for none). */
 type Rows = {
   readonly drawn: ReadonlyArray<VirtualItem>
   readonly total: number
+  readonly seen: number
 }
 
-const NO_ROWS: Rows = { drawn: [], total: 0 }
+const NO_ROWS: Rows = { drawn: [], total: 0, seen: -1 }
 
 type RowOptions = {
   readonly count: number
@@ -172,8 +177,13 @@ class WindowRows {
   readonly read = (): Rows => {
     const drawn = this.virtualizer.getVirtualItems()
     const total = this.virtualizer.getTotalSize()
-    if (drawn !== this.rows.drawn || total !== this.rows.total)
-      this.rows = { drawn, total }
+    const seen = this.virtualizer.range?.endIndex ?? -1
+    if (
+      drawn !== this.rows.drawn ||
+      total !== this.rows.total ||
+      seen !== this.rows.seen
+    )
+      this.rows = { drawn, total, seen }
     return this.rows
   }
 }
@@ -236,10 +246,10 @@ export function VirtualGrid<T>({
     enabled: hydrated,
   })
   const drawn = hydrated ? virtual.drawn : []
-  const lastRow = drawn.at(-1)?.index ?? -1
+  const seen = hydrated ? virtual.seen : -1
   useEffect(() => {
-    if (hydrated && rows > 0 && lastRow >= rows - END_ROWS) onEnd?.()
-  }, [hydrated, lastRow, rows, onEnd])
+    if (rows > 0 && seen >= rows - END_ROWS) onEnd?.()
+  }, [seen, rows, onEnd])
   const first = drawn[0]
   const last = drawn.at(-1)
   const [from, to] =

@@ -221,6 +221,13 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     expect(
       within(form).queryByRole('radio', { name: 'Não vi', hidden: true }),
     ).toBeNull()
+    // No shelves here: "Os 250 de maior nota" stays a filter (#931).
+    expect(
+      within(form).getByRole('checkbox', {
+        name: /de maior nota$/,
+        hidden: true,
+      }),
+    ).toBeTruthy()
     // The next page comes as the grid scrolls, or by the button (#894).
     await userEvent.click(screen.getByRole('button', { name: 'Mais filmes' }))
     expect(more).toHaveBeenCalled()

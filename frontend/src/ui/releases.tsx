@@ -14,32 +14,15 @@ import { Alert } from './kit/status'
 import { RELEASES } from './releases.copy'
 
 // The Lançamentos page (#641): what is in Brazil's cinemas (released on
-// Today or before, newest first) and what is coming (soonest first), each
-// a poster list grouped by the week it opens, Monday first. By Nota
-// prevista (`?ordem=nota`), each section keeps the engine's order, without
-// weeks. A film the Catálogo has leads to its page (#472) and carries the
-// Dono's Nota prevista; one it does not shows its date and TMDB's credit.
+// Today or before) and what is coming, each one grid of posters in the
+// order of the dates, the oldest first (#931: the cinemas' weeks ran
+// backwards while the coming ones ran forwards, and a week of one film
+// was a row of one poster in the wide column). Each poster says its date.
+// By Nota prevista (`?ordem=nota`), each section keeps the engine's order.
+// A film the Catálogo has leads to its page (#472) and carries the Dono's
+// Nota prevista; one it does not shows its date and TMDB's credit.
 
 type Section = 'now' | 'coming'
-
-/** The Monday of `iso`'s week, `YYYY-MM-DD`. */
-const mondayOf = (iso: string) => {
-  const day = new Date(`${iso}T00:00:00Z`)
-  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7))
-  return day.toISOString().slice(0, 10)
-}
-
-/** Consecutive releases of one week together, in the order given. */
-const byWeek = (items: readonly Release[]) => {
-  const weeks: { monday: string; items: Release[] }[] = []
-  for (const item of items) {
-    const monday = mondayOf(item.date)
-    const last = weeks.at(-1)
-    if (last?.monday === monday) last.items.push(item)
-    else weeks.push({ monday, items: [item] })
-  }
-  return weeks
-}
 
 function ReleaseFace({ item, year }: { item: Release; year: number }) {
   return (
@@ -47,7 +30,7 @@ function ReleaseFace({ item, year }: { item: Release; year: number }) {
       <FilmCover
         poster={item.poster}
         title={item.title}
-        sizes="(min-width: 600px) 130px, 31vw"
+        sizes="(min-width: 900px) 150px, (min-width: 600px) 19vw, 31vw"
         className="w-full"
       />
       <span className="font-display text-meta-strong text-pretty">
@@ -89,7 +72,8 @@ function ReleaseItem({ item, year }: { item: Release; year: number }) {
   )
 }
 
-const GRID = 'grid grid-cols-3 gap-lg min-[600px]:grid-cols-5'
+const GRID =
+  'grid grid-cols-3 gap-x-lg gap-y-xl min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
 
 function Posters({ items, year }: { items: readonly Release[]; year: number }) {
   return (
@@ -104,12 +88,10 @@ function Posters({ items, year }: { items: readonly Release[]; year: number }) {
 function ReleaseSection({
   section,
   items,
-  order,
   year,
 }: {
   section: Section
   items: readonly Release[]
-  order: ReleasesOrder
   year: number
 }) {
   const id = `lancamentos-${section}`
@@ -120,17 +102,8 @@ function ReleaseSection({
       </h2>
       {items.length === 0 ? (
         <p className="text-ink-2">{RELEASES.empty[section]}</p>
-      ) : order === 'nota' ? (
-        <Posters items={items} year={year} />
       ) : (
-        byWeek(items).map((week) => (
-          <div key={week.monday} className="flex flex-col gap-md">
-            <h3 className="font-display text-meta-strong text-ink-2">
-              {RELEASES.week(shortDate(week.monday, year))}
-            </h3>
-            <Posters items={week.items} year={year} />
-          </div>
-        ))
+        <Posters items={items} year={year} />
       )}
     </section>
   )
@@ -172,18 +145,8 @@ function ReleasesBody({
   return (
     <>
       <SortLinks order={order} />
-      <ReleaseSection
-        section="now"
-        items={order === 'data' ? now.toReversed() : now}
-        order={order}
-        year={year}
-      />
-      <ReleaseSection
-        section="coming"
-        items={coming}
-        order={order}
-        year={year}
-      />
+      <ReleaseSection section="now" items={now} year={year} />
+      <ReleaseSection section="coming" items={coming} year={year} />
     </>
   )
 }
@@ -196,7 +159,7 @@ export function Releases({
   order: ReleasesOrder
 }) {
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-xl px-2xl py-3xl">
+    <main className="mx-auto flex w-full max-w-page flex-col gap-xl px-2xl py-3xl min-[900px]:max-w-wide">
       <PageHead title={RELEASES.title} lead={RELEASES.lead} />
       {page === null ? (
         <Alert>{RELEASES.failed}</Alert>
