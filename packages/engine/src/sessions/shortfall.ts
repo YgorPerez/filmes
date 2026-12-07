@@ -80,12 +80,36 @@ export const shortfallOf = (
   }
 }
 
+/** The words of the strip for the list's kind: a Session of Séries de
+ * TV says "séries" where a film Session says "filmes" (#934, extending
+ * #804 to the Falta). */
+const NOUNS = {
+  film: {
+    one: 'filme',
+    many: 'filmes',
+    none: 'Nenhum filme',
+    the: 'os filmes',
+    asked: 'pedidos',
+    of: 'dos',
+  },
+  show: {
+    one: 'série',
+    many: 'séries',
+    none: 'Nenhuma série',
+    the: 'as séries',
+    asked: 'pedidas',
+    of: 'das',
+  },
+} as const
+
+type Nouns = (typeof NOUNS)[keyof typeof NOUNS]
+
 /** After a relax that did not fill the list: how many came. */
-const stillShort = (found: number, asked: number): string => {
+const stillShort = (found: number, asked: number, n: Nouns): string => {
   if (found >= asked) return ''
   return found === 1
-    ? ` Veio 1 dos ${asked} filmes pedidos.`
-    : ` Vieram ${found} dos ${asked} filmes pedidos.`
+    ? ` Veio 1 ${n.of} ${asked} ${n.many} ${n.asked}.`
+    : ` Vieram ${found} ${n.of} ${asked} ${n.many} ${n.asked}.`
 }
 
 /** Without a Parecido, a list short of films with the people of Com
@@ -94,23 +118,29 @@ const withPeopleText = (
   found: number,
   asked: number,
   people: ReadonlyArray<string>,
+  n: Nouns,
 ): string => {
   const names = listText(people)
-  if (found === 0) return `Nenhum filme com ${names} passou nas Restrições.`
+  if (found === 0) return `${n.none} com ${names} passou nas Restrições.`
   return found === 1
-    ? `Só veio 1 filme com ${names}, dos ${asked} pedidos.`
-    : `Só vieram ${found} filmes com ${names}, dos ${asked} pedidos.`
+    ? `Só veio 1 ${n.one} com ${names}, ${n.of} ${asked} ${n.asked}.`
+    : `Só vieram ${found} ${n.many} com ${names}, ${n.of} ${asked} ${n.asked}.`
 }
 
 /** The strip at the top of the Cartaz: "Acabaram os parecidos com Home
- * Alone; entraram 3 de antes de 1990". */
-export const shortfallText = (shortfall: Shortfall): string => {
+ * Alone; entraram 3 de antes de 1990". `kind` is the list's: a Session of
+ * Séries de TV says séries. */
+export const shortfallText = (
+  shortfall: Shortfall,
+  kind: 'film' | 'show' = 'film',
+): string => {
+  const n = NOUNS[kind]
   const { asked, found, similar, tags = [], relaxed, people = [] } = shortfall
   const what = [
     ...(similar.length > 0 ? [`os parecidos com ${listText(similar)}`] : []),
     ...(tags.length > 0
       ? [
-          `os filmes com ${tags.length === 1 ? 'a tag' : 'as tags'} ${tags.join(' ou ')}`,
+          `${n.the} com ${tags.length === 1 ? 'a tag' : 'as tags'} ${tags.join(' ou ')}`,
         ]
       : []),
   ]
@@ -121,12 +151,12 @@ export const shortfallText = (shortfall: Shortfall): string => {
     const groups = listText(
       relaxed.map(({ films, text }) => `${films} ${text}`),
     )
-    return `${ranOut ?? 'Faltaram filmes'}; ${verb} ${groups}.${stillShort(found, asked)}`
+    return `${ranOut ?? `Faltaram ${n.many}`}; ${verb} ${groups}.${stillShort(found, asked, n)}`
   }
   if (ranOut !== null)
-    return `${ranOut}: ${found === 1 ? 'veio 1' : `vieram ${found}`} dos ${asked} filmes pedidos.`
-  if (people.length > 0) return withPeopleText(found, asked, people)
-  return passedText(found, asked, shortfall)
+    return `${ranOut}: ${found === 1 ? 'veio 1' : `vieram ${found}`} ${n.of} ${asked} ${n.many} ${n.asked}.`
+  if (people.length > 0) return withPeopleText(found, asked, people, n)
+  return passedText(found, asked, shortfall, n)
 }
 
 /** Which films ran out, after "filmes": " das listas" (#504), " no que
@@ -143,16 +173,18 @@ const passedText = (
   found: number,
   asked: number,
   shortfall: Shortfall,
+  n: Nouns,
 ): string => {
   const films = whichFilms(shortfall)
-  if (found === 0) return `Nenhum filme${films} passou nas Restrições.`
+  const of = `${n.of} ${asked} ${n.asked}`
+  if (found === 0) return `${n.none}${films} passou nas Restrições.`
   if (films !== '')
     return found === 1
-      ? `Só 1 filme${films} passou, dos ${asked} pedidos.`
-      : `Só ${found} filmes${films} passaram, dos ${asked} pedidos.`
+      ? `Só 1 ${n.one}${films} passou, ${of}.`
+      : `Só ${found} ${n.many}${films} passaram, ${of}.`
   return found === 1
-    ? `Só 1 filme passou nas Restrições, dos ${asked} pedidos.`
-    : `Só ${found} filmes passaram nas Restrições, dos ${asked} pedidos.`
+    ? `Só 1 ${n.one} passou nas Restrições, ${of}.`
+    : `Só ${found} ${n.many} passaram nas Restrições, ${of}.`
 }
 
 const isCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
