@@ -7,6 +7,9 @@
 // sum never passes the strongest × 1 / (1 − decay), so someone with a
 // thousand Notas does not saturate at 1. A Já visto [seen] is outside the
 // decay and always counts whole.
+// The Já visto signal gives it a base of 0 (#996): it is a Fact that adds
+// nothing, so the utility is the one the film would have if she had not
+// seen it.
 
 import { pyExp } from '../compat/exp.ts'
 import { pySum } from '../compat/number.ts'

@@ -252,7 +252,6 @@ describe('the Cartaz model', () => {
       attendees: ['dono', 'iara'],
       maxDuration: 125,
       moods: ['leve'],
-      unseen: true,
       request: 'algo leve pra hoje',
     })
 
@@ -261,10 +260,26 @@ describe('the Cartaz model', () => {
     )
 
     expect(request.speech).toBe('algo leve pra hoje')
-    expect([request.who, ...request.parts].join(' · ')).toContain(
-      'Vocês dois · até 2h05 · nota 7+ no IMDb · leve · nada repetido',
+    // "Só filmes que ninguém viu" is on by default and goes unsaid (#996).
+    expect([request.who, ...request.parts].join(' · ')).toBe(
+      'Vocês dois · até 2h05 · nota 7+ no IMDb · leve',
     )
     expect(request.unseen).toBe(true)
+  })
+
+  test('the top says when "Só filmes que ninguém viu" is off (#996)', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      unseen: false,
+    })
+
+    const { request } = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(request.parts).toContain('já vistos também')
+    expect(request.unseen).toBe(false)
   })
 
   test('a refazer keeps the Dono’s words and the label leaves out the Restrição it turns on by itself', async () => {
@@ -755,7 +770,8 @@ describe('the Cartaz model', () => {
       additions: [],
       who: 'Você',
       parts: ['nota 7+ no IMDb'],
-      unseen: false,
+      // On unless a version turned it off (#996).
+      unseen: true,
     })
   })
 
@@ -1106,10 +1122,14 @@ describe('the Cartaz model, what the Dono gave each film (#272)', () => {
 })
 
 describe('the Cartaz model, what weighs against the film (#272)', () => {
-  test('a Já visto is a line against the film, and the case knows who saw it', async () => {
+  test('a Já visto is a line that weighs nothing, and the case knows who saw it', async () => {
     const fixture = useFixture()
-    // A Já visto weighs 3 (#440): Bruno's seen films come after the fifth.
-    const session = await recommend(fixture, { attendees: ['dono'], count: 50 })
+    // With "Só filmes que ninguém viu" off, Bruno's seen films compete (#996).
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      count: 50,
+      unseen: false,
+    })
 
     const model = await fixture.ok(
       billboardModel({ session: session.session.id }),
@@ -1121,7 +1141,7 @@ describe('the Cartaz model, what weighs against the film (#272)', () => {
       seen
         .flatMap((card) => card.lines)
         .filter((l) => l.text === 'já viu')
-        .every((l) => l.against),
+        .every((l) => !l.against),
     ).toBe(true)
     for (const card of model.films)
       for (const line of card.lines)
@@ -1182,10 +1202,11 @@ describe('the Cartaz model, a relayed Feedback (#277)', () => {
         ratings: ['dono=4', 'iara=5'],
       }),
     )
-    // The rated film, now a Já visto of both, comes after the fifth (#440).
+    // The rated film, now a Já visto of both, stays with the default off.
     const next = await recommend(fixture, {
       attendees: ['dono', 'iara'],
       count: 50,
+      unseen: false,
     })
     const out = await fixture.ok(billboard({ session: next.session.id }))
 

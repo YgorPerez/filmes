@@ -187,6 +187,8 @@ describe('in a Session', () => {
     const session = await open(fixture, {
       attendees: ['dono'],
       filters: { include: { people: [HELENA_PRADO], genres: ['Romance'] } },
+      // Maré Baixa is a Já visto of his: the only film the filters leave.
+      unseen: false,
     })
 
     expect(session.films.map((f) => f.title)).toEqual(['Maré Baixa'])

@@ -23,11 +23,7 @@ const ask = (
 ): Promise<Recommendation> =>
   engineRecommendation(fixture, { attendees: ['dono'], ...constraints }, vars)
 
-/** The Dono's first 6: Sal e Ferrugem is the sixth. */
-const askSix = (fixture: Fixture, vars = {}): Promise<Recommendation> =>
-  engineRecommendation(fixture, { attendees: ['dono'], count: 6 }, vars)
-
-/** Every Candidate of the Dono: the films below his Já vistos too. */
+/** Every Candidate of the Dono, not the top five only. */
 const askAll = (fixture: Fixture, vars = {}): Promise<Recommendation> =>
   engineRecommendation(fixture, { attendees: ['dono'], count: 100 }, vars)
 
@@ -39,7 +35,7 @@ describe('the card header', () => {
   })
 
   test("the IMDb genres come in Portuguese, in the IMDb's order", async () => {
-    const out = await askSix(useFixture())
+    const out = await askAll(useFixture())
 
     expect(film(out, 'As Horas Lentas').genres).toEqual(['Drama', 'Mistério'])
     expect(film(out, 'Sal e Ferrugem').genres).toEqual([
@@ -109,7 +105,7 @@ describe('the card header', () => {
   })
 
   test('the Portuguese title and a one-sentence synopsis come from the TMDB in pt-BR', async () => {
-    const out = await askSix(useFixture(), TMDB)
+    const out = await askAll(useFixture(), TMDB)
 
     const hours = film(out, 'As Horas Lentas')
     expect(hours.originalTitle).toBeNull()
@@ -171,7 +167,7 @@ describe('the card header', () => {
   })
 
   test('the IMDb rating and votes come from the database', async () => {
-    const out = await askSix(useFixture())
+    const out = await askAll(useFixture())
 
     const hours = film(out, 'As Horas Lentas')
     expect([hours.imdbRating, hours.imdbVotes]).toEqual([7.4, 28000])

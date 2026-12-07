@@ -7,6 +7,7 @@ import {
   MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
+  UNSEEN_SHOWN,
   type SessionRequestForm,
   type SessionRequestRefusal,
 } from '#/content/session-request'
@@ -296,7 +297,7 @@ const detailsAsked = (asked: Asked) =>
     asked.minVotes,
   ].some((value) => value !== undefined) ||
   Boolean(
-    asked.unseen ||
+    asked.unseen === false ||
     asked.noSlow ||
     asked.noViolence ||
     asked.noSad ||
@@ -345,7 +346,7 @@ function limitsOf(data: FormData): string[] {
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-violencia') ? night.noViolence : null,
     data.has('sem-tristeza') ? night.noSad : null,
-    data.has('sem-ja-visto') ? night.unseen : null,
+    data.has(UNSEEN_SHOWN) && !data.has('sem-ja-visto') ? night.seenToo : null,
     data.has('so-das-listas') ? night.watchlistOnly : null,
     data.has('so-o-que-temos') ? night.onlyOurs : null,
     child === '' ? null : night.child(child),
@@ -1142,7 +1143,8 @@ function OnOff({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
     <div className={pills}>
-      <Option name="sem-ja-visto" defaultChecked={asked.unseen}>
+      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+      <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
         {form.unseen}
       </Option>
       <Option name="sem-lento" defaultChecked={asked.noSlow}>

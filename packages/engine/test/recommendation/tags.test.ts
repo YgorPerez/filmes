@@ -69,8 +69,8 @@ describe('a tag that is an IMDb genre', () => {
     const out = await ask(useFixture(), { onlyTags: ['Romance', 'Terror'] })
 
     expect(titles(out)).toEqual([
-      'Explosão Final',
       'Maré Baixa',
+      'Explosão Final',
       'Porão Escuro',
       'A Casa do Fim',
       'Carta de Amor',

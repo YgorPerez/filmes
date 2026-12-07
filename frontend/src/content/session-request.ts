@@ -206,6 +206,21 @@ const tagsOf = (form: FormData) => {
 const checked = (form: FormData, name: string) =>
   form.get(name) === 'sim' || undefined
 
+/** The form field that says the "Só filmes que ninguém viu" chip was on
+ * the form, so an unchecked chip is a "no" (#996). */
+export const UNSEEN_SHOWN = 'sem-ja-visto-campo'
+
+/** "Só filmes que ninguém viu", on by default in a Sessão (#996): `false`
+ * when the form showed the chip and it went unchecked; otherwise nothing,
+ * and the engine's default holds (a form without the chip that sends it,
+ * as an old one, asks for it on). */
+const unseenOf = (form: FormData): boolean | undefined =>
+  form.has(UNSEEN_SHOWN)
+    ? form.get('sem-ja-visto') === 'sim'
+      ? undefined
+      : false
+    : checked(form, 'sem-ja-visto')
+
 const IMDB_ID = /^tt\d+$/
 
 /** Só o que temos (#500): the services marked, or none for the Casa's
@@ -342,7 +357,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     triggers: list(form, 'gatilhos'),
     similar: similar(form),
     withPeople: withPeople(form),
-    unseen: checked(form, 'sem-ja-visto'),
+    unseen: unseenOf(form),
     noSlow: checked(form, 'sem-lento'),
     noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),
@@ -453,7 +468,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     triggers: list(form, 'gatilhos'),
     similar: list(form, 'parecido'),
     withPeople: loose(() => withPeople(form)),
-    unseen: checked(form, 'sem-ja-visto'),
+    unseen: unseenOf(form),
     noSlow: checked(form, 'sem-lento'),
     noViolence: checked(form, 'sem-violencia'),
     noSad: checked(form, 'sem-tristeza'),

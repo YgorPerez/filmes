@@ -159,17 +159,6 @@ describe('recommend for the Dono alone', () => {
     )
     expect(against.every((e) => e.contribution < 0)).toBe(true)
     expect(f.utility['bruno']).toBeLessThan(0.5)
-    // After it, among the films with a Fact, only films Bruno has seen: the
-    // Já visto weighs 3 against (#440), as much as three strong Evidences.
-    const withFact = out.films.filter((x) => !x.onlyGuesses)
-    const after = withFact.slice(
-      withFact.findIndex((x) => x.title === 'Explosão Final') + 1,
-    )
-    expect(after.map((x) => x.title)).toEqual(
-      expect.arrayContaining(['Barulho', 'Asfalto Quente']),
-    )
-    for (const x of after)
-      expect((x.evidence['bruno'] ?? []).map((e) => e.text)).toContain('já viu')
   })
 
   test('the strength multiplies the contribution', async () => {
@@ -229,7 +218,7 @@ describe('recommend for the Dono alone', () => {
     expect(byNickname.attendees).toEqual(['bruno'])
   })
 
-  test('a film the Pessoa rated is seen and weighs against', async () => {
+  test('a film the Pessoa rated is seen, weighs nothing, and is out of a Session (#996)', async () => {
     const fixture = useFixture()
     const out = await all(fixture)
 
@@ -244,7 +233,7 @@ describe('recommend for the Dono alone', () => {
       strength: 'strong',
       kind: 'rating',
       factId: seen?.factId,
-      contribution: -3.0,
+      contribution: 0,
     })
     expect(
       await factIds(
@@ -253,7 +242,13 @@ describe('recommend for the Dono alone', () => {
       ),
     ).toContain(seen?.factId)
     expect(
-      titles(await engineRecommendation(fixture, { attendees: ['dono'] })),
+      titles(
+        await engineRecommendation(fixture, {
+          attendees: ['dono'],
+          count: 50,
+          unseen: true,
+        }),
+      ),
     ).not.toContain('O Farol de Areia')
   })
 })

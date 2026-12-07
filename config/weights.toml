@@ -79,12 +79,6 @@ min_imdb_rating = 7.0
 # Quantos filmes a Recomendação devolve quando o pedido não diz.
 size = 5
 
-[seen]
-# Já visto pesa contra o filme com esta base (a Força é sempre forte). Era 1,0:
-# com 5 Evidências fortes a favor, +5 −1 dava 0,98, e o filme visto ficava no
-# topo (#440). Com 3, dá 0,88.
-weight = 3.0
-
 [satisfaction]
 # u' = u - fator x (Satisfação mais alta de hoje - a da Pessoa) na Regra padrão.
 # A Satisfação olha as últimas `window` Sessões em grupo com Feedback que a

@@ -23,6 +23,7 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
+import { unseenOff } from '../recommendation/constraints/unseen.ts'
 import { withoutRetired, type Panel } from '../recommendation/panel.ts'
 import type { RuleName } from '../recommendation/rule.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -67,7 +68,7 @@ const fromStored = (
       request.triggers = (stored['themes'] as unknown[]).map(String)
       break
     case 'unseen':
-      request.unseen = true
+      request.unseen = !unseenOff(stored)
       break
     case 'min_duration':
       request.minDuration = Number(stored['min_minutes'])

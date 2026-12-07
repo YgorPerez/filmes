@@ -486,6 +486,9 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
       attendees: ['dono'],
       session: id,
       keep: [`${f[0]!.id},${f[2]!.id}`],
+      // A Declarado about the film is a Já visto, which "Só filmes que
+      // ninguém viu" would take (#996): off, only the new taste is tested.
+      unseen: false,
     })
 
     expect(redone.kept).toEqual([f[2]!.id])
@@ -722,17 +725,16 @@ describe('out of the Session (test_fora_da_sessao)', () => {
 })
 
 describe('out of the Session (test_fora_da_sessao)', () => {
-  test('a Presente’s Já vi in the Session keeps the film out without asking for unseen', async () => {
+  test('a Presente’s Já vi in the Session keeps the film out with unseen turned off', async () => {
     const fixture = useFixture()
     const { first, id } = await openMany(fixture)
     const seen = first.films[0]!
 
     await seenOnCartaz(fixture, id, 'iara', seen.id)
-    const second = await redoMany(fixture, id)
+    const second = await redoMany(fixture, id, { unseen: false })
 
     expect(ids(second)).not.toContain(seen.id)
     expect(second.constraints['out_of_session']?.['seen']).toBe(1)
-    expect(second.constraints['unseen']).toBeUndefined()
   })
 
   test('another Session does not count', async () => {

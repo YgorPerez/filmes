@@ -79,6 +79,7 @@ import { showLine, showSeasons } from '../catalog/shows.ts'
 import { catalogFilm } from '../recommendation/candidates.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { askedConstraintLabel } from '../recommendation/constraints/index.ts'
+import { unseenOff } from '../recommendation/constraints/unseen.ts'
 import {
   unseenText,
   type UnseenBefore,
@@ -168,8 +169,9 @@ export interface BillboardRequest {
    * duration, the minimum IMDb rating, the Climas, the Restrições' labels
    * and the Regra. */
   readonly parts: ReadonlyArray<string>
-  /** "Só filmes que ninguém viu" (`unseen`) is on: a Já vi on the Cartaz
-   * marks the film's Trocar (#326). */
+  /** "Só filmes que ninguém viu" (`unseen`) is on, as it is unless the
+   * Dono turned it off (#996): a Já vi on the Cartaz marks the film's
+   * Trocar (#326). */
   readonly unseen: boolean
 }
 
@@ -690,8 +692,9 @@ const requestOf = (
     additions: additionsOf(front),
     who,
     parts,
-    unseen: mappings(get(context, 'constraints')).some(
-      (item) => (yamlToJson(item) as StoredConstraint).name === 'unseen',
+    // On unless the version stored it off (#996).
+    unseen: !mappings(get(context, 'constraints')).some((item) =>
+      unseenOff(yamlToJson(item) as StoredConstraint),
     ),
   }
 }
