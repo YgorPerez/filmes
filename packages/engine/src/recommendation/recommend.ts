@@ -27,6 +27,7 @@
 // and the bets are drawn among the Candidates left, with a good Nota
 // prevista and little Evidence.
 
+import { genreLabels } from '../catalog/genre-label.ts'
 import { Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../compat/compare.ts'
 import { pyRound, pySum } from '../compat/number.ts'
@@ -461,6 +462,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       ...(options.adjustment !== undefined && {
         adjustment: options.adjustment,
       }),
+      genreLabel: yield* genreLabels,
     }
     return {
       db,

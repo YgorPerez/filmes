@@ -209,14 +209,15 @@ const entityOf = (
     const known = entities.get(target)
     if (known !== undefined) return known
     const found = yield* db.get(
-      'SELECT pt, en, mul, codigo FROM rotulos_wikidata WHERE item = ?',
+      'SELECT pt, pt_br, en, mul, codigo FROM rotulos_wikidata WHERE item = ?',
       target,
     )
-    const [pt, en, mul, languageCode] = (
-      ['pt', 'en', 'mul', 'codigo'] as const
+    const [pt, ptBr, en, mul, languageCode] = (
+      ['pt', 'pt_br', 'en', 'mul', 'codigo'] as const
     ).map((column) => (found?.[column] as string | null | undefined) ?? null)
     const entity = {
-      label: pt || en || mul || target,
+      // The pt-br label before the English one (#1034).
+      label: pt || ptBr || en || mul || target,
       labels: [pt ?? null, en ?? null, mul ?? null],
       code: languageCode ?? null,
     }

@@ -15,14 +15,17 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The Dono's page: one grid per Presente. */
+/** The Dono's page: one line over the Cartaz (#1036) that opens to one
+ * grid per Presente. */
 export const ForEachPresente: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(
-      canvas.getByRole('heading', { name: SEEN_CHECK.title }),
-    ).toBeVisible()
-    // Folded under one line per Presente, the Cartaz stays in view.
+    const line = canvas.getByText(SEEN_CHECK.folded(['Teo', 'Iara']))
+    await expect(line).toBeVisible()
+    for (const box of canvas.getAllByRole('checkbox', { hidden: true }))
+      await expect(box).not.toBeVisible()
+    await userEvent.click(line)
+    // Each Presente's grid folded under her own line.
     await expect(canvas.getByText(SEEN_CHECK.summary('Iara', 3))).toBeVisible()
     for (const box of canvas.getAllByRole('checkbox', { hidden: true }))
       await expect(box).not.toBeVisible()
@@ -78,6 +81,9 @@ export const Shows: Story = {
   args: { kind: 'show' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await userEvent.click(
+      canvas.getByText(SEEN_CHECK.folded(['Teo', 'Iara'], 'show')),
+    )
     await expect(
       canvas.getByText(SEEN_CHECK.summary('Iara', 3, 'show')),
     ).toBeVisible()

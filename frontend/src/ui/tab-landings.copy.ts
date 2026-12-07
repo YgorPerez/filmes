@@ -13,13 +13,14 @@ export const TAB_LANDINGS = {
     places: 'Onde procurar',
     gallery: {
       label: 'Galeria',
-      hint: 'O Catálogo inteiro, com filtros e prateleiras',
+      hint: 'O Catálogo inteiro, com filtros e destaques',
     },
     releases: { label: 'Lançamentos', hint: 'Nos cinemas e chegando' },
     rate: { label: 'Avaliar pela Galeria', hint: 'Dar notas pelas capas' },
     search: { label: 'Buscar', hint: 'Filmes, séries e pessoas' },
-    /** The Galeria's editorial shelves (#658), as places. */
-    shelves: 'Prateleiras',
+    /** The Galeria's editorial shelves (#658), as places. Not
+     * "Prateleiras": that word is her own rows on the home (#1042). */
+    shelves: 'Destaques da Galeria',
     topRated: 'As maiores notas do IMDb',
   },
   friends: {

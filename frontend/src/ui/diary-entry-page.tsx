@@ -10,10 +10,13 @@ import { PROFILE } from './profile.copy'
 import { Reactions } from './reactions'
 import { REACTIONS } from './reactions.copy'
 import { SocialPage } from './social-page'
+import { filmPath } from '#/content/releases-address'
+import { Poster } from './ds/poster'
 
 // `/u/<handle>/diario/<id>` (#602, map #459; on the design system in
 // #993): one entry of her Diário, open to whoever sees her Perfil. The way
-// back to her Perfil ("Diário de Ana"), the film, the day, the Nota and
+// back to her Perfil ("Diário de Ana"), the film (its poster and title
+// open its page for whoever is logged in, #1039), the day, the Nota and
 // the Resenha (a Spoiler folded), then its Curtidas and comments. Her own
 // private entry shows to her alone, with nothing to heart or comment; an
 // Oculto one, to her and the admins with the notice.
@@ -21,6 +24,8 @@ import { SocialPage } from './social-page'
 export function DiaryEntryScreen({
   author,
   entry,
+  cover = null,
+  linked = false,
   reactions,
   answer,
   editing,
@@ -29,6 +34,10 @@ export function DiaryEntryScreen({
 }: {
   author: { readonly handle: string; readonly name: string }
   entry: DiaryEntryJson
+  /** The film's poster. */
+  cover?: string | null
+  /** The film's page is open to whoever looks: she is logged in. */
+  linked?: boolean
   /** Null for a private entry, which takes none. */
   reactions: ReactionsData | null
   answer?: ReactionAnswer
@@ -39,13 +48,44 @@ export function DiaryEntryScreen({
 }) {
   return (
     <SocialPage
-      title={entry.title}
+      title={
+        linked ? (
+          <a
+            href={filmPath(entry.film)}
+            className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+          >
+            {entry.title}
+          </a>
+        ) : (
+          entry.title
+        )
+      }
       lead={<DiaryEntryMeta entry={entry} />}
       back={{
         href: `/u/${encodeURIComponent(author.handle)}#diario-${entry.id}`,
         label: `${PROFILE.entry.of} ${author.name}`,
       }}
     >
+      {cover &&
+        (linked ? (
+          // The title above is the link a screen reader hears.
+          <a
+            href={filmPath(entry.film)}
+            tabIndex={-1}
+            aria-hidden="true"
+            className="block w-28 min-[560px]:w-40"
+          >
+            <Poster src={cover} title={entry.title} sizes="160px" priority />
+          </a>
+        ) : (
+          <Poster
+            src={cover}
+            title={entry.title}
+            sizes="160px"
+            priority
+            className="w-28 min-[560px]:w-40"
+          />
+        ))}
       <article className="flex flex-col gap-4">
         {entry.hidden && (
           <Notice tone="alert">

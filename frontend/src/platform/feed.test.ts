@@ -1,6 +1,8 @@
 import {
+  comment,
   diaryAdd,
   follow,
+  heart,
   makeEngine,
   signIn,
   type Engine,
@@ -64,6 +66,24 @@ describe('the Feed page', () => {
       second?.items.map((item) => item.kind === 'diary' && item.entry.film),
     ).toEqual(['tt9000101'])
     expect(second?.next).toBeNull()
+  })
+
+  it('counts the Curtidas and comments of each item (#1039)', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const beto = await signUp(fixture, 'beto', 'Beto')
+    await fixture.ok(follow({ handle: 'beto' }), {}, ana)
+    const entry = await fixture.ok(
+      diaryAdd({ film: 'tt9000101', rating: 8 }),
+      {},
+      beto,
+    )
+    const target = `diary:${entry.id}`
+    await fixture.ok(heart({ target }), {}, ana)
+    await fixture.ok(comment({ target, text: 'Também gostei.' }), {}, ana)
+
+    const page = await withEngine(fixture, (engine) => feedPage(engine, 'ana'))
+    expect(page?.items[0]?.counts).toEqual({ hearts: 1, comments: 1 })
   })
 
   it('is empty for whom follows no one', async () => {

@@ -42,6 +42,7 @@ import {
   type ListFilter,
   type ListFilters,
 } from './list-filters.ts'
+import { displayTitleSql } from './title.ts'
 
 export const BROWSE_SORTS = ['votes', 'rating', 'year', 'title'] as const
 export type BrowseSort = (typeof BROWSE_SORTS)[number]
@@ -290,7 +291,7 @@ const rowsAfter =
     return Effect.gen(function* () {
       const rows = yield* (yield* Sqlite).read((db) =>
         db.all(
-          `SELECT f.id, f.titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos,
+          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos,
                     ${key} AS chave
              FROM filmes f
              WHERE ${page.join(' AND ')}

@@ -14,6 +14,8 @@ export const FEEDBACK = {
       title === null
         ? 'Esta Sessão já foi contada: não viram nada da prateleira.'
         : `Esta Sessão já foi contada: viram ${title}.`,
+    /** The film they saw is not in the Catálogo (#1034). */
+    toldOutside: 'Esta Sessão já foi contada: viram um filme fora do Catálogo.',
     toSession: 'Ver a Sessão',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
@@ -29,6 +31,8 @@ export const FEEDBACK = {
     other: 'Outro filme',
     /** The films that left the shelf in a redo (#272). */
     earlier: 'Também passaram pela prateleira',
+    /** Their folded line, once tonight's film is marked (#1036). */
+    earlierFolded: (n: number) => `Também passaram pela prateleira (${n})`,
     /** The stars the Cartaz gave a film. */
     stars: (n: number) => `${n} de 5 ★`,
     search: 'Título ou ID do IMDb',

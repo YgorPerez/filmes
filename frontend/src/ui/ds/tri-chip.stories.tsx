@@ -10,7 +10,7 @@ const meta = {
   title: 'Design system/Tri chip',
   parameters: { axe: true, tapTargets: true },
   component: TriChip,
-  args: { label: 'Drama', state: 'none', count: 1284, onCycle: fn() },
+  args: { label: 'Drama', state: 'none', onCycle: fn() },
   decorators: [light],
 } satisfies Meta<typeof TriChip>
 

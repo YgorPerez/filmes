@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
 import {
   createContext,
   useContext,
@@ -22,6 +23,9 @@ import { PostAnswers } from './kit/post-form'
 // as on the page, and an answer that comes back to the film's page stays
 // in the sheet: the sheet reads the film again and says what was done.
 // An answer that goes elsewhere (the Diário, a new Sessão) goes there.
+// The film's own page, read ahead when "Abrir página" came into view
+// (`client-links.ts`), is read again after each answer, so it opens with
+// what the sheet just did (#1039).
 // Without the JavaScript the poster is a link to the page.
 
 type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
@@ -91,6 +95,13 @@ export function FilmViewSheet({
   )
 }
 
+/** The routes of a title's own page, whose read-ahead an action in the
+ * sheet makes old. */
+const TITLE_ROUTES: ReadonlySet<string> = new Set([
+  '/_owner/filme/$id',
+  '/_owner/serie/$id',
+])
+
 /** The sheet of film `id`, read by its query; an action's answer that
  * comes back to the film stays here. */
 function GalleryFilmSheet({
@@ -104,6 +115,10 @@ function GalleryFilmSheet({
 }) {
   const query = useQuery(filmViewQuery(id))
   const client = useQueryClient()
+  // None in a story or a test that renders the sheet alone.
+  const router = useRouter({ warn: false }) as
+    | ReturnType<typeof useRouter>
+    | undefined
   const [after, setAfter] = useState<After>({})
   const state: FilmSheetState = query.isPending
     ? { status: 'loading' }
@@ -117,6 +132,11 @@ function GalleryFilmSheet({
         if (answer === null) return false
         setAfter(answer)
         void client.invalidateQueries({ queryKey: filmViewQuery(id).queryKey })
+        void router?.invalidate({
+          filter: (match) =>
+            TITLE_ROUTES.has(match.routeId) &&
+            (match.params as { id?: string }).id === id,
+        })
         return true
       }}
     >

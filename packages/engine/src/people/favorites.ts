@@ -9,6 +9,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import type { WrittenBy } from './actions.ts'
 import { resolvePerson } from './people.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** The most Favoritos a Pessoa has. */
 export const FAVORITES_MAX = 4
@@ -78,7 +79,10 @@ export const mergedFavorites = (slug: string, from: string, text: string) =>
 
 const favoriteOf = (db: Connection, film: string) =>
   Effect.map(
-    db.get('SELECT titulo, ano FROM filmes WHERE id = ?', film),
+    db.get(
+      `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+      film,
+    ),
     (row): FavoriteJson | null =>
       row === undefined
         ? null

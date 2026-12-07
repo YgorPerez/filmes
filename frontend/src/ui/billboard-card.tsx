@@ -39,6 +39,7 @@ import { CartazIcon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
 import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
+import { titlePath } from '#/content/paths'
 
 // One film of the Cartaz (DESIGN.md, Card do filme): the tape in its case
 // with the price sticker (and NOVO on a film that came in with this
@@ -104,15 +105,17 @@ function Poster({
   // browser's clipped alt text never shows under the stickers (#272, #277).
   const [broken, setBroken] = useState(false)
   const cover = film.poster !== null && !broken
+  const kind = useTitleKind()
   return (
     <div className="relative self-start min-[560px]:row-span-2">
       <TapeCase
         className="w-full"
         cover={
+          // The film's page (#1039): the IMDb is the chip beside the title.
           <a
-            href={film.imdbUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={titlePath(film.id, kind)}
+            // The title is the same link, one stop for the keyboard.
+            tabIndex={-1}
             className="absolute inset-0 grid place-items-center p-md text-fg-2 no-underline"
           >
             {cover ? (
@@ -306,6 +309,7 @@ function CompactHeader({
   level: Level
 }) {
   const Title = level === 3 ? 'h3' : 'h2'
+  const kind = useTitleKind()
   return (
     <div className="flex min-w-0 flex-col gap-sm">
       <FilmTitle
@@ -313,6 +317,7 @@ function CompactHeader({
         id={id}
         title={film.title}
         original={film.originalTitle}
+        href={titlePath(film.id, kind)}
         before={<span className="sr-only">{film.position} </span>}
         titleClassName="scroll-mt-24 text-title-m"
       />
@@ -338,6 +343,7 @@ function Header({
   level: Level
 }) {
   const Title = level === 3 ? 'h3' : 'h2'
+  const kind = useTitleKind()
   return (
     <div className="flex min-w-0 flex-col gap-sm">
       {/* The anchor of a tape on the home (`#filme-…`): room above for the
@@ -347,6 +353,7 @@ function Header({
         id={id}
         title={film.title}
         original={film.originalTitle}
+        href={titlePath(film.id, kind)}
         before={<span className="sr-only">{film.position} </span>}
         titleClassName="scroll-mt-24 text-title-m"
       />
@@ -750,7 +757,7 @@ function ClosedCard({ film, people, level, marks, onChange }: ClosedCardProps) {
         <div className="flex flex-col gap-lg pt-sm">
           <Synopsis film={film} />
           <FilmNotes film={film} nomination={false} />
-          <FilmDetails details={film.details} density="compact" />
+          <FilmDetails details={film.details} density="compact" unfolded />
           {film.trailer && (
             <TrailerPlayer trailer={film.trailer} title={film.title} />
           )}

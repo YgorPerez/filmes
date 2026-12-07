@@ -37,6 +37,7 @@ import type { WatchProviders } from '../../sources/WatchProviders.ts'
 import { Sqlite } from '../../sqlite/Sqlite.ts'
 import { text } from '../../sqlite/row.ts'
 import type { FilmNotification, NotificationKind } from '../Notification.ts'
+import { displayTitleSql } from '../../catalog/title.ts'
 
 const NAME = 'arrival'
 
@@ -52,7 +53,7 @@ const wantedBy = (members: ReadonlyArray<string>) =>
     sqlite.read((db) =>
       Effect.map(
         db.all(
-          `SELECT x.pessoa, x.filme_id, f.titulo FROM (
+          `SELECT x.pessoa, x.filme_id, ${displayTitleSql('f')} AS titulo FROM (
              SELECT DISTINCT w.pessoa, w.filme_id
              ${WANTED} AND w.pessoa IN (${members.map(() => '?').join(', ')})
            ) x JOIN filmes f ON f.id = x.filme_id

@@ -2,8 +2,9 @@
 // original as the secondary line. Every output that names a film takes it
 // from here, so the rule lives in one place.
 
-import type { Row } from '../sqlite/Sqlite.ts'
-import { textOrNull } from '../sqlite/row.ts'
+import { Effect } from 'effect'
+import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
+import { text, textOrNull } from '../sqlite/row.ts'
 import { searchKey } from './search-key.ts'
 
 /** A film's titles in the Catálogo: the chosen Brazilian one
@@ -52,3 +53,22 @@ export const titlesOfRow = (row: Row): FilmTitles =>
     originalTitle:
       textOrNull(row, 'titulo_original') ?? textOrNull(row, 'titulo') ?? '',
   })
+
+/** The display title of each film of `ids` the Catálogo has: a label a
+ * file stored (an import's primaryTitle, a Declarado written before #470)
+ * shows the rule's title instead. */
+export const displayTitlesOf = (
+  db: Connection,
+  ids: readonly string[],
+): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
+  ids.length === 0
+    ? Effect.succeed(new Map())
+    : Effect.map(
+        db.all(
+          `SELECT f.id, ${displayTitleSql('f')} AS titulo FROM filmes f
+            WHERE f.id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify([...new Set(ids)]),
+        ),
+        (rows) =>
+          new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo')])),
+      )

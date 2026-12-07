@@ -18,6 +18,8 @@ export const GALLERY = {
   title: 'Galeria',
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
   count: (n: number) => (n === 1 ? '1 filme' : `${thousands(n)} filmes`),
+  /** The count while a change of filters is on its way (#1040). */
+  counting: 'Contando os filmes…',
   films: 'Filmes',
   /** The Séries de TV (#531): the switch, the count and the grid. */
   kinds: 'Filmes ou séries',
@@ -45,7 +47,7 @@ export const GALLERY = {
       ? `${thousands(n / 1000)} mil ou mais`
       : `${thousands(n)} ou mais`,
   /** The editorial shelves (#658): a row of links, and their filters. */
-  shelves: 'Prateleiras',
+  shelves: 'Destaques',
   curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,

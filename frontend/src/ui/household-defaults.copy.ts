@@ -8,8 +8,6 @@ export const HOUSEHOLD_DEFAULTS = {
   none: 'Sem padrões: a Sessão começa só com quem está na Casa.',
   edit: 'Mudar os padrões',
   moods: 'Clima',
-  noMoods: 'Nada de',
-  panel: 'Painel',
   submit: 'Salvar padrões',
   submitting: 'Salvando…',
   saved: 'Padrões salvos.',

@@ -23,6 +23,7 @@ import { hasShows, tabYears } from './stats-kinds'
 import { ShowsSections } from './stats-shows'
 import { StatsKindTabs, StatsYearTabs } from './stats-tabs'
 import { languageName, STATS } from './stats.copy'
+import { useBack } from './came-from'
 import { YOU_BACK } from './tab-landings.copy'
 
 // A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`:
@@ -50,14 +51,15 @@ export function StatsScreen({
 }) {
   const name = page?.name ?? slug
   const year = yearOf(page)
+  const back = useBack({
+    href: own ? YOU_BACK.href : personPath(slug, own),
+    label: STATS.back(own, name),
+  })
   return (
     <Screen
       title={STATS.title(own, name)}
       lead={STATS.lead(own, name, year)}
-      back={{
-        href: own ? YOU_BACK.href : personPath(slug, own),
-        label: STATS.back(own, name),
-      }}
+      back={back}
     >
       {page !== null && (
         <PeriodTabs

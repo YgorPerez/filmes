@@ -27,11 +27,16 @@ it('shows who, what, the Nota and the Resenha, folding a Spoiler', () => {
   expect(screen.getByText('7 filmes · numerada')).toBeTruthy()
   expect(screen.getByText('O Farol de Areia · Quermesse')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Caio reviu' })).toBeTruthy()
+  // The title and the button open the entry's page (#1039).
   expect(
     screen
-      .getAllByRole('link', { name: 'Ver no Perfil' })[0]
+      .getAllByRole('link', { name: 'Curtir e comentar' })[0]
       ?.getAttribute('href'),
-  ).toBe('/u/beto#diario-2026-11-20-2')
+  ).toBe('/u/beto/diario/2026-11-20-2')
+  expect(
+    screen.getByRole('link', { name: 'O Farol de Areia' }).getAttribute('href'),
+  ).toBe('/u/beto/diario/2026-11-20-2')
+  expect(screen.getByText('2 curtidas · 1 comentário')).toBeTruthy()
   expect(screen.getByText('Isso é tudo por enquanto.')).toBeTruthy()
 })
 
