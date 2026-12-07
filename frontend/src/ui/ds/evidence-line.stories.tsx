@@ -1,0 +1,43 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { EvidenceLine } from './evidence-line'
+import { dark, light } from './theme-frame'
+
+// The lines of "Por que" (#990): the Força in amber dots and in words.
+
+function Lines() {
+  return (
+    <ul aria-label="Por que você vai gostar" className="flex flex-col gap-3">
+      <EvidenceLine strength="strong" source="Letterboxd do Bruno">
+        deu 10 de 10 a Cais (2010), da mesma série
+      </EvidenceLine>
+      <EvidenceLine strength="moderate">
+        3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme
+      </EvidenceLine>
+      <EvidenceLine strength="weak" against>
+        deu 4 de 10 a O Farol de Areia (2012), também de Helena Prado
+      </EvidenceLine>
+    </ul>
+  )
+}
+
+const meta = {
+  title: 'Design system/Evidence line',
+  parameters: { axe: true },
+  component: Lines,
+  decorators: [light],
+} satisfies Meta<typeof Lines>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Strengths: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('img', { name: 'Força forte' })).toBeVisible()
+    await expect(page.getByText('pesa contra')).toBeVisible()
+  },
+}
+
+export const StrengthsDark: Story = { decorators: [dark] }

@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import backdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
+import poster from '../fixture-posters/tt9000101.svg?url'
 import { Button } from './button'
 import { FilmHeader, FilmHeaderSkeleton } from './film-header'
 import { dark, light } from './theme-frame'
@@ -61,4 +63,35 @@ export const HeaderDark: Story = { decorators: [dark] }
 export const Loading: Story = {
   decorators: [dark],
   render: () => <FilmHeaderSkeleton />,
+}
+
+/** With the still behind the head (#990), fading into the room; the
+ * title on the room's own tone. */
+const WITH_BACKDROP = {
+  title: 'O Farol de Areia',
+  originalTitle: 'The Sand Lighthouse',
+  facts: '2012 · 1h 52 · Drama',
+  posterUrl: poster,
+  backdropUrl: backdrop,
+  imdb: 7.9,
+  imdbVotes: '45 mil votos',
+  imdbHref: 'https://www.imdb.com/title/tt9000101/',
+  predicted: 8.4,
+}
+
+export const Backdrop: Story = {
+  args: { film: WITH_BACKDROP },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByTestId('film-backdrop')).toBeInTheDocument()
+    await expect(page.getByRole('link', { name: /IMDb/ })).toHaveAttribute(
+      'href',
+      'https://www.imdb.com/title/tt9000101/',
+    )
+  },
+}
+
+export const BackdropDark: Story = {
+  args: { film: WITH_BACKDROP },
+  decorators: [dark],
 }
