@@ -39,6 +39,8 @@
 // be the same number), and so does its age rating:
 //
 //     videos-tv-<id>               GET /tv/<id>/videos?language=pt-BR&include_video_language=pt,en
+//     sinopse-tv-<id>-pt-BR        GET /tv/<id>?language=pt-BR, when the /find
+//                                  gave no pt-BR overview for the show (#934)
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //
@@ -670,6 +672,21 @@ export class Tmdb extends Context.Service<
             if (pt !== null) return { text: pt, language: 'pt' as const }
             const id = idOf(found)
             if (found === undefined || id === undefined) return null
+            // The /find of a show often carries the original-language
+            // overview where /tv itself has the pt-BR translation (#934).
+            const ptShow =
+              found.path === '/tv'
+                ? overviewOf(
+                    (yield* ask(
+                      POSTERS,
+                      `sinopse-tv-${id}-pt-BR`,
+                      `/tv/${id}`,
+                      { language: 'pt-BR' },
+                    ))?.body,
+                  )
+                : null
+            if (ptShow !== null)
+              return { text: ptShow, language: 'pt' as const }
             const en = overviewOf(
               (yield* ask(
                 POSTERS,

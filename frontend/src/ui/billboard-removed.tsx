@@ -4,7 +4,7 @@ import { buttonVariants } from './kit/button-variants'
 
 // What a tag Restrição took out of the top (#538), on an open Cartaz: a
 // folded strip per Restrição ("3 tirados por nada triste: 50/50
-// (depressing), ..."), and inside it "Trazer de volta" per film. Pressing
+// (deprimente), ..."), and inside it "Trazer de volta" per film. Pressing
 // it marks the film; Enviar sends `trazer: <id>`, and the redo brings the
 // film back at the end of the list, keeping the rest. Nothing when the
 // version took nothing out or the Session is closed.
@@ -44,8 +44,10 @@ export function RemovedStrip({ billboard, bringBack, onChange }: Props) {
                   className="flex items-center justify-between gap-md"
                 >
                   <span>
-                    {film.title}{' '}
-                    <span className="text-ink-2">({film.tag})</span>
+                    {film.title}
+                    {film.tag !== null && (
+                      <span className="text-ink-2"> ({film.tag})</span>
+                    )}
                   </span>
                   <button
                     type="button"

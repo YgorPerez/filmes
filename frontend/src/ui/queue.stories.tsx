@@ -14,6 +14,7 @@ const QUEUE_PAGE: QueuePage = {
       year: 2001,
       reason: 'nem o Wikidata nem o TMDB acharam o filme',
       people: ['quim', 'olga'],
+      ratings: [],
       candidates: [],
     },
     {
@@ -22,6 +23,7 @@ const QUEUE_PAGE: QueuePage = {
       year: 2020,
       reason: 'o TMDB achou mais de um filme com esse título',
       people: ['quim'],
+      ratings: [{ person: 'quim', rating: 7, source: 'Letterboxd' }],
       candidates: [
         {
           tmdb: '9102',
@@ -76,6 +78,20 @@ export const Waiting: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('region', { name: 'Vento Norte (2020)' }),
+    ).toBeVisible()
+  },
+}
+
+/** Her own queue: "seu gosto", and the Nota her file gave (#932). */
+export const Own: Story = {
+  args: { viewer: 'quim' },
+  play: async ({ canvasElement }) => {
+    const wind = within(canvasElement).getByRole('region', {
+      name: 'Vento Norte (2020)',
+    })
+    await expect(within(wind).getByText('Nota 7 no Letterboxd')).toBeVisible()
+    await expect(
+      within(wind).getByText('Conta no seu gosto quando você resolver.'),
     ).toBeVisible()
   },
 }

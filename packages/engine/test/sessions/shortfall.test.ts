@@ -239,3 +239,21 @@ test.each([
     expect(cartaz.billboard.shortfall).toBe(expected)
   },
 )
+
+test('a Session of Séries de TV says séries in the strip (#934)', async () => {
+  const fixture = useFixture()
+  const out = await recommend(fixture, {
+    attendees: ['dono'],
+    kind: 'show',
+    count: 50,
+  })
+  const cartaz = await fixture.ok(billboard({ session: out.session.id }))
+
+  const found = out.films.length
+  expect(found).toBeLessThan(50)
+  expect(cartaz.billboard.shortfall).toBe(
+    found === 1
+      ? 'Só 1 série passou nas Restrições, das 50 pedidas.'
+      : `Só ${found} séries passaram nas Restrições, das 50 pedidas.`,
+  )
+})
