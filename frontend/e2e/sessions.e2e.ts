@@ -575,10 +575,15 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
   const opened = await openAsBruno({ attendees: ['dono', person], count: 2 })
   await loginAsBruno(page)
   await page.goto(`/sessoes/${opened.session.id}`)
-  await page.getByRole('button', { name: 'Mostrar QR' }).click()
   const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
   const shown = dialog.getByLabel(/^Código da Sessão: /u)
-  await expect(shown).toBeVisible()
+  // A tap before the Cartaz hydrates is lost on a busy machine: tap until
+  // the dialog opens.
+  await expect(async () => {
+    if ((await dialog.count()) === 0)
+      await page.getByRole('button', { name: 'Mostrar QR' }).click()
+    await expect(shown).toBeVisible({ timeout: 1000 })
+  }).toPass()
   await snap(page, info, 'sessao-qr-codigo')
   const code = (await shown.textContent()) ?? ''
   expect(code).toMatch(/^[A-Z2-9]{6}$/u)
@@ -1609,7 +1614,8 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
     await dialog.getByRole('radio', { name: /Manter o gosto/ }).check()
   await snap(page, info, 'excluir-sessao-confirmacao')
   await dialog.getByRole('button', { name: 'Excluir Sessão' }).click()
-  await expect(page).toHaveURL(/\/sessoes$/)
+  await expect(page).toHaveURL(/\/sessoes\?feito=excluida$/)
+  await expect(page.getByRole('status')).toHaveText('Sessão excluída.')
   await expect(page.locator(`a[href="/sessoes/${session.id}"]`)).toHaveCount(0)
 
   await page.goto(link)

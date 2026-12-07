@@ -43,7 +43,7 @@ export const WITH_LOGOS: WatchProviders = {
   free: [{ id: 300, name: 'Pluto TV', logo: pluto }],
   ads: [],
   rent: [
-    { id: 3, name: 'Google Play Movies', logo: null },
+    { id: 3, name: 'Google Play Filmes', logo: null },
     { id: 2, name: 'Apple TV', logo: apple },
   ],
   buy: [{ id: 2, name: 'Apple TV', logo: apple }],

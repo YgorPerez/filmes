@@ -11,8 +11,9 @@ import { Effect } from 'effect'
 import { imdbGenresOf } from '../catalog/genres.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import { resolvePerson } from './people.ts'
+import { ownRatingCount } from './rating-scale.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
+import { Environment } from '../runtime/Environment.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
@@ -53,8 +54,11 @@ export interface QueueFilm extends FilmRef {
 
 export interface RatingQueue {
   readonly person: string
-  /** How many films she has a Nota for already, from anywhere. */
+  /** Her Notas on her scale (`ownRatingCount`), the one count every
+   * screen shows (#923). */
   readonly rated: number
+  /** `[rating_percentile] min_ratings`, the one goal of Notas (#923). */
+  readonly needed: number
   readonly films: ReadonlyArray<QueueFilm>
 }
 
@@ -158,21 +162,20 @@ export const ratingQueue = (
         `o limite da fila vai de 1 a ${RATING_QUEUE_LIMIT_MAX}`,
       )
     const person = yield* resolvePerson(request.person)
+    const { weights } = yield* Environment
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const order = yield* queueOrder(db, person.slug, limit)
-        const rated = yield* db.get(
-          'SELECT COUNT(DISTINCT filme_id) AS n FROM notas WHERE pessoa = ?',
-          person.slug,
-        )
+        const rated = yield* ownRatingCount(db, person.slug)
         const ids = order.map((f) => f.id)
         const none = new Map<string, string[]>()
         const genres = ids.length === 0 ? none : yield* imdbGenresOf(db, ids)
         const directors = ids.length === 0 ? none : yield* directorsOf(db, ids)
         return {
           person: person.slug,
-          rated: Number(rated?.n ?? 0),
+          rated,
+          needed: weights.rating_percentile.min_ratings,
           films: order.map(({ id, title, originalTitle, year, runtime }) => ({
             id,
             title,
@@ -219,6 +222,50 @@ export const personRatingsOf = (
     return Object.fromEntries(
       rows.map((row) => [text(row, 'filme_id'), Number(row.nota) * 2]),
     )
+  })
+
+export interface PersonRatingOfRequest {
+  /** Slug, name or alias; "dono" is the Dono. */
+  readonly person: string
+  /** The film's Catalog id (tt...). */
+  readonly film: string
+}
+
+/** Her Nota in force of one film, with where it came from. */
+export interface CurrentRating {
+  /** 1 to 10, as the screens give it. */
+  readonly rating: number
+  /** Its Fonte: "Trakt de Bruno", "diário"... */
+  readonly source: string
+  readonly date: string
+}
+
+/** Her Nota in force of the film, or null: the Diário's form shows it and
+ * starts from it, so a second Nota never contradicts the first unseen
+ * (#923). Only a Nota of her own, no pairwise answer. */
+export const personRatingOf = (
+  request: PersonRatingOfRequest,
+): Effect.Effect<
+  CurrentRating | null,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const row = yield* (yield* Sqlite).read((db) =>
+      db.get(
+        `SELECT nota, fonte, data FROM notas_vigentes
+         WHERE pessoa = ? AND filme_id = ? AND tipo = 'nota' AND NOT par_a_par`,
+        person.slug,
+        request.film,
+      ),
+    )
+    if (row === undefined) return null
+    return {
+      rating: Math.min(10, Math.max(1, Math.round(Number(row.nota) * 2))),
+      source: text(row, 'fonte'),
+      date: text(row, 'data'),
+    }
   })
 
 /** What the Galeria's poster says of a film she has seen (#562): her Nota

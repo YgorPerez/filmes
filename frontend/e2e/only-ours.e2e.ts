@@ -31,6 +31,8 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await page.getByRole('button', { name: 'Criar Casa' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
   const services = page.getByRole('region', { name: 'Serviços' })
+  // Folded until opened (#938).
+  await services.getByRole('heading', { name: 'Serviços' }).click()
   await services.getByRole('checkbox', { name: 'Netflix' }).check()
   await services.getByRole('button', { name: 'Gravar serviços' }).click()
   await expect(notice(page)).toHaveText('Serviços gravados.')

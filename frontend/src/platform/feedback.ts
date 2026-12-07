@@ -451,16 +451,17 @@ export async function appFeedbackPage(
   }
 }
 
-/** The Como foi link of each Presente but the Dono who looks; none
- * without the site's origin. */
-async function quickLinks(
+/** The Como foi link of each Presente but the Dono who looks, and only
+ * those `wanted` lets through; none without the site's origin. */
+export async function quickLinks(
   id: string,
   page: FeedbackSession,
   linkOf: (session: string, person: string) => Promise<string | null>,
+  wanted: (person: string) => boolean = () => true,
 ): Promise<QuickLink[]> {
   const links = await Promise.all(
     page.attendees.map(async ({ person, name, owner }) => {
-      const url = owner ? null : await linkOf(id, person)
+      const url = owner || !wanted(person) ? null : await linkOf(id, person)
       return url === null ? null : { person, name, url }
     }),
   )
@@ -485,12 +486,30 @@ export const serveFeedbackAction = async (
 }
 
 /** A told Session's form, filled with what was told, for the logged-in
- * Dono `viewer` (#344). */
+ * Dono `viewer` (#344), with the Como foi link of each other Presente
+ * who has no reaction yet (#936). */
 export async function appFeedbackCorrection(
   id: string,
   viewer: string,
   attendees?: string[],
 ) {
+  const correction = await correctionFor(id, viewer, attendees)
+  if (correction === null || correction === 'unknown') return correction
+  return {
+    ...correction,
+    page: {
+      ...correction.page,
+      quickLinks: await quickLinks(
+        id,
+        correction.page,
+        appQuickReactionLink,
+        (person) => correction.draft[person]?.reaction === undefined,
+      ),
+    },
+  }
+}
+
+async function correctionFor(id: string, viewer: string, attendees?: string[]) {
   const feedback = appFeedback(viewer)
   if (attendees === undefined) return feedbackCorrection(id, feedback)
   const options = await appRequestOptions(viewer)

@@ -5,10 +5,12 @@ import {
   consult,
   filmCard,
   personRate,
+  personRatingOf,
   personRatingsOf,
   personSeenOf,
   ratingProgress,
   ratingQueue,
+  setupGuide,
   tasteSummary,
 } from '../../src/index.ts'
 import { RECORDINGS } from '../sources/support.ts'
@@ -59,6 +61,13 @@ describe('the Fila de Notas', () => {
 
     // Bruno gave Notas to O Farol de Areia, Maré Baixa and Cidade de Vidro.
     expect(queue.rated).toBeGreaterThanOrEqual(3)
+    // The count of her scale and the one goal, as every screen says them
+    // (#923): the setup guide's.
+    const guide = await fixture.ok(
+      setupGuide({ person: 'bruno', connected: false }),
+    )
+    expect(queue.rated).toBe(guide.ratings)
+    expect(queue.needed).toBe(guide.needed)
     const ids = queue.films.map((f) => f.id)
     expect(ids).toContain('tt9000601')
     expect(ids).not.toContain('tt9000101')
@@ -124,6 +133,24 @@ describe('the Notas of the rating screen', () => {
     expect(
       await fixture.ok(personRatingsOf({ person: 'teo', films: [] })),
     ).toEqual({})
+  })
+})
+
+describe('her Nota of one film (#923)', () => {
+  test('gives the Nota in force with its Fonte, or null', async () => {
+    const fixture = useFixture()
+    const farol = await fixture.ok(
+      personRatingOf({ person: 'bruno', film: 'tt9000101' }),
+    )
+    // Bruno gave O Farol de Areia a 5 on the Letterboxd.
+    expect(farol).toEqual({
+      rating: 10,
+      source: 'Letterboxd do Bruno',
+      date: '2025-06-01',
+    })
+    expect(
+      await fixture.ok(personRatingOf({ person: 'bruno', film: 'tt9999999' })),
+    ).toBeNull()
   })
 })
 
