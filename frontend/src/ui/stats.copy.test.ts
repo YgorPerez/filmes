@@ -1,7 +1,7 @@
 // The words of the Estatísticas (#620, map #586): the singular and the
 // plural of each count, the signed differences and the shows' labels.
 import { expect, it } from 'vite-plus/test'
-import { monthName, STATS } from './stats.copy'
+import { languageName, monthName, STATS } from './stats.copy'
 
 it('names a month, and keeps what is not one', () => {
   expect(monthName('2025-03')).toBe('mar.')
@@ -20,7 +20,7 @@ it('counts one and many in the tiles and the notes', () => {
     '1 filme sem duração conhecida ficou fora das horas.',
   )
   expect(STATS.ratings.lead(1, 8)).toBe('1 Nota de filme, média 8 de 10.')
-  expect(STATS.back(true, 'Bruno')).toBe('Meu gosto')
+  expect(STATS.back(true, 'Bruno')).toBe('Você')
   expect(STATS.link(true, 'Bruno')).toBe('Suas estatísticas')
   expect(STATS.link(false, 'Bruno')).toBe('Estatísticas de Bruno')
   expect(STATS.empty(false, 'Bruno')).toContain('o Letterboxd de Bruno')
@@ -39,10 +39,48 @@ it('says the calendar in one and many', () => {
     'primeiras vezes',
   ])
   expect(calendar.streakSpan('2025-01-05', '2025-02-09')).toBe(
-    'A maior sequência de semanas com filme foi de 5 de jan. de 2025 a 9 de fev. de 2025.',
+    'A maior sequência de semanas com filme foi de 5 jan a 9 fev de 2025.',
+  )
+  expect(calendar.streakSpan('2024-12-30', '2025-01-12')).toBe(
+    'A maior sequência de semanas com filme foi de 30 dez 2024 a 12 jan 2025.',
   )
   expect(calendar.streakSpan('2024-01-10', '2024-01-10')).toBe(
-    'A maior sequência de semanas com filme: 1 semana (10 de jan. de 2024).',
+    'A maior sequência de semanas com filme: 1 semana (10 jan 2024).',
+  )
+  expect(calendar.undated(7)).toBe(
+    'O calendário conta as 7 vezes com data; os filmes vistos sem dia ficam fora dele.',
+  )
+})
+
+it('says a language as one says it (#1044)', () => {
+  expect(
+    [
+      'língua hindi',
+      'língua inglesa',
+      'língua portuguesa',
+      'língua alemã',
+      'língua espanhola',
+      'língua russa',
+      'língua italiana',
+      'língua persa',
+      'japonês',
+    ].map(languageName),
+  ).toEqual([
+    'hindi',
+    'inglês',
+    'português',
+    'alemão',
+    'espanhol',
+    'russo',
+    'italiano',
+    'persa',
+    'japonês',
+  ])
+})
+
+it('says a mean of 0 against the IMDb as “igual” (#1044)', () => {
+  expect(STATS.crowd.lead(3, 0.02, 0.33)).toBe(
+    'Em 3 filmes com Nota e nota do IMDb, a Nota fica igual à do IMDb, em média, e 33% delas acima.',
   )
 })
 
@@ -92,7 +130,7 @@ it('counts the shows in one and many', () => {
   expect(shows.withoutDuration(4)).toBe(
     '4 episódios sem duração conhecida ficaram fora das horas.',
   )
-  expect(shows.finishedOn('2025-11-03')).toBe('terminou em 3 de nov. de 2025')
+  expect(shows.finishedOn('2025-11-03')).toBe('terminou em 3 nov 2025')
   expect(STATS.all.hours(1)).toBe('hora no total')
   expect(STATS.all.hours(5)).toBe('horas no total')
 })

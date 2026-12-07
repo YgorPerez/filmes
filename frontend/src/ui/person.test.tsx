@@ -982,13 +982,16 @@ describe('PersonScreen', () => {
 describe('PersonScreen', () => {
   it("has no Relato form on the logged-in Dono's own page: what he says is Declarado", () => {
     const own = { ...IARA, person: 'bruno', name: 'Bruno', owner: true }
-    show({ ...own, reports: [] })
+    render(
+      <PersonScreen slug="bruno" page={{ ...own, reports: [] }} tab="afinar" />,
+    )
     expect(
       screen.queryByRole('region', { name: PERSON.reports.title }),
     ).toBeNull()
     cleanup()
-    // What another Dono told of his taste, he sees; he cannot add to it.
-    show(own)
+    // What another Dono told of his taste, he sees, on Meu gosto's Ajustes
+    // (#1044); he cannot add to it.
+    render(<PersonScreen slug="bruno" page={own} tab="afinar" />)
     const reports = section(PERSON.reports.title)
     expect(within(reports).getByText('“odeia filme lento”')).toBeTruthy()
     expect(within(reports).queryByText(PERSON.reports.add)).toBeNull()
@@ -1497,6 +1500,7 @@ it('says a Letterboxd tag in words', () => {
         ...MY_PAGE,
         stated: [{ ...IARA.stated[1]!, text: 'tag: chuva' }],
       }}
+      tab="afinar"
     />,
   )
   expect(screen.getByText('Marcou com a tag “chuva”')).toBeTruthy()
@@ -1508,6 +1512,18 @@ it('shows the empty Já vistos as a slip with its add fold, and says the Ajustes
   const seen = section(PERSON.seen.title)
   expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
   expect(within(seen).getByText(PERSON.seen.add)).toBeTruthy()
+  // The Ajustes are their own tab (#1044), with the way to Como o app
+  // escolhe, which tunes the same elos.
+  expect(
+    screen.queryByRole('region', { name: PERSON.adjustments.title }),
+  ).toBeNull()
+  cleanup()
+  render(<PersonScreen slug="bruno" page={MY_PAGE} tab="afinar" />)
+  expect(
+    within(section(PERSON.adjustments.title))
+      .getByRole('link', { name: PERSON.adjustments.choice.link })
+      .getAttribute('href'),
+  ).toBe('/meu-gosto/como-escolhe')
   expect(
     within(section(PERSON.adjustments.title)).getByText(
       PERSON.adjustments.noneChanged,
@@ -1566,9 +1582,8 @@ it('names the next step once she has the Notas of the goal (#923)', () => {
     ratings: TEN_RATINGS,
     progress: { rated: 20, needed: 20 },
   }
-  expect(glanceSteps(setup(false), rated)).toEqual([
-    PERSON.glance.steps.connector,
-  ])
+  // The connector is not the page's step (#1044): Dados e apps has it.
+  expect(glanceSteps(setup(false), rated)).toEqual([PERSON.glance.steps.ask])
   expect(
     glanceSteps(setup(true), { ...rated, openQuestions: IARA.openQuestions }),
   ).toEqual([PERSON.glance.steps.questions])
@@ -1588,17 +1603,31 @@ describe('Meu gosto in the second person', () => {
         notice="gravado"
       />,
     )
-    expect(
-      within(section(PERSON.adjustments.title)).getByText(
-        PERSON.adjustments.changed(1),
-      ),
-    ).toBeTruthy()
     expect(screen.getByText(PERSON.notices('Bruno').gravado)).toBeTruthy()
     expect(
       within(screen.getByRole('navigation', { name: PERSON.contents }))
         .getAllByRole('link')
         .map((a) => a.textContent),
     ).toEqual(['Vetos 1', 'Declarados 2', 'Relatos 1', 'Ajustes 1'])
+    // The Ajustes, Declarados and Relatos are on their own tab (#1044).
+    expect(
+      within(screen.getByRole('navigation', { name: PERSON.contents }))
+        .getByRole('link', { name: 'Ajustes 1' })
+        .getAttribute('href'),
+    ).toBe('/meu-gosto?aba=afinar#ajustes')
+    cleanup()
+    render(
+      <PersonScreen
+        slug="bruno"
+        page={{ ...MY_PAGE, adjustments: IARA.adjustments }}
+        tab="afinar"
+      />,
+    )
+    expect(
+      within(section(PERSON.adjustments.title)).getByText(
+        PERSON.adjustments.changed(1),
+      ),
+    ).toBeTruthy()
   })
 })
 

@@ -30,10 +30,10 @@ import { Alert, Notice } from './kit/status'
 // add sections to, each a section component of its own placed between the
 // members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
 // Serviços (#494), Coleção (#656), Lista da Casa (#502), Continuar
-// assistindo (#526), Sessões (#492) and Estatísticas (#626). On a phone the
-// page was one long column (#938): Serviços, Coleção and Estatísticas,
-// set once and seldom looked at, start folded; Quem está and Queremos ver
-// stay open.
+// assistindo (#526), Sessões (#492) and Estatísticas (#626). Serviços,
+// Coleção and Estatísticas fold (#938), but start open (#1044): folded,
+// each was a hidden third tap. Renomear and Excluir stay folded at the
+// bottom: Excluir's fold is its confirmation.
 
 const page = HOUSEHOLDS.page
 
@@ -96,7 +96,8 @@ function Section({
 const initialOf = (name: string) => name.trim().charAt(0).toUpperCase()
 
 /** A member: her avatar and name, DONO when she is one, and "Tirar", but
- * for the last Dono, who stays (the engine refuses it too). */
+ * for the last Dono, who stays (the engine refuses it too). Herself:
+ * "Sair da Casa", which says what it does and asks first (#1044). */
 function MemberRow({
   slug,
   member,
@@ -126,7 +127,8 @@ function MemberRow({
           </span>
         )}
       </span>
-      {!last && (
+      {!last && self && <LeaveRow slug={slug} member={member} />}
+      {!last && !self && (
         <ActionForm
           slug={slug}
           action="tirar"
@@ -148,6 +150,43 @@ function MemberRow({
         </ActionForm>
       )}
     </li>
+  )
+}
+
+/** Leaving the Casa: a fold that says what leaving does, with the
+ * button that leaves in it. */
+function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
+  return (
+    <details className="w-full">
+      <summary
+        className={buttonClass({
+          variant: 'danger',
+          className: 'ml-auto w-fit cursor-pointer list-none',
+        })}
+      >
+        {page.leave}
+      </summary>
+      <ActionForm
+        slug={slug}
+        action="tirar"
+        label={page.leave}
+        className="flex flex-col items-start gap-sm pt-sm"
+      >
+        {(busy) => (
+          <>
+            <p className="text-meta text-pretty text-ink-2">{page.leaveLead}</p>
+            <input type="hidden" name="pessoa" value={member.person} />
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'danger' })}
+            >
+              {busy ? page.removing : page.leaveConfirm}
+            </button>
+          </>
+        )}
+      </ActionForm>
+    </details>
   )
 }
 
@@ -396,11 +435,6 @@ export function HouseholdScreen({
           <HouseholdServicesSection
             household={household.household}
             services={household.services}
-            open={
-              notice === 'servicos' ||
-              refusal === 'servico' ||
-              refusal === 'servicos-fora'
-            }
           />
           {collection && (
             <HouseholdCollectionSection

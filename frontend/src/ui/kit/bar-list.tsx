@@ -99,7 +99,7 @@ export function BarList({
 }) {
   const max = Math.max(0, ...items.map((item) => item.value))
   return (
-    <ol aria-label={caption} className="flex flex-col gap-md">
+    <ol aria-label={caption} data-chart className="flex flex-col gap-md">
       {items.map((item) => (
         <Row
           key={`${item.label}-${item.href ?? ''}`}

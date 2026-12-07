@@ -22,7 +22,8 @@ import { RankingSlip } from './stats-ranking'
 import { hasShows, tabYears } from './stats-kinds'
 import { ShowsSections } from './stats-shows'
 import { StatsKindTabs, StatsYearTabs } from './stats-tabs'
-import { STATS } from './stats.copy'
+import { languageName, STATS } from './stats.copy'
+import { YOU_BACK } from './tab-landings.copy'
 
 // A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`:
 // the year tabs (#621), the tiles (films, hours, directors, countries), the
@@ -53,7 +54,10 @@ export function StatsScreen({
     <Screen
       title={STATS.title(own, name)}
       lead={STATS.lead(own, name, year)}
-      back={{ href: personPath(slug, own), label: STATS.back(own, name) }}
+      back={{
+        href: own ? YOU_BACK.href : personPath(slug, own),
+        label: STATS.back(own, name),
+      }}
     >
       {page !== null && (
         <PeriodTabs
@@ -317,6 +321,17 @@ const isRanking = (value: unknown): value is StatsRanking =>
   Array.isArray((value as Partial<StatsRanking>).mostWatched) &&
   Array.isArray((value as Partial<StatsRanking>).highestRated)
 
+/** The languages as one says them: "hindi", not "língua hindi" (#1044). */
+const spoken = (ranking: StatsRanking): StatsRanking => {
+  const say = (items: StatsRanking['mostWatched']) =>
+    items.map((item) => ({ ...item, label: languageName(item.label) }))
+  return {
+    ...ranking,
+    mostWatched: say(ranking.mostWatched),
+    highestRated: say(ranking.highestRated),
+  }
+}
+
 /** The rankings the copy names that the engine returned with films. */
 function rankingsOf(stats: ShownStats) {
   const sections: Readonly<Record<string, unknown>> = stats
@@ -331,7 +346,7 @@ function rankingsOf(stats: ShownStats) {
           {
             id: part === undefined ? section : `${section}-${part}`,
             title,
-            ranking,
+            ranking: section === 'languages' ? spoken(ranking) : ranking,
           },
         ]
       : []

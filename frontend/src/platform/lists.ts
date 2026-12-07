@@ -227,9 +227,17 @@ export const serveClone = serve(cloneAction)
 /** Her Listas for the app. */
 export const appMyLists = (owner: Owner) => myLists(appEngine(), owner)
 
-/** Her editor for the app. */
-export const appListEditor = (owner: Owner, id: string) =>
-  listEditor(appEngine(), owner, id)
+/** Her editor for the app, with each film's poster (#1044): a row shows
+ * it small beside the title. */
+export async function appListEditor(owner: Owner, id: string) {
+  const engine = appEngine()
+  const list = await listEditor(engine, owner, id)
+  if (list === null || list === 'unknown') return list
+  const covers = await engine.run(
+    filmCovers({ films: list.items.map((i) => i.film) }),
+  )
+  return { list, covers: covers.exitCode === 0 ? covers.output : {} }
+}
 
 /** A public Lista for the app. */
 export const appPublicList = (

@@ -68,6 +68,10 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
     page.getByRole('button', { name: /^Descer Cidade de Vidro/ }),
   ).toBeFocused()
   await page.getByRole('checkbox', { name: 'Numerada' }).check()
+  // An empty note is folded behind "+ nota" (#1044).
+  await page
+    .getByRole('button', { name: /^Escrever uma nota sobre O Farol de Areia/ })
+    .click()
   await page
     .getByRole('textbox', { name: /^Nota sobre O Farol de Areia/ })
     .fill('O farol no fim.')
@@ -141,7 +145,7 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
 })
 
 // Leaving the editor with changes not saved (#968): "Suas Listas" asks
-// first, staying keeps the film just put in, and Salvar never asks.
+// first, in a sheet (#1044), staying keeps the film just put in, and Salvar never asks.
 test('the editor asks before leaving with changes not saved', async ({
   page,
 }, info) => {
@@ -158,14 +162,13 @@ test('the editor asks before leaving with changes not saved', async ({
   await page.getByRole('option', { name: /^O Farol de Areia/ }).click()
   await expect(page.getByText('Há mudanças não salvas.')).toBeVisible()
 
+  // The room's sheet asks (#1044), not the browser's confirm.
   const back = page.getByRole('link', { name: 'Suas Listas' })
-  const asked: string[] = []
-  page.once('dialog', (dialog) => {
-    asked.push(dialog.type())
-    void dialog.dismiss()
-  })
   await back.click()
-  await expect.poll(() => asked).toEqual(['confirm'])
+  const sheet = page.getByRole('dialog', { name: 'Sair sem salvar?' })
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('button', { name: 'Continuar editando' }).click()
+  await expect(sheet).toBeHidden()
   await expect(page).toHaveURL(/\/listas\/[^/?]+/)
   await expect(editorFilms(page)).toHaveText([/O Farol de Areia/])
 

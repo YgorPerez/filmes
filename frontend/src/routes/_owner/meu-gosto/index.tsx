@@ -31,9 +31,9 @@ import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
 import { pendingShape } from '#/ui/page-skeleton'
 
-// Meu gosto: the logged-in Dono's own Pessoa page (map #218), in four tabs
-// (#926): Gosto (her glance, Favoritos, Notas, taste, Afinar and
-// Programas), Dados e apps (the connector and the setup guide's leftovers,
+// Meu gosto: the logged-in Dono's own Pessoa page (map #218), in five tabs
+// (#926): Gosto (her glance, Favoritos, Notas, taste and Programas),
+// Ajustes (her Ajustes, Declarados and Relatos, #1044), Dados e apps (the connector and the setup guide's leftovers,
 // Stremio, "Seus dados" with its download, #605, and restore, #642),
 // Avisos (#582) and Conta (her name, her Perfil's switch, #594, who keeps
 // her, whom she blocks, #604, and Excluir minha conta). Each tab loads only
@@ -89,6 +89,9 @@ async function loadTab(tab: MyTasteTab, person: string, restaurar?: string) {
       ])
       return { ...none, start, stremio, restore }
     }
+    // Her Ajustes, Declarados and Relatos are in her page (#1044).
+    case 'afinar':
+      return none
     case 'avisos':
       return { ...none, push: await readPushSettings() }
     case 'conta':
