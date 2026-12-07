@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  filtersOn,
   galleryHref,
   gallerySearch,
   type GallerySearch,
 } from '#/content/gallery-search'
 import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
-import { GalleryFilters } from './gallery-filters'
+import { GalleryFilterBar } from './gallery-filter-bar'
 import { GalleryShelves } from './gallery-shelves'
 import { GALLERY } from './gallery.copy'
 import {
@@ -193,9 +192,8 @@ function GoLink({
   )
 }
 
-/** The count, always in sight: on the phone a strip that sticks to the
- * top, with the button that opens the filters' sheet. Under a streaming
- * service (#559) the count is unknown, and it says how far it looked. */
+/** The count, in sight over the grid. Under a streaming service (#559)
+ * the count is unknown, and it says how far it looked. */
 function CountBar({
   gallery,
   search,
@@ -204,26 +202,11 @@ function CountBar({
   search: GallerySearch
 }) {
   return (
-    <div className="sticky top-0 z-[5] -mx-2xl flex min-h-[56px] items-center justify-between gap-md border-b border-rule bg-ground px-2xl min-[900px]:static min-[900px]:mx-0 min-[900px]:min-h-0 min-[900px]:border-0 min-[900px]:bg-transparent min-[900px]:px-0">
-      <p
-        aria-live="polite"
-        className="font-display text-row-title tabular-nums"
-      >
-        {gallery.streaming === undefined
-          ? wordsOf(search).count(gallery.total)
-          : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
-      </p>
-      <button
-        type="button"
-        popoverTarget="filtros"
-        className={buttonVariants({
-          variant: 'option',
-          className: 'min-[900px]:hidden',
-        })}
-      >
-        {GALLERY.filtersOn(filtersOn(search))}
-      </button>
-    </div>
+    <p aria-live="polite" className="font-display text-row-title tabular-nums">
+      {gallery.streaming === undefined
+        ? wordsOf(search).count(gallery.total)
+        : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
+    </p>
   )
 }
 
@@ -469,14 +452,21 @@ export function GalleryScreen({
         topRated={gallery.options.topRated.size}
         go={onSearch}
       />
-      <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
-        <GalleryFilters
+      <div className="sticky top-0 z-[5] -mx-2xl bg-ground px-2xl">
+        <GalleryFilterBar
           options={gallery.options}
           search={search}
           keep={kindOnly(search)}
           onSearch={onSearch}
           shelves
+          noun={
+            search.tipo === 'serie'
+              ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+              : undefined
+          }
         />
+      </div>
+      <div className="flex flex-col gap-xl">
         <Results
           gallery={gallery}
           search={search}

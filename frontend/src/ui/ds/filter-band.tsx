@@ -17,14 +17,18 @@ export function FilterBand({
   labelOf,
   onChange,
   onOpen,
+  count,
 }: {
   filters: FilterState
   /** The value's name, as the sheet shows it. */
   labelOf: (group: string, value: string) => string
   onChange: (filters: FilterState) => void
   onOpen: () => void
+  /** How many filters the button says, when the screen filters more than
+   * the band shows (a minimum, an order); the band's own when absent. */
+  count?: number
 }) {
-  const on = activeCount(filters)
+  const on = count ?? activeCount(filters)
   return (
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-2 font-ui [scrollbar-width:none]">
       <button

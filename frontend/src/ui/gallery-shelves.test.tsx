@@ -74,21 +74,17 @@ it('has the curated list and the award in the filters, and keeps the top rated, 
   )
   const form = filters()
 
-  const list = within(form).getByLabelText('Lista curada')
-  expect(list).toHaveProperty('value', 'Q42369')
-  const award = within(form).getByLabelText('Prêmio')
-  expect(award).toHaveProperty('value', 'Q179808-indicado')
-  expect(
-    within(award)
-      .getAllByRole('option', { hidden: true })
-      .map((option) => option.textContent),
-  ).toEqual([
-    'Todos',
-    'Oscar de melhor filme',
-    'Oscar de melhor filme (indicados)',
-    'Palma de Ouro',
-    'Palma de Ouro (indicados)',
-  ])
+  // Each list and prize is two boxes, include and exclude (#989); the
+  // nominees' old link is a value of its own.
+  const box = (name: string) =>
+    within(form).getByRole('checkbox', { name, hidden: true })
+  expect(box('Incluir Competição de Cannes')).toHaveProperty('checked', true)
+  expect(box('Incluir Criterion Collection')).toHaveProperty('checked', false)
+  expect(box('Incluir Palma de Ouro (indicados)')).toHaveProperty(
+    'checked',
+    true,
+  )
+  expect(box('Excluir Palma de Ouro')).toHaveProperty('checked', false)
   // The top rated is a shelf, not a chip of the form, which carries it
   // along (#931).
   expect(
