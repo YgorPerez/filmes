@@ -166,11 +166,12 @@ export const section = (page: Page, name: string) =>
 
 /** What the last action did (`role="status"`), not the state line beside a
  * switch (the push switch on Meu gosto says whether this device gets
- * avisos, also as a status). */
+ * avisos, also as a status), nor a toast region with no toast in it (the
+ * filter sheet's, #989). */
 export const notice = (page: Page) =>
   page
     .getByRole('status')
-    .and(page.locator(':not([role="switch"] ~ [role="status"])'))
+    .and(page.locator(':not([role="switch"] ~ [role="status"]):not(:empty)'))
 
 /** A new Casa of Bruno's, named `name`, with `members` checked; logs Bruno
  * in and gives the Casa's slug, from its page. */

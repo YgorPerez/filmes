@@ -24,7 +24,8 @@ import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
-import { ListFilterControls, listGroups, useLearned } from './list-filters'
+import { listGroups } from './list-filter-groups'
+import { ListFilterControls, useLearned } from './list-filters'
 
 // The Galeria's filters (#989, map #985): the band over the grid, with
 // "Filtros" and what is on, and the design system's sheet, where every

@@ -60,14 +60,12 @@ export const Search: Story = {
   },
 }
 
-/** A chip set to "só" posts `so-tags` too; Tirar takes it out. */
-export const OnlyAndRemove: Story = {
+/** A chip posts `tags`; Tirar takes it out. */
+export const Remove: Story = {
   args: { tags: { tags: ['heist'] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const mode = canvas.getByRole('group', { name: 'Como assalto pesa' })
-    await userEvent.click(within(mode).getByRole('button', { name: 'só' }))
-    await expect(posted(canvasElement, 'so-tags')).toEqual(['heist'])
+    await expect(posted(canvasElement, 'tags')).toEqual(['heist'])
     await userEvent.click(canvas.getByRole('button', { name: 'Tirar assalto' }))
     await waitFor(() => expect(posted(canvasElement, 'tags')).toEqual([]))
   },

@@ -7,7 +7,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { recommend, recommendSession } from '@filmes/engine'
-import { type Page } from '@playwright/test'
+import { type Locator, type Page } from '@playwright/test'
 import {
   addOwner,
   addPerson,
@@ -25,14 +25,32 @@ import {
 const posters = (page: Page) =>
   page.getByRole('list', { name: 'Filmes' }).getByRole('listitem')
 
+/** The plain form of the filters, before the script (#989). */
 const filters = (page: Page) => page.getByRole('search', { name: 'Filtros' })
 
-/** The filters: a sheet behind a button on the phone, a column from 900px. */
-async function openFilters(page: Page) {
-  const button = page.getByRole('button', { name: /^Filtros/ })
-  if (await button.isVisible()) await button.click()
-  await expect(filters(page)).toBeVisible()
+/** The filter sheet (#989). */
+const sheet = (page: Page) => page.getByRole('dialog', { name: 'Filtros' })
+
+/** The band's "Filtros" opens the sheet; a tap before the page hydrates
+ * opens nothing, so it taps again until the sheet is there. */
+async function openSheet(page: Page) {
+  await expect(async () => {
+    await page.getByRole('button', { name: /^Filtros/ }).click()
+    await expect(sheet(page)).toBeVisible({ timeout: 1000 })
+  }).toPass()
 }
+
+/** A plain form's box of a value (`Incluir Drama`): the box is drawn by
+ * its label. */
+const box = (page: Page, name: string) =>
+  filters(page)
+    .locator('label')
+    .filter({ has: page.getByRole('checkbox', { name }) })
+
+/** The "Não vi" of a segmented control: its radio is hidden under the
+ * label, which takes the tap. */
+const notSeen = (scope: Locator) =>
+  scope.locator('label').filter({ hasText: /^Não vi$/ })
 
 /** Bruno gave a Nota to O Farol de Areia, a Drama: "Não vi" leaves it out. */
 const farolIsOut = (page: Page) =>
@@ -61,20 +79,20 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   ).toBeVisible()
   await snap(page, info, 'galeria')
 
-  await openFilters(page)
-  // A change before the page hydrates goes nowhere on a busy machine (the
-  // form only applies by its button then): choose again until it lands.
-  await expect(async () => {
-    const genre = filters(page).getByLabel('Gênero')
-    await genre.selectOption('')
-    await genre.selectOption('Drama')
-    await expect(page).toHaveURL(/[?&]genero=Drama(&|$)/, { timeout: 1000 })
-  }).toPass()
-  await filters(page).getByRole('radio', { name: 'Não vi' }).check()
-  await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
+  // The sheet (#989): a tap includes a value; nothing applies until its
+  // button, which counts what the filters leave.
+  await openSheet(page)
+  await sheet(page)
+    .getByRole('button', { name: /^Drama/ })
+    .click()
+  await notSeen(sheet(page)).click()
+  await expect(sheet(page).getByRole('radio', { name: 'Não vi' })).toBeChecked()
+  const apply = sheet(page).getByRole('button', { name: /^Ver \d+ filmes$/ })
+  await expect(apply).toBeVisible()
   await snap(page, info, 'galeria-filtros')
-  const close = filters(page).getByRole('button', { name: 'Fechar' })
-  if (await close.isVisible()) await close.click()
+  await apply.click()
+  await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
+  await expect(page.getByRole('button', { name: 'Tirar Drama' })).toBeVisible()
 
   await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('118 filmes')
   await farolIsOut(page)
@@ -132,8 +150,9 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
   await expect(page).toHaveURL(/\/galeria\?premio=Q179808$/)
   await expect(page.getByText('Nenhum filme com esses filtros.')).toBeVisible()
-  await openFilters(page)
-  await expect(filters(page).getByLabel('Prêmio')).toHaveValue('Q179808')
+  await expect(
+    page.getByRole('button', { name: 'Tirar Palma de Ouro' }),
+  ).toBeVisible()
 })
 
 // The rating mode (#569): Bruno rates for a Pessoa of this test alone, who
@@ -411,7 +430,7 @@ test('a poster nominates a film for her open Session', async ({
   }).toPass()
   await row.click()
   // The redo is a commit to filmes-dados: slow on a busy machine.
-  await expect(page.getByRole('status')).toHaveText(/ entrou na Sessão\.$/, {
+  await expect(notice(page)).toHaveText(/ entrou na Sessão\.$/, {
     timeout: 15_000,
   })
   await snap(page, info, 'galeria-indicar')
@@ -428,9 +447,9 @@ test.describe('without JavaScript', () => {
     await loginAsBruno(page)
     await page.goto('/galeria')
 
-    await openFilters(page)
-    await filters(page).getByLabel('Gênero').selectOption('Drama')
-    await filters(page).getByRole('radio', { name: 'Não vi' }).check()
+    await page.getByText('Filtros', { exact: true }).click()
+    await box(page, 'Incluir Drama').click()
+    await notSeen(filters(page)).click()
     await filters(page).getByRole('button', { name: 'Aplicar filtros' }).click()
 
     await expect(page).toHaveURL(/\/galeria\?.*genero=Drama/)

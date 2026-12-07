@@ -25,6 +25,9 @@ export const LIST_FILTERS = {
   undo: 'Desfazer',
   /** The plain form's disclosure, before the script runs. */
   summary: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),
+  /** Nova Sessão's and Editar o pedido's section. */
+  sessionTitle: 'Filtros',
+  sessionLead: 'Um toque inclui, dois excluem.',
   servicesHint:
     'Assinatura, grátis ou com anúncios. O número do botão não conta este filtro. Dados: JustWatch.',
 }

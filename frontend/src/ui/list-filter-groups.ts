@@ -1,0 +1,128 @@
+import type { BrowseOption } from '@filmes/engine'
+import {
+  LIST_GROUPS,
+  NOMINATED,
+  type ListOptions,
+  type ListState,
+} from '#/content/list-filter-params'
+import { searchTagsFor } from '#/content/tag-search'
+import type { FilterGroup, FilterOption } from './ds/filter-sheet'
+import { searchCatalog } from './kit/film-search'
+import { LIST_FILTERS } from './list-filters.copy'
+
+// The groups of the list filters' sheet (#989), from the engine's options
+// and what the state has on.
+
+/** The decades the sheet offers, the newest first. */
+const DECADES = Array.from({ length: 11 }, (_, i) => 2020 - i * 10)
+
+/** The names she learned since the page came: values a search found. */
+export type Learned = Readonly<Record<string, Readonly<Record<string, string>>>>
+
+const findTags = async (text: string): Promise<FilterOption[]> => {
+  const answer = await searchTagsFor(text)
+  return 'found' in answer
+    ? answer.found.map((tag) => ({
+        value: tag.name,
+        label: tag.label ?? tag.name,
+      }))
+    : []
+}
+
+export const findPeople = async (text: string): Promise<FilterOption[]> => {
+  const answer = await searchCatalog(text, 'people')
+  return answer && 'found' in answer
+    ? answer.found.people.map((p) => ({ value: p.id, label: p.label }))
+    : []
+}
+
+const browse = (options: readonly BrowseOption[]): FilterOption[] =>
+  options.map((o) => ({ value: o.id, label: o.label, count: o.films }))
+
+/** What each group offers, before the values on are added. */
+function offered(
+  options: ListOptions,
+): Record<(typeof LIST_GROUPS)[number], FilterOption[]> {
+  return {
+    genres: browse(options.genres),
+    moods: options.moods.map((mood) => ({ value: mood, label: mood })),
+    decades: DECADES.map((year) => ({
+      value: String(year),
+      label: LIST_FILTERS.decadeOf(year),
+    })),
+    services: options.services.map((s) => ({
+      value: String(s.id),
+      label: s.name,
+    })),
+    countries: browse(options.countries),
+    languages: browse(options.languages),
+    awards: options.awards.map((a) => ({
+      value: a.id,
+      label: a.label,
+      count: a.won,
+    })),
+    curatedLists: options.curatedLists.map((l) => ({
+      value: l.id,
+      label: l.label,
+      count: l.films,
+    })),
+    tags: options.tags.map((t) => ({
+      value: t.name,
+      label: t.label ?? t.name,
+      count: t.films,
+    })),
+    people: [],
+  }
+}
+
+/** A value's name when the group does not list it: one she found, an
+ * award's nominees (an old link's `-indicado`), or the value itself. */
+function nameOf(
+  group: string,
+  value: string,
+  listed: readonly FilterOption[],
+  learned: Learned,
+): string {
+  const found = listed.find((o) => o.value === value)?.label
+  if (found !== undefined) return found
+  if (learned[group]?.[value] !== undefined) return learned[group][value]
+  if (group === 'awards' && value.endsWith(NOMINATED)) {
+    const award = value.slice(0, -NOMINATED.length)
+    return LIST_FILTERS.nominees(
+      listed.find((o) => o.value === award)?.label ?? award,
+    )
+  }
+  return value
+}
+
+/** The sheet's groups, each with the values on that it does not list (a
+ * person, a tag found, an old link's value), so they show and can go. */
+export function listGroups(
+  options: ListOptions,
+  state: ListState,
+  learned: Learned = {},
+  only: ReadonlyArray<(typeof LIST_GROUPS)[number]> = LIST_GROUPS,
+): FilterGroup[] {
+  const lists = offered(options)
+  return only.map((group) => {
+    const listed = lists[group]
+    const missing = Object.keys(state[group] ?? {})
+      .filter((value) => !listed.some((o) => o.value === value))
+      .map((value) => ({
+        value,
+        label: nameOf(group, value, listed, learned),
+      }))
+    return {
+      id: group,
+      title: LIST_FILTERS.groups[group],
+      options: [...missing, ...listed],
+      ...(group === 'services' && { hint: LIST_FILTERS.servicesHint }),
+      ...(group === 'tags' && {
+        search: { label: LIST_FILTERS.findTag, find: findTags },
+      }),
+      ...(group === 'people' && {
+        search: { label: LIST_FILTERS.findPerson, find: findPeople },
+      }),
+    }
+  })
+}

@@ -125,10 +125,10 @@ export const MoodAsStep: Story = {
 
 /** Tags picked (#588): the line lists them, a "só" one as "só X". */
 export const WithTags: Story = {
-  args: { tags: { tags: ['heist'], onlyTags: ['time loop'] } },
+  args: { tags: { tags: ['heist', 'time loop'] } },
   play: async ({ canvasElement }) => {
     await expect(summary(canvasElement)).toHaveTextContent(
-      'assalto · só time loop',
+      'assalto · time loop',
     )
   },
 }

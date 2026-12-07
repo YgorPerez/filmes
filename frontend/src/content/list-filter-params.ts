@@ -9,7 +9,29 @@
 // temos), and its Clima, tag and person fields are the Restrições that were
 // there (`so-climas`, `so-tags`, `com`). Client-safe.
 
-import type { ListFilter, ListFilterField, ListFilters } from '@filmes/engine'
+import type {
+  AwardOption,
+  BrowseOption,
+  BrowseService,
+  CuratedListOption,
+  ListFilter,
+  ListFilterField,
+  ListFilters,
+  PopularTag,
+} from '@filmes/engine'
+
+/** The values each group offers: the engine's, as the Galeria's options
+ * give them (`browseOptions`, with `popularTags`). */
+export type ListOptions = {
+  readonly genres: readonly BrowseOption[]
+  readonly moods: readonly string[]
+  readonly countries: readonly BrowseOption[]
+  readonly languages: readonly BrowseOption[]
+  readonly services: readonly BrowseService[]
+  readonly awards: readonly AwardOption[]
+  readonly curatedLists: readonly CuratedListOption[]
+  readonly tags: readonly PopularTag[]
+}
 
 /** The fields of each group: what it includes and what it excludes. */
 export type ListParams = Readonly<
@@ -56,10 +78,6 @@ export const SESSION_PARAMS: ListParams = {
   services: pair('streaming'),
 }
 
-/** Every field name of `params`, includes and excludes. */
-export const paramNames = (params: ListParams): string[] =>
-  LIST_GROUPS.flatMap((group) => [params[group].include, params[group].exclude])
-
 const QID = /^Q\d+$/
 
 /** The shape of a value of each group; the engine checks the rest (a
@@ -81,7 +99,7 @@ const VALID: Readonly<Record<ListFilterField, (value: string) => boolean>> = {
 
 /** The values of one field, from a form's repeated field, the router's
  * array or a link's commas: each trimmed, of the group's shape, once. */
-export function readValues(value: unknown, group: ListFilterField): string[] {
+function readValues(value: unknown, group: ListFilterField): string[] {
   const values = Array.isArray(value) ? value : [value]
   const read = values
     .map((v) => (typeof v === 'number' ? String(v) : v))

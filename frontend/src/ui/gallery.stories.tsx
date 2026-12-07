@@ -1,5 +1,5 @@
 // The Galeria (#556): the grid of tapes, the count, "Mais filmes" (#894),
-// and the filters, a sheet on the phone and a column from 900px.
+// and the filters over the grid (#989).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { GalleryScreen } from './gallery'
@@ -17,8 +17,6 @@ const meta = {
 export default meta
 
 type Story = StoryObj<typeof meta>
-
-const isPhone = () => window.innerWidth < 900
 
 export const FirstPage: Story = {
   play: async ({ canvasElement, args }) => {
@@ -111,17 +109,19 @@ export const Empty: Story = {
   },
 }
 
-/** The filters open, with two on: on the phone the sheet, from 900px the
- * column, always there. */
+/** The filters open, with two on (#989): before the script hands the
+ * screen a way to apply them, a disclosure with the GET form, each value
+ * two boxes. */
 export const FiltersOpen: Story = {
   args: { search: { genero: 'Drama', visto: 'nao', ordem: 'nota' } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    if (isPhone())
-      await userEvent.click(page.getByRole('button', { name: 'Filtros · 2' }))
-    const form = within(document.body).getByRole('search', { name: 'Filtros' })
+    await userEvent.click(page.getByText('Filtros · 2'))
+    const form = page.getByRole('search', { name: 'Filtros' })
     await expect(form).toBeVisible()
-    await expect(within(form).getByLabelText('Gênero')).toHaveValue('Drama')
+    await expect(
+      within(form).getByRole('checkbox', { name: 'Incluir Drama' }),
+    ).toBeChecked()
   },
 }
 
