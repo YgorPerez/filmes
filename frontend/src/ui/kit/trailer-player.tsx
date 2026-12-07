@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { buttonVariants } from './button-variants'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 import { TRAILER } from './trailer-player.copy'
 
 // The film's trailer played in place (#636): a button, "Ver o trailer",

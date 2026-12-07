@@ -7,7 +7,7 @@ import type {
 } from '#/platform/show-progress'
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { PostForm } from './kit/post-form'
 import { Slip } from './kit/slip'
 import { Alert } from './kit/status'

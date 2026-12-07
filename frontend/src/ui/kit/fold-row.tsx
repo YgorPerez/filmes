@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { mergeClasses } from './class-merge'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 
 // A fold with no box of its own (#274): a row of the touch height, its
 // label and the drawn +, a × while open, with a dashed rule above it, as

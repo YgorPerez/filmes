@@ -14,7 +14,7 @@ import {
 import type { VoteDeck } from '#/platform/session-votes'
 import { buttonVariants } from './session-actions'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { linkContentNotes } from '#/content/content-notes'

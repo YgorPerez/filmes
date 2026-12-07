@@ -21,7 +21,7 @@ export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
 /** What the pages may know of the Dono: the name, her Pessoa (Meu gosto),
  * whether admin, and the Google e-mail she entered with, which her account
  * menu shows her (#268). The session stays on the server. */
-export const readOwner = createServerFn({ method: 'GET' })
+const readOwner = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(({ context }) => ownerView(context.owner))
 

@@ -42,7 +42,7 @@ import {
   NightRequest,
 } from './session-parts'
 import { FilmTitle } from './kit/film-title'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 
 type FeedbackScreenProps = {
   session: string

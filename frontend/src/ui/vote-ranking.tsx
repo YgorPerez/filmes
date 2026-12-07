@@ -8,7 +8,7 @@ import {
 import type { BillboardPerson } from '@filmes/engine'
 import type { VoteDeck } from '#/platform/session-votes'
 import { buttonVariants } from './session-actions'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { FilmSheet } from './film-sheet'
 import { NeverAgainButton } from './never-again'
 import { FilmCover } from './session-marks'

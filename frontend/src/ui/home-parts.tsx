@@ -9,7 +9,7 @@ import { HOME } from './home.copy'
 import { PostForm } from './kit/post-form'
 import { useHydrated } from './kit/fetch-form'
 import { guideSteps, isSkipped, stateOf, type GuideStep } from './setup-steps'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { TmdbImage } from './kit/tmdb-image'
 

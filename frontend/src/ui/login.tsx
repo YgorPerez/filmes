@@ -12,7 +12,7 @@ import { buttonVariants } from './kit/button-variants'
 import { SiteFooter } from './kit/site-footer'
 import { Slip } from './kit/slip'
 import { BrandBar } from './outside-shell'
-import { Button } from './shadcn/button'
+import { ShadcnButton as Button } from './shadcn/button'
 import { buttonClass } from './ds/button'
 
 // The pages without a Dono, so outside the app shell: `/entrar`, and

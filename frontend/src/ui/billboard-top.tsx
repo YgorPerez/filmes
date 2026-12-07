@@ -3,7 +3,7 @@ import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { useState } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
 // "Saiu da prateleira"), and the Força the cards repeat on each Evidência.

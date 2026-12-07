@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Icon } from './icon'
+import { KitIcon as Icon } from './icon'
 
 // A file field as a full-width drop zone (#274): the native input is
 // visually hidden inside a label the size of the zone, so a tap anywhere

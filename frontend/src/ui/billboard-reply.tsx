@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import { chosenMoods, type Marks } from './billboard-marks'
 import { buttonVariants } from './session-actions'
-import { Icon } from './kit/icon'
+import { KitIcon as Icon } from './kit/icon'
 import { FIELD } from './kit/field'
 import { Option } from './kit/option'
 
