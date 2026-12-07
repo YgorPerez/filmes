@@ -49,7 +49,16 @@ export async function linkSeenCheck(
   if (!link?.selected) return null
   const person = link.selected.person
   const people = await sessionSeenCheck(link.session, engine)
-  return people.find((p) => p.person === person) ?? null
+  const own = people.find((p) => p.person === person)
+  if (!own) return null
+  // A film she already voted on, or her own Indicação, is not asked again:
+  // her Voto said what she thinks of it (#967).
+  const answered = new Set(
+    link.films
+      .filter((f) => f.mine !== null || f.nomination?.yours)
+      .map((f) => f.id),
+  )
+  return { ...own, films: own.films.filter((f) => !answered.has(f.id)) }
 }
 
 const field = (form: FormData, name: string) => {

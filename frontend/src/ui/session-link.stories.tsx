@@ -71,7 +71,8 @@ export const NominatedLead: Story = {
 }
 
 /** Her own Indicação came in after her Votos (#935): the row says who
- * nominated it, not that it is waiting for her. */
+ * nominated it, not that it is waiting for her, and nothing came in to
+ * vote on: it counts as her sim (#967). */
 export const Nominated: Story = {
   args: {
     view: {
@@ -87,6 +88,20 @@ export const Nominated: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('indicado por você')).toBeVisible()
     await expect(canvas.queryByText(PARTICIPATION.arrived)).toBeNull()
+    await expect(canvas.queryByText(PARTICIPATION.arrivedLead(1))).toBeNull()
+  },
+}
+
+/** Quem já viu?, folded above the films (#967). */
+export const WithSeenCheck: Story = {
+  args: {
+    seenCheck: (
+      <details className="border-t border-rule">
+        <summary className="flex min-h-touch items-center font-display font-bold">
+          Mostrar os 30 filmes
+        </summary>
+      </details>
+    ),
   },
 }
 
