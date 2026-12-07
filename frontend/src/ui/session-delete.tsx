@@ -1,6 +1,6 @@
 import { useId, useRef } from 'react'
 import { buttonVariants } from './kit/button-variants'
-import { useFetchForm } from './kit/fetch-form'
+import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { Icon } from './kit/icon'
 import { mergeClasses } from './kit/class-merge'
 import { MENU_ROW } from './kit/menu-row'
@@ -18,13 +18,20 @@ export function SessionDelete({
   const heading = useId()
   const description = useId()
   const { onSubmit, busy, failed } = useFetchForm()
+  // The dialog opens only with the JavaScript: until the page hydrates the
+  // button waits disabled, or a tap would be lost (#984).
+  const live = useHydrated()
   return (
     <>
       <button
         type="button"
         // Destructive: danger's red, last in the menu (#934).
-        className={mergeClasses(MENU_ROW, 'text-danger')}
+        className={mergeClasses(
+          MENU_ROW,
+          'text-danger disabled:cursor-default disabled:opacity-60',
+        )}
         onClick={() => dialog.current?.showModal()}
+        disabled={!live}
       >
         <Icon name="close" />
         Excluir

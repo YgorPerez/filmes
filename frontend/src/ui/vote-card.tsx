@@ -8,6 +8,7 @@ import { PosterCover } from './kit/tape-case'
 import { VOTES } from './session-votes.copy'
 import { GROW, type useSwipe, type Vote } from './vote-swipe'
 import { FilmTitle } from './kit/film-title'
+import { useHydrated } from './kit/fetch-form'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of
 // 2026-11-28: Tinder's card): the whole poster at the deck's width, with
@@ -163,14 +164,17 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
 }
 
 /** The way to the film's full sheet: "i", never an arrow, which is a
- * Voto's key (#939). */
+ * Voto's key (#939). Before the page hydrates it opens nothing, so it
+ * waits disabled, as the Voto buttons do: a tap then would be lost (#984). */
 function MoreButton({ open }: { open: () => void }) {
+  const live = useHydrated()
   return (
     <button
       type="button"
       onClick={open}
+      disabled={!live}
       aria-label={VOTES.more}
-      className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink"
+      className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink disabled:cursor-default disabled:opacity-60"
     >
       <Icon name="info" className="size-6" />
     </button>

@@ -15,6 +15,7 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  reactHydrated,
   section,
   snap,
   test,
@@ -344,6 +345,7 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   // A name that is taken comes back refused, in place, with what was
   // typed (#235).
   const form = await createForm(page)
+  await reactHydrated(form)
   await markPage(page)
   await snap(page, info, 'pessoas-criar')
   await form.getByLabel('Nome').fill('Iara')

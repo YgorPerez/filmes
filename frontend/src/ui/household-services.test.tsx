@@ -2,12 +2,15 @@
 // A Casa's Serviços (#494): the common services as toggles, the rest by
 // search, one form with every marked one.
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   within,
 } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { HouseholdServicesSection } from './household-services'
 import { HOUSEHOLD, STREAMING_SERVICES } from './households.fixture'
@@ -147,6 +150,47 @@ describe('HouseholdServicesSection (2)', () => {
       ['acao', 'servicos'],
       ['servico', '1899'],
     ])
+  })
+
+  it('keeps the boxes changed before the page hydrates (#984)', async () => {
+    const section = (
+      <HouseholdServicesSection
+        household="casa-do-bruno"
+        services={{
+          chosen: [STREAMING_SERVICES[0]!],
+          offered: STREAMING_SERVICES,
+        }}
+        open
+      />
+    )
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(section)
+    document.body.append(container)
+    // The server's page: Netflix unmarked and Max marked, which no React
+    // hears; the search waits disabled.
+    const box = (name: string) =>
+      within(container).getByRole<HTMLInputElement>('checkbox', { name })
+    box('Netflix').checked = false
+    box('Max').checked = true
+    expect(
+      within(container).getByRole<HTMLInputElement>('searchbox').disabled,
+    ).toBe(true)
+    const root = await act(async () => hydrateRoot(container, section))
+    try {
+      // One more mark re-renders every box from the state.
+      fireEvent.click(box('Amazon Prime Video'))
+      expect(posted()).toEqual([
+        ['acao', 'servicos'],
+        ['servico', '119'],
+        ['servico', '1899'],
+      ])
+      expect(
+        within(container).getByRole<HTMLInputElement>('searchbox').disabled,
+      ).toBe(false)
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
   })
 
   it('keeps Enter in the search from sending the form', () => {

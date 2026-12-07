@@ -114,6 +114,18 @@ export function roomForOpenSessions(open: number) {
   )
 }
 
+/** Waits until React has hydrated `target` (it sets its props on the
+ * node then), for a page whose controls look the same before: a form
+ * submitted before that posts plainly, not in place (#984). */
+export const reactHydrated = (target: Locator) =>
+  expect
+    .poll(() =>
+      target.evaluate((node) =>
+        Object.keys(node).some((key) => key.startsWith('__reactProps$')),
+      ),
+    )
+    .toBe(true)
+
 /** Sends Nova Sessão: Recomendar, then "Abrir outra" when the Dono
  * already has an open Session of today, which asks only then (#548, #933).
  * Waits for whichever comes first, the question or the form's answer: a

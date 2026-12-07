@@ -40,6 +40,20 @@ const farolIsOut = (page: Page) =>
     page.getByRole('link', { name: 'O Farol de Areia (2012)' }),
   ).toHaveCount(0)
 
+/** Jumps to the page's foot until every page of the grid came: each jump
+ * puts its end on the screen, which fetches the next page (#931). A screen
+ * at a time took a phone's 118 posters past the test's time on a busy
+ * machine (#984). */
+async function scrollToTheEnd(page: Page) {
+  const more = page.getByRole('button', { name: /Mais filmes|Carregando/ })
+  await expect(async () => {
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    )
+    await expect(more).toHaveCount(0, { timeout: 1000 })
+  }).toPass({ timeout: 20_000 })
+}
+
 /** Scrolls down a screen at a time until `done` holds. */
 async function scrollUntil(page: Page, done: () => Promise<void>) {
   await expect(async () => {
@@ -92,11 +106,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   }).toPass()
   // Scrolling brings the pages one after the other, up to the last, with
   // nothing in the address; the grid draws only the rows near the screen.
-  await scrollUntil(page, () =>
-    expect(
-      page.getByRole('button', { name: /Mais filmes|Carregando/ }),
-    ).toHaveCount(0, { timeout: 1000 }),
-  )
+  await scrollToTheEnd(page)
   await expect(page).toHaveURL(/\/galeria$/)
   await expect(
     page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
