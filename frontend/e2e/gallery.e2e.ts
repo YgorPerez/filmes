@@ -142,7 +142,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/galeria')
-  const shelves = page.getByRole('navigation', { name: 'Prateleiras' })
+  const shelves = page.getByRole('navigation', { name: 'Destaques' })
 
   await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
   await expect(page).toHaveURL(/\/galeria\?maior_nota=sim&ordem=nota$/)

@@ -10,7 +10,7 @@ import { GALLERY_PAGE } from './gallery.fixture'
 
 afterEach(cleanup)
 
-const shelves = () => screen.getByRole('navigation', { name: 'Prateleiras' })
+const shelves = () => screen.getByRole('navigation', { name: 'Destaques' })
 
 const filters = () =>
   screen.getByRole('search', { name: 'Filtros', hidden: true })

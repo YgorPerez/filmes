@@ -172,7 +172,7 @@ it('has “Os 250 de maior nota” among the shelves only, carried along by the 
   ).toBeNull()
   expect(
     screen
-      .getByRole('navigation', { name: 'Prateleiras' })
+      .getByRole('navigation', { name: 'Destaques' })
       .querySelector('[aria-current="page"]')?.textContent,
   ).toBe('Os 250 de maior nota')
   expect(new FormData(form as HTMLFormElement).get('maior_nota')).toBe('sim')

@@ -65,7 +65,9 @@ export const Recent: Story = {
 export const Suggestions: Story = {
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement)
-    const box = page.getByRole('combobox', { name: 'Buscar filmes e pessoas' })
+    const box = page.getByRole('combobox', {
+      name: 'Buscar filmes, séries e pessoas',
+    })
     await userEvent.type(box, 'fronteira')
     const list = await page.findByRole('listbox')
     await expect(within(list).getAllByRole('option')).toHaveLength(4)
