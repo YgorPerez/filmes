@@ -288,6 +288,7 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   await expect(
     section(page, 'Importar de novo ou de outro site').getByRole('heading', {
       name: 'De outro site',
+      exact: true,
     }),
   ).toBeVisible()
   await expect(
@@ -348,7 +349,8 @@ test('the Dono imports an IMDb Watchlist CSV', async ({ page }, info) => {
     'O CSV do IMDb entrou: entraram 1 filme na watchlist. 1 filme ficou de fora: o Catálogo do filmes não tem.',
   )
   await expect(section(page, RESULTS)).toContainText(
-    'IMDb: 1 filme na watchlist',
+    // Every count said (#932).
+    'IMDb: nenhuma Nota, nenhum Já visto sem Nota e 1 filme na watchlist',
   )
   await snap(page, info, 'importar-imdb-watchlist')
   expect((await importsOf('tales')).imdb).toEqual({ ratings: 0, watchlist: 1 })
