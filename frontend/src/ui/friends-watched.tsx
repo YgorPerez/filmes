@@ -12,18 +12,16 @@ import { FRIENDS_WATCHED } from './friends-watched.copy'
 // newest first, with her Nota, the day, the start of the Resenha (folded
 // when it has a Spoiler) and a link to the entry on her Perfil; then the
 // average of their Notas, which the engine gives with 2 or more.
+//
+// The redesign (#990): the design system's tones; each friend's Nota as a
+// number, the one she chose, so plain text, not the app's amber.
 
 export function FriendsWatched({ friends }: { friends: FriendsWatchedData }) {
   return (
-    <section
-      aria-label={FRIENDS_WATCHED.title}
-      className="flex flex-col gap-sm"
-    >
-      <h2 className="font-display text-label text-ink-2 uppercase">
-        {FRIENDS_WATCHED.title}
-      </h2>
+    <section aria-label={FRIENDS_WATCHED.title} className="flex flex-col gap-2">
+      <h2 className="text-title-m">{FRIENDS_WATCHED.title}</h2>
       {friends.friends.length === 0 ? (
-        <p className="text-meta text-ink-2">{FRIENDS_WATCHED.empty}</p>
+        <p className="text-body-m text-fg-2">{FRIENDS_WATCHED.empty}</p>
       ) : (
         <ul className="flex flex-col">
           {friends.friends.map((friend) => (
@@ -32,7 +30,7 @@ export function FriendsWatched({ friends }: { friends: FriendsWatchedData }) {
         </ul>
       )}
       {friends.average !== null && (
-        <p className="text-meta text-ink-2 tabular-nums">
+        <p className="text-caption text-fg-2 tabular-nums">
           {FRIENDS_WATCHED.average(friends.average)}
         </p>
       )}
@@ -46,11 +44,11 @@ function Friend({ friend }: { friend: FriendWatched }) {
     ? FEED.rewatched(person.name)
     : FEED.watched(person.name)
   return (
-    <li className="flex flex-col gap-2xs border-t border-rule py-sm">
-      <p className="text-meta text-ink-2">
+    <li className="flex flex-col gap-1 border-t border-line py-3">
+      <p className="text-caption text-fg-2">
         <a
           href={`/u/${person.handle}#diario-${entry.id}`}
-          className="tap-target font-semibold text-ink underline-offset-3 hover:underline"
+          className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
         >
           {who}
         </a>
@@ -61,7 +59,7 @@ function Friend({ friend }: { friend: FriendWatched }) {
       {entry.rating !== null && (
         <p
           aria-label={FEED.ratingLabel(entry.rating)}
-          className="text-meta text-ink-2 tabular-nums"
+          className="text-control-s text-fg tabular-nums"
         >
           {FEED.rating(entry.rating)}
         </p>
@@ -76,14 +74,14 @@ function Friend({ friend }: { friend: FriendWatched }) {
 /** The start of the Resenha; folded when it has a Spoiler. */
 function Writeup({ text, spoiler }: { text: string; spoiler: boolean }) {
   const body = (
-    <p className="text-evidence text-pretty break-words whitespace-pre-line">
+    <p className="text-body-m text-pretty break-words whitespace-pre-line">
       {excerpt(text)}
     </p>
   )
   if (!spoiler) return body
   return (
-    <details className="text-evidence">
-      <summary className="min-h-touch cursor-pointer content-center text-ink-2 underline underline-offset-3">
+    <details className="text-body-m">
+      <summary className="min-h-11 cursor-pointer content-center text-brand-ink underline underline-offset-4">
         {FEED.spoiler}
       </summary>
       {body}
