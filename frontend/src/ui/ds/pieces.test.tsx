@@ -206,6 +206,22 @@ describe('design system pieces', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
+  it('takes the focus into the sheet when it opens (#1060)', () => {
+    const sheet = (open: boolean) => (
+      <>
+        <button type="button">Filtros</button>
+        <Sheet open={open} onClose={() => {}} title="Filtros">
+          <button type="button">Drama</button>
+        </Sheet>
+      </>
+    )
+    const { rerender } = render(sheet(false))
+    screen.getByRole('button', { name: 'Filtros' }).focus()
+    rerender(sheet(true))
+    const dialog = screen.getByRole('dialog', { hidden: true })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+  })
+
   it('merges a caller’s class over a button’s, and lays out the rest', () => {
     expect(buttonClass({ variant: 'quiet', className: 'px-0' })).toContain(
       'px-0',

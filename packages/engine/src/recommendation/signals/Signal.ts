@@ -6,6 +6,7 @@
 import type { Effect } from 'effect'
 import { pythonError } from '../../compat/python-error.ts'
 import type { Evidence } from '../../evidence/Evidence.ts'
+import type { GenreLabel } from '../../catalog/genre-label.ts'
 import type { RatingScale } from '../../evidence/ruler.ts'
 import type { DataStore } from '../../data/DataStore.ts'
 import type { Environment } from '../../runtime/Environment.ts'
@@ -52,9 +53,10 @@ export interface Round {
   /** A level for one Pessoa's link in place of her Ajuste, unsaved: the
    * preview of an Ajuste (#544). */
   readonly adjustment?: AdjustmentOverride
-  /** A Wikidata genre's label as an Evidência line says it (#1034):
-   * Portuguese where `tag_labels.toml` has the genre; as it is without. */
-  readonly genreLabel?: (label: string) => string
+  /** A Wikidata genre's label as an Evidência line says it (#1034,
+   * #1058): null when it has no Portuguese words, and the line is left
+   * out. Without it, the label as it is. */
+  readonly genreLabel?: GenreLabel
 }
 
 /** One Pessoa's link at a level she has not saved. */
