@@ -1162,7 +1162,9 @@ describe('the marks kept in the browser', () => {
     await user.click(rating('Iara', 1, '8'))
     await user.click(card(2).getByRole('button', { name: 'Trocar' }))
     await user.type(screen.getByLabelText(/Acrescentar/), 'chegou a Ana')
-    expect(screen.getByText(BILLBOARD.reply.kept)).toBeTruthy()
+    expect(
+      screen.getByText(BILLBOARD.reply.kept).getAttribute('aria-hidden'),
+    ).toBeNull()
     expect(Object.keys(localStorage)).toEqual([KEY])
     const before = text()
     cleanup()
@@ -1206,7 +1208,10 @@ describe('the marks kept in the browser', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
     await user.click(card(1).getByRole('button', { name: 'Trocar' }))
     expect(text()).toContain('1 tt9000104 · trocar')
-    expect(screen.queryByText(BILLBOARD.reply.kept)).toBeNull()
+    // Its room stays, unread, so nothing below it moves (#1054).
+    expect(
+      screen.getByText(BILLBOARD.reply.kept).getAttribute('aria-hidden'),
+    ).toBe('true')
     blocked.mockRestore()
   })
 
