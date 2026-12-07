@@ -132,14 +132,27 @@ it('hides once she refuses the permission, and when it was blocked', async () =>
   expect(screen.queryByText(COPY.title)).toBeNull()
 })
 
-it('says so when the server has no Avisos yet', async () => {
+it('does not show while the server has no VAPID key', async () => {
   stubBrowser()
+  const fetch = vi.fn<() => Promise<Response>>(
+    async () => new Response(null, { status: 404 }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  render(<PushOffer link={LINK} />)
+  await waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  await act(async () => {})
+  expect(screen.queryByText(COPY.title)).toBeNull()
+})
+
+it('says so when the key went away between the card and “Quero”', async () => {
+  stubBrowser()
+  render(<PushOffer link={LINK} />)
+  const button = await yes()
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response(null, { status: 404 })),
   )
-  render(<PushOffer link={LINK} />)
-  await userEvent.click(await yes())
+  await userEvent.click(button)
   expect((await screen.findByRole('alert')).textContent).toBe(COPY.failure.off)
 })
 

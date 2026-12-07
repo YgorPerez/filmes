@@ -48,7 +48,11 @@ export function PushSettingsPanel(props: PanelProps) {
   const { view, endpoint, busy, failure, onRemove, onKinds } = props
   return (
     <Section id="avisos" title={COPY.title} lead={COPY.lead}>
-      <HereSwitch here={props.here} busy={busy} onSwitch={props.onSwitch} />
+      <HereSwitch
+        here={view.ready ? props.here : 'unready'}
+        busy={busy}
+        onSwitch={props.onSwitch}
+      />
       {failure && failure !== 'denied' && (
         <Alert>{COPY.failure[failure]}</Alert>
       )}
@@ -69,29 +73,36 @@ const HERE_LINE = {
   denied: COPY.denied,
 } as const
 
+/** The switch, off and disabled while the server has no VAPID key
+ * (`unready`, #922): it says so before any tap. */
 function HereSwitch({
   here,
   busy,
   onSwitch,
-}: Pick<PanelProps, 'here' | 'busy' | 'onSwitch'>) {
+}: Pick<PanelProps, 'busy' | 'onSwitch'> & { here: PushHere | 'unready' }) {
   if (here === 'install' || here === 'unsupported' || here === 'denied')
     return <Alert>{HERE_LINE[here]}</Alert>
   const on = here === 'on'
   return (
     <div className="flex items-center gap-lg">
+      {/* A 44px tall target around the 28px drawn track (#922). */}
       <button
         type="button"
         role="switch"
         aria-checked={on}
         aria-label={COPY.switch}
-        disabled={here === 'checking' || busy}
+        disabled={here === 'checking' || here === 'unready' || busy}
         onClick={() => onSwitch(!on)}
-        className="inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-pill border-(length:--border-width-stroke) border-ink bg-surface-2 p-0.5 disabled:cursor-default disabled:opacity-60 aria-checked:bg-ink"
+        className="group inline-flex h-touch w-14 shrink-0 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-60"
       >
         <span
           aria-hidden
-          className={`size-5 rounded-pill bg-surface transition-transform ${on ? 'translate-x-5' : ''}`}
-        />
+          className="inline-flex h-7 w-12 items-center rounded-pill border-(length:--border-width-stroke) border-ink bg-surface-2 p-0.5 group-aria-checked:bg-ink"
+        >
+          <span
+            className={`size-5 rounded-pill bg-surface transition-transform ${on ? 'translate-x-5' : ''}`}
+          />
+        </span>
       </button>
       <p role="status" className="text-meta text-ink-2">
         {busy ? COPY.state.busy : COPY.state[here]}

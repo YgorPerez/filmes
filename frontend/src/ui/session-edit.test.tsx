@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 // The edit form of an open Session (#372): filled with the current
 // version, posting to its route, and the pages with no form.
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
+import { REQUEST_CHOICES } from './request-choices.copy'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { parseSessionEdit } from '#/content/session-request'
 import { SessionEditScreen } from './session-edit'
 import { SESSION_EDIT } from './session-edit.copy'
@@ -22,9 +26,12 @@ const PAGE = {
     minRating: 8,
     similar: ['tt9006701'],
   },
-  moods: ['leve', 'tenso'],
+  moods: ['leve', 'tenso', 'desconhecido'],
   noMoods: ['leve', 'tenso'],
   ours: TO_PICK,
+  sliders: [POPULARITY],
+  popularTags: POPULAR_TAGS,
+  kind: 'film' as const,
   attendees: ['bruno', 'teo'],
   people: [
     { person: 'bruno', name: 'Bruno', owner: true },
@@ -121,7 +128,13 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   expect(form.closest('form')?.querySelector('details')?.open).toBe(true)
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
-    ok: { moods: [], withPeople: ['Q9000006'], attendees: ['bruno', 'teo'] },
+    ok: {
+      moods: [],
+      withPeople: ['Q9000006'],
+      attendees: ['bruno', 'teo'],
+      // Every slider at its default is a Painel too (#933).
+      panel: {},
+    },
   })
 })
 
@@ -165,4 +178,46 @@ it('saves the form as a Programa from a fold after its own button (#635)', () =>
     'Salvar Programa',
   ])
   expect(screen.getByText(/Programa salvo/)).toBeTruthy()
+})
+
+it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tags (#933)', () => {
+  render(
+    <SessionEditScreen
+      id={ID}
+      page={{
+        ...PAGE,
+        fields: {
+          ...PAGE.fields,
+          panel: { popularity: 4 },
+          tags: ['heist'],
+        },
+      }}
+    />,
+  )
+  const climas = within(
+    screen.getByRole('region', { name: SESSION_EDIT.form.moods }),
+  )
+  expect(climas.getByRole('checkbox', { name: 'leve' })).toHaveProperty(
+    'checked',
+    true,
+  )
+  // The popularity Clima is the slider's step, not a chip.
+  expect(climas.queryByRole('checkbox', { name: 'desconhecido' })).toBeNull()
+  expect(screen.getByRole('slider', { name: POPULARITY.label })).toHaveProperty(
+    'value',
+    '4',
+  )
+  expect(screen.getByRole('link', { name: DJ_PANEL.adjust })).toBeTruthy()
+  const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+  const parsed = parseSessionEdit(new FormData(form as HTMLFormElement))
+  expect(parsed).toMatchObject({
+    ok: { panel: { popularity: 4 }, tags: ['heist'] },
+  })
+})
+
+it('shows the Session’s kind without a choice, as a redo keeps it (#933)', () => {
+  render(<SessionEditScreen id={ID} page={{ ...PAGE, kind: 'show' }} />)
+  expect(screen.getByText('Série')).toBeTruthy()
+  expect(screen.getByText(new RegExp(REQUEST_CHOICES.kindFixed))).toBeTruthy()
+  expect(screen.queryByRole('radio', { name: 'Filme' })).toBeNull()
 })

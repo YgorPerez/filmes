@@ -22,7 +22,7 @@ export const MY_DATA_RESTORE = {
   previewTitle: 'O que entra no seu gosto',
   nothing: 'Nada novo: você já tem tudo o que o pacote traz.',
   fromOther: (from: string) =>
-    `O pacote é de outra conta (a Pessoa "${from}"); o gosto dela entra no seu.`,
+    `O pacote é de outra conta (a Pessoa "${from}"); o gosto dessa Pessoa entra no seu.`,
   kept: (n: number) =>
     n === 1
       ? '1 item que você já tem fica como está.'

@@ -66,7 +66,7 @@ it('another Dono sees no buttons and no questions', () => {
   )
 
   expect(screen.queryAllByRole('button')).toEqual([])
-  expect(screen.getByText(/é ela quem conecta/)).toBeTruthy()
+  expect(screen.getByText(/conecta o próprio Stremio/)).toBeTruthy()
 })
 
 it('asks about yesterday\'s film and an older one, each with a Nota or "Não vi"', () => {
