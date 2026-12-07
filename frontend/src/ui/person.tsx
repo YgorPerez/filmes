@@ -796,7 +796,9 @@ function SessionsWith({ page }: { page: PersonPage }) {
               className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
             >
               <span className="font-semibold">
-                {s.chosen?.title ?? copy.nothingChosen}
+                {s.chosen === null
+                  ? copy.nothingChosen
+                  : (s.chosen.title ?? copy.outsideCatalog)}
               </span>
               <Meta
                 parts={[

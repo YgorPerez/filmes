@@ -186,7 +186,7 @@ const genreLines = (query: TagQuery, genres: ReadonlyArray<string>) =>
         tagLine(query, row, {
           strength: moodGenreStrength(),
           kind: 'metadata',
-          text: `${query.label}: do gênero ${text(row, 'rotulo')}`,
+          text: `${query.label}: do gênero ${(query.round.genreLabel ?? String)(text(row, 'rotulo'))}`,
         }),
         [0, 0, text(row, 'rotulo')],
       )
