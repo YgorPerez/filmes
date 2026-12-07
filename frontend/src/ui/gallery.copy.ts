@@ -16,7 +16,7 @@ const LOOKED_IN = {
 
 export const GALLERY = {
   title: 'Galeria',
-  lead: 'O Catálogo inteiro, filme a filme. Toque numa capa para abrir o filme.',
+  lead: 'O Catálogo inteiro. Toque numa capa para abrir o filme.',
   count: (n: number) => (n === 1 ? '1 filme' : `${thousands(n)} filmes`),
   films: 'Filmes',
   /** The Séries de TV (#531): the switch, the count and the grid. */
@@ -24,7 +24,8 @@ export const GALLERY = {
   shows: 'Séries',
   showCount: (n: number) => (n === 1 ? '1 série' : `${thousands(n)} séries`),
   moreShows: 'Mais séries',
-  showsEmpty: 'Nenhuma série com esses filtros.',
+  showsEmpty: 'Nenhuma série com esses filtros',
+  showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',
   /** The phone's button that opens the filters, with how many are on. */
   filtersOn: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),
@@ -68,7 +69,8 @@ export const GALLERY = {
   looked: (n: number, sort: 'votos' | 'nota' | 'ano' | 'titulo') =>
     `Procurei nos ${thousands(n)} ${LOOKED_IN[sort]} com esses filtros`,
   lookMore: 'Procurar mais',
-  emptySoFar: 'Nenhum filme nesses serviços até aqui.',
+  emptySoFar: 'Nenhum filme nesses serviços até aqui',
+  emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
   sort: 'Ordem',
   sorts: {
     votos: 'Mais votados',
@@ -137,7 +139,8 @@ export const GALLERY = {
     indisponivel: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para indicar: algo deu errado do nosso lado.',
   },
-  empty: 'Nenhum filme com esses filtros.',
+  empty: 'Nenhum filme com esses filtros',
+  emptyHint: 'Tire um filtro, ou todos para ver o Catálogo inteiro.',
   unavailable: 'A Galeria não abriu agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',
 } as const

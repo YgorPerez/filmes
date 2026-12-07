@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { searchFor, searchParam } from '#/content/catalog-search'
 import { SearchScreen } from '#/ui/search-results'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // The Catálogo search's page (#476), where Enter in Explorar's box (#987)
 // leads: every kind the text finds, with no `?q=` an empty search.
@@ -9,6 +10,7 @@ export const Route = createFileRoute('/_owner/buscar')({
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: async ({ deps }) => ({ answer: await searchFor(deps.q, 'all') }),
   component: SearchRoute,
+  pendingComponent: pendingShape('list'),
 })
 
 function SearchRoute() {

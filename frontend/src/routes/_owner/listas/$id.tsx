@@ -5,6 +5,7 @@ import { readListEditor } from '#/content/lists'
 import { FilmListEditor } from '#/ui/film-list-editor'
 import { LIST_EDITOR } from '#/ui/film-list.copy'
 import { useLeaveQuestion } from '#/ui/kit/leave-guard'
+import { pendingShape } from '#/ui/page-skeleton'
 
 // Her Lista's editor (#596, map #459). Someone else's Lista, or one that
 // does not exist, is the 404 inside the shell.
@@ -26,6 +27,7 @@ export const Route = createFileRoute('/_owner/listas/$id')({
     return { list, search }
   },
   component: ListEditorRoute,
+  pendingComponent: pendingShape('list'),
 })
 
 function ListEditorRoute() {

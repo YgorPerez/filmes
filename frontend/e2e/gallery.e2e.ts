@@ -40,10 +40,10 @@ const farolIsOut = (page: Page) =>
     page.getByRole('link', { name: 'O Farol de Areia (2012)' }),
   ).toHaveCount(0)
 
-/** Scrolls down a screen at a time until `done` holds. */
+/** Scrolls down about a screen at a time until `done` holds. */
 async function scrollUntil(page: Page, done: () => Promise<void>) {
   await expect(async () => {
-    await page.mouse.wheel(0, 600)
+    await page.mouse.wheel(0, 1000)
     await done()
   }).toPass({ timeout: 30_000 })
 }
@@ -139,7 +139,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
 
   await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
   await expect(page).toHaveURL(/\/galeria\?premio=Q179808$/)
-  await expect(page.getByText('Nenhum filme com esses filtros.')).toBeVisible()
+  await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
   await openFilters(page)
   await expect(filters(page).getByLabel('Prêmio')).toHaveValue('Q179808')
 })
@@ -224,7 +224,8 @@ test('the rating mode asks before a tab takes the draft away', async ({
   ).toBeVisible()
 
   // Leaving by a link (the footer's: the tabs hide under the action bar
-  // on a phone): the browser asks, and staying keeps the draft.
+  // on a phone): the route asks (the link goes through the router, #995),
+  // and staying keeps the draft.
   const away = page.getByRole('link', { name: 'Créditos das fontes' })
   const asked: string[] = []
   page.once('dialog', (dialog) => {
@@ -232,7 +233,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
     void dialog.dismiss()
   })
   await away.click()
-  await expect.poll(() => asked).toEqual(['beforeunload'])
+  await expect.poll(() => asked).toEqual(['confirm'])
   await expect(page).toHaveURL(/\/galeria\/avaliar/)
   await expect(page.getByText('1 nota a gravar')).toBeVisible()
 
