@@ -24,7 +24,7 @@ import { useFetchForm } from './kit/fetch-form'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
 import { buttonVariants } from './kit/button-variants'
-import { Alert, PostFailed } from './kit/status'
+import { Alert, Notice, PostFailed } from './kit/status'
 import { names } from './session-names'
 import { SESSION_EDIT } from './session-edit.copy'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
@@ -79,13 +79,13 @@ const askedOf = (s: SessionItem) => {
   return [...s.moods, ...s.constraints].join(', ')
 }
 
-/** "para contar" or "contada", and the version once redone (#272). */
+/** "aberta", "para contar" from the day after its current version, or
+ * "contada" (#272, #936); no version number, which is the engine's. */
 function RowState({ session: s }: { session: SessionItem }) {
   const { list } = SESSIONS
   return (
     <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-meta text-ink-2">
       <SessionDate date={s.date} />
-      {s.version > 1 && <span>· {list.version(s.version)}</span>}
       {s.household && (
         <span>
           · {s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}
@@ -96,7 +96,7 @@ function RowState({ session: s }: { session: SessionItem }) {
           s.open ? 'border-ink text-ink' : 'border-rule text-ink-2'
         }`}
       >
-        {s.open ? list.toTell : list.told}
+        {s.toTell ? list.toTell : s.open ? list.open : list.told}
       </span>
     </span>
   )
@@ -175,9 +175,12 @@ export function SessionList({
   sessions,
   pendingOnly = false,
   viewer,
+  deleted = false,
 }: {
   sessions: SessionItem[] | null
   pendingOnly?: boolean
+  /** A Session was just deleted (#936). */
+  deleted?: boolean
   /** The Dono looking: the list links to the Estatísticas of her Sessions
    * (#623). */
   viewer?: string
@@ -225,6 +228,7 @@ export function SessionList({
           </a>
         ))}
       </nav>
+      {deleted && <Notice>{list.deleted}</Notice>}
       {sessions === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : sessions.length === 0 ? (

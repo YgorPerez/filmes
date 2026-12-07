@@ -87,6 +87,10 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await rate(page, 'Rosa', '2')
   await snap(page, info, 'feedback-preenchido')
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${first}\\?feito=contada$`))
   // The told Session opens with the tape given back (#272).
@@ -141,6 +145,10 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   // Session stays open.
   await commentOn(page, 'Teo', 'dormiu')
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
   await expect(page.getByRole('alert')).toContainText(
     'O comentário vai junto da Nota ou do Relato',
   )
@@ -159,6 +167,10 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
     .check()
   await commentOn(page, 'Iara', 'riu muito')
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=contada$`))
   expect(await stillOpen(id)).toBe(false)
 
@@ -210,6 +222,10 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   await snap(page, info, 'feedback-corrigir')
   await rate(page, 'Você', '6')
   await page.getByRole('button', { name: 'Gravar a correção' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar a correção' })
+    .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=corrigida$`))
   await expect(page.getByText('Correção gravada')).toBeVisible()
   await snap(page, info, 'sessao-corrigida')
@@ -255,6 +271,7 @@ test.describe('without the JavaScript', () => {
     await loginAsBruno(page)
     await page.goto(`/sessoes/${id}/contar`)
 
+    // No dialog before the JavaScript: the button posts (#936).
     await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
     await expect(page).toHaveURL(
       new RegExp(`/sessoes/${id}/contar\\?erro=filme$`),

@@ -128,16 +128,19 @@ describe('FeedbackScreen', () => {
 })
 
 describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
-  it('starts on the film with the most stars, and says them', () => {
+  it('says the stars but starts on no film by them: a Trocado had 2 (#936)', () => {
     const { form } = show({
       ...PAGE,
       stars: { tt9000101: 2, tt9000601: 4 },
     })
     expect(
       (screen.getByLabelText(/Pequenos Milagres/) as HTMLInputElement).checked,
-    ).toBe(true)
+    ).toBe(false)
+    expect(
+      (screen.getByLabelText(/O Farol de Areia/) as HTMLInputElement).checked,
+    ).toBe(false)
     expect(screen.getByText(FEEDBACK.form.stars(4))).toBeTruthy()
-    expect(posted(form)).toEqual({ ok: { film: 'tt9000601', reactions: [] } })
+    expect(posted(form)).toEqual({ refused: 'filme' })
   })
 
   it('starts on the film a Dono confirmed for tonight, over the stars (#398)', () => {
@@ -152,7 +155,7 @@ describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
     expect(posted(form)).toEqual({ ok: { film: 'tt9000101', reactions: [] } })
   })
 
-  it('starts on the only film left, and offers the ones that left the shelf', async () => {
+  it('starts on no film, even the only one left, and offers the ones that left the shelf (#936)', async () => {
     const { user, form } = show({
       ...PAGE,
       recommendation: [PAGE.recommendation[0]!],
@@ -160,7 +163,7 @@ describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
     })
     expect(
       (screen.getByLabelText(/O Farol de Areia/) as HTMLInputElement).checked,
-    ).toBe(true)
+    ).toBe(false)
     expect(screen.getByText(FEEDBACK.form.earlier)).toBeTruthy()
     await user.click(screen.getByLabelText(/Sessão Maldita/))
     expect(posted(form)).toEqual({ ok: { film: 'tt9001106', reactions: [] } })
@@ -481,7 +484,7 @@ describe('a told Session’s form (#344)', () => {
   })
 })
 
-it('gives each other Presente her Como foi link to copy, not while correcting', () => {
+it('gives each other Presente her Como foi link to copy, also while correcting (#936)', () => {
   const page = {
     ...PAGE,
     quickLinks: [{ person: 'iara', name: 'Iara', url: 'https://x/como-foi' }],
@@ -492,6 +495,12 @@ it('gives each other Presente her Como foi link to copy, not while correcting', 
   ).toBeTruthy()
   rerender(<FeedbackScreen session={PAGE.id} page={page} correcting />)
   expect(
-    screen.queryByRole('button', { name: 'Copiar link de Iara' }),
-  ).toBeNull()
+    screen.getByRole('button', { name: 'Copiar link de Iara' }),
+  ).toBeTruthy()
+})
+
+it('says “O que vocês viram?” once, the heading naming the films (#936)', () => {
+  render(<FeedbackScreen session={PAGE.id} page={PAGE} />)
+  expect(screen.getAllByText('O que vocês viram?')).toHaveLength(1)
+  expect(screen.getByRole('group', { name: 'O que vocês viram?' })).toBeTruthy()
 })

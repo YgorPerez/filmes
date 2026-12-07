@@ -40,6 +40,7 @@ const SESSION: SessionItem = {
   moods: [],
   constraints: [],
   version: 1,
+  toTell: true,
   additions: [],
 }
 

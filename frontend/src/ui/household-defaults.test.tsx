@@ -245,6 +245,7 @@ describe('the Casa on the Sessions list', () => {
       moods: [],
       constraints: [],
       version: 1,
+      toTell: false,
       additions: [],
     }
     render(
