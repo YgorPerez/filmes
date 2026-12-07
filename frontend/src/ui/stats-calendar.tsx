@@ -74,6 +74,11 @@ export function CalendarSlip({
       <p className="text-meta text-ink-2">
         {copy.streakSpan(streak.start, streak.end)}
       </p>
+      {year === null && (
+        <p className="text-meta text-ink-2">
+          {copy.undated(repeats.first + repeats.repeats)}
+        </p>
+      )}
       {year === null ? (
         <Columns
           caption={copy.years}

@@ -223,10 +223,10 @@ function Comment({
 /** Who wrote it, when, and whether it was edited. */
 function CommentByline({ said }: { said: PublicCommentJson }) {
   return (
-    <p className="flex flex-wrap items-baseline gap-x-3 text-caption text-fg-2 tabular-nums">
+    <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-2 tabular-nums">
       <a
         href={`/u/${encodeURIComponent(said.author)}`}
-        className="text-control-s text-fg underline-offset-3 hover:underline"
+        className="inline-flex min-h-11 min-w-11 items-center text-control-s text-fg underline-offset-3 hover:underline"
       >
         {said.name}
       </a>

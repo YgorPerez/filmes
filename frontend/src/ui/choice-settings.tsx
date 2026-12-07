@@ -12,10 +12,12 @@ import {
   type ChoiceDone,
   type ChoiceRefusal,
 } from '#/content/choice-settings'
+import type { ReactNode } from 'react'
+import { myTastePath } from '#/content/my-taste-tabs'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './choice-settings.copy'
 import { formatNumber } from './kit/format-number'
 import { Screen } from './ds/screen'
-import { MY_TASTE_BACK } from './tab-landings.copy'
+import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
 import { Section, SelectField, Submit } from './person-parts'
@@ -26,6 +28,9 @@ import { Section, SelectField, Submit } from './person-parts'
 // Built with today's primitives; the Você tab restyles it.
 
 type Option = { value: string; label: string }
+
+/** Meu gosto's Ajustes tab (#1044). */
+const ADJUSTMENTS_PATH = myTastePath('afinar', 'ajustes')
 
 /** The steps, each labelled, the default marked; a saved value off the
  * steps comes in as "Outro". */
@@ -135,11 +140,14 @@ function Weights({
   id,
   title,
   lead,
+  note,
   entries,
 }: {
   id: string
   title: string
   lead: string
+  /** A line under the lead, with its link. */
+  note?: ReactNode
   entries: ReadonlyArray<{
     name: string
     label: readonly [string, string]
@@ -149,6 +157,7 @@ function Weights({
 }) {
   return (
     <Section id={id} title={title} lead={lead}>
+      {note}
       {entries.map(({ name, label: [label, hint], value, standard }) => (
         <SelectField
           key={name}
@@ -177,14 +186,14 @@ export function ChoiceSettingsScreen({
 }) {
   if (settings === null)
     return (
-      <Screen title={CHOICE.title} lead={CHOICE.lead} back={MY_TASTE_BACK}>
+      <Screen title={CHOICE.title} lead={CHOICE.lead} back={YOU_BACK}>
         <Alert>{CHOICE.unavailable}</Alert>
       </Screen>
     )
   const { values, defaults } = settings
   const changed = changedCount(values, defaults)
   return (
-    <Screen title={CHOICE.title} lead={CHOICE.lead} back={MY_TASTE_BACK}>
+    <Screen title={CHOICE.title} lead={CHOICE.lead} back={YOU_BACK}>
       {done && <Notice>{CHOICE_DONE[done]}</Notice>}
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
       <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>
@@ -203,6 +212,7 @@ export function ChoiceSettingsScreen({
               id="elos"
               title={CHOICE.links.title}
               lead={CHOICE.links.lead}
+              note={<AdjustmentsNote />}
               entries={Object.keys(defaults.links).map((link) => ({
                 name: linkField(link),
                 label: CHOICE.links.labels[link] ?? [link, ''],
@@ -245,6 +255,23 @@ export function ChoiceSettingsScreen({
         </PostForm>
       )}
     </Screen>
+  )
+}
+
+/** The elos' word on the Ajustes (#1044): the same elos, tuned for her
+ * taste alone, on Meu gosto's Ajustes tab. */
+function AdjustmentsNote() {
+  const { adjustments } = CHOICE.links
+  return (
+    <p className="text-meta text-ink-2">
+      {adjustments.text}{' '}
+      <a
+        href={ADJUSTMENTS_PATH}
+        className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+      >
+        {adjustments.link}
+      </a>
+    </p>
   )
 }
 
