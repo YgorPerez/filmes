@@ -16,6 +16,7 @@ import { CardWanted } from '#/ui/household-list-wanted'
 import { NotFound } from '#/ui/lost'
 import { SessionAttendees } from '#/ui/session-attendees'
 import { SessionScreen } from '#/ui/sessions'
+import { pendingShape } from '#/ui/page-skeleton'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
 
@@ -71,6 +72,7 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     }
   },
   component: SessionRoute,
+  pendingComponent: pendingShape('list'),
   notFoundComponent: () => <NotFound what="session" />,
 })
 

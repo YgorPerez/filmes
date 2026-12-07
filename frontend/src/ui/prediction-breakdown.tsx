@@ -2,6 +2,7 @@ import type { PredictionBreakdown } from '@filmes/engine'
 import { useId, useState } from 'react'
 import type { LoadPredictionBreakdown } from './prediction-breakdown-loader'
 import { BREAKDOWN } from './prediction-breakdown.copy'
+import { PendingLine } from './kit/pending-line'
 
 // "Como chegamos nisso" (#651): how a Presente's Nota prevista came about,
 // under the "previsto" line of the Cartaz's card and of the film sheet.
@@ -99,7 +100,11 @@ function BreakdownSection({
         <PredictionBreakdownPanel breakdown={loaded.breakdown} who={who} />
       ) : (
         <p role="status" className="text-meta text-ink-2">
-          {loaded.state === 'failed' ? BREAKDOWN.failed : BREAKDOWN.loading}
+          {loaded.state === 'failed' ? (
+            BREAKDOWN.failed
+          ) : (
+            <PendingLine label={BREAKDOWN.loading} />
+          )}
         </p>
       )}
     </div>

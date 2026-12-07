@@ -13,6 +13,7 @@ import { nameSearch, readProblemParam } from '#/content/person-action'
 import { Home } from '#/ui/home'
 import { GuideName } from '#/ui/person-name'
 import { StremioReminder } from '#/ui/stremio'
+import { pendingShape } from '#/ui/page-skeleton'
 
 export const Route = createFileRoute('/_owner/')({
   // What a Pergunta do Stremio's answer did (#698), and what the last
@@ -38,6 +39,7 @@ export const Route = createFileRoute('/_owner/')({
     return { home, stremio, shows, shelves: readHomeShelves() }
   },
   component: HomePage,
+  pendingComponent: pendingShape('home'),
 })
 
 function HomePage() {
