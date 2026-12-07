@@ -36,6 +36,26 @@ const PATHS = {
       <path d="M4 15h16M4 19.5h11" />
     </>
   ),
+  // The Diário: an open notebook (#921, the account menu).
+  diary: (
+    <>
+      <path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5z" />
+      <path d="M12 6.5v13" />
+    </>
+  ),
+  // The Listas: lines with a mark each.
+  list: (
+    <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5" />
+  ),
+  // The Casas: a roof over two people.
+  household: (
+    <>
+      <path d="M3.5 10.5L12 4l8.5 6.5" />
+      <circle cx="9.5" cy="12.5" r="2" />
+      <circle cx="15" cy="13" r="1.7" />
+      <path d="M5.5 20c.4-2.4 2-3.7 4-3.7s3.6 1.3 4 3.7M13.5 16.6c1.9-.3 3.6.8 4 3.4" />
+    </>
+  ),
   taste: (
     <path d="M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.3c0 5.2-7.5 9.6-7.5 9.6z" />
   ),

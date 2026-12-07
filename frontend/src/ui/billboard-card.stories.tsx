@@ -535,9 +535,9 @@ export const WhereToWatch: Story = {
   args: { film: { ...FILM, watchProviders: WITH_LOGOS } },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('img', { name: 'Netflix' }),
-    ).toBeVisible()
+    const card = within(canvasElement)
+    await userEvent.click(card.getByText('Mais sobre o filme e opções'))
+    await expect(card.getByRole('img', { name: 'Netflix' })).toBeVisible()
   },
 }
 

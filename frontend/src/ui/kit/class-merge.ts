@@ -121,6 +121,7 @@ export const TOKENS = {
     'tab-safe',
     'top-safe',
     'tab-clearance',
+    'bar-safe',
   ],
 } as const
 

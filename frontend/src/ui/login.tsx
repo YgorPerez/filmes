@@ -11,13 +11,14 @@ import { Alert } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
 import { SiteFooter } from './kit/site-footer'
 import { Slip } from './kit/slip'
+import { BrandBar } from './outside-shell'
 import { Button } from './shadcn/button'
 
 // The pages without a Dono, so outside the app shell: `/entrar`, and
 // `/trakt` before the login (a Dono sees it in the shell).
 //
-// `/entrar`: the case-black bar with "filmes" and one card with the one
-// orange button. The button is a link, since `/auth/google` answers a GET with the
+// `/entrar`: the case-black bar with "filmes", what filmes is (#921) and
+// one card with the one orange button. The button is a link, since `/auth/google` answers a GET with the
 // redirect to Google. When sign-in is off here the orange button says
 // "Tentar de novo" (#345): the retry is the only thing to do there, and the
 // same link lands on Google once the server has sign-in again, or back on
@@ -48,6 +49,47 @@ function LoginLead({
   )
 }
 
+/** What filmes is, above the card (#921): one sentence, a small Cartaz,
+ * and the three steps of a night. The Cartaz is drawn, not a screenshot,
+ * so `/entrar` loads no image. */
+function LoginIntro() {
+  const { intro } = LOGIN
+  const spines = ['bg-genre-blue', 'bg-genre-violet', 'bg-genre-yellow']
+  return (
+    <div className="flex flex-col gap-xl">
+      <p className="font-display text-step-title text-balance">{intro.lead}</p>
+      <ol
+        role="img"
+        aria-label={intro.picture}
+        className="flex flex-col gap-xs rounded-panel bg-case p-md"
+      >
+        {intro.films.map((film, index) => (
+          <li
+            key={film.title}
+            className="flex items-stretch gap-md rounded-case bg-surface py-sm pr-md pl-sm"
+          >
+            <span className={`w-1.5 shrink-0 rounded-pill ${spines[index]}`} />
+            <span className="flex min-w-0 flex-col">
+              <span className="font-display text-row-title">{`${index + 1}. ${film.title}`}</span>
+              <span className="text-meta text-pretty text-ink-2">
+                {film.why}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <ol
+        aria-label={intro.stepsLabel}
+        className="flex list-decimal flex-col gap-2xs pl-2xl"
+      >
+        {intro.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
 /** `deleted`: she just deleted her Conta (#606), and the page says so. */
 export function Login({
   refusal,
@@ -65,12 +107,9 @@ export function Login({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="bg-case">
-        <p className="mx-auto flex min-h-[56px] max-w-[464px] items-center px-2xl font-display text-brand text-case-ink">
-          {LOGIN.brand}
-        </p>
-      </header>
-      <main className="mx-auto w-full max-w-[464px] px-2xl pt-14 pb-3xl sm:pt-24">
+      <BrandBar column="max-w-[464px]" />
+      <main className="mx-auto flex w-full max-w-[464px] flex-col gap-3xl px-2xl pt-3xl pb-3xl sm:pt-14">
+        <LoginIntro />
         <section
           aria-labelledby="entrar"
           className="overflow-hidden rounded-panel"

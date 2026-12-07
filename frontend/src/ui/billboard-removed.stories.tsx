@@ -46,7 +46,7 @@ type Story = StoryObj<typeof meta>
 export const Folded: Story = {
   play: async ({ canvasElement }) => {
     await expect(canvasElement).toHaveTextContent(
-      '2 tirados por nada triste: Pequenos Milagres (triste), Deserto Branco (tearjerker)',
+      '2 tirados por nada triste: Pequenos Milagres (triste), Deserto Branco',
     )
   },
 }
