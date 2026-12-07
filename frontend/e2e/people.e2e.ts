@@ -142,7 +142,7 @@ async function editSeen(page: Page, info: TestInfo) {
   const form = seen.getByRole('form', { name: 'Editar Casa Cheia' })
   await expect(form).toContainText('Editando o Já visto')
   await snap(page, info, 'pessoa-editando')
-  await form.getByRole('radio', { name: '9', exact: true }).check()
+  await form.getByRole('radio', { name: 'Nota 9', exact: true }).check()
   await form.getByRole('button', { name: 'Gravar' }).click()
   await expect(seen.getByRole('status')).toHaveText('Editado')
   await expect(seen).toContainText('nota 9')
