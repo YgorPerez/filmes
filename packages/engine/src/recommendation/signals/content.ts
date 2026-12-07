@@ -123,15 +123,12 @@ ORDER BY s.entidade_id, n.nota DESC, f.titulo, f.ano, n.filme_id
 
 /** The films linked to those entities that are still Candidates: the
  * path's Candidates. `?3` is the round's Candidate ids as a JSON list, so
- * the rest of the catalog never reaches JS. The `+` makes SQLite walk the
- * Candidates' edges (`arestas_por_filme`) and test the entity, which is
- * faster than walking every film of every entity the Pessoa rated.
- *
- * `principal` is for the cast only (null on the other links): whether the
- * actor is among the Candidate's first 3 IMDb credits (`elenco_principal`,
- * spelled out on its two tables so SQLite looks up the one pair instead of
- * building the whole view), and null when IMDb credits nobody on the film. */
-const EDGES = `
+ * the rest of the catalog never reaches JS. `principal` is for the cast
+ * only (null on the other links): whether the actor is among the
+ * Candidate's first 3 IMDb credits (`elenco_principal`, spelled out on its
+ * two tables so SQLite looks up the one pair instead of building the whole
+ * view), and null when IMDb credits nobody on the film. */
+const EDGE_COLUMNS = `
 SELECT c.filme_id AS candidato, c.entidade_id, c.fato_id, c.fonte, c.data,
        CASE WHEN ?1 = 'elenco' AND EXISTS (
            SELECT 1 FROM elenco_principal_imdb p WHERE p.filme_id = c.filme_id
@@ -141,7 +138,12 @@ SELECT c.filme_id AS candidato, c.entidade_id, c.fato_id, c.fonte, c.data,
            WHERE p.filme_id = c.filme_id AND a.item = c.entidade_id
        ) END AS principal,
        ${GENRES('c.filme_id')}
-FROM arestas c
+FROM arestas c`
+
+/** `EDGE_COLUMNS` walking the Candidates' edges (`arestas_por_filme`) and
+ * testing the entity (the `+`): for many entities, or a genre, whose few
+ * entities have most of the Catálogo. */
+const EDGES = `${EDGE_COLUMNS}
 WHERE c.predicado = ?1 AND +c.entidade_id IN (
     SELECT s.entidade_id FROM notas_vigentes n
     JOIN arestas s ON s.filme_id = n.filme_id AND s.predicado = ?1
@@ -149,6 +151,21 @@ WHERE c.predicado = ?1 AND +c.entidade_id IN (
 ) AND c.filme_id IN (SELECT value FROM json_each(?3))
 ORDER BY c.filme_id, c.entidade_id
 `
+
+/** `EDGES` walking the seeds' entities' edges (`arestas_por_entidade`),
+ * `?2` as a JSON list, and testing the Candidate (#1059): the same rows,
+ * five to ten times faster while the entities are few. */
+const EDGES_BY_ENTITY = `${EDGE_COLUMNS}
+WHERE c.predicado = ?1 AND c.entidade_id IN (SELECT value FROM json_each(?2))
+  AND +c.filme_id IN (SELECT value FROM json_each(?3))
+ORDER BY c.filme_id, c.entidade_id
+`
+
+/** Up to how many seed entities a link walks them (`EDGES_BY_ENTITY`):
+ * on the real Catálogo, a Pessoa with a thousand Notas has some 9,700
+ * actors, where walking the Candidates wins, and 900 writers, where it
+ * loses. */
+const BY_ENTITY_MAX = 2000
 
 const fill = (template: string, entity: string): string =>
   template.replace('{}', () => entity)
@@ -342,11 +359,15 @@ const linkEvidence = (
       byEntity.set(entity, [...(byEntity.get(entity) ?? []), row])
     }
 
-    for (const row of yield* db.all(
-      EDGES,
-      ...params,
-      candidatesJson(path.round),
-    )) {
+    const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
+    for (const row of yield* byEntityWalk
+      ? db.all(
+          EDGES_BY_ENTITY,
+          params[0],
+          JSON.stringify([...byEntity.keys()]),
+          candidatesJson(path.round),
+        )
+      : db.all(EDGES, ...params, candidatesJson(path.round))) {
       const candidate = text(row, 'candidato')
       const linked = (byEntity.get(text(row, 'entidade_id')) ?? []).filter(
         (s) => text(s, 'filme_id') !== candidate,

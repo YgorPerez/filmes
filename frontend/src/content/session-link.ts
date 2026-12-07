@@ -15,26 +15,33 @@ const linkSearch = (value: unknown) =>
   sessionLinkSearch((value ?? {}) as Record<string, unknown>)
 
 /** The link, revalidated (`resolveSessionLink`), or null; without it,
- * whether the link was issued for a Session that closed since. With
- * `seen`, the chosen Presente's Quem já viu? too (#543), from the same
- * link, so her films page resolves it once (#1041). */
+ * whether the link was issued for a Session that closed since. */
 export const readSessionLink = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((value: unknown) => ({
-    ...linkSearch(value),
-    seen: (value as { seen?: unknown } | null)?.seen === true,
-  }))
-  .handler(async ({ data: { seen, ...data }, context }) => {
+  .validator(linkSearch)
+  .handler(async ({ data, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appSessionLink, appClosedSessionLink } =
       await import('#/platform/billboard')
     const link = await appSessionLink(data, context.owner?.person ?? null)
-    const { appSeenCheckOfLink } = await import('#/platform/seen-check')
     return {
       link,
       closed: link === null ? await appClosedSessionLink(data) : null,
-      seenCheck: seen && link ? await appSeenCheckOfLink(link) : null,
     }
+  })
+
+/** The chosen Presente's Quem já viu? (#543), apart from the link (#1059):
+ * a Recomendação of its own, which her films page does not wait for. */
+export const readLinkSeenCheck = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(linkSearch)
+  .handler(async ({ data, context }) => {
+    setResponseHeaders(new Headers(sessionLinkHeaders))
+    const { appSessionLink } = await import('#/platform/billboard')
+    const link = await appSessionLink(data, context.owner?.person ?? null)
+    if (!link) return null
+    const { appSeenCheckOfLink } = await import('#/platform/seen-check')
+    return appSeenCheckOfLink(link)
   })
 
 /** The next pair for the chosen Presente (`pairwisePage`), or null. */

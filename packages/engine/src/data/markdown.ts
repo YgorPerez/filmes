@@ -25,9 +25,64 @@ export interface Markdown {
  * BOM kept, and "\r\n" and "\r" read as "\n". */
 const newlines = (text: string): string => text.replace(/\r\n?/g, '\n')
 
+/** The texts parsed last, by path (#1059): a Recomendação reads every
+ * Session's file for the Satisfação, the Aposta's history and the Trocados
+ * recentes, and the YAML of a few big files cost more than the rest of a
+ * Quem já viu?. A path whose text is the same gives back what it gave
+ * before; the frontmatter is read-only (`YamlMapping`), and whoever
+ * changes a document copies it first, as `readSessionFile` does. At most
+ * `PARSED_TEXT` characters of text are kept, the least recently used
+ * leaving first. */
+const parsed = new Map<
+  string,
+  { readonly text: string; readonly markdown: Markdown }
+>()
+
+/** How many characters of text `parsed` keeps. */
+const PARSED_TEXT = 16_000_000
+
+let parsedText = 0
+
+const keepParsed = (path: string, text: string, markdown: Markdown) => {
+  forgetParsed(path)
+  if (text.length > PARSED_TEXT / 4) return
+  parsed.set(path, { text, markdown })
+  parsedText += text.length
+  for (const [old, entry] of parsed) {
+    if (parsedText <= PARSED_TEXT) break
+    parsed.delete(old)
+    parsedText -= entry.text.length
+  }
+}
+
+const forgetParsed = (path: string) => {
+  const entry = parsed.get(path)
+  if (entry === undefined) return
+  parsed.delete(path)
+  parsedText -= entry.text.length
+}
+
 /** Frontmatter and body of a text, as `markdown.ler` splits them. `path`
- * only names the file in the errors. */
+ * only names the file in the errors. The same text at the same path is
+ * parsed once (`parsed`). */
 export const parseMarkdown = (
+  path: string,
+  text: string,
+): Effect.Effect<Markdown, EngineError> =>
+  Effect.suspend(() => {
+    const known = parsed.get(path)
+    if (known !== undefined && known.text === text) {
+      // The most recently used goes last.
+      parsed.delete(path)
+      parsed.set(path, known)
+      return Effect.succeed(known.markdown)
+    }
+    return Effect.tap(splitMarkdown(path, text), (markdown) =>
+      Effect.sync(() => keepParsed(path, text, markdown)),
+    )
+  })
+
+const splitMarkdown = (
   path: string,
   text: string,
 ): Effect.Effect<Markdown, EngineError> =>
