@@ -91,7 +91,9 @@ export const SESSIONS = {
     editPeople: 'Pessoas',
     editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
-    seenIt: 'Já viram um filme?',
+    /** Before "Contar como foi": "Já viu" to one Presente alone (#966). */
+    seenIt: (solo: boolean) =>
+      solo ? 'Já viu um filme?' : 'Já viram um filme?',
     notices: {
       aberta: 'Sessão aberta.',
       regerada:
@@ -151,6 +153,9 @@ export const SESSIONS = {
     again: 'Pedir filme de novo com essa turma',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
+    /** The film they saw, into her own Diário: telling a Session does not
+     * write one (#973). */
+    diary: 'Registrar no Diário',
     /** The Cartaz's stars and comments on the film they saw (#272). */
     onCartaz: 'No Cartaz:',
     stars: (n: number) => `${n} de 5 ★`,
@@ -176,6 +181,15 @@ export const SESSIONS = {
     /** Under the Presentes, before the links to the rating mode of
      * those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
+    /** Under the Presentes of Nova Sessão (#971): a Pessoa made right
+     * there, by name, and checked. */
+    addPerson: {
+      label: 'Mais alguém?',
+      hint: 'escreva o nome; quem vai entrar no site você acrescenta em Pessoas, com o e-mail',
+      submit: 'Acrescentar',
+      submitting: 'Acrescentando…',
+      added: (name: string) => `Pronto: ${name} vai assistir.`,
+    },
     ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
     ratingModeOwnLabel: 'Avaliar o que já vi',
     rule: 'Regra de escolha',

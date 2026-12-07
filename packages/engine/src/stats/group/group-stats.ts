@@ -26,7 +26,7 @@ import { groupCompatibility, type PairStat } from './compatibility.ts'
 import { titleIn } from './films.ts'
 import { pickedBy } from './picked-by.ts'
 import { satisfactionOverTime, type SatisfactionPoint } from './satisfaction.ts'
-import { sessionSwaps } from './swapped.ts'
+import { cartazSeen, sessionSwaps } from './swapped.ts'
 import { tally, type StatsCount } from './tally.ts'
 
 /** The Estatísticas' period: all time or the Sessions of one year. */
@@ -178,9 +178,15 @@ const choiceOf = ({ summary, front }: GroupSession): GroupChosenFilm[] => {
   ]
 }
 
-const mostSwapped = (sessions: ReadonlyArray<GroupSession>): GroupSwap[] => {
-  const swaps = sessions.flatMap(({ front }) =>
-    sessionSwaps(front).map((swap) => ({ ...swap, front })),
+const mostSwapped = (
+  sessions: ReadonlyArray<GroupSession>,
+  seen: ReadonlyMap<string, ReadonlySet<string>>,
+): GroupSwap[] => {
+  const swaps = sessions.flatMap(({ summary, front }) =>
+    sessionSwaps(front, seen.get(summary.id)).map((swap) => ({
+      ...swap,
+      front,
+    })),
   )
   return tally(swaps.map((s) => s.film)).map(({ name, count }) => {
     const mine = swaps.filter((s) => s.film === name)
@@ -229,7 +235,10 @@ export const groupStats = (request: GroupStatsRequest) =>
       versionsPerSession: meanVersions(sessions),
       chosen,
       pickedBy: tally(chosen.flatMap((c) => c.pickedBy)),
-      mostSwapped: mostSwapped(sessions),
+      mostSwapped: mostSwapped(
+        sessions,
+        yield* cartazSeen(sessions.map((s) => s.summary.id)),
+      ),
       moods: tally(sessions.flatMap((s) => askedIn(s.front, 'moods'))),
       constraints: tally(
         sessions.flatMap((s) => askedIn(s.front, 'constraints')),

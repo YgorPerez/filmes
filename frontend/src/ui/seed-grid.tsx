@@ -203,6 +203,8 @@ export function useSeedGrid({
     tiles: [...pickedTiles(chosen, tiles), ...tiles],
     maxPicks,
     kind,
+    /** One Presente: her tiles say "novo pra você" (#966). */
+    solo: attendees.length === 1,
     onToggle,
     onRemove: drop,
     watch,
@@ -253,16 +255,18 @@ function Picks({
 
 /** A tile: the cover, a ring and a check once picked, dim when the picks
  * are full; the title under it, and "novo pra vocês" when no Presente has
- * seen it. */
+ * seen it ("novo pra você" when she is alone, #966). */
 function Tile({
   tile,
   picked,
   dim,
+  solo,
   onToggle,
 }: {
   tile: GridTile
   picked: boolean
   dim: boolean
+  solo: boolean
   onToggle: (tile: GridTile) => void
 }) {
   const label = tileLabel(tile)
@@ -295,7 +299,7 @@ function Tile({
       </button>
       {tile.newToThem && (
         <span className="font-display text-label text-ink-2 uppercase">
-          {SEED_GRID.newToThem}
+          {SEED_GRID.newTo(solo)}
         </span>
       )}
     </li>
@@ -333,7 +337,11 @@ export function SeedGrid({
   onRemove,
   watch,
   kind,
-}: ReturnType<typeof useSeedGrid> & { chosen: readonly ChosenFilm[] }) {
+  solo = false,
+}: Omit<ReturnType<typeof useSeedGrid>, 'solo'> & {
+  chosen: readonly ChosenFilm[]
+  solo?: boolean
+}) {
   const heading = useId()
   if (state === 'refused') return null
   const picked = new Set(chosen.map((film) => film.id))
@@ -365,6 +373,7 @@ export function SeedGrid({
               tile={tile}
               picked={picked.has(tile.id)}
               dim={full && !picked.has(tile.id)}
+              solo={solo}
               onToggle={onToggle}
             />
           ))}

@@ -66,6 +66,15 @@ export const Filled: Story = {
     await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()
+    // Nova Sessão's folds, in its order, Salvar como Programa above
+    // Salvar e refazer (#971).
+    const folds = [...canvasElement.querySelectorAll('details > summary')]
+    await expect(folds.map((fold) => fold.textContent)).toEqual([
+      'Parecido com um filme?',
+      'Com um diretor ou ator?',
+      'Mais opções',
+      'Salvar como Programa',
+    ])
   },
 }
 

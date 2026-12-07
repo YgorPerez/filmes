@@ -12,7 +12,9 @@ import { RATING_SCALE } from './rating-scale.copy'
 // Two ways in. With `name`, the cells are radios of a form that posts
 // before the JavaScript (`formValue` gives each one's value, `none` adds the
 // "sem Nota" option). With `onRate`, they are buttons that rate on a tap,
-// `value` pressed.
+// `value` pressed. With `submit` (#970), they are the form's submit buttons,
+// each posting its Nota as that field: one tap rates, with or without the
+// JavaScript.
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
@@ -48,6 +50,7 @@ type FieldProps = Common & {
   none?: string
   required?: boolean
   onRate?: never
+  submit?: never
 }
 
 type TapProps = Common & {
@@ -56,9 +59,21 @@ type TapProps = Common & {
   /** The Nota pressed. */
   value?: number | null
   name?: never
+  submit?: never
 }
 
-export type RatingScaleProps = FieldProps | TapProps
+type SubmitProps = Common & {
+  /** The form field each cell, a submit button, posts its Nota as. */
+  submit: string
+  /** The Nota pressed. */
+  value?: number | null
+  /** The form is posting. */
+  disabled?: boolean
+  name?: never
+  onRate?: never
+}
+
+export type RatingScaleProps = FieldProps | TapProps | SubmitProps
 
 /** The ends of the scale, which the cells' names already say. */
 function Ends() {
@@ -101,16 +116,29 @@ function Radios({
   )
 }
 
-function Buttons({ onRate, value }: Pick<TapProps, 'onRate' | 'value'>) {
+function Buttons({
+  onRate,
+  submit,
+  value,
+  disabled,
+}: {
+  onRate?: (n: number) => void
+  submit?: string
+  value?: number | null
+  disabled?: boolean
+}) {
   return (
     <div className={GRID}>
       {SCALE.map((n) => (
         <button
           key={n}
-          type="button"
+          type={submit === undefined ? 'button' : 'submit'}
+          name={submit}
+          value={submit === undefined ? undefined : String(n)}
+          disabled={disabled}
           aria-label={RATING_SCALE.option(n)}
           aria-pressed={value === n}
-          onClick={() => onRate(n)}
+          onClick={onRate && (() => onRate(n))}
           className={`${CELL} outline-none`}
         >
           <span aria-hidden="true" className={DISC}>
@@ -134,14 +162,19 @@ export function RatingScale(props: RatingScaleProps) {
     ? 'mb-xs font-display text-field-label'
     : 'sr-only'
   const hintLine = hint && <p className="text-meta text-ink-2">{hint}</p>
-  if (props.onRate)
+  if (props.onRate || props.submit !== undefined)
     return (
       <div role="group" aria-labelledby={id} className="flex flex-col gap-xs">
         <span id={id} className={nameClass}>
           {label}
         </span>
         {hintLine}
-        <Buttons onRate={props.onRate} value={props.value} />
+        <Buttons
+          onRate={props.onRate}
+          submit={props.submit}
+          value={props.value}
+          disabled={'disabled' in props ? props.disabled : undefined}
+        />
         {ends && <Ends />}
       </div>
     )

@@ -49,6 +49,15 @@ export const NoReaction: Story = {
 /** No Session started from the Casa yet. */
 export const Empty: Story = {
   args: { history: { sessions: [], satisfaction: [], reviewYears: [] } },
+  // Why a Session of the same people is not here, and the way to one
+  // (#973).
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', {
+        name: 'Abrir uma Sessão pela Casa',
+      }),
+    ).toBeVisible()
+  },
 }
 
 /** The Sessions did not open. */

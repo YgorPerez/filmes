@@ -9,7 +9,6 @@ import { HouseholdList } from '#/ui/households'
 // The Casas the Dono is in (#487), under the Pessoas tab. `feito=excluida`:
 // one was just deleted; `erro=casa`: the Casa a form was about is gone.
 export const Route = createFileRoute('/_owner/casas/')({
-  staticData: { wide: true },
   validateSearch: (search) => ({
     feito: isHouseholdsNotice(search.feito) ? search.feito : undefined,
     erro: isHouseholdsRefusal(search.erro) ? search.erro : undefined,

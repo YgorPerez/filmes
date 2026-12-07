@@ -10,7 +10,7 @@ import { SITE_FOOTER } from './site-footer.copy'
 export const CREDITS_PATH = '/creditos'
 
 /** The page's column, so the footer shares its left edge: `page` the
- * 720px of most pages, `wide` the 1040px of a two-column page from 900px,
+ * 720px of most pages, `wide` the app frame's, 1040px from 900px on every Dono page (#973),
  * `link` the Session link's 640px, `card` the 464px of `/entrar`'s card. */
 const WIDTHS = {
   page: 'max-w-page',
