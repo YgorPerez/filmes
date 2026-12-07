@@ -522,9 +522,11 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
     >
       {head && (
         <>
-          <p className="flex justify-between gap-sm text-control-s text-fg-2 uppercase">
+          {/* "Fato sobre 1 de 1" stays whole: on a narrow card it goes
+              under the title rather than breaking in two (#1060). */}
+          <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
             <span>{open ? card.why : card.whyClosed}</span>
-            <span className="font-medium tracking-normal normal-case">
+            <span className="font-medium tracking-normal whitespace-nowrap normal-case">
               {film.coverage}
             </span>
           </p>
