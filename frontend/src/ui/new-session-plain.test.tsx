@@ -92,7 +92,8 @@ it('posts the Painel’s sliders, and its line links to it, before the JavaScrip
     )?.value,
   ).toBe('3')
   const line = doc.querySelector('a[href="#painel"]')
-  expect(line?.textContent).toBe(DJ_PANEL.allDefault)
+  expect(line?.textContent).toBe(DJ_PANEL.adjust)
+  expect(line?.nextElementSibling?.textContent).toBe(DJ_PANEL.allDefault)
   expect(doc.getElementById('painel')?.className).not.toContain('hidden')
   expect(doc.body.textContent).not.toContain(DJ_PANEL.done)
 })
@@ -108,4 +109,26 @@ it('offers the popular tags as checkboxes before the JavaScript (#588)', () => {
     POPULAR_TAGS.map((tag) => tag.name),
   )
   expect(doc.querySelector('input[type="search"][name="tags"]')).toBeNull()
+})
+
+it('with an open Session of today, offers Continuar nela beside Recomendar and no empty "Abrir outra" (#933)', () => {
+  const doc = page(
+    renderToString(
+      <NewSession
+        options={{
+          ...OPTIONS,
+          today: {
+            id: '2026-11-20-bruno',
+            attendees: [{ person: 'bruno', name: 'Bruno', owner: true }],
+          },
+        }}
+      />,
+    ),
+  )
+  const buttons = [...doc.querySelectorAll('button[type="submit"]')].map(
+    (b) => b.textContent,
+  )
+  expect(buttons).toContain(SESSIONS.form.continueToday)
+  expect(buttons).toContain(SESSIONS.form.submit)
+  expect(doc.body.textContent).not.toContain(SESSIONS.form.another)
 })

@@ -50,7 +50,7 @@ function Friend({ friend }: { friend: FriendWatched }) {
       <p className="text-meta text-ink-2">
         <a
           href={`/u/${person.handle}#diario-${entry.id}`}
-          className="font-semibold text-ink underline-offset-3 hover:underline"
+          className="tap-target font-semibold text-ink underline-offset-3 hover:underline"
         >
           {who}
         </a>

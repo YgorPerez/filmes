@@ -134,7 +134,9 @@ function WatchingRow({
 }) {
   return (
     <li className="flex flex-col gap-md rounded-card border border-rule bg-surface p-md">
-      <div className="flex items-start gap-md">
+      {/* The title's link covers the card's top (#922): the cover and the
+          lines are one target, and "Vi" sits above it. */}
+      <div className="relative flex items-start gap-md">
         <FilmCover
           poster={entry.cover}
           title={entry.title}
@@ -144,7 +146,10 @@ function WatchingRow({
         />
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
           <h3 className="font-display text-row-title">
-            <a href={titlePath(entry.show, 'show')} className="underline">
+            <a
+              href={titlePath(entry.show, 'show')}
+              className="underline after:absolute after:inset-0 after:content-['']"
+            >
               {entry.title}
             </a>
           </h3>
@@ -153,7 +158,7 @@ function WatchingRow({
           </p>
           <p className="truncate text-meta text-ink-2">{entry.next.title}</p>
         </div>
-        <PostForm action={target.action} className="shrink-0">
+        <PostForm action={target.action} className="relative shrink-0">
           {(busy) => (
             <>
               <ShowFormFields target={target} show={entry.show} />
@@ -183,7 +188,7 @@ function WatchingRow({
 /** A finished show: cover, title, the last episode. */
 function FinishedRow({ entry }: { entry: ShowEntry }) {
   return (
-    <li className="flex items-center gap-md">
+    <li className="relative flex items-center gap-md">
       <FilmCover
         poster={entry.cover}
         title={entry.title}
@@ -194,7 +199,7 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
       <div className="flex min-w-0 flex-col">
         <a
           href={titlePath(entry.show, 'show')}
-          className="truncate font-display text-row-title underline"
+          className="truncate font-display text-row-title underline after:absolute after:inset-0 after:content-['']"
         >
           {entry.title}
         </a>
