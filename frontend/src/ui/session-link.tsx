@@ -6,6 +6,7 @@ import { Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './kit/shelf-label'
 import { FilmCover } from './kit/film-cover'
+import { NOMINATE } from './nominate.copy'
 import { PARTICIPATION } from './session-link.copy'
 import { sessionPath } from '#/content/session-paths'
 import { SessionAllYes } from './session-all-yes'
@@ -278,12 +279,20 @@ function LinkFilmRow({
           {film.title}
         </p>
         <FilmFacts film={film} />
+        {film.nomination && (
+          <p className="font-display text-meta text-ink">
+            {NOMINATE.by(film.nomination.by)}
+          </p>
+        )}
         {film.mine ? (
           <p className="text-meta text-ink-2">
             {PARTICIPATION.mine(film.mine)}
           </p>
         ) : (
-          arrived && (
+          // Her own Indicação came in after her Votos too, but she knows
+          // it (#935).
+          arrived &&
+          !film.nomination?.yours && (
             <p className="text-meta font-bold text-ink">
               {PARTICIPATION.arrived}
             </p>

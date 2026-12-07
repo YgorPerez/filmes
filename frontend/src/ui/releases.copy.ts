@@ -7,7 +7,6 @@ export const RELEASES = {
     coming: 'Nada estreando nos próximos meses.',
   },
   sort: { label: 'Ordenar', data: 'Data', nota: 'Nota prevista' },
-  week: (monday: string) => `Semana de ${monday}`,
   predicted: (value: number) =>
     `previsto ${value.toLocaleString('pt-BR', {
       minimumFractionDigits: 1,

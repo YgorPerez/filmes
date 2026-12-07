@@ -12,7 +12,7 @@ import { expect, test } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
 import { nominateAction, nominateAnswer } from './nominate'
-import { issueSessionLink } from './session-link'
+import { issueSessionLink, resolveSessionLink } from './session-link'
 
 const ORIGIN = 'https://cinema.example'
 const SAME = { origin: 'null', 'sec-fetch-site': 'same-origin' }
@@ -58,19 +58,43 @@ const nominate = (
     null,
   )
 
-test('a guest nominates a film and goes back to the list, where it is', async () => {
+test('a guest nominates a film and goes back to the list, which says it went in', async () => {
   const fixture = useFixture()
   const setup = await linkSession(fixture)
   try {
     const done = await nominate(setup, setup.film.id)
     expect(done.status).toBe(303)
     expect(done.headers.get('location')).toBe(
-      sessionLinkPath(setup.session, setup.link.chave, 'teo'),
+      `${sessionLinkPath(setup.session, setup.link.chave, 'teo')}&indicado=${setup.film.id}`,
     )
     const { frontmatter } = await fixture.ok(readSession(setup.session))
     expect(shownFilms(currentVersion(frontmatter)).map((f) => f.id)).toContain(
       setup.film.id,
     )
+  } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test('the link names her own Indicação "indicado por você", and Bruno sees her name (#935)', async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  try {
+    await nominate(setup, setup.film.id)
+    const seenBy = async (presente: string, viewer: string | null) => {
+      const view = await resolveSessionLink(
+        { ...setup.link, presente },
+        setup.engine,
+        setup.database,
+        viewer,
+      )
+      return view?.films.find((f) => f.id === setup.film.id)?.nomination
+    }
+    expect(await seenBy('teo', null)).toEqual({ by: ['você'], yours: true })
+    expect(await seenBy('bruno', 'bruno')).toEqual({
+      by: ['Teo'],
+      yours: false,
+    })
   } finally {
     await setup.engine.dispose()
   }
