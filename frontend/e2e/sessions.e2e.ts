@@ -1173,10 +1173,12 @@ test('the Dono nominates a film from a sheet on her Cartaz', async ({
   // back to the Cartaz until the sheet opens.
   const cartaz = `/sessoes/${opened.session.id}`
   const sheet = page.getByRole('dialog', { name: 'Indicar um filme' })
+  const nominate = page.getByRole('link', { name: 'Indicar um filme' })
   await expect(async () => {
     if (!page.url().endsWith(cartaz)) await page.goto(cartaz)
-    await openMenu(page)
-    await page.getByRole('link', { name: 'Indicar um filme' }).click()
+    // A lost tap leaves the menu open: opening it again would close it.
+    if (!(await nominate.isVisible())) await openMenu(page)
+    await nominate.click({ timeout: 2000 })
     await expect(sheet).toBeVisible({ timeout: 2000 })
   }).toPass()
   // No Buscar: the search runs as she types.
