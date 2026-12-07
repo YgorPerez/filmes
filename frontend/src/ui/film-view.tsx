@@ -9,7 +9,7 @@ import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import { titlePath } from '#/content/paths'
 import type { ShowDone } from '#/content/show-progress'
 import { AgeRating } from './age-rating'
-import { EvidenceLine } from './ds/evidence-line'
+import { EvidenceKey, EvidenceLine } from './ds/evidence-line'
 import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { shortDate } from './dates'
@@ -269,6 +269,9 @@ function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
       {lines.length === 0 ? (
         <p className="text-body-m text-fg-2">{FILM_PAGE.withoutFact}</p>
       ) : (
+        <EvidenceKey />
+      )}
+      {lines.length > 0 && (
         <ul aria-label={title} className="flex flex-col gap-3">
           {lines.map((line) => (
             <EvidenceLine

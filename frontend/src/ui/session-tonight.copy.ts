@@ -73,4 +73,6 @@ export const SURPRISE = {
   drop: 'Deixa pra lá',
   done: 'Todos os filmes da lista já saíram no sorteio.',
   again: 'Sortear de novo',
+  /** For the reader while the draw comes (#1041). */
+  drawing: 'Sorteando…',
 } as const

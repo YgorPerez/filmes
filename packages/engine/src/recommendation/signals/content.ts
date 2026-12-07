@@ -212,6 +212,9 @@ interface LinkPath {
   readonly level: Level
   readonly weight: number
   readonly wording: (typeof WORDING)[Link]
+  /** The entity's label as the line says it: a genre in Portuguese where
+   * `tag_labels.toml` has it (#1034). */
+  readonly entityLabel: (label: string) => string
 }
 
 /** One edge of a Candidate to an entity, with the seeds linked to it. */
@@ -302,7 +305,7 @@ const edgeEvidence = (
       makeEvidence({
         person: path.person,
         filmId: candidate,
-        text: `${fill(path.wording.node, edge.entity)}, ${highRatings(high)}`,
+        text: `${fill(path.wording.node, path.entityLabel(edge.entity))}, ${highRatings(high)}`,
         source: text(edge.row, 'fonte'),
         date: text(edge.row, 'data'),
         strength: edge.adjust(genreStrength(nodeStrength, path.link, shares)),
@@ -386,6 +389,8 @@ export const content: Signal = {
             level,
             weight: linkWeight * weights.adjustment.level[level],
             wording: WORDING[link],
+            entityLabel:
+              link === 'genre' ? (round.genreLabel ?? String) : String,
           },
           { out, seeds },
         )

@@ -3,7 +3,6 @@ import { within } from '#/content/form-fields'
 import { guestImportPath, guestJoinSearch } from '#/content/guest-link'
 import { nominatePath } from '#/content/nominate-address'
 import { pairwisePath } from '#/content/pairwise-address'
-import { readLinkSeenCheck } from '#/content/session-link'
 import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
 import { Notice } from '#/ui/kit/status'
@@ -27,24 +26,14 @@ export const Route = createFileRoute('/participar/')({
         ? search.indicado
         : undefined,
   }),
-  loaderDeps: ({ search: { sessao, chave, presente, vistos } }) => ({
-    sessao,
-    chave,
-    presente,
-    vistos,
-  }),
-  // Once she pressed Pronto, the grid waits for the next visit.
-  loader: async ({ deps: { vistos, ...link } }) => ({
-    seenCheck:
-      vistos === 'feito' ? null : await readLinkSeenCheck({ data: link }),
-  }),
   component: SessionLinkFilms,
 })
 
 function SessionLinkFilms() {
-  const { participation } = Route.useRouteContext()
+  // Her Quem já viu? comes with the link (`participar.tsx`); once she
+  // pressed Pronto, the grid waits for the next visit.
+  const { participation, seenCheck } = Route.useRouteContext()
   const search = Route.useSearch()
-  const { seenCheck } = Route.useLoaderData()
   const selected = participation?.selected
   if (!participation || !selected || !search.chave) return null
   // Once her Votos are in, or Hoje é este is out (#583).

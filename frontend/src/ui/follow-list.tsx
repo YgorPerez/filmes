@@ -7,6 +7,8 @@ import { SkeletonText } from './ds/skeleton'
 import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { FOLLOW_LIST } from './follow.copy'
 import { SocialPage } from './social-page'
+import { useBack } from './came-from'
+import { ProfileSearch } from './profile-search'
 
 // `/u/<handle>/seguidores` and `/u/<handle>/seguindo` (#599, map #459; on
 // the design system in #993): who follows a Perfil, or whom it follows,
@@ -34,25 +36,45 @@ export function FollowListScreen({
   name,
   list,
   more,
+  own = false,
 }: {
   side: FollowListSide
+  /** Her own lists (#1039): said to her, and, empty, the people search. */
+  own?: boolean
   handle: string
   name: string
   list: FollowListView
   /** The next page; none, the list holds what it has. */
   more?: MorePages
 }) {
-  const copy = FOLLOW_LIST[side]
+  const theirs = FOLLOW_LIST[side]
+  const mine = FOLLOW_LIST.own[side]
+  const copy = {
+    title: (who: string) => (own ? mine.title : theirs.title(who)),
+    empty: (who: string) => (own ? mine.empty : theirs.empty(who)),
+    emptyHint: own ? mine.emptyHint : theirs.emptyHint,
+  }
+  const back = useBack({ href: `/u/${handle}`, label: FOLLOW_LIST.back(name) })
   return (
     <SocialPage
       title={copy.title(name)}
       lead={FOLLOW_LIST.total(list.total)}
-      back={{ href: `/u/${handle}`, label: FOLLOW_LIST.back(name) }}
+      back={back}
     >
       {list.people.length === 0 ? (
-        <EmptyState icon="friends" title={copy.empty(name)}>
-          {copy.emptyHint}
-        </EmptyState>
+        <>
+          <EmptyState icon="friends" title={copy.empty(name)}>
+            {copy.emptyHint}
+          </EmptyState>
+          {own && side === 'following' && (
+            <ProfileSearch
+              query=""
+              results={[]}
+              suggestions={[]}
+              suggest={false}
+            />
+          )}
+        </>
       ) : (
         <PagedList
           items={list.people}

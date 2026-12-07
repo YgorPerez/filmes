@@ -25,9 +25,10 @@ export const GALLERY_RATING = {
   notSeen: 'Não vi',
   rewatch: 'Já vi, mas reveria',
   close: 'Fechar',
-  /** The mark on a poster with something in the draft. */
+  /** The mark on a poster with something in the draft, as the Galeria
+   * writes a Já vi (#1035). */
   marked: (value: number | 'seen') =>
-    value === 'seen' ? 'vi' : `nota ${value}`,
+    value === 'seen' ? 'Já vi' : `Já vi · ${value}`,
   /** What waits for Pronto: not written yet (#968). */
   pending: (ratings: number, seen: number) =>
     seen === 0

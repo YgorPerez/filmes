@@ -149,6 +149,8 @@ export const PERSON = {
             ? 'mais ou menos'
             : 'não gostou',
     nothingChosen: 'sem filme escolhido',
+    /** The chosen film the Catálogo does not have (#1034). */
+    outsideCatalog: 'um filme fora do Catálogo',
   },
   removePerson: {
     title: 'Tirar Pessoa',
@@ -499,11 +501,11 @@ export const PERSON = {
     const tag = /^tag: (.+)$/.exec(text)?.[1]
     return tag === undefined ? `“${text}”` : `Marcou com a tag “${tag}”`
   },
-  /** Where a target's title leads: the film on the IMDb, an entity on the
-   * Wikidata. */
+  /** Where a target's title leads: the film to its page in the app
+   * (#1039), an entity to the Wikidata. */
   targetUrl: (id: string) =>
     id.startsWith('tt')
-      ? `https://www.imdb.com/title/${id}/`
+      ? `/filme/${encodeURIComponent(id)}`
       : `https://www.wikidata.org/wiki/${id}`,
   /** An engine label in plain words: "tag: chuva" is the tag “chuva”. */
   plainLabel: (label: string) => label.replace(/^tag: (.+)$/, 'a tag “$1”'),
