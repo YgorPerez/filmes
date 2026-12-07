@@ -152,6 +152,19 @@ describe('the tag search', () => {
     expect(titles(out)).toEqual(['Dia de Feira'])
   })
 
+  test('finds a tag by the start of its pt-BR label alone (#933)', async () => {
+    const fixture = useFixture()
+    writeFileSync(
+      join(fixture.config, 'tag_labels.toml'),
+      '[writers]\nlabel = "escritores"\n',
+    )
+
+    const found = await fixture.ok(searchTags({ query: 'escri' }))
+    expect(found.tags).toEqual([
+      expect.objectContaining({ name: 'writers', label: 'escritores' }),
+    ])
+  })
+
   test('the same tag by its name and its label is asked once', async () => {
     const fixture = useFixture()
     writeFileSync(

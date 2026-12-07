@@ -2,7 +2,7 @@
 // Pessoa subscribes her browser, lists her devices, takes one out and
 // picks the Aviso kinds each takes, through `/avisos/inscricao`.
 import { makeEngine, NOTIFICATION_KINDS } from '@filmes/engine'
-import { expect, test } from 'vite-plus/test'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture'
 import { PUSH_SETTINGS } from '#/ui/push-settings.copy'
 import { pushAction, pushSettings } from './push'
@@ -39,6 +39,7 @@ function usePushFixture() {
 test('subscribing stores her browser with its device label, and taking it out removes it', async () => {
   const { engine, act } = usePushFixture()
   expect(await pushSettings('iara', engine)).toEqual({
+    ready: false,
     kinds: ['reminder', 'invite', 'arrival'],
     devices: [],
   })
@@ -52,10 +53,12 @@ test('subscribing stores her browser with its device label, and taking it out re
     kinds: null,
   }
   expect(await on.json()).toEqual({
+    ready: false,
     kinds: ['reminder', 'invite', 'arrival'],
     devices: [device],
   })
   expect(await pushSettings('iara', engine)).toEqual({
+    ready: false,
     kinds: ['reminder', 'invite', 'arrival'],
     devices: [device],
   })
@@ -63,6 +66,16 @@ test('subscribing stores her browser with its device label, and taking it out re
   const off = await act({ action: 'unsubscribe', endpoint: PHONE.endpoint })
   expect(off.status).toBe(200)
   expect((await pushSettings('iara', engine))?.devices).toEqual([])
+})
+
+afterEach(() => vi.unstubAllEnvs())
+
+test('says whether the server can send Avisos: it has the VAPID key', async () => {
+  const { engine } = usePushFixture()
+  vi.stubEnv('FILMES_VAPID_CHAVE', '')
+  expect((await pushSettings('iara', engine))?.ready).toBe(false)
+  vi.stubEnv('FILMES_VAPID_CHAVE', 'a-key')
+  expect((await pushSettings('iara', engine))?.ready).toBe(true)
 })
 
 test('sets the Aviso kinds of one of her devices', async () => {

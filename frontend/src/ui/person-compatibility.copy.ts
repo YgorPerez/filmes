@@ -5,7 +5,7 @@
 export const COMPATIBILITY = {
   title: 'Compatibilidade',
   lead: (name: string) =>
-    `O quanto ${name} concorda com cada Pessoa nos filmes a que as duas deram nota, cada nota lida na escala de quem a deu.`,
+    `O quanto ${name} concorda com cada Pessoa nos filmes com nota dos dois lados, cada nota lida na escala de quem a deu.`,
   /** No Pessoa shares the minimum of films with her. */
   none: (name: string, minShared: number) =>
     `Ainda ninguém deu nota a ${minShared} filmes que ${name} também avaliou: a compatibilidade aparece a partir daí.`,

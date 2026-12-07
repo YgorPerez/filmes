@@ -32,6 +32,7 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  recommendNew,
   roomForOpenSessions,
   snap,
   test,
@@ -41,24 +42,29 @@ import {
 // the 30 a Conta keeps open (#527).
 test.beforeAll(() => roomForOpenSessions(200))
 
-/** Opens a new Session from the form: "Recomendar", or "Abrir outra" when
- * the Dono already has an open Session of today (#548). */
-const ask = (page: Page) =>
-  page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
+/** Opens a new Session from the form (`recommendNew`). */
+const ask = recommendNew
 
-/** A Clima asked, apart from the same chip under "Nada de" (#346); in
- * the Painel (#493), which on a phone is a sheet. */
+/** A Clima asked, apart from the same chip under "Nada de" (#346); on the
+ * page, outside the Painel (#933). */
 const mood = (page: Page, name: string) =>
   page
-    .getByRole('group', { name: 'Clima', exact: true, includeHidden: true })
+    .getByRole('region', { name: 'Clima', exact: true })
     .getByRole('checkbox', { name, includeHidden: true })
 
-/** Does `act` in the Painel: on a phone its line opens the sheet first,
- * and Esc closes it after. */
+/** What "Ajustar o Painel" says beside it: the steps off the default,
+ * the tags, the Parecido (#933). */
+const panelLine = (page: Page) =>
+  page
+    .getByRole('link', { name: 'Ajustar o Painel' })
+    .locator('xpath=following-sibling::span')
+
+/** Does `act` in the Painel: on a phone "Ajustar o Painel" opens the
+ * sheet first, and Esc closes it after. */
 async function inPanel(page: Page, act: () => Promise<void>) {
   const panel = page.locator('#painel')
   const sheet = !(await panel.isVisible())
-  if (sheet) await page.getByRole('link', { name: /^Painel:/u }).click()
+  if (sheet) await page.getByRole('link', { name: 'Ajustar o Painel' }).click()
   await act()
   if (sheet) {
     await page.keyboard.press('Escape')
@@ -66,8 +72,7 @@ async function inPanel(page: Page, act: () => Promise<void>) {
   }
 }
 
-const checkMood = (page: Page, name: string) =>
-  inPanel(page, () => mood(page, name).check())
+const checkMood = (page: Page, name: string) => mood(page, name).check()
 
 /** Nova Sessão once it has hydrated: the bar by Recomendar says the night
  * only then, and a click before it posts the form plainly. */
@@ -351,8 +356,8 @@ test('a step of the Painel goes into the Session’s version (#493)', async ({
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const line = page.getByRole('link', { name: /^Painel:/u })
-  await expect(line).toHaveText('Tudo no padrão')
+  const line = panelLine(page)
+  await expect(line).toHaveText('tudo no padrão')
   await inPanel(page, async () => {
     const slider = page.getByRole('slider', {
       name: 'Conhecido ↔ Desconhecido',
@@ -389,9 +394,7 @@ test('a tag the picker finds goes into the Session’s version (#588)', async ({
     .getByRole('group', { name: 'Como enemies to lovers pesa' })
     .getByRole('button', { name: 'só' })
     .click()
-  await expect(page.getByRole('link', { name: /^Painel:/u })).toHaveText(
-    'só enemies to lovers',
-  )
+  await expect(panelLine(page)).toHaveText('só enemies to lovers')
   await snap(page, info, 'sessoes-nova-tags')
   await ask(page)
   await expect(page).toHaveURL(
@@ -423,7 +426,7 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   const second = grid.getByRole('listitem').nth(1).getByRole('button')
   await second.click()
   await expect(page.getByText('Sua escolha · 2')).toBeVisible()
-  await expect(page.getByRole('link', { name: /^Painel:/u })).toContainText(
+  await expect(panelLine(page)).toContainText(
     'parecidos com O Farol de Areia (2012) e ',
   )
   await snap(page, info, 'sessoes-nova-sementes')
@@ -740,10 +743,35 @@ async function expectSwapped(
 // two films she liked more; the answers wait on the Session's page until
 // the Dono records them.
 
-/** Prefers one film of the first pair and has not seen the second pair;
- * gives the form and the two films of the first pair. */
+/** The fixture's groups (`tests/fixture/config/film_groups.toml`, #940). */
+const FIXTURE_GROUPS = [
+  'Faróis e marés',
+  'Barulho e fronteira',
+  'Casa cheia',
+  'Inverno e estrada',
+]
+
+/** The Escolha de grupo comes first for a Presente with few Notas (#415,
+ * #940): she picks "Faróis e marés". */
+async function pickAGroup(participant: Page, info: TestInfo) {
+  const groups = participant.getByRole('form', {
+    name: 'Qual destes grupos tem mais a sua cara?',
+  })
+  await expect(groups.getByRole('checkbox')).toHaveCount(FIXTURE_GROUPS.length)
+  for (const group of FIXTURE_GROUPS)
+    await expect(groups.getByRole('checkbox', { name: group })).toBeVisible()
+  await snap(participant, info, 'escolha-de-grupo')
+  await groups.getByRole('checkbox', { name: FIXTURE_GROUPS[0] }).check()
+  await expect(groups).toContainText('1 de 3 escolhidos')
+  await groups.getByRole('button', { name: 'Pronto' }).click()
+}
+
+/** Picks a group, then prefers one film of the first pair and has not
+ * seen the second pair; gives the form and the two films of the first
+ * pair. */
 async function answerTwoQuestions(participant: Page, info: TestInfo) {
   await participant.getByRole('link', { name: 'Responder perguntas' }).click()
+  await pickAGroup(participant, info)
   const question = participant.getByRole('form', {
     name: 'Qual dos dois você gostou mais?',
   })
@@ -772,6 +800,7 @@ async function brunoRecordsAnswers(
   await page.reload()
   const answers = page.getByRole('form', { name })
   await expect(answers.getByRole('listitem')).toHaveText([
+    'Escolheu o grupo Faróis e marés: O Farol de Areia, Cidade de Vidro, Maré Baixa',
     `Preferiu ${chosen} a ${other}`,
   ])
   await snap(page, info, 'sessao-perguntas-dono')
@@ -1623,6 +1652,15 @@ test('the Dono edits the request from the Session page and the Session is redone
   const form = await editForm(page, id)
   await form.getByLabel('O pedido', { exact: false }).fill('algo curto')
   await form.getByLabel('Duração máxima', { exact: false }).fill('120')
+  // Nova Sessão's choices (#933): the kind, fixed, the Climas on the page
+  // and the Painel, which stays in the page on a desktop.
+  await expect(form.getByText('para trocar, abra outra Sessão')).toBeVisible()
+  await expect(
+    form
+      .getByRole('region', { name: 'Clima', exact: true })
+      .getByRole('link', { name: 'Ajustar o Painel' }),
+  ).toBeVisible()
+  await form.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }).fill('4')
   await form.getByText('Mais opções', { exact: true }).click()
   await form.getByRole('checkbox', { name: 'Nada lento' }).check()
   await snap(page, info, 'sessao-editar-pedido')
@@ -1637,6 +1675,11 @@ test('the Dono edits the request from the Session page and the Session is redone
     request: 'algo curto',
     constraints: ['até 2h', 'nada lento'],
   })
+  const file = readFileSync(
+    join(engineRoot(), 'data', 'sessions', `${id}.md`),
+    'utf8',
+  )
+  expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
 })
 
 test('a new Session offers to continue today’s open one, which gets a new version (#548)', async ({
@@ -1650,6 +1693,9 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   await page.getByRole('checkbox', { name: 'Iara' }).check()
   await page.getByRole('checkbox', { name: 'Teo' }).check()
   await page.getByLabel('Em uma frase', { exact: false }).fill('algo leve')
+  // The choice comes once she presses Recomendar (#933), not before.
+  await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
   const go = page.getByRole('button', { name: 'Continuar nela' })
   await expect(page.getByText(/^Você tem a Sessão de hoje com/)).toBeVisible()
   const id = (await go.getAttribute('value')) ?? ''

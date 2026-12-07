@@ -258,6 +258,36 @@ describe('editSessionRequest', () => {
     })
   })
 
+  test('the draft brings the Painel and the kind, which the form shows (#933)', async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, {
+      attendees: ['dono'],
+      panel: { popularity: 4 },
+    })
+
+    const draft = await fixture.ok(sessionRequestEditDraft(first.session.id))
+
+    expect(draft.panel).toEqual({ popularity: 4 })
+    expect(draft.kind).toBeUndefined()
+  })
+
+  test('an edit with every slider back at its default clears the Painel (#933)', async () => {
+    const fixture = useFixture()
+    const first = await open(fixture, {
+      attendees: ['dono'],
+      panel: { popularity: 4 },
+    })
+
+    await fixture.ok(
+      editSessionRequest(first.session.id, { moods: [], panel: {} }),
+      undefined,
+      AS_DONO,
+    )
+
+    const draft = await fixture.ok(sessionRequestEditDraft(first.session.id))
+    expect(draft.panel).toBeUndefined()
+  })
+
   test("the draft brings Com fulano's people (#649)", async () => {
     const fixture = useFixture()
     const first = await open(fixture, {

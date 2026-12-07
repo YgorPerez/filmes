@@ -48,7 +48,10 @@ it('counts one and many', () => {
     '1 filme lançados em 2025 e 3 filmes mais antigos.',
   )
   expect(YEAR_IN_REVIEW.numbers.streak(1, '5 de jan.', '11 de jan.')).toBe(
-    'A maior sequência: 1 semana com filme, de 5 de jan. a 11 de jan..',
+    'A maior sequência: 1 semana com filme, de 5 de jan. a 11 de jan.',
+  )
+  expect(YEAR_IN_REVIEW.numbers.streak(1, '10 de jan.', '10 de jan.')).toBe(
+    'A maior sequência: 1 dia (10 de jan.).',
   )
   expect(YEAR_IN_REVIEW.sessions.count(0)).toBe('Nenhuma Sessão no ano.')
   expect(YEAR_IN_REVIEW.sessions.count(1)).toBe('1 Sessão no ano.')
