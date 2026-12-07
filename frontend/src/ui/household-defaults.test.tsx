@@ -53,10 +53,48 @@ it('says the Padrões in a line and posts the form with Nova Sessão’s fields'
     .getAllByRole('checkbox')
     .filter((box) => (box as HTMLInputElement).checked)
     .map((box) => (box as HTMLInputElement).name)
-  expect(checked).toEqual(['climas', 'sem-climas', 'sem-ja-visto', 'sem-lento'])
+  expect(checked).toEqual(['sem-ja-visto', 'sem-lento'])
+  // The Climas are one row of three-state chips (#1040).
+  const data = new FormData(form as HTMLFormElement)
+  expect(data.getAll('climas')).toEqual(['leve'])
+  expect(data.getAll('sem-climas')).toEqual(['assustador'])
+  expect(
+    within(form).getByRole('button', { name: /^leve/ }).dataset.state,
+  ).toBe('include')
+  expect(
+    within(form).getByRole('button', { name: /^assustador/ }).dataset.state,
+  ).toBe('exclude')
   expect((within(form).getByRole('combobox') as HTMLSelectElement).value).toBe(
     '7',
   )
+})
+
+it('includes, excludes and frees a Clima in one row, and a Clima that cannot be Nada de skips it (#1040)', () => {
+  render(
+    <HouseholdDefaultsSection
+      slug="casa-do-bruno"
+      defaults={{}}
+      choices={{ ...CHOICES, moods: ['leve', 'conhecido'], noMoods: ['leve'] }}
+    />,
+  )
+  const form = screen.getByRole('form', { name: 'Mudar os padrões' })
+  // conhecido is a step of the Painel's slider: no chip.
+  expect(within(form).queryByRole('button', { name: /^conhecido/ })).toBeNull()
+  const leve = within(form).getByRole('button', { name: /^leve/ })
+  const posted = () => {
+    const data = new FormData(form as HTMLFormElement)
+    return [data.getAll('climas'), data.getAll('sem-climas')]
+  }
+  fireEvent.click(leve)
+  expect(posted()).toEqual([['leve'], []])
+  fireEvent.click(leve)
+  expect(posted()).toEqual([[], ['leve']])
+  fireEvent.click(leve)
+  expect(posted()).toEqual([[], []])
+  // The Painel is behind "Ajustar o Painel", as in Nova Sessão.
+  expect(
+    within(form).getByRole('link', { name: 'Ajustar o Painel' }),
+  ).toBeTruthy()
 })
 
 it('offers Só o que temos once the Casa has Serviços, or already has it (#500)', () => {

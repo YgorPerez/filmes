@@ -369,6 +369,24 @@ it('the Dono who opened the Session confirms Todos toparam from the link (#647)'
   expect(film.value).toBe('tt9000701')
 })
 
+it('says Todos toparam and Hoje é este in one card when they name the same film (#1036)', () => {
+  const view = {
+    ...VOTED,
+    selected: PEOPLE[0]!,
+    allYes: ['tt9000701'],
+    tonight: { ...TONIGHT_FILM, film: 'tt9000701', title: 'Noite de Estreia' },
+  }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.queryByText('Todos toparam Noite de Estreia')).toBeNull()
+  const card = screen.getByRole('region', {
+    name: 'Todos toparam: hoje é este?',
+  })
+  expect(
+    within(card).getAllByRole('button', { name: 'Confirmar' }),
+  ).toHaveLength(1)
+  expect(screen.queryByText('Um Dono entre os Presentes confirma.')).toBeNull()
+})
+
 it('seals the film the app would have put first, and says why (#1001)', () => {
   const films = VOTED.films.map((f, i) =>
     i === 1 ? { ...f, appPick: true as const } : f,
