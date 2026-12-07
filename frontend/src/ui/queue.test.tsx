@@ -23,6 +23,7 @@ const QUEUE_PAGE: QueuePage = {
       year: 2001,
       reason: 'nem o Wikidata nem o TMDB acharam o filme',
       people: ['quim', 'olga'],
+      ratings: [],
       candidates: [],
     },
     {
@@ -31,6 +32,7 @@ const QUEUE_PAGE: QueuePage = {
       year: 2020,
       reason: 'o TMDB achou mais de um filme com esse título',
       people: ['quim'],
+      ratings: [{ person: 'quim', rating: 7, source: 'Letterboxd' }],
       candidates: [
         {
           tmdb: '9102',
@@ -92,9 +94,13 @@ describe('QueueScreen', () => {
       'nem o Wikidata nem o TMDB acharam o filme',
     )
     // A Pessoa the list does not name shows by her slug.
-    expect(lost.textContent).toContain(QUEUE.stake(['Quim', 'olga']))
+    expect(lost.textContent).toContain(
+      'Conta no gosto de Quim e olga quando você resolver.',
+    )
     expect(within(lost).queryByText(QUEUE.candidates)).toBeNull()
     const wind = card('Vento Norte (2020)')
+    // The Nota her file gave it (#932).
+    expect(within(wind).getByText('Nota 7 no Letterboxd')).toBeTruthy()
     expect(within(wind).getByText(QUEUE.candidates)).toBeTruthy()
     expect(within(wind).getByText('Nordwind')).toBeTruthy()
     // The twins told apart: a poster and a synopsis.
@@ -121,6 +127,30 @@ describe('QueueScreen', () => {
       'Direção: Helena Prado · 1 h 44 · Brasil',
     )
     expect(wind.textContent).toContain(QUEUE.noOverview)
+  })
+
+  it('says “seu gosto” to the logged-in Pessoa and names the others (#932)', () => {
+    render(<QueueScreen queue={QUEUE_PAGE} viewer="quim" />)
+    expect(card('Filme Perdido (2001)').textContent).toContain(
+      'Conta no seu gosto e no de olga quando você resolver.',
+    )
+    expect(card('Vento Norte (2020)').textContent).toContain(
+      'Conta no seu gosto quando você resolver.',
+    )
+  })
+
+  it('explains the two ways out of the queue (#932)', () => {
+    render(<QueueScreen queue={QUEUE_PAGE} />)
+    const lost = card('Filme Perdido (2001)')
+    expect(lost.textContent).toContain(QUEUE.discardLead)
+    const notFilm = within(lost).getByRole('button', {
+      name: QUEUE.reasonLabel('Não é filme', 'Filme Perdido (2001)'),
+    })
+    expect(notFilm.getAttribute('aria-describedby')).toBeTruthy()
+    expect(
+      document.getElementById(notFilm.getAttribute('aria-describedby') ?? '')
+        ?.textContent,
+    ).toBe(QUEUE.reasons[0].hint)
   })
 
   it('confirms a film with one of TMDB’s suggestions', () => {

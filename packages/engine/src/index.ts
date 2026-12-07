@@ -1022,6 +1022,7 @@ export {
   type DetailedQueueView,
   type QueueDecision,
   type QueueItem,
+  type QueueRating,
   type QueueView,
 } from './imports/letterboxd-queue.ts'
 export {
