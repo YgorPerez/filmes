@@ -1,5 +1,5 @@
 import { FIELD } from './kit/field'
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { QueueNotice, QueueRefusal } from '#/content/import-action'
 import { importsPath, MY_TASTE, QUEUE_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
@@ -13,8 +13,15 @@ import { Icon } from './kit/icon'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { Alert, Notice, Submit, TextField } from './person-parts'
 import { Button } from './shadcn/button'
+import type { FilmMatch } from '@filmes/engine'
+import { CatalogCombobox } from './catalog-combobox'
+import { filmOptions } from './film-lookup'
+import { useHydrated } from './kit/fetch-form'
+import { searchFilms } from './kit/film-search'
+import { useSearchCovers } from './kit/search-covers'
 import { FilmTitle } from './kit/film-title'
-import { foundTitle } from './search-items'
+import { filmItem, foundTitle } from './search-items'
+import { SearchResultRow } from './search-result-row'
 
 /** What the last decision did, and on which film (`item`, to take it
  * back, and its `title`). */
@@ -454,6 +461,8 @@ function FindInCatalog({
   title: string
   search: SearchAnswer | null
 }) {
+  const live = useHydrated()
+  if (live) return <LiveFind item={item} title={title} search={search} />
   return (
     <div className="flex flex-col gap-lg">
       <form
@@ -488,9 +497,46 @@ function FindInCatalog({
   )
 }
 
+/** The search with the JavaScript: the Catálogo combobox (#924), then
+ * the film picked with its "É este". */
+function LiveFind({
+  item,
+  title,
+  search,
+}: {
+  item: QueueEntry
+  title: string
+  search: SearchAnswer | null
+}) {
+  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  return (
+    <div
+      role="search"
+      aria-label={QUEUE.searchLabel(title)}
+      className="flex flex-col gap-lg"
+    >
+      <CatalogCombobox
+        label={QUEUE.searchField}
+        hint={QUEUE.searchHint}
+        initial={search}
+        initialQuery={search?.query ?? item.name}
+        search={searchFilms}
+        optionsOf={filmOptions}
+        onPick={setPicked}
+      />
+      {picked && (
+        <ul className="flex flex-col">
+          <FoundFilm item={item} film={picked} poster={null} />
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function Found({ item, answer }: { item: QueueEntry; answer: SearchAnswer }) {
+  const films = 'found' in answer ? answer.found.films : []
+  const covers = useSearchCovers(films.map((f) => f.id))
   if ('refused' in answer) return <Alert>{QUEUE.refusals.indisponivel}</Alert>
-  const { films } = answer.found
   if (films.length === 0)
     return <p className="text-meta text-ink-2">{QUEUE.none}</p>
   return (
@@ -499,46 +545,54 @@ function Found({ item, answer }: { item: QueueEntry; answer: SearchAnswer }) {
         {QUEUE.found(answer.query)}
       </p>
       <ul className="flex flex-col">
-        {films.map((film) => {
-          const { title, original } = foundTitle(film)
-          const label = QUEUE.item(title, film.year)
-          const directors = film.directors.join(', ')
-          return (
-            <li
-              key={film.id}
-              className="flex items-center justify-between gap-md border-rule py-sm not-first:border-t"
-            >
-              <span className="flex min-w-0 flex-col">
-                <FilmTitle
-                  title={title}
-                  year={film.year}
-                  original={original}
-                  titleClassName="font-display text-row-title"
-                />
-                {directors && (
-                  <span className="text-meta text-ink-2">{directors}</span>
-                )}
-              </span>
-              <QueueForm action="confirmar" id={item.id} className="shrink-0">
-                {(busy) => (
-                  <>
-                    <input type="hidden" name="filme" value={film.id} />
-                    <Button
-                      type="submit"
-                      variant="option"
-                      disabled={busy}
-                      aria-label={QUEUE.pickLabel(label, directors || null)}
-                    >
-                      {busy ? QUEUE.busy.confirm : QUEUE.pick}
-                    </Button>
-                  </>
-                )}
-              </QueueForm>
-            </li>
-          )
-        })}
+        {films.map((film) => (
+          <FoundFilm
+            key={film.id}
+            item={item}
+            film={film}
+            poster={covers[film.id] ?? null}
+          />
+        ))}
       </ul>
     </div>
+  )
+}
+
+/** A film found, with "É este". */
+function FoundFilm({
+  item,
+  film,
+  poster,
+}: {
+  item: QueueEntry
+  film: FilmMatch
+  poster: string | null
+}) {
+  const covers = useSearchCovers(poster === null ? [film.id] : [])
+  const label = QUEUE.item(foundTitle(film).title, film.year)
+  const directors = film.directors.join(', ')
+  return (
+    <li className="flex items-center justify-between gap-md border-rule py-sm not-first:border-t">
+      <SearchResultRow
+        item={filmItem(film)}
+        poster={poster ?? covers[film.id] ?? null}
+      />
+      <QueueForm action="confirmar" id={item.id} className="shrink-0">
+        {(busy) => (
+          <>
+            <input type="hidden" name="filme" value={film.id} />
+            <Button
+              type="submit"
+              variant="option"
+              disabled={busy}
+              aria-label={QUEUE.pickLabel(label, directors || null)}
+            >
+              {busy ? QUEUE.busy.confirm : QUEUE.pick}
+            </Button>
+          </>
+        )}
+      </QueueForm>
+    </li>
   )
 }
 

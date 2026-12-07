@@ -130,7 +130,8 @@ export const WithSearch: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(page.getByRole('button', { name: /^Pôr A Ponte/ }))
+    // With the JavaScript, the page's search opens in the combobox.
+    await userEvent.click(page.getByRole('option', { name: /A Ponte/ }))
     // The film goes at the end of what the form posts.
     const films = [
       ...canvasElement.querySelectorAll<HTMLInputElement>('input[name=filme]'),

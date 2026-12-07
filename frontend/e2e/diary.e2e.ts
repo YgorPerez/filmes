@@ -30,12 +30,10 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   await expect(page).toHaveURL(/\/diario$/)
   await expect(entries(page)).toContainText('Nenhuma entrada ainda.')
 
+  // The Catálogo combobox (#924): the film picked opens its form.
   const search = section(page, 'Buscar no Catálogo')
-  await search.getByRole('searchbox').fill('farol')
-  await search.getByRole('button', { name: 'Buscar' }).click()
-  await page
-    .getByRole('link', { name: 'Registrar O Farol de Areia (2012)' })
-    .click()
+  await search.getByRole('combobox').fill('farol')
+  await search.getByRole('option', { name: /^O Farol de Areia/ }).click()
 
   const form = page.getByRole('form', {
     name: 'Registrar O Farol de Areia (2012)',

@@ -3,25 +3,23 @@ import { useEffect, useRef, useState } from 'react'
 import { RATINGS_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
-import { CatalogSearch } from './film-lookup'
-import { FIELD } from './kit/field'
+import { CatalogSearch, filmOptions } from './film-lookup'
+import { CatalogCombobox } from './catalog-combobox'
 import { useHydrated } from './kit/fetch-form'
 import { searchFilms } from './kit/film-search'
-import { FilmTitle } from './kit/film-title'
-import { useLiveSearch } from './kit/live-search'
-import { Alert } from './kit/status'
-import { Meta } from './person-parts'
+import { useSearchCovers } from './kit/search-covers'
 import { RatingDisc } from './person-marks'
 import { RatingScale } from './rating-scale'
 import { RATINGS } from './ratings.copy'
-import { foundTitle } from './search-items'
-import { Button } from './shadcn/button'
+import { filmItem, foundTitle } from './search-items'
+import { SearchResultRow } from './search-result-row'
 
-// Dar notas's Catálogo search (#923): with the JavaScript, it searches as
-// she types, the films right under the field, and each opens the 1–10
-// scale in its own row: a tap puts the Nota in the draft, with no reload,
-// so the page stays where she was. Before it, the GET form whose pick
-// opens the film on the card (`?filme=`).
+// Dar notas's Catálogo search (#923): with the JavaScript, the Catálogo
+// combobox (#924), each film with her Nota; the film picked opens the 1–10
+// scale under the field: a tap puts the Nota in the draft, with no reload,
+// so the page stays where she was, and the field takes the focus back.
+// Before it, the GET form whose pick opens the film on the card
+// (`?filme=`).
 
 /** A film of the results, as the draft keeps it. */
 export type SearchedFilm = {
@@ -128,18 +126,10 @@ function LiveSearch({
   onRate: (film: SearchedFilm, rating: number) => void
   loadRatings?: LoadRatings
 }) {
-  const { query, setQuery, answer, searching } = useLiveSearch(
-    true,
-    initial?.query ?? '',
-    initial,
-    searchFilms,
-  )
-  const films = answer && 'found' in answer ? answer.found.films : []
-  const rated = useRated(
-    loadRatings,
-    given,
-    films.map((f) => f.id),
-  )
+  const [shown, setShown] = useState<readonly string[]>([])
+  const rated = useRated(loadRatings, given, shown)
+  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  const field = useRef<HTMLInputElement>(null)
   return (
     <section
       aria-labelledby="buscar-notas"
@@ -149,168 +139,92 @@ function LiveSearch({
       <h2 id="buscar-notas" className="font-display text-step-title-small">
         {CATALOG_SEARCH.title}
       </h2>
-      <form
-        role="search"
-        aria-label={CATALOG_SEARCH.title}
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <label className="flex flex-col gap-xs">
-          <span className="font-display text-field-label">
-            {CATALOG_SEARCH.label}{' '}
-            <span className="font-body font-normal text-ink-2">
-              {RATINGS.searchLead}
-            </span>
-          </span>
-          <input
-            type="search"
-            name="buscar"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            autoComplete="off"
-            enterKeyHint="search"
-            className={`${FIELD} w-full`}
-          />
-        </label>
-      </form>
-      <Results
-        answer={answer}
-        searching={searching}
-        rated={rated}
-        pending={pending}
-        onRate={onRate}
+      <CatalogCombobox
+        label={RATINGS.searchLabel}
+        hint={RATINGS.searchLead}
+        name="buscar"
+        initial={initial}
+        inputRef={field}
+        // The field keeps the text: the list opens again on it, each film
+        // with the Nota just given (#924).
+        keep
+        search={searchFilms}
+        optionsOf={(answer) =>
+          filmOptions(answer).map((option) => ({
+            ...option,
+            aside: ratingText(pending[option.key], rated[option.key]),
+          }))
+        }
+        onAnswer={(answer) =>
+          setShown(
+            answer && 'found' in answer
+              ? answer.found.films.map((f) => f.id)
+              : [],
+          )
+        }
+        onPick={setPicked}
       />
+      {picked && (
+        <PickedFilm
+          film={picked}
+          rated={rated[picked.id]}
+          pending={pending[picked.id]}
+          onRate={(rating) => {
+            onRate(
+              {
+                id: picked.id,
+                title: foundTitle(picked).title,
+                year: picked.year,
+              },
+              rating,
+            )
+            setPicked(null)
+            requestAnimationFrame(() => field.current?.focus())
+          }}
+        />
+      )}
     </section>
   )
 }
 
-function Results({
-  answer,
-  searching,
-  rated,
-  pending,
-  onRate,
-}: {
-  answer: SearchAnswer | null
-  searching: boolean
-  rated: Readonly<Record<string, number>>
-  pending: Readonly<Record<string, number>>
-  onRate: (film: SearchedFilm, rating: number) => void
-}) {
-  const [open, setOpen] = useState<string | null>(null)
-  if (searching)
-    return (
-      <p role="status" className="text-meta text-ink-2">
-        {CATALOG_SEARCH.searching}
-      </p>
-    )
-  if (answer === null) return null
-  if ('refused' in answer)
-    return <Alert>{CATALOG_SEARCH.refusals[answer.refused]}</Alert>
-  const { films } = answer.found
-  return (
-    <div className="flex flex-col gap-xs">
-      <p role="status" className="text-meta text-ink-2">
-        {films.length === 0
-          ? CATALOG_SEARCH.none
-          : CATALOG_SEARCH.results(answer.query)}
-      </p>
-      <ul className="flex flex-col">
-        {films.map((film) => (
-          <ResultRow
-            key={film.id}
-            film={film}
-            rated={rated[film.id]}
-            pending={pending[film.id]}
-            open={open === film.id}
-            onOpen={() => setOpen(open === film.id ? null : film.id)}
-            onRate={(rating) => {
-              onRate(
-                {
-                  id: film.id,
-                  title: foundTitle(film).title,
-                  year: film.year,
-                },
-                rating,
-              )
-              setOpen(null)
-            }}
-          />
-        ))}
-      </ul>
-    </div>
-  )
-}
+/** Her Nota of a film found: in the draft, or written; none. */
+const ratingText = (pending: number | undefined, rated: number | undefined) =>
+  pending !== undefined
+    ? RATINGS.pendingRating(pending)
+    : rated === undefined
+      ? undefined
+      : RATINGS.yourRating(rated)
 
-/** A film found: its title, the directors and her Nota (written, or in
- * the draft); "Dar nota" or "Mudar" opens the scale under it. */
-function ResultRow({
+/** The film she picked: its row and the 1–10 scale under it. */
+function PickedFilm({
   film,
   rated,
   pending,
-  open,
-  onOpen,
   onRate,
 }: {
   film: FilmMatch
   rated: number | undefined
   pending: number | undefined
-  open: boolean
-  onOpen: () => void
   onRate: (rating: number) => void
 }) {
-  const button = useRef<HTMLButtonElement>(null)
   const { title } = foundTitle(film)
   const label = film.year === null ? title : `${title} (${film.year})`
-  const shown = pending ?? rated
+  const covers = useSearchCovers([film.id])
   return (
-    <li className="flex flex-col gap-sm border-rule py-sm not-first:border-t">
+    <div className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg">
       <div className="flex items-center gap-md">
         {pending !== undefined && <RatingDisc>{pending}</RatingDisc>}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <FilmTitle
-            {...foundTitle(film)}
-            year={film.year}
-            titleClassName="font-semibold"
-          />
-          <Meta
-            parts={[
-              film.directors.length > 0
-                ? RATINGS.directedBy(film.directors)
-                : null,
-              pending !== undefined
-                ? RATINGS.pendingRating(pending)
-                : rated === undefined
-                  ? null
-                  : RATINGS.yourRating(rated),
-            ]}
-          />
-        </span>
-        <Button
-          ref={button}
-          type="button"
-          variant="option"
-          className="shrink-0"
-          aria-expanded={open}
-          aria-label={
-            shown === undefined
-              ? RATINGS.pickLabel(label)
-              : RATINGS.changeLabel(label)
-          }
-          onClick={onOpen}
-        >
-          {shown === undefined ? RATINGS.pick : RATINGS.change}
-        </Button>
-      </div>
-      {open && (
-        <RatingScale
-          label={RATINGS.scaleOf(label)}
-          value={shown ?? null}
-          onRate={(rating) => {
-            onRate(rating)
-            requestAnimationFrame(() => button.current?.focus())
-          }}
+        <SearchResultRow
+          item={filmItem(film)}
+          poster={covers[film.id] ?? null}
+          aside={ratingText(pending, rated)}
         />
-      )}
-    </li>
+      </div>
+      <RatingScale
+        label={RATINGS.scaleOf(label)}
+        value={pending ?? rated ?? null}
+        onRate={onRate}
+      />
+    </div>
   )
 }
