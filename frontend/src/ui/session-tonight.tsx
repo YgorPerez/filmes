@@ -71,11 +71,7 @@ export function SessionTonight({
 }) {
   if (!tonight.confirmed && !shown)
     return <Waiting waiting={waiting} ask={ask} />
-  const heading = tonight.confirmed
-    ? TONIGHT.confirmed
-    : allYes
-      ? TONIGHT.allYesTonight
-      : TONIGHT.suggested
+  const heading = headingOf(tonight, allYes)
   return (
     <section
       aria-labelledby="hoje-e-este"
@@ -99,6 +95,12 @@ export function SessionTonight({
       )}
     </section>
   )
+}
+
+/** Confirmed, suggested, or the one everyone said yes to. */
+function headingOf(tonight: TonightFilm, allYes: boolean) {
+  if (tonight.confirmed) return TONIGHT.confirmed
+  return allYes ? TONIGHT.allYesTonight : TONIGHT.suggested
 }
 
 /** The film's title with its ClassInd seal, and why it comes first. */

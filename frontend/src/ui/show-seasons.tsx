@@ -1,7 +1,7 @@
 import type { FilmPage, PageEpisode, ShowPageProgress } from '@filmes/engine'
 import type { ShowDone } from '#/content/show-progress'
 import { SEASONS_ANCHOR, SHOW_MARK_PATH } from '#/content/show-progress'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { PostForm } from './kit/post-form'
 import { ShowDoneStatus, ShowFormFields } from './show-progress'

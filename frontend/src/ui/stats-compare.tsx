@@ -57,36 +57,49 @@ export function CompareScreen({
       {page === null || a === undefined || b === undefined ? (
         <Alert>{COMPARE.unavailable}</Alert>
       ) : (
-        <>
-          <Tiles page={page} />
-          <Sides sides={[a, b]} />
-          <Ratings sides={[a, b]} />
-          <Films
-            id="adorados-em-comum"
-            copy={COMPARE.bothLoved}
-            films={page.bothLoved}
-            names={[a.name, b.name]}
-            none={COMPARE.bothLoved.none}
-          />
-          <Films
-            id="discordam"
-            copy={COMPARE.disagreements}
-            films={page.disagreements}
-            names={[a.name, b.name]}
-            none={COMPARE.disagreements.none(page.minShared)}
-          />
-          {COMPARE.sections.map((section) => (
-            <Paired
-              key={section.id}
-              id={section.id}
-              title={section.title}
-              sides={[a, b]}
-              items={(side) => itemsOf(side, section.part)}
-            />
-          ))}
-        </>
+        <CompareBody page={page} sides={[a, b]} />
       )}
     </Screen>
+  )
+}
+
+/** The two side by side, once the engine gave both. */
+function CompareBody({
+  page,
+  sides: [a, b],
+}: {
+  page: CompareStats
+  sides: [CompareSide, CompareSide]
+}) {
+  return (
+    <>
+      <Tiles page={page} />
+      <Sides sides={[a, b]} />
+      <Ratings sides={[a, b]} />
+      <Films
+        id="adorados-em-comum"
+        copy={COMPARE.bothLoved}
+        films={page.bothLoved}
+        names={[a.name, b.name]}
+        none={COMPARE.bothLoved.none}
+      />
+      <Films
+        id="discordam"
+        copy={COMPARE.disagreements}
+        films={page.disagreements}
+        names={[a.name, b.name]}
+        none={COMPARE.disagreements.none(page.minShared)}
+      />
+      {COMPARE.sections.map((section) => (
+        <Paired
+          key={section.id}
+          id={section.id}
+          title={section.title}
+          sides={[a, b]}
+          items={(side) => itemsOf(side, section.part)}
+        />
+      ))}
+    </>
   )
 }
 

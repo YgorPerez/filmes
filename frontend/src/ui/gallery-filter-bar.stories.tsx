@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { GalleryFilterBar } from './gallery-filter-bar'
-import { light } from './ds/theme-frame'
+import { light } from './ds/theme-decorators'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 
 const meta = {

@@ -2,7 +2,7 @@ import type { BlockedPerson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH, MODERATION_ACTION } from '#/content/moderation-form'
 import { shortDate } from './dates'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'
 import { SkeletonText } from './ds/skeleton'
@@ -42,40 +42,43 @@ export function BlockedScreen({
           className="overflow-hidden rounded-md border border-line bg-raised font-ui"
         >
           {people.map((person) => (
-            <li
-              key={person.handle}
-              className="flex min-h-14 items-center gap-3 py-1.5 pr-2 pl-4 not-first:border-t not-first:border-line"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-title-s">{person.name}</span>
-                <span className="block text-caption text-fg-2">
-                  {blocked.since(shortDate(person.since))}
-                </span>
-              </span>
-              <PostForm action={MODERATION_ACTION}>
-                {(busy) => (
-                  <>
-                    <input type="hidden" name="acao" value="desbloquear" />
-                    <input type="hidden" name="perfil" value={person.handle} />
-                    <input type="hidden" name="voltar" value={BLOCKED_PATH} />
-                    <button
-                      type="submit"
-                      className={buttonClass({ variant: 'secondary' })}
-                      aria-label={
-                        busy ? undefined : blocked.unblockOf(person.name)
-                      }
-                      disabled={busy}
-                    >
-                      {busy ? blocked.sending : blocked.unblock}
-                    </button>
-                  </>
-                )}
-              </PostForm>
-            </li>
+            <BlockedRow key={person.handle} person={person} />
           ))}
         </ul>
       )}
     </SocialPage>
+  )
+}
+
+/** One Perfil she blocks: the name, since when, and Desbloquear. */
+function BlockedRow({ person }: { person: BlockedPerson }) {
+  const { blocked } = MODERATION
+  return (
+    <li className="flex min-h-14 items-center gap-3 py-1.5 pr-2 pl-4 not-first:border-t not-first:border-line">
+      <span className="min-w-0 flex-1">
+        <span className="block text-title-s">{person.name}</span>
+        <span className="block text-caption text-fg-2">
+          {blocked.since(shortDate(person.since))}
+        </span>
+      </span>
+      <PostForm action={MODERATION_ACTION}>
+        {(busy) => (
+          <>
+            <input type="hidden" name="acao" value="desbloquear" />
+            <input type="hidden" name="perfil" value={person.handle} />
+            <input type="hidden" name="voltar" value={BLOCKED_PATH} />
+            <button
+              type="submit"
+              className={buttonClass({ variant: 'secondary' })}
+              aria-label={busy ? undefined : blocked.unblockOf(person.name)}
+              disabled={busy}
+            >
+              {busy ? blocked.sending : blocked.unblock}
+            </button>
+          </>
+        )}
+      </PostForm>
+    </li>
   )
 }
 

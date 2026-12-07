@@ -423,6 +423,23 @@ type RatingPageProps = {
   onUnsaved?: (unsaved: boolean) => void
 }
 
+/** The mode's title, its lead and, on a keyboard, its keys. */
+function RatingHeader() {
+  const back = useBack(BACK_TO_EXPLORE)
+  return (
+    <div className="flex flex-col">
+      <PageHeader
+        title={GALLERY_RATING.title}
+        lead={GALLERY_RATING.lead}
+        back={back}
+      />
+      <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
+        {GALLERY_RATING.keys}
+      </p>
+    </div>
+  )
+}
+
 function RatingPage({
   view,
   gallery,
@@ -445,19 +462,9 @@ function RatingPage({
       const { visto: _v, ...rest } = next
       onSearch({ ...rest, ...keep })
     })
-  const back = useBack(BACK_TO_EXPLORE)
   return (
     <Column>
-      <div className="flex flex-col">
-        <PageHeader
-          title={GALLERY_RATING.title}
-          lead={GALLERY_RATING.lead}
-          back={back}
-        />
-        <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
-          {GALLERY_RATING.keys}
-        </p>
-      </div>
+      <RatingHeader />
       <Whose view={view} given={state.given} />
       <Answer search={search} />
       <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">

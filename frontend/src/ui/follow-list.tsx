@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { FollowPerson } from '@filmes/engine'
 import { shortDate } from './dates'
 import { EmptyState } from './ds/empty-state'
@@ -16,10 +17,10 @@ import { ProfileSearch } from './profile-search'
 // with the day the follow began. The way back to the Perfil sits over the
 // title. The engine already left out every Perfil the visitor may not see.
 
-export type FollowListSide = 'followers' | 'following'
+type FollowListSide = 'followers' | 'following'
 
 /** The people on the pages read so far (#895). */
-export type FollowListView = {
+type FollowListView = {
   /** How many the visitor may see, over every page. */
   readonly total: number
   readonly people: readonly FollowPerson[]
@@ -30,14 +31,7 @@ export type FollowListView = {
 /** A row before it is measured: one line, its hint and its margins. */
 const PERSON_ROW = 62
 
-export function FollowListScreen({
-  side,
-  handle,
-  name,
-  list,
-  more,
-  own = false,
-}: {
+type FollowListScreenProps = {
   side: FollowListSide
   /** Her own lists (#1039): said to her, and, empty, the people search. */
   own?: boolean
@@ -46,7 +40,16 @@ export function FollowListScreen({
   list: FollowListView
   /** The next page; none, the list holds what it has. */
   more?: MorePages
-}) {
+}
+
+export function FollowListScreen({
+  side,
+  handle,
+  name,
+  list,
+  more,
+  own = false,
+}: FollowListScreenProps) {
   const theirs = FOLLOW_LIST[side]
   const mine = FOLLOW_LIST.own[side]
   const copy = {
@@ -62,19 +65,11 @@ export function FollowListScreen({
       back={back}
     >
       {list.people.length === 0 ? (
-        <>
-          <EmptyState icon="friends" title={copy.empty(name)}>
-            {copy.emptyHint}
-          </EmptyState>
-          {own && side === 'following' && (
-            <ProfileSearch
-              query=""
-              results={[]}
-              suggestions={[]}
-              suggest={false}
-            />
-          )}
-        </>
+        <NobodyYet
+          title={copy.empty(name)}
+          hint={copy.emptyHint}
+          search={own && side === 'following'}
+        />
       ) : (
         <PagedList
           items={list.people}
@@ -100,6 +95,28 @@ export function FollowListScreen({
         />
       )}
     </SocialPage>
+  )
+}
+
+/** The empty list: why, and, on her own "Seguindo", the people search. */
+function NobodyYet({
+  title,
+  hint,
+  search,
+}: {
+  title: string
+  hint: ReactNode
+  search: boolean
+}) {
+  return (
+    <>
+      <EmptyState icon="friends" title={title}>
+        {hint}
+      </EmptyState>
+      {search && (
+        <ProfileSearch query="" results={[]} suggestions={[]} suggest={false} />
+      )}
+    </>
   )
 }
 

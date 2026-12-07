@@ -5,7 +5,7 @@ import {
 } from '#/content/household-collection'
 import type { CollectionFilm } from '#/platform/household-collection'
 import { COLLECTION } from './household-collection.copy'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { FoldSection } from './kit/fold-section'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'

@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { buttonClass } from './button'
+import { buttonClass } from './button-class'
 import { LinkList } from './link-list'
 import { Screen } from './screen'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 const meta = {
   title: 'Design system/Screen',

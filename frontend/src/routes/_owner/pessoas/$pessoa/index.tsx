@@ -7,7 +7,7 @@ import { readShowDone, showSearch } from '#/content/show-progress'
 import { readStremioPanel } from '#/content/stremio-page'
 import { PersonScreen, UnknownPerson } from '#/ui/person'
 import { StremioSection } from '#/ui/stremio'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // A Pessoa's page. The Dono's own is Meu gosto (`/meu-gosto`), with the
 // same query. No Pessoa with the slug is a 404 (#273).

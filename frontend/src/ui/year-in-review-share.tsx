@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
 
 // Her Retrospectiva's image to share (#628): "Compartilhar" opens the

@@ -12,7 +12,7 @@ import {
   FilmTaste,
 } from './film-actions'
 import { FILM_ACTIONS } from './film-actions.copy'
-import { dark, light } from './ds/theme-frame'
+import { dark, light } from './ds/theme-decorators'
 import {
   FILM_PAGE_ON_MY_LIST,
   FILM_PAGE_RATED,

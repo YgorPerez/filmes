@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { BlockedScreen, BlockedSkeleton } from './blocked-screen'
-import { dark } from './ds/theme-frame'
+import { dark } from './ds/theme-decorators'
 import { ModerationNotice } from './moderation-notice'
 import { MODERATION } from './moderation.copy'
 

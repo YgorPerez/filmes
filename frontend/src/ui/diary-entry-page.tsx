@@ -48,44 +48,14 @@ export function DiaryEntryScreen({
 }) {
   return (
     <SocialPage
-      title={
-        linked ? (
-          <a
-            href={filmPath(entry.film)}
-            className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
-          >
-            {entry.title}
-          </a>
-        ) : (
-          entry.title
-        )
-      }
+      title={<EntryTitle entry={entry} linked={linked} />}
       lead={<DiaryEntryMeta entry={entry} />}
       back={{
         href: `/u/${encodeURIComponent(author.handle)}#diario-${entry.id}`,
         label: `${PROFILE.entry.of} ${author.name}`,
       }}
     >
-      {cover &&
-        (linked ? (
-          // The title above is the link a screen reader hears.
-          <a
-            href={filmPath(entry.film)}
-            tabIndex={-1}
-            aria-hidden="true"
-            className="block w-28 min-[560px]:w-40"
-          >
-            <Poster src={cover} title={entry.title} sizes="160px" priority />
-          </a>
-        ) : (
-          <Poster
-            src={cover}
-            title={entry.title}
-            sizes="160px"
-            priority
-            className="w-28 min-[560px]:w-40"
-          />
-        ))}
+      {cover && <EntryCover entry={entry} cover={cover} linked={linked} />}
       <article className="flex flex-col gap-4">
         {entry.hidden && (
           <Notice tone="alert">
@@ -108,6 +78,58 @@ export function DiaryEntryScreen({
         />
       )}
     </SocialPage>
+  )
+}
+
+/** The film's title, a link to its page for whoever is logged in. */
+function EntryTitle({
+  entry,
+  linked,
+}: {
+  entry: DiaryEntryJson
+  linked: boolean
+}) {
+  if (!linked) return entry.title
+  return (
+    <a
+      href={filmPath(entry.film)}
+      className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+    >
+      {entry.title}
+    </a>
+  )
+}
+
+/** The film's poster, a link to its page too when the title is one. */
+function EntryCover({
+  entry,
+  cover,
+  linked,
+}: {
+  entry: DiaryEntryJson
+  cover: string
+  linked: boolean
+}) {
+  if (!linked)
+    return (
+      <Poster
+        src={cover}
+        title={entry.title}
+        sizes="160px"
+        priority
+        className="w-28 min-[560px]:w-40"
+      />
+    )
+  return (
+    // The title above is the link a screen reader hears.
+    <a
+      href={filmPath(entry.film)}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="block w-28 min-[560px]:w-40"
+    >
+      <Poster src={cover} title={entry.title} sizes="160px" priority />
+    </a>
   )
 }
 

@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmCover } from './session-marks'
-import { APP_PICK } from './session-marks'
+import { APP_PICK } from './session-marks.copy'
 import {
   LinkFilms,
   LinkHeader,

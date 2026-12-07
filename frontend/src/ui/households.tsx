@@ -7,7 +7,7 @@ import {
 } from '#/content/household-form'
 import type { HouseholdEntry, HouseholdPerson } from '#/platform/households'
 import { HOUSEHOLDS } from './households.copy'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { Screen } from './ds/screen'

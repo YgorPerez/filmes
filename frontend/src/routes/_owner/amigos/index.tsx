@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { FriendsLanding } from '#/ui/tab-landings'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // Amigos' landing (#987): find a Perfil to follow, the Feed, her follows
 // and the Pessoas she watches with.

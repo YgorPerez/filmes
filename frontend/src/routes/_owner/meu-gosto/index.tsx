@@ -30,7 +30,7 @@ import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
 import { myModerationQuery, myPageQuery } from '#/ui/my-taste-queries'
 import { MY_TASTE } from '#/content/paths'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218), in five tabs
 // (#926): Gosto (her glance, Favoritos, Notas, taste and Programas),

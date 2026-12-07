@@ -735,7 +735,7 @@ function Duration({
 }) {
   const { form } = SESSIONS
   const field = useRef<HTMLInputElement>(null)
-  const [minutes, setMinutes] = useState(inputValue(maxDuration) ?? '')
+  const [minutes, setMinutes] = useState(() => inputValue(maxDuration) ?? '')
   const live = useHydrated()
   return (
     <Section id="duracao" title={form.time}>
@@ -891,23 +891,20 @@ function useTodayChoice(
   }
 }
 
-/** Recomendar stays a thumb away, above the tabs, with the night so far
- * (#272). With an open Session of today (`today`, #548), the choice to
- * continue in it ("Continuar nela", to its edit filled with this form) or
- * open another comes once the Dono presses Recomendar (`choice`, #933);
- * before the JavaScript, "Continuar nela" sits beside Recomendar. */
-function RecommendBar({
-  night,
-  busy,
-  today,
-  choice,
-}: {
+type RecommendBarProps = {
   night: readonly string[] | null
   busy: string | null
   today: TodaySession | null
   /** The choice at submit time, once the JavaScript runs. */
   choice: { asking: boolean; another: () => void } | null
-}) {
+}
+
+/** Recomendar stays a thumb away, above the tabs, with the night so far
+ * (#272). With an open Session of today (`today`, #548), the choice to
+ * continue in it ("Continuar nela", to its edit filled with this form) or
+ * open another comes once the Dono presses Recomendar (`choice`, #933);
+ * before the JavaScript, "Continuar nela" sits beside Recomendar. */
+function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
   const { form } = SESSIONS
   const asking = today !== null && (choice === null || choice.asking)
   return (

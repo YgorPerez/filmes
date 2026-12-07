@@ -8,7 +8,7 @@ import {
 } from '#/content/paths'
 import type { StatsPage } from '#/platform/stats'
 import { BarList } from './kit/bar-list'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { Columns } from './kit/columns'
 import { Histogram } from './kit/histogram'
 import { Screen } from './ds/screen'
@@ -35,12 +35,7 @@ import { YOU_BACK } from './tab-landings.copy'
 // year tabs, "Filmes / Séries / Tudo" (#629) picks what it counts, once
 // she has a Série de TV.
 
-export function StatsScreen({
-  slug,
-  own,
-  page,
-  kind = 'films',
-}: {
+type StatsScreenProps = {
   slug: string
   /** Meu gosto's Dono looking at her own. */
   own: boolean
@@ -48,7 +43,14 @@ export function StatsScreen({
   page: StatsPage | null
   /** What the page counts (#629); the films unless said. */
   kind?: StatsKind
-}) {
+}
+
+export function StatsScreen({
+  slug,
+  own,
+  page,
+  kind = 'films',
+}: StatsScreenProps) {
   const name = page?.name ?? slug
   const year = yearOf(page)
   const back = useBack({

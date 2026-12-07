@@ -6,7 +6,7 @@ import {
   type FilmNotice,
   type FilmRefusal,
 } from '#/content/film-action'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
@@ -182,7 +182,6 @@ function LeadAction({
 function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
   const lead = leadOf(viewer)
   const rewatch = viewer.statements.some((s) => s.text === REWATCH_STATEMENT)
-  const own = viewer.vetoes.filter((v) => v.onFilm)
   return [
     ...(rewatch
       ? []
@@ -213,22 +212,7 @@ function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
           } as const,
         ]
       : []),
-    ...(own.length === 0
-      ? [
-          {
-            key: 'veto',
-            kind: 'vetar',
-            label: FILM_ACTIONS.veto,
-            icon: 'exclude',
-          } as const,
-        ]
-      : own.map((veto): Tap => ({
-          key: veto.id,
-          kind: 'remover-veto',
-          fields: { id: veto.id },
-          label: FILM_ACTIONS.unveto(veto.text),
-          wide: true,
-        }))),
+    ...vetoTaps(viewer),
     ...(lead === 'similar'
       ? []
       : [
@@ -240,6 +224,22 @@ function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
           } as const,
         ]),
   ]
+}
+
+/** Vetar, or one "tirar o Veto" for each Veto on the film itself. */
+function vetoTaps(viewer: FilmPageViewer): Tap[] {
+  const own = viewer.vetoes.filter((v) => v.onFilm)
+  if (own.length === 0)
+    return [
+      { key: 'veto', kind: 'vetar', label: FILM_ACTIONS.veto, icon: 'exclude' },
+    ]
+  return own.map((veto) => ({
+    key: veto.id,
+    kind: 'remover-veto',
+    fields: { id: veto.id },
+    label: FILM_ACTIONS.unveto(veto.text),
+    wide: true,
+  }))
 }
 
 /** Her Nota, 1 to 10, in one tap; a change edits the current one in

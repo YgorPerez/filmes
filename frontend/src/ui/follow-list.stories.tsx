@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowListScreen, FollowListSkeleton } from './follow-list'
-import { dark } from './ds/theme-frame'
+import { dark } from './ds/theme-decorators'
 import { FOLLOW_LIST } from './follow.copy'
 
 const person = (handle: string, name: string, since: string) => ({

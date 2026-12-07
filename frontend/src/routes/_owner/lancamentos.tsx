@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { readReleases } from '#/content/releases'
 import { releasesOrder } from '#/content/releases-address'
 import { Releases } from '#/ui/releases'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // The Lançamentos (#641): Nos cinemas and Chegando, by date or, with
 // `?ordem=nota`, by the Dono's Nota prevista.

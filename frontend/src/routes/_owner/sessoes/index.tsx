@@ -5,7 +5,7 @@ import {
 } from '#/content/session-paths'
 import { readSessions } from '#/content/sessions'
 import { SessionList } from '#/ui/sessions'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/sessoes/')({
   validateSearch: (search) => ({

@@ -1,6 +1,7 @@
 import type { PublicCommentJson } from '@filmes/engine'
 import { Choices } from './ds/field'
-import { FlagDialog, ModerationDialog, REASON_OPTIONS } from './flag-dialog'
+import { FlagDialog, ModerationDialog } from './flag-dialog'
+import { REASON_OPTIONS } from './flag-reasons'
 import { MODERATION, targetSubject } from './moderation.copy'
 
 // Denunciar and Ocultar on a Comentário público (#602, with #604's sheets),

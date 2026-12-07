@@ -1,5 +1,5 @@
 import type { FollowNotice } from '#/content/follows'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
 import { PostForm } from './kit/post-form'
 import { FOLLOW } from './follow.copy'

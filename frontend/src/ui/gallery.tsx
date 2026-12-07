@@ -23,7 +23,7 @@ import {
   type SendWatchlist,
   type WatchlistMarks,
 } from './gallery-watchlist'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { LoadMore } from './ds/load-more'
 import { PosterCardSkeleton } from './ds/poster-card'
@@ -121,19 +121,9 @@ type GridProps = {
   onEnd?: () => void
 }
 
-function Grid({
-  films,
-  label,
-  focusOn,
-  onEnd,
-  seen,
-  lists,
-  live,
-  sessions,
-  nominations,
-}: GridProps) {
-  // The poster "Mais filmes" asked for, once: the virtual grid draws its
-  // row a frame or two after the page arrives, so wait for it (#1041).
+/** The poster "Mais filmes" asked for, once: the virtual grid draws its
+ * row a frame or two after the page arrives, so wait for it (#1041). */
+function useFocusPoster(films: readonly unknown[], focusOn: number | null) {
   const focused = useRef<number | null>(null)
   useEffect(() => {
     if (focusOn === null || focused.current === focusOn) return
@@ -152,6 +142,20 @@ function Grid({
     attempt()
     return () => cancelAnimationFrame(frame)
   }, [films, focusOn])
+}
+
+function Grid({
+  films,
+  label,
+  focusOn,
+  onEnd,
+  seen,
+  lists,
+  live,
+  sessions,
+  nominations,
+}: GridProps) {
+  useFocusPoster(films, focusOn)
   return (
     <VirtualGrid
       items={films}

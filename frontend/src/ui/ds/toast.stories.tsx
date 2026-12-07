@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 import { Toast, ToastRegion } from './toast'
 
 const meta = {

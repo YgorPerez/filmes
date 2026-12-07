@@ -1,15 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import {
-  FLAG_REASON_LABELS,
-  FLAG_REASONS,
-  MODERATION_ACTION,
-} from '#/content/moderation-form'
+import { MODERATION_ACTION } from '#/content/moderation-form'
 import { Button } from './ds/button'
 import { Choices, TextArea } from './ds/field'
 import type { IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
 import { useHydrated } from './kit/fetch-form'
 import { PostAnswers, PostForm } from './kit/post-form'
+import { REASON_OPTIONS } from './flag-reasons'
 import { MODERATION } from './moderation.copy'
 
 // Denunciar (#604, map #459; a sheet of the design system in #993): a
@@ -19,11 +16,19 @@ import { MODERATION } from './moderation.copy'
 // (`comment-moderation.tsx`). Its own button sends, Cancelar closes; Esc
 // and a tap on the dimmed room close too.
 
-/** The reasons of a Denúncia, as the choices. */
-export const REASON_OPTIONS = FLAG_REASONS.map((value) => ({
-  value,
-  label: FLAG_REASON_LABELS[value],
-}))
+type ModerationDialogProps = {
+  /** The button that opens it. */
+  open: string
+  icon?: IconName
+  title: string
+  lead: string
+  back: string
+  submit: string
+  sending: string
+  /** A Bloqueio: the submit asks for care. */
+  danger?: boolean
+  children: ReactNode
+}
 
 /** A quiet button that raises a sheet with a form posted to
  * `/moderacao/acao`, which goes back to `back`: the lead, the fields,
@@ -38,19 +43,7 @@ export function ModerationDialog({
   sending,
   danger = false,
   children,
-}: {
-  /** The button that opens it. */
-  open: string
-  icon?: IconName
-  title: string
-  lead: string
-  back: string
-  submit: string
-  sending: string
-  /** A Bloqueio: the submit asks for care. */
-  danger?: boolean
-  children: ReactNode
-}) {
+}: ModerationDialogProps) {
   const [shown, setShown] = useState(false)
   const close = () => setShown(false)
   // The sheet opens only with the JavaScript: until the page hydrates the
@@ -75,30 +68,47 @@ export function ModerationDialog({
               <>
                 <input type="hidden" name="voltar" value={back} />
                 {children}
-                <div className="flex flex-col gap-2">
-                  <Button
-                    type="submit"
-                    size="lg"
-                    variant={danger ? 'danger' : 'primary'}
-                    disabled={busy}
-                  >
-                    {busy ? sending : submit}
-                  </Button>
-                  <Button
-                    variant="quiet"
-                    size="lg"
-                    onClick={close}
-                    disabled={busy}
-                  >
-                    {MODERATION.flag.cancel}
-                  </Button>
-                </div>
+                <DialogActions
+                  busy={busy}
+                  danger={danger}
+                  label={busy ? sending : submit}
+                  close={close}
+                />
               </>
             )}
           </PostForm>
         </PostAnswers>
       </Sheet>
     </>
+  )
+}
+
+/** The form's own submit, and Cancelar. */
+function DialogActions({
+  busy,
+  danger,
+  label,
+  close,
+}: {
+  busy: boolean
+  danger: boolean
+  label: string
+  close: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        type="submit"
+        size="lg"
+        variant={danger ? 'danger' : 'primary'}
+        disabled={busy}
+      >
+        {label}
+      </Button>
+      <Button variant="quiet" size="lg" onClick={close} disabled={busy}>
+        {MODERATION.flag.cancel}
+      </Button>
+    </div>
   )
 }
 

@@ -6,14 +6,13 @@ import { mergeClasses } from './kit/class-merge'
 import { MENU_ROW } from './kit/menu-row'
 import { PostFailed } from './kit/status'
 
-/** `action`, where the form posts (`sessionDeletePath`). */
-export function SessionDelete({
-  action,
-  hasFacts,
-}: {
+type SessionDeleteProps = {
   action: string
   hasFacts: boolean
-}) {
+}
+
+/** `action`, where the form posts (`sessionDeletePath`). */
+export function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const description = useId()

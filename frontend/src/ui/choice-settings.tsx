@@ -172,6 +172,43 @@ function Weights({
   )
 }
 
+/** Each elo's weight, hers and the default. */
+const linkEntries = ({ values, defaults }: ChoiceSettingsJson) =>
+  Object.keys(defaults.links).map((link) => ({
+    name: linkField(link),
+    label: CHOICE.links.labels[link] ?? [link, ''],
+    value: values.links[link] ?? 0,
+    standard: defaults.links[link] ?? 0,
+  }))
+
+/** Each bonus's weight, hers and the default. */
+const bonusEntries = ({ values, defaults }: ChoiceSettingsJson) =>
+  (Object.keys(defaults.bonuses) as Bonus[]).map((bonus) => ({
+    name: bonusField(bonus),
+    label: CHOICE.bonuses.labels[bonus],
+    value: values.bonuses[bonus],
+    standard: defaults.bonuses[bonus],
+  }))
+
+/** "Voltar ao padrão", once something is off the default. */
+function ResetForm() {
+  return (
+    <PostForm
+      action={CHOICE_ACTION}
+      label={CHOICE.reset}
+      className="flex flex-col gap-sm"
+    >
+      {(busy) => (
+        <>
+          <p className="text-meta text-ink-2">{CHOICE.resetLead}</p>
+          <input type="hidden" name="acao" value="padrao" />
+          <Submit disabled={busy}>{CHOICE.reset}</Submit>
+        </>
+      )}
+    </PostForm>
+  )
+}
+
 /** The screen: what she changed, the three sections in one form, and
  * "Voltar ao padrão" when something is off the default. */
 export function ChoiceSettingsScreen({
@@ -213,25 +250,13 @@ export function ChoiceSettingsScreen({
               title={CHOICE.links.title}
               lead={CHOICE.links.lead}
               note={<AdjustmentsNote />}
-              entries={Object.keys(defaults.links).map((link) => ({
-                name: linkField(link),
-                label: CHOICE.links.labels[link] ?? [link, ''],
-                value: values.links[link] ?? 0,
-                standard: defaults.links[link] ?? 0,
-              }))}
+              entries={linkEntries(settings)}
             />
             <Weights
               id="bonus"
               title={CHOICE.bonuses.title}
               lead={CHOICE.bonuses.lead}
-              entries={(Object.keys(defaults.bonuses) as Bonus[]).map(
-                (bonus) => ({
-                  name: bonusField(bonus),
-                  label: CHOICE.bonuses.labels[bonus],
-                  value: values.bonuses[bonus],
-                  standard: defaults.bonuses[bonus],
-                }),
-              )}
+              entries={bonusEntries(settings)}
             />
             <Submit variant="primary" disabled={busy}>
               {CHOICE.save}
@@ -239,21 +264,7 @@ export function ChoiceSettingsScreen({
           </>
         )}
       </PostForm>
-      {changed > 0 && (
-        <PostForm
-          action={CHOICE_ACTION}
-          label={CHOICE.reset}
-          className="flex flex-col gap-sm"
-        >
-          {(busy) => (
-            <>
-              <p className="text-meta text-ink-2">{CHOICE.resetLead}</p>
-              <input type="hidden" name="acao" value="padrao" />
-              <Submit disabled={busy}>{CHOICE.reset}</Submit>
-            </>
-          )}
-        </PostForm>
-      )}
+      {changed > 0 && <ResetForm />}
     </Screen>
   )
 }

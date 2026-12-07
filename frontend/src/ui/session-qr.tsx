@@ -47,18 +47,7 @@ export function SessionQr({
   if (solo)
     return (
       <>
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          className={buttonVariants({
-            variant: 'link',
-            className: 'self-start',
-          })}
-          onClick={onOpen}
-        >
-          <Icon name="people" />
-          {SESSION_QR.invite}
-        </button>
+        <InviteButton onOpen={onOpen} />
         {dialog}
       </>
     )
@@ -79,18 +68,38 @@ export function SessionQr({
         icon={<Icon name="share" />}
         className={buttonVariants({ variant: 'option' })}
       />
-      {code && (
-        <p
-          aria-label={`${SESSION_QR.code}: ${code.split('').join(' ')}`}
-          className="text-caption text-fg-2"
-        >
-          {SESSION_QR.codeShort}{' '}
-          <span className="font-bold tracking-widest text-fg tabular-nums">
-            {code}
-          </span>
-        </p>
-      )}
+      {code && <JoinCode code={code} />}
       {dialog}
     </div>
+  )
+}
+
+/** The join code beside the buttons, read out a character at a time. */
+function JoinCode({ code }: { code: string }) {
+  return (
+    <p
+      aria-label={`${SESSION_QR.code}: ${code.split('').join(' ')}`}
+      className="text-caption text-fg-2"
+    >
+      {SESSION_QR.codeShort}{' '}
+      <span className="font-bold tracking-widest text-fg tabular-nums">
+        {code}
+      </span>
+    </p>
+  )
+}
+
+/** Alone, one quiet "Chamar alguém" that opens the same dialog. */
+function InviteButton({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      className={buttonVariants({ variant: 'link', className: 'self-start' })}
+      onClick={onOpen}
+    >
+      <Icon name="people" />
+      {SESSION_QR.invite}
+    </button>
   )
 }

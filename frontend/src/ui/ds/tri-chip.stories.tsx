@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { nextTriState, type TriState } from './filter-state'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 import { TriChip } from './tri-chip'
 
 const meta = {

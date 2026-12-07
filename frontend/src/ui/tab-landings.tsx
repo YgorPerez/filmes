@@ -3,7 +3,7 @@ import { BLOCKED_PATH } from '#/content/moderation-form'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { galleryHref } from '#/content/gallery-search'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
 import { LinkList } from './ds/link-list'
 import { shelvesOf } from './editorial-shelves'
@@ -199,30 +199,39 @@ export function YouLanding({
       />
       <LinkList
         title={you.settings}
-        items={[
-          { href: '/meu-gosto?aba=dados', ...you.data },
-          { href: TRAKT_PATH, ...you.trakt },
-          { href: '/meu-gosto?aba=avisos', ...you.notifications },
-          { href: '/meu-gosto?aba=conta', ...you.account },
-          ...(admin
-            ? [
-                {
-                  href: '/operacoes',
-                  ...you.operations,
-                  aside: pushFailing ? you.pushFailing : undefined,
-                },
-              ]
-            : []),
-        ]}
+        items={settingsLinks(admin, pushFailing)}
       />
-      <form method="post" action="/auth/logout">
-        <button
-          type="submit"
-          className={buttonClass({ variant: 'secondary', className: 'w-full' })}
-        >
-          {you.logout}
-        </button>
-      </form>
+      <Logout />
     </Landing>
+  )
+}
+
+/** Her account and devices, and Operações for an admin. */
+const settingsLinks = (admin: boolean, pushFailing: boolean) => [
+  { href: '/meu-gosto?aba=dados', ...you.data },
+  { href: TRAKT_PATH, ...you.trakt },
+  { href: '/meu-gosto?aba=avisos', ...you.notifications },
+  { href: '/meu-gosto?aba=conta', ...you.account },
+  ...(admin
+    ? [
+        {
+          href: '/operacoes',
+          ...you.operations,
+          aside: pushFailing ? you.pushFailing : undefined,
+        },
+      ]
+    : []),
+]
+
+function Logout() {
+  return (
+    <form method="post" action="/auth/logout">
+      <button
+        type="submit"
+        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+      >
+        {you.logout}
+      </button>
+    </form>
   )
 }

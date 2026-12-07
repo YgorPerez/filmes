@@ -147,4 +147,18 @@ export function Icon({
   )
 }
 
-export const ICON_NAMES = Object.keys(PATHS) as IconName[]
+const ICON_NAMES = Object.keys(PATHS) as IconName[]
+
+/** Every icon with its name, for the design system's specimen. */
+export function IconGrid() {
+  return (
+    <ul className="flex flex-wrap gap-3 text-fg">
+      {ICON_NAMES.map((name) => (
+        <li key={name} className="flex w-16 flex-col items-center gap-1">
+          <Icon name={name} />
+          <span className="text-caption text-fg-2">{name}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}

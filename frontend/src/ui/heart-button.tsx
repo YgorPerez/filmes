@@ -13,6 +13,16 @@ import { REACTIONS } from './reactions.copy'
 const PILL =
   'inline-flex min-h-11 items-center gap-2 rounded-full border-(length:--border-width-stroke) px-4 font-ui text-control-s tabular-nums'
 
+const PRESSABLE = cx(
+  PILL,
+  'cursor-pointer border-line-strong bg-raised text-fg transition-[background-color,border-color] duration-(--duration-state) hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-wait aria-pressed:border-brand-ink aria-pressed:bg-brand-tint',
+)
+
+const heartLabel = (busy: boolean, hearted: boolean) => {
+  if (busy) return REACTIONS.heartBusy
+  return hearted ? REACTIONS.hearted : REACTIONS.heart
+}
+
 export type HeartState = 'can' | 'own' | 'signed-out'
 
 export function HeartButton({
@@ -52,10 +62,7 @@ export function HeartButton({
             type="submit"
             aria-pressed={hearted}
             disabled={busy}
-            className={cx(
-              PILL,
-              'cursor-pointer border-line-strong bg-raised text-fg transition-[background-color,border-color] duration-(--duration-state) hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-wait aria-pressed:border-brand-ink aria-pressed:bg-brand-tint',
-            )}
+            className={PRESSABLE}
           >
             <Icon
               name="heart"
@@ -63,13 +70,7 @@ export function HeartButton({
               filled={hearted}
               className={hearted ? 'text-brand-ink' : undefined}
             />
-            <span>
-              {busy
-                ? REACTIONS.heartBusy
-                : hearted
-                  ? REACTIONS.hearted
-                  : REACTIONS.heart}
-            </span>
+            <span>{heartLabel(busy, hearted)}</span>
             <span className="text-fg-2">· {count}</span>
           </button>
         </>

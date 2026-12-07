@@ -1,6 +1,6 @@
 import type { AdjustmentPreview } from '@filmes/engine'
 import { useContext, useState } from 'react'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { ADJUSTMENT_PREVIEW as COPY } from './adjustment-preview.copy'
 import { AdjustmentPreviewer } from './adjustment-previewer'
 

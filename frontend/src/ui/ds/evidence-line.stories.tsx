@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { EvidenceKey, EvidenceLine } from './evidence-line'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 // The lines of "Por que" (#990): the Força in amber dots and in words.
 

@@ -98,16 +98,7 @@ function MoodChips({
   )
 }
 
-/** The acrescentar box, after the last film: the acrescentar and the
- * Clima chips. */
-export function ReplyBox({
-  billboard,
-  marks,
-  kept,
-  onAddition,
-  onMoods,
-  panel,
-}: {
+type ReplyBoxProps = {
   billboard: BillboardModel
   marks: Marks
   /** The marks are kept in this browser; null while the page hydrates,
@@ -118,7 +109,18 @@ export function ReplyBox({
   onMoods: (moods: string[]) => void
   /** The Painel's fold, under the Climas (#495). */
   panel?: ReactNode
-}) {
+}
+
+/** The acrescentar box, after the last film: the acrescentar and the
+ * Clima chips. */
+export function ReplyBox({
+  billboard,
+  marks,
+  kept,
+  onAddition,
+  onMoods,
+  panel,
+}: ReplyBoxProps) {
   return (
     <section
       aria-labelledby="responder"

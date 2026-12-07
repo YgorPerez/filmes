@@ -6,7 +6,7 @@ import type {
   NameRoleFilms,
 } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
 import { PageHeader } from './ds/page-header'

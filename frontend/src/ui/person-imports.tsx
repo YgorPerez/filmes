@@ -32,7 +32,8 @@ import {
   Section,
   Submit,
 } from './person-parts'
-import { Button, buttonClass } from './ds/button'
+import { Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { TraktReadNow, TraktSync, type TraktLinkView } from './trakt-sync'
 
 const COPY = PERSON_IMPORTS

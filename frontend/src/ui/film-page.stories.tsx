@@ -6,7 +6,7 @@
 // assistir, and the skeleton while it loads.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { dark, light } from './ds/theme-frame'
+import { dark, light } from './ds/theme-decorators'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from './film-page'
 import {
   FILM_PAGE_BACKDROP,

@@ -7,7 +7,7 @@ import {
 } from '#/content/stats'
 import { UnknownPerson } from '#/ui/person'
 import { StatsScreen } from '#/ui/stats'
-import { pendingShape } from '#/ui/page-skeleton'
+import { pendingShape } from '#/ui/page-pending'
 
 // A Pessoa's Estatísticas (#620): the Dono's own too, from Meu gosto. No
 // Pessoa with the slug is a 404. `?ano=2025` is a year's tab (#621); an

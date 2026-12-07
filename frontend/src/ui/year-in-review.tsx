@@ -17,7 +17,7 @@ import type {
   YearInReviewSoon,
 } from '#/platform/year-in-review'
 import { shortDate } from './dates'
-import { buttonClass } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { FilmCover } from './kit/film-cover'
 import { Screen } from './ds/screen'
 import { Panel } from './ds/panel'

@@ -6,7 +6,7 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 import { FilterSheet } from './filter-sheet'
 import { EMPTY_FILTERS, type FilterState } from './filter-state'
 import { filterSample, SAMPLE_GROUPS } from './sample-films'
-import { dark, light } from './theme-frame'
+import { dark, light } from './theme-decorators'
 
 const meta = {
   title: 'Design system/Filter sheet',
