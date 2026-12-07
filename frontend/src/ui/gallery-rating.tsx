@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { useHydrated } from '@tanstack/react-router'
 import {
   RATING_MODE_PATH,
@@ -14,12 +20,17 @@ import { openStorage } from './billboard-marks'
 import { GalleryFilters } from './gallery-filters'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
+import { cx } from './ds/cx'
+import { EmptyState } from './ds/empty-state'
+import { Icon } from './ds/icons'
+import { LoadMore } from './ds/load-more'
+import { PageHeader } from './ds/page-header'
+import { Poster as PosterImage } from './ds/poster'
 import { useBeforeUnload } from './kit/leave-guard'
-import { PageHead } from './kit/page-head'
-import { GALLERY_SIZES } from './gallery-poster'
-import { PosterCover, TapeCase } from './kit/tape-case'
-import { MoreButton, type MorePages } from './kit/more-button'
+import { FOOT, GALLERY_SIZES, SeenSeal } from './gallery-poster'
+import type { MorePages } from './kit/more-button'
+import { BACK_TO_EXPLORE } from './tab-landings.copy'
 import { VirtualGrid } from './kit/virtual-grid'
 import {
   loadDraft,
@@ -46,7 +57,9 @@ import { RatingStrip } from './rating-strip'
 // the draft, hers in the shared one too, asks before she leaves (#968): the
 // browser's own question here, the route's for its links; the count of her
 // Notas says apart the ones not written yet. The grid grows as it scrolls,
-// as the Galeria's (#894).
+// as the Galeria's (#894). Redrawn on the design system in #992: the way
+// back to Explorar above the title (the foot hides the tabs on the
+// phone), whose Notas and how many, then the grid of posters.
 
 type Film = GalleryView['films'][number]
 
@@ -58,7 +71,7 @@ const RATING_COLUMNS = [
 ]
 
 /** A row of posters before it is measured. */
-const RATING_ROW = 230
+const RATING_ROW = 240
 
 const hiddenKey = (person: string) => `filmes-galeria-nao-vi:${person}`
 
@@ -119,43 +132,52 @@ function Poster({
           mark === undefined ? name : `${name}, ${GALLERY_RATING.marked(mark)}`
         }
         onClick={onOpen}
-        className="group flex cursor-pointer flex-col gap-xs rounded-case text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="group flex cursor-pointer flex-col rounded-md text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <TapeCase
-          className={`w-full transition-transform group-hover:-translate-y-0.5 ${open ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
-          cover={
-            <>
-              <PosterCover
-                src={film.poster}
-                title={film.title}
-                alt=""
-                sizes={GALLERY_SIZES}
-                load="lazy"
-              />
-              {mark !== undefined && (
-                <span className="absolute right-xs bottom-xs rounded-pill bg-sticker-orange px-sm font-display text-label text-on-sticker uppercase">
-                  {GALLERY_RATING.marked(mark)}
-                </span>
-              )}
-            </>
-          }
-        />
-        <span className="line-clamp-2 font-display text-meta-strong text-ink">
+        <span className="relative block">
+          <PosterImage
+            src={film.poster}
+            title={film.title}
+            sizes={GALLERY_SIZES}
+            className={cx(
+              'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
+              open && 'outline-2 outline-offset-2 outline-brand-ink',
+            )}
+          />
+          {mark !== undefined && (
+            <SeenSeal>{GALLERY_RATING.marked(mark)}</SeenSeal>
+          )}
+        </span>
+        <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
           {film.title}
         </span>
-        <span className="text-meta text-ink-2 tabular-nums">{film.year}</span>
+        <span className="mt-0.5 text-caption text-fg-2 tabular-nums">
+          {film.year}
+        </span>
       </button>
+    </div>
+  )
+}
+
+/** The screen's column, on the design system's canvas. */
+function Column({ children }: { children: ReactNode }) {
+  return (
+    <div className="bg-canvas font-ui text-fg">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+        {children}
+      </main>
     </div>
   )
 }
 
 function Plain({ title, hint }: { title: string; hint?: string }) {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl py-3xl">
-      <PageHead title={GALLERY_RATING.title} />
-      <p className="font-display text-row-title">{title}</p>
-      {hint && <p className="text-ink-2">{hint}</p>}
-    </main>
+    <Column>
+      <PageHeader title={GALLERY_RATING.title} back={BACK_TO_EXPLORE} />
+      <EmptyState icon="alert" title={title}>
+        {hint}
+      </EmptyState>
+    </Column>
   )
 }
 
@@ -169,7 +191,10 @@ function Answer({ search }: { search: RatingModeSearch }) {
         : null
   if (text === null) return null
   return (
-    <p role="status" className="font-display text-row-title">
+    <p
+      role="status"
+      className="rounded-md border border-line bg-raised px-4 py-3 text-body-m font-semibold"
+    >
       {text}
     </p>
   )
@@ -257,7 +282,7 @@ function Grid({
       estimateRow={RATING_ROW}
       onEnd={onEnd}
       label={GALLERY.films}
-      className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+      className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
       renderItem={(film) => (
         <Poster
           film={film}
@@ -283,23 +308,24 @@ function Whose({
   given: number
 }) {
   return (
-    <div className="flex items-end justify-between gap-md">
-      <div className="flex flex-col gap-2xs">
-        <p className="font-display text-row-title">
+    <div className="flex items-end justify-between gap-3">
+      <div className="flex min-w-0 flex-col">
+        <p className="text-title-m">
           {GALLERY_RATING.as(view.name, view.self)}
         </p>
-        <p className="text-ink-2 tabular-nums">
+        <p className="text-body-m text-fg-2 tabular-nums">
           {GALLERY_RATING.progress(view.rated, view.needed, view.self, given)}
         </p>
       </div>
       <button
         type="button"
         popoverTarget="filtros"
-        className={buttonVariants({
-          variant: 'option',
-          className: 'min-[900px]:hidden',
+        className={buttonClass({
+          variant: 'secondary',
+          className: `shrink-0 rounded-t-seat-top rounded-b-seat-bottom min-[900px]:hidden ${on > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : ''}`,
         })}
       >
+        <Icon name="filter" size={20} />
         {GALLERY.filtersOn(on)}
       </button>
     </div>
@@ -326,10 +352,7 @@ function Foot({
 }) {
   const { draft, open, setOpen, mark, send } = state
   return (
-    <div
-      data-action-bar=""
-      className="sticky bottom-0 z-10 flex flex-col gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
-    >
+    <div data-action-bar="" className={FOOT}>
       {open && (
         <RatingStrip
           key={open.id}
@@ -369,10 +392,12 @@ function Films({
   return (
     <section
       aria-label={GALLERY.films}
-      className={`flex min-w-0 flex-col gap-xl ${live ? '' : 'scripting:invisible'}`}
+      className={`flex min-w-0 flex-col gap-4 ${live ? '' : 'scripting:invisible'}`}
     >
       {films.length === 0 ? (
-        <p className="font-display text-row-title">{GALLERY_RATING.empty}</p>
+        <EmptyState icon="filter" title={GALLERY_RATING.empty}>
+          {GALLERY.emptyHint}
+        </EmptyState>
       ) : (
         <Grid
           films={films}
@@ -383,8 +408,10 @@ function Films({
         />
       )}
       {hasMore && more && (
-        <MoreButton
-          more={more}
+        <LoadMore
+          loading={more.loading}
+          failed={more.failed}
+          skeletons={4}
           words={{
             more: GALLERY.more,
             loading: GALLERY.loadingMore,
@@ -430,16 +457,20 @@ function RatingPage({
       onSearch({ ...rest, ...keep })
     })
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
-      <div className="flex flex-col gap-2xs">
-        <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
-        <p className="hidden text-meta text-ink-2 min-[560px]:keyboard:block">
+    <Column>
+      <div className="flex flex-col">
+        <PageHeader
+          title={GALLERY_RATING.title}
+          lead={GALLERY_RATING.lead}
+          back={BACK_TO_EXPLORE}
+        />
+        <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
           {GALLERY_RATING.keys}
         </p>
       </div>
       <Whose view={view} on={filtersOn(filters)} given={state.given} />
       <Answer search={search} />
-      <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
+      <div className="flex flex-col gap-4 min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-8">
         <GalleryFilters
           options={gallery.options}
           search={filters}
@@ -460,7 +491,7 @@ function RatingPage({
         action={ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)}
         hide={hide}
       />
-    </main>
+    </Column>
   )
 }
 
