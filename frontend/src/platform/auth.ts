@@ -26,7 +26,7 @@ import {
 import { appEngine, appLinkEngine } from './engine'
 import { OAuthServer } from './oauth-server'
 import { accountsFromEngine, type AccountDirectory, type Owner } from './owners'
-import { setRequestAccount } from './request-scope'
+import { requestMemo, setRequestAccount } from './request-scope'
 import { serverEnv } from './server-env'
 import type { LoginRefusal } from '#/content/login-refusal'
 
@@ -381,4 +381,4 @@ export const handleAuthRequest = (request: Request) =>
   authFromEnvironment().handle(request)
 
 export const currentOwner = (request: Request) =>
-  authFromEnvironment().current(request)
+  requestMemo('owner', () => authFromEnvironment().current(request))
