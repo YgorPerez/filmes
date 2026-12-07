@@ -967,6 +967,36 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     })
   })
 
+  it('fills the maximum from a chip, with no typing (#1043)', async () => {
+    const { user, form } = show()
+    const chips = screen.getByRole('group', { name: copy.time })
+    await user.click(within(chips).getByRole('button', { name: '2h' }))
+    expect(
+      (
+        screen.getByLabelText(copy.duration, {
+          exact: false,
+        }) as HTMLInputElement
+      ).value,
+    ).toBe('120')
+    expect(
+      within(chips)
+        .getByRole('button', { name: '2h' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
+    expect(posted(form)).toMatchObject({ ok: { maxDuration: 120 } })
+    await user.click(
+      within(chips).getByRole('button', { name: copy.durationAny }),
+    )
+    expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()
+    // The minimum is in Mais opções.
+    expect(
+      screen
+        .getByLabelText(copy.minDuration, { exact: false })
+        .closest('details'),
+    ).toBeTruthy()
+  })
+
   it('says a child with no age, and an included genre as one filter (#1040)', async () => {
     const { user } = show()
     await user.click(screen.getByText(copy.details))

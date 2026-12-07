@@ -177,7 +177,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
 
   await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
   await expect(
-    page.getByText('0 de 20 Notas para a régua ler o gosto'),
+    page.getByText('Mais 20 notas e o filmes já conhece o gosto'),
   ).toBeVisible()
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
@@ -206,7 +206,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(notice(page)).toHaveText('6 filmes salvos.')
   await expect(
-    page.getByText('5 de 20 Notas para a régua ler o gosto'),
+    page.getByText('Mais 15 notas e o filmes já conhece o gosto'),
   ).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)
@@ -239,7 +239,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
   await expect(buttons.nth(1)).toContainText(/\S/)
   await expect(
-    page.getByText('0 de 20 Notas para a régua ler o gosto (+1 a gravar)'),
+    page.getByText('Mais 20 notas e o filmes já conhece o gosto (+1 a gravar)'),
   ).toBeVisible()
 
   // Leaving by a link (the footer's: the tabs hide under the action bar
@@ -354,8 +354,8 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
 })
 
 // "Quero ver" (#566): a Dono of this test alone puts the first film of the
-// grid on her Lista do filmes from the poster's "…" menu; "Na minha lista"
-// shows it; taking it off, it leaves that filter.
+// grid on her Lista do filmes from the poster's bookmark (#1043); "Na minha
+// lista" shows it; taking it off, it leaves that filter.
 test('“Quero ver” puts a film on her list and takes it off', async ({
   page,
 }, info) => {
@@ -368,11 +368,8 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
   const toggle = poster.getByRole('button', { name: 'Quero ver' })
-  // Before the page hydrates, the menu has no toggle yet.
-  await expect(async () => {
-    await poster.locator('summary').click()
-    await expect(toggle).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  // Before the page hydrates, there is no toggle yet.
+  await expect(toggle).toBeVisible()
   await toggle.click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(toggle).toHaveAttribute('aria-pressed', 'true', {
@@ -386,10 +383,7 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
   const listed = posters(page).first()
   await expect(listed.getByRole('link', { name: label })).toBeVisible()
   const off = listed.getByRole('button', { name: 'Quero ver' })
-  await expect(async () => {
-    await listed.locator('summary').click()
-    await expect(off).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  await expect(off).toBeVisible()
   await off.click()
   await expect(off).toHaveAttribute('aria-pressed', 'false', {
     timeout: 15_000,

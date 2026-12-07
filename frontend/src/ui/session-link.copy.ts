@@ -53,10 +53,10 @@ export const PARTICIPATION = {
    * filmes picked, and says so (#939). */
   lead: (n: number, nominated = 0) =>
     nominated > 0
-      ? `Os ${n} da noite: ${n - nominated} que o filmes separou e ${nominated === 1 ? '1 indicado' : `${nominated} indicados`} por quem está na Sessão.`
+      ? `Os ${n} filmes da noite: ${n - nominated === 1 ? '1 recomendado' : `${n - nominated} recomendados`} e ${nominated === 1 ? '1 indicado' : `${nominated} indicados`} por quem está na Sessão.`
       : n === 1
-        ? 'O filme que o filmes separou pra noite.'
-        : `Os ${n} que o filmes separou pra noite, na ordem em que ele recomenda.`,
+        ? 'O filme recomendado pra noite.'
+        : `Os ${n} filmes recomendados pra noite, do primeiro ao último da ordem.`,
   empty: 'A Sessão ainda não tem filmes.',
   vote: 'Votar nos filmes',
   /** Films that came in after her Votos: an extra she may skip, never a

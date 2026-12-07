@@ -126,9 +126,9 @@ export function FilmView({
           {page.synopsis}
         </p>
       )}
-      {viewer && <WhyLines kind={page.kind} viewer={viewer} />}
+      {viewer && <WhyLines viewer={viewer} />}
       {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
-      {friends && <FriendsWatched friends={friends} />}
+      {friends && <FriendsWatched friends={friends} kind={page.kind} />}
       {viewer && <FilmTaste film={page.id} viewer={viewer} kind={page.kind} />}
       {page.series.map((series) => (
         <SeriesList key={series.id} series={series} />
@@ -238,7 +238,7 @@ function Reviews({ statements }: { statements: FilmPageViewer['statements'] }) {
   )
 }
 
-/** "Por que você vai gostar" only while it reads as that, on a film she
+/** "Por que pode ser para você" only while it reads as that, on a film she
  * has not seen and whose strongest line is for it (#930). */
 const whyTitle = (viewer: FilmPageViewer) =>
   viewer.seen || viewer.rating || viewer.lines[0]?.against
@@ -247,13 +247,7 @@ const whyTitle = (viewer: FilmPageViewer) =>
 
 /** "Por que": her Nota prevista with how many back it, and every
  * Evidência line, or "sem fato". */
-function WhyLines({
-  kind,
-  viewer,
-}: {
-  kind: FilmPage['kind']
-  viewer: FilmPageViewer
-}) {
+function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
   const id = useId()
   const { lines } = viewer
   const title = whyTitle(viewer)
@@ -273,9 +267,7 @@ function WhyLines({
         )}
       </div>
       {lines.length === 0 ? (
-        <p className="text-body-m text-fg-2">
-          {kind === 'show' ? FILM_PAGE.withoutFactShow : FILM_PAGE.withoutFact}
-        </p>
+        <p className="text-body-m text-fg-2">{FILM_PAGE.withoutFact}</p>
       ) : (
         <EvidenceKey />
       )}

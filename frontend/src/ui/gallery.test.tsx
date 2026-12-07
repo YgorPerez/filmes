@@ -340,6 +340,11 @@ describe('Filmes / Séries (#531)', () => {
     )
 
     expect(screen.getByText('3 séries')).toBeTruthy()
+    // A series, not a film; and no shelves of film prizes (#1043).
+    expect(
+      screen.getByText('O Catálogo inteiro. Cada capa abre a série.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Prateleiras' })).toBeNull()
     expect(
       within(screen.getByRole('list', { name: 'Séries' })).getByRole('link', {
         name: 'Vila Serena (2019)',

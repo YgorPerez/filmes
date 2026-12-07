@@ -32,8 +32,6 @@ export const OnTheLink: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.queryByRole('button', { name: 'Confirmar' })).toBeNull()
-    await expect(
-      page.getByText('Um Dono entre os Presentes confirma.'),
-    ).toBeVisible()
+    await expect(page.getByText('Quem abriu a Sessão confirma.')).toBeVisible()
   },
 }

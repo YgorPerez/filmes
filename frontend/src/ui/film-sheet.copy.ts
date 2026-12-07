@@ -4,5 +4,5 @@ export const SHEET = {
   /** The name of the list of lines, for a screen reader. */
   why: 'Por que',
   /** Over the lines when they are hers alone. */
-  whyYou: 'Por que você vai gostar',
+  whyYou: 'Por que pode ser para você',
 } as const

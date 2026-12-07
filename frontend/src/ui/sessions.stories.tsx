@@ -285,7 +285,7 @@ export const SessionToldWithComments: Story = {
   },
   play: async ({ canvasElement }) => {
     const tape = within(canvasElement).getByRole('region', {
-      name: 'Fita devolvida',
+      name: 'Sessão contada',
     })
     await expect(tape).toHaveTextContent('“dormiu no meio”')
     await expect(tape).toHaveTextContent('4 de 5 ★')

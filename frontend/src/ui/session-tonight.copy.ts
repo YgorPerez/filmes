@@ -32,6 +32,12 @@ export const TONIGHT = {
   /** A Dono confirmed it. */
   confirmed: 'Hoje é este',
   first: '1º na ordem do grupo',
+  /** The Cartaz section title of one film, in the singular: "Ligados a
+   * X" is "Ligado a X" here (#1043). */
+  reason: (title: string) =>
+    title
+      .replace(/^Ligados a /, 'Ligado a ')
+      .replace(/^Parecidos com /, 'Parecido com '),
   /** Who has not sent her Votos yet, with the suggestion of the Votos so
    * far shown. */
   sofar: (missing: Missing) =>
@@ -42,7 +48,7 @@ export const TONIGHT = {
   confirm: 'Confirmar',
   confirming: 'Salvando…',
   /** Whoever cannot confirm. */
-  ownerConfirms: 'Um Dono entre os Presentes confirma.',
+  ownerConfirms: 'Quem abriu a Sessão confirma.',
   closed: 'Os Votos fecharam.',
   /** MCP Apps: the chat's message once a Dono confirmed on the Cartaz. */
   told: (title: string) => `Hoje é este: ${title}.`,
