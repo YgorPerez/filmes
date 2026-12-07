@@ -1,14 +1,19 @@
-// The replay of the Sessions (#553): before asking, with two Sessions, with
-// none and when the engine failed.
+// The replay of the Sessions (#553) in the admin worker (#1032): before
+// asking, running, with two Sessions, with none and when the engine failed.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { OPERATIONS } from './operations.copy'
-import { REPLAY } from './operations.fixture'
+import {
+  pendingReplay,
+  REPLAY,
+  REPLAY_RUNNING,
+  replayDone,
+} from './operations.fixture'
 import { ReplaySection } from './operations-replay'
 
 const meta = {
   component: ReplaySection,
-  args: { replay: null },
+  args: { initial: { state: 'idle' }, read: pendingReplay },
 } satisfies Meta<typeof ReplaySection>
 
 export default meta
@@ -25,8 +30,17 @@ export const NotAsked: Story = {
   },
 }
 
+export const Running: Story = {
+  args: { initial: REPLAY_RUNNING },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(OPERATIONS.replay.running),
+    ).toBeVisible()
+  },
+}
+
 export const TwoSessions: Story = {
-  args: { replay: REPLAY },
+  args: { initial: replayDone(REPLAY) },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('table')).toBeVisible()
   },
@@ -34,7 +48,7 @@ export const TwoSessions: Story = {
 
 export const NoSessions: Story = {
   args: {
-    replay: {
+    initial: replayDone({
       ...REPLAY,
       sessions: [],
       summary: {
@@ -43,10 +57,12 @@ export const NoSessions: Story = {
         meanVotesTop5: null,
         before1970Top5: null,
       },
-    },
+    }),
   },
 }
 
 export const Failed: Story = {
-  args: { replay: { error: { code: 'internal', message: 'falhou' } } },
+  args: {
+    initial: replayDone({ error: { code: 'internal', message: 'falhou' } }),
+  },
 }

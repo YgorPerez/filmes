@@ -5,7 +5,7 @@
 import { field, oneOf, within } from './form-fields'
 
 /** What a form did. */
-const OPERATIONS_NOTICES = ['avaliando', 'enviado'] as const
+const OPERATIONS_NOTICES = ['avaliando', 'repetindo', 'enviado'] as const
 export type OperationsNotice = (typeof OPERATIONS_NOTICES)[number]
 export const isOperationsNotice = within(OPERATIONS_NOTICES)
 
@@ -21,27 +21,26 @@ export const OPERATIONS_REFUSALS = [
 export type OperationsRefusal = (typeof OPERATIONS_REFUSALS)[number]
 export const isOperationsRefusal = within(OPERATIONS_REFUSALS)
 
-/** A form's request: run `evaluate` (with the weight grid or not), or try
- * the push of filmes-dados now. */
+/** A form's request: run `evaluate` (with the weight grid or not), replay
+ * the Sessions (#553), or try the push of filmes-dados now. */
 export type OperationsAction =
   | { kind: 'evaluate'; grid: boolean }
+  | { kind: 'replay' }
   | { kind: 'push' }
 
 /** The form as an action; undefined for a form this page never sends. */
 export function parseOperation(form: FormData): OperationsAction | undefined {
-  switch (oneOf(['avaliar', 'enviar'], field(form, 'acao'))) {
+  switch (oneOf(['avaliar', 'repetir', 'enviar'], field(form, 'acao'))) {
     case 'avaliar':
       return { kind: 'evaluate', grid: field(form, 'grade') === 'sim' }
+    case 'repetir':
+      return { kind: 'replay' }
     case 'enviar':
       return { kind: 'push' }
     default:
       return undefined
   }
 }
-
-/** Whether the page's query asks for the replay of the Sessions (#553):
- * `repetir=sim`. */
-export const replayAsked = (value: unknown): boolean => value === 'sim'
 
 /** The SQL a query asks the console for: the text, or undefined when there
  * is none. */

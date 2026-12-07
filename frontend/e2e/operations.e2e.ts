@@ -147,3 +147,29 @@ test('the admin can retry a refused evaluation and read the report', async ({
   const grid = await refusedEvaluation(page, info, evaluation)
   await evaluationReport(page, info, evaluation, grid)
 })
+
+test('the admin replays the Sessions in the worker while the site answers', async ({
+  page,
+  request,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'one replay per server')
+  await loginAsBruno(page)
+  await page.goto('/operacoes')
+  const replay = section(page, 'Repetir as Sessões')
+  await replay.getByRole('button', { name: 'Repetir as Sessões' }).click()
+  await expect(page).toHaveURL(/feito=repetindo/)
+  // The replay runs in the admin worker (#1032): the app keeps answering.
+  const health = await request.get('/saude')
+  expect(await health.text()).toBe('ok\n')
+  // Without waiting on the page's own asking: a reload shows the result.
+  await expect(async () => {
+    await page.goto('/operacoes#repetir')
+    await expect(replay.getByText('Média das Sessões')).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+  await expect(
+    replay.getByRole('button', { name: 'Repetir de novo' }),
+  ).toBeVisible()
+  await snap(page, info, 'operacoes-repetir')
+})
