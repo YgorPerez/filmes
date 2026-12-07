@@ -3,6 +3,7 @@
 // da Sessão before the pairs, and her line in the Dono's section.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { GroupPickQuestion } from './group-pick'
 import { GROUP_PICK } from './group-pick.copy'
@@ -44,6 +45,17 @@ it('asks the groups first, as a plain form with the link and a checkbox per grou
     expect(
       within(form).getByRole('button', { name }).getAttribute('value'),
     ).toBe(value)
+})
+
+it('a group checked while the page hydrates counts once it has (#1054)', () => {
+  const question = <GroupPickQuestion groups={GROUPS} link={LINK} back={BACK} />
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(question)
+  document.body.append(container)
+  container.querySelector<HTMLInputElement>('input[name="grupo"]')!.checked =
+    true
+  render(question, { container, hydrate: true })
+  expect(screen.getByText(GROUP_PICK.picked(1, 3))).toBeTruthy()
 })
 
 it('once 3 groups are marked, the others wait until one is unmarked', async () => {

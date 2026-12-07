@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { PairwisePage, PickGroup } from '#/platform/pairwise'
 import { buttonVariants } from './session-actions'
 import { PostForm } from './kit/post-form'
@@ -22,10 +22,20 @@ function GroupCard({
   onToggle: (checked: boolean) => void
 }) {
   const [checked, setChecked] = useState(false)
+  // A tap while the page hydrates checks the box before React listens:
+  // the box stays checked, so it counts once the page can (#1054).
+  const box = useRef<HTMLInputElement>(null)
+  const hydrated = useEffectEvent(() => {
+    if (!box.current?.checked) return
+    setChecked(true)
+    onToggle(true)
+  })
+  useEffect(() => hydrated(), [])
   return (
     <label className="flex cursor-pointer flex-col gap-sm rounded-md border border-line bg-raised p-md has-checked:border-2 has-checked:border-fg has-checked:bg-sunken has-disabled:cursor-default has-disabled:opacity-60">
       <span className="flex items-center gap-sm">
         <input
+          ref={box}
           type="checkbox"
           name="grupo"
           value={group.id}

@@ -146,7 +146,15 @@ export function ReplyBox({
         <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
       )}
       {panel}
-      {kept && <p className="text-caption text-fg-2">{reply.kept}</p>}
+      {/* Its room is there before the page hydrates, which is when the
+          browser's storage is known: a line that came in then pushed what
+          is below down under a tap already aimed at it (#1054). */}
+      <p
+        aria-hidden={!kept || undefined}
+        className={`text-caption text-fg-2 ${kept ? '' : 'invisible'}`}
+      >
+        {reply.kept}
+      </p>
       <noscript>
         <p className="text-caption text-fg-2">{reply.noScript}</p>
       </noscript>

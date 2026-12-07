@@ -23,6 +23,8 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  ownOwner,
+  ownPerson,
   section,
   sessionLinkOn,
   snap,
@@ -78,11 +80,10 @@ test('the switch stores her browser’s subscription and takes it out', async ({
   page,
   context,
 }, info) => {
-  const [person, email] =
-    info.project.name === 'desktop'
-      ? ['bruno', 'bruno@example.org']
-      : ['vera', 'vera@example.org']
-  const endpoint = localPushEndpoint(info.project.name)
+  // Her own Dono and endpoint: two runs of the test at once would store
+  // and take out each other's (#1054).
+  const { person, email } = await ownOwner('Aviso')
+  const endpoint = localPushEndpoint(person)
   await context.grantPermissions(['notifications'])
   await page.addInitScript(stubPushManager, subscriptionAt(endpoint))
   const stored = async () =>
@@ -153,7 +154,15 @@ test('a push shows the Aviso, and its click opens the Como foi page', async ({
   ])
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}/contar`)
-  await page.getByRole('button', { name: `Copiar link de ${name}` }).click()
+  // A tap before the page hydrates copies nothing, and the clipboard
+  // holds whatever was there (#1054): tap until the page says it copied.
+  const copy = page.getByRole('button', { name: `Copiar link de ${name}` })
+  await expect(async () => {
+    if (await copy.isVisible()) await copy.click()
+    await expect(
+      page.getByText(`Copiado. Agora mande para ${name}.`),
+    ).toBeVisible({ timeout: 1000 })
+  }).toPass()
   const link = await page.evaluate(() => navigator.clipboard.readText())
   // The tab the worker controls, where the click lands.
   await page.evaluate(async () => {
@@ -177,6 +186,23 @@ test('a push shows the Aviso, and its click opens the Como foi page', async ({
     ),
   )
   await devtools.send('ServiceWorker.enable')
+  // What the worker asks Chrome to show, read from the worker: Chrome on
+  // Linux hands the Aviso to a notification display that drops one now
+  // and then (the desktop's daemon, or its own after a few), so
+  // `getNotifications()` came back empty in about one run in ten (#1054).
+  const [worker] = context.serviceWorkers()
+  await worker!.evaluate(() => {
+    const scope = self as unknown as {
+      registration: ServiceWorkerRegistration
+      shown: { title: string; options: NotificationOptions }[]
+    }
+    const show = scope.registration.showNotification.bind(scope.registration)
+    scope.shown = []
+    scope.registration.showNotification = (title, options = {}) => {
+      scope.shown.push({ title, options })
+      return show(title, options)
+    }
+  })
   const tag = `reminder:${session}`
   await devtools.send('ServiceWorker.deliverPushMessage', {
     origin: new URL(page.url()).origin,
@@ -190,38 +216,47 @@ test('a push shows the Aviso, and its click opens the Como foi page', async ({
   })
 
   const shown = () =>
-    page.evaluate(async () =>
-      (await (await navigator.serviceWorker.ready).getNotifications()).map(
-        (n) => ({ title: n.title, body: n.body, tag: n.tag }),
-      ),
+    worker!.evaluate(() =>
+      (
+        self as unknown as {
+          shown: { title: string; options: NotificationOptions }[]
+        }
+      ).shown.map(({ title, options }) => ({
+        title,
+        body: options.body,
+        tag: options.tag,
+        data: options.data as unknown,
+      })),
     )
   await expect.poll(shown).toEqual([
     {
       title: `Como foi o filme, ${name}?`,
       body: 'Dá a nota em 1 toque',
       tag,
+      data: { url: link },
     },
   ])
 
   // Chrome has no click on a notification for the protocol: the worker
-  // gets the event its click would.
-  const [worker] = context.serviceWorkers()
-  await worker!.evaluate(async () => {
+  // gets the event its click would, on the Aviso it showed.
+  const closed = await worker!.evaluate(() => {
     const scope = self as unknown as {
-      registration: ServiceWorkerRegistration
+      shown: { title: string; options: NotificationOptions }[]
       dispatchEvent: (event: Event) => boolean
-      NotificationEvent: new (
-        type: string,
-        init: { notification: Notification },
-      ) => Event
+      ExtendableEvent: new (type: string) => Event
     }
-    const [notification] = await scope.registration.getNotifications()
-    scope.dispatchEvent(
-      new scope.NotificationEvent('notificationclick', {
-        notification: notification!,
-      }),
-    )
+    const [{ title, options }] = scope.shown as [
+      { title: string; options: NotificationOptions },
+    ]
+    let closed = false
+    const click = new scope.ExtendableEvent('notificationclick')
+    Object.defineProperty(click, 'notification', {
+      value: { title, ...options, close: () => (closed = true) },
+    })
+    scope.dispatchEvent(click)
+    return closed
   })
+  expect(closed).toBe(true)
 
   await expect(page).toHaveURL(link)
   await expect(
@@ -229,7 +264,6 @@ test('a push shows the Aviso, and its click opens the Como foi page', async ({
       name: new RegExp(`^Como foi .+, ${name}\\?$`, 'u'),
     }),
   ).toBeVisible()
-  expect(await shown()).toEqual([])
 })
 
 // The Session link (#583): a Presente without a login opts in for herself
@@ -262,9 +296,12 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
   page,
   browser,
 }, info) => {
-  const [person, name] =
-    info.project.name === 'desktop' ? ['rosa', 'Rosa'] : ['quim', 'Quim']
-  const endpoint = localPushEndpoint(`link-${info.project.name}`)
+  // Her own guest and endpoint: two runs of the test at once would store
+  // each other's (#1054).
+  const { person, name } = await ownPerson(
+    info.project.name === 'desktop' ? 'Visita' : 'Conviva',
+  )
+  const endpoint = localPushEndpoint(`link-${person}`)
   const stored = async (slug: string) =>
     (await engineRun((engine) => engine.run(pushSubscriptions(slug)))).map(
       (s) => s.endpoint,
