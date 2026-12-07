@@ -26,6 +26,7 @@ export const MY_LISTS_COPY = {
   title: 'Suas Listas',
   lead: 'Filmes em ordem ou não, com uma nota sua em cada um. Uma Lista pública aparece no seu Perfil; a privada só você vê.',
   empty: 'Você ainda não tem nenhuma Lista.',
+  emptyHint: 'Crie uma acima com um título.',
   create: {
     title: 'Nova Lista',
     label: 'Título',
@@ -52,10 +53,11 @@ export const MY_LISTS_COPY = {
 export const LIST_EDITOR = {
   back: 'Suas Listas',
   title: 'Editar Lista',
+  about: 'Sobre a Lista',
   fields: {
     title: 'Título',
     description: 'Descrição',
-    descriptionHint: '(opcional)',
+    descriptionHint: 'Opcional.',
     ranked: 'Numerada',
     rankedHint: 'A ordem conta: cada filme leva o número do lugar.',
     visibility: 'Quem vê',
@@ -69,7 +71,7 @@ export const LIST_EDITOR = {
     lead: 'Arraste um filme pela alça, ou use as setas, para mudar a ordem.',
     empty: 'Nenhum filme ainda. Busque um abaixo para pôr na Lista.',
     note: (title: string) => `Nota sobre ${title}`,
-    notePlaceholder: 'Uma nota sua (opcional)',
+    noteHint: 'Sua nota sobre o filme, se quiser.',
     up: (title: string) => `Subir ${title}`,
     down: (title: string) => `Descer ${title}`,
     remove: (title: string) => `Tirar ${title}`,

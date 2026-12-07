@@ -5,14 +5,14 @@ import {
   type ListDone,
   type ListRefusal,
 } from '#/content/list-form'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
+import { TextField } from './ds/field'
+import { LinkList } from './ds/link-list'
+import { Notice } from './ds/notice'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
 import { Panel } from './ds/panel'
-import { Alert, Notice } from './kit/status'
-import { MY_LISTS_COPY } from './film-list.copy'
-import { ListShelf } from './film-list'
+import { FILM_LIST, MY_LISTS_COPY } from './film-list.copy'
+import { EmptyState } from './ds/empty-state'
 import { Button } from './ds/button'
 
 // `/listas` (#596): her Listas, each a link to its editor, and "Nova
@@ -32,37 +32,47 @@ export function MyListsScreen({
   return (
     <Screen title={text.title} lead={text.lead} back={YOU_BACK}>
       {refusal ? (
-        <Alert>{text.refusals[refusal]}</Alert>
+        <Notice tone="alert">{text.refusals[refusal]}</Notice>
       ) : (
-        done && <Notice>{text.done[done]}</Notice>
+        done && <Notice tone="ok">{text.done[done]}</Notice>
       )}
       <Panel id="nova-lista" title={text.create.title} lead={text.create.lead}>
         <form
           method="post"
           action={LIST_ACTIONS.create}
-          className="flex flex-wrap items-end gap-sm"
+          className="flex flex-wrap items-end gap-2"
         >
           <div className="min-w-0 flex-1 basis-[220px]">
-            <FieldLabel label={text.create.label}>
-              <input
-                name="titulo"
-                required
-                maxLength={100}
-                autoComplete="off"
-                className={`${FIELD} w-full`}
-              />
-            </FieldLabel>
+            <TextField
+              label={text.create.label}
+              name="titulo"
+              required
+              maxLength={100}
+              autoComplete="off"
+            />
           </div>
           <Button type="submit">{text.create.submit}</Button>
         </form>
       </Panel>
       {lists === null ? (
-        <Alert>{text.unavailable}</Alert>
+        <Notice tone="alert">{text.unavailable}</Notice>
+      ) : lists.length === 0 ? (
+        <EmptyState icon="list" title={text.empty}>
+          {text.emptyHint}
+        </EmptyState>
       ) : (
-        <ListShelf
-          lists={lists}
-          empty={text.empty}
-          href={(list) => listEditorPath(list.id)}
+        <LinkList
+          items={lists.map((list) => ({
+            href: listEditorPath(list.id),
+            label: list.title,
+            hint: [
+              FILM_LIST.films(list.items.length),
+              list.ranked && FILM_LIST.ranked,
+              list.visibility === 'private' && FILM_LIST.private,
+            ]
+              .filter(Boolean)
+              .join(', '),
+          }))}
         />
       )}
     </Screen>

@@ -46,6 +46,8 @@ export const MODERATION = {
     unblock: 'Desbloquear',
     unblockOf: (name: string) => `Desbloquear ${name}`,
     sending: 'Desbloqueando…',
+    count: (n: number) =>
+      n === 0 ? 'Ninguém' : n === 1 ? '1 pessoa' : `${n} pessoas`,
   },
   queue: {
     title: 'Denúncias',

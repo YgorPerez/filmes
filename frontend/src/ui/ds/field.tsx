@@ -121,15 +121,24 @@ export function TextArea({
   error,
   className,
   rows = 3,
+  hideLabel,
   ...area
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   label: string
+  /** Only for the screen reader: a row whose title already says it. */
+  hideLabel?: boolean
   hint?: string
   error?: string
 }) {
   const id = useId()
   return (
-    <Frame id={id} label={label} hint={hint} error={error}>
+    <Frame
+      id={id}
+      label={label}
+      hint={hint}
+      error={error}
+      hideLabel={hideLabel}
+    >
       <textarea
         id={id}
         rows={rows}
