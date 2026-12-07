@@ -1,12 +1,14 @@
 // `/feed`: entries with a Nota, a Resenha cut short and one with a Spoiler
-// folded, a new Lista, a rewatch; the empty Feed's hint; and "Carregar
+// folded, a new Lista, a rewatch; the empty Feed's hint with the people
+// search and the suggestions (#929); and "Carregar
 // mais" adding the next page (#895).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FeedScreen } from './feed'
 import { FEED_ITEMS } from './feed.fixture'
-import { FEED } from './follow.copy'
+import { FEED, PROFILE_SEARCH } from './follow.copy'
+import { ProfileSearch } from './profile-search'
 
 const meta = {
   component: FeedScreen,
@@ -35,12 +37,27 @@ export const Items: Story = {
 }
 
 export const Empty: Story = {
-  args: { page: { items: [], next: null } },
+  args: {
+    page: { items: [], next: null },
+    people: (
+      <ProfileSearch
+        query=""
+        results={[]}
+        suggestions={[
+          { handle: 'iara', name: 'Iara', sessions: 2, household: false },
+        ]}
+        suggest
+      />
+    ),
+  },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
       page.getByRole('heading', { name: FEED.empty.title }),
     ).toBeVisible()
+    // A way to find someone, and the Pessoas of her Sessões (#929).
+    await expect(page.getByLabelText(PROFILE_SEARCH.label)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Iara' })).toBeVisible()
     await expect(page.queryByRole('button', { name: FEED.more })).toBeNull()
   },
 }

@@ -55,7 +55,7 @@ export function CompareScreen({
           <Sides sides={[a, b]} />
           <Ratings sides={[a, b]} />
           <Films
-            id="as-duas-adoram"
+            id="adorados-em-comum"
             copy={COMPARE.bothLoved}
             films={page.bothLoved}
             names={[a.name, b.name]}
@@ -104,7 +104,7 @@ function Tiles({ page }: { page: CompareStats }) {
 /** Each one's films and mean, in two columns. */
 function Sides({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
   return (
-    <Slip id="cada-uma" title={COMPARE.eachOne}>
+    <Slip id="cada-pessoa" title={COMPARE.eachOne}>
       <div className="grid grid-cols-2 gap-sm">
         {sides.map((side, index) => (
           <div key={side.person} className="flex min-w-0 flex-col gap-sm">

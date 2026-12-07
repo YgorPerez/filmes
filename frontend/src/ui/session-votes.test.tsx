@@ -822,12 +822,12 @@ it('the page title asks Sim ou não over the cards and says Revise on the recap'
   expect(title()).toBe(VOTES.title)
   // The arrow keys show only where there is a keyboard; both clauses exist.
   expect(screen.getByText(VOTES.hint.touch).className).toContain(
-    'pointer-fine:hidden',
+    'keyboard:hidden',
   )
   // The matcher reads the hint's no-break spaces as spaces.
   expect(
     screen.getByText(VOTES.hint.keys.replaceAll('\u00a0', ' ')).className,
-  ).toContain('pointer-fine:inline')
+  ).toContain('keyboard:inline')
   for (const name of [VOTES.yes, VOTES.no, VOTES.yes])
     await user.click(screen.getByRole('button', { name }))
   expect(title()).toBe(VOTES.review)

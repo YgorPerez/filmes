@@ -40,7 +40,7 @@ const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = [
 ]
 
 const PERSON_LINK =
-  'text-ink underline decoration-rule underline-offset-3 hover:decoration-ink'
+  'tap-target text-ink underline decoration-rule underline-offset-3 hover:decoration-ink'
 
 const personHref = (id: string) => `/nome/${encodeURIComponent(id)}`
 

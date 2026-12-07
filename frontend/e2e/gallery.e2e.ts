@@ -140,9 +140,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
 
   await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
-  await expect(
-    page.getByText('0 de 20 Notas para a régua ler o gosto dela'),
-  ).toBeVisible()
+  await expect(page.getByText('0 de 20 Notas para a régua ler o gosto')).toBeVisible()
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
   // Tapped before the page hydrates, a poster does nothing: tap again.
@@ -167,9 +165,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
 
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(notice(page)).toHaveText('6 filmes gravados.')
-  await expect(
-    page.getByText('5 de 20 Notas para a régua ler o gosto dela'),
-  ).toBeVisible()
+  await expect(page.getByText('5 de 20 Notas para a régua ler o gosto')).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)
   await section(page, 'Notas').getByText('Ver as 5 Notas').click()

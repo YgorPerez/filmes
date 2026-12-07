@@ -438,7 +438,12 @@ function RatingPage({
     })
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
-      <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
+      <div className="flex flex-col gap-2xs">
+        <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
+        <p className="hidden text-meta text-ink-2 keyboard:block">
+          {GALLERY_RATING.keys}
+        </p>
+      </div>
       <Whose view={view} on={filtersOn(filters)} given={state.given} />
       <Answer search={search} />
       <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">
