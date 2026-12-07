@@ -196,10 +196,14 @@ export function ConfirmForm({
   confirm,
   film,
   label,
+  button = TONIGHT.confirm,
 }: {
   confirm: Confirm
   film: string
   label: string
+  /** The button's words: "Confirmar", or Surpreenda-me's "Hoje é este"
+   * (#935). */
+  button?: string
 }) {
   return (
     <form
@@ -217,7 +221,7 @@ export function ConfirmForm({
         disabled={confirm.post != null && confirm.post.busy !== null}
         className={buttonVariants()}
       >
-        {TONIGHT.confirm}
+        {button}
       </button>
       {confirm.post?.busy === 'hoje' && (
         <p role="status">{TONIGHT.confirming}</p>

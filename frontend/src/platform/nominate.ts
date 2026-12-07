@@ -66,8 +66,11 @@ export async function nominateAction(
     const done = await engine.run(
       nominateFilm({ session: link.session, person, film }),
     )
+    // The film list says it went in (#935).
     if (done.exitCode === 0)
-      return seeOther(sessionLinkPath(link.session, search.chave, person))
+      return seeOther(
+        `${sessionLinkPath(link.session, search.chave, person)}&indicado=${film}`,
+      )
     const { reason, message } = done.output.error
     if (reason === 'nomination_refused')
       return seeOther(`${page}&${new URLSearchParams({ recusa: message })}`)
