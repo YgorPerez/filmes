@@ -46,7 +46,11 @@ import {
 import { prepareRegenerate, type Regenerate } from '../recommendation/kept.ts'
 import type { Nomination } from '../recommendation/nomination.ts'
 import { resolveMoods } from '../recommendation/moods.ts'
-import { resolvePanel, type Panel } from '../recommendation/panel.ts'
+import {
+  resolvePanel,
+  withoutRetired,
+  type Panel,
+} from '../recommendation/panel.ts'
 import {
   rankRequest,
   requestCount,
@@ -172,7 +176,7 @@ const storedPanel = (front: YamlMapping): Panel => {
   const context = front.get('context')
   const panel = isMapping(context) ? context.get('panel') : undefined
   return panel !== undefined && pyTruthy(panel) && isMapping(panel)
-    ? (yamlToJson(panel) as Panel)
+    ? withoutRetired(yamlToJson(panel) as Panel)
     : {}
 }
 

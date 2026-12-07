@@ -92,20 +92,3 @@ steps = [
   { label = "40% de apostas", value = 0.4 },
   { label = "60% de apostas", value = 0.6 },
 ]
-
-# O λ da Diversidade (#491; o MMR de [diversity] em config/weights.toml):
-# quanto menor, mais um filme parecido com um de cima desce. Fora do padrão,
-# o número do passo substitui o lambda de [diversity]; no padrão vale o de
-# lá (1,0, desligado). Na fixture, 0,9 baixa a parecença média do top 5 de
-# 0,277 para 0,188, e 0,8 para 0,163. Só reordena; depth e pool ficam em
-# [diversity].
-[variety]
-label = "Parecidos entre si ↔ Variados"
-default = 1
-steps = [
-  { label = "tanto faz", value = 1.0 },
-  { label = "um pouco variados", value = 0.95 },
-  { label = "variados", value = 0.9 },
-  { label = "bem variados", value = 0.85 },
-  { label = "o mais variado possível", value = 0.8 },
-]

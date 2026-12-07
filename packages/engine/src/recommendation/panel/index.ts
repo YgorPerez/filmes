@@ -7,7 +7,6 @@ import { era } from './era.ts'
 import { popularity } from './popularity.ts'
 import { requestWeight } from './request-weight.ts'
 import { tone } from './tone.ts'
-import { variety } from './variety.ts'
 
 export const SLIDERS = [
   popularity,
@@ -15,7 +14,6 @@ export const SLIDERS = [
   era,
   requestWeight,
   discovery,
-  variety,
 ] as const
 
 /** A slider's name in code, as the request and `panel.toml` say it. */

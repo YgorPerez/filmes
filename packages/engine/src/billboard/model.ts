@@ -87,6 +87,7 @@ import { filmHeader, firstSentence } from '../recommendation/header.ts'
 import { readMoods } from '../recommendation/moods.ts'
 import {
   panelSliders,
+  withoutRetired,
   type Panel,
   type PanelSlider,
 } from '../recommendation/panel.ts'
@@ -476,7 +477,7 @@ const textOf = (value: YamlValue | undefined): string | null =>
 const storedPanel = (context: YamlValue | undefined): Panel => {
   const panel = get(context, 'panel')
   return panel !== undefined && isMapping(panel)
-    ? (yamlToJson(panel) as Panel)
+    ? withoutRetired(yamlToJson(panel) as Panel)
     : {}
 }
 

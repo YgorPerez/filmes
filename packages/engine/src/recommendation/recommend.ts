@@ -18,15 +18,14 @@
 // "sem fato" line. The satisfaction line also goes in `filmLines` when
 // weighing who is behind changes the order. The critics' score
 // (`critics.ts`, #282) then asks OMDb about the first `[constraints]
-// on_demand_reach` films and reorders only among them. Then MMR
-// (`diversity.ts`, #177) picks the first places for Diversidade, before the
+// on_demand_reach` films and reorders only among them, before the
 // on-demand Restrições.
 //
 // With a seed (the Session id), the Aposta (`bet.ts`, #178) takes the place
 // `[bet] position`, or the Painel's Descoberta gives the bottom places to
-// Apostas (`panel/discovery.ts`, #488): the Regra (and MMR) fills the other
-// places, and the bets are drawn among the Candidates left, with a good
-// Nota prevista and little Evidence. MMR does not move a bet.
+// Apostas (`panel/discovery.ts`, #488): the Regra fills the other places,
+// and the bets are drawn among the Candidates left, with a good Nota
+// prevista and little Evidence.
 
 import { Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../compat/compare.ts'
@@ -80,7 +79,6 @@ import {
 } from './constraints.ts'
 import { readConstraints, type ConstraintRequest } from './constraints/index.ts'
 import { criticsLines } from './critics.ts'
-import { diversify, type Scored } from './diversity.ts'
 import {
   groupSatisfaction,
   householdOfSession,
@@ -276,7 +274,8 @@ export interface RankOptions {
 
 type Key = readonly PyOrderable[]
 
-interface Ordered extends Scored {
+interface Ordered {
+  readonly id: string
   readonly key: Key
   readonly tier: number
   readonly onlyGuesses: boolean
@@ -643,8 +642,6 @@ const orderFilms = (
       id: film.id,
       tier,
       onlyGuesses: byRule === null && !hasFact,
-      band,
-      score: (byRule?.[0] ?? 0) + bonus,
       film,
       utilities,
       evidence,
@@ -706,13 +703,7 @@ const withCritics = (
     }
     return {
       ordered: [
-        ...ordered
-          .slice(0, reach)
-          .map((item) => {
-            const raised = raise(item)
-            return { ...raised, score: item.score + (bonus.get(item.id) ?? 0) }
-          })
-          .sort(byKey),
+        ...ordered.slice(0, reach).map(raise).sort(byKey),
         ...ordered.slice(reach),
       ],
       unweighed: unweighed.map(raise),
@@ -727,31 +718,6 @@ const fill = (r: Ranking, pool: ReadonlyArray<Ordered>, places: number) =>
     r.weights.constraints.on_demand_reach,
     (item) => item.film,
   )
-
-/** The Regra's places, with MMR over `chosen` (#177). */
-const regularFill = (
-  r: Ranking,
-  pool: ReadonlyArray<Ordered>,
-  chosen: ReadonlyArray<Ordered>,
-  places: number,
-) =>
-  Effect.flatMap(
-    diversify(r.db, pool, chosen, places, withVariety(r)),
-    (order) => fill(r, order, places),
-  )
-
-/** The weights with the λ of the slider Variados (`panel/variety.ts`)
- * off its default step; at the default, `[diversity] lambda`. */
-const withVariety = (r: Ranking): Weights =>
-  r.panel.variety === undefined
-    ? r.weights
-    : {
-        ...r.weights,
-        diversity: {
-          ...r.weights.diversity,
-          lambda: r.round.panel.get('variety') ?? r.weights.diversity.lambda,
-        },
-      }
 
 /** The Aposta (#178): the films that may be the bet, with each
  * Presente's Nota prevista. */
@@ -876,7 +842,7 @@ const withBet = (
   Effect.gen(function* () {
     const { seed } = r.options
     const candidates = pool.filter((item) => betOdds.has(item.film.id))
-    const noBet = Effect.map(regularFill(r, pool, chosen, places), noBets)
+    const noBet = Effect.map(fill(r, pool, places), noBets)
     if (seed === undefined || candidates.length === 0 || places < 1)
       return yield* noBet
     const policy = betPolicy(
@@ -886,7 +852,7 @@ const withBet = (
     )
     if (!policy.offer) return yield* noBet
     const count = Math.min(slots.count, places)
-    const regular = yield* regularFill(r, pool, chosen, places - count)
+    const regular = yield* fill(r, pool, places - count)
     if (regular.slice(0, slots.beforeFirst).some((item) => item.tier > 0))
       return yield* noBet
     return yield* drawBet(r, {
@@ -926,7 +892,7 @@ const placeFresh = (
     const first = places[0]
     const { regular, bets, cautious } =
       first === undefined
-        ? noBets(yield* regularFill(r, ordered, [], count))
+        ? noBets(yield* fill(r, ordered, count))
         : yield* withBet(r, betOdds, ordered, [], count, {
             count: places.length,
             beforeFirst: first - 1,
@@ -1024,11 +990,7 @@ const placeRegenerated = (
     const first = open[0]
     if (first === undefined)
       return {
-        ...placing(
-          regenerate,
-          fixed,
-          yield* regularFill(r, others, fixed, places),
-        ),
+        ...placing(regenerate, fixed, yield* fill(r, others, places)),
         betIds: new Set(keptBets),
         cautiousBets: new Set(keptCautious),
       }
@@ -1110,8 +1072,7 @@ const placeFilms = (
 
 /** The two orders by the Regra, with and without weighing the
  * satisfaction, over the same films: the ones with the same verdicts,
- * without asking an on-demand source for more answers. MMR does not
- * enter: a film it moved up did not go up by the satisfaction. When
+ * without asking an on-demand source for more answers. When
  * regenerating, only the free places compete: each one's order is among
  * the films not kept, and the kept film, there because the Dono asked,
  * gets no satisfaction line. */
