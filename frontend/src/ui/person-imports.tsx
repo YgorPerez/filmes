@@ -71,8 +71,8 @@ export type ImportDoneView = {
 
 /** A Pessoa's imports (`importsPath`). Once something came in, what came
  * in goes first (#274): the counts in her words, the films that wait for
- * her in the queue with "Resolver agora", the files, and the forms folded
- * under "Importar de novo". Before that, the forms are the page: the
+ * her in the queue with "Resolver agora", the files, and the forms under
+ * "Importar de novo", open (#932). Before that, the forms are the page: the
  * guided Letterboxd flow (#270: the data page, the ZIP once, the profile
  * after) and the other sites' upload (Trakt, IMDb, Simkl and the TV Time
  * backup, told apart by what the file holds). A refusal shows under the
@@ -168,7 +168,7 @@ function ImportsPage({
         <>
           <Results slug={slug} page={page} />
           <Files slug={slug} page={page} />
-          <Again open={Boolean(inForm)}>{forms}</Again>
+          <Again>{forms}</Again>
         </>
       ) : (
         forms
@@ -212,13 +212,23 @@ function PageFeedback({
   )
 }
 
-/** "Importar de novo": the forms, folded under the results, as a + row
- * like every other fold of the page (#274). */
-function Again({ open, children }: { open: boolean; children: ReactNode }) {
+/** "Importar de novo": the source cards under the results, open, each
+ * with its name and steps, so the other sites stay in sight after the
+ * first import (#932; they were folded, #274). */
+function Again({ children }: { children: ReactNode }) {
   return (
-    <FoldRow summary={COPY.results.again} open={open}>
+    <section
+      aria-labelledby="importar-de-novo"
+      className="flex flex-col gap-xl"
+    >
+      <h2
+        id="importar-de-novo"
+        className="font-display text-step-title border-t border-dashed border-rule pt-2xl"
+      >
+        {COPY.results.again}
+      </h2>
       {children}
-    </FoldRow>
+    </section>
   )
 }
 
@@ -699,16 +709,21 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
       )}
       {rss && <RssSync slug={slug} own={page.own} rss={rss} />}
       {lines.length > 0 && (
-        <ul
+        <div
           className={`flex flex-col gap-xs ${letterboxd ? 'border-t border-dashed border-rule pt-lg' : ''}`}
         >
-          {lines.map(({ line, leftOut }) => (
-            <li key={line} className="flex flex-col gap-xs">
-              <span className="font-display text-step-title-small">{line}</span>
-              <LeftOut films={leftOut} />
-            </li>
-          ))}
-        </ul>
+          <p className="text-meta text-ink-2">{results.siteLead}</p>
+          <ul className="flex flex-col gap-xs">
+            {lines.map(({ line, leftOut }) => (
+              <li key={line} className="flex flex-col gap-xs">
+                <span className="font-display text-step-title-small">
+                  {line}
+                </span>
+                <LeftOut films={leftOut} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {traktApi && (
         <SyncStatus

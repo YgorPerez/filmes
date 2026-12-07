@@ -592,7 +592,9 @@ export async function importAction(
   return seeOther(
     `${page}${query({
       feito: done.notice,
-      novos: done.facts,
+      // One count per thing the notice says (#932): the Fatos only tell
+      // a removal that took something from one that took nothing.
+      novos: done.notice === 'removido' ? done.facts : undefined,
       notas: done.ratings,
       vistos: done.seen,
       mudaram: done.changed || undefined,
