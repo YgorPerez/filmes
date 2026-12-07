@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 
-// The tape's black case (DESIGN.md, Fita): 8px radius, a 5px border all
-// round, the cover inside (2:3, 3px radius). The case is the same black in
-// both themes (The Same Objects Rule).
+// A film's cover in the Sala de cinema (#1035): the 2:3 poster on the
+// sunken tone, as `ds/poster.tsx` draws it, with no black case around it.
+// Without a poster, the title sits at the foot, condensed, the way a
+// cinema's board writes a title it has no art for; a narrow cover is only
+// the tone, since the title beside it already names the film.
 
 export function TapeCase({
   cover,
@@ -19,10 +21,10 @@ export function TapeCase({
 }) {
   return (
     <div
-      className={`relative flex shrink-0 flex-col self-start rounded-case bg-case p-1.25 ${className}`}
+      className={`relative flex shrink-0 flex-col self-start ${className}`}
     >
       <div
-        className={`relative grid aspect-[2/3] place-items-center overflow-hidden rounded-cover bg-surface-2 text-center font-display text-ink-2 ${small ? 'p-2xs text-label break-words hyphens-auto' : 'p-md text-meta-strong'}`}
+        className={`relative flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-md bg-sunken font-ui text-fg font-stretch-condensed ${small ? 'p-1 text-overline break-words hyphens-auto' : 'p-2.5 text-poster-title'}`}
       >
         {cover}
       </div>
