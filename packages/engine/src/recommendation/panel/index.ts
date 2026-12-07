@@ -2,8 +2,10 @@
 // them. A new slider is a new file in this folder exporting a `Slider`,
 // added here, with its table in `config/panel.toml`.
 
+import { acclaim } from './acclaim.ts'
 import { discovery } from './discovery.ts'
 import { era } from './era.ts'
+import { fairness } from './fairness.ts'
 import { popularity } from './popularity.ts'
 import { requestWeight } from './request-weight.ts'
 import { tone } from './tone.ts'
@@ -13,6 +15,8 @@ export const SLIDERS = [
   tone,
   era,
   requestWeight,
+  acclaim,
+  fairness,
   discovery,
 ] as const
 

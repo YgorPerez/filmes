@@ -152,6 +152,10 @@ _Evitar_: bloquear, nunca
 Quanto um Elo entre filmes (diretor, roteiro, elenco, série, gênero, fotografia, produtor) pesa para uma Pessoa: nada, pouco, normal ou muito. "Pro Lopo ator não importa" é o Ajuste de elenco dele em nada. Vale para o que o motor deduz das Notas dela; o que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
 _Evitar_: peso da Pessoa, importância, preferência
 
+**Como o app escolhe** [choice settings, `ChoiceSettings`; parte [part: `film`, `show`, `links`, `bonuses`]]:
+Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, prêmios, Listas curadas, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos pesos e bônus. O Ajuste mexe só nas Evidências dela; o peso daqui entra na média do grupo.
+_Evitar_: preferências, configurações, peso da Pessoa
+
 **Pergunta aberta** [open question, `OpenQuestion`]:
 Pergunta de gosto que o Claude fez sobre um Presente e ele pulou ("a Ana curte terror psicológico?"). Fica no arquivo da Pessoa com o assunto (entidade do Catálogo ou grupo de tags), a data e quantas vezes foi pulada; volta uma vez, quando o assunto aparece na tela, e pulada duas vezes, sai. Não é Fato: a resposta, quando vem, vira Declarado ou Relato.
 

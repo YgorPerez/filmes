@@ -339,6 +339,7 @@ export {
 } from './sessions/delete.ts'
 export { sessionOrder } from './sessions/order.ts'
 export {
+  appPick,
   currentVersion,
   engineOrder,
   filmsInBody,
@@ -806,6 +807,22 @@ export {
   type FavoritesSetInput,
 } from './people/favorites.ts'
 export {
+  choiceSettings,
+  choiceSettingsSet,
+  type ChoiceSettingsInput,
+  type ChoiceSettingsJson,
+  type ChoiceSettingsSetInput,
+} from './people/choice-settings.ts'
+export {
+  BONUSES,
+  BOUNDS as CHOICE_SETTING_BOUNDS,
+  SETTING_LINKS,
+  type Bonus,
+  type ChoiceSettings,
+  type ChoiceValues,
+  type Minimums,
+} from './recommendation/choice-settings.ts'
+export {
   NAME_MAX,
   personRename,
   type PersonRenameInput,
@@ -825,8 +842,10 @@ export {
   type StremioStatus,
 } from './stremio/stremio.ts'
 export {
-  STREMIO_CATALOGS,
+  isStremioCatalog,
   stremioCatalog,
+  stremioCatalogs,
+  type StremioCatalogEntry,
   type StremioCatalogKey,
   type StremioFilm,
 } from './stremio/catalogs.ts'

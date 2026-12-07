@@ -74,6 +74,30 @@ export const PANEL = [
     steps: ['mais o pedido', 'pedido', 'equilibrado', 'gosto', 'mais o gosto'],
   },
   {
+    name: 'acclaim',
+    label: 'Aclamado ↔ Tanto faz',
+    defaultStep: 3,
+    steps: [
+      'bem aclamado',
+      'mais aclamado',
+      'normal',
+      'menos aclamado',
+      'tanto faz',
+    ],
+  },
+  {
+    name: 'fairness',
+    label: 'Justo com o grupo ↔ Maioria',
+    defaultStep: 3,
+    steps: [
+      'bem justo',
+      'mais justo',
+      'equilibrado',
+      'mais a maioria',
+      'a maioria',
+    ],
+  },
+  {
     name: 'discovery',
     label: 'Conhecido do gosto ↔ Descoberta',
     defaultStep: 3,
@@ -483,7 +507,8 @@ export default defineTool({
         'o Painel: um passo de 1 a 5 por régua, só nas réguas que o Dono mexeu; a que falta fica no padrão. ' +
           'Só empurra a ordem, nunca tira filme. Traduza o pedido em passos: "mais desconhecido" é popularity 4, ' +
           '"bem desconhecido" popularity 5; "mais leve" tone 2, "bem pesado" tone 5; "algo recente" era 2, "clássico" era 4, ' +
-          '"bem antigo" era 5; "me surpreende" discovery 4, "sem arriscar" discovery 1. ' +
+          '"bem antigo" era 5; "premiado" ou "aclamado" acclaim 2, "tanto faz a crítica" acclaim 5; ' +
+          '"justo com o grupo" fairness 2, "a maioria decide" fairness 5; "me surpreende" discovery 4, "sem arriscar" discovery 1. ' +
           'Com session, fica nos refazeres seguintes sem repetir; um Painel diferente do da versão ' +
           '(`{}` volta tudo ao padrão) troca a lista inteira. Do Cartaz, passe o `panel` que `answer_billboard` devolveu',
       ),
