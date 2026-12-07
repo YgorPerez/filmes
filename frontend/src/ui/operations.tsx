@@ -3,7 +3,11 @@ import type {
   OperationsNotice,
   OperationsRefusal,
 } from '#/content/operations-form'
-import type { EvaluationPanel, OperationsPage } from '#/platform/operations'
+import type {
+  EvaluationPanel,
+  OperationsPage,
+  ReplayJob,
+} from '#/platform/operations'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
 import { jobKey } from './evaluation-job'
@@ -23,12 +27,14 @@ export function Operations({
   notice,
   refusal,
   readEvaluation,
+  readReplay,
   children,
 }: {
   page: OperationsPage
   notice?: OperationsNotice
   refusal?: OperationsRefusal
   readEvaluation: () => Promise<EvaluationPanel>
+  readReplay: () => Promise<ReplayJob>
   /** What other screens add at the foot: the Denúncias (#604). */
   children?: ReactNode
 }) {
@@ -60,7 +66,11 @@ export function Operations({
         read={readEvaluation}
         started={notice === 'avaliando'}
       />
-      <ReplaySection replay={page.replay} />
+      <ReplaySection
+        key={`replay-${page.replay.state === 'idle' ? 'idle' : page.replay.startedAt}`}
+        initial={page.replay}
+        read={readReplay}
+      />
       {children}
     </Screen>
   )

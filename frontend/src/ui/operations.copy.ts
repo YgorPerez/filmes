@@ -255,6 +255,13 @@ export const OPERATIONS = {
     title: 'Repetir as Sessões',
     lead: 'Refaz o primeiro pedido de cada Sessão com o motor de hoje, só com o que se sabia no dia dela, e compara o top 5 com o que a Sessão recusou. Não grava nada.',
     run: 'Repetir as Sessões',
+    again: 'Repetir de novo',
+    sending: 'Pedindo…',
+    running: 'Repetindo as Sessões…',
+    startedBy: (by: string, at: string) =>
+      `${by} pediu em ${time(at)}. Leva alguns minutos; o resto do site continua respondendo.`,
+    refresh: 'Atualizar',
+    done: (by: string, at: string) => `${by} pediu; terminou em ${time(at)}.`,
     none: 'Nenhuma Sessão com filmes para repetir.',
     failed: 'Não foi possível repetir as Sessões agora. Tente mais tarde.',
     summary: 'Média das Sessões',
