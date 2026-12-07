@@ -48,7 +48,7 @@ export const EmptyPessoa: Story = {
     const page = within(canvasElement)
     await expect(page.getByText('Avaliando como Alex')).toBeVisible()
     await expect(
-      page.getByText('0 de 20 para a régua ler o gosto dela'),
+      page.getByText('0 de 20 para a régua ler o gosto'),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeDisabled()
   },
@@ -93,7 +93,7 @@ export const AfterPronto: Story = {
       '7 filmes gravados.',
     )
     await expect(
-      page.getByText('6 de 20 para a régua ler o gosto dela'),
+      page.getByText('6 de 20 para a régua ler o gosto'),
     ).toBeVisible()
   },
 }
