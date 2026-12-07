@@ -34,10 +34,11 @@ const ids = (out: SessionRecommendation) => out.films.map((f) => f.id)
 describe('editSessionRequest', () => {
   test('a new Restrição drops the kept film that breaks it and the place refills', async () => {
     const fixture = useFixture()
-    const first = await open(fixture, { attendees: ['dono'] })
-    // Sal e Ferrugem, the fourth, runs 1h57.
+    const first = await open(fixture, { attendees: ['dono'], count: 7 })
+    // Sal e Ferrugem, among the seven, runs 1h57.
     const f = first.films
-    expect(f[3]!.runtimeMinutes).toBeGreaterThan(110)
+    const at = f.findIndex((g) => g.id === 'tt9000105')
+    expect(f[at]!.runtimeMinutes).toBeGreaterThan(110)
     expect(f[0]!.runtimeMinutes).toBeLessThanOrEqual(110)
 
     const edited = plain(
@@ -49,13 +50,13 @@ describe('editSessionRequest', () => {
     )
 
     expect(edited.session.version).toBe(2)
-    expect(edited.films).toHaveLength(5)
+    expect(edited.films).toHaveLength(7)
     expect(edited.kept).toContain(f[0]!.id)
-    expect(edited.kept).not.toContain(f[3]!.id)
+    expect(edited.kept).not.toContain(f[at]!.id)
     expect(edited.dropped).toContainEqual(
-      expect.objectContaining({ id: f[3]!.id, cause: 'constraint' }),
+      expect.objectContaining({ id: f[at]!.id, cause: 'constraint' }),
     )
-    expect(edited.films[3]).toMatchObject({ new: true, position: 4 })
+    expect(edited.films[at]).toMatchObject({ new: true, position: at + 1 })
     expect(edited.films[0]).toMatchObject({ id: f[0]!.id, new: false })
     expect(edited.warnings.filter((w) => w.startsWith('--manter'))).toEqual([])
   })

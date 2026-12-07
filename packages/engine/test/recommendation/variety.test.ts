@@ -1,8 +1,8 @@
 // The slider Parecidos entre si ↔ Variados (#491): the λ of the
 // Diversidade (MMR, #177), 1.0 at the default step (off, as `[diversity]
 // lambda`), down to 0.8. It only reorders; `diversity.test.ts` explains the
-// fixture's numbers: in Bruno's top 5, Sal e Ferrugem is a Helena Prado
-// film like As Horas Lentas (Parecença 0.5); the other three are by other
+// fixture's numbers: in Bruno's first 7, Sal e Ferrugem is a Helena Prado
+// film like As Horas Lentas (Parecença 0.5); the others are by other
 // directors (0).
 
 import { describe, expect, test } from 'vite-plus/test'
@@ -15,14 +15,16 @@ import { useFixture, type Fixture } from '../fixture.ts'
 import { engineRecommendation, titles } from './support.ts'
 
 const ask = (fixture: Fixture, request: Partial<RecommendRequest>) =>
-  engineRecommendation(fixture, { attendees: ['dono'], ...request })
+  engineRecommendation(fixture, { attendees: ['dono'], count: 7, ...request })
 
 const BY_RULE = [
   'As Horas Lentas',
   'Noite de Estreia',
   'A Volta do Mar',
-  'Sal e Ferrugem',
+  'A Casa das Marés',
   'Vento Norte',
+  'Sal e Ferrugem',
+  'Maré Cheia',
 ]
 
 describe('the slider Parecidos entre si ↔ Variados', () => {
@@ -56,24 +58,29 @@ describe('the slider Parecidos entre si ↔ Variados', () => {
     const fixture = useFixture()
     const out = await ask(fixture, { panel: { variety: 5 } })
 
-    // λ 0.8, as in diversity.test.ts: Sal e Ferrugem (0.8 × 0.7195 − 0.2
-    // × 0.5 = 0.476) loses the fourth place to Vento Norte (0.569) and the
-    // fifth to A Casa das Marés (0.555), out of the five.
+    // λ 0.8, as in diversity.test.ts: Sal e Ferrugem loses the sixth place
+    // to Maré Cheia and the seventh to Fronteira II, out of the seven.
     expect(titles(out)).toEqual([
       'As Horas Lentas',
       'Noite de Estreia',
       'A Volta do Mar',
-      'Vento Norte',
       'A Casa das Marés',
+      'Vento Norte',
+      'Maré Cheia',
+      'Fronteira II',
     ])
     // The same films, the utility still the Regra's.
-    expect(out.films[1]?.utility).toEqual({ bruno: 0.8604 })
+    expect(out.films[1]?.utility).toEqual({ bruno: 0.8221 })
   })
 
   test('the step is kept in the Session version and a refazer inherits it', async () => {
     const fixture = useFixture()
     const opened = await fixture.ok(
-      recommendSession({ attendees: ['dono'], panel: { variety: 5 } }),
+      recommendSession({
+        attendees: ['dono'],
+        count: 7,
+        panel: { variety: 5 },
+      }),
     )
     const redone = await fixture.ok(
       recommendSession({
@@ -86,13 +93,15 @@ describe('the slider Parecidos entre si ↔ Variados', () => {
     expect(opened.panel).toEqual({ variety: 5 })
     expect(redone.panel).toEqual({ variety: 5 })
     // As in diversity.test.ts with λ 0.8: Sal e Ferrugem, a Helena film
-    // like the kept one, falls out of the five.
+    // like the kept one, falls out of the seven.
     expect(titles(redone)).toEqual([
       'As Horas Lentas',
-      'Fronteira II',
-      'Maré Cheia',
       'Luz de Inverno',
       'Silêncio no Lago',
+      'Segunda Chamada',
+      'Porto Seguro',
+      'Voo Noturno',
+      'Outro Dia Qualquer',
     ])
   })
 })
