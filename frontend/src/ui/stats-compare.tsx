@@ -4,12 +4,11 @@ import type {
   CompatibilityFilm,
 } from '@filmes/engine'
 import { personPath } from '#/content/paths'
-import { ImportsFrame } from './imports'
 import { BarList, type BarItem } from './kit/bar-list'
 import { HistogramPair } from './kit/histogram-pair'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
 import { Avatar } from './kit/person'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert, Meta } from './person-parts'
 import { COMPARE } from './stats-compare.copy'
@@ -42,15 +41,23 @@ export function CompareScreen({
   const [a, b] = page?.people ?? []
   const name = a?.name ?? slug
   return (
-    <ImportsFrame back={COMPARE.back(name)} backTo={personPath(slug, own)}>
+    <Screen
+      title={
+        a === undefined || b === undefined
+          ? COMPARE.back(name)
+          : COMPARE.title(a.name, b.name)
+      }
+      lead={
+        a === undefined || b === undefined
+          ? undefined
+          : COMPARE.lead(a.name, b.name)
+      }
+      back={{ href: personPath(slug, own), label: COMPARE.back(name) }}
+    >
       {page === null || a === undefined || b === undefined ? (
         <Alert>{COMPARE.unavailable}</Alert>
       ) : (
         <>
-          <PageHead
-            title={COMPARE.title(a.name, b.name)}
-            lead={COMPARE.lead(a.name, b.name)}
-          />
           <Tiles page={page} />
           <Sides sides={[a, b]} />
           <Ratings sides={[a, b]} />
@@ -79,7 +86,7 @@ export function CompareScreen({
           ))}
         </>
       )}
-    </ImportsFrame>
+    </Screen>
   )
 }
 
@@ -104,7 +111,7 @@ function Tiles({ page }: { page: CompareStats }) {
 /** Each one's films and mean, in two columns. */
 function Sides({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
   return (
-    <Slip id="cada-pessoa" title={COMPARE.eachOne}>
+    <Panel id="cada-pessoa" title={COMPARE.eachOne}>
       <div className="grid grid-cols-2 gap-sm">
         {sides.map((side, index) => (
           <div key={side.person} className="flex min-w-0 flex-col gap-sm">
@@ -120,7 +127,7 @@ function Sides({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
           </div>
         ))}
       </div>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -138,7 +145,7 @@ function Ratings({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
   const copy = COMPARE.ratings
   const rated = sides.some((side) => side.ratings.count > 0)
   return (
-    <Slip id="notas" title={copy.title} lead={rated ? copy.lead : copy.none}>
+    <Panel id="notas" title={copy.title} lead={rated ? copy.lead : copy.none}>
       {rated && (
         <HistogramPair
           caption={copy.caption(sides[0].name, sides[1].name)}
@@ -154,7 +161,7 @@ function Ratings({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
           ]}
         />
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -172,7 +179,7 @@ function Films({
   none: string
 }) {
   return (
-    <Slip
+    <Panel
       id={id}
       title={copy.title}
       aside={films.length > 0 ? String(films.length) : undefined}
@@ -194,7 +201,7 @@ function Films({
           ))}
         </ul>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -224,7 +231,7 @@ function Paired({
   items: (side: CompareSide) => readonly BarItem[]
 }) {
   return (
-    <Slip id={id} title={title}>
+    <Panel id={id} title={title}>
       <div className="grid gap-xl sm:grid-cols-2">
         {sides.map((side, index) => {
           const bars = items(side)
@@ -244,6 +251,6 @@ function Paired({
           )
         })}
       </div>
-    </Slip>
+    </Panel>
   )
 }

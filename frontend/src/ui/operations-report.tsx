@@ -6,7 +6,7 @@ import {
   weightsToml,
   type ReportBlock,
 } from './evaluation-report'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { Icon } from './kit/icon'
 import { OPERATIONS } from './operations.copy'
 import { Disclosure } from './operations-parts'
@@ -48,8 +48,8 @@ export function CopyButton({
         type="button"
         onClick={copy}
         aria-label={name}
-        className={buttonVariants({
-          variant: 'option',
+        className={buttonClass({
+          variant: 'secondary',
           className: 'whitespace-nowrap',
         })}
       >
@@ -189,7 +189,7 @@ export function Report({ report }: { report: EvaluationReport | null }) {
         <h3 className="font-display text-step-title">
           {COPY.report(report.date)}
         </h3>
-        <a href={file} download className={buttonVariants({ variant: 'link' })}>
+        <a href={file} download className={buttonClass({ variant: 'quiet' })}>
           {COPY.download}
         </a>
       </div>

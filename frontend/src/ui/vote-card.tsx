@@ -3,7 +3,7 @@ import { Fragment, useId } from 'react'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './age-rating'
 import { Icon } from './kit/icon'
-import { NewSticker, Sticker } from './kit/sticker'
+import { NewSticker, Sticker } from './session-marks'
 import { PosterCover } from './kit/tape-case'
 import { VOTES } from './session-votes.copy'
 import { GROW, type useSwipe, type Vote } from './vote-swipe'
@@ -125,11 +125,11 @@ export function VoteCard({
         if (event.target === event.currentTarget) onTransitionEnd?.()
       }}
       style={style}
-      className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-panel bg-surface-2 text-center font-display text-page-title text-balance text-ink-2 select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
+      className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center text-display font-stretch-condensed text-balance text-fg-2 select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
       <CardPoster film={film} top={top !== undefined} />
       {top?.stamp && <Stamp vote={top.stamp} near={top.near} />}
-      <div className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-case-ink">
+      <div className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-fg">
         <CardText
           film={film}
           titleId={titleId}
@@ -170,7 +170,7 @@ function MoreButton({ open }: { open: () => void }) {
       type="button"
       onClick={open}
       aria-label={VOTES.more}
-      className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round border border-case-ink-2 bg-case text-case-ink"
+      className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-full border border-line-strong bg-raised text-fg"
     >
       <Icon name="info" className="size-6" />
     </button>
@@ -212,8 +212,8 @@ function CardText({
         tabIndex={heading ? -1 : undefined}
         title={film.title}
         original={film.card?.originalTitle}
-        titleClassName="line-clamp-3 min-w-0 font-display text-page-title text-balance outline-none"
-        originalClassName="truncate text-case-ink-2"
+        titleClassName="line-clamp-3 min-w-0 text-display font-stretch-condensed text-balance outline-none"
+        originalClassName="truncate text-fg-2"
       />
       {/* The ClassInd badge (#573) and the public facts, then her own
           Nota prevista on its line: the facts line stays short and never
@@ -221,7 +221,7 @@ function CardText({
           whole. */}
       <div className="flex items-center gap-sm">
         {film.card?.ageRating && <AgeRating rating={film.card.ageRating} />}
-        <p className="font-body text-meta text-case-ink tabular-nums">
+        <p className="text-caption text-fg tabular-nums">
           {cardFacts(film).map((fact, i) => (
             <Fragment key={fact}>
               {i > 0 && ' · '}
@@ -231,23 +231,17 @@ function CardText({
         </p>
       </div>
       {prediction && (
-        <p className="font-body text-meta text-case-ink tabular-nums">
-          {prediction}
-        </p>
+        <p className="text-caption text-fg tabular-nums">{prediction}</p>
       )}
       {synopsis && (
         <p
           lang={film.sheet?.synopsisLanguage}
-          className="line-clamp-2 font-body text-meta text-case-ink-2"
+          className="line-clamp-2 text-caption text-fg-2"
         >
           {synopsis}
         </p>
       )}
-      {reason && (
-        <p className="line-clamp-2 font-body text-meta text-case-ink">
-          {reason}
-        </p>
-      )}
+      {reason && <p className="line-clamp-2 text-caption text-fg">{reason}</p>}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { householdActionPath } from '#/content/household-form'
 import type { HouseholdServices } from '#/platform/households'
 import { SERVICES } from './household-services.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FoldSection } from './kit/fold-section'
@@ -147,7 +147,7 @@ function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
       <button
         type="submit"
         disabled={busy}
-        className={buttonVariants({ variant: 'commit' })}
+        className={buttonClass({ variant: 'secondary' })}
       >
         {busy ? SERVICES.saving : SERVICES.save}
       </button>

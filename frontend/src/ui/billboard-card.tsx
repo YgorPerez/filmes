@@ -19,8 +19,8 @@ import {
   NewSticker,
   PriceSticker,
   Sticker,
-} from './kit/sticker'
-import { TapeCase } from './kit/tape-case'
+} from './session-marks'
+import { TapeCase } from './session-marks'
 import { TmdbImage } from './kit/tmdb-image'
 import { TrailerPlayer } from './kit/trailer-player'
 import { BILLBOARD } from './billboard.copy'
@@ -65,9 +65,8 @@ import { WatchProvidersBlock } from './watch-providers'
 /** The outlined chips that leave the app: the IMDb and the trailer. The
  * link is 44px tall and the chip drawn inside it (#272, #277). */
 export const LINK_CHIP =
-  'inline-flex min-h-touch items-center font-display text-chip font-bold text-ink tabular-nums no-underline'
-export const LINK_CHIP_FACE =
-  'rounded-pill border-(length:--border-width-stroke) border-rule px-2.25 py-1'
+  'inline-flex min-h-touch items-center text-control-s font-bold text-fg tabular-nums no-underline'
+export const LINK_CHIP_FACE = 'rounded-full border border-line px-2.25 py-1'
 
 /** The film's title level: 2 alone, 3 under a section's title. */
 type Level = 2 | 3
@@ -114,7 +113,7 @@ function Poster({
             href={film.imdbUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="absolute inset-0 grid place-items-center p-md text-ink-2 no-underline"
+            className="absolute inset-0 grid place-items-center p-md text-fg-2 no-underline"
           >
             {cover ? (
               <TmdbImage
@@ -133,7 +132,7 @@ function Poster({
               />
             ) : (
               // The title on the top half: a stamp goes on the bottom one.
-              <span className="self-start pt-lg text-center font-display text-row-title text-balance">
+              <span className="self-start pt-lg text-center text-title-s text-balance">
                 {film.title}
               </span>
             )}
@@ -264,13 +263,13 @@ function FilmNotes({
       {notes.map(
         (note) =>
           note && (
-            <p key={note} className="font-display text-meta text-ink">
+            <p key={note} className="text-caption text-fg">
               {note}
             </p>
           ),
       )}
       {facts.length > 0 && (
-        <ul className="text-meta text-ink-2">
+        <ul className="text-caption text-fg-2">
           {facts.map((line) => (
             <li key={line}>{line}</li>
           ))}
@@ -287,7 +286,7 @@ function Synopsis({ film }: { film: BillboardFilm }) {
   return (
     <p
       lang={film.synopsisLanguage}
-      className="max-w-[60ch] text-synopsis text-pretty"
+      className="max-w-[60ch] text-body-m text-pretty"
     >
       {film.synopsis}
     </p>
@@ -315,14 +314,16 @@ function CompactHeader({
         title={film.title}
         original={film.originalTitle}
         before={<span className="sr-only">{film.position} </span>}
-        titleClassName="scroll-mt-24 font-display text-title"
+        titleClassName="scroll-mt-24 text-title-m"
       />
-      {film.show && <p className="text-meta text-ink-2">{film.show}</p>}
+      {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
       <Chips film={film} />
       {film.nomination && (
-        <p className="font-display text-meta text-ink">{film.nomination}</p>
+        <p className="text-caption text-fg">{film.nomination}</p>
       )}
-      {film.appPick && <p className="text-meta text-ink-2">{APP_PICK.hint}</p>}
+      {film.appPick && (
+        <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
+      )}
     </div>
   )
 }
@@ -347,15 +348,17 @@ function Header({
         title={film.title}
         original={film.originalTitle}
         before={<span className="sr-only">{film.position} </span>}
-        titleClassName="scroll-mt-24 font-display text-title"
+        titleClassName="scroll-mt-24 text-title-m"
       />
       <Synopsis film={film} />
       {film.show && (
         // A Série de TV (#512): its seasons and its episodes' runtime.
-        <p className="text-meta text-ink-2">{film.show}</p>
+        <p className="text-caption text-fg-2">{film.show}</p>
       )}
       <Chips film={film} />
-      {film.appPick && <p className="text-meta text-ink-2">{APP_PICK.hint}</p>}
+      {film.appPick && (
+        <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
+      )}
       <FilmNotes film={film} />
       <FilmDetails details={film.details} density="compact" />
     </div>
@@ -374,7 +377,7 @@ export function EvidenceLine({
 }) {
   const who = line.people.flatMap((slug) => people.get(slug) ?? [])
   return (
-    <li className="grid grid-cols-[28px_1fr] gap-xs text-evidence">
+    <li className="grid grid-cols-[28px_1fr] gap-xs text-body-m">
       <span className="flex h-lh items-center">
         <Strength strength={line.strength} />
       </span>
@@ -392,7 +395,7 @@ export function EvidenceLine({
           </>
         )}
         {line.source && (
-          <span className="block text-source text-ink-2">{line.source}</span>
+          <span className="block text-caption text-fg-2">{line.source}</span>
         )}
       </span>
     </li>
@@ -436,7 +439,7 @@ export function Predicted({
       />
     )
   return (
-    <p className="text-meta text-ink-2 tabular-nums">
+    <p className="text-caption text-fg-2 tabular-nums">
       {card.predicted}
       {shown.map(({ person, rating }) => {
         const hint =
@@ -507,12 +510,12 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
       className={
         part === 'rest'
           ? 'flex flex-col gap-sm'
-          : 'col-span-2 flex flex-col gap-sm border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2'
+          : 'col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2'
       }
     >
       {head && (
         <>
-          <p className="flex justify-between gap-sm font-display text-label text-ink-2 uppercase">
+          <p className="flex justify-between gap-sm text-control-s text-fg-2 uppercase">
             <span>{open ? card.why : card.whyClosed}</span>
             <span className="font-medium tracking-normal normal-case">
               {film.coverage}
@@ -530,13 +533,13 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
         className="flex flex-col gap-2.25"
       >
         {head && film.cautiousBetReason && (
-          <li className="text-evidence text-ink-2">{film.cautiousBetReason}</li>
+          <li className="text-body-m text-fg-2">{film.cautiousBetReason}</li>
         )}
         {lines.map((line) => (
           <EvidenceLine key={lineKeyOf(line)} line={line} people={known} />
         ))}
         {showWithout && (
-          <li className="text-evidence text-ink-2">
+          <li className="text-body-m text-fg-2">
             {card.withoutFact(namesOf(without), kind)}
           </li>
         )}
@@ -559,8 +562,8 @@ function Notes({
   const stars = marking ? null : notes.stars
   if (stars === null && notes.comments.length === 0) return null
   return (
-    <p className="col-span-2 flex flex-wrap items-center gap-x-sm gap-y-2xs text-meta text-ink-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
-      <span className="font-display text-label uppercase">
+    <p className="col-span-2 flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
+      <span className="text-control-s uppercase">
         {marking ? card.notesComments : card.notes}
       </span>
       {stars !== null && (
@@ -568,7 +571,7 @@ function Notes({
           <span
             role="img"
             aria-label={card.notesStars(stars)}
-            className="inline-flex text-star"
+            className="inline-flex text-mark-ink"
           >
             {Array.from({ length: stars }, (_, i) => (
               <CartazIcon key={i} name="star" className="size-4 fill-current" />
@@ -578,7 +581,7 @@ function Notes({
         </span>
       )}
       {notes.comments.map((comment) => (
-        <q key={comment} className="text-ink">
+        <q key={comment} className="text-fg">
           {comment}
         </q>
       ))}
@@ -634,7 +637,7 @@ export function BillboardCard({
     <article
       aria-labelledby={`filme-${film.id}`}
       data-swap={marks?.swap || undefined}
-      className="group/card grid grid-cols-[112px_1fr] content-start gap-xl rounded-card border border-rule bg-surface px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_1fr]"
+      className="group/card grid grid-cols-[112px_1fr] content-start gap-xl rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_1fr]"
     >
       <Poster
         film={film}
@@ -699,7 +702,7 @@ function Extras({ film }: { film: BillboardFilm }) {
       )}
       <CardWantedToggle film={film.id} />
       {film.watchProviders && (
-        <div className="col-span-2 border-t border-dashed border-rule pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+        <div className="col-span-2 border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
           <WatchProvidersBlock providers={film.watchProviders} />
         </div>
       )}
@@ -737,11 +740,11 @@ function ClosedCard({ film, people, level, marks, onChange }: ClosedCardProps) {
         onToggle={(e) => setOpened(e.currentTarget.open)}
         className="group/more col-span-2"
       >
-        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-display text-field-label text-ink select-none [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-s text-fg select-none [&::-webkit-details-marker]:hidden">
           {BILLBOARD.marks.more(kind)}
           <KitIcon
             name="plus"
-            className="size-[18px] text-ink-2 transition-[rotate] group-open/more:rotate-45 motion-reduce:transition-none"
+            className="size-[18px] text-fg-2 transition-[rotate] group-open/more:rotate-45 motion-reduce:transition-none"
           />
         </summary>
         <div className="flex flex-col gap-lg pt-sm">

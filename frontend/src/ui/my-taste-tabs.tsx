@@ -3,15 +3,15 @@ import {
   myTastePath,
   type MyTasteTab,
 } from '#/content/my-taste-tabs'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { MY_TASTE_TABS_COPY } from './my-taste-tabs.copy'
 
 // Meu gosto's tabs (#926): Gosto, Dados e apps, Avisos, Conta, each a link
 // (`?aba=`), so switching works without the JavaScript, as the
 // Estatísticas' year tabs. The one open is marked, `aria-current`.
 
-const TAB = buttonVariants({
-  variant: 'option',
+const TAB = buttonClass({
+  variant: 'secondary',
   className:
     'aria-[current=page]:border-2 aria-[current=page]:border-ink aria-[current=page]:bg-surface-2',
 })

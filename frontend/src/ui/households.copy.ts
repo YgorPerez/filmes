@@ -14,7 +14,6 @@ const names = (list: readonly string[]) =>
 const people = (n: number) => (n === 1 ? '1 pessoa' : `${n} pessoas`)
 
 export const HOUSEHOLDS = {
-  back: 'Pessoas',
   title: 'Casas',
   lead: 'Os grupos que assistem juntos de sempre: a família, o pessoal do vôlei. Você só vê as Casas em que está.',
   empty: 'Você ainda não está em nenhuma Casa.',

@@ -36,17 +36,17 @@ export function BillboardPanel({
       id={PANEL_ID}
       open={open}
       onToggle={(e) => onOpen(e.currentTarget.open)}
-      className="group/panel scroll-mt-2xl border-t border-rule"
+      className="group/panel scroll-mt-2xl border-t border-line"
     >
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-display text-field-label select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-s select-none [&::-webkit-details-marker]:hidden">
         {BILLBOARD.reply.panelOpen}
         <Icon
           name="plus"
-          className="size-[18px] text-ink-2 transition-[rotate] group-open/panel:rotate-45 motion-reduce:transition-none"
+          className="size-[18px] text-fg-2 transition-[rotate] group-open/panel:rotate-45 motion-reduce:transition-none"
         />
       </summary>
       <div className="flex flex-col gap-xl pb-xs">
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {DJ_PANEL.lead} {BILLBOARD.reply.panelHint}.
         </p>
         {billboard.panelSliders.map((slider) => (

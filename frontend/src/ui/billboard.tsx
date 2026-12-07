@@ -44,7 +44,7 @@ import {
 } from './billboard-panel'
 import { BILLBOARD, titleKind } from './billboard.copy'
 import { BillboardKind, useTitleKind } from './billboard-kind'
-import { ShelfLabel } from './kit/shelf-label'
+import { ShelfLabel } from './session-marks'
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
 // the request on the shelf label, the legend, what left the previous
@@ -438,7 +438,7 @@ function Shelf({
   return (
     <>
       {empty && (
-        <p className="text-ink-2">{BILLBOARD.empty(titleKind(billboard))}</p>
+        <p className="text-fg-2">{BILLBOARD.empty(titleKind(billboard))}</p>
       )}
       {replying && (
         <>
@@ -631,7 +631,7 @@ function Section({
     <section aria-labelledby={id} className="flex flex-col gap-lg">
       <h2
         id={id}
-        className={`scroll-mt-24 border-l-4 pl-sm font-display text-page-title text-balance ${bet ? 'border-stamp text-stamp' : 'border-ink text-ink'}`}
+        className={`scroll-mt-24 text-title-l text-balance font-stretch-semi-condensed ${bet ? 'text-mark-ink' : 'text-fg'}`}
       >
         {section.again
           ? BILLBOARD.section.again(section.title, section.kind)
@@ -689,15 +689,13 @@ function SharedLines({
   const kind = useTitleKind()
   return (
     <div className="flex flex-col gap-xs pl-md">
-      <p className="font-display text-label text-ink-2 uppercase">
-        {BILLBOARD.shared}
-      </p>
+      <p className="text-control-s text-fg-2 uppercase">{BILLBOARD.shared}</p>
       <ul aria-label={BILLBOARD.shared} className="flex flex-col gap-2.25">
         {lines.map((line) => (
           <EvidenceLine key={lineKey(line)} line={line} people={known} />
         ))}
         {nobody.length > 0 && (
-          <li className="text-evidence text-ink-2">
+          <li className="text-body-m text-fg-2">
             {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}
           </li>
         )}

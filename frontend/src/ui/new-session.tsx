@@ -33,14 +33,14 @@ import { RequestChoices } from './request-choices'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags } from './tag-chips'
 import { HouseholdChips } from './household-chips'
-import { ImportsFrame } from './imports'
+import { SessionFrame } from './session-frame'
 import { OnlyOurs } from './only-ours'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { Option } from './kit/option'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
 import {
   Alert,
@@ -131,7 +131,7 @@ function SimilarChoices({
 }) {
   return (
     <div className="flex flex-col gap-xs">
-      <p className="text-meta">
+      <p className="text-caption">
         {SESSIONS.form.reading.similarAmbiguous(ambiguity.words)}
       </p>
       <ul className="flex flex-col">
@@ -180,11 +180,11 @@ function ReadingSaid({
         ))}
       </Notice>
       {missing.map((a) => (
-        <p key={a.words} className="text-meta">
+        <p key={a.words} className="text-caption">
           {said.missing(a.words)}{' '}
           <a
             href={`/sessoes/nova?${new URLSearchParams({ buscar: a.words }).toString()}`}
-            className="font-semibold text-ink"
+            className="font-semibold text-fg"
           >
             {said.missingSearch}
           </a>
@@ -219,7 +219,7 @@ function Sentence({
 }) {
   const { form } = SESSIONS
   return (
-    <div className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
+    <div className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl">
       <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <TextField
@@ -460,8 +460,8 @@ export function NewSession({
   )
   const pick = similarHref(films, search?.query, note, kind)
   return (
-    <ImportsFrame back={SESSIONS.back} backTo="/sessoes">
-      <h1 className="font-display text-counter-title">{form.title}</h1>
+    <SessionFrame back={SESSIONS.today} backTo="/">
+      <h1 className="text-display font-stretch-condensed">{form.title}</h1>
       <StaleSessions
         sessions={stale.sessions}
         today={stale.today}
@@ -486,7 +486,7 @@ export function NewSession({
           added={added}
         />
       )}
-    </ImportsFrame>
+    </SessionFrame>
   )
 }
 
@@ -845,10 +845,10 @@ function RecommendBar({
   return (
     <div
       data-action-bar=""
-      className="sticky bottom-0 z-10 flex flex-col gap-xs rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
+      className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot"
     >
       {asking && (
-        <p role={choice ? 'alert' : undefined} className="text-ink">
+        <p role={choice ? 'alert' : undefined} className="text-fg">
           {form.today(
             today.attendees.filter((p) => !p.owner).map((p) => p.name),
           )}
@@ -856,14 +856,18 @@ function RecommendBar({
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-md">
-        <p className="min-w-0 font-display text-label text-ink-2 uppercase">
-          {night?.join(' · ')}
-        </p>
+        <p className="min-w-0 text-caption text-fg-2">{night?.join(' · ')}</p>
         <div className="flex shrink-0 flex-wrap gap-sm">
           {asking && (
-            <Submit name="continuar" value={today.id} disabled={busy !== null}>
+            <button
+              type="submit"
+              name="continuar"
+              value={today.id}
+              disabled={busy !== null}
+              className={buttonVariants({ variant: 'option' })}
+            >
               {form.continueToday}
-            </Submit>
+            </button>
           )}
           {asking && choice ? (
             <button
@@ -875,11 +879,15 @@ function RecommendBar({
               {form.another}
             </button>
           ) : (
-            <Submit variant="primary" disabled={busy !== null}>
+            <button
+              type="submit"
+              disabled={busy !== null}
+              className={buttonVariants({ variant: 'primary' })}
+            >
               {busy !== null && busy !== 'ler' && busy !== 'continuar'
                 ? form.submitting
                 : form.submit}
-            </Submit>
+            </button>
           )}
         </div>
       </div>
@@ -1040,7 +1048,7 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
           >
             {form.seriesOrders[value]}
             {value === DEFAULT_SERIES_ORDER_CHOICE && (
-              <span className="font-body text-meta font-normal text-ink-2">
+              <span className="text-caption font-normal text-fg-2">
                 {' · '}
                 {form.seriesOrderDefault}
               </span>
@@ -1081,7 +1089,7 @@ function Presets({
             >
               {preset.name}
             </Submit>
-            <span className="text-meta text-ink-2">
+            <span className="text-caption text-fg-2">
               {preset.own
                 ? `${PROGRAMS.own} · ${presetSummary(preset.fields)}`
                 : presetSummary(preset.fields)}

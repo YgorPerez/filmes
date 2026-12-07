@@ -5,8 +5,8 @@ import type {
   ShowsView,
   WatchingShow,
 } from '#/platform/show-progress'
-import { buttonVariants } from './kit/button-variants'
-import { FilmCover } from './kit/film-cover'
+import { buttonVariants } from './session-actions'
+import { FilmCover } from './session-marks'
 import { Icon } from './kit/icon'
 import { PostForm } from './kit/post-form'
 import { Slip } from './kit/slip'
@@ -62,7 +62,7 @@ function EpisodePicker({ id, entry }: { id: string; entry: WatchingShow }) {
       id={id}
       name="ate"
       defaultValue={entry.next.episode}
-      className="min-h-touch w-full rounded-field border border-rule bg-surface px-md text-ink"
+      className="min-h-touch w-full rounded-md border border-line bg-raised px-md text-fg"
     >
       {bySeason(entry.episodes).map(([season, list]) => (
         <optgroup key={season ?? 'none'} label={SHOW_PROGRESS.season(season)}>
@@ -88,18 +88,18 @@ function MarkSheet({
 }) {
   const id = `marcar-${entry.show}`
   return (
-    <details className="rounded-field border border-rule">
+    <details className="rounded-md border border-line">
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm px-3 py-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {SHOW_PROGRESS.sheet}
         <Icon
           name="plus"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
+          className="size-[18px] shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
         />
       </summary>
       <PostForm
         action={target.action}
         label={SHOW_PROGRESS.sheetLabel(entry.title)}
-        className="flex flex-col gap-md border-t border-rule p-lg"
+        className="flex flex-col gap-md border-t border-line p-lg"
       >
         {(busy) => (
           <>
@@ -134,7 +134,7 @@ function WatchingRow({
   target: ShowFormTarget
 }) {
   return (
-    <li className="flex flex-col gap-md rounded-card border border-rule bg-surface p-md">
+    <li className="flex flex-col gap-md rounded-md border border-line bg-raised p-md">
       {/* The title's link covers the card's top (#922): the cover and the
           lines are one target, and "Vi" sits above it. */}
       <div className="relative flex items-start gap-md">
@@ -146,7 +146,7 @@ function WatchingRow({
           className="w-14"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
-          <h3 className="font-display text-row-title">
+          <h3 className="text-title-s">
             <a
               href={titlePath(entry.show, 'show')}
               className="underline after:absolute after:inset-0 after:content-['']"
@@ -154,10 +154,10 @@ function WatchingRow({
               {entry.title}
             </a>
           </h3>
-          <p className="text-meta-strong">
+          <p className="text-control-s">
             {SHOW_PROGRESS.next(entry.next.code)}
           </p>
-          <p className="truncate text-meta text-ink-2">{entry.next.title}</p>
+          <p className="truncate text-caption text-fg-2">{entry.next.title}</p>
         </div>
         <PostForm action={target.action} className="relative shrink-0">
           {(busy) => (
@@ -200,11 +200,11 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
       <div className="flex min-w-0 flex-col">
         <a
           href={titlePath(entry.show, 'show')}
-          className="truncate font-display text-row-title underline after:absolute after:inset-0 after:content-['']"
+          className="truncate text-title-s underline after:absolute after:inset-0 after:content-['']"
         >
           {entry.title}
         </a>
-        <span className="text-meta text-ink-2">
+        <span className="text-caption text-fg-2">
           {SHOW_PROGRESS.last(entry.last.code)}
         </span>
       </div>
@@ -228,7 +228,7 @@ export function ShowDoneStatus({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-sm rounded-field border border-rule bg-surface-2 px-3 py-2xs"
+      className="flex flex-wrap items-center justify-between gap-sm rounded-md border border-line bg-sunken px-3 py-2xs"
     >
       <span>
         {done.kind === 'undone'
@@ -328,7 +328,7 @@ export function ShowListSection({
       )}
       {ended.length > 0 && (
         <>
-          <h3 className="font-display text-slip-title text-ink-2 uppercase">
+          <h3 className="text-overline text-fg-2 uppercase">
             {SHOW_PROGRESS.finished}
           </h3>
           <ul
@@ -355,7 +355,7 @@ export function ShowListSection({
       aria-labelledby={`${ANCHOR}-titulo`}
       className="flex scroll-mt-2xl flex-col gap-lg"
     >
-      <h2 id={`${ANCHOR}-titulo`} className="font-display text-step-title">
+      <h2 id={`${ANCHOR}-titulo`} className="text-title-m">
         {SHOW_PROGRESS.title}
       </h2>
       {body}

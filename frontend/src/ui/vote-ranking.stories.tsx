@@ -29,7 +29,7 @@ const meta = {
   // The link's page column, as `routes/participar.tsx` lays it out.
   decorators: [
     (Story) => (
-      <div className="min-h-dvh bg-ground">
+      <div className="min-h-dvh bg-canvas">
         <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
           <Story />
         </main>

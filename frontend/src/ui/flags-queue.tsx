@@ -5,7 +5,7 @@ import {
   profilePath,
 } from '#/content/moderation-form'
 import { shortDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { PostForm } from './kit/post-form'
 import { Alert, Section } from './person-parts'
 import { MODERATION, targetLabel } from './moderation.copy'
@@ -38,8 +38,8 @@ function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
           <input type="hidden" name="voltar" value="/operacoes" />
           <button
             type="submit"
-            className={buttonVariants({
-              variant: answer === 'manter' ? 'option' : 'commit',
+            className={buttonClass({
+              variant: answer === 'manter' ? 'secondary' : 'secondary',
             })}
             disabled={busy}
           >

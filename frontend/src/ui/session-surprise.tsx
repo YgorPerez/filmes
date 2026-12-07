@@ -1,8 +1,8 @@
 import { useRouter } from '@tanstack/react-router'
 import { useId, useRef, type MouseEvent, type ReactNode } from 'react'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { useHydrated } from './kit/fetch-form'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './session-marks'
 import { ConfirmForm, type Confirm } from './session-tonight'
 import { SURPRISE } from './session-tonight.copy'
 
@@ -62,11 +62,11 @@ function Drawn({
   const ask = `${page}?surpresa=sim`
   return (
     <>
-      <h2 id={heading} className="text-meta text-ink-2">
+      <h2 id={heading} className="text-caption text-fg-2">
         {SURPRISE.heading}
       </h2>
       {draw === null ? (
-        <p className="text-ink-2">{SURPRISE.done}</p>
+        <p className="text-fg-2">{SURPRISE.done}</p>
       ) : (
         <div className="grid grid-cols-[96px_1fr] items-start gap-md">
           <FilmCover
@@ -77,11 +77,9 @@ function Drawn({
             className="w-full"
           />
           <div className="flex min-w-0 flex-col gap-xs">
-            <p className="font-display text-step-title text-balance">
-              {draw.title}
-            </p>
-            {look?.reason && <p className="text-ink">{look.reason}</p>}
-            <p className="text-meta text-ink-2">{SURPRISE.how}</p>
+            <p className="text-title-m text-balance">{draw.title}</p>
+            {look?.reason && <p className="text-fg">{look.reason}</p>}
+            <p className="text-caption text-fg-2">{SURPRISE.how}</p>
           </div>
         </div>
       )}
@@ -142,7 +140,7 @@ function SurpriseSheet({
         dropped.current = true
         void router.navigate({ href: page, resetScroll: false })
       }}
-      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-card border border-rule bg-surface p-0 text-ink backdrop:bg-case/80"
+      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-md border border-line bg-raised p-0 text-fg backdrop:bg-raised/80"
     >
       <section className="flex flex-col gap-md p-xl max-[480px]:p-lg">
         {children}
@@ -202,7 +200,7 @@ export function SessionSurprise({
   return (
     <section
       aria-labelledby={heading}
-      className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
     >
       {drawn}
     </section>
