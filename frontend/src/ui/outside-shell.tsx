@@ -21,17 +21,18 @@ function Brand() {
   )
 }
 
-const BAR = 'mx-auto flex min-h-[56px] items-center px-2xl py-2xs'
-
-/** The case-black bar with "filmes" as a name, not a link, over a page
- * someone opens without a Conta (`/entrar`, the Session link): there, the
- * start page would only be Entrar again. `column` is the page's width, so
- * "filmes" sits over its left edge (#921: the guest's page had no name of
- * the site at all). */
+/** The design system's raised bar, as `OutsideShell` draws it (#1035: the
+ * guest flow went from this black bar to the light pages), with "filmes"
+ * as a name, not a link, over a page someone opens without a Conta
+ * (`/entrar`, the Session link): there, the start page would only be
+ * Entrar again. `column` is the page's width, so "filmes" sits over its
+ * left edge (#921: the guest's page had no name of the site at all). */
 export function BrandBar({ column }: { column: string }) {
   return (
-    <header className="bg-case">
-      <p className={`${BAR} font-display text-brand text-case-ink ${column}`}>
+    <header className="border-b border-line bg-raised font-ui">
+      <p
+        className={`mx-auto flex min-h-14 items-center px-4 text-title-m text-brand-ink font-stretch-condensed ${column}`}
+      >
         {SHELL.brand}
       </p>
     </header>

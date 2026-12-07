@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { LOST } from './lost.copy'
 
 // The pages for an address that leads nowhere (DESIGN.md, Página perdida,
 // #268): a 404 and the error of a page that failed to open, in the shop's
 // voice, with the way back. Inside the app shell they are only the page;
 // outside it (no Dono, or the guest pages) `OutsideShell` (`outside-shell.tsx`)
-// adds the case-black bar with "filmes" and the footer, and the way in is
+// adds the raised bar with "filmes" and the footer, and the way in is
 // Entrar. Neither says why the address leads nowhere (a page only an admin
 // opens is a 404 like any other).
 
@@ -20,12 +20,12 @@ function Page({
   children: ReactNode
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
-      <div className="flex flex-col gap-xs">
-        <h1 className="font-display text-page-title text-balance">{title}</h1>
-        <p className="max-w-[60ch] text-pretty text-ink-2">{lead}</p>
+    <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-display text-balance font-stretch-condensed">{title}</h1>
+        <p className="max-w-[60ch] text-pretty text-body-m text-fg-2">{lead}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-md">{children}</div>
+      <div className="flex flex-wrap items-center gap-3">{children}</div>
     </main>
   )
 }
@@ -44,7 +44,7 @@ export function NotFound({
   if (!owner)
     return (
       <Page title={LOST.notFound.title} lead={LOST.notFoundAlone.lead}>
-        <a href="/entrar" className={buttonVariants()}>
+        <a href="/entrar" className={buttonClass()}>
           {LOST.notFoundAlone.signIn}
         </a>
       </Page>
@@ -56,12 +56,12 @@ export function NotFound({
   }[what]
   return (
     <Page title={copy.title} lead={copy.lead}>
-      <a href="/" className={buttonVariants()}>
+      <a href="/" className={buttonClass()}>
         {copy.home}
       </a>
       <a
         href={what === 'household' ? '/casas' : '/sessoes'}
-        className={buttonVariants({ variant: 'option' })}
+        className={buttonClass({ variant: 'secondary' })}
       >
         {copy.sessions}
       </a>
@@ -75,10 +75,10 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   const copy = LOST.error
   return (
     <Page title={copy.title} lead={copy.lead}>
-      <button type="button" onClick={onRetry} className={buttonVariants()}>
+      <button type="button" onClick={onRetry} className={buttonClass()}>
         {copy.retry}
       </button>
-      <a href="/" className={buttonVariants({ variant: 'option' })}>
+      <a href="/" className={buttonClass({ variant: 'secondary' })}>
         {copy.home}
       </a>
     </Page>
