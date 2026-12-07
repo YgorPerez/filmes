@@ -92,8 +92,9 @@ export type SessionItem = {
   recommendation: SessionFilm[]
   open: boolean
   /** What the Feedback chose: the film, or null ("não vimos nada", or
-   * still open). */
-  chosen: { id: string; title: string } | null
+   * still open); its title is null when the Catálogo does not have it
+   * (#1034). */
+  chosen: { id: string; title: string | null } | null
   moods: string[]
   /** The Restrições' labels ("até 2h", "com criança de 7 anos"). */
   constraints: string[]
@@ -197,14 +198,7 @@ function item(
     ),
     recommendation,
     open: s.open,
-    chosen:
-      s.chosen === null
-        ? null
-        : {
-            id: s.chosen,
-            title:
-              recommendation.find((f) => f.id === s.chosen)?.title ?? s.chosen,
-          },
+    chosen: s.chosen === null ? null : { id: s.chosen, title: s.chosenTitle },
     moods: [...s.moods],
     constraints: [...s.constraints],
     version: s.version,

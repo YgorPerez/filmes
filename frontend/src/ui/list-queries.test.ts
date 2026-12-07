@@ -284,12 +284,14 @@ test('each follow list’s loader is the 404 for an unknown Perfil and the error
 test('the Galeria’s loaders fill the first page, with her open Sessions', async () => {
   const queryClient = new QueryClient()
   pages.gallery.push({ films: [], total: 0, next: null, options: OPTIONS })
-  expect(
-    await (Gallery.options.loader as Loader)({
-      deps: { genero: 'Drama' },
-      context: { queryClient },
-    }),
-  ).toEqual({ sessions: [{ id: 's1' }] })
+  await (Gallery.options.loader as Loader)({
+    deps: { genero: 'Drama' },
+    context: { queryClient },
+    cause: 'enter',
+  })
+  expect(queryClient.getQueryData(['galeria', 'sessoes'])).toEqual([
+    { id: 's1' },
+  ])
   pages.rating.push({ kind: 'unavailable' })
   await (RatingMode.options.loader as Loader)({
     deps: { pessoa: 'teo' },
@@ -299,6 +301,19 @@ test('the Galeria’s loaders fill the first page, with her open Sessions', asyn
   expect(
     queryClient.getQueryData(galleryQuery({ genero: 'Drama' }).queryKey),
   ).toBeTruthy()
+})
+
+test('a change of the Galeria’s filters does not wait for its list (#1040)', async () => {
+  const queryClient = new QueryClient()
+  pages.gallery.push({ films: [], total: 0, next: null, options: OPTIONS })
+  const loading = (Gallery.options.loader as Loader)({
+    deps: { genero: 'Comedy' },
+    context: { queryClient },
+    cause: 'stay',
+  })
+  // It asks for the list and returns: the screen waits for it in the grid.
+  expect(calls.map((c) => c.fn)).toContain('gallery')
+  expect(await loading).toBeUndefined()
 })
 
 test('the Diário’s loader fills her first page, the search and the picked film', async () => {

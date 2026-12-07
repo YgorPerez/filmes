@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { GALLERY_RATING } from './gallery-rating.copy'
-import { buttonVariants } from './kit/button-variants'
+import { IconButton } from './ds/button'
+import { buttonVariants } from './session-actions'
 
 // The 1–10 strip of the Galeria's rating mode (#569): the Nota of the film
 // the Dono tapped, "Vi, sem nota" and "Não vi"; on the Galeria's poster
@@ -34,18 +35,12 @@ function useKeys(onRate: (n: number) => void, onClose: () => void) {
   }, [onRate, onClose])
 }
 
-/** The film's title and Fechar. */
+/** The film's title and the sheets' ✕ (#1035). */
 function Head({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <div className="flex items-center justify-between gap-md">
-      <p className="line-clamp-1 font-display text-meta-strong">{title}</p>
-      <button
-        type="button"
-        onClick={onClose}
-        className={buttonVariants({ variant: 'link' })}
-      >
-        {GALLERY_RATING.close}
-      </button>
+      <p className="line-clamp-1 text-title-s">{title}</p>
+      <IconButton icon="close" label={GALLERY_RATING.close} onClick={onClose} />
     </div>
   )
 }

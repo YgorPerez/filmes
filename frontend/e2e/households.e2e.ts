@@ -97,10 +97,12 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   const defaults = page.getByRole('region', { name: 'Padrões' })
   await expect(defaults).toContainText('Sem padrões')
   await defaults.getByText('Mudar os padrões', { exact: true }).click()
-  await defaults
+  // One row of three-state chips (#1040): a tap starts the Session with it.
+  const leve = defaults
     .getByRole('group', { name: 'Clima' })
-    .getByRole('checkbox', { name: 'leve' })
-    .check()
+    .getByRole('button', { name: /^leve/ })
+  await leve.click()
+  await expect(leve).toHaveAttribute('data-state', 'include')
   await defaults.getByRole('checkbox', { name: 'Nada triste' }).check()
   await defaults.getByLabel('Duração máxima', { exact: false }).fill('100')
   await snap(page, info, 'casa-padroes-form')

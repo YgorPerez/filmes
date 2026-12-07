@@ -26,6 +26,7 @@ import { Sqlite } from '../sqlite/Sqlite.ts'
 import { numOrNull } from '../sqlite/row.ts'
 import { listSessions } from '../sessions/open.ts'
 import { stremioOwner } from './stremio.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 
 /** The most Clima catalogs: as many as she has Clima shelves. */
 const MOOD_CATALOGS = 3
@@ -82,7 +83,7 @@ interface Listed {
 }
 
 const WATCHLIST = `
-SELECT w.filme_id AS id, f.titulo AS titulo, f.ano AS ano, max(w.data) AS data
+SELECT w.filme_id AS id, ${displayTitleSql('f')} AS titulo, f.ano AS ano, max(w.data) AS data
 FROM watchlist w JOIN filmes f ON f.id = w.filme_id
 WHERE w.pessoa = ?
   AND NOT EXISTS (
@@ -124,7 +125,7 @@ const shelfFilms = (slug: string, key: StremioCatalogKey) =>
     })),
   )
 
-const FILM = 'SELECT titulo, ano FROM filmes WHERE id = ?'
+const FILM = `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`
 
 /** A film the Session's list no longer has, from the Catálogo. */
 const catalogFilm = (id: string) =>

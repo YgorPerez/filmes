@@ -337,16 +337,15 @@ function limitsOf(data: FormData): string[] {
   const child = fieldText(data, 'crianca')
   const rating = fieldText(data, 'nota-minima')
   const lists = listStateOf(fieldsOf(data), SESSION_PARAMS)
-  const more =
-    [
-      filled('desde') || filled('ate'),
-      filled('idioma'),
-      listed(data, 'gatilhos').length > 0,
-      filled('votos-minimos'),
-    ].filter(Boolean).length +
-    Object.entries(lists)
-      .filter(([group]) => group !== 'moods')
-      .reduce((n, [, values]) => n + Object.keys(values).length, 0)
+  const more = [
+    filled('desde') || filled('ate'),
+    filled('idioma'),
+    listed(data, 'gatilhos').length > 0,
+    filled('votos-minimos'),
+  ].filter(Boolean).length
+  const filters = Object.entries(lists)
+    .filter(([group]) => group !== 'moods')
+    .reduce((n, [, values]) => n + Object.keys(values).length, 0)
   return [
     rating === '' ? null : night.minRating(Number(rating)),
     onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
@@ -359,6 +358,7 @@ function limitsOf(data: FormData): string[] {
     data.has('so-o-que-temos') ? night.onlyOurs : null,
     child === '' ? null : night.child(child),
     more > 0 ? night.more(more) : null,
+    filters > 0 ? night.filters(filters) : null,
   ].filter((item): item is string => item !== null)
 }
 

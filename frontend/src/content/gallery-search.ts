@@ -26,8 +26,9 @@ const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
 }
 
 /** The list filters' fields (#989): each group's values to include and
- * to exclude, comma lists. */
-type ListFields = Partial<Record<(typeof LIST_KEYS)[number], string>>
+ * to exclude, comma lists; one decade or one service alone is a number
+ * (`plainly`). */
+type ListFields = Partial<Record<(typeof LIST_KEYS)[number], string | number>>
 
 const LIST_KEYS = [
   'genero',
@@ -107,10 +108,24 @@ function votes(value: unknown) {
 const sort = (value: unknown) =>
   GALLERY_SORTS.find((s) => s === value && s !== 'votos')
 
+/** A list field of digits alone (one decade, one service) as a number:
+ * the router writes a string that reads as a number in quotes
+ * (`decada=%221990%22`), and a number plainly (`decada=1990`), so the
+ * address stays the one a link writes (#1040). */
+const plainly = (lists: Readonly<Record<string, string>>) =>
+  Object.fromEntries(
+    Object.entries(lists).map(([key, value]) => [
+      key,
+      /^\d+$/.test(value) ? Number(value) : value,
+    ]),
+  )
+
 /** The Galeria's query from the address; a value that is not a filter's
  * is dropped, so a broken link opens the plain Galeria. */
 export function gallerySearch(search: Record<string, unknown>): GallerySearch {
-  const lists = listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS)
+  const lists = plainly(
+    listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS),
+  )
   const read: Record<string, unknown> = {
     tipo: search.tipo === 'serie' ? 'serie' : undefined,
     ...lists,
