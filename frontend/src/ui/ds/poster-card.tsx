@@ -1,0 +1,85 @@
+import { cx } from './cx'
+import { Icon } from './icons'
+import { formatNota, Poster } from './poster'
+import { Skeleton, SkeletonText } from './skeleton'
+
+// The film's poster card (#986): the unit of every grid (Explorar, the
+// Prateleiras, a Lista). The poster, then the title in two lines at most,
+// then one line of facts: the year, the length and, when the app has one
+// for whoever looks, her Nota prevista in the aisle light's ink, with the
+// star. A seal over the poster's corner says one thing the card must not
+// lose (Escolha do app, Novo). The whole card is one link.
+
+export type PosterCardFilm = {
+  title: string
+  year?: number | null
+  /** "2h 22" */
+  runtime?: string | null
+  posterUrl?: string | null
+  /** The Nota prevista for whoever looks, 1 to 10. */
+  predicted?: number | null
+}
+
+export function PosterCard({
+  film,
+  href,
+  seal,
+  priority,
+  className,
+}: {
+  film: PosterCardFilm
+  href: string
+  seal?: string
+  priority?: boolean
+  className?: string
+}) {
+  const facts = [film.year, film.runtime].filter(Boolean).join(' · ')
+  return (
+    <a
+      href={href}
+      className={cx(
+        'group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink',
+        className,
+      )}
+    >
+      <div className="relative">
+        <Poster
+          src={film.posterUrl}
+          title={film.title}
+          sizes="(min-width: 900px) 180px, 33vw"
+          priority={priority}
+          className="transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]"
+        />
+        {seal && (
+          <span className="absolute top-1.5 left-1.5 rounded-xs bg-mark px-1.5 py-0.5 text-overline text-on-mark">
+            {seal}
+          </span>
+        )}
+      </div>
+      <h3 className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
+        {film.title}
+      </h3>
+      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-fg-2 tabular-nums">
+        {facts && <span>{facts}</span>}
+        {film.predicted != null && (
+          <span className="inline-flex items-center gap-0.5 font-semibold text-mark-ink">
+            <Icon name="star" size={12} filled />
+            {formatNota(film.predicted)}
+            <span className="sr-only"> previsto para você</span>
+          </span>
+        )}
+      </p>
+    </a>
+  )
+}
+
+/** The card while it loads: the same box, so the grid does not move. */
+export function PosterCardSkeleton({ className }: { className?: string }) {
+  return (
+    <div aria-hidden="true" className={className}>
+      <Skeleton className="aspect-[2/3] rounded-md" />
+      <SkeletonText width="85%" className="mt-2 text-title-s" />
+      <SkeletonText width="55%" className="text-caption" />
+    </div>
+  )
+}
