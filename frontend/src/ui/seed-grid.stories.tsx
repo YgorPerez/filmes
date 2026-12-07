@@ -11,7 +11,7 @@ import { fixtureLoaders } from './seed-grid.fixture'
 /** The grid with its picks held here, as the form holds "Parecido com". */
 function Held({
   start = [],
-  attendees = ['bruno'],
+  attendees = ['bruno', 'iara'],
   kind,
 }: {
   start?: ChosenFilm[]
@@ -45,6 +45,17 @@ export const Tiles: Story = {
     const canvas = within(canvasElement)
     await expect(
       await canvas.findByRole('button', { name: /^O Farol de Areia/u }),
+    ).toBeVisible()
+  },
+}
+
+/** One Presente alone (#966): "novo pra você". */
+export const Solo: Story = {
+  args: { attendees: ['bruno'] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      (await canvas.findAllByText(SEED_GRID.newTo(true)))[0],
     ).toBeVisible()
   },
 }

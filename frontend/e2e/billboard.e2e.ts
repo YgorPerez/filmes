@@ -416,7 +416,9 @@ test('a slider moved on the Cartaz redoes the Session with that Painel (#495)', 
   await snap(page, info, 'cartaz-painel-padrao')
 
   await page.getByText('Mexer no Painel').click()
-  await page.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }).fill('5')
+  await page
+    .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
+    .fill('5')
   await expect(
     page.getByRole('link', { name: /^Painel: Bem desconhecido/ }),
   ).toBeVisible()

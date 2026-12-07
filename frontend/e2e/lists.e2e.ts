@@ -136,3 +136,38 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
     await copier.close()
   }
 })
+
+// Leaving the editor with changes not saved (#968): "Suas Listas" asks
+// first, staying keeps the film just put in, and Salvar never asks.
+test('the editor asks before leaving with changes not saved', async ({
+  page,
+}, info) => {
+  const email = `teca-${info.project.name}@example.org`
+  await addOwner(`Teca ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/listas')
+  await page.getByRole('textbox', { name: 'Título' }).fill('Para depois')
+  await page.getByRole('button', { name: 'Criar Lista' }).click()
+  await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
+
+  // A search typed is not a change of the Lista.
+  await page.getByRole('combobox', { name: 'Filme para a Lista' }).fill('Farol')
+  await page.getByRole('option', { name: /^O Farol de Areia/ }).click()
+  await expect(page.getByText('Há mudanças não salvas.')).toBeVisible()
+
+  const back = page.getByRole('link', { name: 'Suas Listas' })
+  const asked: string[] = []
+  page.once('dialog', (dialog) => {
+    asked.push(dialog.type())
+    void dialog.dismiss()
+  })
+  await back.click()
+  await expect.poll(() => asked).toEqual(['beforeunload'])
+  await expect(page).toHaveURL(/\/listas\/[^/?]+/)
+  await expect(editorFilms(page)).toHaveText([/O Farol de Areia/])
+
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await expect(notice(page)).toHaveText('Lista salva.')
+  await back.click()
+  await expect(page).toHaveURL(/\/listas$/)
+})

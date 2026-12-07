@@ -32,7 +32,6 @@ export const FILM_PAGE = {
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
   whyNeutral: 'O que o filmes sabe',
-  logDiary: 'Registrar no diário',
   withoutFact: 'Nenhum fato seu sobre este filme ainda.',
   withoutFactShow: 'Nenhum fato seu sobre esta série ainda.',
   unavailable:

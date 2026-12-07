@@ -6,6 +6,8 @@
 
 import {
   favoritesSet,
+  watchlistAdd,
+  watchlistRemove,
   personRename,
   grantAccess,
   peopleCounts,
@@ -342,6 +344,15 @@ function changeFile(
     case 'rename':
       return map(run(personRename({ ...by, name: action.name })), (r) =>
         newOrSame(r.new),
+      )
+    case 'want':
+      return map(run(watchlistAdd({ ...by, film: action.film })), (r) =>
+        newOrSame(r.new),
+      )
+    case 'unwant':
+      return map(
+        run(watchlistRemove({ ...by, film: action.film })),
+        (): PersonNotice => 'removido',
       )
   }
 }
@@ -719,7 +730,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it
  * failed, and the log says how. */
-function createRefusalOf(outcome: {
+export function createRefusalOf(outcome: {
   output: ErrorOutput
 }): PersonCreateRefusal {
   const { reason } = outcome.output.error

@@ -110,6 +110,32 @@ describe('filmAction', () => {
     expect(stated.viewer?.statements).toMatchObject([{ text: 'odiei o final' }])
   })
 
+  it('puts the film on her Lista do filmes, again changes nothing, and takes it off (#970)', async () => {
+    const listed = await act(
+      useFixture(),
+      { acao: 'quero-ver' },
+      { acao: 'quero-ver' },
+    )
+    expect(listed.locations).toEqual([
+      `/filme/${FILM}?feito=na-lista`,
+      `/filme/${FILM}?feito=igual`,
+    ])
+    expect(listed.viewer?.watchlist).toMatchObject({ source: 'filmes' })
+
+    const off = await act(
+      useFixture(),
+      { acao: 'quero-ver' },
+      { acao: 'tirar-da-lista' },
+      { acao: 'tirar-da-lista' },
+    )
+    expect(off.locations.slice(1)).toEqual([
+      `/filme/${FILM}?feito=fora-da-lista`,
+      // Off every list of hers already.
+      `/filme/${FILM}?erro=item`,
+    ])
+    expect(off.viewer?.watchlist).toBeNull()
+  })
+
   it('refuses a form the page never sends, and a Veto already gone', async () => {
     const { locations } = await act(
       useFixture(),
