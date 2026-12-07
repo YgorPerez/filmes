@@ -31,27 +31,20 @@ export const Route = createFileRoute('/participar')({
   // `home`: the link's film list for the chosen Presente, where the child
   // pages go back to. `closed`: the link was issued, but its Session has
   // closed since, with the film it ended with.
-  // `seenCheck`: her Quem já viu? (#543), read with the link on her films
-  // page until she pressed Pronto (`?vistos=feito`).
+  // Her Quem já viu? (#543) is read apart, by her films page (#1059).
   // `beforeLoad` runs on each preload and again on the tap: the read is
   // shared for a few seconds, so tapping her name asks the server once
   // (#1041). A post through `useFetchForm` marks it stale.
   beforeLoad: async ({ search, location, context: { queryClient } }) => {
     const asked = askedLinkPage(location.pathname)
-    const { vistos } = location.search as { vistos?: unknown }
-    const data = {
-      ...search,
-      seen: asked === '/participar' && vistos !== 'feito',
-    }
-    const { link, closed, seenCheck } = await queryClient.fetchQuery({
-      queryKey: ['participar', data],
-      queryFn: () => readSessionLink({ data }),
+    const { link, closed } = await queryClient.fetchQuery({
+      queryKey: ['participar', search],
+      queryFn: () => readSessionLink({ data: search }),
       staleTime: SHARED_MS,
     })
     return {
       participation: link,
       closed,
-      seenCheck,
       home: sessionLinkHome(search),
       asked,
       // No link at all: the page is "Tenho um código" (#646).

@@ -1,7 +1,8 @@
 // The Link da Sessão's loaders (#376, #646, #935): the page's title says
 // what the link opened (a Presente's films, the picker, "Tenho um código"
 // or why it no longer opens), the chat preview names who calls, and the
-// films page reads the Quem já viu? grid only before she pressed Pronto.
+// films page reads the Quem já viu? grid apart (#1059), on the server, only
+// before she pressed Pronto.
 // The server functions are faked: their own tests run the engine.
 import { QueryClient } from '@tanstack/react-query'
 import { isRedirect } from '@tanstack/react-router'
@@ -17,6 +18,7 @@ import { PARTICIPATION } from '#/ui/session-link.copy'
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,
   asked: [] as string[],
+  seen: [] as string[],
   deck: [] as string[],
   reaction: { state: 'expired' } as unknown,
 }))
@@ -26,6 +28,10 @@ vi.mock('#/content/session-link', async (original) => ({
   readSessionLink: (input: { data: object }) => {
     answers.asked.push(JSON.stringify(input.data))
     return Promise.resolve(answers.link)
+  },
+  readLinkSeenCheck: (input: { data: object }) => {
+    answers.seen.push(JSON.stringify(input.data))
+    return Promise.resolve(null)
   },
   readVoteDeck: (input: { data: object }) => {
     answers.deck.push(JSON.stringify(input.data))
@@ -133,34 +139,62 @@ describe('the link’s films page', () => {
     })
   })
 
-  it('reads the grid with the link, on her films page, until she pressed Pronto', async () => {
-    answers.link = { link: VIEW, closed: null, seenCheck: { people: [] } }
-    const asks = async (pathname: string, vistos?: string) => {
-      answers.asked = []
-      const context = (await option(
-        Participate,
-        'beforeLoad',
-      )({
-        search: { sessao: 's1', chave: 'k', presente: 'iara' },
-        location: { pathname, search: { vistos } },
-        context: { queryClient: new QueryClient() },
-      })) as Record<string, unknown>
-      return { context, asked: JSON.parse(answers.asked[0]!) as object }
-    }
-    const films = await asks('/participar')
-    expect(films.asked).toEqual({
+  it('reads the link without the grid, and the grid on her films page until she pressed Pronto', async () => {
+    answers.link = { link: VIEW, closed: null }
+    answers.asked = []
+    await option(
+      Participate,
+      'beforeLoad',
+    )({
+      search: { sessao: 's1', chave: 'k', presente: 'iara' },
+      location: { pathname: '/participar', search: {} },
+      context: { queryClient: new QueryClient() },
+    })
+    expect(JSON.parse(answers.asked[0]!)).toEqual({
       sessao: 's1',
       chave: 'k',
       presente: 'iara',
-      seen: true,
     })
-    expect(films.context.seenCheck).toEqual({ people: [] })
-    expect((await asks('/participar', 'feito')).asked).toMatchObject({
-      seen: false,
-    })
-    expect((await asks('/participar/votar')).asked).toMatchObject({
-      seen: false,
-    })
+    const films = async (vistos?: string) => {
+      answers.seen = []
+      await option(
+        LinkFilms,
+        'loader',
+      )({
+        context: {
+          participation: { ...VIEW, version: 2, selected: { person: 'iara' } },
+          queryClient: new QueryClient(),
+        },
+        location: {
+          search: { sessao: 's1', chave: 'k', presente: 'iara', vistos },
+        },
+      })
+      return answers.seen.map((data) => JSON.parse(data) as object)
+    }
+    expect(await films()).toEqual([
+      { sessao: 's1', chave: 'k', presente: 'iara' },
+    ])
+    expect(await films('feito')).toEqual([])
+  })
+
+  it('leaves the grid to the screen in the browser, so her films come first (#1059)', async () => {
+    vi.stubGlobal('window', {})
+    try {
+      answers.seen = []
+      await option(
+        LinkFilms,
+        'loader',
+      )({
+        context: {
+          participation: { ...VIEW, version: 2, selected: { person: 'iara' } },
+          queryClient: new QueryClient(),
+        },
+        location: { search: { sessao: 's1', chave: 'k', presente: 'iara' } },
+      })
+      expect(answers.seen).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('reads the link once for a preload and the tap that follows (#1041)', async () => {

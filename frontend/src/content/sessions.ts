@@ -164,6 +164,17 @@ export const readSessionPage = createServerFn({ method: 'GET' })
     return appCartazPage(data.session, data.note, context.owner.person)
   })
 
+/** Quem já viu? of the Session (#543), apart from its page (#1059): a
+ * Recomendação of its own, which the page does not wait for. */
+export const readSessionSeenCheck = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appSessionSeenCheck } = await import('#/platform/billboard')
+    return appSessionSeenCheck(data, context.owner.person)
+  })
+
 /** What a reply or a form left for the Session's page under `?nota=`
  * (`Notes`): its warnings, the acrescentar and what the reading made of
  * it; null once the process forgot it. Apart from the page, so a post

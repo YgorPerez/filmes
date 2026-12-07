@@ -21,16 +21,24 @@ export const imdbRating: Signal = {
   module: 'nota_imdb',
   acclaim: true,
   forFilm: (round) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       const weight = round.weights.imdb_rating.weight
       const minimum = round.weights.catalog.min_imdb_rating
       if (!weight || minimum >= 10) return []
+      // A film's line reads the Catálogo and the config alone, so it is
+      // made once per database file (`Connection.memo`, #1059): with its
+      // fact id's hash, it cost every Recomendação a tenth of its time.
+      const lines = yield* round.db.memo(
+        `imdb-rating:${weight}:${minimum}`,
+        Effect.sync(() => new Map<string, Evidence>()),
+      )
       const out: Evidence[] = []
       for (const [filmId, film] of round.candidates) {
         const rating = film.imdbRating
         if (rating === null || rating <= minimum) continue
-        out.push(
-          makeEvidence({
+        let line = lines.get(filmId)
+        if (line === undefined) {
+          line = makeEvidence({
             person: null,
             filmId,
             text: `nota ${ratingText(rating)} no IMDb`,
@@ -41,8 +49,10 @@ export const imdbRating: Signal = {
             factId: factId(IMDB_RATING_TABLE, filmId, pyFloat(rating)),
             base: (weight * (rating - minimum)) / (10 - minimum),
             countsAsFact: false,
-          }),
-        )
+          })
+          lines.set(filmId, line)
+        }
+        out.push(line)
       }
       return out
     }),
