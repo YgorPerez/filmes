@@ -16,6 +16,7 @@ import {
   type PersonAccess,
 } from '../data/accounts.ts'
 import { DataStore } from '../data/DataStore.ts'
+import { readHouseholds } from '../households/Household.ts'
 import { zipStored } from '../imports/zip-write.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -123,6 +124,11 @@ export const exportMyData = (
       self: found.account.person,
       people: found.people,
       sessions: yield* visibleSessions(found),
+      households: new Set(
+        (yield* readHouseholds)
+          .filter((h) => h.members.includes(found.account.person))
+          .map((h) => h.slug),
+      ),
       comments: new Set(
         (yield* readPublicComments)
           .filter((c) => c.author === found.account.person)
