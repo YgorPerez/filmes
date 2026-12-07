@@ -8,7 +8,7 @@ export const readPeopleList = createServerFn({ method: 'GET' })
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appPeopleList } = await import('#/platform/people')
-    return appPeopleList()
+    return appPeopleList(context.owner)
   })
 
 /** What `/pessoas/<slug>` shows (`personPage`). */

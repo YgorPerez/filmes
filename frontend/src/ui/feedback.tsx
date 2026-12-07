@@ -381,7 +381,10 @@ function SendBar({ busy, correcting }: { busy: boolean; correcting: boolean }) {
   const { form } = FEEDBACK
   const label = correcting ? form.correctSubmit : form.submit
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+    <div
+      data-action-bar=""
+      className="sticky bottom-0 z-10 rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
+    >
       <Submit variant="primary" disabled={busy} className="w-full sm:w-auto">
         {busy ? form.submitting : label}
       </Submit>
