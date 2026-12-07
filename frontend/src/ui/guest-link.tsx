@@ -5,7 +5,7 @@ import {
   type GuestImportRefusal,
   type JoinRefusal,
 } from '#/content/guest-link'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
@@ -57,9 +57,9 @@ export function GuestJoin({
   return (
     <details
       open={refusal !== undefined}
-      className="group rounded-card border border-dashed border-rule p-lg"
+      className="group rounded-md border border-dashed border-line p-lg"
     >
-      <summary className="min-h-touch cursor-pointer content-center font-display font-bold">
+      <summary className="min-h-touch cursor-pointer content-center font-bold">
         {GUEST_JOIN.open}
       </summary>
       <PostForm
@@ -72,7 +72,7 @@ export function GuestJoin({
             <input type="hidden" name="sessao" value={session} />
             <input type="hidden" name="chave" value={token} />
             <NameField refusal={refusal} />
-            <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+            <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
             </p>
             <button
@@ -92,11 +92,9 @@ export function GuestJoin({
 /** On a guest's film list: the way to bring her Letterboxd or Trakt. */
 export function GuestTasteInvite({ href }: { href: string }) {
   return (
-    <aside className="flex flex-col gap-xs rounded-card border border-dashed border-rule p-lg">
-      <h2 className="font-display text-step-title-small">
-        {GUEST_IMPORT.title}
-      </h2>
-      <p className="max-w-[60ch] text-pretty text-ink-2">
+    <aside className="flex flex-col gap-xs rounded-md border border-dashed border-line p-lg">
+      <h2 className="text-title-s">{GUEST_IMPORT.title}</h2>
+      <p className="max-w-[60ch] text-pretty text-fg-2">
         {GUEST_IMPORT.inviteLead}
       </p>
       <a href={href} className={buttonVariants({ variant: 'link' })}>
@@ -127,7 +125,7 @@ function ProfileForm({
     >
       {(busy) => (
         <>
-          <h2 className="font-display text-step-title-small">{copy.title}</h2>
+          <h2 className="text-title-s">{copy.title}</h2>
           <input type="hidden" name="acao" value={kind} />
           <FieldLabel
             label={copy.user}
@@ -174,7 +172,7 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
     >
       {(busy) => (
         <>
-          <h2 className="font-display text-step-title-small">{file.title}</h2>
+          <h2 className="text-title-s">{file.title}</h2>
           <input type="hidden" name="acao" value="arquivo" />
           <FilePicker
             name="arquivo"
@@ -247,7 +245,7 @@ function ImportForms({
   const said = refusal && GUEST_IMPORT.refusals[refusal]
   return (
     <>
-      <p className="max-w-[60ch] text-pretty text-ink-2">{GUEST_IMPORT.lead}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">{GUEST_IMPORT.lead}</p>
       {done && <ImportDone done={done} />}
       {place === 'page' && <Alert>{said}</Alert>}
       <ProfileForm
@@ -290,12 +288,12 @@ export function GuestImport({
     <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
       <h1
         id="trazer-gosto"
-        className="font-display text-page-title text-balance"
+        className="text-display font-stretch-condensed text-balance"
       >
         {GUEST_IMPORT.title}
       </h1>
       {!guest ? (
-        <p className="max-w-[60ch] text-pretty text-ink-2">
+        <p className="max-w-[60ch] text-pretty text-fg-2">
           {GUEST_IMPORT.notGuest}
         </p>
       ) : (

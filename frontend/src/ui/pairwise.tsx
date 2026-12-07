@@ -1,11 +1,11 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { PAIRWISE } from './pairwise.copy'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './session-marks'
 
 /** The link's address, carried by the answer's form. */
 export type PairwiseLink = { session: string; token: string; person: string }
@@ -20,7 +20,7 @@ function Choice({ film, busy }: { film: PairFilm; busy: boolean }) {
       name="escolha"
       value={film.id}
       disabled={busy}
-      className="flex min-h-[64px] cursor-pointer flex-col items-stretch gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface p-sm text-left font-display text-control text-ink hover:border-ink disabled:cursor-default disabled:opacity-60"
+      className="flex min-h-[64px] cursor-pointer flex-col items-stretch gap-sm rounded-md border border-line bg-raised p-sm text-left text-control-m text-fg hover:border-fg disabled:cursor-default disabled:opacity-60"
     >
       <FilmCover
         poster={film.poster}
@@ -86,11 +86,11 @@ function PairsDone({
         id="pergunta"
         ref={heading}
         tabIndex={-1}
-        className="font-display text-page-title text-balance"
+        className="text-display font-stretch-condensed text-balance"
       >
         {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
       </h1>
-      <p role="status" className="max-w-[60ch] text-pretty text-ink-2">
+      <p role="status" className="max-w-[60ch] text-pretty text-fg-2">
         {done ? PAIRWISE.done(owner) : PAIRWISE.none}
       </p>
       <a href={back} className={buttonVariants({ className: 'self-start' })}>
@@ -116,12 +116,12 @@ function PairFields({
 }) {
   return (
     <>
-      <div className="flex flex-wrap items-baseline gap-x-sm text-meta text-ink-2">
+      <div className="flex flex-wrap items-baseline gap-x-sm text-caption text-fg-2">
         <p
           ref={progress}
           tabIndex={-1}
           aria-live="polite"
-          className="font-bold text-ink tabular-nums"
+          className="font-bold text-fg tabular-nums"
         >
           {PAIRWISE.progress(page.answered + 1, page.total)}
         </p>
@@ -186,14 +186,17 @@ function PairQuestion({
     )
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1 id="pergunta" className="font-display text-page-title text-balance">
+      <h1
+        id="pergunta"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {PAIRWISE.title}
       </h1>
       {page === null || pair === null ? (
         <Alert>{PAIRWISE.unavailable}</Alert>
       ) : (
         <>
-          <p className="max-w-[60ch] text-pretty text-ink-2">
+          <p className="max-w-[60ch] text-pretty text-fg-2">
             {PAIRWISE.lead(owner)}
           </p>
           {failed && <Alert>{PAIRWISE.failed}</Alert>}

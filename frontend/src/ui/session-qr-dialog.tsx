@@ -1,6 +1,6 @@
 import { useId, useRef } from 'react'
 import { encode } from 'uqr'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { ShareButton } from './kit/share-button'
 import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 
@@ -28,7 +28,7 @@ function QrCode({ url }: { url: string }) {
       aria-label={SESSION_QR.image}
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
-      className="aspect-square w-full bg-shelf-label text-case"
+      className="aspect-square w-full bg-sunken text-case"
     >
       <path d={d} fill="currentColor" />
     </svg>
@@ -41,10 +41,10 @@ function JoinCode({ url, code }: { url: string; code: string }) {
   const { host } = new URL(url)
   return (
     <div className="flex flex-col items-center gap-2xs">
-      <p className="text-ink-2">{SESSION_QR.codeLead(`${host}/participar`)}</p>
+      <p className="text-fg-2">{SESSION_QR.codeLead(`${host}/participar`)}</p>
       <p
         aria-label={`${SESSION_QR.code}: ${code.split('').join(' ')}`}
-        className="font-display text-page-title font-bold tracking-widest tabular-nums"
+        className="text-display font-stretch-condensed font-bold tracking-widest tabular-nums"
       >
         {code}
       </p>
@@ -72,16 +72,16 @@ export function QrDialog({
       }}
       aria-labelledby={heading}
       onClose={onClose}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-ground p-lg text-ink backdrop:bg-ground"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-canvas p-lg text-fg backdrop:bg-canvas"
     >
       <div className="mx-auto flex h-full max-w-[560px] flex-col items-center justify-center gap-lg text-center">
-        <h2 id={heading} className="font-display text-page-title">
+        <h2 id={heading} className="text-display font-stretch-condensed">
           {SESSION_QR.title}
         </h2>
-        <p className="text-ink-2">{SESSION_QR.lead}</p>
+        <p className="text-fg-2">{SESSION_QR.lead}</p>
         {/* The code's lines take their room from the QR's. */}
         <div
-          className={`w-full ${code ? 'max-w-[min(100%,calc(100dvh-440px))]' : 'max-w-[min(100%,calc(100dvh-340px))]'} min-w-[160px] rounded-card border border-rule bg-shelf-label p-sm`}
+          className={`w-full ${code ? 'max-w-[min(100%,calc(100dvh-440px))]' : 'max-w-[min(100%,calc(100dvh-340px))]'} min-w-[160px] rounded-md border border-line bg-sunken p-sm`}
         >
           <QrCode url={url} />
         </div>

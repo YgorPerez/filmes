@@ -26,7 +26,7 @@ describe('HouseholdList', () => {
   it('links each Casa with its members, and Nova Casa', () => {
     render(<HouseholdList households={HOUSEHOLD_LIST} />)
     expect(links()).toEqual([
-      ['Pessoas', '/pessoas'],
+      ['Você', '/voce'],
       ['Casa do BrunoBruno, Iara e Teo', '/casas/casa-do-bruno'],
       ['Vôlei de domingoVera', '/casas/volei'],
       ['Nova Casa', '/casas/nova'],

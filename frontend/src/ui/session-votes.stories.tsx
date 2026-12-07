@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { VoteCards, VoteScreen } from './session-votes'
 import { VOTES } from './session-votes.copy'
-import { NEW_STICKER } from './kit/sticker'
+import { NEW_STICKER } from './session-marks'
 import {
   GUEST_AFTER as AFTER,
   GUEST_DECK as DECK,
@@ -30,7 +30,7 @@ const meta = {
   // The link's page column, as `routes/participar.tsx` lays it out.
   decorators: [
     (Story) => (
-      <div className="min-h-dvh bg-ground">
+      <div className="min-h-dvh bg-canvas">
         <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
           <Story />
         </main>

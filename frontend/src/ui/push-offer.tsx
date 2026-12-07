@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { openStorage } from './billboard-marks'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { Alert } from './kit/status'
 import {
   pushPermission,
@@ -38,18 +38,18 @@ export function PushOfferPanel({ state, failure, onYes, onLater }: PanelProps) {
   return (
     <aside
       aria-labelledby="lembrete-amanha"
-      className="flex flex-col gap-sm rounded-card border border-dashed border-rule p-lg"
+      className="flex flex-col gap-sm rounded-md border border-dashed border-line p-lg"
     >
-      <h2 id="lembrete-amanha" className="font-display text-step-title-small">
+      <h2 id="lembrete-amanha" className="text-title-s">
         {COPY.title}
       </h2>
       {state === 'done' ? (
-        <p role="status" className="text-ink-2">
+        <p role="status" className="text-fg-2">
           {COPY.done}
         </p>
       ) : (
         <>
-          <p className="max-w-[60ch] text-pretty text-ink-2">{COPY.lead}</p>
+          <p className="max-w-[60ch] text-pretty text-fg-2">{COPY.lead}</p>
           {failure && <Alert>{COPY.failure[failure]}</Alert>}
           <div className="flex flex-wrap items-center gap-md">
             <button

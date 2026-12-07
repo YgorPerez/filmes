@@ -1,11 +1,11 @@
 import type { StaleSession } from '@filmes/engine'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { PostForm } from './kit/post-form'
 import { STALE_SESSIONS } from './stale-sessions.copy'
 
 // Como foi? (#546): the open Sessões of the Dono from before today, each a
-// card-stock box asking how it went. "Contar como foi" opens the Feedback;
+// box asking how it went. "Contar como foi" opens the Feedback;
 // "Não vimos nada" deletes the Sessão keeping taste (#370) and comes back
 // to `back`. The home and Nova Sessão show it first.
 
@@ -21,11 +21,11 @@ function StaleCard({
 }) {
   const copy = STALE_SESSIONS
   return (
-    <article className="flex flex-col items-start gap-md rounded-field bg-card-stock p-lg text-card-stock-ink">
-      <h2 className="font-hand text-hand-large leading-tight">
+    <article className="flex flex-col items-start gap-2 rounded-md border border-line bg-raised p-4 text-fg">
+      <h2 className="text-title-m text-balance">
         {copy.title(s.tonight?.title ?? null, s.date, today)}
       </h2>
-      <p className="text-evidence text-pretty">{copy.text}</p>
+      <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
       <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
         <a
           href={feedbackPath(s.id)}

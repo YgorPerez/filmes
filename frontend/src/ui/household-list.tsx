@@ -7,7 +7,7 @@ import type { HouseholdListSection } from '#/platform/household-list'
 import { shortDate } from './dates'
 import { TargetField } from './film-lookup'
 import { WANTED_COPY } from './household-list.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
 
@@ -41,7 +41,7 @@ function RemoveForm({
             type="submit"
             disabled={busy}
             aria-label={busy ? undefined : t.removeLabel(title)}
-            className={buttonVariants({ variant: 'option' })}
+            className={buttonClass({ variant: 'secondary' })}
           >
             {busy ? t.removing : t.remove}
           </button>
@@ -103,8 +103,8 @@ function AddForm({ household }: { household: string }) {
           <button
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'commit',
+            className={buttonClass({
+              variant: 'secondary',
               className: 'self-start',
             })}
           >

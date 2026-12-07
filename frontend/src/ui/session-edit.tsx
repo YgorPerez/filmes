@@ -6,7 +6,7 @@ import {
 import type { SessionEditPage } from '#/platform/session-edit'
 import { searchTagsFor } from '#/content/tag-search'
 import { usePanel } from './dj-panel'
-import { ImportsFrame } from './imports'
+import { SessionFrame } from './session-frame'
 import { useHydrated } from './kit/fetch-form'
 import { Constraints, SeriesOrder, useChosenFilms } from './new-session'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
@@ -43,8 +43,10 @@ export function SessionEditScreen({
   programSaved?: boolean
 }) {
   return (
-    <ImportsFrame back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
-      <h1 className="font-display text-counter-title">{SESSION_EDIT.title}</h1>
+    <SessionFrame back={SESSION_EDIT.back} backTo={sessionEditBack(id)}>
+      <h1 className="text-display font-stretch-condensed">
+        {SESSION_EDIT.title}
+      </h1>
       {page === null ? (
         <Alert>{SESSION_EDIT.unavailable}</Alert>
       ) : page === 'unknown' ? (
@@ -61,7 +63,7 @@ export function SessionEditScreen({
           programSaved={programSaved}
         />
       )}
-    </ImportsFrame>
+    </SessionFrame>
   )
 }
 
@@ -88,7 +90,7 @@ function SessionEditForm({
       <button type="submit" hidden>
         {SESSION_EDIT.submit}
       </button>
-      <p className="text-ink-2">{SESSION_EDIT.lead}</p>
+      <p className="text-fg-2">{SESSION_EDIT.lead}</p>
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
       <input type="hidden" name="presentes-campo" value="sim" />

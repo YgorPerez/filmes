@@ -81,24 +81,19 @@ const link = (name: string | RegExp) => screen.getByRole('link', { name })
 const href = (name: string | RegExp) => link(name).getAttribute('href')
 const guide = () => screen.queryByRole('region', { name: 'Para começar' })
 
-/** The orange buttons and links of the page (The One Orange Button Rule). */
-const orange = (container: HTMLElement) =>
-  container.querySelectorAll('a.bg-sticker-orange, button.bg-sticker-orange')
+/** The velvet buttons and links of the page (The One Velvet Rule). */
+const velvet = (container: HTMLElement) =>
+  container.querySelectorAll('a.bg-brand, button.bg-brand')
 
 describe('Home', () => {
-  it('opens on the counter: the question, what a request asks, and "pedir filme"', () => {
+  it('opens on the question and "Pedir filme", the one velvet button', () => {
     const { container } = show()
     const ask = screen.getByRole('region', { name: 'O que vai ser hoje?' })
     expect(within(ask).getByRole('heading', { level: 1 }).textContent).toBe(
       'O que vai ser hoje?',
     )
-    expect(
-      within(ask).getByRole('img', {
-        name: 'O pedido: quem está, quanto tempo vocês têm e o que a noite pede.',
-      }),
-    ).toBeTruthy()
     expect(href('Pedir filme')).toBe('/sessoes/nova')
-    expect(orange(container)).toHaveLength(1)
+    expect(velvet(container)).toHaveLength(1)
   })
 
   it('has no list of screens: the tabs lead to them', () => {
@@ -115,14 +110,6 @@ describe('Home', () => {
   it('says where the first Sessão will show, once the guide is out of the way', () => {
     show()
     expect(screen.getByText('Sua primeira Sessão aparece aqui.')).toBeTruthy()
-  })
-
-  it("lets a tap on the shelf label open the request too, out of the keyboard's way", () => {
-    const { container } = show()
-    const label = container.querySelector('a[tabindex="-1"]')!
-    expect(label.getAttribute('href')).toBe('/sessoes/nova')
-    expect(label.querySelector('[role="img"]')).toBeTruthy()
-    expect(label.getAttribute('tabindex')).toBe('-1')
   })
 
   it('hides the guide once no step is pending, skipped ones included', () => {
@@ -336,8 +323,8 @@ it('says what the connector is even behind Meu gosto, and folds how to add it', 
     'Para pedir filme conversando com o Claude',
   )
   expect(container.textContent).not.toContain('https://cinema.example/mcp')
-  expect(orange(container)).toHaveLength(1)
-  expect(orange(container)[0]?.textContent).toBe('Pedir filme')
+  expect(velvet(container)).toHaveLength(1)
+  expect(velvet(container)[0]?.textContent).toBe('Pedir filme')
   // Closed, "Pular" sits beside the toggle.
   const opener = screen.getByRole('button', { name: 'Ver como conectar' })
   expect(opener.getAttribute('aria-expanded')).toBe('false')

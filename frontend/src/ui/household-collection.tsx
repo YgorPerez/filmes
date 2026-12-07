@@ -5,7 +5,7 @@ import {
 } from '#/content/household-collection'
 import type { CollectionFilm } from '#/platform/household-collection'
 import { COLLECTION } from './household-collection.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { FoldSection } from './kit/fold-section'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
@@ -50,7 +50,7 @@ function FilmRow({
               type="submit"
               disabled={busy}
               aria-label={busy ? undefined : COLLECTION.removeLabel(film.title)}
-              className={buttonVariants({ variant: 'option' })}
+              className={buttonClass({ variant: 'secondary' })}
             >
               {busy ? COLLECTION.removing : COLLECTION.remove}
             </button>
@@ -94,8 +94,8 @@ function AddForm({ household }: { household: string }) {
           <button
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'commit',
+            className={buttonClass({
+              variant: 'secondary',
               className: 'self-start',
             })}
           >

@@ -111,7 +111,7 @@ describe('FeedbackScreen', () => {
     const { user, form } = show()
     await user.click(screen.getByLabelText(/Pequenos Milagres/))
     await user.click(rate('Iara', '4'))
-    await user.type(comment('Iara'), ' lento demais ')
+    await user.type(comment('Iara'), 'lento demais ')
     expect(posted(form)).toEqual({
       ok: {
         film: 'tt9000601',

@@ -7,11 +7,11 @@ import {
 } from 'react'
 import type { BillboardPerson } from '@filmes/engine'
 import type { VoteDeck } from '#/platform/session-votes'
-import { buttonVariants } from './kit/button-variants'
+import { buttonVariants } from './session-actions'
 import { Icon } from './kit/icon'
 import { FilmSheet } from './film-sheet'
 import { NeverAgainButton } from './never-again'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './session-marks'
 import type { Undone } from './vote-order'
 import { VOTES } from './session-votes.copy'
 import { FilmTitle } from './kit/film-title'
@@ -97,7 +97,7 @@ export function VoteRanking({
             ref={(row) => {
               rows.current[i] = row
             }}
-            className={`flex items-center gap-md border-b border-rule py-sm last:border-b-0 ${dragging === i ? 'bg-surface' : ''}`}
+            className={`flex items-center gap-md border-b border-line py-sm last:border-b-0 ${dragging === i ? 'bg-raised' : ''}`}
           >
             <RankFilm film={film} place={i + 1} onOpen={setOpen} />
             <button
@@ -106,7 +106,7 @@ export function VoteRanking({
               disabled={sending}
               onKeyDown={onKey(i)}
               {...handle(i)}
-              className="grid size-touch cursor-grab touch-none place-items-center text-ink-2 hover:text-ink"
+              className="grid size-touch cursor-grab touch-none place-items-center text-fg-2 hover:text-fg"
             >
               <Icon name="grip" className="size-6" />
             </button>
@@ -146,10 +146,10 @@ function RankHeading() {
   useEffect(() => heading.current?.focus(), [])
   return (
     <div className="flex flex-col gap-xs">
-      <h2 ref={heading} tabIndex={-1} className="font-display text-step-title">
+      <h2 ref={heading} tabIndex={-1} className="text-title-m">
         {VOTES.rankTitle}
       </h2>
-      <p className="text-meta text-ink-2">
+      <p className="text-caption text-fg-2">
         <span className="keyboard:hidden">{VOTES.rankHint.touch}</span>
         <span className="hidden keyboard:inline">{VOTES.rankHint.keys}</span>
       </p>
@@ -184,10 +184,10 @@ function RankFilm({
         title={film.title}
         before={
           <>
-            <span className="text-ink-2 tabular-nums">{`${place}.`}</span>{' '}
+            <span className="text-fg-2 tabular-nums">{`${place}.`}</span>{' '}
           </>
         }
-        titleClassName="font-display text-row-title text-balance"
+        titleClassName="text-title-s text-balance"
       />
     </button>
   )
@@ -216,7 +216,7 @@ function RankFoot({ sending, back }: { sending: boolean; back: () => void }) {
  * não, and her Nunca mais (#400). */
 function RankSheetActions({ drop }: { drop: (to: Undone) => void }) {
   return (
-    <div className="sticky bottom-0 flex flex-col gap-xs rounded-panel bg-case py-md">
+    <div className="sticky bottom-0 flex flex-col gap-xs rounded-md bg-raised py-md">
       <button
         type="button"
         onClick={() => drop('no')}
@@ -228,9 +228,7 @@ function RankSheetActions({ drop }: { drop: (to: Undone) => void }) {
         <Icon name="close" className="size-[18px]" />
         {VOTES.rankNo}
       </button>
-      <p className="text-center text-meta text-case-ink-2">
-        {VOTES.rule.noDoes}
-      </p>
+      <p className="text-center text-caption text-fg-2">{VOTES.rule.noDoes}</p>
       <NeverAgainButton onPress={() => drop('never')} />
     </div>
   )

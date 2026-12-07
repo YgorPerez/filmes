@@ -60,9 +60,6 @@ export const HOME = {
   request: 'Pedir filme',
   ask: {
     title: 'O que vai ser hoje?',
-    blanks: ['Quem está', 'Quanto tempo', 'O que a noite pede'],
-    blanksLabel:
-      'O pedido: quem está, quanto tempo vocês têm e o que a noite pede.',
     lead: 'Saem 5 filmes, cada um com o motivo de cada um que está na sala gostar.',
   },
   guide: {

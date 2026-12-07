@@ -1,6 +1,6 @@
 import type { TasteAnalysis, TasteItem } from '@filmes/engine'
 import { FoldRow } from './kit/fold-row'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { Item, Meta } from './person-parts'
 import { TASTE_ANALYSIS } from './person-taste-analysis.copy'
 
@@ -23,7 +23,7 @@ export function TasteAnalysisSlip({
   const copy = TASTE_ANALYSIS
   const groups = GROUPS.filter((group) => analysis[group].length > 0)
   return (
-    <Slip
+    <Panel
       id="analise-do-gosto"
       title={copy.title(own, name)}
       lead={copy.lead(own, name, analysis.median, analysis.ratings)}
@@ -51,7 +51,7 @@ export function TasteAnalysisSlip({
           ))}
         </section>
       ))}
-    </Slip>
+    </Panel>
   )
 }
 
