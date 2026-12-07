@@ -107,7 +107,7 @@ path:
     cast: 0.5
     director: 1
 utility:
-  maxEvidence: 5
+  decay: 0.8
 \`\`\`
 
 ## Versões dos dados

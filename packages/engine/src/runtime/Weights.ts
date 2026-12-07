@@ -47,7 +47,11 @@ export const Weights = Schema.Struct({
     weak_against: Weight,
     moderate_against: Weight,
   }),
-  utility: Schema.Struct({ k: Weight, max_evidence: Count }),
+  /** `decay`: the i-th strongest contribution weighs decay^(i−1) (#997). */
+  utility: Schema.Struct({
+    k: Weight,
+    decay: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan(1)),
+  }),
   adjustment: Schema.Struct({
     level: Schema.Struct({
       none: Weight,
