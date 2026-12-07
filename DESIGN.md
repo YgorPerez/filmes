@@ -330,6 +330,7 @@ Um por vez, acima da barra de abas, em `role="status"`. Uma frase, uma ação qu
 Ícone num quadrado sunken, título que diz o que aconteceu, uma frase do que fazer e uma ação ("Limpar filtros"). Nunca só "Nada aqui".
 
 ### As telas de Hoje (#991)
+
 A home, a Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi já estão na sala. Duas peças fora de `ds/` fazem a ponte enquanto as outras abas não mudam: `session-frame.tsx` (a sala de ponta a ponta, a coluna da página e o voltar com a seta, 44px) e `session-marks.tsx` (o número do filme num quadrado com contorno, as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button.tsx`.
 
 ### Ícones: `icons.tsx`
