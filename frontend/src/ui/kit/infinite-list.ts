@@ -1,5 +1,7 @@
 import {
   infiniteQueryOptions,
+  keepPreviousData,
+  useInfiniteQuery,
   useSuspenseInfiniteQuery,
   type QueryKey,
 } from '@tanstack/react-query'
@@ -67,5 +69,32 @@ export function useListPages<P>(query: CursorListQuery<P>): ListPages<P> {
     more,
     loading: isFetchingNextPage,
     failed: result.isFetchNextPageError,
+  }
+}
+
+/** The pages of `query` where the address changes it in place (the
+ * Galeria's filters, #1040): while the new list comes, the last one's
+ * pages stay, `pending`, so the screen keeps its header and waits only in
+ * the grid, never the whole page's skeleton. Null before any list came
+ * (the loader fills the first, so only a failed read). */
+export function useKeptListPages<P>(
+  query: CursorListQuery<P>,
+): (ListPages<P> & { readonly pending: boolean }) | null {
+  const result = useInfiniteQuery({
+    ...query,
+    placeholderData: keepPreviousData,
+  })
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = result
+  const pending = result.isPlaceholderData
+  const more = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage && !pending) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, pending])
+  if (result.data === undefined) return null
+  return {
+    pages: result.data.pages,
+    more,
+    loading: isFetchingNextPage,
+    failed: result.isFetchNextPageError,
+    pending,
   }
 }
