@@ -2,6 +2,7 @@ import {
   useId,
   type InputHTMLAttributes,
   type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from 'react'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
@@ -109,6 +110,34 @@ export function TextField({
           {...input}
         />
       </div>
+    </Frame>
+  )
+}
+
+/** A few lines of free text (#990): what she thinks of a film. */
+export function TextArea({
+  label,
+  hint,
+  error,
+  className,
+  rows = 3,
+  ...area
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  label: string
+  hint?: string
+  error?: string
+}) {
+  const id = useId()
+  return (
+    <Frame id={id} label={label} hint={hint} error={error}>
+      <textarea
+        id={id}
+        rows={rows}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, hint, error)}
+        className={cx(BOX, 'resize-y py-3', className)}
+        {...area}
+      />
     </Frame>
   )
 }

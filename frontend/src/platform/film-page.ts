@@ -1,13 +1,16 @@
 // The film page (#472): what `/filme/<id>` shows, from the engine's
 // `filmPage`, with the logged-in Dono's own Fatos and Nota prevista, and
-// "Amigos que viram" (`friendsWatched`, #600).
+// "Amigos que viram" (`friendsWatched`, #600), and Onde assistir
+// (`watchProviders`, #990).
 
 import {
   filmPage,
   friendsWatched,
+  watchProviders,
   type Engine,
   type FilmPage,
   type FriendsWatched,
+  type WatchProviders,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
@@ -47,3 +50,19 @@ export async function friendsWatchedFor(
  * Dono. */
 export const appFriendsWatched = (id: string, owner: Owner) =>
   friendsWatchedFor(appEngine().run, id, owner.person)
+
+/** Where to watch film `id` in Brazil (#990); null when TMDB did not
+ * answer, does not know the film, or the engine failed (logged). */
+export async function watchProvidersFor(
+  run: Engine['run'],
+  id: string,
+): Promise<WatchProviders | null> {
+  const outcome = await run(watchProviders({ film: id }))
+  if (outcome.exitCode === 0) return outcome.output.watchProviders
+  if (outcome.output.error.code !== 'unknown_target') logEngineError(outcome)
+  return null
+}
+
+/** Onde assistir for the app: the process's engine. */
+export const appWatchProviders = (id: string) =>
+  watchProvidersFor(appEngine().run, id)

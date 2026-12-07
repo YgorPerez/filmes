@@ -287,7 +287,7 @@ primary (veludo, um por tela), secondary (contorno line-strong), quiet (só text
 
 ### Campos e seleção: `field.tsx`
 
-Campo de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece.
+Campo de texto, área de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece.
 
 ### Segmentado: `segmented.tsx`
 
@@ -303,7 +303,19 @@ Para listas: capa pequena, título, fatos e a primeira razão; à direita, a not
 
 ### Cabeçalho do filme: `film-header.tsx`
 
-O fundo da imagem, que se apaga na sala; a capa e o título estreito ao lado; os fatos; duas notas lado a lado (IMDb e "pra você", esta em mark-ink); as ações.
+O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma máscara, a única transição de tom permitida); a capa e o título estreito ao lado, sobre o pé já apagado da imagem, então o título sempre se lê no tom da sala; o título original embaixo; os fatos; duas notas lado a lado (IMDb, que leva à página do IMDb, e "pra você", esta em mark-ink); as ações.
+
+### Escala de nota: `nota-scale.tsx`
+
+As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma a partir de 560px. A nota dela é escolha dela, então a célula escolhida é veludo, em negrito. Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava, com ou sem JavaScript.
+
+### Linha de Evidência: `evidence-line.tsx`
+
+Uma linha do "Por que": três pontos da Força em mark-ink (é a leitura do app), a Força em palavras para o leitor de tela ("Força forte"), o texto, "pesa contra" escrito quando pesa contra e a Fonte embaixo, menor.
+
+### Página do filme
+
+Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (o veludo da tela, de ponta a ponta), as ações de um toque duas a duas e a escala de nota; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. Enquanto carrega, o esqueleto nessa forma.
 
 ### Esqueletos: `skeleton.tsx`
 
