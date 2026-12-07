@@ -22,6 +22,7 @@ import { useHydrated } from './kit/fetch-form'
 import { TextArea, TextField } from './ds/field'
 import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
+import { Poster } from './ds/poster'
 import { Icon } from './kit/icon'
 import { useBeforeUnload } from './kit/leave-guard'
 import { Option } from './kit/option'
@@ -147,6 +148,9 @@ const buttonId = (film: string, what: 'up' | 'down' | 'remove') =>
 
 type EditorProps = {
   list: FilmListJson
+  /** Each film's poster, or null (#1044); a film put in by the search has
+   * none until the page loads again. */
+  covers?: Readonly<Record<string, string | null>>
   /** The Catálogo search the page came back with (`?buscar=`). */
   search: SearchAnswer | null
   done?: ListDone
@@ -168,6 +172,7 @@ const SEARCH_FIELD = 'buscar'
 
 function Editor({
   initial,
+  covers = {},
   search,
   done,
   refusal,
@@ -336,6 +341,7 @@ function Editor({
                 renderItem={(item, index) => (
                   <Row
                     item={item}
+                    poster={covers[item.film] ?? null}
                     index={index}
                     count={items.length}
                     ranked={ranked}
@@ -497,10 +503,13 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
 
 const ARROW = `${buttonClass({ variant: 'secondary' })} min-w-11 px-3`
 
-/** A film of the Lista: its place when numbered, the title, her note, and
- * the arrows and "Tirar". */
+/** A film of the Lista: its place when numbered, a small poster, the
+ * title, her note, and the arrows and "Tirar". With the JavaScript, an
+ * empty note is a "+ nota" button until she opens it (#1044): five empty
+ * boxes were 1 000 px of nothing. */
 function Row({
   item,
+  poster,
   index,
   count,
   ranked,
@@ -512,6 +521,7 @@ function Row({
   onDragStart,
 }: {
   item: EditorItem
+  poster: string | null
   index: number
   count: number
   ranked: boolean
@@ -524,6 +534,13 @@ function Row({
 }) {
   const { films } = LIST_EDITOR
   const name = nameOf(item)
+  // Opened by "+ nota": the box takes the focus as it shows.
+  const [noting, setNoting] = useState(false)
+  const noteBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (noting) noteBox.current?.querySelector('textarea')?.focus()
+  }, [noting])
+  const folded = live && !noting && item.note === ''
   /** In place with the JavaScript; a submit of the form before it. */
   const inPlace = (act: () => void) =>
     live
@@ -555,6 +572,14 @@ function Row({
             <Icon name="grip" className="size-[18px]" />
           </span>
         )}
+        {/* At 40px a title set on the box would clip ("O Far de"): without
+            a cover, the box stays plain, and the heading names the film. */}
+        <Poster
+          src={poster}
+          title={poster ? item.title : ''}
+          sizes="40px"
+          className="w-10 shrink-0 rounded-sm"
+        />
         <h3 className="flex min-w-0 flex-1 gap-2 self-center text-title-s text-balance">
           {ranked && (
             <span className="text-fg-2 tabular-nums">{index + 1}º</span>
@@ -562,15 +587,31 @@ function Row({
           <span className="min-w-0 break-words">{name}</span>
         </h3>
       </div>
-      <TextArea
-        label={films.note(name)}
-        hideLabel
-        hint={films.noteHint}
-        name={live ? undefined : 'nota'}
-        rows={2}
-        value={item.note}
-        onChange={(e) => onNote(e.target.value)}
-      />
+      {folded ? (
+        <button
+          type="button"
+          aria-label={films.addNoteLabel(name)}
+          onClick={() => setNoting(true)}
+          className={buttonClass({
+            variant: 'quiet',
+            className: '-ml-2 self-start',
+          })}
+        >
+          {films.addNote}
+        </button>
+      ) : (
+        <div ref={noteBox}>
+          <TextArea
+            label={films.note(name)}
+            hideLabel
+            hint={films.noteHint}
+            name={live ? undefined : 'nota'}
+            rows={2}
+            value={item.note}
+            onChange={(e) => onNote(e.target.value)}
+          />
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"

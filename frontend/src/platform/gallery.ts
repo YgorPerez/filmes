@@ -119,13 +119,20 @@ export async function galleryPage(
   { subject = person, cursor }: { subject?: string; cursor?: string } = {},
 ): Promise<GalleryPage | null> {
   const owner = { owner: person }
+  const read = (request: GallerySearch) =>
+    engine
+      .run(
+        browseCatalog({ ...browseRequestOf(request, subject), cursor }),
+        owner,
+      )
+      .then(valueOf)
+  // Only a Clima of the query needs the vocabulary before the page: with
+  // none, the two are read side by side (#1041).
+  const moods = Object.keys(galleryListState(search).moods ?? {}).length > 0
+  const reading = moods ? null : read(search)
   const options = valueOf(await engine.run(browseOptions, owner))
-  if (options === null) return null
-  const request = browseRequestOf(knownMoods(search, options), subject)
-  const page = valueOf(
-    await engine.run(browseCatalog({ ...request, cursor }), owner),
-  )
-  if (page === null) return null
+  const page = await (reading ?? (options && read(knownMoods(search, options))))
+  if (options === null || page === null) return null
   const ids = page.films.map((film) => film.id)
   const about = { person: subject, films: ids }
   const [cards, seen, lists, tags] = await Promise.all([

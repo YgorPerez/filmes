@@ -30,7 +30,13 @@ export const CHOICE = {
   },
   links: {
     title: 'O que liga um filme a outro',
-    lead: 'Quanto conta ter algo em comum com o que você deu nota alta.',
+    lead: 'Quanto conta ter algo em comum com o que você deu nota alta. Numa Sessão, vale a média dos pesos de quem está.',
+    /** The same elos on Meu gosto's Ajustes (#1044), with the same steps:
+     * which one wins, and the way there. */
+    adjustments: {
+      text: 'Os Ajustes de Meu gosto mexem nesses mesmos elos, só no seu gosto, e valem em cima do peso daqui.',
+      link: 'Ver os Ajustes',
+    },
     labels: {
       director: ['Direção', 'Mesmo diretor ou diretora.'],
       writer: ['Roteiro', 'Mesmo roteirista.'],

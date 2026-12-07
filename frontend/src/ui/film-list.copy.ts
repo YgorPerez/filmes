@@ -73,6 +73,9 @@ export const LIST_EDITOR = {
     empty: 'Nenhum filme ainda. Busque um abaixo para pôr na Lista.',
     note: (title: string) => `Nota sobre ${title}`,
     noteHint: 'Opcional.',
+    /** An empty note, folded (#1044). */
+    addNote: '+ nota',
+    addNoteLabel: (title: string) => `Escrever uma nota sobre ${title}`,
     up: (title: string) => `Subir ${title}`,
     down: (title: string) => `Descer ${title}`,
     remove: (title: string) => `Tirar ${title}`,
@@ -92,7 +95,13 @@ export const LIST_EDITOR = {
   save: 'Salvar',
   unsaved: 'Há mudanças não salvas.',
   /** Leaving the editor with them (#968). */
-  leave: 'Sair sem salvar as mudanças da Lista?',
+  /** Leaving with changes not saved, in the room's sheet (#1044). */
+  leave: {
+    title: 'Sair sem salvar?',
+    description: 'As mudanças da Lista que você não salvou se perdem.',
+    stay: 'Continuar editando',
+    leave: 'Sair sem salvar',
+  },
   see: 'Ver como os outros veem',
   remove: {
     summary: 'Excluir esta Lista',

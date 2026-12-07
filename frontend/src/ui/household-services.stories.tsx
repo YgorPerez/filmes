@@ -2,7 +2,7 @@
 // toggles, the rest found by name, and the Casa's own when TMDB's list
 // did not open.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { HouseholdServicesSection } from './household-services'
 import { HOUSEHOLD, STREAMING_SERVICES } from './households.fixture'
 
@@ -15,15 +15,8 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** Folded by default (#938): a tap on its head opens it. */
-const openFold = async (canvasElement: HTMLElement) => {
-  await userEvent.click(
-    within(canvasElement).getByRole('heading', { name: 'Serviços' }),
-  )
-}
-
-/** Folded, its head names the Casa's services. */
-export const Folded: Story = {
+/** Open from the start (#1044), its head naming the Casa's services. */
+export const Open: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText('Netflix, Globoplay, Telecine Play'),
@@ -35,7 +28,6 @@ export const Folded: Story = {
  * no common one, so it shows under the search. */
 export const Picker: Story = {
   play: async ({ canvasElement }) => {
-    await openFold(canvasElement)
     const canvas = within(canvasElement)
     const netflix = canvas.getByRole('checkbox', { name: 'Netflix' })
     await expect(netflix).toBeChecked()
@@ -53,7 +45,6 @@ export const Picker: Story = {
 export const Search: Story = {
   args: { services: { chosen: [], offered: STREAMING_SERVICES } },
   play: async ({ canvasElement, userEvent }) => {
-    await openFold(canvasElement)
     const canvas = within(canvasElement)
     await userEvent.type(canvas.getByRole('searchbox'), 'look')
     await userEvent.click(canvas.getByRole('checkbox', { name: 'Looke' }))
@@ -64,7 +55,6 @@ export const Search: Story = {
 export const NoMatch: Story = {
   args: { services: { chosen: [], offered: STREAMING_SERVICES } },
   play: async ({ canvasElement, userEvent }) => {
-    await openFold(canvasElement)
     const canvas = within(canvasElement)
     await userEvent.type(canvas.getByRole('searchbox'), 'xyz')
     await expect(canvas.getByText(/Nenhum serviço do Brasil/)).toBeVisible()
@@ -73,7 +63,6 @@ export const NoMatch: Story = {
 
 /** TMDB's list did not open: the Casa's own can only be taken out. */
 export const Offline: Story = {
-  play: async ({ canvasElement }) => openFold(canvasElement),
   args: {
     services: {
       chosen: [STREAMING_SERVICES[0], { id: 9001, name: null, logo: null }],

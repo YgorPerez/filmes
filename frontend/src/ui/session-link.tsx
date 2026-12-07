@@ -110,6 +110,7 @@ export function LinkPicker({
           <li key={person.person}>
             <a
               href={hrefFor(person.person)}
+              data-route
               className={buttonVariants({
                 variant: 'option',
                 className: 'min-h-[56px] w-full justify-start gap-md',
