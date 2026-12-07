@@ -64,3 +64,9 @@ export const TAB_LANDINGS = {
     logout: 'Sair',
   },
 } as const
+
+/** The way back from a screen under Você to its landing (#994). */
+export const YOU_BACK = { href: '/voce', label: 'Você' } as const
+
+/** The way back from a screen under Meu gosto (#994). */
+export const MY_TASTE_BACK = { href: '/meu-gosto', label: 'Meu gosto' } as const

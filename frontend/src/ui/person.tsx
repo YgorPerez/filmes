@@ -35,7 +35,9 @@ import type { TasteSummary } from '@filmes/engine'
 import { Icon } from './kit/icon'
 import { OwnerTag } from './kit/owner-tag'
 import { FoldRow } from './kit/fold-row'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
+import { ScreenBackLink } from './ds/screen'
+import { YOU_BACK } from './tab-landings.copy'
 import {
   ActionForm,
   ActionForms,
@@ -72,7 +74,7 @@ import { NameSlip } from './person-name'
 import { MyTasteTabs } from './my-taste-tabs'
 import { myTastePath, type MyTasteTab } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { shortDate, weekdayDate } from './dates'
 import { FilmTitle } from './kit/film-title'
 
@@ -252,17 +254,12 @@ export function PersonScreen({
     // Meu gosto is one column at every width (#926): two columns of
     // fichas of different heights never ended together.
     <main
-      className={`mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl ${own ? '' : 'min-[900px]:max-w-[1040px]'}`}
+      className={`ds-bridge mx-auto flex max-w-page flex-col gap-6 bg-canvas px-4 pt-2 pb-10 font-ui text-fg min-[900px]:pt-6 ${own ? '' : 'min-[900px]:max-w-wide'}`}
     >
       {banner}
-      {!own && (
-        <a
-          href="/pessoas"
-          className={`${buttonVariants({ variant: 'option' })} self-start`}
-        >
-          {PERSON.back}
-        </a>
-      )}
+      <ScreenBackLink
+        back={own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }}
+      />
       {page === null ? (
         <Alert>{PERSON.unavailable}</Alert>
       ) : (
@@ -611,8 +608,8 @@ export function UnknownPerson() {
       </div>
       <a
         href="/pessoas"
-        className={buttonVariants({
-          variant: 'option',
+        className={buttonClass({
+          variant: 'secondary',
           className: 'self-start',
         })}
       >
@@ -646,7 +643,7 @@ function PersonHeader({
         {/* The sticker beside the h1, not in it: the heading is her name
             alone (#273). */}
         <div className="flex flex-wrap items-center gap-sm">
-          <h1 className="font-display text-page-title">
+          <h1 className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
             {own ? PERSON.myTaste : page.name}
           </h1>
           {!own && page.owner && <OwnerTag />}
@@ -725,7 +722,7 @@ function NextStep({ step, href }: { step: string; href: string }) {
       <span className="font-display text-label text-ink-2 uppercase">
         {PERSON.summary.next}
       </span>
-      <a href={href} className={buttonVariants()}>
+      <a href={href} className={buttonClass()}>
         {step}
       </a>
     </div>
@@ -777,7 +774,7 @@ function SessionsWith({ page }: { page: PersonPage }) {
   const { total, recent, satisfaction } = page.sessions
   if (total === 0) return null
   return (
-    <Slip
+    <Panel
       id="sessoes"
       title={copy.title(page.name)}
       aside={String(total)}
@@ -811,7 +808,7 @@ function SessionsWith({ page }: { page: PersonPage }) {
           </li>
         ))}
       </ul>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -830,9 +827,9 @@ type NotesProps = {
 function Notes({ slug, own, page, pending, trakt }: NotesProps) {
   const { notes } = PERSON
   const { ratings, predictionError } = page
-  const option = buttonVariants({ variant: 'option' })
+  const option = buttonClass({ variant: 'secondary' })
   return (
-    <Slip
+    <Panel
       id="notas"
       title={notes.title}
       aside={ratings === null ? undefined : String(ratings.length)}
@@ -881,7 +878,7 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
           <NotesMore slug={slug} own={own} page={page} count={ratings.length} />
         </>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -932,7 +929,7 @@ function NotesList({
                     <a
                       href={`${RATINGS_PATH}?filme=${encodeURIComponent(r.filmId)}`}
                       aria-label={notes.changeLabel(title)}
-                      className={buttonVariants({ variant: 'option' })}
+                      className={buttonClass({ variant: 'secondary' })}
                     >
                       {notes.change}
                     </a>
@@ -1064,7 +1061,7 @@ function Glance({
             ? [glance.steps.questions, '#perguntas']
             : [glance.steps.ask, '/sessoes/nova']
   return (
-    <Slip id="olhada" title={glance.title}>
+    <Panel id="olhada" title={glance.title}>
       <p className="font-display text-step-title">
         {glance.notes(notes)}
         {goal !== undefined && notes > 0 && notes < goal && (
@@ -1083,7 +1080,7 @@ function Glance({
           : `${glance.said}: ${said.join(' · ')}`}
       </p>
       <NextStep step={step} href={href} />
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1202,7 +1199,7 @@ const countOf = (items: readonly unknown[]) => String(items.length)
 function OpenQuestions({ slug, page }: Part) {
   const { questions } = PERSON
   return (
-    <Slip
+    <Panel
       id="perguntas"
       title={questions.title}
       aside={countOf(page.openQuestions)}
@@ -1213,7 +1210,7 @@ function OpenQuestions({ slug, page }: Part) {
           <Question key={q.factId} slug={slug} name={page.name} q={q} />
         ))}
       </Items>
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1342,7 +1339,7 @@ function Vetoes({ slug, page }: Part) {
   const refused = useRefusedField('vetos')
   const editingIn = useEditingIn()
   return (
-    <Slip id="vetos" title={vetoes.title} aside={countOf(page.vetoes)}>
+    <Panel id="vetos" title={vetoes.title} aside={countOf(page.vetoes)}>
       <SpotStatus id="vetos" />
       <Items empty={vetoes.empty}>
         {page.vetoes.map((v) => (
@@ -1391,7 +1388,7 @@ function Vetoes({ slug, page }: Part) {
           </ActionForm>
         </FoldRow>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1402,7 +1399,7 @@ function Adjustments({ slug, page }: Part) {
     page.adjustments.find((a) => a.link === link)
   const changed = changedAdjustments(page)
   return (
-    <Slip
+    <Panel
       id="ajustes"
       title={adjustments.title}
       aside={
@@ -1442,7 +1439,7 @@ function Adjustments({ slug, page }: Part) {
           </ul>
         </section>
       ))}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1593,7 +1590,7 @@ function Statements({
   const refused = useRefusedField(id)
   const editingIn = useEditingIn()
   return (
-    <Slip
+    <Panel
       id={id}
       title={copy.title}
       aside={countOf(items)}
@@ -1613,7 +1610,7 @@ function Statements({
           refused={refused}
         />
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1718,7 +1715,7 @@ function Seen({ slug, page }: Part) {
   const editingIn = useEditingIn()
   const hint = useSourceHint(seen.source)
   return (
-    <Slip id="vistos" title={seen.title} aside={countOf(seenOf(page))}>
+    <Panel id="vistos" title={seen.title} aside={countOf(seenOf(page))}>
       <SpotStatus id="vistos" />
       <Items empty={seen.empty}>
         {seenOf(page).map((s) => (
@@ -1763,7 +1760,7 @@ function Seen({ slug, page }: Part) {
           </ActionForm>
         </FoldRow>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -1781,8 +1778,8 @@ function Confirm({
   return (
     <details className="group">
       <summary
-        className={buttonVariants({
-          variant: 'option',
+        className={buttonClass({
+          variant: 'secondary',
           className:
             'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
         })}
@@ -1806,7 +1803,7 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
   if (!page.viewer.admin || access === undefined) return null
   const copy = PERSON.access
   return (
-    <Slip id="acesso" title={copy.title} lead={copy.lead(page.name)}>
+    <Panel id="acesso" title={copy.title} lead={copy.lead(page.name)}>
       <SpotStatus id="acesso" />
       {page.owner ? (
         <>
@@ -1838,7 +1835,7 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
           </ActionForm>
         </>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -2081,8 +2078,8 @@ const firstField = (item: HTMLElement | null) =>
     'input:not([type=hidden]):not([type=radio]), input[type=radio]:checked, select, textarea',
   ) ?? null
 
-const OPTION = buttonVariants({ variant: 'option' })
-const LINK = buttonVariants({ variant: 'link' })
+const OPTION = buttonClass({ variant: 'secondary' })
+const LINK = buttonClass({ variant: 'quiet' })
 
 /** "Editar": opens the item's form. Before the JavaScript, a link the
  * server opens it for (`?editar=`). */

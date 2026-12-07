@@ -12,11 +12,10 @@ import type {
   YearInReviewSoon,
 } from '#/platform/year-in-review'
 import { shortDate } from './dates'
-import { ImportsFrame } from './imports'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { FilmCover } from './kit/film-cover'
-import { PageHead } from './kit/page-head'
-import { Slip } from './kit/slip'
+import { Screen } from './ds/screen'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './person-parts'
 import { hasShows } from './stats-kinds'
@@ -57,14 +56,11 @@ export function YearInReviewScreen({
 }) {
   const name = page?.name ?? slug
   return (
-    <ImportsFrame
-      back={YEAR_IN_REVIEW.back}
-      backTo={statsPath(slug, null, kind)}
+    <Screen
+      title={YEAR_IN_REVIEW.title(own, name, year)}
+      lead={YEAR_IN_REVIEW.lead(own, name, year)}
+      back={{ href: statsPath(slug, null, kind), label: YEAR_IN_REVIEW.back }}
     >
-      <PageHead
-        title={YEAR_IN_REVIEW.title(own, name, year)}
-        lead={YEAR_IN_REVIEW.lead(own, name, year)}
-      />
       {page === null ? (
         <Alert>{YEAR_IN_REVIEW.unavailable}</Alert>
       ) : 'soon' in page ? (
@@ -85,7 +81,7 @@ export function YearInReviewScreen({
           }
         />
       )}
-    </ImportsFrame>
+    </Screen>
   )
 }
 
@@ -109,7 +105,10 @@ export function ReviewSoon({
       <h2 className="text-title text-ink">{text.title}</h2>
       <p className="text-ink-2">{text.body}</p>
       {statsHref !== undefined && text.link !== undefined && (
-        <a href={statsHref} className={buttonVariants({ variant: 'link' })}>
+        <a
+          href={statsHref}
+          className={buttonClass({ variant: 'quiet', className: 'self-start' })}
+        >
           {text.link} →
         </a>
       )}
@@ -251,9 +250,9 @@ function Chapter({
   children: React.ReactNode
 }) {
   return (
-    <Slip id={id} title={title}>
+    <Panel id={id} title={title}>
       {children}
-    </Slip>
+    </Panel>
   )
 }
 

@@ -15,7 +15,8 @@ import { HouseholdStatsSection } from './household-stats'
 import { HouseholdShows } from './household-shows'
 import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
+import { Screen } from './ds/screen'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FoldRow } from './kit/fold-row'
@@ -36,7 +37,7 @@ import { Alert, Notice } from './kit/status'
 
 const page = HOUSEHOLDS.page
 
-const option = buttonVariants({ variant: 'option', className: 'self-start' })
+const option = buttonClass({ variant: 'secondary', className: 'self-start' })
 
 /** A form of the page, with its `acao`: `children` see whether it posts. */
 function ActionForm({
@@ -138,7 +139,7 @@ function MemberRow({
                 type="submit"
                 disabled={busy}
                 aria-label={busy ? undefined : page.removeLabel(member.name)}
-                className={buttonVariants({ variant: 'option' })}
+                className={buttonClass({ variant: 'secondary' })}
               >
                 {busy ? page.removing : page.remove}
               </button>
@@ -234,8 +235,8 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
           <button
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'commit',
+            className={buttonClass({
+              variant: 'secondary',
               className: 'self-start',
             })}
           >
@@ -292,8 +293,8 @@ function Manage({
               <button
                 type="submit"
                 disabled={busy}
-                className={buttonVariants({
-                  variant: 'commit',
+                className={buttonClass({
+                  variant: 'secondary',
                   className: 'self-start',
                 })}
               >
@@ -333,32 +334,18 @@ type HouseholdScreenProps = {
   shows?: ComponentProps<typeof HouseholdShows>
 }
 
-/** The Casa's name, who made it and when, and what its last form heard
- * back. */
+/** What the Casa's last form heard back (the name and the rest are the
+ * screen's head). */
 function HouseholdHead({
-  household,
   notice,
   refusal,
 }: {
-  household: HouseholdPage
   notice?: HouseholdNotice
   refusal?: HouseholdRefusal
 }) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
     <>
-      <div className="flex flex-col gap-xs">
-        <h1 className="font-display text-page-title text-balance">
-          {household.name}
-        </h1>
-        <p className="text-meta text-ink-2">
-          {page.meta(
-            household.members.length,
-            household.createdBy,
-            shortDate(household.createdOn),
-          )}
-        </p>
-      </div>
       {notice && <Notice>{HOUSEHOLDS.notices[notice]}</Notice>}
       {refusal && !nameRefused && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
     </>
@@ -379,19 +366,24 @@ export function HouseholdScreen({
   shows,
 }: HouseholdScreenProps) {
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
-      <a href="/casas" className={option}>
-        {page.back}
-      </a>
+    <Screen
+      title={household === null ? HOUSEHOLDS.title : household.name}
+      lead={
+        household === null
+          ? undefined
+          : page.meta(
+              household.members.length,
+              household.createdBy,
+              shortDate(household.createdOn),
+            )
+      }
+      back={{ href: '/casas', label: page.back }}
+    >
       {household === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
         <>
-          <HouseholdHead
-            household={household}
-            notice={notice}
-            refusal={refusal}
-          />
+          <HouseholdHead notice={notice} refusal={refusal} />
           <Members household={household} self={self} />
           {defaults && (
             <HouseholdDefaultsSection
@@ -428,6 +420,6 @@ export function HouseholdScreen({
           <Manage household={household} refusal={refusal} />
         </>
       )}
-    </main>
+    </Screen>
   )
 }

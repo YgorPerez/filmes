@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { PushDeviceView, PushSettingsView } from '#/platform/push'
 import { shortDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { Alert } from './kit/status'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import {
   currentEndpoint,
   pushPermission,
@@ -47,7 +47,7 @@ type PanelProps = Change & {
 export function PushSettingsPanel(props: PanelProps) {
   const { view, endpoint, busy, failure, onRemove, onKinds } = props
   return (
-    <Slip id="avisos" title={COPY.title} lead={COPY.lead}>
+    <Panel id="avisos" title={COPY.title} lead={COPY.lead}>
       <HereSwitch
         here={view.ready ? props.here : 'unready'}
         busy={busy}
@@ -63,7 +63,7 @@ export function PushSettingsPanel(props: PanelProps) {
         onRemove={onRemove}
         onKinds={onKinds}
       />
-    </Slip>
+    </Panel>
   )
 }
 
@@ -166,7 +166,7 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
           disabled={busy}
           aria-label={COPY.removeLabel(device.device)}
           onClick={() => onRemove(device.endpoint)}
-          className={buttonVariants({ variant: 'link' })}
+          className={buttonClass({ variant: 'quiet' })}
         >
           {COPY.remove}
         </button>

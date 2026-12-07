@@ -1,7 +1,7 @@
 import type { RestoreReport } from '@filmes/engine'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
@@ -97,14 +97,14 @@ function Preview({ token, report }: PreviewProps) {
               <button
                 type="submit"
                 disabled={busy}
-                className={buttonVariants({ variant: 'commit' })}
+                className={buttonClass({ variant: 'secondary' })}
               >
                 {busy ? copy.restoring : copy.confirm}
               </button>
             )}
             <a
               href={myTastePath('dados', 'meus-dados')}
-              className={buttonVariants({ variant: 'link' })}
+              className={buttonClass({ variant: 'quiet' })}
             >
               {copy.cancel}
             </a>
@@ -140,8 +140,8 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
           <button
             type="submit"
             disabled={busy}
-            className={buttonVariants({
-              variant: 'option',
+            className={buttonClass({
+              variant: 'secondary',
               className: 'self-start',
             })}
           >

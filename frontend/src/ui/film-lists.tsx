@@ -7,12 +7,13 @@ import {
 } from '#/content/list-form'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
-import { PageHead } from './kit/page-head'
-import { Slip } from './kit/slip'
+import { Screen } from './ds/screen'
+import { YOU_BACK } from './tab-landings.copy'
+import { Panel } from './ds/panel'
 import { Alert, Notice } from './kit/status'
 import { MY_LISTS_COPY } from './film-list.copy'
 import { ListShelf } from './film-list'
-import { Button } from './shadcn/button'
+import { Button } from './ds/button'
 
 // `/listas` (#596): her Listas, each a link to its editor, and "Nova
 // lista", a plain form with the title that opens the new one, private, in
@@ -29,14 +30,13 @@ export function MyListsScreen({
 }) {
   const text = MY_LISTS_COPY
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
-      <PageHead title={text.title} lead={text.lead} />
+    <Screen title={text.title} lead={text.lead} back={YOU_BACK}>
       {refusal ? (
         <Alert>{text.refusals[refusal]}</Alert>
       ) : (
         done && <Notice>{text.done[done]}</Notice>
       )}
-      <Slip id="nova-lista" title={text.create.title} lead={text.create.lead}>
+      <Panel id="nova-lista" title={text.create.title} lead={text.create.lead}>
         <form
           method="post"
           action={LIST_ACTIONS.create}
@@ -55,7 +55,7 @@ export function MyListsScreen({
           </div>
           <Button type="submit">{text.create.submit}</Button>
         </form>
-      </Slip>
+      </Panel>
       {lists === null ? (
         <Alert>{text.unavailable}</Alert>
       ) : (
@@ -65,6 +65,6 @@ export function MyListsScreen({
           href={(list) => listEditorPath(list.id)}
         />
       )}
-    </main>
+    </Screen>
   )
 }

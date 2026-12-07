@@ -3,7 +3,7 @@
 // with the films where the two agree and diverge most.
 import type { Compatibility, CompatibilityFilm } from '@filmes/engine'
 import { comparePath, personPath } from '#/content/paths'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { Meta } from './person-parts'
 import { COMPATIBILITY } from './person-compatibility.copy'
 
@@ -25,7 +25,7 @@ export function CompatibilitySection({
   const own = person === viewer
   const said = own ? null : name
   return (
-    <Slip
+    <Panel
       id="compatibilidade"
       title={COMPATIBILITY.title}
       aside={others.length > 0 ? String(others.length) : undefined}
@@ -75,7 +75,7 @@ export function CompatibilitySection({
           ))}
         </ul>
       )}
-    </Slip>
+    </Panel>
   )
 }
 
