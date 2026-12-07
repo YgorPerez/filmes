@@ -26,16 +26,17 @@ export const MY_LISTS_COPY = {
   title: 'Suas Listas',
   lead: 'Filmes em ordem ou não, com uma nota sua em cada um. Uma Lista pública aparece no seu Perfil; a privada só você vê.',
   empty: 'Você ainda não tem nenhuma Lista.',
+  emptyHint: 'Crie uma acima com um título.',
   create: {
     title: 'Nova Lista',
     label: 'Título',
     submit: 'Criar Lista',
-    lead: 'Ela começa privada: você a deixa pública quando estiver pronta.',
+    lead: 'Ela começa privada. Deixe pública quando estiver pronta.',
   },
   done: {
     criada: 'Lista criada.',
     salva: 'Lista salva.',
-    copiada: 'Lista copiada para as suas. Ela é privada até você mudar.',
+    copiada: 'Lista copiada. A cópia é privada até você mudar.',
     excluida: 'Lista excluída.',
   },
   refusals: {
@@ -44,20 +45,22 @@ export const MY_LISTS_COPY = {
     muitos: 'Uma Lista vai até 500 filmes.',
     filme: 'Um dos filmes não está no Catálogo.',
     falha: 'Não deu para fazer isso com esta Lista.',
-    indisponivel: 'Não deu agora. Tente de novo daqui a pouco.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
   },
-  unavailable: 'As Listas não abriram agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para abrir as Listas agora. Tente de novo daqui a pouco.',
 } as const
 
 export const LIST_EDITOR = {
   back: 'Suas Listas',
   title: 'Editar Lista',
+  about: 'Sobre a Lista',
   fields: {
     title: 'Título',
     description: 'Descrição',
-    descriptionHint: '(opcional)',
+    descriptionHint: 'Opcional.',
     ranked: 'Numerada',
-    rankedHint: 'A ordem conta: cada filme leva o número do lugar.',
+    rankedHint: 'Cada filme leva o número do lugar.',
     visibility: 'Quem vê',
     public: 'Pública',
     publicHint: 'Aparece no seu Perfil para qualquer pessoa.',
@@ -66,10 +69,10 @@ export const LIST_EDITOR = {
   },
   films: {
     title: 'Filmes',
-    lead: 'Arraste um filme pela alça, ou use as setas, para mudar a ordem.',
+    lead: 'Arraste pela alça ou use as setas para mudar a ordem.',
     empty: 'Nenhum filme ainda. Busque um abaixo para pôr na Lista.',
     note: (title: string) => `Nota sobre ${title}`,
-    notePlaceholder: 'Uma nota sua (opcional)',
+    noteHint: 'Opcional.',
     up: (title: string) => `Subir ${title}`,
     down: (title: string) => `Descer ${title}`,
     remove: (title: string) => `Tirar ${title}`,
@@ -89,7 +92,7 @@ export const LIST_EDITOR = {
   save: 'Salvar',
   unsaved: 'Há mudanças não salvas.',
   /** Leaving the editor with them (#968). */
-  leave: 'Há mudanças não salvas na Lista. Sair sem salvar?',
+  leave: 'Sair sem salvar as mudanças da Lista?',
   see: 'Ver como os outros veem',
   remove: {
     summary: 'Excluir esta Lista',

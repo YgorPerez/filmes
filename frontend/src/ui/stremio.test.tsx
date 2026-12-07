@@ -22,7 +22,7 @@ it('a Pessoa without a link gets "Conectar ao Stremio" and the Trakt help', () =
   expect(button.closest('form')?.getAttribute('action')).toBe(
     '/pessoas/teo/stremio',
   )
-  expect(screen.getByText(/ligue também o Trakt no Stremio/)).toBeTruthy()
+  expect(screen.getByText(/ligue o Trakt no Stremio/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Desconectar' })).toBeNull()
 })
 
@@ -96,5 +96,5 @@ it('the home shows nothing without a question, and the answer when one came', ()
   expect(container.innerHTML).toBe('')
 
   render(<StremioReminder slug="bruno" questions={none} answer="respondido" />)
-  expect(screen.getByRole('status').textContent).toMatch(/Nota gravada/)
+  expect(screen.getByRole('status').textContent).toMatch(/Nota salva/)
 })

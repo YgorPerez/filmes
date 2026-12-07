@@ -43,6 +43,6 @@ export const Undo: Story = {
 }
 
 export const Done: Story = {
-  args: { message: 'Nota gravada.', tone: 'ok', action: undefined },
+  args: { message: 'Nota salva.', tone: 'ok', action: undefined },
   decorators: [dark],
 }

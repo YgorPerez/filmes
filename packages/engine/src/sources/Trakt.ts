@@ -99,7 +99,7 @@ export const writeTrakt = (
     const { paths } = yield* Environment
     const tokenFor = Effect.tryPromise({
       try: (signal) => connection.accessToken(person, signal),
-      catch: () => failure('não foi possível acessar a conexão com o Trakt'),
+      catch: () => failure('não deu para ler a conexão com o Trakt'),
     })
     if (paths.recordings !== undefined) {
       const token = yield* tokenFor

@@ -101,13 +101,15 @@ describe('NominatePage', () => {
         answer={{ query: 'cais', refused: 'indisponivel' }}
       />,
     )
-    expect(screen.getByRole('alert').textContent).toMatch(/não está disponível/)
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /Não deu para buscar agora/,
+    )
   })
 
   it('says when the nomination failed', () => {
     render(<NominatePage {...BASE} answer={null} failed />)
     expect(screen.getByRole('alert').textContent).toBe(
-      'Não deu para indicar agora. Tente de novo.',
+      'Não deu para indicar agora. Tente de novo daqui a pouco.',
     )
   })
 })

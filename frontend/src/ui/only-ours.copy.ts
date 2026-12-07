@@ -15,7 +15,8 @@ export const ONLY_OURS = {
   /** A service TMDB's list does not name now. */
   unknownName: (id: number) => `serviço ${id}`,
   /** TMDB's list did not open, and there is nothing marked to show. */
-  noList: 'A lista de serviços não abriu agora. Tente de novo daqui a pouco.',
+  noList:
+    'Não deu para abrir a lista de serviços agora. Tente de novo daqui a pouco.',
   /** On the Casa's Padrões: the services are the Casa's. */
   householdLead: 'usa os Serviços da Casa',
   /** JustWatch's credit wherever its data shows (#482). */

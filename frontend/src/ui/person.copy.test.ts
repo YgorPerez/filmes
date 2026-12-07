@@ -60,7 +60,7 @@ describe('the Pessoa copy', () => {
     expect(PERSON.refine(['Ajustes', 'Declarados (2)'])).toBe(
       'Afinar: Ajustes e Declarados (2)',
     )
-    expect(PERSON.savedIn.vetos.gravado).toBe('Veto gravado.')
+    expect(PERSON.savedIn.vetos.gravado).toBe('Veto salvo.')
     expect(PERSON.sessions.reaction(null)).toBe('sem reação')
     expect(PERSON.sessions.reaction(0.2)).toBe('não gostou')
     expect(PERSON.ownName('Bruno', [])).toBe('Nas Sessões, você é Bruno.')
@@ -124,10 +124,10 @@ describe('the Pessoa copy', () => {
       '2 fora do normal',
     ])
     expect(PERSON.removePerson.sessions('Quim', 1)).toMatch(
-      /^Quim está em 1 Sessão:/,
+      /^Quim está em 1 Sessão\./,
     )
     expect(PERSON.removePerson.sessions('Quim', 2)).toMatch(
-      /^Quim está em 2 Sessões:/,
+      /^Quim está em 2 Sessões\./,
     )
   })
 

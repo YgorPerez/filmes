@@ -4,7 +4,7 @@
 // login opens `/u/<handle>`: her name and the public entry, never the
 // private one nor her e-mail, "Entrar" in the bar and none of the Dono's
 // tabs, and `noindex`. She closes her Perfil on Meu gosto: the visitor's
-// page is the 404; "Ver meu perfil" still opens it for her. She opens it
+// page is the 404; "Ver meu Perfil" still opens it for her. She opens it
 // again.
 
 import { diaryAdd, diaryList } from '@filmes/engine'
@@ -112,7 +112,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await snap(anonymous, info, 'profile-closed-404')
 
     // She still sees hers, with the note that only she does.
-    await page.getByRole('link', { name: 'Ver meu perfil' }).click()
+    await page.getByRole('link', { name: 'Ver meu Perfil' }).click()
     await expect(page).toHaveURL(new RegExp(`/u/${dona.slug}$`))
     await expect(page.getByText(/só você vê esta página/)).toBeVisible()
     await expect(page.getByText(/dormi no meio/)).toBeVisible()

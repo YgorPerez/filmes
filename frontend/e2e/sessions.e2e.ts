@@ -351,8 +351,8 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   const mine = page.getByRole('region', { name: 'Programas' })
   await expect(mine.getByText(name, { exact: true })).toBeVisible()
   await snap(page, info, 'meu-gosto-programas')
-  await mine.getByRole('button', { name: `Tirar o Programa ${name}` }).click()
-  await expect(mine.getByRole('status')).toHaveText('Programa tirado.')
+  await mine.getByRole('button', { name: `Excluir o Programa ${name}` }).click()
+  await expect(mine.getByRole('status')).toHaveText('Programa excluído.')
   await expect(mine.getByText(name, { exact: true })).toHaveCount(0)
 })
 
@@ -884,7 +884,7 @@ async function brunoRecordsAnswers(
   await record.click()
   try {
     await expect(
-      page.getByRole('status').filter({ hasText: 'Enviando decisão…' }),
+      page.getByRole('status').filter({ hasText: 'Salvando…' }),
     ).toBeVisible()
     await expect(record).toBeDisabled()
     await expect(
@@ -896,7 +896,7 @@ async function brunoRecordsAnswers(
   }
   await expect(page).toHaveURL(/\?feito=perguntas-gravadas$/)
   await expect(page.getByRole('status').first()).toContainText(
-    'Respostas gravadas',
+    'Respostas salvas',
   )
   await expect(page.getByRole('form', { name })).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute(

@@ -97,7 +97,9 @@ describe('HouseholdHistorySection, more', () => {
 
   it('says when the Sessions did not open', () => {
     render(<HouseholdHistorySection household="casa-do-bruno" history={null} />)
-    expect(screen.getByRole('alert').textContent).toContain('não abriram')
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Não deu para carregar as Sessões da Casa',
+    )
   })
 
   it('sits on the Casa page after the Serviços', () => {

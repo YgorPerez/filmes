@@ -63,7 +63,7 @@ export const TAB_LANDINGS = {
     pushFailing: 'envio falhando',
     deleteAccount: {
       label: 'Excluir minha conta',
-      hint: 'Apaga a conta e o que é só seu',
+      hint: 'Exclui a conta e o que é só seu',
     },
     credits: { label: 'Créditos', hint: 'De onde vêm os dados' },
     logout: 'Sair',

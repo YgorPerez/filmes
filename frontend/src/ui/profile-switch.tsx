@@ -6,7 +6,7 @@ import { Panel } from './ds/panel'
 import { PROFILE_SWITCH } from './profile.copy'
 
 // Meu gosto's "Perfil público" (#594, map #459): her Perfil is open unless
-// she closes it here, and "Ver meu perfil" opens it as anyone sees it. The
+// she closes it here, and "Ver meu Perfil" opens it as anyone sees it. The
 // switch is a button in a plain form (`POST /perfil/publico`), so it works
 // before the JavaScript; it comes back with `?perfil=` and says what
 // happened.

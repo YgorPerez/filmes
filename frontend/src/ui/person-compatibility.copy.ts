@@ -13,8 +13,8 @@ export const COMPATIBILITY = {
    * own page. */
   none: (name: string | null, minShared: number) =>
     name === null
-      ? `Ainda ninguém deu nota a ${minShared} filmes que você também avaliou: a compatibilidade aparece a partir daí.`
-      : `Ainda ninguém deu nota a ${minShared} filmes que ${name} também avaliou: a compatibilidade aparece a partir daí.`,
+      ? `A compatibilidade aparece quando alguém der nota a ${minShared} filmes que você também avaliou.`
+      : `A compatibilidade aparece quando alguém der nota a ${minShared} filmes que ${name} também avaliou.`,
   /** Her own name in the Notas line, on her own page. */
   you: 'Você',
   /** The agreement, 0 to 1, as a whole percentage. */

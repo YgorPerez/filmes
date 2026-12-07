@@ -278,7 +278,7 @@ async function refusedPostKeepsReply(
   } finally {
     refusal.resolve()
   }
-  await expect(page.getByRole('alert')).toContainText('Não deu para gravar')
+  await expect(page.getByRole('alert')).toContainText('Não deu para salvar')
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}$`))
   await expect(page.getByLabel('o que Nina achou do filme 1')).toHaveValue(
     'lindo',

@@ -55,7 +55,7 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
 
   await page.getByText('Renomear', { exact: true }).click()
   await page.getByRole('textbox', { name: 'Nome da Casa' }).fill(`${name} 2`)
-  await page.getByRole('button', { name: 'Gravar nome' }).click()
+  await page.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} 2`)
 
   await page.getByRole('button', { name: 'Tirar Quim da Casa' }).click()
@@ -162,7 +162,7 @@ test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', asy
   const other = info.project.name === 'desktop' ? 'Iara' : 'Teo'
   const slug = await newCasa(page, name, [other])
   const history = page.getByRole('region', { name: 'Sessões da Casa' })
-  await expect(history).toContainText('aberta sem a Casa, não conta aqui')
+  await expect(history).toContainText('só aparece aqui se você abrir pela Casa')
   await snap(page, info, 'casa-sem-sessoes')
   await history
     .getByRole('link', { name: 'Abrir uma Sessão pela Casa' })
@@ -187,8 +187,8 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   await services.getByRole('searchbox', { name: /Outro serviço/ }).fill('look')
   await services.getByRole('checkbox', { name: 'Looke' }).check()
   await snap(page, info, 'casa-servicos')
-  await services.getByRole('button', { name: 'Gravar serviços' }).click()
-  await expect(notice(page)).toHaveText('Serviços gravados.')
+  await services.getByRole('button', { name: 'Salvar serviços' }).click()
+  await expect(notice(page)).toHaveText('Serviços salvos.')
 
   await page.reload()
   await expect(

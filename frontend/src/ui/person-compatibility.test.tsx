@@ -94,7 +94,7 @@ describe('CompatibilitySection', () => {
     )
     expect(
       screen.getByText(
-        'Ainda ninguém deu nota a 10 filmes que você também avaliou: a compatibilidade aparece a partir daí.',
+        'A compatibilidade aparece quando alguém der nota a 10 filmes que você também avaliou.',
       ),
     ).toBeTruthy()
   })

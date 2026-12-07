@@ -50,9 +50,9 @@ export const OPERATIONS = {
     'sem-pasta':
       'Configure a pasta de relatórios no servidor para rodar a avaliação.',
     pedido: 'Esse pedido não veio desta tela. Use o botão da ação.',
-    indisponivel: 'A ação falhou. Tente de novo daqui a pouco.',
-    falha:
-      'O site está com um problema, e ele ficou registrado no log do servidor. Tentar de novo não resolve.',
+    indisponivel:
+      'Não deu para rodar a ação agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para rodar a ação. O erro ficou registrado.',
   } satisfies Record<OperationsRefusal, string>,
   percent,
   copied: 'Copiado.',
@@ -61,9 +61,8 @@ export const OPERATIONS = {
     title: 'Envio dos dados',
     lead: 'Os commits do filmes-dados vão para o GitHub.',
     upToDate: (at: string | null) =>
-      at === null ? 'Em dia.' : `Em dia · último envio em ${time(at)}.`,
-    unavailable:
-      'Não foi possível ler a fila de envio. Recarregue a página para tentar de novo.',
+      at === null ? 'Em dia.' : `Em dia. Último envio em ${time(at)}.`,
+    unavailable: 'Não deu para carregar a fila de envio. Recarregue a página.',
     off: 'O envio está desligado neste servidor. Os commits ficam só aqui, sem ir para o GitHub.',
     remoteSetting: 'FILMES_DATA_REMOTE',
     pending: (n: number) => `${commits(n)} na fila.`,
@@ -100,9 +99,9 @@ export const OPERATIONS = {
   },
   evaluation: {
     title: 'Avaliar a Recomendação',
-    lead: 'Compara as Recomendações com as Notas e com o Feedback das últimas Sessões. O relatório fica salvo com a data de hoje; outro no mesmo dia o substitui.',
+    lead: 'Compara as Recomendações com as Notas e com o Feedback das últimas Sessões. O relatório fica salvo com a data de hoje, e outro no mesmo dia o substitui.',
     unavailable:
-      'Não foi possível ler a configuração da avaliação. Recarregue a página para tentar de novo.',
+      'Não deu para carregar a configuração da avaliação. Recarregue a página.',
     folderSetting: 'FILMES_AVALIACOES',
     grid: 'Testar outras combinações de pesos',
     gridHint:
@@ -150,7 +149,7 @@ export const OPERATIONS = {
     priority: (priority: 'online' | 'offline') =>
       priority === 'online'
         ? 'Já há Sessões suficientes com Feedback, e ele vale mais que o teste com Notas.'
-        : 'Ainda há poucas Sessões com Feedback, então vale mais o teste com Notas.',
+        : 'Ainda há poucas Sessões com Feedback. Vale mais o teste com Notas.',
     best: 'Combinações com melhor resultado',
     /** Above the grid's table: whether any combination beats today's
      * weights. `current`: the rank of today's weights among the best (0
@@ -170,7 +169,7 @@ export const OPERATIONS = {
         : `As ${current} primeiras ${among} superam os pesos de hoje.`
     },
     bestHint:
-      'A ordem é pelo Recall@50; no empate, pela cobertura no top 5 e depois pela que muda menos pesos. Para usar uma, copie os pesos para o config/weights.toml.',
+      'A ordem é pelo Recall@50. No empate, pela cobertura no top 5 e depois pela que muda menos pesos. Para usar uma, copie os pesos para o config/weights.toml.',
     noGain: 'sem ganho',
     gridFile: 'As medidas de cada combinação ficam no arquivo do relatório.',
     rank: 'Posição',
@@ -198,7 +197,7 @@ export const OPERATIONS = {
     /** A report cell with no held-out Nota. */
     noRatingsCell: 'sem Notas',
     shortHashes:
-      'Os hashes vão encurtados; os inteiros estão no arquivo do relatório.',
+      'Os hashes vão encurtados. Os inteiros estão no arquivo do relatório.',
     noReport: 'Ainda não há relatório.',
   },
   consult: {
@@ -216,7 +215,7 @@ export const OPERATIONS = {
           : `${count(total)} linhas.`,
     empty: 'A consulta retornou 0 linhas.',
     sideways: (columns: number) =>
-      `${count(columns)} colunas: role a tabela para o lado →`,
+      `${count(columns)} colunas. Role a tabela para o lado.`,
     tables: (n: number) => `Tabelas e visões (${n})`,
     tablesHint: 'Escolha um nome para ver as primeiras 20 linhas.',
     view: 'visão',
@@ -248,7 +247,7 @@ export const OPERATIONS = {
       invalid_sql:
         'O banco recusou o SQL. Confira a instrução e tente de novo.',
     } as Record<string, string>,
-    other: 'Não foi possível consultar o banco agora. Tente mais tarde.',
+    other: 'Não deu para consultar o banco agora. Tente de novo daqui a pouco.',
     null: 'NULL',
   },
   replay: {
@@ -256,7 +255,8 @@ export const OPERATIONS = {
     lead: 'Refaz o primeiro pedido de cada Sessão com o motor de hoje, só com o que se sabia no dia dela, e compara o top 5 com o que a Sessão recusou. Não grava nada.',
     run: 'Repetir as Sessões',
     none: 'Nenhuma Sessão com filmes para repetir.',
-    failed: 'Não foi possível repetir as Sessões agora. Tente mais tarde.',
+    failed:
+      'Não deu para repetir as Sessões agora. Tente de novo daqui a pouco.',
     summary: 'Média das Sessões',
     sessions: (n: number) => (n === 1 ? '1 Sessão' : `${count(n)} Sessões`),
     refused: 'Já vi ou Trocado no top 5',

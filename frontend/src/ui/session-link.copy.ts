@@ -75,7 +75,7 @@ export const PARTICIPATION = {
   mine: (vote: 'yes' | 'no') => (vote === 'yes' ? 'você: sim' : 'você: não'),
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */
-  arrived: 'chegou depois · votar é opcional',
+  arrived: 'chegou depois, votar é opcional',
   left: 'Saiu da noite pelo seu não ou porque você já viu',
   who,
 } as const

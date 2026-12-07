@@ -88,7 +88,7 @@ test('the Dono marks three films Teo has seen and the next version has none of t
     new RegExp(`/sessoes/${session}\\?feito=vistos$`),
   )
   await expect(
-    page.getByText('Já vistos gravados. A lista foi refeita sem eles.'),
+    page.getByText('Já vistos salvos. A lista foi refeita sem eles.'),
   ).toBeVisible()
   await expect(grid).toHaveCount(0)
   await expectGone(
@@ -122,7 +122,7 @@ test('Quim marks three films on the Session link and the next version has none o
 
     await expect(quim).toHaveURL(/vistos=feito/u)
     await expect(quim.getByRole('status').first()).toContainText(
-      'Já vistos gravados',
+      'Já vistos salvos',
     )
     await expect(grid).toHaveCount(0)
     await expectGone(

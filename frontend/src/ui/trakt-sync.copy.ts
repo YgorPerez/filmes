@@ -4,7 +4,7 @@ export const TRAKT_SYNC = {
   title: 'Do Trakt',
   /** Her own page, her account connected. */
   connected:
-    'Sua conta do Trakt está conectada: o filmes lê o histórico, as notas e a watchlist a cada Sessão nova.',
+    'Sua conta do Trakt está conectada. O filmes lê o histórico, as notas e a watchlist a cada Sessão nova.',
   /** Her own page, not connected yet (#274): what connecting does, with
    * no ranking against the Letterboxd guide above it (#348). */
   connect:
