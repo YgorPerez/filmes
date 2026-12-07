@@ -281,7 +281,10 @@ function Foot({
 }) {
   const { draft, open, setOpen, mark, send } = state
   return (
-    <div className="sticky bottom-[calc(68px+env(safe-area-inset-bottom))] z-10 flex flex-col gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg py-sm min-[900px]:bottom-0">
+    <div
+      data-action-bar=""
+      className="sticky bottom-0 z-10 flex flex-col gap-md rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
+    >
       {open && (
         <RatingStrip
           key={open.id}
@@ -371,7 +374,12 @@ function RatingPage({
     })
   return (
     <main className="mx-auto flex w-full max-w-[720px] flex-col gap-xl px-2xl pt-xl pb-3xl min-[900px]:max-w-[1040px]">
-      <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
+      <div className="flex flex-col gap-2xs">
+        <PageHead title={GALLERY_RATING.title} lead={GALLERY_RATING.lead} />
+        <p className="hidden text-meta text-ink-2 keyboard:block">
+          {GALLERY_RATING.keys}
+        </p>
+      </div>
       <Whose view={view} on={filtersOn(filters)} />
       <Answer search={search} />
       <div className="flex flex-col gap-xl min-[900px]:grid min-[900px]:grid-cols-[240px_1fr] min-[900px]:items-start min-[900px]:gap-3xl">

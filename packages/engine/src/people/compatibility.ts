@@ -17,7 +17,7 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
-import { readPeople, resolvePerson } from './people.ts'
+import { readPeople, readVisiblePeople, resolvePerson } from './people.ts'
 import { readRatingScale } from './rating-scale.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { displayTitleSql } from '../catalog/title.ts'
@@ -25,6 +25,10 @@ import { displayTitleSql } from '../catalog/title.ts'
 export interface CompatibilityRequest {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
+  /** Only these others, whoever the Conta sees (a group's pairs, #613).
+   * Without it, the Pessoas the Conta sees (#920): the page's list is
+   * where Comparar picks the other one. */
+  readonly among?: ReadonlyArray<string>
 }
 
 /** A film both rated, with each one's Nota from 1 to 10. */
@@ -170,7 +174,11 @@ export const personCompatibility = (
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
-    const people = yield* readPeople
+    const among = request.among
+    const people =
+      among === undefined
+        ? yield* readVisiblePeople
+        : (yield* readPeople).filter((p) => among.includes(p.slug))
     const { weights } = yield* Environment
     const { min_shared: minShared, films } = weights.compatibility
     const others = yield* (yield* Sqlite).read((db) =>
