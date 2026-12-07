@@ -6,6 +6,7 @@ import {
   similarParam,
   withPeopleParam,
 } from '#/content/catalog-search'
+import { isPersonCreateRefusal } from '#/content/person-create'
 import { isSessionRequestRefusal } from '#/content/session-request'
 import {
   draftFor,
@@ -30,19 +31,35 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
         ? search.repetir
         : undefined,
     presentes: peopleParam(search.presentes),
+    // A Casa page's "Abrir uma Sessão pela Casa" (#973): filled as its chip.
+    casa:
+      typeof search.casa === 'string' && /^[\w-]{1,64}$/.test(search.casa)
+        ? search.casa
+        : undefined,
     // "Salvar como Programa" went through (#635).
     programa: search.programa === 'salvo' ? ('salvo' as const) : undefined,
+    // "Acrescentar" under "Quem vai assistir?" (#971): the Pessoa it made,
+    // or why not with the name typed.
+    pessoa: peopleParam(search.pessoa),
+    'pessoa-erro': isPersonCreateRefusal(search['pessoa-erro'])
+      ? search['pessoa-erro']
+      : undefined,
+    'pessoa-nome':
+      typeof search['pessoa-nome'] === 'string' && search['pessoa-nome'] !== ''
+        ? search['pessoa-nome'].slice(0, 100)
+        : undefined,
   }),
   loaderDeps: ({ search }) => ({
     buscar: search.buscar,
     nota: search.nota,
     repetir: search.repetir,
+    casa: search.casa,
   }),
   loader: async ({ deps }) => {
     const [options, search, draft, stale] = await Promise.all([
       readRequestOptions(),
       searchFor(deps.buscar, 'films'),
-      draftFor(deps.nota, deps.repetir),
+      draftFor(deps.nota, deps.repetir, deps.casa),
       readStaleSessions(),
     ])
     return { options, search, draft, stale }
@@ -61,8 +78,19 @@ function peopleParam(value: unknown): string | undefined {
 }
 
 function NewSessionPage() {
-  const { erro, parecido, com, tipo, nota, repetir, presentes, programa } =
-    Route.useSearch()
+  const {
+    erro,
+    parecido,
+    com,
+    tipo,
+    nota,
+    repetir,
+    presentes,
+    programa,
+    pessoa,
+    'pessoa-erro': personRefusal,
+    'pessoa-nome': personTyped,
+  } = Route.useSearch()
   const { options, search, draft, stale } = Route.useLoaderData()
   return (
     <NewSession
@@ -76,6 +104,7 @@ function NewSessionPage() {
       kind={tipo === 'serie' ? 'show' : undefined}
       attendees={presentes?.split(',')}
       programSaved={programa === 'salvo'}
+      added={{ person: pessoa, refusal: personRefusal, typed: personTyped }}
       stale={stale}
     />
   )

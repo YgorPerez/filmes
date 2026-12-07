@@ -105,19 +105,18 @@ export async function turnOn(): Promise<PushSettingsView> {
 export type PushLink = { sessao: string; chave: string; presente: string }
 
 /** The link "Quer um lembrete" offers for, or null while it does not show:
- * right after she sent her Votos (`sent`, the swipe's), or else once her
- * Voto is on every film of the screen or Hoje é este is out. */
+ * only with Hoje é este out, which is what the reminder asks about, and
+ * once her Votos are in (`sent`, the swipe's, or a Voto on some film) or
+ * the Dono confirmed the film, which closes the Votos (#583, #967). */
 export function reminderLink(
   view: SessionLinkView | null | undefined,
   chave: string | undefined,
-  { sent }: { sent?: boolean } = {},
+  { sent = false }: { sent?: boolean } = {},
 ): PushLink | null {
   const presente = view?.selected?.person
-  if (!view || !presente || !chave) return null
+  if (!view || !presente || !chave || !view.tonight) return null
   const due =
-    sent ??
-    (view.tonight !== undefined ||
-      (view.films.length > 0 && view.films.every((f) => f.mine !== null)))
+    sent || view.tonight.confirmed || view.films.some((f) => f.mine !== null)
   return due ? { sessao: view.session, chave, presente } : null
 }
 

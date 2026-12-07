@@ -72,4 +72,30 @@ describe('CompatibilitySection', () => {
     expect(screen.getByText(COMPATIBILITY.none('Teo', 10))).toBeTruthy()
     expect(screen.queryByRole('listitem')).toBeNull()
   })
+
+  it('speaks to her on her own page: "você", not her name (#972)', () => {
+    const { unmount } = render(
+      <CompatibilitySection
+        name="Bruno"
+        viewer="bruno"
+        compatibility={BRUNO_COMPATIBILITY}
+      />,
+    )
+    expect(screen.getByText(COMPATIBILITY.lead(null))).toBeTruthy()
+    expect(screen.getByText('Você 10 · Quim 4')).toBeTruthy()
+    expect(screen.queryByText(/Bruno 10/u)).toBeNull()
+    unmount()
+    render(
+      <CompatibilitySection
+        name="Nina Souza"
+        viewer="nina"
+        compatibility={{ person: 'nina', minShared: 10, others: [] }}
+      />,
+    )
+    expect(
+      screen.getByText(
+        'Ainda ninguém deu nota a 10 filmes que você também avaliou: a compatibilidade aparece a partir daí.',
+      ),
+    ).toBeTruthy()
+  })
 })

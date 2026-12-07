@@ -52,10 +52,6 @@ function OwnerNotFound() {
 function OwnerLayout() {
   const { owner } = Route.useRouteContext()
   const { pathname, search } = useLocation()
-  // A two-column page says so in its route's `staticData`.
-  const wide = useMatches({
-    select: (matches) => matches.some((match) => match.staticData.wide),
-  })
   const ownSearch = useMatches({
     select: (matches) => matches.some((match) => match.staticData.ownSearch),
   })
@@ -65,7 +61,6 @@ function OwnerLayout() {
         owner={owner}
         path={tabPath(pathname, search, owner.person)}
         alert={Route.useLoaderData()}
-        wide={wide}
         search={!ownSearch}
       >
         <Outlet />

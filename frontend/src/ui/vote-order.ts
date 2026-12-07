@@ -94,8 +94,11 @@ export function useOrder({
   )
   const ids = startingOrder([...byId.keys()], dragged ?? deck.ranking ?? [])
   const yesFilms = ids.flatMap((id) => byId.get(id) ?? [])
+  // The live region says the step she is on: the recap's count stayed
+  // over her Ordem (#967).
   const leave = () => {
     left.current = true
+    say(VOTES.recap)
     setRanking(false)
   }
   return {
@@ -104,7 +107,13 @@ export function useOrder({
     undone,
     films: yesFilms,
     /** Leads to her Ordem, with two or more yesFilms. */
-    start: yesFilms.length >= 2 ? () => setRanking(true) : null,
+    start:
+      yesFilms.length >= 2
+        ? () => {
+            say(VOTES.rankSaid)
+            setRanking(true)
+          }
+        : null,
     leave,
     move: (from: number, to: number) => {
       setDragged(moved(ids, from, to))

@@ -54,3 +54,37 @@ test('a Dono with few Notas gets no shelf', async ({ page }) => {
   await expect(page.getByText('Separando os filmes…')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Para você' })).toHaveCount(0)
 })
+
+test('the top bar keeps one edge on every tab, wide page or narrow', async ({
+  page,
+}, info) => {
+  // Switching tabs never moves "filmes" or the tabs (#973).
+  test.skip(info.project.name === 'mobile', 'the tabs are at the bottom')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginAsBruno(page)
+  const edges = new Set<string>()
+  for (const path of [
+    '/',
+    '/sessoes',
+    '/sessoes/nova',
+    '/galeria',
+    '/filme/tt9000101',
+    '/meu-gosto',
+  ]) {
+    await page.goto(path)
+    const brand = await page
+      .getByRole('link', { name: 'filmes, início' })
+      .boundingBox()
+    const tabs = await page
+      .getByRole('navigation', { name: 'Seções' })
+      .first()
+      .getByRole('link')
+      .first()
+      .boundingBox()
+    const footer = await page
+      .getByRole('link', { name: 'Créditos das fontes' })
+      .boundingBox()
+    edges.add(`${brand?.x} ${tabs?.x} ${footer?.x}`)
+  }
+  expect([...edges]).toHaveLength(1)
+})

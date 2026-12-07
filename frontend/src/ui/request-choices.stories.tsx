@@ -74,7 +74,7 @@ export const NewSession: Story = {
     ).toBeNull()
     await userEvent.click(climas.getByRole('link', { name: DJ_PANEL.adjust }))
     await expect(
-      canvas.getByRole('slider', { name: POPULARITY.label }),
+      canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
     ).toBeVisible()
   },
 }

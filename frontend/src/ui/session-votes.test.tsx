@@ -32,6 +32,8 @@ import {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  // The swipe in progress is kept per Sessão and Presente (#967).
+  localStorage.clear()
 })
 
 const posted = () => {
@@ -1325,4 +1327,54 @@ it('mudar opens her Ordem as she left it', async () => {
     '2. O Farol de Areia',
     '3. Pequenos Milagres',
   ])
+})
+
+it('a reload mid-swipe comes back to the card she was on, until she sends (#967)', async () => {
+  const user = userEvent.setup()
+  const draft = 'filmes-votos:s:iara'
+  const deck = () => (
+    <VoteCards deck={DECK} action="/participar/votos?sessao=s" draft={draft} />
+  )
+  const first = render(deck())
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  expect(screen.getByText(VOTES.of(3, 3))).toBeTruthy()
+  first.unmount()
+
+  render(deck())
+  expect(await screen.findByText(VOTES.of(3, 3))).toBeTruthy()
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['nao', 'tt9000601'],
+  ])
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  const form = document.querySelector('form')!
+  form.addEventListener('submit', (e) => e.preventDefault())
+  fireEvent.submit(form)
+  expect(localStorage.getItem(draft)).toBeNull()
+})
+
+it('a draft for other films brings back only the run that still fits (#967)', async () => {
+  const draft = 'filmes-votos:s:iara'
+  localStorage.setItem(
+    draft,
+    JSON.stringify({ tt9000101: 'yes', tt9000701: 'like', gone: 'no' }),
+  )
+  render(
+    <VoteCards deck={DECK} action="/participar/votos?sessao=s" draft={draft} />,
+  )
+  // tt9000601 is second and has no Voto kept: the deck goes on from it.
+  expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
+})
+
+it('her Ordem says its own step, not the recap’s count (#967)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos?sessao=s" />)
+  for (let i = 0; i < 3; i++)
+    await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
+  expect(screen.getByRole('status').textContent).toBe(VOTES.rankSaid)
+  await user.click(screen.getByRole('button', { name: VOTES.rankBack }))
+  expect(screen.getByRole('status').textContent).toBe(VOTES.recap)
 })
