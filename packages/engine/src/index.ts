@@ -113,6 +113,7 @@ export {
   type FilmPageLine,
   type FilmPageRequest,
   type FilmPageViewer,
+  type StatementKind,
   type FilmPerson,
   type FilmSeries,
   type SeriesFilm,
