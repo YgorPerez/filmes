@@ -48,9 +48,41 @@ const priority = (offer: unknown) => {
   return typeof value === 'number' ? value : Number.POSITIVE_INFINITY
 }
 
+/** TMDB's names that are not what the service calls itself in Brazil
+ * (#938): one name per service, so "Disney Plus" on one list and
+ * "Disney+" on another read the same. Apple TV+ became Apple TV in 2025,
+ * which TMDB lists apart from Apple's store under the same name: on the
+ * Casa's list the two are one service (`streamingServicesOf`). */
+const SERVICE_NAMES: Readonly<Record<string, string>> = {
+  'Disney Plus': 'Disney+',
+  'Paramount Plus': 'Paramount+',
+  'Star Plus': 'Star+',
+  'Apple TV Plus': 'Apple TV',
+  'Apple TV+': 'Apple TV',
+  'Apple iTunes': 'Apple TV',
+  'Claro tv+': 'Claro TV+',
+  'Google Play Movies': 'Google Play Filmes',
+}
+
+/** The name the service goes by. */
+const serviceName = (tmdb: string) => SERVICE_NAMES[tmdb] ?? tmdb
+
+/** Two names of one service: case and spacing aside. */
+const nameKey = (name: string) => name.toLowerCase().replace(/\s+/g, '')
+
+/** The first of each name, in the order given. */
+const onePerName = <T extends WatchProvider>(
+  providers: ReadonlyArray<T>,
+): T[] =>
+  providers.filter(
+    (provider, i) =>
+      providers.findIndex((p) => nameKey(p.name) === nameKey(provider.name)) ===
+      i,
+  )
+
 const providerOf = (offer: unknown): WatchProvider | undefined => {
   const id = field(offer, 'provider_id')
-  const name = text(field(offer, 'provider_name'))
+  const name = serviceName(text(field(offer, 'provider_name')))
   if (!Number.isSafeInteger(id) || name === '') return undefined
   const logo = text(field(offer, 'logo_path'))
   return {
@@ -61,10 +93,12 @@ const providerOf = (offer: unknown): WatchProvider | undefined => {
 }
 
 const offersOf = (country: unknown, kind: WatchProviderKind) =>
-  [...list(field(country, kind))]
-    .sort((a, b) => priority(a) - priority(b))
-    .map(providerOf)
-    .filter((provider) => provider !== undefined)
+  onePerName(
+    [...list(field(country, kind))]
+      .sort((a, b) => priority(a) - priority(b))
+      .map(providerOf)
+      .filter((provider) => provider !== undefined),
+  )
 
 /** The Brazilian offers of a watch/providers answer. */
 export const watchProvidersOf = (body: unknown): WatchProviders => {
@@ -81,7 +115,11 @@ export const watchProvidersOf = (body: unknown): WatchProviders => {
 }
 
 /** A streaming service of Brazil, as a Casa says it has one (#494). */
-export type StreamingService = WatchProvider
+export interface StreamingService extends WatchProvider {
+  /** TMDB's other ids under the same name (#938), the least common
+   * first: one a Casa stored before is this service. */
+  readonly aliases: ReadonlyArray<number>
+}
 
 const brazilPriority = (offer: unknown) => {
   const value = field(field(offer, 'display_priorities'), 'BR')
@@ -90,14 +128,30 @@ const brazilPriority = (offer: unknown) => {
 
 /** The services of a `/watch/providers/movie?watch_region=BR` answer, the
  * most common in Brazil first (TMDB's Brazilian display priority), each
- * once. */
+ * once: the ids under one name are one service, the most common's id with
+ * the others as its aliases. */
 export const streamingServicesOf = (
   body: unknown,
-): ReadonlyArray<StreamingService> =>
-  [...list(field(body, 'results'))]
+): ReadonlyArray<StreamingService> => {
+  const all = [...list(field(body, 'results'))]
     .sort((a, b) => brazilPriority(a) - brazilPriority(b))
     .map(providerOf)
     .filter((provider) => provider !== undefined)
     .filter(
       (provider, i, all) => all.findIndex((p) => p.id === provider.id) === i,
     )
+  return onePerName(all).map((service) => ({
+    ...service,
+    aliases: all
+      .filter(
+        (p) => p.id !== service.id && nameKey(p.name) === nameKey(service.name),
+      )
+      .map((p) => p.id),
+  }))
+}
+
+/** The service of `id`, by its own id or an alias. */
+export const serviceWithId = <T extends StreamingService>(
+  services: ReadonlyArray<T>,
+  id: number,
+): T | undefined => services.find((s) => s.id === id || s.aliases.includes(id))

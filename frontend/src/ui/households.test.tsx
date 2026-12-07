@@ -109,7 +109,11 @@ describe('HouseholdScreen', () => {
       within(add)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['Quim', 'Vera'])
+    ).toEqual(['Escolha quem', 'Quim', 'Vera'])
+    // No one is picked until she picks (#938).
+    const pick = within(add).getByRole('combobox') as HTMLSelectElement
+    expect(pick.value).toBe('')
+    expect(pick.required).toBe(true)
     const rename = screen.getByRole('form', { name: 'Renomear' })
     expect(
       (within(rename).getByRole('textbox') as HTMLInputElement).value,
@@ -155,6 +159,10 @@ describe('HouseholdScreen, more', () => {
       ['Renomear', 'Gravando…'],
       ['Excluir Casa', 'Excluindo…'],
     ] as const
+    const pick = within(
+      screen.getByRole('form', { name: 'Pôr na Casa' }),
+    ).getByRole('combobox') as HTMLSelectElement
+    pick.value = 'quim'
     for (const [form, busy] of forms) {
       const posting = screen.getByRole('form', {
         name: form,

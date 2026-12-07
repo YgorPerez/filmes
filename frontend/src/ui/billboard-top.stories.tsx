@@ -2,7 +2,7 @@
 // line of what changed, with what left the shelf behind "por quê".
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { Dropped, Legend, Strength } from './billboard-top'
+import { Dropped, Legend, RedoneToast, Strength } from './billboard-top'
 import { MODEL } from './billboard.fixture'
 
 const meta = {
@@ -21,6 +21,18 @@ export const DroppedFilms: Story = {
     await expect(page.getByText(/^Refeito:/)).toBeVisible()
     await userEvent.click(page.getByText('por quê'))
     await expect(page.getByText(/Saiu da prateleira/)).toBeVisible()
+  },
+}
+
+/** Right after Enviar (#934): the same line in a toast at the top of the
+ * window, until it is closed. */
+export const RedoneAfterSend: Story = {
+  render: (args) => <RedoneToast {...args} />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('status')).toHaveTextContent(/^Refeito:/)
+    await userEvent.click(page.getByLabelText('Fechar aviso'))
+    await expect(page.queryByRole('status')).toBeNull()
   },
 }
 

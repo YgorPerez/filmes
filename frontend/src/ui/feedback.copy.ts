@@ -56,6 +56,15 @@ export const FEEDBACK = {
     openComment: 'comentar',
     submit: 'Gravar e fechar a Sessão',
     submitting: 'Gravando…',
+    /** The bar's button asks before it records (#936). */
+    confirm: 'Gravar e fechar a Sessão?',
+    confirmLead:
+      'Depois de gravar, a Sessão fecha. Se algo sair errado, “Corrigir o que contei” troca o que foi gravado.',
+    confirmSubmit: 'Sim, gravar e fechar',
+    confirmCorrect: 'Gravar a correção?',
+    confirmCorrectLead: 'O que estava gravado dá lugar ao que está aqui.',
+    confirmCorrectSubmit: 'Sim, gravar a correção',
+    confirmBack: 'Voltar ao formulário',
   },
 
   /** A Sessão of séries (#523): what the Contar says of a show and its

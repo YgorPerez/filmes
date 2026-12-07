@@ -47,6 +47,7 @@ const OPEN: SessionItem = {
   moods: ['leve'],
   constraints: ['até 2h', 'com criança de 7 anos'],
   version: 1,
+  toTell: true,
   additions: [],
 }
 
@@ -57,6 +58,7 @@ const CLOSED: SessionItem = {
   request: null,
   attendees: [{ person: 'quim', name: 'Quim', owner: false }],
   open: false,
+  toTell: false,
   chosen: { id: 'tt9000601', title: 'Pequenos Milagres' },
   moods: [],
   constraints: [],
@@ -106,7 +108,8 @@ describe('the Sessions list', () => {
         .getAttribute('href'),
     ).toBe('/sessoes/2026-11-20-iara')
     expect(open!.textContent).toContain(SESSIONS.list.toTell)
-    expect(open!.textContent).toContain(SESSIONS.list.version(2))
+    // No version number: the engine's, not hers (#936).
+    expect(open!.textContent).not.toContain('versão')
     // The words, then what she added; not the Climas again (#272).
     expect(open!.textContent).toContain('eu e a Iara + chegou a Rosa')
     expect(open!.textContent).not.toContain('até 2h')
@@ -118,6 +121,18 @@ describe('the Sessions list', () => {
         .getAttribute('href'),
     ).toBe('/sessoes/2026-11-20-iara/contar')
     expect(nothing!.textContent).toContain('Não viram nada')
+  })
+
+  it('says “aberta”, not “para contar”, on the day the Session was opened (#936)', () => {
+    render(<SessionList sessions={[{ ...OPEN, toTell: false }]} />)
+    const [row] = screen.getAllByRole('listitem')
+    expect(row!.textContent).toContain(SESSIONS.list.open)
+    expect(row!.textContent).not.toContain(SESSIONS.list.toTell)
+  })
+
+  it('says “Sessão excluída.” after Excluir (#936)', () => {
+    render(<SessionList sessions={[CLOSED]} deleted />)
+    expect(screen.getByRole('status').textContent).toBe(SESSIONS.list.deleted)
   })
 
   it('says the Climas and Restrições when the Dono typed no words', () => {
@@ -230,10 +245,10 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
     await user.click(screen.getByLabelText(SESSIONS.session.menu))
     const { menu } = opened()
     const rows = within(menu).getAllByRole('listitem')
+    // Pessoas and Pedido are in the head of an open Session: the menu
+    // does not repeat them (#934).
     expect(rows.map((row) => row.textContent)).toEqual([
       SESSIONS.list.feedback,
-      SESSIONS.editAttendees.title,
-      SESSION_EDIT.menu,
       SESSIONS.session.groupStats,
       'Link para os Presentes',
       'Copiar link',
@@ -679,8 +694,9 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
         refusal="regerar"
       />,
     )
-    // The redo is said by the Cartaz's own line ("Refeito: ..."), #272.
-    expect(screen.getByText(/^Refeito:/)).toBeTruthy()
+    // The redo is said by the Cartaz's own line ("Refeito: ..."), #272,
+    // and again in the toast at the top of the window, #934.
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(2)
     const [warnings, addition] = screen.getAllByRole('status')
     expect(warnings!.textContent).toBe(
       `${SESSIONS.session.warnings}só 2 passaram nas Restrições`,

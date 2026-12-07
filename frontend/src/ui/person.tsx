@@ -44,13 +44,13 @@ import {
   Items,
   Meta,
   Notice,
-  RatingField,
   RemoveForm,
   SelectField,
   Submit,
   TextField,
   useRefusedInPlace,
 } from './person-parts'
+import { RatingScale } from './rating-scale'
 import { TargetField, type Target } from './film-lookup'
 import { ClaimLinkRow } from './claim-link'
 import { MyDataDownload } from './my-data'
@@ -963,7 +963,7 @@ function tasteParts(page: PersonPage) {
 /** How many elos she moved off normal (the engine lists only those). */
 const changedAdjustments = (page: PersonPage) => page.adjustments.length
 
-/** Meu gosto's opening ficha: how many Notas (and how many to 10), what
+/** Meu gosto's opening ficha: how many Notas (and how many to the goal), what
  * she said of her taste, and the one next step. */
 function Glance({
   page,
@@ -977,7 +977,9 @@ function Glance({
   taste: TasteSummary | null
 }) {
   const { glance } = PERSON
-  const notes = page.ratings?.length ?? 0
+  // The count of her scale, as every screen says it (#923).
+  const notes = page.progress?.rated ?? page.ratings?.length ?? 0
+  const goal = page.progress?.needed
   const said = tasteParts(page)
     .filter(([id, , n]) => n > 0 && id !== 'perguntas')
     .map(([, title, n]) => `${n} ${title}`)
@@ -985,7 +987,7 @@ function Glance({
   const [step, href] =
     pending > 0
       ? [glance.steps.queue(pending), QUEUE_PATH]
-      : notes < 10
+      : goal !== undefined && notes < goal
         ? [glance.steps.rate, RATINGS_PATH]
         : connector && !connector.done && !connector.skipped
           ? [glance.steps.connector, '#conector']
@@ -996,10 +998,10 @@ function Glance({
     <Slip id="olhada" title={glance.title}>
       <p className="font-display text-step-title">
         {glance.notes(notes)}
-        {notes > 0 && notes < 10 && (
+        {goal !== undefined && notes > 0 && notes < goal && (
           <span className="font-body text-meta font-normal text-ink-2">
             {' · '}
-            {glance.toTen(notes)}
+            {glance.toGoal(notes, goal)}
           </span>
         )}
       </p>
@@ -1682,7 +1684,11 @@ function Seen({ slug, page }: Part) {
             problem={refused}
           >
             <TargetField name="filme" label={PERSON.film} scope="films" />
-            <RatingField name="nota" label={PERSON.rating} />
+            <RatingScale
+              name="nota"
+              formValue={(n) => `${n}/10`}
+              none={PERSON.noRating}
+            />
             <TextField name="fonte" label={PERSON.source} hint={hint} />
             <Submit variant="commit">{PERSON.save}</Submit>
           </ActionForm>
@@ -2220,10 +2226,11 @@ function SeenFields({ s }: { s: SeenItem }) {
         <span>{s.title}</span>
         <span className="text-meta text-ink-2">{PERSON.edit.filmFixed}</span>
       </p>
-      <RatingField
+      <RatingScale
         name="nota"
-        label={PERSON.rating}
-        defaultValue={s.rating === null ? '' : `${Math.round(s.rating * 2)}/10`}
+        formValue={(n) => `${n}/10`}
+        defaultValue={s.rating === null ? null : Math.round(s.rating * 2)}
+        none={PERSON.noRating}
       />
       <TextField
         name="fonte"

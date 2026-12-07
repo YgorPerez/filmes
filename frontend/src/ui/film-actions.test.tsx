@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { FilmScreen } from './film-page'
 import { FILM_ACTIONS } from './film-actions.copy'
+import { RATING_SCALE } from './rating-scale.copy'
 import {
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
@@ -79,9 +80,13 @@ describe('FilmActions', () => {
     expect(
       form.querySelector<HTMLInputElement>('[name=substitui]')?.value,
     ).toBe('vistos:4a1c9e2b7d30')
-    expect(form.querySelector<HTMLSelectElement>('[name=nota]')?.value).toBe(
-      '10',
-    )
+    // The one scale of a Nota, her 10 marked (#923).
+    expect(
+      within(form)
+        .getByRole('group', { name: RATING_SCALE.label })
+        .querySelector<HTMLInputElement>('[name=nota]:checked')?.value,
+    ).toBe('10')
+    expect(part.getByText(FILM_ACTIONS.ratingNow(10))).toBeTruthy()
     expect(part.queryByRole('button', { name: FILM_ACTIONS.seen })).toBeNull()
     // Her Veto is on a genre: it is taken out on Meu gosto, not here.
     expect(part.getByRole('button', { name: FILM_ACTIONS.veto })).toBeTruthy()

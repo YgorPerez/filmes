@@ -65,7 +65,7 @@ describe('the steps a Dono skipped', () => {
 })
 
 describe('the setup guide', () => {
-  test('Meu gosto is done with 10 Notas; the connector comes from the caller', async () => {
+  test('Meu gosto is done with `min_ratings` Notas; the connector comes from the caller', async () => {
     const fixture = useFixture()
 
     const bruno = await fixture.ok(
@@ -78,26 +78,28 @@ describe('the setup guide', () => {
       'import',
       'connector',
     ])
+    // Every Pessoa of the fixture is below 20: Meu gosto waits, and the
+    // guide calls her to the rating mode (#571).
     expect(stepsOf(bruno)).toEqual({
-      taste: { step: 'taste', done: true, skipped: false },
+      taste: { step: 'taste', done: false, skipped: false },
       import: { step: 'import', done: false, skipped: false },
       connector: { step: 'connector', done: true, skipped: false },
     })
     expect(bruno.complete).toBe(false)
-    // The home counts them toward the 10 of Meu gosto.
-    expect(bruno.ratings).toBeGreaterThanOrEqual(10)
-    // From `[rating_percentile] min_ratings` on, no call to the rating
-    // mode (#571).
-    // Every Pessoa of the fixture is below 20.
+    // The count of her scale, toward the one goal every screen shows (#923).
+    expect(bruno.ratings).toBe(11)
+    expect(bruno.needed).toBe(20)
     expect(bruno.fewRatings).toBe(true)
   })
 
-  test('has no call to the rating mode from `min_ratings` Notas on (#571)', async () => {
+  test('Meu gosto is done, with no call to the rating mode, from `min_ratings` Notas on (#571, #923)', async () => {
     const fixture = useFixture()
     const bruno = await fixture.ok(
       setupGuide({ person: 'bruno', connected: false }),
       weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 11'),
     )
+    expect(bruno.needed).toBe(11)
+    expect(stepsOf(bruno).taste?.done).toBe(true)
     expect(bruno.fewRatings).toBe(false)
   })
 

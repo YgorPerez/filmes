@@ -74,7 +74,7 @@ test('Bruno rates a film from its page, and Meu gosto → Notas has it', async (
   const actions = page.getByRole('region', {
     name: 'O que fazer com este filme',
   })
-  await actions.getByLabel(/Sua nota/).selectOption('7')
+  await actions.getByRole('radio', { name: 'Nota 7', exact: true }).check()
   await actions.getByRole('button', { name: 'Dar nota' }).click()
 
   await expect(page.getByRole('status')).toHaveText('Nota gravada.')
