@@ -181,7 +181,10 @@ function Closed({ feedback }: { feedback: string | null }) {
       {feedback && (
         <>
           {` ${TONIGHT.after} `}
-          <a href={feedback} className="underline">
+          <a
+            href={feedback}
+            className="inline-flex min-h-touch items-center underline"
+          >
             {TONIGHT.tell}
           </a>
           .

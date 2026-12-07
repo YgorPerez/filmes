@@ -71,6 +71,10 @@ export type PersonAction =
   | { kind: 'dropKeeper'; keeper: string }
   | { kind: 'favorites'; films: string[] }
   | { kind: 'rename'; name: string }
+  // Her Lista do filmes (#564), from the film page (#970): no form of the
+  // Pessoa's page sends these.
+  | { kind: 'want'; film: string }
+  | { kind: 'unwant'; film: string }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
 export const LINKS = [

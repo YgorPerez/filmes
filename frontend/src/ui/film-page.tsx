@@ -11,7 +11,7 @@ import { Alert } from './kit/status'
 import { BILLBOARD } from './billboard.copy'
 import { EvidenceLine, LINK_CHIP, LINK_CHIP_FACE } from './billboard-card'
 import { shortDate } from './dates'
-import { FilmActions, FilmActionStatus } from './film-actions'
+import { FilmActions, FilmActionStatus, FilmLead } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
 import { buttonVariants } from './kit/button-variants'
 import { Chip } from './kit/chip'
@@ -274,7 +274,8 @@ function LinkChip({ href, children }: { href: string; children: string }) {
   )
 }
 
-/** The Dono's own part: "Registrar no diário", her Fatos on the film,
+/** The Dono's own part: the first button that fits her and the film
+ * (`FilmLead`, #970), her Fatos on the film,
  * then her Nota prevista and "Por que", what she can do with the film, and
  * "Amigos que viram". */
 function ViewerPart({
@@ -297,12 +298,7 @@ function ViewerPart({
       aria-label={kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}
       className="flex flex-col gap-lg border-y border-dashed border-rule py-lg"
     >
-      <a
-        href={`/diario?filme=${encodeURIComponent(film)}`}
-        className={`${buttonVariants()} self-start`}
-      >
-        {FILM_PAGE.logDiary}
-      </a>
+      <FilmLead film={film} viewer={viewer} kind={kind} />
       {facts.length > 0 && (
         <ul className="flex flex-col gap-xs">
           {facts.map((fact) => (
