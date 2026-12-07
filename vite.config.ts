@@ -185,8 +185,12 @@ export default defineConfig({
       },
       {
         // The swipe card draws the one gradient DESIGN.md allows, under its
-        // title (The Flat Color Rule, #420); still no shadow.
-        files: ['frontend/src/ui/vote-card.tsx'],
+        // title (The Flat Color Rule, #420), and the film header fades its
+        // backdrop into the room (#990, The No Shadow Rule); still no shadow.
+        files: [
+          'frontend/src/ui/vote-card.tsx',
+          'frontend/src/ui/ds/film-header.tsx',
+        ],
         rules: { 'cohesion/no-shadow': ['error', { gradient: true }] },
       },
       {

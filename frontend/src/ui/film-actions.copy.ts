@@ -9,6 +9,8 @@ export const FILM_ACTIONS = {
     film: 'O que fazer com este filme',
     show: 'O que fazer com esta série',
   } satisfies ByKind,
+  /** The scale's name (#990). */
+  yourRating: 'Sua nota',
   /** Her Nota now, over the scale that changes it (#923). */
   ratingNow: (n: number) => `Sua nota agora: ${n}.`,
   /** Under the scale (#970): a tap on a number gives the Nota. */
@@ -20,6 +22,14 @@ export const FILM_ACTIONS = {
   rewatch: 'Já vi, mas reveria',
   veto: 'Nunca mais',
   vetoText: 'Por quê? (opcional)',
+  /** Under the reason (#990): an empty one is still a Veto. */
+  vetoHint: {
+    film: 'Sem motivo, fica “nunca mais”. O filme sai das suas Sessões.',
+    show: 'Sem motivo, fica “nunca mais”. A série sai das suas Sessões.',
+  } satisfies ByKind,
+  vetoWithReason: 'Vetar com o motivo',
+  /** Where she writes what she thinks (#990). */
+  tasteTitle: 'No seu gosto',
   unveto: (text: string) => `Tirar o Veto “${text}”`,
   statement: {
     film: 'O que você acha deste filme?',
@@ -34,8 +44,11 @@ export const FILM_ACTIONS = {
     film: 'Nova Sessão parecida com este',
     show: 'Nova Sessão parecida com esta',
   } satisfies ByKind,
+  trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   letterboxd: 'Abrir no Letterboxd',
+  elsewhere: 'Em outros sites',
+  newTab: '(abre em outra aba)',
   notices: {
     nota: 'Nota gravada.',
     visto: 'Já vi gravado.',

@@ -15,6 +15,14 @@ export const FILM_PAGE = {
   /** A show's span (#529): "2015–2022", "2015–" while it runs. */
   years: (from: number, to: number | null) => `${from}–${to ?? ''}`,
   episodeLength: (duration: string) => `episódios de ~${duration}`,
+  /** Under the IMDb's Nota (#990): "81 mil votos". */
+  votes: (count: string) => `${count} votos`,
+  /** What a screen reader hears while the page loads (#990). */
+  loading: 'Carregando a página…',
+  /** The sheet's title (#990), over the film's own. */
+  sheetTitle: { film: 'Filme', show: 'Série' },
+  /** The sheet's link to the film's own page (#990). */
+  openPage: 'Abrir página',
   rating: (value: string, date: string) => `Sua nota: ${value} de 10 · ${date}`,
   seen: (date: string) => `Você já viu · ${date}`,
   watchlist: (source: string) => `Na sua lista para ver · ${source}`,
@@ -34,8 +42,9 @@ export const FILM_PAGE = {
   whyNeutral: 'O que o filmes sabe',
   withoutFact: 'Nenhum fato seu sobre este filme ainda.',
   withoutFactShow: 'Nenhum fato seu sobre esta série ainda.',
+  unavailableTitle: 'A página não abriu',
   unavailable:
-    'Esta página não abriu agora: o site teve um problema, e ele ficou registrado. Tente de novo em instantes.',
+    'O site teve um problema, e ele ficou registrado. Tente de novo em instantes.',
   unknown: {
     title: 'Esse filme não está na prateleira',
     lead: 'Ele não está no Catálogo, ou o endereço veio cortado.',

@@ -9,6 +9,7 @@ import { MENU_PANEL, MENU_ROW } from './ds/menu-row'
 import { Poster } from './ds/poster'
 import { closeOnOutside } from './kit/dismiss'
 import { RatingStrip } from './rating-strip'
+import { useFilmLinkClick } from './film-view-sheet'
 
 // A poster of the Galeria (#556, #562, redrawn in #992): the poster card of
 // the design system that opens the film's page (`/filme/<id>`), the "Já vi"
@@ -19,7 +20,9 @@ import { RatingStrip } from './rating-strip'
 // "Abrir a página do filme". The strip needs the script, as the rating
 // mode's does (#569): without it, no "Já vi"; the menu is a `<details>` and
 // works, opening under the "…" (`sideOf`). "Já vi", "Desfazer" and "…" are
-// each a 44×44px target at least (#931).
+// each a 44×44px target at least (#931). With the JavaScript, a tap on
+// the poster opens the film's sheet over the grid (#990, `FilmSheetHost`);
+// without it, the page.
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -234,6 +237,7 @@ export function GalleryPoster({
     film.year === null ? null : String(film.year),
     film.rating === null ? null : GALLERY.imdb(film.rating),
   ].filter((fact) => fact !== null)
+  const onOpen = useFilmLinkClick(film.id)
   return (
     <div
       id={anchor}
@@ -241,6 +245,7 @@ export function GalleryPoster({
     >
       <a
         href={filmPath(film.id)}
+        onClick={onOpen}
         aria-label={GALLERY.poster(film.title, film.year)}
         className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
