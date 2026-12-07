@@ -177,8 +177,10 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })
 
   test('the setup guide accepts a plain skip POST', async ({ page }, info) => {
-    test.skip(info.project.name === 'mobile', 'both projects share Vera')
-    await loginAs(page, 'vera@example.org')
+    // A new account: the guide only shows before her first Sessão (#972).
+    const email = `semjs-${info.project.name}@example.org`
+    await addOwner(`Sem JS ${info.project.name}`, email)
+    await loginAs(page, email)
     const guide = section(page, 'Para começar')
     const posted = page.waitForResponse((response) =>
       response.url().endsWith('/inicio/pular'),
