@@ -198,12 +198,11 @@ function MyTasteRoute() {
       }
       banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
     >
-      <BlockedPeople people={moderation.blocked}>
-        <ModerationStatus
-          notice={search.moderacao}
-          refusal={search['moderacao-erro']}
-        />
-      </BlockedPeople>
+      <ModerationStatus
+        notice={search.moderacao}
+        refusal={search['moderacao-erro']}
+      />
+      <BlockedPeople count={moderation.blocked?.length ?? null} />
     </PersonScreen>
   )
 }
