@@ -400,7 +400,7 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
 
 /** How many films still wait for her Voto: her own Indicação does not,
  * it counts as her sim (#967). */
-export const awaitingVote = (
+const awaitingVote = (
   films: readonly Pick<Film, 'mine' | 'nomination'>[],
 ) => films.filter((f) => f.mine === null && !f.nomination?.yours).length
 
