@@ -317,6 +317,10 @@ function panelOf(form: FormData): Record<string, number> | undefined {
   return Object.keys(steps).length > 0 ? steps : undefined
 }
 
+/** Whether the form has the Painel's sliders. */
+const hasPanel = (form: FormData) =>
+  [...form.keys()].some((name) => name.startsWith(PANEL))
+
 /** Drops the absent fields, so the request holds only what was asked. */
 const present = <T extends object>(value: T): T =>
   Object.fromEntries(
@@ -406,6 +410,9 @@ export function parseSessionEdit(
       ...contextOf(form),
       attendees: editAttendees(form),
     })
+    // The edit shows the Painel (#933): every slider back at its default
+    // is a Painel too, which a redo would otherwise inherit.
+    if (asked.panel === undefined && hasPanel(form)) asked.panel = {}
     if (missingServices(asked)) return { refused: 'servicos' }
     return { ok: asked }
   } catch (error) {
