@@ -43,6 +43,11 @@ export function parseHouseholdListForm(
   }
 }
 
-/** What the Casa's page says after a list form (`?lista=`). */
-export const LIST_NOTICES = ['posto', 'tirado', 'falha'] as const
+/** No film picked in the search (#924): `escolha`. */
+export const noFilmPicked = (form: FormData) =>
+  field(form, 'acao') === 'por' && field(form, 'filme') === undefined
+
+/** What the Casa's page says after a list form (`?lista=`): `escolha` is a
+ * post with no film picked in the search (#924). */
+export const LIST_NOTICES = ['posto', 'tirado', 'falha', 'escolha'] as const
 export type HouseholdListNotice = (typeof LIST_NOTICES)[number]

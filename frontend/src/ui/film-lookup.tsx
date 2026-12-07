@@ -14,12 +14,14 @@ import {
   type SearchAnswer,
 } from './kit/film-search'
 import { FieldLabel } from './kit/field-label'
-import { useLiveSearch } from './kit/live-search'
+import { leave } from './kit/leave'
+import { useSearchCovers } from './kit/search-covers'
 import { Icon } from './kit/icon'
 import { Alert } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
-import { FilmTitle } from './kit/film-title'
-import { foundTitle } from './search-items'
+import { CatalogCombobox, type ComboOption } from './catalog-combobox'
+import { SearchResultRow } from './search-result-row'
+import { filmItem, foundTitle, nameItem } from './search-items'
 import {
   Item,
   Meta,
@@ -71,15 +73,6 @@ const filmText = (film: FilmRef) =>
 /** A found film as its results say it: the Brazilian title first (#479). */
 const foundText = (film: FilmMatch) =>
   filmText({ ...film, title: foundTitle(film).title })
-
-/** The ID, selected whole with one tap, to copy into a field. */
-function Id({ id }: { id: string }) {
-  return (
-    <code className="rounded-field bg-surface-2 px-1.5 py-0.5 text-meta select-all">
-      {id}
-    </code>
-  )
-}
 
 /** How a film's "Usar" takes it: a link to the page with it (`pick`,
  * before the JavaScript), or in place (`onPick`). */
@@ -133,57 +126,16 @@ export function PickFilm({
   )
 }
 
-function FilmItem({ film, pick, onPick, pickAs }: Pick & { film: FilmMatch }) {
-  if (pickAs?.card)
-    return (
-      <CardFilmItem
-        film={film}
-        pick={pick}
-        onPick={onPick}
-        pickAs={pickAs}
-        card={pickAs.card}
-      />
-    )
-  const { votes } = CATALOG_SEARCH
-  const title = foundText(film)
-  return (
-    <Item
-      actions={
-        <PickFilm
-          id={film.id}
-          label={title}
-          pick={pick}
-          onPick={onPick}
-          pickAs={pickAs}
-        />
-      }
-    >
-      <span className="flex flex-wrap items-center gap-sm">
-        <FilmTitle
-          {...foundTitle(film)}
-          year={film.year}
-          titleClassName="font-semibold"
-        />{' '}
-        <Id id={film.id} />
-      </span>
-      <Meta parts={[film.directors.join(', '), votes(film.votes)]} />
-    </Item>
-  )
-}
-
-/** A film of the rating screen's search (#274): its title, the directors
- * and the votes, and her Nota when she gave one; then "Dar nota", or
- * "Mudar". */
-function CardFilmItem({
+function FilmItem({
   film,
   pick,
   onPick,
   pickAs,
-  card,
-}: Pick & { film: FilmMatch; card: NonNullable<PickWords['card']> }) {
-  const { votes } = CATALOG_SEARCH
+  poster,
+}: Pick & { film: FilmMatch; poster: string | null }) {
+  const card = pickAs?.card
+  const rating = card?.rated(film.id)
   const title = foundText(film)
-  const rating = card.rated(film.id)
   return (
     <Item
       actions={
@@ -192,21 +144,16 @@ function CardFilmItem({
           label={title}
           pick={pick}
           onPick={onPick}
-          pickAs={rating === undefined ? pickAs : card.change}
+          pickAs={card && rating !== undefined ? card.change : pickAs}
         />
       }
     >
-      <FilmTitle
-        {...foundTitle(film)}
-        year={film.year}
-        titleClassName="font-semibold"
-      />
-      <Meta
-        parts={[
-          film.directors.length > 0 ? card.directedBy(film.directors) : null,
-          votes(film.votes),
-          rating === undefined ? null : card.ratedText(rating),
-        ]}
+      <SearchResultRow
+        item={filmItem(film)}
+        poster={poster}
+        aside={
+          card && rating !== undefined ? card.ratedText(rating) : undefined
+        }
       />
     </Item>
   )
@@ -219,15 +166,9 @@ function ShowItem({ show }: { show: ShowMatch }) {
     show.year === null ? '' : ` (${show.year}–${show.endYear ?? ''})`
   return (
     <Item>
-      <span className="flex flex-wrap items-center gap-sm">
-        <a
-          href={titlePath(show.id, 'show')}
-          className="font-semibold underline"
-        >
-          {`${show.title}${years}`}
-        </a>{' '}
-        <Id id={show.id} />
-      </span>
+      <a href={titlePath(show.id, 'show')} className="font-semibold underline">
+        {`${show.title}${years}`}
+      </a>
       <Meta parts={[seasons(show.seasons), votes(show.votes)]} />
     </Item>
   )
@@ -237,10 +178,7 @@ function EntityItem({ entity }: { entity: EntityMatch }) {
   const { links, films } = CATALOG_SEARCH
   return (
     <Item>
-      <span className="flex flex-wrap items-center gap-sm">
-        <span className="font-semibold">{entity.label}</span>{' '}
-        <Id id={entity.id} />
-      </span>
+      <span className="font-semibold">{entity.label}</span>
       <Meta
         parts={[
           entity.links.map((link) => links[link]).join(', '),
@@ -278,6 +216,9 @@ function CatalogResults({
   answer: SearchAnswer
 }) {
   const { groups, results, none, refusals } = CATALOG_SEARCH
+  const covers = useSearchCovers(
+    'found' in answer ? answer.found.films.map((f) => f.id) : [],
+  )
   if ('refused' in answer) return <Alert>{refusals[answer.refused]}</Alert>
   const { films, people, genres, series, shows } = answer.found
   const entities = (list: readonly EntityMatch[]) =>
@@ -299,6 +240,7 @@ function CatalogResults({
           <FilmItem
             key={f.id}
             film={f}
+            poster={covers[f.id] ?? null}
             pick={pick}
             onPick={onPick}
             pickAs={pickAs}
@@ -497,8 +439,8 @@ export function TargetField({
 
 export type Target = { id: string; label: string }
 
-/** The target with the JavaScript: a search by name; the picked result
- * fills the hidden field and shows as a chip. */
+/** The target with the JavaScript: the Catálogo combobox (#924); the
+ * picked result fills the hidden field and shows as a chip. */
 function TargetSearch({
   name,
   label,
@@ -515,7 +457,6 @@ function TargetSearch({
   onPick: (target: Target | null) => void
 }) {
   const { error, aria } = useFieldProblem(name)
-  const search = useLiveSearch(picked === null, '', null, searchIn(scope))
   return (
     <>
       <input type="hidden" name={name} value={picked?.id ?? ''} />
@@ -526,31 +467,17 @@ function TargetSearch({
           onClear={() => setPicked(null)}
         />
       ) : (
-        <FieldLabel label={label} hint={hint} error={error}>
-          <input
-            {...aria}
-            // What was typed posts apart from the target: with no result
-            // picked, the form says to pick one (#447).
-            name={searchFieldOf(name)}
-            data-field={name}
-            type="search"
-            value={search.query}
-            placeholder={PERSON.targetSearch}
-            onChange={(event) => search.setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.preventDefault()
-            }}
-            autoComplete="off"
-            enterKeyHint="search"
-            aria-busy={search.searching}
-            className={`${FIELD} w-full`}
-          />
-        </FieldLabel>
-      )}
-      {!picked && search.answer && (
-        <TargetResults
-          answer={search.answer}
-          scope={scope}
+        <CatalogCombobox
+          label={label}
+          hint={hint}
+          error={error}
+          // What was typed posts apart from the target: with no result
+          // picked, the form says to pick one (#447).
+          name={searchFieldOf(name)}
+          inputProps={{ ...aria, 'data-field': name }}
+          placeholder={PERSON.targetSearch}
+          search={searchIn(scope)}
+          optionsOf={(answer) => targetOptions(answer, scope)}
           onPick={setPicked}
         />
       )}
@@ -558,96 +485,46 @@ function TargetSearch({
   )
 }
 
-/** How many results the target's search offers: the list stays above the
- * groups and the Gravar on a phone. */
+/** How many results the target's search offers. */
 const TARGET_RESULTS = 5
 
-/** A result as an option: `name` is what its button says to a screen
- * reader ("Usar Terror · gênero"); `rank` puts the exact ones first. */
-type TargetOption = Target & {
-  name: string
-  title: string
-  /** A film's original title, when it differs from `title`. */
-  original?: string | null
-  meta: string
-  rank: number
-}
-
-/** The search's answer as the options of the target's field (#273): each
- * result is one row, the whole row the button that picks it (44px or
- * more), with what it is in meta and no ID. A name that is the whole
- * query comes first, an entity's before a film's: "Terror" the genre
+/** The search's answer as the target's options (#273): a name that is the
+ * whole query comes first, an entity's before a film's: "Terror" the genre
  * would be lost under five films called Terror otherwise (#447). Then the
  * films, then the people, genres and series. A Já visto offers only
  * films. */
-function TargetResults({
-  answer,
-  scope,
-  onPick,
-}: {
-  answer: SearchAnswer
-  scope: CatalogScope
-  onPick: (target: Target) => void
-}) {
-  const { results, none, refusals, links, votes } = CATALOG_SEARCH
-  if ('refused' in answer) return <Alert>{refusals[answer.refused]}</Alert>
+function targetOptions(
+  answer: SearchAnswer,
+  scope: CatalogScope,
+): ComboOption<Target>[] {
+  if (!('found' in answer)) return []
   const { films, people, genres, series } = answer.found
-  const options: TargetOption[] = [
+  return [
     ...films.map((film) => ({
-      id: film.id,
-      label: PERSON.targetChip(foundText(film), PERSON.filmKind),
-      name: foundText(film),
-      title: foundText(film),
-      original: foundTitle(film).original,
-      meta: [PERSON.filmKind, film.directors.join(', '), votes(film.votes)]
-        .filter((part) => part !== '')
-        .join(' · '),
       rank: film.exact ? 1 : 2,
+      option: {
+        key: film.id,
+        item: filmItem(film),
+        value: {
+          id: film.id,
+          label: PERSON.targetChip(foundText(film), PERSON.filmKind),
+        },
+      },
     })),
     ...(scope === 'films' ? [] : [...people, ...genres, ...series]).map(
       (entity) => ({
-        id: entity.id,
-        label: entityText(entity),
-        name: entityText(entity),
-        title: entity.label,
-        meta: entity.links.map((link) => links[link]).join(', '),
         rank: entity.exact ? 0 : 2,
+        option: {
+          key: entity.id,
+          item: { ...nameItem(entity), href: '' },
+          value: { id: entity.id, label: entityText(entity) },
+        },
       }),
     ),
   ]
     .toSorted((a, b) => a.rank - b.rank)
     .slice(0, TARGET_RESULTS)
-  return (
-    <div className="flex flex-col gap-xs">
-      <p className="text-meta text-ink-2" role="status">
-        {options.length === 0 ? none : results(answer.query)}
-      </p>
-      {options.length > 0 && (
-        <ul
-          aria-label={results(answer.query)}
-          className="flex flex-col overflow-hidden rounded-field border border-rule bg-surface"
-        >
-          {options.map((option) => (
-            <li key={option.id} className="border-rule not-first:border-t">
-              <button
-                type="button"
-                aria-label={CATALOG_SEARCH.pickLabel(option.name)}
-                onClick={() => onPick({ id: option.id, label: option.label })}
-                className="flex min-h-touch w-full cursor-pointer flex-col items-start justify-center gap-0.5 px-lg py-sm text-left text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
-              >
-                <FilmTitle
-                  title={option.title}
-                  original={option.original}
-                  titleClassName="font-semibold"
-                />
-                <span className="text-meta text-ink-2">{option.meta}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
+    .map(({ option }) => option)
 }
 
 /** The picked target as a chip, with its × to let it go. */
@@ -717,12 +594,68 @@ export function CatalogSearch({
 }: CatalogSearchProps) {
   const { title, leadFilms, leadAll, label, hint, submit } = CATALOG_SEARCH
   const onSubmit = useGetForm()
+  const live = useHydrated()
+  const take = (target: Target) => {
+    if (onPick) onPick(target)
+    else if (pick) leave(pick(target.id))
+  }
   return (
     <Section
       id="buscar-catalogo"
       title={title}
       lead={lead ?? (scope === 'films' ? leadFilms : leadAll)}
     >
+      {live ? (
+        <CatalogCombobox
+          label={label}
+          hint={hint}
+          name="buscar"
+          initial={answer}
+          search={searchIn(scope)}
+          optionsOf={(found) =>
+            scope === 'films'
+              ? filmOptions(found).map((option) => ({
+                  ...option,
+                  value: { id: option.key, label: foundText(option.value) },
+                }))
+              : targetOptions(found, scope)
+          }
+          onPick={take}
+        />
+      ) : (
+        <PlainCatalogSearch
+          action={action}
+          answer={answer}
+          keep={keep}
+          pick={pick}
+          pickAs={pickAs}
+          onSubmit={onSubmit}
+          words={{ title, label, hint, submit }}
+        />
+      )}
+    </Section>
+  )
+}
+
+/** The search card before the JavaScript: a GET form to the page, and
+ * the results of its `?buscar=`. */
+function PlainCatalogSearch({
+  action,
+  answer,
+  keep,
+  pick,
+  pickAs,
+  onSubmit,
+  words: { title, label, hint, submit },
+}: Pick & {
+  action: string
+  answer: SearchAnswer | null
+  keep: Readonly<Record<string, string | undefined>>
+  onSubmit: ReturnType<typeof useGetForm>
+  words: { title: string; label: string; hint: string; submit: string }
+}) {
+  return (
+    <>
       <form
         method="get"
         action={action}
@@ -748,15 +681,8 @@ export function CatalogSearch({
         </label>
         <Submit className="">{submit}</Submit>
       </form>
-      {answer && (
-        <CatalogResults
-          answer={answer}
-          pick={pick}
-          onPick={onPick}
-          pickAs={pickAs}
-        />
-      )}
-    </Section>
+      {answer && <CatalogResults answer={answer} pick={pick} pickAs={pickAs} />}
+    </>
   )
 }
 
@@ -776,116 +702,115 @@ const searchIn = (scope: CatalogScope) => (text: string) =>
   scope === 'films' ? searchFilms(text) : searchCatalog(text, scope)
 
 /** The Catálogo search of a form that posts. With `fill`, the field is the
- * film the form sends (Contar como foi): "Usar" puts the film's id in it,
- * and `onType` hears the Dono typing over it. */
-export function SessionFilmLookup({
+ * film the form sends (Contar como foi): picking a film sends its id, and
+ * `onType` hears the Dono typing over it. With the JavaScript, the
+ * Catálogo combobox (#924); before it, the field, the button and the
+ * results of the page's search. */
+export function SessionFilmLookup(props: SessionLookupProps) {
+  const live = useHydrated()
+  return live ? <LiveLookup {...props} /> : <PlainLookup {...props} />
+}
+
+type SessionLookupProps = Pick & {
+  name: 'buscar' | 'busca'
+  label: string
+  answer: SearchAnswer | null
+  value?: string
+  fill?: boolean
+  /** The field keeps what she typed after a pick (Parecido com takes
+   * several). */
+  keep?: boolean
+  onType?: () => void
+}
+
+/** A found film as a combobox option. */
+const filmOption = (film: FilmMatch): ComboOption<FilmMatch> => ({
+  key: film.id,
+  item: filmItem(film),
+  value: film,
+})
+
+/** The films of an answer as the combobox's options. */
+export const filmOptions = (answer: SearchAnswer) =>
+  'found' in answer ? answer.found.films.map(filmOption) : []
+
+/** The lookup with the JavaScript: picking a film gives it to `onPick` (or
+ * opens `pick`'s address). The field posts what she typed; with `fill`,
+ * the film picked instead, until she types again. */
+function LiveLookup({
   name,
   label,
   answer: initial,
   value,
   pick,
   onPick,
-  pickAs,
-  fill: fills = false,
+  fill = false,
+  keep = false,
   onType,
-}: Pick & {
-  name: 'buscar' | 'busca'
-  label: string
-  answer: SearchAnswer | null
-  value?: string
-  fill?: boolean
-  onType?: () => void
-}) {
-  const live = useHydrated()
-  const typed = value ?? initial?.query ?? ''
-  const { query, setQuery, fill, answer, searching } = useLiveSearch(
-    live,
-    typed,
-    initial,
-    searchFilms,
-  )
-  const take =
-    onPick &&
-    ((film: { id: string; label: string }) => {
-      if (fills) fill(film.id)
-      onPick(film)
-    })
+}: SessionLookupProps) {
+  const [typed, setTyped] = useState(value ?? initial?.query ?? '')
+  const [chosen, setChosen] = useState<string | null>(null)
   return (
     <section aria-label={CATALOG_SEARCH.title} className="flex flex-col gap-lg">
-      <div className="grid items-end gap-sm sm:grid-cols-[1fr_auto]">
-        <LookupField
-          name={name}
-          label={label}
-          query={query}
-          live={live}
-          searching={searching}
-          onType={(text) => {
-            setQuery(text)
-            onType?.()
-          }}
-        />
-        {!live && (
-          <Submit name="buscar-catalogo" value="sim" formNoValidate>
-            {CATALOG_SEARCH.submit}
-          </Submit>
-        )}
-      </div>
-      <input type="hidden" name="buscado" value={query.trim()} />
-      {answer && (
-        <CatalogResults
-          answer={answer}
-          pick={pick}
-          onPick={take}
-          pickAs={pickAs}
-        />
-      )}
+      {fill && <input type="hidden" name={name} value={chosen ?? typed} />}
+      {/* What the field holds is searched already: Enter elsewhere sends
+          the form, not a search (`searchAsked`). */}
+      <input type="hidden" name="buscado" value={typed.trim()} />
+      <CatalogCombobox
+        label={label}
+        name={fill ? undefined : name}
+        initial={initial}
+        initialQuery={value}
+        search={searchFilms}
+        optionsOf={filmOptions}
+        keep={keep}
+        onPick={(film) => {
+          setChosen(film.id)
+          if (!fill && !keep) setTyped('')
+          if (onPick) onPick({ id: film.id, label: foundText(film) })
+          else if (pick) leave(pick(film.id))
+        }}
+        onType={(text) => {
+          setTyped(text)
+          setChosen(null)
+          onType?.()
+        }}
+      />
     </section>
   )
 }
 
-/** The lookup's field, with "buscando" in it while a search runs. With
- * the JavaScript, Enter sends nothing. */
-function LookupField({
+/** The lookup before the JavaScript: the button sends the form with
+ * `buscar-catalogo=sim`, and the page comes back with the results. */
+function PlainLookup({
   name,
   label,
-  query,
-  live,
-  searching,
-  onType,
-}: {
-  name: string
-  label: string
-  query: string
-  live: boolean
-  searching: boolean
-  onType: (text: string) => void
-}) {
+  answer,
+  value,
+  pick,
+  pickAs,
+}: SessionLookupProps) {
+  const typed = value ?? answer?.query ?? ''
   return (
-    <FieldLabel label={label}>
-      <span className="relative flex">
-        <input
-          type="search"
-          name={name}
-          value={query}
-          onChange={(event) => onType(event.target.value)}
-          onKeyDown={(event) => {
-            if (live && event.key === 'Enter') event.preventDefault()
-          }}
-          autoComplete="off"
-          enterKeyHint="search"
-          aria-busy={searching}
-          className={`${FIELD} w-full ${searching ? 'pr-28' : ''}`}
-        />
-        {searching && (
-          <span
-            role="status"
-            className="pointer-events-none absolute top-1/2 right-10 -translate-y-1/2 text-meta text-ink-2"
-          >
-            {CATALOG_SEARCH.searching}
-          </span>
-        )}
-      </span>
-    </FieldLabel>
+    <section aria-label={CATALOG_SEARCH.title} className="flex flex-col gap-lg">
+      <div className="grid items-end gap-sm sm:grid-cols-[1fr_auto]">
+        <FieldLabel label={label}>
+          <input
+            type="search"
+            name={name}
+            defaultValue={typed}
+            autoComplete="off"
+            enterKeyHint="search"
+            className={`${FIELD} w-full`}
+          />
+        </FieldLabel>
+        <Submit name="buscar-catalogo" value="sim" formNoValidate>
+          {CATALOG_SEARCH.submit}
+        </Submit>
+      </div>
+      <input type="hidden" name="buscado" value={typed.trim()} />
+      {answer && <CatalogResults answer={answer} pick={pick} pickAs={pickAs} />}
+    </section>
   )
 }
 

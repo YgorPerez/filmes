@@ -899,6 +899,7 @@ function Similar({
           answer={search}
           pick={pick}
           onPick={films?.take}
+          keep
         />
         {films ? (
           <ChosenFilms

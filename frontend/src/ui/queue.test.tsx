@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 // The resolution queue as the Dono works it: what each card says, and what
 // each form posts (`parseQueue`, the same reader the route uses).
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
@@ -262,10 +268,10 @@ describe('QueueScreen, the Catálogo search', () => {
     const lost = card('Filme Perdido (2001)')
     const search = within(lost).getByRole('search', {
       name: QUEUE.searchLabel('Filme Perdido (2001)'),
-    }) as HTMLFormElement
-    expect(new URL(search.action).pathname).toBe('/meu-gosto/fila')
-    expect(new FormData(search).get('para')).toBe(
-      'filme-perdido-2001-91d7fc73cdee',
+    })
+    // The Catálogo combobox (#924): the film picked has its "É este".
+    fireEvent.click(
+      within(search).getByRole('option', { name: /^O Filme Perdido/ }),
     )
     const button = within(lost).getByRole('button', {
       name: QUEUE.pickLabel('O Filme Perdido (2001)', 'Ana Reis'),

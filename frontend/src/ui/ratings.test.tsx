@@ -337,11 +337,7 @@ describe('the rating screen', () => {
     render(<RatingScreen queue={QUEUE} search={SEARCH} film="tt9000401" />)
     expect(card().getByRole('heading').textContent).toBe('Fronteira')
     expect(card().getByText('Direção: Rui Tavares · 2008')).toBeTruthy()
-    expect(
-      screen.getByRole('button', {
-        name: RATINGS.pickLabel('Fronteira (2008)'),
-      }),
-    ).toBeTruthy()
+    expect(screen.getByRole('option', { name: /^Fronteira/ })).toBeTruthy()
   })
 })
 
@@ -387,14 +383,9 @@ describe('the rating screen and the Notas she has (#274)', () => {
     )
     const results = screen.getByRole('region', { name: 'Buscar no Catálogo' })
     expect(results.textContent).not.toContain('tt9000401')
-    expect(results.textContent).toContain(
-      `Direção: Rui Tavares · ${RATINGS.yourRating(10)}`,
-    )
     expect(
-      within(results).getByRole('button', {
-        name: RATINGS.changeLabel('Fronteira (2008)'),
-      }),
-    ).toBeTruthy()
+      within(results).getByRole('option', { name: /^Fronteira/ }).textContent,
+    ).toContain(`Rui Tavares · 40.000 votos · ${RATINGS.yourRating(10)}`)
   })
 
   it('opens a film no search found on its card, with her Nota', () => {
@@ -479,27 +470,23 @@ describe('the live search of Dar notas (#923)', () => {
     render(<RatingScreen queue={QUEUE} search={null} />)
     const results = screen.getByRole('region', { name: 'Buscar no Catálogo' })
 
-    await user.type(within(results).getByRole('searchbox'), 'casa')
-    const open = await within(results).findByRole('button', {
-      name: RATINGS.pickLabel('Casa Cheia (2021)'),
-    })
-    await user.click(open)
+    const box = within(results).getByRole('combobox')
+    await user.type(box, 'casa')
+    await user.click(
+      await within(results).findByRole('option', { name: /^Casa Cheia/ }),
+    )
     const scale = within(results).getByRole('group', {
       name: RATINGS.scaleOf('Casa Cheia (2021)'),
     })
     await user.click(within(scale).getByRole('button', { name: 'Nota 7' }))
 
-    // The Nota sits in the draft and on the row; the search stays put.
+    // The Nota sits in the draft and on the film's row; the search stays.
     expect(sent()).toEqual({ 'nota.tt9000602': '7' })
-    expect(results.textContent).toContain(RATINGS.pendingRating(7))
+    expect((box as HTMLInputElement).value).toBe('casa')
+    await user.click(box)
     expect(
-      (within(results).getByRole('searchbox') as HTMLInputElement).value,
-    ).toBe('casa')
-    expect(
-      within(results).getByRole('button', {
-        name: RATINGS.changeLabel('Casa Cheia (2021)'),
-      }),
-    ).toBeTruthy()
+      within(results).getByRole('option', { name: /^Casa Cheia/ }).textContent,
+    ).toContain(RATINGS.pendingRating(7))
     expect(fetched).not.toHaveBeenCalled()
   })
 })

@@ -15,6 +15,7 @@ import {
 } from '@filmes/engine'
 import { householdPath, HOUSEHOLDS_PATH } from '#/content/household-form'
 import {
+  noFilmPicked,
   parseHouseholdListForm,
   type HouseholdListForm,
 } from '#/content/household-list-form'
@@ -123,7 +124,9 @@ export async function householdListAction(
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
   const page = householdPath(household)
-  const form = parseHouseholdListForm(await request.formData())
+  const posted = await request.formData()
+  if (noFilmPicked(posted)) return seeOther(`${page}?lista=escolha#lista`)
+  const form = parseHouseholdListForm(posted)
   if (form === null) return seeOther(`${page}?lista=falha`)
   const done = await changeList(engine, household, form, poster.person)
   if (done.exitCode !== 0) {

@@ -180,9 +180,7 @@ const GODFATHER_SEARCH = {
 it('finds a film by its Brazilian title and rates it under that title (#479)', () => {
   render(<RatingScreen queue={QUEUE} search={GODFATHER_SEARCH} />)
   expect(
-    screen.getByRole('button', {
-      name: RATINGS.pickLabel('O Poderoso Chefão (1972)'),
-    }),
+    screen.getByRole('option', { name: /^O Poderoso Chefão/ }),
   ).toBeTruthy()
   expect(screen.getByText('The Godfather')).toBeTruthy()
   cleanup()

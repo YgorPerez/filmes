@@ -49,6 +49,8 @@ export const HOUSEHOLDS = {
     removing: 'Tirando…',
     add: 'Pôr na Casa',
     addLabel: 'Pessoa',
+    /** The select's first option: nobody is picked for her (#924). */
+    choose: 'Escolha uma Pessoa',
     adding: 'Pondo…',
     everyone: 'Todas as Pessoas já estão nesta Casa.',
     rename: 'Renomear',

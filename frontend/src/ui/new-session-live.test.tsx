@@ -111,13 +111,15 @@ it('searches a whole IMDb id as it is typed, and Enter there sends nothing', asy
   form().addEventListener('submit', sent)
 
   await user.click(screen.getByText(SESSIONS.form.searchFold))
-  await user.type(
-    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
-    'tt9000102{Enter}',
-  )
-
+  const box = screen.getByRole('combobox', { name: SESSIONS.form.searchLabel })
+  await user.type(box, 'tt9000102')
+  await screen.findByRole('option', { name: /^Maré Baixa/ })
+  // Enter takes the first film; it never sends the form (#924).
+  await user.type(box, '{Enter}')
   expect(
-    await screen.findByRole('button', { name: 'Usar Maré Baixa (2015)' }),
+    screen.getByRole('button', {
+      name: CATALOG_SEARCH.remove('Maré Baixa (2015)'),
+    }),
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
   expect(sent).not.toHaveBeenCalled()
@@ -167,7 +169,7 @@ it('names the films that came by id, and searches nothing under 2 letters', asyn
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
   await user.type(
-    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'm',
   )
   expect(searched).toEqual(['tt9000102'])
@@ -225,7 +227,7 @@ it('says the search failed when the server fails it', async () => {
   await userEvent
     .setup()
     .type(
-      screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+      screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
       'tt0000000',
     )
 
@@ -275,11 +277,11 @@ it('finds a film by its Brazilian title and shows it over the original', async (
   const user = userEvent.setup()
 
   await user.type(
-    screen.getByRole('searchbox', { name: SESSIONS.form.searchLabel }),
+    screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'poderoso chefao',
   )
-  const pick = await screen.findByRole('button', {
-    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  const pick = await screen.findByRole('option', {
+    name: /^O Poderoso Chefão/,
   })
   expect(screen.getByText('The Godfather')).toBeTruthy()
   await user.click(pick)
