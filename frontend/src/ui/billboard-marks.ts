@@ -377,3 +377,11 @@ export function forgetMarks(store: Storage | null, model: Billboard): void {
     // Blocked: nothing was kept either.
   }
 }
+
+/** Whether a film has a mark in the card's fold (#934): it opens with
+ * the card, so a mark is never out of sight. */
+export const hasFoldedMarks = (marks: FilmMarks) =>
+  marks.stars > 0 ||
+  marks.never ||
+  marks.rewatch.length > 0 ||
+  marks.comment.trim() !== ''

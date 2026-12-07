@@ -6,7 +6,8 @@ import {
   type KindChoice,
 } from '#/content/session-request'
 import type { TagAnswer } from '#/platform/catalog-search'
-import { chipMoods, DjPanel, PanelButton, usePanel } from './dj-panel'
+import { DjPanel, PanelButton, usePanel } from './dj-panel'
+import { chipMoods } from './dj-panel-moods'
 import { Option } from './kit/option'
 import { Section } from './person-parts'
 import { movedSteps } from './preset-summary'

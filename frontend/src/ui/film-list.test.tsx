@@ -438,7 +438,7 @@ it('asks before leaving with changes not saved, but not for a search nor Salvar 
     'mar',
   )
   expect(leave()).toBe(false)
-  expect(onUnsaved).toHaveBeenLastCalledWith(false)
+  expect(onUnsaved).not.toHaveBeenCalled()
 
   await user.type(
     screen.getByRole('textbox', { name: 'Nota sobre Quermesse' }),
