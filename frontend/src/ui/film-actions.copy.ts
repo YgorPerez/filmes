@@ -58,7 +58,7 @@ export const FILM_ACTIONS = {
     declarado: 'Gravado no seu gosto.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
-    igual: 'Isso já estava gravado.',
+    igual: 'Isso já estava salvo.',
   } satisfies Record<FilmNotice, string>,
   /** What a show's page says in place of the film's. */
   showNotices: {

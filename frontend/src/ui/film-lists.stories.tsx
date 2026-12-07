@@ -46,7 +46,7 @@ export const WithLists: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('link', { name: 'Só para mim' }),
+      page.getByRole('link', { name: /^Só para mim/ }),
     ).toHaveAttribute('href', '/listas/b')
     await expect(page.getByRole('status')).toHaveTextContent(
       MY_LISTS_COPY.done.criada,
