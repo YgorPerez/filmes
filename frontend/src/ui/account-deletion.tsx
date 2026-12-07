@@ -4,11 +4,12 @@ import type { AccountDeletionError } from '#/content/account-deletion-form'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { ACCOUNT_DELETION as COPY } from './account-deletion.copy'
 import { longDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
-import { PageHead } from './kit/page-head'
-import { Slip } from './kit/slip'
+import { Screen } from './ds/screen'
+import { YOU_BACK } from './tab-landings.copy'
+import { Panel } from './ds/panel'
 import { Alert } from './kit/status'
 
 // "Excluir minha conta" (#606, research #590): what goes at once, what
@@ -31,8 +32,7 @@ export function AccountDeletionScreen({
 }) {
   const errorId = useId()
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
-      <PageHead title={COPY.title} />
+    <Screen title={COPY.title} back={YOU_BACK}>
       {deletion === null ? (
         <Alert>{COPY.unavailable}</Alert>
       ) : (
@@ -92,13 +92,13 @@ export function AccountDeletionScreen({
             <div className="flex flex-wrap gap-sm">
               <button
                 type="submit"
-                className={buttonVariants({ variant: 'commit' })}
+                className={buttonClass({ variant: 'secondary' })}
               >
                 {COPY.submit}
               </button>
               <a
                 href={myTastePath('conta')}
-                className={buttonVariants({ variant: 'option' })}
+                className={buttonClass({ variant: 'secondary' })}
               >
                 {COPY.cancel}
               </a>
@@ -106,7 +106,7 @@ export function AccountDeletionScreen({
           </form>
         </>
       )}
-    </main>
+    </Screen>
   )
 }
 
@@ -115,14 +115,14 @@ export function AccountDeletionScreen({
 export function DeleteAccountLink({ href }: { href: string }) {
   return (
     <div className="mt-2xl">
-      <Slip id="excluir-conta" title={COPY.zone} lead={COPY.linkLead}>
+      <Panel id="excluir-conta" title={COPY.zone} lead={COPY.linkLead}>
         <a
           href={href}
-          className={`${buttonVariants({ variant: 'option' })} self-start`}
+          className={`${buttonClass({ variant: 'secondary' })} self-start`}
         >
           {COPY.link}
         </a>
-      </Slip>
+      </Panel>
     </div>
   )
 }

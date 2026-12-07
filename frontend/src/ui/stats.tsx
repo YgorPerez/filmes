@@ -7,13 +7,12 @@ import {
   type StatsKind,
 } from '#/content/paths'
 import type { StatsPage } from '#/platform/stats'
-import { ImportsFrame } from './imports'
 import { BarList } from './kit/bar-list'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { Columns } from './kit/columns'
 import { Histogram } from './kit/histogram'
-import { PageHead } from './kit/page-head'
-import { Slip } from './kit/slip'
+import { Screen } from './ds/screen'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './person-parts'
 import { CalendarSlip } from './stats-calendar'
@@ -51,11 +50,11 @@ export function StatsScreen({
   const name = page?.name ?? slug
   const year = yearOf(page)
   return (
-    <ImportsFrame back={STATS.back(own, name)} backTo={personPath(slug, own)}>
-      <PageHead
-        title={STATS.title(own, name)}
-        lead={STATS.lead(own, name, year)}
-      />
+    <Screen
+      title={STATS.title(own, name)}
+      lead={STATS.lead(own, name, year)}
+      back={{ href: personPath(slug, own), label: STATS.back(own, name) }}
+    >
       {page !== null && (
         <PeriodTabs
           stats={page.stats}
@@ -89,7 +88,7 @@ export function StatsScreen({
           }
         />
       )}
-    </ImportsFrame>
+    </Screen>
   )
 }
 
@@ -105,7 +104,7 @@ function Empty({
   return (
     <div className="flex flex-col items-start gap-md">
       <p className="text-ink-2">{STATS.empty(own, name)}</p>
-      <a href={importsPath(slug, own)} className={buttonVariants()}>
+      <a href={importsPath(slug, own)} className={buttonClass()}>
         {STATS.importLink}
       </a>
     </div>
@@ -260,7 +259,7 @@ function Tiles({ totals }: { totals: ShownStats['totals'] }) {
 function Ratings({ ratings }: { ratings: PersonStats['ratings'] }) {
   const copy = STATS.ratings
   return (
-    <Slip
+    <Panel
       id="notas"
       title={copy.title}
       lead={
@@ -275,7 +274,7 @@ function Ratings({ ratings }: { ratings: PersonStats['ratings'] }) {
           counts={ratings.buckets.map((bucket) => bucket.count)}
         />
       )}
-    </Slip>
+    </Panel>
   )
 }
 
@@ -283,7 +282,7 @@ function Decades({ decades }: { decades: PersonStats['decades'] }) {
   const copy = STATS.decades
   if (decades.length === 0) return null
   return (
-    <Slip id="decadas" title={copy.title}>
+    <Panel id="decadas" title={copy.title}>
       <Columns
         caption={copy.caption}
         head={copy.head}
@@ -292,7 +291,7 @@ function Decades({ decades }: { decades: PersonStats['decades'] }) {
           value: d.films,
         }))}
       />
-    </Slip>
+    </Panel>
   )
 }
 
@@ -300,7 +299,7 @@ function MostWatched({ films }: { films: PersonStats['mostWatchedFilms'] }) {
   const copy = STATS.mostWatchedFilms
   if (films.length === 0) return null
   return (
-    <Slip id="filmes-mais-vistos" title={copy.title}>
+    <Panel id="filmes-mais-vistos" title={copy.title}>
       <BarList
         caption={copy.caption}
         items={films.map((film) => ({
@@ -308,7 +307,7 @@ function MostWatched({ films }: { films: PersonStats['mostWatchedFilms'] }) {
           value: film.viewings,
         }))}
       />
-    </Slip>
+    </Panel>
   )
 }
 

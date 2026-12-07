@@ -8,13 +8,12 @@ import {
 } from '#/content/stremio'
 import type { StremioPanel, StremioQuestions } from '#/platform/stremio'
 import { shortDate } from './dates'
-import { buttonVariants } from './kit/button-variants'
+import { Button, buttonClass } from './ds/button'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { useFetchForm } from './kit/fetch-form'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { Alert, Notice } from './kit/status'
-import { Button } from './shadcn/button'
 import { STREMIO, STREMIO_ANSWERS, STREMIO_DONE } from './stremio.copy'
 
 // The Stremio add-on (#698): her ficha, which connects, makes a new link or
@@ -81,7 +80,7 @@ function Question({
         </Button>
         <Button
           type="submit"
-          variant="option"
+          variant="secondary"
           name="nao-vi"
           value="sim"
           disabled={busy !== null}
@@ -195,7 +194,7 @@ function NewLink({ fresh }: { fresh: boolean }) {
       <p className="font-display text-field-label">{STREMIO.link.title}</p>
       <a
         href={stremioInstall(link.origin, link.token)}
-        className={buttonVariants({
+        className={buttonClass({
           variant: 'primary',
           className: 'self-start',
         })}
@@ -251,7 +250,7 @@ export function StremioSection({ slug, panel, answer }: StremioSectionProps) {
   return (
     // The stub of every slip of Meu gosto (#926); its id is the page's
     // `#stremio`.
-    <Slip id="stremio" title={STREMIO.title} lead={STREMIO.lead}>
+    <Panel id="stremio" title={STREMIO.title} lead={STREMIO.lead}>
       <Answer answer={answer} />
       {panel.editable ? (
         <>
@@ -265,7 +264,7 @@ export function StremioSection({ slug, panel, answer }: StremioSectionProps) {
             <PlainForm slug={slug} action="conectar">
               <Button
                 type="submit"
-                variant={panel.connected ? 'option' : 'primary'}
+                variant={panel.connected ? 'secondary' : 'primary'}
                 aria-describedby={
                   panel.connected ? 'stremio-renovar' : undefined
                 }
@@ -275,7 +274,7 @@ export function StremioSection({ slug, panel, answer }: StremioSectionProps) {
             </PlainForm>
             {panel.connected && (
               <PlainForm slug={slug} action="desconectar">
-                <Button type="submit" variant="option">
+                <Button type="submit" variant="secondary">
                   {STREMIO.disconnect}
                 </Button>
               </PlainForm>
@@ -296,6 +295,6 @@ export function StremioSection({ slug, panel, answer }: StremioSectionProps) {
       ) : (
         <p className="text-ink-2">{STREMIO.otherOwner}</p>
       )}
-    </Slip>
+    </Panel>
   )
 }

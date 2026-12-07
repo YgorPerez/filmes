@@ -1,7 +1,7 @@
 import type { ConsultValue, SchemaTable } from '@filmes/engine'
 import { useEffect, useRef, useState } from 'react'
 import type { ConsultAnswer } from '#/platform/operations'
-import { buttonVariants } from './kit/button-variants'
+import { buttonClass } from './ds/button'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { OPERATIONS } from './operations.copy'
@@ -190,7 +190,7 @@ function SavedQueries() {
           <li key={query.name}>
             <a
               href={consultHref(query.sql)}
-              className={buttonVariants({ variant: 'option' })}
+              className={buttonClass({ variant: 'secondary' })}
             >
               {query.name}
             </a>

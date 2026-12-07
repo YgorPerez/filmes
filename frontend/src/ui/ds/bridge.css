@@ -1,0 +1,20 @@
+/* The bridge (#994): inside a screen that moved to the room (`Screen`,
+ * `ds/screen.tsx`), the old world's colour and font names point at the
+ * room's, so an old piece that other tabs still share (a Pessoa's
+ * sections, the film search, a chart) reads as the room there and stays as
+ * it was everywhere else. The buttons are not bridged: a moved screen
+ * draws its own from `ds/button.tsx`. It goes with the old theme, when the last screen has moved. */
+.ds-bridge {
+  --color-ground: var(--color-canvas);
+  --color-surface: var(--color-raised);
+  --color-surface-2: var(--color-sunken);
+  --color-ink: var(--color-fg);
+  --color-ink-2: var(--color-fg-2);
+  --color-rule: var(--color-line);
+  --color-rule-strong: var(--color-line-strong);
+  --color-focus: var(--color-brand-ink);
+  --color-danger: var(--color-error);
+  --color-star: var(--color-mark-ink);
+  --font-display: var(--font-ui);
+  --font-body: var(--font-ui);
+}

@@ -4,7 +4,8 @@ import type {
   OperationsRefusal,
 } from '#/content/operations-form'
 import type { EvaluationPanel, OperationsPage } from '#/platform/operations'
-import { PageHead } from './kit/page-head'
+import { Screen } from './ds/screen'
+import { YOU_BACK } from './tab-landings.copy'
 import { jobKey } from './evaluation-job'
 import { ConsultSection } from './operations-console'
 import { EvaluationSection } from './operations-evaluation'
@@ -36,8 +37,7 @@ export function Operations({
   const failing = (page.push?.failures ?? 0) > 0
   const push = <PushSection status={page.push} retried={notice === 'enviado'} />
   return (
-    <main className="mx-auto flex max-w-[1040px] flex-col gap-3xl px-2xl py-3xl">
-      <PageHead title={OPERATIONS.title} />
+    <Screen title={OPERATIONS.title} back={YOU_BACK} wide>
       {showRefusal && <Alert>{OPERATIONS.refusals[refusal]}</Alert>}
       {failing && push}
       <div
@@ -62,6 +62,6 @@ export function Operations({
       />
       <ReplaySection replay={page.replay} />
       {children}
-    </main>
+    </Screen>
   )
 }
