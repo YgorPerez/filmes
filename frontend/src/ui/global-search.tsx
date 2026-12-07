@@ -19,7 +19,8 @@ import {
   type SearchItem,
 } from './search-items'
 import { SEARCH } from './search.copy'
-import { FilmTitle } from './kit/film-title'
+import { useSearchCovers } from './kit/search-covers'
+import { SearchResultRow } from './search-result-row'
 
 // The search box of the top bar (#476), on every Dono page. Before the
 // JavaScript, a GET form to `/buscar?q=`. With it, a combobox (ARIA 1.2,
@@ -249,6 +250,9 @@ function Options({
   go: (item: SearchItem) => void
   className?: string
 }) {
+  const covers = useSearchCovers(
+    options.filter((o) => o.film).map((o) => o.key),
+  )
   return (
     <ul
       id={id}
@@ -269,19 +273,11 @@ function Options({
           onKeyDown={(event) => {
             if (event.key === 'Enter') go(option)
           }}
-          className={`flex min-h-touch cursor-pointer flex-col justify-center gap-0.5 border-rule px-lg py-sm not-first:border-t hover:bg-surface-2 ${
+          className={`flex min-h-touch cursor-pointer items-center border-rule px-lg py-sm not-first:border-t hover:bg-surface-2 ${
             index === active ? 'bg-surface-2' : ''
           }`}
         >
-          <FilmTitle
-            title={option.title}
-            year={option.year}
-            original={option.original}
-            titleClassName="font-semibold"
-          />
-          {option.meta !== '' && (
-            <span className="text-meta text-ink-2">{option.meta}</span>
-          )}
+          <SearchResultRow item={option} poster={covers[option.key] ?? null} />
         </li>
       ))}
     </ul>

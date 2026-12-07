@@ -29,7 +29,10 @@ import { Alert, Notice } from './kit/status'
 // add sections to, each a section component of its own placed between the
 // members and the bottom folds (see `HouseholdScreen`): Padrões (#489),
 // Serviços (#494), Coleção (#656), Lista da Casa (#502), Continuar
-// assistindo (#526), Sessões (#492) and Estatísticas (#626).
+// assistindo (#526), Sessões (#492) and Estatísticas (#626). On a phone the
+// page was one long column (#938): Serviços, Coleção and Estatísticas,
+// set once and seldom looked at, start folded; Quem está and Queremos ver
+// stay open.
 
 const page = HOUSEHOLDS.page
 
@@ -186,7 +189,18 @@ function Members({
                 <span className="font-display text-field-label">
                   {page.addLabel}
                 </span>
-                <select id={field} name="pessoa" className={`${FIELD} w-full`}>
+                {/* No one by default (#938): the first was a guest a tap
+                    on "Pôr na Casa" put in without a choice. */}
+                <select
+                  id={field}
+                  name="pessoa"
+                  required
+                  defaultValue=""
+                  className={`${FIELD} w-full`}
+                >
+                  <option value="" disabled>
+                    {page.choose}
+                  </option>
                   {household.others.map((p) => (
                     <option key={p.person} value={p.person}>
                       {p.name}
@@ -391,6 +405,11 @@ export function HouseholdScreen({
           <HouseholdServicesSection
             household={household.household}
             services={household.services}
+            open={
+              notice === 'servicos' ||
+              refusal === 'servico' ||
+              refusal === 'servicos-fora'
+            }
           />
           {collection && (
             <HouseholdCollectionSection

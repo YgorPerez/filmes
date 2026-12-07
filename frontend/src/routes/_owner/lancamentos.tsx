@@ -13,6 +13,8 @@ export const Route = createFileRoute('/_owner/lancamentos')({
   }),
   loaderDeps: ({ search }) => ({ ordem: releasesOrder(search.ordem) }),
   loader: ({ deps }) => readReleases({ data: deps.ordem }),
+  // The posters fill the wide column (#931).
+  staticData: { wide: true },
   component: ReleasesRoute,
 })
 

@@ -122,6 +122,10 @@ export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
   /** She is no Dono and has fewer Notas than the ruler's minimum: the
    * Dono who looks may rate for her in the rating mode (#571). */
   ratingMode?: boolean
+  /** Her Notas on her scale and `[rating_percentile] min_ratings`: the
+   * one count and goal every screen says (#923); absent when the engine
+   * could not read them. */
+  progress?: { rated: number; needed: number }
 }
 
 /** What the screens and the actions need from the engine. */
@@ -504,6 +508,12 @@ export async function personPage(
     likes: taste.exitCode === 0 ? taste.output : null,
     compatibility: compatibility.exitCode === 0 ? compatibility.output : null,
     ratingMode: progress.exitCode === 0 && callsRatingMode(progress.output),
+    ...(progress.exitCode === 0 && {
+      progress: {
+        rated: progress.output.rated,
+        needed: progress.output.needed,
+      },
+    }),
   }
   if (!owner.admin) return read
   const access = await accessOf(page.person, people)

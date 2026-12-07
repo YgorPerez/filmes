@@ -6,6 +6,7 @@ import {
 import type { CollectionFilm } from '#/platform/household-collection'
 import { COLLECTION } from './household-collection.copy'
 import { buttonVariants } from './kit/button-variants'
+import { FoldSection } from './kit/fold-section'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
@@ -17,6 +18,8 @@ import { TargetField } from './film-lookup'
 // under them the Catálogo search and disco or arquivo put one more in
 // (a film it has already only changes the format). Each form is a plain
 // post to `/casas/<slug>/colecao`, so it works before the JavaScript.
+// Folded by default (#938), with how many films it has; it opens when its
+// form came back.
 
 /** One film: its title, how the Casa has it, and "Tirar". */
 function FilmRow({
@@ -119,19 +122,15 @@ export function HouseholdCollectionSection({
   refusal?: CollectionRefusal
 }) {
   return (
-    <section
+    <FoldSection
       id="colecao"
-      aria-labelledby="colecao-titulo"
-      className="flex scroll-mt-2xl flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+      title={COLLECTION.title}
+      summary={films === null ? undefined : COLLECTION.count(films.length)}
+      open={notice !== undefined || refusal !== undefined}
     >
-      <div className="flex flex-col gap-xs">
-        <h2 id="colecao-titulo" className="font-display text-title">
-          {COLLECTION.title}
-        </h2>
-        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
-          {COLLECTION.lead}
-        </p>
-      </div>
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {COLLECTION.lead}
+      </p>
       {notice && <Notice>{COLLECTION.notices[notice]}</Notice>}
       {refusal && <Alert>{COLLECTION.refusals[refusal]}</Alert>}
       {films === null ? (
@@ -150,6 +149,6 @@ export function HouseholdCollectionSection({
           <AddForm household={household} />
         </>
       )}
-    </section>
+    </FoldSection>
   )
 }

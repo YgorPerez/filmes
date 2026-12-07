@@ -64,6 +64,7 @@ import {
   rateAction,
   ratingQueuePage,
   ratingsFromEngine,
+  myRatingOf,
   tasteSummaryOf,
 } from './ratings'
 import { traktLink } from './trakt-page'
@@ -592,7 +593,9 @@ export async function importAction(
   return seeOther(
     `${page}${query({
       feito: done.notice,
-      novos: done.facts,
+      // One count per thing the notice says (#932): the Fatos only tell
+      // a removal that took something from one that took nothing.
+      novos: done.notice === 'removido' ? done.facts : undefined,
       notas: done.ratings,
       vistos: done.seen,
       mudaram: done.changed || undefined,
@@ -687,6 +690,10 @@ export const appRatingsOf = (
   films: readonly string[],
   owner: { person: string },
 ) => myRatingsOf(films, owner, appRatings())
+
+/** The logged-in Dono's Nota of one film, with its Fonte (#923). */
+export const appRatingOf = (film: string, owner: { person: string }) =>
+  myRatingOf(film, owner, appRatings())
 
 /** Meu gosto's look at the logged-in Dono's taste. */
 export const appTasteSummary = (owner: { person: string }) =>

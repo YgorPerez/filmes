@@ -113,6 +113,7 @@ export {
   type FilmPageLine,
   type FilmPageRequest,
   type FilmPageViewer,
+  type StatementKind,
   type FilmPerson,
   type FilmSeries,
   type SeriesFilm,
@@ -431,6 +432,7 @@ export {
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
 export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
+export { storedNominations as sessionNominations } from './sessions/nominations.ts'
 export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
 export {
   guestImportAuthor,
@@ -876,6 +878,7 @@ export {
 export {
   JUSTWATCH_ATTRIBUTION,
   JUSTWATCH_NAME,
+  serviceWithId,
   WATCH_PROVIDER_KINDS,
   type StreamingService,
   type WatchProvider,
@@ -923,7 +926,6 @@ export {
 } from './people/edit.ts'
 export {
   setupGuide,
-  SETUP_RATINGS,
   skipSetupStep,
   type SetupGuide,
   type SetupGuideInput,
@@ -1027,6 +1029,7 @@ export {
   type DetailedQueueView,
   type QueueDecision,
   type QueueItem,
+  type QueueRating,
   type QueueView,
 } from './imports/letterboxd-queue.ts'
 export {
@@ -1256,6 +1259,9 @@ export {
   RATING_SCREEN_SOURCE,
   personRate,
   personRatingsOf,
+  personRatingOf,
+  type CurrentRating,
+  type PersonRatingOfRequest,
   personSeenOf,
   ratingQueue,
   type GivenRating,

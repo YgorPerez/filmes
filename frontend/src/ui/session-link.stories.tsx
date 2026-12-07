@@ -51,6 +51,26 @@ export const Films: Story = {
 
 export const AfterVoting: Story = { args: { view: VOTED } }
 
+/** Her own Indicação came in after her Votos (#935): the row says who
+ * nominated it, not that it is waiting for her. */
+export const Nominated: Story = {
+  args: {
+    view: {
+      ...VOTED,
+      films: VOTED.films.map((f) =>
+        f.mine === null
+          ? { ...f, nomination: { by: ['você'], yours: true } }
+          : f,
+      ),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('indicado por você')).toBeVisible()
+    await expect(canvas.queryByText(PARTICIPATION.arrived)).toBeNull()
+  },
+}
+
 export const AllVoted: Story = {
   args: {
     view: {

@@ -104,7 +104,8 @@ import {
   type RemovalCause,
   type Regenerate,
 } from './kept.ts'
-import { nominationLine } from './nomination.ts'
+import { nominationLine, nominatorNames } from './nomination.ts'
+import { moodSupport, notMoods, type MoodSupport } from './mood-support.ts'
 import { betFits, onlyMoodsOf } from './bet-fit.ts'
 import { resolveMoods } from './moods.ts'
 import { resolveTags } from './tag-vocabulary.ts'
@@ -288,6 +289,16 @@ interface Ordered extends Scored {
 
 /** How many bands a tier of relaxed films holds (#358). */
 const BANDS = 3
+
+/** 1 when the request asks for Climas and none backs the film, which then
+ * comes after every film one backs (#937); 0 otherwise. On the taste side
+ * of the Pedido ↔ Gosto slider (#490) the Climas only pull. */
+const moodMiss = (r: Ranking, signals: Signals, filmId: string): number =>
+  signals.moods !== null &&
+  requestMultiplier(r.round) >= 1 &&
+  !signals.moods.backed.has(filmId)
+    ? 1
+    : 0
 
 /** 0 with some known utility, 1 with Facts only in the film signals, 2
  * with guesses only. */
@@ -494,7 +505,11 @@ const collect = (
  * slider's number (#490). */
 const signalEvidence = (
   round: Round,
-): RankEffect<{ readonly byFilm: ByFilm; readonly ofFilm: ByFilm }> =>
+): RankEffect<{
+  readonly byFilm: ByFilm
+  readonly ofFilm: ByFilm
+  readonly moods: MoodSupport | null
+}> =>
   Effect.gen(function* () {
     const byFilm = new Map<string, Evidence[]>()
     const ofFilm = new Map<string, Evidence[]>()
@@ -513,7 +528,7 @@ const signalEvidence = (
         )
       }
     }
-    return { byFilm, ofFilm }
+    return { byFilm, ofFilm, moods: yield* moodSupport(round) }
   })
 
 /** Satisfação (#176): only in the default Regra and in a group.
@@ -554,6 +569,7 @@ const satisfactionOf = (
 interface Signals {
   readonly byFilm: ByFilm
   readonly ofFilm: ByFilm
+  readonly moods: MoodSupport | null
   readonly adjustment: ReadonlyMap<string, number>
 }
 
@@ -620,7 +636,8 @@ const orderFilms = (
     )
     const byRule = ruleKey(rule, utilities, adjustment)
     const tier = r.asked.tierOf(filmId)
-    const band = tier * BANDS + evidenceBand(byRule, hasFact)
+    const steered = (2 * tier + moodMiss(r, signals, filmId)) * BANDS
+    const band = steered + evidenceBand(byRule, hasFact)
     ordered.push({
       key: orderKey(byRule, band, film, bonus),
       id: film.id,
@@ -636,12 +653,7 @@ const orderFilms = (
     if (adjustment.size > 0) {
       const raw = ruleKey(rule, utilities)
       unweighed.push({
-        key: orderKey(
-          raw,
-          tier * BANDS + evidenceBand(raw, hasFact),
-          film,
-          bonus,
-        ),
+        key: orderKey(raw, steered + evidenceBand(raw, hasFact), film, bonus),
         id: filmId,
       })
     }
@@ -1158,6 +1170,7 @@ interface Finish {
   readonly names: ReadonlyMap<string, string>
   readonly betIds: ReadonlySet<string>
   readonly cautiousBets: ReadonlySet<string>
+  readonly moods: MoodSupport | null
 }
 
 const strongestFirst = (weights: Weights) => (a: Evidence, b: Evidence) =>
@@ -1212,6 +1225,7 @@ const filmLinesOf = (
             film.id,
             nominators.map((p) => finish.names.get(p) ?? p),
             r.run.today,
+            offMoods(finish.moods, film.id),
           ),
         ]),
     ...signalLines,
@@ -1386,6 +1400,13 @@ const tagRemovals = (
     )
   })
 
+/** The Climas a film is not, "leve nem pra rir", when the request asks
+ * for Climas with tags or genres and none backs it (#937); else null. */
+const offMoods = (moods: MoodSupport | null, filmId: string): string | null =>
+  moods === null || moods.moods.length === 0 || moods.backed.has(filmId)
+    ? null
+    : notMoods(moods.moods)
+
 /** `nominatedBy` of a film of the refazer, when someone nominated it. */
 const nominatedOf = (regenerate: Regenerate | undefined, filmId: string) => {
   const people = regenerate?.nominated?.get(filmId)
@@ -1491,10 +1512,18 @@ export const rank = (
       ),
       betIds: placement.betIds,
       cautiousBets: placement.cautiousBets,
+      moods: signals.moods,
     }
     const films: RecommendedFilm[] = []
     for (const [position, item] of placement.placed)
       films.push(yield* recommendedFilm(r, finish, position, item))
+    for (const film of films) {
+      const off = offMoods(signals.moods, film.id)
+      if (off !== null && film.nominatedBy !== undefined)
+        yield* run.warn(
+          `${film.title} não é ${off}: entrou pela Indicação de ${nominatorNames(film.nominatedBy.map((p) => finish.names.get(p) ?? p))}.`,
+        )
+    }
     for (const warning of r.asked.listWarnings(films.length, options.count))
       yield* run.warn(warning)
     if (options.regenerate !== undefined)

@@ -21,6 +21,8 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     parecido: similarParam(search.parecido),
     // The name page's "Nova Sessão com" (#650): the people of "Com".
     com: withPeopleParam(search.com),
+    // A show page's "Nova Sessão parecida com esta" (#930): of Séries de TV.
+    tipo: search.tipo === 'serie' ? ('serie' as const) : undefined,
     nota: isNoteToken(search.nota) ? search.nota : undefined,
     // The home's "Pedir de novo": the form filled as that Sessão asked.
     repetir:
@@ -59,7 +61,7 @@ function peopleParam(value: unknown): string | undefined {
 }
 
 function NewSessionPage() {
-  const { erro, parecido, com, nota, repetir, presentes, programa } =
+  const { erro, parecido, com, tipo, nota, repetir, presentes, programa } =
     Route.useSearch()
   const { options, search, draft, stale } = Route.useLoaderData()
   return (
@@ -71,6 +73,7 @@ function NewSessionPage() {
       search={search}
       similar={parecido}
       withPeople={com}
+      kind={tipo === 'serie' ? 'show' : undefined}
       attendees={presentes?.split(',')}
       programSaved={programa === 'salvo'}
       stale={stale}

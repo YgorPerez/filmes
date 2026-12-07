@@ -1,14 +1,15 @@
 // The Lista da Casa on the Casa's page (#502): the films the Casa wants to
-// see, each with who put it there and Tirar, and the search that puts more.
+// see, each with who put it there and Tirar, and the Catálogo search that
+// puts more, the same as the Coleção's (#938).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { HouseholdListPanel } from './household-list'
 import { WANTED_COPY } from './household-list.copy'
-import { LIST_SECTION, SEARCHED } from './household-list.fixture'
+import { LIST_SECTION } from './household-list.fixture'
 
 const meta = {
   component: HouseholdListPanel,
-  args: { household: 'casa-do-bruno', section: LIST_SECTION, query: '' },
+  args: { household: 'casa-do-bruno', section: LIST_SECTION },
 } satisfies Meta<typeof HouseholdListPanel>
 
 export default meta
@@ -28,26 +29,29 @@ export const Films: Story = {
   },
 }
 
-/** A search: the film already on the list says so, the other goes on it. */
-export const Searched: Story = {
-  args: { section: { ...LIST_SECTION, search: SEARCHED }, query: 'jardim' },
+/** The search to put one more is the Coleção's: a "Filme" search box
+ * and "Pôr na lista". */
+export const Search: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(WANTED_COPY.listed)).toBeVisible()
     await expect(
-      canvas.getByRole('button', {
-        name: WANTED_COPY.addLabel('Jardim de Inverno'),
-      }),
+      canvas.getByRole('form', { name: WANTED_COPY.addForm }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: WANTED_COPY.add }),
     ).toBeVisible()
   },
 }
 
 export const Empty: Story = {
-  args: { section: { films: [], search: null } },
+  args: { section: { films: [] } },
 }
 
 export const Added: Story = { args: { notice: 'posto' } }
 
 export const Failed: Story = { args: { notice: 'falha' } }
+
+/** "Pôr na lista" with no film picked from the search. */
+export const NoFilm: Story = { args: { notice: 'filme' } }
 
 export const Unavailable: Story = { args: { section: null } }

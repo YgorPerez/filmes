@@ -37,6 +37,9 @@ test('a Dono puts a film on the Lista da Casa from the Cartaz and takes it off o
   await page.goto(`/sessoes/${opened.session.id}`)
 
   const card = page.getByRole('article').first()
+  // While the Session takes answers, the toggle is in the card's fold
+  // (#934).
+  await card.getByText('Mais sobre o filme e opções').click()
   const put = card.getByRole('button', { name: `Pôr na lista de ${name}` })
   await expect(put).toHaveAttribute('aria-pressed', 'false')
   await snap(page, info, 'cartaz-queremos-ver')

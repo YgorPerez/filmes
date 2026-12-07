@@ -17,6 +17,7 @@ import {
   sessionDuration,
   sessionGuests,
   sessionJoinCode,
+  sessionNominations,
   sessionVersions,
   sessionVoters,
   shownFilms,
@@ -63,6 +64,9 @@ export type LinkFilm = {
   new: boolean
   card: PublicFilmCard | null
   mine: VoteValue | null
+  /** Who nominated it (#506), by name, "você" for the chosen Presente
+   * (#935), and whether she is among them; absent when nobody did. */
+  nomination?: { by: string[]; yours: boolean }
 }
 
 /** What anyone with the link sees: no Evidence, Fato or Nota prevista. */
@@ -332,8 +336,10 @@ async function screenOf(
   session: string,
   { person, owner: opener }: LinkPerson,
   engine: Engine,
+  names: ReadonlyMap<string, string>,
 ): Promise<Pick<SessionLinkView, 'films' | 'left' | 'questions' | 'ranking'>> {
   const mine = latestVotes(front, person)
+  const nominated = nominationsOf(front, person, names)
   const screen = screenFor(
     currentVersion(front),
     sessionVoters(front).has(person),
@@ -364,6 +370,9 @@ async function screenOf(
         new: fresh.has(film.id),
         card,
         mine: mine.get(film.id) ?? null,
+        ...(nominated.has(film.id) && {
+          nomination: nominated.get(film.id),
+        }),
       }
     }),
     // Her não, and her Vi e gostei / Vi e não gostei (#378), which take
@@ -379,6 +388,27 @@ async function screenOf(
       .filter((film) => !onScreen.has(film))
       .map((film) => titles.get(film) ?? film),
   }
+}
+
+/** Film → who nominated it (#506), as the link names them: "você" for
+ * `person` (#935). */
+function nominationsOf(
+  front: YamlMapping,
+  person: string,
+  names: ReadonlyMap<string, string>,
+): ReadonlyMap<string, { by: string[]; yours: boolean }> {
+  const by = new Map<string, { by: string[]; yours: boolean }>()
+  for (const nomination of sessionNominations(front)) {
+    const mine = nomination.person === person
+    const name = mine ? 'você' : (names.get(nomination.person) ?? '')
+    if (name === '') continue
+    const listed = by.get(nomination.film) ?? { by: [], yours: false }
+    by.set(nomination.film, {
+      by: [...listed.by, name],
+      yours: listed.yours || mine,
+    })
+  }
+  return by
 }
 
 /** Hoje é este for `person` (#398), none while some Presente has not
@@ -488,7 +518,13 @@ export async function resolveSessionLink(
     shelf: shelfOf(front),
     ...(selected
       ? {
-          ...(await screenOf(front, sessao, selected, engine)),
+          ...(await screenOf(
+            front,
+            sessao,
+            selected,
+            engine,
+            new Map(attendees.map((p) => [p.person, p.name])),
+          )),
           ...(await tonightFor(front, sessao, selected, engine)),
           ...(await linkWanted(
             engine,

@@ -51,6 +51,8 @@ export const SESSIONS = {
     filters: 'Filtrar Sessões',
     all: 'Todas',
     pending: 'Para contar',
+    /** After Excluir (#936). */
+    deleted: 'Sessão excluída.',
     empty: 'Nenhuma Sessão ainda.',
     emptyLead:
       'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
@@ -64,8 +66,9 @@ export const SESSIONS = {
     /** Her Sessions' Estatísticas (#623). */
     stats: 'Estatísticas',
     toTell: 'para contar',
+    /** Open on the day it was opened: nothing to tell yet (#936). */
+    open: 'aberta',
     told: 'contada',
-    version: (n: number) => `versão ${n}`,
     /** The open Session's films by title, the first three (#272). */
     shelf: (titles: readonly string[], more: number) =>
       more > 0 ? `${titles.join(' · ')} e mais ${more}` : titles.join(' · '),
@@ -188,7 +191,7 @@ export const SESSIONS = {
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
     moods: 'Clima',
-    moodsLead: 'Puxa a ordem, nunca tira um filme.',
+    moodsLead: 'Os filmes do Clima vêm primeiro; nenhum sai da lista.',
     /** The Programas' chips (#402). */
     presets: 'Programas',
     presetsLead:
