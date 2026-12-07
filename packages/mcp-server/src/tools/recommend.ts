@@ -94,7 +94,7 @@ export const PANEL = [
       'um pouco variados',
       'variados',
       'bem variados',
-      'o mais variados',
+      'o mais variado possível',
     ],
   },
 ] as const

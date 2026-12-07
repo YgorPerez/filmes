@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   parseSessionRequest,
   SESSION_REQUEST_REFUSALS,
@@ -380,7 +380,7 @@ describe('the Nova Sessão form, the Série and refusals', () => {
 })
 
 const slider = () =>
-  screen.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' })
+  screen.getByRole('slider', { name: 'Conhecido ou Desconhecido' })
 
 // the Nova Sessão form, its Painel:
 it('posts the step the Dono moved a slider to', () => {
@@ -405,6 +405,19 @@ it('reads each step by its label, the default marked, and never a number (#933)'
   expect(slider().getAttribute('aria-valuetext')).toBe('Bem desconhecido')
   const panel = document.getElementById('painel')
   expect(panel?.textContent).not.toMatch(/[+−]\d/u)
+})
+
+it('names each slider by its régua and inks the track from the default, not the left (#971)', () => {
+  show()
+  const fill = () => [
+    slider().style.getPropertyValue('--fill-from'),
+    slider().style.getPropertyValue('--fill-to'),
+  ]
+  expect(fill()).toEqual(['0.5', '0.5'])
+  fireEvent.change(slider(), { target: { value: '1' } })
+  expect(fill()).toEqual(['0', '0.5'])
+  fireEvent.change(slider(), { target: { value: '5' } })
+  expect(fill()).toEqual(['0.5', '1'])
 })
 
 /** What "Ajustar o Painel" says beside it. */
@@ -979,6 +992,25 @@ describe('Só o que temos (#500), from a draft', () => {
   })
 })
 
+describe('“Mais alguém?” (#971)', () => {
+  it('says who came in, checked, when the form comes back with her', () => {
+    render(
+      <NewSession
+        options={OPTIONS}
+        draft={{ fields: { attendees: ['bruno', 'quim'] }, reading: null }}
+        added={{ person: 'quim' }}
+      />,
+    )
+    expect(screen.getByRole('status').textContent).toBe(
+      copy.addPerson.added('Quim'),
+    )
+    expect(screen.getByRole('checkbox', { name: 'Quim' })).toHaveProperty(
+      'checked',
+      true,
+    )
+  })
+})
+
 describe('today’s open Session (#548)', () => {
   const TODAY = {
     id: '2026-11-20-iara',
@@ -1005,6 +1037,27 @@ describe('today’s open Session (#548)', () => {
       screen.getByRole('button', { name: copy.another }).getAttribute('type'),
     ).toBe('button')
     expect(screen.queryByRole('button', { name: copy.submit })).toBeNull()
+  })
+
+  it('adds a Pessoa with Enter in “Mais alguém?”, asking nothing about it (#971)', async () => {
+    const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', sent)
+    try {
+      render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
+      const user = userEvent.setup()
+      await user.type(
+        screen.getByRole('textbox', {
+          name: new RegExp(copy.addPerson.label),
+        }),
+        'Rosa{Enter}',
+      )
+      expect(screen.queryByText(copy.today(['Iara']))).toBeNull()
+      const body = sent.mock.calls[0]?.[1]?.body as FormData
+      expect(body.get('pessoa-nova')).toBe('Rosa')
+      expect(body.get('tecla')).toBe('enter')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('offers nothing with no open Session of today', () => {

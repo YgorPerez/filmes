@@ -79,3 +79,56 @@
     translate: -50% -50%;
   }
 }
+
+/* A slider of the Painel (#971): a two-sided scale, so the track is plain
+ * and the ink runs only between the default's step and the chosen one
+ * (`--fill-from`, `--fill-to`, shares of the width from 0 to 1), never
+ * from the left like progress. The thumb is a round ink knob, and the
+ * shares are taken between the thumb's centers at the two ends. */
+@utility panel-range {
+  --thumb: 22px;
+  --from: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fill-from, 0));
+  --to: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fill-to, 0));
+  appearance: none;
+  background: transparent;
+
+  &::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--color-rule) var(--from),
+      var(--color-ink) var(--from) var(--to),
+      var(--color-rule) var(--to)
+    );
+  }
+
+  &::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--color-rule) var(--from),
+      var(--color-ink) var(--from) var(--to),
+      var(--color-rule) var(--to)
+    );
+  }
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-top: calc((6px - var(--thumb)) / 2);
+    border: 2px solid var(--color-surface);
+    border-radius: 9999px;
+    background: var(--color-ink);
+  }
+
+  &::-moz-range-thumb {
+    width: var(--thumb);
+    height: var(--thumb);
+    border: 2px solid var(--color-surface);
+    border-radius: 9999px;
+    background: var(--color-ink);
+  }
+}

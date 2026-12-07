@@ -69,6 +69,7 @@ import {
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Notes } from './notes'
+import { appPeople, createRefusalOf, type People } from './people'
 import { inviteAttendees } from './notifications'
 import { pageReading, type PageReading } from './reading'
 
@@ -582,6 +583,62 @@ function searchSimilar(form: FormData, notes: Notes): Response {
   return seeOther(`/sessoes/nova?${params}`)
 }
 
+/** Whether the form asks to add a Pessoa (#971): her button, or Enter
+ * with a name typed in her field. */
+const personAsked = (form: FormData) =>
+  form.get('acrescentar-pessoa') === 'sim' ||
+  (form.get('tecla') === 'enter' && field(form, 'pessoa-nova') !== undefined)
+
+/** "Acrescentar" under "Quem vai assistir?" (#971): creates the Pessoa of
+ * the name typed (not a Dono, no alias; a Dono comes in by Pessoas, with
+ * her e-mail) as the logged-in Dono, and goes back to the form as she
+ * left it, with the new Pessoa among the Presentes; or back with why not
+ * (`?pessoa-erro=`, the refusals of "Acrescentar Pessoa") and the name
+ * typed. */
+async function addPersonAndBack(
+  form: FormData,
+  owner: Owner,
+  people: Pick<People, 'create'>,
+  notes: Notes,
+): Promise<Response> {
+  const draft = draftOf(form)
+  const reading = notes.recall(field(form, 'nota'))?.reading
+  const back = (
+    fields: Partial<SessionRequestForm>,
+    query: URLSearchParams,
+  ) => {
+    const token = notes.remember({
+      warnings: [],
+      addition: null,
+      form: fields,
+      reading,
+    })
+    if (token) query.set('nota', token)
+    return seeOther(`/sessoes/nova?${query.toString()}`)
+  }
+  const name = field(form, 'pessoa-nova')
+  if (name === undefined)
+    return back(draft, new URLSearchParams({ 'pessoa-erro': 'nome' }))
+  const created = await people.create(
+    { name, aliases: [], owner: false },
+    owner,
+  )
+  if (created.exitCode !== 0)
+    return back(
+      draft,
+      new URLSearchParams({
+        'pessoa-erro': createRefusalOf(created),
+        'pessoa-nome': name.slice(0, 100),
+      }),
+    )
+  const attendees = [...(draft.attendees ?? [])]
+  if (!attendees.includes(created.output)) attendees.push(created.output)
+  return back(
+    { ...draft, attendees },
+    new URLSearchParams({ pessoa: created.output }),
+  )
+}
+
 /** "Continuar nela" (#548): to the edit of today's open Session `id`,
  * filled with what the form asks, kept in a note. Opens nothing; the
  * edit's own form saves. */
@@ -611,6 +668,8 @@ export async function sessionRequestAction(
   origin: string | undefined,
   /** "Salvar como Programa"'s engine: the app's when absent. */
   programs?: Programs,
+  /** "Acrescentar" a Pessoa's engine (#971): the app's when absent. */
+  people?: Pick<People, 'create'>,
 ): Promise<Response> {
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
@@ -624,6 +683,8 @@ export async function sessionRequestAction(
       notes,
     )
   if (searchAsked(form, 'buscar')) return searchSimilar(form, notes)
+  if (personAsked(form))
+    return addPersonAndBack(form, poster, people ?? appPeople(), notes)
   if (form.get('ler') === 'sim')
     return readSentence(form, poster.person, sessions, notes)
   const preset = field(form, 'programa')
