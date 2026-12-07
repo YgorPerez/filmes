@@ -227,6 +227,10 @@ export const SessionToldWithComments: Story = {
     })
     await expect(tape).toHaveTextContent('“dormiu no meio”')
     await expect(tape).toHaveTextContent('4 de 5 ★')
+    // Telling does not write her Diário: the tape offers it (#973).
+    await expect(
+      within(tape).getByRole('link', { name: 'Registrar no Diário' }),
+    ).toBeVisible()
   },
 }
 

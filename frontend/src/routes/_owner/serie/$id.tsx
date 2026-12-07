@@ -9,7 +9,6 @@ import { FilmScreen, UnknownFilm } from '#/ui/film-page'
 // an id out of the Catálogo is a 404. A marking made here comes back with
 // what it did in the query (`showSearch`).
 export const Route = createFileRoute('/_owner/serie/$id')({
-  staticData: { wide: true },
   validateSearch: showSearch,
   loader: async ({ params }) => {
     const page = await readFilmPage({ data: params.id })
