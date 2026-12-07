@@ -11,8 +11,9 @@ import css from '../styles.css?url'
 // The tab's icon: the orange price sticker on the black case (DESIGN.md,
 // Barra do topo), so no request for `/favicon.ico` goes unanswered.
 import icon from '#/ui/favicon.svg?url'
-import { readOwner } from '#/content/owner'
+import { ownerQuery } from '#/content/owner'
 import { NotFound } from '#/ui/lost'
+import { useClientLinks } from '#/ui/client-links'
 import { useServiceWorker } from '#/ui/service-worker'
 import { OutsideShell } from '#/ui/outside-shell'
 import { titleOf } from '#/ui/page-title'
@@ -32,9 +33,12 @@ interface RouterContext {
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  // Who is logged in, once per navigation: the Dono gate (`_owner.tsx`),
-  // `/entrar` and the 404 read it from the context.
-  beforeLoad: async () => ({ owner: await readOwner() }),
+  // Who is logged in: the Dono gate (`_owner.tsx`), `/entrar` and the 404
+  // read it from the context. It comes from the Query client, so a
+  // navigation does not wait for the server to say it again (#995).
+  beforeLoad: async ({ context: { queryClient } }) => ({
+    owner: await queryClient.ensureQueryData(ownerQuery),
+  }),
   // Each page's title, from the deepest match (`ui/page-title.ts`); an
   // address that leads nowhere is "Página não encontrada".
   head: ({ matches }) => ({
@@ -79,6 +83,7 @@ function RootNotFound() {
 
 function Root() {
   useServiceWorker()
+  useClientLinks()
   return (
     <html lang="pt-BR">
       <head>
