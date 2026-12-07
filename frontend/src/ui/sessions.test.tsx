@@ -23,6 +23,9 @@ import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
 import { SESSION_EDIT } from './session-edit.copy'
 import { SESSIONS } from './sessions.copy'
+import { SEEN_CHECK } from './seen-check.copy'
+import { TEO } from './seen-check.fixture'
+import { NOMINATE } from './nominate.copy'
 
 afterEach(() => {
   cleanup()
@@ -518,7 +521,7 @@ describe('a Session’s page, Hoje é este (#398)', () => {
 
   it('waits for the others, with the way to ask', () => {
     render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
-    expect(screen.getByText('Esperando os Votos de Iara.')).toBeTruthy()
+    expect(screen.getByText('Falta o Voto de Iara.')).toBeTruthy()
     const title = screen.queryByText('Pequenos Milagres', { selector: 'p' })
     expect(title).toBeNull()
     const ask = screen.getByRole('link', { name: ASK })
@@ -530,7 +533,9 @@ describe('a Session’s page, Hoje é este (#398)', () => {
   it('suggests from the Votos so far when the Dono asks', () => {
     const page = withTonight({ waiting: ['iara'] })
     render(<SessionScreen page={page} suggest />)
-    expect(screen.getByText('Com os Votos de agora: falta Iara.')).toBeTruthy()
+    expect(
+      screen.getByText('Com os Votos de agora. Falta o Voto de Iara.'),
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
   })
 })
@@ -652,6 +657,133 @@ describe('a Session’s page, Todos toparam (#647)', () => {
   it('without one, no banner', () => {
     render(<SessionScreen page={withTonight({})} />)
     expect(screen.queryByText(/Todos toparam/u)).toBeNull()
+  })
+})
+
+describe('a Session’s page once Hoje é este is confirmed (#966)', () => {
+  const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
+  const voteLink = '/participar/votar?sessao=x&chave=y&presente=bruno'
+  const nominateLink = '/participar/indicar?sessao=x&chave=y&presente=bruno'
+
+  it('has no Votar, QR, Indicar, Quem já viu? nor the marks of each card', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...withTonight({ confirmed: true }),
+          sessionLink,
+          voteLink,
+          nominateLink,
+          seenCheck: [TEO],
+        }}
+      />,
+    )
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.vote }),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    expect(screen.queryByRole('region', { name: SEEN_CHECK.title })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Trocar/u })).toBeNull()
+    expect(screen.queryByRole('form', { name: BILLBOARD.label })).toBeNull()
+    // The films stay, to read.
+    expect(screen.getAllByRole('article').length).toBeGreaterThan(0)
+    // Nor, in the ⋯ menu, Indicar: it redoes the list.
+    expect(screen.queryByText(NOMINATE.invite)).toBeNull()
+    cleanup()
+    render(
+      <SessionScreen
+        page={{ ...withTonight({}), sessionLink, voteLink, nominateLink }}
+      />,
+    )
+    expect(screen.getByText(NOMINATE.invite)).toBeTruthy()
+  })
+})
+
+describe('a Session’s page, Quem já viu? (#543, #966)', () => {
+  it('comes above the Cartaz, not after the films', () => {
+    render(<SessionScreen page={{ ...PAGE, seenCheck: [TEO] }} />)
+    const seen = screen.getByRole('region', { name: SEEN_CHECK.title })
+    const cartaz = screen.getByRole('form', { name: BILLBOARD.label })
+    expect(
+      seen.compareDocumentPosition(cartaz) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+})
+
+describe('a Session’s page of one Presente (#966)', () => {
+  const bruno = MODEL.attendees.filter((p) => p.owner)
+  const solo: CartazPage = {
+    ...PAGE,
+    session: { ...OPEN, attendees: OPEN.attendees.slice(0, 1) },
+    billboard: {
+      ...MODEL,
+      attendees: bruno,
+      tonight: { ...TONIGHT_FILM, waiting: ['bruno'] },
+    },
+    sessionLink: 'https://cinema.example/participar?sessao=x&chave=y',
+    voteLink: '/participar/votar?sessao=x&chave=y&presente=bruno',
+  }
+
+  it('has no Votar, QR nor Votos to wait for, and talks to her alone', () => {
+    render(<SessionScreen page={solo} />)
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.vote }),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    expect(screen.queryByText(/Voto/u)).toBeNull()
+    expect(screen.queryByRole('link', { name: ASK })).toBeNull()
+    expect(screen.getByText('Já viu um filme?')).toBeTruthy()
+    // Surpreenda-me still draws for her.
+    expect(screen.getByRole('link', { name: 'Surpreenda-me' })).toBeTruthy()
+  })
+
+  it('a group says who still owes her Voto in plain words', () => {
+    render(<SessionScreen page={withTonight({ waiting: ['bruno', 'iara'] })} />)
+    expect(screen.getByText('Falta o seu Voto e o de Iara.')).toBeTruthy()
+    expect(screen.getByText('Já viram um filme?')).toBeTruthy()
+  })
+})
+
+describe('a Session’s page, the answers from the link (#966)', () => {
+  const waiting = [
+    {
+      person: 'iara',
+      name: 'Iara',
+      groups: [],
+      answers: [],
+      seen: [
+        {
+          film: { id: 'tt9000601', title: 'Pequenos Milagres', year: 2019 },
+          reaction: 'like' as const,
+        },
+      ],
+    },
+  ]
+
+  it('asks in plain words while the Session is open', () => {
+    render(<SessionScreen page={{ ...PAGE, pairwise: waiting }} />)
+    expect(
+      screen.getByText('Viu e gostou de Pequenos Milagres (2019)'),
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Gravar no gosto de Iara' }),
+    ).toBeTruthy()
+  })
+
+  it('is gone once the Session is counted', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          session: { ...OPEN, open: false },
+          billboard: TOLD,
+          pairwise: waiting,
+        }}
+      />,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Gravar no gosto de Iara' }),
+    ).toBeNull()
   })
 })
 

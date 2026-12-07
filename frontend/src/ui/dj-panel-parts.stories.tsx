@@ -54,6 +54,6 @@ export const Moved: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('link', { name: /^Painel:/u }),
-    ).toHaveTextContent('Bem desconhecido · Variados')
+    ).toHaveTextContent('Painel: Bem desconhecido · Variados')
   },
 }

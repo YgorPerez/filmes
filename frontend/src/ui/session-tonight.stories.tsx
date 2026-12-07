@@ -17,7 +17,7 @@ const meta = {
       reason: 'Porque você e Iara gostam de Rui Tavares',
       confirmed: false,
     },
-    waiting: [],
+    waiting: { you: false, others: [] },
     shown: true,
     confirm: { action: '/sessoes/2026-11-20-iara/hoje' },
     ask: '/sessoes/2026-11-20-iara?sugestao=sim',
@@ -38,9 +38,12 @@ export const Suggested: Story = {
 }
 
 export const Waiting: Story = {
-  args: { waiting: ['Iara', 'Teo'], shown: false },
+  args: { waiting: { you: true, others: ['Iara', 'Teo'] }, shown: false },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await expect(
+      page.getByText('Falta o seu Voto e os de Iara e Teo.'),
+    ).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Sugerir com os Votos de agora' }),
     ).toBeVisible()
@@ -49,10 +52,12 @@ export const Waiting: Story = {
 }
 
 export const SoFar: Story = {
-  args: { waiting: ['Teo'] },
+  args: { waiting: { you: false, others: ['Teo'] } },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText('Com os Votos de agora: falta Teo.'),
+      within(canvasElement).getByText(
+        'Com os Votos de agora. Falta o Voto de Teo.',
+      ),
     ).toBeVisible()
   },
 }
@@ -89,8 +94,18 @@ export const Confirmed: Story = {
     },
   },
   play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
     await expect(
-      within(canvasElement).getByRole('link', { name: 'conte como foi' }),
+      page.getByRole('link', { name: 'conte como foi' }),
+    ).toBeVisible()
+    // One sentence, no gap before its period (#966).
+    await expect(
+      page.getByText(
+        (_, node) =>
+          node?.tagName === 'P' &&
+          node.textContent ===
+            'Os Votos fecharam. Depois do filme, conte como foi.',
+      ),
     ).toBeVisible()
   },
 }
