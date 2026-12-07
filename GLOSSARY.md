@@ -315,7 +315,7 @@ O quanto um filme se parece com um filme de referência, de 0 a 1: genoma, tags 
 _Evitar_: semelhança, distância
 
 **Diversidade** [diversity, `diversity`]:
-O quanto a Recomendação evita filmes parecidos entre si. Na ordem final (MMR, #177), cada lugar vai para o filme com a melhor pontuação da Regra de escolha descontada da maior Parecença com os filmes já escolhidos acima dele (`[diversity]` em `config/weights.toml`). O `evaluate` a mede pela Parecença média no top 5.
+O quanto uma lista tem filmes diferentes entre si. O `evaluate` a mede pela Parecença média no top 5. A ordem não a busca: o MMR (#177) e a régua Parecidos entre si ↔ Variados saíram em 2026-12-07 (#998).
 _Evitar_: variedade, mistura
 
 **Versão da Sessão** [session version, `SessionVersion`]:
