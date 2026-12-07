@@ -104,8 +104,16 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   expect(await posters(page).count()).toBeLessThan(118)
   await snap(page, info, 'galeria-fim')
 
+  // #990: a poster opens the film's page in a sheet over the grid, which
+  // links the page itself.
   await posters(page).last().getByRole('link').first().click()
-  await expect(page).toHaveURL(/\/filme\/tt\d+$/)
+  const sheet = page.getByRole('dialog')
+  await expect(
+    sheet.getByRole('heading', { name: 'Filme', exact: true }),
+  ).toBeVisible()
+  await expect(page).toHaveURL(/\/galeria$/)
+  await sheet.getByRole('link', { name: 'Abrir página' }).click()
+  await expect(page).toHaveURL(/\/(filme|serie)\/tt\d+$/)
 })
 
 // The editorial shelves (#658): a link of the row opens the Galeria with

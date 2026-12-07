@@ -1,8 +1,8 @@
 import type { FilmPage, PageEpisode, ShowPageProgress } from '@filmes/engine'
 import type { ShowDone } from '#/content/show-progress'
 import { SEASONS_ANCHOR, SHOW_MARK_PATH } from '#/content/show-progress'
-import { buttonVariants } from './kit/button-variants'
-import { Icon } from './kit/icon'
+import { buttonClass } from './ds/button'
+import { Icon } from './ds/icons'
 import { PostForm } from './kit/post-form'
 import { ShowDoneStatus, ShowFormFields } from './show-progress'
 import { personTarget } from './show-form-target'
@@ -14,6 +14,9 @@ import { SHOW_SEASONS } from './show-seasons.copy'
 // watched a "Marcar até aqui" that marks every episode up to it, "sem data"
 // (#520's route, coming back here). Specials are not listed: the Progresso
 // leaves them out, and nothing marks up to one.
+//
+// The redesign (#990): the design system's tones, each episode a row of
+// 44px at least.
 
 const minutes = (n: number | null) => (n === null ? null : `${n}min`)
 
@@ -21,15 +24,13 @@ const minutes = (n: number | null) => (n === null ? null : `${n}min`)
 function Where({ progress }: { progress: ShowPageProgress }) {
   const { last, next } = progress
   if (next === null)
-    return <p className="font-semibold">{SHOW_SEASONS.finished(last)}</p>
+    return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
   return (
-    <div className="flex flex-col gap-2xs">
-      <p className="text-meta text-ink-2">
+    <div className="flex flex-col gap-1 rounded-md bg-sunken px-3.5 py-3">
+      <p className="text-caption text-fg-2">
         {last === null ? SHOW_SEASONS.notStarted : SHOW_SEASONS.stopped(last)}
       </p>
-      <p className="font-semibold">
-        {SHOW_SEASONS.next(next.code, next.title)}
-      </p>
+      <p className="text-title-s">{SHOW_SEASONS.next(next.code, next.title)}</p>
     </div>
   )
 }
@@ -57,7 +58,7 @@ function MarkUpTo({
             type="submit"
             disabled={busy}
             aria-label={SHOW_SEASONS.markLabel(episode.code, page.title)}
-            className={buttonVariants({ variant: 'link' })}
+            className={buttonClass({ variant: 'quiet' })}
           >
             {busy ? SHOW_SEASONS.marking : SHOW_SEASONS.mark}
           </button>
@@ -79,19 +80,21 @@ function EpisodeRow({
   page: FilmPage
 }) {
   return (
-    <li className="flex items-center justify-between gap-md border-b border-dashed border-rule py-xs last:border-b-0">
+    <li className="flex min-h-11 items-center justify-between gap-3 border-b border-line py-2 last:border-b-0">
       <div className="flex min-w-0 flex-col">
-        <span className="flex items-center gap-xs">
-          <span className="font-display text-meta-strong">{episode.code}</span>
-          <span className="truncate">{episode.title}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 text-control-s tabular-nums">
+            {episode.code}
+          </span>
+          <span className="truncate text-body-m">{episode.title}</span>
           {seen && (
-            <span className="inline-flex items-center gap-2xs text-meta text-ink-2">
-              <Icon name="check" className="size-[14px]" />
+            <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-2">
+              <Icon name="check" size={14} />
               {SHOW_SEASONS.watched}
             </span>
           )}
         </span>
-        <span className="text-meta text-ink-2">
+        <span className="text-caption text-fg-2 tabular-nums">
           {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
         </span>
       </div>
@@ -119,12 +122,9 @@ export function ShowSeasons({
     <section
       id={SEASONS_ANCHOR}
       aria-labelledby={`${SEASONS_ANCHOR}-titulo`}
-      className="flex scroll-mt-2xl flex-col gap-lg"
+      className="flex scroll-mt-6 flex-col gap-4"
     >
-      <h2
-        id={`${SEASONS_ANCHOR}-titulo`}
-        className="font-display text-label text-ink-2 uppercase"
-      >
+      <h2 id={`${SEASONS_ANCHOR}-titulo`} className="text-title-m">
         {SHOW_SEASONS.title}
       </h2>
       {done && page.viewer && (
@@ -136,10 +136,8 @@ export function ShowSeasons({
       )}
       {progress && <Where progress={progress} />}
       {page.seasons.map((season) => (
-        <div key={season.number} className="flex flex-col gap-xs">
-          <h3 className="font-display text-row-title">
-            {SHOW_SEASONS.season(season.number)}
-          </h3>
+        <div key={season.number} className="flex flex-col gap-1">
+          <h3 className="text-title-s">{SHOW_SEASONS.season(season.number)}</h3>
           <ul aria-label={SHOW_SEASONS.season(season.number)}>
             {season.episodes.map((episode) => (
               <EpisodeRow
