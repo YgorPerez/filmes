@@ -7,7 +7,7 @@ export const PAIRWISE = {
     `Toque no filme que você gostou mais, se viu os dois. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
   progress: (n: number, total: number) => `Pergunta ${n} de ${total}`,
   canStop: 'Pode parar quando quiser.',
-  skip: 'Não vi algum dos dois',
+  skip: 'Não vi um dos dois',
   failed: 'Não deu para guardar essa resposta. Responda a pergunta abaixo.',
   doneTitle: 'Obrigado!',
   done: (owner: string | null) =>

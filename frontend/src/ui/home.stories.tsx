@@ -34,7 +34,9 @@ export const Guiding: Story = {
 }
 
 export const HalfwayThroughTheGuide: Story = {
-  args: { home: { ...HOME_DATA, setup: setupOf({ taste: 'done' }, 10) } },
+  args: {
+    home: { ...HOME_DATA, latest: null, setup: setupOf({ taste: 'done' }, 10) },
+  },
 }
 
 export const WithShelves: Story = {

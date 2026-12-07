@@ -790,7 +790,7 @@ async function answerTwoQuestions(participant: Page, info: TestInfo) {
     )
   await question.getByRole('button', { name: chosen }).click()
   await expect(question).toContainText('Pergunta 2 de 10')
-  await question.getByRole('button', { name: 'Não vi algum dos dois' }).click()
+  await question.getByRole('button', { name: 'Não vi um dos dois' }).click()
   await expect(question).toContainText('Pergunta 3 de 10')
   return { question, chosen, other }
 }
