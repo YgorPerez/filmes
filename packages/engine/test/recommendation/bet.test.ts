@@ -8,7 +8,7 @@
 // the neighbours predict 8,31, an 8,84 once calibrated to his own Notas
 // (#210), and he has no Fact on it. The other films
 // they predict are ones he rated, with plenty of Evidence.
-import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -922,35 +922,22 @@ feedback:
   })
 })
 
-// The bet's fit (#528). MovieLens users 210, 220 and 230 share Rosa's three
-// Notas and give 10 of 10 to Curta Luminoso (52801, Comedy and Drama,
-// 1h10), Arquivo Vivo (52802, Comedy and Documentary), Noite de Lobos
-// (52803, Horror) and Riso Solto (52804, Comedy): the same Nota prevista
-// for all four, and the seed `rosa-68` draws them in that order. Contrarregra
-// (52805, Comedy), by the director of her Notas, is on her list. The five
-// have 900 votes, Candidatos only with `min_votes` lowered.
+// Any film may be the bet (#999, which takes back #528). MovieLens users
+// 210, 220 and 230 share Rosa's three Notas and give 10 of 10 to Curta
+// Luminoso (52801, Comedy and Drama, 1h10), Arquivo Vivo (52802, Comedy and
+// Documentary), Noite de Lobos (52803, Horror) and Riso Solto (52804,
+// Comedy): the same Nota prevista for all four, and the seed `rosa-68` draws
+// them in that order. Contrarregra (52805, Comedy), by the director of her
+// Notas, is on her list. The five have 900 votes, Candidatos only with
+// `min_votes` lowered.
 const SHORT = 'tt9052801'
-const DOCUMENTARY = 'tt9052802'
-const HORROR = 'tt9052803'
-const COMEDY = 'tt9052804'
-const ON_THE_LIST = 'tt9052805'
 
-const fitWeights = (
-  fixture: Fixture,
-  ...more: ReadonlyArray<readonly [string, string]>
-) =>
+const fitWeights = (fixture: Fixture) =>
   betWeights(
     fixture,
     ['min_shared = 5', 'min_shared = 3'],
     ['min_votes = 1000', 'min_votes = 900'],
-    ...more,
   )
-
-const ANY_RUNTIME = ['min_runtime = 80', 'min_runtime = 0'] as const
-const NO_GENRE_LEFT_OUT = [
-  'excluded_genres = ["Documentary"]',
-  'excluded_genres = []',
-] as const
 
 const rosa = (fixture: Fixture, vars: Vars, more: object = {}) =>
   engineRecommendation(
@@ -959,87 +946,19 @@ const rosa = (fixture: Fixture, vars: Vars, more: object = {}) =>
     vars,
   )
 
-describe('what the bet may be (#528)', () => {
-  test('a short film with the best draw is skipped', async () => {
+describe('what the bet may be (#999)', () => {
+  test('the best draw is the bet, a short film too', async () => {
     const fixture = useFixture()
-    const loose = fitWeights(fixture, ANY_RUNTIME, NO_GENRE_LEFT_OUT)
 
-    expect(bets(await rosa(fixture, loose))).toEqual([[5, SHORT]])
-    expect(
-      bets(await rosa(fixture, fitWeights(fixture, NO_GENRE_LEFT_OUT))),
-    ).toEqual([[5, DOCUMENTARY]])
+    expect(bets(await rosa(fixture, fitWeights(fixture)))).toEqual([[5, SHORT]])
   })
 
-  test('a documentary with the best draw is skipped', async () => {
-    const fixture = useFixture()
-    const out = await rosa(fixture, fitWeights(fixture))
-
-    expect(bets(out)).toEqual([[5, COMEDY]])
-    expect(ids(out)).not.toContain(SHORT)
-    expect(ids(out)).not.toContain(DOCUMENTARY)
-  })
-
-  test('with no candidate left, the 5th place goes to the Regra', async () => {
-    const fixture = useFixture()
-    const vars = fitWeights(fixture, ['min_runtime = 80', 'min_runtime = 120'])
-    const plain = await engineRecommendation(
-      fixture,
-      { attendees: ['rosa'] },
-      vars,
-    )
-    const out = await rosa(fixture, vars)
-
-    expect(bets(out)).toEqual([])
-    expect(ids(out)).toEqual(ids(plain))
-  })
-})
-
-describe('what the bet may be (#528)', () => {
-  test('with no Clima, it shares a genre with the list', async () => {
-    const fixture = useFixture()
-    const out = await rosa(fixture, fitWeights(fixture))
-
-    // Noite de Lobos draws ahead of Riso Solto, but the list is comedy.
-    expect(ids(out)).toContain(ON_THE_LIST)
-    expect(ids(out)).not.toContain(HORROR)
-    expect(bets(out)).toEqual([[5, COMEDY]])
-  })
-
-  test('it shares a genre with the Climas asked', async () => {
+  test('a Clima asked does not narrow the bet to its genres', async () => {
     const fixture = useFixture()
     const vars = fitWeights(fixture)
 
     expect(bets(await rosa(fixture, vars, { moods: ['assustador'] }))).toEqual([
-      [5, HORROR],
-    ])
-    expect(bets(await rosa(fixture, vars, { moods: ['pra rir'] }))).toEqual([
-      [5, COMEDY],
-    ])
-  })
-
-  test('a Clima of popularity leaves it to the list', async () => {
-    const fixture = useFixture()
-    const vars = fitWeights(fixture)
-
-    expect(bets(await rosa(fixture, vars, { moods: ['conhecido'] }))).toEqual([
-      [5, COMEDY],
-    ])
-  })
-})
-
-describe('what the bet may be (#528)', () => {
-  test('a Clima that asks for documentaries lets one be the bet', async () => {
-    const fixture = useFixture()
-    const config = join(fixture.root, 'config-test')
-    cpSync(join(ROOT, 'config'), config, { recursive: true })
-    appendFileSync(
-      join(config, 'moods.toml'),
-      '\n[documental]\ntags = ["documentary"]\ngenres = []\nimdb_genres = ["Documentary"]\n',
-    )
-    const vars = { ...fitWeights(fixture), FILMES_CONFIG: config }
-
-    expect(bets(await rosa(fixture, vars, { moods: ['documental'] }))).toEqual([
-      [5, DOCUMENTARY],
+      [5, SHORT],
     ])
   })
 })

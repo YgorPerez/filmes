@@ -104,7 +104,6 @@ import {
 } from './kept.ts'
 import { nominationLine, nominatorNames } from './nomination.ts'
 import { moodSupport, notMoods, type MoodSupport } from './mood-support.ts'
-import { betFits, onlyMoodsOf } from './bet-fit.ts'
 import { resolveMoods } from './moods.ts'
 import { resolveTags } from './tag-vocabulary.ts'
 import { resolvePanel, type Panel } from './panel.ts'
@@ -796,8 +795,6 @@ const drawBet = (
     readonly pool: ReadonlyArray<Ordered>
     readonly candidates: ReadonlyArray<Ordered>
     readonly regular: ReadonlyArray<Ordered>
-    /** The films on the list the bet completes (#528). */
-    readonly listed: ReadonlyArray<string>
     readonly slots: number
   },
 ): RankEffect<BetFill> =>
@@ -807,21 +804,9 @@ const drawBet = (
     const taken = new Set(regular.map(idOf))
     const byId = new Map(candidates.map((item) => [item.film.id, item]))
     const open = candidates.filter((item) => !taken.has(item.film.id))
-    const fit = yield* betFits(
-      r.db,
-      weights.bet,
-      {
-        moods: r.round.moods,
-        onlyMoods: yield* onlyMoodsOf(r.options.constraints ?? []),
-      },
-      open.map((item) => item.film),
-      draw.listed,
-    )
     const drawn = drawBets(
       seed,
-      open
-        .filter((item) => fit.has(item.film.id))
-        .flatMap((item) => betOdds.get(item.film.id) ?? []),
+      open.flatMap((item) => betOdds.get(item.film.id) ?? []),
       weights.bet.min_predicted,
       policy.floors,
     ).flatMap((id) => byId.get(id) ?? [])
@@ -856,7 +841,6 @@ const withBet = (
   r: Ranking,
   betOdds: ReadonlyMap<string, BetCandidate>,
   pool: ReadonlyArray<Ordered>,
-  chosen: ReadonlyArray<Ordered>,
   places: number,
   slots: { readonly count: number; readonly beforeFirst: number },
 ): RankEffect<BetFill> =>
@@ -883,7 +867,6 @@ const withBet = (
       pool,
       candidates,
       regular,
-      listed: [...chosen, ...regular].map((item) => item.film.id),
       slots: count,
     })
   })
@@ -914,7 +897,7 @@ const placeFresh = (
     const { regular, bets, cautious } =
       first === undefined
         ? noBets(yield* fill(r, ordered, count))
-        : yield* withBet(r, betOdds, ordered, [], count, {
+        : yield* withBet(r, betOdds, ordered, count, {
             count: places.length,
             beforeFirst: first - 1,
           })
@@ -1019,7 +1002,6 @@ const placeRegenerated = (
       r,
       betOdds,
       others,
-      fixed,
       places,
       {
         count: open.length,

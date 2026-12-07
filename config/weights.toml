@@ -185,12 +185,6 @@ min_success_rate = 0.3
 max_predicted_increase = 2.0
 min_predicted_floor = 6.0
 stop_failures = 5
-# O que a Aposta pode ser (#528): pelo menos `min_runtime` minutos, nenhum dos
-# `excluded_genres` do IMDb e um gênero do IMDb em comum com os 3 primeiros dos
-# Climas pedidos ou, sem Clima com gênero, com os da lista que a Aposta
-# completa. Um Clima ou um "só de" que pede um gênero excluído o libera.
-min_runtime = 80
-excluded_genres = ["Documentary"]
 
 [pairwise]
 # Perguntas par a par (#181): quantos pares cada Presente responde (ou pula)
