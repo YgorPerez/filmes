@@ -556,13 +556,15 @@ const openAsBruno = (request: Parameters<typeof recommendSession>[0]) =>
   )
 
 /** Runs `steps` as a Presente with no login, in a context of her own that
- * closes after; she starts at `href` when it is given. */
+ * closes after; she starts at `href` when it is given. `javaScript: false`
+ * runs her without it. */
 async function asParticipant(
   browser: Browser,
   href: string | undefined,
   steps: (participant: Page, guest: BrowserContext) => Promise<void>,
+  { javaScript = true }: { javaScript?: boolean } = {},
 ) {
-  const guest = await browser.newContext()
+  const guest = await browser.newContext({ javaScriptEnabled: javaScript })
   try {
     const participant = await guest.newPage()
     if (href !== undefined) await participant.goto(href)
@@ -779,6 +781,7 @@ async function asSharedGuest(
     participant: Page,
     guest: { name: string; titles: string[] },
   ) => Promise<void>,
+  options: { javaScript?: boolean } = {},
 ) {
   const { person, name } = guestOf(info)
   const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
@@ -788,7 +791,12 @@ async function asSharedGuest(
     person,
   )
   const guest = { name, titles: opened.films.map((film) => film.title) }
-  await asParticipant(browser, href, (participant) => steps(participant, guest))
+  await asParticipant(
+    browser,
+    href,
+    (participant) => steps(participant, guest),
+    options,
+  )
   return guest
 }
 
@@ -1094,6 +1102,48 @@ test('each Presente votes on the films; a no swaps the film and the Session is r
     await expectSwapped(page, [first, second, third])
     await snap(page, info, 'sessao-cartaz-depois-dos-votos')
   })
+})
+
+// Without JavaScript (#1038): each button asks for the deck again on the
+// next card, and the last one posts every Voto, as the deck does with it.
+test('without JavaScript, a Presente votes card by card and her no swaps the film', async ({
+  page,
+  browser,
+}, info) => {
+  await asSharedGuest(
+    { page, browser },
+    info,
+    async (participant, { name, titles }) => {
+      const [first, second, third] = titles
+      const yes = participant.getByRole('button', { name: 'Sim', exact: true })
+      await expect(participant.getByText(name, { exact: true })).toBeVisible()
+      await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+
+      await expect(
+        participant.getByRole('heading', { name: deckTitle(first) }),
+      ).toBeVisible()
+      await expect(participant.getByText('Filme 1 de 3')).toBeVisible()
+      await snap(participant, info, 'sessao-votar-sem-js')
+      await yes.click()
+      await expect(participant.getByText('Filme 2 de 3')).toBeVisible()
+      await expect(
+        participant.getByRole('heading', { name: deckTitle(second) }),
+      ).toBeVisible()
+      await participant
+        .getByRole('button', { name: 'Não', exact: true })
+        .click()
+      await expect(participant.getByText('Filme 3 de 3')).toBeVisible()
+      await yes.click()
+
+      await expect(participant.getByRole('status')).toHaveText(
+        'Pronto, seus votos contaram e a lista da noite foi refeita.',
+      )
+      await snap(participant, info, 'sessao-votos-sem-js')
+      await page.reload()
+      await expectSwapped(page, [first, second, third])
+    },
+    { javaScript: false },
+  )
 })
 
 // The trailer in place (#636): on the Session link, the film sheet plays
