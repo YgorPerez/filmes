@@ -740,10 +740,35 @@ async function expectSwapped(
 // two films she liked more; the answers wait on the Session's page until
 // the Dono records them.
 
-/** Prefers one film of the first pair and has not seen the second pair;
- * gives the form and the two films of the first pair. */
+/** The fixture's groups (`tests/fixture/config/film_groups.toml`, #940). */
+const FIXTURE_GROUPS = [
+  'Faróis e marés',
+  'Barulho e fronteira',
+  'Casa cheia',
+  'Inverno e estrada',
+]
+
+/** The Escolha de grupo comes first for a Presente with few Notas (#415,
+ * #940): she picks "Faróis e marés". */
+async function pickAGroup(participant: Page, info: TestInfo) {
+  const groups = participant.getByRole('form', {
+    name: 'Qual destes grupos tem mais a sua cara?',
+  })
+  await expect(groups.getByRole('checkbox')).toHaveCount(FIXTURE_GROUPS.length)
+  for (const group of FIXTURE_GROUPS)
+    await expect(groups.getByRole('checkbox', { name: group })).toBeVisible()
+  await snap(participant, info, 'escolha-de-grupo')
+  await groups.getByRole('checkbox', { name: FIXTURE_GROUPS[0] }).check()
+  await expect(groups).toContainText('1 de 3 escolhidos')
+  await groups.getByRole('button', { name: 'Pronto' }).click()
+}
+
+/** Picks a group, then prefers one film of the first pair and has not
+ * seen the second pair; gives the form and the two films of the first
+ * pair. */
 async function answerTwoQuestions(participant: Page, info: TestInfo) {
   await participant.getByRole('link', { name: 'Responder perguntas' }).click()
+  await pickAGroup(participant, info)
   const question = participant.getByRole('form', {
     name: 'Qual dos dois você gostou mais?',
   })
@@ -772,6 +797,7 @@ async function brunoRecordsAnswers(
   await page.reload()
   const answers = page.getByRole('form', { name })
   await expect(answers.getByRole('listitem')).toHaveText([
+    'Escolheu o grupo Faróis e marés: O Farol de Areia, Cidade de Vidro, Maré Baixa',
     `Preferiu ${chosen} a ${other}`,
   ])
   await snap(page, info, 'sessao-perguntas-dono')
