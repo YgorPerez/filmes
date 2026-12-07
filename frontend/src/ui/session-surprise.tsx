@@ -41,6 +41,14 @@ function InPlace({
   )
 }
 
+type DrawnProps = {
+  page: string
+  surprise: Surprise
+  look: SurpriseLook | null
+  confirm: Confirm
+  heading: string
+}
+
 /** The draw itself: the poster, the title, its Motivo, how the draw
  * weighs, "Hoje é este" (Hoje é este's Confirmar), "Outro" and "Deixa pra
  * lá"; once "Outro" drew them all, "Sortear de novo". */
@@ -50,13 +58,7 @@ function Drawn({
   look,
   confirm,
   heading,
-}: {
-  page: string
-  surprise: Surprise
-  look: SurpriseLook | null
-  confirm: Confirm
-  heading: string
-}) {
+}: DrawnProps) {
   const ask = `${page}?surpresa=sim`
   return (
     <>

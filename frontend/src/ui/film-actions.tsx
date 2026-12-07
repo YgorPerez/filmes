@@ -59,9 +59,9 @@ const similarPath = (film: string, kind: Kind) =>
 
 /** The page's first button (#970): what fits a film she saw, one she
  * wants, one she has not met. */
-export type Lead = 'diary' | 'want' | 'similar'
+type Lead = 'diary' | 'want' | 'similar'
 
-export const leadOf = (viewer: FilmPageViewer): Lead =>
+const leadOf = (viewer: FilmPageViewer): Lead =>
   viewer.seen || viewer.rating ? 'diary' : viewer.watchlist ? 'similar' : 'want'
 
 /** Her Lista do filmes, not an import's: the page can take the film off

@@ -211,12 +211,7 @@ function PlainPopular({
   )
 }
 
-export function TagPicker({
-  popular,
-  chips,
-  search,
-  live,
-}: {
+type TagPickerProps = {
   /** The tags of the most Candidatos (`popularTags`). */
   popular: readonly PopularTag[]
   /** The chips' state (`useTagChips`). */
@@ -225,7 +220,9 @@ export function TagPicker({
   search: (text: string) => Promise<TagAnswer>
   /** The JavaScript runs: the field searches and the chips show. */
   live: boolean
-}) {
+}
+
+export function TagPicker({ popular, chips, search, live }: TagPickerProps) {
   const field = useId()
   const hint = useId()
   const [query, setQuery] = useState('')

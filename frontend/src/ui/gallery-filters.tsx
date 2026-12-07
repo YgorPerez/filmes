@@ -376,15 +376,7 @@ function useFormGeneration(search: GallerySearch) {
   return [shown.generation, emitted] as const
 }
 
-export function GalleryFilters({
-  options,
-  search,
-  onSearch,
-  path = GALLERY_PATH,
-  keep = {},
-  marks = true,
-  shelves = false,
-}: {
+type GalleryFiltersProps = {
   options: GalleryView['options']
   search: GallerySearch
   onSearch?: (next: GallerySearch) => void
@@ -397,7 +389,17 @@ export function GalleryFilters({
   marks?: boolean
   /** The shelves are on the page, "Os 250 de maior nota" with them. */
   shelves?: boolean
-}) {
+}
+
+export function GalleryFilters({
+  options,
+  search,
+  onSearch,
+  path = GALLERY_PATH,
+  keep = {},
+  marks = true,
+  shelves = false,
+}: GalleryFiltersProps) {
   const kept = new URLSearchParams(keep).toString()
   const cleared = kept === '' ? path : `${path}?${kept}`
   const [generation, emitted] = useFormGeneration(search)

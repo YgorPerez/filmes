@@ -652,24 +652,20 @@ function DraftList({
   )
 }
 
-/** The bar stuck to the bottom in place of the tabs (the one action bar, #943): the last Notas
- * of the draft on small discs, how many she has toward the goal, and
- * Pronto, the screen's one orange button, which posts the draft (by
- * `fetch` once the JavaScript is in). With nothing to send, Pronto is a
- * plain option, not the orange (#274), and says so instead of posting. */
-function RatingBar({
-  draft,
-  count,
-  goal,
-  onSend,
-  onAnswer,
-}: {
+type RatingBarProps = {
   draft: Draft
   count: number
   goal: number
   onSend: () => void
   onAnswer: OnAnswer
-}) {
+}
+
+/** The bar stuck to the bottom in place of the tabs (the one action bar, #943): the last Notas
+ * of the draft on small discs, how many she has toward the goal, and
+ * Pronto, the screen's one orange button, which posts the draft (by
+ * `fetch` once the JavaScript is in). With nothing to send, Pronto is a
+ * plain option, not the orange (#274), and says so instead of posting. */
+function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
   const rated = Object.entries(draft.ratings)
   const { onSubmit, busy, failed } = useFetchForm(onAnswer)
   const [empty, setEmpty] = useState(false)

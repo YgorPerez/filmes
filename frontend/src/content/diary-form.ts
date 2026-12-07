@@ -32,7 +32,7 @@ const BR_DAY = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
 
 /** A day of the calendar, `YYYY-MM-DD`, from dd/mm/aaaa or ISO; undefined
  * when it is neither or no such day (31/02). */
-export function dayOf(text: string): string | undefined {
+function dayOf(text: string): string | undefined {
   const br = BR_DAY.exec(text)
   const iso = br
     ? `${br[3]}-${br[2]?.padStart(2, '0')}-${br[1]?.padStart(2, '0')}`

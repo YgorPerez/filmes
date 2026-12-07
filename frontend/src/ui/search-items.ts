@@ -4,6 +4,8 @@
 
 import type { EntityMatch, FilmMatch } from '@filmes/engine'
 import { CATALOG_SEARCH } from './catalog-search.copy'
+import type { SearchAnswer } from '#/platform/catalog-search'
+import type { ComboOption } from './catalog-combobox'
 
 export type SearchItem = {
   key: string
@@ -79,3 +81,14 @@ export function nameItem(entity: EntityMatch): SearchItem {
     ].join(' · '),
   }
 }
+
+/** A found film as a combobox option. */
+const filmOption = (film: FilmMatch): ComboOption<FilmMatch> => ({
+  key: film.id,
+  item: filmItem(film),
+  value: film,
+})
+
+/** The films of an answer as the combobox's options. */
+export const filmOptions = (answer: SearchAnswer) =>
+  'found' in answer ? answer.found.films.map(filmOption) : []

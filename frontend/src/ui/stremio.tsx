@@ -234,19 +234,17 @@ function PlainForm({
   )
 }
 
+type StremioSectionProps = {
+  slug: string
+  panel: StremioPanel | null
+  answer?: StremioAnswer
+}
+
 /** Her Stremio ficha on her page: whether she is connected, the link
  * right after connecting, "Conectar ao Stremio" or a new link and
  * "Desconectar", the Trakt help, and her questions. `panel` null: the
  * engine cannot run here, no ficha. */
-export function StremioSection({
-  slug,
-  panel,
-  answer,
-}: {
-  slug: string
-  panel: StremioPanel | null
-  answer?: StremioAnswer
-}) {
+export function StremioSection({ slug, panel, answer }: StremioSectionProps) {
   if (panel === null) return null
   const year =
     panel.since === null ? undefined : Number(panel.since.slice(0, 4))

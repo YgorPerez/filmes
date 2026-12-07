@@ -181,6 +181,16 @@ function MoreButton({ open }: { open: () => void }) {
   )
 }
 
+type CardTextProps = {
+  film: Film
+  titleId: string
+  /** The top card's title, which takes the focus. */
+  heading: RefObject<HTMLHeadingElement | null> | undefined
+  prediction: string | null
+  synopsis: string | null
+  reason: string | null
+}
+
 /** The card's words over the poster's foot: NOVO, the title, the original
  * title, the ClassInd badge, the public facts, her own Nota prevista, and
  * what the film is about and why it is here: the synopsis's first
@@ -192,15 +202,7 @@ function CardText({
   prediction,
   synopsis,
   reason,
-}: {
-  film: Film
-  titleId: string
-  /** The top card's title, which takes the focus. */
-  heading: RefObject<HTMLHeadingElement | null> | undefined
-  prediction: string | null
-  synopsis: string | null
-  reason: string | null
-}) {
+}: CardTextProps) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2xs">
       {/* A film that came in after her last Voto (#380), over the

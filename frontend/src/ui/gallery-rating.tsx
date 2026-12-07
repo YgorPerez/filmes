@@ -220,6 +220,10 @@ function useDraft(
     }
     setLocal(next)
     setOpen(null)
+    // What is left to save, told as it changes: her shared Notas (as just
+    // saved) and the rest kept here.
+    const kept = shared ? Object.keys(loadDraft(person).ratings).length : 0
+    onUnsaved?.(kept + Object.keys(next).length > 0)
   }
   const send = () => {
     sent.current = true
@@ -229,9 +233,6 @@ function useDraft(
   const draft: PendingDraft = { ...ratings, ...local }
   const unsaved = Object.keys(draft).length > 0
   useBeforeUnload(unsaved, sent)
-  useEffect(() => {
-    if (!sent.current) onUnsaved?.(unsaved)
-  }, [unsaved, onUnsaved])
   const given = Object.values(draft).filter((v) => v !== 'seen').length
   return { draft, given, open, setOpen, mark, send }
 }
@@ -398,6 +399,15 @@ function Films({
   )
 }
 
+type RatingPageProps = {
+  view: Page
+  gallery: GalleryView
+  more?: MorePages
+  search: RatingModeSearch
+  onSearch?: (next: RatingModeSearch) => void
+  onUnsaved?: (unsaved: boolean) => void
+}
+
 function RatingPage({
   view,
   gallery,
@@ -405,14 +415,7 @@ function RatingPage({
   search,
   onSearch,
   onUnsaved,
-}: {
-  view: Page
-  gallery: GalleryView
-  more?: MorePages
-  search: RatingModeSearch
-  onSearch?: (next: RatingModeSearch) => void
-  onUnsaved?: (unsaved: boolean) => void
-}) {
+}: RatingPageProps) {
   const state = useDraft(
     view.person,
     view.self,

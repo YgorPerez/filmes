@@ -19,6 +19,19 @@ export type TraktLinkView = {
   user: string | null
 }
 
+type TraktSyncProps = {
+  slug: string
+  name: string
+  own: boolean
+  link: TraktLinkView
+  /** Why the last read of hers did not go, said here, under its forms. */
+  refusal?: string
+  /** The ZIP's steps and upload. */
+  zip?: ReactNode
+  /** The ZIP's fold opens (its upload came back refused). */
+  zipOpen?: boolean
+}
+
 /** The one Trakt slip of a Pessoa's import page (#269, #274), with one
  * way recommended. On her own page: connect her account (`/trakt`), read
  * then at each new Session; once connected or linked to a public profile,
@@ -34,18 +47,7 @@ export function TraktSync({
   refusal,
   zip,
   zipOpen = false,
-}: {
-  slug: string
-  name: string
-  own: boolean
-  link: TraktLinkView
-  /** Why the last read of hers did not go, said here, under its forms. */
-  refusal?: string
-  /** The ZIP's steps and upload. */
-  zip?: ReactNode
-  /** The ZIP's fold opens (its upload came back refused). */
-  zipOpen?: boolean
-}) {
+}: TraktSyncProps) {
   if (!link.available)
     return (
       <Section id="trakt" title={COPY.title} lead={COPY.zipOnly}>
