@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
 // The edit form of an open Session (#372): filled with the current
 // version, posting to its route, and the pages with no form.
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
+import { DJ_PANEL } from './dj-panel.copy'
+import { POPULARITY } from './dj-panel.fixture'
+import { PROGRAMS } from './programs.copy'
+import { WITH_PEOPLE } from './with-people.copy'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
+import { REQUEST_CHOICES } from './request-choices.copy'
+import { POPULAR_TAGS } from './tag-picker.fixture'
 import { parseSessionEdit } from '#/content/session-request'
 import { SessionEditScreen } from './session-edit'
 import { SESSION_EDIT } from './session-edit.copy'
@@ -22,15 +28,27 @@ const PAGE = {
     minRating: 8,
     similar: ['tt9006701'],
   },
-  moods: ['leve', 'tenso'],
+  moods: ['leve', 'tenso', 'desconhecido'],
   noMoods: ['leve', 'tenso'],
   ours: TO_PICK,
+  sliders: [POPULARITY],
+  popularTags: POPULAR_TAGS,
+  kind: 'film' as const,
   attendees: ['bruno', 'teo'],
   people: [
     { person: 'bruno', name: 'Bruno', owner: true },
     { person: 'iara', name: 'Iara', owner: false },
     { person: 'teo', name: 'Teo', owner: false },
   ],
+}
+
+/** The fold whose summary says `summary`. */
+const fold = (summary: string) => {
+  const found = [...document.querySelectorAll('details')].find(
+    (details) => details.querySelector('summary')?.textContent === summary,
+  )
+  if (!found) throw new Error(`no fold ${summary}`)
+  return found
 }
 
 it('is filled with the current version and posts to the Session’s edit', () => {
@@ -54,9 +72,9 @@ it('is filled with the current version and posts to the Session’s edit', () =>
     'value',
     '8',
   )
-  expect(
-    screen.getByLabelText(new RegExp(SESSION_EDIT.form.similar)),
-  ).toHaveProperty('value', 'tt9006701')
+  expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toMatchObject(
+    { ok: { similar: ['tt9006701'] } },
+  )
   expect(screen.getByRole('link', { name: SESSION_EDIT.back })).toHaveProperty(
     'pathname',
     `/sessoes/${ID}`,
@@ -119,9 +137,16 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  expect(form.closest('form')?.querySelector('details')?.open).toBe(true)
+  expect(fold(WITH_PEOPLE.fold).open).toBe(true)
+  expect(fold(SESSION_EDIT.form.searchFold).open).toBe(false)
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
-    ok: { moods: [], withPeople: ['Q9000006'], attendees: ['bruno', 'teo'] },
+    ok: {
+      moods: [],
+      withPeople: ['Q9000006'],
+      attendees: ['bruno', 'teo'],
+      // Every slider at its default is a Painel too (#933).
+      panel: {},
+    },
   })
 })
 
@@ -156,13 +181,91 @@ it('has no form for a told Session, a Dono who was not there or none', () => {
   }
 })
 
-it('saves the form as a Programa from a fold after its own button (#635)', () => {
+it('saves the form as a Programa from a fold above its own button, as Nova Sessão (#635, #971)', () => {
   render(<SessionEditScreen id={ID} page={PAGE} programSaved />)
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  const buttons = [...form.querySelectorAll('button[type="submit"]')]
-  expect(buttons.map((b) => b.textContent)).toEqual([
-    SESSION_EDIT.submit,
-    'Salvar Programa',
+  const buttons = [
+    ...form.querySelectorAll<HTMLButtonElement>('button[type="submit"]'),
+  ]
+  // The first, hidden, is the one Enter presses: it saves the edit.
+  expect(buttons.map((b) => [b.textContent, b.hidden])).toEqual([
+    [SESSION_EDIT.submit, true],
+    ['Salvar Programa', false],
+    [SESSION_EDIT.submit, false],
   ])
+  expect(buttons[0]?.getAttribute('name')).toBeNull()
   expect(screen.getByText(/Programa salvo/)).toBeTruthy()
+})
+
+it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tags (#933)', () => {
+  render(
+    <SessionEditScreen
+      id={ID}
+      page={{
+        ...PAGE,
+        fields: {
+          ...PAGE.fields,
+          panel: { popularity: 4 },
+          tags: ['heist'],
+        },
+      }}
+    />,
+  )
+  const climas = within(
+    screen.getByRole('region', { name: SESSION_EDIT.form.moods }),
+  )
+  expect(climas.getByRole('checkbox', { name: 'leve' })).toHaveProperty(
+    'checked',
+    true,
+  )
+  // The popularity Clima is the slider's step, not a chip.
+  expect(climas.queryByRole('checkbox', { name: 'desconhecido' })).toBeNull()
+  expect(
+    screen.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
+  ).toHaveProperty('value', '4')
+  expect(screen.getByRole('link', { name: DJ_PANEL.adjust })).toBeTruthy()
+  const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+  const parsed = parseSessionEdit(new FormData(form as HTMLFormElement))
+  expect(parsed).toMatchObject({
+    ok: { panel: { popularity: 4 }, tags: ['heist'] },
+  })
+})
+
+it('has Nova Sessão’s folds in its order: Parecido, Com, Mais opções, Salvar como Programa (#971)', () => {
+  render(
+    <SessionEditScreen
+      id={ID}
+      page={{ ...PAGE, fields: { moods: [], similar: ['tt9006701'] } }}
+    />,
+  )
+  const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+  const folds = [...form.querySelectorAll('details > summary')].map(
+    (summary) => summary.textContent,
+  )
+  expect(folds).toEqual([
+    SESSION_EDIT.form.searchFold,
+    WITH_PEOPLE.fold,
+    SESSION_EDIT.form.details,
+    PROGRAMS.save.summary,
+  ])
+  expect(fold(SESSION_EDIT.form.searchFold).open).toBe(true)
+  expect(
+    screen.getByRole('combobox', { name: SESSION_EDIT.form.searchLabel }),
+  ).toBeTruthy()
+})
+
+it('opens the fold a refusal is about', () => {
+  render(<SessionEditScreen id={ID} page={PAGE} refusal="com" />)
+  expect(fold(WITH_PEOPLE.fold).open).toBe(true)
+  expect(fold(SESSION_EDIT.form.details).open).toBe(false)
+  cleanup()
+  render(<SessionEditScreen id={ID} page={PAGE} refusal="parecido" />)
+  expect(fold(SESSION_EDIT.form.searchFold).open).toBe(true)
+})
+
+it('shows the Session’s kind without a choice, as a redo keeps it (#933)', () => {
+  render(<SessionEditScreen id={ID} page={{ ...PAGE, kind: 'show' }} />)
+  expect(screen.getByText('Série')).toBeTruthy()
+  expect(screen.getByText(new RegExp(REQUEST_CHOICES.kindFixed))).toBeTruthy()
+  expect(screen.queryByRole('radio', { name: 'Filme' })).toBeNull()
 })

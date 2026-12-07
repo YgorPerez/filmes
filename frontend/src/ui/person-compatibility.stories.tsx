@@ -29,3 +29,17 @@ export const NoOneYet: Story = {
     compatibility: { person: 'teo', minShared: 10, others: [] },
   },
 }
+
+/** Her own page, Meu gosto: "você" in place of her name (#972). */
+export const NoOneYetOnHerOwnPage: Story = {
+  args: {
+    name: 'Nina Souza',
+    viewer: 'nina',
+    compatibility: { person: 'nina', minShared: 10, others: [] },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/filmes que você também avaliou/u),
+    ).toBeVisible()
+  },
+}

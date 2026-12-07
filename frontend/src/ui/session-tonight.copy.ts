@@ -7,6 +7,25 @@ const andNames = (names: readonly string[]) =>
     ? names.join('')
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
+/** Who still owes her Votos: the Dono who looks (`you`) and the others
+ * by name. */
+export type Missing = {
+  readonly you: boolean
+  readonly others: readonly string[]
+}
+
+/** "Falta o seu Voto e os de Iara e Teo.", "Falta o Voto de Iara.",
+ * "Faltam os Votos de Iara e Teo." (#966). */
+const missingVotes = ({ you, others }: Missing) => {
+  if (you)
+    return others.length === 0
+      ? 'Falta o seu Voto.'
+      : `Falta o seu Voto e ${others.length === 1 ? 'o' : 'os'} de ${andNames(others)}.`
+  return others.length === 1
+    ? `Falta o Voto de ${andNames(others)}.`
+    : `Faltam os Votos de ${andNames(others)}.`
+}
+
 export const TONIGHT = {
   /** The suggestion, still to confirm. */
   suggested: 'Hoje é este?',
@@ -15,11 +34,10 @@ export const TONIGHT = {
   first: '1º na ordem do grupo',
   /** Who has not sent her Votos yet, with the suggestion of the Votos so
    * far shown. */
-  sofar: (names: readonly string[]) =>
-    `Com os Votos de agora: ${names.length === 1 ? 'falta' : 'faltam'} ${andNames(names)}.`,
+  sofar: (missing: Missing) =>
+    `Com os Votos de agora. ${missingVotes(missing)}`,
   /** Who has not sent her Votos yet, before the Dono asks. */
-  waiting: (names: readonly string[]) =>
-    `Esperando os Votos de ${andNames(names)}.`,
+  waiting: (missing: Missing) => missingVotes(missing),
   ask: 'Sugerir com os Votos de agora',
   confirm: 'Confirmar',
   confirming: 'Confirmando…',
@@ -40,7 +58,9 @@ export const TONIGHT = {
 export const SURPRISE = {
   ask: 'Surpreenda-me',
   heading: 'Surpresa',
-  how: 'Sorteado da lista da Sessão; o começo dela sai mais.',
+  how: 'Sorteado entre os filmes da lista: os primeiros têm mais chance.',
+  /** Accepting the drawn film (#935). */
+  accept: 'Hoje é este',
   other: 'Outro',
   drop: 'Deixa pra lá',
   done: 'Todos os filmes da lista já saíram no sorteio.',

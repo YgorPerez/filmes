@@ -32,6 +32,20 @@ const likedParts = (genres: readonly string[], directors: readonly string[]) =>
 const escapeRegExp = (text: string) =>
   text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** The kinds of what she said of her taste, one and many (#972). */
+const SAID_ONE = {
+  vetos: 'Veto',
+  declarados: 'Declarado',
+  relatos: 'Relato',
+  vistos: 'Já visto',
+} as const
+const SAID_MANY = {
+  vetos: 'Vetos',
+  declarados: 'Declarados',
+  relatos: 'Relatos',
+  vistos: 'Já vistos',
+} as const
+
 export const PERSON = {
   back: 'Pessoas',
   myTaste: 'Meu gosto',
@@ -52,12 +66,19 @@ export const PERSON = {
         : n === 1
           ? '1 Nota'
           : `${n.toLocaleString('pt-BR')} Notas`,
-    toTen: (n: number) => `faltam ${10 - n} para 10`,
+    toGoal: (n: number, goal: number) => `faltam ${goal - n} para ${goal}`,
     /** The genres and directors of the films she liked, each part with
      * its label (#274). */
     likes: (genres: readonly string[], directors: readonly string[]) =>
       `Pelas suas Notas, você gosta ${likedParts(genres, directors)}.`,
     said: 'O que você disse',
+    /** One part of what she said, the noun agreeing with the number
+     * (#972): "1 Já visto", "3 Já vistos". */
+    saidPart: (
+      part: 'vetos' | 'declarados' | 'relatos' | 'vistos',
+      n: number,
+    ) =>
+      `${n.toLocaleString('pt-BR')} ${(n === 1 ? SAID_ONE : SAID_MANY)[part]}`,
     nothingSaid: 'Nada dito ainda sobre o seu gosto.',
     /** The next step, a button as on another Pessoa's page (#273). */
     steps: {
@@ -274,6 +295,9 @@ export const PERSON = {
     favoritos: {
       gravado: 'Favoritos gravados.',
     },
+    nome: {
+      gravado: 'Nome salvo.',
+    },
   } satisfies Record<string, Partial<Record<PersonNotice, string>>>,
   /** What the last form did, by her name (#273): every Pessoa is not
    * "ela". */
@@ -305,6 +329,10 @@ export const PERSON = {
       'email-usado': 'Esse e-mail já é de outra Pessoa.',
       'ja-dono': `${name} já tem acesso. Para trocar o e-mail, tire o acesso antes.`,
       'proprio-acesso': 'O seu próprio acesso não sai por aqui.',
+      'nome-usado':
+        'Outra Pessoa já atende por esse nome. Escolha outro, com o sobrenome por exemplo.',
+      'nome-longo': 'O nome vai até 40 letras.',
+      'nome-reservado': '“Dono” é uma palavra do filmes. Escolha outro nome.',
       'e-dono': `${name} entra no site: tire o acesso antes de remover.`,
       'tem-import': `${name} tem histórico importado: tire as importações antes de remover.`,
       'em-sessao': `${name} está numa Sessão: o arquivo fica, para a Sessão continuar lendo o gosto.`,
@@ -547,4 +575,5 @@ const REQUIRED: Record<string, string> = {
   texto: 'Falta o texto: o que foi dito.',
   filme: 'Falta o filme: busque pelo título e escolha um resultado.',
   email: 'Falta o e-mail do Google.',
+  nome: 'Falta o nome.',
 }

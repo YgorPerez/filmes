@@ -26,9 +26,9 @@ export const MY_LISTS_COPY = {
   lead: 'Filmes em ordem ou não, com uma nota sua em cada um. Uma Lista pública aparece no seu Perfil; a privada só você vê.',
   empty: 'Você ainda não tem nenhuma Lista.',
   create: {
-    title: 'Nova lista',
+    title: 'Nova Lista',
     label: 'Título',
-    submit: 'Criar lista',
+    submit: 'Criar Lista',
     lead: 'Ela começa privada: você a deixa pública quando estiver pronta.',
   },
   done: {
@@ -50,7 +50,7 @@ export const MY_LISTS_COPY = {
 
 export const LIST_EDITOR = {
   back: 'Suas Listas',
-  title: 'Editar lista',
+  title: 'Editar Lista',
   fields: {
     title: 'Título',
     description: 'Descrição',
@@ -65,7 +65,7 @@ export const LIST_EDITOR = {
   },
   films: {
     title: 'Filmes',
-    lead: 'Arraste um filme, ou use as setas, para mudar a ordem.',
+    lead: 'Arraste um filme pela alça, ou use as setas, para mudar a ordem.',
     empty: 'Nenhum filme ainda. Busque um abaixo para pôr na Lista.',
     note: (title: string) => `Nota sobre ${title}`,
     notePlaceholder: 'Uma nota sua (opcional)',
@@ -81,12 +81,14 @@ export const LIST_EDITOR = {
   },
   add: {
     title: 'Pôr filmes',
-    label: 'Buscar no Catálogo',
+    label: 'Filme para a Lista',
     pick: 'Pôr na Lista',
     pickLabel: (title: string) => `Pôr ${title} na Lista`,
   },
   save: 'Salvar',
   unsaved: 'Há mudanças não salvas.',
+  /** Leaving the editor with them (#968). */
+  leave: 'Há mudanças não salvas na Lista. Sair sem salvar?',
   see: 'Ver como os outros veem',
   remove: {
     summary: 'Excluir esta Lista',

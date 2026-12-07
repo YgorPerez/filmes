@@ -12,11 +12,11 @@ const service = (id: number, name: string): ServiceChoice => ({
 export const OFFERED: readonly ServiceChoice[] = [
   service(8, 'Netflix'),
   service(119, 'Amazon Prime Video'),
-  service(337, 'Disney Plus'),
+  service(337, 'Disney+'),
   service(1899, 'Max'),
   service(307, 'Globoplay'),
-  service(531, 'Paramount Plus'),
-  service(350, 'Apple TV Plus'),
+  service(531, 'Paramount+'),
+  { ...service(350, 'Apple TV'), aliases: [2] },
   service(11, 'MUBI'),
 ]
 

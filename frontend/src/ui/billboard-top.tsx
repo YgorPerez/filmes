@@ -1,7 +1,9 @@
 import type { Billboard as BillboardModel, BillboardLine } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
+import { useState } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
+import { Icon } from './kit/icon'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
 // "Saiu da prateleira"), and the Força the cards repeat on each Evidência.
@@ -45,10 +47,24 @@ export function AgainstMark() {
   )
 }
 
+/** Where the key opens from its "?": `end` (the default) grows to the
+ * left, for a "?" at the right of its row; `start` grows to the right,
+ * for the one beside the Session's date (#966). On a phone it spans the
+ * window less its 16px gutters, under the "?", wherever the "?" sits: it
+ * never falls off the screen. */
+const LEGEND_ALIGN = {
+  end: 'sm:right-0',
+  start: 'sm:left-0',
+} as const
+
 /** The three Forças in words, behind a "?" (#272): the Presentes are in
  * the page's head, and the key is for who asks. A tap outside or Esc
  * closes it, and so does opening the ⋯ menu (`kit/dismiss.ts`). */
-export function Legend() {
+export function Legend({
+  align = 'end',
+}: {
+  align?: keyof typeof LEGEND_ALIGN
+}) {
   const kind = useTitleKind()
   return (
     <details
@@ -62,7 +78,9 @@ export function Legend() {
       >
         ?
       </summary>
-      <div className="absolute top-full right-0 z-20 mt-xs flex w-max max-w-[min(320px,calc(100vw-32px))] flex-col gap-sm rounded-card border border-rule bg-surface p-lg text-meta text-ink-2">
+      <div
+        className={`fixed inset-x-2xl z-20 mt-xs flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg text-meta text-ink-2 sm:absolute sm:inset-x-auto sm:top-full sm:w-max sm:max-w-[320px] ${LEGEND_ALIGN[align]}`}
+      >
         <p>{BILLBOARD.legendLead}</p>
         <ul className="flex flex-col gap-xs">
           {(['strong', 'moderate', 'weak'] as const).map((level) => (
@@ -109,5 +127,31 @@ export function Dropped({ billboard }: { billboard: BillboardModel }) {
         ))}
       </ul>
     </details>
+  )
+}
+
+/** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in a toast
+ * fixed at the top of the window, so the Dono sees the list changed
+ * wherever the page lands; it stays until closed. The line on the Cartaz
+ * keeps "por quê". Nothing when the version changed nothing. */
+export function RedoneToast({ billboard }: { billboard: BillboardModel }) {
+  const [closed, setClosed] = useState(false)
+  const arrived = billboard.films.filter((film) => film.new).length
+  if (closed || (billboard.dropped.length === 0 && arrived === 0)) return null
+  return (
+    <div
+      role="status"
+      className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-30 mx-auto flex w-fit max-w-[calc(100vw-32px)] items-center gap-sm rounded-card border-2 border-ink bg-surface py-2xs pr-2xs pl-lg font-display text-control text-ink"
+    >
+      <span>{BILLBOARD.redone(billboard.dropped.length, arrived)}</span>
+      <button
+        type="button"
+        aria-label={BILLBOARD.redoneClose}
+        onClick={() => setClosed(true)}
+        className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-round"
+      >
+        <Icon name="close" className="size-5" />
+      </button>
+    </div>
   )
 }

@@ -36,7 +36,7 @@ import { askedParts } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
 import { SessionQr } from './session-qr'
-import { Dropped, Legend } from './billboard-top'
+import { Dropped, Legend, RedoneToast } from './billboard-top'
 import {
   BillboardPanel,
   BillboardPanelSummary,
@@ -85,6 +85,12 @@ type Props = {
   /** The code typed on `/participar` instead of the link (#646), shown
    * with the QR. */
   joinCode?: string | null
+  /** False when the page put the "?" of the Forças beside its title
+   * (#934). */
+  legend?: boolean
+  /** The page came back from Enviar: what changed shows in a toast at
+   * the top of the window (#934). */
+  justSent?: boolean
 }
 
 /** Another tab changed the storage. */
@@ -240,12 +246,20 @@ export function Billboard(props: Props) {
   )
 }
 
+/** The Dono still answers the Cartaz: it is open, has films and its Hoje
+ * é este is not confirmed (#966: the Votos closed, so Trocar, Já vi and
+ * Enviar no longer apply). */
+const isReplying = (billboard: BillboardModel) =>
+  billboard.open &&
+  billboard.films.length > 0 &&
+  billboard.tonight?.confirmed !== true
+
 /** The Cartaz, inside its kind's words (#804). */
 function KindedBillboard(props: Props) {
   const { billboard } = props
   const reply = useBillboard(props)
   const { marks } = reply
-  const replying = billboard.open && billboard.films.length > 0
+  const replying = isReplying(billboard)
   const body = <BillboardBody {...props} reply={reply} replying={replying} />
   if (!replying) return body
   return (
@@ -271,6 +285,8 @@ function BillboardBody({
   unread,
   after,
   request = true,
+  legend = true,
+  justSent = false,
   reply,
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
@@ -290,6 +306,7 @@ function BillboardBody({
       message={reply.message}
       sending={post?.sending}
       unread={unread}
+      ready={hasMarks(reply.text)}
     />
   )
   return (
@@ -299,6 +316,7 @@ function BillboardBody({
         shelf={
           <Shelf
             billboard={billboard}
+            replying={replying}
             marks={marks}
             change={reply.change}
             canKeep={reply.canKeep}
@@ -309,7 +327,9 @@ function BillboardBody({
         panel={panelLine}
         after={after}
         request={request}
+        legend={legend}
       />
+      {billboard.open && justSent && <RedoneToast billboard={billboard} />}
       {bar}
     </div>
   )
@@ -361,11 +381,13 @@ function PageTop({
   request,
   qr,
   panel,
+  legend,
 }: {
   billboard: BillboardModel
   shelf: ReactNode
   after: ReactNode
   request: boolean
+  legend: boolean
   qr: ReactNode
   /** The Painel's line, while a step is off its default (#495). */
   panel: ReactNode
@@ -373,11 +395,16 @@ function PageTop({
   return (
     <>
       <div className="flex flex-col gap-xs">
+        {/* One row (#934): the films come first on a phone's screen. */}
         <div className="flex items-start justify-between gap-md">
           {request && <BillboardRequest billboard={billboard} />}
-          <Legend />
+          {(qr || legend) && (
+            <div className="flex shrink-0 items-center gap-sm">
+              {qr}
+              {legend && <Legend />}
+            </div>
+          )}
         </div>
-        {qr && <div className="flex">{qr}</div>}
         {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && <Dropped billboard={billboard} />}
@@ -388,41 +415,54 @@ function PageTop({
   )
 }
 
-/** The shelf: why it is empty, the Filme escolhido, the cards and, while
- * the Dono replies, the acrescentar and the Climas. */
-function Shelf({
-  billboard,
-  marks,
-  change,
-  canKeep,
-  panel,
-}: {
+type ShelfProps = {
   billboard: BillboardModel
+  replying: boolean
   marks: Marks
   change: (next: Marks) => void
   canKeep: boolean
   panel: ReturnType<typeof usePanelFold>
-}) {
+}
+
+/** The shelf: why it is empty, the Filme escolhido, the cards and, while
+ * the Dono replies, the acrescentar and the Climas. */
+function Shelf({
+  billboard,
+  replying,
+  marks,
+  change,
+  canKeep,
+  panel,
+}: ShelfProps) {
   const empty = billboard.films.length === 0
   return (
     <>
       {empty && (
         <p className="text-ink-2">{BILLBOARD.empty(titleKind(billboard))}</p>
       )}
-      <RemovedStrip
-        billboard={billboard}
-        bringBack={marks.bringBack ?? []}
-        onChange={(bringBack) => change({ ...marks, bringBack })}
-      />
-      <AskRequest
-        billboard={billboard}
-        marks={marks}
-        onAddition={(addition) => change({ ...marks, addition })}
-        onMoods={(moods) => change({ ...marks, moods })}
-      />
+      {replying && (
+        <>
+          <RemovedStrip
+            billboard={billboard}
+            bringBack={marks.bringBack ?? []}
+            onChange={(bringBack) => change({ ...marks, bringBack })}
+          />
+          <AskRequest
+            billboard={billboard}
+            marks={marks}
+            onAddition={(addition) => change({ ...marks, addition })}
+            onMoods={(moods) => change({ ...marks, moods })}
+          />
+        </>
+      )}
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
-      <Cards billboard={billboard} marks={marks} change={change} />
-      {billboard.open && !empty && !billboard.askRequest && (
+      <Cards
+        billboard={billboard}
+        replying={replying}
+        marks={marks}
+        change={change}
+      />
+      {replying && !billboard.askRequest && (
         <ReplyBox
           billboard={billboard}
           marks={marks}
@@ -499,13 +539,15 @@ function sectionLines(films: readonly Film[]) {
 
 type CardsProps = {
   billboard: BillboardModel
+  /** The cards take marks (`isReplying`). */
+  replying: boolean
   marks: Marks
   change: (next: Marks) => void
 }
 
 /** A card per film, under the section of its Motivo when there are
  * sections. */
-function Cards({ billboard, marks, change }: CardsProps) {
+function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
   const card = (film: Film) => (
     <BillboardCard
@@ -514,16 +556,16 @@ function Cards({ billboard, marks, change }: CardsProps) {
       people={billboard.attendees}
       first={film === billboard.films[0]}
       level={grouped ? 3 : 2}
-      marks={billboard.open ? marksOf(marks, film.id) : undefined}
+      marks={replying ? marksOf(marks, film.id) : undefined}
       onChange={
-        billboard.open ? filmChange(billboard, marks, change, film) : undefined
+        replying ? filmChange(billboard, marks, change, film) : undefined
       }
     />
   )
   if (!grouped) return <>{billboard.films.map(card)}</>
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
-  // Each Motivo's reason: the lines for it its sections share, so a "de
-  // novo" section finds the one said above (#346).
+  // Each Motivo's reason: the lines for it its sections share, so a
+  // section that comes back ("Também ...") finds the one said above (#346).
   const reasons = new Map<string, BillboardLine[]>()
   return (
     <>
@@ -557,8 +599,9 @@ function Cards({ billboard, marks, change }: CardsProps) {
 }
 
 /** A card whose own lines all weigh against it says its Motivo's reason
- * too (#346): read alone, it shows why it is on the shelf. Only in a "de
- * novo" section; its own section says the reason above its cards. */
+ * too (#346): read alone, it shows why it is on the shelf. Only in a
+ * section that comes back; its own section says the reason above its
+ * cards. */
 const withReason = (film: Film, reason: readonly BillboardLine[]): Film =>
   reason.length > 0 &&
   film.lines.length > 0 &&
@@ -567,8 +610,8 @@ const withReason = (film: Film, reason: readonly BillboardLine[]): Film =>
     : film
 
 /** A section by Motivo (DESIGN.md, Seção do Cartaz): the title beside a 4px bar
- * in ink (the stamp's violet for the Aposta), "de novo" when
- * the Motivo was above already, and its cards. */
+ * in ink (the stamp's violet for the Aposta), "Também ..." when
+ * the Motivo was above already (#966), and its cards. */
 function Section({
   section,
   shared,
@@ -588,17 +631,11 @@ function Section({
     <section aria-labelledby={id} className="flex flex-col gap-lg">
       <h2
         id={id}
-        className={`border-l-4 pl-sm font-display text-page-title text-balance ${bet ? 'border-stamp text-stamp' : 'border-ink text-ink'}`}
+        className={`scroll-mt-24 border-l-4 pl-sm font-display text-page-title text-balance ${bet ? 'border-stamp text-stamp' : 'border-ink text-ink'}`}
       >
-        {section.title}
-        {section.again && (
-          <>
-            {' '}
-            <span className="font-body text-meta font-normal text-ink-2">
-              {BILLBOARD.section.again}
-            </span>
-          </>
-        )}
+        {section.again
+          ? BILLBOARD.section.again(section.title, section.kind)
+          : section.title}
       </h2>
       {(shared.length > 0 || without.length > 0) && (
         <SharedLines lines={shared} without={without} people={people} />

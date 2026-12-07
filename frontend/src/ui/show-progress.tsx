@@ -9,6 +9,7 @@ import { buttonVariants } from './kit/button-variants'
 import { FilmCover } from './kit/film-cover'
 import { Icon } from './kit/icon'
 import { PostForm } from './kit/post-form'
+import { Slip } from './kit/slip'
 import { Alert } from './kit/status'
 import { SHOW_PROGRESS } from './show-progress.copy'
 import { personTarget, type ShowFormTarget } from './show-form-target'
@@ -134,7 +135,9 @@ function WatchingRow({
 }) {
   return (
     <li className="flex flex-col gap-md rounded-card border border-rule bg-surface p-md">
-      <div className="flex items-start gap-md">
+      {/* The title's link covers the card's top (#922): the cover and the
+          lines are one target, and "Vi" sits above it. */}
+      <div className="relative flex items-start gap-md">
         <FilmCover
           poster={entry.cover}
           title={entry.title}
@@ -144,7 +147,10 @@ function WatchingRow({
         />
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
           <h3 className="font-display text-row-title">
-            <a href={titlePath(entry.show, 'show')} className="underline">
+            <a
+              href={titlePath(entry.show, 'show')}
+              className="underline after:absolute after:inset-0 after:content-['']"
+            >
               {entry.title}
             </a>
           </h3>
@@ -153,7 +159,7 @@ function WatchingRow({
           </p>
           <p className="truncate text-meta text-ink-2">{entry.next.title}</p>
         </div>
-        <PostForm action={target.action} className="shrink-0">
+        <PostForm action={target.action} className="relative shrink-0">
           {(busy) => (
             <>
               <ShowFormFields target={target} show={entry.show} />
@@ -183,7 +189,7 @@ function WatchingRow({
 /** A finished show: cover, title, the last episode. */
 function FinishedRow({ entry }: { entry: ShowEntry }) {
   return (
-    <li className="flex items-center gap-md">
+    <li className="relative flex items-center gap-md">
       <FilmCover
         poster={entry.cover}
         title={entry.title}
@@ -194,7 +200,7 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
       <div className="flex min-w-0 flex-col">
         <a
           href={titlePath(entry.show, 'show')}
-          className="truncate font-display text-row-title underline"
+          className="truncate font-display text-row-title underline after:absolute after:inset-0 after:content-['']"
         >
           {entry.title}
         </a>
@@ -269,6 +275,8 @@ export function ShowProgress({
   where: ShowFormWhere
   done?: ShowDone
   finished?: boolean
+  /** In a slip, as every ficha of Meu gosto (#926). */
+  slip?: boolean
 }) {
   return (
     <ShowListSection
@@ -279,6 +287,14 @@ export function ShowProgress({
   )
 }
 
+type ShowListSectionProps = {
+  shows: ShowList
+  target: ShowFormTarget
+  done?: ShowDone
+  finished?: boolean
+  slip?: boolean
+}
+
 /** A list's shows in progress and, with `finished`, the finished ones,
  * with forms sent to `target`: hers, or a Casa's (#526). */
 export function ShowListSection({
@@ -286,23 +302,12 @@ export function ShowListSection({
   target,
   done,
   finished = false,
-}: {
-  shows: ShowList
-  target: ShowFormTarget
-  done?: ShowDone
-  finished?: boolean
-}) {
+  slip = false,
+}: ShowListSectionProps) {
   const ended = finished ? shows.finished : []
   if (shows.watching.length === 0 && ended.length === 0 && !done) return null
-  return (
-    <section
-      id={ANCHOR}
-      aria-labelledby={`${ANCHOR}-titulo`}
-      className="flex scroll-mt-2xl flex-col gap-lg"
-    >
-      <h2 id={`${ANCHOR}-titulo`} className="font-display text-step-title">
-        {SHOW_PROGRESS.title}
-      </h2>
+  const body = (
+    <>
       {done && (
         <ShowDoneStatus
           done={done}
@@ -336,6 +341,24 @@ export function ShowListSection({
           </ul>
         </>
       )}
+    </>
+  )
+  if (slip)
+    return (
+      <Slip id={ANCHOR} title={SHOW_PROGRESS.title}>
+        {body}
+      </Slip>
+    )
+  return (
+    <section
+      id={ANCHOR}
+      aria-labelledby={`${ANCHOR}-titulo`}
+      className="flex scroll-mt-2xl flex-col gap-lg"
+    >
+      <h2 id={`${ANCHOR}-titulo`} className="font-display text-step-title">
+        {SHOW_PROGRESS.title}
+      </h2>
+      {body}
     </section>
   )
 }

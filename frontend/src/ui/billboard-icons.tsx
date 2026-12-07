@@ -9,7 +9,7 @@ const PATHS = {
   chevron: 'M6 9l6 6 6-6',
 } as const
 
-export function Icon({
+export function CartazIcon({
   name,
   className = 'size-4',
 }: {

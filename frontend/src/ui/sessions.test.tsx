@@ -23,6 +23,9 @@ import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
 import { SESSION_EDIT } from './session-edit.copy'
 import { SESSIONS } from './sessions.copy'
+import { SEEN_CHECK } from './seen-check.copy'
+import { TEO } from './seen-check.fixture'
+import { NOMINATE } from './nominate.copy'
 
 afterEach(() => {
   cleanup()
@@ -47,6 +50,7 @@ const OPEN: SessionItem = {
   moods: ['leve'],
   constraints: ['até 2h', 'com criança de 7 anos'],
   version: 1,
+  toTell: true,
   additions: [],
 }
 
@@ -57,6 +61,7 @@ const CLOSED: SessionItem = {
   request: null,
   attendees: [{ person: 'quim', name: 'Quim', owner: false }],
   open: false,
+  toTell: false,
   chosen: { id: 'tt9000601', title: 'Pequenos Milagres' },
   moods: [],
   constraints: [],
@@ -106,7 +111,8 @@ describe('the Sessions list', () => {
         .getAttribute('href'),
     ).toBe('/sessoes/2026-11-20-iara')
     expect(open!.textContent).toContain(SESSIONS.list.toTell)
-    expect(open!.textContent).toContain(SESSIONS.list.version(2))
+    // No version number: the engine's, not hers (#936).
+    expect(open!.textContent).not.toContain('versão')
     // The words, then what she added; not the Climas again (#272).
     expect(open!.textContent).toContain('eu e a Iara + chegou a Rosa')
     expect(open!.textContent).not.toContain('até 2h')
@@ -118,6 +124,18 @@ describe('the Sessions list', () => {
         .getAttribute('href'),
     ).toBe('/sessoes/2026-11-20-iara/contar')
     expect(nothing!.textContent).toContain('Não viram nada')
+  })
+
+  it('says “aberta”, not “para contar”, on the day the Session was opened (#936)', () => {
+    render(<SessionList sessions={[{ ...OPEN, toTell: false }]} />)
+    const [row] = screen.getAllByRole('listitem')
+    expect(row!.textContent).toContain(SESSIONS.list.open)
+    expect(row!.textContent).not.toContain(SESSIONS.list.toTell)
+  })
+
+  it('says “Sessão excluída.” after Excluir (#936)', () => {
+    render(<SessionList sessions={[CLOSED]} deleted />)
+    expect(screen.getByRole('status').textContent).toBe(SESSIONS.list.deleted)
   })
 
   it('says the Climas and Restrições when the Dono typed no words', () => {
@@ -230,10 +248,10 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
     await user.click(screen.getByLabelText(SESSIONS.session.menu))
     const { menu } = opened()
     const rows = within(menu).getAllByRole('listitem')
+    // Pessoas and Pedido are in the head of an open Session: the menu
+    // does not repeat them (#934).
     expect(rows.map((row) => row.textContent)).toEqual([
       SESSIONS.list.feedback,
-      SESSIONS.editAttendees.title,
-      SESSION_EDIT.menu,
       SESSIONS.session.groupStats,
       'Link para os Presentes',
       'Copiar link',
@@ -503,7 +521,7 @@ describe('a Session’s page, Hoje é este (#398)', () => {
 
   it('waits for the others, with the way to ask', () => {
     render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
-    expect(screen.getByText('Esperando os Votos de Iara.')).toBeTruthy()
+    expect(screen.getByText('Falta o Voto de Iara.')).toBeTruthy()
     const title = screen.queryByText('Pequenos Milagres', { selector: 'p' })
     expect(title).toBeNull()
     const ask = screen.getByRole('link', { name: ASK })
@@ -515,7 +533,9 @@ describe('a Session’s page, Hoje é este (#398)', () => {
   it('suggests from the Votos so far when the Dono asks', () => {
     const page = withTonight({ waiting: ['iara'] })
     render(<SessionScreen page={page} suggest />)
-    expect(screen.getByText('Com os Votos de agora: falta Iara.')).toBeTruthy()
+    expect(
+      screen.getByText('Com os Votos de agora. Falta o Voto de Iara.'),
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
   })
 })
@@ -640,6 +660,133 @@ describe('a Session’s page, Todos toparam (#647)', () => {
   })
 })
 
+describe('a Session’s page once Hoje é este is confirmed (#966)', () => {
+  const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
+  const voteLink = '/participar/votar?sessao=x&chave=y&presente=bruno'
+  const nominateLink = '/participar/indicar?sessao=x&chave=y&presente=bruno'
+
+  it('has no Votar, QR, Indicar, Quem já viu? nor the marks of each card', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...withTonight({ confirmed: true }),
+          sessionLink,
+          voteLink,
+          nominateLink,
+          seenCheck: [TEO],
+        }}
+      />,
+    )
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.vote }),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    expect(screen.queryByRole('region', { name: SEEN_CHECK.title })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Trocar/u })).toBeNull()
+    expect(screen.queryByRole('form', { name: BILLBOARD.label })).toBeNull()
+    // The films stay, to read.
+    expect(screen.getAllByRole('article').length).toBeGreaterThan(0)
+    // Nor, in the ⋯ menu, Indicar: it redoes the list.
+    expect(screen.queryByText(NOMINATE.invite)).toBeNull()
+    cleanup()
+    render(
+      <SessionScreen
+        page={{ ...withTonight({}), sessionLink, voteLink, nominateLink }}
+      />,
+    )
+    expect(screen.getByText(NOMINATE.invite)).toBeTruthy()
+  })
+})
+
+describe('a Session’s page, Quem já viu? (#543, #966)', () => {
+  it('comes above the Cartaz, not after the films', () => {
+    render(<SessionScreen page={{ ...PAGE, seenCheck: [TEO] }} />)
+    const seen = screen.getByRole('region', { name: SEEN_CHECK.title })
+    const cartaz = screen.getByRole('form', { name: BILLBOARD.label })
+    expect(
+      seen.compareDocumentPosition(cartaz) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+})
+
+describe('a Session’s page of one Presente (#966)', () => {
+  const bruno = MODEL.attendees.filter((p) => p.owner)
+  const solo: CartazPage = {
+    ...PAGE,
+    session: { ...OPEN, attendees: OPEN.attendees.slice(0, 1) },
+    billboard: {
+      ...MODEL,
+      attendees: bruno,
+      tonight: { ...TONIGHT_FILM, waiting: ['bruno'] },
+    },
+    sessionLink: 'https://cinema.example/participar?sessao=x&chave=y',
+    voteLink: '/participar/votar?sessao=x&chave=y&presente=bruno',
+  }
+
+  it('has no Votar, QR nor Votos to wait for, and talks to her alone', () => {
+    render(<SessionScreen page={solo} />)
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.vote }),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    expect(screen.queryByText(/Voto/u)).toBeNull()
+    expect(screen.queryByRole('link', { name: ASK })).toBeNull()
+    expect(screen.getByText('Já viu um filme?')).toBeTruthy()
+    // Surpreenda-me still draws for her.
+    expect(screen.getByRole('link', { name: 'Surpreenda-me' })).toBeTruthy()
+  })
+
+  it('a group says who still owes her Voto in plain words', () => {
+    render(<SessionScreen page={withTonight({ waiting: ['bruno', 'iara'] })} />)
+    expect(screen.getByText('Falta o seu Voto e o de Iara.')).toBeTruthy()
+    expect(screen.getByText('Já viram um filme?')).toBeTruthy()
+  })
+})
+
+describe('a Session’s page, the answers from the link (#966)', () => {
+  const waiting = [
+    {
+      person: 'iara',
+      name: 'Iara',
+      groups: [],
+      answers: [],
+      seen: [
+        {
+          film: { id: 'tt9000601', title: 'Pequenos Milagres', year: 2019 },
+          reaction: 'like' as const,
+        },
+      ],
+    },
+  ]
+
+  it('asks in plain words while the Session is open', () => {
+    render(<SessionScreen page={{ ...PAGE, pairwise: waiting }} />)
+    expect(
+      screen.getByText('Viu e gostou de Pequenos Milagres (2019)'),
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Gravar no gosto de Iara' }),
+    ).toBeTruthy()
+  })
+
+  it('is gone once the Session is counted', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          session: { ...OPEN, open: false },
+          billboard: TOLD,
+          pairwise: waiting,
+        }}
+      />,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Gravar no gosto de Iara' }),
+    ).toBeNull()
+  })
+})
+
 describe('a Session’s page, the Link da Sessão by hand and what the reply left', () => {
   it('shows the Link da Sessão to select when the clipboard refuses it', async () => {
     const user = userEvent.setup()
@@ -679,8 +826,9 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
         refusal="regerar"
       />,
     )
-    // The redo is said by the Cartaz's own line ("Refeito: ..."), #272.
-    expect(screen.getByText(/^Refeito:/)).toBeTruthy()
+    // The redo is said by the Cartaz's own line ("Refeito: ..."), #272,
+    // and again in the toast at the top of the window, #934.
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(2)
     const [warnings, addition] = screen.getAllByRole('status')
     expect(warnings!.textContent).toBe(
       `${SESSIONS.session.warnings}só 2 passaram nas Restrições`,
@@ -909,6 +1057,35 @@ describe('a Session’s page, a told Session', () => {
     expect(tape.textContent).toContain('“a Iara riu do trailer”')
   })
 
+  it('offers the film they saw to her Diário, which telling does not write (#973)', () => {
+    const told = (kind?: 'show') =>
+      render(
+        <SessionScreen
+          page={{
+            ...PAGE,
+            session: {
+              ...CLOSED,
+              chosen: { id: 'tt9000104', title: 'As Horas Lentas' },
+            },
+            billboard: { ...TOLD, kind },
+          }}
+        />,
+      )
+    told()
+    const tape = screen.getByRole('region', { name: SESSIONS.session.returned })
+    expect(
+      within(tape)
+        .getByRole('link', { name: SESSIONS.session.diary })
+        .getAttribute('href'),
+    ).toBe('/diario?filme=tt9000104#registrar')
+    cleanup()
+    // A show's night is told by its episodes.
+    told('show')
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.diary }),
+    ).toBeNull()
+  })
+
   it('a told Session where nothing was seen says so, over the whole shelf', () => {
     render(
       <SessionScreen
@@ -920,6 +1097,9 @@ describe('a Session’s page, a told Session', () => {
       />,
     )
     expect(screen.getByText(SESSIONS.session.returnedNothing)).toBeTruthy()
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.diary }),
+    ).toBeNull()
     expect(screen.getByText(SESSIONS.session.shelf)).toBeTruthy()
     expect(screen.getAllByRole('article')).toHaveLength(2)
   })

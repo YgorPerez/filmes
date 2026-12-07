@@ -7,8 +7,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  createHousehold,
   exportMyData,
+  favoritesSet,
   importImdb,
+  markEpisodes,
   personCreate,
   personAdjust,
   personState,
@@ -19,7 +22,10 @@ import {
   recommendSession,
   recordSeenBatch,
   restoreMyData,
+  diaryAdd,
+  listCreate,
   signIn,
+  subscribePush,
   personWatchlistOf,
   watchlistAdd,
   type RunOptions,
@@ -49,7 +55,7 @@ type Conta = Awaited<ReturnType<typeof signUp>>
 
 /** Ana's taste: a Veto, an Ajuste, a Declarado, Notas and a Já visto of
  * the rating screen, an IMDb import, a Programa, a film on her Lista do
- * filmes and a Session. */
+ * filmes, two episodes, two Favoritos, a Session, a phone and a Casa. */
 const withTaste = async (fixture: Fixture, ana: Conta) => {
   const { person, as, author } = ana
   await fixture.ok(
@@ -103,6 +109,26 @@ const withTaste = async (fixture: Fixture, ana: Conta) => {
   )
   await fixture.ok(watchlistAdd({ person, film: 'tt9000701', author }), {}, as)
   await fixture.ok(recommendSession({ attendees: [person], count: 3 }), {}, as)
+  await fixture.ok(
+    markEpisodes({ person, show: VILA, upTo: 'tt9050712', author }),
+    {},
+    as,
+  )
+  await fixture.ok(
+    favoritesSet({ person, films: ['tt9000101', 'tt9000102'], author }),
+    {},
+    as,
+  )
+  await fixture.ok(
+    subscribePush(person, {
+      endpoint: 'https://push.example/ana',
+      keys: { p256dh: 'BAnaKey', auth: 'anaAuth' },
+      device: 'Chrome no Android',
+    }),
+    {},
+    as,
+  )
+  await fixture.ok(createHousehold({ name: 'Casa da Ana' }), {}, as)
   // An Escolha de grupo, as the Link da Sessão writes it (#415).
   const file = `people/${person}.md`
   fixture.docs.write(
@@ -110,6 +136,8 @@ const withTaste = async (fixture: Fixture, ana: Conta) => {
     `${fixture.docs.read(file)}\n## Escolhas de grupo\n\n${GROUP_PICK}\n`,
   )
 }
+
+const VILA = 'tt9050701'
 
 const GROUP_PICK =
   '- 2026-11-19 · escolha de grupo 2026-11-19-ana · Comoventes (bittersweet) · tt9000101, tt9000201, tt9000301'
@@ -135,6 +163,31 @@ const packageOf = async (fixture: Fixture, conta: Conta) =>
   (await fixture.ok(exportMyData({ account: conta.account }))).content
 
 describe('restoreMyData', () => {
+  test('counts her own Diário and Listas apart from the other kinds (#926)', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'Ana')
+    for (const film of ['tt9000101', 'tt9000102'])
+      await fixture.ok(diaryAdd({ film }), {}, ana.as)
+    await fixture.ok(listCreate({ title: 'Faróis' }), {}, ana.as)
+    const zip = await packageOf(fixture, ana)
+
+    const report = await fixture.ok(
+      restoreMyData({ account: ana.account, zip, dryRun: true }),
+      {},
+      ana.as,
+    )
+
+    expect(report.ignored).toEqual({
+      sessions: 0,
+      people: 0,
+      diary: 2,
+      lists: 1,
+      social: 0,
+      households: 0,
+      devices: 0,
+    })
+  })
+
   test('a package restored into a fresh Conta brings her taste back', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'Ana')
@@ -153,7 +206,15 @@ describe('restoreMyData', () => {
       from: ana.person,
       sameAccount: false,
       dryRun: false,
-      ignored: { sessions: 1, people: 0, social: 0 },
+      ignored: {
+        sessions: 1,
+        people: 0,
+        diary: 0,
+        lists: 0,
+        social: 0,
+        households: 1,
+        devices: 1,
+      },
     })
     expect(report.added).toEqual({
       vetoes: 1,
@@ -164,6 +225,8 @@ describe('restoreMyData', () => {
       watchlist: 1,
       imports: 1,
       programs: 1,
+      episodes: 2,
+      favorites: 2,
     })
     expect(await tasteOf(fixture, beto)).toEqual(await tasteOf(fixture, ana))
     const own = await fixture.ok(personView(beto.person), {}, beto.as)
@@ -184,6 +247,63 @@ describe('restoreMyData', () => {
     ).toEqual({ tt9000701: 'filmes' })
     expect(file).toContain(`added_by: ${beto.person}`)
     expect(file).not.toContain('added_by: ana')
+    // Her episodes and Favoritos; the phone and the Casa stay Ana's.
+    const view = await fixture.ok(personView(beto.person), {}, beto.as)
+    expect(view.favorites?.map((f) => f.film)).toEqual([
+      'tt9000101',
+      'tt9000102',
+    ])
+    expect(fixture.docs.read(`episodes/${beto.person}.md`)).toBe(
+      fixture.docs.read(`episodes/${ana.person}.md`),
+    )
+    expect(fixture.docs.list('push')).toEqual(['push/ana.json'])
+  })
+
+  test('Favoritos come in after hers while there is room, episodes she has stay', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'Ana')
+    await withTaste(fixture, ana)
+    const zip = await packageOf(fixture, ana)
+    const beto = await signUp(fixture, 'Beto')
+    const { person, as, author } = beto
+    await fixture.ok(
+      favoritesSet({
+        person,
+        films: ['tt9000102', 'tt9000103', 'tt9000104'],
+        author,
+      }),
+      {},
+      as,
+    )
+    await fixture.ok(
+      markEpisodes({
+        person,
+        show: VILA,
+        upTo: 'tt9050711',
+        rating: 4,
+        author,
+      }),
+      {},
+      as,
+    )
+
+    const report = await fixture.ok(
+      restoreMyData({ account: beto.account, zip, author }),
+      {},
+      as,
+    )
+
+    expect(report.added).toMatchObject({ favorites: 1, episodes: 1 })
+    expect(report.kept).toMatchObject({ favorites: 1, episodes: 1 })
+    expect(JSON.parse(fixture.docs.read(`favorites/${person}.json`))).toEqual([
+      'tt9000102',
+      'tt9000103',
+      'tt9000104',
+      'tt9000101',
+    ])
+    const episodes = fixture.docs.read(`episodes/${person}.md`)
+    expect(episodes).toContain('(tt9050711) · sem data · nota 4')
+    expect(episodes).toContain('tt9050712')
   })
 
   test('restoring twice adds nothing, and what she had stays as it was', async () => {

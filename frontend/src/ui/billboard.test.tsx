@@ -128,10 +128,17 @@ describe('the Cartaz shows', () => {
     expect(within(once!).getByRole('heading', { level: 2 }).textContent).toBe(
       'Porque você e Iara gostam de Helena Prado',
     )
+    // No title ends in "de novo" (#966).
     expect(within(again!).getByRole('heading', { level: 2 }).textContent).toBe(
-      `Porque você e Iara gostam de Helena Prado ${BILLBOARD.section.again}`,
+      'Também porque você e Iara gostam de Helena Prado',
     )
     expect(within(again!).getAllByRole('article')).toEqual([cards()[1]])
+  })
+
+  it('"Outras escolhas" that comes back is "Mais escolhas" (#966)', () => {
+    expect(BILLBOARD.section.again('Outras escolhas', 'other')).toBe(
+      'Mais escolhas',
+    )
   })
 })
 
@@ -190,9 +197,10 @@ describe('the Cartaz shows, the header and the trailer', () => {
     expect(horas.getByText('Mistério')).toBeTruthy()
     const sal = card(2)
     expect(sal.queryByRole('img', { name: /^Capa/ })).toBeNull()
-    // No rating says so, never a chip that reads cut (#272).
+    // No rating: the votes alone, never a chip that reads cut (#272), nor
+    // "sem nota" on a Candidato, which needs one (#930).
     expect(sal.getByRole('link', { name: /IMDb/ }).textContent).toBe(
-      'IMDb: sem nota · 870 votos',
+      'IMDb · 870 votos',
     )
   })
 
@@ -823,25 +831,28 @@ describe('the Painel on the Cartaz (#495)', () => {
         action="/x"
       />,
     )
-    expect(summary()?.textContent).toBe('Desconhecido')
-    expect(slider(/Conhecido ↔ Desconhecido/)).toHaveProperty('value', '4')
+    // Named, so it reads as a setting (#966).
+    expect(summary()?.textContent).toBe('Painel: Desconhecido')
+    expect(slider(/Conhecido ou Desconhecido/)).toHaveProperty('value', '4')
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
 
-    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '5' } })
+    fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '5' } })
     expect(text()).toBe(
       '#cartaz 2026-11-20-iara v2\npainel: popularity 4, era 5\n',
     )
-    expect(summary()?.textContent).toBe('Desconhecido · Bem clássico')
+    expect(summary()?.textContent).toBe('Painel: Desconhecido · Bem clássico')
     // The bar says the Painel in bold, since it redoes the whole list.
     expect(
-      screen.getByText('Painel: Desconhecido · Bem clássico').tagName,
-    ).toBe('STRONG')
+      screen
+        .getAllByText('Painel: Desconhecido · Bem clássico')
+        .map((node) => node.tagName),
+    ).toContain('STRONG')
 
     // Every slider back to its default is another Painel too.
-    fireEvent.change(slider(/Conhecido ↔ Desconhecido/), {
+    fireEvent.change(slider(/Conhecido ou Desconhecido/), {
       target: { value: '3' },
     })
-    fireEvent.change(slider(/Novo ↔ Clássico/), { target: { value: '3' } })
+    fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '3' } })
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
     expect(summary()).toBeNull()
   })
@@ -1045,13 +1056,17 @@ describe('Enviar', () => {
 })
 
 describe('Enviar, the status and the bar', () => {
-  it('a status line goes with the next mark, so it never contradicts the summary', async () => {
+  it('Enviar is off until something is marked, and on with the first mark (#934)', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.nothing)
+    const send = () =>
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: BILLBOARD.reply.send,
+      })
+    expect(send().disabled).toBe(true)
+    expect(screen.getByText(BILLBOARD.reply.hint)).toBeTruthy()
     await user.click(card(2).getByRole('button', { name: 'Trocar' }))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(send().disabled).toBe(false)
   })
 
   it('an acrescentar the reading did not take is asked in the bar before anything goes', async () => {
@@ -1082,7 +1097,7 @@ describe('Enviar, the status and the bar', () => {
     ).toBeNull()
   })
 
-  it('with nothing marked, say so and send nothing', async () => {
+  it('with nothing marked, sends nothing (#934: Enviar is off)', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>()
     render(
@@ -1092,20 +1107,18 @@ describe('Enviar, the status and the bar', () => {
       />,
     )
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.nothing)
     expect(onSubmit).not.toHaveBeenCalled()
-    // A mark makes it stale: it goes.
-    await user.click(card(1).getByRole('button', { name: 'Trocar' }))
-    expect(screen.queryByRole('status')).toBeNull()
   })
 })
 
 describe('Enviar on the web', () => {
-  it('the empty form is not posted and says so', async () => {
-    const user = userEvent.setup()
+  it('the empty form cannot be posted', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
-    expect(screen.getByRole('status').textContent).toBe(BILLBOARD.reply.nothing)
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: BILLBOARD.reply.send,
+      }).disabled,
+    ).toBe(true)
   })
 })
 

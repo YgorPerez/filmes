@@ -83,17 +83,7 @@ const moreWords = (stopped: boolean, more: string) => ({
   retry: GALLERY.retry,
 })
 
-function Grid({
-  films,
-  label,
-  focusOn,
-  onEnd,
-  seen,
-  lists,
-  live,
-  sessions,
-  nominations,
-}: {
+type GridProps = {
   films: GalleryView['films']
   /** "Filmes" or "Séries". */
   label: string
@@ -114,7 +104,19 @@ function Grid({
   focusOn: number | null
   /** The end of the grid nears the screen. */
   onEnd?: () => void
-}) {
+}
+
+function Grid({
+  films,
+  label,
+  focusOn,
+  onEnd,
+  seen,
+  lists,
+  live,
+  sessions,
+  nominations,
+}: GridProps) {
   useEffect(() => {
     if (focusOn === null || focusOn > films.length) return
     document.querySelector<HTMLElement>(`#${posterAnchor(focusOn)} a`)?.focus()
@@ -127,7 +129,7 @@ function Grid({
       estimateRow={POSTER_ROW}
       onEnd={onEnd}
       label={label}
-      className="grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
+      className="relative grid grid-cols-3 gap-x-lg gap-y-xl min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5"
       renderItem={(film, i) => (
         <GalleryPoster
           film={film}
@@ -318,17 +320,7 @@ function Sheet({
   )
 }
 
-function Results({
-  gallery,
-  search,
-  go,
-  more,
-  seen,
-  lists,
-  live,
-  sessions,
-  nominations,
-}: {
+type ResultsProps = {
   gallery: GalleryView
   search: GallerySearch
   go?: (next: GallerySearch) => void
@@ -342,7 +334,19 @@ function Results({
   }
   sessions: ReadonlyArray<NominationSession> | undefined
   nominations: Nominations
-}) {
+}
+
+function Results({
+  gallery,
+  search,
+  go,
+  more,
+  seen,
+  lists,
+  live,
+  sessions,
+  nominations,
+}: ResultsProps) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
   const words = wordsOf(search)
@@ -471,6 +475,7 @@ export function GalleryScreen({
           search={search}
           keep={kindOnly(search)}
           onSearch={onSearch}
+          shelves
         />
         <Results
           gallery={gallery}

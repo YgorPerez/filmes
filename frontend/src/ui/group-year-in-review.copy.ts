@@ -22,14 +22,22 @@ export const GROUP_YEAR_IN_REVIEW = {
     household === null
       ? `O ${year} de ${together(names)} no cinema, contado pelas Sessões que dividiram.`
       : `O ${year} no cinema, contado pelas Sessões que saíram desta Casa.`,
-  backToHousehold: '← Casa',
-  backToGroup: '← Estatísticas do grupo',
+  backToHousehold: 'Casa',
+  backToGroup: 'Estatísticas do grupo',
   unavailable:
     'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
   empty: (household: string | null, names: readonly string[], year: number) =>
     household === null
       ? `${together(names)} não dividiram nenhuma Sessão em ${year}.`
       : `Nenhuma Sessão saiu desta Casa em ${year}.`,
+  /** A year not offered yet (#927). */
+  soon: (household: string | null, names: readonly string[], year: number) => ({
+    title: `Ainda pouco em ${year}`,
+    body:
+      household === null
+        ? `A Retrospectiva de ${year} de ${together(names)} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`
+        : `A Retrospectiva de ${year} desta Casa abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`,
+  }),
   tiles: GROUP_STATS.tiles,
   chosen: GROUP_STATS.chosen,
   liked: {

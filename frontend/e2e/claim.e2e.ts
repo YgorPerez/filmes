@@ -13,7 +13,7 @@ test('the e-mail of a Pessoa without a Conta claims her', async ({
   await page.context().clearCookies()
 
   await loginAs(page, 'iara@example.org')
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=conta')
   await expect(page.getByText('Nas Sessões, você é Iara.')).toBeVisible()
   await page.getByText('Quem cuida de você (1)').click()
   await snap(page, info, 'keepers')

@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import {
+  billboardModel,
   castVotes,
   confirmTonight,
   makeEngine,
+  nominateFilm,
   recommendSession,
   recordFeedback,
   sessionTonight,
@@ -11,6 +13,7 @@ import { expect, test } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { sessionLinkSearch } from '#/content/session-link-address'
+import { askedParts } from '#/ui/billboard-request'
 import {
   closedSessionLink,
   issueSessionLink,
@@ -25,11 +28,12 @@ async function openWithLink(
   fixture: Fixture,
   attendees: string[],
   count: number,
+  asked: { maxDuration?: number; noSad?: boolean } = {},
 ) {
   const engine = makeEngine(fixture.vars)
   const database = join(fixture.root, 'auth.sqlite')
   const opened = await fixture.ok(
-    recommendSession({ attendees, count }),
+    recommendSession({ attendees, count, ...asked }),
     {},
     AS,
   )
@@ -301,6 +305,24 @@ test(
     expect((await read({ presente: 'iara' }))?.allYes).toBeUndefined()
   }),
 )
+test('the link labels the request with the Cartaz’s words (#939)', async () => {
+  const fixture = useFixture()
+  const { engine, session, read } = await openWithLink(
+    fixture,
+    ['dono', 'iara'],
+    3,
+    { maxDuration: 120, noSad: true },
+  )
+  try {
+    const link = await read({ presente: 'iara' })
+    const cartaz = await fixture.ok(billboardModel({ session }), {}, AS)
+    expect(link?.shelf).toEqual(askedParts(cartaz.request.parts))
+    expect(link?.shelf).toEqual(['até 2h', 'nada triste'])
+  } finally {
+    await engine.dispose()
+  }
+})
+
 test('Hoje é este on the link says where to watch it, as its card does (#482)', async () => {
   const fixture = useFixture()
   const engine = makeEngine({
@@ -343,3 +365,31 @@ test('Hoje é este on the link says where to watch it, as its card does (#482)',
     await engine.dispose()
   }
 })
+
+test(
+  'the link names who nominated each film, “você” for her (#506, #935)',
+  withLink(
+    ['dono', 'iara', 'quim'],
+    2,
+    async ({ fixture, session, opened, read }) => {
+      const [first, second] = opened.films.map((film) => film.id)
+      await fixture.ok(
+        nominateFilm({ session, person: 'iara', film: first! }),
+        {},
+        AS,
+      )
+      await fixture.ok(
+        nominateFilm({ session, person: 'quim', film: second! }),
+        {},
+        AS,
+      )
+      const view = await read({ presente: 'iara' })
+      expect(view?.nominated).toBe(2)
+      const nominations = Object.fromEntries(
+        (view?.films ?? []).map((film) => [film.id, film.nomination]),
+      )
+      expect(nominations[first!]).toEqual({ by: ['você'], yours: true })
+      expect(nominations[second!]).toEqual({ by: ['Quim'], yours: false })
+    },
+  ),
+)

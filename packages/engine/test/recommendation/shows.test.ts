@@ -220,7 +220,9 @@ test('a film Sessão’s Cartaz carries no kind', async () => {
 //     16 in BR (TV-14 in the US).
 //   O Vale Calado (9502): no pt-BR overview (the English one from
 //     /tv/9502), TV-PG in the US, 15 in GB.
-//   Estação Norte (9503): a poster, no overview, rated only in DE.
+//   Estação Norte (9503): a poster, no overview in the /find (the card
+//     has none), a pt-BR one from /tv/9503 for the Cartaz (#934), rated
+//     only in DE.
 const TMDB = {
   FILMES_TMDB_CHAVE: 'chave-de-teste',
   FILMES_GRAVACOES: RECORDINGS,
@@ -285,6 +287,19 @@ test('the Cartaz of a show: the tv trailer and the English synopsis, no /movie/ 
   })
   expect(byId.get('tt9050702')).not.toHaveProperty('trailer')
   expect(out.warnings).toEqual([])
+})
+
+test('a show whose /find has no pt-BR overview takes the one /tv gives in pt-BR (#934)', async () => {
+  const fixture = useFixture()
+  const opened = await fixture.ok(
+    recommendSession({ attendees: ['dono'], count: 3, kind: 'show' }),
+  )
+
+  const out = await fixture.ok(billboard({ session: opened.session.id }), TMDB)
+
+  const show = out.billboard.films.find((f) => f.id === 'tt9050703')
+  expect(show?.synopsis).toContain('fim da linha')
+  expect(show).not.toHaveProperty('synopsisLanguage')
 })
 
 // the child Restrição on a show (#510):

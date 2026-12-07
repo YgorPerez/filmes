@@ -35,6 +35,7 @@ const SET_UP: HomeData = {
   setup: {
     steps: steps({ taste: 'done', import: 'skipped', connector: 'done' }),
     ratings: 12,
+    needed: 20,
     fewRatings: true,
   },
   latest: null,
@@ -61,6 +62,7 @@ const SESSION: LatestSession = {
   moods: [],
   constraints: [],
   version: 1,
+  toTell: false,
   additions: [],
 }
 
@@ -72,7 +74,7 @@ const guiding = (
   ratings = 4,
   fewRatings = true,
 ): Partial<HomeData> => ({
-  setup: { steps: steps(state), ratings, fewRatings },
+  setup: { steps: steps(state), ratings, needed: 20, fewRatings },
 })
 
 const link = (name: string | RegExp) => screen.getByRole('link', { name })
@@ -328,7 +330,8 @@ it('keeps "Dar notas" from the minimum of the ruler on (#571)', () => {
 
 it('says what the connector is even behind Meu gosto, and folds how to add it', async () => {
   const { container } = show(guiding())
-  expect(screen.getByRole('img', { name: '4 de 10 Notas' })).toBeTruthy()
+  // The one goal every screen says (#923).
+  expect(screen.getByRole('img', { name: '4 de 20 Notas' })).toBeTruthy()
   expect(container.textContent).toContain(
     'Para pedir filme conversando com o Claude',
   )
@@ -357,18 +360,22 @@ it('says what the connector is even behind Meu gosto, and folds how to add it', 
   )
 })
 
-it('folds the connector once she has a Sessão, even as the only step left', () => {
-  const { container } = show({
-    ...guiding({ taste: 'done' }, 12),
-    latest: SESSION,
-  })
-  expect(screen.getByRole('button', { name: 'Ver como conectar' })).toBeTruthy()
-  expect(container.textContent).not.toContain('Este passo se marca sozinho')
+it('shows the guide to a new account only: once she was in a Sessão, it is gone, steps pending or not (#972)', () => {
+  show({ ...guiding({}, 12), latest: SESSION })
+  expect(guide()).toBeNull()
+  // The guide asks her name: a Dono with a Sessão is not asked again.
+  render(
+    <Home
+      home={{ ...SET_UP, ...guiding(), latest: SESSION }}
+      name={<p>Como quer ser chamado?</p>}
+    />,
+  )
+  expect(screen.queryByText('Como quer ser chamado?')).toBeNull()
 })
 
 it('at zero Notas, says how long it takes instead of ten empty dots', () => {
   show(guiding({}, 0))
-  expect(screen.queryByRole('img', { name: /de 10 Notas/ })).toBeNull()
+  expect(screen.queryByRole('img', { name: /de 20 Notas/ })).toBeNull()
   expect(guide()!.textContent).toContain('Leva uns 2 minutos.')
 })
 

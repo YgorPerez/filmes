@@ -27,7 +27,7 @@ test('connect, the add-on by its token, and the next-day question', async ({
   await addOwner(`Sara ${info.project.name}`, email)
   await loginAs(page, email)
 
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=dados')
   const ficha = page.getByRole('region', { name: 'Stremio', exact: true })
   await ficha.getByRole('button', { name: 'Conectar ao Stremio' }).click()
   await expect(

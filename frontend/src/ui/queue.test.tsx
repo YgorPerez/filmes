@@ -1,8 +1,15 @@
 // @vitest-environment happy-dom
 // The resolution queue as the Dono works it: what each card says, and what
 // each form posts (`parseQueue`, the same reader the route uses).
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
   parseQueue,
@@ -11,9 +18,13 @@ import {
 } from '#/content/import-action'
 import type { QueuePage } from '#/platform/imports'
 import { QUEUE } from './queue.copy'
+import { RATINGS } from './ratings.copy'
 import { QueueScreen } from './queue'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  document.body.innerHTML = ''
+})
 
 const QUEUE_PAGE: QueuePage = {
   items: [
@@ -23,6 +34,7 @@ const QUEUE_PAGE: QueuePage = {
       year: 2001,
       reason: 'nem o Wikidata nem o TMDB acharam o filme',
       people: ['quim', 'olga'],
+      ratings: [],
       candidates: [],
     },
     {
@@ -31,6 +43,7 @@ const QUEUE_PAGE: QueuePage = {
       year: 2020,
       reason: 'o TMDB achou mais de um filme com esse título',
       people: ['quim'],
+      ratings: [{ person: 'quim', rating: 7, source: 'Letterboxd' }],
       candidates: [
         {
           tmdb: '9102',
@@ -92,9 +105,13 @@ describe('QueueScreen', () => {
       'nem o Wikidata nem o TMDB acharam o filme',
     )
     // A Pessoa the list does not name shows by her slug.
-    expect(lost.textContent).toContain(QUEUE.stake(['Quim', 'olga']))
+    expect(lost.textContent).toContain(
+      'Conta no gosto de Quim e olga quando você resolver.',
+    )
     expect(within(lost).queryByText(QUEUE.candidates)).toBeNull()
     const wind = card('Vento Norte (2020)')
+    // The Nota her file gave it (#932).
+    expect(within(wind).getByText('Nota 7 no Letterboxd')).toBeTruthy()
     expect(within(wind).getByText(QUEUE.candidates)).toBeTruthy()
     expect(within(wind).getByText('Nordwind')).toBeTruthy()
     // The twins told apart: a poster and a synopsis.
@@ -117,10 +134,35 @@ describe('QueueScreen', () => {
     expect(screen.getByText(QUEUE.attribution)).toBeTruthy()
     // The twins told apart by director, runtime and country; the German
     // synopsis is not shown (#274).
+    // A runtime never wraps inside its value (#923).
     expect(wind.textContent).toContain(
-      'Direção: Helena Prado · 1 h 44 · Brasil',
+      `Direção: Helena Prado · ${RATINGS.runtime(104)} · Brasil`,
     )
     expect(wind.textContent).toContain(QUEUE.noOverview)
+  })
+
+  it('says “seu gosto” to the logged-in Pessoa and names the others (#932)', () => {
+    render(<QueueScreen queue={QUEUE_PAGE} viewer="quim" />)
+    expect(card('Filme Perdido (2001)').textContent).toContain(
+      'Conta no seu gosto e no de olga quando você resolver.',
+    )
+    expect(card('Vento Norte (2020)').textContent).toContain(
+      'Conta no seu gosto quando você resolver.',
+    )
+  })
+
+  it('explains the two ways out of the queue (#932)', () => {
+    render(<QueueScreen queue={QUEUE_PAGE} />)
+    const lost = card('Filme Perdido (2001)')
+    expect(lost.textContent).toContain(QUEUE.discardLead)
+    const notFilm = within(lost).getByRole('button', {
+      name: QUEUE.reasonLabel('Não é filme', 'Filme Perdido (2001)'),
+    })
+    expect(notFilm.getAttribute('aria-describedby')).toBeTruthy()
+    expect(
+      document.getElementById(notFilm.getAttribute('aria-describedby') ?? '')
+        ?.textContent,
+    ).toBe(QUEUE.reasons[0].hint)
   })
 
   it('confirms a film with one of TMDB’s suggestions', () => {
@@ -128,7 +170,7 @@ describe('QueueScreen', () => {
     const button = within(card('Vento Norte (2020)')).getByRole('button', {
       name: QUEUE.pickLabel(
         'Vento Norte (2020)',
-        'Direção: Jonas Weber · 1 h 28 · Alemanha, Dinamarca · em alemão',
+        `Direção: Jonas Weber · ${RATINGS.runtime(88)} · Alemanha, Dinamarca · em alemão`,
       ),
     })
     // One orange button: the first suggestion of the first card (#274).
@@ -258,12 +300,14 @@ describe('QueueScreen, the Catálogo search', () => {
       />,
     )
     const lost = card('Filme Perdido (2001)')
-    const search = within(lost).getByRole('search', {
-      name: QUEUE.searchLabel('Filme Perdido (2001)'),
-    }) as HTMLFormElement
-    expect(new URL(search.action).pathname).toBe('/meu-gosto/fila')
-    expect(new FormData(search).get('para')).toBe(
-      'filme-perdido-2001-91d7fc73cdee',
+    // A `<search>` landmark: jsdom does not give the element its role yet.
+    const search = lost.querySelector<HTMLElement>('search')!
+    expect(search.getAttribute('aria-label')).toBe(
+      QUEUE.searchLabel('Filme Perdido (2001)'),
+    )
+    // The Catálogo combobox (#924): the film picked has its "É este".
+    fireEvent.click(
+      within(search).getByRole('option', { name: /^O Filme Perdido/ }),
     )
     const button = within(lost).getByRole('button', {
       name: QUEUE.pickLabel('O Filme Perdido (2001)', 'Ana Reis'),
@@ -347,5 +391,91 @@ describe('QueueScreen, reprocessing and refusals', () => {
     expect(screen.getByRole('alert').textContent).toContain(
       QUEUE.refusals[refusal],
     )
+  })
+})
+
+describe('QueueScreen, before the JavaScript', () => {
+  const LOST = 'filme-perdido-2001-91d7fc73cdee'
+  const answer = (films: unknown[]) =>
+    ({
+      query: 'perdido',
+      found: {
+        query: 'perdido',
+        films,
+        people: [],
+        genres: [],
+        shows: [],
+        series: [],
+      },
+    }) as never
+  const page = (search: unknown) => {
+    document.body.innerHTML = renderToString(
+      <QueueScreen
+        queue={QUEUE_PAGE}
+        search={{ item: LOST, answer: search } as never}
+      />,
+    )
+    return document.body
+  }
+
+  it('lists the films found, each with its É este', () => {
+    const body = page(
+      answer([
+        {
+          id: 'tt9000303',
+          title: 'O Filme Perdido',
+          year: 2001,
+          votes: 3000,
+          rating: 7.1,
+          directors: [],
+          brTitle: null,
+          originalTitle: null,
+          exact: false,
+        },
+      ]),
+    )
+    expect(body.textContent).toContain(QUEUE.found('perdido'))
+    const pick = within(body).getByRole('button', {
+      name: QUEUE.pickLabel('O Filme Perdido (2001)', null),
+    })
+    expect(posted(pick.closest('form') as HTMLElement)).toEqual({
+      kind: 'confirm',
+      id: LOST,
+      film: 'tt9000303',
+    })
+    // The GET form searches again with what was asked.
+    const field = body.querySelector<HTMLInputElement>('input[name="buscar"]')
+    expect(field?.defaultValue).toBe('perdido')
+  })
+
+  it('says when the search found nothing, or could not run', () => {
+    expect(page(answer([])).textContent).toContain(QUEUE.none)
+    expect(
+      page({ query: 'perdido', refused: 'indisponivel' }).textContent,
+    ).toContain(QUEUE.refusals.indisponivel)
+  })
+})
+
+describe('QueueScreen, each Pessoa’s Nota', () => {
+  it('names whose Nota each is when the film counts for several', () => {
+    const item = {
+      ...QUEUE_PAGE.items[0]!,
+      ratings: [
+        { person: 'quim', rating: 7, source: 'Letterboxd' },
+        { person: 'olga', rating: 9, source: 'Trakt' },
+        { person: 'rui', rating: 4, source: 'Trakt' },
+      ],
+      people: ['quim', 'olga', 'rui'],
+    }
+    render(
+      <QueueScreen
+        queue={{ ...QUEUE_PAGE, items: [item], names: { quim: 'Quim' } }}
+        viewer="olga"
+      />,
+    )
+    const lost = card('Filme Perdido (2001)')
+    expect(lost.textContent).toContain(QUEUE.rating(7, 'Letterboxd', 'Quim'))
+    expect(lost.textContent).toContain(QUEUE.rating(9, 'Trakt', QUEUE.you))
+    expect(lost.textContent).toContain(QUEUE.rating(4, 'Trakt', 'rui'))
   })
 })

@@ -4,11 +4,19 @@
 
 export const COMPATIBILITY = {
   title: 'Compatibilidade',
-  lead: (name: string) =>
-    `O quanto ${name} concorda com cada Pessoa nos filmes a que as duas deram nota, cada nota lida na escala de quem a deu.`,
-  /** No Pessoa shares the minimum of films with her. */
-  none: (name: string, minShared: number) =>
-    `Ainda ninguém deu nota a ${minShared} filmes que ${name} também avaliou: a compatibilidade aparece a partir daí.`,
+  /** `name` null: her own page, in the second person (#972). */
+  lead: (name: string | null) =>
+    name === null
+      ? 'O quanto você concorda com cada Pessoa nos filmes com nota dos dois lados, cada nota lida na escala de quem a deu.'
+      : `O quanto ${name} concorda com cada Pessoa nos filmes com nota dos dois lados, cada nota lida na escala de quem a deu.`,
+  /** No Pessoa shares the minimum of films with her; `name` null on her
+   * own page. */
+  none: (name: string | null, minShared: number) =>
+    name === null
+      ? `Ainda ninguém deu nota a ${minShared} filmes que você também avaliou: a compatibilidade aparece a partir daí.`
+      : `Ainda ninguém deu nota a ${minShared} filmes que ${name} também avaliou: a compatibilidade aparece a partir daí.`,
+  /** Her own name in the Notas line, on her own page. */
+  you: 'Você',
   /** The agreement, 0 to 1, as a whole percentage. */
   agreement: (value: number) => `${Math.round(value * 100)}% de acordo`,
   shared: (n: number) =>

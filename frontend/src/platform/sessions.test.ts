@@ -30,6 +30,7 @@ import {
   type Sessions,
 } from './sessions'
 import { Notes } from './notes'
+import { peopleFromEngine } from './people'
 
 const BRUNO = {
   person: 'bruno',
@@ -57,6 +58,7 @@ const SESSION: SessionItem = {
   moods: [],
   constraints: [],
   version: 1,
+  toTell: true,
   additions: [],
 }
 
@@ -1025,4 +1027,84 @@ describe('sessionsFromEngine, the film’s title (#272)', () => {
       await engine.dispose()
     }
   }, 60_000) // a real git commit: slow on a loaded machine
+})
+
+describe('“Mais alguém?” in sessionRequestAction (#971)', () => {
+  /** Posts the form with `fields` as Bruno over the fixture's engine;
+   * where it went and the draft it left. */
+  async function addPerson(fixture: Fixture, fields: [string, string][]) {
+    const engine = makeEngine(fixture.vars)
+    const open = vi.fn<Sessions['open']>()
+    const notes = new Notes()
+    try {
+      const response = await sessionRequestAction(
+        post(fields),
+        BRUNO,
+        { ...sessionsFromEngine(engine), open },
+        notes,
+        ORIGIN,
+        undefined,
+        peopleFromEngine(engine),
+      )
+      expect(open).not.toHaveBeenCalled()
+      const location = new URL(response.headers.get('Location') ?? '', ORIGIN)
+      const token = location.searchParams.get('nota')
+      const people = await peopleFromEngine(engine).list('bruno')
+      return {
+        location,
+        draft: newSessionDraft(token ?? undefined, notes),
+        people: people.exitCode === 0 ? people.output.map((p) => p.person) : [],
+      }
+    } finally {
+      await engine.dispose()
+    }
+  }
+
+  it('makes the Pessoa and comes back with her checked, the form as it was', async () => {
+    const { location, draft, people } = await addPerson(useFixture(), [
+      ...BASIC,
+      ['climas', 'leve'],
+      ['pessoa-nova', 'Rosana Lima'],
+      ['acrescentar-pessoa', 'sim'],
+    ])
+    expect(location.pathname).toBe('/sessoes/nova')
+    expect(location.searchParams.get('pessoa')).toBe('rosana-lima')
+    expect(people).toContain('rosana-lima')
+    expect(draft?.fields).toMatchObject({
+      attendees: ['bruno', 'iara', 'rosana-lima'],
+      moods: ['leve'],
+    })
+  })
+
+  it('with Enter in her field, does the same', async () => {
+    const { location } = await addPerson(useFixture(), [
+      ...BASIC,
+      ['pessoa-nova', 'Rosana Lima'],
+      ['tecla', 'enter'],
+    ])
+    expect(location.searchParams.get('pessoa')).toBe('rosana-lima')
+  })
+
+  it('refused, comes back with why and the name typed, making nobody', async () => {
+    const { location, draft, people } = await addPerson(useFixture(), [
+      ...BASIC,
+      ['pessoa-nova', 'Iara'],
+      ['acrescentar-pessoa', 'sim'],
+    ])
+    expect(location.searchParams.get('pessoa-erro')).toMatch(
+      /^(existe|nome-usado)$/,
+    )
+    expect(location.searchParams.get('pessoa-nome')).toBe('Iara')
+    expect(draft?.fields.attendees).toEqual(['bruno', 'iara'])
+    expect(people.filter((p) => p.startsWith('iara'))).toEqual(['iara'])
+  })
+
+  it('without a name, asks for one', async () => {
+    const { location } = await addPerson(useFixture(), [
+      ...BASIC,
+      ['pessoa-nova', '  '],
+      ['acrescentar-pessoa', 'sim'],
+    ])
+    expect(location.searchParams.get('pessoa-erro')).toBe('nome')
+  })
 })

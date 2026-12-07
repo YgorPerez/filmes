@@ -132,14 +132,27 @@ it('hides once she refuses the permission, and when it was blocked', async () =>
   expect(screen.queryByText(COPY.title)).toBeNull()
 })
 
-it('says so when the server has no Avisos yet', async () => {
+it('does not show while the server has no VAPID key', async () => {
   stubBrowser()
+  const fetch = vi.fn<() => Promise<Response>>(
+    async () => new Response(null, { status: 404 }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  render(<PushOffer link={LINK} />)
+  await waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  await act(async () => {})
+  expect(screen.queryByText(COPY.title)).toBeNull()
+})
+
+it('says so when the key went away between the card and “Quero”', async () => {
+  stubBrowser()
+  render(<PushOffer link={LINK} />)
+  const button = await yes()
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response(null, { status: 404 })),
   )
-  render(<PushOffer link={LINK} />)
-  await userEvent.click(await yes())
+  await userEvent.click(button)
   expect((await screen.findByRole('alert')).textContent).toBe(COPY.failure.off)
 })
 
@@ -218,23 +231,33 @@ const VIEW: SessionLinkView = {
   questions: 0,
 }
 
-it('offers the reminder once her Votos are in or Hoje é este is out', () => {
-  expect(reminderLink(VIEW, LINK.chave)).toEqual(LINK)
-  const waiting = { ...VIEW, films: [film('tt1', 'yes'), film('tt2', null)] }
-  expect(reminderLink(waiting, LINK.chave)).toBeNull()
-  expect(reminderLink({ ...VIEW, films: [] }, LINK.chave)).toBeNull()
-  const tonight = { film: 'tt1', title: 'tt1', reason: null, confirmed: false }
-  expect(reminderLink({ ...waiting, tonight }, LINK.chave)).toEqual(LINK)
+const TONIGHT = { film: 'tt1', title: 'tt1', reason: null, confirmed: false }
+
+it('offers the reminder only with Hoje é este out and her Votos in', () => {
+  // Her Votos are in, but Hoje é este is not out yet (#967).
+  expect(reminderLink(VIEW, LINK.chave)).toBeNull()
+  expect(reminderLink({ ...VIEW, tonight: TONIGHT }, LINK.chave)).toEqual(LINK)
+  const unvoted = { ...VIEW, films: [film('tt1', null), film('tt2', null)] }
+  expect(reminderLink({ ...unvoted, tonight: TONIGHT }, LINK.chave)).toBeNull()
+  // A Dono confirmed the film: the Votos closed, so she can only rate it.
+  const confirmed = { ...TONIGHT, confirmed: true }
+  expect(reminderLink({ ...unvoted, tonight: confirmed }, LINK.chave)).toEqual(
+    LINK,
+  )
 })
 
-it('offers it on the swipe only right after she sent her Votos', () => {
+it('offers it on the swipe right after she sent, with Hoje é este out', () => {
   const waiting = { ...VIEW, films: [film('tt1', null)] }
-  expect(reminderLink(waiting, LINK.chave, { sent: true })).toEqual(LINK)
-  expect(reminderLink(VIEW, LINK.chave, { sent: false })).toBeNull()
+  expect(reminderLink(waiting, LINK.chave, { sent: true })).toBeNull()
+  expect(
+    reminderLink({ ...waiting, tonight: TONIGHT }, LINK.chave, { sent: true }),
+  ).toEqual(LINK)
 })
 
 it('offers it to no one the link did not choose', () => {
   expect(reminderLink(undefined, LINK.chave)).toBeNull()
   expect(reminderLink({ ...VIEW, selected: null }, LINK.chave)).toBeNull()
-  expect(reminderLink(VIEW, undefined, { sent: true })).toBeNull()
+  expect(
+    reminderLink({ ...VIEW, tonight: TONIGHT }, undefined, { sent: true }),
+  ).toBeNull()
 })

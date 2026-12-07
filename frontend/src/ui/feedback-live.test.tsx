@@ -21,8 +21,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { parseFeedback } from '#/content/feedback-form'
 import type { FeedbackPage } from '#/platform/feedback'
-import { CATALOG_SEARCH } from './catalog-search.copy'
 import { FEEDBACK } from './feedback.copy'
+import { RATING_SCALE } from './rating-scale.copy'
 import { FeedbackScreen } from './feedback'
 
 vi.mock('./kit/film-search', () => ({
@@ -98,6 +98,14 @@ const form = () =>
 
 const submit = () => screen.getByRole('button', { name: FEEDBACK.form.submit })
 
+/** The bar's button, then the confirmation it asks for (#936). */
+async function send(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(submit())
+  await user.click(
+    screen.getByRole('button', { name: FEEDBACK.form.confirmSubmit }),
+  )
+}
+
 it('shows the refusal the post came back with on top, keeping the form', async () => {
   const answered = vi.fn<typeof fetch>(() =>
     Promise.resolve(
@@ -113,7 +121,7 @@ it('shows the refusal the post came back with on top, keeping the form', async (
 
   await user.click(screen.getByRole('radio', { name: /O Farol de Areia/ }))
   await user.type(screen.getByLabelText('Comentário: Iara'), 'dormiu')
-  await user.click(submit())
+  await send(user)
 
   expect((await screen.findByRole('alert')).textContent).toBe(
     FEEDBACK.refusals.comentario,
@@ -141,13 +149,34 @@ it('says it is recording while the post runs, and takes no second post', async (
   const user = userEvent.setup()
 
   await user.click(screen.getByRole('radio', { name: /O Farol de Areia/ }))
-  await user.click(submit())
+  await send(user)
 
   const recording = screen.getByRole('button', {
     name: FEEDBACK.form.submitting,
   }) as HTMLButtonElement
   expect(recording.disabled).toBe(true)
   form().requestSubmit()
+  expect(answered).toHaveBeenCalledOnce()
+})
+
+it('asks before it records: a tap on the bar alone posts nothing (#936)', async () => {
+  const answered = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+  vi.stubGlobal('fetch', answered)
+  render(<FeedbackScreen session={PAGE.id} page={PAGE} />)
+  const user = userEvent.setup()
+
+  await user.click(screen.getByRole('radio', { name: /O Farol de Areia/ }))
+  await user.click(submit())
+  expect(answered).not.toHaveBeenCalled()
+  expect(
+    screen.getByRole('heading', { name: FEEDBACK.form.confirm }),
+  ).toBeTruthy()
+  await user.click(
+    screen.getByRole('button', { name: FEEDBACK.form.confirmBack }),
+  )
+  expect(answered).not.toHaveBeenCalled()
+
+  await send(user)
   expect(answered).toHaveBeenCalledOnce()
 })
 
@@ -174,7 +203,7 @@ it('goes to the Sessão the post closed, through the router', async () => {
   await user.click(
     await screen.findByRole('radio', { name: /O Farol de Areia/ }),
   )
-  await user.click(submit())
+  await send(user)
 
   await waitFor(() =>
     expect(router.state.location.href).toBe(
@@ -190,15 +219,15 @@ it('takes the film “Usar” picks in place, keeping what was filled', async ()
   await user.click(screen.getByRole('radio', { name: FEEDBACK.form.other }))
   await user.click(
     within(
-      screen.getByRole('radiogroup', {
+      screen.getByRole('group', {
         name: FEEDBACK.form.ownRatingLabel,
       }),
-    ).getByRole('radio', { name: '8' }),
+    ).getByRole('radio', { name: RATING_SCALE.option(8) }),
   )
-  await user.type(screen.getByRole('searchbox'), 'mare')
+  await user.type(screen.getByRole('combobox'), 'mare')
   await user.click(
-    await screen.findByRole('button', {
-      name: CATALOG_SEARCH.pickLabel('Maré Baixa (2015)'),
+    await screen.findByRole('option', {
+      name: /^Maré Baixa/,
     }),
   )
 
@@ -211,7 +240,7 @@ it('takes the film “Usar” picks in place, keeping what was filled', async ()
   })
 
   // Typing another title lets the film go.
-  await user.type(screen.getByRole('searchbox'), 'x')
+  await user.type(screen.getByRole('combobox'), 'x')
   expect(screen.queryByText('Maré Baixa (2015)', { selector: 'p' })).toBeNull()
 })
 
@@ -220,10 +249,10 @@ it('marks the film of the list that “Usar” picks', async () => {
   const user = userEvent.setup()
 
   await user.click(screen.getByRole('radio', { name: FEEDBACK.form.other }))
-  await user.type(screen.getByRole('searchbox'), 'mare')
+  await user.type(screen.getByRole('combobox'), 'mare')
   await user.click(
-    await screen.findByRole('button', {
-      name: CATALOG_SEARCH.pickLabel('Pequenos Milagres (2019)'),
+    await screen.findByRole('option', {
+      name: /^Pequenos Milagres/,
     }),
   )
 
@@ -244,9 +273,9 @@ it('finds the film by its Brazilian title and takes it by that title', async () 
   const user = userEvent.setup()
 
   await user.click(screen.getByRole('radio', { name: FEEDBACK.form.other }))
-  await user.type(screen.getByRole('searchbox'), 'poderoso chefao')
-  const pick = await screen.findByRole('button', {
-    name: CATALOG_SEARCH.pickLabel('O Poderoso Chefão (1972)'),
+  await user.type(screen.getByRole('combobox'), 'poderoso chefao')
+  const pick = await screen.findByRole('option', {
+    name: /^O Poderoso Chefão/,
   })
   expect(screen.getByText('The Godfather')).toBeTruthy()
   await user.click(pick)

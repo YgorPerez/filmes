@@ -6,12 +6,14 @@
 //
 // The film is the one the Lembrete names: the Feedback's, or tonight's
 // once a Dono confirmed it. Without one, a Dono is sent to Contar como
-// foi and anyone else waits. The commit is hers when she has an account,
+// foi and anyone else waits, with the way back to the Link da Sessão
+// while it is open (#939). The commit is hers when she has an account,
 // else the Session's Dono's, as every write of the link (ADR 0005).
 // Server only.
 
 import {
   addReaction,
+  isOpen,
   readPeople,
   readSession,
   recordedFeedback,
@@ -34,14 +36,16 @@ import {
   cardsById,
   quickReactionKey,
   quickReactionSigned,
+  signedSessionLinkPath,
 } from './session-link'
 
 /** What the Como foi page shows: a refused key; no film yet (`tell`, Contar
- * como foi, for a Dono); or the film, with her Nota once she gave it and,
+ * como foi, for a Dono; `link`, the Link da Sessão as her, while the
+ * Session is open, #939); or the film, with her Nota once she gave it and,
  * for a Dono, the way to the Session. */
 export type QuickReactionView =
   | { state: 'expired' }
-  | { state: 'noFilm'; tell: string | null }
+  | { state: 'noFilm'; tell: string | null; link: string | null }
   | {
       state: 'film'
       name: string
@@ -115,7 +119,12 @@ async function resolve(
   const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
   const her = people.output.find((p) => p.slug === person)
   if (!attendees.includes(person) || her === undefined) return null
-  return { name: her.name, owner: her.owner, film: filmOf(front) }
+  return {
+    name: her.name,
+    owner: her.owner,
+    film: filmOf(front),
+    open: isOpen(front),
+  }
 }
 
 /** The page of the link `search`. */
@@ -126,11 +135,15 @@ export async function quickReactionPage(
 ): Promise<QuickReactionView> {
   const link = await resolve(search, engine, database)
   if (link === null) return EXPIRED
-  const { name, owner, film } = link
+  const { name, owner, film, open } = link
   if (film === null)
     return {
       state: 'noFilm',
       tell: owner ? feedbackPath(search.session) : null,
+      link:
+        open && !owner
+          ? signedSessionLinkPath(search.session, search.person, database)
+          : null,
     }
   const [told, cards] = await Promise.all([
     engine.run(recordedFeedback(search.session)),

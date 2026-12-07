@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The app shell around every Dono page: the top bar with the avatar's
-// menu, the six tabs in their two places, and the push strip for an admin.
+// menu, the five tabs in their two places, and the push strip for an admin.
 import type { PushStatus } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
@@ -24,19 +24,21 @@ const show = ({
   path = '/',
   admin = false,
   alert = null,
-  wide = false,
 }: {
   path?: string
   admin?: boolean
   alert?: PushStatus | null
-  wide?: boolean
 } = {}) =>
   render(
     <AppShell
-      owner={{ name: 'Bruno', admin, email: 'bruno@example.org' }}
+      owner={{
+        name: 'Bruno',
+        person: 'bruno',
+        admin,
+        email: 'bruno@example.org',
+      }}
       path={path}
       alert={alert}
-      wide={wide}
     >
       <main>a página</main>
     </AppShell>,
@@ -63,7 +65,7 @@ describe('AppShell', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
-  it('has the six tabs in both places', () => {
+  it('has the five tabs in both places, each with its name', () => {
     show({ admin: true })
     const bars = tabBars()
     expect(bars).toHaveLength(2)
@@ -76,7 +78,6 @@ describe('AppShell', () => {
         ['Início', '/'],
         ['Sessões', '/sessoes'],
         ['Galeria', '/galeria'],
-        ['Feed', '/feed'],
         ['Pessoas', '/pessoas'],
         ['Meu gosto', '/meu-gosto'],
       ])
@@ -139,6 +140,13 @@ describe('AppShell, the tabs and the menu', () => {
     ['/casas/casa-do-bruno', 'Pessoas'],
     ['/meu-gosto', 'Meu gosto'],
     ['/meu-gosto/fila', 'Meu gosto'],
+    // The pages outside the tabs, in their section (#921).
+    ['/feed', 'Início'],
+    ['/diario', 'Meu gosto'],
+    ['/listas/abc123', 'Meu gosto'],
+    ['/pessoas/bruno/estatisticas', 'Meu gosto'],
+    ['/pessoas/bruno/retrospectiva/2026', 'Meu gosto'],
+    ['/pessoas/brunoca/estatisticas', 'Pessoas'],
   ])('marks the tab of %s', (path, tab) => {
     show({ path })
     for (const bar of tabBars())
@@ -150,32 +158,58 @@ describe('AppShell, the tabs and the menu', () => {
       ).toEqual([tab])
   })
 
-  it('marks the avatar, not a tab, on Operações', () => {
-    show({ path: '/operacoes', admin: true })
-    for (const bar of tabBars())
-      expect(within(bar).queryByRole('link', { current: 'page' })).toBeNull()
-    expect(
-      screen
-        .getByRole('button', { name: 'Sua conta: Bruno' })
-        .getAttribute('aria-current'),
-    ).toBe('page')
-  })
+  it.each(['/operacoes', '/lancamentos', '/creditos'])(
+    'marks no tab and not the avatar on %s',
+    (path) => {
+      show({ path, admin: true })
+      for (const bar of tabBars())
+        expect(within(bar).queryByRole('link', { current: 'page' })).toBeNull()
+      expect(
+        screen
+          .getByRole('button', { name: 'Sua conta: Bruno' })
+          .getAttribute('aria-current'),
+      ).toBeNull()
+    },
+  )
 
-  it('puts the Lançamentos in the menu for any Dono, marked on its page', () => {
+  it('puts the pages no tab leads to in the menu, marked on their page', () => {
     show({ path: '/lancamentos' })
     const menu = menuOf(screen.getByRole('button', { name: /Sua conta/ }))
-    const link = within(menu).getByRole('link', {
-      name: 'Lançamentos',
-      hidden: true,
-    })
-
-    expect(link).toHaveProperty('pathname', '/lancamentos')
-    expect(link.getAttribute('aria-current')).toBe('page')
+    const links = within(menu).getAllByRole('link', { hidden: true })
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Feed', '/feed'],
+      ['Diário', '/diario'],
+      ['Listas', '/listas'],
+      ['Estatísticas', '/pessoas/bruno/estatisticas'],
+      ['Casas', '/casas'],
+      ['Lançamentos', '/lancamentos'],
+    ])
     expect(
-      screen
-        .getByRole('button', { name: 'Sua conta: Bruno' })
-        .getAttribute('aria-current'),
-    ).toBe('page')
+      links
+        .filter((a) => a.getAttribute('aria-current') === 'page')
+        .map((a) => a.textContent),
+    ).toEqual(['Lançamentos'])
+  })
+
+  it('hides the bottom tabs on a screen with its own action bar', () => {
+    render(
+      <AppShell
+        owner={{
+          name: 'Bruno',
+          person: 'bruno',
+          admin: false,
+          email: 'bruno@example.org',
+        }}
+        path="/meu-gosto/notas"
+        alert={null}
+      >
+        <div data-action-bar="">Pronto</div>
+      </AppShell>,
+    )
+    const bottom = tabBars().find((bar) => bar.hasAttribute('data-tab-bar'))
+    expect(bottom?.className).toContain(
+      'group-has-[[data-action-bar]]/shell:hidden',
+    )
   })
 
   it('says in the menu which Google e-mail entered', () => {
@@ -237,20 +271,23 @@ describe('AppShell, the alert and the footer', () => {
     ).toBeNull()
   })
 
-  it('puts the bar, the strip and the footer on the page’s column, wide or not', () => {
+  it('keeps the bar, the tabs, the strip and the footer on one column on every page', () => {
     /** The max-width classes of a strip's inner column. */
     const column = (el: Element | null) =>
       (el?.firstElementChild?.className ?? '')
         .split(' ')
         .filter((c) => c.includes('max-w-'))
-    for (const wide of [false, true]) {
-      show({ admin: true, alert: ALERT, wide })
+    const columns = new Set<string>()
+    for (const path of ['/', '/sessoes', '/galeria', '/filme/tt0000001']) {
+      show({ admin: true, alert: ALERT, path })
       const bar = column(screen.getByRole('banner'))
       expect(bar).toEqual(column(screen.getByRole('contentinfo')))
       expect(bar).toEqual(column(screen.getByRole('alert').parentElement))
-      expect(bar.join(' ').includes('1040px')).toBe(wide)
+      expect(bar).toEqual(column(tabBars()[0]!))
+      columns.add(bar.join(' '))
       cleanup()
     }
+    expect([...columns]).toEqual(['max-w-page min-[900px]:max-w-wide'])
   })
 })
 
@@ -278,7 +315,12 @@ describe('OutsideShell', () => {
 })
 
 describe('PublicShell and PublicNotFound', () => {
-  const BRUNO = { name: 'Bruno', admin: false, email: 'bruno@example.org' }
+  const BRUNO = {
+    name: 'Bruno',
+    person: 'bruno',
+    admin: false,
+    email: 'bruno@example.org',
+  }
 
   it('frames a public page with Entrar for a visitor, and in the app for a Dono', () => {
     render(

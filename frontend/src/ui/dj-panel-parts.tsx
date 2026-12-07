@@ -1,9 +1,8 @@
 import type { PanelSlider } from '@filmes/engine'
-import { useId } from 'react'
+import { useId, type CSSProperties } from 'react'
 import { panelDefaultField, panelField } from '#/content/session-request'
 import { DJ_PANEL } from './dj-panel.copy'
 import { Icon } from './kit/icon'
-import { PressedPill } from './kit/pressed-pill'
 import { capitalized, movedSteps } from './preset-summary'
 import { SEED_GRID } from './seed-grid.copy'
 import { tagsSummary, type TagChip } from './tag-chips'
@@ -33,39 +32,38 @@ function panelSummary(
   ]
 }
 
-/** A step's number as the engine uses it: "+1", "0", "−0,5". */
-const numberOf = (value: number) => {
-  const text = Math.abs(value).toLocaleString('pt-BR')
-  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text
-}
-
-/** One slider: its name, the step it is at, the range, each step's label
- * and number. `form` false leaves its fields unnamed: the Cartaz (#495)
- * sends the panel in its text, not as fields. */
+/** One slider: its name, the step it is at, the range, the words of its
+ * two ends and a mark under its default step. Words only (#933): the
+ * engine's numbers say nothing to the Dono. `form` false leaves its fields
+ * unnamed: the Cartaz (#495) sends the panel in its text, not as fields. */
 export function SliderRow({
   slider,
   step,
-  ends,
   onStep,
   form = true,
 }: {
   slider: PanelSlider
   step: number
-  /** The Climas that are steps of this slider: its two-ended chip. */
-  ends: readonly string[]
   onStep: (slider: string, step: number) => void
   form?: boolean
 }) {
   const label = useId()
   const at = slider.steps[step - 1]
+  const atDefault = step === slider.defaultStep
   return (
     <div role="group" aria-labelledby={label} className="flex flex-col gap-xs">
-      <div className="flex items-baseline justify-between gap-md">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-md">
         <span id={label} className="font-display text-field-label">
           {slider.label}
         </span>
         <span aria-hidden className="text-meta font-semibold">
           {at && capitalized(at.label)}
+          {atDefault && (
+            <span className="font-normal text-ink-2">
+              {' · '}
+              {DJ_PANEL.defaultStep}
+            </span>
+          )}
         </span>
       </div>
       <input
@@ -76,9 +74,15 @@ export function SliderRow({
         step={1}
         value={step}
         onChange={(e) => onStep(slider.name, Number(e.target.value))}
-        aria-labelledby={label}
-        aria-valuetext={at && capitalized(at.label)}
-        className="min-h-touch w-full cursor-pointer accent-ink"
+        aria-label={spokenName(slider.label)}
+        aria-valuetext={
+          at &&
+          (atDefault
+            ? `${capitalized(at.label)}, ${DJ_PANEL.defaultStep}`
+            : capitalized(at.label))
+        }
+        className="panel-range min-h-touch w-full cursor-pointer"
+        style={fillOf(slider, step)}
       />
       {form && (
         <input
@@ -87,74 +91,63 @@ export function SliderRow({
           value={slider.defaultStep}
         />
       )}
-      <Ticks slider={slider} step={step} />
-      <Ends slider={slider} step={step} ends={ends} onStep={onStep} />
+      <Scale slider={slider} />
     </div>
   )
 }
 
-/** Each step's label and number under the slider, the default marked;
- * the screen reader hears the step from the slider itself. */
-function Ticks({ slider, step }: { slider: PanelSlider; step: number }) {
-  return (
-    <ol
-      aria-hidden
-      className="grid grid-cols-5 gap-xs text-center text-meta leading-tight [overflow-wrap:anywhere]"
-    >
-      {slider.steps.map((s) => (
-        <li
-          key={s.step}
-          className={s.step === step ? 'font-bold text-ink' : 'text-ink-2'}
-        >
-          <span className="block">{s.label}</span>
-          <span className="block tabular-nums">{numberOf(s.value)}</span>
-          {s.step === slider.defaultStep && (
-            <span className="block font-display text-label uppercase">
-              {DJ_PANEL.defaultStep}
-            </span>
-          )}
-        </li>
-      ))}
-    </ol>
-  )
+/** Where a step sits under the range, as a share of its width. */
+const placeOf = (slider: PanelSlider, step: number) =>
+  slider.steps.length > 1 ? (step - 1) / (slider.steps.length - 1) : 0.5
+
+/** The slider's name as a screen reader says it (#971): its régua with
+ * the two ends joined by "ou", never the arrow read aloud. */
+const spokenName = (label: string) => label.replace(/\s*↔\s*/u, ' ou ')
+
+/** The ink of the track (#971): from the default's step to the chosen
+ * one, whichever side, so a two-sided scale never reads as progress; none
+ * at the default. */
+const fillOf = (slider: PanelSlider, step: number) => {
+  const from = placeOf(slider, slider.defaultStep)
+  const to = placeOf(slider, step)
+  return {
+    '--fill-from': String(Math.min(from, to)),
+    '--fill-to': String(Math.max(from, to)),
+  } as CSSProperties
 }
 
-/** The two-ended chip: a pill per Clima that is a step of the slider,
- * pressed while the slider is there; pressed again, the slider goes back
- * to its default. */
-function Ends({
-  slider,
-  step,
-  ends,
-  onStep,
-}: {
-  slider: PanelSlider
-  step: number
-  ends: readonly string[]
-  onStep: (slider: string, step: number) => void
-}) {
-  const named = new Set(ends)
-  const steps = slider.steps.filter((s) => named.has(s.label))
-  if (steps.length === 0) return null
+/** Under the range: the default's mark where its step sits, the same on
+ * every slider, then the words of the two ends, whole (never broken mid
+ * word, #933). The screen reader hears the step from the slider itself. */
+function Scale({ slider }: { slider: PanelSlider }) {
+  const first = slider.steps[0]
+  const last = slider.steps.at(-1)
+  const place = placeOf(slider, slider.defaultStep)
   return (
-    <div className="flex flex-wrap justify-between gap-sm">
-      {steps.map((end) => (
-        <PressedPill
-          key={end.label}
-          pressed={step === end.step}
-          onChange={(pressed) =>
-            onStep(slider.name, pressed ? end.step : slider.defaultStep)
-          }
+    <div aria-hidden className="flex flex-col gap-2xs text-meta leading-tight">
+      <div className="relative h-[1.25em]">
+        <span
+          className="absolute top-0 font-display text-label whitespace-nowrap text-ink-2 uppercase"
+          style={{
+            left: `${place * 100}%`,
+            translate: `${-place * 100}% 0`,
+          }}
         >
-          {end.label}
-        </PressedPill>
-      ))}
+          ▲ {DJ_PANEL.defaultStep}
+        </span>
+      </div>
+      <div className="flex justify-between gap-md text-ink-2">
+        <span className="max-w-[45%] hyphens-auto">{first?.label}</span>
+        <span className="max-w-[45%] text-right hyphens-auto">
+          {last?.label}
+        </span>
+      </div>
     </div>
   )
 }
 
 /** The line above Recomendar: the steps off the default, the Climas and
- * the tags ("Desconhecido · leve · só heist"). A link to the panel before the JavaScript; then
+ * the tags ("Painel: Desconhecido · leve · só heist"). A link to the panel before the JavaScript; then
  * it opens the panel (a sheet on a phone). */
 export function DjSummary({
   panel,
@@ -193,7 +186,8 @@ export function DjSummary({
       className="flex min-h-touch min-w-0 items-center gap-sm text-meta font-semibold text-ink"
     >
       <Icon name="tools" className="size-4 shrink-0" />
-      <span className="truncate">{text}</span>
+      {/* Named, so it reads as a setting that opens (#966). */}
+      <span className="truncate">{DJ_PANEL.summary(text)}</span>
     </a>
   )
 }

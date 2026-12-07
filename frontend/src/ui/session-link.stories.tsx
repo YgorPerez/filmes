@@ -49,7 +49,61 @@ export const Films: Story = {
   },
 }
 
-export const AfterVoting: Story = { args: { view: VOTED } }
+/** After her Votos: she is done; the film that came in later is an
+ * optional extra, not the orange button (#939). */
+export const AfterVoting: Story = {
+  args: { view: VOTED },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(PARTICIPATION.voted)).toBeVisible()
+    await expect(canvas.getByText(PARTICIPATION.arrivedLead(1))).toBeVisible()
+  },
+}
+
+/** An Indicação added a film to the ones the filmes picked (#939). */
+export const NominatedLead: Story = {
+  args: { view: { ...VIEW, nominated: 1 } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(PARTICIPATION.lead(VIEW.films.length, 1)),
+    ).toBeVisible()
+  },
+}
+
+/** Her own Indicação came in after her Votos (#935): the row says who
+ * nominated it, not that it is waiting for her, and nothing came in to
+ * vote on: it counts as her sim (#967). */
+export const Nominated: Story = {
+  args: {
+    view: {
+      ...VOTED,
+      films: VOTED.films.map((f) =>
+        f.mine === null
+          ? { ...f, nomination: { by: ['você'], yours: true } }
+          : f,
+      ),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('indicado por você')).toBeVisible()
+    await expect(canvas.queryByText(PARTICIPATION.arrived)).toBeNull()
+    await expect(canvas.queryByText(PARTICIPATION.arrivedLead(1))).toBeNull()
+  },
+}
+
+/** Quem já viu?, folded above the films (#967). */
+export const WithSeenCheck: Story = {
+  args: {
+    seenCheck: (
+      <details className="border-t border-rule">
+        <summary className="flex min-h-touch items-center font-display font-bold">
+          Mostrar os 30 filmes
+        </summary>
+      </details>
+    ),
+  },
+}
 
 export const AllVoted: Story = {
   args: {

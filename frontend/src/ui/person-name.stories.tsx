@@ -1,0 +1,66 @@
+// "Seu nome" (#926): Meu gosto's slip, and the bare form the Guia de
+// início holds.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { GuideName, NameForm, NameSlip } from './person-name'
+import { Notice } from './person-parts'
+
+const meta = {
+  component: NameSlip,
+  parameters: { layout: 'padded' },
+  args: { slug: 'ana-souza', name: 'ana.souza' },
+} satisfies Meta<typeof NameSlip>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Prefilled: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('textbox', { name: 'Nome' })).toHaveValue(
+      'ana.souza',
+    )
+  },
+}
+
+export const Saved: Story = {
+  args: { name: 'Ana Souza', status: <Notice>Nome salvo.</Notice> },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Nome salvo.')).toBeVisible()
+  },
+}
+
+export const Refused: Story = {
+  args: { name: '', problem: { field: 'nome', problem: 'required' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Falta o nome.')).toBeVisible()
+  },
+}
+
+export const InTheGuide: Story = {
+  render: (args) => (
+    <NameForm slug={args.slug} name={args.name} back="inicio" />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: 'Salvar nome' }),
+    ).toBeVisible()
+  },
+}
+
+export const GuideQuestion: Story = {
+  render: (args) => (
+    <GuideName slug={args.slug} name="Ana" refusal="nome-usado" />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Como quer ser chamado?')).toBeVisible()
+    await expect(
+      canvas.getByText(/Outra Pessoa já atende por esse nome/),
+    ).toBeVisible()
+  },
+}

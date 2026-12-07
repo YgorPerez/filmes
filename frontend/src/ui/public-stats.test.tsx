@@ -23,7 +23,7 @@ const href = (name: string) =>
 it('shows her Estatísticas of all time with the Perfil’s links', () => {
   render(<PublicStatsScreen handle="bruno" page={PUBLIC_FULL} />)
   expect(screen.getAllByText('412').length).toBeGreaterThan(0)
-  expect(href('← Bruno')).toBe('/u/bruno')
+  expect(href('Bruno')).toBe('/u/bruno')
   expect(href('2024')).toBe('/u/bruno/estatisticas?ano=2024')
   expect(screen.queryByText(/watchlist/i)).toBeNull()
 })
@@ -88,7 +88,7 @@ it('tells her year on the Perfil, without her Sessions, with the image', () => {
     screen.getByRole('heading', { name: 'Retrospectiva de 2025 de Bruno' }),
   ).toBeTruthy()
   expect(screen.queryByRole('region', { name: 'Sessões' })).toBeNull()
-  expect(href('← Estatísticas')).toBe('/u/bruno/estatisticas?ano=2025')
+  expect(href('Estatísticas')).toBe('/u/bruno/estatisticas?ano=2025')
   expect(href('Baixar imagem')).toBe(
     '/u/bruno/retrospectiva/2025/imagem.png?formato=story',
   )

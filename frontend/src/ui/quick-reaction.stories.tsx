@@ -77,21 +77,30 @@ export const Expired: Story = {
   },
 }
 
-/** No film yet, for someone who is not a Dono. */
+/** No film yet, for someone who is not a Dono: the way back to the Link
+ * da Sessão (#939). */
 export const NoFilm: Story = {
-  args: { view: { state: 'noFilm', tell: null } },
+  args: {
+    view: {
+      state: 'noFilm',
+      tell: null,
+      link: '/participar?sessao=s&chave=k&presente=teo',
+    },
+  },
   play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
     await expect(
-      within(canvasElement).getByRole('heading', {
-        name: QUICK_REACTION.noFilm,
-      }),
+      page.getByRole('heading', { name: QUICK_REACTION.noFilm }),
     ).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: QUICK_REACTION.toLink }),
+    ).toHaveAttribute('href', '/participar?sessao=s&chave=k&presente=teo')
   },
 }
 
 /** No film yet, for a Dono: to Contar como foi. */
 export const NoFilmDono: Story = {
-  args: { view: { state: 'noFilm', tell: '/sessoes/s/contar' } },
+  args: { view: { state: 'noFilm', tell: '/sessoes/s/contar', link: null } },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('link', {

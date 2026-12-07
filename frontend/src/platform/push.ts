@@ -31,6 +31,9 @@ export type PushDeviceView = {
 
 /** Her browsers and the Aviso kinds there are, in the engine's order. */
 export type PushSettingsView = {
+  /** Whether the server can send Avisos at all: it has the VAPID key.
+   * Without it, Meu gosto says so before any tap (#922). */
+  ready: boolean
   kinds: string[]
   devices: PushDeviceView[]
 }
@@ -38,6 +41,7 @@ export type PushSettingsView = {
 const KINDS = NOTIFICATION_KINDS.map((kind) => kind.name)
 
 const viewOf = (list: ReadonlyArray<PushSubscription>): PushSettingsView => ({
+  ready: serverEnv().FILMES_VAPID_CHAVE !== undefined,
   kinds: KINDS,
   devices: list.map((s) => ({
     endpoint: s.endpoint,

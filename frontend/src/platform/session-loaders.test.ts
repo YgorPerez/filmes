@@ -1,0 +1,97 @@
+// The loaders of Nova Sessão (#272, #650, #930) and the Fila (#274): the
+// query each page keeps, and what each reads. The server functions are
+// faked: their own tests run the engine.
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { Route as Queue } from '#/routes/_owner/meu-gosto/fila'
+import { Route as NewSession } from '#/routes/_owner/sessoes/nova'
+
+const calls = vi.hoisted(() => ({ list: [] as string[] }))
+
+vi.mock('#/content/sessions', async (original) => ({
+  ...(await original<object>()),
+  readRequestOptions: () => Promise.resolve({ moods: [] }),
+  draftFor: (note?: string, repeat?: string) =>
+    Promise.resolve(note ?? repeat ?? null),
+  readStaleSessions: () => Promise.resolve([]),
+}))
+vi.mock('#/content/catalog-search', async (original) => ({
+  ...(await original<object>()),
+  searchFor: (query: string | undefined) => {
+    calls.list.push(`search ${query}`)
+    return Promise.resolve(query === undefined ? null : { query })
+  },
+}))
+vi.mock('#/content/imports', async (original) => ({
+  ...(await original<object>()),
+  readQueue: () => Promise.resolve({ items: [] }),
+}))
+
+type Fn = (context: object) => unknown
+const option = (route: { options: object }, name: string) =>
+  (route.options as Record<string, unknown>)[name] as Fn
+
+beforeEach(() => {
+  calls.list = []
+})
+
+describe('Nova Sessão', () => {
+  const search = (query: object) =>
+    option(NewSession, 'validateSearch')(query) as Record<string, unknown>
+
+  it('keeps the group to start with as the text it came in', () => {
+    expect(search({ presentes: 'bruno,iara' }).presentes).toBe('bruno,iara')
+    expect(search({ presentes: ['bruno', 'iara'] }).presentes).toBe(
+      'bruno,iara',
+    )
+    expect(search({ presentes: 'bruno,<b>,iara' }).presentes).toBe('bruno,iara')
+    expect(search({ presentes: '<b>' }).presentes).toBeUndefined()
+    expect(search({ presentes: 3 }).presentes).toBeUndefined()
+  })
+
+  it('keeps only the kind, the repeat and the answer it knows', () => {
+    expect(
+      search({ tipo: 'serie', repetir: 's1', programa: 'salvo' }),
+    ).toMatchObject({ tipo: 'serie', repetir: 's1', programa: 'salvo' })
+    expect(search({ tipo: 'filme', repetir: '', programa: 'x' })).toMatchObject(
+      {
+        tipo: undefined,
+        repetir: undefined,
+        programa: undefined,
+      },
+    )
+  })
+
+  it('reads the options, the search and the draft the address asks', async () => {
+    const deps = option(
+      NewSession,
+      'loaderDeps',
+    )({
+      search: { buscar: 'cais', repetir: 's1' },
+    })
+    expect(deps).toEqual({ buscar: 'cais', nota: undefined, repetir: 's1' })
+    expect(await option(NewSession, 'loader')({ deps })).toEqual({
+      options: { moods: [] },
+      search: { query: 'cais' },
+      draft: 's1',
+      stale: [],
+    })
+  })
+})
+
+describe('the Fila', () => {
+  it('searches the Catálogo only for a film it names', async () => {
+    const load = (deps: object) => option(Queue, 'loader')({ deps })
+    expect(await load({ buscar: 'perdido' })).toEqual({
+      queue: { items: [] },
+      search: null,
+    })
+    expect(calls.list).toEqual([])
+    expect(await load({ buscar: 'perdido', para: 'item-1' })).toEqual({
+      queue: { items: [] },
+      search: { query: 'perdido' },
+    })
+    expect(
+      option(Queue, 'loaderDeps')({ search: { buscar: 'x', para: 'y' } }),
+    ).toEqual({ buscar: 'x', para: 'y' })
+  })
+})

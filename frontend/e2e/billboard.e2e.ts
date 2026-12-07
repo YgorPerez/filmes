@@ -88,6 +88,10 @@ const hydrated = (page: Page) =>
   expect(page.getByText('fica guardado neste navegador')).toBeVisible()
 
 const cards = (page: Page) => page.getByRole('article')
+/** Opens a closed card's fold (#934): the stars, Nunca mais, reveria and
+ * Comentar live there. */
+const openFold = (page: Page, n: number) =>
+  card(page, n).getByText('Mais sobre o filme e opções').click()
 const card = (page: Page, n: number) => cards(page).nth(n - 1)
 const titleOf = async (page: Page, n: number) =>
   (await card(page, n).getByRole('heading', { level: 3 }).innerText())
@@ -211,6 +215,7 @@ async function markEveryKind(page: Page) {
       .locator('span:not([data-text])')
       .filter({ hasText: /^Trocar$/ }),
   ).toBeVisible()
+  await openFold(page, 3)
   await card(page, 3).getByRole('button', { name: '4 de 5' }).click()
   await card(page, 3).getByRole('button', { name: 'Comentar' }).click()
   await page.getByLabel('comentário sobre o filme 3').fill('longo')
@@ -301,8 +306,12 @@ async function sendAndSeeRedone(
   await expect(
     page.getByRole('status').filter({ hasText: /na próxima vez/ }),
   ).toBeVisible()
-  // One line says what changed; why each left is behind "por quê".
-  await expect(page.getByText('Refeito: 2 saíram, 2 novos.')).toBeVisible()
+  // A toast at the top of the window says what changed, wherever the page
+  // lands (#934); the line on the Cartaz keeps why each left behind "por
+  // quê".
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Refeito: 2 saíram, 2 novos.' }),
+  ).toBeInViewport()
   const left = page.getByText(`Saiu da prateleira: ${seen} (Nina já viu)`)
   // The page may still settle after the post: open the fold until it stays.
   const traded = page.getByText(`Saiu da prateleira: ${swapped} (trocado)`)
@@ -345,10 +354,8 @@ test('the Dono marks, reloads, sends, and the Cartaz comes back redone', async (
     [1, 2, 3, 4].map((n) => titleOf(page, n)),
   )
 
-  // Nothing marked: Enviar says so and stays.
-  await page.getByRole('button', { name: 'Enviar' }).click()
-  await expect(page.getByText('Nada marcado ainda.')).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}$`))
+  // Nothing marked: Enviar is off (#934).
+  await expect(page.getByRole('button', { name: 'Enviar' })).toBeDisabled()
 
   const bar = await markEveryKind(page)
   await expectMarksBack(page, info)
@@ -373,6 +380,7 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
     .getAttribute('href')
   const imdb = /tt\d+/.exec(film ?? '')?.[0]
 
+  await openFold(page, 1)
   await card(page, 1).getByRole('button', { name: '5 de 5' }).click()
   // The web sends the reply itself: no Copiar pro chat (#272).
   await expect(
@@ -408,7 +416,9 @@ test('a slider moved on the Cartaz redoes the Session with that Painel (#495)', 
   await snap(page, info, 'cartaz-painel-padrao')
 
   await page.getByText('Mexer no Painel').click()
-  await page.getByRole('slider', { name: 'Conhecido ↔ Desconhecido' }).fill('5')
+  await page
+    .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
+    .fill('5')
   await expect(
     page.getByRole('link', { name: /^Painel: Bem desconhecido/ }),
   ).toBeVisible()
@@ -418,7 +428,9 @@ test('a slider moved on the Cartaz redoes the Session with that Painel (#495)', 
   await expect(page).toHaveURL(
     new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?$`),
   )
-  await expect(page.getByText(/^Refeito:/)).toBeVisible()
+  await expect(
+    page.getByRole('status').filter({ hasText: /^Refeito:/ }),
+  ).toBeVisible()
   const { billboard: redone } = await engineRun((engine) =>
     engine.run(billboard({ session: id }), { owner: 'bruno' }),
   )

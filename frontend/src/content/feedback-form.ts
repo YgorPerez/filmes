@@ -23,7 +23,7 @@ export const REPORT_CHOICES = {
 type ReportChoice = keyof typeof REPORT_CHOICES
 
 /** The Notas the form offers: 1 to 10, as on the Cartaz's Já vi (#272). */
-export const RATING_CHOICES = [
+const RATING_CHOICES = [
   '1',
   '2',
   '3',

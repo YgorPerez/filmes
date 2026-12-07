@@ -1,4 +1,6 @@
+import { useState, type FormEvent } from 'react'
 import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
+import type { PersonCreateRefusal } from '#/content/person-create'
 import { sessionPath } from '#/content/session-paths'
 import type { SessionItem, SessionPerson } from '#/platform/sessions'
 import { ImportsFrame } from './imports'
@@ -6,61 +8,159 @@ import { buttonVariants } from './kit/button-variants'
 import { Option } from './kit/option'
 import { OwnerTag } from './kit/owner-tag'
 import { Alert } from './kit/status'
-import { Section, Submit } from './person-parts'
+import { PEOPLE } from './people.copy'
+import { Section, Submit, TextField } from './person-parts'
 import { SESSIONS } from './sessions.copy'
+
+/** What "Acrescentar" under the Presentes came back with (#971): the slug
+ * of the Pessoa it made, or why not and the name typed. */
+export type PersonAdded = {
+  person?: string
+  refusal?: PersonCreateRefusal
+  typed?: string
+}
+
+/** The Presentes checked, kept as the Dono checks them: the links of
+ * "Poucas Notas" follow them (#971). */
+function useChecked(
+  people: readonly SessionPerson[],
+  selected: readonly string[] | undefined,
+) {
+  const attending = selected && new Set(selected)
+  const starts = (person: SessionPerson) =>
+    attending ? attending.has(person.person) : person.owner
+  const [checked, setChecked] = useState(
+    () => new Set(people.filter(starts).map((p) => p.person)),
+  )
+  const onChange = (event: FormEvent<HTMLDivElement>) => {
+    const input = event.target as HTMLInputElement
+    if (input.name !== 'presentes') return
+    setChecked((now) => {
+      const next = new Set(now)
+      if (input.checked) next.add(input.value)
+      else next.delete(input.value)
+      return next
+    })
+  }
+  return { starts, checked, onChange }
+}
 
 export function AttendeeOptions({
   people,
   selected,
+  add,
+  busy = false,
 }: {
   people: readonly SessionPerson[]
   selected?: readonly string[]
+  /** Nova Sessão's "Mais alguém?" (#971): a Pessoa made in place. Absent,
+   * no field. */
+  add?: PersonAdded
+  /** "Acrescentar" is running. */
+  busy?: boolean
 }) {
-  const attending = selected && new Set(selected)
+  const { starts, checked, onChange } = useChecked(people, selected)
   return (
     <Section id="presentes" title={SESSIONS.form.attendees}>
-      <div className="flex flex-wrap gap-sm">
+      <div className="flex flex-wrap gap-sm" onChange={onChange}>
         {people.map((person) => (
-          <span key={person.person} className="flex items-center gap-2xs">
-            <Option
-              name="presentes"
-              value={person.person}
-              defaultChecked={
-                attending ? attending.has(person.person) : person.owner
-              }
-            >
-              <span className="flex items-center gap-sm">
-                {person.name}
-                {person.owner && <OwnerTag />}
-              </span>
-            </Option>
-            {person.ratingMode && <RateLink person={person} />}
-          </span>
+          <Option
+            key={person.person}
+            name="presentes"
+            value={person.person}
+            defaultChecked={starts(person)}
+          >
+            <span className="flex items-center gap-sm">
+              {person.name}
+              {person.owner && <OwnerTag />}
+            </span>
+          </Option>
         ))}
       </div>
+      {add && <AddPerson people={people} add={add} busy={busy} />}
+      <FewRatings
+        people={people.filter((p) => p.ratingMode && checked.has(p.person))}
+      />
     </Section>
   )
 }
 
-/** Beside a Presente below the ruler's minimum: the rating mode for her,
- * or for the Dono herself (#571). */
-function RateLink({ person }: { person: SessionPerson }) {
+/** "Mais alguém?" (#971): the name of a Pessoa to make right here, so a
+ * new account is not left with only herself to choose. Its button posts
+ * the whole form (`acrescentar-pessoa`), which comes back as it was with
+ * her checked; a refusal is said under the field, over the name typed. */
+function AddPerson({
+  people,
+  add,
+  busy,
+}: {
+  people: readonly SessionPerson[]
+  add: PersonAdded
+  busy: boolean
+}) {
+  const copy = SESSIONS.form.addPerson
+  const added = people.find((p) => p.person === add.person)
   return (
-    <a
-      href={
-        person.owner
-          ? RATING_MODE_PATH
-          : ratingModeHref({ pessoa: person.person })
-      }
-      aria-label={
-        person.owner
-          ? SESSIONS.form.ratingModeOwnLabel
-          : SESSIONS.form.ratingModeLabel(person.name)
-      }
-      className={buttonVariants({ variant: 'link', className: 'px-sm' })}
-    >
-      {SESSIONS.form.ratingMode}
-    </a>
+    <div className="flex flex-col gap-sm">
+      <div className="flex flex-wrap items-end gap-sm">
+        <div className="min-w-0 flex-1 basis-56">
+          <TextField
+            name="pessoa-nova"
+            label={copy.label}
+            hint={copy.hint}
+            defaultValue={add.refusal ? add.typed : undefined}
+            refusal={add.refusal && PEOPLE.create.refusals[add.refusal]}
+          />
+        </div>
+        <button
+          type="submit"
+          name="acrescentar-pessoa"
+          value="sim"
+          disabled={busy}
+          className={buttonVariants({ variant: 'commit' })}
+        >
+          {busy ? copy.submitting : copy.submit}
+        </button>
+      </div>
+      {added && (
+        <p role="status" className="text-meta font-semibold">
+          {copy.added(added.name)}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Under the chips, apart from them (#933), in one block: the Presentes
+ * checked below the ruler's minimum, each with the rating mode for her, or
+ * for the Dono herself (#571); none for whom is not coming (#971). */
+function FewRatings({ people }: { people: readonly SessionPerson[] }) {
+  if (people.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2xs rounded-card border border-rule px-md py-sm text-meta">
+      <p className="text-ink-2">{SESSIONS.form.fewRatings}</p>
+      <ul className="flex flex-col">
+        {people.map((person) => (
+          <li key={person.person}>
+            <a
+              href={
+                person.owner
+                  ? RATING_MODE_PATH
+                  : ratingModeHref({ pessoa: person.person })
+              }
+              className={buttonVariants({
+                variant: 'link',
+                className: 'px-0',
+              })}
+            >
+              {person.owner
+                ? SESSIONS.form.ratingModeOwnLabel
+                : SESSIONS.form.ratingModeLabel(person.name)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

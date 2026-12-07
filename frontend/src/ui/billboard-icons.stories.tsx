@@ -1,11 +1,11 @@
 // The Cartaz's four icons.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Icon } from './billboard-icons'
+import { CartazIcon } from './billboard-icons'
 
 const meta = {
-  component: Icon,
+  component: CartazIcon,
   args: { name: 'check', className: 'size-8' },
-} satisfies Meta<typeof Icon>
+} satisfies Meta<typeof CartazIcon>
 
 export default meta
 

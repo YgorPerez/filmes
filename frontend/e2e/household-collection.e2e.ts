@@ -44,13 +44,16 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
 }, info) => {
   const slug = await newCasa(page, `Coleção ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
+  // Folded until opened (#938), with how many films it has.
+  await expect(collection).toContainText('nenhum filme')
+  await collection.getByRole('heading', { name: 'Coleção' }).click()
   await expect(collection).toContainText(EMPTY)
   // Sal e Ferrugem has no streaming offer in Brazil (the TMDB recordings).
   await collection
-    .getByRole('searchbox', { name: /Filme/ })
+    .getByRole('combobox', { name: 'Filme para a Coleção' })
     .fill('Sal e Ferrugem')
   await collection
-    .getByRole('button', { name: /Usar Sal e Ferrugem/ })
+    .getByRole('option', { name: /^Sal e Ferrugem/ })
     .first()
     .click()
   await collection.getByRole('radio', { name: /Em arquivo/ }).check()
@@ -74,11 +77,12 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
 test('"Tirar" takes a film out of the Coleção', async ({ page }, info) => {
   const slug = await newCasa(page, `Tirar ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
+  await collection.getByRole('heading', { name: 'Coleção' }).click()
   await collection
-    .getByRole('searchbox', { name: /Filme/ })
+    .getByRole('combobox', { name: 'Filme para a Coleção' })
     .fill('Noite de Estreia')
   await collection
-    .getByRole('button', { name: /Usar Noite de Estreia/ })
+    .getByRole('option', { name: /^Noite de Estreia/ })
     .first()
     .click()
   await collection.getByRole('button', { name: 'Pôr na Coleção' }).click()
@@ -91,4 +95,31 @@ test('"Tirar" takes a film out of the Coleção', async ({ page }, info) => {
   await expect(collection).toContainText(EMPTY)
   const opened = await openWithNetflix(slug)
   expect(opened.films.map((f) => f.title)).not.toContain('Noite de Estreia')
+})
+
+test('the keyboard alone picks a film for the Coleção (#924)', async ({
+  page,
+}, info) => {
+  await newCasa(page, `Teclado ${info.project.name}`)
+  const collection = page.getByRole('region', { name: 'Coleção' })
+  // Folded until opened (#938).
+  await collection.getByRole('heading', { name: 'Coleção' }).click()
+  const box = collection.getByRole('combobox', { name: 'Filme para a Coleção' })
+  await box.focus()
+  await page.keyboard.type('Noite de Estreia')
+  await expect(collection.getByRole('listbox')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(box).toHaveAttribute('aria-activedescendant', /.+/)
+  // Enter takes the film; it does not send the form.
+  await page.keyboard.press('Enter')
+  await expect(
+    collection.getByRole('button', { name: /^Trocar Noite de Estreia/ }),
+  ).toBeVisible()
+  await expect(page).not.toHaveURL(/colecao/)
+  await collection.getByRole('button', { name: 'Pôr na Coleção' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(notice(page)).toHaveText('Filme na Coleção.')
+  await expect(collection.getByRole('list', { name: 'Coleção' })).toContainText(
+    'Noite de Estreia',
+  )
 })

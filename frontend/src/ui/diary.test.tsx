@@ -15,6 +15,9 @@ import type { SearchAnswer } from '#/platform/catalog-search'
 import { DiaryScreen, type DiaryPage } from './diary'
 import { DIARY } from './diary.copy'
 import type { DiaryListEntry } from './diary-list'
+import { leave } from './kit/leave'
+
+vi.mock('./kit/leave', () => ({ leave: vi.fn<(href: string) => void>() }))
 
 afterEach(cleanup)
 
@@ -187,12 +190,11 @@ describe('registering a film', () => {
       },
     }
     show({ search })
-    expect(
-      screen
-        .getByRole('link', { name: DIARY.pickLabel('O Farol de Areia (2012)') })
-        .getAttribute('href'),
-    ).toBe('/diario?filme=tt9000101&buscar=farol#registrar')
     expect(screen.queryByRole('form', { name: /Registrar/ })).toBeNull()
+    fireEvent.click(screen.getByRole('option', { name: /^O Farol de Areia/ }))
+    expect(leave).toHaveBeenCalledWith(
+      '/diario?filme=tt9000101&buscar=farol#registrar',
+    )
   })
 
   it('registers the picked film, today and public unless she says otherwise', () => {
@@ -237,4 +239,24 @@ describe('what the last post did', () => {
     expect(screen.getByText(DIARY.unavailable)).toBeTruthy()
     expect(screen.queryByRole('search')).toBeNull()
   })
+})
+
+it('says where her Nota came from in words: a Session by its day, never its id', () => {
+  const hint = (source: string) => {
+    show({
+      picked: CARD,
+      current: { rating: 8, source, date: '2026-11-20' },
+    })
+    const text = screen.getByText(/Sua Nota atual/).textContent
+    cleanup()
+    return text
+  }
+  expect(hint('Feedback da Sessão 2026-11-20')).toContain(
+    'Sua Nota atual: 8 (da Sessão de sex, 20 nov).',
+  )
+  expect(hint('cartaz 2026-11-20-bruno-iara')).toContain(
+    '(da Sessão de sex, 20 nov)',
+  )
+  expect(hint('diário')).toContain('(do Diário)')
+  expect(hint('Trakt de Bruno')).toContain('(Trakt de Bruno)')
 })

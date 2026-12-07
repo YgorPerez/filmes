@@ -8,12 +8,16 @@ export const COLLECTION = {
   title: 'Coleção',
   lead: 'Os filmes que a Casa tem em disco ou em arquivo. O “só o que temos” deixa eles passarem, mesmo fora dos streamings.',
   empty: 'A Casa ainda não tem nenhum filme na Coleção.',
+  /** The folded section's line (#938). */
+  count: (films: number) =>
+    films === 0 ? 'nenhum filme' : films === 1 ? '1 filme' : `${films} filmes`,
   /** The Coleção could not be read: the page says so, without the forms. */
   unavailable: 'A Coleção não abriu agora. Tente de novo daqui a pouco.',
   formats: { disc: 'disco', file: 'arquivo' },
   format: 'Como a Casa tem',
   formatChoices: { disco: 'Em disco (DVD, Blu-ray)', arquivo: 'Em arquivo' },
-  film: 'Filme',
+  /** The search's field: the Casa's page has two (#924). */
+  film: 'Filme para a Coleção',
   add: 'Pôr na Coleção',
   adding: 'Pondo…',
   addLabel: 'Pôr um filme na Coleção',

@@ -43,17 +43,19 @@ function YoutubeLink({ trailer }: { trailer: string }) {
   )
 }
 
-export function TrailerPlayer({
-  trailer,
-  title,
-  inPlace = true,
-}: {
+type TrailerPlayerProps = {
   /** The YouTube watch link. */
   trailer: string
   /** The film's title, which the button and the player name. */
   title: string
   inPlace?: boolean
-}) {
+}
+
+export function TrailerPlayer({
+  trailer,
+  title,
+  inPlace = true,
+}: TrailerPlayerProps) {
   const [playing, setPlaying] = useState(false)
   // Closing gives the focus back to the button, never on the first render.
   const [closed, setClosed] = useState(false)

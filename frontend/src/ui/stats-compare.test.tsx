@@ -21,16 +21,16 @@ it('names the two, back to the first, with the tiles', () => {
   expect(
     screen.getByRole('heading', { level: 1, name: 'Bruno e Quim' }),
   ).toBeTruthy()
-  expect(
-    screen.getByRole('link', { name: '← Bruno' }).getAttribute('href'),
-  ).toBe('/pessoas/bruno')
+  expect(screen.getByRole('link', { name: 'Bruno' }).getAttribute('href')).toBe(
+    '/pessoas/bruno',
+  )
   for (const [value, label] of [
     ['72%', 'de acordo'],
-    ['31', 'filmes que as duas viram'],
-    ['18', 'filmes com nota das duas'],
+    ['31', 'filmes vistos em comum'],
+    ['18', 'filmes com nota em comum'],
   ])
     expect(screen.getByText(value).nextSibling?.textContent).toBe(label)
-  const each = region('Cada uma')
+  const each = region('Cada Pessoa')
   expect(within(each).getByText('7,5').nextSibling?.textContent).toBe(
     'média das Notas',
   )
@@ -38,7 +38,7 @@ it('names the two, back to the first, with the tiles', () => {
 
 it('lists the films both loved and the disagreements with both Notas', () => {
   render(<CompareScreen slug="bruno" own={false} page={CLOSE} />)
-  expect(items(region('As duas adoram'))).toEqual([
+  expect(items(region('Adorados em comum'))).toEqual([
     'Ponte Aérea (2016)Bruno 9 · Quim 10',
     'Maré Baixa (2015)Bruno 9 · Quim 9',
   ])
@@ -66,20 +66,20 @@ it('puts each ranking in two columns, one per Pessoa', () => {
 
 it('says when the two share too few Notas', () => {
   render(<CompareScreen slug="bruno" own page={FEW} />)
-  expect(
-    screen.getByRole('link', { name: '← Bruno' }).getAttribute('href'),
-  ).toBe('/meu-gosto')
+  expect(screen.getByRole('link', { name: 'Bruno' }).getAttribute('href')).toBe(
+    '/meu-gosto',
+  )
   expect(screen.getAllByText('–')[0]?.nextSibling?.textContent).toBe(
-    'de acordo: falta chegar a 10 filmes com nota das duas',
+    'de acordo: falta chegar a 10 filmes com nota em comum',
   )
   expect(
     within(region('Onde mais discordam')).getByText(
-      'Aparece a partir de 10 filmes com nota das duas.',
+      'Aparece a partir de 10 filmes com nota em comum.',
     ),
   ).toBeTruthy()
   expect(
-    within(region('As duas adoram')).getByText(
-      'Ainda nenhum filme com nota alta das duas.',
+    within(region('Adorados em comum')).getByText(
+      'Ainda nenhum filme com nota alta em comum.',
     ),
   ).toBeTruthy()
 })

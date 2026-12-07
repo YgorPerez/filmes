@@ -39,8 +39,10 @@ const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = [
   'music',
 ]
 
+// A name in a line of text: its drawn box 24px tall at least (#970,
+// WCAG 2.2 target size), its hit area 44px (`tap-target`).
 const PERSON_LINK =
-  'text-ink underline decoration-rule underline-offset-3 hover:decoration-ink'
+  'tap-target inline-block min-h-6 leading-6 text-ink underline decoration-rule underline-offset-3 hover:decoration-ink'
 
 const personHref = (id: string) => `/nome/${encodeURIComponent(id)}`
 

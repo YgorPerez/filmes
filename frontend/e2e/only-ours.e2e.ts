@@ -6,7 +6,15 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen there.
 
 import { listSessions } from '@filmes/engine'
-import { engineRun, expect, loginAsBruno, notice, snap, test } from './support'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  notice,
+  recommendNew,
+  snap,
+  test,
+} from './support'
 
 test.beforeEach(async ({ page }, info) => {
   if (info.project.name === 'mobile')
@@ -23,6 +31,8 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await page.getByRole('button', { name: 'Criar Casa' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
   const services = page.getByRole('region', { name: 'Serviços' })
+  // Folded until opened (#938).
+  await services.getByRole('heading', { name: 'Serviços' }).click()
   await services.getByRole('checkbox', { name: 'Netflix' }).check()
   await services.getByRole('button', { name: 'Gravar serviços' }).click()
   await expect(notice(page)).toHaveText('Serviços gravados.')
@@ -48,8 +58,7 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await page.getByRole('checkbox', { name: 'Só o que temos' }).check()
   await expect(page.getByText(`Netflix, da ${name}`)).toBeVisible()
   await snap(page, info, 'sessoes-nova-so-o-que-temos')
-  // "Abrir outra" when the Dono already has an open Session of today (#548).
-  await page.getByRole('button', { name: /^(Recomendar|Abrir outra)$/ }).click()
+  await recommendNew(page)
 
   await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
   await expect(

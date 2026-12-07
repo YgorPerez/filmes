@@ -8,6 +8,7 @@ import {
 import type { SessionPreset } from '#/platform/sessions'
 import { presetSummary } from './preset-summary'
 import { useFetchForm } from './kit/fetch-form'
+import { Slip } from './kit/slip'
 import {
   Alert,
   Disclosure,
@@ -15,7 +16,6 @@ import {
   Items,
   Meta,
   Notice,
-  Section,
   Submit,
   TextField,
 } from './person-parts'
@@ -157,7 +157,7 @@ export function ProgramList({
   const { list } = PROGRAMS
   if (programs === null) return null
   return (
-    <Section id="programas" title={list.title} lead={list.lead}>
+    <Slip id="programas" title={list.title} lead={list.lead}>
       <Answer answer={answer} />
       <Items empty={list.empty}>
         {programs.map((program) => (
@@ -168,6 +168,6 @@ export function ProgramList({
           </Item>
         ))}
       </Items>
-    </Section>
+    </Slip>
   )
 }

@@ -232,8 +232,8 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
   }
 })
 
-// Two groups of the fixture's films; the repo's groups are real films,
-// out of the fixture's Catálogo.
+// Two groups of the fixture's films, in place of the fixture's own four
+// (`tests/fixture/config/`, #940).
 const GROUPS = `[tides]
 name = "Faróis e marés"
 films = ["tt9000101", "tt9000103", "tt9000102"]
