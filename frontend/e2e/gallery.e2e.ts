@@ -216,7 +216,8 @@ test('the rating mode asks before a tab takes the draft away', async ({
   ).toBeVisible()
 
   // The bar's "filmes" (the tabs hide under the action bar on a phone):
-  // the browser asks, and staying keeps the draft.
+  // the route asks (the link goes through the router, #995), and staying
+  // keeps the draft.
   const home = page.getByRole('link', { name: 'filmes, início' })
   const asked: string[] = []
   page.once('dialog', (dialog) => {
@@ -224,7 +225,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
     void dialog.dismiss()
   })
   await home.click()
-  await expect.poll(() => asked).toEqual(['beforeunload'])
+  await expect.poll(() => asked).toEqual(['confirm'])
   await expect(page).toHaveURL(/\/galeria\/avaliar/)
   await expect(page.getByText('1 nota a gravar')).toBeVisible()
 

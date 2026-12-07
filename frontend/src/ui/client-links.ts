@@ -10,8 +10,9 @@ import { useEffect } from 'react'
 // tabs, the account menu) or one marked `data-preload`, as soon as it is on
 // the screen. The router keeps what it read for a while, so the page opens
 // with it. A link the router has no page for (a download, `/auth/*`, a
-// server route) and one to another site, to a new tab or to the same page's
-// `#part` stay with the browser, and so does a link marked `data-reload`.
+// server route), one to another site or to a new tab, one to the same page
+// with another query or `#part`, and one marked `data-reload` stay with the
+// browser.
 
 /** How long the mouse rests on a link before its page is read: a pass
  * over it on the way somewhere else reads nothing. */
@@ -26,7 +27,7 @@ type AppRouter = ReturnType<typeof useRouter>
  * browser should. */
 export function routerHref(
   anchor: HTMLAnchorElement,
-  router: Pick<AppRouter, 'getMatchedRoutes'>,
+  router: Pick<AppRouter, 'getMatchedRoutes' | 'buildLocation'>,
   here: Location,
 ): string | null {
   if (anchor.hasAttribute('download') || anchor.hasAttribute('data-reload'))
@@ -37,20 +38,20 @@ export function routerHref(
   if (raw === null || raw.startsWith('#')) return null
   const url = new URL(raw, here.href)
   if (url.origin !== here.origin) return null
-  // Only the `#part` changes: the browser scrolls there.
-  if (
-    url.hash !== '' &&
-    url.pathname === here.pathname &&
-    url.search === here.search
-  )
-    return null
+  // The same page with another query (a filter, a draw, a step of the
+  // swipe) or another `#part`: its screen keeps state that a load of its
+  // own resets, so the browser loads it as before.
+  if (url.pathname === here.pathname) return null
   const [, params, route] = router.getMatchedRoutes(url.pathname)
   // The router matches what it can of an address and keeps the rest in
   // `**`: `/trakt/conectar` is not the `/trakt` page, but the server's.
   if (params['**'] !== undefined) return null
   // A server route (an image, a download, a form's answer) has no page.
   if (!route?.options.component) return null
-  return `${url.pathname}${url.search}${url.hash}`
+  const href = `${url.pathname}${url.search}${url.hash}`
+  // The router writes some queries its own way (`p=a,b` as `p=a%2Cb`): an
+  // address it would not keep as the link wrote it is the browser's.
+  return router.buildLocation({ to: '/', href }).href === href ? href : null
 }
 
 const anchorOf = (event: Event) =>
