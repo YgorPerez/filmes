@@ -49,11 +49,13 @@ export async function sessionPeople(
   keep: readonly string[] = [],
 ): Promise<Outcome<SessionPerson[]>> {
   // To choose from, only the Pessoas the Conta sees.
-  const listed = await engine.run(toChoose ? readVisiblePeople : readPeople)
+  // A Dono with no Conta yet sees no other Conta's Pessoa (#920).
+  const as = viewer === null ? undefined : { owner: viewer }
+  const listed = await engine.run(toChoose ? readVisiblePeople : readPeople, as)
   if (listed.exitCode !== 0) return listed
   let chosen = listed.output
   if (toChoose) {
-    const visible = await engine.run(readVisiblePeople)
+    const visible = await engine.run(readVisiblePeople, as)
     if (visible.exitCode !== 0) return visible
     const slugs = new Set([...visible.output.map((p) => p.slug), ...keep])
     chosen = listed.output.filter((p) => slugs.has(p.slug))
