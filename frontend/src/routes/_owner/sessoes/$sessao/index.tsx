@@ -13,6 +13,7 @@ import { within } from '#/content/form-fields'
 import {
   readRequestOptions,
   readSessionPage,
+  readSessionSeenCheck,
   surpriseParam,
 } from '#/content/sessions'
 import { readCartazWanted } from '#/content/household-list'
@@ -71,19 +72,26 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     ])
     if (page === 'unknown') throw notFound()
     // Quem já viu? is a Recomendação of its own (#1059): the first load
-    // and the page without the JavaScript wait for it, on the server; in
-    // the browser the screen asks once the page is in (`useSeenCheck`).
-    if (typeof window === 'undefined' && page?.session.open)
-      await queryClient.prefetchQuery(
-        seenCheckQuery(params.sessao, page.session.version),
-      )
+    // and the page without the JavaScript wait for it, on the server, and
+    // it goes in the loader's data, there at hydration; in the browser
+    // the screen asks once the page is in (`useSeenCheck`).
+    const seenCheck =
+      typeof window === 'undefined' && page?.session.open
+        ? await readSessionSeenCheck({ data: params.sessao })
+        : undefined
     const editing = deps.editar && page?.session.attendees.some((a) => a.owner)
     const options = editing ? await readRequestOptions() : null
     // The Lista da Casa each card toggles (#502).
     const wanted = page?.billboard
       ? await readCartazWanted({ data: page.billboard.household ?? null })
       : []
-    return { page, editing, people: options?.people ?? null, wanted }
+    return {
+      page,
+      editing,
+      people: options?.people ?? null,
+      wanted,
+      seenCheck,
+    }
   },
   component: SessionRoute,
   pendingComponent: pendingShape('list'),
@@ -102,13 +110,18 @@ function wordsParam(value: unknown): string[] | undefined {
 /** The page with its Quem já viu?, once read (`seenCheckQuery`). Asked
  * only once the router is idle: the server computes it on the one thread
  * that answers the page's other reads, which must not wait behind it. */
-function useSeenCheck(page: SessionPageData, session: string) {
+function useSeenCheck(
+  page: SessionPageData,
+  session: string,
+  loaded: SeenCheck | undefined,
+) {
   const open = page !== null && page !== 'unknown' && page.session.open
   const idle = useRouterState({ select: (state) => state.status === 'idle' })
-  const people = useQuery({
+  const asked = useQuery({
     ...seenCheckQuery(session, open ? page.session.version : 0),
-    enabled: open && idle,
+    enabled: open && idle && loaded === undefined,
   }).data
+  const people = loaded ?? asked
   if (!open || people === undefined) return page
   return { ...page, seenCheck: people }
 }
@@ -129,6 +142,7 @@ function useNoted(page: SessionPageData, token: string | undefined) {
 }
 
 type SessionPageData = Awaited<ReturnType<typeof readSessionPage>>
+type SeenCheck = Awaited<ReturnType<typeof readSessionSeenCheck>>
 
 /** The film of `?surpresa=`: the last draw stays while "Outro" draws the
  * next (`drawing`), and the first shows the sheet drawing at once. */
@@ -152,9 +166,15 @@ function useSurprise(
 function SessionRoute() {
   const { feito, erro, palavra, erroPresentes, sugestao, nota, surpresa } =
     Route.useSearch()
-  const { page: loaded, editing, people, wanted } = Route.useLoaderData()
+  const {
+    page: loaded,
+    editing,
+    people,
+    wanted,
+    seenCheck,
+  } = Route.useLoaderData()
   const { sessao } = Route.useParams()
-  const page = useSeenCheck(useNoted(loaded, nota), sessao)
+  const page = useSeenCheck(useNoted(loaded, nota), sessao, seenCheck)
   const surprise = useSurprise(
     sessao,
     surpresa,
