@@ -121,8 +121,6 @@ export const Weights = Schema.Struct({
     ),
     max_predicted_increase: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     stop_failures: Count,
-    min_runtime: Count,
-    excluded_genres: Schema.Array(Schema.String),
   }),
   /** The Perguntas par a par (#181): how many pairs each Presente is
    * asked in a Session. */
