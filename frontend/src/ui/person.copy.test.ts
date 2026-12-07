@@ -174,4 +174,14 @@ describe('the Pessoa copy', () => {
     expect(PERSON.aliases([])).toBeNull()
     expect(PERSON.aliases(['Quinzinho'])).toBe('também Quinzinho')
   })
+
+  it('agrees what she said with its number: "1 Já visto", "3 Já vistos" (#972)', () => {
+    const part = PERSON.glance.saidPart
+    expect(part('vistos', 1)).toBe('1 Já visto')
+    expect(part('vistos', 3)).toBe('3 Já vistos')
+    expect(part('vetos', 1)).toBe('1 Veto')
+    expect(part('declarados', 1)).toBe('1 Declarado')
+    expect(part('relatos', 2)).toBe('2 Relatos')
+    expect(part('vistos', 1200)).toBe('1.200 Já vistos')
+  })
 })

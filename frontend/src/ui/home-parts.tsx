@@ -477,8 +477,6 @@ type StepProps = {
   fewRatings: boolean
   /** The first pending step: it shows its whole content. */
   first: boolean
-  /** She has a Sessão: the connector stays folded even when first. */
-  fold?: boolean
 }
 
 /** What the step holds beyond its line: the counter of Meu gosto, the
@@ -518,8 +516,8 @@ function StepContent({
 
 /** A pending step: its line, always, then its content. The connector
  * keeps its content folded under "Ver como conectar" behind another pending
- * step, and once she has a Sessão (`fold`), so the guide stays short for a
- * Dono who does not use Claude, and the address is never copied blind. */
+ * step, so the guide stays short for a Dono who does not use Claude, and the
+ * address is never copied blind. */
 function Pending({
   step,
   n,
@@ -529,7 +527,6 @@ function Pending({
   needed,
   fewRatings,
   first,
-  fold,
 }: StepProps) {
   const { guide } = HOME
   const copy = guide.steps[step.step]
@@ -540,7 +537,7 @@ function Pending({
         <span className="sr-only">, {guide.state.pending}</span>
       </h3>
       <p className="text-evidence-step text-pretty text-ink-2">{copy.text}</p>
-      {step.step === 'taste' || (first && !fold) ? (
+      {step.step === 'taste' || first ? (
         <StepContent
           step={step}
           person={person}
@@ -724,14 +721,11 @@ export function Guide({
   setup,
   person,
   mcpUrl,
-  fold = false,
   name,
 }: {
   setup: SetupView
   person: string
   mcpUrl: string | null
-  /** She has a Sessão: the connector stays folded. */
-  fold?: boolean
   /** Her name, asked first (#926): the one Google gave, to keep or
    * change; with what the last post of it did. */
   name?: ReactNode
@@ -755,7 +749,7 @@ export function Guide({
         )}
       </div>
       {name}
-      <StepList setup={setup} person={person} mcpUrl={mcpUrl} fold={fold} />
+      <StepList setup={setup} person={person} mcpUrl={mcpUrl} />
     </section>
   )
 }
@@ -767,13 +761,11 @@ export function StepList({
   person,
   mcpUrl,
   skippedOnly = false,
-  fold = false,
 }: {
   setup: SetupView
   person: string
   mcpUrl: string | null
   skippedOnly?: boolean
-  fold?: boolean
 }) {
   const all = guideSteps(setup)
   const first = all.find((s) => stateOf(s) === 'pending')
@@ -791,7 +783,6 @@ export function StepList({
           needed={setup.needed}
           fewRatings={setup.fewRatings}
           first={step === first}
-          fold={fold}
         />
       ))}
     </ol>
