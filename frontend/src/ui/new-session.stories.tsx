@@ -349,6 +349,37 @@ export const OwnPrograms: Story = {
   },
 }
 
+/** Back from the child Programa's chip (#1103): it stays marked, and
+ * the child's age is right under it, as chips. */
+export const ChildProgram: Story = {
+  args: {
+    draft: {
+      fields: {
+        attendees: ['bruno', 'iara'],
+        rule: 'default',
+        moods: ['leve', 'pra rir'],
+        noMoods: ['tenso'],
+        child: 0,
+        maxDuration: 110,
+        noSad: true,
+      },
+      reading: null,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const chip = canvas.getByRole('button', { name: 'Noite com as crianças' })
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    const ages = within(
+      canvas.getByRole('radiogroup', { name: SESSIONS.form.youngestAge }),
+    )
+    await expect(ages.getByRole('radio', { name: 'L' })).toBeChecked()
+    await userEvent.click(ages.getByRole('radio', { name: '10' }))
+    await expect(ages.getByRole('radio', { name: '10' })).toBeChecked()
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
 /** "Salvar como Programa" came back with a name already taken (#635). */
 export const SaveProgramRefused: Story = {
   args: { refusal: 'programa-usado' },
