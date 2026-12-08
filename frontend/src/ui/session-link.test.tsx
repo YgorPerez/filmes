@@ -236,7 +236,8 @@ it('counts the list shown, says when an Indicação added one and labels the req
     /^Os 3 filmes da noite: 2 recomendados/u,
   )
   expect(screen.getByText('nada triste')).toBeTruthy()
-  expect(screen.queryByText('nota 8+ no IMDb')).toBeNull()
+  // A Nota mínima she asked is no floor: the label says it (#1092).
+  expect(screen.getByText('nota 8+ no IMDb')).toBeTruthy()
 })
 
 it('a film without year or duration shows only its genres', () => {

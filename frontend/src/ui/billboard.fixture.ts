@@ -59,6 +59,7 @@ export const MODEL: Billboard = {
     additions: [],
     who: 'Vocês dois',
     parts: ['até 2h05', 'nota 7+ no IMDb', 'leve'],
+    floor: 'nota 7+ no IMDb',
     unseen: false,
   },
   moods: ['leve'],

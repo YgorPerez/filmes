@@ -193,8 +193,12 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(card(1).queryByText(APP_PICK.seal)).toBeNull()
   })
 
-  it('the request on the shelf label, the legend and what left', () => {
-    render(<Billboard billboard={MODEL} />)
+  it('the request on the shelf label, the legend and, right after her send, what left', () => {
+    const { unmount } = render(<Billboard billboard={MODEL} />)
+    // Not sent from here: the line does not stay (#1092).
+    expect(screen.queryByText(/^Saiu da prateleira:/)).toBeNull()
+    unmount()
+    render(<Billboard billboard={MODEL} justSent />)
     expect(
       screen
         .getByRole('img', { name: /^Vocês dois/ })

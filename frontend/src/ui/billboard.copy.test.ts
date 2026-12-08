@@ -2,7 +2,7 @@
 // Cartaz.
 import { describe, expect, it } from 'vite-plus/test'
 import { BILLBOARD } from './billboard.copy'
-import { sessionLabel } from './billboard-request'
+import { askedParts, sessionLabel } from './billboard-request'
 
 const { reply } = BILLBOARD
 
@@ -57,5 +57,21 @@ describe('the shelf label outside the Cartaz (#272)', () => {
         constraints: [],
       }),
     ).toEqual(['Iara'])
+  })
+})
+
+describe('the Cartaz label (#1092)', () => {
+  it('leaves out the floor, never a Nota mínima or votes she asked', () => {
+    expect(
+      askedParts({
+        parts: ['até 2h', 'nota 7+ no IMDb', 'leve'],
+        floor: 'nota 7+ no IMDb',
+      }),
+    ).toEqual(['até 2h', 'leve'])
+    expect(
+      askedParts({
+        parts: ['nota 8+ no IMDb', '5.000+ votos no IMDb', 'entre 1940 e 1949'],
+      }),
+    ).toEqual(['nota 8+ no IMDb', '5.000+ votos no IMDb', 'entre 1940 e 1949'])
   })
 })

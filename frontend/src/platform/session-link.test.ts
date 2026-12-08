@@ -339,7 +339,7 @@ test('the link labels the request with the Cartaz’s words (#939)', async () =>
   try {
     const link = await read({ presente: 'iara' })
     const cartaz = await fixture.ok(billboardModel({ session }), {}, AS)
-    expect(link?.shelf).toEqual(askedParts(cartaz.request.parts))
+    expect(link?.shelf).toEqual(askedParts(cartaz.request))
     expect(link?.shelf).toEqual(['até 2h', 'nada triste'])
   } finally {
     await engine.dispose()
