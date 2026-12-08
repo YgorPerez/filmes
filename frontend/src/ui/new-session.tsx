@@ -594,7 +594,6 @@ function NewSessionForm({
   const live = useHydrated()
   const { refused, alert, onSubmit, send, busy, failed } =
     useRequestPost(refusal)
-  const choice = useTodayChoice(options.today, onSubmit, send)
   const films = useChosenFilms(similar)
   const {
     night,
@@ -605,6 +604,11 @@ function NewSessionForm({
     start,
     read,
   } = useNight(options, asked)
+  const today = overlapping(
+    options.today,
+    live ? present : (asked.attendees ?? []),
+  )
+  const choice = useTodayChoice(today, onSubmit, send)
   const grid = useSeedGrid({
     attendees: present,
     chosen: films.chosen,
@@ -719,7 +723,7 @@ function NewSessionForm({
       <RecommendBar
         night={night}
         busy={busy}
-        today={options.today}
+        today={today}
         choice={live ? choice : null}
       />
     </form>
@@ -902,6 +906,17 @@ function opens(form: HTMLFormElement, submitter: HTMLElement | null) {
   }
   return !typed('buscar') && !typed('pessoa-nova')
 }
+
+/** Today's open Session (#548), offered only when the Presentes checked
+ * share someone besides the Dono looking with it (#1117): another group is
+ * another night, and plain Recomendar opens it. */
+const overlapping = (
+  today: TodaySession | null,
+  checked: readonly string[],
+): TodaySession | null =>
+  today?.attendees.some((p) => !p.owner && checked.includes(p.person))
+    ? today
+    : null
 
 /** With an open Session of today (#548), the choice between it and
  * another comes when the Dono sends the form (#933), not before: the
