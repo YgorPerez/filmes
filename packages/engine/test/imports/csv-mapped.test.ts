@@ -14,6 +14,7 @@ import {
   type CsvMapping,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
+import { titledCatalog } from '../titled-catalog.ts'
 
 const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
 
@@ -337,5 +338,91 @@ describe('importMappedCsv', () => {
     expect(
       done.dryRun && done.preview.rows.map((r) => [r.title, r.film?.id]),
     ).toEqual([['Maré Baixa', 'tt9000102']])
+  })
+})
+
+describe('importMappedCsv by any title of the film (#1089)', () => {
+  // O Farol de Areia (2012) is also "O Farol" (IMDb BR) and "The Sand
+  // Lighthouse" (original); Maré Baixa (2015) also "Baixa-Mar".
+  const titled = (fixture: Fixture) =>
+    titledCatalog(fixture, {
+      originals: { tt9000101: 'The Sand Lighthouse' },
+      titles: [
+        ['tt9000101', 'O Farol', 'IMDb BR'],
+        ['tt9000102', 'Baixa-Mar', 'Wikidata pt'],
+      ],
+    })
+
+  const preview = async (fixture: Fixture, text: string) => {
+    const done = await fixture.ok(
+      importMappedCsv({
+        person: 'vera',
+        original: 'notas.csv',
+        content: bytes(text),
+        mapping: RATINGS,
+        author: AUTHOR,
+        dryRun: true,
+      }),
+      await titled(fixture),
+    )
+    return done.dryRun
+      ? done.preview.rows.map((r) => [r.title, r.film?.id])
+      : []
+  }
+
+  test('the Brazilian and the original title find the film, Year ± 1, without the queue', async () => {
+    const fixture = useFixture()
+
+    expect(
+      await preview(
+        fixture,
+        [
+          'Título;Ano;Nota;Data',
+          'O Farol;2013;8;2025-03-05',
+          'the sand lighthouse;2012;7;2025-03-05',
+          'Baixa Mar;2015;9;2025-03-06',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      ['O Farol', 'tt9000101'],
+      ['the sand lighthouse', 'tt9000101'],
+      ['Baixa Mar', 'tt9000102'],
+    ])
+  })
+
+  test('the exact year wins, and a title two films have in that year is left to the queue', async () => {
+    const fixture = useFixture()
+    // "Mar" is Rio Abaixo (2014), and Maré Baixa and Deserto Branco (2015);
+    // "Mar Calmo" Rio Abaixo (2014) and Maré Baixa (2015).
+    const vars = await titledCatalog(fixture, {
+      titles: [
+        ['tt9000303', 'Mar', 'IMDb BR'],
+        ['tt9000102', 'Mar', 'IMDb BR'],
+        ['tt9000701', 'Mar', 'IMDb BR'],
+        ['tt9000303', 'Mar Calmo', 'IMDb BR'],
+        ['tt9000102', 'Mar Calmo', 'IMDb BR'],
+      ],
+    })
+    const done = await fixture.ok(
+      importMappedCsv({
+        person: 'vera',
+        original: 'notas.csv',
+        content: bytes(
+          'Título;Ano;Nota;Data\nMar;2015;8;2025-03-05\nMar;2014;8;2025-03-05\nMar Calmo;2015;8;2025-03-05\n',
+        ),
+        mapping: RATINGS,
+        author: AUTHOR,
+        dryRun: true,
+      }),
+      vars,
+    )
+    expect(
+      done.dryRun &&
+        done.preview.rows.map((r) => [r.title, r.film?.id ?? null]),
+    ).toEqual([
+      ['Mar', null],
+      ['Mar', 'tt9000303'],
+      ['Mar Calmo', 'tt9000102'],
+    ])
   })
 })
