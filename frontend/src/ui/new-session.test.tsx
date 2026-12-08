@@ -1224,6 +1224,7 @@ describe('today’s open Session (#548)', () => {
   it('asks to continue in it or open another only once the Dono presses Recomendar (#933)', async () => {
     render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
     const user = userEvent.setup()
+    await user.click(screen.getByRole('checkbox', { name: 'Iara' }))
     expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
     expect(screen.queryByRole('button', { name: copy.another })).toBeNull()
     await user.click(screen.getByRole('button', { name: copy.submit }))
@@ -1256,6 +1257,24 @@ describe('today’s open Session (#548)', () => {
       const body = sent.mock.calls[0]?.[1]?.body as FormData
       expect(body.get('pessoa-nova')).toBe('Rosa')
       expect(body.get('tecla')).toBe('enter')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('asks nothing when the Presentes share only the Dono with it: Recomendar opens another (#1117)', async () => {
+    const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', sent)
+    try {
+      render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('checkbox', { name: 'Quim' }))
+      await user.click(screen.getByRole('button', { name: copy.submit }))
+      expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: copy.continueToday }),
+      ).toBeNull()
+      expect(sent).toHaveBeenCalledOnce()
     } finally {
       vi.unstubAllGlobals()
     }

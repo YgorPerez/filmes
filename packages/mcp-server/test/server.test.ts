@@ -135,6 +135,11 @@ describe('the server', () => {
       instructions,
       /Sessão aberta de hoje[^\n]*`edit_attendees`[^\n]*não um `recommend` novo/,
     )
+    // Only when the groups overlap; another group is a new Session (#1117).
+    assert.match(
+      instructions,
+      /alguém do pedido além dele[^\n]*ninguém do pedido além do Dono está nela, é outro grupo: um `recommend` novo/,
+    )
   })
 
   test("asks for each Presente's Nota prevista on the film's line", async () => {
