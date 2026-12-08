@@ -134,3 +134,14 @@
     background: var(--color-ink);
   }
 }
+
+/* The title written on a poster-less cover (#1105): the poster title's
+ * type and margin, shrunk with the cover below 94px (the nearest `@container`),
+ * so a narrow tape still fits a long word whole ("essencial" at 64px). */
+@utility cover-title {
+  padding: min(10px, 8cqi);
+  font-size: min(var(--text-poster-title), 16cqi);
+  line-height: var(--text-poster-title--line-height);
+  font-weight: var(--text-poster-title--font-weight);
+  letter-spacing: var(--text-poster-title--letter-spacing);
+}

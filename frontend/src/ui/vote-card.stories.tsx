@@ -90,6 +90,38 @@ export const NewAndLong: Story = {
   },
 }
 
+/** The card behind, without a poster: its title on the cover wraps at
+ * word breaks, never cut at the card's edge ("Os Bons Co…", #1105). */
+export const BehindWithoutPoster: Story = {
+  args: {
+    film: {
+      ...second,
+      title: 'Os Bons Companheiros e os Extraordinariamente Desaparecidos',
+      card: second.card && { ...second.card, poster: null },
+    },
+    top: undefined,
+    behind: { progress: 0 },
+  },
+  // A small phone's deck.
+  decorators: [
+    (Story) => (
+      <div className="grid h-[420px] w-[280px] place-items-center [container-type:size]">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const card = canvasElement.querySelector('article')
+    const cover = card?.querySelector(':scope > span')
+    if (!card || !(cover instanceof HTMLElement)) throw new Error('no cover')
+    const edge = card.getBoundingClientRect()
+    const words = cover.getBoundingClientRect()
+    await expect(words.left).toBeGreaterThanOrEqual(edge.left)
+    await expect(words.right).toBeLessThanOrEqual(edge.right)
+    await expect(cover.scrollWidth).toBeLessThanOrEqual(cover.clientWidth)
+  },
+}
+
 /** The card behind the top one, waiting smaller. */
 export const Behind: Story = {
   args: { film: second, top: undefined, behind: { progress: 0 } },

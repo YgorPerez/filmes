@@ -35,3 +35,22 @@ export const WithImage: Story = {
 }
 
 export const MissingDark: Story = { decorators: [dark] }
+
+/** At the Feed's 64px, a long title wraps at word breaks from the top,
+ * smaller with the box, never cut inside a word (#1105). */
+export const MissingNarrow: Story = {
+  args: {
+    title: 'O Agente da U.N.C.L.E.: Noir essencial',
+    className: 'w-16',
+  },
+  play: async ({ canvasElement }) => {
+    const title = within(canvasElement).getByText(/U\.N\.C\.L\.E\./)
+    await expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    const box = canvasElement
+      .querySelector('.aspect-\\[2\\/3\\]')
+      ?.getBoundingClientRect()
+    await expect(
+      title.getBoundingClientRect().top - (box?.top ?? 0),
+    ).toBeLessThanOrEqual(10)
+  },
+}
