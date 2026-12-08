@@ -61,6 +61,15 @@ describe('CompatibilitySection', () => {
     ])
   })
 
+  it('writes a half Nota with a comma, as Brazil does (#1098)', () => {
+    expect(COMPATIBILITY.ratings('Você', 8.5, 'Lilise', 8.5)).toBe(
+      'Você 8,5 · Lilise 8,5',
+    )
+    expect(COMPATIBILITY.ratings('Você', 9, 'Lilise', 7.5)).toBe(
+      'Você 9 · Lilise 7,5',
+    )
+  })
+
   it('says from how many films in common it shows', () => {
     render(
       <CompatibilitySection

@@ -51,6 +51,10 @@ export const TAB_LANDINGS = {
       label: 'Como o app escolhe',
       hint: 'Nota mínima, pesos e bônus',
     },
+    programs: {
+      label: 'Programas',
+      hint: 'Climas e Restrições que você guardou com um nome',
+    },
     imports: { label: 'Importar', hint: 'Letterboxd, Trakt, IMDb e outros' },
     queue: { label: 'Fila do import', hint: 'Filmes que o import não achou' },
     record: 'Seu registro',
@@ -60,7 +64,10 @@ export const TAB_LANDINGS = {
     profile: { label: 'Seu Perfil', hint: 'O que os outros veem' },
     households: { label: 'Casas', hint: 'Quem mora junto e o que tem' },
     settings: 'Conta e aparelhos',
-    data: { label: 'Dados e apps', hint: 'Trakt, Stremio, baixar seus dados' },
+    data: {
+      label: 'Dados e apps',
+      hint: 'Stremio, baixar e restaurar seus dados',
+    },
     trakt: { label: 'Trakt', hint: 'Conectar sua conta do Trakt' },
     notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
     account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
