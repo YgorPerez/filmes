@@ -1,6 +1,7 @@
 // A Dono's own Programas on the web (#635): saved from Nova Sessão and from
-// Editar o pedido, listed on the form after the fixed ones, renamed and
-// taken out on Meu gosto. The real engine over the fixture.
+// Editar o pedido, listed on the form after the fixed ones, edited and
+// taken out on Meu gosto, the fixed ones too (#1154). The real engine over
+// the fixture.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { makeEngine, recommendSession } from '@filmes/engine'
@@ -10,7 +11,16 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { Notes } from './notes'
-import { programsAction, programsFromEngine, type Programs } from './programs'
+import {
+  householdDefaultsFromEngine,
+  defaultsChoices,
+} from './household-defaults'
+import {
+  myPrograms,
+  programsAction,
+  programsFromEngine,
+  type Programs,
+} from './programs'
 import { sessionEditsFromEngine } from './session-edit'
 import {
   newSessionDraft,
@@ -139,7 +149,12 @@ it('says why not, in pt-BR reasons, keeping the form', async () => {
   const where = async (fields: [string, string][]) =>
     (await saveFromNewSession(fixture, [...fields, ['salvar-programa', 'sim']]))
       .location
+  // A fixed Programa's name saves her version of it (#1154); one of hers
+  // again is refused.
   expect(await where([...FRIDAY, ['programa-nome', 'encontro']])).toMatch(
+    /^\/sessoes\/nova\?programa=salvo&nota=/,
+  )
+  expect(await where([...FRIDAY, ['programa-nome', 'ENCONTRO']])).toMatch(
     /^\/sessoes\/nova\?erro=programa-usado&nota=/,
   )
   expect(await where([...FRIDAY])).toMatch(/erro=programa-nome/)
@@ -207,22 +222,27 @@ const act = (programs: Programs, fields: [string, string][]) =>
   ).then((response) => response.headers.get('Location'))
 
 // programsAction, on Meu gosto:
-it('renames in place, keeping what it marks, and takes one out', async () => {
+it('edits in place what one marks and its name, and takes one out', async () => {
   const fixture = useFixtureWithPresets()
   await withEngine(fixture, async (engine) => {
     const programs = programsFromEngine(engine)
     const save = (name: string) =>
-      programs.save({ name, fields: { noSlow: true } }, BRUNO)
+      programs.save(
+        { name, fields: { noSlow: true, noViolence: true, unseen: false } },
+        BRUNO,
+      )
     await save('Primeiro')
     await save('Segundo')
 
     expect(
       await act(programs, [
-        ['acao', 'renomear'],
+        ['acao', 'editar'],
         ['anterior', 'Primeiro'],
         ['nome', 'Domingo'],
+        ['climas', 'leve'],
+        ['duracao', '100'],
       ]),
-    ).toBe('/meu-gosto?programa=renomeado#programas')
+    ).toBe('/meu-gosto?programa=salvo#programas')
     expect(
       await act(programs, [
         ['acao', 'tirar'],
@@ -230,10 +250,81 @@ it('renames in place, keeping what it marks, and takes one out', async () => {
       ]),
     ).toBe('/meu-gosto?programa=tirado#programas')
 
-    const own = await programs.own('bruno')
-    expect(own).toEqual({
+    // What the form has no field for stays: nada violento, pode já ter visto.
+    expect(await programs.listed('bruno')).toEqual({
       exitCode: 0,
-      output: [{ name: 'Domingo', fields: { noSlow: true }, own: true }],
+      output: [
+        expect.objectContaining({ name: 'Encontro', own: false }),
+        {
+          name: 'Domingo',
+          fields: {
+            moods: ['leve'],
+            maxDuration: 100,
+            unseen: false,
+            noViolence: true,
+          },
+          own: true,
+        },
+      ],
+    })
+  })
+})
+
+// The fixed ones on Meu gosto (#1154):
+it('edits a fixed one into her version, hides one, and restores them', async () => {
+  const fixture = useFixtureWithPresets()
+  await withEngine(fixture, async (engine) => {
+    const programs = programsFromEngine(engine)
+    const mine = async () => {
+      const read = await myPrograms(
+        'bruno',
+        programs,
+        defaultsChoices(householdDefaultsFromEngine(engine)),
+      )
+      return {
+        programs: read?.programs.map((p) => [p.name, p.fields, p.overrides]),
+        changed: read?.changed,
+      }
+    }
+    expect((await mine()).changed).toBe(false)
+
+    expect(
+      await act(programs, [
+        ['acao', 'editar'],
+        ['anterior', 'Encontro'],
+        ['nome', 'Encontro'],
+        ['climas', 'tenso'],
+      ]),
+    ).toBe('/meu-gosto?programa=salvo#programas')
+    expect(await mine()).toEqual({
+      programs: [['Encontro', { moods: ['tenso'] }, true]],
+      changed: true,
+    })
+    const vera = await programs.listed('vera')
+    expect(vera.output).toEqual([
+      {
+        name: 'Encontro',
+        fields: { moods: ['romântico'], unseen: true },
+        own: false,
+      },
+    ])
+
+    expect(
+      await act(programs, [
+        ['acao', 'tirar'],
+        ['nome', 'Encontro'],
+      ]),
+    ).toBe('/meu-gosto?programa=tirado#programas')
+    expect(await mine()).toEqual({ programs: [], changed: true })
+
+    expect(await act(programs, [['acao', 'restaurar']])).toBe(
+      '/meu-gosto?programa=restaurado#programas',
+    )
+    expect(await mine()).toEqual({
+      programs: [
+        ['Encontro', { moods: ['romântico'], unseen: true }, undefined],
+      ],
+      changed: false,
     })
   })
 })
@@ -243,14 +334,26 @@ it('says why not', async () => {
   await withEngine(fixture, async (engine) => {
     const programs = programsFromEngine(engine)
     await programs.save({ name: 'Meu', fields: { unseen: true } }, BRUNO)
-    const rename = (previous: string, name: string) =>
+    await programs.save({ name: 'Outro meu', fields: { noSad: true } }, BRUNO)
+    const rename = (
+      previous: string,
+      name: string,
+      fields: [string, string][] = [['sem-lento', 'sim']],
+    ) =>
       act(programs, [
-        ['acao', 'renomear'],
+        ['acao', 'editar'],
         ['anterior', previous],
         ['nome', name],
+        ...fields,
       ])
-    expect(await rename('Meu', 'Encontro')).toBe(
+    expect(await rename('Meu', 'outro MEU')).toBe(
       '/meu-gosto?programa=programa-usado#programas',
+    )
+    expect(await rename('Meu', 'Meu', [])).toBe(
+      '/meu-gosto?programa=programa-vazio#programas',
+    )
+    expect(await rename('Meu', 'Meu', [['duracao', 'muito']])).toBe(
+      '/meu-gosto?programa=programa-campos#programas',
     )
     expect(await rename('Meu', ' ')).toBe(
       '/meu-gosto?programa=programa-nome#programas',

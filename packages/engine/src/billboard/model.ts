@@ -142,7 +142,7 @@ import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
 import { storedWarnings } from '../sessions/warnings.ts'
 import { asksRequest } from '../sessions/ask-request.ts'
 import { removedStrip, type BillboardRemoved } from './removed.ts'
-import { readPresets } from '../recommendation/presets.ts'
+import { presets } from '../recommendation/programs.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 import { storedNominations } from '../sessions/nominations.ts'
 import { nominatedBy } from '../recommendation/nomination.ts'
@@ -1496,7 +1496,7 @@ export const billboardModel = (
             household: front.get('household') as string,
           }),
           ...(asksRequest(front) && {
-            askRequest: { presets: (yield* readPresets).map((p) => p.name) },
+            askRequest: { presets: (yield* presets()).map((p) => p.name) },
           }),
         }
       }),

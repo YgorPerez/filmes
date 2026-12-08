@@ -18,6 +18,7 @@ import {
   personVeto,
   personView,
   presets,
+  programRemove,
   programSave,
   recommendSession,
   recordSeenBatch,
@@ -257,6 +258,45 @@ describe('restoreMyData', () => {
       fixture.docs.read(`episodes/${ana.person}.md`),
     )
     expect(fixture.docs.list('push')).toEqual(['push/ana.json'])
+  })
+
+  test('her version of a fixed Programa comes in, unless the one restoring hid it (#1154)', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'Ana')
+    await fixture.ok(
+      programSave({ name: 'Encontro', fields: { noSlow: true } }),
+      {},
+      ana.as,
+    )
+    await fixture.ok(
+      programRemove({ name: 'Noite com as crianças' }),
+      {},
+      ana.as,
+    )
+    const zip = await packageOf(fixture, ana)
+    const beto = await signUp(fixture, 'Beto')
+    const caio = await signUp(fixture, 'Caio')
+    await fixture.ok(programRemove({ name: 'Encontro' }), {}, caio.as)
+    const restore = (conta: Conta) =>
+      fixture.ok(
+        restoreMyData({ account: conta.account, zip, author: conta.author }),
+        {},
+        conta.as,
+      )
+
+    const intoBeto = await restore(beto)
+    const intoCaio = await restore(caio)
+
+    expect(intoBeto.added.programs).toBe(1)
+    expect(intoCaio.added.programs).toBe(0)
+    // What Ana hid is not Beto's to lose.
+    expect(await fixture.ok(presets(), {}, beto.as)).toMatchObject([
+      { name: 'Noite com as crianças', own: false },
+      { name: 'Encontro', fields: { noSlow: true }, overrides: true },
+    ])
+    expect(
+      (await fixture.ok(presets(), {}, caio.as)).map((p) => p.name),
+    ).toEqual(['Noite com as crianças'])
   })
 
   test('Favoritos come in after hers while there is room, episodes she has stay', async () => {
