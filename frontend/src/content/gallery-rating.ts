@@ -8,8 +8,10 @@
 // Client-safe.
 
 import {
+  GALLERY_AGE_RATINGS,
   galleryHref,
   gallerySearch,
+  type GalleryAgeRating,
   type GallerySearch,
 } from './gallery-search'
 import { writtenCount, type GivenRating } from './rating-form'
@@ -85,6 +87,20 @@ export function ratingModeHref(
   const text = query.toString()
   return text === '' ? path : `${path}?${text}`
 }
+
+/** The ClassInd badge a child of `age` may see (#1116): the highest one
+ * at or under her age, L under 10. */
+export const badgeForAge = (age: number): GalleryAgeRating =>
+  GALLERY_AGE_RATINGS.findLast((badge) => (badge === 'L' ? 0 : badge) <= age) ??
+  'L'
+
+/** The rating mode for Pessoa `slug`: a child (her age, #1116) starts
+ * with "Classificação até" at hers, which the Dono may take away. */
+export const ratingModeFor = (slug: string, childAge?: number) =>
+  ratingModeHref({
+    pessoa: slug,
+    ...(childAge !== undefined && { classificacao: badgeForAge(childAge) }),
+  })
 
 /** The field of a film seen without a Nota: `visto.<tt…>`. */
 export const seenField = (film: string) => `visto.${film}`

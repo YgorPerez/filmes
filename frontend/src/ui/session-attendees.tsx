@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
+import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-rating'
 import type { PersonCreateRefusal } from '#/content/person-create'
 import { sessionPath } from '#/content/session-paths'
 import type { SessionItem, SessionPerson } from '#/platform/sessions'
@@ -146,7 +146,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
               href={
                 person.owner
                   ? RATING_MODE_PATH
-                  : ratingModeHref({ pessoa: person.person })
+                  : ratingModeFor(person.person, person.childAge)
               }
               className={buttonVariants({
                 variant: 'link',

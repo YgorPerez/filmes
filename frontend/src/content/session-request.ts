@@ -93,7 +93,8 @@ export type SessionRequestForm = {
   since?: number
   until?: number
   language?: string
-  child?: number
+  /** `false`: no age limit tonight, though a child is a Presente (#1116). */
+  child?: number | false
   triggers?: string[]
   similar?: string[]
   withPeople?: string[]
@@ -281,6 +282,32 @@ const unseenOf = (form: FormData): boolean | undefined =>
       : false
     : checked(form, 'sem-ja-visto')
 
+/** The marker the "por causa de" box sends when the form shows it
+ * (#1116): its box unchecked is then the child Restrição off tonight. */
+export const PRESENT_CHILD_SHOWN = 'crianca-presente-mostrada'
+/** The box itself, its value the youngest child's age. */
+export const PRESENT_CHILD = 'crianca-presente'
+
+/** The child's age the form asks (#1116): the one picked (the Programa's
+ * chips, Mais opções), else the "por causa de" box's, or `false` with the
+ * box shown and unchecked; nothing when the form says nothing, and the
+ * engine takes a child Presente's age itself. */
+const childOf = (form: FormData): number | false | undefined => {
+  const picked = integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca')
+  if (picked !== undefined) return picked
+  if (!form.has(PRESENT_CHILD_SHOWN)) return undefined
+  return integer(form, PRESENT_CHILD, [0, MAX_CHILD_AGE], 'crianca') ?? false
+}
+
+/** `childOf` for a form that comes back filled: the box's age is not
+ * kept as a pick, so the box comes back checked and Mais opções empty. */
+const childDraftOf = (form: FormData): number | false | undefined => {
+  const picked = childOf(form)
+  return picked === false || form.get(PRESENT_CHILD) === null
+    ? picked
+    : (integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca') ?? undefined)
+}
+
 const IMDB_ID = /^tt\d+$/
 
 /** Só o que temos (#500): the services marked, or none for the Casa's
@@ -430,7 +457,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     minDuration: integer(form, 'duracao-min', [1, 1000], 'duracao-min'),
     ...years(form),
     language: field(form, 'idioma'),
-    child: integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
+    child: childOf(form),
     triggers: list(form, 'gatilhos'),
     similar: similar(form),
     withPeople: withPeople(form),
@@ -554,7 +581,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
     since: loose(() => integer(form, 'desde', YEARS, 'anos')),
     until: loose(() => integer(form, 'ate', YEARS, 'anos')),
     language: field(form, 'idioma'),
-    child: loose(() => integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca')),
+    child: loose(() => childDraftOf(form)),
     triggers: list(form, 'gatilhos'),
     similar: list(form, 'parecido'),
     withPeople: loose(() => withPeople(form)),

@@ -27,7 +27,7 @@ export function presetHolds(
   return (
     includes(preset.moods, now.moods) &&
     includes(preset.noMoods, now.noMoods) &&
-    (preset.child === undefined || now.child !== undefined) &&
+    (preset.child === undefined || typeof now.child === 'number') &&
     same(preset.maxDuration, now.maxDuration) &&
     same(preset.since, now.since) &&
     same(preset.until, now.until) &&

@@ -60,6 +60,7 @@ import {
 } from './people.ts'
 import {
   addItem,
+  childAgeOn,
   items,
   type Adjustment,
   type OpenQuestion,
@@ -176,6 +177,12 @@ export interface PersonView extends PersonSummary {
   readonly imports: readonly unknown[]
   /** Her Favoritos (#660), in her order; none without a database. */
   readonly favorites: readonly FavoriteJson[]
+  /** A child's birth year (#1116), for who has Acesso to her; absent on
+   * everyone else. */
+  readonly birthYear?: number
+  /** Her age today as the `child` Restrição reads it (`childAgeOn`); null
+   * from 18 on. */
+  readonly childAge?: number | null
   /** Null without a database, with the `warning`. */
   readonly ratings: readonly RatingJson[] | null
   /** Only when requested and enough films have a leave-one-out prediction. */
@@ -437,6 +444,10 @@ export const personView = (
       seen,
       openQuestions: person.openQuestions.map((q) => openQuestionJson(slug, q)),
       imports: person.imports.map(yamlToJson),
+      ...(person.birthYear !== undefined && {
+        birthYear: person.birthYear,
+        childAge: childAgeOn(person.birthYear, today),
+      }),
     }
     const env = yield* Environment
     const path = yield* env.path('database')

@@ -260,6 +260,18 @@ const decodeSettings = (
     : Effect.succeed(isEmpty(settings) ? {} : { settings })
 }
 
+/** Her `birth_year:` (#1116): a whole year; nothing when absent. */
+const decodeBirthYear = (
+  file: string,
+  value: YamlValue | undefined,
+): Effect.Effect<{ birthYear?: number }, EngineError> => {
+  if (value === undefined || value === null) return Effect.succeed({})
+  const year = yamlToJson(value)
+  return typeof year === 'number' && Number.isInteger(year)
+    ? Effect.succeed({ birthYear: year })
+    : Effect.fail(invalid(`${file}: birth_year: ${pyReprValue(value)}`))
+}
+
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
   const value = field(map, key)
@@ -319,6 +331,7 @@ const decodeParts = (
       watchlist: yield* decodeWatchlist(file, listOf(frontmatter, 'watchlist')),
       profile: decodeProfile(frontmatter.get('profile')),
       ...(yield* decodeSettings(file, frontmatter.get('settings'))),
+      ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       body,
     }
   })
@@ -422,6 +435,8 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('profile', new Map<string, YamlValue>([['public', false]]))
   if (person.settings !== undefined && !isEmpty(person.settings))
     front.set('settings', encodeSettings(person.settings))
+  if (person.birthYear !== undefined)
+    front.set('birth_year', pyInt(person.birthYear))
   return front
 }
 
