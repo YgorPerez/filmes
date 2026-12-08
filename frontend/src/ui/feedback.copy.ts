@@ -54,6 +54,9 @@ export const FEEDBACK = {
     /** Folds the Relato under the Nota: one scale per row (#1074). */
     noRatingKnown: 'não sei a nota',
     ratings: 'Nota',
+    /** Her own Nota from Como foi, kept as hers (#1074). */
+    theirOwn: (name: string, rating: number) =>
+      `${name} deu ${rating} de 10 pelo Como foi.`,
     ratingLabel: (name: string) => `Nota de ${name}, de 1 a 10`,
     reports: 'Relato',
     rating: (value: string) => `Nota ${value}`,

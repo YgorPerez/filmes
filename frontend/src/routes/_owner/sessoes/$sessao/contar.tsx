@@ -39,7 +39,21 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/contar')({
           })
         : null,
     ])
-    const form = withCorrection(opened, draft, correction, deps.filme)
+    // A Feedback only Como foi wrote is told again on the plain form,
+    // which merges with it (#1074).
+    const partial =
+      correction === null && opened === 'unknown'
+        ? await readFeedbackCorrection({ data: { session: params.sessao } })
+        : null
+    const form = withCorrection(
+      opened,
+      draft,
+      correction ??
+        (typeof partial === 'object' && partial?.partial === true
+          ? partial
+          : null),
+      deps.filme,
+    )
     // No open Session by that id: a told one says what they saw (#272).
     const told =
       form.page === 'unknown'
@@ -67,7 +81,9 @@ function FeedbackRoute() {
       note={data.noted ? nota : undefined}
       told={data.told}
       correcting={data.correcting}
-      editAttendees={data.correcting && presentes !== undefined}
+      editAttendees={
+        presentes !== undefined && (data.correcting || 'merging' in data)
+      }
     />
   )
 }

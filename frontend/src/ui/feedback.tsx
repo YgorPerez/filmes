@@ -371,6 +371,7 @@ function Reactions({
               attendee={attendee}
               index={index}
               kept={draft?.[attendee.person]}
+              own={page.theirOwn?.includes(attendee.person) === true}
             />
           ))}
         </div>
@@ -772,14 +773,19 @@ function Reaction({
   attendee,
   index,
   kept,
+  own,
 }: {
   attendee: FeedbackAttendee
   index: number
   kept?: FeedbackDraft[string]
+  /** She gave it herself on Como foi (#1074): said as hers, with no
+   * scale to change it; it posts as it is, and the engine keeps hers. */
+  own: boolean
 }) {
   const { form } = FEEDBACK
   const name = `reacao.${attendee.person}`
   const value = kept?.reaction ?? ''
+  const hers = own ? keptRating(value) : null
   return (
     <fieldset className="flex min-w-0 flex-col gap-sm border-dashed border-line py-lg first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
@@ -788,6 +794,32 @@ function Reaction({
           {attendee.owner ? form.you : attendee.name}
         </span>
       </legend>
+      {hers === null ? (
+        <ReactionChoice attendee={attendee} name={name} value={value} />
+      ) : (
+        <p className="clear-left pt-sm text-body text-fg">
+          <input type="hidden" name={name} value={value} />
+          {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
+        </p>
+      )}
+      <ReactionComment attendee={attendee} comment={kept?.comment} />
+    </fieldset>
+  )
+}
+
+/** The 1 to 10 and the pills of a reaction the Dono gives. */
+function ReactionChoice({
+  attendee,
+  name,
+  value,
+}: {
+  attendee: FeedbackAttendee
+  name: string
+  value: string
+}) {
+  const { form } = FEEDBACK
+  return (
+    <>
       <div className="clear-left pt-sm">
         {/* The one scale of a Nota (#923); "sem nota" is a pill below,
             on the same field. */}
@@ -805,8 +837,7 @@ function Reaction({
         />
       </div>
       <ReactionPills attendee={attendee} name={name} value={value} />
-      <ReactionComment attendee={attendee} comment={kept?.comment} />
-    </fieldset>
+    </>
   )
 }
 

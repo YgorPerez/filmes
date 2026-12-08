@@ -251,6 +251,38 @@ export const Correcting: Story = {
   },
 }
 
+/** Over a Feedback Como foi wrote (#1074): the plain form, her Nota shown
+ * as hers, and Quim's link still to copy. */
+export const TheirOwn: Story = {
+  args: {
+    page: {
+      ...PAGE,
+      theirOwn: ['iara'],
+      quickLinks: [
+        {
+          person: 'quim',
+          name: 'Quim',
+          url: 'https://cinema.example/como-foi/s/quim?chave=k',
+        },
+      ],
+    },
+    film: 'tt9000601',
+    draft: { iara: { reaction: 'nota:8' } },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { level: 1, name: FEEDBACK.form.title }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByText(FEEDBACK.form.theirOwn('Iara', 8)),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: FEEDBACK.form.submit }),
+    ).toBeVisible()
+  },
+}
+
 /** A Sessão of séries (#523): the show chosen, and up to which episode. */
 export const Show: Story = {
   args: {
