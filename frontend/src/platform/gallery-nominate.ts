@@ -19,6 +19,7 @@ import {
   type NominationSession,
 } from '#/content/gallery-nominate'
 import { appEngine, logEngineError } from './engine'
+import { nominationRefusals } from './nominate'
 import { appPoster, failureOf, formPoster } from './form-post'
 import type { Viewer } from './gallery-rating'
 import { attendeeSlugs, sessionFilms } from './session-fields'
@@ -86,6 +87,19 @@ async function nominate(
   return { nominated: onList ? 'na-lista' : 'entrou' }
 }
 
+/** Film → why it would not enter her open Session `session` (#1077), as
+ * the Cartaz's sheet marks its search; empty for a Session she is not in. */
+export async function nominationCheckAsOwner(
+  engine: Engine,
+  person: string,
+  session: string,
+  films: readonly string[],
+): Promise<Record<string, string>> {
+  const sessions = await hersOpen(engine, person)
+  if (!sessions?.some((s) => s.id === session)) return {}
+  return nominationRefusals(engine, session, person, films, person)
+}
+
 /** `POST /galeria/indicar`: nominates the form's film for the form's
  * Session as the logged-in Dono, who signs the commit, and answers the
  * page's script in JSON. */
@@ -116,3 +130,10 @@ export const serveNominateFromGallery = async (request: Request) => {
 /** Her open Sessions, for the app. */
 export const appNominationSessions = (person: string) =>
   nominationSessions(appEngine(), person)
+
+/** The sheet's check, for the app. */
+export const appNominationCheck = (
+  person: string,
+  session: string,
+  films: readonly string[],
+) => nominationCheckAsOwner(appEngine(), person, session, films)

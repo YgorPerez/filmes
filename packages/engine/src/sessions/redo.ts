@@ -44,7 +44,7 @@ import {
   swappedNow,
 } from '../recommendation/constraints/out-of-session.ts'
 import { prepareRegenerate, type Regenerate } from '../recommendation/kept.ts'
-import type { Nomination } from '../recommendation/nomination.ts'
+import { withNominated, type Nomination } from '../recommendation/nomination.ts'
 import { resolveMoods } from '../recommendation/moods.ts'
 import {
   resolvePanel,
@@ -52,6 +52,7 @@ import {
   type Panel,
 } from '../recommendation/panel.ts'
 import {
+  nominationRefusalsRequest,
   rankRequest,
   requestCount,
   type Recommendation,
@@ -738,6 +739,65 @@ export const redoKeepingScreen = (
       },
       versionNumber(front),
     )
+  })
+
+/** Why each of `films` would not enter open Session `id` if `person`
+ * nominated it (#1077): the redo `redoKeepingScreen` would make, up to the
+ * kept films' removals, with every film as hers at once. Nothing is
+ * written; a film that would enter is not in the answer. */
+export const nominationRefusalsFor = (
+  id: string,
+  front: YamlMapping,
+  person: string,
+  films: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
+    const [first] = films
+    if (first === undefined) return []
+    const base = yield* sessionRedoRequest(id)
+    const fromHousehold = yield* withHousehold({
+      ...base,
+      keep: shownFilms(currentVersion(front)).map((film) => film.id),
+      nominate: { person, film: first },
+    })
+    const { household } = fromHousehold
+    const request = yield* withHouseholdCollection(
+      fromHousehold.request,
+      household?.slug,
+    )
+    const requested = yield* requestCount(request)
+    const { keep, session } = yield* checkSessionRequest(request)
+    const { today } = yield* Run
+    const { asking, asked, regenerate, refillOnly } = yield* sessionRequest(
+      request,
+      session,
+      keep,
+      undefined,
+      today,
+    )
+    if (regenerate === undefined) return []
+    const nominated = new Map(regenerate.nominated)
+    for (const film of films)
+      nominated.set(film, [
+        ...(nominated.get(film) ?? []).filter((p) => p !== person),
+        person,
+      ])
+    const refused = yield* nominationRefusalsRequest(
+      {
+        ...asking,
+        ...(household !== undefined && { household: household.slug }),
+        relax: true,
+      },
+      asking.count ?? requested,
+      refillOnly === undefined ? asked : [...asked, ...refillOnly],
+      {
+        ...regenerate,
+        positions: withNominated(regenerate.positions, films),
+        nominated,
+      },
+    )
+    const wanted = new Set(films)
+    return refused.filter((n) => wanted.has(n.id))
   })
 
 /** The Presentes and the Regra of `request` for the group `people`: "de

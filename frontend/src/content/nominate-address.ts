@@ -4,6 +4,16 @@ import { sessionLinkSearch } from './session-link-address'
 // The Indicação's address (#506), `/participar/indicar`, shared by the
 // pages and the server, so nothing here imports the engine.
 
+/** Where a nomination posts. */
+export const NOMINATE_POST = '/participar/indicar/enviar'
+
+/** The post's answer to the page's script (#1077): the film went in and
+ * the film list to go to, the engine's refusal, or a failure. */
+export type LinkNominateReply =
+  | { readonly next: string }
+  | { readonly refused: string }
+  | { readonly error: true }
+
 /** `/participar/indicar`, with the link's key and the chosen Presente. */
 export function nominatePath(
   session: string,

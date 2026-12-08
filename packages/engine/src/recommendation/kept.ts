@@ -428,20 +428,6 @@ export const droppedFilms = (
     return list
   })
 
-/** Why a nominated film did not enter (#506), as the reply says it:
- * "Cais 3 tem o Veto de Iara (terror)". `name` gives a slug's name. */
-export const nominationRefusal = (
-  title: string,
-  cause: RemovalCause,
-  name: (slug: string) => string,
-): string => {
-  if (cause.cause === 'veto')
-    return `${title} tem o Veto de ${name(cause.person)} (${cause.text})`
-  if (cause.cause === 'constraint')
-    return `${title} não passa na Restrição ${cause.label ?? cause.constraint}`
-  return `${title}: ${cause.label}`
-}
-
 const KEPT_LEFT = ', apesar de mantido: '
 
 /** A kept film that left: the Session says it in `dropped`. */

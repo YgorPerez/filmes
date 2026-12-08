@@ -1,7 +1,10 @@
 import { expect, test } from 'vite-plus/test'
 import {
   billboardModel,
+  filmDetails,
   nominateFilm,
+  nominationCheck,
+  personSeen,
   personVeto,
   recommend,
   recommendSession,
@@ -95,7 +98,7 @@ test('a nominated film blocked by a Veto is refused with the reason, and nothing
   expect(refused.output).toMatchObject({
     error: {
       code: 'invalid_usage',
-      message: `${film.title} tem o Veto de Iara (não vejo este)`,
+      message: `${film.title}: Iara vetou este filme`,
     },
   })
   const { frontmatter } = await fixture.ok(readSession(session))
@@ -178,4 +181,96 @@ test('the nomination carries over to the next redo of the Session', async () => 
   expect(redone.films.find((f) => f.id === film.id)).toMatchObject({
     nominatedBy: ['iara'],
   })
+})
+
+test('a Veto on someone of the film names its target, not its text (#1077)', async () => {
+  const fixture = useFixture()
+  const { session, others } = await openWithOthers(fixture)
+  const details = await fixture.ok(
+    filmDetails({ films: others.map((f) => f.id) }),
+  )
+  const index = details.findIndex((d) => d.crew.director.length > 0)
+  const film = others[index]!
+  const director = details[index]!.crew.director[0]!
+  await fixture.ok(
+    personVeto({ person: 'iara', target: director.id, text: 'odeio esse' }),
+  )
+
+  const refused = await fixture.run(
+    nominateFilm({ session, person: 'bruno', film: film.id }),
+    undefined,
+    OWNER,
+  )
+
+  expect(refused.output).toMatchObject({
+    error: {
+      reason: 'nomination_refused',
+      message: `${film.title}: Veto de Iara a ${director.name}`,
+    },
+  })
+})
+
+test('a film a Presente saw names who saw it, not the Restrição (#1077)', async () => {
+  const fixture = useFixture()
+  const { session, others } = await openWithOthers(fixture)
+  const film = others[0]!
+  await fixture.ok(personSeen({ person: 'iara', film: film.id }))
+
+  const refused = await fixture.run(
+    nominateFilm({ session, person: 'bruno', film: film.id }),
+    undefined,
+    OWNER,
+  )
+
+  expect(refused.output).toMatchObject({
+    error: { message: `${film.title}: Iara já viu` },
+  })
+})
+
+test('the check says which films of a search would not enter, writing nothing (#1077)', async () => {
+  const fixture = useFixture()
+  const { session, others } = await openWithOthers(fixture)
+  const [passes, vetoed, seen] = others
+  await fixture.ok(
+    personVeto({ person: 'iara', target: vetoed!.id, text: 'não vejo este' }),
+  )
+  await fixture.ok(personSeen({ person: 'bruno', film: seen!.id }))
+
+  const checked = await fixture.ok(
+    nominationCheck({
+      session,
+      person: 'iara',
+      films: [passes!.id, vetoed!.id, seen!.id],
+    }),
+    undefined,
+    OWNER,
+  )
+
+  expect(checked.refusals).toEqual([
+    {
+      id: vetoed!.id,
+      why: 'Iara vetou este filme',
+      reason: `${vetoed!.title}: Iara vetou este filme`,
+    },
+    {
+      id: seen!.id,
+      why: 'Bruno já viu',
+      reason: `${seen!.title}: Bruno já viu`,
+    },
+  ])
+  const { frontmatter } = await fixture.ok(readSession(session))
+  expect(sessionVersions(frontmatter)).toHaveLength(1)
+})
+
+test('only a Presente checks', async () => {
+  const fixture = useFixture()
+  const { session, others } = await openWithOthers(fixture)
+
+  const outsider = await fixture.run(
+    nominationCheck({ session, person: 'vera', films: [others[0]!.id] }),
+    undefined,
+    OWNER,
+  )
+
+  expect(outsider.output).toMatchObject({ error: { code: 'invalid_usage' } })
 })
