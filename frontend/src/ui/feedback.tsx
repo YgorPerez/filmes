@@ -764,9 +764,9 @@ const keptRating = (value: string) => {
 }
 
 /** One Presente's reaction (#272): her avatar in the Session's colour and
- * her name ("Você" for the Dono who looks, #346), the 1 to 10, then one row of pills: "sem nota" and, for the
- * others, the Relato (gostou, neutro, não gostou), which the Dono does not
- * give about herself; then "comentar". Every row has the same parts in the
+ * her name ("Você" for the Dono who looks, #346), the 1 to 10, then "sem nota" and, for the others, the Relato
+ * (gostou, neutro, não gostou) inside "não sei a nota", which the Dono
+ * does not give about herself; then "comentar". Every row has the same parts in the
  * same place. Filled with what the Catálogo search `kept`. */
 function Reaction({
   attendee,
@@ -810,7 +810,9 @@ function Reaction({
   )
 }
 
-/** "sem nota" and, for the others, the Relato pills (#272). */
+/** "sem nota" and, for the others, the Relato (gostou, neutro, não
+ * gostou, #272) folded in "não sei a nota", so each row shows one scale
+ * (#1074); open when the kept reaction is a Relato. */
 function ReactionPills({
   attendee,
   name,
@@ -821,23 +823,33 @@ function ReactionPills({
   value: string
 }) {
   const { form } = FEEDBACK
+  const none = (
+    <Option type="radio" name={name} value="" defaultChecked={value === ''}>
+      {attendee.owner ? form.noRating : form.none}
+    </Option>
+  )
+  if (attendee.owner) return <div className="flex flex-wrap gap-sm">{none}</div>
   return (
-    <div className="flex flex-wrap gap-sm">
-      <Option type="radio" name={name} value="" defaultChecked={value === ''}>
-        {attendee.owner ? form.noRating : form.none}
-      </Option>
-      {!attendee.owner &&
-        Object.entries(REPORT_CHOICES).map(([report, label]) => (
-          <Option
-            key={report}
-            type="radio"
-            name={name}
-            value={`relato:${report}`}
-            defaultChecked={value === `relato:${report}`}
-          >
-            {label}
-          </Option>
-        ))}
+    <div className="flex flex-col gap-sm">
+      <div className="flex flex-wrap gap-sm">{none}</div>
+      <details open={value.startsWith('relato:')} className="flex flex-col">
+        <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+          {form.noRatingKnown}
+        </summary>
+        <div className="flex flex-wrap gap-sm">
+          {Object.entries(REPORT_CHOICES).map(([report, label]) => (
+            <Option
+              key={report}
+              type="radio"
+              name={name}
+              value={`relato:${report}`}
+              defaultChecked={value === `relato:${report}`}
+            >
+              {label}
+            </Option>
+          ))}
+        </div>
+      </details>
     </div>
   )
 }

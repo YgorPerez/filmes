@@ -51,6 +51,8 @@ export const FEEDBACK = {
     reaction: 'Reação',
     none: 'sem reação',
     noRating: 'sem nota',
+    /** Folds the Relato under the Nota: one scale per row (#1074). */
+    noRatingKnown: 'não sei a nota',
     ratings: 'Nota',
     ratingLabel: (name: string) => `Nota de ${name}, de 1 a 10`,
     reports: 'Relato',

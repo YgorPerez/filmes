@@ -252,6 +252,17 @@ describe('FeedbackScreen, Relatos and the choice', () => {
     })
   })
 
+  it('folds the Relato in "não sei a nota": one scale per row', () => {
+    show()
+    const relato = reaction('iara', 'relato:gostou')!
+    const fold = relato.closest('details')!
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe(
+      FEEDBACK.form.noRatingKnown,
+    )
+    expect(reaction('iara', '')!.closest('details')).toBeNull()
+  })
+
   it('offers no Relato for the Dono: she speaks with her Nota', () => {
     show()
     expect(reaction('bruno', 'relato:gostou')).toBeNull()
