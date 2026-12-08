@@ -66,6 +66,11 @@ it('says what was noted, with Mudar, and asks again when changing', () => {
     />,
   )
   expect(screen.getAllByRole('button', { name: /de 10$/u })).toHaveLength(10)
+  // Mudar marks her saved Nota, and only it (#1074).
+  const pressed = screen
+    .getAllByRole('button', { name: /de 10$/u })
+    .filter((b) => b.getAttribute('aria-pressed') === 'true')
+  expect(pressed.map((b) => b.getAttribute('value'))).toEqual(['8'])
 })
 
 it('shows a Dono the way to the Session', () => {

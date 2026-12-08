@@ -84,3 +84,77 @@ test('a Presente opens her signed link and gives her Nota in one tap', async ({
     await guest.close()
   }
 })
+
+test('Contar como foi left open merges with the Nota she gave meanwhile (#1074)', async ({
+  page,
+  context,
+  browser,
+}, info) => {
+  const [person, name] =
+    info.project.name === 'desktop' ? ['teo', 'Teo'] : ['iara', 'Iara']
+  const session = await engineRun(async (engine) => {
+    const opened = await engine.run(
+      recommendSession({ attendees: ['dono', person], count: 2 }),
+      { owner: 'bruno' },
+    )
+    if (opened.exitCode !== 0) return opened
+    const id = opened.output.session.id
+    const tonight = await engine.run(sessionTonight(id))
+    if (tonight.exitCode !== 0) return tonight
+    const confirmed = await engine.run(
+      confirmTonight({ session: id, film: tonight.output!.film }),
+      { owner: 'bruno' },
+    )
+    return confirmed.exitCode === 0
+      ? { exitCode: 0 as const, output: id }
+      : confirmed
+  })
+
+  // Bruno opens Contar como foi and copies her link (the page stays open).
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session}/contar`)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.getByRole('button', { name: `Copiar link de ${name}` }).click()
+  await expect(
+    page.getByText(`Copiado. Agora mande para ${name}.`),
+  ).toBeVisible()
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  const guest = await browser.newContext()
+  try {
+    const her = await guest.newPage()
+    await her.goto(link)
+    await her.getByRole('button', { name: '7 de 10' }).click()
+    await expect(her.getByRole('status')).toHaveText('Anotado: 7 de 10')
+    // Mudar marks the Nota she gave.
+    await her.getByRole('link', { name: 'Mudar' }).click()
+    await expect(her.getByRole('button', { name: '1 de 10' })).toBeVisible()
+    await snap(her, info, 'como-foi-mudar')
+    await expect(her.getByRole('button', { name: '7 de 10' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  } finally {
+    await guest.close()
+  }
+
+  // Bruno's form, still open, records and keeps her Nota.
+  await page
+    .getByRole('group', { name: /^Você(?:\s|$)/u })
+    .getByRole('radio', { name: 'Nota 9', exact: true })
+    .check()
+  await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Sim, gravar e fechar' })
+    .click()
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${session}\\?feito=contada`),
+  )
+  const told = await engineRun((engine) =>
+    engine.run(recordedFeedback(session)),
+  )
+  expect(told?.reactions).toEqual([
+    expect.objectContaining({ person: 'bruno', rating: 9 }),
+    expect.objectContaining({ person, rating: 7 }),
+  ])
+})

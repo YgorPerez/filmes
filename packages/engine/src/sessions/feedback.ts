@@ -632,6 +632,43 @@ const mayCorrect = (id: string, front: YamlMapping) =>
       )
   })
 
+/** A Feedback that only Como foi wrote (#579), which the form has not
+ * told yet (#1074). */
+export const isPartial = (front: YamlMapping): boolean => {
+  const feedback = front.get('feedback')
+  return isMapping(feedback) && feedback.get('partial') === true
+}
+
+/** The form's reactions merged with the ones Como foi kept (#1074): her
+ * own Nota stays over a relayed one or a Relato, and over none; the form's
+ * own (a Dono speaking for herself) replaces it. A comment the form gives
+ * goes on the reaction that stays when it has none. In the Presentes'
+ * order. */
+const mergeReactions = (
+  list: ReadonlyArray<Reaction>,
+  front: YamlMapping,
+  attendees: ReadonlyArray<string>,
+): Reaction[] => {
+  const feedback = front.get('feedback')
+  const kept = isMapping(feedback) ? feedback.get('reactions') : undefined
+  const before = new Map<string, Reaction>()
+  for (const r of isSequence(kept) ? kept : [])
+    if (isMapping(r))
+      before.set(pyStrValue(r.get('person') ?? null), new Map(r))
+  const form = new Map(list.map((r) => [personOf(r), r]))
+  return attendees.flatMap((person) => {
+    const mine = form.get(person)
+    const hers = before.get(person)
+    if (hers === undefined) return mine === undefined ? [] : [mine]
+    const own = mine?.get('kind') === 'rating' && mine.get('relayed') !== true
+    if (own) return [mine]
+    const comment = mine?.get('comment')
+    if (comment !== undefined && !hers.has('comment'))
+      hers.set('comment', comment)
+    return [hers]
+  })
+}
+
 /** When a told Session was told: the date its Fatos carry. */
 const toldOn = (front: YamlMapping): YamlValue => {
   const feedback = front.get('feedback')
@@ -678,12 +715,15 @@ const writeFeedback = (
     const id = request.session
     const { frontmatter, body } = yield* readSession(id)
     const told = !isOpen(frontmatter)
-    if (told && request.correct !== true)
+    // A Feedback that only Como foi wrote (`partial`) takes the form's
+    // without `correct`: the two merge (#1074).
+    const merging = told && request.correct !== true
+    if (merging && !isPartial(frontmatter))
       return yield* engineError(
         'closed_session',
         `a Sessão ${id} já tem Feedback`,
       )
-    if (told) yield* mayCorrect(id, frontmatter)
+    if (told && !merging) yield* mayCorrect(id, frontmatter)
     const front = new Map(frontmatter)
     const before = attendeesOf(front)
     if (request.attendees !== undefined) {
@@ -695,18 +735,22 @@ const writeFeedback = (
       front.set('attendees', yield* resolveAttendees(db, request.attendees))
     }
     const night = told ? toldOn(frontmatter) : null
-    const { owners, attendees, list } = yield* feedbackReactions(
-      db,
-      front,
-      request,
-    )
+    const {
+      owners,
+      attendees,
+      list: formList,
+    } = yield* feedbackReactions(db, front, request)
     const shown = front.get('shown')
     const { chosen, position, shownPosition } = yield* chosenFilm(
       db,
       request.film,
       front,
-      list.length,
+      formList.length,
     )
+    const list =
+      merging && chosen !== null && chosen.id === frontmatter.get('chosen')
+        ? mergeReactions(formList, frontmatter, attendees)
+        : formList
     front.set('chosen', chosen?.id ?? null)
     front.set('chosen_in_recommendation', position)
     if (shown !== undefined && shown !== null)
@@ -717,7 +761,9 @@ const writeFeedback = (
       'feedback',
       new Map<string, YamlValue>([
         ['recorded_on', night ?? today],
-        ...(night === null ? [] : [['corrected_on', today] as const]),
+        ...(night === null || merging
+          ? []
+          : [['corrected_on', today] as const]),
         ['reactions', list],
       ]),
     )
@@ -800,11 +846,18 @@ export const recordFeedback = (
     const author = yield* authorFor(yield* sessionOwner(id))
     // What Trakt already has from this Session: a correction sends only
     // what changed (#344).
-    const sent = request.correct === true ? yield* traktSent(id) : null
+    const told = yield* readSession(id).pipe(
+      Effect.map(({ frontmatter }) => !isOpen(frontmatter)),
+      Effect.orElseSucceed(() => false),
+    )
+    const sent = told ? yield* traktSent(id) : null
     const { result, due } = yield* writer.transaction(
       {
         author,
-        message: sent === null ? `feedback ${id}` : `feedback ${id} corrigido`,
+        message:
+          request.correct === true
+            ? `feedback ${id} corrigido`
+            : `feedback ${id}`,
       },
       (db) => writeFeedback(db, request, today),
     )

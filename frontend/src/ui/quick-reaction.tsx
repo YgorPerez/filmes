@@ -88,7 +88,12 @@ export function QuickReaction({
         {QUICK_REACTION.ask(film.title, name)}
       </h1>
       {done === null ? (
-        <Buttons action={action} chave={chave} failed={failed} />
+        <Buttons
+          action={action}
+          chave={chave}
+          failed={failed}
+          current={changing ? rating : null}
+        />
       ) : (
         <div className="flex flex-col items-center gap-3">
           <p role="status" className="text-title-m">
@@ -110,15 +115,18 @@ export function QuickReaction({
   )
 }
 
-/** The ten Notas in one row that wraps, then "Não vi". */
+/** The ten Notas in one row that wraps, then "Não vi"; on Mudar, her
+ * saved Nota is marked (#1074). */
 function Buttons({
   action,
   chave,
   failed,
+  current,
 }: {
   action: string
   chave: string
   failed: boolean
+  current: number | null
 }) {
   return (
     <PostForm action={action} className="flex flex-col items-center gap-4">
@@ -137,7 +145,8 @@ function Buttons({
                   value={n}
                   disabled={busy}
                   aria-label={QUICK_REACTION.ratingLabel(n)}
-                  className="min-h-13 rounded-md border border-line-strong bg-raised text-title-s text-fg tabular-nums transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60"
+                  aria-pressed={current === null ? undefined : current === n}
+                  className="min-h-13 rounded-md border border-line-strong aria-pressed:border-2 aria-pressed:border-fg bg-raised text-title-s text-fg tabular-nums transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60"
                 >
                   {n}
                 </button>
