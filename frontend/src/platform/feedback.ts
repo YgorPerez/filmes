@@ -82,6 +82,10 @@ export type FeedbackPage = FeedbackSession & {
   /** The Como foi link of each other Presente (#581), to copy and send:
    * she gives her Nota in one tap, without an account. */
   quickLinks?: ReadonlyArray<QuickLink>
+  /** Over a Feedback only Como foi wrote (#1074): the Presentes who gave
+   * their own reaction there. Their rows show it as theirs, and the form
+   * keeps it (the engine merges). */
+  theirOwn?: ReadonlyArray<string>
 }
 
 /** A Presente's Como foi link. */
@@ -96,6 +100,9 @@ export type FeedbackCorrection = {
   draft: FeedbackDraft
   /** The episode they stopped at, as told (#523). */
   upTo?: string
+  /** Only Como foi wrote it (#1074): Contar fills the form with it and
+   * merges, not a correction. */
+  partial?: true
 }
 
 /** What the screens and the form need from the engine. */
@@ -326,12 +333,19 @@ export async function feedbackCorrection(
     feedback,
   )
   if (page === null) return null
-  const { upTo } = told.output
+  const { upTo, partial } = told.output
   return {
-    page,
+    page:
+      partial === true
+        ? {
+            ...page,
+            theirOwn: told.output.reactions.map((r) => r.person),
+          }
+        : page,
     film: told.output.chosen,
     draft: toldDraft(told.output),
     ...(upTo !== undefined && { upTo }),
+    ...(partial === true && { partial }),
   }
 }
 
