@@ -9,6 +9,7 @@ import { byReader } from './by.ts'
 import { childReader } from './child.ts'
 import { countReader } from './count.ts'
 import { durationReader } from './duration.ts'
+import { filtersReader } from './filters.ts'
 import { kindReader } from './kind.ts'
 import { householdReader } from './household.ts'
 import { languageReader } from './language.ts'
@@ -56,4 +57,7 @@ export const READERS: ReadonlyArray<Reader> = [
   presetReader,
   panelReader,
   householdReader,
+  // Last: a genre or tag it reads as the core of the request loses the
+  // same words to a Clima, the Painel or a Restrição (#1073).
+  filtersReader,
 ]
