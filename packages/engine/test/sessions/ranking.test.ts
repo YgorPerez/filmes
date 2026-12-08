@@ -1,8 +1,9 @@
 // The Ordem of the group swipe (#379): after the deck, each Presente puts
 // her yes films in the order she wants them, and the Session's list follows
 // the lowest sum of positions over the Presentes who ranked. A film a
-// ranker has not placed counts as the middle of her list; ties, or nobody
-// ranked yet, go by the Regra de escolha.
+// ranker has not placed counts as the middle of her list, and one nobody
+// voted yes to after every list (#1075); ties, or nobody ranked yet, go by
+// the Regra de escolha.
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -98,12 +99,24 @@ describe('the Ordem of the group', () => {
 
   test('a film she has not placed counts as the middle of her list', async () => {
     const fixture = useFixture()
-    const { id, f } = await open(fixture)
+    const { id, f, owner } = await open(fixture)
     const [a, b, c, d, e] = f as [string, string, string, string, string]
-    // Four placed: the middle is 2,5, between d (2) and c (3).
+    await rank(fixture, id, owner, 1, [a])
+    // Four placed: the middle is 2,5, between d (2) and c (3); the Dono's
+    // middle is 1. a 2,5+1, e 1+1, d 2+1, c 3+1, b 4+1.
     const out = await rank(fixture, id, 'iara', 1, [e, d, c, b])
 
     expect(await redo(fixture, id, out.keep)).toEqual([e, d, a, c, b])
+  })
+
+  test('a film nobody voted yes to comes after every film she placed (#1075)', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture)
+    const [a, b, c, d, e] = f as [string, string, string, string, string]
+    // a has no Voto: after her whole list, not in its middle.
+    const out = await rank(fixture, id, 'iara', 1, [e, d, c, b])
+
+    expect(await redo(fixture, id, out.keep)).toEqual([e, d, c, b, a])
   })
 
   test('a tie goes by the Regra de escolha, not by the screen', async () => {
