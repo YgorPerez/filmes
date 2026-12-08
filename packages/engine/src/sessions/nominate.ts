@@ -14,7 +14,11 @@
 
 import { Effect } from 'effect'
 import { checkNominator } from './nominations.ts'
-import { openSessionFront, redoKeepingScreen } from './redo.ts'
+import {
+  nominationRefusalsFor,
+  openSessionFront,
+  redoKeepingScreen,
+} from './redo.ts'
 
 /** What a Presente nominates. */
 export interface NominateRequest {
@@ -35,4 +39,32 @@ export const nominateFilm = (request: NominateRequest) =>
     return yield* redoKeepingScreen(request.session, front, {
       nominate: { person: request.person, film: request.film },
     })
+  })
+
+/** What a Presente asks before nominating (#1077): which films of a
+ * search would not enter. */
+export interface NominationCheckRequest {
+  readonly session: string
+  readonly person: string
+  /** The films' IMDb ids. */
+  readonly films: ReadonlyArray<string>
+}
+
+/** Each film of the request that would not enter the open Session if she
+ * nominated it, with why ("Veto de Iara a terror", "Teo já viu"); one
+ * pass for all of them, and nothing written. */
+export const nominationCheck = (request: NominationCheckRequest) =>
+  Effect.gen(function* () {
+    const front = yield* openSessionFront(request.session)
+    yield* checkNominator(front, request.person)
+    const films = [...new Set(request.films)].filter((id) => /^tt\d+$/.test(id))
+    const refused = yield* nominationRefusalsFor(
+      request.session,
+      front,
+      request.person,
+      films,
+    )
+    return {
+      refusals: refused.map(({ id, why, reason }) => ({ id, why, reason })),
+    }
   })

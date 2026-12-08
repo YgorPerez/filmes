@@ -17,6 +17,7 @@ import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import type { Viewer } from './gallery-rating'
 import {
   nominateFromGalleryAction,
+  nominationCheckAsOwner,
   nominationSessions,
 } from './gallery-nominate'
 
@@ -118,7 +119,7 @@ test('a film a Veto keeps out is refused with the reason', async () => {
   )
   await withEngine(fixture, async (engine) => {
     expect(await nominate(engine, session, film.id)).toEqual({
-      refused: `${film.title} tem o Veto de Teo (esse não)`,
+      refused: `${film.title}: Teo vetou este filme`,
     })
     expect(await nominate(engine, session, 'nada')).toEqual({
       error: 'pedido',
@@ -138,5 +139,31 @@ test('a Session she is not in is refused', async () => {
     expect(await nominate(engine, opened.session.id, film.id)).toEqual({
       error: 'sessao',
     })
+  })
+})
+
+test("the sheet's check marks the film a Veto keeps out, only in her Session (#1077)", async () => {
+  const fixture = useFixture()
+  const { session, film, onList } = await openSession(fixture)
+  await fixture.ok(
+    personVeto({ person: 'teo', target: film.id, text: 'esse não' }),
+  )
+  const other = await fixture.ok(
+    recommendSession({ attendees: ['iara', 'teo'], count: 2 }),
+    {},
+    { owner: 'bruno' },
+  )
+  await withEngine(fixture, async (engine) => {
+    expect(
+      await nominationCheckAsOwner(engine, 'bruno', session, [
+        film.id,
+        onList.id,
+      ]),
+    ).toEqual({ [film.id]: 'Teo vetou este filme' })
+    expect(
+      await nominationCheckAsOwner(engine, 'bruno', other.session.id, [
+        film.id,
+      ]),
+    ).toEqual({})
   })
 })

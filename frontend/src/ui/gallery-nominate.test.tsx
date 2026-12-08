@@ -95,13 +95,13 @@ it('says a film already on the list was nominated anyway', async () => {
 it('says why the engine refused it', async () => {
   screenWith(
     SESSIONS,
-    answering({ refused: 'As Horas Lentas tem o Veto de Iara (terror)' }),
+    answering({ refused: 'As Horas Lentas: Veto de Iara a terror' }),
   )
 
   await nominateTo(/sex, 20 nov/)
 
   expect(screen.getByRole('status').textContent).toBe(
-    'Não entrou: As Horas Lentas tem o Veto de Iara (terror).',
+    'Não deu para indicar As Horas Lentas: Veto de Iara a terror.',
   )
 })
 

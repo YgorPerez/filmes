@@ -13,7 +13,7 @@
 // this file alone her Acesso (#166), she logs in, and once it is taken
 // away her next request goes to the login. Only the desktop runs it.
 
-import { consult, recommendSession } from '@filmes/engine'
+import { consult, personRate, recommendSession } from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import {
   addOwner,
@@ -24,6 +24,7 @@ import {
   loginAs,
   makeBrunoAdmin,
   notice,
+  reactHydrated,
   recommendNew,
   section,
   sessionLinkOn,
@@ -80,7 +81,10 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   await page.locator('input[name="filme"]').first().check()
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
-  await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  // Before the form hydrates, the button posts with no confirmation.
+  const send = page.getByRole('button', { name: 'Gravar e fechar a Sessão' })
+  await reactHydrated(send)
+  await send.click()
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Sim, gravar e fechar' })
@@ -222,11 +226,11 @@ test.describe('without JavaScript', () => {
     const posted = page.waitForResponse((response) =>
       response.url().endsWith('/inicio/pular'),
     )
-    await guide
-      .getByRole('button', { name: 'Pular: Conector no Claude' })
-      .click()
+    await guide.getByRole('button', { name: SKIP_TASTE }).click()
     expect((await posted).status()).toBe(303)
-    await expect(guide.getByText('Retomar')).toBeVisible()
+    // With no Nota, the connector waits (#1109): nothing is left to guide.
+    await expect(guide).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   })
 })
 
@@ -239,6 +243,21 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   const guide = page.getByRole('region', { name: 'Para começar', exact: true })
   await expect(guide).toBeVisible()
   await expect(guide.getByRole('heading', { name: 'Meu gosto' })).toBeVisible()
+  // Before her first Nota, the home is the guide alone (#1109).
+  await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
+  await snap(page, info, 'home-first-visit')
+
+  // One Nota, and the rest of the home comes.
+  await engineRun((engine) =>
+    engine.run(
+      personRate({
+        person: `nova-${info.project.name}`,
+        ratings: [{ film: 'tt9000101', rating: 8 }],
+      }),
+    ),
+  )
+  await page.reload()
   // The connector behind Meu gosto says what it is, and folds the rest.
   await expect(
     guide.getByRole('button', { name: 'Copiar endereço' }),

@@ -13,6 +13,7 @@ import {
   sessionTonight,
   castVotes,
   listSessions,
+  personVeto,
   recommend,
   recommendSession,
   recordFeedback,
@@ -1295,18 +1296,35 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     ),
   )
   await asSharedGuest({ page, browser }, info, async (participant, guest) => {
-    const film = wider.films.find((f) => !guest.titles.includes(f.title))
-    if (!film) throw new Error('Expected a film off the screen')
+    const [film, vetoed] = wider.films.filter(
+      (f) => !guest.titles.includes(f.title),
+    )
+    if (!film || !vetoed) throw new Error('Expected films off the screen')
+    await engineRun((engine) =>
+      engine.run(
+        personVeto({ person, target: vetoed.id, text: 'esse eu não vejo' }),
+      ),
+    )
     await participant.getByRole('link', { name: 'Indicar um filme' }).click()
-    // The Catálogo combobox (#924): the search by id offers this film.
-    await participant
-      .getByRole('combobox', { name: 'Título ou IMDb' })
-      .fill(film.id)
-    await participant.getByRole('option').first().click()
+    const field = participant.getByRole('searchbox', { name: 'Título ou IMDb' })
+    const nominate = participant.getByRole('button', { name: /^Indicar / })
+    // The search marks the film her Veto keeps out before she taps
+    // (#1077), by its target, not by her words. Enter searches before the
+    // page hydrates; after, the search runs as she types.
+    await field.fill(vetoed.id)
+    await field.press('Enter')
+    await expect(
+      participant.getByText(`Não entra: ${guest.name} vetou este filme`),
+    ).toBeVisible()
+    await expect(nominate).toBeDisabled()
+    await snap(participant, info, 'indicar-recusa')
+    await field.fill(film.id)
+    await field.press('Enter')
     await snap(participant, info, 'indicar-busca')
     // The search by id finds only this film; its row may carry the
     // Catálogo title rather than the Brazilian one the Session shows (#470).
-    await participant.getByRole('button', { name: /^Indicar / }).click()
+    await expect(nominate).toBeEnabled()
+    await nominate.click()
     // The list says it went in, and her row says who nominated it (#935).
     await expect(
       participant.getByText(/^Pronto: .+ está na lista, indicado por você\.$/u),
