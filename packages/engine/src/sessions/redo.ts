@@ -96,6 +96,7 @@ import {
   storedNominations,
 } from './nominations.ts'
 import { withHousehold } from './household.ts'
+import { childForGroup, withPresentChild } from './present-child.ts'
 import { reusableSession, type ReusedSession } from './reuse.ts'
 import { readRefillComments, refillConstraints } from './refill-comments.ts'
 import { sessionRedoRequest } from './redo-request.ts'
@@ -576,9 +577,9 @@ const recommendInSession = (
   Effect.gen(function* () {
     const fromHousehold = yield* withHousehold(given)
     const { household } = fromHousehold
-    const request = yield* withHouseholdCollection(
-      fromHousehold.request,
-      household?.slug,
+    const request = yield* withPresentChild(
+      yield* withHouseholdCollection(fromHousehold.request, household?.slug),
+      given.session ? yield* openSessionFront(given.session) : undefined,
     )
     const requested = yield* requestCount(request)
     const { keep, session } = yield* checkSessionRequest(request)
@@ -719,7 +720,12 @@ export const redoWithAttendees = (
 ) =>
   Effect.gen(function* () {
     const request = yield* sessionRedoRequest(id)
-    return yield* redoKeepingScreen(id, front, yield* forGroup(request, people))
+    const group = yield* forGroup(request, people)
+    const child = yield* childForGroup(request.child, group.attendees)
+    return yield* redoKeepingScreen(id, front, {
+      ...group,
+      ...(child !== undefined && { child }),
+    })
   })
 
 /** Redoes open Session `id` (whose frontmatter is `front`) with the
@@ -762,9 +768,9 @@ export const nominationRefusalsFor = (
       nominate: { person, film: first },
     })
     const { household } = fromHousehold
-    const request = yield* withHouseholdCollection(
-      fromHousehold.request,
-      household?.slug,
+    const request = yield* withPresentChild(
+      yield* withHouseholdCollection(fromHousehold.request, household?.slug),
+      front,
     )
     const requested = yield* requestCount(request)
     const { keep, session } = yield* checkSessionRequest(request)

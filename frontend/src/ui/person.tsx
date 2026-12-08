@@ -23,7 +23,7 @@ import {
   RATINGS_PATH,
   statsPath,
 } from '#/content/paths'
-import { ratingModeHref } from '#/content/gallery-rating'
+import { ratingModeFor } from '#/content/gallery-rating'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import type { PushSettingsView } from '#/platform/push'
@@ -72,6 +72,7 @@ import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PushSettings } from './push-settings'
 import { NameSlip } from './person-name'
+import { ChildAgeSlip } from './person-child-age'
 import { MyTasteTabs } from './my-taste-tabs'
 import { myTastePath, type MyTasteTab } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
@@ -412,6 +413,15 @@ function PersonColumns({
       <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
         <div className={column}>
           {favorites}
+          {!page.owner && (
+            <ChildAgeSlip
+              slug={slug}
+              name={page.name}
+              birthYear={page.birthYear}
+              age={page.childAge}
+              status={<SpotStatus id="idade" />}
+            />
+          )}
           <Taste slug={slug} page={page} />
           {stremio}
         </div>
@@ -757,7 +767,10 @@ function nextStep(slug: string, page: PersonPage): [string, string] | null {
   // Without an account (no Dono) and without history (#1101): someone
   // keeps her, and rates what she saw for her.
   if (page.ratings?.length === 0 && page.ratingMode && !page.imported)
-    return [steps.rate(page.name), ratingModeHref({ pessoa: slug })]
+    return [
+      steps.rate(page.name),
+      ratingModeFor(slug, page.childAge ?? undefined),
+    ]
   if (page.ratings?.length === 0)
     return [steps.import(page.name), importsPath(slug, false)]
   // The open questions are the first ficha right below, with their own
@@ -896,7 +909,10 @@ function NotesLinks({
         </a>
       )}
       {!own && page.ratingMode && (
-        <a href={ratingModeHref({ pessoa: slug })} className={option}>
+        <a
+          href={ratingModeFor(slug, page.childAge ?? undefined)}
+          className={option}
+        >
           {notes.ratingMode(page.name)}
         </a>
       )}

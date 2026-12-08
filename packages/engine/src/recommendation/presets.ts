@@ -32,7 +32,11 @@ export type PresetFields = Partial<
     | 'onlyOurs'
     | 'panel'
   >
->
+> & {
+  /** A Programa's child has an age: turning the Restrição off is the
+   * night's, never a Programa's (#1116). */
+  readonly child?: number
+}
 
 export interface Preset {
   readonly name: string

@@ -343,6 +343,7 @@ export const PERSON = {
         'Outra Pessoa já tem esse nome. Escolha outro, com o sobrenome, por exemplo.',
       'nome-longo': 'O nome vai até 40 letras.',
       'nome-reservado': '"Dono" é uma palavra do filmes. Escolha outro nome.',
+      nascimento: `Esse ano não dá uma idade de criança. Escreva o ano em que ${name} nasceu, com 4 algarismos.`,
       'e-dono': `${name} entra no site. Tire o acesso primeiro.`,
       'tem-import': `${name} tem histórico importado. Tire as importações primeiro.`,
       'em-sessao': `${name} está numa Sessão. O arquivo fica, para a Sessão continuar lendo o gosto.`,
@@ -594,4 +595,5 @@ const REQUIRED: Record<string, string> = {
   filme: 'Falta o filme: busque pelo título e escolha um resultado.',
   email: 'Falta o e-mail do Google.',
   nome: 'Falta o nome.',
+  ano: 'Falta o ano em que nasceu.',
 }

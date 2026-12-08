@@ -132,6 +132,9 @@ describe('formProblem, field by field', () => {
   it.each<[Record<string, string>, unknown]>([
     [{ acao: 'renomear' }, { field: 'nome', problem: 'required' }],
     [{ acao: 'renomear', nome: 'Iara' }, null],
+    [{ acao: 'nascimento' }, { field: 'ano', problem: 'required' }],
+    [{ acao: 'nascimento', ano: '2016' }, null],
+    [{ acao: 'nascimento', tirar: 'sim' }, null],
     [{ acao: 'favoritos' }, null],
     [
       { acao: 'favoritos', adicionar: 'sim', filme: 'Q1' },

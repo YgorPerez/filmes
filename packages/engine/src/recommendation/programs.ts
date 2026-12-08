@@ -133,14 +133,22 @@ const findPreset = (name: string, viewer?: string | null) =>
 /** `request` over Programa `name`'s fields: a Clima list joined to the
  * Programa's, any other field the request's when it has one. Fails with
  * `unknown_program` when the Dono has no such Programa. */
-export const withProgram = <R extends PresetFields>(name: string, request: R) =>
+export const withProgram = <R extends Pick<PresetFields, 'moods' | 'noMoods'>>(
+  name: string,
+  request: R,
+) =>
   Effect.map(findPreset(name), ({ fields }): R => {
     const joined = (key: 'moods' | 'noMoods') => {
       const mine = fields[key]
       const asked = request[key]
       return mine && asked ? { [key]: [...new Set([...mine, ...asked])] } : {}
     }
-    return { ...fields, ...request, ...joined('moods'), ...joined('noMoods') }
+    return {
+      ...fields,
+      ...request,
+      ...joined('moods'),
+      ...joined('noMoods'),
+    } as R
   })
 
 /** A name as said, one space between words; refused when empty or too

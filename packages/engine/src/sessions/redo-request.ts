@@ -23,6 +23,7 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
+import { childOff } from '../recommendation/constraints/child.ts'
 import { unseenOff } from '../recommendation/constraints/unseen.ts'
 import { withoutRetired, type Panel } from '../recommendation/panel.ts'
 import type { RuleName } from '../recommendation/rule.ts'
@@ -59,7 +60,7 @@ const fromStored = (
       request.until = numberOr(stored['until'])
       break
     case 'child':
-      request.child = Number(stored['age'])
+      request.child = childOff(stored) ? false : Number(stored['age'])
       break
     case 'language':
       request.language = String(stored['language'])

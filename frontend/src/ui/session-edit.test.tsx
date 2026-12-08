@@ -300,3 +300,31 @@ it('starts the filter sheet with the Session’s filters and posts them again (#
     },
   )
 })
+
+it('holds the child’s age in the "por causa de" box, not in Mais opções (#1116)', () => {
+  const people = PAGE.people.map((p) =>
+    p.person === 'teo' ? { ...p, childAge: 9 } : p,
+  )
+  const asked = (child: number | false) => {
+    cleanup()
+    render(
+      <SessionEditScreen
+        id={ID}
+        page={{ ...PAGE, people, fields: { ...PAGE.fields, child } }}
+      />,
+    )
+    const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+    return {
+      box: screen.getByRole('checkbox', { name: /Criança de 9 anos/ }),
+      parsed: parseSessionEdit(new FormData(form as HTMLFormElement)),
+    }
+  }
+  const same = asked(9)
+  expect(same.box).toHaveProperty('checked', true)
+  expect(same.parsed).toMatchObject({ ok: { child: 9 } })
+  const off = asked(false)
+  expect(off.box).toHaveProperty('checked', false)
+  expect(off.parsed).toMatchObject({ ok: { child: false } })
+  // Another age stays the pick in Mais opções, over the box.
+  expect(asked(12).parsed).toMatchObject({ ok: { child: 12 } })
+})
