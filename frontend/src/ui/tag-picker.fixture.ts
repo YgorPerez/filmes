@@ -5,7 +5,7 @@ import type { TagAnswer } from '#/platform/catalog-search'
 // ones as `popularTags` gives them, and a search over a small vocabulary.
 
 export const POPULAR_TAGS: readonly PopularTag[] = [
-  { name: 'feel-good', label: 'pra cima', films: 412 },
+  { name: 'twist ending', label: 'final surpreendente', films: 412 },
   { name: 'heist', label: 'assalto', films: 88 },
   { name: 'road trip', label: null, films: 61 },
 ]
