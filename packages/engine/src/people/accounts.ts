@@ -87,9 +87,19 @@ const loginOf = (person: Person, email: string): PersonLogin | null =>
     ? { person: person.slug, name: person.name, email, admin: person.admin }
     : null
 
+/** The e-mail's local part as a name (#1109): its dots and underscores
+ * are spaces, and each word starts in capital ("nova.pessoa" is "Nova
+ * Pessoa"). */
+const nameOfEmail = (email: string) =>
+  (email.split('@')[0] ?? '')
+    .split(/[._\s]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toLocaleUpperCase('pt-BR') + word.slice(1))
+    .join(' ')
+
 /** The name for her Pessoa: Google's, or her e-mail's local part. */
 const baseName = (identity: GoogleIdentity) =>
-  pyStrip(identity.name ?? '') || identity.email.split('@')[0] || 'Pessoa'
+  pyStrip(identity.name ?? '') || nameOfEmail(identity.email) || 'Pessoa'
 
 /** The `n`th name and slug to try: `Ana`, `ana`; `Ana 2`, `ana-2`. */
 const candidate = (base: string, n: number) => {
