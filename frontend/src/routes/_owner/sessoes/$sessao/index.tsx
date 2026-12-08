@@ -36,6 +36,8 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     feito: isSessionNotice(search.feito) ? search.feito : undefined,
     erro: isReplyRefusal(search.erro) ? search.erro : undefined,
     nota: isNoteToken(search.nota) ? search.nota : undefined,
+    // The version her reply answered (#1092).
+    desde: versionParam(search.desde),
     palavra: wordsParam(search.palavra),
     editar: search.editar === 'presentes' ? ('presentes' as const) : undefined,
     // Hoje é este from the Votos so far (#398).
@@ -98,6 +100,12 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
   notFoundComponent: () => <NotFound what="session" />,
 })
 
+/** A version number (`?desde=`), or nothing. */
+function versionParam(value: unknown): number | undefined {
+  const version = Number(value)
+  return Number.isSafeInteger(version) && version > 0 ? version : undefined
+}
+
 /** The acrescentar's words the reading did not take (`?palavra=`, one
  * per run), short and few. */
 function wordsParam(value: unknown): string[] | undefined {
@@ -142,6 +150,12 @@ function useNoted(page: SessionPageData, token: string | undefined) {
 }
 
 type SessionPageData = Awaited<ReturnType<typeof readSessionPage>>
+
+/** The page with the version her reply answered (`?desde=`, #1092). */
+function withSince(page: ReturnType<typeof useSeenCheck>, since?: number) {
+  if (since === undefined || !page || page === 'unknown') return page
+  return { ...page, since }
+}
 type SeenCheck = Awaited<ReturnType<typeof readSessionSeenCheck>>
 
 /** The film of `?surpresa=`: the last draw stays while "Outro" draws the
@@ -164,8 +178,16 @@ function useSurprise(
 }
 
 function SessionRoute() {
-  const { feito, erro, palavra, erroPresentes, sugestao, nota, surpresa } =
-    Route.useSearch()
+  const {
+    feito,
+    erro,
+    palavra,
+    erroPresentes,
+    sugestao,
+    nota,
+    surpresa,
+    desde,
+  } = Route.useSearch()
   const {
     page: loaded,
     editing,
@@ -174,7 +196,10 @@ function SessionRoute() {
     seenCheck,
   } = Route.useLoaderData()
   const { sessao } = Route.useParams()
-  const page = useSeenCheck(useNoted(loaded, nota), sessao, seenCheck)
+  const page = withSince(
+    useSeenCheck(useNoted(loaded, nota), sessao, seenCheck),
+    desde,
+  )
   const surprise = useSurprise(
     sessao,
     surpresa,

@@ -203,6 +203,9 @@ export type CartazPage = {
   /** The Presentes whose page the Conta opens (#1090, #516): the head
    * links only these. Absent, every one. */
   personPages?: ReadonlyArray<string>
+  /** Back from her own reply (`?desde=`): the version it answered, for
+   * "Refeito" (#1092). */
+  since?: number
 }
 
 export async function cartazPage(
@@ -256,6 +259,12 @@ function refusalOf(
   return stage === 'redo' ? 'regerar' : failureOf(outcome)
 }
 
+/** The version a reply's text answers: its header, `#cartaz <id> v<n>`. */
+export const repliedVersion = (text: string): number | null => {
+  const version = /^#cartaz \S+ v(\d+)\b/u.exec(text.trim())?.[1]
+  return version === undefined ? null : Number(version)
+}
+
 /** `POST /sessoes/<id>/responder`: records the Cartaz's text and, when it
  * asks, redoes the Recomendação; back to the Session's page with what
  * happened (`?feito=`, `?nota=`) or why not (`?erro=`). Only a Dono, and
@@ -302,7 +311,14 @@ export async function replyAction(
     return seeOther(`${page}?erro=${refusalOf(done, done.stage)}`)
   const feito: SessionNotice = done.output.regenerated ? 'regerada' : 'anotada'
   const token = notes.remember(done.output.note)
-  return seeOther(`${page}?feito=${feito}${token ? `&nota=${token}` : ''}`)
+  // The version she answered: "Refeito" counts from it (#1092), also
+  // when another Dono's reply made a version in between.
+  const since = done.output.regenerated ? repliedVersion(text) : null
+  return seeOther(
+    `${page}?feito=${feito}${token ? `&nota=${token}` : ''}${
+      since === null ? '' : `&desde=${since}`
+    }`,
+  )
 }
 
 // --- the app's -----------------------------------------------------------------

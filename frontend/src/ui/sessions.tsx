@@ -878,6 +878,8 @@ type Rejection = { reason: ReplyRefusal; words: readonly string[] }
  * reply that went counts in `sentReplies` once the new Cartaz is in. */
 function useReplyPost(id: string, billboard: CartazPage['billboard']) {
   const [sentReplies, setSentReplies] = useState(0)
+  // The version her last reply answered (`?desde=`, #1092).
+  const [since, setSince] = useState<number | undefined>(undefined)
   const [editing, setEditing] = useState(false)
   const [rejection, setRejection] = useState<Rejection | null>(null)
   // The app's client, through the router (none in a piece's test).
@@ -907,12 +909,16 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
     const done = url.searchParams.get('feito')
     if (!billboard || (done !== 'regerada' && done !== 'anotada')) return false
     // The marks go once the new Cartaz is in: kept if it fails to load.
+    const answered = Number(url.searchParams.get('desde'))
     return () => {
       forgetMarks(openStorage(), billboard)
+      setSince(
+        Number.isSafeInteger(answered) && answered > 0 ? answered : undefined,
+      )
       setSentReplies((n) => n + 1)
     }
   })
-  return { ...post, sentReplies, editing, setEditing, rejection }
+  return { ...post, sentReplies, since, editing, setEditing, rejection }
 }
 
 /** The refusal the page says, the one in place over the query's, and the
@@ -1020,6 +1026,8 @@ type SessionBillboardProps = {
   /** The page came back from Enviar: the Cartaz says what changed where
    * it is seen (#934). */
   justSent: boolean
+  /** The version her reply answered (#1092). */
+  since: number | undefined
   shelf: CartazPage['billboard']
   sessionLink: CartazPage['sessionLink']
   joinCode: CartazPage['joinCode']
@@ -1042,6 +1050,7 @@ function SessionBillboard({
   sessionLink,
   joinCode,
   justSent,
+  since,
 }: SessionBillboardProps) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
@@ -1066,6 +1075,7 @@ function SessionBillboard({
         solo={isSolo(shelf)}
         legend={false}
         justSent={justSent}
+        since={since}
         after={
           open && (
             <p className="flex flex-wrap items-center gap-sm text-fg-2">
@@ -1250,6 +1260,7 @@ function SessionView({
     busy,
     failed,
     sentReplies,
+    since,
     editing,
     setEditing,
     rejection,
@@ -1302,6 +1313,7 @@ function SessionView({
           justSent={
             sentReplies > 0 || notice === 'regerada' || notice === 'anotada'
           }
+          since={sentReplies > 0 ? since : page.since}
         />
       </ClosedShelf>
       <AfterList page={page} tonight={tonight} post={{ onSubmit, busy }} />
