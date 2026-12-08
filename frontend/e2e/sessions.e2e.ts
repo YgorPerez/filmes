@@ -141,7 +141,10 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await snap(page, info, 'sessoes-nova')
   await ask(page)
 
-  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-iara[^/]*\?feito=aberta$/)
+  // The sentence is read on Recomendar (#1071): its note comes along.
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-iara[^/]*\?feito=aberta&nota=[\w-]+$/,
+  )
   const id = openedId(page)
   // A new Session opens on its Cartaz, with no notice above it (#272).
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
