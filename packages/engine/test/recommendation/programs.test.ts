@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   presets,
+  programChanges,
   programRemove,
+  programRestore,
   programSave,
   readRequest,
   withProgram,
@@ -164,15 +166,12 @@ describe('a personal Programa', () => {
     expect(vera.understood.map((i) => i.field)).not.toContain('preset')
   })
 
-  test.each([
-    ['a fixed one', 'ENCONTRO'],
-    ['another of hers', 'sexta  com a IARA!'],
-  ])('a name equal to %s is refused', async (_, name) => {
+  test('a name equal to another of hers is refused', async () => {
     const fixture = useFixtureWithPresets()
     await save(fixture)
 
     const outcome = await fixture.run(
-      programSave({ name, fields: { noSlow: true } }),
+      programSave({ name: 'sexta  com a IARA!', fields: { noSlow: true } }),
       {},
       asBruno,
     )
@@ -293,5 +292,247 @@ describe('a personal Programa', () => {
       exitCode: 1,
       output: { error: { code: 'invalid_data' } },
     })
+  })
+
+  test('a saved file with the names she hid reads as her list', async () => {
+    const fixture = useFixtureWithPresets()
+    fixture.docs.write(
+      'programs/bruno.json',
+      '{"programs": [{"name": "x", "no_sad": true}], "hidden_presets": ["Encontro"]}',
+    )
+
+    const listed = await fixture.ok(presets(), {}, asBruno)
+
+    expect(listed.map((p) => p.name)).toEqual(['Noite com as crianças', 'x'])
+  })
+})
+
+// Programas fixos, hers to change (#1154): her version under the fixed
+// name takes its place for her, a fixed one she removes is hidden for her,
+// and "Restaurar padrões" undoes both.
+describe('a fixed Programa', () => {
+  const DATE: ProgramSaveInput = {
+    name: 'encontro',
+    fields: { moods: ['tenso'], maxDuration: 100 },
+  }
+
+  const names = async (fixture: Fixture, owner = asBruno) =>
+    (await fixture.ok(presets(), {}, owner)).map((p) => p.name)
+
+  test('saved under its name, hers takes its place in the list', async () => {
+    const fixture = useFixtureWithPresets()
+    await save(fixture)
+
+    const saved = await save(fixture, DATE)
+    const listed = await fixture.ok(presets(), {}, asBruno)
+
+    expect(saved).toEqual({
+      name: 'encontro',
+      fields: { moods: ['tenso'], maxDuration: 100 },
+      own: true,
+      overrides: true,
+    })
+    expect(listed).toEqual([
+      {
+        name: 'Noite com as crianças',
+        fields: { moods: ['leve'], child: 0 },
+        own: false,
+      },
+      saved,
+      { ...FRIDAY, fields: expect.anything(), own: true },
+    ])
+    expect(await fixture.ok(programChanges(), {}, asBruno)).toEqual({
+      overridden: ['Encontro'],
+      hidden: [],
+    })
+  })
+
+  test('hers wins in recommend and in the Leitura do pedido', async () => {
+    const fixture = useFixtureWithPresets()
+    await save(fixture, DATE)
+
+    const request = await fixture.ok(
+      withProgram('Encontro', ONLY_OWNER),
+      {},
+      asBruno,
+    )
+    const reading = await fixture.ok(
+      readRequest({ text: 'encontro' }),
+      {},
+      asBruno,
+    )
+
+    expect(request).toEqual({
+      attendees: ['dono'],
+      moods: ['tenso'],
+      maxDuration: 100,
+    })
+    expect(reading.request).toEqual({ moods: ['tenso'], maxDuration: 100 })
+  })
+
+  test('another Pessoa still has the fixed one', async () => {
+    const fixture = useFixtureWithPresets()
+    await save(fixture, DATE)
+    await fixture.ok(
+      programRemove({ name: 'Noite com as crianças' }),
+      {},
+      asBruno,
+    )
+
+    const listed = await fixture.ok(presets(), {}, asVera)
+    const request = await fixture.ok(
+      withProgram('Encontro', ONLY_OWNER),
+      {},
+      asVera,
+    )
+
+    expect(listed).toEqual([
+      {
+        name: 'Noite com as crianças',
+        fields: { moods: ['leve'], child: 0 },
+        own: false,
+      },
+      {
+        name: 'Encontro',
+        fields: { moods: ['romântico'], unseen: true },
+        own: false,
+      },
+    ])
+    expect(request).toMatchObject({ moods: ['romântico'], unseen: true })
+  })
+
+  test('removed, it is hidden for her everywhere', async () => {
+    const fixture = useFixtureWithPresets()
+
+    const removed = await fixture.ok(
+      programRemove({ name: 'ENCONTRO' }),
+      {},
+      asBruno,
+    )
+    const applied = await fixture.run(
+      withProgram('Encontro', ONLY_OWNER),
+      {},
+      asBruno,
+    )
+    const reading = await fixture.ok(
+      readRequest({ text: 'encontro' }),
+      {},
+      asBruno,
+    )
+    const again = await fixture.run(
+      programRemove({ name: 'Encontro' }),
+      {},
+      asBruno,
+    )
+
+    expect(removed).toEqual({ removed: 'Encontro' })
+    expect(await names(fixture)).toEqual(['Noite com as crianças'])
+    expect(applied).toMatchObject({
+      output: { error: { code: 'unknown_program' } },
+    })
+    expect(reading.understood.map((i) => i.field)).not.toContain('preset')
+    expect(again).toMatchObject({
+      output: { error: { code: 'unknown_program' } },
+    })
+    expect(JSON.parse(fixture.docs.read('programs/bruno.json'))).toEqual({
+      programs: [],
+      hidden_presets: ['Encontro'],
+    })
+    expect(await fixture.ok(programChanges(), {}, asBruno)).toEqual({
+      overridden: [],
+      hidden: ['Encontro'],
+    })
+  })
+
+  test('her version removed, the fixed one does not come back', async () => {
+    const fixture = useFixtureWithPresets()
+    await save(fixture, DATE)
+
+    await fixture.ok(programRemove({ name: 'Encontro' }), {}, asBruno)
+
+    expect(await names(fixture)).toEqual(['Noite com as crianças'])
+  })
+
+  test('saved again under its name, a hidden one shows as hers', async () => {
+    const fixture = useFixtureWithPresets()
+    await fixture.ok(programRemove({ name: 'Encontro' }), {}, asBruno)
+
+    await save(fixture, DATE)
+
+    expect(await names(fixture)).toEqual(['Noite com as crianças', 'encontro'])
+    expect(JSON.parse(fixture.docs.read('programs/bruno.json'))).toEqual([
+      { name: 'encontro', moods: ['tenso'], max_duration: 100 },
+    ])
+  })
+
+  test('edited by its name the first time, and renamed, it is hers alone', async () => {
+    const fixture = useFixtureWithPresets()
+
+    await save(fixture, { ...DATE, name: 'Encontro', previous: 'Encontro' })
+    await save(fixture, {
+      name: 'Jantar a dois',
+      fields: DATE.fields,
+      previous: 'Encontro',
+    })
+
+    expect(await fixture.ok(presets(), {}, asBruno)).toEqual([
+      {
+        name: 'Noite com as crianças',
+        fields: { moods: ['leve'], child: 0 },
+        own: false,
+      },
+      { name: 'Jantar a dois', fields: DATE.fields, own: true },
+    ])
+    expect(await names(fixture, asVera)).toContain('Encontro')
+  })
+
+  test('restored, her versions go and the hidden ones show', async () => {
+    const fixture = useFixtureWithPresets()
+    await save(fixture)
+    await save(fixture, DATE)
+    await fixture.ok(
+      programRemove({ name: 'Noite com as crianças' }),
+      {},
+      asBruno,
+    )
+
+    const restored = await fixture.ok(programRestore(), {}, asBruno)
+    const listed = await fixture.ok(presets(), {}, asBruno)
+    const again = await fixture.ok(programRestore(), {}, asBruno)
+
+    expect(restored).toEqual({
+      restored: ['Noite com as crianças', 'Encontro'],
+    })
+    expect(listed.map((p) => [p.name, p.own])).toEqual([
+      ['Noite com as crianças', false],
+      ['Encontro', false],
+      ['Sexta com a Iara', true],
+    ])
+    expect(again).toEqual({ restored: [] })
+    expect(await fixture.ok(programChanges(), {}, asBruno)).toEqual({
+      overridden: [],
+      hidden: [],
+    })
+  })
+
+  test('restored with nothing else of hers, her file is gone', async () => {
+    const fixture = useFixtureWithPresets()
+    await fixture.ok(programRemove({ name: 'Encontro' }), {}, asBruno)
+
+    await fixture.ok(programRestore(), {}, asBruno)
+
+    expect(fixture.docs.exists('programs/bruno.json')).toBe(false)
+  })
+
+  test('a fixed one that comes later shows for her too', async () => {
+    const fixture = useFixtureWithPresets()
+    await fixture.ok(programRemove({ name: 'Encontro' }), {}, asBruno)
+
+    writeFileSync(
+      join(fixture.config, 'presets.toml'),
+      `${PRESETS}\n[Maratona]\nno_slow = true\n`,
+    )
+
+    expect(await names(fixture)).toEqual(['Noite com as crianças', 'Maratona'])
   })
 })

@@ -370,6 +370,62 @@ test('a Dono who is not admin sees no Acesso', async ({ page }, info) => {
   await snap(page, info, 'access-not-admin')
 })
 
+// The Programas the app comes with are hers to change (#1154): Meu gosto
+// lists them with hers, Editar makes her version of one, Excluir hides
+// one, and Restaurar padrões brings both back.
+test('a Dona edits and excludes the app’s Programas, and restores them', async ({
+  page,
+}, info) => {
+  // A Dona of each project: what she changes is hers alone.
+  const email = `programas-${info.project.name}@example.org`
+  await addOwner(`Programas ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/meu-gosto')
+  const mine = page.getByRole('region', { name: 'Programas' })
+  const row = (name: string) =>
+    mine.getByRole('listitem').filter({ hasText: name })
+  await expect(row('Encontro')).toContainText('do app · romântico')
+  await expect(
+    mine.getByRole('button', { name: 'Restaurar padrões' }),
+  ).toHaveCount(0)
+  await snap(page, info, 'meu-gosto-programas-do-app')
+
+  await row('Encontro').getByText('Editar', { exact: true }).click()
+  const edit = mine.getByRole('form', { name: 'Editar o Programa Encontro' })
+  await reactHydrated(edit)
+  await edit.getByLabel('Duração máxima', { exact: false }).fill('95')
+  await snap(page, info, 'meu-gosto-programa-editar')
+  await edit.getByRole('button', { name: 'Salvar Programa' }).click()
+  await expect(mine.getByRole('status')).toHaveText('Programa salvo.')
+  await expect(row('Encontro')).toContainText(
+    'do app, mudado por você · romântico',
+  )
+  await expect(row('Encontro')).toContainText('até 1h35')
+
+  await mine
+    .getByRole('button', { name: 'Excluir o Programa Noite com as crianças' })
+    .click()
+  await expect(mine.getByRole('status')).toHaveText('Programa excluído.')
+  await expect(row('Noite com as crianças')).toHaveCount(0)
+  await snap(page, info, 'meu-gosto-programas-mudados')
+
+  // Nova Sessão's chips are her list: her Encontro, no Noite com as crianças.
+  await page.goto('/sessoes/nova')
+  const chips = page.getByRole('region', { name: 'Programas' })
+  await expect(chips.getByRole('button', { name: 'Encontro' })).toBeVisible()
+  await expect(
+    chips.getByRole('button', { name: 'Noite com as crianças' }),
+  ).toHaveCount(0)
+
+  await page.goto('/meu-gosto')
+  await mine.getByRole('button', { name: 'Restaurar padrões' }).click()
+  await expect(mine.getByRole('status')).toHaveText(
+    'Programas do app restaurados.',
+  )
+  await expect(row('Encontro')).toContainText('do app · romântico')
+  await expect(row('Noite com as crianças')).toBeVisible()
+})
+
 // Você and Meu gosto at 390px (#1098): Programas is one row of Você, Trakt
 // one, the Meu gosto tabs fade at the edge that hides "Conta", and each
 // level of an Ajuste keeps its name on one line.

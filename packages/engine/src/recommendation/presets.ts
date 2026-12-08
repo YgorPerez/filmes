@@ -44,9 +44,11 @@ export interface Preset {
 }
 
 /** A Programa as a list shows it: a fixed one, or one the Pessoa saved
- * (`own`, #634). */
+ * (`own`, #634). `overrides`: hers under a fixed Programa's name, which
+ * stands in its place for her (#1154). */
 export interface ListedPreset extends Preset {
   readonly own: boolean
+  readonly overrides?: true
 }
 
 /** The keys of a Programa in `presets.toml` and in a Pessoa's saved file,
