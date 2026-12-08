@@ -44,6 +44,10 @@ import {
 } from './list-filter-params'
 import { PROGRAM_SAVE_REFUSALS } from './programs'
 
+/** The sentence "Ler" read (#1071), next to `pedido`: Recomendar reads
+ * `pedido` itself when the two differ. */
+export const READ_SENTENCE = 'pedido-lido'
+
 /** The Regras the form offers, by their value in the form. */
 export const RULE_CHOICES = {
   padrao: 'default',

@@ -146,6 +146,12 @@ export const SESSIONS = {
         ? `${ambiguity(words, candidates)}.`
         : `${ambiguity(words, candidates)}. Diga qual na próxima vez.`,
     additionTaste: 'Para guardar um gosto,',
+    /** The sentence of Nova Sessão, read by Recomendar (#1071). */
+    sentenceRead: (labels: readonly string[]) =>
+      `Da sua frase, entendi: ${labels.join(', ')}.`,
+    sentenceNothing: 'Não consegui tirar nada da sua frase para o pedido.',
+    sentenceLeftOut: (words: readonly string[]) =>
+      `Deixei ${runs(words)} de fora.`,
     closed: 'Fechada',
     /** A told Session opens with what they saw (#272); plain words, no
      * tape jargon (#1043). */

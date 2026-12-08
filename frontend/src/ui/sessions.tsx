@@ -650,6 +650,34 @@ function AdditionSaid({
   )
 }
 
+/** The sentence Recomendar read on a new Session (#1071): what it put in
+ * the request, and the words it left out. */
+function SentenceSaid({
+  reading,
+  owner,
+}: {
+  reading: PageReading
+  owner: string | undefined
+}) {
+  const { session } = SESSIONS
+  const text = [
+    reading.understood.length > 0
+      ? session.sentenceRead(
+          reading.understood.map((label) => spoken(label, owner)),
+        )
+      : session.sentenceNothing,
+    reading.notUnderstood.length > 0 &&
+      session.sentenceLeftOut(reading.notUnderstood),
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return (
+    <p role="status" className="text-caption text-pretty text-fg-2">
+      {text}
+    </p>
+  )
+}
+
 /** The page's warnings the Cartaz's strip does not say already (#550):
  * in plain words, each once (#1036). */
 function pageWarnings(page: CartazPage): string[] {
@@ -682,6 +710,9 @@ function Said({ page }: { page: CartazPage }) {
           reading={page.reading}
           owner={owner}
         />
+      )}
+      {!page.addition && page.reading && (
+        <SentenceSaid reading={page.reading} owner={owner} />
       )}
     </>
   )
