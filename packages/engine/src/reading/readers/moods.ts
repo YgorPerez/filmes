@@ -64,13 +64,13 @@ export const moodTable = (
 
 /** One of `starts` at `i` and then a Clima in its clause, with only words
  * that join the others between them: the Clima and where its words end. */
-export const moodAfter = (
+export const moodAfter = <V = string>(
   words: Words,
   i: number,
-  table: ReadonlyArray<readonly [Phrase, string]>,
+  table: ReadonlyArray<readonly [Phrase, V]>,
   context: ReadingContext,
   starts: ReadonlyArray<Phrase>,
-): { readonly mood: string; readonly end: number } | undefined => {
+): { readonly mood: V; readonly end: number } | undefined => {
   const negation = words.longest(i, starts)
   if (negation === 0) return undefined
   let at = i + negation
