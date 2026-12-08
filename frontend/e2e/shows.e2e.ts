@@ -72,3 +72,26 @@ test('a Dono halfway through a show marks the next episode', async ({
   await expect(showNotice(page)).toContainText('Vila Serena: desfeito.')
   await expect(mine.getByText('T2E2 a seguir')).toBeVisible()
 })
+
+test('a new account that marks an episode keeps Continuar assistindo under the guide (#1128)', async ({
+  page,
+}, info) => {
+  await page.goto('/')
+  await loginAs(page, `estreia.${info.project.name}@example.org`)
+  await expect(page).toHaveURL(/\/$/)
+
+  await page.goto(`/serie/${VILA}`)
+  await page
+    .getByRole('button', { name: 'Marcar até T1E1 de Vila Serena' })
+    .click()
+  await expect(notice(page)).toContainText('Vila Serena: 1 episódio marcado.')
+
+  await page.goto('/')
+  // No Nota yet: the guide still leads, with nothing to ask for a film.
+  const guide = page.getByRole('region', { name: 'Para começar' })
+  await expect(guide).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
+  const list = section(page, 'Continuar assistindo')
+  await expect(list.getByText('T1E2 a seguir')).toBeVisible()
+  await snap(page, info, 'continuar-assistindo-primeira-visita')
+})

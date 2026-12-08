@@ -3,12 +3,15 @@
 // each film's Motivo, written when the Recomendação is made, because the
 // body loses the sign of each Evidence.
 
+import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   billboardModel,
   filmReason,
   parseYaml,
+  readSession,
   recommendSession,
+  writeSession,
   yamlToJson,
   type Billboard,
   type Kind,
@@ -248,7 +251,8 @@ describe('the Cartaz by Motivo', () => {
       // Sal e Ferrugem shares no IMDb genre with Bruno's Helena dramas: her
       // link is weak there (#535), and it comes after the others.
       ['Porque você gosta de Helena Prado', true, [7]],
-      ['Porque você gosta de Ana Ruiz', false, [8]],
+      // A screenplay link is capped at moderate: no "gosta de" (#1088).
+      ['Escrito por Ana Ruiz', false, [8]],
       ['Porque você gosta de Trilogia da Fronteira', false, [9]],
       ['Porque você gostou de Fronteira (2008)', false, [10]],
       ['Porque você gostou de O Farol de Areia (2012)', true, [11]],
@@ -364,6 +368,126 @@ describe('the Cartaz by Motivo, who liked it (#272)', () => {
       'Parecidos com O Farol de Areia (2012)',
       false,
       [4],
+    ])
+  })
+})
+
+describe('the Cartaz by Motivo, the link it names (#1088)', () => {
+  test('a Wikidata genre is the Motivo only with no other line for the film', () => {
+    expect(
+      filmReason({
+        bruno: [
+          {
+            text: 'do gênero filme de caça ao tesouro, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)',
+            kind: 'metadata',
+            contribution: 0.4,
+          },
+          {
+            text: 'deu 9 de 10 a X (2001), também de Otávio Lins',
+            kind: 'rating',
+            contribution: 0.3,
+          },
+        ],
+      }),
+    ).toEqual({ kind: 'entity', name: 'Otávio Lins', people: ['bruno'] })
+    expect(
+      filmReason({
+        bruno: [
+          {
+            text: 'do gênero Filme carcerário, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)',
+            kind: 'metadata',
+            contribution: 0.4,
+          },
+        ],
+      }),
+    ).toEqual({ kind: 'entity', name: 'Filme carcerário', people: ['bruno'] })
+  })
+
+  /** The first film's Motivo is `reason`, and Bruno's `lines` come first
+   * in its body. */
+  const withLines = async (
+    fixture: Fixture,
+    session: SessionRecommendation,
+    reason: string,
+    lines: ReadonlyArray<string>,
+  ) => {
+    const id = session.session.id
+    editReasons(fixture, id, (_, i) => (i === 0 ? reason : 'null'))
+    const first = session.films[0]!
+    await fixture.ok(
+      Effect.gen(function* () {
+        const { frontmatter, body } = yield* readSession(id)
+        const all = body.split('\n')
+        const at = all.findIndex((l) => l.includes(first.id))
+        all.splice(
+          at + 2,
+          0,
+          ...lines.map(
+            (text) =>
+              `     - Evidência: ${text} · Fonte: Letterboxd do Bruno, 2025-01-01 · Força: forte · Tipo: nota`,
+          ),
+        )
+        yield* writeSession(id, frontmatter, all.join('\n'))
+      }),
+    )
+  }
+
+  test('a cast link names the actor and the film it starts from, without "gosta de"', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    await withLines(
+      fixture,
+      session,
+      '{kind: entity, name: Stephen Root, people: [bruno]}',
+      ['deu 10 de 10 a Corra! (2017), também com Stephen Root'],
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.sections[0]?.title).toBe('Com Stephen Root, de Corra!')
+  })
+
+  test('a Wikidata genre is lower-cased and named without "gosta de"', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    await withLines(
+      fixture,
+      session,
+      '{kind: entity, name: Filme carcerário, people: [bruno]}',
+      [
+        'do gênero Filme carcerário, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)',
+      ],
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.sections[0]?.title).toBe('Do gênero filme carcerário')
+  })
+
+  test('under a section, her line is the one through its link, not her strongest', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    await withLines(
+      fixture,
+      session,
+      '{kind: entity, name: Wes Anderson, people: [bruno]}',
+      [
+        'deu 9 de 10 a 50% (2011), também com Anjelica Huston',
+        'deu 8 de 10 a Rushmore (1998), também de Wes Anderson',
+      ],
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.sections[0]?.title).toBe('Porque você gosta de Wes Anderson')
+    expect(model.films[0]?.lines.map((l) => l.text)).toEqual([
+      'deu 8 de 10 a Rushmore (1998), também de Wes Anderson',
     ])
   })
 })

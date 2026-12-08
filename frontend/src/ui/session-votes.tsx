@@ -24,6 +24,7 @@ import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { FilmSheet } from './film-sheet'
 import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
+import { REWATCH } from './billboard-rewatch.copy'
 import {
   ArrivedLater,
   LinkFilmList,
@@ -357,6 +358,9 @@ function deckTop({
           }
         : null,
     rule: !told.done || help,
+    // Before her first Voto the legend stays one line (#1100); "?" says
+    // what a não does too.
+    full: told.done && help,
   }
 }
 
@@ -368,24 +372,35 @@ function useDeckMotion({
   film,
   cast,
   open,
+  ask,
   sheet,
   quitting,
+  asking,
 }: {
   film: string
   cast: (vote: Vote) => void
   open: () => void
+  /** Vi e gostei asks "Veria de novo hoje?" before it goes (#1100). */
+  ask: () => void
   sheet: boolean
   quitting: boolean
+  asking: boolean
 }) {
   const toss = useThrow(cast)
+  // Vi e gostei, by a button, a key or a drag up, asks first; the card
+  // stays (a drag puts it back) until she answers.
+  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) => {
+    if (vote === 'like') ask()
+    else toss.fling(vote, from)
+  }
   const swipe = useSwipe({
     card: film,
-    answer: toss.fling,
+    answer,
     tap: open,
-    enabled: !toss.leaving && !quitting,
+    enabled: !toss.leaving && !quitting && !asking,
   })
-  useArrowKeys(!sheet && !quitting && !toss.leaving, toss.fling, open)
-  return { toss, swipe }
+  useArrowKeys(!sheet && !quitting && !asking && !toss.leaving, answer, open)
+  return { toss, swipe, answer }
 }
 
 /** A card up, the next one behind it, and its full sheet when she opens
@@ -398,6 +413,7 @@ function useDeckMotion({
 function useCardStep(film: Film, cast: (vote: Vote) => void) {
   const state = useDeckState()
   const { sheet, setSheet, quitting, told, setHelp } = state
+  const [asking, setAsking] = useState(false)
   const motion = useDeckMotion({
     film: film.id,
     cast: (vote) => {
@@ -406,10 +422,12 @@ function useCardStep(film: Film, cast: (vote: Vote) => void) {
       cast(vote)
     },
     open: () => setSheet(true),
+    ask: () => setAsking(true),
     sheet,
     quitting,
+    asking,
   })
-  return { state, ...motion }
+  return { state, asking, setAsking, ...motion }
 }
 
 function CardStep({
@@ -425,7 +443,10 @@ function CardStep({
   again,
   ...top
 }: CardStepProps) {
-  const { state, toss, swipe } = useCardStep(film, cast)
+  const { state, toss, swipe, answer, asking, setAsking } = useCardStep(
+    film,
+    cast,
+  )
   const { sheet, setSheet, quitting } = state
   return (
     <>
@@ -434,7 +455,7 @@ function CardStep({
           {...deckTop({
             ...top,
             heading,
-            busy: toss.leaving || quitting,
+            busy: toss.leaving || quitting || asking,
             state,
           })}
         />
@@ -450,12 +471,31 @@ function CardStep({
           dim={quitting}
           open={() => !quitting && setSheet(true)}
         />
-        <DeckButtons
-          cast={toss.fling}
-          busy={toss.leaving}
-          quitting={quitting}
-          post={{ film: film.id, again: top.place < top.total ? again : null }}
-        />
+        {asking ? (
+          <AgainAsk
+            answer={(again) => {
+              setAsking(false)
+              if (again) {
+                onRewatch(true)
+                toss.fling('yes')
+              } else toss.fling('like')
+            }}
+            cancel={() => {
+              setAsking(false)
+              heading.current?.focus()
+            }}
+          />
+        ) : (
+          <DeckButtons
+            cast={answer}
+            busy={toss.leaving}
+            quitting={quitting}
+            post={{
+              film: film.id,
+              again: top.place < top.total ? again : null,
+            }}
+          />
+        )}
       </DeckDialog>
       {sheet && (
         <CardSheet
@@ -463,12 +503,62 @@ function CardStep({
           people={people}
           heading={heading}
           close={() => setSheet(false)}
-          fling={toss.fling}
+          fling={answer}
           rewatch={rewatch}
           onRewatch={onRewatch}
         />
       )}
     </>
+  )
+}
+
+/** Vi e gostei's question, in place of the buttons (#1100): "Sim, veria"
+ * is her reveria and a sim, the film stays on the list (#401); "Não" is
+ * the Vi e gostei, which takes it out. The question takes the focus. */
+function AgainAsk({
+  answer,
+  cancel,
+}: {
+  answer: (again: boolean) => void
+  cancel: () => void
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={VOTES.again.ask}
+      className="mx-auto flex w-full max-w-page flex-col items-center gap-sm px-4 pt-sm pb-tab-safe"
+    >
+      <p
+        ref={(question) => question?.focus()}
+        tabIndex={-1}
+        className="text-title-m outline-none"
+      >
+        {VOTES.again.ask}
+      </p>
+      <div className="flex flex-wrap items-center justify-center gap-md">
+        <button
+          type="button"
+          onClick={() => answer(true)}
+          className={buttonVariants()}
+        >
+          {VOTES.again.yes}
+        </button>
+        <button
+          type="button"
+          onClick={() => answer(false)}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {VOTES.again.no}
+        </button>
+        <button
+          type="button"
+          onClick={cancel}
+          className={buttonVariants({ variant: 'link' })}
+        >
+          {VOTES.again.cancel}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -670,8 +760,13 @@ function DeckSheet({
       people={people}
       onClose={onClose}
       dark
+      // A guest sees only her own lines: nothing known of her is said
+      // plainly, not as "sem fato" (#1100).
+      {...(people.length === 1 && { unknownTaste: VOTES.unknownTaste })}
     >
-      <div className="sticky bottom-0 flex flex-col gap-md rounded-md bg-raised py-md">
+      {/* Across the sheet's whole width, its padding too: the lines
+          behind it showed at its edge (#1100). */}
+      <div className="sticky bottom-0 -mx-2xl flex flex-col gap-md bg-raised px-2xl py-md max-[480px]:-mx-lg max-[480px]:px-lg">
         <RewatchToggle on={rewatch} onChange={onRewatch} />
         <SheetWantedToggle film={film.id} />
         <VoteButtons labelled cast={cast} />
@@ -687,15 +782,21 @@ function DeckTop({
   bar,
   leave,
   rule,
+  full,
 }: {
   bar: Parameters<typeof DeckBar>[0]
   leave: Parameters<typeof DeckLeave>[0] | null
   rule: boolean
+  full: boolean
 }) {
   return (
     <>
       <DeckBar {...bar} />
-      {leave ? <DeckLeave {...leave} /> : rule && <DeckHelp />}
+      {leave ? (
+        <DeckLeave {...leave} />
+      ) : (
+        rule && <DeckHelp consequence={full} />
+      )}
     </>
   )
 }
@@ -874,13 +975,13 @@ function DeckLeave({
 }
 
 /** What each gesture does and how to make it, as wide as the card. */
-function DeckHelp() {
+function DeckHelp({ consequence }: { consequence: boolean }) {
   return (
     <div
       id={HELP}
       className="mx-auto flex w-full max-w-[492px] flex-col gap-2xs px-4 pb-xs text-caption"
     >
-      <VoteRule />
+      <VoteRule consequence={consequence} />
       <p className="text-fg-2">
         <span className="keyboard:hidden">{VOTES.hint.touch}</span>
         <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
@@ -1026,6 +1127,7 @@ export function VoteCards({
             sending={sending}
             revote={revote}
             order={order}
+            rewatch={rewatch.films}
           />
         )}
       </form>
@@ -1087,6 +1189,7 @@ function AfterCards({
   sending,
   revote,
   order,
+  rewatch,
 }: {
   ranking: boolean
   people: VoteDeck['people']
@@ -1095,6 +1198,7 @@ function AfterCards({
   sending: boolean
   revote: boolean
   order: ReturnType<typeof useOrder>
+  rewatch: ReadonlySet<string>
 }) {
   return (
     <>
@@ -1124,6 +1228,7 @@ function AfterCards({
           }}
           revote={revote}
           rank={order.start}
+          rewatch={rewatch}
         />
       )}
     </>
@@ -1131,7 +1236,7 @@ function AfterCards({
 }
 
 /** The round buttons under the card, in the gestures' order: ✕ não,
- * 👎 vi e não gostei, ★ vi e gostei, ♥ sim; Tinder's row, dark on the
+ * 👎 vi e não gostei, 👁 vi e gostei (an eye with a check, #1100), ♥ sim; Tinder's row, dark on the
  * case (#420). Não and sim are bigger, in the colours of their stickers;
  * the two "vi" in the case's ink, like the JÁ VI stamp they get (yellow
  * is only NOVO, DESIGN.md). */
@@ -1151,7 +1256,7 @@ const BUTTONS = [
   {
     vote: 'like',
     label: VOTES.like,
-    icon: 'star',
+    icon: 'eyeCheck',
     look: 'size-12 text-fg',
   },
   {
@@ -1241,6 +1346,8 @@ type VoteRecapProps = {
   revote: boolean
   /** Leads to her Ordem, with two or more yes films; else the recap sends. */
   rank: (() => void) | null
+  /** The films she would rewatch, marked on their rows (#1100). */
+  rewatch: ReadonlySet<string>
 }
 
 /** After the last film: the recap, where each film's switch shows her
@@ -1255,6 +1362,7 @@ function VoteRecap({
   restart,
   revote,
   rank,
+  rewatch,
 }: VoteRecapProps) {
   const [asking, setAsking] = useState(false)
   // Manter gives the focus back to Recomeçar, which the question replaced.
@@ -1280,6 +1388,7 @@ function VoteRecap({
             key={f.id}
             title={f.title}
             vote={votes[i] ?? 'yes'}
+            rewatch={rewatch.has(f.id) && !isSeen(votes[i])}
             sending={sending}
             onChange={(to) => change(i, to)}
           />
@@ -1427,7 +1536,7 @@ const CHOICES = [
   {
     vote: 'like',
     label: VOTES.recapLiked,
-    icon: 'star',
+    icon: 'eyeCheck',
     on: 'border-fg bg-raised text-fg',
   },
   {
@@ -1445,11 +1554,15 @@ const CHOICES = [
 function RecapRow({
   title,
   vote,
+  rewatch,
   sending,
   onChange,
 }: {
   title: string
   vote: Vote
+  /** Her reveria goes with the Voto, as the form posts it: not with a
+   * "vi", which wins over it (#401). */
+  rewatch: boolean
   sending: boolean
   onChange: (to: Vote) => void
 }) {
@@ -1459,6 +1572,9 @@ function RecapRow({
         <span className="">{title}</span>
         {vote === 'never' && (
           <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>
+        )}
+        {rewatch && (
+          <span className="text-caption text-fg-2">{REWATCH.label}</span>
         )}
       </span>
       <div

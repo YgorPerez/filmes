@@ -5,6 +5,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { VoteCards, VoteScreen } from './session-votes'
 import { VOTES } from './session-votes.copy'
 import { NEW_STICKER } from './session-marks'
+import { REWATCH } from './billboard-rewatch.copy'
 import {
   GUEST_AFTER as AFTER,
   GUEST_DECK as DECK,
@@ -81,6 +82,22 @@ export const OwnerSheet: Story = {
     await expect(
       page.getByRole('dialog', { name: OWNER_DECK.films[0]?.title }),
     ).toBeVisible()
+  },
+}
+
+/** Vi e gostei asks "Veria de novo hoje?" first (#1100); "Sim, veria" is
+ * her reveria and a sim, which the recap marks. */
+export const SeenAgain: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await tap(canvas, VOTES.like)
+    await expect(canvas.getByText(VOTES.again.ask)).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: VOTES.again.yes }))
+    for (const name of [VOTES.no, VOTES.yes]) await tap(canvas, name)
+    await expect(
+      await canvas.findByRole('heading', { name: VOTES.summary(2, 1) }),
+    ).toBeVisible()
+    await expect(canvas.getByText(REWATCH.label)).toBeVisible()
   },
 }
 

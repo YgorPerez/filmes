@@ -19,7 +19,7 @@ export const Route = createFileRoute('/participar/perguntas/')({
 
 function PairwiseRoute() {
   const { participation, home } = Route.useRouteContext()
-  const { chave, erro } = Route.useSearch()
+  const { chave, erro, grupos } = Route.useSearch()
   const page = Route.useLoaderData()
   const selected = participation?.selected
   if (!participation || !selected || !chave || !home) return null
@@ -32,6 +32,7 @@ function PairwiseRoute() {
         person: selected.person,
       }}
       failed={erro === 1}
+      kept={grupos === 1}
       back={home}
       owner={participation.owner}
     />

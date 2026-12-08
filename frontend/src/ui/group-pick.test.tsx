@@ -55,7 +55,9 @@ it('a group checked while the page hydrates counts once it has (#1054)', () => {
   container.querySelector<HTMLInputElement>('input[name="grupo"]')!.checked =
     true
   render(question, { container, hydrate: true })
-  expect(screen.getByText(GROUP_PICK.picked(1, 3))).toBeTruthy()
+  expect(
+    screen.getByText(GROUP_PICK.picked(1, 3), { exact: false }),
+  ).toBeTruthy()
 })
 
 it('once 3 groups are marked, the others wait until one is unmarked', async () => {
@@ -63,11 +65,39 @@ it('once 3 groups are marked, the others wait until one is unmarked', async () =
   render(<GroupPickQuestion groups={GROUPS} link={LINK} back={BACK} />)
   const boxes = screen.getAllByRole<HTMLInputElement>('checkbox')
   for (const box of boxes.slice(0, 3)) await user.click(box)
-  expect(screen.getByText(GROUP_PICK.picked(3, 3))).toBeTruthy()
+  expect(
+    screen.getByText(GROUP_PICK.picked(3, 3), { exact: false }),
+  ).toBeTruthy()
   expect(boxes[3]!.disabled).toBe(true)
   await user.click(boxes[0]!)
   expect(boxes[3]!.disabled).toBe(false)
-  expect(screen.getByText(GROUP_PICK.picked(2, 3))).toBeTruthy()
+  expect(
+    screen.getByText(GROUP_PICK.picked(2, 3), { exact: false }),
+  ).toBeTruthy()
+})
+
+it('opens the pairs with "Grupos guardados" right after Pronto (#1099)', () => {
+  render(
+    <PairwiseQuestion
+      page={{
+        answered: 0,
+        total: 1,
+        pair: [
+          {
+            id: 'tt9000101',
+            title: 'O Farol de Areia',
+            year: 2012,
+            poster: null,
+          },
+          { id: 'tt9000102', title: 'Maré Baixa', year: 2015, poster: null },
+        ],
+      }}
+      link={LINK}
+      back={BACK}
+      kept
+    />,
+  )
+  expect(screen.getByRole('status').textContent).toBe(GROUP_PICK.kept)
 })
 
 it('says when the pick was not kept', () => {

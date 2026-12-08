@@ -17,11 +17,16 @@ export const GUEST_JOIN = {
     nome: 'Escreva o seu nome.',
     longo: 'Esse nome é comprido demais: use até 40 letras.',
     existe:
-      'Já tem alguém com esse nome no filmes. Use outro, com o sobrenome, ou peça pra quem te mandou o link pôr você na lista.',
+      'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
+    // Without the name (an old link's `quem`): the line says it plainly.
+    presente: 'Esse nome já está na lista: toque no nome acima.',
     limite:
       'A conta de quem te mandou o link já cuida do máximo de Pessoas. Peça pra essa pessoa tirar alguém ou pôr você na lista.',
     falha: 'Não deu para entrar agora. Tente de novo daqui a pouco.',
   } satisfies Record<JoinRefusal, string>,
+  /** The name is a Presente's of this Session (#1099). */
+  present: (name: string) =>
+    `${capitalized(name)} já está na lista: toque no nome acima.`,
 } as const
 
 export const GUEST_IMPORT = {

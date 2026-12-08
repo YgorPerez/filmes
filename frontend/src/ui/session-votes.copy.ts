@@ -11,27 +11,38 @@ export const VOTES = {
   title: 'Sim ou não?',
   /** The recap's title: every card is answered, she is reviewing. */
   review: 'Revise seus votos',
-  /** The veto rule, with não, sim and vi marked as the buttons they
-   * name (pass 3 F1). Each starts with "Um": a sentence that starts with
-   * "Não" read as a negation, "doesn't take the film out" (#967), and
-   * "Um ✕ não tira" still did: "já" puts the não as the subject (#1037). */
+  /** The legend, one line (#1100): each word after the button's glyph,
+   * the heart only for Sim and the eye with a check for Já vi, so no
+   * stranger reads a "vi" as a like. */
   rule: {
-    lead: 'Um',
-    no: 'não',
-    noDoes: 'já tira o filme da noite, pra todo mundo.',
-    yes: 'sim',
-    yesDoes: 'põe o filme na sua ordem, que você monta no fim.',
-    seen: 'vi',
-    seenDoes: 'também tira o filme e diz se você gostou.',
+    yes: 'Sim',
+    no: 'Não',
+    or: 'ou',
+    seen: 'Já vi',
+    like: 'gostei',
+    dislike: 'não gostei',
+    /** What a não does, under the legend where there is room: the film
+     * list and "?". Starts with "Um": a sentence that starts with "Não"
+     * read as a negation (#967, #1037). */
+    noDoes: 'Um não já tira o filme da noite, pra todo mundo.',
   },
-  /** The rule as one sentence, for tests and the screen reader. */
-  ruleText:
-    'Um não já tira o filme da noite, pra todo mundo. Um sim põe o filme na sua ordem, que você monta no fim. Um vi também tira o filme e diz se você gostou.',
+  /** The legend as one sentence, for tests and the screen reader. */
+  ruleText: 'Sim, Não, ou Já vi (gostei / não gostei)',
+  /** Vi e gostei asks first whether she would watch it again tonight
+   * (#1100): Sim is her reveria and a sim (#401), the film stays. */
+  again: {
+    ask: 'Veria de novo hoje?',
+    yes: 'Sim, veria',
+    no: 'Não, já basta',
+    cancel: 'Voltar',
+  },
+  /** Her own line on the guest's sheet, in place of "sem fato" (#1100). */
+  unknownTaste: 'Ainda não sabemos do seu gosto',
   /** How to vote: the arrow keys only where there is a keyboard. */
   hint: {
     touch:
-      'Arraste o cartão pro lado, pra cima se viu e gostou, pra baixo se viu e não gostou, ou toque nos botões.',
-    keys: 'Arraste o cartão, toque nos botões ou use as setas: ←\u00a0não, →\u00a0sim, ↑\u00a0vi e gostei, ↓\u00a0vi e não gostei; i mais sobre o filme.',
+      'Ou arraste o cartão: →\u00a0sim, ←\u00a0não, ↑\u00a0gostei, ↓\u00a0não gostei.',
+    keys: 'Ou use as setas: →\u00a0sim, ←\u00a0não, ↑\u00a0gostei, ↓\u00a0não gostei; i mais sobre o filme.',
   },
   /** Opens the film's full sheet (#377): the card's "i" button and the
    * "i" key (#939). */
