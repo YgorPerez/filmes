@@ -3,7 +3,7 @@
 // them as the grid scrolls (#894). What the query says becomes
 // `browseCatalog`'s request. Client-safe.
 
-import type { BrowseRequest, BrowseSort } from '@filmes/engine'
+import type { BrowseRequest, BrowseSort, ClassIndRating } from '@filmes/engine'
 import {
   asksNominees,
   GALLERY_PARAMS,
@@ -65,6 +65,8 @@ export type GallerySearch = ListFields & {
   readonly tipo?: 'serie'
   readonly nota?: number
   readonly votos?: number
+  /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
+  readonly classificacao?: GalleryAgeRating
   readonly visto?: 'sim' | 'nao'
   readonly lista?: 'sim'
   /** Only "Os 250 de maior nota" (#658). */
@@ -72,12 +74,25 @@ export type GallerySearch = ListFields & {
   readonly ordem?: GallerySort
 }
 
+/** The badges "Classificação até" offers (#1102): 18 lets every rated
+ * film in, so it is no filter a parent asks for. An age is a number, so
+ * the router writes it plainly (`classificacao=12`, not in quotes). */
+export const GALLERY_AGE_RATINGS = ['L', 10, 12, 14, 16] as const
+export type GalleryAgeRating = (typeof GALLERY_AGE_RATINGS)[number]
+
+const ageRating = (value: unknown) =>
+  GALLERY_AGE_RATINGS.find((badge) => String(badge) === String(value))
+
+/** The engine's badge of the query's. */
+const badgeOf = (rating: GalleryAgeRating) => String(rating) as ClassIndRating
+
 /** The keys in the order a link writes them. */
 const KEYS = [
   'tipo',
   ...LIST_KEYS,
   'nota',
   'votos',
+  'classificacao',
   'visto',
   'lista',
   'maior_nota',
@@ -131,6 +146,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     ...lists,
     nota: rating(search.nota),
     votos: votes(search.votos),
+    classificacao: ageRating(search.classificacao),
     visto:
       search.visto === 'sim' || search.visto === 'nao'
         ? search.visto
@@ -179,6 +195,9 @@ export function browseRequestOf(
     }),
     ...(search.nota !== undefined && { minRating: search.nota }),
     ...(search.votos !== undefined && { minVotes: search.votos }),
+    ...(search.classificacao !== undefined && {
+      maxAgeRating: badgeOf(search.classificacao),
+    }),
     ...((search.visto !== undefined || search.lista !== undefined) && {
       person,
     }),
@@ -202,13 +221,22 @@ export function galleryHref(search: GallerySearch): string {
   return text === '' ? GALLERY_PATH : `${GALLERY_PATH}?${text}`
 }
 
+/** The filters that are not a list, each one value (#1102: each has a
+ * chip in the band). */
+export const OTHER_FILTERS = [
+  'nota',
+  'votos',
+  'classificacao',
+  'visto',
+  'lista',
+  'maior_nota',
+] as const satisfies ReadonlyArray<keyof GallerySearch>
+export type OtherFilter = (typeof OTHER_FILTERS)[number]
+
 /** How many filters the query turns on: each list value, and each other
  * filter; not the kind nor the order. */
 export const filtersOn = (search: GallerySearch) =>
   Object.values(galleryListState(search)).reduce(
     (n, values) => n + Object.keys(values).length,
     0,
-  ) +
-  (['nota', 'votos', 'visto', 'lista', 'maior_nota'] as const).filter(
-    (key) => search[key] !== undefined,
-  ).length
+  ) + OTHER_FILTERS.filter((key) => search[key] !== undefined).length
