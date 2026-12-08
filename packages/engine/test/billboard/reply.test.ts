@@ -12,6 +12,7 @@ import {
   answerBillboard,
   billboardModel,
   billboardText,
+  editSessionAttendees,
   listSessions,
   parseYaml,
   personView,
@@ -837,6 +838,47 @@ describe('cartaz responder (test_cartaz_responder)', () => {
     expect(sessions.find((s) => s.id === id)?.additions).toEqual([
       'chegou a Ana',
     ])
+  })
+
+  test('an acrescentar that brought a Presente goes once she left (#1092)', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture, 'iara')
+    await answer(
+      fixture,
+      id,
+      `#cartaz ${id} v1\nacrescentar: chegou o Teo, algo leve\n`,
+    )
+    const second = await fixture.ok(
+      recommendSession({
+        attendees: ['dono', 'iara', 'teo'],
+        session: id,
+        keep: [f.map((x) => x.id).join(',')],
+      }),
+    )
+    await answer(fixture, id, `#cartaz ${id} v2\nacrescentar: chegou o Teo\n`)
+    await fixture.ok(
+      recommendSession({
+        attendees: ['dono', 'iara', 'teo'],
+        session: id,
+        keep: [second.films.map((x) => x.id).join(',')],
+      }),
+    )
+    await answer(fixture, id, `#cartaz ${id} v3\nacrescentar: nada longo\n`)
+    const additions = async () =>
+      (await fixture.ok(billboardModel({ session: id }))).request.additions
+
+    expect(await additions()).toEqual([
+      'chegou o Teo, algo leve',
+      'chegou o Teo',
+      'nada longo',
+    ])
+
+    await fixture.ok(editSessionAttendees(id, ['bruno', 'iara']), undefined, {
+      owner: 'bruno',
+    })
+
+    // Both name who left; the rest stays.
+    expect(await additions()).toEqual(['nada longo'])
   })
 })
 

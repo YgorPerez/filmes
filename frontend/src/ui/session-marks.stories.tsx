@@ -8,6 +8,7 @@ import {
   ShelfLabel,
   Sticker,
 } from './session-marks'
+import { expect, userEvent, within } from 'storybook/test'
 import { TapeCase } from './kit/tape-case'
 
 function Marks() {
@@ -54,3 +55,22 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const All: Story = {}
+
+/** Two acrescentares: the last shows, the earlier folds behind "pedido
+ * anterior" (#1092). */
+export const EarlierAdditions: Story = {
+  render: () => (
+    <ShelfLabel
+      items={['Vocês dois', 'leve']}
+      note="algo leve pra hoje"
+      added={['chegou a Ana', 'nada de terror']}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('+ nada de terror')).toBeVisible()
+    await expect(canvas.getByText('+ chegou a Ana')).not.toBeVisible()
+    await userEvent.click(canvas.getByText('pedido anterior'))
+    await expect(canvas.getByText('+ chegou a Ana')).toBeVisible()
+  },
+}

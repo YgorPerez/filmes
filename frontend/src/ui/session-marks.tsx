@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from './ds/cx'
 import { TmdbImage, type ImageLoad } from './kit/tmdb-image'
-import { APP_PICK } from './session-marks.copy'
+import { APP_PICK, EARLIER_ADDITIONS } from './session-marks.copy'
 
 // The marks of the Hoje screens in the Sala de cinema (#991, DESIGN.md),
 // with the props of the Locadora's kit pieces they replace there (the
@@ -197,10 +197,34 @@ export function ShelfLabel({
         {tag && <span className="shrink-0 text-caption text-fg-2">{tag}</span>}
       </div>
       {note && <HandNote>{note}</HandNote>}
-      {added.map((words) => (
-        <HandNote key={words}>{`+ ${words}`}</HandNote>
-      ))}
+      <Added added={added} />
     </div>
+  )
+}
+
+/** What she added since: the last acrescentar shows, the earlier ones
+ * fold behind "pedido anterior" (#1092), so the request reads as it is
+ * now. */
+function Added({ added }: { added: readonly string[] }) {
+  const last = added.at(-1)
+  if (last === undefined) return null
+  const earlier = added.slice(0, -1)
+  return (
+    <>
+      {earlier.length > 0 && (
+        <details className="max-w-full">
+          <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+            {EARLIER_ADDITIONS}
+          </summary>
+          <div className="flex flex-col items-start gap-2 pb-2">
+            {earlier.map((words) => (
+              <HandNote key={words}>{`+ ${words}`}</HandNote>
+            ))}
+          </div>
+        </details>
+      )}
+      <HandNote>{`+ ${last}`}</HandNote>
+    </>
   )
 }
 

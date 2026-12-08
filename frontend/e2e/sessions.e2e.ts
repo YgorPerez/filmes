@@ -1250,8 +1250,8 @@ test('each Presente votes on the films; a no swaps the film and the Session is r
     await sendVotesSwapping(participant, info, second)
 
     await page.reload()
-    await page.getByText('por quê', { exact: true }).click()
-    await expect(page.getByText(/Saiu da prateleira/u)).toBeVisible()
+    // The Votos redid it, not a send of the Dono's: no Refeito (#1092).
+    await expect(page.getByText(/^Refeito:/u)).toHaveCount(0)
     await expectSwapped(page, [first, second, third])
     await snap(page, info, 'sessao-cartaz-depois-dos-votos')
   })
@@ -2091,7 +2091,7 @@ test('the Dono edits the request from the Session page and the Session is redone
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
   await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?$`),
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?(&desde=\\d+)?$`),
   )
   await snap(page, info, 'sessao-editada')
   expect(await sessionFile(id)).toMatchObject({
@@ -2147,7 +2147,7 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
   await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?$`),
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[^&]+)?(&desde=\\d+)?$`),
   )
   expect(await sessionFile(id)).toMatchObject({
     version: (before?.version ?? 0) + 1,
