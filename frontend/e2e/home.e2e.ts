@@ -6,7 +6,15 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personRate } from '@filmes/engine'
-import { engineRun, expect, loginAs, loginAsBruno, snap, test } from './support'
+import {
+  engineRun,
+  expect,
+  loginAs,
+  loginAsBruno,
+  snap,
+  tab,
+  test,
+} from './support'
 
 /** Films Bruno had not rated, none of them a neighbour of his Notas. */
 const MORE = [
@@ -97,4 +105,56 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
     edges.add(`${brand?.x} ${tabs?.x} ${footer?.x}`)
   }
   expect([...edges]).toHaveLength(1)
+})
+
+test('a tapped tab is marked at once, before its page arrives', async ({
+  page,
+}) => {
+  // #1110: right after the tap, Explorar showed with Hoje still lit, and
+  // was right ~100 ms later. The bar is read on the frame right after the
+  // tap, and again once it has settled: the tapped tab is already marked,
+  // in its final colours, and the one left already let go.
+  await loginAsBruno(page)
+  // Before the page hydrates, a tap loads Explorar whole: wait for React on
+  // the tab, and for the browser to be idle after it.
+  await page.waitForFunction(() => {
+    const link = document.querySelector('nav a[data-tab="explore"]')
+    return (
+      link !== null && Object.keys(link).some((k) => k.startsWith('__react'))
+    )
+  })
+  await page.evaluate(
+    () => new Promise((done) => requestIdleCallback(() => done(null))),
+  )
+  const loads: string[] = []
+  page.on('request', (r) => {
+    if (r.resourceType() === 'document') loads.push(r.url())
+  })
+  const { first, settled } = await page.evaluate(async () => {
+    const bar = () =>
+      [...document.querySelectorAll<HTMLElement>('nav a[data-tab]')].map(
+        (a) => {
+          const style = getComputedStyle(a)
+          return {
+            tab: a.dataset.tab,
+            current: a.getAttribute('aria-current'),
+            color: style.color,
+            background: style.backgroundColor,
+          }
+        },
+      )
+    document.querySelector<HTMLElement>('nav a[data-tab="explore"]')?.click()
+    await new Promise((done) => requestAnimationFrame(done))
+    const first = bar()
+    await new Promise((done) => setTimeout(done, 600))
+    return { first, settled: bar() }
+  })
+  expect(first.filter((t) => t.current === 'page').map((t) => t.tab)).toEqual([
+    'explore',
+  ])
+  expect(first).toEqual(settled)
+  await expect(page).toHaveURL(/\/explorar$/)
+  await expect(tab(page, 'Explorar')).toHaveAttribute('aria-current', 'page')
+  // The router took the tap: no page was loaded whole.
+  expect(loads).toEqual([])
 })

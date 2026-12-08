@@ -55,6 +55,31 @@ export const Numbered: Story = {
   },
 }
 
+/** From `sm` up, each film is one line (#1107): the title, "+ nota" and
+ * the buttons side by side; a note written goes under its line. On a
+ * phone, the three lines of before. */
+export const OneLinePerFilm: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const row = canvasElement.querySelector<HTMLElement>(
+      '[data-list-index="1"]',
+    )
+    if (!row) throw new Error('row missing')
+    const title = within(row).getByRole('heading').getBoundingClientRect()
+    const remove = within(row)
+      .getByRole('button', { name: films.remove('Os Milagres (2019)') })
+      .getBoundingClientRect()
+    const wide = window.innerWidth >= 640
+    await expect(remove.top < title.bottom).toBe(wide)
+    await expect(row.getBoundingClientRect().height < 72).toBe(wide)
+    await expect(
+      page.getByRole('textbox', {
+        name: films.note('O Farol de Areia (2012)'),
+      }),
+    ).toBeVisible()
+  },
+}
+
 /** A finger drags the first film below the last by its handle (pointer
  * events, #925): the order changes, the focus stays on the film, and Salvar
  * with the warning stays at the bottom of the screen. */
