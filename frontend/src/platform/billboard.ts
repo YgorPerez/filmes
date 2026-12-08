@@ -346,15 +346,16 @@ export async function appCartazPage(
     AUTH_DATABASE_PATH,
     APP_ORIGIN,
   )
-  const ownerAttends = page.session.attendees.some((person) => person.owner)
+  // Every Dono among the Presentes votes and nominates as herself, not
+  // only the one who opened it (#1076).
+  const attends = page.session.attendees.some((p) => p.person === viewer)
   return {
     ...page,
     sessionLink,
     joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
-    voteLink:
-      sessionLink && ownerAttends ? ownVotePath(sessionLink, viewer) : null,
+    voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
     nominateLink:
-      sessionLink && ownerAttends ? ownNominatePath(sessionLink, viewer) : null,
+      sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
   }
 }
 

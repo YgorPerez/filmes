@@ -1,7 +1,7 @@
 // The home's Prateleiras (#654), over the build and the fixture copy:
 // Bruno, given 9 Notas more to reach the 20 of `[rating_percentile]
 // min_ratings`, sees "Para você" under the counter, and a tap lands on the
-// film's page; Vera, with no Nota, sees no shelf, and why. Writes Bruno's 9 Notas,
+// film's page; Vera, with one Nota, sees no shelf, and why. Writes Bruno's 9 Notas,
 // the same on a retry and in the other project.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
@@ -46,6 +46,15 @@ test('Para você on the home, and a tap opens the film', async ({
 })
 
 test('a Dono with few Notas gets no shelf, and reads why', async ({ page }) => {
+  // One Nota: before it, the home is the guide alone (#1109).
+  await engineRun((engine) =>
+    engine.run(
+      personRate({
+        person: 'vera',
+        ratings: [{ film: 'tt9000101', rating: 8 }],
+      }),
+    ),
+  )
   await loginAs(page, 'vera@example.org')
 
   await expect(

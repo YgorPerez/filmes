@@ -156,3 +156,15 @@ it('says why the server could not read it', async () => {
     ),
   )
 })
+
+it('says once which columns name the film, and the IMDb id field is only its name (#1089)', async () => {
+  await pick()
+  expect(
+    screen.getByText(
+      'Coluna do filme: o ID do IMDb (tt…) ou o título com o ano',
+    ),
+  ).toBeTruthy()
+  expect(
+    screen.getByLabelText(COPY.columns.imdb, { selector: 'select' }),
+  ).toBeTruthy()
+})

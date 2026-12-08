@@ -611,6 +611,7 @@ const recommendInSession = (
         ...(household !== undefined && { household: household.slug }),
         ...(refillMoods !== undefined && { refillMoods }),
         relax: true,
+        directorCap: true,
         recordRemoved: true,
       },
       count,

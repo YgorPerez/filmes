@@ -202,3 +202,67 @@ export const householdListFilms = (
       h.list.map((e) => [e.film, names.get(e.addedBy) ?? e.addedBy] as const),
     )
   })
+
+/** A member who saw a film, and the day of her latest Já visto of it. */
+export interface HouseholdSeenBy {
+  readonly person: string
+  readonly name: string
+  /** `YYYY-MM-DD`. */
+  readonly date: string
+}
+
+/** Most films the search asks about at once. */
+const SEEN_FILMS_MAX = 50
+
+/** Which members of the Casa saw some films. */
+export interface HouseholdSeen {
+  /** The Casa's members, in its order. */
+  readonly members: ReadonlyArray<string>
+  /** Film → the members with a Já visto of it, in the Casa's order; a
+   * film nobody saw is not there. */
+  readonly films: Readonly<Record<string, ReadonlyArray<HouseholdSeenBy>>>
+}
+
+/** Which members of the Casa saw each of `films` (#1104), for the
+ * Queremos ver search to say so before a film goes on the list. To a Dono
+ * outside the Casa, it does not exist. */
+export const householdSeen = (input: {
+  readonly household: string
+  readonly films: ReadonlyArray<string>
+}): Effect.Effect<
+  HouseholdSeen,
+  EngineError | SqliteError,
+  DataStore | Sqlite | Run
+> =>
+  Effect.gen(function* () {
+    const h = yield* visible(input.household, yield* requester)
+    const films = [...new Set(input.films)].slice(0, SEEN_FILMS_MAX)
+    if (films.length === 0) return { members: h.members, films: {} }
+    const names = new Map(
+      (yield* readPeople).map((p) => [p.slug, p.name] as const),
+    )
+    const rows = yield* (yield* Sqlite).read((db) =>
+      db.all(
+        `SELECT filme_id, pessoa, max(data) AS data FROM ja_vistos
+          WHERE filme_id IN (SELECT value FROM json_each(?1))
+            AND pessoa IN (SELECT value FROM json_each(?2))
+          GROUP BY filme_id, pessoa`,
+        JSON.stringify(films),
+        JSON.stringify(h.members),
+      ),
+    )
+    const seen: Record<string, HouseholdSeenBy[]> = {}
+    for (const row of rows) {
+      const film = text(row, 'filme_id')
+      const person = text(row, 'pessoa')
+      ;(seen[film] ??= []).push({
+        person,
+        name: names.get(person) ?? person,
+        date: text(row, 'data'),
+      })
+    }
+    const order = (p: HouseholdSeenBy) => h.members.indexOf(p.person)
+    for (const film of Object.keys(seen))
+      seen[film]!.sort((a, b) => order(a) - order(b))
+    return { members: h.members, films: seen }
+  })

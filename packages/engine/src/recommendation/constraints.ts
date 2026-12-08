@@ -283,12 +283,15 @@ export interface ConstraintSet {
   /** The first `count` items of the order whose film passes the on-demand
    * Restrições. Only the films in the first `reach` places (or a
    * Restrição's own `reach`) ask a source; for the others, `resolve`
-   * decides without asking. */
+   * decides without asking. An item that passes and `wait.admits` turns
+   * down waits below the others of its group (`wait.group`), and fills
+   * only the places they leave: it still comes before the next group. */
   readonly approve: <A>(
     ordered: ReadonlyArray<A>,
     count: number,
     reach: number,
     filmOf: (item: A) => Candidate,
+    wait?: Wait<A>,
   ) => ConstraintEffect<ReadonlyArray<A>>
   /** Whether the film passes its pending Restrições, at `place` in the
    * order (0 for a film that always asks: a kept one). */
@@ -303,6 +306,12 @@ export interface ConstraintSet {
   readonly toJson: () => Readonly<
     Record<string, Readonly<Record<string, unknown>>>
   >
+}
+
+/** Which approved items wait below the others of their group. */
+export interface Wait<A> {
+  readonly admits: (item: A) => ConstraintEffect<boolean>
+  readonly group: (item: A) => number
 }
 
 /** What a `ConstraintSet` keeps as it applies its Restrições. */
@@ -596,9 +605,14 @@ export const makeConstraintSet = (
             : 0),
         0,
       ),
-    approve: (ordered, count, reach, filmOf) =>
+    approve: (ordered, count, reach, filmOf, wait) =>
       Effect.gen(function* () {
         const approved: (typeof ordered)[number][] = []
+        let waiting: (typeof ordered)[number][] = []
+        const release = () => {
+          approved.push(...waiting.slice(0, count - approved.length))
+          waiting = []
+        }
         const passes = passesOnDemandIn(context, state, reach)
         const furthest = Math.max(
           reach,
@@ -606,6 +620,13 @@ export const makeConstraintSet = (
         )
         let warmed = 0
         for (const [position, item] of ordered.entries()) {
+          const first = waiting[0]
+          if (
+            wait !== undefined &&
+            first !== undefined &&
+            wait.group(first) !== wait.group(item)
+          )
+            release()
           if (approved.length === count) break
           // The next films the list still needs are all asked whatever
           // they answer, so they ask the source at once (#438).
@@ -620,8 +641,12 @@ export const makeConstraintSet = (
               reach,
             )
           }
-          if (yield* passes(filmOf(item), position)) approved.push(item)
+          if (!(yield* passes(filmOf(item), position))) continue
+          if (wait === undefined || (yield* wait.admits(item)))
+            approved.push(item)
+          else waiting.push(item)
         }
+        release()
         return approved
       }),
     passesOnDemand,

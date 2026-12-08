@@ -685,8 +685,9 @@ function DownloadAgain({ slug }: { slug: string }) {
 
 /** Another Pessoa at a glance (#273): "também Quinzinho · 4 Notas · 1
  * Veto", or "falta conhecer"; what her Notas say she likes; and the one
- * next step, the page's orange button: her history when she has no Nota,
- * else the open questions, else a first Veto, else a film with her. */
+ * next step, the page's orange button: when she has no Nota, rating what
+ * she saw if a Dono keeps her (#1101) or else her history; else the open
+ * questions, else a first Veto, else a film with her. */
 function Summary({ slug, page }: { slug: string; page: PersonPage }) {
   const { summary } = PERSON
   const notes = page.ratings?.length ?? 0
@@ -753,6 +754,10 @@ function likesOf(page: PersonPage): string | null {
  * saved, the step moves on. */
 function nextStep(slug: string, page: PersonPage): [string, string] | null {
   const { steps } = PERSON.summary
+  // Without an account (no Dono) and without history (#1101): someone
+  // keeps her, and rates what she saw for her.
+  if (page.ratings?.length === 0 && page.ratingMode && !page.imported)
+    return [steps.rate(page.name), ratingModeHref({ pessoa: slug })]
   if (page.ratings?.length === 0)
     return [steps.import(page.name), importsPath(slug, false)]
   // The open questions are the first ficha right below, with their own

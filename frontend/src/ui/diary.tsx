@@ -1,6 +1,6 @@
 import type { CurrentRating, FilmCard } from '@filmes/engine'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
-import { DIARY_PATH } from '#/content/paths'
+import { DIARY_PATH, MY_TASTE } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { DIARY } from './diary.copy'
 import { DiaryEntryForm } from './diary-entry-form'
@@ -89,6 +89,13 @@ export function DiaryScreen({
             title={DIARY.listTitle}
             lead={diary.total > 0 ? DIARY.count(diary.total) : undefined}
           >
+            <p className="text-meta text-ink-2">
+              {DIARY.imported.before}
+              <a href={MY_TASTE} className="underline underline-offset-3">
+                {DIARY.imported.link}
+              </a>
+              {DIARY.imported.after}
+            </p>
             <DiaryList
               entries={diary.entries}
               total={diary.total}
