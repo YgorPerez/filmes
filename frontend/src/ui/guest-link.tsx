@@ -37,9 +37,7 @@ function NameField({
     <FieldLabel
       label={GUEST_JOIN.name}
       hint={GUEST_JOIN.nameHint}
-      error={
-        refusal && { id: problem, text: refusalText(refusal, present) }
-      }
+      error={refusal && { id: problem, text: refusalText(refusal, present) }}
     >
       <input
         type="text"

@@ -145,11 +145,7 @@ async function linkAnswer(
 
 /** Back to the page once the engine kept the answer; with `erro=1` when
  * it did not (logged unless the answer was refused). */
-function answered(
-  done: Outcome<unknown>,
-  back: string,
-  kept = '',
-): Response {
+function answered(done: Outcome<unknown>, back: string, kept = ''): Response {
   if (done.exitCode === 0) return seeOther(`${back}${kept}`)
   if (done.output.error.code !== 'invalid_usage') logEngineError(done)
   return seeOther(`${back}&erro=1`)
