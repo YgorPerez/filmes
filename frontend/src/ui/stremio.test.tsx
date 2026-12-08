@@ -26,6 +26,15 @@ it('a Pessoa without a link gets "Conectar ao Stremio" and the Trakt help', () =
   expect(screen.queryByRole('button', { name: 'Desconectar' })).toBeNull()
 })
 
+it('on another Pessoa’s page, the ficha talks about her (#1101)', () => {
+  render(<StremioSection slug="teo" name="Teo" panel={STREMIO_CONNECTED} />)
+
+  expect(screen.getByText(/^Um add-on de Teo\./)).toBeTruthy()
+  expect(screen.queryByText(/só seu/)).toBeNull()
+  expect(screen.getByText(/o que Teo termina de ver/)).toBeTruthy()
+  expect(screen.queryByText(/Você viu/)).toBeNull()
+})
+
 it('right after connecting, the link comes from the fragment, once', () => {
   window.history.replaceState(
     null,

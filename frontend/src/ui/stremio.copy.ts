@@ -6,6 +6,16 @@ export const STREMIO = {
   lead: 'Um add-on só seu. No Stremio aparecem os Recomendados pra você, a Sessão de hoje, as suas Prateleiras por Clima, a Aposta e a Minha lista. Quando você abre um filme por ele, o filmes pergunta no dia seguinte se você viu.',
   trakt:
     'Para marcar sozinho o que você termina de ver, ligue o Trakt no Stremio, em Configurações, Trakt, e conecte o mesmo Trakt aqui. O filmes lê o histórico dele e não precisa perguntar.',
+  /** On another Pessoa's page (#1101): the Dono reads about her, in the
+   * third person, by her name. */
+  of: {
+    lead: (name: string) =>
+      `Um add-on de ${name}. No Stremio de ${name} aparecem os Recomendados, a Sessão de hoje, as Prateleiras por Clima, a Aposta e a Minha lista. Quando ${name} abre um filme por ele, o filmes pergunta no dia seguinte se viu.`,
+    trakt: (name: string) =>
+      `Para marcar sozinho o que ${name} termina de ver, ligue o Trakt no Stremio de ${name}, em Configurações, Trakt, e conecte o mesmo Trakt aqui. O filmes lê o histórico dele e não precisa perguntar.`,
+    ask: (name: string, title: string, when: string) =>
+      `${name} viu ${title} ${when}?`,
+  },
   connected: (since: string) => `Conectado desde ${since}.`,
   disconnected: 'Ainda não conectado.',
   connect: 'Conectar ao Stremio',
