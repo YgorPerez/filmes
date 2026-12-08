@@ -15,8 +15,8 @@ import type { PageReading } from './reading'
 export type Note = {
   readonly warnings: readonly string[]
   readonly addition: string | null
-  /** What the Leitura do pedido made of the acrescentar or of the
-   * sentence "Ler" read; absent when there was none or it could not be
+  /** What the Leitura do pedido made of the acrescentar, of the
+   * sentence "Ler" read, or of the one Recomendar read (#1071); absent when there was none or it could not be
    * read. */
   readonly reading?: PageReading
   /** Nova Sessão's fields as "Ler" left them (#199). */
@@ -42,7 +42,8 @@ export class Notes {
       note.warnings.length === 0 &&
       !note.addition &&
       !note.form &&
-      !note.feedback
+      !note.feedback &&
+      !note.reading
     )
       return undefined
     this.#forgetOld()

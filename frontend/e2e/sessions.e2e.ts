@@ -16,6 +16,7 @@ import {
   recommend,
   recommendSession,
   recordFeedback,
+  sessionRedoRequest,
 } from '@filmes/engine'
 import {
   type Browser,
@@ -140,7 +141,10 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await snap(page, info, 'sessoes-nova')
   await ask(page)
 
-  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-iara[^/]*\?feito=aberta$/)
+  // The sentence is read on Recomendar (#1071): its note comes along.
+  await expect(page).toHaveURL(
+    /\/sessoes\/2026-11-20-iara[^/]*\?feito=aberta&nota=[\w-]+$/,
+  )
   const id = openedId(page)
   // A new Session opens on its Cartaz, with no notice above it (#272).
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -315,6 +319,52 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await snap(page, info, 'sessoes-nova-parecido')
   await expect(mood(page, 'pra rir')).toBeChecked()
   await expect(page.getByLabel('Criança')).toHaveValue('7')
+})
+
+/** Types `sentence` in Nova Sessão and taps Recomendar without "Ler"
+ * (#1071): the Session carries the Clima and the duration it asked, and
+ * the Cartaz says what it read. */
+async function recommendFromSentence(
+  page: Page,
+  sentence: string,
+  javaScript = true,
+) {
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  if (javaScript) await newSessionReady(page)
+  await page.getByLabel('Em uma frase', { exact: false }).fill(sentence)
+  await ask(page)
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta/)
+  const asked = await engineRun((engine) =>
+    engine.run(sessionRedoRequest(openedId(page))),
+  )
+  expect(asked.request).toBe(sentence)
+  expect(asked.moods).toEqual(expect.arrayContaining(['leve', 'pra rir']))
+  expect(asked.maxDuration).toBe(100)
+  await expect(page.getByText(/^Da sua frase, entendi:/)).toBeVisible()
+}
+
+test('Recomendar reads the sentence “Ler” did not (#1071)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one group per project')
+  await recommendFromSentence(page, 'algo leve pra rir, até 1h40')
+  await snap(page, info, 'sessoes-frase-sem-ler')
+})
+
+test.describe('with the JavaScript off', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('Recomendar reads the sentence, with no “Ler” to run (#1071)', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one group per project')
+    await recommendFromSentence(
+      page,
+      'quero algo leve pra rir, até 1h40',
+      false,
+    )
+  })
 })
 
 test('the Dono saves the form as a Programa, taps it on a new form and manages it on Meu gosto (#635)', async ({
