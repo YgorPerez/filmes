@@ -44,7 +44,7 @@ export function SegmentedLinks({
       ref={ref}
       aria-label={label}
       data-more={edges || undefined}
-      style={edges ? { maskImage: FADES[edges] } : undefined}
+      style={fadeOf(edges)}
       className={cx(
         'flex w-full rounded-md bg-sunken p-1 font-ui',
         scroll && 'overflow-x-auto',
@@ -75,11 +75,18 @@ const FADES: Record<Edges, string> = {
   both: `linear-gradient(to right, transparent, black ${FADE}, black calc(100% - ${FADE}), transparent)`,
 }
 
+/** The mask of a scrolling row whose `edges` hide more: also the Cartaz's
+ * Já vi row (#1093). */
+export const fadeOf = (edges: Edges | null) =>
+  edges ? { maskImage: FADES[edges] } : undefined
+
 /** Which edges of a scrolling track hide views, kept as it scrolls and
  * resizes; the current view scrolled into sight first. Nothing before the
  * JavaScript, nor when the views fit. */
-function useHiddenEdges(scroll: boolean) {
-  const ref = useRef<HTMLElement>(null)
+export function useHiddenEdges<T extends HTMLElement = HTMLElement>(
+  scroll: boolean,
+) {
+  const ref = useRef<T>(null)
   const [edges, setEdges] = useState<Edges | null>(null)
   useEffect(() => {
     const track = ref.current
@@ -95,11 +102,13 @@ function useHiddenEdges(scroll: boolean) {
     }
     measure()
     track.addEventListener('scroll', measure, { passive: true })
-    const resize = new ResizeObserver(measure)
-    resize.observe(track)
+    // Absent where there is no layout (jsdom): the scroll still measures.
+    const resize =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    resize?.observe(track)
     return () => {
       track.removeEventListener('scroll', measure)
-      resize.disconnect()
+      resize?.disconnect()
     }
   }, [scroll])
   return { ref, edges }

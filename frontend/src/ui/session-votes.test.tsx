@@ -978,9 +978,10 @@ it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the ca
     'Iara: deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
     'Quim: sem fato sobre este filme',
   ])
-  // Her name carries the hint of how many neighbours back it.
+  // Her name carries the hint of how many neighbours back it; who has
+  // none says so, last (#1093).
   expect(sheet.getByText(/previsto/u).textContent).toMatch(
-    /^previsto · Você.+ 8,3 · Iara 7,1$/u,
+    /^previsto · Você.+ 8,3 · Iara 7,1 · Quim sem previsão ainda$/u,
   )
 })
 

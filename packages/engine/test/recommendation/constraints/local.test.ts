@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 import {
   consult,
+  personSeen,
   recommend,
   type EvidenceJson,
   type Recommendation,
@@ -179,6 +180,29 @@ test('"sem Já visto" removes the films some Presente has seen', async () => {
   for (const t of ['As Horas Lentas', 'Sal e Ferrugem', 'Vento Norte'])
     expect(titles(out)).toContain(t)
   expect(out.constraints['unseen']).toEqual({ removed: seenShown.length })
+})
+
+// #1093: a Nota given on the film page before the Session is a Já visto
+// the Session's "sem Já visto" reads, so the film never shows.
+test('"sem Já visto" removes a film rated on its page before the Session', async () => {
+  const fixture = useFixture()
+  const before = await all(fixture, { unseen: true })
+  const rated = film(before, 'Sal e Ferrugem')
+
+  await fixture.ok(
+    personSeen({
+      person: 'bruno',
+      film: rated.id,
+      rating: '8/10',
+      source: 'página do filme',
+    }),
+  )
+
+  const after = await all(fixture, { unseen: true })
+  expect(titles(after)).not.toContain('Sal e Ferrugem')
+  expect(after.constraints['unseen']).toEqual({
+    removed: (before.constraints['unseen'] as { removed: number }).removed + 1,
+  })
 })
 
 describe('the whole output, as recorded', () => {

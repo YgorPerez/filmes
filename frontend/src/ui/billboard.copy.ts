@@ -68,6 +68,14 @@ export const BILLBOARD = {
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
+  /** What "Fato sobre 1 de 2" counts, in the key and the card's hint
+   * (#1093). */
+  coverageLegend: (kind: TitleKind = 'film', each = false) =>
+    `"Fato sobre 1 de 2": quantos Presentes têm um Fato (uma Nota, um Declarado) que leva a ${each ? `cada ${NOUN[kind].one}` : NOUN[kind].this}.`,
+  coverageLabel: (coverage: string, hint: string) => `${coverage}: ${hint}`,
+  /** The dots in words, in the same hint. */
+  dotsLegend:
+    'Os pontos antes de cada motivo dizem a Força: três, forte; dois, moderada; um, fraca.',
   /** The mark of an Evidência against the film (#272), and its key. */
   against: 'pesa contra',
   againstLegend: (kind: TitleKind = 'film') =>
@@ -110,6 +118,9 @@ export const BILLBOARD = {
     predictedHint: (raters: number) =>
       `pela nota de ${plural(raters, 'pessoa', 'pessoas')} de gosto parecido`,
     predictedLabel: (name: string, hint: string) => `${name}: ${hint}`,
+    /** A Presente with no Nota prevista yet (#1093): too few taste
+     * neighbours rated the film. */
+    predictedNone: 'sem previsão ainda',
     why: 'Por que cada um vai gostar',
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
