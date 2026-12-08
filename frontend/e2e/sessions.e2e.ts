@@ -15,6 +15,7 @@ import {
   listSessions,
   personVeto,
   recommend,
+  readPeople,
   recommendSession,
   recordFeedback,
   sessionRedoRequest,
@@ -410,6 +411,72 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await mine.getByRole('button', { name: `Excluir o Programa ${name}` }).click()
   await expect(mine.getByRole('status')).toHaveText('Programa excluído.')
   await expect(mine.getByText(name, { exact: true })).toHaveCount(0)
+})
+
+test('the child Programa stays marked and asks the child’s age right under it (#1103)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const programs = page.getByRole('region', { name: 'Programas' })
+  const chip = programs.getByRole('button', { name: 'Noite com as crianças' })
+  await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  await chip.click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  const ages = programs.getByRole('radiogroup', {
+    name: 'Idade da criança mais nova',
+  })
+  await expect(ages.getByRole('radio', { name: 'L' })).toBeChecked()
+  await ages.getByRole('radio', { name: '10' }).check()
+  await expect(ages.getByRole('radio', { name: '10' })).toBeChecked()
+  // The age refines the Programa: it stays marked; and it says nada
+  // violento now (#1103).
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  await expect(programs).toContainText('nada violento')
+  await expect(page.locator('[data-action-bar]')).toContainText(
+    'com criança de 10 anos',
+  )
+  await snap(page, info, 'sessoes-nova-programa-crianca')
+})
+
+test('the Continuar bar names a Presente of another Conta and says every limit (#1103)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  // Lia signs up (a Conta of the cadastro, her Pessoa made by her first
+  // login): Dora's Conta never gets to choose her.
+  const liaName = ownName('Lia')
+  const liaEmail = `${liaName.toLowerCase().replace(' ', '.')}@example.org`
+  const dora = await ownOwner('Dora')
+  await loginAs(page, dora.email)
+  await page.context().clearCookies()
+  await loginAs(page, liaEmail)
+  await page.context().clearCookies()
+  await loginAs(page, dora.email)
+  const lia = (await engineRun((engine) => engine.run(readPeople))).find(
+    (p) => p.email === liaEmail,
+  )
+  if (lia === undefined) throw new Error('Lia has no Pessoa')
+  await engineRun((engine) =>
+    engine.run(
+      // With no Conta, as the Link da Sessão runs: it sees both.
+      recommendSession({ attendees: [dora.person, lia.slug], count: 3 }),
+    ),
+  )
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page.getByText('Mais opções', { exact: true }).click()
+  await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
+  await page.getByLabel('Lançado até', { exact: false }).fill('1999')
+  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
+  const bar = page.locator('[data-action-bar]')
+  await expect(bar).toContainText(`Sessão de hoje com ${lia.name}`)
+  await expect(bar).not.toContainText(lia.slug)
+  await expect(bar).toContainText('entre 1990 e 1999')
+  await expect(bar).not.toContainText('limite')
+  await snap(page, info, 'sessoes-nova-continuar-nomes')
 })
 
 test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', async ({

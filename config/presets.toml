@@ -28,6 +28,7 @@ moods = ["leve", "pra rir"]
 no_moods = ["assustador", "sombrio"]
 child = 0
 no_sad = true
+no_violence = true
 max_duration = 110
 
 [Encontro]
