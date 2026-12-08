@@ -12,6 +12,7 @@ import {
   parseYaml,
   recommendSession,
   recordFeedback,
+  recordedFeedback,
   Sqlite,
   yamlToJson,
 } from '../../src/index.ts'
@@ -339,4 +340,25 @@ test('a Feedback the form told still refuses a second one', async () => {
   expect((out.output as { error: { code: string } }).error.code).toBe(
     'closed_session',
   )
+})
+
+test('the told Feedback says when only Como foi wrote it (#1074)', async () => {
+  const fixture = useFixture()
+  const { id, films } = await open(fixture, ['dono', 'iara'])
+  const film = films[0]!
+  await fixture.ok(
+    addReaction({ session: id, person: 'iara', film, rating: 8 }),
+  )
+
+  expect(await fixture.ok(recordedFeedback(id))).toEqual({
+    session: id,
+    chosen: film,
+    partial: true,
+    reactions: [{ person: 'iara', rating: 8, report: null, comment: null }],
+  })
+
+  await fixture.ok(
+    recordFeedback({ session: id, film, ratings: ['dono=7/10'] }),
+  )
+  expect(await fixture.ok(recordedFeedback(id))).not.toHaveProperty('partial')
 })

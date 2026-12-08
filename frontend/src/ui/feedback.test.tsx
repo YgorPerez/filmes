@@ -529,3 +529,35 @@ it('says “O que vocês viram?” once, the heading naming the films (#936)', (
   expect(screen.getAllByText('O que vocês viram?')).toHaveLength(1)
   expect(screen.getByRole('group', { name: 'O que vocês viram?' })).toBeTruthy()
 })
+
+it('over a Feedback Como foi wrote, shows her Nota as hers and keeps it (#1074)', async () => {
+  const page = { ...PAGE, theirOwn: ['iara'] }
+  render(
+    <FeedbackScreen
+      session={PAGE.id}
+      page={page}
+      film="tt9000601"
+      draft={{ iara: { reaction: 'nota:8' } }}
+    />,
+  )
+  const user = userEvent.setup()
+  const form = screen.getByRole('form', { name: FEEDBACK.form.label })
+  expect(screen.getByText(FEEDBACK.form.theirOwn('Iara', 8))).toBeTruthy()
+  // Her row has no scale to change it: the Nota is hers.
+  expect(
+    screen.queryByRole('group', { name: FEEDBACK.form.ratingLabel('Iara') }),
+  ).toBeNull()
+  // Not a correction: the form tells it, and the engine merges.
+  expect(
+    screen.getByRole('button', { name: FEEDBACK.form.submit }),
+  ).toBeTruthy()
+  await user.type(comment('Iara'), 'amou')
+  expect(posted(form)).toEqual({
+    ok: {
+      film: 'tt9000601',
+      reactions: [
+        { person: 'iara', kind: 'rating', rating: '4', comment: 'amou' },
+      ],
+    },
+  })
+})

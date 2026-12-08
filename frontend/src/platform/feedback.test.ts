@@ -527,6 +527,23 @@ describe('correcting a told Session (#344)', () => {
     })
   })
 
+  it('a Feedback only Como foi wrote is partial, each reaction her own (#1074)', async () => {
+    const { feedback } = fake()
+    const told = await feedback.told(SESSION.id)
+    if (told.exitCode !== 0 || told.output === null) throw new Error('told')
+    const { feedback: partial } = fake({
+      told: { exitCode: 0, output: { ...told.output, partial: true } },
+    })
+    const correction = await feedbackCorrection(SESSION.id, partial)
+    expect(correction).toMatchObject({
+      partial: true,
+      page: { theirOwn: ['bruno', 'quim'] },
+    })
+    expect(await feedbackCorrection(SESSION.id, feedback)).not.toHaveProperty(
+      'partial',
+    )
+  })
+
   it('is unknown to a Dono who was not there, or while the Session is open', async () => {
     const away = {
       ...SESSION,

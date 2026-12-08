@@ -44,3 +44,21 @@ it('a correction gives its page, what was told and the film told (#344)', () => 
     withCorrection('unknown', null, { ...told, film: null }, undefined),
   ).toMatchObject({ film: undefined, nothing: true })
 })
+
+it('a Feedback only Como foi wrote fills the form without correcting it (#1074)', () => {
+  const told = {
+    page: 'told',
+    film: 'tt1',
+    draft: { iara: { reaction: 'nota:8' } },
+    partial: true as const,
+  }
+  expect(withCorrection('unknown', null, told, undefined)).toEqual({
+    page: 'told',
+    draft: { iara: { reaction: 'nota:8' } },
+    noted: false,
+    correcting: false,
+    merging: true,
+    film: 'tt1',
+    nothing: false,
+  })
+})
