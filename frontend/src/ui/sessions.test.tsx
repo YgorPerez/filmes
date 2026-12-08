@@ -900,6 +900,40 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
 })
 
 describe('a Session’s page, the acrescentar', () => {
+  it('says what Recomendar read of the sentence of a new Session (#1071)', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          reading: {
+            understood: ['Clima leve', 'até 1h40'],
+            notUnderstood: ['pipoca'],
+            ambiguities: [],
+          },
+        }}
+        notice="aberta"
+      />,
+    )
+    expect(screen.getByText(/^Da sua frase, entendi:/).textContent).toBe(
+      'Da sua frase, entendi: Clima leve, até 1h40. Deixei “pipoca” de fora.',
+    )
+  })
+
+  it('says when the sentence gave the request nothing', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          reading: { understood: [], notUnderstood: ['oi'], ambiguities: [] },
+        }}
+        notice="aberta"
+      />,
+    )
+    expect(
+      screen.getByText(SESSIONS.session.sentenceNothing, { exact: false }),
+    ).toBeTruthy()
+  })
+
   it('says what the acrescentar put in the request and what it did not understand', () => {
     render(
       <SessionScreen
