@@ -384,9 +384,7 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   await expect(
     page.getByRole('link', { name: `Trazer o histórico de ${name}` }),
   ).toHaveCount(0)
-  await expect(section(page, 'Stremio')).toContainText(
-    `Um add-on de ${name}.`,
-  )
+  await expect(section(page, 'Stremio')).toContainText(`Um add-on de ${name}.`)
   await expect(section(page, 'Stremio')).not.toContainText('só seu')
   await snap(page, info, 'pessoa-criada')
 
