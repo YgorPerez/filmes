@@ -5,6 +5,7 @@
 
 import {
   addToHouseholdList,
+  householdSeen,
   listHouseholds,
   readHouseholdList,
   removeFromHouseholdList,
@@ -21,6 +22,8 @@ import {
 import { appEngine, logEngineError } from './engine'
 import { appPoster, formPoster, seeOther } from './form-post'
 import type { WantedList } from './household-list-wanted'
+import { WANTED_COPY } from '#/ui/household-list.copy'
+import { shortDate } from '#/ui/dates'
 import type { Owner } from './owners'
 
 /** The list's section of a Casa's page: its films, the latest first. */
@@ -47,6 +50,38 @@ export async function householdListSection(
   if (list.exitCode !== 0)
     return list.output.error.code === 'unknown_household' ? null : failed(list)
   return { films: list.output.films }
+}
+
+/** What the Queremos ver search says beside each film members saw
+ * (#1104): "vocês viram em 8 dez 2026", "Iara viu em ...". Empty when
+ * nobody saw them or the engine cannot say. */
+export async function householdSeenLines(
+  engine: Engine,
+  household: string,
+  films: readonly string[],
+  owner: Owner,
+): Promise<Record<string, string>> {
+  const seen = await engine.run(householdSeen({ household, films }), {
+    owner: owner.person,
+  })
+  if (seen.exitCode !== 0) {
+    if (seen.output.error.code !== 'unknown_household') failed(seen)
+    return {}
+  }
+  const { members } = seen.output
+  return Object.fromEntries(
+    Object.entries(seen.output.films).map(([film, by]) => {
+      const date = shortDate(
+        by
+          .map((p) => p.date)
+          .toSorted()
+          .at(-1) ?? '',
+      )
+      const everyone = members.length > 1 && by.length === members.length
+      const names = by.map((p) => (p.person === owner.person ? null : p.name))
+      return [film, WANTED_COPY.seen(everyone ? 'all' : names, date)]
+    }),
+  )
 }
 
 /** The lists a Cartaz card toggles, for the Dono: the Session's Casa's
@@ -131,6 +166,12 @@ export async function householdListAction(
 
 export const appHouseholdListSection = (household: string, owner: Owner) =>
   householdListSection(appEngine(), household, owner)
+
+export const appHouseholdSeenLines = (
+  household: string,
+  films: readonly string[],
+  owner: Owner,
+) => householdSeenLines(appEngine(), household, films, owner)
 
 export const appCartazWanted = (owner: Owner, household: string | null) =>
   cartazWanted(appEngine(), owner, household)

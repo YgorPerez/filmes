@@ -10,7 +10,7 @@ export const HOUSEHOLD_STATS = {
       : sessions === 1
         ? '1 Sessão'
         : `${sessions} Sessões`,
-  none: 'Sem Sessão da Casa ainda: as estatísticas começam na primeira.',
+  none: 'Nenhuma Sessão saiu desta Casa ainda: as estatísticas começam na primeira.',
   unavailable:
     'Não deu para carregar as estatísticas da Casa agora. Tente de novo daqui a pouco.',
 }
