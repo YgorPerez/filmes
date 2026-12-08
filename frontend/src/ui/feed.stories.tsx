@@ -1,4 +1,4 @@
-// `/feed`: entries with a Nota, a Resenha cut short and one with a Spoiler
+// `/feed`: entries with the day watched (#1108) and a Nota, a Resenha cut short and one with a Spoiler
 // folded, a new Lista, a rewatch; the empty Feed's hint with the people
 // search and the suggestions (#929); and "Carregar
 // mais" adding the next page (#895).
@@ -28,6 +28,9 @@ export const Items: Story = {
       page.getByRole('heading', { level: 1, name: FEED.title }),
     ).toBeVisible()
     await expect(page.getByLabelText(FEED.ratingLabel(9))).toBeVisible()
+    // The day she watched, or that she does not remember it (#1108).
+    await expect(page.getAllByText(FEED.on('19 nov 2026'))).toHaveLength(2)
+    await expect(page.getByText(FEED.forgot)).toBeVisible()
     // The Spoiler stays folded until asked.
     const spoiler = page.getByText('O barco afunda no final.')
     await expect(spoiler).not.toBeVisible()
