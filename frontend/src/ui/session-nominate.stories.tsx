@@ -1,5 +1,6 @@
 // The Cartaz's Indicar sheet (#935): the search as the Dono types, a film
-// that goes in, and one the engine refuses.
+// that goes in, one the engine refuses, and the films the check marks
+// before anyone taps (#1077).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import type { NominateAnswer } from '#/content/gallery-nominate'
@@ -14,6 +15,9 @@ const meta = {
     onDone: fn(),
     search: async () => SEARCH_ANSWER,
     send: async (): Promise<NominateAnswer> => ({ nominated: 'entrou' }),
+    check: async (
+      _films: readonly string[],
+    ): Promise<Record<string, string>> => ({}),
   },
 } satisfies Meta<typeof NominateSheet>
 
@@ -38,7 +42,7 @@ export const Nominated: Story = {
 
 export const Refused: Story = {
   args: {
-    send: async () => ({ refused: 'Fronteira tem o Veto de Iara (guerra)' }),
+    send: async () => ({ refused: 'Fronteira: Veto de Iara a guerra' }),
   },
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement)
@@ -48,9 +52,26 @@ export const Refused: Story = {
     )
     await expect(
       await page.findByText(
-        'Não entrou: Fronteira tem o Veto de Iara (guerra).',
+        'Não deu para indicar Fronteira: Veto de Iara a guerra.',
       ),
     ).toBeVisible()
     await expect(args.onDone).not.toHaveBeenCalled()
+  },
+}
+
+/** The check marks a film of the search: why, and its Indicar is off. */
+export const Marked: Story = {
+  args: {
+    check: async (films) =>
+      Object.fromEntries(
+        films.slice(0, 1).map((id) => [id, 'Veto de Simigu a animação']),
+      ),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.type(page.getByRole('searchbox'), 'fronteira')
+    await expect(
+      await page.findByText('Não entra: Veto de Simigu a animação'),
+    ).toBeVisible()
   },
 }

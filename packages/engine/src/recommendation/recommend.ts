@@ -96,7 +96,6 @@ import {
   isKept,
   isNew,
   keptWarning,
-  nominationRefusal,
   place,
   rankKept,
   type Dropped,
@@ -104,6 +103,11 @@ import {
   type Regenerate,
 } from './kept.ts'
 import { nominationLine, nominatorNames } from './nomination.ts'
+import {
+  refusalText,
+  refusalWhy,
+  type RefusalContext,
+} from './nomination-refusal.ts'
 import { moodSupport, notMoods, type MoodSupport } from './mood-support.ts'
 import { resolveMoods } from './moods.ts'
 import { resolveTags } from './tag-vocabulary.ts'
@@ -192,7 +196,10 @@ export interface RefusedNomination {
   readonly title: string
   /** Who nominated it, by slug. */
   readonly people: ReadonlyArray<string>
-  /** "Cais 3 tem o Veto de Iara (terror)". */
+  /** Why, without the title (#1077): "Veto de Iara a terror", "Teo já
+   * viu". */
+  readonly why: string
+  /** "Cais 3: Veto de Iara a terror". */
   readonly reason: string
 }
 
@@ -1382,7 +1389,7 @@ const nominatedOf = (regenerate: Regenerate | undefined, filmId: string) => {
 }
 
 /** The nominated films a Veto, a Restrição or the IMDb minimum kept out
- * (#506), with the reason in words. */
+ * (#506), with the reason in words (#1077). */
 const refusedIn = (
   r: Ranking,
   removed: ReadonlyMap<string, RemovalCause>,
@@ -1392,17 +1399,18 @@ const refusedIn = (
   Effect.gen(function* () {
     const nominated = r.options.regenerate?.nominated ?? new Map()
     const refused: RefusedNomination[] = []
-    const names = yield* allNames(r.db)
+    const context: RefusalContext = {
+      db: r.db,
+      attendees: r.options.attendees,
+      minimums: r.weights,
+      names: yield* allNames(r.db),
+    }
     for (const [id, people] of nominated) {
       const cause = removed.get(id)
       if (cause === undefined) continue
       const title = yield* filmTitle(r, id)
-      refused.push({
-        id,
-        title,
-        people,
-        reason: nominationRefusal(title, cause, (p) => names.get(p) ?? p),
-      })
+      const why = yield* refusalWhy(context, id, cause)
+      refused.push({ id, title, people, why, reason: refusalText(title, why) })
     }
     return refused.length > 0 ? { refusedNominations: refused } : {}
   })
@@ -1467,6 +1475,29 @@ export const rank = (
       }),
     )
     return { ...recommendation, settings }
+  })
+
+/** Why each nominated film of `options.regenerate` would not enter
+ * (#1077): only the ranking's preparation and the kept films' removals,
+ * with the Presentes' values as `rank` takes them; no order, no Evidence,
+ * nothing written. */
+export const nominationRefusals = (
+  db: Connection,
+  options: RankOptions,
+): RankEffect<ReadonlyArray<RefusedNomination>> =>
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const { values } = yield* attendeeValues(options.attendees)
+    return yield* Effect.gen(function* () {
+      const r = yield* prepare(db, options)
+      const removed = yield* keptRemovals(r)
+      return (yield* refusedIn(r, removed)).refusedNominations ?? []
+    }).pipe(
+      Effect.provideService(Environment, {
+        ...env,
+        weights: weightsWith(env.weights, values, options.kind ?? 'film'),
+      }),
+    )
   })
 
 const rankWith = (
@@ -1636,6 +1667,46 @@ export const rankRequestOn = (
   EngineError | SqliteError,
   EngineServices | Run
 > =>
+  Effect.flatMap(
+    rankOptionsOf(db, request, count, asked, regenerate, seedOf),
+    (options) => rank(db, options),
+  )
+
+/** Why each nominated film of `regenerate` would not enter (#1077), for
+ * a request whose count and Restrições are already read. */
+export const nominationRefusalsRequest = (
+  request: RankedRequest,
+  count: number,
+  asked: ReadonlyArray<Constraint>,
+  regenerate: Regenerate,
+): Effect.Effect<
+  ReadonlyArray<RefusedNomination>,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
+  Effect.gen(function* () {
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.flatMap(
+        rankOptionsOf(db, request, count, asked, regenerate),
+        (options) => nominationRefusals(db, options),
+      ),
+    )
+  })
+
+/** The `rank` options of a request: the Presentes resolved, the Regra
+ * checked, the Aposta's seed. */
+const rankOptionsOf = (
+  db: Connection,
+  request: RankedRequest,
+  count: number,
+  asked: ReadonlyArray<Constraint>,
+  regenerate?: Regenerate,
+  seedOf?: SeedOf,
+): Effect.Effect<
+  RankOptions,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const names = request.attendees
       .flatMap((item) => item.split(','))
@@ -1649,7 +1720,7 @@ export const rankRequestOn = (
     const seed =
       request.seed ??
       (seedOf === undefined ? undefined : yield* seedOf(db, attendees))
-    return yield* rank(db, {
+    return {
       attendees,
       count,
       rule,
@@ -1670,7 +1741,7 @@ export const rankRequestOn = (
       ...(request.household !== undefined && {
         household: request.household,
       }),
-    })
+    } satisfies RankOptions
   })
 
 /** The ranking of a request whose count and Restrições are already read:

@@ -441,7 +441,12 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
-export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
+export {
+  nominateFilm,
+  nominationCheck,
+  type NominateRequest,
+  type NominationCheckRequest,
+} from './sessions/nominate.ts'
 export { storedNominations as sessionNominations } from './sessions/nominations.ts'
 export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
 export {
