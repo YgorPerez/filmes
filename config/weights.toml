@@ -276,6 +276,13 @@ days = 60
 weight = 0.15
 max_sessions = 3
 
+# No máximo `max_films` filmes do mesmo diretor na lista de uma Sessão (#1115):
+# o filme seguinte dele desce para baixo da lista e o próximo toma a vaga. Os
+# Mantidos, a Aposta e a Indicação contam e nunca saem por isso. Só reordena:
+# a lista que não enche sem passar do limite enche mesmo assim.
+[director_cap]
+max_films = 2
+
 # Época do grupo (#536): o piso é o percentil `percentile` dos anos dos filmes
 # a que os Presentes deram Nota ou Já visto (juntos, cada filme uma vez); com
 # menos de `min_films` filmes, é `default_floor`. O filme de antes do piso perde
