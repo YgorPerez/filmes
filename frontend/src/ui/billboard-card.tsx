@@ -28,6 +28,8 @@ import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { CartazIcon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
+import { EvidenceText } from './ds/evidence-line'
+import { sessionSourceText } from './source-text'
 import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
 import { titlePath } from '#/content/paths'
@@ -385,7 +387,7 @@ export function EvidenceLine({
             <span className="font-semibold">{namesOf(who)}:</span>{' '}
           </>
         )}
-        {line.text}
+        <EvidenceText text={line.text} />
         {line.against && (
           <>
             {' '}
@@ -393,7 +395,9 @@ export function EvidenceLine({
           </>
         )}
         {line.source && (
-          <span className="block text-caption text-fg-2">{line.source}</span>
+          <span className="block text-caption text-fg-2">
+            {sessionSourceText(line.source)}
+          </span>
         )}
       </span>
     </li>

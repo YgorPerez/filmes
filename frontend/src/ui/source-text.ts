@@ -16,6 +16,20 @@ const SHORT_MONTHS = [
   'dez',
 ] as const
 
+const SESSION_SOURCE =
+  /^(?:cartaz|Sessão|Feedback da Sessão) (\d{4})-(\d{2})-(\d{2})[^,]*/
+
+/** A Cartaz, a Sessão or its Feedback by its day ("Sessão de 23 nov"),
+ * not its id, and the rest as it is: the Cartaz's lines keep
+ * ", repassado por você" (#1088). */
+export function sessionSourceText(source: string): string {
+  return source.replace(
+    SESSION_SOURCE,
+    (_, _year: string, month: string, day: string) =>
+      `Sessão de ${Number(day)} ${SHORT_MONTHS[Number(month) - 1] ?? month}`,
+  )
+}
+
 /** The source in her words, or null when it says nothing: a Cartaz, a
  * Sessão or its Feedback by its day ("Sessão de 23 nov"), not its id; the
  * form's own "conversa com o Dono" left out; "repassado pelo Dono" dropped
@@ -23,9 +37,7 @@ const SHORT_MONTHS = [
  * the Dono who relayed it was never her (her own reaction is not relayed). */
 export function sourceText(source: string | null): string | null {
   if (source === null || source === 'conversa com o Dono') return null
-  const session =
-    /^(?:cartaz|Sessão|Feedback da Sessão) (\d{4})-(\d{2})-(\d{2})/.exec(source)
-  if (session)
-    return `Sessão de ${Number(session[3])} ${SHORT_MONTHS[Number(session[2]) - 1] ?? session[2]}`
+  const session = SESSION_SOURCE.exec(source)
+  if (session) return sessionSourceText(session[0])
   return source.replace(/, repassad[oa] pel[oa] Dono$/, '')
 }
