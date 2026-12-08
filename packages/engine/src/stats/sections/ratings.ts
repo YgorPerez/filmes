@@ -5,7 +5,7 @@
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num } from '../../sqlite/row.ts'
-import { asJson, type FilmSet } from '../film-set.ts'
+import { asJson, IS_SHOW, type FilmSet } from '../film-set.ts'
 
 export interface RatingBucket {
   /** 1 to 10. */
@@ -19,6 +19,10 @@ export interface StatsRatings {
   readonly mean: number | null
   /** One per rating from 1 to 10; none without Notas. */
   readonly buckets: ReadonlyArray<RatingBucket>
+  /** Her Escala's Notas of Séries de TV, out of this count: all time and
+   * unnarrowed only, so the page can say why the other screens, which count
+   * every Nota, count more (#1106); 0 otherwise. */
+  readonly showRatings: number
 }
 
 /** Her Escala's Notas of the set, 0,5 to 5. */
@@ -38,6 +42,17 @@ const PUBLIC_SCALE_RATINGS = `SELECT filme_id, nota FROM (
     FROM notas WHERE pessoa = ?1 AND fato_id NOT IN (${PRIVATE_DIARY})
   ) WHERE ordem = 1 AND tipo = 'nota' AND NOT par_a_par
     AND filme_id IN (SELECT value FROM json_each(?2))`
+
+/** Her Escala's Notas of Séries de TV as `scaleRatings` picks them, over
+ * no set: the count Avaliar and Meu gosto add to the films' (#1106). */
+const SHOW_RATINGS = `SELECT count(*) AS n FROM notas_vigentes
+  WHERE pessoa = ?1 AND tipo = 'nota' AND NOT par_a_par AND ${IS_SHOW}`
+
+const PUBLIC_SHOW_RATINGS = `SELECT count(*) AS n FROM (
+    SELECT filme_id, tipo, par_a_par, row_number() OVER (
+      PARTITION BY filme_id ORDER BY data DESC, fato_id) AS ordem
+    FROM notas WHERE pessoa = ?1 AND fato_id NOT IN (${PRIVATE_DIARY})
+  ) WHERE ordem = 1 AND tipo = 'nota' AND NOT par_a_par AND ${IS_SHOW}`
 
 /** Her Escala's Notas of the set as its audience may see them, with her slug
  * bound as `?1` and the films as `?2`. */
@@ -68,16 +83,30 @@ export const ratings = (
   db: Connection,
   set: FilmSet,
 ): Effect.Effect<StatsRatings, SqliteError> =>
-  Effect.map(
-    db.all(scaleRatings(set), set.person, asJson(set.films)),
-    (rows) => {
-      const notes = rows.map((row) => outOfTen(num(row, 'nota')))
-      if (notes.length === 0) return { count: 0, mean: null, buckets: [] }
-      const buckets = Array.from({ length: 10 }, (_, i) => ({
-        rating: i + 1,
-        count: notes.filter((n) => n === i + 1).length,
-      }))
-      const sum = notes.reduce((total, n) => total + n, 0)
-      return { count: notes.length, mean: sum / notes.length, buckets }
-    },
-  )
+  Effect.gen(function* () {
+    const rows = yield* db.all(scaleRatings(set), set.person, asJson(set.films))
+    const showRatings =
+      set.year === null && set.within === null
+        ? num(
+            (yield* db.all(
+              set.audience === 'self' ? SHOW_RATINGS : PUBLIC_SHOW_RATINGS,
+              set.person,
+            ))[0]!,
+            'n',
+          )
+        : 0
+    const notes = rows.map((row) => outOfTen(num(row, 'nota')))
+    if (notes.length === 0)
+      return { count: 0, mean: null, buckets: [], showRatings }
+    const buckets = Array.from({ length: 10 }, (_, i) => ({
+      rating: i + 1,
+      count: notes.filter((n) => n === i + 1).length,
+    }))
+    const sum = notes.reduce((total, n) => total + n, 0)
+    return {
+      count: notes.length,
+      mean: sum / notes.length,
+      buckets,
+      showRatings,
+    }
+  })

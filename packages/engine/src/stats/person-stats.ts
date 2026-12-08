@@ -121,7 +121,7 @@ export const statsSections = (
           kind === 'films'
             ? yield* timedPart('showsPresence', showsPresence(db, set))
             : {
-                any: shows.shows > 0 || shows.episodes > 0,
+                any: shows.episodes > 0,
                 years: shows.years.map((y) => y.year),
               }
         const tabs: StatsTabs = {
