@@ -39,9 +39,17 @@ async function writeEntry(slug: string) {
   )
   if (written.total > 0) return
   await engineRun((engine) =>
-    engine.run(diaryAdd({ film: 'tt9000101', rating: 9, writeup: WRITEUP }), {
-      owner: slug,
-    }),
+    engine.run(
+      diaryAdd({
+        film: 'tt9000101',
+        watched: '2026-11-17',
+        rating: 9,
+        writeup: WRITEUP,
+      }),
+      {
+        owner: slug,
+      },
+    ),
   )
 }
 
@@ -107,6 +115,8 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   ).toBeVisible()
   await expect(page.getByText(WRITEUP)).toBeVisible()
   await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
+  // The day she watched, not the day she wrote it (#1108).
+  await expect(page.getByText('em 17 nov 2026')).toBeVisible()
   await snap(page, info, 'feed')
 
   // The item opens the entry's own page, where she hearts and comments,

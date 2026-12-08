@@ -252,7 +252,8 @@ export function signedSessionLinkPath(
   return key ? sessionLinkPath(session, sign(session, key), person) : null
 }
 
-/** The shareable address, issued only to the Dono of an open Session. */
+/** The shareable address of an open Session, issued to the Dono who
+ * opened it and to every other Dono among its Presentes (#1076). */
 export async function issueSessionLink(
   session: string,
   owner: string,
@@ -262,8 +263,28 @@ export async function issueSessionLink(
 ): Promise<string | null> {
   if (!origin) return null
   const front = await openSession(engine, session)
-  if (front?.get('owner') !== owner) return null
+  if (!front) return null
+  if (
+    front.get('owner') !== owner &&
+    !(await attendingDono(front, owner, engine))
+  )
+    return null
   return signedSessionLink(session, database, origin)
+}
+
+/** Whether `person` is among the Session's Presentes and is a Dono. */
+async function attendingDono(
+  front: YamlMapping,
+  person: string,
+  engine: Engine,
+): Promise<boolean> {
+  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  if (!attendees.includes(person)) return false
+  const people = await engine.run(readPeople)
+  return (
+    people.exitCode === 0 &&
+    people.output.some((p) => p.slug === person && p.owner)
+  )
 }
 
 /** The open Session's join code (#646), given now when it has none; null

@@ -118,7 +118,7 @@ function Card({ item }: { item: FeedCard }) {
           >
             {headline(item)}
           </a>{' '}
-          · <span className="tabular-nums">{shortDate(item.at)}</span>
+          <When item={item} />
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
           <a href={href} className="text-fg underline-offset-3 hover:underline">
@@ -143,6 +143,26 @@ function Card({ item }: { item: FeedCard }) {
         </a>
       </div>
     </>
+  )
+}
+
+/** The day after the headline: of an entry, the day she watched ("em 3
+ * dez 2026", or that she does not remember), never the day she wrote it,
+ * which only orders the Feed (#1108); of a Lista, the day it changed. */
+function When({ item }: { item: FeedCard }) {
+  if (item.kind === 'list')
+    return (
+      <>
+        · <span className="tabular-nums">{shortDate(item.at)}</span>
+      </>
+    )
+  const { watched } = item.entry
+  return watched === null ? (
+    <>
+      · <span>{FEED.forgot}</span>
+    </>
+  ) : (
+    <span className="tabular-nums">{FEED.on(shortDate(watched))}</span>
   )
 }
 

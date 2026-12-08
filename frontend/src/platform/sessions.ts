@@ -110,6 +110,9 @@ export type SessionItem = {
    * once it is gone; null or absent without one, or one she does not
    * see. */
   household?: { name: string | null; deleted: boolean } | null
+  /** Told only by Como foi (#1074): the page offers Contar, not Corrigir
+   * (#1076). */
+  partial?: true
 }
 
 /** A Programa as the form offers it: its name, what it marks, and
@@ -210,6 +213,7 @@ function item(
       (s.household.name === null && !s.household.deleted)
         ? null
         : { name: s.household.name, deleted: s.household.deleted },
+    ...(s.partial && { partial: true as const }),
   }
 }
 

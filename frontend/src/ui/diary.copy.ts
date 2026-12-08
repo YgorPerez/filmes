@@ -28,6 +28,12 @@ export const DIARY = {
   registerLead: 'Só o filme é obrigatório.',
   otherFilm: 'Outro filme',
   listTitle: 'Suas entradas',
+  /** Imports never enter the Diário (#1108): the line under her entries. */
+  imported: {
+    before: 'Os filmes que você importou (Letterboxd, Trakt, IMDb…) ficam em ',
+    link: 'Meu gosto',
+    after: '. O Diário é o que você registra aqui.',
+  },
   count: entries,
   /** No entry yet: the Diário is hers to write, so a Nota given in a
    * Session's Contar como foi is not in it until she registers the film
