@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { householdCollectionSearch } from '#/content/household-collection'
 import { readHouseholdCollection } from '#/content/household-collection-read'
@@ -7,6 +8,7 @@ import { householdSearch } from '#/content/household-form'
 import {
   householdListSearch,
   readHouseholdListSection,
+  readHouseholdSeen,
 } from '#/content/household-list'
 import { readHouseholdStats } from '#/content/household-stats'
 import { readHouseholdPage } from '#/content/households'
@@ -61,6 +63,13 @@ function HouseholdRoute() {
   const { household, choices, collection, list, stats, shows } =
     Route.useLoaderData()
   const showDone = readShowDone(search)
+  const { casa } = Route.useParams()
+  // Which members saw the films the Queremos ver search finds (#1104).
+  const describe = useCallback(
+    (ids: readonly string[]) =>
+      readHouseholdSeen({ data: { household: casa, ids: [...ids] } }),
+    [casa],
+  )
   return (
     <HouseholdScreen
       household={household}
@@ -77,7 +86,11 @@ function HouseholdRoute() {
         notice: colecao,
         refusal: collectionRefusal,
       }}
-      list={{ section: list, notice: lista }}
+      list={{
+        section: list,
+        notice: lista,
+        describe,
+      }}
       stats={stats}
       {...(shows && {
         shows: { shows, ...(showDone && { done: showDone }) },
