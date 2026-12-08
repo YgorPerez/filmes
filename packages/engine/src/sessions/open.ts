@@ -50,7 +50,6 @@ import {
 } from '../recommendation/choice-settings.ts'
 import type { Panel } from '../recommendation/panel.ts'
 import { filmReason } from '../recommendation/reason.ts'
-import { isPartial } from './feedback.ts'
 import type {
   Recommendation,
   RecommendRequest,
@@ -447,6 +446,13 @@ export interface SessionSummary extends OpenSession {
   /** Told only by Como foi (#1074): the form has not told it yet, so the
    * page offers Contar, not Corrigir (#1076). Absent otherwise. */
   readonly partial?: true
+}
+
+/** A Feedback that only Como foi wrote (#579), which the form has not
+ * told yet (#1074). */
+export const isPartial = (front: YamlMapping): boolean => {
+  const feedback = front.get('feedback')
+  return isMapping(feedback) && feedback.get('partial') === true
 }
 
 export const contextOf = (front: YamlMapping): YamlMapping | null => {

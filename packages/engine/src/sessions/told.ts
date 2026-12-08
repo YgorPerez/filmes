@@ -15,7 +15,7 @@ import {
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { ReportLevel } from './facts.ts'
-import { isPartial } from './feedback.ts'
+import { isPartial } from './open.ts'
 import { isOpen, readSession } from './file.ts'
 
 export interface ToldReaction {

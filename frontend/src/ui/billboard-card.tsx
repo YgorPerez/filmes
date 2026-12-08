@@ -382,7 +382,7 @@ function Header({
 /** One line of "Por que": the Força, then whose it is and the engine's
  * text, with the Fonte below. A line against the film (a Já visto) says
  * "pesa contra" after it, never read as a reason to like it (#272). */
-export function EvidenceLine({
+export function BillboardEvidence({
   line,
   people,
 }: {
@@ -578,7 +578,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
           <li className="text-body-m text-fg-2">{film.cautiousBetReason}</li>
         )}
         {lines.map((line) => (
-          <EvidenceLine key={lineKeyOf(line)} line={line} people={known} />
+          <BillboardEvidence key={lineKeyOf(line)} line={line} people={known} />
         ))}
         {showWithout && (
           <li className="text-body-m text-fg-2">

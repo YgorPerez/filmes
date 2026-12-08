@@ -57,14 +57,15 @@ export function NominateSheet({
   const heading = useId()
   const dialog = useRef<HTMLDialogElement | null>(null)
   const field = useRef<HTMLInputElement | null>(null)
+  const [checkFilms] = useState(() => check ?? ownerCheck(session))
+  const { refusals, hear } = useNominationCheck(checkFilms)
   const { query, setQuery, answer, searching } = useLiveSearch(
     true,
     '',
     null,
     search,
+    hear,
   )
-  const [checkFilms] = useState(() => check ?? ownerCheck(session))
-  const refusals = useNominationCheck(answer, checkFilms)
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
 

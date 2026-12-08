@@ -47,4 +47,28 @@ describe('Refeito (#1092)', () => {
       expect(redone.dropped).toEqual([swapped])
     }
   })
+
+  it('counts this version alone when the version she replied to is not kept', () => {
+    const redone = redoneSince({ ...THIRD, earlier: undefined }, 1)
+    expect([redone.left, redone.arrived]).toEqual([1, 1])
+  })
+
+  it('counts a film gone with no version saying why, and names no reason for it', () => {
+    const v1 = THIRD.earlier[0]!
+    const redone = redoneSince(
+      {
+        ...THIRD,
+        earlier: [
+          { ...v1, films: [...v1.films, 'tt9009999'] },
+          THIRD.earlier[1]!,
+        ],
+      },
+      1,
+    )
+    expect(redone.left).toBe(3)
+    expect(redone.dropped.map((d) => d.reason)).toEqual([
+      'Iara já viu',
+      'trocado',
+    ])
+  })
 })

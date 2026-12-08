@@ -1,5 +1,5 @@
 import type { FilmMatch } from '@filmes/engine'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { SearchAnswer } from './kit/film-search'
 import { useSearchCovers } from './kit/search-covers'
 import { Alert } from './kit/status'
@@ -29,31 +29,33 @@ const filmsOf = (answer: SearchAnswer | null) =>
     ? answer.found.films.map((film) => film.id).join(' ')
     : ''
 
-/** The films of `answer` the check marked so far: each search is checked
- * once, after its films show, so the results never wait on it. */
+/** The films the check marked so far, and `hear`, for each answer of the
+ * search as it lands (`useLiveSearch`'s `onLand`): each search is checked
+ * once, after its films show, so the results never wait on it. The first
+ * answer is the page's, checked on the server (`initial`). */
 export function useNominationCheck(
-  answer: SearchAnswer | null,
   check: CheckNominations | undefined,
-  /** What the page already checked of `answer` on the server. */
+  /** What the page already checked of its first answer on the server. */
   initial?: NominateRefusals,
-): NominateRefusals {
-  const films = filmsOf(answer)
+): {
+  refusals: NominateRefusals
+  hear: (answer: SearchAnswer | null) => void
+} {
   const [refusals, setRefusals] = useState<Record<string, string>>(() => ({
     ...initial,
   }))
-  const [checked] = useState(
-    () => new Set(initial === undefined ? [] : [films]),
-  )
-  useEffect(() => {
-    if (!check || films === '' || checked.has(films)) return
-    checked.add(films)
+  const checked = useRef(new Set<string>())
+  const hear = (answer: SearchAnswer | null) => {
+    const films = filmsOf(answer)
+    if (!check || films === '' || checked.current.has(films)) return
+    checked.current.add(films)
     // Each answer only adds marks, so a late one lands too.
     check(films.split(' ')).then(
       (found) => setRefusals((before) => ({ ...before, ...found })),
       () => undefined,
     )
-  }, [check, checked, films])
-  return refusals
+  }
+  return { refusals, hear }
 }
 
 /** The Indicar that posts in the background: off while one posts, and

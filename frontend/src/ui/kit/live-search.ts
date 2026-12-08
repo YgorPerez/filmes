@@ -28,9 +28,12 @@ export function useLiveSearch(
   onLand?: (answer: SearchAnswer | null, landed: Landed) => void,
 ) {
   const [query, setQuery] = useState(typed)
-  const [answer, setAnswer] = useState(initial)
+  /** The answer, and the text it is for. */
+  const [result, setResult] = useState(() => ({
+    answer: initial,
+    answered: typed.trim(),
+  }))
   const [searching, setSearching] = useState(false)
-  const [answered, setAnswered] = useState(typed.trim())
   const latest = useRef(0)
   const searched = useRef(typed)
   const ask = useEffectEvent(search)
@@ -39,11 +42,12 @@ export function useLiveSearch(
     latest.current++
     searched.current = text
     setSearching(false)
-    setAnswered(text.trim())
+    setResult((before) => ({ ...before, answered: text.trim() }))
     setQuery(text)
   }
-  const landed = useEffectEvent((found: SearchAnswer | null, text: string) =>
-    onLand?.(found, { text, fill }),
+  // The text the answer is for is the one searched last.
+  const landed = useEffectEvent((found: SearchAnswer | null) =>
+    onLand?.(found, { text: searched.current, fill }),
   )
 
   useEffect(() => {
@@ -54,10 +58,9 @@ export function useLiveSearch(
     const land = (found: SearchAnswer | null) => {
       if (run !== latest.current) return
       searched.current = text
-      setAnswer(found)
-      setAnswered(text)
+      setResult({ answer: found, answered: searched.current })
       setSearching(false)
-      landed(found, text)
+      landed(found)
     }
     if (text.length < MIN_LENGTH) {
       land(null)
@@ -75,5 +78,5 @@ export function useLiveSearch(
     return () => clearTimeout(timer)
   }, [on, query])
 
-  return { query, setQuery, fill, answer, answered, searching }
+  return { query, setQuery, fill, ...result, searching }
 }

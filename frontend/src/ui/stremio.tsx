@@ -252,6 +252,66 @@ type StremioSectionProps = {
   answer?: StremioAnswer
 }
 
+/** Her own ficha's controls: whether she is connected, the link right
+ * after connecting (`fresh`), Conectar or a new link and Desconectar, the
+ * Trakt help and her questions. */
+function StremioControls({
+  slug,
+  name,
+  panel,
+  fresh,
+}: {
+  slug: StremioSectionProps['slug']
+  name: StremioSectionProps['name']
+  panel: NonNullable<StremioSectionProps['panel']>
+  fresh: boolean
+}) {
+  const year =
+    panel.since === null ? undefined : Number(panel.since.slice(0, 4))
+  return (
+    <>
+      <p>
+        {panel.connected && panel.since !== null
+          ? STREMIO.connected(shortDate(panel.since, year))
+          : STREMIO.disconnected}
+      </p>
+      <NewLink fresh={fresh} />
+      <div className="flex flex-wrap items-start gap-sm">
+        <PlainForm slug={slug} action="conectar">
+          <Button
+            type="submit"
+            variant={panel.connected ? 'secondary' : 'primary'}
+            aria-describedby={panel.connected ? 'stremio-renovar' : undefined}
+          >
+            {panel.connected ? STREMIO.renew : STREMIO.connect}
+          </Button>
+        </PlainForm>
+        {panel.connected && (
+          <PlainForm slug={slug} action="desconectar">
+            <Button type="submit" variant="secondary">
+              {STREMIO.disconnect}
+            </Button>
+          </PlainForm>
+        )}
+      </div>
+      {panel.connected && (
+        <p id="stremio-renovar" className="text-meta text-ink-2">
+          {STREMIO.renewHint}
+        </p>
+      )}
+      <p className="text-meta text-ink-2">
+        {name === undefined ? STREMIO.trakt : STREMIO.of.trakt(name)}
+      </p>
+      <StremioQuestionList
+        slug={slug}
+        name={name}
+        questions={panel.questions}
+        back="pagina"
+      />
+    </>
+  )
+}
+
 /** Her Stremio ficha on her page: whether she is connected, the link
  * right after connecting, "Conectar ao Stremio" or a new link and
  * "Desconectar", the Trakt help, and her questions. `panel` null: the
@@ -263,8 +323,6 @@ export function StremioSection({
   answer,
 }: StremioSectionProps) {
   if (panel === null) return null
-  const year =
-    panel.since === null ? undefined : Number(panel.since.slice(0, 4))
   return (
     // The stub of every slip of Meu gosto (#926); its id is the page's
     // `#stremio`.
@@ -275,48 +333,12 @@ export function StremioSection({
     >
       <Answer answer={answer} />
       {panel.editable ? (
-        <>
-          <p>
-            {panel.connected && panel.since !== null
-              ? STREMIO.connected(shortDate(panel.since, year))
-              : STREMIO.disconnected}
-          </p>
-          <NewLink fresh={answer === 'conectado'} />
-          <div className="flex flex-wrap items-start gap-sm">
-            <PlainForm slug={slug} action="conectar">
-              <Button
-                type="submit"
-                variant={panel.connected ? 'secondary' : 'primary'}
-                aria-describedby={
-                  panel.connected ? 'stremio-renovar' : undefined
-                }
-              >
-                {panel.connected ? STREMIO.renew : STREMIO.connect}
-              </Button>
-            </PlainForm>
-            {panel.connected && (
-              <PlainForm slug={slug} action="desconectar">
-                <Button type="submit" variant="secondary">
-                  {STREMIO.disconnect}
-                </Button>
-              </PlainForm>
-            )}
-          </div>
-          {panel.connected && (
-            <p id="stremio-renovar" className="text-meta text-ink-2">
-              {STREMIO.renewHint}
-            </p>
-          )}
-          <p className="text-meta text-ink-2">
-            {name === undefined ? STREMIO.trakt : STREMIO.of.trakt(name)}
-          </p>
-          <StremioQuestionList
-            slug={slug}
-            name={name}
-            questions={panel.questions}
-            back="pagina"
-          />
-        </>
+        <StremioControls
+          slug={slug}
+          name={name}
+          panel={panel}
+          fresh={answer === 'conectado'}
+        />
       ) : (
         <p className="text-ink-2">{STREMIO.otherOwner}</p>
       )}
