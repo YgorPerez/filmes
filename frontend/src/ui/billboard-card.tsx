@@ -214,7 +214,8 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
 }
 
 /** The film's chips and its ClassInd badge (#572), then the IMDb as a
- * linked chip. */
+ * linked chip. In a Session with a child, the badge is the rating that
+ * let the film in, with where it came from (#1094). */
 function Chips({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
@@ -222,7 +223,16 @@ function Chips({ film }: { film: BillboardFilm }) {
       {film.chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
-      {film.details.ageRating && <AgeRating rating={film.details.ageRating} />}
+      {film.childRating ? (
+        <span className="inline-flex items-center gap-xs">
+          <AgeRating rating={film.childRating.rating} />
+          <span className="text-caption text-fg-2">
+            {film.childRating.from}
+          </span>
+        </span>
+      ) : (
+        film.details.ageRating && <AgeRating rating={film.details.ageRating} />
+      )}
       <a
         href={film.imdbUrl}
         target="_blank"

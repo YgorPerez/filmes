@@ -1293,6 +1293,7 @@ export {
   type BillboardDropped,
   type BillboardEarlier,
   type BillboardFilm,
+  type ChildRating,
   type BillboardLine,
   type BillboardNotes,
   type BillboardPrediction,

@@ -92,6 +92,23 @@ describe('the Recomendação warnings', () => {
     expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 
+  it('say the child’s rule, not OMDb’s missing key (#1094)', () => {
+    const omdb =
+      'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); filmes sem classificação local saem da Sessão com criança'
+    render(
+      <Billboard
+        billboard={{
+          ...MODEL,
+          request: { ...MODEL.request, childMaxRating: 'L' },
+          warnings: [omdb],
+        }}
+      />,
+    )
+    expect(within(screen.getByRole('note')).getByText(/./).textContent).toBe(
+      'Só entram filmes com classificação conhecida até L.',
+    )
+  })
+
   it('are absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, warnings: [lifted] }} />)
     expect(screen.queryByRole('note')).toBeNull()
@@ -236,6 +253,31 @@ describe('the Cartaz shows, the header and the trailer', () => {
     expect(sal.getByRole('link', { name: /IMDb/ }).textContent).toBe(
       'IMDb · 870 votos',
     )
+  })
+
+  it('in a Session with a child, the rating that let each film in and where it came from (#1094)', () => {
+    const [horas, sal] = MODEL.films
+    render(
+      <Billboard
+        billboard={{
+          ...MODEL,
+          films: [
+            { ...horas!, childRating: { rating: 'L', from: 'ClassInd' } },
+            {
+              ...sal!,
+              childRating: { rating: '10', from: 'convertida do FSK 6' },
+            },
+          ],
+        }}
+      />,
+    )
+    // The child's rating, not the Ficha's 12, holds the badge.
+    expect(card(1).getByRole('img', { name: 'Livre' })).toBeTruthy()
+    expect(card(1).getByText('ClassInd')).toBeTruthy()
+    expect(
+      card(2).getByRole('img', { name: 'Classificação indicativa: 10 anos' }),
+    ).toBeTruthy()
+    expect(card(2).getByText('convertida do FSK 6')).toBeTruthy()
   })
 
   it('a synopsis in English says so to the screen reader; one in Portuguese takes the page language', () => {
