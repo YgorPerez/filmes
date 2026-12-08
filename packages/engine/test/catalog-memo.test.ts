@@ -53,7 +53,7 @@ describe('a value of the Catálogo', () => {
       const first = await engine.run(popularTags({ limit: 2 }))
       expect(first).toMatchObject({
         exitCode: 0,
-        output: { tags: [{ name: 'feel-good' }, { name: 'family' }] },
+        output: { tags: [{ name: 'writers' }, { name: 'road trip' }] },
       })
       const found = await engine.run(searchTags({ query: 'feel' }))
       expect(found.exitCode).toBe(0)

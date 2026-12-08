@@ -1,0 +1,15 @@
+# Tags que nomeiam uma lista ou um prêmio (#1097): ficam fora das Tags
+# populares do seletor de tags, porque não são tema nem subgênero, e a Galeria
+# já tem as prateleiras de lista e de prêmio (#658). A busca de tags continua
+# achando todas. Cada nome deixa de fora a tag igual a ele e as que começam
+# por ele seguido de outra palavra ("oscar" tira "oscar (best picture)"),
+# comparados sem acento, maiúscula nem pontuação.
+lists = [
+  "afi 100",
+  "criterion",
+  "golden palm",
+  "imdb top 250",
+  "oscar",
+  "palme d'or",
+  "saturn award",
+]

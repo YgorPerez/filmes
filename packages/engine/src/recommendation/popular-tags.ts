@@ -3,11 +3,13 @@
 // it does for `tags` (`signals/tag.ts`): one of the film's own tags in the
 // Tag Genome (`[mood] genome_own_tags`, from `GENOME_MIN_RELEVANCE`) or among
 // MovieLens's (`movielens_own_tags`, from `MOVIELENS_TAG_MIN_USERS` users).
-// Genres stay out: the Clima chips already offer them. A Tag over both
-// sources counts the larger of the two, not the sum, so a film tagged in
-// both counts once.
+// Genres stay out, and so do the Climas' names and tags: the Clima chips
+// already offer them (#1097). A tag that names a list or an award
+// (`config/popular_tags.toml`) stays out too: the Galeria's shelves offer
+// those. A Tag over both sources counts the larger of the two, not the
+// sum, so a film tagged in both counts once.
 
-import { Effect } from 'effect'
+import { Effect, Schema } from 'effect'
 import { cachedRead } from '../runtime/ResultCache.ts'
 import { searchKey } from '../catalog/search-key.ts'
 import {
@@ -19,7 +21,8 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { num, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { vocabulary, type TagMatch } from './tag-vocabulary.ts'
+import { readMoods } from './moods.ts'
+import { vocabulary, type Tag, type TagMatch } from './tag-vocabulary.ts'
 
 export interface PopularTag extends Pick<TagMatch, 'name' | 'label'> {
   /** How many Candidatos the tag backs. */
@@ -36,6 +39,32 @@ const POPULAR_TAGS_MAX = 50
 
 const CANDIDATE =
   'JOIN filmes f ON f.id = p.filme_id AND f.votos >= ? AND (f.nota_imdb IS NULL OR f.nota_imdb >= ?)'
+
+const PopularTagsToml = Schema.Struct({
+  lists: Schema.Array(Schema.String),
+})
+
+/** Whether the picker leaves the tag out of the populares: a genre, a
+ * Clima's name or tag, or a list or award. */
+const leftOut = Effect.gen(function* () {
+  const moods = yield* readMoods
+  const { lists } = yield* (yield* Environment).readConfig(
+    'popular_tags',
+    PopularTagsToml,
+  )
+  const climas = new Set(
+    moods.flatMap((mood) => [mood.name, ...mood.tags]).map(searchKey),
+  )
+  const prefixes = lists.map(searchKey)
+  const named = (key: string) =>
+    climas.has(key) ||
+    prefixes.some((list) => key === list || key.startsWith(`${list} `))
+  return (tag: Tag): boolean =>
+    tag.imdbGenres.length > 0 ||
+    tag.genres.length > 0 ||
+    named(searchKey(tag.name)) ||
+    (tag.label !== null && named(searchKey(tag.label)))
+})
 
 /** How many Candidatos each tag of a source backs, by its search key. */
 const countsOf = (
@@ -85,7 +114,9 @@ const rankedTags = (
     'popular-tags',
     Effect.gen(function* () {
       const counts = yield* countsOf(db, weights)
+      const out = yield* leftOut
       const tags = (yield* vocabulary(db)).flatMap((tag) => {
+        if (out(tag)) return []
         const films = counts.get(searchKey(tag.name)) ?? 0
         return films > 0 ? [{ name: tag.name, label: tag.label, films }] : []
       })
