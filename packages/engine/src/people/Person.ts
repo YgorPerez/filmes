@@ -2,7 +2,8 @@
 // (`filmes/dados/pessoas.py`). The frontmatter has her name, aliases,
 // `owner: true` on a Dono, `email` and `admin` for the online login, her
 // Vetos, Ajustes, open questions, imports and the setup guide's skipped
-// steps; no age is kept. The body has
+// steps, and the birth year of a Pessoa who is a child (`birth_year`,
+// #1116). The body has
 // the sections `## Declarados` (what she said of her own taste) and
 // `## Relatos` (what the Dono told of her), one item per line:
 //
@@ -185,7 +186,24 @@ export interface Person {
   /** Como o app escolhe (#1000): her values off the default
    * (`settings:`); absent when she set none. */
   readonly settings?: ChoiceSettings
+  /** The year she was born (`birth_year:`, #1116), set for a child by
+   * who cares for her; absent on everyone else. */
+  readonly birthYear?: number
   readonly body: string
+}
+
+/** The oldest child the `child` Restrição takes (its `MAX_CHILD_AGE`). */
+export const CHILD_AGE_MAX = 17
+
+/** The age she has surely turned by `today`; null from 18 on, or with no
+ * year. */
+export const childAgeOn = (
+  birthYear: number | undefined,
+  today: string,
+): number | null => {
+  if (birthYear === undefined) return null
+  const age = Math.max(0, Number(today.slice(0, 4)) - birthYear - 1)
+  return age > CHILD_AGE_MAX ? null : age
 }
 
 /** The Perfil's switch, as her file keeps it. */

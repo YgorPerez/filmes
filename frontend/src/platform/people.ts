@@ -6,6 +6,7 @@
 
 import {
   favoritesSet,
+  childBirthYearSet,
   watchlistAdd,
   watchlistRemove,
   personRename,
@@ -345,6 +346,12 @@ function changeFile(
       return map(run(personRename({ ...by, name: action.name })), (r) =>
         newOrSame(r.new),
       )
+    case 'birthYear':
+      return map(
+        run(childBirthYearSet({ ...by, birthYear: action.birthYear })),
+        (r): PersonNotice =>
+          !r.new ? 'igual' : action.birthYear === null ? 'removido' : 'gravado',
+      )
     case 'want':
       return map(run(watchlistAdd({ ...by, film: action.film })), (r) =>
         newOrSame(r.new),
@@ -575,6 +582,7 @@ const ACCESS_REFUSALS: Partial<Record<ErrorReason, PersonRefusal>> = {
   name_taken: 'nome-usado',
   name_too_long: 'nome-longo',
   reserved_name: 'nome-reservado',
+  birth_year: 'nascimento',
 }
 
 /** Why an action was refused, from the engine's error. */
@@ -688,6 +696,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: taking an imported film off the Lista do filmes (#564).
   imported_watchlist: 'indisponivel',
   nomination_refused: 'indisponivel',
+  // Not met on create: a child's birth year (#1116).
+  owner_child: 'indisponivel',
+  birth_year: 'indisponivel',
   // Not met on create: more than 4 Favoritos (#660).
   too_many_favorites: 'indisponivel',
   // Not met on create: managing a Casa (#485).

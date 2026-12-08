@@ -37,6 +37,9 @@ export type HouseholdDefaults = {
 > & {
     /** Só o que temos (#500), with the Casa's services: `{}`. */
     readonly onlyOurs?: { readonly services?: readonly number[] }
+    /** A Casa's child has an age: off is a night's, never a default
+     * (#1116). */
+    readonly child?: number
   }
 
 const DEFAULT_FIELDS = [

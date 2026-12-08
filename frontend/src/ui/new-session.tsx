@@ -4,6 +4,7 @@ import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
   MAX_CHILD_AGE,
+  PRESENT_CHILD,
   MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
@@ -43,6 +44,7 @@ import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option, PRESSED_PILL } from './kit/option'
+import { PresentChild } from './present-child'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
@@ -343,7 +345,7 @@ function limitsOf(data: FormData): string[] {
   const filled = (name: string) => fieldText(data, name).trim() !== ''
   const noMoods = data.getAll('sem-climas').map(String)
   const onlyMoods = data.getAll('so-climas').map(String)
-  const child = fieldText(data, 'crianca')
+  const child = fieldText(data, 'crianca') || fieldText(data, PRESENT_CHILD)
   const rating = fieldText(data, 'nota-minima')
   const lists = listStateOf(fieldsOf(data), SESSION_PARAMS)
   const year = (name: string) =>
@@ -651,6 +653,13 @@ function NewSessionForm({
         add={added}
         busy={busy === 'acrescentar-pessoa'}
       />
+      {childUp === null && (
+        <PresentChild
+          people={options.people}
+          selected={asked.attendees ?? []}
+          off={asked.child === false}
+        />
+      )}
       <Presets
         presets={options.presets}
         fields={fields}
@@ -1208,7 +1217,9 @@ function Presets({
                 </span>
               </div>
               {child?.name === preset.name && (
-                <ChildAge age={fields.child ?? 0} />
+                <ChildAge
+                  age={typeof fields.child === 'number' ? fields.child : 0}
+                />
               )}
             </li>
           )
@@ -1293,7 +1304,9 @@ function ChildAndYears({ asked, child }: { asked: Asked; child: boolean }) {
           name="crianca"
           label={form.child}
           options={CHILD_OPTIONS}
-          defaultValue={inputValue(asked.child) ?? ''}
+          defaultValue={
+            inputValue(asked.child === false ? undefined : asked.child) ?? ''
+          }
         />
       )}
       <TextField
