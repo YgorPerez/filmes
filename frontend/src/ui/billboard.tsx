@@ -10,7 +10,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
-import { BillboardCard, EvidenceLine } from './billboard-card'
+import { BillboardCard, BillboardEvidence } from './billboard-card'
 import { CardWantedForms } from './household-list-toggle'
 import { InReplyForm } from './household-list-wanted'
 import { ChosenFilm } from './billboard-chosen'
@@ -722,7 +722,7 @@ function SharedLines({
       <p className="text-control-s text-fg-2 uppercase">{BILLBOARD.shared}</p>
       <ul aria-label={BILLBOARD.shared} className="flex flex-col gap-2.25">
         {lines.map((line) => (
-          <EvidenceLine key={lineKey(line)} line={line} people={known} />
+          <BillboardEvidence key={lineKey(line)} line={line} people={known} />
         ))}
         {nobody.length > 0 && (
           <li className="text-body-m text-fg-2">

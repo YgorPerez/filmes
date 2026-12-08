@@ -260,7 +260,7 @@ function refusalOf(
 }
 
 /** The version a reply's text answers: its header, `#cartaz <id> v<n>`. */
-export const repliedVersion = (text: string): number | null => {
+const repliedVersion = (text: string): number | null => {
   const version = /^#cartaz \S+ v(\d+)\b/u.exec(text.trim())?.[1]
   return version === undefined ? null : Number(version)
 }

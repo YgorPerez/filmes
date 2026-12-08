@@ -350,6 +350,7 @@ function Reactions({
 }) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
+  const theirOwn = new Set(page.theirOwn)
   return (
     <fieldset
       disabled={none}
@@ -371,7 +372,7 @@ function Reactions({
               attendee={attendee}
               index={index}
               kept={draft?.[attendee.person]}
-              own={page.theirOwn?.includes(attendee.person) === true}
+              own={theirOwn.has(attendee.person)}
             />
           ))}
         </div>

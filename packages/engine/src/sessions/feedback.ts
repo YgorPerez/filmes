@@ -61,7 +61,7 @@ import {
 import { ownersOf, syncSession } from './database.ts'
 import { comments, reactions, sessionSeen, type ReportLevel } from './facts.ts'
 import { isOpen, readSession, sessionRelative, writeSession } from './file.ts'
-import { authorFor } from './open.ts'
+import { authorFor, isPartial } from './open.ts'
 import { syncTraktFeedback, traktSent } from './trakt.ts'
 import {
   isShow,
@@ -631,13 +631,6 @@ const mayCorrect = (id: string, front: YamlMapping) =>
         `só quem esteve na Sessão ${id} corrige o que foi contado`,
       )
   })
-
-/** A Feedback that only Como foi wrote (#579), which the form has not
- * told yet (#1074). */
-export const isPartial = (front: YamlMapping): boolean => {
-  const feedback = front.get('feedback')
-  return isMapping(feedback) && feedback.get('partial') === true
-}
 
 /** The form's reactions merged with the ones Como foi kept (#1074): her
  * own Nota stays over a relayed one or a Relato, and over none; the form's

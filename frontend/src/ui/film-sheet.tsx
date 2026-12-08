@@ -4,7 +4,7 @@ import type { FilmSheet as Sheet } from '#/platform/session-votes'
 import { BILLBOARD } from './billboard.copy'
 import { FilmDetails } from './film-details'
 import {
-  EvidenceLine,
+  BillboardEvidence,
   LINK_CHIP,
   LINK_CHIP_FACE,
   Predicted,
@@ -206,7 +206,7 @@ function SheetWhy({
           </li>
         )}
         {sheet.lines.map((line) => (
-          <EvidenceLine
+          <BillboardEvidence
             key={`${line.people.join(' ')}:${line.text}`}
             line={line}
             people={known}
