@@ -3,7 +3,7 @@
 
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
-import { num } from '../../sqlite/row.ts'
+import { num, text } from '../../sqlite/row.ts'
 import { asJson, type FilmSet } from '../film-set.ts'
 import type { RankingTuning } from '../ranking.ts'
 
@@ -23,15 +23,26 @@ export interface WatchlistProgress {
 }
 
 const TOP_RATED = `
-SELECT count(*) AS total,
-       count(CASE WHEN id IN (SELECT value FROM json_each(?1)) THEN 1 END) AS vistos
-FROM (
-  SELECT id FROM filmes
-  WHERE kind = 'film' AND votos >= ?2 AND nota_imdb IS NOT NULL
-  ORDER BY nota_imdb DESC, votos DESC, id
-  LIMIT ?3
-)
+SELECT id FROM filmes
+WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL
+ORDER BY nota_imdb DESC, votos DESC, id
+LIMIT ?2
 `
+
+/** The films of the list, from the Catálogo alone: kept for as long as
+ * the database file is the same (`Connection.memo`, #1085), since the
+ * query reads every row of `filmes`. */
+const topRated = (
+  db: Connection,
+  tuning: RankingTuning,
+): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
+  db.memo(
+    `stats-top-rated:${tuning.top_rated_min_votes}:${tuning.top_rated_size}`,
+    Effect.map(
+      db.all(TOP_RATED, tuning.top_rated_min_votes, tuning.top_rated_size),
+      (rows) => rows.map((row) => text(row, 'id')),
+    ),
+  )
 
 /** The highest IMDb ratings among the films with `[stats]
  * top_rated_min_votes` votes, ties by votes. */
@@ -40,18 +51,13 @@ export const topRatedProgress = (
   set: FilmSet,
   tuning: RankingTuning,
 ): Effect.Effect<TopRatedProgress, SqliteError> =>
-  Effect.map(
-    db.get(
-      TOP_RATED,
-      asJson(set.films),
-      tuning.top_rated_min_votes,
-      tuning.top_rated_size,
-    ),
-    (row) => ({
-      seen: row === undefined ? 0 : num(row, 'vistos'),
-      total: row === undefined ? 0 : num(row, 'total'),
-    }),
-  )
+  Effect.map(topRated(db, tuning), (films) => {
+    const seen = new Set(set.films)
+    return {
+      seen: films.filter((film) => seen.has(film)).length,
+      total: films.length,
+    }
+  })
 
 const WATCHLIST = `
 SELECT count(DISTINCT w.filme_id) AS listados,
@@ -62,7 +68,8 @@ SELECT count(DISTINCT w.filme_id) AS listados,
                 WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id)
                            THEN w.filme_id END) AS atuais
 FROM watchlist w WHERE w.pessoa = ?1
-  AND w.filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')
+  AND NOT EXISTS (SELECT 1 FROM filmes s
+    WHERE s.id = w.filme_id AND s.kind = 'show')
 `
 
 /** Her watchlist: each source keeps the list of its latest export (#280),

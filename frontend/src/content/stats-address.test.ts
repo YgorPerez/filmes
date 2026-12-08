@@ -17,14 +17,19 @@ it('reads the kind in the address, the films unless it names another', () => {
   expect(kindSearch(undefined)).toBeUndefined()
 })
 
-it('takes her slug and the year tab, or all time', () => {
+it('takes her slug, the year tab, or all time, and the kind', () => {
   expect(statsAddress({ person: 'bruno', year: '2025' })).toEqual({
     person: 'bruno',
     year: 2025,
+    kind: 'films',
   })
-  expect(statsAddress({ person: 'bruno' })).toEqual({
+  expect(statsAddress({ person: 'bruno', kind: 'shows' })).toEqual({
     person: 'bruno',
     year: null,
+    kind: 'shows',
+  })
+  expect(statsAddress({ person: 'bruno', kind: 'tudo' })).toMatchObject({
+    kind: 'films',
   })
   expect(() => statsAddress(undefined)).toThrow('slug required')
   expect(pairOfSlugs({ a: 'bruno', b: 'iara' })).toEqual({

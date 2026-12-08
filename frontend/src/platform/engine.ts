@@ -12,6 +12,7 @@ import {
   makeAdminJobs,
   makeEngine,
   reloadData,
+  warmGallery,
   type AdminJobs,
   type Engine,
   type ErrorOutput,
@@ -136,6 +137,29 @@ export const engineReady = (): Promise<void> =>
     serverEnv(process.env).FILMES_DATABASE,
     (line) => console.log(line),
   ))
+
+/** Reads what the Galeria's live count reads first (#1085), once after the
+ * start-up reload, so the first Dono to open the filters after a restart
+ * does not wait for a cold disk. Never rejects: a failure goes to the log,
+ * and the count reads the disk as before. */
+export async function warmOnStart(
+  engine: Engine,
+  log: (line: string) => void,
+): Promise<void> {
+  const started = performance.now()
+  const outcome = await engine.run(warmGallery)
+  const ms = Math.round(performance.now() - started)
+  log(
+    outcome.exitCode === 0
+      ? `engine: warmed the Galeria in ${ms}ms`
+      : `engine: warm: ${outcome.output.error.code}: ${outcome.output.error.message}`,
+  )
+}
+
+/** The warm-up of the process's engine, for the server to start once
+ * `engineReady` is done. */
+export const warmEngine = (): Promise<void> =>
+  warmOnStart(appEngine(), (line) => console.log(line))
 
 /** Writes an engine error the Dono cannot fix from the page to the server
  * log (`docker logs`), so whoever runs the server sees why. */
