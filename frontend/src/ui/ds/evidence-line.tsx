@@ -5,7 +5,8 @@ import { cx } from './cx'
 // film. The Força is the app's reading, so its three dots are the aisle
 // light (The Two Lights Rule), filled one to three, and the screen reader
 // hears it in words ("Força forte"). A line that weighs against the film
-// says so in words, never by colour alone. Its source, smaller, under it,
+// says so first, in words, and its dots and text go grey (#1086): three
+// amber dots read as strong in favour, whatever the words said after. Its source, smaller, under it,
 // named as one ("Fonte: Wikidata"). `EvidenceKey` reads the dots once,
 // above the lines (#1034).
 
@@ -26,10 +27,13 @@ const WORD: Record<EvidenceStrength, string> = {
 function Dots({
   strength,
   hidden = false,
+  against = false,
 }: {
   strength: EvidenceStrength
   /** The key's: its word beside it says the Força already. */
   hidden?: boolean
+  /** Grey, not the aisle light: the Força of a line against the film. */
+  against?: boolean
 }) {
   const filled = LEVEL[strength]
   return (
@@ -44,8 +48,9 @@ function Dots({
         <span
           key={dot}
           className={cx(
-            'size-2 rounded-full border-(length:--border-width-stroke) border-mark-ink',
-            dot <= filled && 'bg-mark-ink',
+            'size-2 rounded-full border-(length:--border-width-stroke)',
+            against ? 'border-fg-2' : 'border-mark-ink',
+            dot <= filled && (against ? 'bg-fg-2' : 'bg-mark-ink'),
           )}
         />
       ))}
@@ -67,17 +72,23 @@ export function EvidenceLine({
   children: ReactNode
 }) {
   return (
-    <li className="grid grid-cols-[2.25rem_1fr] gap-2 font-ui text-body-m text-fg">
+    <li
+      data-against={against || undefined}
+      className={cx(
+        'grid grid-cols-[2.25rem_1fr] gap-2 font-ui text-body-m',
+        against ? 'text-fg-2' : 'text-fg',
+      )}
+    >
       <span className="flex h-lh items-center">
-        <Dots strength={strength} />
+        <Dots strength={strength} against={against} />
       </span>
       <span className="min-w-0 text-pretty">
-        {children}
         {against && (
-          <span className="ml-1.5 inline-block rounded-xs border border-line-strong px-1.5 align-[0.1em] text-caption text-fg-2">
+          <span className="mr-1.5 inline-block rounded-xs border border-line-strong bg-sunken px-1.5 align-[0.1em] text-caption text-fg">
             pesa contra
           </span>
         )}
+        {children}
         {source && (
           <span className="block text-caption text-fg-2">Fonte: {source}</span>
         )}

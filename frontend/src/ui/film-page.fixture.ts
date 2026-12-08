@@ -309,3 +309,68 @@ export const FILM_PAGE_ON_MY_LIST: FilmPage = {
     watchlist: { date: '2026-11-19', source: 'filmes' },
   },
 }
+
+/** A viewer with 9 lines (#1086): the strongest 5 show, 4 fold, one of
+ * them against the film. */
+export const FILM_PAGE_MANY_LINES: FilmPage = {
+  ...FILM_PAGE_SAMPLE,
+  viewer: {
+    ...FILM_PAGE_SAMPLE.viewer!,
+    lines: [
+      {
+        strength: 'strong',
+        text: 'dirigido por Helena Prado, como 6 filmes a que deu nota alta, entre eles O Farol de Areia (2012), Maré Baixa (2015) e Cidade de Vidro (2018)',
+        source: 'Wikidata',
+        against: false,
+      },
+      {
+        strength: 'strong',
+        text: 'deu 10 de 10 a Cais (2010), da mesma série',
+        source: 'Letterboxd do Bruno',
+        against: false,
+      },
+      {
+        strength: 'moderate',
+        text: 'escrito por Leo Matos, como 3 filmes a que deu nota alta: Maré Baixa (2015), Poeira (2019) e Cais (2010)',
+        source: 'Wikidata',
+        against: false,
+      },
+      {
+        strength: 'moderate',
+        text: 'está na lista do Letterboxd',
+        source: 'Letterboxd do Bruno',
+        against: false,
+      },
+      {
+        strength: 'strong',
+        text: 'deu 5 de 10 a Tenet (2020), também de Helena Prado',
+        source: 'Letterboxd do Bruno',
+        against: true,
+      },
+      {
+        strength: 'weak',
+        text: 'dos gêneros drama, crime e noir, como filmes a que deu nota alta: O Farol de Areia (2012), Maré Baixa (2015) e Cidade de Vidro (2018)',
+        source: 'Wikidata',
+        against: false,
+      },
+      {
+        strength: 'weak',
+        text: 'com fotografia de Rui Teles, como 2 filmes a que deu nota alta: Poeira (2019) e Cais (2010)',
+        source: 'Wikidata',
+        against: false,
+      },
+      {
+        strength: 'weak',
+        text: 'com Ana Brito no elenco, como 2 filmes a que deu nota alta: Cais (2010) e Maré Baixa (2015)',
+        source: 'Wikidata',
+        against: false,
+      },
+      {
+        strength: 'weak',
+        text: 'produzido por Caio Reis, como 2 filmes a que deu nota alta: Poeira (2019) e Cidade de Vidro (2018)',
+        source: 'Wikidata',
+        against: false,
+      },
+    ],
+  },
+}
