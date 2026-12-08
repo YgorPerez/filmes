@@ -145,8 +145,8 @@ async function linkAnswer(
 
 /** Back to the page once the engine kept the answer; with `erro=1` when
  * it did not (logged unless the answer was refused). */
-function answered(done: Outcome<unknown>, back: string): Response {
-  if (done.exitCode === 0) return seeOther(back)
+function answered(done: Outcome<unknown>, back: string, kept = ''): Response {
+  if (done.exitCode === 0) return seeOther(`${back}${kept}`)
   if (done.output.error.code !== 'invalid_usage') logEngineError(done)
   return seeOther(`${back}&erro=1`)
 }
@@ -177,7 +177,8 @@ export async function pairwiseAnswerAction(
 
 /** `POST /participar/perguntas/grupos`: keeps the groups she picked
  * (`grupo`, 1 to `MAX_GROUP_PICKS`), or none with `acao=nenhum`, and goes
- * back to the page, which shows the pairs; `erro=1` when it was not kept.
+ * back to the page, which shows the pairs, with `grupos=1` once groups
+ * were kept; `erro=1` when it was not kept.
  * A link that no longer opens goes to `/participar`. Only a form of this
  * site. */
 export async function groupPickAction(
@@ -194,9 +195,11 @@ export async function groupPickAction(
     ? []
     : form.getAll('grupo').filter((g): g is string => typeof g === 'string')
   if (!none && groups.length === 0) return seeOther(`${back}&erro=1`)
+  // Kept groups say so on the pairs (#1099); "Nenhum" kept nothing.
   return answered(
     await engine.run(answerGroupPick({ session, person, groups })),
     back,
+    none ? '' : '&grupos=1',
   )
 }
 

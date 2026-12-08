@@ -1,9 +1,10 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './session-actions'
 import { PostForm } from './kit/post-form'
-import { Alert } from './kit/status'
+import { Alert, Notice } from './kit/status'
+import { GROUP_PICK } from './group-pick.copy'
 import { PAIRWISE } from './pairwise.copy'
 import { FilmCover } from './session-marks'
 
@@ -13,14 +14,28 @@ export type PairwiseLink = { session: string; token: string; person: string }
 /** One of the pair: its tape and, under it, the title and year; a tap on
  * either chooses it. The poster is decorative, so the button's name is the
  * title. */
-function Choice({ film, busy }: { film: PairFilm; busy: boolean }) {
+function Choice({
+  film,
+  busy,
+  chosen,
+  onChoose,
+}: {
+  film: PairFilm
+  busy: boolean
+  /** This one was tapped and its answer is on the way (#1084): it stays
+   * lit while the other fades. */
+  chosen: boolean
+  onChoose: () => void
+}) {
   return (
     <button
       type="submit"
       name="escolha"
       value={film.id}
       disabled={busy}
-      className="flex min-h-[64px] cursor-pointer flex-col items-stretch gap-sm rounded-md border border-line bg-raised p-sm text-left text-control-m text-fg hover:border-fg disabled:cursor-default disabled:opacity-60"
+      onClick={onChoose}
+      data-chosen={busy && chosen ? '' : undefined}
+      className="flex min-h-[64px] cursor-pointer flex-col items-stretch gap-sm rounded-md border border-line bg-raised p-sm text-left text-control-m text-fg hover:border-fg active:border-fg disabled:cursor-default disabled:opacity-60 data-[chosen]:border-2 data-[chosen]:border-fg data-[chosen]:opacity-100"
     >
       <FilmCover
         poster={film.poster}
@@ -66,6 +81,8 @@ type PairwiseProps = {
   /** Who opened the Session: she decides whether the answers become
    * taste. */
   owner?: string | null
+  /** Her Escolha de grupo was just kept (#1099). */
+  kept?: boolean
 }
 
 /** No question left: thanks after the answers, or none to answer. */
@@ -74,11 +91,13 @@ function PairsDone({
   owner,
   back,
   heading,
+  kept,
 }: {
   done: boolean
   owner: string | null
   back: string
   heading: RefObject<HTMLHeadingElement | null>
+  kept: boolean
 }) {
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
@@ -90,6 +109,7 @@ function PairsDone({
       >
         {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
       </h1>
+      {kept && <Notice>{GROUP_PICK.kept}</Notice>}
       <p role="status" className="max-w-[60ch] text-pretty text-fg-2">
         {done ? PAIRWISE.done(owner) : PAIRWISE.none}
       </p>
@@ -114,6 +134,8 @@ function PairFields({
   busy: boolean
   progress: RefObject<HTMLParagraphElement | null>
 }) {
+  // Which film she tapped: one form per pair, so it starts empty.
+  const [chosen, setChosen] = useState<string | null>(null)
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-sm text-caption text-fg-2">
@@ -133,8 +155,15 @@ function PairFields({
       <input type="hidden" name="a" value={pair[0].id} />
       <input type="hidden" name="b" value={pair[1].id} />
       <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
-        <Choice film={pair[0]} busy={busy} />
-        <Choice film={pair[1]} busy={busy} />
+        {pair.map((film) => (
+          <Choice
+            key={film.id}
+            film={film}
+            busy={busy}
+            chosen={chosen === film.id}
+            onChoose={() => setChosen(film.id)}
+          />
+        ))}
       </div>
       <button
         type="submit"
@@ -172,6 +201,7 @@ function PairQuestion({
   failed = false,
   back,
   owner = null,
+  kept = false,
 }: PairwiseProps) {
   const pair = page?.pair ?? null
   const { progress, thanks } = useAnswerFocus(page?.answered ?? 0, pair)
@@ -182,6 +212,7 @@ function PairQuestion({
         owner={owner}
         back={back}
         heading={thanks}
+        kept={kept}
       />
     )
   return (
@@ -199,6 +230,7 @@ function PairQuestion({
           <p className="max-w-[60ch] text-pretty text-fg-2">
             {PAIRWISE.lead(owner)}
           </p>
+          {kept && <Notice>{GROUP_PICK.kept}</Notice>}
           {failed && <Alert>{PAIRWISE.failed}</Alert>}
           {/* One form per pair (#1037): the next pair never inherits the
               last one's post. */}

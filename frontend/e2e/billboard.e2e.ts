@@ -226,7 +226,7 @@ async function markEveryKind(page: Page) {
     bar.getByText(
       // The Já vi marks the Trocar too: "Só filmes que ninguém viu" is on
       // by default (#996).
-      '2 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
+      '2 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
     ),
   ).toBeVisible()
   await expect(bar.getByRole('button', { name: 'Enviar' })).toBeInViewport()
@@ -363,6 +363,52 @@ test('the Dono marks, reloads, sends, and the Cartaz comes back redone', async (
   await expectMarksBack(page, info)
   await refusedPostKeepsReply(page, info, id, bar)
   await sendAndSeeRedone(page, info, id, bar, [seen, swapped, third, fourth])
+})
+
+test('by keyboard, a mark reaches Enviar in a few Tabs, and focus lands on Refeito (#1091)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Pessoa per project')
+  await addPerson('Kika')
+  const id = await openSession('kika', 4)
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${id}`)
+  await expect(cards(page)).toHaveCount(4)
+  await hydrated(page)
+  // Nothing marked: no skip link in the tab order.
+  await expect(page.getByRole('link', { name: 'Ir para Enviar' })).toHaveCount(
+    0,
+  )
+  const swap = card(page, 1).getByRole('button', { name: 'Trocar' })
+  await swap.focus()
+  await page.keyboard.press('Space')
+  await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  // The card's own Já vi, then the skip link: not the whole list.
+  const skip = card(page, 1).getByRole('link', { name: 'Ir para Enviar' })
+  let tabs = 0
+  while (
+    tabs < 6 &&
+    !(await skip.evaluate((el) => el === document.activeElement))
+  ) {
+    await page.keyboard.press('Tab')
+    tabs += 1
+  }
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeVisible()
+  await snap(page, info, 'cartaz-teclado-pular')
+  await page.keyboard.press('Enter')
+  const bar = page.getByRole('region', { name: 'O que você marcou' })
+  await expect(bar.getByRole('button', { name: 'Enviar' })).toBeFocused()
+  await snap(page, info, 'cartaz-teclado-enviar')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?$`),
+  )
+  // The redo is said where the focus is: a screen reader hears it.
+  await expect(
+    page.getByRole('status').filter({ hasText: /^Refeito:/ }),
+  ).toBeFocused()
+  await snap(page, info, 'cartaz-teclado-refeito')
 })
 
 test('in the dark, stars alone only note, and stay on the card (#272)', async ({

@@ -53,6 +53,24 @@ export const JoinNameTaken: Story = {
   },
 }
 
+/** Her name is a Presente's of this Session (#1099): tap it above. */
+export const JoinNameOnList: Story = {
+  render: () => (
+    <GuestJoin
+      session="s"
+      token="k"
+      owner="Bruno"
+      refusal="presente"
+      present="Teo"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(GUEST_JOIN.present('Teo')),
+    ).toBeVisible()
+  },
+}
+
 /** The Session Dono's Conta is at its quota of Pessoas (#527). */
 export const JoinOverQuota: Story = {
   render: () => (

@@ -1,7 +1,7 @@
 import type { Billboard as BillboardModel, BillboardLine } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { KitIcon as Icon } from './kit/icon'
 
@@ -134,10 +134,20 @@ export function Dropped({ billboard }: { billboard: BillboardModel }) {
 export function RedoneToast({ billboard }: { billboard: BillboardModel }) {
   const [closed, setClosed] = useState(false)
   const arrived = billboard.films.filter((film) => film.new).length
-  if (closed || (billboard.dropped.length === 0 && arrived === 0)) return null
+  const shown = !closed && (billboard.dropped.length > 0 || arrived > 0)
+  // The focus comes here once (#1091): after Enviar it fell to the page,
+  // and a screen reader never heard what changed.
+  const toast = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Once, on the page that came back: never again on a later render.
+    toast.current?.focus({ preventScroll: true })
+  }, [])
+  if (!shown) return null
   return (
     <div
+      ref={toast}
       role="status"
+      tabIndex={-1}
       className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-30 mx-auto flex w-fit max-w-[calc(100vw-32px)] items-center gap-sm rounded-md border-2 border-fg bg-raised py-2xs pr-2xs pl-lg text-control-m text-fg"
     >
       <span>{BILLBOARD.redone(billboard.dropped.length, arrived)}</span>

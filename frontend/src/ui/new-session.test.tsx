@@ -744,6 +744,102 @@ describe('the Programas (#402)', () => {
     expect(screen.getByText(/Programa salvo/)).toBeTruthy()
   })
 
+  /** The form as the child Programa's chip leaves it: what the Dono had,
+   * and the Programa's fields on top. */
+  const CHILD_NIGHT: NewSessionDraft = {
+    fields: {
+      attendees: ['bruno', 'iara'],
+      rule: 'default',
+      moods: ['leve', 'pra rir'],
+      noMoods: ['tenso'],
+      child: 0,
+      maxDuration: 110,
+      noSad: true,
+    },
+    reading: null,
+  }
+
+  const chip = (name: string) =>
+    within(screen.getByRole('region', { name: copy.presets })).getByRole(
+      'button',
+      { name },
+    )
+
+  it('keeps the Programa’s chip marked while its fields are as it set them (#1103)', async () => {
+    const user = userEvent.setup()
+    showDraft(CHILD_NIGHT)
+    expect(chip('Noite com as crianças').getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    expect(chip('Encontro').getAttribute('aria-pressed')).toBe('false')
+    // The child's age refines the Programa: it stays marked.
+    await user.click(screen.getByRole('radio', { name: '10' }))
+    expect(chip('Noite com as crianças').getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    // Taking one of its Restrições off unmarks it.
+    await user.click(screen.getByText(copy.details))
+    await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
+    expect(chip('Noite com as crianças').getAttribute('aria-pressed')).toBe(
+      'false',
+    )
+  })
+
+  it('asks the child’s age right under a child Programa, as chips (#1103)', async () => {
+    const user = userEvent.setup()
+    const form = showDraft(CHILD_NIGHT)
+    const region = within(screen.getByRole('region', { name: copy.presets }))
+    const ages = within(
+      region.getByRole('radiogroup', { name: copy.youngestAge }),
+    )
+    expect(
+      ages.getAllByRole('radio').map((r) => r.closest('label')?.textContent),
+    ).toEqual(['L', '10', '12'])
+    expect(
+      (ages.getByRole('radio', { name: 'L' }) as HTMLInputElement).checked,
+    ).toBe(true)
+    // Not again under Mais opções.
+    expect(
+      screen.queryByRole('combobox', { name: copy.child, hidden: true }),
+    ).toBeNull()
+    await user.click(ages.getByRole('radio', { name: '12' }))
+    expect(posted(form)).toMatchObject({ ok: { child: 12 } })
+  })
+
+  it('keeps an age the chips do not offer among them', () => {
+    showDraft({ ...CHILD_NIGHT, fields: { ...CHILD_NIGHT.fields, child: 7 } })
+    const ages = within(
+      screen.getByRole('radiogroup', { name: copy.youngestAge }),
+    )
+    expect(
+      (ages.getByRole('radio', { name: '7' }) as HTMLInputElement).checked,
+    ).toBe(true)
+  })
+
+  it('says one end of the years on the bar', () => {
+    showDraft({
+      ...CHILD_NIGHT,
+      fields: { ...CHILD_NIGHT.fields, since: 1990 },
+    })
+    expect(screen.getByText(/de 1990 em diante/u)).toBeTruthy()
+    cleanup()
+    showDraft({
+      ...CHILD_NIGHT,
+      fields: { ...CHILD_NIGHT.fields, until: 1979, minVotes: 50_000 },
+    })
+    expect(screen.getByText(/até 1979 · 50\.000\+ votos no IMDb/u)).toBeTruthy()
+  })
+
+  it('keeps the child’s age under Mais opções with no child Programa', () => {
+    show()
+    expect(
+      screen.queryByRole('radiogroup', { name: copy.youngestAge }),
+    ).toBeNull()
+    expect(
+      screen.getByRole('combobox', { name: copy.child, hidden: true }),
+    ).toBeTruthy()
+  })
+
   it('shows no Programas when there are none', () => {
     render(<NewSession options={{ ...OPTIONS, presets: [] }} />)
     expect(screen.queryByRole('region', { name: copy.presets })).toBeNull()
@@ -914,11 +1010,11 @@ describe('“Mais opções”', () => {
 })
 
 describe('the bar by Recomendar (#272)', () => {
-  it('says the Restrições as the Cartaz’s label does, and counts the rest', async () => {
+  it('says every Restrição as the Cartaz’s label does (#1103)', async () => {
     showDraft(DRAFT)
     const bar = screen.getByText(/nada lento/u)
     expect(bar.textContent).toBe(
-      'Iara · leve · até 2h · nada lento · nada violento · nada triste · com criança de 7 anos · + 3 limites',
+      'Iara · leve · até 2h · nada lento · nada violento · nada triste · com criança de 7 anos · entre 1990 e 1999 · idioma original: pt · sem “aranha”',
     )
     const user = userEvent.setup()
     await onSheet(user, [

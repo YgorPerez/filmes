@@ -42,8 +42,27 @@ export const Full: Story = {
     const canvas = within(canvasElement)
     const boxes = canvas.getAllByRole('checkbox')
     for (const box of boxes.slice(0, 3)) await userEvent.click(box)
-    await expect(canvas.getByText(GROUP_PICK.picked(3, 3))).toBeVisible()
+    await expect(
+      canvas.getByText(GROUP_PICK.picked(3, 3), { exact: false }),
+    ).toBeVisible()
     await expect(boxes[3]).toBeDisabled()
+  },
+}
+
+/** On a phone too (#1099): two groups a row, and the bar with the count,
+ * Nenhum and Pronto held at the foot of the screen. */
+export const Compact: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const [first, second] = canvas.getAllByRole('checkbox')
+    const top = (box: HTMLElement) =>
+      box.closest('label')!.getBoundingClientRect().top
+    await expect(top(first!)).toBe(top(second!))
+    const send = canvas.getByRole('button', { name: GROUP_PICK.send })
+    await expect(getComputedStyle(send.parentElement!).position).toBe('sticky')
+    await expect(
+      canvas.getByRole('button', { name: GROUP_PICK.none }),
+    ).toBeVisible()
   },
 }
 

@@ -15,6 +15,9 @@ const JOIN_REFUSALS = [
   'nome',
   'longo',
   'existe',
+  // The name is a Presente's of this very Session (#1099): she taps it
+  // above; `quem` says whose.
+  'presente',
   // The Session Dono's Conta keeps as many Pessoas as it may (#527).
   'limite',
   'falha',
@@ -23,11 +26,15 @@ export type JoinRefusal = (typeof JOIN_REFUSALS)[number]
 
 const isJoinRefusal = within(JOIN_REFUSALS)
 
-/** The link's search on its names: the link's, and `entrada` when her
- * name was refused. */
+/** The link's search on its names: the link's, `entrada` when her name
+ * was refused and, for `presente`, `quem`: the Presente's slug. */
 export const guestJoinSearch = (search: Record<string, unknown>) => ({
   ...sessionLinkSearch(search),
   entrada: isJoinRefusal(search.entrada) ? search.entrada : undefined,
+  quem:
+    search.entrada === 'presente' && typeof search.quem === 'string'
+      ? search.quem
+      : undefined,
 })
 
 const linkQuery = (session: string, token: string, person: string) =>

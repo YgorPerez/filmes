@@ -206,7 +206,13 @@ export const BILLBOARD = {
     /** The Painel chosen, in bold in the bar: "Painel: Desconhecido". */
     panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
+    /** After a mark, in each card, only while focused: the bar's Enviar
+     * without the rest of the list (#1091). */
+    skipToSend: 'Ir para Enviar',
     sending: 'Enviando…',
+    /** The status line while a reply that redoes the list runs: the old
+     * list stays on screen until the new one comes (#1084). */
+    redoing: 'Refazendo a lista…',
     nothing: 'Nada marcado ainda.',
     /** The bar's left side before any mark: only what each card shows
      * (#966; the stars are in its fold). */
@@ -245,7 +251,7 @@ export const BILLBOARD = {
             `estrelas em ${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)}`,
           counts.comments > 0 &&
             plural(counts.comments, 'comentário', 'comentários'),
-          counts.addition && 'o acrescentar',
+          counts.addition && 'um acréscimo ao pedido',
           counts.mood && 'outro Clima',
           (counts.bringBack ?? 0) > 0 && `${counts.bringBack} Trazer de volta`,
         ].filter((item): item is string => typeof item === 'string'),

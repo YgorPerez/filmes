@@ -109,6 +109,40 @@ describe('galleryHref', () => {
   })
 })
 
+describe('Classificação até (#1102)', () => {
+  it('reads a badge from L to 16, an age as a number the router writes plainly', () => {
+    expect(gallerySearch({ classificacao: 'L' })).toEqual({
+      classificacao: 'L',
+    })
+    expect(gallerySearch({ classificacao: '12' })).toEqual({
+      classificacao: 12,
+    })
+    expect(gallerySearch({ classificacao: 12 })).toEqual({ classificacao: 12 })
+    for (const off of ['18', '6', 'livre', ''])
+      expect(gallerySearch({ classificacao: off })).toEqual({})
+    expect(defaultStringifySearch({ classificacao: 12 })).toBe(
+      '?classificacao=12',
+    )
+    expect(
+      gallerySearch(defaultParseSearch('?classificacao=10&genero=Animation')),
+    ).toEqual({ genero: 'Animation', classificacao: 10 })
+  })
+
+  it('asks the engine for the badge, counts as a filter and goes into the link', () => {
+    expect(browseRequestOf({ classificacao: 12 }, 'bruno')).toEqual({
+      maxAgeRating: '12',
+      sort: 'votes',
+    })
+    expect(browseRequestOf({ classificacao: 'L' }, 'bruno')).toMatchObject({
+      maxAgeRating: 'L',
+    })
+    expect(filtersOn({ classificacao: 'L', nota: 8 })).toBe(2)
+    expect(galleryHref({ classificacao: 14, genero: 'Drama' })).toBe(
+      '/galeria?genero=Drama&classificacao=14',
+    )
+  })
+})
+
 describe('filtersOn', () => {
   it('counts the filters, not the order', () => {
     expect(filtersOn({})).toBe(0)

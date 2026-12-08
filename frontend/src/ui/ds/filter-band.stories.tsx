@@ -37,6 +37,24 @@ export const Active: Story = {
   },
 }
 
+/** The filters that are no list's value have a chip too (#1102). */
+export const WithOthers: Story = {
+  args: {
+    filters: { genre: { Drama: 'include' } },
+    others: [
+      { key: 'visto', label: 'Não vi' },
+      { key: 'nota', label: 'Nota 8+' },
+    ],
+    onRemoveOther: fn(),
+  },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Tirar Nota 8+' }),
+    )
+    await expect(args.onRemoveOther).toHaveBeenCalledWith('nota')
+  },
+}
+
 export const NoneOn: Story = { args: { filters: {} } }
 
 export const ActiveDark: Story = { decorators: [dark] }
