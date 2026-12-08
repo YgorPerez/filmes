@@ -19,6 +19,7 @@ import {
   hasMarks,
   markCounts,
   movedPanelWords,
+  redoesList,
   marksOf,
   withSwap,
   openStorage,
@@ -310,7 +311,11 @@ function BillboardBody({
   const bar = replying && (
     <ReplyBar
       {...barMarks(billboard, marks)}
-      message={reply.message}
+      message={
+        post?.sending && redoesList(billboard, marks)
+          ? BILLBOARD.reply.redoing
+          : reply.message
+      }
       sending={post?.sending}
       unread={unread}
       ready={hasMarks(reply.text)}

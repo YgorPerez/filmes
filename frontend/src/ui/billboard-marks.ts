@@ -240,6 +240,20 @@ export function markCounts(model: Billboard, marks: Marks) {
   }
 }
 
+/** Whether sending these marks redoes the list: a film leaves (Trocar,
+ * Nunca mais, Já vi), one comes back, the Clima or the Painel changes, or
+ * the acrescentar may ask for more. Stars and comments alone are only
+ * noted (#1084: the bar says "Refazendo a lista…" while it runs). */
+export function redoesList(model: Billboard, marks: Marks): boolean {
+  const counts = markCounts(model, marks)
+  return (
+    counts.swap + counts.never + counts.seen + counts.bringBack > 0 ||
+    counts.addition ||
+    counts.mood ||
+    movedPanelWords(model, marks) !== null
+  )
+}
+
 /** Every film the version's tag Restrições took out (#538). */
 const removedFilms = (model: Billboard) =>
   (model.removed ?? []).flatMap((group) => group.films)
