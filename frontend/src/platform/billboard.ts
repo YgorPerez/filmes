@@ -119,22 +119,19 @@ export function billboardsFromEngine(
       return read.output.notUnderstood
     },
     async answer(id, text, owner) {
-      const reply = await run(answerBillboard({ session: id, text }), {
-        owner,
-      })
+      // Each engine call in a function of its own, so `Server-Timing`
+      // names it (#1084): `replyMarks`, `replyAddition`, `redoRequest`,
+      // `redoList`.
+      const replyMarks = () =>
+        run(answerBillboard({ session: id, text }), { owner })
+      const reply = await replyMarks()
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
       const { keep, moods, panel, dropped, warnings, addition, comments } =
         reply.output
       const { bringBack } = reply.output
-      const read =
-        addition === null
-          ? null
-          : await run(
-              readRequest({ text: addition, fields: ADDITION_FIELDS }),
-              {
-                owner,
-              },
-            )
+      const replyAddition = (words: string) =>
+        run(readRequest({ text: words, fields: ADDITION_FIELDS }), { owner })
+      const read = addition === null ? null : await replyAddition(addition)
       if (read !== null && read.exitCode !== 0) logEngineError(read)
       const reading = read?.exitCode === 0 ? read.output : null
       const note = (more: readonly string[] = []): Note => ({
@@ -154,23 +151,23 @@ export function billboardsFromEngine(
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
-      const asked = await run(sessionRedoRequest(id))
+      const redoRequest = () => run(sessionRedoRequest(id))
+      const asked = await redoRequest()
       if (asked.exitCode !== 0) return { ...asked, stage: 'redo' }
       const chosen = {
         ...asked.output,
         ...(moods !== null && { moods: [...moods] }),
         ...(panel !== null && { panel }),
       }
-      const redone = await run(
-        recommendSession({
-          ...(reading ? withAddition(chosen, reading.request) : chosen),
-          keep: [keep.join(',')],
-          // Trazer de volta (#538): the films come in at the end.
-          ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
-          refillComments: comments.flatMap(({ comment }) => comment ?? []),
-        }),
-        { owner },
-      )
+      const redoList = (request: Parameters<typeof recommendSession>[0]) =>
+        run(recommendSession(request), { owner })
+      const redone = await redoList({
+        ...(reading ? withAddition(chosen, reading.request) : chosen),
+        keep: [keep.join(',')],
+        // Trazer de volta (#538): the films come in at the end.
+        ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
+        refillComments: comments.flatMap(({ comment }) => comment ?? []),
+      })
       if (redone.exitCode !== 0) return { ...redone, stage: 'redo' }
       return {
         exitCode: 0,
