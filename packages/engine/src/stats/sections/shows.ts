@@ -179,7 +179,8 @@ const yearsOf = (all: ReadonlyArray<Episode>) =>
     .toSorted(([a], [b]) => a - b)
     .map(([year, n]) => ({ year, episodes: n }))
 
-/** Whether she has a show in the period, and the years of her episodes:
+/** Whether she has an episode in the period (a Nota of a show alone
+ * brings no Séries tab, #1106), and the years of her episodes:
  * what the page's tabs read when it counts only the films (#1085), without
  * the rest of the section. */
 export const showsPresence = (
@@ -189,8 +190,8 @@ export const showsPresence = (
   { readonly any: boolean; readonly years: ReadonlyArray<number> },
   SqliteError
 > =>
-  Effect.map(herShows(db, set), ({ all, episodes, ids }) => ({
-    any: ids.length > 0 || episodes.length > 0,
+  Effect.map(herShows(db, set), ({ all, episodes }) => ({
+    any: episodes.length > 0,
     years: yearsOf(all).map((y) => y.year),
   }))
 

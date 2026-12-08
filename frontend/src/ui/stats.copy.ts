@@ -41,6 +41,15 @@ export const languageName = (label: string) => {
     .replace(/(n|c|g|ss|r|i)a$/, '$1o')
 }
 
+/** Her Notas of Séries de TV, out of the films' count: why Avaliar and Meu
+ * gosto, which count every Nota, say more (#1106). */
+const showsApart = (n: number) =>
+  n === 0
+    ? ''
+    : n === 1
+      ? ' A Nota de 1 série fica fora desta conta.'
+      : ` As Notas de ${count(n)} séries ficam fora desta conta.`
+
 /** A signed difference to one place: "+1,2", "−0,4", "0". */
 const signed = (value: number) => {
   const text = Math.abs(oneDecimal(value)).toLocaleString('pt-BR')
@@ -65,8 +74,9 @@ export const STATS = {
     shows: 'Séries',
     all: 'Tudo',
   },
-  /** The year tabs (#621). */
-  tabs: { label: 'Período', all: 'Tudo' },
+  /** The year tabs (#621). All time is "Sempre": "Tudo" is the kind
+   * switch's (#1106). */
+  tabs: { label: 'Período', all: 'Sempre' },
   /** A year tab without an Assistida. */
   emptyYear: (own: boolean, name: string, year: number) =>
     own
@@ -96,9 +106,9 @@ export const STATS = {
     caption: 'Quantos filmes com cada Nota, de 1 a 10',
     /** Her Notas of the films seen, the Séries de TV apart (#629): says
      * so, since Meu gosto counts every Nota (#923). */
-    lead: (n: number, mean: number) =>
-      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${oneDecimal(mean).toLocaleString('pt-BR')} de 10.`,
-    none: 'Nenhuma Nota nos filmes vistos.',
+    lead: (n: number, mean: number, shows = 0) =>
+      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${oneDecimal(mean).toLocaleString('pt-BR')} de 10.${showsApart(shows)}`,
+    none: (shows = 0) => `Nenhuma Nota nos filmes vistos.${showsApart(shows)}`,
   },
   decades: {
     title: 'Décadas',
@@ -157,8 +167,9 @@ export const STATS = {
       n === 1 ? 'dia com 2 ou mais filmes' : 'dias com 2 ou mais filmes',
     first: (n: number) => (n === 1 ? 'primeira vez' : 'primeiras vezes'),
     repeats: (n: number) => (n === 1 ? 'Reprise' : 'Reprises'),
-    inYear: (year: number) => `lançados em ${year}`,
-    earlier: 'lançados antes',
+    inYear: (year: number, n: number) =>
+      `${n === 1 ? 'lançado' : 'lançados'} em ${year}`,
+    earlier: (n: number) => (n === 1 ? 'lançado antes' : 'lançados antes'),
     heat: (year: number) => `Filmes por dia em ${year}`,
     months: 'Filmes por mês',
     monthsHead: ['Mês', 'Filmes'] as const,

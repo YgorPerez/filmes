@@ -20,6 +20,14 @@ it('counts one and many in the tiles and the notes', () => {
     '1 filme sem duração conhecida ficou fora das horas.',
   )
   expect(STATS.ratings.lead(1, 8)).toBe('1 Nota de filme, média 8 de 10.')
+  expect(STATS.ratings.lead(995, 7.14, 1)).toBe(
+    '995 Notas de filmes, média 7,1 de 10. A Nota de 1 série fica fora desta conta.',
+  )
+  expect(STATS.ratings.none(2)).toBe(
+    'Nenhuma Nota nos filmes vistos. As Notas de 2 séries ficam fora desta conta.',
+  )
+  expect(STATS.calendar.inYear(2025, 1)).toBe('lançado em 2025')
+  expect(STATS.calendar.earlier(2)).toBe('lançados antes')
   expect(STATS.back(true, 'Bruno')).toBe('Você')
   expect(STATS.link(true, 'Bruno')).toBe('Suas estatísticas')
   expect(STATS.link(false, 'Bruno')).toBe('Estatísticas de Bruno')

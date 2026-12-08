@@ -66,8 +66,14 @@ export function CalendarSlip({
         />
         {year !== null && released !== null && (
           <>
-            <StatTile value={released.inYear} label={copy.inYear(year)} />
-            <StatTile value={released.earlier} label={copy.earlier} />
+            <StatTile
+              value={released.inYear}
+              label={copy.inYear(year, released.inYear)}
+            />
+            <StatTile
+              value={released.earlier}
+              label={copy.earlier(released.earlier)}
+            />
           </>
         )}
       </div>

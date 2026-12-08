@@ -127,6 +127,17 @@ test('the year in numbers: films, viewings, Reprises, release year and the strea
   })
 })
 
+test('nobody seen twice: no director nor actor, not the first of a tie at 1 (#1106)', async () => {
+  const fixture = await withOlgaYear(useFixture())
+
+  // 2024 has one film of hers, O Farol de Areia: everyone in it is at 1.
+  const review = await fixture.ok(yearInReview({ person: 'olga', year: 2024 }))
+
+  expect(review.totals.films).toBe(1)
+  expect(review.director).toBeNull()
+  expect(review.actor).toBeNull()
+})
+
 test('a year without Assistidas is empty, not an error', async () => {
   const fixture = await withOlgaYear(useFixture())
 
