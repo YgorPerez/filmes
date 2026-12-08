@@ -101,3 +101,20 @@ it('on the Cartaz, folds every grid under one line (#1036)', () => {
     fold.contains(screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })),
   ).toBe(true)
 })
+
+it('names the Dono who looks as “Você”, first (#1096)', () => {
+  render(
+    <SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" viewer="iara" />,
+  )
+  expect(screen.getByText('Você e Teo têm filmes para marcar')).toBeTruthy()
+  const own = screen.getByRole('form', { name: 'Filmes que você já viu' })
+  expect(own.closest('details')?.querySelector('summary')?.textContent).toMatch(
+    /^Você: \d+ filmes? para marcar$/u,
+  )
+  expect(
+    own.querySelector<HTMLInputElement>('input[name="presente"]')?.value,
+  ).toBe('iara')
+  expect(
+    screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') }),
+  ).toBeTruthy()
+})

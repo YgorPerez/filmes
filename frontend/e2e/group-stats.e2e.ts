@@ -34,7 +34,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
   await page.getByRole('link', { name: 'Estatísticas deste grupo' }).click()
   await expect(page).toHaveURL(/\/estatisticas\/grupo\?p=bruno,rosa,vera$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Estatísticas de Bruno, Rosa e Vera',
+    'Suas estatísticas com Rosa e Vera',
   )
   const chosen = page.getByRole('region', { name: 'Filmes escolhidos' })
   await expect(
@@ -66,7 +66,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
   await page.getByRole('link', { name: 'Estatísticas', exact: true }).click()
   await expect(page).toHaveURL(/\/estatisticas\/grupo\?p=bruno$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Estatísticas de Bruno',
+    'Suas estatísticas',
   )
   await expect(
     page

@@ -364,6 +364,8 @@ function SessionSeenCheck({
       people={page.seenCheck ?? []}
       action={`${sessionPath(page.session.id)}/vistos`}
       kind={page.billboard ? titleKind(page.billboard) : 'film'}
+      // The Dono who looks is "Você", as in the head (#1096).
+      viewer={page.billboard?.attendees.find((p) => p.owner)?.slug}
     />
   )
 }

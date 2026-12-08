@@ -82,7 +82,7 @@ test('the Dono marks three films Teo has seen and the next version has none of t
   const grid = page.getByRole('form', { name: 'Filmes que Teo já viu' })
   await expect(grid).toBeHidden()
   // One line over the Cartaz (#1036), then Teo's own.
-  await page.getByText(/^Bruno e Teo têm filmes para marcar$/u).click()
+  await page.getByText(/^Você e Teo têm filmes para marcar$/u).click()
   await unfold(page, /^Teo: \d+ filmes para marcar$/u, grid)
   await snap(page, info, 'quem-ja-viu-antes')
 

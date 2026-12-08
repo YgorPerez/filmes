@@ -285,7 +285,7 @@ test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
   await loginAsBruno(page)
   await page.goto('/pessoas/bruno/comparar/quim')
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Bruno e Quim' }),
+    page.getByRole('heading', { level: 1, name: 'Você e Quim' }),
   ).toBeVisible()
   await expect(
     section(page, 'Notas').getByRole('table', {
