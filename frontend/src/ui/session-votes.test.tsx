@@ -196,6 +196,7 @@ it('a flick casts a short drag; the same drag held still before it lifts does no
   finger('pointerDown', 200, 400, 2000)
   finger('pointerMove', 200, 360, 2030)
   finger('pointerUp', 200, 350, 2040)
+  fireEvent.click(screen.getByRole('button', { name: VOTES.again.no }))
   expect(posted()).toEqual([
     ['versao', '2'],
     ['nao', 'tt9000101'],
@@ -250,6 +251,7 @@ it('a Voto flies the card off its way and the next one comes from behind; the bu
   expect(behind().join()).toContain('Noite de Estreia')
 
   await user.click(screen.getByRole('button', { name: VOTES.like }))
+  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
   onFilm('Pequenos Milagres')
   expect(offBy().y).toBeLessThan(-window.innerHeight)
   // While it flies, nothing else answers.
@@ -826,9 +828,9 @@ it('the page title asks Sim ou não over the cards and says Revise on the recap'
   const title = () => screen.getByRole('heading', { level: 1 }).textContent
   expect(title()).toBe(VOTES.title)
   // The arrow keys show only where there is a keyboard; both clauses exist.
-  expect(screen.getByText(VOTES.hint.touch).className).toContain(
-    'keyboard:hidden',
-  )
+  expect(
+    screen.getByText(VOTES.hint.touch.replaceAll('\u00a0', ' ')).className,
+  ).toContain('keyboard:hidden')
   // The matcher reads the hint's no-break spaces as spaces.
   expect(
     screen.getByText(VOTES.hint.keys.replaceAll('\u00a0', ' ')).className,
@@ -1053,6 +1055,7 @@ it('Já vi, mas reveria in the sheet goes with her Voto; a vi on the film wins o
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   await user.click(sheetOf().getByRole('button', { name: REWATCH.sheet }))
   await user.click(sheetOf().getByRole('button', { name: VOTES.like }))
+  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
 
   expect(posted()).toEqual([
     ['versao', '2'],
@@ -1067,11 +1070,13 @@ it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts
   render(<VoteCards deck={DECK} action="/participar/votos" />)
 
   await user.click(screen.getByRole('button', { name: VOTES.like }))
+  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
   expect(screen.getByRole('status').textContent).toBe(
     VOTES.now(2, 3, 'Pequenos Milagres'),
   )
   await user.keyboard('{ArrowDown}')
   await user.keyboard('{ArrowUp}')
+  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
 
   expect(screen.getByRole('status').textContent).toBe(VOTES.end)
   expect(
@@ -1117,6 +1122,9 @@ it('a drag up is vi e gostei and down vi e não gostei, with their stickers', ()
   expect(screen.getByText(VOTES.stampLike, STAMP)).toBeTruthy()
   expect(card().style.transform).toBe('translate(0px, -60px) rotate(0deg)')
   fireEvent.pointerUp(card(), { clientX: 210, clientY: 250 })
+  // Vi e gostei asks first: the card waits where it was (#1100).
+  expect(card().style.transform).toBe('')
+  fireEvent.click(screen.getByRole('button', { name: VOTES.again.no }))
   fireEvent.transitionEnd(card())
 
   fireEvent.pointerDown(card(), { clientX: 200, clientY: 300 })
@@ -1130,6 +1138,51 @@ it('a drag up is vi e gostei and down vi e não gostei, with their stickers', ()
     ['gostei', 'tt9000101'],
     ['naogostei', 'tt9000601'],
   ])
+})
+
+it('Vi e gostei asks "Veria de novo hoje?": Sim is her reveria and a sim, marked on the recap (#1100)', async () => {
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+
+  await user.click(screen.getByRole('button', { name: VOTES.like }))
+  // The question takes the buttons' place and the focus; the card stays.
+  expect(document.activeElement?.textContent).toBe(VOTES.again.ask)
+  expect(screen.queryByRole('button', { name: VOTES.like })).toBeNull()
+  onFilm('O Farol de Areia')
+  // Voltar puts the buttons back, on the same card.
+  await user.click(screen.getByRole('button', { name: VOTES.again.cancel }))
+  onFilm('O Farol de Areia')
+
+  await user.keyboard('{ArrowUp}')
+  await user.click(screen.getByRole('button', { name: VOTES.again.yes }))
+  onFilm('Pequenos Milagres')
+  await user.click(screen.getByRole('button', { name: VOTES.like }))
+  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+
+  const row = (title: string) =>
+    screen.getByRole('group', { name: VOTES.voteOn(title) }).parentElement!
+  expect(within(row('O Farol de Areia')).getByText(REWATCH.label)).toBeTruthy()
+  expect(within(row('Pequenos Milagres')).queryByText(REWATCH.label)).toBeNull()
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['gostei', 'tt9000601'],
+    ['nao', 'tt9000701'],
+    ['reveria', 'tt9000101'],
+  ])
+})
+
+it('her sheet says plainly when nothing is known of her, not "sem fato" (#1100)', async () => {
+  const user = userEvent.setup()
+  const films = DECK.films.map((f) => ({
+    ...f,
+    sheet: f.sheet && { ...f.sheet, lines: [], withoutFact: ['iara'] },
+  }))
+  render(<VoteCards deck={{ ...DECK, films }} action="/participar/votos" />)
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  expect(sheetOf().getByText(VOTES.unknownTaste)).toBeTruthy()
+  expect(sheetOf().queryByText(/sem fato/u)).toBeNull()
 })
 
 it('without a sheet the card still votes, and the sheet has the titles and the card’s Ficha técnica alone', async () => {

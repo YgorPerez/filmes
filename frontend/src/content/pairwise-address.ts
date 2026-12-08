@@ -17,8 +17,13 @@ export function pairwisePath(
   return `/participar/perguntas?${query}`
 }
 
-/** The page's search: the link's, and `erro` when an answer was not kept. */
+const one = (value: unknown) =>
+  value === 1 || value === '1' ? (1 as const) : undefined
+
+/** The page's search: the link's, `erro` when an answer was not kept and
+ * `grupos` right after her Escolha de grupo was kept (#1099). */
 export const pairwiseSearch = (search: Record<string, unknown>) => ({
   ...sessionLinkSearch(search),
-  erro: search.erro === 1 || search.erro === '1' ? (1 as const) : undefined,
+  erro: one(search.erro),
+  grupos: one(search.grupos),
 })

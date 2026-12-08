@@ -731,6 +731,28 @@ test('the Dono shares the current films with a Presente who has no login', async
     )
     await expect(participant.getByRole('link', { name: 'Iara' })).toHaveCount(0)
     await snap(participant, info, 'sessao-escolher-presente')
+    // "Não estou na lista" with a name on it says to tap it; with the name
+    // of a Pessoa of filmes out of this Session, to add a surname (#1099).
+    const join = async (typed: string) => {
+      const fold = participant.locator('details', {
+        hasText: 'Não estou na lista',
+      })
+      if (!(await fold.evaluate((d) => (d as HTMLDetailsElement).open)))
+        await fold.getByText('Não estou na lista').click()
+      await fold.getByRole('textbox', { name: /Seu nome/u }).fill(typed)
+      await fold.getByRole('button', { name: 'Entrar na noite' }).click()
+    }
+    await join(name.toLocaleLowerCase('pt-BR'))
+    await expect(
+      participant.getByText(`${name} já está na lista: toque no nome acima.`),
+    ).toBeVisible()
+    await snap(participant, info, 'sessao-nome-na-lista')
+    await join('Iara')
+    await expect(
+      participant.getByText(
+        'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
+      ),
+    ).toBeVisible()
     const choice = participant.getByRole('link', { name, exact: true })
     const selected = new URL((await choice.getAttribute('href')) ?? '', href)
     const selectedPage = await participant.goto(selected.href)
@@ -952,8 +974,13 @@ async function pickAGroup(participant: Page, info: TestInfo) {
     await expect(groups.getByRole('checkbox', { name: group })).toBeVisible()
   await snap(participant, info, 'escolha-de-grupo')
   await groups.getByRole('checkbox', { name: FIXTURE_GROUPS[0] }).check()
-  await expect(groups).toContainText('1 de 3 escolhidos')
+  await expect(groups).toContainText('1 de 3')
+  // The bar holds Pronto and Nenhum on the screen, groups two a row
+  // (#1099).
+  await expect(groups.getByRole('button', { name: 'Pronto' })).toBeInViewport()
+  await expect(groups.getByRole('button', { name: 'Nenhum' })).toBeInViewport()
   await groups.getByRole('button', { name: 'Pronto' }).click()
+  await expect(participant.getByText('Grupos guardados.')).toBeVisible()
 }
 
 /** Picks a group, then prefers one film of the first pair and has not
@@ -1497,11 +1524,16 @@ async function swipeTwoSeen(
     participant.getByRole('heading', { name: title })
   await expect(card(first)).toBeVisible()
   // Before the deck hydrates a drag does nothing: drag again until the
-  // card answers.
+  // card answers. Up is Vi e gostei, which asks first whether she would
+  // watch it again tonight (#1100).
+  const again = participant.getByText('Veria de novo hoje?')
   await expect(async () => {
-    if (await card(first).isVisible()) await dragCard(participant, -200)
-    await expect(card(second)).toBeVisible({ timeout: 1000 })
+    if (!(await again.isVisible())) await dragCard(participant, -200)
+    await expect(again).toBeVisible({ timeout: 1000 })
   }).toPass()
+  await snap(participant, info, 'sessao-vi-veria')
+  await participant.getByRole('button', { name: 'Não, já basta' }).click()
+  await expect(card(second)).toBeVisible()
   await dragCard(participant, 200)
   await expect(card(third)).toBeVisible()
   await participant.getByRole('button', { name: 'Sim', exact: true }).click()

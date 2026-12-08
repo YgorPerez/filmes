@@ -33,6 +33,21 @@ it('posts her name with the link, folded until a refusal opens it', () => {
   expect(screen.getByText(/Quem abriu a Sessão pode tirar/u)).toBeTruthy()
 })
 
+it("says a Presente's name is on the list above, by her name (#1099)", () => {
+  render(
+    <GuestJoin
+      session="s"
+      token="k"
+      owner="Bruno"
+      refusal="presente"
+      present="fasubi"
+    />,
+  )
+  expect(
+    screen.getByText('Fasubi já está na lista: toque no nome acima.'),
+  ).toBeTruthy()
+})
+
 it('gives a guest her Letterboxd, Trakt and file forms, with the refusal under its own', () => {
   const { container } = render(
     <GuestImport guest action={ACTION} back="/participar" refusal="usuario" />,
