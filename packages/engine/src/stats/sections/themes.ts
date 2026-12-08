@@ -68,7 +68,7 @@ const moods = (
     const rows: Array<Row> = []
     for (const mood of yield* readMoods) {
       if (mood.popularity !== null) continue
-      const of = yield* moodFilms(db, [mood], weights, asJson(set.films))
+      const of = yield* moodFilms(db, [mood], weights, asJson(set.films), 'few')
       for (const row of films)
         if (of.has(text(row, 'filme_id')))
           rows.push({ ...row, chave: mood.name, rotulo: mood.name })

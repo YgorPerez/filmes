@@ -57,6 +57,8 @@ import {
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
 import { displayTitleSql } from './title.ts'
+import { genreLabels } from './genre-label.ts'
+import { listText } from '../evidence/wording.ts'
 
 export interface FilmPageRequest {
   /** The film's Catálogo id (tt...). */
@@ -342,6 +344,8 @@ const roundOf = (
       panel: (yield* resolvePanel(undefined)).values,
       tags: [],
       scales,
+      // A genre's words as a Session says them (#1086): never in English.
+      genreLabel: yield* genreLabels,
     }
   })
 
@@ -439,17 +443,57 @@ const viewerOf = (
             },
       // Her Já visto is in her facts above the lines (#930): as a line, it
       // opened the list as what weighs most against the film.
-      lines: evidence
-        .filter((e) => e.shown && !e.seen && e.filmId === id)
-        .sort(strongestFirst(round.weights))
-        .map((e) => ({
-          strength: e.strength,
-          text: e.text,
-          source: e.source,
-          against: contribution(e, round.weights) < 0,
-        })),
+      lines: mergeGenres(
+        evidence
+          .filter((e) => e.shown && !e.seen && e.filmId === id)
+          .sort(strongestFirst(round.weights))
+          .map((e) => ({
+            strength: e.strength,
+            text: e.text,
+            source: e.source,
+            against: contribution(e, round.weights) < 0,
+          })),
+      ),
     }
   })
+
+/** A genre's metadado agregado: "do gênero drama, como 12 filmes a que deu
+ * nota alta: A (2001), B (2003) e C (2010)". */
+const GENRE_LINE =
+  /^do gênero (.+?), como \d+ (filmes?|séries?|títulos?) a que deu nota alta(?:: |, entre eles )(.+)$/u
+
+const PLURAL: Readonly<Record<string, string>> = {
+  filme: 'filmes',
+  série: 'séries',
+  título: 'títulos',
+}
+
+/** The genre lines as one, where the strongest of them stood (#1086):
+ * "dos gêneros drama, crime e noir, como filmes a que deu nota alta: A
+ * (2001), B (2003) e C (2010)", with the strongest one's Força, Fonte and
+ * films. A person with many Notas had one line per genre, and they buried
+ * the director and the writing. Only the page merges them: the Evidence a
+ * Session records stays one per genre. */
+const mergeGenres = (
+  lines: ReadonlyArray<FilmPageLine>,
+): ReadonlyArray<FilmPageLine> => {
+  const genres = lines.flatMap((line) => {
+    const match = line.against ? null : GENRE_LINE.exec(line.text)
+    return match
+      ? [{ line, label: match[1]!, noun: match[2]!, films: match[3]! }]
+      : []
+  })
+  const [strongest] = genres
+  if (strongest === undefined || genres.length < 2) return lines
+  const merged: FilmPageLine = {
+    ...strongest.line,
+    text: `dos gêneros ${listText(genres.map((g) => g.label))}, como ${PLURAL[strongest.noun] ?? strongest.noun} a que deu nota alta: ${strongest.films}`,
+  }
+  const absorbed = new Set(genres.map((g) => g.line))
+  return lines.flatMap((line) =>
+    line === strongest.line ? [merged] : absorbed.has(line) ? [] : [line],
+  )
+}
 
 /** The page of film `id`. Fails `unknown_target` on an id out of the
  * Catálogo. Without a TMDB key, poster, Portuguese title, synopsis and

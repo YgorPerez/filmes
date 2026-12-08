@@ -6,7 +6,7 @@ import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull } from '../../sqlite/row.ts'
 import { asJson, type FilmSet } from '../film-set.ts'
-import { scaleRatings } from './ratings.ts'
+import { scaleRatingOf } from './ratings.ts'
 
 export interface StatsDecade {
   /** Its first year: 1990 for the 1990s. */
@@ -19,12 +19,13 @@ export interface StatsDecade {
 }
 
 const DECADES = (set: FilmSet) => `
-SELECT f.ano / 10 * 10 AS decada, count(*) AS filmes,
-       count(r.nota) AS notas, avg(r.nota) AS media
-FROM json_each(?2) j
-JOIN filmes f ON f.id = j.value
-LEFT JOIN (${scaleRatings(set)}) r ON r.filme_id = j.value
-WHERE f.ano IS NOT NULL
+SELECT decada, count(*) AS filmes, count(nota) AS notas, avg(nota) AS media
+FROM (
+  SELECT f.ano / 10 * 10 AS decada, ${scaleRatingOf(set, 'j.value')} AS nota
+  FROM json_each(?2) j
+  JOIN filmes f ON f.id = j.value
+  WHERE f.ano IS NOT NULL
+)
 GROUP BY decada ORDER BY decada
 `
 

@@ -39,6 +39,11 @@ type Query = readonly [string, ReadonlyArray<string | number>]
 const own = (alias: string, source: string, limit: number) =>
   `EXISTS (SELECT 1 FROM posicoes_das_tags p WHERE p.fonte = '${source}' AND p.filme_id = ${alias}.filme_id AND p.tag = ${alias}.tag AND p.posicao <= ${limit})`
 
+/** How a membership query reads `within`: `wide` (the Candidatos, many)
+ * keeps the planner off the film's key and reads the Clima's genres and
+ * tags; `few` (one Pessoa's films, #1085) looks each film up by its key. */
+export type WithinSize = 'wide' | 'few'
+
 /** A query of the ids of the films of one of the Climas (none of
  * popularity), with its parameters: the membership test of "Só de um Clima",
  * which the Galeria's Clima filter shares (#557). With `within`, a JSON array
@@ -47,6 +52,7 @@ export const moodMembership = (
   moods: ReadonlyArray<Mood>,
   weights: Weights,
   within?: string,
+  size: WithinSize = 'wide',
 ): {
   readonly sql: string
   readonly params: ReadonlyArray<string | number>
@@ -62,7 +68,7 @@ export const moodMembership = (
   const among =
     within === undefined
       ? ''
-      : ' AND +filme_id IN (SELECT value FROM json_each(?))'
+      : ` AND ${size === 'wide' ? '+' : ''}filme_id IN (SELECT value FROM json_each(?))`
   const withinParams = within === undefined ? [] : [within]
   const queries: Array<[string, ReadonlyArray<string | number>]> = []
   if (genres.length > 0)
@@ -144,9 +150,10 @@ export const moodFilms = (
   moods: ReadonlyArray<Mood>,
   weights: Weights,
   within: string,
+  size: WithinSize = 'wide',
 ): Effect.Effect<Set<string>, SqliteError> =>
   Effect.gen(function* () {
-    const { sql, params } = moodMembership(moods, weights, within)
+    const { sql, params } = moodMembership(moods, weights, within, size)
     const rows = yield* db.all(sql, ...params)
     return new Set(rows.map((row) => text(row, 'filme_id')))
   })

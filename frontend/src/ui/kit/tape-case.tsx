@@ -3,9 +3,12 @@ import { TmdbImage, type ImageLoad } from './tmdb-image'
 
 // A film's cover in the Sala de cinema (#1035): the 2:3 poster on the
 // sunken tone, as `ds/poster.tsx` draws it, with no black case around it.
-// Without a poster, the title sits at the foot, condensed, the way a
-// cinema's board writes a title it has no art for; a narrow cover shows
-// only the title's initial (`FilmCover`'s `small`).
+// Without a poster, the title sits at the top, condensed, the way a
+// cinema's board writes a title it has no art for, in a size and margin
+// that shrink with the cover (`cover-title`), so a long word wraps whole
+// and never runs off the edge (#1105); a narrow cover shows only the
+// title's initial (`FilmCover`'s `small`). The cover is a size container:
+// the width comes from `className` or the parent, never from the title.
 
 export function TapeCase({
   cover,
@@ -20,9 +23,11 @@ export function TapeCase({
   className?: string
 }) {
   return (
-    <div className={`relative flex shrink-0 flex-col self-start ${className}`}>
+    <div
+      className={`@container relative flex shrink-0 flex-col self-start ${className}`}
+    >
       <div
-        className={`relative flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-md bg-sunken font-ui text-fg font-stretch-condensed ${small ? 'p-1 text-overline break-words hyphens-auto' : 'p-2.5 text-poster-title'}`}
+        className={`relative flex aspect-[2/3] flex-col justify-start overflow-hidden rounded-md bg-sunken font-ui text-fg font-stretch-condensed break-words hyphens-auto ${small ? 'p-1 text-overline' : 'cover-title'}`}
       >
         {cover}
       </div>

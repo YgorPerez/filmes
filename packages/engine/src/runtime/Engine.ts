@@ -23,6 +23,7 @@ import { AccountAccess } from './AccountAccess.ts'
 import { EngineError, type ErrorCode, type ErrorReason } from './EngineError.ts'
 import { Environment, type Vars } from './Environment.ts'
 import { Owner } from './Owner.ts'
+import { Timing } from './Timing.ts'
 import { ResultCache } from './ResultCache.ts'
 import { Run } from './Run.ts'
 import { Today } from './Today.ts'
@@ -129,6 +130,9 @@ export interface RunOptions {
    * and their Sessions. Without it, the Conta that is `owner`; `null`, or
    * neither, sees everything (a script, the Session link). */
   readonly account?: string | null
+  /** Hears how long each named part of the call took (`timedPart`, #1085),
+   * for the app's `Server-Timing`. */
+  readonly onTiming?: (name: string, ms: number) => void
 }
 
 export interface Engine {
@@ -164,6 +168,7 @@ export const makeEngine = (
           effect.pipe(
             Effect.provide(Run.layer),
             Effect.provideService(Owner, runOptions.owner ?? null),
+            Effect.provideService(Timing, runOptions.onTiming ?? null),
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),
           ),

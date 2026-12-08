@@ -58,6 +58,7 @@ export {
   type BrowsePage,
   type BrowseRequest,
   type BrowseSort,
+  warmGallery,
 } from './catalog/browse.ts'
 export {
   AWARD_STATUSES,
@@ -1371,7 +1372,9 @@ export {
   personStats,
   type PersonStats,
   type PersonStatsRequest,
+  type StatsKind,
   type StatsList,
+  type StatsTabs,
 } from './stats/person-stats.ts'
 export type { FilmListProgress } from './stats/progress/film-lists.ts'
 export type {

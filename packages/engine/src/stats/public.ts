@@ -33,7 +33,7 @@ export type PublicStats = {
     PersonStats['progress'],
     'lists' | 'awards' | 'topRated' | 'series'
   >
-} & Omit<PersonStats, 'person' | 'period' | 'list' | 'progress'>
+} & Omit<PersonStats, 'person' | 'period' | 'list' | 'progress' | 'kind'>
 
 export interface PublicYearInReviewInput {
   readonly handle: string
