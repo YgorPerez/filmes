@@ -44,6 +44,22 @@ const PUBLIC_SCALE_RATINGS = `SELECT filme_id, nota FROM (
 export const scaleRatings = (set: Pick<FilmSet, 'audience'>): string =>
   set.audience === 'self' ? SCALE_RATINGS : PUBLIC_SCALE_RATINGS
 
+/** Her Escala's Nota of the film `film` (a column of the outer query), as
+ * `audience` may see it, 0,5 to 5, or NULL: the Nota in force of the film,
+ * as `scaleRatings` picks it, read through the index on (pessoa,
+ * filme_id). A section that joins her Notas to many rows reads them this
+ * way: the join to `scaleRatings` read every Nota of hers again for each
+ * row, its subquery having no index (#1085). */
+export const scaleRatingOf = (
+  set: Pick<FilmSet, 'audience'>,
+  film: string,
+): string => `(SELECT CASE WHEN n.tipo = 'nota' AND NOT n.par_a_par
+                    THEN n.nota END
+  FROM notas n WHERE n.pessoa = ?1 AND n.filme_id = ${film}${
+    set.audience === 'self' ? '' : ` AND n.fato_id NOT IN (${PRIVATE_DIARY})`
+  }
+  ORDER BY n.data DESC, n.fato_id LIMIT 1)`
+
 /** A Nota of 0,5 to 5 on 1 to 10. */
 const outOfTen = (rating: number): number =>
   Math.min(10, Math.max(1, Math.round(rating * 2)))
