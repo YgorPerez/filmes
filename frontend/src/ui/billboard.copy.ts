@@ -207,6 +207,9 @@ export const BILLBOARD = {
     panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
     sending: 'Enviando…',
+    /** The status line while a reply that redoes the list runs: the old
+     * list stays on screen until the new one comes (#1084). */
+    redoing: 'Refazendo a lista…',
     nothing: 'Nada marcado ainda.',
     /** The bar's left side before any mark: only what each card shows
      * (#966; the stars are in its fold). */
