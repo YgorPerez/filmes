@@ -18,6 +18,7 @@ import type {
 } from '#/platform/setup-guide'
 import { Home } from './home'
 import { HOME } from './home.copy'
+import { SHOWS } from './show-progress.fixture'
 
 afterEach(cleanup)
 
@@ -452,6 +453,42 @@ describe('Home, the first visit (#1109)', () => {
     expect(
       screen.queryByRole('button', { name: 'Ver como conectar' }),
     ).toBeNull()
+  })
+
+  it('keeps Continuar assistindo and the Stremio question under the guide (#1128)', () => {
+    const { container } = render(
+      <Home
+        home={{ ...SET_UP, ...guiding({}, 0) }}
+        shows={SHOWS}
+        reminder={<section aria-label="Perguntas do Stremio" />}
+        toTell="/contar"
+      />,
+    )
+    const html = container.innerHTML
+    const shows = screen.getByRole('heading', { name: 'Continuar assistindo' })
+    const stremio = screen.getByRole('region', { name: 'Perguntas do Stremio' })
+    expect(html.indexOf('Para começar')).toBeLessThan(
+      html.indexOf('Continuar assistindo'),
+    )
+    expect(
+      guide()!.compareDocumentPosition(stremio) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(shows).toBeTruthy()
+    // The rest still waits for her first Nota.
+    expect(screen.queryByRole('link', { name: 'Pedir filme' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Mais em Hoje' })).toBeNull()
+  })
+
+  it('with no show and no question, the first visit is still the guide alone', () => {
+    const { container } = render(
+      <Home
+        home={{ ...SET_UP, ...guiding({}, 0) }}
+        shows={{ ...SHOWS, watching: [] }}
+        reminder={null}
+      />,
+    )
+    expect(container.querySelectorAll('main > *')).toHaveLength(1)
   })
 
   it('keeps what comes after for once she has a Nota', () => {
