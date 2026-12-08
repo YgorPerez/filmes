@@ -462,17 +462,23 @@ test('the Continuar bar names a Presente of another Conta and says every limit (
   await engineRun((engine) =>
     engine.run(
       // With no Conta, as the Link da Sessão runs: it sees both.
-      recommendSession({ attendees: [dora.person, lia.slug], count: 3 }),
+      recommendSession({
+        attendees: [dora.person, 'iara', lia.slug],
+        count: 3,
+      }),
     ),
   )
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
+  // The bar comes only with a Presente in common besides Dora (#1117):
+  // Lia is no one Dora's Conta can check, Iara is.
+  await page.getByRole('checkbox', { name: 'Iara' }).check()
   await page.getByText('Mais opções', { exact: true }).click()
   await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
   await page.getByLabel('Lançado até', { exact: false }).fill('1999')
   await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
   const bar = page.locator('[data-action-bar]')
-  await expect(bar).toContainText(`Sessão de hoje com ${lia.name}`)
+  await expect(bar).toContainText(`Sessão de hoje com Iara e ${lia.name}`)
   await expect(bar).not.toContainText(lia.slug)
   await expect(bar).toContainText('entre 1990 e 1999')
   await expect(bar).not.toContainText('limite')
@@ -2154,6 +2160,29 @@ test('a new Session offers to continue today’s open one, which gets a new vers
     request: 'algo leve',
     attendees: expect.arrayContaining([dono, 'iara', 'teo']),
   })
+})
+
+test('a new Session with nobody of today’s open one opens another with plain Recomendar (#1117)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const { person: dono, email } = await ownOwner('Dalva')
+  const opened = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [dono, 'iara'], count: 3 }), {
+      owner: dono,
+    }),
+  )
+  await loginAs(page, email)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
+
+  await expect(page).toHaveURL(/\/sessoes\/(?!nova)[^/?]+(\?|$)/u)
+  await expect(
+    page.getByRole('button', { name: 'Continuar nela' }),
+  ).toHaveCount(0)
+  expect(page.url()).not.toContain(opened.session.id)
 })
 
 test('a told Session and a Dono who was not there get no form', async ({

@@ -111,25 +111,48 @@ it('offers the popular tags as checkboxes before the JavaScript (#588)', () => {
   expect(doc.querySelector('input[type="search"][name="tags"]')).toBeNull()
 })
 
-it('with an open Session of today, offers Continuar nela beside Recomendar and no empty "Abrir outra" (#933)', () => {
-  const doc = page(
-    renderToString(
-      <NewSession
-        options={{
-          ...OPTIONS,
-          today: {
-            id: '2026-11-20-bruno',
-            openedAt: '2026-11-20T23:05:00.000Z',
-            attendees: [{ person: 'bruno', name: 'Bruno', owner: true }],
-          },
-        }}
-      />,
-    ),
-  )
-  const buttons = [...doc.querySelectorAll('button[type="submit"]')].map(
+const TODAY = {
+  id: '2026-11-20-bruno-iara',
+  openedAt: '2026-11-20T23:05:00.000Z',
+  attendees: [
+    { person: 'bruno', name: 'Bruno', owner: true },
+    { person: 'iara', name: 'Iara', owner: false },
+  ],
+}
+const WITH_IARA = {
+  ...OPTIONS,
+  people: [...OPTIONS.people, { person: 'iara', name: 'Iara', owner: false }],
+  today: TODAY,
+}
+const submits = (html: string) =>
+  [...page(html).querySelectorAll('button[type="submit"]')].map(
     (b) => b.textContent,
   )
-  expect(buttons).toContain(SESSIONS.form.continueToday)
-  expect(buttons).toContain(SESSIONS.form.submit)
-  expect(doc.body.textContent).not.toContain(SESSIONS.form.another)
+
+it('with an open Session of today and a Presente of it checked, offers Continuar nela beside Recomendar and no empty "Abrir outra" (#933, #1117)', () => {
+  const html = renderToString(
+    <NewSession options={WITH_IARA} attendees={['bruno', 'iara']} />,
+  )
+  expect(submits(html)).toContain(SESSIONS.form.continueToday)
+  expect(submits(html)).toContain(SESSIONS.form.submit)
+  expect(page(html).body.textContent).not.toContain(SESSIONS.form.another)
+})
+
+it("offers no Continuar nela when the Presentes share only the Dono with today's Session, nor with nobody else checked (#1117)", () => {
+  const alone = renderToString(<NewSession options={WITH_IARA} />)
+  expect(submits(alone)).not.toContain(SESSIONS.form.continueToday)
+  expect(submits(alone)).toContain(SESSIONS.form.submit)
+  const other = renderToString(
+    <NewSession
+      options={{
+        ...WITH_IARA,
+        people: [
+          ...WITH_IARA.people,
+          { person: 'teo', name: 'Teo', owner: false },
+        ],
+      }}
+      attendees={['bruno', 'teo']}
+    />,
+  )
+  expect(submits(other)).not.toContain(SESSIONS.form.continueToday)
 })
