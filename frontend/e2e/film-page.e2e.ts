@@ -4,15 +4,17 @@
 // sees the Nota there and on Meu gosto → Notas. "Amigos que viram" (#600):
 // a Dona follows another, who wrote a public Diário entry of the film,
 // sees it on the film's page and opens the Diário's form for the film from
-// there. `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
+// there. Opened from a Cartaz, the way back names the Sessão (#1087).
+// `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { diaryAdd, diaryList } from '@filmes/engine'
+import { diaryAdd, diaryList, recommendSession } from '@filmes/engine'
 import {
   addOwner,
   engineRun,
   expect,
   loginAs,
   loginAsBruno,
+  reactHydrated,
   snap,
   test,
 } from './support'
@@ -51,6 +53,43 @@ test('a film Bruno rated: the credits link to their pages, and his Nota', async 
   await expect(known.getByRole('listitem').first()).toBeVisible()
   await expect(known).not.toContainText('já viu')
   await snap(page, info, 'filme')
+})
+
+test('opened from a Cartaz, the way back is the Sessão, and his Nota shows once', async ({
+  page,
+}, info) => {
+  // Only read: a Sessão of Bruno alone, another test's too (#547), serves.
+  const { session } = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: ['bruno'] }), {
+      owner: 'bruno',
+    }),
+  )
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${session.id}`)
+  await expect(page).toHaveTitle(/^Sessão de .+ · filmes$/)
+  const film = page.locator('article a[href^="/filme/"]').first()
+  // A tap before the Cartaz hydrates can be lost (#984).
+  await reactHydrated(film)
+  await film.click()
+  await expect(page).toHaveURL(/\/filme\/tt/)
+
+  const back = page.locator('a[data-back]')
+  await expect(back).toHaveText(/^Sessão de /)
+  await expect(back).toHaveAttribute('href', `/sessoes/${session.id}`)
+  await snap(page, info, 'filme-do-cartaz')
+  await back.click()
+  await expect(page).toHaveURL(new RegExp(`/sessoes/${session.id}$`))
+})
+
+test('his Nota and its day are one line, over the scale (#1087)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  await expect(
+    page.getByRole('group', { name: /^Sua nota: 10 de 10 · / }),
+  ).toBeVisible()
+  await expect(page.getByText(/Sua nota/)).toHaveCount(1)
 })
 
 test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
