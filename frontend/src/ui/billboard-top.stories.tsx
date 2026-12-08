@@ -31,6 +31,8 @@ export const RedoneAfterSend: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByRole('status')).toHaveTextContent(/^Refeito:/)
+    // The focus comes to it, so a screen reader says it (#1091).
+    await expect(page.getByRole('status')).toHaveFocus()
     await userEvent.click(page.getByLabelText('Fechar aviso'))
     await expect(page.queryByRole('status')).toBeNull()
   },

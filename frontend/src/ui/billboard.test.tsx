@@ -701,7 +701,7 @@ describe('the marks', () => {
     )
     expect(
       screen.getByText(
-        '1 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
+        '1 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
       ),
     ).toBeTruthy()
     // Trocar stamps the poster.
