@@ -38,3 +38,8 @@ it('says when she is grown', () => {
   render(<ChildAgeSlip slug="teo" name="Teo" birthYear={2000} age={null} />)
   expect(screen.getByText(PERSON_CHILD_AGE.grown('Teo'))).toBeTruthy()
 })
+
+it('says a baby and a one-year-old in words', () => {
+  expect(PERSON_CHILD_AGE.age('Bia', 0)).toMatch(/menos de 1 ano/)
+  expect(PERSON_CHILD_AGE.age('Bia', 1)).toMatch(/tem 1 ano\./)
+})

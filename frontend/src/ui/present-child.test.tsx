@@ -66,3 +66,15 @@ it('a tie goes to the first offered', () => {
     ),
   ).toEqual({ age: 5, name: 'A' })
 })
+
+it('outside a form keeps the Presentes it was given; a baby only gets free films', () => {
+  render(
+    <PresentChild
+      people={[{ person: 'bia', name: 'Bia', childAge: 0 }]}
+      selected={['bia']}
+    />,
+  )
+  expect(
+    screen.getByRole('checkbox', { name: 'Com criança: só filmes livres' }),
+  ).toMatchObject({ checked: true, value: '0' })
+})

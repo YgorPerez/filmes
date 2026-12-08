@@ -840,6 +840,16 @@ describe('the Programas (#402)', () => {
     ).toBeTruthy()
   })
 
+  it('leaves Mais opções with no age when the night had the child limit off (#1116)', () => {
+    showDraft({
+      fields: { attendees: ['bruno'], rule: 'default', child: false },
+      reading: null,
+    })
+    expect(
+      screen.getByRole('combobox', { name: copy.child, hidden: true }),
+    ).toHaveProperty('value', '')
+  })
+
   it('shows no Programas when there are none', () => {
     render(<NewSession options={{ ...OPTIONS, presets: [] }} />)
     expect(screen.queryByRole('region', { name: copy.presets })).toBeNull()
