@@ -415,11 +415,19 @@ test('by keyboard, a mark reaches Enviar in a few Tabs, and focus lands on Refei
   await snap(page, info, 'cartaz-teclado-refeito')
 })
 
-/** Trocar on film `n`, with `words` in the acrescentar, and Enviar: the
- * page comes back redone. */
-async function swapAndSend(page: Page, id: string, n: number, words: string) {
+/** `guest`'s Já vi on film `n`, with `words` in the acrescentar, and
+ * Enviar: the page comes back redone. A Já vi, not a Trocar: a Trocado
+ * weighs on Bruno's other Sessions for 60 days (#522), and this file's
+ * other tests share his data. */
+async function seenAndSend(
+  page: Page,
+  id: string,
+  guest: string,
+  n: number,
+  words: string,
+) {
   await hydrated(page)
-  await card(page, n).getByRole('button', { name: 'Trocar' }).click()
+  await card(page, n).getByRole('button', { name: guest, exact: true }).click()
   await page.getByLabel(/Acrescentar/).fill(words)
   await page.getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(
@@ -454,11 +462,11 @@ test('two replies to the same version: Refeito counts both, only after her own E
   const other = await elsewhere.newPage()
   await loginAsBruno(other)
   await other.goto(`/sessoes/${id}`)
-  await swapAndSend(other, id, 1, 'nada de terror')
+  await seenAndSend(other, id, name, 1, 'nada de terror')
   await elsewhere.close()
 
   // This page still shows v1, and answers it too.
-  await swapAndSend(page, id, 2, 'nada longo')
+  await seenAndSend(page, id, name, 2, 'nada longo')
   const { billboard: now } = await engineRun((engine) =>
     engine.run(billboard({ session: id }), { owner: 'bruno' }),
   )
