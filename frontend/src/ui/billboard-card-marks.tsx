@@ -4,6 +4,7 @@ import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
 import { CartazIcon } from './billboard-icons'
+import { SkipToSend } from './billboard-reply'
 import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
@@ -424,6 +425,7 @@ export function FilmMarksControls({
             onChange={onChange}
           />
         ))}
+      <SkipToSend />
     </div>
   )
 }
