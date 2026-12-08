@@ -567,6 +567,9 @@ export interface FilmInBody {
   readonly onlyGuesses: boolean
   /** By Presente slug, in the Presentes' order; the strongest first. */
   readonly evidence: Readonly<Record<string, ReadonlyArray<BodyEvidence>>>
+  /** The film's own lines, the group after the Presentes': the Restrição
+   * that let it in ("classificação L (ClassInd)", #1094), the awards... */
+  readonly filmLines: ReadonlyArray<BodyEvidence>
 }
 
 const FILM_HEADER = /^(\d+)\. .* · (tt\d+)( · sem fato que o sustente)?$/u
@@ -624,7 +627,7 @@ const bodyEvidence = (full: string): BodyEvidence => {
 /** The inverse of `sessionBody` (`arquivo.filmes_do_corpo`): per film, its
  * position, id, whether it was only guesses, and each Presente's Evidence
  * in the written order. The groups go to the Presentes in order; the one
- * after them is the film's lines, which this leaves out. */
+ * after them is the film's lines. */
 export const filmsInBody = (
   attendees: ReadonlyArray<string>,
   body: string,
@@ -634,9 +637,11 @@ export const filmsInBody = (
     id: string
     onlyGuesses: boolean
     evidence: Record<string, BodyEvidence[]>
+    filmLines: BodyEvidence[]
   }> = []
   let current: (typeof films)[number] | undefined
   let group: string | undefined
+  let filmGroup = false
   let index = 0
   for (const line of pySplitlines(body)) {
     const match = FILM_HEADER.exec(line)
@@ -646,21 +651,21 @@ export const filmsInBody = (
         id: match[2] ?? '',
         onlyGuesses: match[3] !== undefined,
         evidence: Object.fromEntries(attendees.map((p) => [p, []])),
+        filmLines: [],
       }
       films.push(current)
       group = undefined
+      filmGroup = false
       index = 0
     } else if (current && line.startsWith('   - ')) {
       group = attendees[index]
+      filmGroup = index >= attendees.length
       index++
-    } else if (
-      current &&
-      group !== undefined &&
-      line.startsWith('     - Evidência: ')
-    )
-      current.evidence[group]?.push(
-        bodyEvidence(line.slice('     - Evidência: '.length)),
-      )
+    } else if (current && line.startsWith('     - Evidência: ')) {
+      const evidence = bodyEvidence(line.slice('     - Evidência: '.length))
+      if (group !== undefined) current.evidence[group]?.push(evidence)
+      else if (filmGroup) current.filmLines.push(evidence)
+    }
   }
   return films
 }

@@ -20,6 +20,7 @@ import { Effect } from 'effect'
 import {
   AGE_SCALE,
   CLASSIND_PROPERTIES,
+  type ClassIndRating,
   convertRating,
   convertTmdbRating,
   MPA,
@@ -104,6 +105,34 @@ interface Judged {
   readonly factId: string
 }
 
+/** The film's line: "classificação L (MPA G convertida)". */
+const childLine = (rating: string, from: string) =>
+  `classificação ${rating} (${from})`
+
+const CHILD_LINE = /^classificação (L|6|10|12|14|16|18) \((.+)\)$/u
+
+/** The rating that let a film into a Session with a child, as the card
+ * shows it (#1094): the badge, a "6" rounded up to 10 as every badge is,
+ * and where it came from, "ClassInd" or "convertida do MPA G". */
+export interface ChildRating {
+  readonly rating: ClassIndRating
+  readonly from: string
+}
+
+/** A film line read back as the child's rating, or `undefined` when it is
+ * another line. */
+export const childRatingOf = (line: string): ChildRating | undefined => {
+  const match = CHILD_LINE.exec(line)
+  if (!match) return undefined
+  const rating = match[1] as (typeof AGE_SCALE)[number]
+  const from = match[2]!
+  const converted = /^(.+) convertida$/u.exec(from)
+  return {
+    rating: rating === '6' ? '10' : rating,
+    from: converted ? `convertida do ${converted[1]}` : from,
+  }
+}
+
 const judge = (age: number, filmId: string, judged: Judged): Pass | Drop => {
   const { rating, system, label, converted } = judged
   if (ratingAge(rating) > age) return drop()
@@ -116,7 +145,7 @@ const judge = (age: number, filmId: string, judged: Judged): Pass | Drop => {
   return pass([
     requestLine(
       filmId,
-      `classificação ${rating} (${from})`,
+      childLine(rating, from),
       judged.source,
       judged.date,
       judged.factId,

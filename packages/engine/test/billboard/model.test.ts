@@ -1436,3 +1436,60 @@ describe('the Cartaz model for some Presentes only (#377)', () => {
     expect(iara.films[0]!.coverage).toBe('Fato sobre 1 de 1')
   })
 })
+
+describe('a Session with a child (#1094)', () => {
+  test('every card carries the rating that let it in and where it came from', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      count: 100,
+      child: 7,
+    })
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.request.childMaxRating).toBe('6')
+    expect(model.films.length).toBeGreaterThan(0)
+    for (const card of model.films) expect(card.childRating).toBeDefined()
+    const said = new Set(
+      model.films.map(
+        (card) => `${card.childRating?.rating} · ${card.childRating?.from}`,
+      ),
+    )
+    expect([...said]).toEqual(['10 · convertida do Medierådet 7'])
+  })
+
+  test('a rating from ClassInd says so; one converted names its system', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      count: 100,
+      child: 12,
+    })
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.request.childMaxRating).toBe('12')
+    for (const card of model.films)
+      expect(card.childRating?.from).toMatch(/^(ClassInd|convertida do .+)$/u)
+    const froms = model.films.map((card) => card.childRating?.from)
+    expect(froms).toContain('ClassInd')
+    expect(froms.some((from) => from?.startsWith('convertida do '))).toBe(true)
+  })
+
+  test('without the child, no card has a rating line', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.request.childMaxRating).toBeUndefined()
+    for (const card of model.films) expect(card.childRating).toBeUndefined()
+  })
+})

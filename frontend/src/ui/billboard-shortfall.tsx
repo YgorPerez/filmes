@@ -7,9 +7,13 @@ import { plainWarnings } from '#/content/plain-warning'
  * and then the Recomendação's warnings, each once (#550): a Veto the
  * request lifted, a Clima outside the vocabulary, a source without its key.
  * Nothing without either, or once the Session is closed. A source with
- * no key is said in plain words, without its variable (#1036). */
+ * no key is said in plain words, without its variable (#1036); OMDb's,
+ * in a Session with a child, as the child's rule (#1094). */
 export function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
-  const warnings = plainWarnings(billboard.warnings ?? [])
+  const warnings = plainWarnings(
+    billboard.warnings ?? [],
+    billboard.request.childMaxRating,
+  )
   if (!billboard.open || (!billboard.shortfall && warnings.length === 0))
     return null
   return (
