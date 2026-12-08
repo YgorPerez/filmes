@@ -180,6 +180,9 @@ export const Weights = Schema.Struct({
     weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     max_sessions: Count,
   }),
+  /** At most `max_films` films by the same director in a Session's list
+   * (#1115). */
+  director_cap: Schema.Struct({ max_films: Count }),
   /** Época do grupo (#536): the score lost by a film older than the
    * Presentes' floor, the percentile of their years seen that is the floor,
    * how many films it needs and the floor below that. */
