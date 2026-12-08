@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { cx } from './cx'
 
 // The segmented control as links (#992): two to four views of one page
@@ -10,6 +10,9 @@ import { cx } from './cx'
 // than the phone's width holds keep one line and the track scrolls
 // sideways, so they never wrap into a second row of buttons (#1044).
 // With `route`, the router opens a view of the same path (#1041).
+// A scrolling track fades at the edge that hides more views, and opens with
+// the current one in sight (#1098): "Con…" clipped at 390px read as the
+// end of the row.
 
 export function SegmentedLinks({
   label,
@@ -35,9 +38,13 @@ export function SegmentedLinks({
    */
   route?: boolean
 }) {
+  const { ref, edges } = useHiddenEdges(scroll)
   return (
     <nav
+      ref={ref}
       aria-label={label}
+      data-more={edges || undefined}
+      style={edges ? { maskImage: FADES[edges] } : undefined}
       className={cx(
         'flex w-full rounded-md bg-sunken p-1 font-ui',
         scroll && 'overflow-x-auto',
@@ -57,6 +64,45 @@ export function SegmentedLinks({
       ))}
     </nav>
   )
+}
+
+type Edges = 'start' | 'end' | 'both'
+
+const FADE = '2rem'
+const FADES: Record<Edges, string> = {
+  start: `linear-gradient(to right, transparent, black ${FADE})`,
+  end: `linear-gradient(to left, transparent, black ${FADE})`,
+  both: `linear-gradient(to right, transparent, black ${FADE}, black calc(100% - ${FADE}), transparent)`,
+}
+
+/** Which edges of a scrolling track hide views, kept as it scrolls and
+ * resizes; the current view scrolled into sight first. Nothing before the
+ * JavaScript, nor when the views fit. */
+function useHiddenEdges(scroll: boolean) {
+  const ref = useRef<HTMLElement>(null)
+  const [edges, setEdges] = useState<Edges | null>(null)
+  useEffect(() => {
+    const track = ref.current
+    if (!scroll || !track) return
+    const current = track.querySelector<HTMLElement>('[aria-current]')
+    if (current && current.offsetLeft + current.offsetWidth > track.clientWidth)
+      track.scrollLeft =
+        current.offsetLeft + current.offsetWidth - track.clientWidth
+    const measure = () => {
+      const start = track.scrollLeft > 1
+      const end = track.scrollLeft + track.clientWidth < track.scrollWidth - 1
+      setEdges(start && end ? 'both' : start ? 'start' : end ? 'end' : null)
+    }
+    measure()
+    track.addEventListener('scroll', measure, { passive: true })
+    const resize = new ResizeObserver(measure)
+    resize.observe(track)
+    return () => {
+      track.removeEventListener('scroll', measure)
+      resize.disconnect()
+    }
+  }, [scroll])
+  return { ref, edges }
 }
 
 /** A plain click opens the view in place; with a modifier key, the

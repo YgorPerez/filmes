@@ -29,4 +29,27 @@ describe('tab landings', () => {
     expect(main).toHaveLength(1)
     expect(main[0]?.querySelector('h1')?.textContent).toBe(title)
   })
+
+  it('Você has a Programas row and one Trakt row (#1098)', () => {
+    render(
+      <YouLanding
+        name="Bruno"
+        email="bruno@example.org"
+        handle="bruno"
+        stats="/pessoas/bruno/estatisticas"
+        admin={false}
+        pushFailing={false}
+      />,
+    )
+    expect(
+      screen.getByRole('link', { name: /^Programas/u }).getAttribute('href'),
+    ).toBe('/meu-gosto#programas')
+    // Importar names the sites it reads; past it, Trakt is one row.
+    expect(
+      screen
+        .getAllByRole('link', { name: /Trakt/u })
+        .map((link) => link.getAttribute('href'))
+        .filter((href) => href !== '/meu-gosto/importar'),
+    ).toEqual(['/trakt'])
+  })
 })
