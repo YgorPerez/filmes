@@ -200,6 +200,7 @@ function Mapping({ state, columns }: { state: State; columns: string[] }) {
           ))}
         </div>
       </fieldset>
+      <p className="text-evidence text-ink-2">{COPY.filmColumns}</p>
       <div className="grid gap-lg min-[480px]:grid-cols-2">
         {(Object.keys(CSV_COLUMNS) as CsvColumn[])
           .filter((of) => of !== 'rating' || state.kind !== 'lista')
@@ -234,7 +235,6 @@ function Mapping({ state, columns }: { state: State; columns: string[] }) {
 }
 
 const HINTS: Partial<Record<CsvColumn, string>> = {
-  imdb: COPY.filmHint,
   date: COPY.dateHint,
 }
 
