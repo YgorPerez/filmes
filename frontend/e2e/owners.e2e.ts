@@ -324,7 +324,11 @@ test('a Dono who is not admin sees no Acesso', async ({ page }, info) => {
 test('Você and Meu gosto fit a 390px phone', async ({ page }, info) => {
   test.skip(info.project.name !== 'mobile', 'a phone, read only')
   await page.setViewportSize({ width: 390, height: 844 })
-  await loginAs(page, 'vera@example.org')
+  // A Dona of her own: Vera's first login would come before the desktop
+  // adds Lara, and leave her without Acesso to Lara.
+  const email = 'celular-390@example.org'
+  await addOwner('Celular 390', email)
+  await loginAs(page, email)
   await page.goto('/voce')
   const settings = page.getByRole('link', { name: /Trakt/u })
   await expect(settings).toHaveCount(2)
