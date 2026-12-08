@@ -59,8 +59,10 @@ export function SessionQr({
         {dialog}
       </>
     )
+  // Focused, its buttons bring the code that wraps under them above the
+  // Cartaz's bar too: it hid "Código" under Enviar (#1091).
   return (
-    <div className="flex flex-wrap items-center gap-sm">
+    <div className="flex flex-wrap items-center gap-sm [&_:is(a,button,summary)]:scroll-mb-10">
       <QrOpener url={url} hydrated={hydrated} onOpen={onOpen}>
         {SESSION_QR.show}
       </QrOpener>
