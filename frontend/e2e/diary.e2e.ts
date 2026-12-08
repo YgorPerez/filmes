@@ -29,6 +29,10 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   await page.getByRole('link', { name: 'Diário', exact: true }).click()
   await expect(page).toHaveURL(/\/diario$/)
   await expect(entries(page)).toContainText('Nenhuma entrada ainda.')
+  // Imports live in Meu gosto, not in the Diário (#1108).
+  await expect(
+    entries(page).getByRole('link', { name: 'Meu gosto' }),
+  ).toHaveAttribute('href', '/meu-gosto')
 
   // The Catálogo combobox (#924): the film picked opens its form.
   const search = section(page, 'Buscar no Catálogo')

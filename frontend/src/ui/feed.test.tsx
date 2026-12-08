@@ -27,6 +27,11 @@ it('shows who, what, the Nota and the Resenha, folding a Spoiler', () => {
   expect(screen.getByText('7 filmes · numerada')).toBeTruthy()
   expect(screen.getByText('O Farol de Areia · Quermesse')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Caio reviu' })).toBeTruthy()
+  // The day she watched, not the day she wrote it (#1108).
+  expect(screen.getAllByText(/^em 19 nov 2026$/)).toHaveLength(2)
+  expect(screen.getByText('não lembra quando')).toBeTruthy()
+  expect(screen.queryByText(/20 nov 2026/)).toBeNull()
+  expect(screen.getByText('19 nov 2026')).toBeTruthy()
   // The title and the button open the entry's page (#1039).
   expect(
     screen
