@@ -64,6 +64,8 @@ export const HOME = {
   },
   guide: {
     title: 'Para começar',
+    firstPayoff:
+      'Comece pelos filmes que você já viu: com as suas notas, cada filme que o filmes sugerir vem com o seu motivo.',
     payoff:
       'Você já pode pedir filme. Sem notas, a lista sai só com palpites. Com as suas notas, cada filme vem com o seu motivo.',
     state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },

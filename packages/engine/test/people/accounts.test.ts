@@ -74,7 +74,21 @@ describe('sign-up', () => {
 
     const created = await account(fixture, google('g-1', 'lia.m@example.org'))
 
-    expect(created.login).toMatchObject({ person: 'lia-m', name: 'lia.m' })
+    expect(created.login).toMatchObject({ person: 'lia-m', name: 'Lia M' })
+  })
+
+  test('the name from the e-mail drops its dots and underscores and capitalizes', async () => {
+    const fixture = useFixture()
+
+    const created = await account(
+      fixture,
+      google('g-1', 'nova.pessoa__2@example.org'),
+    )
+
+    expect(created.login).toMatchObject({
+      person: 'nova-pessoa-2',
+      name: 'Nova Pessoa 2',
+    })
   })
 
   test('an e-mail changed on Google keeps the account and her Pessoa', async () => {
