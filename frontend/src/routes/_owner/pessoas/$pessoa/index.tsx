@@ -54,7 +54,7 @@ function PersonRoute() {
       stremio={
         <StremioSection
           slug={pessoa}
-          name={page.name}
+          name={page?.name}
           panel={stremio}
           answer={said}
         />
