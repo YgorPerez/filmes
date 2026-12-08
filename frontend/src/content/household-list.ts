@@ -17,6 +17,27 @@ export const readHouseholdListSection = createServerFn({ method: 'GET' })
     return appHouseholdListSection(data, context.owner)
   })
 
+/** Which members of the Casa saw the films the Queremos ver search found
+ * (#1104): film → the line beside it. */
+export const readHouseholdSeen = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const input = (value ?? {}) as Record<string, unknown>
+    const ids = input.ids
+    if (
+      !Array.isArray(ids) ||
+      ids.length > 50 ||
+      !ids.every((id) => typeof id === 'string' && /^tt\d+$/.test(id))
+    )
+      throw new Error('film ids required')
+    return { household: pathSlug(input.household), ids: ids as string[] }
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appHouseholdSeenLines } = await import('#/platform/household-list')
+    return appHouseholdSeenLines(data.household, data.ids, context.owner)
+  })
+
 /** A Cartaz: the lists its cards toggle (`cartazWanted`), the Session's
  * Casa's when it has one. */
 export const readCartazWanted = createServerFn({ method: 'GET' })

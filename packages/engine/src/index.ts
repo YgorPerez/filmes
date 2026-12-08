@@ -525,11 +525,14 @@ export {
 } from './households/households.ts'
 export {
   addToHouseholdList,
+  householdSeen,
   readHouseholdList,
   removeFromHouseholdList,
   type HouseholdList,
   type HouseholdListFilm,
   type HouseholdListInput,
+  type HouseholdSeen,
+  type HouseholdSeenBy,
 } from './households/list.ts'
 export {
   setHouseholdServices,

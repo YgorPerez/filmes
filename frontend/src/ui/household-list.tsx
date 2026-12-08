@@ -5,7 +5,7 @@ import {
 } from '#/content/household-list-form'
 import type { HouseholdListSection } from '#/platform/household-list'
 import { shortDate } from './dates'
-import { TargetField } from './film-lookup'
+import { TargetField, type Describe } from './film-lookup'
 import { WANTED_COPY } from './household-list.copy'
 import { buttonClass } from './ds/button-class'
 import { PostForm } from './kit/post-form'
@@ -89,7 +89,13 @@ function ListedFilms({
 }
 
 /** The Catálogo search, the same as the Coleção's: one more film. */
-function AddForm({ household }: { household: string }) {
+function AddForm({
+  household,
+  describe,
+}: {
+  household: string
+  describe?: Describe
+}) {
   return (
     <PostForm
       action={householdListPath(household)}
@@ -99,7 +105,12 @@ function AddForm({ household }: { household: string }) {
       {(busy) => (
         <>
           <input type="hidden" name="acao" value="por" />
-          <TargetField name="filme" label={t.film} scope="films" />
+          <TargetField
+            name="filme"
+            label={t.film}
+            scope="films"
+            describe={describe}
+          />
           <button
             type="submit"
             disabled={busy}
@@ -122,10 +133,13 @@ export function HouseholdListPanel({
   household,
   section,
   notice,
+  describe,
 }: {
   household: string
   section: HouseholdListSection | null
   notice?: HouseholdListNotice
+  /** What the search says beside a film members saw (#1104). */
+  describe?: Describe
 }) {
   const heading = useId()
   return (
@@ -149,7 +163,7 @@ export function HouseholdListPanel({
       ) : (
         <>
           <ListedFilms household={household} films={section.films} />
-          <AddForm household={household} />
+          <AddForm household={household} describe={describe} />
         </>
       )}
     </section>
