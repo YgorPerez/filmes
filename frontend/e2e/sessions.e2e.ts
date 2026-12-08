@@ -462,17 +462,23 @@ test('the Continuar bar names a Presente of another Conta and says every limit (
   await engineRun((engine) =>
     engine.run(
       // With no Conta, as the Link da Sessão runs: it sees both.
-      recommendSession({ attendees: [dora.person, lia.slug], count: 3 }),
+      recommendSession({
+        attendees: [dora.person, 'iara', lia.slug],
+        count: 3,
+      }),
     ),
   )
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
+  // The bar comes only with a Presente in common besides Dora (#1117):
+  // Lia is no one Dora's Conta can check, Iara is.
+  await page.getByRole('checkbox', { name: 'Iara' }).check()
   await page.getByText('Mais opções', { exact: true }).click()
   await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
   await page.getByLabel('Lançado até', { exact: false }).fill('1999')
   await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
   const bar = page.locator('[data-action-bar]')
-  await expect(bar).toContainText(`Sessão de hoje com ${lia.name}`)
+  await expect(bar).toContainText(`Sessão de hoje com Iara e ${lia.name}`)
   await expect(bar).not.toContainText(lia.slug)
   await expect(bar).toContainText('entre 1990 e 1999')
   await expect(bar).not.toContainText('limite')
