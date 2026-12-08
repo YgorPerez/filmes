@@ -1,6 +1,9 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { useHydrated } from './kit/fetch-form'
+import { FIELD } from './kit/field'
 import { KitIcon as Icon } from './kit/icon'
 import { ShareButton } from './kit/share-button'
+import { SHARE } from './kit/share-button.copy'
 import { buttonVariants } from './session-actions'
 import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 
@@ -14,6 +17,10 @@ import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 // sight on the Cartaz. A Dono alone (`solo`): one quiet "Chamar alguém"
 // that opens the same dialog, so a guest who is not a Pessoa yet can still
 // join by the code without the Cartaz talking like a group (#966).
+//
+// Before the JavaScript (#1090), the dialog cannot open nor the share
+// sheet: "Mostrar QR" and "Chamar alguém" are links to the Link da Sessão
+// itself, and Compartilhar opens the link in a field to copy by hand.
 
 /** The dialog and its QR encoder, loaded on the first "Mostrar QR". */
 const QrDialog = lazy(async () => ({
@@ -39,6 +46,7 @@ export function SessionQr({
   onOpen: () => void
   onClose: () => void
 }) {
+  const hydrated = useHydrated()
   const dialog = open && (
     <Suspense fallback={null}>
       <QrDialog url={url} code={code} onClose={onClose} />
@@ -47,27 +55,26 @@ export function SessionQr({
   if (solo)
     return (
       <>
-        <InviteButton onOpen={onOpen} />
+        <InviteButton url={url} hydrated={hydrated} onOpen={onOpen} />
         {dialog}
       </>
     )
   return (
     <div className="flex flex-wrap items-center gap-sm">
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        className={buttonVariants({ variant: 'option' })}
-        onClick={onOpen}
-      >
+      <QrOpener url={url} hydrated={hydrated} onOpen={onOpen}>
         {SESSION_QR.show}
-      </button>
-      <ShareButton
-        url={url}
-        title={PARTICIPATION.shareTitle}
-        text={PARTICIPATION.shareText}
-        icon={<Icon name="share" />}
-        className={buttonVariants({ variant: 'option' })}
-      />
+      </QrOpener>
+      {hydrated ? (
+        <ShareButton
+          url={url}
+          title={PARTICIPATION.shareTitle}
+          text={PARTICIPATION.shareText}
+          icon={<Icon name="share" />}
+          className={buttonVariants({ variant: 'option' })}
+        />
+      ) : (
+        <ShareByHand url={url} />
+      )}
       {code && <JoinCode code={code} />}
       {dialog}
     </div>
@@ -89,17 +96,80 @@ function JoinCode({ code }: { code: string }) {
   )
 }
 
-/** Alone, one quiet "Chamar alguém" that opens the same dialog. */
-function InviteButton({ onOpen }: { onOpen: () => void }) {
+/** Opens the dialog; before the JavaScript, the Link da Sessão itself. */
+function QrOpener({
+  url,
+  hydrated,
+  onOpen,
+  className = buttonVariants({ variant: 'option' }),
+  children,
+}: {
+  url: string
+  hydrated: boolean
+  onOpen: () => void
+  className?: string
+  children: ReactNode
+}) {
+  if (!hydrated)
+    return (
+      <a href={url} className={className}>
+        {children}
+      </a>
+    )
   return (
     <button
       type="button"
       aria-haspopup="dialog"
-      className={buttonVariants({ variant: 'link', className: 'self-start' })}
+      className={className}
       onClick={onOpen}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** Compartilhar before the JavaScript: the link in a field, to copy. */
+function ShareByHand({ url }: { url: string }) {
+  return (
+    <details className="group/share">
+      <summary
+        className={buttonVariants({
+          variant: 'option',
+          className: 'list-none [&::-webkit-details-marker]:hidden',
+        })}
+      >
+        <Icon name="share" />
+        {SHARE.label}
+      </summary>
+      <input
+        aria-label={SESSION_QR.linkField}
+        readOnly
+        value={url}
+        className={`${FIELD} mt-xs`}
+      />
+    </details>
+  )
+}
+
+/** Alone, one quiet "Chamar alguém" that opens the same dialog. */
+function InviteButton({
+  url,
+  hydrated,
+  onOpen,
+}: {
+  url: string
+  hydrated: boolean
+  onOpen: () => void
+}) {
+  return (
+    <QrOpener
+      url={url}
+      hydrated={hydrated}
+      onOpen={onOpen}
+      className={buttonVariants({ variant: 'link', className: 'self-start' })}
     >
       <Icon name="people" />
       {SESSION_QR.invite}
-    </button>
+    </QrOpener>
   )
 }

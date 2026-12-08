@@ -9,7 +9,7 @@ import { Option } from './kit/option'
 import { OwnerTag } from './kit/owner-tag'
 import { Alert } from './kit/status'
 import { PEOPLE } from './people.copy'
-import { Section, Submit, TextField } from './person-parts'
+import { Section, TextField } from './person-parts'
 import { SESSIONS } from './sessions.copy'
 
 /** What "Acrescentar" under the Presentes came back with (#971): the slug
@@ -192,9 +192,10 @@ export function SessionAttendees({
             people={people}
             selected={session.attendees.map((a) => a.person)}
           />
-          <Submit variant="primary" className="self-start">
+          {/* The screen's one velvet button, as every primary (#1090). */}
+          <button type="submit" className={buttonVariants({ variant: 'big' })}>
             {session.open ? copy.redo : copy.correct}
-          </Submit>
+          </button>
         </form>
       )}
     </SessionFrame>

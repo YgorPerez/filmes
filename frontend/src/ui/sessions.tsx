@@ -41,6 +41,7 @@ import { buttonVariants } from './session-actions'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
+import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
 import { KitIcon as Icon } from './kit/icon'
 import { plainWarnings } from '#/content/plain-warning'
@@ -369,9 +370,8 @@ function SessionSeenCheck({
 
 /** The page's head (#272): the day with the "?" of the Forças beside it
  * (#934), the Dono's Votar (#376: the group swipe, as her) and the ⋯ menu
- * with "Contar como foi"; under them, who
- * was there and, for an open Session, the edit buttons on the same row
- * (#548, #1036): the films come first on a phone's screen. */
+ * with "Contar como foi"; under them, who was there, each name a link to
+ * her page (#1090), and, for an open Session, the edit buttons (#548). */
 function SessionHead({
   page,
   onNominated,
@@ -409,20 +409,31 @@ function SessionHead({
           <SessionMenu page={page} onNominated={onNominated} />
         </div>
       </div>
-      <div className="flex min-w-0 items-center gap-sm">
-        <p className="flex min-w-0 flex-1 items-center gap-sm text-caption text-fg-2">
-          <Avatars people={s.attendees} />
-          <span className="min-w-0 truncate">{names(s.attendees)}</span>
-        </p>
-        {s.open && canEditAttendees && <EditButtons id={s.id} />}
-      </div>
+      {/* Under the date, a line of its own (#1090): every name whole. */}
+      <SessionPeople people={headPeople(page)} pages={page.personPages} />
+      {s.open && canEditAttendees && <EditButtons id={s.id} />}
     </header>
   )
 }
 
+/** The Presentes as the head names them: the Cartaz's labels, with the
+ * Dono who looks as "Você", when there is a Cartaz; else their names. */
+const headPeople = (page: CartazPage): HeadPerson[] =>
+  page.session.attendees.map((attendee) => {
+    const shown = page.billboard?.attendees.find(
+      (p) => p.slug === attendee.person,
+    )
+    return {
+      slug: attendee.person,
+      name: attendee.name,
+      label: shown?.label ?? attendee.name,
+      self: shown?.owner ?? false,
+    }
+  })
+
 /** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
  * an open Session in the head itself, where the Dono looks to change the
- * night instead of opening another Session; beside the names (#1036). */
+ * night instead of opening another Session; under the names (#1090). */
 function EditButtons({ id }: { id: string }) {
   const option = buttonVariants({ variant: 'option', className: 'px-3' })
   return (

@@ -15,6 +15,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { CartazPage } from '#/platform/billboard'
 import type { SessionItem } from '#/platform/sessions'
@@ -26,6 +27,7 @@ import { SESSIONS } from './sessions.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 import { TEO } from './seen-check.fixture'
 import { NOMINATE } from './nominate.copy'
+import { SESSION_QR } from './session-link.copy'
 
 afterEach(() => {
   cleanup()
@@ -329,6 +331,55 @@ describe('the head’s edit buttons (#548)', () => {
       ).toBeNull()
       cleanup()
     }
+  })
+})
+
+describe('the head’s Presentes (#1090)', () => {
+  const head = () => screen.getByRole('banner')
+
+  it('names each Presente whole, the Dono who looks as “Você”, linked to her page', () => {
+    render(<SessionScreen page={PAGE} />)
+    const names = within(head()).getByText(
+      SESSIONS.session.attendeesLabel,
+    ).parentElement!
+    expect(names.textContent).toBe(
+      `${SESSIONS.session.attendeesLabel} Você e Iara`,
+    )
+    // Nothing cuts the names: they wrap.
+    expect(names.className).not.toContain('truncate')
+    expect(
+      within(head()).getByRole('link', { name: 'Você' }).getAttribute('href'),
+    ).toBe('/meu-gosto')
+    expect(
+      within(head()).getByRole('link', { name: 'Iara' }).getAttribute('href'),
+    ).toBe('/pessoas/iara')
+  })
+
+  it('links only the Presentes whose page the Conta opens (#516)', () => {
+    render(<SessionScreen page={{ ...PAGE, personPages: ['bruno'] }} />)
+    expect(within(head()).queryByRole('link', { name: 'Iara' })).toBeNull()
+    expect(within(head()).getByText('Iara')).toBeTruthy()
+    expect(within(head()).getByRole('link', { name: 'Você' })).toBeTruthy()
+  })
+})
+
+describe('the Link da Sessão without the JavaScript (#1090)', () => {
+  // The server's page, as a browser without the JavaScript keeps it.
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('makes Mostrar QR a link to it and Compartilhar its field', () => {
+    const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
+    document.body.innerHTML = renderToString(
+      <SessionScreen page={{ ...PAGE, sessionLink }} />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Mostrar QR' }).getAttribute('href'),
+    ).toBe(sessionLink)
+    const field = screen.getByLabelText(SESSION_QR.linkField)
+    expect(field.closest('details')).toBeTruthy()
+    expect((field as HTMLInputElement).value).toBe(sessionLink)
   })
 })
 
