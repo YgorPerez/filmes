@@ -1,3 +1,4 @@
+import { sourceText } from './source-text'
 import {
   reportSource,
   type PersonNotice,
@@ -45,33 +46,6 @@ const SAID_MANY = {
   relatos: 'Relatos',
   vistos: 'Já vistos',
 } as const
-
-const SHORT_MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-] as const
-
-/** Where an item came from, in her words (#1044), or null when it says
- * nothing: a Cartaz or a Sessão by its day ("Sessão de 23 nov"), not its
- * id; the form's own "conversa com o Dono" left out; "repassado pelo Dono"
- * dropped from the source it trails. */
-function sourceText(source: string | null): string | null {
-  if (source === null || source === 'conversa com o Dono') return null
-  const session = /^(?:cartaz|Sessão) (\d{4})-(\d{2})-(\d{2})/.exec(source)
-  if (session)
-    return `Sessão de ${Number(session[3])} ${SHORT_MONTHS[Number(session[2]) - 1] ?? session[2]}`
-  return source.replace(/, repassad[oa] pel[oa] Dono$/, '')
-}
 
 export const PERSON = {
   back: 'Pessoas',

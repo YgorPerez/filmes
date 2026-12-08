@@ -11,8 +11,10 @@ export const FILM_ACTIONS = {
   } satisfies ByKind,
   /** The scale's name (#990). */
   yourRating: 'Sua nota',
-  /** Her Nota now, over the scale that changes it (#923). */
-  ratingNow: (n: number) => `Sua nota agora: ${n}.`,
+  /** Her Nota now and its day, the scale's name over the cells that
+   * change it (#923, #1087): the one line that says it. */
+  ratingNow: (value: string, date: string) =>
+    `Sua nota: ${value} de 10 · ${date}`,
   /** Under the scale (#970): a tap on a number gives the Nota. */
   rateHint: 'Um toque no número grava a nota.',
   want: 'Quero ver',

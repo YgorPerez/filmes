@@ -13,6 +13,7 @@ import { Icon, type IconName } from './ds/icons'
 import { NotaScale } from './ds/nota-scale'
 import { PostForm } from './kit/post-form'
 import { FILM_ACTIONS } from './film-actions.copy'
+import { shortDate } from './dates'
 
 // The film page's actions (#473): the logged-in Dono gives or changes her
 // Nota, marks Já vi (or Já vi, mas reveria), vetoes the film ("nunca
@@ -258,15 +259,15 @@ function RatingForm({
           <input type="hidden" name="acao" value="nota" />
           {rating && <input type="hidden" name="substitui" value={rating.id} />}
           <NotaScale
-            label={FILM_ACTIONS.yourRating}
+            label={
+              rating
+                ? FILM_ACTIONS.ratingNow(rating.text, shortDate(rating.date))
+                : FILM_ACTIONS.yourRating
+            }
             submit="nota"
             value={rating?.value ?? null}
             disabled={busy}
-            hint={
-              rating
-                ? `${FILM_ACTIONS.ratingNow(rating.value)} ${FILM_ACTIONS.rateHint}`
-                : FILM_ACTIONS.rateHint
-            }
+            hint={FILM_ACTIONS.rateHint}
           />
         </>
       )}

@@ -35,7 +35,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/sessoes/': 'Sessões',
   '/_owner/sessoes/nova': 'Nova Sessão',
   '/_owner/sessoes/$sessao/': (data) => {
-    const date = text(read(data, 'session', 'date'))
+    const date = text(read(data, 'page', 'session', 'date'))
     return date && `Sessão de ${weekdayDate(date)}`
   },
   '/_owner/sessoes/$sessao/contar': 'Contar como foi',
