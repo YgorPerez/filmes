@@ -48,6 +48,18 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
   await expect(
     page.getByRole('region', { name: 'Compatibilidade' }).getByRole('table'),
   ).toBeVisible()
+  // The fixture has no TMDB key: each film's tape is its initial, every
+  // one the same 40×60px whatever the letter (#1105).
+  const tapes = await chosen
+    .locator('.aspect-\\[2\\/3\\]')
+    .evaluateAll((boxes) =>
+      boxes.map((box) => {
+        const { width, height } = box.getBoundingClientRect()
+        return `${Math.round(width)}x${Math.round(height)}`
+      }),
+    )
+  expect(tapes.length).toBeGreaterThan(0)
+  expect(new Set(tapes)).toEqual(new Set(['40x60']))
   await snap(page, info, 'estatisticas-grupo')
 
   await openVia(page, 'Hoje', 'Sessões')
