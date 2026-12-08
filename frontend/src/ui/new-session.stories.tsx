@@ -151,6 +151,8 @@ export const TodayOpen: Story = {
         ],
       },
     },
+    // Asked only with a Presente in common besides the Dono (#1117).
+    attendees: ['bruno', 'iara'],
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
