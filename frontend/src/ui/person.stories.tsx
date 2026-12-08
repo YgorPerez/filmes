@@ -194,6 +194,34 @@ export const AnotherPersonBelowMinimum: Story = {
   },
 }
 
+/** Without an account or a history (#1101): the next step is rating
+ * what she saw, not bringing a history in. */
+export const AnotherPersonWithoutHistory: Story = {
+  args: {
+    page: {
+      ...IARA,
+      vetoes: [],
+      openQuestions: [],
+      ratings: [],
+      ratingMode: true,
+      imported: false,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getAllByRole('link', {
+        name: PERSON.summary.steps.rate('Iara'),
+      })[0],
+    ).toHaveAttribute('href', '/galeria/avaliar?pessoa=iara')
+    await expect(
+      canvas.queryByRole('link', {
+        name: PERSON.summary.steps.import('Iara'),
+      }),
+    ).not.toBeInTheDocument()
+  },
+}
+
 /** With her own Escala, what she rates above her median, under the Notas
  * (#404). */
 export const AnotherPersonWithTasteAnalysis: Story = {

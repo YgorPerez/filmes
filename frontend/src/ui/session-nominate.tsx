@@ -6,67 +6,27 @@ import {
   postNominate,
   type SendNominate,
 } from './gallery-nominate'
+import { readOwnerNominateCheck } from '#/content/nominate-check'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { searchFilms, type SearchAnswer } from './kit/film-search'
 import { useLiveSearch } from './kit/live-search'
 import { Alert } from './kit/status'
 import { NOMINATE } from './nominate.copy'
+import {
+  NominateButton,
+  NominateResults,
+  useNominationCheck,
+  type CheckNominations,
+} from './nominate-results'
 import { foundTitle } from './search-items'
 
 // The Dono's Indicação on her Cartaz (#935): a sheet over the page with
-// the Catálogo search that runs as she types (the app's, #235), and
-// "Indicar" on each film. It posts as her, as the Galeria's poster menu
-// does (#567); the engine's refusal stays in the sheet, and the film that
+// the Catálogo search that runs as she types (the app's, #235), the films
+// marked with why they would not enter (#1077), and "Indicar" on each.
+// It posts as her, as the Galeria's poster menu does (#567); the engine's refusal stays in the sheet, and the film that
 // went in closes it with the reply (`onDone`). Before the JavaScript, the
 // menu's row leads to the link's Indicação page instead.
-
-/** The films of the search, each with its Indicar. */
-function Results({
-  answer,
-  busy,
-  onNominate,
-}: {
-  answer: SearchAnswer
-  busy: string | null
-  onNominate: (film: FilmMatch) => void
-}) {
-  if ('refused' in answer)
-    return (
-      <Alert>
-        {answer.refused === 'curta' ? NOMINATE.short : NOMINATE.unavailable}
-      </Alert>
-    )
-  const { films } = answer.found
-  if (films.length === 0) return <p className="text-fg-2">{NOMINATE.none}</p>
-  return (
-    <ul className="flex flex-col">
-      {films.map((film) => {
-        const { title } = foundTitle(film)
-        return (
-          <li
-            key={film.id}
-            className="flex flex-wrap items-center justify-between gap-sm border-b border-line py-sm last:border-b-0"
-          >
-            <span className="min-w-0 flex-1">
-              {title}
-              <span className="text-fg-2">{NOMINATE.year(film.year)}</span>
-            </span>
-            <button
-              type="button"
-              aria-label={NOMINATE.nominateFilm(title)}
-              disabled={busy !== null}
-              onClick={() => onNominate(film)}
-              className={buttonVariants({ variant: 'commit' })}
-            >
-              {busy === film.id ? NOMINATE.sending : NOMINATE.nominate}
-            </button>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
 
 type NominateSheetProps = {
   session: string
@@ -74,17 +34,25 @@ type NominateSheetProps = {
   onDone: (reply: string) => void
   send?: SendNominate
   search?: (text: string) => Promise<SearchAnswer | null>
+  check?: CheckNominations
 }
 
+/** The app's check: the logged-in Dono in `session`. */
+const ownerCheck =
+  (session: string): CheckNominations =>
+  (films) =>
+    readOwnerNominateCheck({ data: { sessao: session, filmes: films } })
+
 /** Opens as a modal once mounted; Esc and Fechar close it (`onClose`).
- * `onDone` gets the reply once a film went in. `send` and `search` are
- * the app's unless a story gives its own. */
+ * `onDone` gets the reply once a film went in. `send`, `search` and
+ * `check` are the app's unless a story gives its own. */
 export function NominateSheet({
   session,
   onClose,
   onDone,
   send = postNominate,
   search = searchFilms,
+  check,
 }: NominateSheetProps) {
   const heading = useId()
   const dialog = useRef<HTMLDialogElement | null>(null)
@@ -95,6 +63,8 @@ export function NominateSheet({
     null,
     search,
   )
+  const [checkFilms] = useState(() => check ?? ownerCheck(session))
+  const refusals = useNominationCheck(answer, checkFilms)
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
 
@@ -163,7 +133,18 @@ export function NominateSheet({
         <div aria-live="polite" className="flex flex-col gap-sm">
           {searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
           {answer && (
-            <Results answer={answer} busy={busy} onNominate={nominate} />
+            <NominateResults
+              answer={answer}
+              refusals={refusals}
+              action={(film, wontEnter) => (
+                <NominateButton
+                  film={film}
+                  busy={busy}
+                  wontEnter={wontEnter}
+                  onNominate={nominate}
+                />
+              )}
+            />
           )}
         </div>
       </div>

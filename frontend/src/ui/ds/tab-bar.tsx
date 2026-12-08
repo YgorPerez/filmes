@@ -6,7 +6,9 @@ import { Icon, type IconName } from './icons'
 // menu. On the phone they are the bar at the bottom, in the thumb's reach,
 // each icon with its name; the current one is the velvet seat's ink with a
 // bar over it, so it is not told by colour alone. From 900px the same four
-// sit in the top bar, after the name, as words.
+// sit in the top bar, after the name, as words. The mark moves with no
+// fade: a 120ms colour transition left the tab she left lit over the page
+// she tapped to (#1110).
 
 export type Tab = 'today' | 'explore' | 'friends' | 'you'
 
@@ -44,7 +46,7 @@ export function TabBar({
                   data-tab={tab.id}
                   aria-current={here ? 'page' : undefined}
                   className={cx(
-                    'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-tab-label no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+                    'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-tab-label no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
                     'min-[900px]:min-h-11 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:rounded-sm min-[900px]:px-3 min-[900px]:text-control-m',
                     here
                       ? 'text-brand-ink min-[900px]:bg-brand-tint'

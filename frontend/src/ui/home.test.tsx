@@ -435,3 +435,58 @@ describe('Home, the setup guide, never blocking', () => {
     )
   })
 })
+
+describe('Home, the first visit (#1109)', () => {
+  it('before the first Nota, shows only the guide, with one call to action', () => {
+    const { container } = show(guiding({}, 0))
+    expect(guide()).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Pedir filme' })).toBeNull()
+    expect(screen.queryByText('Sua primeira Sessão aparece aqui.')).toBeNull()
+    // The one velvet: rating what she saw; the import is a plain link.
+    expect([...velvet(container)].map((a) => a.textContent)).toEqual([
+      HOME.guide.steps.taste.ratingMode,
+    ])
+    expect(href('Importar')).toBe('/meu-gosto/importar')
+    // The connector waits for her Notas.
+    expect(container.textContent).not.toContain('Conector no Claude')
+    expect(
+      screen.queryByRole('button', { name: 'Ver como conectar' }),
+    ).toBeNull()
+  })
+
+  it('keeps what comes after for once she has a Nota', () => {
+    show(guiding({}, 1))
+    expect(href('Pedir filme')).toBe('/sessoes/nova')
+    expect(guide()!.textContent).toContain('Conector no Claude')
+  })
+
+  it('an import with no Nota counted yet opens the rest too', () => {
+    show(guiding({ taste: 'done' }, 0))
+    expect(href('Pedir filme')).toBe('/sessoes/nova')
+  })
+
+  it('Meu gosto skipped before a Nota: the home asks for a film, with no guide and no connector', () => {
+    show(guiding({ taste: 'skipped' }, 0))
+    expect(href('Pedir filme')).toBe('/sessoes/nova')
+    expect(guide()).toBeNull()
+  })
+
+  it('leaves "Para contar" out until she has Notas, and the rest of Hoje after the first visit', () => {
+    const more = () => screen.queryByRole('list', { name: 'Mais em Hoje' })
+    const toTell = () => screen.queryByRole('link', { name: /Para contar/ })
+    render(<Home home={{ ...SET_UP, ...guiding({}, 0) }} toTell="/contar" />)
+    expect(more()).toBeNull()
+    cleanup()
+    render(
+      <Home
+        home={{ ...SET_UP, ...guiding({ taste: 'skipped' }, 0) }}
+        toTell="/contar"
+      />,
+    )
+    expect(more()).toBeTruthy()
+    expect(toTell()).toBeNull()
+    cleanup()
+    render(<Home home={{ ...SET_UP, ...guiding({}, 1) }} toTell="/contar" />)
+    expect(toTell()?.getAttribute('href')).toBe('/contar')
+  })
+})

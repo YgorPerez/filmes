@@ -144,6 +144,7 @@ export const PERSON = {
     /** The next step, a button: short, it is in capitals (#273). */
     steps: {
       import: (name: string) => `Trazer o histórico de ${name}`,
+      rate: (name: string) => `Avaliar o que ${name} já viu`,
       veto: (name: string) => `Dizer o que ${name} não vê`,
       ask: (name: string) => `Pedir um filme com ${name}`,
     },
