@@ -102,11 +102,13 @@ export function useHiddenEdges<T extends HTMLElement = HTMLElement>(
     }
     measure()
     track.addEventListener('scroll', measure, { passive: true })
-    const resize = new ResizeObserver(measure)
-    resize.observe(track)
+    // Absent where there is no layout (jsdom): the scroll still measures.
+    const resize =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    resize?.observe(track)
     return () => {
       track.removeEventListener('scroll', measure)
-      resize.disconnect()
+      resize?.disconnect()
     }
   }, [scroll])
   return { ref, edges }
