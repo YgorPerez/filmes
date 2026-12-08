@@ -172,52 +172,68 @@ export function LinkHeader({
   )
 }
 
-/** The veto rule, with não, sim and vi in bold behind a filled dot of the
- * buttons' colour and glyph, each after "Um", so "Um não tira o filme"
- * reads as the button, not as a negation (#967). The dot is a shape the buttons never take: an
- * outlined pill here read as a button to tap (pass 4 F2). The glyphs are
- * the deck's buttons': ✕, ♥, and ★ and 👎 for the two "vi" (#420). */
-export function VoteRule() {
+/** The legend, one line (#1100): Sim, Não, ou Já vi (gostei / não
+ * gostei), each word in bold after a filled dot of its button's colour and
+ * glyph: the heart only for Sim, the eye with a check for Vi e gostei, so
+ * no one reads it as a like. The dot is a shape the buttons never take: an
+ * outlined pill here read as a button to tap (pass 4 F2). Where there is
+ * room (`consequence`), what a não does follows on its own line. */
+export function VoteRule({ consequence = false }: { consequence?: boolean }) {
   const { rule } = VOTES
-  const look = {
-    no: {
-      icons: ['close'],
-      // On the light page the tint alone was a pink dot on pink, and the
-      // white glyph vanished in it (#1037): the brand's ink and a rim.
-      fill: 'border border-brand bg-brand-tint text-brand-ink',
-      word: rule.no,
-    },
-    yes: {
-      icons: ['heart'],
-      fill: 'bg-sunken text-on-brand',
-      word: rule.yes,
-    },
-    // Vi as the JÁ VI stamp: yellow is only NOVO (DESIGN.md).
-    seen: {
-      icons: ['star', 'thumbsDown'],
-      fill: 'border border-fg bg-raised text-fg',
-      word: rule.seen,
-    },
-  } as const
-  const term = (kind: keyof typeof look) => (
-    <span className="inline-flex items-baseline gap-1 font-bold whitespace-nowrap">
-      {look[kind].icons.map((icon) => (
-        <span
-          key={icon}
-          aria-hidden="true"
-          className={`inline-flex size-[18px] shrink-0 items-center justify-center self-center rounded-full ${look[kind].fill}`}
-        >
-          <Icon name={icon} className="size-[12px]" />
-        </span>
-      ))}
-      {look[kind].word}
-    </span>
-  )
   return (
-    <p className="max-w-[60ch] text-pretty">
-      {rule.lead} {term('no')} {rule.noDoes} {rule.lead} {term('yes')}{' '}
-      {rule.yesDoes} {rule.lead} {term('seen')} {rule.seenDoes}
-    </p>
+    <>
+      <p className="max-w-[60ch] text-pretty">
+        <RuleTerm icon="heart" look={RULE_LOOK.yes} word={rule.yes} />,{' '}
+        <RuleTerm icon="close" look={RULE_LOOK.no} word={rule.no} />, {rule.or}{' '}
+        <span className="font-bold whitespace-nowrap">{rule.seen}</span>{' '}
+        <span className="whitespace-nowrap">
+          (
+          <RuleTerm icon="eyeCheck" look={RULE_LOOK.seen} word={rule.like} />
+        </span>{' '}
+        /{' '}
+        <span className="whitespace-nowrap">
+          <RuleTerm
+            icon="thumbsDown"
+            look={RULE_LOOK.seen}
+            word={rule.dislike}
+          />
+          )
+        </span>
+      </p>
+      {consequence && <p className="text-fg-2">{rule.noDoes}</p>}
+    </>
+  )
+}
+
+/** The dots' fills: não in the brand's ink with a rim (on the light page
+ * the tint alone was a pink dot on pink, #1037), sim the brand itself (the
+ * sunken dot left the heart pale on pale, #1100), and the "vi" as the JÁ
+ * VI stamp: yellow is only NOVO (DESIGN.md). */
+const RULE_LOOK = {
+  no: 'border border-brand bg-brand-tint text-brand-ink',
+  yes: 'bg-brand text-on-brand',
+  seen: 'border border-fg bg-raised text-fg',
+} as const
+
+function RuleTerm({
+  icon,
+  look,
+  word,
+}: {
+  icon: 'heart' | 'close' | 'eyeCheck' | 'thumbsDown'
+  look: string
+  word: string
+}) {
+  return (
+    <span className="inline-flex items-baseline gap-1 font-bold whitespace-nowrap">
+      <span
+        aria-hidden="true"
+        className={`inline-flex size-[18px] shrink-0 items-center justify-center self-center rounded-full ${look}`}
+      >
+        <Icon name={icon} className="size-[12px]" />
+      </span>
+      {word}
+    </span>
   )
 }
 
@@ -495,7 +511,7 @@ function VoteInvite({ deck }: { deck: string }) {
   // section's own child, so it sticks over the whole list.
   return (
     <>
-      <VoteRule />
+      <VoteRule consequence />
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe">
         <a href={deck} className={buttonVariants()}>
           {PARTICIPATION.vote}

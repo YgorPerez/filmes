@@ -51,6 +51,7 @@ export function FilmSheet({
   onClose,
   children,
   dark = false,
+  unknownTaste,
 }: {
   film: Named
   sheet: Sheet | null
@@ -60,6 +61,9 @@ export function FilmSheet({
   children?: ReactNode
   /** Dark in both themes, over the swipe's deck (#420). */
   dark?: boolean
+  /** A guest's own line when nothing is known of her about the film, in
+   * place of "Você: sem fato…", which is jargon to her (#1100). */
+  unknownTaste?: string
 }) {
   const heading = useId()
   const loadNotes = useContentNotesLoader()
@@ -129,7 +133,14 @@ export function FilmSheet({
         )}
         {loadNotes && <ContentNotesSection film={film.id} load={loadNotes} />}
         <WatchProvidersBlock providers={sheet?.watchProviders} />
-        {sheet && <SheetWhy film={film.id} sheet={sheet} people={people} />}
+        {sheet && (
+          <SheetWhy
+            film={film.id}
+            sheet={sheet}
+            people={people}
+            unknownTaste={unknownTaste}
+          />
+        )}
         {children}
       </div>
     </dialog>
@@ -164,16 +175,20 @@ function SheetWhy({
   film,
   sheet,
   people,
+  unknownTaste,
 }: {
   film: string
   sheet: Sheet
   people: readonly BillboardPerson[]
+  unknownTaste: string | undefined
 }) {
   const known = new Map(people.map((p) => [p.slug, p]))
-  const without = sheet.withoutFact.flatMap((slug) => known.get(slug) ?? [])
+  const all = sheet.withoutFact.flatMap((slug) => known.get(slug) ?? [])
+  const own = unknownTaste !== undefined && all.some((p) => p.owner)
+  const without = own ? all.filter((p) => !p.owner) : all
   if (
     sheet.lines.length === 0 &&
-    without.length === 0 &&
+    all.length === 0 &&
     sheet.predictedRatings.length === 0 &&
     !sheet.cautiousBetReason
   )
@@ -197,6 +212,7 @@ function SheetWhy({
             people={known}
           />
         ))}
+        {own && <li className="text-evidence text-ink-2">{unknownTaste}</li>}
         {without.length > 0 && (
           <li className="text-evidence text-ink-2">
             {BILLBOARD.card.withoutFact(BILLBOARD.names(without))}
