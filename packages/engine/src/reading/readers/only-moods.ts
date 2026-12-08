@@ -46,7 +46,7 @@ const decode = <S extends Schema.ConstraintDecoder<unknown>>(
 
 type Table = ReadonlyArray<readonly [Phrase, string]>
 
-interface Heads {
+export interface Heads {
   readonly nouns: Table
   readonly moods: Table
   readonly before: ReadonlySet<string>
@@ -65,7 +65,11 @@ const hedgeAt = (words: Words, at: number, hedges: ReadonlyArray<Phrase>) =>
 
 /** Whether one of `hedges` is anywhere in the clause of the word at `i`,
  * or starts the clause after it ("um terror, pode ser"). */
-const hedged = (words: Words, i: number, hedges: ReadonlyArray<Phrase>) => {
+export const hedged = (
+  words: Words,
+  i: number,
+  hedges: ReadonlyArray<Phrase>,
+) => {
   let at = clauseStart(words, i)
   for (; words.clause(at) === words.clause(i); at += 1)
     if (hedgeAt(words, at, hedges)) return true
@@ -75,7 +79,7 @@ const hedged = (words: Words, i: number, hedges: ReadonlyArray<Phrase>) => {
 /** Where the words before the noun at `i` start, when from the start of
  * its clause there are only words of `before` and Climas; the Climas are
  * left out. */
-const headStart = (words: Words, i: number, heads: Heads) => {
+export const headStart = (words: Words, i: number, heads: Heads) => {
   let start = clauseStart(words, i)
   let at = start
   while (at < i) {
@@ -109,7 +113,10 @@ const headNoun = (words: Words, i: number, heads: Heads) => {
     : onlyClaim(start, i + noun.length, noun.value)
 }
 
-const headsOf = (file: Readonly<Record<string, unknown>>, moods: Table) =>
+export const headsOf = (
+  file: Readonly<Record<string, unknown>>,
+  moods: Table,
+) =>
   Effect.gen(function* () {
     const genre = yield* decode(GenreNouns, 'genre_nouns', file['genre_nouns'])
     const keys = new Set(
