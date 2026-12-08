@@ -5,7 +5,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen there.
 
 import type { Page } from '@playwright/test'
-import { markEpisodes } from '@filmes/engine'
+import { markEpisodes, personRate } from '@filmes/engine'
 import {
   addOwner,
   engineRun,
@@ -31,6 +31,12 @@ test('a Dono halfway through a show marks the next episode', async ({
   await addOwner(`Serie ${info.project.name}`, email)
   await engineRun((engine) =>
     engine.run(markEpisodes({ person: slug, show: VILA, upTo: 'tt9050712' })),
+  )
+  // One Nota: a first visit's home is the setup guide alone (#1109).
+  await engineRun((engine) =>
+    engine.run(
+      personRate({ person: slug, ratings: [{ film: 'tt9000101', rating: 8 }] }),
+    ),
   )
   await loginAs(page, email)
 

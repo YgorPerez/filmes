@@ -246,8 +246,8 @@ export const PERSON = {
      * asked, which the list shows and the count leaves out. */
     apart: (all: number, scale: number, own: boolean) => {
       const rest = all - scale
-      const counted = `${scale.toLocaleString('pt-BR')} ${scale === 1 ? 'conta' : 'contam'} ${own ? 'na sua escala' : 'na escala dela'}`
-      return `Das ${all.toLocaleString('pt-BR')} Notas, ${counted}. ${rest === 1 ? 'A outra veio' : `As outras ${rest.toLocaleString('pt-BR')} vieram`} de uma conversa, de um Relato ou das Perguntas par a par.`
+      const these = `${scale.toLocaleString('pt-BR')} ${scale === 1 ? 'conta' : 'contam'} ${own ? 'na sua escala' : 'na escala dela'}`
+      return `${these}; ${rest === 1 ? 'mais 1 veio' : `mais ${rest.toLocaleString('pt-BR')} vieram`} de uma conversa, de um Relato ou das Perguntas par a par.`
     },
     empty: (own: boolean, name: string) =>
       own

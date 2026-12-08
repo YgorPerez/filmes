@@ -3,6 +3,7 @@ import { BLOCKED_PATH } from '#/content/moderation-form'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { galleryHref } from '#/content/gallery-search'
+import { myTastePath } from '#/content/my-taste-tabs'
 import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
 import { LinkList } from './ds/link-list'
@@ -184,6 +185,7 @@ export function YouLanding({
           { href: '/meu-gosto?aba=afinar', ...you.adjustments },
           { href: '/meu-gosto/notas', ...you.ratings },
           { href: '/meu-gosto/como-escolhe', ...you.choice },
+          { href: myTastePath('gosto', 'programas'), ...you.programs },
           { href: '/meu-gosto/importar', ...you.imports },
           { href: '/meu-gosto/fila', ...you.queue },
         ]}
