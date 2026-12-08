@@ -13,7 +13,7 @@
 // this file alone her Acesso (#166), she logs in, and once it is taken
 // away her next request goes to the login. Only the desktop runs it.
 
-import { consult } from '@filmes/engine'
+import { consult, recommendSession } from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import {
   addOwner,
@@ -26,6 +26,7 @@ import {
   notice,
   recommendNew,
   section,
+  sessionLinkOn,
   snap,
   test,
 } from './support'
@@ -135,6 +136,35 @@ for (const dono of DONOS)
     await feedbackSpeakingForHerself(page, dono, id)
     await writeOwnTaste(page, dono)
   })
+
+test('a Dono among the Presentes, not the opener, votes, calls and nominates (#1076)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'the projects share the copy')
+  await addPerson('Lara')
+  const { id } = (
+    await engineRun((engine) =>
+      engine.run(
+        recommendSession({ attendees: ['bruno', 'vera', 'lara'], count: 3 }),
+        { owner: 'bruno' },
+      ),
+    )
+  ).session
+  await loginAs(page, 'vera@example.org')
+  await page.goto(`/sessoes/${id}`)
+
+  // Votar takes her to the swipe as herself, not as Bruno.
+  const vote = page.getByRole('link', { name: 'Votar', exact: true })
+  await expect(vote).toHaveAttribute('href', /presente=vera(&|$)/u)
+  // The Link para os Presentes, with its QR and code.
+  expect(await sessionLinkOn(page)).toContain(`sessao=${id}`)
+  // Indicar um filme is in the ⋯ menu.
+  await page.getByLabel('Mais ações da Sessão').click()
+  await expect(
+    page.getByRole('link', { name: 'Indicar um filme' }),
+  ).toBeVisible()
+  await snap(page, info, 'every-dono-votes-vera')
+})
 
 test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
   browser,

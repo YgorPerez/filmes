@@ -1182,6 +1182,40 @@ describe('a Session’s page, a told Session', () => {
     ).toBeNull()
   })
 
+  it('says Contar, not Corrigir, over a Feedback only Como foi wrote (#1076)', () => {
+    const told = (partial: boolean) =>
+      render(
+        <SessionScreen
+          page={{
+            ...PAGE,
+            session: {
+              ...CLOSED,
+              attendees: OPEN.attendees,
+              chosen: { id: 'tt9000104', title: 'As Horas Lentas' },
+              ...(partial && { partial: true as const }),
+            },
+            billboard: TOLD,
+          }}
+        />,
+      )
+    const tape = () =>
+      screen.getByRole('region', { name: SESSIONS.session.returned })
+    told(false)
+    expect(
+      within(tape()).getByRole('link', { name: SESSIONS.session.correct }),
+    ).toBeTruthy()
+    cleanup()
+    told(true)
+    expect(
+      within(tape())
+        .getByRole('link', { name: SESSIONS.list.feedback })
+        .getAttribute('href'),
+    ).toMatch(/\/contar\?corrigir=sim$/u)
+    expect(
+      within(tape()).queryByRole('link', { name: SESSIONS.session.correct }),
+    ).toBeNull()
+  })
+
   it('a told Session where nothing was seen says so, over the whole shelf', () => {
     render(
       <SessionScreen
