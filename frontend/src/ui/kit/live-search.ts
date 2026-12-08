@@ -7,28 +7,44 @@ import type { SearchAnswer } from './film-search'
 /** How long the search waits after the last key. */
 const DEBOUNCE_MS = 300
 /** The shortest text the engine searches. */
-const MIN_LENGTH = 2
+export const MIN_LENGTH = 2
 /** A whole IMDb id: searched at once. */
 const IMDB_ID = /^tt\d{7,}$/
 
+/** What an answer that lands comes with: the text it answers, and the
+ * field's `fill`. */
+export type Landed = { text: string; fill: (text: string) => void }
+
 /** The search of what the Dono types: `answer` for the text `query`,
- * `searching` while one runs. Only the latest search lands. `search` asks
+ * `searching` while one runs, `answered` the text `answer` is for. Only the latest search lands. `search` asks
  * the Catálogo; it may change between renders. */
 export function useLiveSearch(
   on: boolean,
   typed: string,
   initial: SearchAnswer | null,
   search: (text: string) => Promise<SearchAnswer | null>,
-  /** Hears each answer that lands, as it lands. */
-  onLand?: (answer: SearchAnswer | null) => void,
+  /** Hears each answer that lands, as it lands, with the text it answers
+   * and `fill`, to empty the field from there. */
+  onLand?: (answer: SearchAnswer | null, landed: Landed) => void,
 ) {
   const [query, setQuery] = useState(typed)
   const [answer, setAnswer] = useState(initial)
   const [searching, setSearching] = useState(false)
+  const [answered, setAnswered] = useState(typed.trim())
   const latest = useRef(0)
   const searched = useRef(typed)
   const ask = useEffectEvent(search)
-  const landed = useEffectEvent((found: SearchAnswer | null) => onLand?.(found))
+  /** Puts `text` in the field as searched already: the answer stays. */
+  const fill = (text: string) => {
+    latest.current++
+    searched.current = text
+    setSearching(false)
+    setAnswered(text.trim())
+    setQuery(text)
+  }
+  const landed = useEffectEvent((found: SearchAnswer | null, text: string) =>
+    onLand?.(found, { text, fill }),
+  )
 
   useEffect(() => {
     if (!on) return
@@ -39,8 +55,9 @@ export function useLiveSearch(
       if (run !== latest.current) return
       searched.current = text
       setAnswer(found)
+      setAnswered(text)
       setSearching(false)
-      landed(found)
+      landed(found, text)
     }
     if (text.length < MIN_LENGTH) {
       land(null)
@@ -58,13 +75,5 @@ export function useLiveSearch(
     return () => clearTimeout(timer)
   }, [on, query])
 
-  /** Puts `text` in the field as searched already: the answer stays. */
-  const fill = (text: string) => {
-    latest.current++
-    searched.current = text
-    setSearching(false)
-    setQuery(text)
-  }
-
-  return { query, setQuery, fill, answer, searching }
+  return { query, setQuery, fill, answer, answered, searching }
 }
