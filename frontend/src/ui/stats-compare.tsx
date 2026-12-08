@@ -30,6 +30,7 @@ export function CompareScreen({
   slug,
   own,
   page,
+  viewer,
 }: {
   /** The first Pessoa, the page the link came from. */
   slug: string
@@ -37,20 +38,30 @@ export function CompareScreen({
   own: boolean
   /** Null when the engine cannot run here. */
   page: CompareStats | null
+  /** The slug of the Dono who looks: "Você" in the title (#1096). */
+  viewer?: string
 }) {
   const [a, b] = page?.people ?? []
   const name = a?.name ?? slug
+  const side =
+    viewer === undefined
+      ? null
+      : a?.person === viewer
+        ? 'a'
+        : b?.person === viewer
+          ? 'b'
+          : null
   return (
     <Screen
       title={
         a === undefined || b === undefined
           ? COMPARE.back(name)
-          : COMPARE.title(a.name, b.name)
+          : COMPARE.title(a.name, b.name, side)
       }
       lead={
         a === undefined || b === undefined
           ? undefined
-          : COMPARE.lead(a.name, b.name)
+          : COMPARE.lead(a.name, b.name, side)
       }
       back={{ href: personPath(slug, own), label: COMPARE.back(name) }}
     >

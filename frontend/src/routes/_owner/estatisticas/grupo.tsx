@@ -23,5 +23,6 @@ export const Route = createFileRoute('/_owner/estatisticas/grupo')({
 
 function GroupStatsRoute() {
   const { page, slugs } = Route.useLoaderData()
-  return <GroupStatsScreen slugs={slugs} page={page} />
+  const { owner } = Route.useRouteContext()
+  return <GroupStatsScreen slugs={slugs} page={page} viewer={owner.person} />
 }
