@@ -37,6 +37,34 @@ export const Band: Story = {
   },
 }
 
+/** Every filter on has a chip (#1102): "Não vi", the minimum Nota and
+ * "Classificação até" too, not only the lists' values. */
+export const EveryFilterAChip: Story = {
+  args: {
+    search: { genero: 'Drama', nota: 8, classificacao: 12, visto: 'nao' },
+  },
+  play: async ({ canvasElement, args }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('button', { name: /^Filtros · 4/ }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Tirar Não vi' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Tirar Nota 8+' }),
+    ).toBeVisible()
+    await userEvent.click(
+      page.getByRole('button', { name: 'Tirar Até 12 anos' }),
+    )
+    await expect(args.onSearch).toHaveBeenCalledWith({
+      genero: 'Drama',
+      nota: 8,
+      visto: 'nao',
+    })
+  },
+}
+
 /** The sheet open over the Galeria, the order and minimums in it too. */
 export const Sheet: Story = {
   play: async ({ canvasElement }) => {
@@ -47,6 +75,7 @@ export const Sheet: Story = {
       within(document.body).getByRole('dialog', { name: 'Filtros' }),
     )
     await expect(sheet.getByLabelText('Ordem')).toBeVisible()
+    await expect(sheet.getByLabelText('Classificação até')).toBeVisible()
     await expect(sheet.getByRole('button', { name: /^Drama/ })).toBeVisible()
   },
 }

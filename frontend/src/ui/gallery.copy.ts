@@ -56,6 +56,22 @@ export const GALLERY = {
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
   topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
+  /** "Classificação até" (#1102): the ClassInd badge, the films with no
+   * rating out. */
+  ageRating: 'Classificação até',
+  ageRatingHint: 'Filme sem classificação fica de fora.',
+  ageRatingOf: (rating: string | number) =>
+    rating === 'L' ? 'Livre' : `${rating} anos`,
+  /** The chips of the filters that are not a list (#1102). */
+  chips: {
+    nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
+    votos: (n: number) =>
+      n >= 1000
+        ? `${thousands(n / 1000)} mil+ votos`
+        : `${thousands(n)}+ votos`,
+    classificacao: (rating: string | number) =>
+      rating === 'L' ? 'Livre' : `Até ${rating} anos`,
+  },
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
   seenYes: 'Já vi',

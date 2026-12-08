@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { ListState } from '#/content/list-filter-params'
-import { FilterBand } from './ds/filter-band'
+import { FilterBand, type OtherChip } from './ds/filter-band'
 import {
   FilterSheet,
   type FilterGroup,
@@ -128,6 +128,9 @@ function useFilterSheet<T>({
 
 type Removed<T> = { readonly label: string; readonly before: T }
 
+/** A chip of a filter that is no list's value, and the state without it. */
+export type OtherFilterChip<T> = OtherChip & { readonly without: T }
+
 /** The band over the results and the sheet, for the screen's own state
  * `T` (the Galeria's query, Nova Sessão's list state): `listOf` and
  * `withList` read and write its list filters, `extra` draws what else the
@@ -145,6 +148,7 @@ export function ListFilterControls<T>({
   on,
   use,
   onOpen,
+  others,
 }: {
   applied: T
   /** The groups of the state the sheet shows: the draft's while open. */
@@ -163,6 +167,9 @@ export function ListFilterControls<T>({
   use?: boolean
   /** The sheet opens: the screen reads what it shows beside it. */
   onOpen?: () => void
+  /** The filters on that are no list's value (#1102), each a chip in the
+   * band, and the state without it. */
+  others?: (value: T) => ReadonlyArray<OtherFilterChip<T>>
 }) {
   const sheet = useFilterSheet({ applied, count, onApply })
   const [removed, setRemoved] = useState<Removed<T> | null>(null)
@@ -170,6 +177,7 @@ export function ListFilterControls<T>({
   const bandGroups = groups(list)
   const label = labelIn(bandGroups)
   const draftList = listOf(sheet.draft)
+  const otherChips = others?.(applied) ?? []
   return (
     <>
       <FilterBand
@@ -198,6 +206,16 @@ export function ListFilterControls<T>({
             })
           }
           onApply(withList(applied, next))
+        }}
+        others={otherChips}
+        onRemoveOther={(key) => {
+          const chip = otherChips.find((other) => other.key === key)
+          if (chip === undefined) return
+          setRemoved({
+            label: LIST_FILTERS.removed(chip.label),
+            before: applied,
+          })
+          onApply(chip.without)
         }}
       />
       <FilterSheet
