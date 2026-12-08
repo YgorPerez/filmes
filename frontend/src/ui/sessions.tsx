@@ -289,7 +289,7 @@ export function SessionScreen({
   surprise?: Surprise | null
 }) {
   return (
-    <SessionFrame back={SESSIONS.today} backTo="/">
+    <SessionFrame back={SESSIONS.today} backTo="/" wide>
       {page === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : page === 'unknown' ? (

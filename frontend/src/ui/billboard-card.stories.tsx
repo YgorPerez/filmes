@@ -380,10 +380,13 @@ export const WithoutSynopsis: Story = {
   },
 }
 
+/** Nobody has a Nota prevista yet: the line says so for each (#1093). */
 export const WithoutPredictedRating: Story = {
   args: { film: { ...FILM, predictedRatings: [] } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByText(/^previsto/)).toBeNull()
+    await expect(
+      within(canvasElement).getByText(/^previsto/).textContent,
+    ).toMatch(/Você sem previsão ainda/)
   },
 }
 
@@ -498,9 +501,15 @@ export const FourPresentes: Story = {
     const you = canvas.getByRole('button', { name: 'Você' })
     const a = all.getBoundingClientRect()
     const b = you.getBoundingClientRect()
-    // Todos on the label's line, before the names.
-    await expect(a.top).toBeLessThanOrEqual(b.top)
-    await expect(a.top === b.top ? a.left < b.left : true).toBe(true)
+    // Todos before the names, every one of them on Trocar's line: more
+    // names than the card holds scroll sideways, never wrap (#1093).
+    await expect(a.top).toBe(b.top)
+    await expect(a.left).toBeLessThan(b.left)
+    const swap = canvas.getByRole('button', { name: 'Trocar' })
+    for (const name of ['Iara', 'Quim', 'Teo'])
+      await expect(
+        canvas.getByRole('button', { name }).getBoundingClientRect().top,
+      ).toBe(swap.getBoundingClientRect().top)
   },
 }
 
