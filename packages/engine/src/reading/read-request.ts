@@ -299,7 +299,7 @@ const itemsOf = (
   const understood: ReadItem[] = []
   const ambiguities: ReadAmbiguity[] = []
   for (const claim of chosen) {
-    if (!applied.has(claim.field)) continue
+    if (!applied.has(claim.field) || claim.silent === true) continue
     const words = quoted(claim)
     if ('candidates' in claim.found)
       ambiguities.push({

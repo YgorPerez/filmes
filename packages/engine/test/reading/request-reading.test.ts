@@ -136,6 +136,34 @@ describe('each kind of field alone', () => {
     expect(await fields(useFixture(), text)).toEqual({ minDuration: minutes })
   })
 
+  // #1072: a long film denied is a maximum, never the Duração mínima.
+  test.each([
+    ['nada muito longo', 120],
+    ['nada longo', 120],
+    ['não muito longo', 120],
+    ['não quero nada muito longo', 120],
+    ['algo mais curto', 100],
+  ])(
+    'a long film denied: "%s" is at most %i minutes',
+    async (text, minutes) => {
+      expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
+    },
+  )
+
+  // #1072: the time said wins over the vague phrase, and the receipt says
+  // only the time.
+  test.each([
+    ['algo mais curto, até 1h45', { maxDuration: 105 }, 'até 1h45'],
+    ['nada muito longo, no máximo 1h30', { maxDuration: 90 }, 'até 1h30'],
+    ['filme longo, pelo menos 2h', { minDuration: 120 }, 'pelo menos 2h'],
+  ])('"%s" reads only the time', async (text, request, label) => {
+    const reading = await read(useFixture(), text)
+
+    expect(reading.request).toEqual(request)
+    expect(reading.understood.map((i) => i.label)).toEqual([label])
+    expect(reading.notUnderstood).toEqual([])
+  })
+
   test('"entre 1h30 e 2h" is both ends', async () => {
     const reading = await read(useFixture(), 'entre 1h30 e 2h')
 
