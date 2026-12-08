@@ -141,6 +141,10 @@ and = ["e", "a"]
 long = ["longo", "filme longo", "comprido", "filme comprido"]
 wanting = ["estou", "tô", "to", "tamo", "afim", "fim", "vontade", "nenhum", "muito"]
 long_minutes = 90
+# O longo negado ("nada muito longo", "não muito longo") é a duração máxima,
+# nunca a mínima (#1072). Um tempo dito na mesma frase ("até 1h45") vence o
+# vago ("mais curto", "nada longo").
+not_long_minutes = 120
 
 [min_rating]
 # A nota mínima do IMDb (#648): "nota 8 ou mais", "nota acima de 7,5". O
