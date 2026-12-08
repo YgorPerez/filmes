@@ -31,6 +31,19 @@ export const FourPresentes: Story = {
   args: { slugs: ['bruno', 'iara', 'teo', 'rosa'], page: FOUR },
 }
 
+/** As the Dono who looks sees her own group (#1096). */
+export const AsTheViewer: Story = {
+  args: { viewer: 'bruno' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', {
+        level: 1,
+        name: 'Suas estatísticas com Iara',
+      }),
+    ).toBeVisible()
+  },
+}
+
 export const NoFeedbackYet: Story = { args: { page: NO_FEEDBACK } }
 
 export const NoSession: Story = { args: { page: NEVER } }

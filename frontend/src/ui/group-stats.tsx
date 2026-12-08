@@ -13,7 +13,7 @@ import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './kit/status'
 import { NewSessionLink } from './session-parts'
-import { GROUP_STATS, percent } from './group-stats.copy'
+import { GROUP_STATS, percent, YOU } from './group-stats.copy'
 import { membersOf, nameIn, type Member } from './group-members'
 import { GROUP_YEAR_IN_REVIEW } from './group-year-in-review.copy'
 
@@ -28,16 +28,19 @@ import { GROUP_YEAR_IN_REVIEW } from './group-year-in-review.copy'
 export function GroupStatsScreen({
   slugs,
   page,
+  viewer,
 }: {
   /** The slugs asked, for the title when the engine cannot run. */
   slugs: readonly string[]
   /** Null when the engine cannot run here. */
   page: GroupStatsPage | null
+  /** The slug of the Dono who looks: "você" in the title (#1096). */
+  viewer?: string
 }) {
   const members = membersOf(
     page?.people ?? slugs.map((slug) => ({ slug, name: slug })),
   )
-  const names = members.map((m) => m.name)
+  const names = viewerFirst(members, viewer)
   return (
     <Screen
       title={GROUP_STATS.title(names)}
@@ -67,6 +70,13 @@ export function GroupStatsScreen({
     </Screen>
   )
 }
+
+/** The names for the title and the lead, the Dono who looks first as
+ * "você" (#1096): "Suas estatísticas com Iara". */
+const viewerFirst = (members: readonly Member[], viewer?: string) =>
+  members.some((m) => m.slug === viewer)
+    ? [YOU, ...members.filter((m) => m.slug !== viewer).map((m) => m.name)]
+    : members.map((m) => m.name)
 
 export function GroupStatsSections({
   stats,
