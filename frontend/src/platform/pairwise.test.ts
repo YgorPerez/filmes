@@ -276,7 +276,8 @@ test('a Presente with few Notas picks groups of films before the pairs (#415)', 
     )
     const picked = await send({ acao: 'escolher', grupo: 'noise' })
     expect(picked.status).toBe(303)
-    expect(picked.headers.get('location')).toBe(back)
+    // The pairs say the groups were kept (#1099).
+    expect(picked.headers.get('location')).toBe(`${back}&grupos=1`)
 
     // Then the pairs.
     const next = await pairwisePage(search('teo'), engine, database)
