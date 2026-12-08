@@ -2,7 +2,10 @@
 // TSVs, with the genres of title.basics; an adult title is a Fato of
 // `adultos` instead of a film. The TV series and miniseries go in too, as
 // Séries de TV (`kind = 'show'`, #507), with every episode title.episode
-// gives them, whatever its votes.
+// gives them, whatever its votes. The episodes wait in TEMP tables, not in
+// the heap: title.basics has some 9 million of them, and an array of their
+// titles, each a slice of its chunk of text, kept the whole decompressed
+// file alive, about 3 GB (#1067).
 
 import { Effect } from 'effect'
 import { factId } from '../compat/fact-id.ts'
@@ -69,64 +72,67 @@ const readRatings = (catalog: string, ratings: Dump) =>
     return ratingById
   })
 
-/** Where an episode sits: its show, season and number. */
-type EpisodePlace = readonly [string, number | null, number | null]
-
-/** An `episodios` row. */
-type EpisodeRow = readonly [
-  string,
-  ...EpisodePlace,
-  string,
-  number | null,
-  number | null,
-]
+/** The TEMP tables the episodes wait in until title.basics has said which
+ * shows went in: their places from title.episode, by id (a later line of
+ * the same episode replaces an earlier one), and their titles from
+ * title.basics, in the file's order. */
+const STAGING = `
+  CREATE TEMP TABLE episode_places (
+    id TEXT PRIMARY KEY, serie_id TEXT NOT NULL, temporada INTEGER, numero INTEGER
+  );
+  CREATE TEMP TABLE episode_titles (
+    id TEXT NOT NULL, titulo TEXT NOT NULL, ano INTEGER, duracao_min INTEGER
+  );
+`
 
 /** title.episode: the place of each episode of a title with 100+ votes
  * (no other can be a show of the Catálogo). */
-const readEpisodes = (
+const stageEpisodePlaces = (
+  db: Connection,
   catalog: string,
   episodes: Dump,
   ratingById: ReadonlyMap<string, unknown>,
 ) =>
-  Effect.gen(function* () {
-    const placeById = new Map<string, EpisodePlace>()
-    yield* forEachBatch(
-      tsvColumns(dumpPath(catalog, IMDB_EPISODES, episodes), [
-        'tconst',
-        'parentTconst',
-        'seasonNumber',
-        'episodeNumber',
-      ]),
-      (rows) =>
-        Effect.sync(() => {
+  forEachBatch(
+    tsvColumns(dumpPath(catalog, IMDB_EPISODES, episodes), [
+      'tconst',
+      'parentTconst',
+      'seasonNumber',
+      'episodeNumber',
+    ]),
+    (rows) =>
+      db.runMany(
+        `INSERT OR REPLACE INTO temp.episode_places (id, serie_id, temporada, numero)
+         VALUES (?, ?, ?, ?)`,
+        (function* () {
           for (const [episode, show, season, number] of rows)
             if (ratingById.has(show!))
-              placeById.set(episode!, [
+              yield [
+                episode!,
                 show!,
                 optionalInt(season!),
                 optionalInt(number!),
-              ])
-        }),
-    )
-    return placeById
-  })
+              ]
+        })(),
+      ),
+  )
 
 /** What reading title.basics gathers besides the films. */
 interface BasicsScan {
   readonly ratingById: ReadonlyMap<string, readonly [number, number]>
-  readonly placeById: ReadonlyMap<string, EpisodePlace>
   readonly basics: Dump
   readonly ratings: Dump
   readonly adults: string[][]
   readonly genres: Array<readonly [string, number, string]>
-  /** The shows loaded: only their episodes go in. */
-  readonly shows: Set<string>
-  readonly episodes: EpisodeRow[]
+  /** The episodes of the batch at hand, for `episode_titles`. */
+  readonly episodes: Array<
+    readonly [string, string, number | null, number | null]
+  >
 }
 
 /** The `filmes` rows of a batch of title.basics; an adult title goes to
- * `adults` instead, each title's genres to `genres` and each episode of a
- * rated title to `episodes`. */
+ * `adults` instead, each title's genres to `genres` and each episode to
+ * `episodes`. */
 function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
   for (const [
     film,
@@ -140,15 +146,12 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
     names,
   ] of rows) {
     if (type === EPISODE) {
-      const place = scan.placeById.get(film!)
-      if (place !== undefined)
-        scan.episodes.push([
-          film!,
-          ...place,
-          title!,
-          optionalInt(year!),
-          optionalInt(runtime!),
-        ])
+      scan.episodes.push([
+        film!,
+        title!,
+        optionalInt(year!),
+        optionalInt(runtime!),
+      ])
       continue
     }
     const kind = KIND_OF_TYPE.get(type!)
@@ -169,7 +172,6 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
       names!
         .split(',')
         .forEach((genre, i) => scan.genres.push([film!, i + 1, genre]))
-    if (kind === 'show') scan.shows.add(film!)
     yield [
       film!,
       title!,
@@ -196,17 +198,15 @@ export const loadImdb = (
     const ratings = dumps.get(IMDB_RATINGS)!
     const episodes = dumps.get(IMDB_EPISODES)
     const ratingById = yield* readRatings(catalog, ratings)
+    yield* db.exec(STAGING)
+    if (episodes !== undefined)
+      yield* stageEpisodePlaces(db, catalog, episodes, ratingById)
     const scan: BasicsScan = {
       ratingById,
-      placeById:
-        episodes === undefined
-          ? new Map()
-          : yield* readEpisodes(catalog, episodes, ratingById),
       basics,
       ratings,
       adults: [],
       genres: [],
-      shows: new Set(),
       episodes: [],
     }
     yield* forEachBatch(
@@ -222,10 +222,17 @@ export const loadImdb = (
         'genres',
       ]),
       (rows) =>
-        db.runMany(
-          `INSERT INTO filmes (id, titulo, titulo_original, ano, duracao_min, votos, nota_imdb, data_imdb, data_votos_imdb, kind, ano_fim)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          filmRows(scan, rows),
+        Effect.andThen(
+          db.runMany(
+            `INSERT INTO filmes (id, titulo, titulo_original, ano, duracao_min, votos, nota_imdb, data_imdb, data_votos_imdb, kind, ano_fim)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            filmRows(scan, rows),
+          ),
+          () =>
+            db.runMany(
+              'INSERT INTO temp.episode_titles (id, titulo, ano, duracao_min) VALUES (?, ?, ?, ?)',
+              scan.episodes.splice(0),
+            ),
         ),
     )
     yield* db.runMany(
@@ -236,9 +243,15 @@ export const loadImdb = (
       'INSERT INTO generos_imdb (filme_id, ordem, genero) VALUES (?, ?, ?)',
       scan.genres,
     )
-    yield* db.runMany(
-      `INSERT INTO episodios (id, serie_id, temporada, numero, titulo, ano, duracao_min)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      scan.episodes.filter(([, show]) => scan.shows.has(show)),
-    )
+    // Only the episodes of a show that went in, in title.basics' order.
+    yield* db.exec(`
+      INSERT INTO episodios (id, serie_id, temporada, numero, titulo, ano, duracao_min)
+      SELECT t.id, p.serie_id, p.temporada, p.numero, t.titulo, t.ano, t.duracao_min
+      FROM temp.episode_titles t
+      JOIN temp.episode_places p ON p.id = t.id
+      JOIN filmes f ON f.id = p.serie_id AND f.kind = 'show'
+      ORDER BY t.rowid;
+      DROP TABLE temp.episode_titles;
+      DROP TABLE temp.episode_places;
+    `)
   })
