@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { SegmentedLinks } from './segmented-links'
 import { dark, light } from './theme-decorators'
 
@@ -62,5 +62,27 @@ export const Scrolling: Story = {
       { href: '#avisos', label: 'Avisos', current: false },
       { href: '#conta', label: 'Conta', current: false },
     ],
+  },
+}
+
+/** Narrower than its views (#1098): the edge that hides more fades, so
+ * "Con…" does not read as the row's end; scrolled to the end, the other
+ * edge fades instead. */
+export const ScrollingFades: Story = {
+  args: Scrolling.args,
+  decorators: [
+    (Story) => (
+      <div style={{ width: 240 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement).getByRole('navigation', {
+      name: 'Partes de Meu gosto',
+    })
+    await waitFor(() => expect(nav).toHaveAttribute('data-more', 'end'))
+    nav.scrollLeft = nav.scrollWidth
+    await waitFor(() => expect(nav).toHaveAttribute('data-more', 'start'))
   },
 }

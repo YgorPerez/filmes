@@ -2,6 +2,10 @@
 // each other Pessoa rates the films both rated, and the films where they
 // agree and diverge most, each Nota on the 1 to 10 of the Já vi.
 
+/** "8,5", and "9" for a whole Nota (#1098). */
+const nota = (n: number) =>
+  n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+
 export const COMPATIBILITY = {
   title: 'Compatibilidade',
   /** `name` null: her own page, in the second person (#972). */
@@ -28,7 +32,7 @@ export const COMPATIBILITY = {
   diverge: 'Discordam em',
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
-  /** Each one's Nota, 1 to 10: "Bruno 9 · Quim 10". */
+  /** Each one's Nota, 1 to 10, as Brazil writes it: "Bruno 9 · Quim 8,5". */
   ratings: (name: string, mine: number, other: string, theirs: number) =>
-    `${name} ${mine} · ${other} ${theirs}`,
+    `${name} ${nota(mine)} · ${other} ${nota(theirs)}`,
 } as const
