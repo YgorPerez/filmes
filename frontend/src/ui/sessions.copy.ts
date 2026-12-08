@@ -181,6 +181,8 @@ export const SESSIONS = {
     back: 'Voltar à Sessão',
     redo: 'Refazer com estes Presentes',
     correct: 'Continuar para a correção',
+    /** While the redo runs, the page from before stays (#1084). */
+    redoing: 'Refazendo a lista…',
     refusals: {
       vazio: 'Escolha pelo menos uma Pessoa.',
       falha:

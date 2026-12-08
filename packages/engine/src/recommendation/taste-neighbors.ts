@@ -30,6 +30,7 @@
 // `notas_gosto_movielens`, which `evaluate` shadows without its own
 // sampled users.
 
+import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { Effect } from 'effect'
 import { ratingDecay } from '../evidence/decay.ts'
@@ -248,8 +249,14 @@ const sharedRatings = (
 }
 
 /** Per connection, by Pessoa and what she rated: `evaluate` ranks the
- * same Pessoa many times with the same Notas. */
+ * same Pessoa many times with the same Notas, on a connection of its own
+ * that keeps no memo. */
 const found = new WeakMap<Connection, Map<string, Neighbourhood>>()
+
+/** The memo's name for a neighbourhood: the MovieLens sample is the
+ * file's, and the rest of what it depends on is in `key` (#1084). */
+const memoName = (key: string): string =>
+  `taste-neighbourhood:${createHash('sha256').update(key).digest('hex')}`
 
 /** The taste neighbours of `person`, read on her `scale`, and, for each
  * film she rated, what the neighbours chosen without it predict. */
@@ -280,6 +287,26 @@ const tasteNeighbourhood = (
     found.set(db, cache)
     const cached = cache.get(key)
     if (cached !== undefined) return cached
+    // The pooled connections share it by the file (`Connection.memo`), so
+    // each of them does not read the sample again for the same Notas: on
+    // the real one, a second and a half (#1084).
+    const result = yield* db.memo(
+      memoName(key),
+      neighbourhoodOf(db, own, k, min_shared),
+    )
+    cache.set(key, result)
+    return result
+  })
+
+/** Her taste neighbours and the calibration's comparisons, from the
+ * sample's ratings of the films she rated (`own`). */
+const neighbourhoodOf = (
+  db: Connection,
+  own: ReadonlyMap<string, OwnRating>,
+  k: number,
+  min_shared: number,
+): Effect.Effect<Neighbourhood, SqliteError> =>
+  Effect.gen(function* () {
     const rows =
       own.size >= min_shared && k > 0
         ? yield* db.all(SHARED, JSON.stringify([...own.keys()]))
@@ -303,9 +330,7 @@ const tasteNeighbourhood = (
           rating: mine.rating,
         })
     }
-    const result = { neighbors: everyone.slice(0, k), comparisons }
-    cache.set(key, result)
-    return result
+    return { neighbors: everyone.slice(0, k), comparisons }
   })
 
 const deviation = (values: ReadonlyArray<number>): number => {
