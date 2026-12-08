@@ -16,7 +16,7 @@ import { Option } from './kit/option'
 const { reply } = BILLBOARD
 
 /** Enviar's id: the skip link in each card reaches it (#1091). */
-export const SEND_ID = 'enviar'
+const SEND_ID = 'enviar'
 
 /** "Ir para Enviar", in a card after its marks: in the tab order only
  * once Enviar is on (something is marked on the Cartaz), and seen only

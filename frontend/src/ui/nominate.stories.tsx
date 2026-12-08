@@ -74,10 +74,11 @@ export const Found: Story = {
   },
 }
 
-/** The check marked a film: why it would not enter, and no Indicar. */
+/** The check marked a film: why it would not enter, and no Indicar. The
+ * route checks the page's first answer on the server. */
 export const Marked: Story = {
   args: {
-    check: async () => ({ tt9000301: 'Veto de Simigu a animação' }),
+    refusals: { tt9000301: 'Veto de Simigu a animação' },
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)

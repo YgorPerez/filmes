@@ -1517,7 +1517,7 @@ export const rank = (
  * (#1077): only the ranking's preparation and the kept films' removals,
  * with the Presentes' values as `rank` takes them; no order, no Evidence,
  * nothing written. */
-export const nominationRefusals = (
+const nominationRefusals = (
   db: Connection,
   options: RankOptions,
 ): RankEffect<ReadonlyArray<RefusedNomination>> =>

@@ -913,10 +913,12 @@ function opens(form: HTMLFormElement, submitter: HTMLElement | null) {
 const overlapping = (
   today: TodaySession | null,
   checked: readonly string[],
-): TodaySession | null =>
-  today?.attendees.some((p) => !p.owner && checked.includes(p.person))
+): TodaySession | null => {
+  const marked = new Set(checked)
+  return today?.attendees.some((p) => !p.owner && marked.has(p.person))
     ? today
     : null
+}
 
 /** With an open Session of today (#548), the choice between it and
  * another comes when the Dono sends the form (#933), not before: the

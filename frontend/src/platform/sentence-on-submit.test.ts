@@ -108,3 +108,31 @@ it('leaves a sentence "Ler" already read to the form', async () => {
   })
   expect(note).toBeNull()
 })
+
+it('turns back a field the form refuses before reading the sentence', async () => {
+  const { asked, location } = await recommend(useFixture(), [
+    ['presentes', 'bruno'],
+    ['duracao', '0'],
+    ['pedido', SENTENCE],
+  ])
+  expect(location).toBe('/sessoes/nova?erro=duracao')
+  expect(asked).toBeUndefined()
+})
+
+it('asks for the Presentes when neither the boxes nor the sentence name any', async () => {
+  const { asked, location } = await recommend(useFixture(), [
+    ['pedido', 'algo leve pra rir'],
+  ])
+  expect(location).toBe('/sessoes/nova?erro=presentes')
+  expect(asked).toBeUndefined()
+})
+
+it('refuses "de fulano" when fulano is not among the Presentes the sentence names', async () => {
+  const { asked, location } = await recommend(useFixture(), [
+    ['regra', 'de'],
+    ['de', 'teo'],
+    ['pedido', 'eu e a Iara, algo leve'],
+  ])
+  expect(location).toBe('/sessoes/nova?erro=de')
+  expect(asked).toBeUndefined()
+})

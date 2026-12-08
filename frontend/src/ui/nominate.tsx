@@ -173,8 +173,8 @@ function LiveNominate({
   send: SendLinkNominate
   go: (href: string) => void
 }) {
-  const live = useLiveSearch(true, query, answer, search)
-  const marks = useNominationCheck(live.answer, check, refusals)
+  const { refusals: marks, hear } = useNominationCheck(check, refusals)
+  const live = useLiveSearch(true, query, answer, search, hear)
   const [busy, setBusy] = useState<string | null>(null)
   const [reply, setReply] = useState<string | null>(null)
 

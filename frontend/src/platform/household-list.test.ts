@@ -6,7 +6,7 @@ import {
   recommendSession,
   recordSeenBatch,
 } from '@filmes/engine'
-import { describe, expect, it, onTestFinished } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
 import {
@@ -294,6 +294,20 @@ describe('what the Queremos ver search says of a film seen (#1104)', () => {
     expect(await householdSeenLines(engine, CASA, [PIADA], BRUNO)).toEqual({
       [PIADA]: 'vocês viram em 20 nov 2026',
     })
+  })
+
+  it('says nothing, and logs, when the engine cannot run', async () => {
+    const fixture = useFixture()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => log.mockRestore())
+    const engine = engineFor({
+      ...fixture,
+      vars: { ...fixture.vars, FILMES_BANCO: `${fixture.root}/none.sqlite` },
+    })
+    expect(await householdSeenLines(engine, CASA, [JARDIM], BRUNO)).toEqual({})
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/^engine: missing_database: /),
+    )
   })
 
   it('says nothing to a Dono outside the Casa', async () => {
