@@ -90,6 +90,9 @@ export const SESSIONS = {
     /** The head's edit buttons of an open Session (#548): Editar Presentes
      * and Editar pedido, out of the ⋯ menu too. */
     editPeople: 'Pessoas',
+    /** Before the Presentes' names in the head, for the screen reader
+     * (#1090). */
+    attendeesLabel: 'Presentes:',
     editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
     /** Before "Contar como foi": "Já viu" to one Presente alone (#966). */

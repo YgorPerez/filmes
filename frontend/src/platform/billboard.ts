@@ -36,6 +36,7 @@ import {
   type WaitingAnswers,
   type ErrorOutput,
   type Outcome,
+  readVisiblePeople,
 } from '@filmes/engine'
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
 import type { SessionLinkSearch } from '#/content/session-link-address'
@@ -202,6 +203,9 @@ export type CartazPage = {
   pairwise?: ReadonlyArray<WaitingAnswers>
   /** Quem já viu? for the Presentes with few Notas (#543). */
   seenCheck?: ReadonlyArray<SeenCheckPerson>
+  /** The Presentes whose page the Conta opens (#1090, #516): the head
+   * links only these. Absent, every one. */
+  personPages?: ReadonlyArray<string>
 }
 
 export async function cartazPage(
@@ -329,9 +333,13 @@ export async function appCartazPage(
     : null
   // Quem já viu? is a Recomendação of its own: the screen reads it apart
   // (`appSessionSeenCheck`), so the page never waits for it (#1059).
+  const visible = await engine.run(readVisiblePeople, { owner: viewer })
   const page = {
     ...made,
     pairwise: await pairwiseWaiting(id, engine),
+    // The head links a Presente to her page only where it opens (#1090).
+    personPages:
+      visible.exitCode === 0 ? visible.output.map((p) => p.slug) : [],
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
   // A told Session is a record: only its own reactions, never the

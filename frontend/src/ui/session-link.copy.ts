@@ -93,6 +93,8 @@ export const SESSION_QR = {
    * phone without a camera. */
   codeLead: (where: string) => `Sem câmera? Abra ${where} e digite o código:`,
   code: 'Código da Sessão',
+  /** Compartilhar before the JavaScript (#1090): the link to copy. */
+  linkField: 'Link para os Presentes',
 } as const
 
 /** "Bruno, Iara e Quim". */
