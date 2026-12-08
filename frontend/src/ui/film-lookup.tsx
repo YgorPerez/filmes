@@ -372,6 +372,32 @@ type TargetFieldProps = {
   initial?: Target | null
   /** The tag group marked from the start: an edited Veto's. */
   initialGroup?: string
+  /** What each film found says after its meta, asked as it comes up:
+   * "vocês viram em 8 dez" on the Casa's Queremos ver (#1104). */
+  describe?: Describe
+}
+
+/** Film id → the line its result row says. */
+export type Describe = (
+  ids: readonly string[],
+) => Promise<Readonly<Record<string, string>>>
+
+/** The lines of the films found, asked once per film as each answer
+ * lands: `hear` takes the answer's film ids. */
+function useDescribed(describe: Describe | undefined) {
+  const [lines, setLines] = useState<Record<string, string>>({})
+  const asked = useRef(new Set<string>())
+  const hear = (ids: readonly string[]) => {
+    if (!describe) return
+    const fresh = ids.filter((id) => !asked.current.has(id))
+    if (fresh.length === 0) return
+    for (const id of fresh) asked.current.add(id)
+    describe(fresh).then(
+      (found) => setLines((all) => ({ ...all, ...found })),
+      () => undefined,
+    )
+  }
+  return { lines, hear }
 }
 
 /** The target of a form: `name` is the field it posts (`alvo`, or
@@ -384,6 +410,7 @@ export function TargetField({
   groups = [],
   initial = null,
   initialGroup,
+  describe,
 }: TargetFieldProps) {
   const live = useHydrated()
   const film = name === 'filme'
@@ -403,6 +430,7 @@ export function TargetField({
           hint={hint}
           scope={scope}
           picked={picked}
+          describe={describe}
           onPick={(target) => {
             setPicked(target)
             if (target !== null) setGroup('')
@@ -449,6 +477,7 @@ function TargetSearch({
   hint,
   scope,
   picked,
+  describe,
   onPick: setPicked,
 }: {
   name: 'alvo' | 'filme'
@@ -456,9 +485,11 @@ function TargetSearch({
   hint?: string
   scope: CatalogScope
   picked: Target | null
+  describe?: Describe
   onPick: (target: Target | null) => void
 }) {
   const { error, aria } = useFieldProblem(name)
+  const { lines, hear } = useDescribed(describe)
   return (
     <>
       <input type="hidden" name={name} value={picked?.id ?? ''} />
@@ -479,7 +510,16 @@ function TargetSearch({
           inputProps={{ ...aria, 'data-field': name }}
           placeholder={PERSON.targetSearch}
           search={searchIn(scope)}
-          optionsOf={(answer) => targetOptions(answer, scope)}
+          optionsOf={(answer) =>
+            targetOptions(answer, scope).map((option) => ({
+              ...option,
+              aside: lines[option.key],
+            }))
+          }
+          onAnswer={(answer) => {
+            if (answer && 'found' in answer)
+              hear(answer.found.films.map((f) => f.id))
+          }}
           onPick={setPicked}
         />
       )}

@@ -323,3 +323,13 @@ describe('where the list shows', () => {
     )
   })
 })
+
+it('the search says who of the Casa saw a film (#1104)', () => {
+  const on = '8 dez 2026'
+  expect(WANTED_COPY.seen('all', on)).toBe('vocês viram em 8 dez 2026')
+  expect(WANTED_COPY.seen([null], on)).toBe('você viu em 8 dez 2026')
+  expect(WANTED_COPY.seen(['Iara'], on)).toBe('Iara viu em 8 dez 2026')
+  expect(WANTED_COPY.seen(['Iara', null, 'Teo'], on)).toBe(
+    'você, Iara e Teo viram em 8 dez 2026',
+  )
+})
