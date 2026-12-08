@@ -261,8 +261,19 @@ export const SESSIONS = {
       onlyOurs: 'só no que vocês têm',
       child: (age: string) =>
         age === '0' ? 'com criança' : `com criança de ${age} anos`,
-      /** The years, the language and the triggers, counted. */
-      more: (n: number) => `+ ${n} ${n === 1 ? 'limite' : 'limites'}`,
+      /** The years, the language, the triggers and the votes, each as the
+       * Cartaz's label says it (#1103). */
+      years: (since: number | null, until: number | null) =>
+        until === null
+          ? `de ${since} em diante`
+          : since === null
+            ? `até ${until}`
+            : `entre ${since} e ${until}`,
+      language: (code: string) => `idioma original: ${code}`,
+      triggers: (themes: readonly string[]) =>
+        `sem ${themes.map((t) => `“${t}”`).join(', ')}`,
+      minVotes: (votes: number) =>
+        `${votes.toLocaleString('pt-BR')}+ votos no IMDb`,
       /** The filter sheet's values but the Climas, counted (#1040): a
        * genre she included is a filter, not a limit. */
       filters: (n: number) => `+ ${n} ${n === 1 ? 'filtro' : 'filtros'}`,
@@ -305,6 +316,16 @@ export const SESSIONS = {
     language: 'Idioma original',
     languageHint: 'ex.: português',
     child: 'Criança',
+    /** Under a child Programa, as chips (#1103). */
+    youngestAge: 'Idade da criança mais nova',
+    youngestAgeLead:
+      'L deixa só os filmes livres; 10 e 12, até essa classificação.',
+    /** The chips' ages: "L" is 0, a child with no age (only "livre"). */
+    youngestAges: [
+      { value: 0, label: 'L' },
+      { value: 10, label: '10' },
+      { value: 12, label: '12' },
+    ],
     childNone: 'sem criança',
     childNoAge: 'com criança, só filmes livres',
     childAge: (age: number) => (age === 1 ? '1 ano' : `${age} anos`),
