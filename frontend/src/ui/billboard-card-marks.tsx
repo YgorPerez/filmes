@@ -7,6 +7,7 @@ import { CartazIcon } from './billboard-icons'
 import { SkipToSend } from './billboard-reply'
 import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './session-actions'
+import { fadeOf, useHiddenEdges } from './ds/segmented-links'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
@@ -35,9 +36,9 @@ function Toggle({
 }: {
   pressed: boolean
   onChange: (pressed: boolean) => void
-  /** The Já vi row's tighter pill, 14px a side and the same 28px of room
-   * for the ✓: three Presentes and Todos fit one line of a phone, with
-   * pixels to spare (#272, #277). */
+  /** The Trocar and Já vi row's tighter pill, 8px a side and the same
+   * 16px of room for the smaller ✓ and its gap: Trocar, Todos and two
+   * Presentes fit one line of a phone (#272, #277, #1093). */
   compact?: boolean
   children: ReactNode
 }) {
@@ -49,11 +50,16 @@ function Toggle({
       className={buttonVariants({
         variant: 'option',
         className: compact
-          ? 'gap-2xs px-xl aria-pressed:px-1'
+          ? 'gap-0.5 px-sm aria-pressed:px-0'
           : `gap-sm ${PRESSED_PILL}`,
       })}
     >
-      {pressed && <CartazIcon name="check" className="size-4 shrink-0" />}
+      {pressed && (
+        <CartazIcon
+          name="check"
+          className={`shrink-0 ${compact ? 'size-3.5' : 'size-4'}`}
+        />
+      )}
       <MarkText>{children}</MarkText>
     </button>
   )
@@ -308,10 +314,10 @@ function SeenGroup({ film, people, marks, onChange }: MarksProps) {
     <div
       role="group"
       aria-label={copy.seenGroup(film.position, kind)}
-      className="flex flex-wrap items-center gap-x-xs gap-y-sm"
+      className="flex items-center gap-x-2xs [&>*]:shrink-0"
     >
       {/* One shape for any number of Presentes: the label, Todos, then
-       * each name; a long row wraps after a name, never Todos (#272). */}
+       * each name, on the row's one line (#272, #1093). */}
       {folded ? (
         <button
           type="button"
@@ -323,7 +329,7 @@ function SeenGroup({ film, people, marks, onChange }: MarksProps) {
         </button>
       ) : (
         <>
-          <span className={`${label} mr-2xs`}>{copy.seen}</span>
+          <span className={`${label} mx-2xs`}>{copy.seen}</span>
           {people.length > 1 && (
             <SeenEveryone people={people} marks={marks} onChange={onChange} />
           )}
@@ -397,10 +403,19 @@ export function FilmMarksControls({
   onChange,
 }: MarksProps) {
   const seen = new Set(marks.seen)
+  // One line at any width (#1093): with more names than the card holds,
+  // the row scrolls sideways and fades at the edge that hides more,
+  // never doubling the card's height with one name on a line of its own.
+  const { ref, edges } = useHiddenEdges<HTMLDivElement>(true)
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg">
-      <div className="flex flex-wrap items-center gap-x-sm gap-y-sm">
+      <div
+        ref={ref}
+        style={fadeOf(edges)}
+        className="-mx-1 -my-1 flex items-center gap-x-2xs overflow-x-auto px-1 py-1 whitespace-nowrap [scrollbar-width:none] [&>*]:shrink-0"
+      >
         <Toggle
+          compact
           pressed={marks.swap}
           onChange={(swap) => onChange({ ...marks, swap })}
         >

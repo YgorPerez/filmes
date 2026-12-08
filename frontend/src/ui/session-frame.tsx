@@ -10,8 +10,12 @@ import { Icon } from './ds/icons'
 export function SessionFrame({
   back,
   backTo,
+  wide = false,
   children,
 }: {
+  /** The Cartaz: from 900px the wide column, so a card's Evidência reads
+   * beside the poster in long lines (#1093). */
+  wide?: boolean
   /** Where the way back leads, in words ("Sessões"). */
   back: string
   backTo: string
@@ -19,7 +23,9 @@ export function SessionFrame({
 }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:pt-6">
+      <main
+        className={`mx-auto flex max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:pt-6 ${wide ? 'min-[900px]:max-w-wide' : ''}`}
+      >
         <a
           href={backTo}
           className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm px-2 text-control-m text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
