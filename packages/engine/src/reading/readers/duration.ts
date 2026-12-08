@@ -2,7 +2,10 @@
 // meia", "curto" set the maximum; "umas 2h30" is about that, the time and a
 // quarter of an hour more (#540); "pelo menos 2h", "nada curto", "filme
 // longo" set the minimum, the Duração mínima (#540); "entre 1h30 e 2h"
-// sets both. "2h", "1h30" and "90min" are one word each.
+// sets both. "nada muito longo" is the long film denied, a maximum (#1072).
+// A time said ("até 1h45") takes the words of a vague phrase for the same
+// end ("mais curto") without an item of its own (#1072). "2h", "1h30" and
+// "90min" are one word each.
 
 import { Effect, Schema } from 'effect'
 import { durationModule } from '../../recommendation/constraints/duration.ts'
@@ -32,6 +35,7 @@ const Vocabulary = Schema.Struct({
   long: Schema.Array(Schema.String),
   wanting: Schema.Array(Schema.String),
   long_minutes: Schema.Int,
+  not_long_minutes: Schema.Int,
 })
 
 type Vocabulary = typeof Vocabulary.Type
@@ -84,10 +88,20 @@ const labelOf = (request: ReadFields): string => {
     : durationModule.label({ name: 'duration', max_minutes: max })
 }
 
-const claim = (start: number, end: number, request: ReadFields): Claim => ({
-  start,
-  end,
-  found: { request, label: labelOf(request) },
+/** A claim, and whether it came from a phrase with no time in it. */
+interface DurationClaim {
+  readonly claim: Claim
+  readonly vague: boolean
+}
+
+const claim = (
+  start: number,
+  end: number,
+  request: ReadFields,
+  vague = false,
+): DurationClaim => ({
+  claim: { start, end, found: { request, label: labelOf(request) } },
+  vague,
 })
 
 /** The time written in one word or two ("2h", "2 horas"), before "e meia". */
@@ -137,7 +151,7 @@ const timeAfter = (
 }
 
 /** "entre 1h30 e 2h". */
-const range = (w: Words, i: number, t: Tables): Claim | undefined => {
+const range = (w: Words, i: number, t: Tables): DurationClaim | undefined => {
   const from = timeAfter(w, i, t.between, t)
   const to = from && timeAfter(w, from.end, t.and, t)
   if (!from || !to || !w.span(i, to.end)) return undefined
@@ -147,12 +161,14 @@ const range = (w: Words, i: number, t: Tables): Claim | undefined => {
   })
 }
 
-/** A negation at `i` and then the short film in its clause ("nada curto",
- * "não estou afim de ver filme curto"), with only words that join the
- * others or of wanting between them: the word after the short film. */
-const deniedShort = (
+/** A negation at `i` and then one of `denied` in its clause ("nada
+ * curto", "não estou afim de ver filme curto", "nada muito longo"), with
+ * only words that join the others or of wanting between them: the word
+ * after it. */
+const denial = (
   w: Words,
   i: number,
+  denied: ReadonlyArray<Phrase>,
   t: Tables,
   context: ReadingContext,
 ): number | undefined => {
@@ -163,12 +179,12 @@ const deniedShort = (
     context.fillers.has(key) || t.wanting.has(key)
   while (
     w.clause(at) === w.clause(i) &&
-    w.longest(at, t.short) === 0 &&
+    w.longest(at, denied) === 0 &&
     between(w.key(at))
   )
     at += 1
-  const short = w.clause(at) === w.clause(i) ? w.longest(at, t.short) : 0
-  return short > 0 && w.span(i, at + short) ? at + short : undefined
+  const found = w.clause(at) === w.clause(i) ? w.longest(at, denied) : 0
+  return found > 0 && w.span(i, at + found) ? at + found : undefined
 }
 
 /** The minimum: "pelo menos 2h", "filme longo", "nada curto". */
@@ -178,25 +194,30 @@ const minimum = (
   t: Tables,
   v: Vocabulary,
   context: ReadingContext,
-): Claim | undefined => {
+): DurationClaim | undefined => {
   const time = timeAfter(w, i, t.atLeast, t)
   if (time) return claim(i, time.end, { minDuration: time.minutes })
   const long = w.longest(i, t.long)
-  const end = long > 0 ? i + long : deniedShort(w, i, t, context)
+  const end = long > 0 ? i + long : denial(w, i, t.short, t, context)
   return end === undefined
     ? undefined
-    : claim(i, end, { minDuration: v.long_minutes })
+    : claim(i, end, { minDuration: v.long_minutes }, true)
 }
 
-/** The maximum: "até 2h", "umas 2h30", "curto". */
+/** The maximum: "até 2h", "umas 2h30", "curto", "nada muito longo". */
 const maximum = (
   w: Words,
   i: number,
   t: Tables,
   v: Vocabulary,
-): Claim | undefined => {
+  context: ReadingContext,
+): DurationClaim | undefined => {
   const short = w.longest(i, t.short)
-  if (short > 0) return claim(i, i + short, { maxDuration: v.short_minutes })
+  if (short > 0)
+    return claim(i, i + short, { maxDuration: v.short_minutes }, true)
+  const notLong = denial(w, i, t.long, t, context)
+  if (notLong !== undefined)
+    return claim(i, notLong, { maxDuration: v.not_long_minutes }, true)
   const about = timeAfter(w, i, t.about, t)
   if (about)
     return claim(i, about.end, {
@@ -209,20 +230,41 @@ const maximum = (
     : undefined
 }
 
+/** The claims, a vague one taken by a time said for the same end: its
+ * words stay read, with no item ("algo mais curto, até 1h45" is "até
+ * 1h45"). */
+const settled = (
+  claims: ReadonlyArray<DurationClaim>,
+): ReadonlyArray<Claim> => {
+  const said = (key: 'maxDuration' | 'minDuration') =>
+    claims.some(
+      ({ claim: { found }, vague }) =>
+        !vague && 'request' in found && found.request[key] !== undefined,
+    )
+  const taken = (found: Claim['found']) =>
+    'request' in found &&
+    ((found.request.maxDuration !== undefined && said('maxDuration')) ||
+      (found.request.minDuration !== undefined && said('minDuration')))
+  return claims.map(({ claim, vague }) =>
+    vague && taken(claim.found) ? { ...claim, silent: true } : claim,
+  )
+}
+
 export const durationReader = makeReader({
   field: 'duration',
   section: 'duration',
   vocabulary: Vocabulary,
   read: (words, vocabulary, context) => {
     const tables = tablesOf(vocabulary)
-    return Effect.succeed(
-      scan(
-        words,
-        (i) =>
-          range(words, i, tables) ??
-          minimum(words, i, tables, vocabulary, context) ??
-          maximum(words, i, tables, vocabulary),
-      ),
-    )
+    const claims: DurationClaim[] = []
+    scan(words, (i) => {
+      const found =
+        range(words, i, tables) ??
+        minimum(words, i, tables, vocabulary, context) ??
+        maximum(words, i, tables, vocabulary, context)
+      if (found) claims.push(found)
+      return found?.claim
+    })
+    return Effect.succeed(settled(claims))
   },
 })
