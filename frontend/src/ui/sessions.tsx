@@ -692,11 +692,12 @@ function SentenceSaid({
 /** The page's warnings the Cartaz's strip does not say already (#550):
  * in plain words, each once (#1036). */
 function pageWarnings(page: CartazPage): string[] {
+  const childMax = page.billboard?.request.childMaxRating
   const strip =
     page.billboard?.open === true
-      ? new Set(plainWarnings(page.billboard.warnings ?? []))
+      ? new Set(plainWarnings(page.billboard.warnings ?? [], childMax))
       : new Set<string>()
-  return plainWarnings(page.warnings).filter((w) => !strip.has(w))
+  return plainWarnings(page.warnings, childMax).filter((w) => !strip.has(w))
 }
 
 /** What the last reply or the form left to say, as quiet lines: the
