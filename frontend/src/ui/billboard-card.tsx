@@ -109,6 +109,9 @@ function Poster({
             href={titlePath(film.id, kind)}
             // The title is the same link, one stop for the keyboard.
             tabIndex={-1}
+            // With no poster the case only draws the title, which the
+            // heading already says: hidden, or it is read twice (#1093).
+            aria-hidden={cover ? undefined : true}
             className="absolute inset-0 grid place-items-center p-md text-fg-2 no-underline"
           >
             {cover ? (
@@ -202,9 +205,10 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
           <span className="sr-only">{card.betHint}</span>
         </>
       )}
-      <PriceSticker className="absolute -top-[9px] -left-[9px]">
-        {film.position}
-      </PriceSticker>
+      {/* The title says the number to a screen reader (#1093). */}
+      <span aria-hidden="true" className="absolute -top-[9px] -left-[9px]">
+        <PriceSticker>{film.position}</PriceSticker>
+      </span>
     </>
   )
 }
@@ -408,7 +412,8 @@ export function EvidenceLine({
  * of "Por que": "previsto · Ana 8,3 · Iara 7,1". Her name carries the hint
  * of how many taste neighbours back it, when the version kept it; where
  * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
- * Who has none is left out, and with nobody there is no line (#326). */
+ * Who has none comes last, "Iara sem previsão ainda" (#1093), so a missing
+ * number is said rather than left to guess (#326). */
 export function Predicted({
   ratings,
   people,
@@ -426,7 +431,15 @@ export function Predicted({
     const rating = predicted.get(person.slug)
     return rating ? [{ person, rating }] : []
   })
-  if (shown.length === 0) return null
+  const missing = people
+    .filter((person) => !predicted.has(person.slug))
+    .map((person) => (
+      <span key={person.slug} className="text-fg-2">
+        {' · '}
+        {person.label} {card.predictedNone}
+      </span>
+    ))
+  if (people.length === 0) return null
   if (load !== null && film !== undefined)
     return (
       <ExplainedPredicted
@@ -438,6 +451,7 @@ export function Predicted({
         }))}
         film={film}
         load={load}
+        missing={missing}
       />
     )
   return (
@@ -460,6 +474,7 @@ export function Predicted({
           </span>
         )
       })}
+      {missing}
     </p>
   )
 }
@@ -477,6 +492,19 @@ const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
 
 const lineKeyOf = (line: BillboardLine) =>
   `${line.people.join(' ')}:${line.text}`
+
+/** "Fato sobre 1 de 2", with what it counts and what the dots say in its
+ * hint (#1093): the key in the page's head is far from the card. */
+function CoverageHint({ coverage }: { coverage: string }) {
+  const kind = useTitleKind()
+  if (!coverage) return null
+  const hint = `${BILLBOARD.coverageLegend(kind)} ${BILLBOARD.dotsLegend}`
+  return (
+    <Hint label={BILLBOARD.coverageLabel(coverage, hint)} hint={hint}>
+      {coverage}
+    </Hint>
+  )
+}
 
 type WhyProps = {
   film: BillboardFilm
@@ -522,7 +550,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
           <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
             <span>{open ? card.why : card.whyClosed}</span>
             <span className="font-medium tracking-normal whitespace-nowrap normal-case">
-              {film.coverage}
+              <CoverageHint coverage={film.coverage} />
             </span>
           </p>
           <Predicted

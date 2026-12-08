@@ -364,12 +364,14 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     ).toBeTruthy()
   })
 
-  it('a Presente without a Nota prevista is left out, and no line without any', () => {
+  it('a Presente without a Nota prevista says so, last, also when nobody has one (#1093)', () => {
     render(<Billboard billboard={MODEL} />)
     expect(visibleText(card(1).getByText(/^previsto/))).toBe(
-      'previsto · Você 8,3',
+      'previsto · Você 8,3 · Iara sem previsão ainda',
     )
-    expect(card(2).queryByText(/^previsto/)).toBeNull()
+    expect(visibleText(card(2).getByText(/^previsto/))).toBe(
+      'previsto · Você sem previsão ainda · Iara sem previsão ainda',
+    )
   })
 
   it('a Nota prevista stored without its neighbours, with no hint', () => {
@@ -380,7 +382,9 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     }
     render(<Billboard billboard={{ ...MODEL, films: [film] }} />)
     const line = card(1).getByText(/^previsto/)
-    expect(line.textContent).toBe('previsto · Você 8,3')
+    expect(line.textContent).toBe(
+      'previsto · Você 8,3 · Iara sem previsão ainda',
+    )
     expect(within(line).queryByRole('button')).toBeNull()
   })
 })
@@ -1102,6 +1106,36 @@ describe('Enviar', () => {
     fireEvent.error(poster)
     expect(card(1).queryByRole('img', { name: /^Capa/ })).toBeNull()
     expect(card(1).getAllByText('As Horas Lentas').length).toBeGreaterThan(1)
+  })
+
+  it('a screen reader reads the number and the title once, in the heading (#1093)', () => {
+    render(<Billboard billboard={MODEL} action="/x" />)
+    const salt = cards()[1]!
+    // Sal & Ferrugem has no poster: the case draws its title.
+    // Read outside the heading, and not hidden from a screen reader.
+    const read = (text: string) =>
+      within(salt)
+        .getAllByText(text)
+        .filter(
+          (el) =>
+            el.closest('[aria-hidden="true"]') === null &&
+            el.closest('h2, h3') === null,
+        )
+    expect(read('2')).toHaveLength(0)
+    expect(read('Sal & Ferrugem')).toHaveLength(0)
+    expect(
+      within(salt).getByRole('heading', { name: '2 Sal & Ferrugem' }),
+    ).toBeTruthy()
+  })
+
+  it('"Fato sobre" says what it counts and what the dots say (#1093)', () => {
+    render(<Billboard billboard={MODEL} action="/x" />)
+    const hint = card(1).getByRole('button', { name: /^Fato sobre 2 de 2: / })
+    const popover = document.getElementById(
+      hint.getAttribute('popovertarget')!,
+    )!
+    expect(popover.textContent).toContain('quantos Presentes têm um Fato')
+    expect(popover.textContent).toContain('três, forte')
   })
 
   it('a poster that failed before the page came alive gives way to the title', () => {
