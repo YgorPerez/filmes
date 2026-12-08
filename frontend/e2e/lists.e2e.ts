@@ -177,3 +177,54 @@ test('the editor asks before leaving with changes not saved', async ({
   await back.click()
   await expect(page).toHaveURL(/\/listas$/)
 })
+
+// The editor with the keyboard (#1107): Enter at once, before the search
+// has answered, puts the first film in; two films with the whole title
+// typed open the list instead; on desktop each film is one line.
+test('Enter puts a film in before the answer, and asks between films of the same title', async ({
+  page,
+}, info) => {
+  const email = `enter-${info.project.name}@example.org`
+  await addOwner(`Enzo ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/listas')
+  await page.getByRole('textbox', { name: 'Título' }).fill('Noir essencial')
+  await page.getByRole('button', { name: 'Criar Lista' }).click()
+  await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
+
+  const field = page.getByRole('combobox', { name: 'Filme para a Lista' })
+  for (const [query, title] of [
+    ['Maré Baixa', /Maré Baixa/],
+    ['Cidade de Vidro', /Cidade de Vidro/],
+    ['O Farol de Areia', /O Farol de Areia/],
+  ] as const) {
+    await field.fill(query)
+    await field.press('Enter')
+    await expect(editorFilms(page).last()).toHaveText(title)
+    await expect(field).toHaveValue('')
+  }
+
+  // Two films are "Reprise" (2011 and 2004): Enter opens the list.
+  await field.fill('Reprise')
+  await field.press('Enter')
+  await expect(page.getByRole('option', { name: /^Reprise/ })).toHaveCount(2)
+  await expect(editorFilms(page)).toHaveCount(3)
+  await field.press('ArrowDown')
+  await field.press('ArrowDown')
+  await field.press('Enter')
+  await expect(editorFilms(page).last()).toHaveText('Reprise (2004)')
+
+  if (info.project.name === 'desktop') {
+    // One line a film: the title, "+ nota" and Tirar side by side.
+    const row = page.locator('[data-list-index="1"]')
+    const box = await row.boundingBox()
+    expect(box!.height).toBeLessThan(72)
+    const title = await row.getByRole('heading').boundingBox()
+    const remove = await row
+      .getByRole('button', { name: /^Tirar Cidade de Vidro/ })
+      .boundingBox()
+    expect(Math.abs(remove!.y - title!.y)).toBeLessThan(box!.height)
+    expect(remove!.x).toBeGreaterThan(title!.x + title!.width)
+  }
+  await snap(page, info, 'list-editor-rows')
+})

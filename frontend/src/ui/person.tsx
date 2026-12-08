@@ -1604,7 +1604,7 @@ function LevelPicker({
           </span>
         )}
       </legend>
-      <div className="grid grid-cols-4 rounded-pill border-(length:--border-width-stroke) border-rule bg-surface p-0.75">
+      <div className="grid grid-cols-[repeat(4,minmax(max-content,1fr))] rounded-pill border-(length:--border-width-stroke) border-rule bg-surface p-0.75">
         {Object.entries(PERSON.levels).map(([value, label]) => (
           <label key={value} className="flex">
             <input
@@ -1614,7 +1614,7 @@ function LevelPicker({
               defaultChecked={value === level}
               className="peer sr-only"
             />
-            <span className="flex min-h-touch flex-1 cursor-pointer items-center justify-center rounded-pill px-xs font-display text-control text-ink-2 select-none peer-checked:bg-surface-2 peer-checked:font-bold peer-checked:text-ink peer-checked:ring-2 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
+            <span className="flex min-h-touch flex-1 cursor-pointer items-center justify-center rounded-pill px-xs font-display text-control whitespace-nowrap text-ink-2 select-none peer-checked:bg-surface-2 peer-checked:font-bold peer-checked:text-ink peer-checked:ring-2 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
               {label}
             </span>
           </label>

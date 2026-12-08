@@ -41,10 +41,10 @@ test('a Denúncia reaches the admins, who hide the Perfil; its author sees the n
 
   // Nina reports Otto's Perfil.
   await nina.goto('/u/otto')
-  await expect(nina.getByRole('heading', { name: 'Otto' })).toBeVisible()
+  await expect(nina.getByRole('heading', { name: 'otto' })).toBeVisible()
   await nina.getByRole('button', { name: 'Denunciar' }).click()
   const dialog = nina.getByRole('dialog', {
-    name: 'Denunciar o Perfil de Otto?',
+    name: 'Denunciar o Perfil de otto?',
   })
   await dialog.getByRole('radio', { name: 'Assédio' }).check()
   await dialog
@@ -60,7 +60,8 @@ test('a Denúncia reaches the admins, who hide the Perfil; its author sees the n
   const bruno = await as(browser, 'bruno@example.org')
   await bruno.goto('/operacoes')
   const queue = section(bruno, 'Denúncias')
-  const item = queue.getByRole('listitem', { name: 'Perfil de Otto' })
+  const item = queue.getByRole('listitem', { name: 'Perfil de otto' })
+  // The name from the e-mail is capitalized (#1109).
   await expect(item).toContainText('denunciado por Nina')
   await expect(item).toContainText('xinga quem comenta')
   await snap(bruno, info, 'moderation-queue', queue)
@@ -93,7 +94,7 @@ test('a Bloqueio hides both ways until Desbloquear', async ({
 
   await rui.goto('/u/lia')
   await rui.getByRole('button', { name: 'Bloquear' }).click()
-  const dialog = rui.getByRole('dialog', { name: 'Bloquear Lia?' })
+  const dialog = rui.getByRole('dialog', { name: 'Bloquear lia?' })
   await snap(rui, info, 'moderation-block-dialog')
   await dialog.getByRole('button', { name: 'Bloquear' }).click()
 
@@ -108,7 +109,7 @@ test('a Bloqueio hides both ways until Desbloquear', async ({
   expect(await sees(lia, 'rui')).toBe(false)
 
   await openVia(rui, 'Amigos', 'Bloqueados')
-  await rui.getByRole('button', { name: 'Desbloquear Lia' }).click()
+  await rui.getByRole('button', { name: 'Desbloquear lia' }).click()
   await expect(rui.getByRole('status')).toHaveText('Perfil desbloqueado.')
   await expect(
     rui.getByRole('heading', { name: 'Você não bloqueou ninguém.' }),

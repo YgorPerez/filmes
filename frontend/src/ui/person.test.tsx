@@ -1956,3 +1956,14 @@ it('takes a Declarado about a film to its page in the app, an entity to the Wiki
   )
   expect(entity.getAttribute('target')).toBe('_blank')
 })
+
+describe('the Notas count', () => {
+  it('says in one line which of her Notas the big number counts (#1098)', () => {
+    expect(PERSON.notes.apart(39, 30, true)).toBe(
+      '30 contam na sua escala; mais 9 vieram de uma conversa, de um Relato ou das Perguntas par a par.',
+    )
+    expect(PERSON.notes.apart(2, 1, false)).toBe(
+      '1 conta na escala dela; mais 1 veio de uma conversa, de um Relato ou das Perguntas par a par.',
+    )
+  })
+})

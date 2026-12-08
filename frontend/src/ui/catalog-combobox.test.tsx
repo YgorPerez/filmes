@@ -172,3 +172,77 @@ it('tells the page each answer that lands, not the one it started with', async (
   fireEvent.change(field, { target: { value: 'tt9000302' } })
   await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(answer(FILMS)))
 })
+
+/** A search that answers only when the test lets it (#1107). */
+const later = () => {
+  const asked: { text: string; answer: (found: SearchAnswer) => void }[] = []
+  const search = (text: string) =>
+    new Promise<SearchAnswer | null>((resolve) =>
+      asked.push({ text, answer: resolve }),
+    )
+  return { asked, search }
+}
+
+const typing = (search: (text: string) => Promise<SearchAnswer | null>) => {
+  const onPick = vi.fn<(id: string) => void>()
+  render(
+    <CatalogCombobox
+      label="Filme"
+      search={search}
+      optionsOf={filmOptions}
+      onPick={(value: { id: string }) => onPick(value.id)}
+    />,
+  )
+  return { onPick, field: screen.getByRole('combobox') as HTMLInputElement }
+}
+
+it('holds an Enter pressed before the answer, and takes the first when it lands', async () => {
+  const { asked, search } = later()
+  const { onPick, field } = typing(search)
+  fireEvent.change(field, { target: { value: 'Cais' } })
+  // At once, before the search has even asked.
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(onPick).not.toHaveBeenCalled()
+  await waitFor(() => expect(asked).toHaveLength(1))
+  asked[0]!.answer(answer(FILMS))
+  await waitFor(() => expect(onPick).toHaveBeenCalledWith('tt9000301'))
+  expect(field.value).toBe('')
+})
+
+it('lets go of a held Enter when she types again', async () => {
+  const { asked, search } = later()
+  const { onPick, field } = typing(search)
+  fireEvent.change(field, { target: { value: 'Cai' } })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  fireEvent.change(field, { target: { value: 'Cais' } })
+  await waitFor(() => expect(asked).toHaveLength(1))
+  asked[0]!.answer(answer(FILMS))
+  await waitFor(() => expect(field.getAttribute('aria-expanded')).toBe('true'))
+  expect(onPick).not.toHaveBeenCalled()
+})
+
+it('opens the list on Enter when two films are the whole title typed', async () => {
+  const TIES = [
+    { ...film('tt9000303', 'Reprise'), exact: true },
+    { ...film('tt9000304', 'Reprise'), exact: true },
+  ]
+  const { onPick, field } = combobox(answer(TIES))
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(onPick).not.toHaveBeenCalled()
+  expect(field.getAttribute('aria-expanded')).toBe('true')
+  // Held, the same: the list opens with both.
+  cleanup()
+  const { asked, search } = later()
+  const typed = typing(search)
+  fireEvent.change(typed.field, { target: { value: 'Reprise' } })
+  fireEvent.keyDown(typed.field, { key: 'Enter' })
+  await waitFor(() => expect(asked).toHaveLength(1))
+  asked[0]!.answer(answer(TIES))
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2))
+  expect(typed.onPick).not.toHaveBeenCalled()
+  // The arrows pick the one she means.
+  fireEvent.keyDown(typed.field, { key: 'ArrowDown' })
+  fireEvent.keyDown(typed.field, { key: 'ArrowDown' })
+  fireEvent.keyDown(typed.field, { key: 'Enter' })
+  expect(typed.onPick).toHaveBeenCalledWith('tt9000304')
+})

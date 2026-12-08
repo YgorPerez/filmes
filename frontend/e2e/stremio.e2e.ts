@@ -25,14 +25,10 @@ test('connect, the add-on by its token, and the next-day question', async ({
   const slug = `sara-${info.project.name}`
   const email = `${slug}@example.org`
   await addOwner(`Sara ${info.project.name}`, email)
-  // A Nota puts her past the first visit, whose home is the guide alone
-  // and has no Perguntas do Stremio (#1109).
+  // One Nota: a first visit's home is the setup guide alone (#1109).
   await engineRun((engine) =>
     engine.run(
-      personRate({
-        person: slug,
-        ratings: [{ film: 'tt9000102', rating: 8 }],
-      }),
+      personRate({ person: slug, ratings: [{ film: 'tt9000101', rating: 8 }] }),
     ),
   )
   await loginAs(page, email)
