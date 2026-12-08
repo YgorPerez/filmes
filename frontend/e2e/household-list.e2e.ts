@@ -6,7 +6,15 @@
 // saves a capture of each screen there.
 
 import { createHousehold, recommendSession } from '@filmes/engine'
-import { engineRun, expect, loginAsBruno, notice, snap, test } from './support'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  notice,
+  reactHydrated,
+  snap,
+  test,
+} from './support'
 
 test.beforeEach(async ({ page }, info) => {
   if (info.project.name === 'mobile')
@@ -62,4 +70,36 @@ test('a Dono puts a film on the Lista da Casa from the Cartaz and takes it off o
   await expect(list.getByRole('listitem')).toHaveCount(0)
   await expect(list.getByText(/Ninguém pôs filme/)).toBeVisible()
   expect(film.id).toMatch(/^tt\d+$/)
+})
+
+test('a new Casa says no Session left it yet, and the search says who saw a film (#1104)', async ({
+  page,
+}, info) => {
+  const casa = await engineRun((engine) =>
+    engine.run(
+      createHousehold({
+        name: `Vista ${info.project.name}`,
+        members: ['iara'],
+      }),
+      { owner: 'bruno' },
+    ),
+  )
+  await loginAsBruno(page)
+  await page.goto(`/casas/${casa.household}`)
+
+  const stats = page.locator('#estatisticas')
+  await expect(
+    stats.getByText(/^Nenhuma Sessão saiu desta Casa ainda/),
+  ).toBeVisible()
+  await expect(stats.getByText(/Não deu para carregar/)).toHaveCount(0)
+
+  const list = page.getByRole('region', { name: 'Queremos ver' })
+  const field = list.getByRole('combobox', { name: 'Filme para Queremos ver' })
+  await reactHydrated(field)
+  await field.fill('Jardim Suspenso')
+  // Bruno rated it in the fixture, on 5 May 2024; Iara did not.
+  await expect(
+    list.getByRole('option', { name: /^Jardim Suspenso/ }).first(),
+  ).toContainText('você viu em 5 mai 2024')
+  await snap(page, info, 'casa-busca-vista')
 })

@@ -8,6 +8,7 @@ import { expect, test } from 'vite-plus/test'
 import {
   addReaction,
   deleteSession,
+  listSessions,
   openSessions,
   parseYaml,
   recommendSession,
@@ -361,4 +362,21 @@ test('the told Feedback says when only Como foi wrote it (#1074)', async () => {
     recordFeedback({ session: id, film, ratings: ['dono=7/10'] }),
   )
   expect(await fixture.ok(recordedFeedback(id))).not.toHaveProperty('partial')
+})
+
+test('the Session list says a Feedback only Como foi wrote (#1076)', async () => {
+  const fixture = useFixture()
+  const { id, films } = await open(fixture, ['dono', 'iara'])
+  const film = films[0]!
+  const listed = async () =>
+    (await fixture.ok(listSessions)).sessions.find((s) => s.id === id)
+  await fixture.ok(
+    addReaction({ session: id, person: 'iara', film, rating: 8 }),
+  )
+  expect(await listed()).toMatchObject({ open: false, partial: true })
+
+  await fixture.ok(
+    recordFeedback({ session: id, film, ratings: ['dono=7/10'] }),
+  )
+  expect(await listed()).not.toHaveProperty('partial')
 })

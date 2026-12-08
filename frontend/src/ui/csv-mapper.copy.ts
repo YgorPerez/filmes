@@ -30,7 +30,7 @@ export const CSV_MAPPER = {
     rating: 'Nota',
   } satisfies Record<CsvColumn, string>,
   none: 'Nenhuma',
-  filmHint: 'o ID do IMDb ou o título, com o ano',
+  filmColumns: 'Coluna do filme: o ID do IMDb (tt…) ou o título com o ano',
   dateHint: 'sem ela, vale o dia de hoje',
   scale: 'Escala da nota',
   scales: [

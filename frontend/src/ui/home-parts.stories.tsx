@@ -91,13 +91,26 @@ export const SetupGuide: Story = {
   ),
 }
 
+/** The first visit (#1109): Meu gosto alone, its one call to action;
+ * the connector waits for her Notas. */
 export const GuideFromZero: Story = {
   render: () => (
-    <Guide setup={setupOf({}, 0)} person="bruno" mcpUrl={MCP_URL} />
+    <Guide setup={setupOf({}, 0)} person="bruno" mcpUrl={MCP_URL} first />
   ),
   play: async ({ canvasElement }) => {
     const guide = within(canvasElement)
     await expect(guide.getByText('Leva uns 2 minutos.')).toBeVisible()
+    await expect(guide.queryByText('Conector no Claude')).toBeNull()
+  },
+}
+
+/** With a Nota, the connector says what it is and folds how to add it. */
+export const GuideFromOneNota: Story = {
+  render: () => (
+    <Guide setup={setupOf({}, 1)} person="bruno" mcpUrl={MCP_URL} />
+  ),
+  play: async ({ canvasElement }) => {
+    const guide = within(canvasElement)
     await expect(
       guide.queryByRole('button', { name: 'Copiar endereço' }),
     ).toBeNull()

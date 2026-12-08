@@ -804,13 +804,14 @@ function Tape({ page }: TapeProps) {
             {session.diary}
           </a>
         )}
-        {/* A Dono who was there corrects what was told (#344). */}
+        {/* A Dono who was there corrects what was told (#344); what only
+            Como foi wrote she has yet to tell (#1074, #1076). */}
         {s.attendees.some((a) => a.owner) && (
           <a
             href={`${feedbackPath(s.id)}?corrigir=sim`}
             className={buttonVariants({ variant: 'link' })}
           >
-            {session.correct}
+            {s.partial ? SESSIONS.list.feedback : session.correct}
           </a>
         )}
       </div>

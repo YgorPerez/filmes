@@ -25,7 +25,7 @@ export const SetUp: Story = {
 }
 
 export const Guiding: Story = {
-  args: { home: { ...HOME_DATA, latest: null, setup: setupOf({}, 0) } },
+  args: { home: { ...HOME_DATA, latest: null, setup: setupOf({}, 4) } },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('region', { name: 'Para começar' }),
@@ -33,9 +33,39 @@ export const Guiding: Story = {
   },
 }
 
+/** Before her first Nota: the guide alone, one call to action, no
+ * connector and no "Para contar" (#1109). */
+export const FirstVisit: Story = {
+  args: {
+    home: { ...HOME_DATA, latest: null, setup: setupOf({}, 0) },
+    toTell: '/sessoes?filtro=para-contar',
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('region', { name: 'Para começar' }),
+    ).toBeVisible()
+    await expect(page.queryByRole('link', { name: 'Pedir filme' })).toBeNull()
+    await expect(page.queryByText('Conector no Claude')).toBeNull()
+    await expect(page.queryByRole('link', { name: /Para contar/ })).toBeNull()
+    await expect(
+      page.getByRole('link', { name: 'Avaliar o que já vi' }),
+    ).toBeVisible()
+  },
+}
+
 export const HalfwayThroughTheGuide: Story = {
   args: {
     home: { ...HOME_DATA, latest: null, setup: setupOf({ taste: 'done' }, 10) },
+  },
+}
+
+export const WithMoreOfToday: Story = {
+  args: { toTell: '/sessoes?filtro=para-contar' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: /Para contar/ }),
+    ).toBeVisible()
   },
 }
 

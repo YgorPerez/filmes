@@ -50,8 +50,9 @@ function Landing({
 export function TodayMore({
   toTell,
 }: {
-  /** The Sessões waiting for their Como foi. */
-  toTell: string
+  /** The Sessões waiting for their Como foi; null leaves "Para contar"
+   * out, for a Dono with no Nota yet (#1109). */
+  toTell: string | null
 }) {
   return (
     <div className="bg-canvas font-ui">
@@ -61,7 +62,7 @@ export function TodayMore({
           items={[
             { href: '/sessoes', ...today.sessions },
             { href: '/sessoes/nova', ...today.newSession },
-            { href: toTell, ...today.toTell },
+            ...(toTell === null ? [] : [{ href: toTell, ...today.toTell }]),
           ]}
         />
       </div>
