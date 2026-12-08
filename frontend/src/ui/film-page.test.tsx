@@ -70,6 +70,13 @@ it('lists the viewer’s Nota, Vetos and Declarados', () => {
   expect(within(you).getByText(/odiei o final/)).toBeTruthy()
 })
 
+// #1087: a Fonte in her words; on her own page she never relayed it.
+it('says a Sessão’s Fonte by its day, without "repassado pelo Dono"', () => {
+  render(<FilmScreen page={FILM_PAGE_RATED} />)
+  expect(screen.getByText('Fonte: Sessão de 28 nov')).toBeTruthy()
+  expect(screen.queryByText(/repassad/)).toBeNull()
+})
+
 // #930: her Letterboxd's tags and review are not sentences she said.
 it('says her Letterboxd tags as tags and her review as her text', () => {
   render(<FilmScreen page={FILM_PAGE_RATED} />)
