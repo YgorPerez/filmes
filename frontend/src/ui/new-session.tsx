@@ -7,6 +7,7 @@ import {
   MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
+  READ_SENTENCE,
   UNSEEN_SHOWN,
   type SessionRequestForm,
   type SessionRequestRefusal,
@@ -241,6 +242,9 @@ function Sentence({
           {busy === 'ler' ? form.reading.busy : form.read}
         </Submit>
       </div>
+      {reading && text !== undefined && (
+        <input type="hidden" name={READ_SENTENCE} value={text} />
+      )}
       {reading && (
         <ReadingSaid
           reading={reading}
