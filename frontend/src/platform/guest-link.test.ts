@@ -106,13 +106,18 @@ test(
     ).toBe(403)
     const names = sessionLinkPath(session, link.chave)
     for (const [nome, refusal] of [
-      ['Teo', 'existe'],
+      // Iara is in filmes, not in this Session.
+      ['Iara', 'existe'],
       ['', 'nome'],
       ['x'.repeat(41), 'longo'],
     ] as const)
       expect((await joinAs(setup, { nome })).headers.get('location')).toBe(
         `${names}&entrada=${refusal}`,
       )
+    // A Presente's name, any case, says whose (#1099).
+    expect(
+      (await joinAs(setup, { nome: '  teo ' })).headers.get('location'),
+    ).toBe(`${names}&entrada=presente&quem=teo`)
     // A key that does not open the Session creates no one.
     const forged = await joinAs(setup, { nome: 'Rita', chave: 'x'.repeat(43) })
     expect(forged.headers.get('location')).toBe(
