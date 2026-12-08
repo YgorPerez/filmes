@@ -717,6 +717,71 @@ describe('the whole sentence', () => {
     expect(await fields(fixture, 'Netflix')).toEqual({})
   })
 
+  test('"nada de" an IMDb genre or a tag excludes it, as the Filtros de lista (#1073)', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'nada de animação, nada lento')
+    expect(reading.request).toEqual({
+      filters: { exclude: { genres: ['Animation'] } },
+      noSlow: true,
+    })
+    expect(reading.understood.map((i) => [i.field, i.words, i.label])).toEqual([
+      ['filters', 'nada de animação', 'sem Animação'],
+      ['noSlow', 'nada lento', 'nada lento'],
+    ])
+    expect(await fields(fixture, 'sem documentário e sem faroeste')).toEqual({
+      filters: { exclude: { genres: ['Documentary', 'Western'] } },
+    })
+    expect(await fields(fixture, 'nada de enemies to lovers')).toEqual({
+      filters: { exclude: { tags: ['enemies to lovers'] } },
+    })
+    // A Clima keeps its words.
+    expect(await fields(fixture, 'nada de terror')).toEqual({
+      noMoods: ['assustador'],
+    })
+  })
+
+  test('an IMDb genre or a tag as the head of its clause is the core of the request (#1073)', async () => {
+    const fixture = useFixture()
+
+    const reading = await read(fixture, 'um noir dos anos 40')
+    expect(reading.request).toEqual({
+      filters: { include: { genres: ['Film-Noir'] } },
+      since: 1940,
+      until: 1949,
+    })
+    expect(reading.understood.map((i) => [i.field, i.words, i.label])).toEqual([
+      ['filters', 'noir', 'só Noir'],
+      ['year', 'anos 40', expect.any(String)],
+    ])
+    expect(reading.notUnderstood).toEqual([])
+    expect(await fields(fixture, 'uma animação, nada de documentário')).toEqual(
+      {
+        filters: {
+          include: { genres: ['Animation'] },
+          exclude: { genres: ['Documentary'] },
+        },
+      },
+    )
+    expect(await fields(fixture, 'filme de guerra')).toEqual({
+      filters: { include: { genres: ['War'] } },
+    })
+    expect(await fields(fixture, 'um enemies to lovers')).toEqual({
+      onlyTags: ['enemies to lovers'],
+      tags: ['enemies to lovers'],
+    })
+    // Not the head, or hedged: not the core.
+    expect((await read(fixture, 'algo meio noir')).request).toEqual({})
+    expect(await fields(fixture, 'eu e a Iara, um drama')).toMatchObject({
+      filters: { include: { genres: ['Drama'] } },
+    })
+    // The Climas' nouns stay theirs.
+    expect(await fields(fixture, 'terror')).toEqual({
+      onlyMoods: ['assustador'],
+      moods: ['assustador'],
+    })
+  })
+
   test('a genre noun as the head of its clause is the only Clima', async () => {
     const fixture = useFixture()
 

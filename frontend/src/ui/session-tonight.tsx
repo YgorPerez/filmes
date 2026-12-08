@@ -48,6 +48,7 @@ export function SessionTonight({
   feedback = null,
   details = null,
   allYes = false,
+  first = true,
 }: {
   tonight: TonightFilm
   /** Who has not voted yet: the Dono who looks, and the others by name;
@@ -68,6 +69,9 @@ export function SessionTonight({
   /** Every Presente said yes to this very film (#647): the card says so,
    * and Todos toparam has no card of its own (#1036). */
   allYes?: boolean
+  /** The film is the first of the list: the card says "1º na ordem do
+   * grupo". A film nobody voted on may sit above it (#1075). */
+  first?: boolean
 }) {
   if (!tonight.confirmed && !shown)
     return <Waiting waiting={waiting} ask={ask} />
@@ -80,7 +84,11 @@ export function SessionTonight({
       <h2 id="hoje-e-este" className="text-caption text-fg-2">
         {heading}
       </h2>
-      <TonightTitle tonight={tonight} ageRating={details?.ageRating} />
+      <TonightTitle
+        tonight={tonight}
+        ageRating={details?.ageRating}
+        first={first}
+      />
       <WatchProvidersBlock providers={tonight.watchProviders} />
       {details && <FilmDetails details={details} density="compact" />}
       {tonight.confirmed ? (
@@ -107,10 +115,16 @@ function headingOf(tonight: TonightFilm, allYes: boolean) {
 function TonightTitle({
   tonight,
   ageRating,
+  first,
 }: {
   tonight: TonightFilm
   ageRating: Details['ageRating'] | undefined
+  first: boolean
 }) {
+  const why = [
+    first && TONIGHT.first,
+    tonight.reason && TONIGHT.reason(tonight.reason),
+  ].filter(Boolean)
   return (
     <>
       <div className="flex items-center gap-sm">
@@ -121,11 +135,7 @@ function TonightTitle({
         />
         {ageRating && <AgeRating rating={ageRating} />}
       </div>
-      <p className="text-fg-2">
-        {[TONIGHT.first, tonight.reason && TONIGHT.reason(tonight.reason)]
-          .filter(Boolean)
-          .join(' · ')}
-      </p>
+      {why.length > 0 && <p className="text-fg-2">{why.join(' · ')}</p>}
     </>
   )
 }

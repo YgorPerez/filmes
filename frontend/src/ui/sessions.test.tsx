@@ -526,15 +526,24 @@ const ASK = 'Sugerir com os Votos de agora'
 
 describe('a Session’s page, Hoje é este (#398)', () => {
   it('suggests the group order’s first film with its Motivo, and the Dono confirms it', () => {
-    render(<SessionScreen page={withTonight({})} />)
+    const first = MODEL.films[0]!.id
+    render(<SessionScreen page={withTonight({ film: first })} />)
     const form = screen.getByRole('form', { name: 'Hoje é este?' })
     expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
     const film = form.querySelector('input[name=filme]') as HTMLInputElement
-    expect(film.value).toBe('tt9000601')
+    expect(film.value).toBe(first)
     expect(within(form).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
     const reason =
       '1º na ordem do grupo · Porque você e Iara gostam de Rui Tavares'
     expect(screen.getByText(reason)).toBeTruthy()
+  })
+
+  it('a film below one nobody voted on is not called the first (#1075)', () => {
+    render(<SessionScreen page={withTonight({})} />)
+    expect(screen.queryByText(/1º na ordem do grupo/u)).toBeNull()
+    expect(
+      screen.getByText('Porque você e Iara gostam de Rui Tavares'),
+    ).toBeTruthy()
   })
 
   it('waits for the others, with the way to ask', () => {

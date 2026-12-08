@@ -36,6 +36,7 @@ export type ReadField =
   | 'preset'
   | 'panel'
   | 'household'
+  | 'filters'
 
 /** The fields of a recommendation request a sentence can fill, with the
  * same names and values: what one item read, or a whole reading. */
@@ -68,6 +69,7 @@ export type ReadFields = Partial<
     | 'watchlistOnly'
     | 'similar'
     | 'panel'
+    | 'filters'
   >
 > & {
   /** The Casa the Session starts from (#489), by slug. */
