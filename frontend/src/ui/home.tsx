@@ -19,9 +19,10 @@ import { TodayMore } from './tab-landings'
 // "Como foi?" for each open Sessão from before today (#546). It ends with
 // the list of what lives under Hoje (`TodayMore`, #987).
 //
-// Before her first Nota, the home is the guide alone, with one call to
-// action; the rest, the connector and "Para contar" wait for her Notas
-// (#1109).
+// Before her first Nota, the home leads with the guide alone, with one call
+// to action; the rest, the connector and "Para contar" wait for her Notas
+// (#1109). What she already has still shows under it: "Como foi?" above,
+// her Perguntas do Stremio and Continuar assistindo below (#1128).
 
 /** The shelves once the engine has ranked them. */
 function LoadedShelves({
@@ -74,6 +75,8 @@ export function Home({
           name={name}
           first
         />
+        {reminder}
+        {shows && <ShowProgress shows={shows} where="inicio" done={showDone} />}
       </main>
     )
   const told = setup === null || hasNotas(setup)
