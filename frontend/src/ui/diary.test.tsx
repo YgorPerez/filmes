@@ -93,6 +93,17 @@ it('lists each with its day, Nota, Revisão and who sees it', () => {
   ).toBe('/diario?editar=2026-11-20-1#entrada-2026-11-20-1')
 })
 
+it('says imported films live in Meu gosto, not in the Diário (#1108)', () => {
+  show()
+  const note = within(region(DIARY.listTitle)).getByText(/importou/)
+  expect(note.textContent).toBe(
+    'Os filmes que você importou (Letterboxd, Trakt, IMDb…) ficam em Meu gosto. O Diário é o que você registra aqui.',
+  )
+  expect(
+    within(note).getByRole('link', { name: 'Meu gosto' }).getAttribute('href'),
+  ).toBe('/meu-gosto')
+})
+
 it('folds a spoiler Resenha behind "Mostrar spoiler"', () => {
   show()
   const mare = rows()[1] as HTMLElement
