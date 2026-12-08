@@ -472,6 +472,20 @@ export function parseSessionRequest(
   }
 }
 
+/** The form's request and Restrições as they are, for the page to see
+ * which Programa still holds (#1103); null while a field is refused (a
+ * year half typed). */
+export function readSessionContext(
+  form: FormData,
+): SessionRequestEditForm | null {
+  try {
+    return contextOf(form)
+  } catch (error) {
+    if (error instanceof Refused) return null
+    throw error
+  }
+}
+
 /** What the edit form of an open Session asks (#372): the request and the
  * Restrições, with no Presentes nor Regra (the engine's
  * `SessionRequestEdit`). */
