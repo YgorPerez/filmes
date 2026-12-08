@@ -10,7 +10,7 @@ import type { Weights } from '../runtime/Weights.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 import { numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { asJson, type FilmSet } from './film-set.ts'
-import { scaleRatings } from './sections/ratings.ts'
+import { scaleRatingOf } from './sections/ratings.ts'
 
 /** A film of the set behind an item. */
 export interface StatsFilm {
@@ -49,10 +49,10 @@ export type RankingTuning = Weights['stats']
 export type Links = string
 
 const linked = (set: FilmSet, links: Links) => `
-SELECT l.filme_id, l.chave, l.rotulo, ${displayTitleSql('f')} AS titulo, f.ano, r.nota
+SELECT l.filme_id, l.chave, l.rotulo, ${displayTitleSql('f')} AS titulo, f.ano,
+       ${scaleRatingOf(set, 'l.filme_id')} AS nota
 FROM (${links}) l
 LEFT JOIN filmes f ON f.id = l.filme_id
-LEFT JOIN (${scaleRatings(set)}) r ON r.filme_id = l.filme_id
 `
 
 interface Group {

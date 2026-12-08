@@ -1,6 +1,7 @@
 // What the engine computes from the Catálogo alone is kept for as long as
 // the database file is the same (#888): the Tags populares, the tag
-// vocabulary and the Grade de sementes' Parecença ranking. A file swapped
+// vocabulary and the Grade de sementes' Parecença ranking, and the counts
+// of the Galeria's options and the Estatísticas' top rated (#1085). A file swapped
 // in (a `db:publish`) computes them again.
 
 import { copyFileSync, renameSync } from 'node:fs'
@@ -8,8 +9,10 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  browseOptions,
   expandSeed,
   makeEngine,
+  personStats,
   popularTags,
   searchTags,
   seedGrid,
@@ -33,6 +36,13 @@ async function withEngine<A>(
 const dropTags = (path: string) => {
   const db = new DatabaseSync(path)
   db.exec('DELETE FROM posicoes_das_tags; DELETE FROM tags_no_catalogo')
+  db.close()
+}
+
+/** Takes every IMDb genre and rating out of the file, in place. */
+const dropGenresAndRatings = (path: string) => {
+  const db = new DatabaseSync(path)
+  db.exec('DELETE FROM generos_imdb; UPDATE filmes SET nota_imdb = NULL')
   db.close()
 }
 
@@ -84,6 +94,50 @@ describe('a value of the Catálogo', () => {
           expandSeed({ attendees: ['iara'], filmId: 'tt9000101', shown: [] }),
         ),
       ).toEqual({ exitCode: 0, output: expanded })
+    })
+  })
+})
+
+describe('the Galeria’s options and the Estatísticas’ top rated', () => {
+  test('count the Catálogo once per database file (#1085)', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture, async (engine) => {
+      const options = await engine.run(browseOptions)
+      const stats = await engine.run(
+        personStats({ person: 'bruno', period: 'all' }),
+      )
+      expect(options.exitCode).toBe(0)
+      expect(stats.exitCode).toBe(0)
+      const genresOf = (outcome: typeof options) =>
+        outcome.exitCode === 0 ? outcome.output.genres : null
+      const topRatedOf = (outcome: typeof stats) =>
+        outcome.exitCode === 0 ? outcome.output.progress.topRated : null
+
+      expect(genresOf(options)).not.toEqual([])
+      expect(topRatedOf(stats)?.total).toBeGreaterThan(0)
+
+      // The same file, its genres and ratings gone in place: the counts
+      // kept answer, while what a Pessoa wrote is read again.
+      dropGenresAndRatings(fixture.database)
+      expect(genresOf(await engine.run(browseOptions))).toEqual(
+        genresOf(options),
+      )
+      expect(
+        topRatedOf(
+          await engine.run(personStats({ person: 'bruno', period: 'all' })),
+        ),
+      ).toEqual(topRatedOf(stats))
+
+      // A new file under the same path counts again.
+      const next = join(fixture.root, 'next.sqlite')
+      copyFileSync(fixture.database, next)
+      renameSync(next, fixture.database)
+      expect(genresOf(await engine.run(browseOptions))).toEqual([])
+      expect(
+        topRatedOf(
+          await engine.run(personStats({ person: 'bruno', period: 'all' })),
+        ),
+      ).toEqual({ seen: 0, total: 0 })
     })
   })
 })

@@ -21,9 +21,11 @@ import { ratings } from './ratings.ts'
 import { shows } from './shows.ts'
 import { themes } from './themes.ts'
 import { totals } from './totals.ts'
+import { timedPart } from '../../runtime/Timing.ts'
 
-/** Every section over the set. */
-export const sections = (
+/** Every section of the films over the set, each a part of the call's
+ * timing (#1085). */
+export const filmSections = (
   db: Connection,
   set: FilmSet,
   tuning: RankingTuning,
@@ -31,17 +33,29 @@ export const sections = (
   filmLists: ReadonlyArray<ListInView>,
 ) =>
   Effect.all({
-    totals: totals(db, set),
-    ratings: ratings(db, set),
-    decades: decades(db, set),
-    calendar: calendar(db, set),
-    genres: genres(db, set, tuning),
-    countries: countries(db, set, tuning),
-    languages: languages(db, set, tuning),
-    crew: crew(db, set, tuning),
-    mostWatchedFilms: mostWatchedFilms(db, set, tuning),
-    crowd: crowd(db, set, tuning),
-    progress: progress(db, set, tuning, config, filmLists),
-    themes: themes(db, set, tuning),
-    shows: shows(db, set, tuning),
+    totals: timedPart('totals', totals(db, set)),
+    ratings: timedPart('ratings', ratings(db, set)),
+    decades: timedPart('decades', decades(db, set)),
+    calendar: timedPart('calendar', calendar(db, set)),
+    genres: timedPart('genres', genres(db, set, tuning)),
+    countries: timedPart('countries', countries(db, set, tuning)),
+    languages: timedPart('languages', languages(db, set, tuning)),
+    crew: timedPart('crew', crew(db, set, tuning)),
+    mostWatchedFilms: timedPart(
+      'mostWatchedFilms',
+      mostWatchedFilms(db, set, tuning),
+    ),
+    crowd: timedPart('crowd', crowd(db, set, tuning)),
+    progress: timedPart(
+      'progress',
+      progress(db, set, tuning, config, filmLists),
+    ),
+    themes: timedPart('themes', themes(db, set, tuning)),
   })
+
+/** The section of her Séries de TV over the set, timed as a part. */
+export const showSection = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+) => timedPart('shows', shows(db, set, tuning))
