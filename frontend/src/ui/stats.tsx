@@ -271,8 +271,8 @@ function Ratings({ ratings }: { ratings: PersonStats['ratings'] }) {
       title={copy.title}
       lead={
         ratings.mean === null
-          ? copy.none
-          : copy.lead(ratings.count, ratings.mean)
+          ? copy.none(ratings.showRatings)
+          : copy.lead(ratings.count, ratings.mean, ratings.showRatings)
       }
     >
       {ratings.count > 0 && (

@@ -80,7 +80,8 @@ export interface YearInReview {
   readonly milestones: ReadonlyArray<ReviewViewing>
   /** Her 5 films of the year with the highest Notas. */
   readonly top: ReadonlyArray<StatsFilm>
-  /** The most watched director and actor of the year, null with none. */
+  /** The most watched director and actor of the year, null with none
+   * seen in 2 films or more: at 1, the first of a tie names no one (#1106). */
   readonly director: StatsItem | null
   readonly actor: StatsItem | null
   readonly repeats: StatsCalendar['repeats']
@@ -144,6 +145,10 @@ const viewingsOf = (
     repeat: viewing.repeat,
   }))
 
+/** The most watched of a role, if in 2 films or more of the year. */
+const seenAgain = (item: StatsItem | undefined): StatsItem | null =>
+  item !== undefined && item.films >= 2 ? item : null
+
 const byRating = (a: StatsFilm, b: StatsFilm): number =>
   (b.rating ?? 0) - (a.rating ?? 0) ||
   (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR')
@@ -195,8 +200,8 @@ const fromDatabase = (
         .filter((f) => f.rating !== null)
         .toSorted(byRating)
         .slice(0, TOP_SIZE),
-      director: people.directors.mostWatched[0] ?? null,
-      actor: people.cast.mostWatched[0] ?? null,
+      director: seenAgain(people.directors.mostWatched[0]),
+      actor: seenAgain(people.cast.mostWatched[0]),
       repeats: days.repeats,
       released: days.released ?? { inYear: 0, earlier: 0 },
       streak: days.streak,
