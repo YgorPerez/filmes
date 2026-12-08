@@ -51,7 +51,14 @@ function PersonRoute() {
       saved={item}
       shows={shows}
       showDone={readShowDone(search)}
-      stremio={<StremioSection slug={pessoa} panel={stremio} answer={said} />}
+      stremio={
+        <StremioSection
+          slug={pessoa}
+          name={page.name}
+          panel={stremio}
+          answer={said}
+        />
+      }
       previewAdjustment={(link, level) =>
         readAdjustmentPreview({ data: { person: pessoa, link, level } })
       }
