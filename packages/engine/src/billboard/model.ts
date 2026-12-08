@@ -81,6 +81,10 @@ import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { askedConstraintLabel } from '../recommendation/constraints/index.ts'
 import { unseenOff } from '../recommendation/constraints/unseen.ts'
 import {
+  childRatingOf,
+  type ChildRating,
+} from '../recommendation/constraints/child.ts'
+import {
   unseenText,
   type UnseenBefore,
 } from '../recommendation/constraints/series-order.ts'
@@ -182,6 +186,9 @@ export interface BillboardRequest {
    * Dono turned it off (#996): a Já vi on the Cartaz marks the film's
    * Trocar (#326). */
   readonly unseen: boolean
+  /** With the `child` Restrição: the highest rating it lets in ("L",
+   * "10"), so the page can say it (#1094). */
+  readonly childMaxRating?: string
 }
 
 /** A film of the previous version that left, with the reason as the page
@@ -307,6 +314,9 @@ export interface BillboardFilm {
   /** "na coleção da Casa" (#656): Só o que temos let it in from the Casa's
    * Coleção; saved with the version. */
   readonly collection?: string
+  /** In a Session with a child: the rating that let it in and where it
+   * came from (#1094), read from the film's line in the body. */
+  readonly childRating?: ChildRating
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -721,7 +731,29 @@ const requestOf = (
     unseen: !mappings(get(context, 'constraints')).some((item) =>
       unseenOff(yamlToJson(item) as StoredConstraint),
     ),
+    ...childMaxRatingOf(context),
   }
+}
+
+/** The rating that let the film into a Session with a child, from its
+ * line in the body (#1094). */
+const childRatingOfFilm = (film: FilmInBody): { childRating?: ChildRating } => {
+  for (const line of film.filmLines) {
+    const childRating = childRatingOf(line.text)
+    if (childRating !== undefined) return { childRating }
+  }
+  return {}
+}
+
+/** The `child` Restrição's highest rating, when the version has it on. */
+const childMaxRatingOf = (
+  context: YamlValue | undefined,
+): { childMaxRating?: string } => {
+  const child = mappings(get(context, 'constraints')).find(
+    (item) => get(item, 'name') === 'child',
+  )
+  const max = textOf(get(child, 'max_age_rating'))
+  return max === null ? {} : { childMaxRating: max }
 }
 
 /** The Session's earlier versions, oldest first (#1092). */
@@ -1260,6 +1292,7 @@ const filmCard = (
       ...(typeof nomination === 'string' && { nomination }),
       ...(typeof householdList === 'string' && { householdList }),
       ...(typeof collection === 'string' && { collection }),
+      ...childRatingOfFilm(film),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(
@@ -1535,3 +1568,5 @@ export const billboard = (
       billboard: model,
     }
   })
+
+export type { ChildRating }
