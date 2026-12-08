@@ -30,6 +30,7 @@ import { FOOT, GALLERY_SIZES, SeenSeal } from './gallery-poster'
 import type { MorePages } from './kit/more-button'
 import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { ratingBack } from './gallery-rating-back'
 import { VirtualGrid } from './kit/virtual-grid'
 import {
   loadDraft,
@@ -424,8 +425,8 @@ type RatingPageProps = {
 }
 
 /** The mode's title, its lead and, on a keyboard, its keys. */
-function RatingHeader() {
-  const back = useBack(BACK_TO_EXPLORE)
+function RatingHeader({ view }: { view: Page }) {
+  const back = useBack(ratingBack(view))
   return (
     <div className="flex flex-col">
       <PageHeader
@@ -464,7 +465,7 @@ function RatingPage({
     })
   return (
     <Column>
-      <RatingHeader />
+      <RatingHeader view={view} />
       <Whose view={view} given={state.given} />
       <Answer search={search} />
       <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">

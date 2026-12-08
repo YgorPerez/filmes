@@ -9,6 +9,8 @@ import { parseRatingMode } from '#/content/gallery-rating'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { GALLERY_PAGE } from './gallery.fixture'
 import { GalleryRatingScreen } from './gallery-rating'
+import { ratingBack } from './gallery-rating-back'
+import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 afterEach(() => {
   cleanup()
@@ -291,5 +293,17 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       />,
     )
     expect(screen.getByText('Não deu para abrir os filmes agora.')).toBeTruthy()
+  })
+})
+
+describe('ratingBack (#1102)', () => {
+  it('goes back to her page when rating for another Pessoa, else to Explorar', () => {
+    expect(ratingBack({ person: 'luna', name: 'Luna', self: false })).toEqual({
+      href: '/pessoas/luna',
+      label: 'Luna',
+    })
+    expect(ratingBack({ person: 'bruno', name: 'Bruno', self: true })).toBe(
+      BACK_TO_EXPLORE,
+    )
   })
 })

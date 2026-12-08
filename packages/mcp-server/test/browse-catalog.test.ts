@@ -46,6 +46,17 @@ describe('browse_catalog', () => {
     assert.ok(!ids(films).includes('tt9050701'))
   })
 
+  test('maxAgeRating keeps the films rated up to the badge (#1102)', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const page = await c.ok('browse_catalog', {
+      maxAgeRating: 'L',
+      sort: 'title',
+    })
+
+    assert.deepEqual(ids(page).sort(), ['tt9000101', 'tt9000102'])
+  })
+
   test('a country and a language by name or by Wikidata item', async () => {
     const c = await connect(useFixture(), 'bruno')
 
