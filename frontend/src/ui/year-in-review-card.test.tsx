@@ -40,5 +40,23 @@ it('writes her year and its films, with no poster to draw', () => {
     expect(svg).toContain('cinema.example')
     expect(svg).toContain('Linha Cruzada')
     expect(svg).not.toContain('<image')
+    // Spines only: nothing of TMDB's to credit (#1106).
+    expect(svg).not.toContain('TMDB')
+  }
+})
+
+it('credits TMDB once a poster came', () => {
+  const film = thin.first!.filmId
+  for (const format of ['story', 'og'] as const) {
+    const svg = renderToStaticMarkup(
+      <YearInReviewCard
+        review={thin}
+        format={format}
+        posters={{ [film]: 'data:image/png;base64,AA==' }}
+        address="cinema.example/u/quim/retrospectiva/2025"
+      />,
+    )
+    expect(svg).toContain('<image')
+    expect(svg).toContain('Pôsteres: TMDB')
   }
 })

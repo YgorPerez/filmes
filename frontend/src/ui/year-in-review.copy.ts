@@ -62,7 +62,7 @@ export const YEAR_IN_REVIEW = {
     repeats: (first: number, repeats: number) =>
       `${films(first)} pela primeira vez e ${repeats === 1 ? '1 Reprise' : `${count(repeats)} Reprises`}.`,
     released: (year: number, inYear: number, earlier: number) =>
-      `${films(inYear)} lançados em ${year} e ${films(earlier)} mais antigos.`,
+      `${films(inYear)} ${inYear === 1 ? 'lançado' : 'lançados'} em ${year} e ${films(earlier)} ${earlier === 1 ? 'mais antigo' : 'mais antigos'}.`,
     /** One day only (#927, #969) reads "1 semana com filme (10 de jan.)". The dates may end
      * in a period ("jan."): the sentence does not add another. */
     streak: (weeks: number, start: string, end: string) =>

@@ -243,7 +243,12 @@ test('a year without Assistidas has empty sections and still lists her years', a
     directors: 0,
     countries: 0,
   })
-  expect(stats.ratings).toEqual({ count: 0, mean: null, buckets: [] })
+  expect(stats.ratings).toEqual({
+    count: 0,
+    mean: null,
+    buckets: [],
+    showRatings: 0,
+  })
   expect(stats.decades).toEqual([])
   expect(stats.calendar).toEqual({
     months: [],
@@ -270,7 +275,12 @@ test('a Pessoa without Já vistos has empty sections', async () => {
     directors: 0,
     countries: 0,
   })
-  expect(stats.ratings).toEqual({ count: 0, mean: null, buckets: [] })
+  expect(stats.ratings).toEqual({
+    count: 0,
+    mean: null,
+    buckets: [],
+    showRatings: 0,
+  })
   expect(stats.decades).toEqual([])
 })
 
@@ -288,7 +298,11 @@ test('a Série de TV is left out: her Nota of a show is no film', async () => {
 
   expect(stats.totals.films).toBe(0)
   expect(stats.ratings.count).toBe(0)
+  // Counted apart, so the page says why Avaliar counts one more (#1106).
+  expect(stats.ratings.showRatings).toBe(1)
   expect(stats.decades).toEqual([])
+  // A Nota of a show and no episode: no Séries tab (#1106).
+  expect(stats.tabs.shows).toBe(false)
 })
 
 test('a name of no one is unknown_person, as on her page', async () => {
