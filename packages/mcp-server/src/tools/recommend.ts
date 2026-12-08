@@ -342,7 +342,9 @@ export default defineTool({
     child: z
       .boolean()
       .optional()
-      .describe('"tem criança" sem idade: vale livre (L)'),
+      .describe(
+        'true: "tem criança" sem idade, vale livre (L). false: sem limite de idade nesta noite, mesmo com uma criança entre os Presentes, que liga a Restrição sozinha pela idade dela',
+      ),
     childAge: z
       .number()
       .int()
@@ -595,9 +597,11 @@ export default defineTool({
         request: request ?? null,
         ...(childAge !== undefined
           ? { child: childAge }
-          : child
+          : child === true
             ? { child: 0 }
-            : {}),
+            : child === false
+              ? { child: false as const }
+              : {}),
       })
       const output = yield* recommendSession(
         program === undefined ? asked : yield* withProgram(program, asked),

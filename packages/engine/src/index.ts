@@ -842,6 +842,12 @@ export {
   type Minimums,
 } from './recommendation/choice-settings.ts'
 export {
+  childAges,
+  childBirthYearSet,
+  type ChildBirthYearResult,
+  type ChildBirthYearSetInput,
+} from './people/child-age.ts'
+export {
   NAME_MAX,
   personRename,
   type PersonRenameInput,

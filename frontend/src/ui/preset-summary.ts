@@ -27,7 +27,8 @@ export function movedSteps(
 export type PresetSummaryFields = {
   readonly moods?: readonly string[]
   readonly noMoods?: readonly string[]
-  readonly child?: number
+  /** `false` on a form only: off tonight (#1116). */
+  readonly child?: number | false
   readonly maxDuration?: number
   readonly since?: number
   readonly until?: number
@@ -73,7 +74,7 @@ export function presetSummary(
     fields.noMoods && fields.noMoods.length > 0
       ? night.noMoods(fields.noMoods)
       : null,
-    fields.child === undefined ? null : night.child(String(fields.child)),
+    typeof fields.child !== 'number' ? null : night.child(String(fields.child)),
     durationOf(fields.maxDuration),
     fields.since === undefined ? null : said.since(fields.since),
     fields.until === undefined ? null : said.until(fields.until),

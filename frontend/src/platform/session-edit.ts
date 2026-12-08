@@ -15,6 +15,7 @@ import {
   readMoods,
   readPeople,
   readVisiblePeople,
+  childAges,
   streamingServices,
   sessionRequestEditDraft,
   type BrowseOptions,
@@ -44,6 +45,9 @@ export type SessionPerson = {
    * Pessoa who is no Dono), so the form links her to the rating mode
    * (#571). */
   ratingMode?: true
+  /** She is a child (#1116): her age today, which turns the child
+   * Restrição on when she is a Presente ("por causa de"). */
+  childAge?: number
 }
 
 /** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
@@ -67,14 +71,23 @@ export async function sessionPeople(
     const slugs = new Set([...visible.output.map((p) => p.slug), ...keep])
     chosen = listed.output.filter((p) => slugs.has(p.slug))
   }
+  // Without the ages the forms only miss "por causa de": the engine still
+  // applies the Restrição.
+  const ages = await engine.run(childAges, as)
+  const ageOf = (slug: string) =>
+    ages.exitCode === 0 ? ages.output[slug] : undefined
   return {
     exitCode: 0,
     output: chosen
-      .map((p) => ({
-        person: p.slug,
-        name: p.name,
-        owner: viewer === null ? p.owner : p.slug === viewer,
-      }))
+      .map((p) => {
+        const childAge = ageOf(p.slug)
+        return {
+          person: p.slug,
+          name: p.name,
+          owner: viewer === null ? p.owner : p.slug === viewer,
+          ...(childAge !== undefined && { childAge }),
+        }
+      })
       .toSorted((a, b) => Number(b.owner) - Number(a.owner)),
   }
 }

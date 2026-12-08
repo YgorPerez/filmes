@@ -98,6 +98,10 @@ const ERROR_REASONS = [
   'email_taken',
   // Giving access to a Pessoa that is a Dono already (`invalid_usage`).
   'already_owner',
+  // A child's birth year (#1116): on a Dono, or a year that is no age of
+  // 0 to 17 today (`invalid_usage`).
+  'owner_child',
+  'birth_year',
   // The logged-in Dono taking her own access away (`invalid_usage`).
   'own_access',
   // Reading a Pessoa's Trakt (#269): no Trakt user by that name

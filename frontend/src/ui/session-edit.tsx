@@ -11,6 +11,7 @@ import { useHydrated } from './kit/fetch-form'
 import { Constraints, SeriesOrder, useChosenFilms } from './new-session'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { RequestChoices } from './request-choices'
+import { PresentChild, youngestPresent } from './present-child'
 import { KeptFilters, SessionFilters } from './session-filters'
 import { sessionListState } from './session-list-state'
 import { startingTags } from './tag-chips'
@@ -67,6 +68,16 @@ export function SessionEditScreen({
   )
 }
 
+/** The page with the child's age out of Mais opções when it is the one
+ * "por causa de" says (#1116): the box holds it, checked. */
+const childShown = (
+  page: Exclude<SessionEditPage, string>,
+): Exclude<SessionEditPage, string> =>
+  page.fields.child !== undefined &&
+  page.fields.child === youngestPresent(page.people, page.attendees)?.age
+    ? { ...page, fields: { ...page.fields, child: undefined } }
+    : page
+
 function SessionEditForm({
   page,
   refusal,
@@ -97,7 +108,16 @@ function SessionEditForm({
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
       <input type="hidden" name="presentes-campo" value="sim" />
       <AttendeeOptions people={page.people} selected={page.attendees} />
-      <EditFields page={page} refusal={refusal} programSaved={programSaved} />
+      <PresentChild
+        people={page.people}
+        selected={page.attendees}
+        off={page.fields.child === false}
+      />
+      <EditFields
+        page={childShown(page)}
+        refusal={refusal}
+        programSaved={programSaved}
+      />
       <Submit variant="primary" disabled={redoing}>
         {SESSION_EDIT.submit}
       </Submit>
