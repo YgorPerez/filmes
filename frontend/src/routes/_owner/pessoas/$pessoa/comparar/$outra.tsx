@@ -24,6 +24,11 @@ function CompareRoute() {
   const { owner } = Route.useRouteContext()
   const { page } = Route.useLoaderData()
   return (
-    <CompareScreen slug={pessoa} own={pessoa === owner.person} page={page} />
+    <CompareScreen
+      slug={pessoa}
+      own={pessoa === owner.person}
+      page={page}
+      viewer={owner.person}
+    />
   )
 }

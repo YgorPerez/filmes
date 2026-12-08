@@ -13,8 +13,21 @@ const together = (names: readonly string[]) =>
 /** A share of 0 to 1 as a whole percent: "75%". */
 export const percent = (share: number) => `${Math.round(share * 100)}%`
 
+/** The Dono who looks, first among the names (#1096). */
+export const YOU = 'você'
+
+const capitalized = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1)
+
 export const GROUP_STATS = {
-  title: (names: readonly string[]) => `Estatísticas de ${together(names)}`,
+  /** "Estatísticas de Iara e Teo"; with the Dono who looks, "Suas
+   * estatísticas com Iara" (#1096). */
+  title: (names: readonly string[]) =>
+    names[0] !== YOU
+      ? `Estatísticas de ${together(names)}`
+      : names.length === 1
+        ? 'Suas estatísticas'
+        : `Suas estatísticas com ${together(names.slice(1))}`,
   lead: (names: readonly string[]) =>
     names.length === 1
       ? `As Sessões em que ${names[0]} esteve, de todos os tempos: o que pediu, o que viu e quem puxou a escolha.`
@@ -24,8 +37,8 @@ export const GROUP_STATS = {
     'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
   empty: (names: readonly string[]) =>
     names.length === 1
-      ? `${names[0]} ainda não esteve em nenhuma Sessão.`
-      : `${together(names)} ainda não dividiram uma Sessão.`,
+      ? `${capitalized(names[0] ?? '')} ainda não esteve em nenhuma Sessão.`
+      : `${capitalized(together(names))} ainda não dividiram uma Sessão.`,
   newSession: 'Pedir filme',
   tiles: {
     sessions: (n: number) => (n === 1 ? 'Sessão' : 'Sessões'),

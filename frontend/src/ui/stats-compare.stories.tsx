@@ -28,6 +28,17 @@ export const Close: Story = {
 
 export const FewInCommon: Story = { args: { page: FEW } }
 
-export const FromMyTaste: Story = { args: { own: true } }
+/** From Meu gosto: the Dono who looks is "Você" (#1096). */
+export const FromMyTaste: Story = {
+  args: { own: true, viewer: 'bruno' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', {
+        level: 1,
+        name: 'Você e Quim',
+      }),
+    ).toBeVisible()
+  },
+}
 
 export const Unavailable: Story = { args: { page: null } }

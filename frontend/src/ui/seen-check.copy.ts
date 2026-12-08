@@ -23,6 +23,9 @@ const WORDS = {
   },
 } as const
 
+/** The Dono who looks, in place of her name (#1096). */
+export const VOCE = 'Você'
+
 export const SEEN_CHECK = {
   title: 'Quem já viu?',
   lead: (self: boolean, kind: TitleKind = 'film') => {
@@ -32,7 +35,8 @@ export const SEEN_CHECK = {
       : `Quem tem poucas notas: toque ${kind === 'show' ? 'nas' : 'nos'} ${w.many} que cada um já viu. ${w.them} da lista, e o resto fica no lugar. A nota é opcional.`
   },
   /** The Cartaz's one line over every grid (#1036): "Teo tem filmes
-   * para marcar", "Teo e Iara têm séries para marcar". */
+   * para marcar", "Teo e Iara têm séries para marcar"; the Dono who looks
+   * comes first, as "Você" (#1096). */
   folded: (names: readonly string[], kind: TitleKind = 'film') => {
     const who =
       names.length <= 1
@@ -48,7 +52,7 @@ export const SEEN_CHECK = {
       ? WORDS[kind].showOne
       : `Mostrar ${WORDS[kind].the} ${count} ${WORDS[kind].many}`,
   legend: (name: string, kind: TitleKind = 'film') =>
-    `${WORDS[kind].Many} que ${name} já viu`,
+    `${WORDS[kind].Many} que ${name === VOCE ? 'você' : name} já viu`,
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   rating: (title: string) => `Nota para ${title}`,
