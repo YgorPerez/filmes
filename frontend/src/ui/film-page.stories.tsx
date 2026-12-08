@@ -5,11 +5,12 @@
 // Redesigned for the phone (#990): dark by default, light too, Onde
 // assistir, and the skeleton while it loads.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { dark, light } from './ds/theme-decorators'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from './film-page'
 import {
   FILM_PAGE_BACKDROP,
+  FILM_PAGE_MANY_LINES,
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
   SHOW_PAGE_SAMPLE,
@@ -59,6 +60,20 @@ export const Rated: Story = {
 }
 
 export const NotRatedLight: Story = { decorators: [light] }
+
+/** 9 lines (#1086): the strongest 5, and the rest behind "Mais 4
+ * motivos", which opens. */
+export const ManyLines: Story = {
+  args: { page: FILM_PAGE_MANY_LINES },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const more = page.getByText('Mais 4 motivos')
+    await expect(more).toBeVisible()
+    await expect(page.queryByText(/produzido por Caio Reis/u)).not.toBeVisible()
+    await userEvent.click(more)
+    await expect(page.getByText(/produzido por Caio Reis/u)).toBeVisible()
+  },
+}
 
 export const WithBackdrop: Story = {
   args: { page: FILM_PAGE_BACKDROP, friends: FRIENDS_WATCHED },
