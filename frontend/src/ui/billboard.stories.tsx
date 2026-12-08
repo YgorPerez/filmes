@@ -43,6 +43,37 @@ export const Page: Story = {
   },
 }
 
+/** A film inside a line is in italics, apart from the scores, and a Sessão
+ * as a Fonte is its day, not its id (#1088). */
+export const EvidenceWording: Story = {
+  args: {
+    billboard: {
+      ...LOCAL,
+      films: LOCAL.films.map((film, i) =>
+        i === 1
+          ? {
+              ...film,
+              lines: [
+                {
+                  people: ['bruno'],
+                  strength: 'strong' as const,
+                  text: 'deu 8,5 de 10 a 50% (2011), também com Anjelica Huston',
+                  source: 'cartaz 2026-11-25-lilise-2',
+                  against: false,
+                },
+              ],
+            }
+          : film,
+      ),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('50%', { selector: 'cite' })).toBeVisible()
+    await expect(canvas.getByText('Sessão de 25 nov')).toBeVisible()
+  },
+}
+
 /** A step off the default: its line on top, which opens the Painel's
  * fold above Enviar (#495). With every step at the default, `Page` has no
  * line. */

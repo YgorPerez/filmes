@@ -8,7 +8,8 @@ import { cx } from './cx'
 // says so first, in words, and its dots and text go grey (#1086): three
 // amber dots read as strong in favour, whatever the words said after. Its source, smaller, under it,
 // named as one ("Fonte: Wikidata"). `EvidenceKey` reads the dots once,
-// above the lines (#1034).
+// above the lines (#1034). A film's title in the line is in italics, apart
+// from the scores around it (#1088).
 
 export type EvidenceStrength = 'strong' | 'moderate' | 'weak'
 
@@ -58,6 +59,31 @@ function Dots({
   )
 }
 
+/** Where a film's title starts in the engine's wording: after a Nota
+ * ("deu 9 de 10 a"), a share's base ("deram 8 ou mais a"), a stated love
+ * or hate, the list of high Notas, or the film before it in that list. It
+ * ends before its year. */
+const FILM_TITLE =
+  /(?<=\d a |ou mais a |\bamam? |\bodeiam? |nota alta: |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
+
+/** An Evidência line's text with each film's title in italics (#1088):
+ * "deu 8,5 de 10 a 50% (2011)" read "50%" as a score. */
+export function EvidenceText({ text }: { text: string }) {
+  const parts: ReactNode[] = []
+  let at = 0
+  for (const match of text.matchAll(FILM_TITLE)) {
+    parts.push(text.slice(at, match.index))
+    parts.push(
+      <cite key={match.index} className="italic">
+        {match[0]}
+      </cite>,
+    )
+    at = match.index + match[0].length
+  }
+  parts.push(text.slice(at))
+  return <>{parts}</>
+}
+
 export function EvidenceLine({
   strength,
   against = false,
@@ -88,7 +114,11 @@ export function EvidenceLine({
             pesa contra
           </span>
         )}
-        {children}
+        {typeof children === 'string' ? (
+          <EvidenceText text={children} />
+        ) : (
+          children
+        )}
         {source && (
           <span className="block text-caption text-fg-2">Fonte: {source}</span>
         )}
