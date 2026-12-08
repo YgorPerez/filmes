@@ -38,6 +38,12 @@ const typeRank = (types: string): number =>
     }),
   )
 
+/** A copy of `text` that holds nothing else. A field the TSV reader cut
+ * from a chunk is a slice of the whole chunk (about 2 MB), so keeping it
+ * keeps the chunk: kept as they came, the akas of every film held most
+ * of the decompressed dump and the build ran out of heap (#1067). */
+const own = (text: string): string => Buffer.from(text, 'utf8').toString('utf8')
+
 /** One kept aka: its film, its rank, its ordering in the file, the title
  * and the Fonte. */
 type Aka = readonly [string, number, number, string, string]
@@ -50,8 +56,13 @@ export const loadAkas = (
   Effect.gen(function* () {
     const akas = dumps.get(IMDB_AKAS)
     if (akas === undefined) return
-    const films = new Set(
-      (yield* db.all('SELECT id FROM filmes')).map((row) => text(row, 'id')),
+    // Each film's id as SQLite gave it: the kept rows take this string, not
+    // the slice of the dump.
+    const films = new Map(
+      (yield* db.all('SELECT id FROM filmes')).map((row) => {
+        const id = text(row, 'id')
+        return [id, id] as const
+      }),
     )
     const kept: Aka[] = []
     yield* forEachBatch(
@@ -65,18 +76,25 @@ export const loadAkas = (
       ]),
       (rows) =>
         Effect.sync(() => {
-          for (const [film, ordering, title, region, types, original] of rows) {
-            if (!films.has(film!)) continue
+          for (const [id, ordering, title, region, types, original] of rows) {
+            const film = films.get(id!)
+            if (film === undefined) continue
             if (region === 'BR')
               kept.push([
-                film!,
+                film,
                 typeRank(types!),
                 int(ordering!),
-                title!,
+                own(title!),
                 IMDB_BR_TITLE,
               ])
             else if (original === '1')
-              kept.push([film!, 0, int(ordering!), title!, IMDB_ORIGINAL_TITLE])
+              kept.push([
+                film,
+                0,
+                int(ordering!),
+                own(title!),
+                IMDB_ORIGINAL_TITLE,
+              ])
           }
         }),
     )
