@@ -308,3 +308,78 @@ test("the critics' score, asked of OMDb for the page's one film (#570)", async (
   expect(unscored.critics).toEqual([])
   expect(noKey.critics).toEqual([])
 })
+
+/** The catalog with Poeira's genre as `label`, English only on Wikidata
+ * when `english`, and `more` rows appended to `arestas.csv` and
+ * `entidades.csv`. */
+const genreCatalog = (
+  fixture: Fixture,
+  label: string,
+  more: {
+    readonly english?: boolean
+    readonly edges?: string
+    readonly entities?: string
+  } = {},
+) => {
+  const read = (name: string) =>
+    readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
+  return titledCatalog(fixture, {
+    files: {
+      'entidades.csv':
+        read('entidades.csv').replace(
+          'Q9001904,faroeste',
+          `Q9001904,${label}`,
+        ) + (more.entities ?? ''),
+      'arestas.csv': read('arestas.csv') + (more.edges ?? ''),
+      'rotulos_wikidata.csv':
+        read('rotulos_wikidata.csv') +
+        (more.english ? `Q9001904,,${label},,\n` : ''),
+    },
+  })
+}
+
+test('a genre with no Portuguese words has no line on the page, never its English label (#1086)', async () => {
+  const fixture = useFixture()
+  const vars = await genreCatalog(fixture, 'science fiction action film', {
+    english: true,
+  })
+
+  const page = await fixture.ok(
+    filmPage({ id: 'tt9001904', viewer: 'bruno' }),
+    vars,
+  )
+
+  expect(page.viewer?.lines.map((line) => line.text).join('\n')).not.toMatch(
+    /science fiction|film\b/u,
+  )
+})
+
+test('the genre lines are one line, where the strongest stood (#1086)', async () => {
+  const fixture = useFixture()
+  const films = [
+    'tt9000101',
+    'tt9000102',
+    'tt9000103',
+    'tt9000301',
+    'tt9001904',
+  ]
+  const vars = await genreCatalog(fixture, 'faroeste', {
+    entities: 'Q9001999,drama\n',
+    edges: films
+      .map((film) => `${film},genero,Q9001999,Wikidata,2026-11-20\n`)
+      .join(''),
+  })
+
+  const page = await fixture.ok(
+    filmPage({ id: 'tt9001904', viewer: 'bruno' }),
+    vars,
+  )
+  const lines = page.viewer?.lines.map((line) => line.text) ?? []
+
+  expect(lines.filter((line) => line.startsWith('do gênero'))).toEqual([])
+  expect(lines).toContainEqual(
+    expect.stringMatching(
+      /^dos gêneros (?:faroeste e drama|drama e faroeste), como filmes a que deu nota alta: O Farol de Areia \(2012\), Maré Baixa \(2015\) e Cidade de Vidro \(2018\)$/u,
+    ),
+  )
+})

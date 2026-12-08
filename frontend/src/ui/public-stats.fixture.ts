@@ -28,6 +28,7 @@ const publicOf = (page: StatsPage, handle: string): PublicStats => {
     crowd: stats.crowd,
     themes: stats.themes,
     shows: stats.shows,
+    tabs: stats.tabs,
     progress: {
       lists: stats.progress.lists,
       awards: stats.progress.awards,

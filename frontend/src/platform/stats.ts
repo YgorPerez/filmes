@@ -9,6 +9,7 @@ import {
   type Engine,
   yearsInReview,
   type PersonStats,
+  type StatsKind,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
 
@@ -26,11 +27,13 @@ export async function statsPage(
   person: string,
   /** A year's tab; null or left out is all time. */
   year: number | null = null,
+  /** What the page counts (#1085): only those sections are computed. */
+  kind: StatsKind = 'all',
 ): Promise<StatsPage | 'unknown' | null> {
   const [who, stats, years] = await Promise.all([
     engine.run(resolvePerson(person)),
     engine.run(
-      personStats({ person, period: year === null ? 'all' : { year } }),
+      personStats({ person, period: year === null ? 'all' : { year }, kind }),
     ),
     engine.run(yearsInReview({ person })),
   ])
@@ -51,8 +54,11 @@ export async function statsPage(
 }
 
 /** Her page for the app, on the process's engine. */
-export const appStatsPage = (person: string, year: number | null) =>
-  statsPage(appEngine(), person, year)
+export const appStatsPage = (
+  person: string,
+  year: number | null,
+  kind: StatsKind,
+) => statsPage(appEngine(), person, year, kind)
 
 /** The comparison of two Pessoas (#622), `'unknown'` when either has no
  * Pessoa or both are one, or null when the engine cannot run here. */

@@ -11,6 +11,7 @@ import {
   engineReady,
   engineVars,
   reloadOnStart,
+  warmOnStart,
 } from './engine'
 import { setRequestAccount, withRequestScope } from './request-scope'
 
@@ -93,6 +94,37 @@ describe('reloadOnStart', () => {
     const lines: string[] = []
     await reloadOnStart(appEngine(), undefined, (line) => lines.push(line))
     expect(lines).toEqual(['engine: no FILMES_DATABASE yet, nothing to reload'])
+  })
+})
+
+describe('warmOnStart', () => {
+  it('reads what the Galeria’s count reads, and logs how long it took', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    const lines: string[] = []
+    try {
+      await warmOnStart(engine, (line) => lines.push(line))
+    } finally {
+      await engine.dispose()
+    }
+    expect(lines).toEqual([
+      expect.stringMatching(/^engine: warmed the Galeria in \d+ms$/),
+    ])
+  })
+
+  it('logs the engine error and never rejects', async () => {
+    const fixture = useFixture()
+    const missing = join(fixture.root, 'none.sqlite')
+    const engine = makeEngine({ ...fixture.vars, FILMES_BANCO: missing })
+    const lines: string[] = []
+    try {
+      await warmOnStart(engine, (line) => lines.push(line))
+    } finally {
+      await engine.dispose()
+    }
+    expect(lines).toEqual([
+      expect.stringMatching(/^engine: warm: missing_database: /),
+    ])
   })
 })
 

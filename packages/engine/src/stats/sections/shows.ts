@@ -14,10 +14,10 @@ import { displayTitleSql } from '../../catalog/title.ts'
 import { orderedEpisodes } from '../../episodes/actions.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull, text } from '../../sqlite/row.ts'
-import type { FilmSet } from '../film-set.ts'
+import { IS_SHOW, type FilmSet } from '../film-set.ts'
 import { ranking, type RankingTuning, type StatsRanking } from '../ranking.ts'
 import { genres } from './genres.ts'
-import { scaleRatings } from './ratings.ts'
+import { scaleRatingOf } from './ratings.ts'
 
 export interface StatsShow {
   readonly showId: string
@@ -86,12 +86,12 @@ ORDER BY v.data, v.episodio_id
 const SEEN_SHOWS = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
   AND NOT (?2 AND fato_id IN (SELECT fato_id FROM diary_entries
     WHERE visibility = 'private'))
-  AND filme_id IN (SELECT id FROM filmes WHERE kind = 'show')`
+  AND ${IS_SHOW}`
 
 const showsOf = (set: FilmSet) => `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.ano_fim, r.nota
+SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.ano_fim,
+       ${scaleRatingOf(set, 'f.id')} AS nota
 FROM json_each(?2) j JOIN filmes f ON f.id = j.value
-LEFT JOIN (${scaleRatings(set)}) r ON r.filme_id = f.id
 `
 
 const CREATORS = `
@@ -141,11 +141,8 @@ const finishedOn = (
     (found) => found.flat(),
   )
 
-export const shows = (
-  db: Connection,
-  set: FilmSet,
-  tuning: RankingTuning,
-): Effect.Effect<StatsShows, SqliteError> =>
+/** Her episodes and shows of the period, kept to the set's Lista. */
+const herShows = (db: Connection, set: FilmSet) =>
   Effect.gen(function* () {
     const within = set.within === null ? null : new Set(set.within)
     const kept = (show: string) => within === null || within.has(show)
@@ -169,6 +166,60 @@ export const shows = (
             .map((row) => text(row, 'filme_id'))
             .filter(kept)
         : [...new Set(episodes.map((e) => e.show))]
+    return { all, episodes, ids }
+  })
+
+/** The years of her dated episodes, the oldest first, with their count. */
+const yearsOf = (all: ReadonlyArray<Episode>) =>
+  [
+    ...count(
+      all.filter((e) => !e.undated).map((e) => Number(e.date.slice(0, 4))),
+    ),
+  ]
+    .toSorted(([a], [b]) => a - b)
+    .map(([year, n]) => ({ year, episodes: n }))
+
+/** Whether she has a show in the period, and the years of her episodes:
+ * what the page's tabs read when it counts only the films (#1085), without
+ * the rest of the section. */
+export const showsPresence = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<
+  { readonly any: boolean; readonly years: ReadonlyArray<number> },
+  SqliteError
+> =>
+  Effect.map(herShows(db, set), ({ all, episodes, ids }) => ({
+    any: ids.length > 0 || episodes.length > 0,
+    years: yearsOf(all).map((y) => y.year),
+  }))
+
+/** The section of a set that counts no show: the page asked for the films
+ * only (#1085). */
+export const noShows = (set: FilmSet): StatsShows => ({
+  shows: 0,
+  episodes: 0,
+  minutes: 0,
+  withoutDuration: 0,
+  started: 0,
+  finished: [],
+  months:
+    set.year === null
+      ? []
+      : MONTHS.map((m) => ({ month: `${set.year}-${m}`, episodes: 0 })),
+  years: [],
+  mostWatched: [],
+  creators: { mostWatched: [], highestRated: [] },
+  genres: { mostWatched: [], highestRated: [] },
+})
+
+export const shows = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsShows, SqliteError> =>
+  Effect.gen(function* () {
+    const { all, episodes, ids } = yield* herShows(db, set)
     const showSet = { ...set, films: ids.toSorted(), repeats: [] }
     const perShow = count(episodes.map((e) => e.show))
     const minutesOf = (list: ReadonlyArray<Episode>) =>
@@ -225,7 +276,6 @@ export const shows = (
       )
       .slice(0, tuning.top)
 
-    const byYear = count(dated.map((e) => Number(e.date.slice(0, 4))))
     const byMonth = count(episodes.map((e) => e.date.slice(5, 7)))
     return {
       shows: ids.length,
@@ -245,9 +295,7 @@ export const shows = (
               month: `${set.year}-${m}`,
               episodes: byMonth.get(m) ?? 0,
             })),
-      years: [...byYear]
-        .toSorted(([a], [b]) => a - b)
-        .map(([year, n]) => ({ year, episodes: n })),
+      years: yearsOf(all),
       mostWatched,
       creators: yield* ranking(db, showSet, CREATORS, tuning),
       genres: yield* genres(db, showSet, tuning),

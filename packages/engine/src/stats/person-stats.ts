@@ -13,6 +13,7 @@ import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   filmSet,
   narrowTo,
+  type FilmSet,
   type StatsAudience,
   type StatsPeriod,
 } from './film-set.ts'
@@ -21,7 +22,11 @@ import {
   listsInView,
   type ListInView,
 } from './progress/film-lists.ts'
-import { sections } from './sections/index.ts'
+import { cachedRead, type ResultCache } from '../runtime/ResultCache.ts'
+import type { Run } from '../runtime/Run.ts'
+import { timedPart } from '../runtime/Timing.ts'
+import { filmSections, showSection } from './sections/index.ts'
+import { noShows, showsPresence } from './sections/shows.ts'
 
 export interface PersonStatsRequest {
   /** Slug, name or alias; "dono" is the Dono. */
@@ -32,6 +37,21 @@ export interface PersonStatsRequest {
   readonly audience?: StatsAudience
   /** A Lista's id (#631): the set is then its films she saw in the period. */
   readonly list?: string
+  /** What the page counts (#1085): `films` leaves her Séries de TV out,
+   * `shows` the films; `all`, the default, counts both. The sections of
+   * the kind left out are those of a Pessoa who has none of it. */
+  readonly kind?: StatsKind
+}
+
+/** What a stats page counts: the films, the Séries de TV, or both. */
+export type StatsKind = 'films' | 'shows' | 'all'
+
+/** What the page's tabs offer, whatever the kind: every year with a film
+ * or an episode of hers, the oldest first, and whether she has a Série de
+ * TV to count. */
+export interface StatsTabs {
+  readonly years: ReadonlyArray<number>
+  readonly shows: boolean
 }
 
 /** The Lista a request narrowed to. */
@@ -46,21 +66,40 @@ export type PersonStats = {
   readonly period: StatsPeriod
   /** The Lista of the set; null for all her films. */
   readonly list: StatsList | null
-} & Effect.Success<ReturnType<typeof sections>>
+  readonly kind: StatsKind
+} & Effect.Success<ReturnType<typeof statsSections>>
+
+/** Her set with no film, read from nothing: the film sections of a page
+ * that counts only the Séries de TV, whose section reads her episodes. */
+const noFilms = (
+  person: string,
+  period: StatsPeriod,
+  audience: StatsAudience,
+): FilmSet => ({
+  person,
+  audience,
+  year: period === 'all' ? null : period.year,
+  films: [],
+  repeats: [],
+  viewings: [],
+  within: null,
+})
 
 /** Every section of her film set for the period, as `audience` may see
- * it, narrowed
- * to a Lista's films when one is given, with the progress on the Listas
- * in view. */
+ * it, narrowed to a Lista's films when one is given, with the progress on
+ * the Listas in view; the sections of the kind left out are empty. Each
+ * section is a part of the call's timing (#1085). */
 export const statsSections = (
   slug: string,
   period: StatsPeriod,
   audience: StatsAudience,
   list: ReadonlyArray<string> | null,
   filmLists: ReadonlyArray<ListInView>,
+  kind: StatsKind = 'all',
 ) =>
   Effect.gen(function* () {
     const environment = yield* Environment
+    const tuning = environment.weights.stats
     const config = {
       curatedLists: yield* environment.readConfig(
         'curated_lists',
@@ -69,40 +108,48 @@ export const statsSections = (
       awards: yield* environment.readConfig('awards', AwardsToml),
     }
     return yield* (yield* Sqlite).read((db) =>
-      Effect.flatMap(filmSet(db, slug, period, audience), (all) =>
-        sections(
-          db,
-          list === null ? all : narrowTo(all, list),
-          environment.weights.stats,
-          config,
-          filmLists,
-        ),
-      ),
+      Effect.gen(function* () {
+        const all =
+          kind === 'shows'
+            ? noFilms(slug, period, audience)
+            : yield* timedPart('filmSet', filmSet(db, slug, period, audience))
+        const set = list === null ? all : narrowTo(all, list)
+        const films = yield* filmSections(db, set, tuning, config, filmLists)
+        const shows =
+          kind === 'films' ? noShows(set) : yield* showSection(db, set, tuning)
+        const presence =
+          kind === 'films'
+            ? yield* timedPart('showsPresence', showsPresence(db, set))
+            : {
+                any: shows.shows > 0 || shows.episodes > 0,
+                years: shows.years.map((y) => y.year),
+              }
+        const tabs: StatsTabs = {
+          years: [
+            ...new Set([...films.calendar.years, ...presence.years]),
+          ].toSorted((a, b) => a - b),
+          shows: presence.any || presence.years.length > 0,
+        }
+        return { ...films, shows, tabs }
+      }),
     )
   })
 
-/** Her stats for the period. Fails `unknown_person` on a name of no one,
- * as her page does, and `not_found` on a Lista she or the asker may not
- * see. */
-export const personStats = (
-  request: PersonStatsRequest,
-): Effect.Effect<
-  PersonStats,
-  EngineError | SqliteError,
-  Sqlite | DataStore | Environment
-> =>
+const computePersonStats = (request: PersonStatsRequest) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const list =
       request.list === undefined
         ? null
         : yield* listInView(person.slug, request.list)
+    const kind = request.kind ?? 'all'
     const computed = yield* statsSections(
       person.slug,
       request.period,
       request.audience ?? 'self',
       list === null ? null : list.items.map((item) => item.film),
       yield* listsInView(person.slug),
+      kind,
     )
     return {
       person: person.slug,
@@ -111,6 +158,25 @@ export const personStats = (
         list === null
           ? null
           : { id: list.id, title: list.title, owner: list.owner },
+      kind,
       ...computed,
     }
   })
+
+/** Her stats for the period, from the cache of results while the data is
+ * the same (#1085): per viewer, since "dono" and the Listas in view depend
+ * on who asks. Fails `unknown_person` on a name of no one, as her page
+ * does, and `not_found` on a Lista she or the asker may not see. */
+export const personStats = (
+  request: PersonStatsRequest,
+): Effect.Effect<
+  PersonStats,
+  EngineError | SqliteError,
+  Sqlite | DataStore | Environment | ResultCache | Run
+> =>
+  cachedRead(
+    'personStats',
+    request,
+    { perViewer: true },
+    computePersonStats(request),
+  )

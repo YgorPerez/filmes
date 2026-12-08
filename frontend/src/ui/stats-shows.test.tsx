@@ -14,6 +14,7 @@ import {
   ONLY_SHOWS,
   WITH_SHOWS,
   YEAR,
+  withTabs,
 } from './stats.fixture'
 
 afterEach(cleanup)
@@ -108,7 +109,10 @@ it('offers the switch once she has a show, and keeps the year', () => {
     <StatsScreen
       slug="bruno"
       own={false}
-      page={{ ...YEAR, stats: { ...YEAR.stats, shows: BRUNO_SHOWS_2025 } }}
+      page={{
+        ...YEAR,
+        stats: withTabs({ ...YEAR.stats, shows: BRUNO_SHOWS_2025 }),
+      }}
       kind="shows"
     />,
   )

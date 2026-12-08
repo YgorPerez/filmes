@@ -1,7 +1,7 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
 import { answerFetch } from '#/content/fetch-answer'
 import { handleAuthRequest } from '#/platform/auth'
-import { engineReady } from '#/platform/engine'
+import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest } from '#/platform/fonts'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
 import { startNotificationSender } from '#/platform/notifications'
@@ -14,6 +14,10 @@ import { loggedPath, withRequestLog } from '#/platform/request-log'
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.
 const ready = engineReady()
+
+// What the Galeria's live count reads, read once the engine is reloaded
+// (#1085), so the first count after a restart reads warm pages.
+void ready.then(() => warmEngine())
 
 // The daily Avisos (#584), once the engine is reloaded: every day at 12:00
 // in São Paulo, and now if today's run is missing.
