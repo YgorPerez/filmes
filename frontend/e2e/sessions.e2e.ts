@@ -2156,6 +2156,29 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   })
 })
 
+test('a new Session with nobody of today’s open one opens another with plain Recomendar (#1117)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const { person: dono, email } = await ownOwner('Dalva')
+  const opened = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [dono, 'iara'], count: 3 }), {
+      owner: dono,
+    }),
+  )
+  await loginAs(page, email)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
+
+  await expect(page).toHaveURL(/\/sessoes\/(?!nova)[^/?]+(\?|$)/u)
+  await expect(
+    page.getByRole('button', { name: 'Continuar nela' }),
+  ).toHaveCount(0)
+  expect(page.url()).not.toContain(opened.session.id)
+})
+
 test('a told Session and a Dono who was not there get no form', async ({
   page,
 }, info) => {
