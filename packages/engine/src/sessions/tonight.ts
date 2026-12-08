@@ -1,8 +1,10 @@
 // Hoje é este [tonight] (#398, map #395): once every Presente has sent her
 // Votos on the Link da Sessão, the Cartaz and the link suggest the first
 // film of the group order, the current screen without what the Votos and
-// the Vi gestures took out. Before that, the Dono may ask for the
-// suggestion from the Votos so far: the same film, computed the same way.
+// the Vi gestures took out, that someone said yes to; with a Todos
+// toparam, its first film, so the two never disagree (#1075). Before
+// that, the Dono may ask for the suggestion from the Votos so far: the
+// same film, computed the same way.
 //
 // A Dono among the Presentes confirms it. That records the film in the
 // Session's `tonight` (the film, its title, who confirmed and when), which
@@ -40,7 +42,7 @@ import {
   writeSession,
   type ShownFilm,
 } from './file.ts'
-import { latestVotes, leaving, sessionVoters } from './votes.ts'
+import { latestVotes, leaving, sessionVoters, yesFromAnyone } from './votes.ts'
 
 /** Tonight's film of an open Session: the one a Dono confirmed, or the
  * suggestion. */
@@ -74,15 +76,30 @@ export const tonightOf = (front: YamlMapping): Tonight | null => {
     return { ...confirmed, confirmed: true, waiting, allYes: [] }
   const screen = shownFilms(currentVersion(front))
   const { keep } = leaving(front, screen)
-  const film = screen.find((f) => f.id === keep[0])
+  const allYes = allYesOf(front, keep)
+  const film = screen.find((f) => f.id === suggestionOf(front, keep, allYes))
   if (film === undefined) return null
   return {
     film: film.id,
     title: titleOf(film),
     confirmed: false,
     waiting,
-    allYes: allYesOf(front, keep),
+    allYes,
   }
+}
+
+/** The suggestion among `keep` (#1075): the first Todos toparam, else the
+ * first film with a yes. Before any Voto, the first of the order; once
+ * there are Votos, never a film nobody said yes to. */
+const suggestionOf = (
+  front: YamlMapping,
+  keep: ReadonlyArray<string>,
+  allYes: ReadonlyArray<string>,
+): string | undefined => {
+  if (allYes[0] !== undefined) return allYes[0]
+  if (sessionVoters(front).size === 0) return keep[0]
+  const yes = yesFromAnyone(front)
+  return keep.find((film) => yes.has(film))
 }
 
 /** The films of `keep` (in its order) every Presente's standing Votos say

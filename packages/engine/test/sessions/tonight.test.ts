@@ -92,6 +92,37 @@ describe('Hoje é este', () => {
     })
   })
 
+  test('a film nobody voted yes to is never the suggestion (#1075)', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture)
+    // The first film of the screen has no Voto.
+    await vote(fixture, id, 'iara', [f[2]!])
+
+    expect((await fixture.ok(sessionTonight(id)))?.film).toBe(f[2])
+  })
+
+  test('with a Todos toparam, the suggestion is its first film (#1075)', async () => {
+    const fixture = useFixture()
+    const { id, f, owner } = await open(fixture)
+    await vote(fixture, id, 'iara', [f[3]!, f[1]!])
+    await vote(fixture, id, owner, [f[2]!, f[3]!])
+
+    // f[2] and f[1] have one yes each, f[0] none: f[3] has everyone's.
+    expect(await fixture.ok(sessionTonight(id))).toMatchObject({
+      film: f[3],
+      waiting: [],
+      allYes: [f[3]],
+    })
+  })
+
+  test('with Votos and no yes left on the screen, there is no suggestion', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture)
+    await vote(fixture, id, 'iara', [], [f[0]!])
+
+    expect(await fixture.ok(sessionTonight(id))).toBeNull()
+  })
+
   test('once everyone voted, the group order’s first film, with its Motivo', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)

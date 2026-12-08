@@ -75,12 +75,13 @@ describe('castVotes', () => {
       ranking: [f[3]!, f[0]!],
     })
     const second = await redo(fixture, id, first.keep)
+    // f[1], f[2] and f[4] have no yes: after her list (#1075).
     expect(second.films.map((film) => film.id)).toEqual([
       f[3],
+      f[0],
       f[1],
       f[2],
       f[4],
-      f[0],
     ])
 
     const latest = await vote(fixture, {
@@ -95,12 +96,13 @@ describe('castVotes', () => {
     })
     expect(latest.regenerate).toBe(true)
     const third = await redo(fixture, id, latest.keep)
+    // Her yes to f[0] went with the earlier set: it is unvoted now.
     expect(third.films.map((film) => film.id)).toEqual([
       f[2],
+      f[3],
       f[0],
       f[1],
       f[4],
-      f[3],
     ])
   })
 
