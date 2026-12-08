@@ -9,7 +9,7 @@ import type { SearchAnswer } from '#/platform/catalog-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { FIELD } from './kit/field'
 import { KitIcon as Icon } from './kit/icon'
-import { useLiveSearch } from './kit/live-search'
+import { MIN_LENGTH, useLiveSearch } from './kit/live-search'
 import { useSearchCovers } from './kit/search-covers'
 import { Alert } from './kit/status'
 import { SearchResultRow } from './search-result-row'
@@ -22,6 +22,13 @@ import type { SearchItem } from './search-items'
 // walked to (the first, with none walked to), Esc closes the list, a tap
 // takes an option. Enter never sends the form around the field: the field
 // is inside a Diário's, a Lista's or a Casa's form.
+//
+// Enter before the answer to what she typed has come (the search waits for
+// her to stop typing, then asks) is held, and takes the first option when
+// the answer lands (#1107). When two or more options are the whole title
+// she typed ("À Beira do Abismo" is a film of 1946 and one of 2012), Enter
+// opens the list instead of picking: the order by votes does not know
+// which she means.
 
 /** An option of the list: its row, and what picking it gives. */
 export type ComboOption<T> = {
@@ -30,6 +37,8 @@ export type ComboOption<T> = {
   readonly value: T
   /** What the row says after its meta ("sua nota 8", "Na lista"). */
   readonly aside?: ReactNode
+  /** The whole of a title of it is what she typed (the engine's `exact`). */
+  readonly exact?: boolean
 }
 
 /** Where the arrows move `active` among `count` options; -1 is none. */
@@ -155,34 +164,68 @@ function FieldError({ id, text }: { id: string; text: string }) {
   )
 }
 
-/** The list's state under the field: open or not, the option the arrows
- * walked to, and what picking one does. */
-function useComboList<T>({
-  found,
-  query,
-  open: startOpen,
+/** The list's state under the field, over the live search: open or not,
+ * the option the arrows walked to, an Enter held for its answer, and what
+ * picking one does. */
+function useCombo<T>({
+  typed,
+  initial,
+  search,
+  optionsOf,
+  onAnswer,
   keep,
-  fill,
   onPick,
 }: {
-  found: readonly ComboOption<T>[]
-  query: string
-  open: boolean
+  typed: string
+  initial: SearchAnswer | null
+  search: (text: string) => Promise<SearchAnswer | null>
+  optionsOf: (answer: SearchAnswer) => readonly ComboOption<T>[]
+  onAnswer?: (answer: SearchAnswer | null) => void
   keep: boolean
-  fill: (text: string) => void
   onPick: (value: T, option: ComboOption<T>) => void
 }) {
-  const [open, setOpen] = useState(startOpen)
+  const [open, setOpen] = useState(initial !== null)
   const [active, setActive] = useState(-1)
-  const options = open && query.trim() !== '' ? found : []
-  const expanded = options.length > 0
+  // The text an Enter was pressed on before its answer came.
+  const [held, setHeld] = useState<string | null>(null)
 
-  const take = (option: ComboOption<T>) => {
+  const choose = (option: ComboOption<T>, fill: (text: string) => void) => {
     if (!keep) fill('')
     setOpen(false)
     setActive(-1)
+    setHeld(null)
     onPick(option.value, option)
   }
+
+  /** Enter on `list`, with none walked to: the first option, unless two
+   * or more are the whole title typed, which opens the list. */
+  const first = (
+    list: readonly ComboOption<T>[],
+    fill: (text: string) => void,
+  ) => {
+    if (list.filter((o) => o.exact).length > 1) setOpen(true)
+    else if (list[0]) choose(list[0], fill)
+  }
+
+  const live = useLiveSearch(
+    true,
+    typed,
+    initial,
+    search,
+    (landed, { text, fill }) => {
+      onAnswer?.(landed)
+      if (held === null) return
+      setHeld(null)
+      if (held === text && landed && 'found' in landed)
+        first(optionsOf(landed), fill)
+    },
+  )
+  const { query, answer, answered, searching, fill } = live
+  const found = answer && 'found' in answer ? optionsOf(answer) : []
+  const options = open && query.trim() !== '' ? found : []
+  const expanded = options.length > 0
+  const current = !searching && answered === query.trim()
+  const take = (option: ComboOption<T>) => choose(option, fill)
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const { key } = event
@@ -196,19 +239,35 @@ function useComboList<T>({
       setActive(-1)
     } else if (key === 'Enter') {
       event.preventDefault()
-      const chosen = expanded ? (options[active] ?? options[0]) : undefined
-      if (chosen) take(chosen)
+      if (!current) {
+        if (query.trim().length >= MIN_LENGTH) setHeld(query.trim())
+      } else if (expanded) {
+        const walked = options[active]
+        if (walked) take(walked)
+        else first(options, fill)
+      }
     }
   }
+  /** She typed: an Enter held on the text before no longer holds. */
+  const type = (text: string) => {
+    live.setQuery(text)
+    setOpen(true)
+    setActive(-1)
+    setHeld(null)
+  }
   return {
+    query,
+    answer,
+    searching,
+    found,
     open,
     setOpen,
     active,
-    setActive,
     options,
     expanded,
     take,
     onKeyDown,
+    type,
   }
 }
 
@@ -229,24 +288,28 @@ export function CatalogCombobox<T>({
   inputRef,
   inputProps,
 }: ComboboxProps<T>) {
-  const { query, setQuery, fill, answer, searching } = useLiveSearch(
-    true,
-    initialQuery ?? initial?.query ?? '',
-    initial,
-    search,
-    onAnswer,
-  )
-  const found = answer && 'found' in answer ? optionsOf(answer) : []
   const {
+    query,
+    answer,
+    searching,
+    found,
     open,
     setOpen,
     active,
-    setActive,
     options,
     expanded,
     take,
     onKeyDown,
-  } = useComboList({ found, query, open: initial !== null, keep, fill, onPick })
+    type,
+  } = useCombo({
+    typed: initialQuery ?? initial?.query ?? '',
+    initial,
+    search,
+    optionsOf,
+    onAnswer,
+    keep,
+    onPick,
+  })
   const list = useId()
   const field = useId()
   const optionId = (index: number) => `${list}-${index}`
@@ -287,9 +350,7 @@ export function CatalogCombobox<T>({
           autoComplete="off"
           enterKeyHint="search"
           onChange={(event) => {
-            setQuery(event.target.value)
-            setOpen(true)
-            setActive(-1)
+            type(event.target.value)
             onType?.(event.target.value)
           }}
           onFocus={() => setOpen(true)}

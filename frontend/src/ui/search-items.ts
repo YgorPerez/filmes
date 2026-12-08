@@ -115,6 +115,7 @@ const filmOption = (film: FilmMatch): ComboOption<FilmMatch> => ({
   key: film.id,
   item: filmItem(film),
   value: film,
+  exact: film.exact,
 })
 
 /** The films of an answer as the combobox's options. */

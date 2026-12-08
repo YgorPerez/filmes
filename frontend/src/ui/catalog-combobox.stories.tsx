@@ -4,7 +4,7 @@
 // it. The search is the fixture's answer, whatever is typed; the posters
 // come from the stories' covers.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { CatalogCombobox } from './catalog-combobox'
 import { filmOptions } from './search-items'
 import poster from './fixture-posters/tt9000101.svg?url'
@@ -71,6 +71,62 @@ export const Keyboard: Story = {
     )
     await expect(submitted).not.toHaveBeenCalled()
     await expect(page.queryByRole('listbox')).toBeNull()
+  },
+}
+
+/** Enter at once, before the search has answered (#1107): held, it takes
+ * the first film when the answer lands. */
+export const EnterBeforeAnswer: Story = {
+  play: async ({ canvasElement, args }) => {
+    submitted.mockClear()
+    const page = within(canvasElement)
+    const box = page.getByRole('combobox')
+    await userEvent.type(box, 'fronteira{Enter}')
+    await waitFor(() =>
+      expect(args.onPick).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'tt9000401' }),
+        expect.anything(),
+      ),
+    )
+    await expect(box).toHaveValue('')
+    await expect(submitted).not.toHaveBeenCalled()
+  },
+}
+
+/** Two films whose whole title is what she typed: Enter opens the list
+ * instead of picking (#1107). */
+export const SameTitle: Story = {
+  args: {
+    onPick: fn(),
+    search: (query: string) =>
+      Promise.resolve({
+        query,
+        found: {
+          query,
+          films: ['tt9012601', 'tt9012602'].map((id, i) => ({
+            id,
+            title: 'Reprise',
+            year: i === 0 ? 2011 : 2004,
+            votes: 1000,
+            rating: 7.2,
+            directors: [],
+            brTitle: null,
+            originalTitle: null,
+            exact: true,
+          })),
+          people: [],
+          genres: [],
+          series: [],
+          shows: [],
+        },
+      }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const page = within(canvasElement)
+    await userEvent.type(page.getByRole('combobox'), 'Reprise{Enter}')
+    const list = await page.findByRole('listbox')
+    await expect(within(list).getAllByRole('option')).toHaveLength(2)
+    await expect(args.onPick).not.toHaveBeenCalled()
   },
 }
 
