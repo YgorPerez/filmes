@@ -15,7 +15,6 @@ import { sessionPath } from '#/content/session-paths'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { VOTES } from './session-votes.copy'
-import { askedParts } from './billboard-request'
 
 // The Presente's side of the Link da Sessão (#180, #275): the first screen
 // anyone outside the house sees. It lives in the same Locadora as the
@@ -411,7 +410,7 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
   return (
     <>
       {/* The Cartaz's words for the request (#939). */}
-      <ShelfLabel items={[weekdayDate(view.date), ...askedParts(view.shelf)]} />
+      <ShelfLabel items={[weekdayDate(view.date), ...view.shelf]} />
       <div className="flex flex-col gap-xs">
         <h1
           id="filmes-da-sessao"

@@ -93,8 +93,12 @@ type Props = {
    * (#934). */
   legend?: boolean
   /** The page came back from Enviar: what changed shows in a toast at
-   * the top of the window (#934). */
+   * the top of the window (#934), and in the line over the list, only
+   * then (#1092). */
   justSent?: boolean
+  /** The version her reply answered: what changed counts from it
+   * (#1092). */
+  since?: number
 }
 
 /** Another tab changed the storage. */
@@ -140,7 +144,7 @@ function useMarks(
 export function BillboardRequest({ billboard }: { billboard: BillboardModel }) {
   return (
     <ShelfLabel
-      items={[billboard.request.who, ...askedParts(billboard.request.parts)]}
+      items={[billboard.request.who, ...askedParts(billboard.request)]}
       note={billboard.request.speech}
       added={billboard.request.additions}
     />
@@ -295,6 +299,7 @@ function BillboardBody({
   request = true,
   legend = true,
   justSent = false,
+  since,
   reply,
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
@@ -340,8 +345,11 @@ function BillboardBody({
         after={after}
         request={request}
         legend={legend}
+        redone={justSent ? { since } : null}
       />
-      {billboard.open && justSent && <RedoneToast billboard={billboard} />}
+      {billboard.open && justSent && (
+        <RedoneToast billboard={billboard} since={since} />
+      )}
       {bar}
     </div>
   )
@@ -394,8 +402,12 @@ function PageTop({
   qr,
   panel,
   legend,
+  redone,
 }: {
   billboard: BillboardModel
+  /** Right after her own Enviar, what changed since the version she
+   * answered (#1092); null otherwise: the line does not stay. */
+  redone: { since?: number } | null
   shelf: ReactNode
   after: ReactNode
   request: boolean
@@ -423,7 +435,9 @@ function PageTop({
         {qr}
         {panel}
         <ShortfallStrip billboard={billboard} />
-        {billboard.open && <Dropped billboard={billboard} />}
+        {billboard.open && redone && (
+          <Dropped billboard={billboard} since={redone.since} />
+        )}
       </div>
       {shelf}
       {after}

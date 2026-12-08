@@ -1285,6 +1285,7 @@ export {
   votesText,
   type Billboard,
   type BillboardDropped,
+  type BillboardEarlier,
   type BillboardFilm,
   type BillboardLine,
   type BillboardNotes,

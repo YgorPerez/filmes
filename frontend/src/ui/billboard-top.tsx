@@ -4,6 +4,7 @@ import { useTitleKind } from './billboard-kind'
 import { useEffect, useRef, useState } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { KitIcon as Icon } from './kit/icon'
+import { redoneSince } from './billboard-redone'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
 // "Saiu da prateleira"), and the Força the cards repeat on each Evidência.
@@ -98,14 +99,21 @@ export function Legend({
   )
 }
 
-/** What changed from the previous version, in one line ("Refeito: 2
- * saíram, 2 novos."), with why each film left behind "por quê", the
- * title in the clerk's hand. Nothing on a first version. */
-export function Dropped({ billboard }: { billboard: BillboardModel }) {
-  const arrived = billboard.films.filter((film) => film.new).length
-  if (billboard.dropped.length === 0 && arrived === 0) return null
-  const line = BILLBOARD.redone(billboard.dropped.length, arrived)
-  if (billboard.dropped.length === 0)
+/** What changed since the version she replied to (`since`, #1092), in
+ * one line ("Refeito: 2 saíram, 2 novos."), with why each film left
+ * behind "por quê", the title in the clerk's hand. Nothing on a first
+ * version. */
+export function Dropped({
+  billboard,
+  since,
+}: {
+  billboard: BillboardModel
+  since?: number
+}) {
+  const { left, dropped, arrived } = redoneSince(billboard, since)
+  if (left === 0 && arrived === 0) return null
+  const line = BILLBOARD.redone(left, arrived)
+  if (dropped.length === 0)
     return <p className="text-caption text-fg-2">{line}</p>
   return (
     <details className="text-caption text-fg-2">
@@ -116,7 +124,7 @@ export function Dropped({ billboard }: { billboard: BillboardModel }) {
         </span>
       </summary>
       <ul className="flex flex-col gap-2xs pb-xs">
-        {billboard.dropped.map((d) => (
+        {dropped.map((d) => (
           <li key={d.id}>
             {BILLBOARD.dropped}{' '}
             <span className="text-body-m text-fg">{d.title}</span> ({d.reason})
@@ -131,10 +139,16 @@ export function Dropped({ billboard }: { billboard: BillboardModel }) {
  * fixed at the top of the window, so the Dono sees the list changed
  * wherever the page lands; it stays until closed. The line on the Cartaz
  * keeps "por quê". Nothing when the version changed nothing. */
-export function RedoneToast({ billboard }: { billboard: BillboardModel }) {
+export function RedoneToast({
+  billboard,
+  since,
+}: {
+  billboard: BillboardModel
+  since?: number
+}) {
   const [closed, setClosed] = useState(false)
-  const arrived = billboard.films.filter((film) => film.new).length
-  const shown = !closed && (billboard.dropped.length > 0 || arrived > 0)
+  const { left, arrived } = redoneSince(billboard, since)
+  const shown = !closed && (left > 0 || arrived > 0)
   // The focus comes here once (#1091): after Enviar it fell to the page,
   // and a screen reader never heard what changed.
   const toast = useRef<HTMLDivElement>(null)
@@ -150,7 +164,7 @@ export function RedoneToast({ billboard }: { billboard: BillboardModel }) {
       tabIndex={-1}
       className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-30 mx-auto flex w-fit max-w-[calc(100vw-32px)] items-center gap-sm rounded-md border-2 border-fg bg-raised py-2xs pr-2xs pl-lg text-control-m text-fg"
     >
-      <span>{BILLBOARD.redone(billboard.dropped.length, arrived)}</span>
+      <span>{BILLBOARD.redone(left, arrived)}</span>
       <button
         type="button"
         aria-label={BILLBOARD.redoneClose}

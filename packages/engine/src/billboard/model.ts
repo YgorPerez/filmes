@@ -127,6 +127,8 @@ import {
   isOpen,
   readSession,
   sessionDuration,
+  sessionVersions,
+  shownFilms,
   writeSession,
   type BodyEvidence,
   type FilmInBody,
@@ -171,6 +173,11 @@ export interface BillboardRequest {
    * duration, the minimum IMDb rating, the Climas, the Restrições' labels
    * and the Regra. */
   readonly parts: ReadonlyArray<string>
+  /** The part of `parts` that is the IMDb floor, which holds for every
+   * Recomendação and so is no limit of this night: the label leaves it
+   * out. Absent when the Dono asked a Nota mínima (#648), which the label
+   * says (#1092). */
+  readonly floor?: string
   /** "Só filmes que ninguém viu" (`unseen`) is on, as it is unless the
    * Dono turned it off (#996): a Já vi on the Cartaz marks the film's
    * Trocar (#326). */
@@ -185,6 +192,15 @@ export type BillboardDropped = {
   readonly title: string
   readonly reason: string
 } & DropCause
+
+/** An earlier version of the Session (#1092). */
+export interface BillboardEarlier {
+  readonly version: number
+  /** The films on its screen (IMDb ids), in order. */
+  readonly films: ReadonlyArray<string>
+  /** What left the version before it, in order. */
+  readonly dropped: ReadonlyArray<BillboardDropped>
+}
 
 /** One line of "Por que cada um vai gostar". */
 export interface BillboardLine {
@@ -374,6 +390,11 @@ export interface Billboard {
   readonly request: BillboardRequest
   /** What left the previous version (`dropped`), in order. */
   readonly dropped: ReadonlyArray<BillboardDropped>
+  /** The earlier versions, oldest first, while the Session is open: what
+   * the Cartaz counts in "Refeito" since the version the Dono replied to,
+   * when other replies came in between (#1092). Absent on a first
+   * version. */
+  readonly earlier?: ReadonlyArray<BillboardEarlier>
   /** The strip at the top when the version came up short or was relaxed
    * (#357): "Acabaram os parecidos com Home Alone; entraram 3 de antes de
    * 1990". Absent with a full list. */
@@ -675,10 +696,8 @@ const requestOf = (
 ): BillboardRequest => {
   const context = front.get('context')
   const who = requestWho(people)
-  const parts = requestLabelParts(
-    front,
-    `nota ${numberText(minRating)}+ no IMDb`,
-  )
+  const floor = `nota ${numberText(minRating)}+ no IMDb`
+  const parts = requestLabelParts(front, floor)
   const rule = front.get('rule')
   const name = get(rule, 'name')
   if (name === 'average') parts.push('pela média')
@@ -694,12 +713,30 @@ const requestOf = (
     additions: additionsOf(front),
     who,
     parts,
+    // `requestLabelParts` says the floor only when none was asked.
+    ...(!mappings(get(context, 'constraints')).some(
+      (item) => get(item, 'name') === 'min_rating',
+    ) && { floor }),
     // On unless the version stored it off (#996).
     unseen: !mappings(get(context, 'constraints')).some((item) =>
       unseenOff(yamlToJson(item) as StoredConstraint),
     ),
   }
 }
+
+/** The Session's earlier versions, oldest first (#1092). */
+const earlierOf = (
+  front: YamlMapping,
+  people: ReadonlyArray<BillboardPerson>,
+  owner: string | null,
+): BillboardEarlier[] =>
+  sessionVersions(front)
+    .slice(0, -1)
+    .map((version) => ({
+      version: Number(yamlToJson(version.get('version') ?? null)),
+      films: shownFilms(version).map((film) => film.id),
+      dropped: droppedOf(version, people, owner),
+    }))
 
 /** What left the previous version, and why (`_saiu`). */
 const droppedOf = (
@@ -1396,6 +1433,10 @@ export const billboardModel = (
           attendees: people,
           request: requestOf(front, people, weights.catalog.min_imdb_rating),
           dropped: droppedOf(front, people, owner),
+          ...(isOpen(front) &&
+            sessionVersions(front).length > 1 && {
+              earlier: earlierOf(front, people, owner),
+            }),
           ...(shortfall !== undefined && {
             shortfall: shortfallText(
               shortfall,

@@ -91,12 +91,13 @@ const act = (
 ) => replyAction(request, owner, ID, billboards, notes, ORIGIN)
 
 describe('replyAction', () => {
-  it('records the reply as the Dono and says it was redone', async () => {
+  it('records the reply as the Dono and says it was redone, since the version she answered', async () => {
     const { billboards, answered } = fake()
     const response = await act(post(MARKED), billboards)
     expect(response.status).toBe(303)
+    // `desde`: "Refeito" counts from v2 (#1092).
     expect(response.headers.get('Location')).toBe(
-      `/sessoes/${ID}?feito=regerada`,
+      `/sessoes/${ID}?feito=regerada&desde=2`,
     )
     expect(answered).toHaveBeenCalledWith(ID, MARKED, 'bruno')
   })
