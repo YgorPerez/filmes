@@ -35,6 +35,53 @@ function LoadedShelves({
   return <Shelves shelves={use(shelves)} goal={goal} />
 }
 
+/** Before her first Nota (#1109): only the guide, and what has content
+ * under it (#1128). */
+function FirstVisit({
+  home,
+  setup,
+  name,
+  reminder,
+  shows,
+}: {
+  home: HomeData
+  setup: NonNullable<HomeData['setup']>
+  name?: ReactNode
+  reminder?: ReactNode
+  shows: ReactNode
+}) {
+  return (
+    <main className="mx-auto flex max-w-page flex-col gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:pt-10">
+      <StaleSessions sessions={home.stale} today={home.today} back="/" />
+      <Guide
+        setup={setup}
+        person={home.person}
+        mcpUrl={home.mcpUrl}
+        name={name}
+        first
+      />
+      {reminder}
+      {shows}
+    </main>
+  )
+}
+
+/** Her last Sessão; with none, the call to open one, unless the guide is
+ * there to say it. */
+function LatestOrNone({ home, guiding }: { home: HomeData; guiding: boolean }) {
+  const latest = home.latest
+  if (!latest) return guiding ? null : <NoSession />
+  return (
+    <Latest
+      session={latest}
+      person={home.person}
+      today={home.today}
+      covers={home.covers}
+      asked={home.stale.some((s) => s.id === latest.id)}
+    />
+  )
+}
+
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest; without them, no row. `reminder`: her Perguntas do
  * Stremio (#698), under the counter. */
@@ -64,20 +111,18 @@ export function Home({
   // A Dono with a Sessão is past the start: the guide is for a new account.
   const fresh = setup !== null && home.latest === null
   const guiding = fresh && isGuiding(setup)
+  const showRow = shows && (
+    <ShowProgress shows={shows} where="inicio" done={showDone} />
+  )
   if (fresh && isFirstVisit(setup))
     return (
-      <main className="mx-auto flex max-w-page flex-col gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:pt-10">
-        <StaleSessions sessions={home.stale} today={home.today} back="/" />
-        <Guide
-          setup={setup}
-          person={home.person}
-          mcpUrl={home.mcpUrl}
-          name={name}
-          first
-        />
-        {reminder}
-        {shows && <ShowProgress shows={shows} where="inicio" done={showDone} />}
-      </main>
+      <FirstVisit
+        home={home}
+        setup={setup}
+        name={name}
+        reminder={reminder}
+        shows={showRow}
+      />
     )
   const told = setup === null || hasNotas(setup)
   return (
@@ -94,18 +139,8 @@ export function Home({
             />
           </Suspense>
         )}
-        {home.latest ? (
-          <Latest
-            session={home.latest}
-            person={home.person}
-            today={home.today}
-            covers={home.covers}
-            asked={home.stale.some((s) => s.id === home.latest?.id)}
-          />
-        ) : (
-          !guiding && <NoSession />
-        )}
-        {shows && <ShowProgress shows={shows} where="inicio" done={showDone} />}
+        <LatestOrNone home={home} guiding={guiding} />
+        {showRow}
         {setup && guiding && (
           <Guide
             setup={setup}

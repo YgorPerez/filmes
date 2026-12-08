@@ -102,6 +102,17 @@ describe('replyAction', () => {
     expect(answered).toHaveBeenCalledWith(ID, MARKED, 'bruno')
   })
 
+  it('says only that it was redone when the text names no version', async () => {
+    const { billboards } = fake()
+    const response = await act(
+      post('cartaz\n1 tt9000104 · trocar\n'),
+      billboards,
+    )
+    expect(response.headers.get('Location')).toBe(
+      `/sessoes/${ID}?feito=regerada`,
+    )
+  })
+
   it('keeps the warnings and the acrescentar in a note for the page', async () => {
     const note = { warnings: ['só 1 passou'], addition: 'chegou a Ana' }
     const { billboards } = fake({

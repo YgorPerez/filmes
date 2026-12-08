@@ -17,10 +17,11 @@ export type Redone = {
 /** What changed since version `since` (the one she replied to); without
  * it, or when it is the version before, what this version changed. */
 export const redoneSince = (billboard: Billboard, since?: number): Redone => {
+  const earlier = billboard.earlier ?? []
   const base =
     since === undefined || since >= billboard.version - 1
       ? undefined
-      : billboard.earlier?.find((v) => v.version === since)
+      : earlier.find((v) => v.version === since)
   if (!base)
     return {
       left: billboard.dropped.length,
@@ -32,7 +33,7 @@ export const redoneSince = (billboard: Billboard, since?: number): Redone => {
   // The later drop of a film says why it left last.
   const why = new Map(
     [
-      ...(billboard.earlier ?? [])
+      ...earlier
         .filter((v) => v.version > base.version)
         .flatMap((v) => v.dropped),
       ...billboard.dropped,

@@ -27,9 +27,7 @@ import { readPeople, readPersonBySlug, resolvePerson } from './people.ts'
 const yearOf = (today: string) => Number(today.slice(0, 4))
 
 /** Her age today, as `childAgeOn`. */
-export const childAgeOf = (
-  person: Person,
-): Effect.Effect<number | null, never, Run> =>
+const childAgeOf = (person: Person): Effect.Effect<number | null, never, Run> =>
   Effect.map(requestToday, (today) => childAgeOn(person.birthYear, today))
 
 /** The youngest child among `slugs` (the Presentes), with her name; null

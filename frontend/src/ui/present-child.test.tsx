@@ -4,7 +4,8 @@
 // Presentes as the Dono marks them.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
-import { PresentChild, youngestPresent } from './present-child'
+import { PresentChild } from './present-child'
+import { youngestPresent } from './youngest-present'
 
 afterEach(cleanup)
 
