@@ -18,7 +18,9 @@ it('names the page before filmes', () => {
 it('takes a Session’s day and a Pessoa’s name from the page', () => {
   expect(
     titleOf(
-      at('/_owner/sessoes/$sessao/', { session: { date: '2026-11-20' } }),
+      at('/_owner/sessoes/$sessao/', {
+        page: { session: { date: '2026-11-20' } },
+      }),
     ),
   ).toBe('Sessão de sex, 20 nov · filmes')
   expect(titleOf(at('/_owner/sessoes/$sessao/', 'unknown'))).toBe('filmes')

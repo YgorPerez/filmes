@@ -72,6 +72,13 @@ export const Rated: Story = {
       'aria-pressed',
       'true',
     )
+    // Her Nota and its day once, the scale's name (#1087).
+    await expect(
+      part.getByRole('group', {
+        name: FILM_ACTIONS.ratingNow('10', '1 jun 2025'),
+      }),
+    ).toBeVisible()
+    await expect(part.getAllByText(/Sua nota/)).toHaveLength(1)
   },
 }
 

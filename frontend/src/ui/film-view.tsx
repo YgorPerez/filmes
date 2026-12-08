@@ -13,6 +13,7 @@ import { EvidenceKey, EvidenceLine } from './ds/evidence-line'
 import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { shortDate } from './dates'
+import { sourceText } from './source-text'
 import {
   FilmActions,
   FilmActionStatus,
@@ -199,14 +200,15 @@ function ViewerPart({
   )
 }
 
-/** Her Nota (or Já visto), watchlist, Vetos, Declarados and Letterboxd
+/** Her Já visto (her Nota is over the scale), watchlist, Vetos, Declarados and Letterboxd
  * tags, as lines; her reviews are `Reviews`. */
 function viewerFacts(viewer: FilmPageViewer): string[] {
   const tags = viewer.statements
     .filter((s) => s.kind === 'tag')
     .map((s) => s.text)
+  // Her Nota and its day are the scale's name, over it (#1087).
   const seen = viewer.rating
-    ? [FILM_PAGE.rating(viewer.rating.text, shortDate(viewer.rating.date))]
+    ? []
     : viewer.seen
       ? [FILM_PAGE.seen(shortDate(viewer.seen.date))]
       : []
@@ -256,7 +258,7 @@ function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
     <EvidenceLine
       strength={line.strength}
       against={line.against}
-      source={line.source}
+      source={sourceText(line.source)}
     >
       {line.text}
     </EvidenceLine>

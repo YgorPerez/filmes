@@ -47,7 +47,10 @@ export const Rated: Story = {
   args: { page: FILM_PAGE_RATED },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    // #1087: once, over the scale; a Sessão's Fonte by its day.
+    await expect(page.getAllByText(/Sua nota/)).toHaveLength(1)
     await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
+    await expect(page.getByText('Fonte: Sessão de 28 nov')).toBeVisible()
     await expect(page.getByText(/Seu Veto: “nunca vê terror”/)).toBeVisible()
     // #930: her Letterboxd tags as tags, the list under a neutral title.
     await expect(

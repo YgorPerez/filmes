@@ -23,7 +23,6 @@ export const FILM_PAGE = {
   sheetTitle: { film: 'Filme', show: 'Série' },
   /** The sheet's link to the film's own page (#990). */
   openPage: 'Abrir página',
-  rating: (value: string, date: string) => `Sua nota: ${value} de 10 · ${date}`,
   seen: (date: string) => `Você já viu · ${date}`,
   watchlist: (source: string) => `Na sua lista para ver · ${source}`,
   veto: (text: string, target: string) => `Seu Veto: “${text}” (${target})`,

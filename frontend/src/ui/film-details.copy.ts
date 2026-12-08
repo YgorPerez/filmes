@@ -8,7 +8,8 @@ export const FILM_DETAILS = {
   countries: ['País', 'Países'],
   languages: ['Idioma original', 'Idiomas originais'],
   studios: ['Estúdio', 'Estúdios'],
-  distributors: ['Distribuidora', 'Distribuidoras'],
+  /** Wikidata's "distributed by" (P750), streaming services too (#1087). */
+  distributors: ['Distribuição', 'Distribuição'],
   crew: {
     director: 'Direção',
     writer: 'Roteiro',
