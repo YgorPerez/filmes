@@ -39,6 +39,8 @@ const found = (films: unknown[]): SearchAnswer =>
 const sheet = (
   answer: SearchAnswer | null,
   send: (form: FormData) => Promise<NominateAnswer>,
+  check: (films: readonly string[]) => Promise<Record<string, string>> = () =>
+    Promise.resolve({}),
 ) => {
   const onClose = vi.fn<() => void>()
   const onDone = vi.fn<(reply: string) => void>()
@@ -49,6 +51,7 @@ const sheet = (
       onDone={onDone}
       send={send}
       search={() => Promise.resolve(answer)}
+      check={check}
     />,
   )
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: ID } })
@@ -76,7 +79,7 @@ it('posts the film with the Session and closes with the reply', async () => {
 
 it('keeps the refusal in the sheet', async () => {
   const { onDone } = sheet(found([FILM]), () =>
-    Promise.resolve({ refused: 'Cais 3 tem o Veto de Iara' }),
+    Promise.resolve({ refused: 'Cais 3: Veto de Iara a terror' }),
   )
   fireEvent.click(
     await screen.findByRole('button', {
@@ -85,10 +88,30 @@ it('keeps the refusal in the sheet', async () => {
   )
   expect(
     await screen.findByText(
-      nominationReply('Cais 3', { refused: 'Cais 3 tem o Veto de Iara' }),
+      nominationReply('Cais 3', { refused: 'Cais 3: Veto de Iara a terror' }),
     ),
   ).toBeTruthy()
   expect(onDone).not.toHaveBeenCalled()
+})
+
+it('marks the film that would not enter, and its Indicar is off (#1077)', async () => {
+  const asked: (readonly string[])[] = []
+  sheet(
+    found([FILM]),
+    () => Promise.reject(new Error('unused')),
+    (films) => {
+      asked.push(films)
+      return Promise.resolve({ [ID]: 'Veto de Iara a terror' })
+    },
+  )
+  expect(
+    await screen.findByText(NOMINATE.wontEnter('Veto de Iara a terror')),
+  ).toBeTruthy()
+  const button = screen.getByRole('button', {
+    name: NOMINATE.nominateFilm('Cais 3'),
+  }) as HTMLButtonElement
+  expect(button.disabled).toBe(true)
+  expect(asked).toEqual([[ID]])
 })
 
 it('says when nothing was found, and when the search is unavailable', async () => {
