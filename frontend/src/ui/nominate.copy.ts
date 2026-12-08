@@ -21,7 +21,11 @@ export const NOMINATE = {
   none: 'Nenhum filme do Catálogo com esse título.',
   short: 'Digite pelo menos 2 letras.',
   unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
-  refused: (reason: string) => `Não deu para indicar: ${reason}.`,
+  /** The engine's refusal, the same on every screen (#1077): "Não deu
+   * para indicar Cais 3: Veto de Iara a terror." */
+  refused: (reason: string) => `Não deu para indicar ${reason}.`,
+  /** A film of the search the check refused (#1077). */
+  wontEnter: (why: string) => `Não entra: ${why}`,
   failed: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
   back: 'Voltar para a lista',
   year: (year: number | null) => (year === null ? '' : ` (${year})`),

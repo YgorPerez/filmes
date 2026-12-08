@@ -1,5 +1,7 @@
 // The Galeria's words (#556).
 
+import { NOMINATE } from './nominate.copy'
+
 const thousands = (n: number) => n.toLocaleString('pt-BR')
 
 const andList = (items: readonly string[]) =>
@@ -133,7 +135,7 @@ export const GALLERY = {
     'na-lista': (title: string) =>
       `${title} já estava na Sessão. Agora diz que você indicou.`,
   },
-  nominateRefused: (reason: string) => `Não entrou: ${reason}.`,
+  nominateRefused: NOMINATE.refused,
   nominateFailures: {
     pedido: 'Não deu para indicar: o pedido chegou incompleto.',
     sessao: 'Esta Sessão não está mais aberta para você indicar.',

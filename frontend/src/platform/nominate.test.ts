@@ -11,7 +11,7 @@ import {
 import { expect, test, vi } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
-import { nominateAction, nominateAnswer } from './nominate'
+import { nominateAction, nominateAnswer, nominateCheckAnswer } from './nominate'
 import { issueSessionLink, resolveSessionLink } from './session-link'
 import { voteDeck } from './session-votes'
 
@@ -46,11 +46,12 @@ async function linkSession(fixture: Fixture) {
 const nominate = (
   setup: Awaited<ReturnType<typeof linkSession>>,
   filme: string,
+  headers: Record<string, string> = {},
 ) =>
   nominateAction(
     new Request(`${ORIGIN}/participar/indicar/enviar`, {
       method: 'POST',
-      headers: SAME,
+      headers: { ...SAME, ...headers },
       body: new URLSearchParams({ ...setup.link, presente: 'teo', filme }),
     }),
     setup.engine,
@@ -138,7 +139,7 @@ test('a refused film comes back to the page with the reason', async () => {
     const location = new URL(done.headers.get('location')!, ORIGIN)
     expect(location.pathname).toBe('/participar/indicar')
     expect(location.searchParams.get('recusa')).toBe(
-      `${setup.film.title} tem o Veto de Bruno (esse não)`,
+      `${setup.film.title}: Bruno vetou este filme`,
     )
     expect((await nominate(setup, 'nada')).headers.get('location')).toMatch(
       /erro=1$/,
@@ -213,6 +214,51 @@ test('refuses another site, a link that no longer opens, and says why a film out
     expect(unknown.searchParams.get('recusa')).not.toBeNull()
   } finally {
     log.mockRestore()
+    await setup.engine.dispose()
+  }
+})
+
+test("the page's script gets JSON: the film list to go to, or the refusal (#1077)", async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  const json = { Accept: 'application/json' }
+  try {
+    await fixture.ok(
+      personVeto({ person: 'bruno', target: setup.film.id, text: 'esse não' }),
+    )
+    const refused = await nominate(setup, setup.film.id, json)
+    expect(await refused.json()).toEqual({
+      refused: `${setup.film.title}: Bruno vetou este filme`,
+    })
+    expect(await (await nominate(setup, 'nada', json)).json()).toEqual({
+      error: true,
+    })
+  } finally {
+    await setup.engine.dispose()
+  }
+})
+
+test("the page's check marks what would not enter, only for a link that opens (#1077)", async () => {
+  const fixture = useFixture()
+  const setup = await linkSession(fixture)
+  try {
+    await fixture.ok(
+      personVeto({ person: 'bruno', target: setup.film.id, text: 'esse não' }),
+    )
+    const search = { ...setup.link, presente: 'teo' }
+    const check = (given: Record<string, unknown>) =>
+      nominateCheckAnswer(
+        given,
+        [setup.film.id],
+        setup.engine,
+        setup.database,
+        null,
+      )
+    expect(await check(search)).toEqual({
+      [setup.film.id]: 'Bruno vetou este filme',
+    })
+    expect(await check({ ...search, chave: 'outra' })).toEqual({})
+  } finally {
     await setup.engine.dispose()
   }
 })
