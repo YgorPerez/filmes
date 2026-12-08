@@ -784,6 +784,24 @@ describe('PersonScreen', () => {
         .getAttribute('href'),
     ).toBe('/pessoas/iara/importar')
     cleanup()
+    // A Pessoa a Dono keeps, without history: rate what she saw (#1101).
+    show({
+      ...IARA,
+      aliases: [],
+      vetoes: [],
+      openQuestions: [],
+      ratings: [],
+      ratingMode: true,
+    })
+    expect(
+      screen
+        .getAllByRole('link', { name: PERSON.summary.steps.rate('Iara') })[0]
+        ?.getAttribute('href'),
+    ).toBe('/galeria/avaliar?pessoa=iara')
+    expect(
+      screen.queryByRole('link', { name: PERSON.summary.steps.import('Iara') }),
+    ).toBeNull()
+    cleanup()
     show({ ...IARA, openQuestions: [], vetoes: [] })
     expect(
       screen

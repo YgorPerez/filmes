@@ -52,6 +52,16 @@ export const NewLink: Story = {
   },
 }
 
+/** On another Pessoa's page (#1101): the ficha talks about her. */
+export const OtherPessoa: Story = {
+  args: { slug: 'teo', name: 'Teo', panel: STREMIO_CONNECTED },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/^Um add-on de Teo\./),
+    ).toBeVisible()
+  },
+}
+
 export const OtherOwner: Story = {
   args: { panel: { ...STREMIO_CONNECTED, editable: false } },
 }
