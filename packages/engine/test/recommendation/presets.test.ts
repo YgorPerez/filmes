@@ -37,6 +37,13 @@ describe('presets.toml', () => {
     expect(presets.length).toBeGreaterThan(0)
   })
 
+  test('the shipped child Programa leaves violent films out (#1103)', async () => {
+    const presets = await useFixture().ok(readPresets)
+    const child = presets.find((p) => p.fields.child !== undefined)
+
+    expect(child?.fields.noViolence).toBe(true)
+  })
+
   test('each Programa in the file order, its Climas as moods.toml spells them', async () => {
     const presets = await useFixtureWithPresets().ok(readPresets)
 

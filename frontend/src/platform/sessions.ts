@@ -240,6 +240,14 @@ export function sessionsFromEngine(
     if (found.exitCode !== 0) return found
     if (found.output === null) return ok(null)
     const byslug = new Map(known.map((p) => [p.person, p]))
+    // A Presente of another Conta is not one to choose, but the Session is
+    // hers too: named as the Cartaz names her, never by slug (#1103).
+    if (found.output.attendees.some((person) => !byslug.has(person))) {
+      const everyone = await people()
+      if (everyone.exitCode !== 0) return everyone
+      for (const p of everyone.output)
+        if (!byslug.has(p.person)) byslug.set(p.person, { ...p, owner: false })
+    }
     return ok({
       id: found.output.id,
       openedAt: found.output.openedAt,

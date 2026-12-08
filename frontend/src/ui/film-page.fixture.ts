@@ -163,6 +163,12 @@ export const FILM_PAGE_RATED: FilmPage = {
         source: 'Letterboxd do Bruno',
         against: false,
       },
+      {
+        strength: 'moderate',
+        text: 'deu 8 de 10 a Quermesse (2014), também com Helena Prado',
+        source: 'Feedback da Sessão 2026-11-28, repassado pelo Dono',
+        against: false,
+      },
     ],
   },
 }

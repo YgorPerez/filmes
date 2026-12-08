@@ -15,8 +15,31 @@ import { Option } from './kit/option'
 
 const { reply } = BILLBOARD
 
+/** Enviar's id: the skip link in each card reaches it (#1091). */
+export const SEND_ID = 'enviar'
+
+/** "Ir para Enviar", in a card after its marks: in the tab order only
+ * once Enviar is on (something is marked on the Cartaz), and seen only
+ * while focused. Enviar sits after the whole list, and a keyboard took
+ * 47 Tabs to reach it (#1091). */
+export function SkipToSend() {
+  return (
+    <a
+      href={`#${SEND_ID}`}
+      onClick={(event) => {
+        event.preventDefault()
+        document.getElementById(SEND_ID)?.focus()
+      }}
+      className="sr-only hidden self-start text-link text-ink-2 underline underline-offset-3 focus:not-sr-only focus:min-h-touch focus:items-center [form:has(#enviar:enabled)_&]:inline-flex"
+    >
+      {reply.skipToSend}
+    </a>
+  )
+}
+
 /** Enviar: the form's submit, disabled until something is marked
- * (#934). */
+ * (#934). Off, it is the sunken field's tone with the explaining text,
+ * not a faded orange: the faded one read at under 3:1 (#1091). */
 function SendButton({
   sending = false,
   ready,
@@ -26,9 +49,13 @@ function SendButton({
 }) {
   return (
     <button
+      id={SEND_ID}
       type="submit"
       disabled={!ready && !sending}
-      className={buttonVariants({ className: 'shrink-0' })}
+      className={buttonVariants({
+        className:
+          'shrink-0 disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
+      })}
     >
       {sending ? reply.sending : reply.send}
     </button>
@@ -217,7 +244,7 @@ function Marked({
     panel !== null && reply.panelChosen(panel),
   ].filter((item): item is string => typeof item === 'string')
   return (
-    <p className="min-w-0 text-caption text-fg-2">
+    <p className="min-w-0 flex-1 text-caption text-pretty text-fg-2">
       {summary || (chosen.length === 0 ? reply.hint : '')}
       {chosen.map((item, i) => (
         <span key={item}>

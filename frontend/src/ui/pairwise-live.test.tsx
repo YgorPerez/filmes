@@ -92,3 +92,21 @@ it('takes no second answer while one runs', async () => {
   expect(choices.map((b) => b.disabled)).toEqual([true, true, true])
   expect(answered).toHaveBeenCalledOnce()
 })
+
+it('keeps the tapped film lit while its answer runs (#1084)', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(() => new Promise<Response>(() => {})),
+  )
+  renderRouted()
+  const question = await form()
+  const ponte = question.getByRole('button', { name: 'Ponte Aérea (2016)' })
+
+  await userEvent.setup().click(ponte)
+
+  const farol = question.getByRole('button', {
+    name: 'O Farol de Areia (2012)',
+  })
+  expect(ponte.hasAttribute('data-chosen')).toBe(true)
+  expect(farol.hasAttribute('data-chosen')).toBe(false)
+})

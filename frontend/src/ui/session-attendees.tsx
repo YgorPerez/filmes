@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
 import type { PersonCreateRefusal } from '#/content/person-create'
 import { sessionPath } from '#/content/session-paths'
@@ -164,6 +164,36 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
   )
 }
 
+/** A redo form's posting (#1084): the form posts as it is, and until the
+ * next page comes its submit is off and a line says the list is being
+ * redone. A button with a name of its own ("Salvar como Programa") is
+ * not a redo. */
+export function useRedoing() {
+  const [redoing, setRedoing] = useState(false)
+  // Back to this page from the browser's cache: nothing is running.
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted) setRedoing(false)
+    }
+    window.addEventListener('pageshow', shown)
+    return () => window.removeEventListener('pageshow', shown)
+  }, [])
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    if (!submitter?.hasAttribute('name')) setRedoing(true)
+  }
+  return { redoing, onSubmit }
+}
+
+/** "Refazendo a lista…", while a redo form posts. */
+export function RedoingStatus({ redoing }: { redoing: boolean }) {
+  return (
+    <p role="status" className="text-caption text-pretty">
+      {redoing ? SESSIONS.editAttendees.redoing : ''}
+    </p>
+  )
+}
+
 export function SessionAttendees({
   session,
   people,
@@ -175,6 +205,7 @@ export function SessionAttendees({
 }) {
   const path = sessionPath(session.id)
   const copy = SESSIONS.editAttendees
+  const { redoing, onSubmit } = useRedoing()
   return (
     <SessionFrame back={copy.back} backTo={path}>
       <h1 className="text-display font-stretch-condensed">{copy.title}</h1>
@@ -185,6 +216,7 @@ export function SessionAttendees({
           method="post"
           action={`${path}/editar-presentes`}
           className="flex flex-col gap-xl"
+          onSubmit={session.open ? onSubmit : undefined}
         >
           {!session.open && <input type="hidden" name="contada" value="sim" />}
           {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
@@ -193,9 +225,14 @@ export function SessionAttendees({
             selected={session.attendees.map((a) => a.person)}
           />
           {/* The screen's one velvet button, as every primary (#1090). */}
-          <button type="submit" className={buttonVariants({ variant: 'big' })}>
+          <button
+            type="submit"
+            disabled={redoing}
+            className={buttonVariants({ variant: 'big' })}
+          >
             {session.open ? copy.redo : copy.correct}
           </button>
+          {session.open && <RedoingStatus redoing={redoing} />}
         </form>
       )}
     </SessionFrame>

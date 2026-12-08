@@ -155,7 +155,12 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
       sizes="(min-width: 540px) 460px, 95vw"
       load={top ? 'priority' : 'eager'}
       fallback={
-        <span aria-hidden="true" className="mb-[40%] px-2xl">
+        // A long word wraps whole inside the card, never cut at its edge
+        // (#1105).
+        <span
+          aria-hidden="true"
+          className="mb-[40%] max-w-full min-w-0 px-2xl break-words hyphens-auto"
+        >
           {film.title}
         </span>
       }

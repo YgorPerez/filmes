@@ -15,6 +15,7 @@ import {
   listSessions,
   personVeto,
   recommend,
+  readPeople,
   recommendSession,
   recordFeedback,
   sessionRedoRequest,
@@ -412,6 +413,72 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await expect(mine.getByText(name, { exact: true })).toHaveCount(0)
 })
 
+test('the child Programa stays marked and asks the child’s age right under it (#1103)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const programs = page.getByRole('region', { name: 'Programas' })
+  const chip = programs.getByRole('button', { name: 'Noite com as crianças' })
+  await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  await chip.click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  const ages = programs.getByRole('radiogroup', {
+    name: 'Idade da criança mais nova',
+  })
+  await expect(ages.getByRole('radio', { name: 'L' })).toBeChecked()
+  await ages.getByRole('radio', { name: '10' }).check()
+  await expect(ages.getByRole('radio', { name: '10' })).toBeChecked()
+  // The age refines the Programa: it stays marked; and it says nada
+  // violento now (#1103).
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  await expect(programs).toContainText('nada violento')
+  await expect(page.locator('[data-action-bar]')).toContainText(
+    'com criança de 10 anos',
+  )
+  await snap(page, info, 'sessoes-nova-programa-crianca')
+})
+
+test('the Continuar bar names a Presente of another Conta and says every limit (#1103)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  // Lia signs up (a Conta of the cadastro, her Pessoa made by her first
+  // login): Dora's Conta never gets to choose her.
+  const liaName = ownName('Lia')
+  const liaEmail = `${liaName.toLowerCase().replace(' ', '.')}@example.org`
+  const dora = await ownOwner('Dora')
+  await loginAs(page, dora.email)
+  await page.context().clearCookies()
+  await loginAs(page, liaEmail)
+  await page.context().clearCookies()
+  await loginAs(page, dora.email)
+  const lia = (await engineRun((engine) => engine.run(readPeople))).find(
+    (p) => p.email === liaEmail,
+  )
+  if (lia === undefined) throw new Error('Lia has no Pessoa')
+  await engineRun((engine) =>
+    engine.run(
+      // With no Conta, as the Link da Sessão runs: it sees both.
+      recommendSession({ attendees: [dora.person, lia.slug], count: 3 }),
+    ),
+  )
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await page.getByText('Mais opções', { exact: true }).click()
+  await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
+  await page.getByLabel('Lançado até', { exact: false }).fill('1999')
+  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
+  const bar = page.locator('[data-action-bar]')
+  await expect(bar).toContainText(`Sessão de hoje com ${lia.name}`)
+  await expect(bar).not.toContainText(lia.slug)
+  await expect(bar).toContainText('entre 1990 e 1999')
+  await expect(bar).not.toContainText('limite')
+  await snap(page, info, 'sessoes-nova-continuar-nomes')
+})
+
 test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', async ({
   page,
 }) => {
@@ -664,6 +731,28 @@ test('the Dono shares the current films with a Presente who has no login', async
     )
     await expect(participant.getByRole('link', { name: 'Iara' })).toHaveCount(0)
     await snap(participant, info, 'sessao-escolher-presente')
+    // "Não estou na lista" with a name on it says to tap it; with the name
+    // of a Pessoa of filmes out of this Session, to add a surname (#1099).
+    const join = async (typed: string) => {
+      const fold = participant.locator('details', {
+        hasText: 'Não estou na lista',
+      })
+      if (!(await fold.evaluate((d) => (d as HTMLDetailsElement).open)))
+        await fold.getByText('Não estou na lista').click()
+      await fold.getByRole('textbox', { name: /Seu nome/u }).fill(typed)
+      await fold.getByRole('button', { name: 'Entrar na noite' }).click()
+    }
+    await join(name.toLocaleLowerCase('pt-BR'))
+    await expect(
+      participant.getByText(`${name} já está na lista: toque no nome acima.`),
+    ).toBeVisible()
+    await snap(participant, info, 'sessao-nome-na-lista')
+    await join('Iara')
+    await expect(
+      participant.getByText(
+        'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
+      ),
+    ).toBeVisible()
     const choice = participant.getByRole('link', { name, exact: true })
     const selected = new URL((await choice.getAttribute('href')) ?? '', href)
     const selectedPage = await participant.goto(selected.href)
@@ -885,8 +974,13 @@ async function pickAGroup(participant: Page, info: TestInfo) {
     await expect(groups.getByRole('checkbox', { name: group })).toBeVisible()
   await snap(participant, info, 'escolha-de-grupo')
   await groups.getByRole('checkbox', { name: FIXTURE_GROUPS[0] }).check()
-  await expect(groups).toContainText('1 de 3 escolhidos')
+  await expect(groups).toContainText('1 de 3')
+  // The bar holds Pronto and Nenhum on the screen, groups two a row
+  // (#1099).
+  await expect(groups.getByRole('button', { name: 'Pronto' })).toBeInViewport()
+  await expect(groups.getByRole('button', { name: 'Nenhum' })).toBeInViewport()
   await groups.getByRole('button', { name: 'Pronto' }).click()
+  await expect(participant.getByText('Grupos guardados.')).toBeVisible()
 }
 
 /** Picks a group, then prefers one film of the first pair and has not

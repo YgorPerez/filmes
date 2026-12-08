@@ -225,14 +225,16 @@ async function redoKeeping(
   session: string,
   keep: readonly string[],
 ): Promise<boolean> {
-  const asked = await engine.run(sessionRedoRequest(session))
+  // Named apart, so `Server-Timing` tells the two calls (#1084).
+  const redoRequest = () => engine.run(sessionRedoRequest(session))
+  const asked = await redoRequest()
   if (asked.exitCode !== 0) {
     logEngineError(asked)
     return false
   }
-  const redone = await engine.run(
-    recommendSession({ ...asked.output, keep: [keep.join(',')] }),
-  )
+  const redoList = (request: Parameters<typeof recommendSession>[0]) =>
+    engine.run(recommendSession(request))
+  const redone = await redoList({ ...asked.output, keep: [keep.join(',')] })
   if (redone.exitCode !== 0) logEngineError(redone)
   return redone.exitCode === 0
 }

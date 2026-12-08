@@ -277,6 +277,36 @@ describe('the Cartaz shows, the header and the trailer', () => {
 })
 
 describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
+  it('a film in a line is set apart, and a Sessão as a Fonte is its day (#1088)', () => {
+    const model = {
+      ...MODEL,
+      films: MODEL.films.map((film, i) =>
+        i === 1
+          ? {
+              ...film,
+              lines: [
+                {
+                  people: ['bruno'],
+                  strength: 'strong' as const,
+                  text: 'deu 8,5 de 10 a 50% (2011), também com Anjelica Huston',
+                  source: 'Feedback da Sessão 2026-11-22, repassado por você',
+                  against: false,
+                },
+              ],
+            }
+          : film,
+      ),
+    }
+    render(<Billboard billboard={model} />)
+    const [line] = within(
+      card(2).getByRole('list', { name: BILLBOARD.card.why }),
+    ).getAllByRole('listitem')
+    expect(line!.querySelector('cite')?.textContent).toBe('50%')
+    expect(
+      within(line!).getByText('Sessão de 22 nov, repassado por você'),
+    ).toBeTruthy()
+  })
+
   it('a shared Evidence on one line, opened by the names, and who has no Fato on hers, with no Força', () => {
     render(<Billboard billboard={MODEL} />)
     const why = (n: number) =>
@@ -701,7 +731,7 @@ describe('the marks', () => {
     )
     expect(
       screen.getByText(
-        '1 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
+        '1 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
       ),
     ).toBeTruthy()
     // Trocar stamps the poster.
@@ -1142,6 +1172,37 @@ describe('Enviar, the status and the bar', () => {
     )
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('while the reply runs (#1084)', () => {
+  const bar = () =>
+    within(screen.getByRole('region', { name: BILLBOARD.reply.bar }))
+  const post = (sending: boolean) => ({
+    onSubmit: () => {},
+    busy: sending,
+    sending,
+  })
+
+  it('a reply that redoes the list says so, and the list stays', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <Billboard billboard={MODEL} post={post(false)} />,
+    )
+    await user.click(card(2).getByRole('button', { name: 'Trocar' }))
+    rerender(<Billboard billboard={MODEL} post={post(true)} />)
+    expect(bar().getByRole('status').textContent).toBe(BILLBOARD.reply.redoing)
+    expect(cards()).toHaveLength(MODEL.films.length)
+  })
+
+  it('stars alone are only noted: no "Refazendo"', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <Billboard billboard={MODEL} post={post(false)} />,
+    )
+    await user.click(card(2).getByRole('button', { name: '5 de 5' }))
+    rerender(<Billboard billboard={MODEL} post={post(true)} />)
+    expect(bar().queryByText(BILLBOARD.reply.redoing)).toBeNull()
   })
 })
 
