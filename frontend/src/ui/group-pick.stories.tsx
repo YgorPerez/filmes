@@ -55,7 +55,8 @@ export const Compact: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const [first, second] = canvas.getAllByRole('checkbox')
-    const top = (box: HTMLElement) => box.closest('label')!.getBoundingClientRect().top
+    const top = (box: HTMLElement) =>
+      box.closest('label')!.getBoundingClientRect().top
     await expect(top(first!)).toBe(top(second!))
     const send = canvas.getByRole('button', { name: GROUP_PICK.send })
     await expect(getComputedStyle(send.parentElement!).position).toBe('sticky')

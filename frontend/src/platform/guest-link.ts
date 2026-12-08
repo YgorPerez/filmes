@@ -44,7 +44,7 @@ import { failureOf, seeOther } from './form-post'
 import { importsFromEngine } from './imports'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
-import { resolveSessionLink } from './session-link'
+import { resolveSessionLink, type LinkPerson } from './session-link'
 
 const refused = () => new Response('Origem recusada', { status: 403 })
 
@@ -64,10 +64,7 @@ const folded = (name: string) =>
   name.trim().replace(/\s+/gu, ' ').toLocaleLowerCase('pt-BR')
 
 /** The Presente, not a guest of the link, whose name or slug `name` is. */
-function presentNamed(
-  attendees: ReadonlyArray<{ person: string; name: string; guest?: true }>,
-  name: string,
-) {
+function presentNamed(attendees: ReadonlyArray<LinkPerson>, name: string) {
   const wanted = folded(name)
   if (wanted === '') return undefined
   return attendees.find(
@@ -105,9 +102,7 @@ export async function guestJoinAction(
     return seeOther(
       `${names}&entrada=presente&quem=${encodeURIComponent(present.person)}`,
     )
-  const joined = await engine.run(
-    joinSession({ session: link.session, name }),
-  )
+  const joined = await engine.run(joinSession({ session: link.session, name }))
   if (joined.exitCode !== 0)
     return seeOther(`${names}&entrada=${joinRefusal(joined)}`)
   return seeOther(
