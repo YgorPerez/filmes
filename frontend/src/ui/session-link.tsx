@@ -339,6 +339,7 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
           tonight={tonight}
           shown
           allYes={same}
+          first={view.films[0]?.id === tonight.film}
           confirm={same ? linkConfirm(view) : null}
         />
       )}

@@ -1138,6 +1138,7 @@ function TonightTop(props: TonightProps) {
           ask={null}
           feedback={feedbackPath(id)}
           allYes={same}
+          first={billboard.films[0]?.id === tonight.film}
           details={
             billboard.films.find((f) => f.id === tonight.film)?.details ?? null
           }
