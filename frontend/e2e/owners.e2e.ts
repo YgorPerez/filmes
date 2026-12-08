@@ -24,6 +24,7 @@ import {
   loginAs,
   makeBrunoAdmin,
   notice,
+  reactHydrated,
   recommendNew,
   section,
   sessionLinkOn,
@@ -80,7 +81,10 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   await page.locator('input[name="filme"]').first().check()
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
-  await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
+  // Before the form hydrates, the button posts with no confirmation.
+  const send = page.getByRole('button', { name: 'Gravar e fechar a Sessão' })
+  await reactHydrated(send)
+  await send.click()
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Sim, gravar e fechar' })
