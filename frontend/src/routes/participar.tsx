@@ -22,7 +22,8 @@ import { PARTICIPATION } from '#/ui/session-link.copy'
 const SHARED_MS = 5_000
 
 export const Route = createFileRoute('/participar')({
-  // `entrada`: why "Não estou na lista" refused her name (#399);
+  // `entrada`: why "Não estou na lista" refused her name (#399), with
+  // `quem`, the Presente whose name it is (#1099);
   // `codigo`: why "Tenho um código" sent the code back (#646).
   validateSearch: (search: Record<string, unknown>) => ({
     ...guestJoinSearch(search),
@@ -92,7 +93,7 @@ export const Route = createFileRoute('/participar')({
 
 function SessionLinkRoute() {
   const { participation, closed, asked, typing } = Route.useRouteContext()
-  const { chave, presente, entrada, codigo } = Route.useSearch()
+  const { chave, presente, entrada, quem, codigo } = Route.useSearch()
   return (
     // `overflow-x-clip`: the card dragged at 390px turns past the edge,
     // and the page must not grow sideways mid-swipe (pass 4 F6).
@@ -129,6 +130,9 @@ function SessionLinkRoute() {
               token={chave}
               owner={participation.owner}
               refusal={entrada}
+              present={
+                participation.attendees.find((p) => p.person === quem)?.name
+              }
             />
           </>
         )}

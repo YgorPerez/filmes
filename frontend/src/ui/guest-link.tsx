@@ -18,14 +18,28 @@ import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
 // names, the invite to bring her taste on her film list, and the page that
 // brings it. Plain forms: they work before the JavaScript.
 
+/** Why the server refused her last name: a Presente's says whose. */
+const refusalText = (refusal: JoinRefusal, present?: string) =>
+  refusal === 'presente' && present !== undefined
+    ? GUEST_JOIN.present(present)
+    : GUEST_JOIN.refusals[refusal]
+
 /** Her name, with why the server refused the last one. */
-function NameField({ refusal }: { refusal?: JoinRefusal }) {
+function NameField({
+  refusal,
+  present,
+}: {
+  refusal?: JoinRefusal
+  present?: string
+}) {
   const problem = useId()
   return (
     <FieldLabel
       label={GUEST_JOIN.name}
       hint={GUEST_JOIN.nameHint}
-      error={refusal && { id: problem, text: GUEST_JOIN.refusals[refusal] }}
+      error={
+        refusal && { id: problem, text: refusalText(refusal, present) }
+      }
     >
       <input
         type="text"
@@ -48,12 +62,15 @@ export function GuestJoin({
   token,
   owner,
   refusal,
+  present,
 }: {
   session: string
   token: string
   /** Who opened the Session, by name, when the link knows it. */
   owner: string | null
   refusal?: JoinRefusal
+  /** For `presente`: the Presente whose name she typed (#1099). */
+  present?: string
 }) {
   return (
     <details
@@ -76,7 +93,7 @@ export function GuestJoin({
           <>
             <input type="hidden" name="sessao" value={session} />
             <input type="hidden" name="chave" value={token} />
-            <NameField refusal={refusal} />
+            <NameField refusal={refusal} present={present} />
             <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
             </p>

@@ -59,6 +59,23 @@ function joinRefusal(outcome: { output: ErrorOutput }): JoinRefusal {
   return 'falha'
 }
 
+/** A name as the engine compares it: no case, one space between words. */
+const folded = (name: string) =>
+  name.trim().replace(/\s+/gu, ' ').toLocaleLowerCase('pt-BR')
+
+/** The Presente, not a guest of the link, whose name or slug `name` is. */
+function presentNamed(
+  attendees: ReadonlyArray<{ person: string; name: string; guest?: true }>,
+  name: string,
+) {
+  const wanted = folded(name)
+  if (wanted === '') return undefined
+  return attendees.find(
+    (p) =>
+      !p.guest && (folded(p.name) === wanted || folded(p.person) === wanted),
+  )
+}
+
 /** `POST /participar/entrar`: she becomes a Pessoa and a Presente, and
  * goes to the link as herself; back to the names with `entrada` when her
  * name was refused. A link that no longer opens goes to its page, which
@@ -79,8 +96,17 @@ export async function guestJoinAction(
   if (!link || !search.chave)
     return seeOther(sessionLinkHome(search) ?? '/participar')
   const names = sessionLinkPath(link.session, search.chave)
+  const name = field(form, 'nome') ?? ''
+  // A Presente's name (#1099): she is on the list already, by the button
+  // above, so the engine is not asked. A guest of this Session goes on:
+  // the engine puts her back.
+  const present = presentNamed(link.attendees, name)
+  if (present)
+    return seeOther(
+      `${names}&entrada=presente&quem=${encodeURIComponent(present.person)}`,
+    )
   const joined = await engine.run(
-    joinSession({ session: link.session, name: field(form, 'nome') ?? '' }),
+    joinSession({ session: link.session, name }),
   )
   if (joined.exitCode !== 0)
     return seeOther(`${names}&entrada=${joinRefusal(joined)}`)
