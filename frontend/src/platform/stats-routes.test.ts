@@ -40,9 +40,15 @@ it('keeps a year and a kind of the Estatísticas’ address', () => {
       ano: undefined,
       tipo: undefined,
     })
-    expect(deps(route)({ search: { ano: 2025 } })).toEqual({ year: 2025 })
-    expect(deps(route)({ search: {} })).toEqual({ year: null })
   }
+  // Her own page reads only the sections of the tab's kind (#1085).
+  expect(deps(Stats)({ search: { ano: 2025, tipo: 'series' } })).toEqual({
+    year: 2025,
+    kind: 'shows',
+  })
+  expect(deps(Stats)({ search: {} })).toEqual({ year: null, kind: 'films' })
+  expect(deps(PublicStats)({ search: { ano: 2025 } })).toEqual({ year: 2025 })
+  expect(deps(PublicStats)({ search: {} })).toEqual({ year: null })
   expect(search(Review)({ tipo: 'tudo' })).toEqual({ tipo: 'tudo' })
   expect(search(PublicReview)({})).toEqual({ tipo: undefined })
 })

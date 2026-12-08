@@ -44,8 +44,15 @@ export interface FilmSet {
 }
 
 /** Leaves out the Séries de TV (#507): the Estatísticas count films; a
- * Nota of a show is a Já visto too. Their own stats are #629's. */
-export const NOT_SHOW = `filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')`
+ * Nota of a show is a Já visto too. Their own stats are #629's. A lookup
+ * of each of her films by its key, not a list of every show of the
+ * Catalog, which read the whole `filmes` table on each query (#1085). */
+export const NOT_SHOW = `NOT EXISTS (SELECT 1 FROM filmes s
+  WHERE s.id = filme_id AND s.kind = 'show')`
+
+/** Only the Séries de TV, by the same lookup as `NOT_SHOW`. */
+export const IS_SHOW = `EXISTS (SELECT 1 FROM filmes s
+  WHERE s.id = filme_id AND s.kind = 'show')`
 
 /** `?2` is 1 for the public set. */
 const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1

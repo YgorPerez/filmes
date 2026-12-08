@@ -527,31 +527,39 @@ const computeBrowseOptions: Effect.Effect<
   const moods = (yield* readMoods).map((mood) => mood.name)
   const services = yield* browseServices
   const sqlite = yield* Sqlite
-  return yield* sqlite.read((db) =>
-    Effect.gen(function* () {
-      const genres = yield* options(
-        db,
-        `SELECT genero AS id, genero AS rotulo, count(DISTINCT filme_id) AS n
+  // The counts, from the Catálogo and the config alone, which a write does
+  // not change: kept while the file is the same (`Connection.memo`, #1085).
+  // They read every edge of the countries and every genre and language row,
+  // and the live count of the filter sheet asks for the options first.
+  const counted = yield* sqlite.read((db) =>
+    db.memo(
+      'browse-options',
+      Effect.gen(function* () {
+        const genres = yield* options(
+          db,
+          `SELECT genero AS id, genero AS rotulo, count(DISTINCT filme_id) AS n
            FROM generos_imdb GROUP BY genero`,
-        (row) => genreInPortuguese(row.id),
-      )
-      const countries = yield* options(
-        db,
-        `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
+          (row) => genreInPortuguese(row.id),
+        )
+        const countries = yield* options(
+          db,
+          `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
            FROM (SELECT entidade_id AS id, count(DISTINCT filme_id) AS n
                  FROM arestas WHERE predicado = 'pais' GROUP BY entidade_id) c
            JOIN entidades e ON e.id = c.id
            LEFT JOIN rotulos_wikidata r ON r.item = c.id`,
-      )
-      const languages = yield* options(
-        db,
-        `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
+        )
+        const languages = yield* options(
+          db,
+          `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
            FROM idiomas_originais GROUP BY idioma_id`,
-      )
-      const shelves = yield* shelfOptions(db)
-      return { genres, countries, languages, moods, services, ...shelves }
-    }),
+        )
+        const shelves = yield* shelfOptions(db)
+        return { genres, countries, languages, ...shelves }
+      }),
+    ),
   )
+  return { ...counted, moods, services }
 })
 
 /** One page of the Galeria, from the cache of results when the data did
@@ -592,3 +600,13 @@ export const browseOptions = cachedRead(
   { perViewer: false },
   computeBrowseOptions,
 )
+
+/** What the filter sheet's live count reads first, read once as the app
+ * starts (#1085): the options of the Galeria, kept by the file, and a
+ * count over the whole Catálogo, which brings `filmes` into the page
+ * cache. The first count a Dono asks for after a restart then reads warm
+ * pages instead of the disk. */
+export const warmGallery = Effect.gen(function* () {
+  yield* browseOptions
+  yield* browseCount({})
+})

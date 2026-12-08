@@ -9,7 +9,6 @@ import { PageHead } from './kit/page-head'
 import { Alert } from './person-parts'
 import { PUBLIC_STATS } from './public-stats.copy'
 import { PeriodTabs, StatsBody } from './stats'
-import { tabYears } from './stats-kinds'
 import { StatsYearTabs, type StatsLinks } from './stats-tabs'
 import { STATS } from './stats.copy'
 
@@ -52,7 +51,7 @@ export function PublicStatsScreen({
         >
           <StatsYearTabs
             slug={handle}
-            years={tabYears(page)}
+            years={page.tabs.years}
             current={year}
             reviewYears={page.reviewYears}
             kind={kind}
