@@ -5,11 +5,12 @@
 // Redesigned for the phone (#990): dark by default, light too, Onde
 // assistir, and the skeleton while it loads.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { dark, light } from './ds/theme-decorators'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from './film-page'
 import {
   FILM_PAGE_BACKDROP,
+  FILM_PAGE_MANY_LINES,
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
   SHOW_PAGE_SAMPLE,
@@ -46,7 +47,10 @@ export const Rated: Story = {
   args: { page: FILM_PAGE_RATED },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    // #1087: once, over the scale; a Sessão's Fonte by its day.
+    await expect(page.getAllByText(/Sua nota/)).toHaveLength(1)
     await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
+    await expect(page.getByText('Fonte: Sessão de 28 nov')).toBeVisible()
     await expect(page.getByText(/Seu Veto: “nunca vê terror”/)).toBeVisible()
     // #930: her Letterboxd tags as tags, the list under a neutral title.
     await expect(
@@ -59,6 +63,20 @@ export const Rated: Story = {
 }
 
 export const NotRatedLight: Story = { decorators: [light] }
+
+/** 9 lines (#1086): the strongest 5, and the rest behind "Mais 4
+ * motivos", which opens. */
+export const ManyLines: Story = {
+  args: { page: FILM_PAGE_MANY_LINES },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const more = page.getByText('Mais 4 motivos')
+    await expect(more).toBeVisible()
+    await expect(page.queryByText(/produzido por Caio Reis/u)).not.toBeVisible()
+    await userEvent.click(more)
+    await expect(page.getByText(/produzido por Caio Reis/u)).toBeVisible()
+  },
+}
 
 export const WithBackdrop: Story = {
   args: { page: FILM_PAGE_BACKDROP, friends: FRIENDS_WATCHED },

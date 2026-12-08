@@ -29,6 +29,8 @@ const PERSON_ACTIONS = [
   'favoritos',
   // Her own name (#926): Meu gosto's Conta and the Guia de início.
   'renomear',
+  // A child's birth year (#1116), or `tirar` to take it out.
+  'nascimento',
 ] as const
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
@@ -71,6 +73,7 @@ export type PersonAction =
   | { kind: 'dropKeeper'; keeper: string }
   | { kind: 'favorites'; films: string[] }
   | { kind: 'rename'; name: string }
+  | { kind: 'birthYear'; birthYear: number | null }
   // Her Lista do filmes (#564), from the film page (#970): no form of the
   // Pessoa's page sends these.
   | { kind: 'want'; film: string }
@@ -255,6 +258,17 @@ const rename: Reader = (form) => {
   return name ? { kind: 'rename', name } : null
 }
 
+/** A child's birth year (#1116): four digits, or `tirar` to take it
+ * out; the engine checks it is a child's age. */
+const birthYear: Reader = (form) => {
+  if (field(form, 'tirar') !== undefined)
+    return { kind: 'birthYear', birthYear: null }
+  const year = field(form, 'ano')
+  return year && /^\d{4}$/.test(year)
+    ? { kind: 'birthYear', birthYear: Number(year) }
+    : null
+}
+
 const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   declarar: statement('state'),
   relatar: statement('report'),
@@ -271,6 +285,7 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   'tirar-cuidador': dropKeeper,
   favoritos: favorites,
   renomear: rename,
+  nascimento: birthYear,
 }
 
 /** An action only an admin may take: giving or taking a Pessoa's access. */
@@ -348,6 +363,10 @@ const PROBLEMS: Partial<
     field(form, 'email') ? null : { field: 'email', problem: 'required' },
   renomear: (form) =>
     field(form, 'nome') ? null : { field: 'nome', problem: 'required' },
+  nascimento: (form) =>
+    field(form, 'tirar') !== undefined || field(form, 'ano')
+      ? null
+      : { field: 'ano', problem: 'required' },
   favoritos: (form) => {
     if (field(form, 'adicionar') === undefined) return null
     const film = field(form, 'filme')
@@ -415,6 +434,7 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
   'tirar-cuidador': 'cuidam',
   favoritos: 'favoritos',
   renomear: 'nome',
+  nascimento: 'idade',
 }
 
 /** Where on her page the form's answer goes (#273): the id of the ficha
@@ -519,6 +539,8 @@ export const PERSON_REFUSALS = [
   'nome-usado',
   'nome-longo',
   'nome-reservado',
+  // A child's birth year (#1116) that gives no age of 0 to 17 today.
+  'nascimento',
   // Taking her out (#273): she is a Dono, an import holds her history, or
   // a Session lists her.
   'e-dono',

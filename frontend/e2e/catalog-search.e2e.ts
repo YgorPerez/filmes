@@ -133,11 +133,11 @@ test('the Filtros and the tags of a new Sessão are a form', async ({
 
   await page.getByText('Filtros', { exact: true }).last().click()
   await box(page, 'Excluir Drama').click()
-  await box(page, 'família').click()
+  await box(page, 'escritores').click()
   await page.getByRole('button', { name: 'Recomendar' }).click()
 
   await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
-  await expect(page.getByText('tag family · sem Drama')).toBeVisible()
+  await expect(page.getByText('tag writers · sem Drama')).toBeVisible()
 })
 
 /** A plain form's box (`Excluir Drama`): the box is drawn by its label. */

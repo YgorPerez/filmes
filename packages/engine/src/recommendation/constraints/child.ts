@@ -10,13 +10,17 @@
 // Série de TV [show] asks TMDB's content rating instead of OMDb (#510), BR
 // then US (`convertTmdbRating`). With no rating at all, the title is out.
 //
-// The child is not a Pessoa and has no stored age: it exists only in this
-// request.
+// The age comes from the request, or from a Presente who is a child
+// (`birth_year:` on her file, #1116), which the Session fills in by itself
+// when the request says nothing (`sessions/present-child.ts`). `child:
+// false` turns that off for the night: the version stores `{name: child,
+// off: true}`, every film passes, and a refazer keeps it off.
 
 import { Effect } from 'effect'
 import {
   AGE_SCALE,
   CLASSIND_PROPERTIES,
+  type ClassIndRating,
   convertRating,
   convertTmdbRating,
   MPA,
@@ -38,6 +42,7 @@ import {
   type ConstraintModule,
   type Drop,
   type Pass,
+  type StoredConstraint,
   type Verdict,
 } from '../constraints.ts'
 
@@ -45,8 +50,24 @@ const MAX_CHILD_AGE = 17
 
 export interface ChildRequest {
   /** `--crianca [IDADE]`: the youngest child's age; 0 when given with no
-   * age. */
-  readonly child?: number
+   * age. `false`: off for the night, even with a child among the
+   * Presentes (#1116). */
+  readonly child?: number | false
+}
+
+/** Whether a stored `child` is the one turned off (#1116). */
+export const childOff = (stored: StoredConstraint | undefined): boolean =>
+  (stored as (StoredConstraint & { off?: unknown }) | undefined)?.off === true
+
+/** Turned off for the night: every film passes, and the version stores
+ * that it is off. */
+const off: Constraint = {
+  name: 'child',
+  toJson: () => ({ off: true }),
+  stored: () => ({ name: 'child', off: true }),
+  result: () => ({}),
+  evaluate: (_context, films) =>
+    Effect.succeed(new Map([...films.keys()].map((id) => [id, pass()]))),
 }
 
 interface RatingRow {
@@ -84,6 +105,34 @@ interface Judged {
   readonly factId: string
 }
 
+/** The film's line: "classificação L (MPA G convertida)". */
+const childLine = (rating: string, from: string) =>
+  `classificação ${rating} (${from})`
+
+const CHILD_LINE = /^classificação (L|6|10|12|14|16|18) \((.+)\)$/u
+
+/** The rating that let a film into a Session with a child, as the card
+ * shows it (#1094): the badge, a "6" rounded up to 10 as every badge is,
+ * and where it came from, "ClassInd" or "convertida do MPA G". */
+export interface ChildRating {
+  readonly rating: ClassIndRating
+  readonly from: string
+}
+
+/** A film line read back as the child's rating, or `undefined` when it is
+ * another line. */
+export const childRatingOf = (line: string): ChildRating | undefined => {
+  const match = CHILD_LINE.exec(line)
+  if (!match) return undefined
+  const rating = match[1] as (typeof AGE_SCALE)[number]
+  const from = match[2]!
+  const converted = /^(.+) convertida$/u.exec(from)
+  return {
+    rating: rating === '6' ? '10' : rating,
+    from: converted ? `convertida do ${converted[1]}` : from,
+  }
+}
+
 const judge = (age: number, filmId: string, judged: Judged): Pass | Drop => {
   const { rating, system, label, converted } = judged
   if (ratingAge(rating) > age) return drop()
@@ -96,7 +145,7 @@ const judge = (age: number, filmId: string, judged: Judged): Pass | Drop => {
   return pass([
     requestLine(
       filmId,
-      `classificação ${rating} (${from})`,
+      childLine(rating, from),
       judged.source,
       judged.date,
       judged.factId,
@@ -222,6 +271,7 @@ export const childModule: ConstraintModule<ChildRequest> = {
   read: ({ child: age }) =>
     Effect.gen(function* () {
       if (age === undefined) return undefined
+      if (age === false) return off
       if (!(age >= 0 && age <= MAX_CHILD_AGE))
         return yield* engineError(
           'invalid_usage',
@@ -230,6 +280,7 @@ export const childModule: ConstraintModule<ChildRequest> = {
       return child(age)
     }),
   label: (stored) => {
+    if (childOff(stored)) return 'sem limite de idade'
     const age = stored['age']
     return typeof age === 'number' && age !== 0
       ? `com criança de ${age} anos`

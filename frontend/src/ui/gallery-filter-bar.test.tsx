@@ -143,3 +143,47 @@ it('says each language in lower case without "língua", and no tag another group
     }),
   ).toHaveLength(1)
 })
+
+it('gives every filter that is no list’s value a chip, which takes it out with Desfazer (#1102)', async () => {
+  const onSearch = live({
+    genero: 'Drama',
+    nota: 7.5,
+    votos: 10000,
+    classificacao: 'L',
+    visto: 'sim',
+    lista: 'sim',
+    maior_nota: 'sim',
+  })
+
+  for (const name of [
+    'Tirar Nota 7,5+',
+    'Tirar 10 mil+ votos',
+    'Tirar Livre',
+    'Tirar Já vi',
+    'Tirar Na minha lista',
+    'Tirar Os 250 de maior nota',
+  ])
+    expect(screen.getByRole('button', { name })).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: 'Tirar Livre' }))
+
+  expect(onSearch).toHaveBeenLastCalledWith({
+    genero: 'Drama',
+    nota: 7.5,
+    votos: 10000,
+    visto: 'sim',
+    lista: 'sim',
+    maior_nota: 'sim',
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Desfazer' }))
+  expect(onSearch).toHaveBeenLastCalledWith(
+    expect.objectContaining({ classificacao: 'L' }),
+  )
+})
+
+it('names a minimum under a thousand votes and an age, and says Não vi', () => {
+  live({ votos: 500, classificacao: 14, visto: 'nao' })
+
+  expect(screen.getByRole('button', { name: 'Tirar 500+ votos' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Tirar Até 14 anos' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Tirar Não vi' })).toBeTruthy()
+})

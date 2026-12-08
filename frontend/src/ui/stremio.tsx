@@ -38,12 +38,14 @@ const yesterdayOf = (today: string) =>
 /** One question: a Nota from 1 to 10, or "Não vi". */
 function Question({
   slug,
+  name,
   film,
   title,
   when,
   back,
 }: {
   slug: string
+  name?: string
   film: string
   title: string
   when: string
@@ -54,7 +56,11 @@ function Question({
   return (
     <li className="flex flex-col gap-sm border-rule py-sm not-first:border-t">
       <p>
-        <span className="font-semibold">{question.ask(title, when)}</span>{' '}
+        <span className="font-semibold">
+          {name === undefined
+            ? question.ask(title, when)
+            : STREMIO.of.ask(name, title, when)}
+        </span>{' '}
         {question.rate}
       </p>
       <form
@@ -97,10 +103,12 @@ function Question({
  * `back`: where the answer comes back to. */
 function StremioQuestionList({
   slug,
+  name,
   questions,
   back,
 }: {
   slug: string
+  name?: string
   questions: StremioQuestions
   back: 'inicio' | 'pagina'
 }) {
@@ -113,6 +121,7 @@ function StremioQuestionList({
         <Question
           key={`${q.film}-${q.date}`}
           slug={slug}
+          name={name}
           film={q.film}
           title={q.year === null ? q.title : `${q.title} (${q.year})`}
           when={
@@ -236,63 +245,100 @@ function PlainForm({
 
 type StremioSectionProps = {
   slug: string
+  /** Her name on another Pessoa's page (#1101): the ficha talks about
+   * her; absent on her own (Meu gosto), where it talks to her. */
+  name?: string
   panel: StremioPanel | null
   answer?: StremioAnswer
+}
+
+/** Her own ficha's controls: whether she is connected, the link right
+ * after connecting (`fresh`), Conectar or a new link and Desconectar, the
+ * Trakt help and her questions. */
+function StremioControls({
+  slug,
+  name,
+  panel,
+  fresh,
+}: {
+  slug: StremioSectionProps['slug']
+  name: StremioSectionProps['name']
+  panel: NonNullable<StremioSectionProps['panel']>
+  fresh: boolean
+}) {
+  const year =
+    panel.since === null ? undefined : Number(panel.since.slice(0, 4))
+  return (
+    <>
+      <p>
+        {panel.connected && panel.since !== null
+          ? STREMIO.connected(shortDate(panel.since, year))
+          : STREMIO.disconnected}
+      </p>
+      <NewLink fresh={fresh} />
+      <div className="flex flex-wrap items-start gap-sm">
+        <PlainForm slug={slug} action="conectar">
+          <Button
+            type="submit"
+            variant={panel.connected ? 'secondary' : 'primary'}
+            aria-describedby={panel.connected ? 'stremio-renovar' : undefined}
+          >
+            {panel.connected ? STREMIO.renew : STREMIO.connect}
+          </Button>
+        </PlainForm>
+        {panel.connected && (
+          <PlainForm slug={slug} action="desconectar">
+            <Button type="submit" variant="secondary">
+              {STREMIO.disconnect}
+            </Button>
+          </PlainForm>
+        )}
+      </div>
+      {panel.connected && (
+        <p id="stremio-renovar" className="text-meta text-ink-2">
+          {STREMIO.renewHint}
+        </p>
+      )}
+      <p className="text-meta text-ink-2">
+        {name === undefined ? STREMIO.trakt : STREMIO.of.trakt(name)}
+      </p>
+      <StremioQuestionList
+        slug={slug}
+        name={name}
+        questions={panel.questions}
+        back="pagina"
+      />
+    </>
+  )
 }
 
 /** Her Stremio ficha on her page: whether she is connected, the link
  * right after connecting, "Conectar ao Stremio" or a new link and
  * "Desconectar", the Trakt help, and her questions. `panel` null: the
  * engine cannot run here, no ficha. */
-export function StremioSection({ slug, panel, answer }: StremioSectionProps) {
+export function StremioSection({
+  slug,
+  name,
+  panel,
+  answer,
+}: StremioSectionProps) {
   if (panel === null) return null
-  const year =
-    panel.since === null ? undefined : Number(panel.since.slice(0, 4))
   return (
     // The stub of every slip of Meu gosto (#926); its id is the page's
     // `#stremio`.
-    <Panel id="stremio" title={STREMIO.title} lead={STREMIO.lead}>
+    <Panel
+      id="stremio"
+      title={STREMIO.title}
+      lead={name === undefined ? STREMIO.lead : STREMIO.of.lead(name)}
+    >
       <Answer answer={answer} />
       {panel.editable ? (
-        <>
-          <p>
-            {panel.connected && panel.since !== null
-              ? STREMIO.connected(shortDate(panel.since, year))
-              : STREMIO.disconnected}
-          </p>
-          <NewLink fresh={answer === 'conectado'} />
-          <div className="flex flex-wrap items-start gap-sm">
-            <PlainForm slug={slug} action="conectar">
-              <Button
-                type="submit"
-                variant={panel.connected ? 'secondary' : 'primary'}
-                aria-describedby={
-                  panel.connected ? 'stremio-renovar' : undefined
-                }
-              >
-                {panel.connected ? STREMIO.renew : STREMIO.connect}
-              </Button>
-            </PlainForm>
-            {panel.connected && (
-              <PlainForm slug={slug} action="desconectar">
-                <Button type="submit" variant="secondary">
-                  {STREMIO.disconnect}
-                </Button>
-              </PlainForm>
-            )}
-          </div>
-          {panel.connected && (
-            <p id="stremio-renovar" className="text-meta text-ink-2">
-              {STREMIO.renewHint}
-            </p>
-          )}
-          <p className="text-meta text-ink-2">{STREMIO.trakt}</p>
-          <StremioQuestionList
-            slug={slug}
-            questions={panel.questions}
-            back="pagina"
-          />
-        </>
+        <StremioControls
+          slug={slug}
+          name={name}
+          panel={panel}
+          fresh={answer === 'conectado'}
+        />
       ) : (
         <p className="text-ink-2">{STREMIO.otherOwner}</p>
       )}

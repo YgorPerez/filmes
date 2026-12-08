@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react'
 import { cx } from './cx'
+import { fadeOf, useHiddenEdges } from './hidden-edges'
 
 // The segmented control as links (#992): two to four views of one page
 // (Filmes · Séries, Data · Nota prevista), each its own address, so the
@@ -10,6 +11,9 @@ import { cx } from './cx'
 // than the phone's width holds keep one line and the track scrolls
 // sideways, so they never wrap into a second row of buttons (#1044).
 // With `route`, the router opens a view of the same path (#1041).
+// A scrolling track fades at the edge that hides more views, and opens with
+// the current one in sight (#1098): "Con…" clipped at 390px read as the
+// end of the row.
 
 export function SegmentedLinks({
   label,
@@ -35,9 +39,13 @@ export function SegmentedLinks({
    */
   route?: boolean
 }) {
+  const { ref, edges } = useHiddenEdges(scroll)
   return (
     <nav
+      ref={ref}
       aria-label={label}
+      data-more={edges || undefined}
+      style={fadeOf(edges)}
       className={cx(
         'flex w-full rounded-md bg-sunken p-1 font-ui',
         scroll && 'overflow-x-auto',

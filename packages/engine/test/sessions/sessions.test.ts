@@ -193,6 +193,15 @@ describe('recomendar opens the Session', () => {
             })),
           ]),
         ),
+        // The film's own lines come back too (#1094).
+        filmLines: f.filmLines.map((e) => ({
+          text: e.text,
+          source: e.source,
+          date: e.date,
+          strength: e.strength,
+          kind: e.kind,
+          against: e.contribution < 0,
+        })),
       })),
     )
   })

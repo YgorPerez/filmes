@@ -7,10 +7,12 @@
 // of #492.
 
 import { Effect } from 'effect'
+import { displayTitlesOf } from '../../catalog/title.ts'
 import { yamlToJson, type YamlMapping } from '../../data/yaml.ts'
 import { readHousehold } from '../../households/households.ts'
 import { resolvePerson } from '../../people/people.ts'
 import { engineError } from '../../runtime/EngineError.ts'
+import { Sqlite } from '../../sqlite/Sqlite.ts'
 import { readableReactions, type ReportLevel } from '../../sessions/facts.ts'
 import { readSession, sessionVersions } from '../../sessions/file.ts'
 import {
@@ -227,7 +229,24 @@ export const groupStats = (request: GroupStatsRequest) =>
     const group = yield* groupOf(request)
     const { people } = group
     const sessions = yield* groupSessions(group, request.period ?? 'all')
-    const chosen = sessions.flatMap(choiceOf)
+    const stored = sessions.flatMap(choiceOf)
+    const swapped = mostSwapped(
+      sessions,
+      yield* cartazSeen(sessions.map((s) => s.summary.id)),
+    )
+    // The Título brasileiro first (#470, #1095): a Session recorded before
+    // keeps the Catálogo's title, so the Catálogo's display title wins and
+    // the stored one stays for a film it no longer has.
+    const titles = yield* (yield* Sqlite).read((db) =>
+      displayTitlesOf(db, [
+        ...stored.map((c) => c.film),
+        ...swapped.map((s) => s.film),
+      ]),
+    )
+    const chosen = stored.map((c) => ({
+      ...c,
+      title: titles.get(c.film) ?? c.title,
+    }))
     return {
       people,
       sessions: sessions.length,
@@ -235,10 +254,10 @@ export const groupStats = (request: GroupStatsRequest) =>
       versionsPerSession: meanVersions(sessions),
       chosen,
       pickedBy: tally(chosen.flatMap((c) => c.pickedBy)),
-      mostSwapped: mostSwapped(
-        sessions,
-        yield* cartazSeen(sessions.map((s) => s.summary.id)),
-      ),
+      mostSwapped: swapped.map((s) => ({
+        ...s,
+        title: titles.get(s.film) ?? s.title,
+      })),
       moods: tally(sessions.flatMap((s) => askedIn(s.front, 'moods'))),
       constraints: tally(
         sessions.flatMap((s) => askedIn(s.front, 'constraints')),

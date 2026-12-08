@@ -50,6 +50,7 @@ import {
   type SessionEditRefusal,
 } from '#/content/session-edit'
 import {
+  READ_SENTENCE,
   draftOf,
   parseSessionEdit,
   parseSessionRequest,
@@ -109,6 +110,9 @@ export type SessionItem = {
    * once it is gone; null or absent without one, or one she does not
    * see. */
   household?: { name: string | null; deleted: boolean } | null
+  /** Told only by Como foi (#1074): the page offers Contar, not Corrigir
+   * (#1076). */
+  partial?: true
 }
 
 /** A Programa as the form offers it: its name, what it marks, and
@@ -209,6 +213,7 @@ function item(
       (s.household.name === null && !s.household.deleted)
         ? null
         : { name: s.household.name, deleted: s.household.deleted },
+    ...(s.partial && { partial: true as const }),
   }
 }
 
@@ -235,6 +240,14 @@ export function sessionsFromEngine(
     if (found.exitCode !== 0) return found
     if (found.output === null) return ok(null)
     const byslug = new Map(known.map((p) => [p.person, p]))
+    // A Presente of another Conta is not one to choose, but the Session is
+    // hers too: named as the Cartaz names her, never by slug (#1103).
+    if (found.output.attendees.some((person) => !byslug.has(person))) {
+      const everyone = await people()
+      if (everyone.exitCode !== 0) return everyone
+      for (const p of everyone.output)
+        if (!byslug.has(p.person)) byslug.set(p.person, { ...p, owner: false })
+    }
     return ok({
       id: found.output.id,
       openedAt: found.output.openedAt,
@@ -449,19 +462,17 @@ async function saveProgramAndBack(
   return back(refused === null ? 'programa=salvo' : `erro=${refused}`)
 }
 
-/** "Ler": reads the sentence (`pedido`) and goes back to the form with
- * what the Dono had set and, on top, what the sentence asked
- * (`mergeReadFields`: Presentes, Climas and Parecido added, any other field
- * the sentence's), in a note (`?nota=`); or says why not (`?erro=frase`
- * with no sentence, `frase-longa` when the engine will not read it). */
-async function readSentence(
-  form: FormData,
+/** What the sentence `text` asks, as the form's fields: the Casa it
+ * names gives its members as Presentes and its defaults, under what the
+ * sentence asked; and what the page says of it. Or the redirect saying why
+ * not (`frase-longa` when the engine will not read it). */
+async function sentenceFields(
+  text: string,
   owner: string,
   sessions: Sessions,
-  notes: Notes,
-): Promise<Response> {
-  const text = field(form, 'pedido')
-  if (text === undefined) return seeOther('/sessoes/nova?erro=frase')
+): Promise<
+  { fields: Partial<SessionRequestForm>; reading: PageReading } | Response
+> {
   const read = await sessions.read(text, owner)
   if (read.exitCode !== 0) {
     if (read.output.error.code === 'invalid_usage')
@@ -476,22 +487,85 @@ async function readSentence(
     theirs?.exitCode === 0
       ? theirs.output.find((h) => h.household === named)
       : undefined
-  // The Casa's members join the Presentes and its defaults go under what
-  // the sentence asked.
-  const draft = draftOf(form)
-  const base = household
-    ? mergeReadFields(draft, {
-        ...household.defaults,
-        attendees: household.members,
-      })
-    : draft
+  const base: Partial<SessionRequestForm> = household
+    ? mergeReadFields<Partial<SessionRequestForm>>(
+        {},
+        { ...household.defaults, attendees: household.members },
+      )
+    : {}
+  return {
+    fields: mergeReadFields(base, read.output.request),
+    reading: pageReading(read.output),
+  }
+}
+
+/** "Ler": reads the sentence (`pedido`) and goes back to the form with
+ * what the Dono had set and, on top, what the sentence asked
+ * (`mergeReadFields`: Presentes, Climas and Parecido added, any other field
+ * the sentence's), in a note (`?nota=`); or says why not (`?erro=frase`
+ * with no sentence, `frase-longa` when the engine will not read it). */
+async function readSentence(
+  form: FormData,
+  owner: string,
+  sessions: Sessions,
+  notes: Notes,
+): Promise<Response> {
+  const text = field(form, 'pedido')
+  if (text === undefined) return seeOther('/sessoes/nova?erro=frase')
+  const read = await sentenceFields(text, owner, sessions)
+  if (read instanceof Response) return read
   const token = notes.remember({
     warnings: [],
     addition: null,
-    form: mergeReadFields(base, read.output.request),
-    reading: pageReading(read.output),
+    form: mergeReadFields(draftOf(form), read.fields),
+    reading: read.reading,
   })
   return seeOther(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
+}
+
+/** The request Recomendar opens (#1071). A sentence "Ler" did not read
+ * (`pedido` differs from `pedido-lido`, the one it read) is read here,
+ * under the form: what the Dono set wins, the lists join, and the default
+ * Regra gives way to the sentence's. With the reading, to say on the
+ * Cartaz. Or the redirect saying why not. */
+async function requestToOpen(
+  form: FormData,
+  owner: string,
+  sessions: Sessions,
+): Promise<
+  { request: SessionRequestForm; reading: PageReading | null } | Response
+> {
+  const parsed = parseSessionRequest(form)
+  const text = field(form, 'pedido')
+  const unread = text !== undefined && field(form, READ_SENTENCE) !== text
+  const refuse = (refusal: SessionRequestRefusal) =>
+    seeOther(`/sessoes/nova?erro=${refusal}`)
+  if (!unread)
+    return 'refused' in parsed
+      ? refuse(parsed.refused)
+      : { request: parsed.ok, reading: null }
+  // Nobody checked is no refusal yet: the sentence may name them.
+  if ('refused' in parsed && parsed.refused !== 'presentes')
+    return refuse(parsed.refused)
+  const read = await sentenceFields(text, owner, sessions)
+  if (read instanceof Response) return read
+  const set = 'ok' in parsed ? parsed.ok : draftOf(form)
+  const { rule, ...rest } = set
+  const explicit = rule === 'default' && read.fields.rule ? rest : set
+  const request = mergeReadFields(read.fields, explicit)
+  const attendees = request.attendees ?? []
+  if (attendees.length === 0) return refuse('presentes')
+  if (request.rule === 'by' && !attendees.includes(request.by ?? ''))
+    return refuse('de')
+  return {
+    request: {
+      ...request,
+      attendees,
+      moods: request.moods ?? [],
+      rule: request.rule ?? 'default',
+    },
+    reading: read.reading,
+  }
 }
 
 /** The Casas of the Dono `owner`; none from a Sessions without them. */
@@ -723,14 +797,17 @@ export async function sessionRequestAction(
     return applyHousehold(form, household, poster.person, sessions, notes)
   const today = field(form, 'continuar')
   if (today !== undefined) return continueIn(today, form, notes)
-  const parsed = parseSessionRequest(form)
-  if ('refused' in parsed)
-    return seeOther(`/sessoes/nova?erro=${parsed.refused}`)
-  const opened = await sessions.open(parsed.ok, poster.person)
+  const asked = await requestToOpen(form, poster.person, sessions)
+  if (asked instanceof Response) return asked
+  const opened = await sessions.open(asked.request, poster.person)
   if (opened.exitCode !== 0)
     return seeOther(`/sessoes/nova?erro=${refusalOf(opened)}`)
   const { id, warnings } = opened.output
-  const token = notes.remember({ warnings, addition: null })
+  const token = notes.remember({
+    warnings,
+    addition: null,
+    ...(asked.reading && { reading: asked.reading }),
+  })
   return seeOther(
     `/sessoes/${encodeURIComponent(id)}?feito=aberta${token ? `&nota=${token}` : ''}`,
   )

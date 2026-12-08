@@ -17,13 +17,15 @@ export function FilmCover({
   sizes,
   load = 'lazy',
   small = false,
-  className = '',
+  className,
 }: {
   poster: string | null
   title: string
   sizes: string
   load?: ImageLoad
   small?: boolean
+  /** The tape's width; a `small` one without it is 40px, so a row of
+   * initials keeps one height whatever the letter (#1105). */
   className?: string
 }) {
   const [broken, setBroken] = useState(false)
@@ -35,7 +37,7 @@ export function FilmCover({
   }, [])
   return (
     <TapeCase
-      className={className}
+      className={className ?? (small ? 'w-10' : '')}
       cover={
         poster && !broken ? (
           <TmdbImage

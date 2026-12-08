@@ -90,6 +90,9 @@ export const SESSIONS = {
     /** The head's edit buttons of an open Session (#548): Editar Presentes
      * and Editar pedido, out of the ⋯ menu too. */
     editPeople: 'Pessoas',
+    /** Before the Presentes' names in the head, for the screen reader
+     * (#1090). */
+    attendeesLabel: 'Presentes:',
     editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
     /** Before "Contar como foi": "Já viu" to one Presente alone (#966). */
@@ -146,6 +149,12 @@ export const SESSIONS = {
         ? `${ambiguity(words, candidates)}.`
         : `${ambiguity(words, candidates)}. Diga qual na próxima vez.`,
     additionTaste: 'Para guardar um gosto,',
+    /** The sentence of Nova Sessão, read by Recomendar (#1071). */
+    sentenceRead: (labels: readonly string[]) =>
+      `Da sua frase, entendi: ${labels.join(', ')}.`,
+    sentenceNothing: 'Não consegui tirar nada da sua frase para o pedido.',
+    sentenceLeftOut: (words: readonly string[]) =>
+      `Deixei ${runs(words)} de fora.`,
     closed: 'Fechada',
     /** A told Session opens with what they saw (#272); plain words, no
      * tape jargon (#1043). */
@@ -172,6 +181,8 @@ export const SESSIONS = {
     back: 'Voltar à Sessão',
     redo: 'Refazer com estes Presentes',
     correct: 'Continuar para a correção',
+    /** While the redo runs, the page from before stays (#1084). */
+    redoing: 'Refazendo a lista…',
     refusals: {
       vazio: 'Escolha pelo menos uma Pessoa.',
       falha:
@@ -252,8 +263,19 @@ export const SESSIONS = {
       onlyOurs: 'só no que vocês têm',
       child: (age: string) =>
         age === '0' ? 'com criança' : `com criança de ${age} anos`,
-      /** The years, the language and the triggers, counted. */
-      more: (n: number) => `+ ${n} ${n === 1 ? 'limite' : 'limites'}`,
+      /** The years, the language, the triggers and the votes, each as the
+       * Cartaz's label says it (#1103). */
+      years: (since: number | null, until: number | null) =>
+        until === null
+          ? `de ${since} em diante`
+          : since === null
+            ? `até ${until}`
+            : `entre ${since} e ${until}`,
+      language: (code: string) => `idioma original: ${code}`,
+      triggers: (themes: readonly string[]) =>
+        `sem ${themes.map((t) => `“${t}”`).join(', ')}`,
+      minVotes: (votes: number) =>
+        `${votes.toLocaleString('pt-BR')}+ votos no IMDb`,
       /** The filter sheet's values but the Climas, counted (#1040): a
        * genre she included is a filter, not a limit. */
       filters: (n: number) => `+ ${n} ${n === 1 ? 'filtro' : 'filtros'}`,
@@ -296,6 +318,16 @@ export const SESSIONS = {
     language: 'Idioma original',
     languageHint: 'ex.: português',
     child: 'Criança',
+    /** Under a child Programa, as chips (#1103). */
+    youngestAge: 'Idade da criança mais nova',
+    youngestAgeLead:
+      'L deixa só os filmes livres; 10 e 12, até essa classificação.',
+    /** The chips' ages: "L" is 0, a child with no age (only "livre"). */
+    youngestAges: [
+      { value: 0, label: 'L' },
+      { value: 10, label: '10' },
+      { value: 12, label: '12' },
+    ],
     childNone: 'sem criança',
     childNoAge: 'com criança, só filmes livres',
     childAge: (age: number) => (age === 1 ? '1 ano' : `${age} anos`),

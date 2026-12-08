@@ -68,6 +68,14 @@ export const BILLBOARD = {
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
+  /** What "Fato sobre 1 de 2" counts, in the key and the card's hint
+   * (#1093). */
+  coverageLegend: (kind: TitleKind = 'film', each = false) =>
+    `"Fato sobre 1 de 2": quantos Presentes têm um Fato (uma Nota, um Declarado) que leva a ${each ? `cada ${NOUN[kind].one}` : NOUN[kind].this}.`,
+  coverageLabel: (coverage: string, hint: string) => `${coverage}: ${hint}`,
+  /** The dots in words, in the same hint. */
+  dotsLegend:
+    'Os pontos antes de cada motivo dizem a Força: três, forte; dois, moderada; um, fraca.',
   /** The mark of an Evidência against the film (#272), and its key. */
   against: 'pesa contra',
   againstLegend: (kind: TitleKind = 'film') =>
@@ -110,6 +118,9 @@ export const BILLBOARD = {
     predictedHint: (raters: number) =>
       `pela nota de ${plural(raters, 'pessoa', 'pessoas')} de gosto parecido`,
     predictedLabel: (name: string, hint: string) => `${name}: ${hint}`,
+    /** A Presente with no Nota prevista yet (#1093): too few taste
+     * neighbours rated the film. */
+    predictedNone: 'sem previsão ainda',
     why: 'Por que cada um vai gostar',
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
@@ -206,7 +217,13 @@ export const BILLBOARD = {
     /** The Painel chosen, in bold in the bar: "Painel: Desconhecido". */
     panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
+    /** After a mark, in each card, only while focused: the bar's Enviar
+     * without the rest of the list (#1091). */
+    skipToSend: 'Ir para Enviar',
     sending: 'Enviando…',
+    /** The status line while a reply that redoes the list runs: the old
+     * list stays on screen until the new one comes (#1084). */
+    redoing: 'Refazendo a lista…',
     nothing: 'Nada marcado ainda.',
     /** The bar's left side before any mark: only what each card shows
      * (#966; the stars are in its fold). */
@@ -245,7 +262,7 @@ export const BILLBOARD = {
             `estrelas em ${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)}`,
           counts.comments > 0 &&
             plural(counts.comments, 'comentário', 'comentários'),
-          counts.addition && 'o acrescentar',
+          counts.addition && 'um acréscimo ao pedido',
           counts.mood && 'outro Clima',
           (counts.bringBack ?? 0) > 0 && `${counts.bringBack} Trazer de volta`,
         ].filter((item): item is string => typeof item === 'string'),

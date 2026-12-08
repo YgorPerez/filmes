@@ -13,7 +13,8 @@
 // (Já visto, a film line, a guess) is no Motivo.
 //
 // Only Evidence for the film counts: its contribution is positive. The
-// strongest wins; on a tie, the first Presente's, then her first line. The
+// strongest wins, a Wikidata genre's high Notas only with no other line
+// (#1088); on a tie, the first Presente's, then her first line. The
 // Presentes who share a Motivo are every one with a line for the film that
 // reads as the same Motivo.
 
@@ -88,10 +89,77 @@ export const readLine = (text: string): Omit<FilmReason, 'people'> | null => {
   return null
 }
 
+/** What links the film to an entity Motivo (#1088): a Declarado about
+ * the entity, or the content path's link. The section's title says "gosta
+ * de" only for a Declarado or a link capped at strong (Teto do elo); a
+ * weaker one names the link alone ("Com Stephen Root, de Corra!"). */
+export type ReasonLink =
+  | 'stated'
+  | 'director'
+  | 'series'
+  | 'creator'
+  | 'writer'
+  | 'cast'
+  | 'cinematography'
+  | 'producer'
+  | 'genre'
+
+const SEED_LINK: Readonly<Record<string, ReasonLink>> = {
+  de: 'director',
+  'escrito por': 'writer',
+  'com fotografia de': 'cinematography',
+  'produzido por': 'producer',
+  'criada por': 'creator',
+  com: 'cast',
+  'da série': 'series',
+}
+
+const NODE_LINK: Readonly<Record<string, ReasonLink>> = {
+  'dirigido por': 'director',
+  'escrito por': 'writer',
+  'da série': 'series',
+  'do gênero': 'genre',
+  'com fotografia de': 'cinematography',
+  'produzido por': 'producer',
+  'criada por': 'creator',
+}
+
+const SEED_LINE = new RegExp(
+  String.raw`^${SEED} (.+?)${OWN}, também (de|escrito por|com fotografia de|produzido por|criada por|com|da série) .+$`,
+  'u',
+)
+const NODE_LINE = new RegExp(
+  String.raw`^(dirigido por|escrito por|da série|do gênero|com fotografia de|produzido por|criada por) .+?, ${HIGH}`,
+  'u',
+)
+const CAST_LINE = new RegExp(String.raw`^com .+? no elenco, ${HIGH}`, 'u')
+const STATED_LINE = /^(?:disse|segundo o Dono,) "/u
+
+/** The link of an entity Motivo's line and, for a seed line, the film it
+ * starts from ("Corra! (2017)"); null for any other line. */
+export const readLink = (
+  text: string,
+): { readonly link: ReasonLink; readonly seed?: string } | null => {
+  if (STATED_LINE.test(text)) return { link: 'stated' }
+  const seed = SEED_LINE.exec(text)
+  if (seed !== null) {
+    const link = SEED_LINK[seed[2] ?? '']
+    return link === undefined ? null : { link, seed: seed[1] ?? '' }
+  }
+  const node = NODE_LINE.exec(text)
+  if (node !== null) {
+    const link = NODE_LINK[node[1] ?? '']
+    return link === undefined ? null : { link }
+  }
+  return CAST_LINE.test(text) ? { link: 'cast' } : null
+}
+
 export const sameReason = (
   a: Omit<FilmReason, 'people'>,
   b: Omit<FilmReason, 'people'>,
 ) => a.kind === b.kind && a.name === b.name
+
+const genreAggregate = (text: string) => readLink(text)?.link === 'genre'
 
 /** The film's Motivo from each Presente's Evidence (by slug, in the
  * Presentes' order, the strongest first), or null when no line for the
@@ -105,11 +173,22 @@ export const filmReason = (
       const reason = readLine(line.text)
       return reason === null
         ? []
-        : [{ person, reason, contribution: line.contribution }]
+        : [
+            {
+              person,
+              reason,
+              contribution: line.contribution,
+              text: line.text,
+            },
+          ]
     }),
   )
+  // A Wikidata genre held up by her high Notas ("do gênero filme sobre
+  // crimes, como 3 filmes...") is the Motivo only when no other line is
+  // (#1088): a person or a film she liked says more.
+  const telling = read.filter((r) => !genreAggregate(r.text))
   let strongest: (typeof read)[number] | undefined
-  for (const candidate of read)
+  for (const candidate of telling.length > 0 ? telling : read)
     if (
       strongest === undefined ||
       candidate.contribution > strongest.contribution

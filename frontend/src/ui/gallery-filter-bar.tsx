@@ -1,9 +1,12 @@
 import { useCallback, type ReactNode } from 'react'
 import {
+  GALLERY_AGE_RATINGS,
   GALLERY_PATH,
   GALLERY_SORTS,
   filtersOn,
   galleryListState,
+  OTHER_FILTERS,
+  type OtherFilter,
   gallerySearch,
   withListState,
   type GallerySearch,
@@ -26,7 +29,11 @@ import { GALLERY } from './gallery.copy'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
-import { ListFilterControls, useLearned } from './list-filters'
+import {
+  ListFilterControls,
+  useLearned,
+  type OtherFilterChip,
+} from './list-filters'
 
 // The Galeria's filters (#989, map #985): the band over the grid, with
 // "Filtros" and what is on, and the design system's sheet, where every
@@ -75,6 +82,14 @@ const SORT_OPTIONS = GALLERY_SORTS.map((sort) => ({
   label: GALLERY.sorts[sort],
 }))
 
+const AGE_RATING_OPTIONS = [
+  { value: '', label: GALLERY.any },
+  ...GALLERY_AGE_RATINGS.map((rating) => ({
+    value: String(rating),
+    label: GALLERY.ageRatingOf(rating),
+  })),
+]
+
 const SEEN_OPTIONS = [
   { value: '', label: GALLERY.seenAny },
   { value: 'sim', label: GALLERY.seenYes },
@@ -84,7 +99,7 @@ const SEEN_OPTIONS = [
 /** A select over the draft (`change`), or a plain form's field. */
 const selectProps = (
   search: GallerySearch,
-  name: 'ordem' | 'nota' | 'votos',
+  name: 'ordem' | 'nota' | 'votos' | 'classificacao',
   change: ((patch: Record<string, unknown>) => void) | undefined,
 ) =>
   change
@@ -148,7 +163,7 @@ function Extras({
 }) {
   const change = (patch: Record<string, unknown>) =>
     set?.(gallerySearch({ ...search, ...patch }))
-  const select = (name: 'ordem' | 'nota' | 'votos') =>
+  const select = (name: 'ordem' | 'nota' | 'votos' | 'classificacao') =>
     selectProps(search, name, set && change)
   const toggle = (name: 'lista' | 'maior_nota', label: string) => (
     <ExtraToggle
@@ -177,6 +192,12 @@ function Extras({
           {...select('votos')}
         />
       </div>
+      <Select
+        label={GALLERY.ageRating}
+        hint={GALLERY.ageRatingHint}
+        options={AGE_RATING_OPTIONS}
+        {...select('classificacao')}
+      />
       {marks.marks && (
         <Segmented
           label={GALLERY.seen}
@@ -264,6 +285,44 @@ function PlainFilters({
 
 const asItIs = (draft: GallerySearch) => draft
 
+/** A chip's words for a filter that is no list's value (#1102). */
+function chipLabel(
+  key: OtherFilter,
+  search: GallerySearch,
+  topRated: number,
+): string {
+  switch (key) {
+    case 'nota':
+      return GALLERY.chips.nota(search.nota ?? 0)
+    case 'votos':
+      return GALLERY.chips.votos(search.votos ?? 0)
+    case 'classificacao':
+      return GALLERY.chips.classificacao(search.classificacao ?? 'L')
+    case 'visto':
+      return search.visto === 'sim' ? GALLERY.seenYes : GALLERY.seenNo
+    case 'lista':
+      return GALLERY.watchlist
+    case 'maior_nota':
+      return GALLERY.topRated(topRated)
+  }
+}
+
+/** Every filter on that is no list's value, each a chip with the query
+ * without it (#1102): before, "Não vi" and "nota 8+" were only in the
+ * sheet. */
+const otherChips = (
+  search: GallerySearch,
+  topRated: number,
+): ReadonlyArray<OtherFilterChip<GallerySearch>> =>
+  OTHER_FILTERS.filter((key) => search[key] !== undefined).map((key) => {
+    const { [key]: _gone, ...without } = search
+    return {
+      key,
+      label: chipLabel(key, search, topRated),
+      without: without as GallerySearch,
+    }
+  })
+
 export type GalleryFilterBarProps = {
   options: GalleryView['options']
   search: GallerySearch
@@ -332,6 +391,7 @@ export function GalleryFilterBar({
       onFound={learn}
       noun={noun}
       on={filtersOn}
+      others={(applied) => otherChips(applied, options.topRated.size)}
       extra={(draft, set) => <Extras search={draft} set={set} marks={flags} />}
     />
   )

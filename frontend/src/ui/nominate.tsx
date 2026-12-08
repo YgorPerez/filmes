@@ -1,22 +1,33 @@
 import type { FilmMatch } from '@filmes/engine'
 import { useState } from 'react'
+import {
+  NOMINATE_POST,
+  type LinkNominateReply,
+} from '#/content/nominate-address'
+import { readNominateCheck } from '#/content/nominate-check'
 import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { CatalogCombobox } from './catalog-combobox'
-import { filmOptions } from './search-items'
 import { buttonVariants } from './session-actions'
 import { useHydrated } from './kit/fetch-form'
 import { FIELD } from './kit/field'
-import { useSearchCovers } from './kit/search-covers'
+import { useLiveSearch } from './kit/live-search'
 import { Alert } from './kit/status'
 import { NOMINATE } from './nominate.copy'
-import { filmItem, foundTitle } from './search-items'
-import { SearchResultRow } from './search-result-row'
+import {
+  NominateButton,
+  NominateResults,
+  useNominationCheck,
+  type CheckNominations,
+  type NominateRefusals,
+} from './nominate-results'
+import { foundTitle } from './search-items'
 
 // The Indicação of the Link da Sessão (#506): a Presente searches the
 // Catálogo and puts one film forward. A plain GET search and a POST per
-// film, so it works before the JavaScript. The engine says whether the
-// film entered; a refusal comes back with its reason.
+// film, so it works before the JavaScript. The films that would not enter
+// say why before anyone taps (#1077), in the same rows as the Cartaz's
+// sheet (`nominate-results.tsx`); with the JavaScript, the search runs as
+// she types and a refusal answers on the page, without a reload.
 
 /** The link the page posts with. */
 export interface NominateLink {
@@ -61,59 +72,30 @@ export function NominateInvite({ href }: { href: string }) {
   )
 }
 
-/** The films of the search, each with its Indicar. */
-function NominateResults({
-  answer,
+/** One film's Indicar before the JavaScript: a form that posts it with
+ * the link; off on a film the check refused. */
+function NominateForm({
+  film,
   link,
+  wontEnter,
 }: {
-  answer: SearchAnswer
+  film: FilmMatch
   link: NominateLink
+  wontEnter: boolean
 }) {
-  if ('refused' in answer)
-    return (
-      <Alert>
-        {answer.refused === 'curta' ? NOMINATE.short : NOMINATE.unavailable}
-      </Alert>
-    )
-  return <FoundFilms films={answer.found.films} link={link} />
-}
-
-/** The films a search found, each with its Indicar. */
-function FoundFilms({
-  films,
-  link,
-}: {
-  films: readonly FilmMatch[]
-  link: NominateLink
-}) {
-  const covers = useSearchCovers(films.map((f) => f.id))
-  if (films.length === 0) return <p className="text-fg-2">{NOMINATE.none}</p>
   return (
-    <ul className="flex flex-col gap-sm">
-      {films.map((film) => (
-        <li key={film.id}>
-          <form
-            method="post"
-            action="/participar/indicar/enviar"
-            className="flex flex-wrap items-center justify-between gap-sm"
-          >
-            <LinkFields link={link} />
-            <input type="hidden" name="filme" value={film.id} />
-            <SearchResultRow
-              item={filmItem(film)}
-              poster={covers[film.id] ?? null}
-            />
-            <button
-              type="submit"
-              aria-label={NOMINATE.nominateFilm(foundTitle(film).title)}
-              className={buttonVariants({ variant: 'commit' })}
-            >
-              {NOMINATE.nominate}
-            </button>
-          </form>
-        </li>
-      ))}
-    </ul>
+    <form method="post" action={NOMINATE_POST}>
+      <LinkFields link={link} />
+      <input type="hidden" name="filme" value={film.id} />
+      <button
+        type="submit"
+        disabled={wontEnter}
+        aria-label={NOMINATE.nominateFilm(foundTitle(film).title)}
+        className={buttonVariants({ variant: 'commit' })}
+      >
+        {NOMINATE.nominate}
+      </button>
+    </form>
   )
 }
 
@@ -152,81 +134,138 @@ function NominateSearch({
   )
 }
 
-/** The search with the JavaScript: the Catálogo combobox, then the film
- * picked with its Indicar. */
+/** What the page's script sends: the link's fields and the film. */
+export type SendLinkNominate = (form: FormData) => Promise<LinkNominateReply>
+
+/** The app's: the form to `NOMINATE_POST`, asking for JSON back. */
+const postLinkNominate: SendLinkNominate = (form) =>
+  fetch(NOMINATE_POST, {
+    method: 'POST',
+    body: form,
+    headers: { Accept: 'application/json' },
+  })
+    .then((response) =>
+      response.ok ? (response.json() as Promise<LinkNominateReply>) : null,
+    )
+    .catch(() => null)
+    .then((reply) => reply ?? { error: true })
+
+/** The search with the JavaScript (#1077): it runs as she types, the films
+ * are marked with why they would not enter, and Indicar posts in the
+ * background: a refusal stays on the page, the film that went in goes to
+ * the film list. */
 function LiveNominate({
   link,
   query,
   answer,
+  refusals,
+  search,
+  check,
+  send,
+  go,
 }: {
   link: NominateLink
   query: string
   answer: SearchAnswer | null
+  refusals: NominateRefusals | undefined
+  search: (text: string) => Promise<SearchAnswer | null>
+  check: CheckNominations
+  send: SendLinkNominate
+  go: (href: string) => void
 }) {
-  const [picked, setPicked] = useState<FilmMatch | null>(null)
-  const covers = useSearchCovers(picked ? [picked.id] : [])
+  const { refusals: marks, hear } = useNominationCheck(check, refusals)
+  const live = useLiveSearch(true, query, answer, search, hear)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [reply, setReply] = useState<string | null>(null)
+
+  const nominate = async (film: FilmMatch) => {
+    const form = new FormData()
+    form.append('sessao', link.session)
+    form.append('chave', link.token)
+    form.append('presente', link.person)
+    form.append('filme', film.id)
+    setBusy(film.id)
+    setReply(null)
+    const sent = await send(form)
+    if ('next' in sent) {
+      go(sent.next)
+      return
+    }
+    setBusy(null)
+    setReply(
+      'refused' in sent ? NOMINATE.refused(sent.refused) : NOMINATE.failed,
+    )
+  }
+
   return (
     <div className="flex flex-col gap-lg">
-      <CatalogCombobox
-        label={NOMINATE.label}
-        initial={answer}
-        initialQuery={query}
-        search={(text) =>
-          readNominateSearch({
-            data: {
-              sessao: link.session,
-              chave: link.token,
-              presente: link.person,
-              buscar: text,
-            },
-          })
-        }
-        optionsOf={filmOptions}
-        onPick={setPicked}
-      />
-      {picked && (
-        <form
-          method="post"
-          action="/participar/indicar/enviar"
-          className="flex flex-wrap items-center justify-between gap-sm rounded-md border border-line bg-raised p-lg"
-        >
-          <LinkFields link={link} />
-          <input type="hidden" name="filme" value={picked.id} />
-          <SearchResultRow
-            item={filmItem(picked)}
-            poster={covers[picked.id] ?? null}
+      <label className="flex flex-col gap-xs">
+        <span className="text-control-s">{NOMINATE.label}</span>
+        <input
+          type="search"
+          value={live.query}
+          onChange={(event) => live.setQuery(event.target.value)}
+          autoComplete="off"
+          className={`${FIELD} w-full`}
+        />
+      </label>
+      {reply !== null && <Alert>{reply}</Alert>}
+      <div aria-live="polite" className="flex flex-col gap-sm">
+        {live.searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
+        {live.answer && (
+          <NominateResults
+            answer={live.answer}
+            refusals={marks}
+            action={(film, wontEnter) => (
+              <NominateButton
+                film={film}
+                busy={busy}
+                wontEnter={wontEnter}
+                onNominate={nominate}
+              />
+            )}
           />
-          <button
-            type="submit"
-            aria-label={NOMINATE.nominateFilm(foundTitle(picked).title)}
-            className={buttonVariants({ variant: 'commit' })}
-          >
-            {NOMINATE.nominate}
-          </button>
-        </form>
-      )}
+        )}
+      </div>
     </div>
   )
 }
 
-/** The page: the search, its films, and what the last nomination said. */
+/** The app's way to the film list once the film went in. */
+const goTo = (href: string) => window.location.assign(href)
+
+/** The page: the search, its films, and what the last nomination said.
+ * `search`, `check`, `send` and `go` are the app's unless a story or a
+ * test gives its own. */
 export function NominatePage({
   link,
   query,
   answer,
+  refusals,
   refusal,
   failed,
   back,
+  search,
+  check,
+  send = postLinkNominate,
+  go = goTo,
 }: {
   link: NominateLink
   query: string
   answer: SearchAnswer | null
+  /** What the check said of `answer`'s films, on the server. */
+  refusals?: NominateRefusals
   /** The engine's reason for the last film, when it did not enter. */
   refusal: string | null
   failed: boolean
   back: string
+  search?: (text: string) => Promise<SearchAnswer | null>
+  check?: CheckNominations
+  send?: SendLinkNominate
+  go?: (href: string) => void
 }) {
-  const live = useHydrated()
+  const hydrated = useHydrated()
+  const [apps] = useState(() => linkCalls(link))
   return (
     <section aria-labelledby="indicar" className="flex flex-col gap-lg">
       <h1
@@ -238,12 +277,29 @@ export function NominatePage({
       <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
       {refusal !== null && <NominateRefusal reason={refusal} />}
       {failed && <Alert>{NOMINATE.failed}</Alert>}
-      {live ? (
-        <LiveNominate link={link} query={query} answer={answer} />
+      {hydrated ? (
+        <LiveNominate
+          link={link}
+          query={query}
+          answer={answer}
+          refusals={refusals}
+          search={search ?? apps.search}
+          check={check ?? apps.check}
+          send={send}
+          go={go}
+        />
       ) : (
         <>
           <NominateSearch link={link} query={query} />
-          {answer && <NominateResults answer={answer} link={link} />}
+          {answer && (
+            <NominateResults
+              answer={answer}
+              refusals={refusals ?? {}}
+              action={(film, wontEnter) => (
+                <NominateForm film={film} link={link} wontEnter={wontEnter} />
+              )}
+            />
+          )}
         </>
       )}
       <a
@@ -257,4 +313,21 @@ export function NominatePage({
       </a>
     </section>
   )
+}
+
+/** The app's search and check for the link. */
+const linkCalls = (link: NominateLink) => {
+  const fields = {
+    sessao: link.session,
+    chave: link.token,
+    presente: link.person,
+  }
+  return {
+    search: (text: string) =>
+      readNominateSearch({ data: { ...fields, buscar: text } }),
+    check: ((films) =>
+      readNominateCheck({
+        data: { ...fields, filmes: [...films] },
+      })) satisfies CheckNominations,
+  }
 }

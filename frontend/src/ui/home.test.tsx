@@ -18,6 +18,7 @@ import type {
 } from '#/platform/setup-guide'
 import { Home } from './home'
 import { HOME } from './home.copy'
+import { SHOWS } from './show-progress.fixture'
 
 afterEach(cleanup)
 
@@ -433,5 +434,96 @@ describe('Home, the setup guide, never blocking', () => {
     expect(html.indexOf('Pedir filme')).toBeLessThan(
       html.indexOf('Para começar'),
     )
+  })
+})
+
+describe('Home, the first visit (#1109)', () => {
+  it('before the first Nota, shows only the guide, with one call to action', () => {
+    const { container } = show(guiding({}, 0))
+    expect(guide()).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Pedir filme' })).toBeNull()
+    expect(screen.queryByText('Sua primeira Sessão aparece aqui.')).toBeNull()
+    // The one velvet: rating what she saw; the import is a plain link.
+    expect([...velvet(container)].map((a) => a.textContent)).toEqual([
+      HOME.guide.steps.taste.ratingMode,
+    ])
+    expect(href('Importar')).toBe('/meu-gosto/importar')
+    // The connector waits for her Notas.
+    expect(container.textContent).not.toContain('Conector no Claude')
+    expect(
+      screen.queryByRole('button', { name: 'Ver como conectar' }),
+    ).toBeNull()
+  })
+
+  it('keeps Continuar assistindo and the Stremio question under the guide (#1128)', () => {
+    const { container } = render(
+      <Home
+        home={{ ...SET_UP, ...guiding({}, 0) }}
+        shows={SHOWS}
+        reminder={<section aria-label="Perguntas do Stremio" />}
+        toTell="/contar"
+      />,
+    )
+    const html = container.innerHTML
+    const shows = screen.getByRole('heading', { name: 'Continuar assistindo' })
+    const stremio = screen.getByRole('region', { name: 'Perguntas do Stremio' })
+    expect(html.indexOf('Para começar')).toBeLessThan(
+      html.indexOf('Continuar assistindo'),
+    )
+    expect(
+      guide()!.compareDocumentPosition(stremio) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(shows).toBeTruthy()
+    // The rest still waits for her first Nota.
+    expect(screen.queryByRole('link', { name: 'Pedir filme' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Mais em Hoje' })).toBeNull()
+  })
+
+  it('with no show and no question, the first visit is still the guide alone', () => {
+    const { container } = render(
+      <Home
+        home={{ ...SET_UP, ...guiding({}, 0) }}
+        shows={{ ...SHOWS, watching: [] }}
+        reminder={null}
+      />,
+    )
+    expect(container.querySelectorAll('main > *')).toHaveLength(1)
+  })
+
+  it('keeps what comes after for once she has a Nota', () => {
+    show(guiding({}, 1))
+    expect(href('Pedir filme')).toBe('/sessoes/nova')
+    expect(guide()!.textContent).toContain('Conector no Claude')
+  })
+
+  it('an import with no Nota counted yet opens the rest too', () => {
+    show(guiding({ taste: 'done' }, 0))
+    expect(href('Pedir filme')).toBe('/sessoes/nova')
+  })
+
+  it('Meu gosto skipped before a Nota: the home asks for a film, with no guide and no connector', () => {
+    show(guiding({ taste: 'skipped' }, 0))
+    expect(href('Pedir filme')).toBe('/sessoes/nova')
+    expect(guide()).toBeNull()
+  })
+
+  it('leaves "Para contar" out until she has Notas, and the rest of Hoje after the first visit', () => {
+    const more = () => screen.queryByRole('list', { name: 'Mais em Hoje' })
+    const toTell = () => screen.queryByRole('link', { name: /Para contar/ })
+    render(<Home home={{ ...SET_UP, ...guiding({}, 0) }} toTell="/contar" />)
+    expect(more()).toBeNull()
+    cleanup()
+    render(
+      <Home
+        home={{ ...SET_UP, ...guiding({ taste: 'skipped' }, 0) }}
+        toTell="/contar"
+      />,
+    )
+    expect(more()).toBeTruthy()
+    expect(toTell()).toBeNull()
+    cleanup()
+    render(<Home home={{ ...SET_UP, ...guiding({}, 1) }} toTell="/contar" />)
+    expect(toTell()?.getAttribute('href')).toBe('/contar')
   })
 })

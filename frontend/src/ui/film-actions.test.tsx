@@ -168,9 +168,11 @@ describe('FilmActions', () => {
       ten.closest('form')!.querySelector<HTMLInputElement>('[name=substitui]')
         ?.value,
     ).toBe('vistos:4a1c9e2b7d30')
-    expect(
-      part.getByText(`${FILM_ACTIONS.ratingNow(10)} ${FILM_ACTIONS.rateHint}`),
-    ).toBeTruthy()
+    // Her Nota and its day once, as the scale's name (#1087).
+    const now = FILM_ACTIONS.ratingNow('10', '1 jun 2025')
+    expect(part.getByRole('group', { name: now })).toBeTruthy()
+    expect(part.getByText(FILM_ACTIONS.rateHint)).toBeTruthy()
+    expect(screen.getAllByText(/Sua nota/)).toHaveLength(1)
     expect(part.queryByRole('button', { name: FILM_ACTIONS.seen })).toBeNull()
     // Her Veto is on a genre: it is taken out on Meu gosto, not here.
     expect(part.getByRole('button', { name: FILM_ACTIONS.veto })).toBeTruthy()

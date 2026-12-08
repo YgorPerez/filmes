@@ -1,0 +1,132 @@
+import type { FilmMatch } from '@filmes/engine'
+import { useRef, useState, type ReactNode } from 'react'
+import type { SearchAnswer } from './kit/film-search'
+import { useSearchCovers } from './kit/search-covers'
+import { Alert } from './kit/status'
+import { NOMINATE } from './nominate.copy'
+import { filmItem, foundTitle } from './search-items'
+import { buttonVariants } from './session-actions'
+import { SearchResultRow } from './search-result-row'
+
+// The films of an Indicação's search (#1077), the same on the Cartaz's
+// sheet and on the Link da Sessão: the Catálogo's result row (#924), and
+// on each film that would not enter, why ("Não entra: Veto de Iara a
+// terror"), from the engine's check, before anyone taps Indicar. The
+// Indicar itself is the screen's: a button that posts in the background,
+// or the plain form before the JavaScript.
+
+/** Film → why it would not enter; a film that would is not in it. */
+export type NominateRefusals = Readonly<Record<string, string>>
+
+/** Asks the engine which of `films` would not enter. */
+export type CheckNominations = (
+  films: readonly string[],
+) => Promise<NominateRefusals>
+
+/** The ids of the films `answer` found, as one key. */
+const filmsOf = (answer: SearchAnswer | null) =>
+  answer && 'found' in answer
+    ? answer.found.films.map((film) => film.id).join(' ')
+    : ''
+
+/** The films the check marked so far, and `hear`, for each answer of the
+ * search as it lands (`useLiveSearch`'s `onLand`): each search is checked
+ * once, after its films show, so the results never wait on it. The first
+ * answer is the page's, checked on the server (`initial`). */
+export function useNominationCheck(
+  check: CheckNominations | undefined,
+  /** What the page already checked of its first answer on the server. */
+  initial?: NominateRefusals,
+): {
+  refusals: NominateRefusals
+  hear: (answer: SearchAnswer | null) => void
+} {
+  const [refusals, setRefusals] = useState<Record<string, string>>(() => ({
+    ...initial,
+  }))
+  const checked = useRef(new Set<string>())
+  const hear = (answer: SearchAnswer | null) => {
+    const films = filmsOf(answer)
+    if (!check || films === '' || checked.current.has(films)) return
+    checked.current.add(films)
+    // Each answer only adds marks, so a late one lands too.
+    check(films.split(' ')).then(
+      (found) => setRefusals((before) => ({ ...before, ...found })),
+      () => undefined,
+    )
+  }
+  return { refusals, hear }
+}
+
+/** The Indicar that posts in the background: off while one posts, and
+ * on a film the check refused. */
+export function NominateButton({
+  film,
+  busy,
+  wontEnter,
+  onNominate,
+}: {
+  film: FilmMatch
+  busy: string | null
+  wontEnter: boolean
+  onNominate: (film: FilmMatch) => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={NOMINATE.nominateFilm(foundTitle(film).title)}
+      disabled={busy !== null || wontEnter}
+      onClick={() => onNominate(film)}
+      className={buttonVariants({ variant: 'commit' })}
+    >
+      {busy === film.id ? NOMINATE.sending : NOMINATE.nominate}
+    </button>
+  )
+}
+
+/** Why the film would not enter, after the row's meta. */
+function RefusedMark({ why }: { why: string }) {
+  return <span className="text-error">{NOMINATE.wontEnter(why)}</span>
+}
+
+/** The search's films, each with its Indicar (`action`, told whether the
+ * check refused the film). */
+export function NominateResults({
+  answer,
+  refusals,
+  action,
+}: {
+  answer: SearchAnswer
+  refusals: NominateRefusals
+  action: (film: FilmMatch, refused: boolean) => ReactNode
+}) {
+  const films = 'found' in answer ? answer.found.films : []
+  const covers = useSearchCovers(films.map((f) => f.id))
+  if ('refused' in answer)
+    return (
+      <Alert>
+        {answer.refused === 'curta' ? NOMINATE.short : NOMINATE.unavailable}
+      </Alert>
+    )
+  if (films.length === 0) return <p className="text-fg-2">{NOMINATE.none}</p>
+  return (
+    <ul className="flex flex-col">
+      {films.map((film) => {
+        const why = refusals[film.id]
+        return (
+          <li
+            key={film.id}
+            className="flex flex-wrap items-center justify-between gap-sm border-b border-line py-sm last:border-b-0"
+          >
+            <SearchResultRow
+              item={filmItem(film)}
+              poster={covers[film.id] ?? null}
+              aside={why === undefined ? undefined : <RefusedMark why={why} />}
+            />
+            {action(film, why !== undefined)}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

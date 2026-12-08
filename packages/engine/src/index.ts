@@ -58,6 +58,7 @@ export {
   type BrowsePage,
   type BrowseRequest,
   type BrowseSort,
+  warmGallery,
 } from './catalog/browse.ts'
 export {
   AWARD_STATUSES,
@@ -106,6 +107,7 @@ export {
   type ContentNotes,
   type ContentNotesRequest,
 } from './catalog/content-notes.ts'
+export { CLASSIND_BADGES } from './catalog/age-rating.ts'
 export {
   filmDetails,
   type CastMember,
@@ -441,7 +443,12 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
-export { nominateFilm, type NominateRequest } from './sessions/nominate.ts'
+export {
+  nominateFilm,
+  nominationCheck,
+  type NominateRequest,
+  type NominationCheckRequest,
+} from './sessions/nominate.ts'
 export { storedNominations as sessionNominations } from './sessions/nominations.ts'
 export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
 export {
@@ -525,11 +532,14 @@ export {
 } from './households/households.ts'
 export {
   addToHouseholdList,
+  householdSeen,
   readHouseholdList,
   removeFromHouseholdList,
   type HouseholdList,
   type HouseholdListFilm,
   type HouseholdListInput,
+  type HouseholdSeen,
+  type HouseholdSeenBy,
 } from './households/list.ts'
 export {
   setHouseholdServices,
@@ -831,6 +841,12 @@ export {
   type ChoiceValues,
   type Minimums,
 } from './recommendation/choice-settings.ts'
+export {
+  childAges,
+  childBirthYearSet,
+  type ChildBirthYearResult,
+  type ChildBirthYearSetInput,
+} from './people/child-age.ts'
 export {
   NAME_MAX,
   personRename,
@@ -1275,7 +1291,9 @@ export {
   votesText,
   type Billboard,
   type BillboardDropped,
+  type BillboardEarlier,
   type BillboardFilm,
+  type ChildRating,
   type BillboardLine,
   type BillboardNotes,
   type BillboardPrediction,
@@ -1363,7 +1381,9 @@ export {
   personStats,
   type PersonStats,
   type PersonStatsRequest,
+  type StatsKind,
   type StatsList,
+  type StatsTabs,
 } from './stats/person-stats.ts'
 export type { FilmListProgress } from './stats/progress/film-lists.ts'
 export type {

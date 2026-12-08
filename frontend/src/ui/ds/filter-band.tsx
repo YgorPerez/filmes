@@ -10,7 +10,14 @@ import { Icon } from './icons'
 // The band over the results (#986): the "Filtros" button with how many are
 // on, then each value that is on, in its state, so the filters followed
 // stay in view while the results scroll. A tap on a value takes it out; the
-// band scrolls sideways when it is long.
+// band scrolls sideways when it is long. The screen's filters that are no
+// list's value (a minimum, a mark) come after them as `others`, each a chip
+// that takes it out too (#1102): every filter on has a chip.
+
+export type OtherChip = {
+  readonly key: string
+  readonly label: string
+}
 
 export function FilterBand({
   filters,
@@ -18,6 +25,8 @@ export function FilterBand({
   onChange,
   onOpen,
   count,
+  others = [],
+  onRemoveOther,
 }: {
   filters: FilterState
   /** The value's name, as the sheet shows it. */
@@ -27,6 +36,9 @@ export function FilterBand({
   /** How many filters the button says, when the screen filters more than
    * the band shows (a minimum, an order); the band's own when absent. */
   count?: number
+  /** The other filters on, after the list's values. */
+  others?: ReadonlyArray<OtherChip>
+  onRemoveOther?: (key: string) => void
 }) {
   const on = count ?? activeCount(filters)
   return (
@@ -54,7 +66,7 @@ export function FilterBand({
             onClick={() => onChange(setState(filters, group, value, 'none'))}
             aria-label={`Tirar ${state === 'include' ? label : `sem ${label}`}`}
             className={cx(
-              'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-t-seat-top rounded-b-seat-bottom px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
+              CHIP,
               state === 'include'
                 ? 'bg-brand text-on-brand'
                 : 'bg-excluded text-on-excluded',
@@ -69,6 +81,21 @@ export function FilterBand({
           </button>
         )
       })}
+      {others.map(({ key, label }) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => onRemoveOther?.(key)}
+          aria-label={`Tirar ${label}`}
+          className={cx(CHIP, 'bg-brand text-on-brand')}
+        >
+          <span>{label}</span>
+          <Icon name="close" size={16} />
+        </button>
+      ))}
     </div>
   )
 }
+
+const CHIP =
+  'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-t-seat-top rounded-b-seat-bottom px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'

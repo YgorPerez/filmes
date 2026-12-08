@@ -2,7 +2,7 @@
 // Who watches, in Nova Sessão and in Editar Presentes: a Presente checked
 // below the ruler's minimum gets a link to the rating mode under the chips
 // (#571, #971), and Nova Sessão makes a Pessoa in place (#971).
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { AttendeeOptions, SessionAttendees } from './session-attendees'
 import { PEOPLE as PEOPLE_COPY } from './people.copy'
@@ -89,6 +89,47 @@ describe('the Presentes and the rating mode (#571)', () => {
     expect(
       screen.queryByRole('textbox', { name: /Vai ver com alguém/ }),
     ).toBeNull()
+  })
+})
+
+describe('the redo while it posts (#1084)', () => {
+  it('says the list is being redone and turns the button off', () => {
+    render(
+      <SessionAttendees
+        session={{
+          id: '2026-11-21-1',
+          date: '2026-11-21',
+          request: null,
+          attendees: [{ person: 'bruno', name: 'Bruno', owner: true }],
+          recommendation: [],
+          open: true,
+          chosen: null,
+          moods: [],
+          constraints: [],
+          version: 1,
+          toTell: false,
+          additions: [],
+        }}
+        people={PEOPLE}
+      />,
+    )
+    const redo = screen.getByRole<HTMLButtonElement>('button', {
+      name: SESSIONS.editAttendees.redo,
+    })
+    expect(screen.queryByText(SESSIONS.editAttendees.redoing)).toBeNull()
+    fireEvent.submit(redo.form!, { submitter: redo })
+    expect(screen.getByRole('status').textContent).toBe(
+      SESSIONS.editAttendees.redoing,
+    )
+    expect(redo.disabled).toBe(true)
+    // Back to this page from the browser's cache: nothing is running.
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new Event('pageshow'), { persisted: true }),
+      )
+    })
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(redo.disabled).toBe(false)
   })
 })
 

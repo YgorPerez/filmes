@@ -5,6 +5,7 @@ import {
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
   browseCatalog,
+  CLASSIND_BADGES,
   browseOptions,
   type BrowseOptions,
   type BrowseRequest,
@@ -90,6 +91,12 @@ export default defineTool({
       .min(0)
       .optional()
       .describe('mínimo de votos no IMDb'),
+    maxAgeRating: z
+      .enum(CLASSIND_BADGES)
+      .optional()
+      .describe(
+        'classificação até (L, 10, 12, 14, 16, 18): só os filmes com classificação etária até ela, a da ClassInd quando há, senão a mais alta dos outros sistemas; sem classificação, o filme sai',
+      ),
     person: personName(
       'de quem são `seen` e `onWatchlist`: slug, nome ou apelido; sem isto, o Dono',
     ).optional(),

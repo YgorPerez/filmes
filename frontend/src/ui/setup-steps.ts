@@ -12,7 +12,11 @@ type Step<K extends string = string> = {
   readonly done: boolean
   readonly skipped: boolean
 }
-type Setup<K extends string = string> = { readonly steps: readonly Step<K>[] }
+type Setup<K extends string = string> = {
+  readonly steps: readonly Step<K>[]
+  /** Her Notas, counted as the Escala counts them (#923). */
+  readonly ratings: number
+}
 
 /** A step the guide shows. */
 export type GuideStep = Step<'taste' | 'connector'>
@@ -28,9 +32,23 @@ export const guideSteps = <K extends string>(setup: Setup<K>): GuideStep[] =>
 export const stateOf = (step: Step): 'done' | 'skipped' | 'pending' =>
   step.done ? 'done' : step.skipped ? 'skipped' : 'pending'
 
+/** She has a Nota, or an import made Meu gosto done (#1109). */
+export const hasNotas = (setup: Setup) =>
+  setup.ratings > 0 || setup.steps.some((s) => s.step === 'taste' && s.done)
+
+/** The steps the home shows: the connector waits for her Notas (#1109). */
+export const homeSteps = <K extends string>(setup: Setup<K>): GuideStep[] =>
+  guideSteps(setup).filter((s) => s.step === 'taste' || hasNotas(setup))
+
 /** A step is pending: the home shows the guide. Skipped does not count. */
 export const isGuiding = (setup: Setup) =>
-  guideSteps(setup).some((s) => stateOf(s) === 'pending')
+  homeSteps(setup).some((s) => stateOf(s) === 'pending')
+
+/** Before her first Nota, with Meu gosto pending: the home is the guide
+ * alone, with one call to action (#1109). */
+export const isFirstVisit = (setup: Setup) =>
+  !hasNotas(setup) &&
+  homeSteps(setup).some((s) => s.step === 'taste' && stateOf(s) === 'pending')
 
 /** A step she skipped and has not done: Meu gosto resumes it from here
  * once the home has no guide. */

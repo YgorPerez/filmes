@@ -19,7 +19,7 @@ import { CalendarSlip } from './stats-calendar'
 import { CrowdSlip } from './stats-crowd'
 import { ProgressSlip } from './stats-progress'
 import { RankingSlip } from './stats-ranking'
-import { hasShows, tabYears } from './stats-kinds'
+import { hasShows } from './stats-kinds'
 import { ShowsSections } from './stats-shows'
 import { StatsKindTabs, StatsYearTabs } from './stats-tabs'
 import { languageName, STATS } from './stats.copy'
@@ -71,7 +71,7 @@ export function StatsScreen({
         >
           <StatsYearTabs
             slug={slug}
-            years={tabYears(page.stats)}
+            years={page.stats.tabs.years}
             current={year}
             reviewYears={page.reviewYears}
             kind={kind}
@@ -127,13 +127,12 @@ export function PeriodTabs({
   kindHref,
   children,
 }: {
-  stats: Pick<ShownStats, 'shows'>
+  stats: Pick<ShownStats, 'tabs'>
   kind: StatsKind
   kindHref: (kind: StatsKind) => string
   children: ReactNode
 }) {
-  const switchable =
-    kind !== 'films' || stats.shows.years.length > 0 || hasShows(stats.shows)
+  const switchable = kind !== 'films' || stats.tabs.shows
   return (
     <div className="flex flex-col gap-md">
       {switchable && <StatsKindTabs current={kind} href={kindHref} />}
@@ -206,7 +205,7 @@ const yearOf = (page: StatsPage | null) =>
 
 /** The sections a page shows: her own, or her Perfil's (#627), without
  * the watchlist. */
-export type ShownStats = Omit<PersonStats, 'list' | 'progress'> & {
+export type ShownStats = Omit<PersonStats, 'list' | 'progress' | 'kind'> & {
   readonly progress: ComponentProps<typeof ProgressSlip>['progress']
 }
 
@@ -272,8 +271,8 @@ function Ratings({ ratings }: { ratings: PersonStats['ratings'] }) {
       title={copy.title}
       lead={
         ratings.mean === null
-          ? copy.none
-          : copy.lead(ratings.count, ratings.mean)
+          ? copy.none(ratings.showRatings)
+          : copy.lead(ratings.count, ratings.mean, ratings.showRatings)
       }
     >
       {ratings.count > 0 && (

@@ -1,14 +1,22 @@
 // @vitest-environment happy-dom
 // The Indicação page (#506): each film posts itself with the link, the
-// engine's refusal shows, and a search that found nothing says so.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+// engine's refusal shows on the page, the films the check refused say why
+// before anyone taps (#1077), and a search that found nothing says so.
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { NominatePage } from './nominate'
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
 
@@ -49,19 +57,115 @@ const found = (films: (typeof FILM)[]) => ({
 })
 
 describe('NominatePage', () => {
-  it('posts the film with the link and the Presente', () => {
-    render(<NominatePage {...BASE} answer={found([FILM])} />)
-    // The combobox offers the search's films; the one picked has Indicar.
-    fireEvent.click(screen.getByRole('option', { name: /^Cais 3/ }))
-    const button = screen.getByRole('button', { name: 'Indicar Cais 3' })
-    const form = button.closest('form')!
-    expect(form.getAttribute('action')).toBe('/participar/indicar/enviar')
-    expect(Object.fromEntries(new FormData(form))).toEqual({
-      sessao: 's1',
-      chave: 'k',
-      presente: 'teo',
-      filme: 'tt9000301',
+  it('posts the film with the link in the background and goes to the film list', async () => {
+    const sent: Record<string, FormDataEntryValue>[] = []
+    const went: string[] = []
+    render(
+      <NominatePage
+        {...BASE}
+        answer={found([FILM])}
+        check={() => Promise.resolve({})}
+        send={(form) => {
+          sent.push(Object.fromEntries(form))
+          return Promise.resolve({ next: '/participar?indicado=tt9000301' })
+        }}
+        go={(href) => went.push(href)}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Indicar Cais 3' }))
+    await waitFor(() =>
+      expect(went).toEqual(['/participar?indicado=tt9000301']),
+    )
+    expect(sent).toEqual([
+      { sessao: 's1', chave: 'k', presente: 'teo', filme: 'tt9000301' },
+    ])
+  })
+
+  it('answers a refusal on the page, with no reload (#1077)', async () => {
+    const went: string[] = []
+    render(
+      <NominatePage
+        {...BASE}
+        answer={found([FILM])}
+        check={() => Promise.resolve({})}
+        send={() => Promise.resolve({ refused: 'Cais 3: Iara já viu' })}
+        go={(href) => went.push(href)}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Indicar Cais 3' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Não deu para indicar Cais 3: Iara já viu.',
+    )
+    expect(went).toEqual([])
+  })
+
+  it('posts to the server itself, and says to try again when it does not answer', async () => {
+    const asked: { url: string; accept: string | null }[] = []
+    const replies = [
+      () => Promise.reject(new Error('offline')),
+      () => Promise.resolve(new Response('', { status: 500 })),
+      () => Promise.resolve(Response.json({ next: '/participar?indicado=x' })),
+    ]
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      asked.push({
+        url,
+        accept: new Headers(init.headers).get('Accept'),
+      })
+      return replies[asked.length - 1]!()
     })
+    const went: string[] = []
+    render(
+      <NominatePage
+        {...BASE}
+        answer={found([FILM])}
+        check={() => Promise.resolve({})}
+        go={(href) => went.push(href)}
+      />,
+    )
+    const indicar = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Indicar Cais 3' }))
+    for (let i = 0; i < 2; i++) {
+      indicar()
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        'Não deu para indicar agora. Tente de novo daqui a pouco.',
+      )
+    }
+    indicar()
+    await waitFor(() => expect(went).toEqual(['/participar?indicado=x']))
+    expect(asked).toEqual(
+      Array(3).fill({
+        url: '/participar/indicar/enviar',
+        accept: 'application/json',
+      }),
+    )
+  })
+
+  it('marks the films the check refused, before anyone taps (#1077)', async () => {
+    const checked: (readonly string[])[] = []
+    render(
+      <NominatePage
+        {...BASE}
+        query=""
+        answer={null}
+        search={() => Promise.resolve(found([FILM]))}
+        check={(films) => {
+          checked.push(films)
+          return Promise.resolve({ tt9000301: 'Veto de Iara a terror' })
+        }}
+      />,
+    )
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'cais' },
+    })
+    expect(
+      await screen.findByText('Não entra: Veto de Iara a terror'),
+    ).toBeTruthy()
+    const button = screen.getByRole('button', {
+      name: 'Indicar Cais 3',
+    }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    // Each search is checked once.
+    expect(checked).toEqual([['tt9000301']])
   })
 
   it('says why the film did not enter', () => {
@@ -69,11 +173,11 @@ describe('NominatePage', () => {
       <NominatePage
         {...BASE}
         answer={null}
-        refusal="Cais 3 tem o Veto de Iara (terror)"
+        refusal="Cais 3: Veto de Iara a terror"
       />,
     )
     expect(screen.getByRole('alert').textContent).toBe(
-      'Não deu para indicar: Cais 3 tem o Veto de Iara (terror).',
+      'Não deu para indicar Cais 3: Veto de Iara a terror.',
     )
   })
 
@@ -84,6 +188,21 @@ describe('NominatePage', () => {
       '/participar/indicar/enviar',
     )
     expect(document.body.textContent).not.toMatch(/tt\d{7}/u)
+  })
+
+  it('before the JavaScript, marks a refused film and turns its Indicar off', () => {
+    plain(
+      <NominatePage
+        {...BASE}
+        answer={found([FILM])}
+        refusals={{ tt9000301: 'Teo já viu' }}
+      />,
+    )
+    expect(screen.getByText('Não entra: Teo já viu')).toBeTruthy()
+    const button = screen.getByRole('button', {
+      name: 'Indicar Cais 3',
+    }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
   })
 
   it('says when nothing was found, the text is short or the search is off', () => {

@@ -15,6 +15,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { CartazPage } from '#/platform/billboard'
 import type { SessionItem } from '#/platform/sessions'
@@ -26,6 +27,7 @@ import { SESSIONS } from './sessions.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 import { TEO } from './seen-check.fixture'
 import { NOMINATE } from './nominate.copy'
+import { SESSION_QR } from './session-link.copy'
 
 afterEach(() => {
   cleanup()
@@ -332,6 +334,55 @@ describe('the head’s edit buttons (#548)', () => {
   })
 })
 
+describe('the head’s Presentes (#1090)', () => {
+  const head = () => screen.getByRole('banner')
+
+  it('names each Presente whole, the Dono who looks as “Você”, linked to her page', () => {
+    render(<SessionScreen page={PAGE} />)
+    const names = within(head()).getByText(
+      SESSIONS.session.attendeesLabel,
+    ).parentElement!
+    expect(names.textContent).toBe(
+      `${SESSIONS.session.attendeesLabel} Você e Iara`,
+    )
+    // Nothing cuts the names: they wrap.
+    expect(names.className).not.toContain('truncate')
+    expect(
+      within(head()).getByRole('link', { name: 'Você' }).getAttribute('href'),
+    ).toBe('/meu-gosto')
+    expect(
+      within(head()).getByRole('link', { name: 'Iara' }).getAttribute('href'),
+    ).toBe('/pessoas/iara')
+  })
+
+  it('links only the Presentes whose page the Conta opens (#516)', () => {
+    render(<SessionScreen page={{ ...PAGE, personPages: ['bruno'] }} />)
+    expect(within(head()).queryByRole('link', { name: 'Iara' })).toBeNull()
+    expect(within(head()).getByText('Iara')).toBeTruthy()
+    expect(within(head()).getByRole('link', { name: 'Você' })).toBeTruthy()
+  })
+})
+
+describe('the Link da Sessão without the JavaScript (#1090)', () => {
+  // The server's page, as a browser without the JavaScript keeps it.
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('makes Mostrar QR a link to it and Compartilhar its field', () => {
+    const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
+    document.body.innerHTML = renderToString(
+      <SessionScreen page={{ ...PAGE, sessionLink }} />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Mostrar QR' }).getAttribute('href'),
+    ).toBe(sessionLink)
+    const field = screen.getByLabelText(SESSION_QR.linkField)
+    expect(field.closest('details')).toBeTruthy()
+    expect((field as HTMLInputElement).value).toBe(sessionLink)
+  })
+})
+
 describe('the head’s ⋯ menu, “Editar pedido” (#372)', () => {
   it('offers "Editar pedido" only to a Dono who was there (#372)', async () => {
     const user = userEvent.setup()
@@ -526,15 +577,24 @@ const ASK = 'Sugerir com os Votos de agora'
 
 describe('a Session’s page, Hoje é este (#398)', () => {
   it('suggests the group order’s first film with its Motivo, and the Dono confirms it', () => {
-    render(<SessionScreen page={withTonight({})} />)
+    const first = MODEL.films[0]!.id
+    render(<SessionScreen page={withTonight({ film: first })} />)
     const form = screen.getByRole('form', { name: 'Hoje é este?' })
     expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
     const film = form.querySelector('input[name=filme]') as HTMLInputElement
-    expect(film.value).toBe('tt9000601')
+    expect(film.value).toBe(first)
     expect(within(form).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
     const reason =
       '1º na ordem do grupo · Porque você e Iara gostam de Rui Tavares'
     expect(screen.getByText(reason)).toBeTruthy()
+  })
+
+  it('a film below one nobody voted on is not called the first (#1075)', () => {
+    render(<SessionScreen page={withTonight({})} />)
+    expect(screen.queryByText(/1º na ordem do grupo/u)).toBeNull()
+    expect(
+      screen.getByText('Porque você e Iara gostam de Rui Tavares'),
+    ).toBeTruthy()
   })
 
   it('waits for the others, with the way to ask', () => {
@@ -900,6 +960,40 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
 })
 
 describe('a Session’s page, the acrescentar', () => {
+  it('says what Recomendar read of the sentence of a new Session (#1071)', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          reading: {
+            understood: ['Clima leve', 'até 1h40'],
+            notUnderstood: ['pipoca'],
+            ambiguities: [],
+          },
+        }}
+        notice="aberta"
+      />,
+    )
+    expect(screen.getByText(/^Da sua frase, entendi:/).textContent).toBe(
+      'Da sua frase, entendi: Clima leve, até 1h40. Deixei “pipoca” de fora.',
+    )
+  })
+
+  it('says when the sentence gave the request nothing', () => {
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          reading: { understood: [], notUnderstood: ['oi'], ambiguities: [] },
+        }}
+        notice="aberta"
+      />,
+    )
+    expect(
+      screen.getByText(SESSIONS.session.sentenceNothing, { exact: false }),
+    ).toBeTruthy()
+  })
+
   it('says what the acrescentar put in the request and what it did not understand', () => {
     render(
       <SessionScreen
@@ -1145,6 +1239,40 @@ describe('a Session’s page, a told Session', () => {
     told('show')
     expect(
       screen.queryByRole('link', { name: SESSIONS.session.diary }),
+    ).toBeNull()
+  })
+
+  it('says Contar, not Corrigir, over a Feedback only Como foi wrote (#1076)', () => {
+    const told = (partial: boolean) =>
+      render(
+        <SessionScreen
+          page={{
+            ...PAGE,
+            session: {
+              ...CLOSED,
+              attendees: OPEN.attendees,
+              chosen: { id: 'tt9000104', title: 'As Horas Lentas' },
+              ...(partial && { partial: true as const }),
+            },
+            billboard: TOLD,
+          }}
+        />,
+      )
+    const tape = () =>
+      screen.getByRole('region', { name: SESSIONS.session.returned })
+    told(false)
+    expect(
+      within(tape()).getByRole('link', { name: SESSIONS.session.correct }),
+    ).toBeTruthy()
+    cleanup()
+    told(true)
+    expect(
+      within(tape())
+        .getByRole('link', { name: SESSIONS.list.feedback })
+        .getAttribute('href'),
+    ).toMatch(/\/contar\?corrigir=sim$/u)
+    expect(
+      within(tape()).queryByRole('link', { name: SESSIONS.session.correct }),
     ).toBeNull()
   })
 

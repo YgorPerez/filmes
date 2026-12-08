@@ -92,6 +92,23 @@ describe('the Recomendação warnings', () => {
     expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 
+  it('say the child’s rule, not OMDb’s missing key (#1094)', () => {
+    const omdb =
+      'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); filmes sem classificação local saem da Sessão com criança'
+    render(
+      <Billboard
+        billboard={{
+          ...MODEL,
+          request: { ...MODEL.request, childMaxRating: 'L' },
+          warnings: [omdb],
+        }}
+      />,
+    )
+    expect(within(screen.getByRole('note')).getByText(/./).textContent).toBe(
+      'Só entram filmes com classificação conhecida até L.',
+    )
+  })
+
   it('are absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, warnings: [lifted] }} />)
     expect(screen.queryByRole('note')).toBeNull()
@@ -193,8 +210,12 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(card(1).queryByText(APP_PICK.seal)).toBeNull()
   })
 
-  it('the request on the shelf label, the legend and what left', () => {
-    render(<Billboard billboard={MODEL} />)
+  it('the request on the shelf label, the legend and, right after her send, what left', () => {
+    const { unmount } = render(<Billboard billboard={MODEL} />)
+    // Not sent from here: the line does not stay (#1092).
+    expect(screen.queryByText(/^Saiu da prateleira:/)).toBeNull()
+    unmount()
+    render(<Billboard billboard={MODEL} justSent />)
     expect(
       screen
         .getByRole('img', { name: /^Vocês dois/ })
@@ -232,6 +253,31 @@ describe('the Cartaz shows, the header and the trailer', () => {
     expect(sal.getByRole('link', { name: /IMDb/ }).textContent).toBe(
       'IMDb · 870 votos',
     )
+  })
+
+  it('in a Session with a child, the rating that let each film in and where it came from (#1094)', () => {
+    const [horas, sal] = MODEL.films
+    render(
+      <Billboard
+        billboard={{
+          ...MODEL,
+          films: [
+            { ...horas!, childRating: { rating: 'L', from: 'ClassInd' } },
+            {
+              ...sal!,
+              childRating: { rating: '10', from: 'convertida do FSK 6' },
+            },
+          ],
+        }}
+      />,
+    )
+    // The child's rating, not the Ficha's 12, holds the badge.
+    expect(card(1).getByRole('img', { name: 'Livre' })).toBeTruthy()
+    expect(card(1).getByText('ClassInd')).toBeTruthy()
+    expect(
+      card(2).getByRole('img', { name: 'Classificação indicativa: 10 anos' }),
+    ).toBeTruthy()
+    expect(card(2).getByText('convertida do FSK 6')).toBeTruthy()
   })
 
   it('a synopsis in English says so to the screen reader; one in Portuguese takes the page language', () => {
@@ -277,6 +323,36 @@ describe('the Cartaz shows, the header and the trailer', () => {
 })
 
 describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
+  it('a film in a line is set apart, and a Sessão as a Fonte is its day (#1088)', () => {
+    const model = {
+      ...MODEL,
+      films: MODEL.films.map((film, i) =>
+        i === 1
+          ? {
+              ...film,
+              lines: [
+                {
+                  people: ['bruno'],
+                  strength: 'strong' as const,
+                  text: 'deu 8,5 de 10 a 50% (2011), também com Anjelica Huston',
+                  source: 'Feedback da Sessão 2026-11-22, repassado por você',
+                  against: false,
+                },
+              ],
+            }
+          : film,
+      ),
+    }
+    render(<Billboard billboard={model} />)
+    const [line] = within(
+      card(2).getByRole('list', { name: BILLBOARD.card.why }),
+    ).getAllByRole('listitem')
+    expect(line!.querySelector('cite')?.textContent).toBe('50%')
+    expect(
+      within(line!).getByText('Sessão de 22 nov, repassado por você'),
+    ).toBeTruthy()
+  })
+
   it('a shared Evidence on one line, opened by the names, and who has no Fato on hers, with no Força', () => {
     render(<Billboard billboard={MODEL} />)
     const why = (n: number) =>
@@ -330,12 +406,14 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     ).toBeTruthy()
   })
 
-  it('a Presente without a Nota prevista is left out, and no line without any', () => {
+  it('a Presente without a Nota prevista says so, last, also when nobody has one (#1093)', () => {
     render(<Billboard billboard={MODEL} />)
     expect(visibleText(card(1).getByText(/^previsto/))).toBe(
-      'previsto · Você 8,3',
+      'previsto · Você 8,3 · Iara sem previsão ainda',
     )
-    expect(card(2).queryByText(/^previsto/)).toBeNull()
+    expect(visibleText(card(2).getByText(/^previsto/))).toBe(
+      'previsto · Você sem previsão ainda · Iara sem previsão ainda',
+    )
   })
 
   it('a Nota prevista stored without its neighbours, with no hint', () => {
@@ -346,7 +424,9 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     }
     render(<Billboard billboard={{ ...MODEL, films: [film] }} />)
     const line = card(1).getByText(/^previsto/)
-    expect(line.textContent).toBe('previsto · Você 8,3')
+    expect(line.textContent).toBe(
+      'previsto · Você 8,3 · Iara sem previsão ainda',
+    )
     expect(within(line).queryByRole('button')).toBeNull()
   })
 })
@@ -701,7 +781,7 @@ describe('the marks', () => {
     )
     expect(
       screen.getByText(
-        '1 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
+        '1 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
       ),
     ).toBeTruthy()
     // Trocar stamps the poster.
@@ -1070,6 +1150,36 @@ describe('Enviar', () => {
     expect(card(1).getAllByText('As Horas Lentas').length).toBeGreaterThan(1)
   })
 
+  it('a screen reader reads the number and the title once, in the heading (#1093)', () => {
+    render(<Billboard billboard={MODEL} action="/x" />)
+    const salt = cards()[1]!
+    // Sal & Ferrugem has no poster: the case draws its title.
+    // Read outside the heading, and not hidden from a screen reader.
+    const read = (text: string) =>
+      within(salt)
+        .getAllByText(text)
+        .filter(
+          (el) =>
+            el.closest('[aria-hidden="true"]') === null &&
+            el.closest('h2, h3') === null,
+        )
+    expect(read('2')).toHaveLength(0)
+    expect(read('Sal & Ferrugem')).toHaveLength(0)
+    expect(
+      within(salt).getByRole('heading', { name: '2 Sal & Ferrugem' }),
+    ).toBeTruthy()
+  })
+
+  it('"Fato sobre" says what it counts and what the dots say (#1093)', () => {
+    render(<Billboard billboard={MODEL} action="/x" />)
+    const hint = card(1).getByRole('button', { name: /^Fato sobre 2 de 2: / })
+    const popover = document.getElementById(
+      hint.getAttribute('popovertarget')!,
+    )!
+    expect(popover.textContent).toContain('quantos Presentes têm um Fato')
+    expect(popover.textContent).toContain('três, forte')
+  })
+
   it('a poster that failed before the page came alive gives way to the title', () => {
     const complete = Object.getOwnPropertyDescriptor(
       HTMLImageElement.prototype,
@@ -1142,6 +1252,37 @@ describe('Enviar, the status and the bar', () => {
     )
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('while the reply runs (#1084)', () => {
+  const bar = () =>
+    within(screen.getByRole('region', { name: BILLBOARD.reply.bar }))
+  const post = (sending: boolean) => ({
+    onSubmit: () => {},
+    busy: sending,
+    sending,
+  })
+
+  it('a reply that redoes the list says so, and the list stays', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <Billboard billboard={MODEL} post={post(false)} />,
+    )
+    await user.click(card(2).getByRole('button', { name: 'Trocar' }))
+    rerender(<Billboard billboard={MODEL} post={post(true)} />)
+    expect(bar().getByRole('status').textContent).toBe(BILLBOARD.reply.redoing)
+    expect(cards()).toHaveLength(MODEL.films.length)
+  })
+
+  it('stars alone are only noted: no "Refazendo"', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <Billboard billboard={MODEL} post={post(false)} />,
+    )
+    await user.click(card(2).getByRole('button', { name: '5 de 5' }))
+    rerender(<Billboard billboard={MODEL} post={post(true)} />)
+    expect(bar().queryByText(BILLBOARD.reply.redoing)).toBeNull()
   })
 })
 

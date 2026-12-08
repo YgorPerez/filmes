@@ -105,6 +105,7 @@ export type ConfigName =
   | 'limits'
   | 'panel'
   | 'content_notes'
+  | 'popular_tags'
 
 const LocalToml = Schema.Struct({
   paths: Schema.optionalKey(

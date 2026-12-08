@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
+import { useEffect, useState, type FormEvent } from 'react'
+import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-rating'
 import type { PersonCreateRefusal } from '#/content/person-create'
 import { sessionPath } from '#/content/session-paths'
 import type { SessionItem, SessionPerson } from '#/platform/sessions'
@@ -9,7 +9,7 @@ import { Option } from './kit/option'
 import { OwnerTag } from './kit/owner-tag'
 import { Alert } from './kit/status'
 import { PEOPLE } from './people.copy'
-import { Section, Submit, TextField } from './person-parts'
+import { Section, TextField } from './person-parts'
 import { SESSIONS } from './sessions.copy'
 
 /** What "Acrescentar" under the Presentes came back with (#971): the slug
@@ -146,7 +146,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
               href={
                 person.owner
                   ? RATING_MODE_PATH
-                  : ratingModeHref({ pessoa: person.person })
+                  : ratingModeFor(person.person, person.childAge)
               }
               className={buttonVariants({
                 variant: 'link',
@@ -164,6 +164,36 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
   )
 }
 
+/** A redo form's posting (#1084): the form posts as it is, and until the
+ * next page comes its submit is off and a line says the list is being
+ * redone. A button with a name of its own ("Salvar como Programa") is
+ * not a redo. */
+export function useRedoing() {
+  const [redoing, setRedoing] = useState(false)
+  // Back to this page from the browser's cache: nothing is running.
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted) setRedoing(false)
+    }
+    window.addEventListener('pageshow', shown)
+    return () => window.removeEventListener('pageshow', shown)
+  }, [])
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    if (!submitter?.hasAttribute('name')) setRedoing(true)
+  }
+  return { redoing, onSubmit }
+}
+
+/** "Refazendo a lista…", while a redo form posts. */
+export function RedoingStatus({ redoing }: { redoing: boolean }) {
+  return (
+    <p role="status" className="text-caption text-pretty">
+      {redoing ? SESSIONS.editAttendees.redoing : ''}
+    </p>
+  )
+}
+
 export function SessionAttendees({
   session,
   people,
@@ -175,6 +205,7 @@ export function SessionAttendees({
 }) {
   const path = sessionPath(session.id)
   const copy = SESSIONS.editAttendees
+  const { redoing, onSubmit } = useRedoing()
   return (
     <SessionFrame back={copy.back} backTo={path}>
       <h1 className="text-display font-stretch-condensed">{copy.title}</h1>
@@ -185,6 +216,7 @@ export function SessionAttendees({
           method="post"
           action={`${path}/editar-presentes`}
           className="flex flex-col gap-xl"
+          onSubmit={session.open ? onSubmit : undefined}
         >
           {!session.open && <input type="hidden" name="contada" value="sim" />}
           {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
@@ -192,9 +224,15 @@ export function SessionAttendees({
             people={people}
             selected={session.attendees.map((a) => a.person)}
           />
-          <Submit variant="primary" className="self-start">
+          {/* The screen's one velvet button, as every primary (#1090). */}
+          <button
+            type="submit"
+            disabled={redoing}
+            className={buttonVariants({ variant: 'big' })}
+          >
             {session.open ? copy.redo : copy.correct}
-          </Submit>
+          </button>
+          {session.open && <RedoingStatus redoing={redoing} />}
         </form>
       )}
     </SessionFrame>

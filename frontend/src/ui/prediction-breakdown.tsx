@@ -1,5 +1,5 @@
 import type { PredictionBreakdown } from '@filmes/engine'
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { LoadPredictionBreakdown } from './prediction-breakdown-loader'
 import { BREAKDOWN } from './prediction-breakdown.copy'
 import { PendingLine } from './kit/pending-line'
@@ -127,11 +127,14 @@ export function ExplainedPredicted({
   entries,
   film,
   load,
+  missing = [],
 }: {
   title: string
   entries: readonly PredictedEntry[]
   film: string
   load: LoadPredictionBreakdown
+  /** Who has no Nota prevista yet, said after the others (#1093). */
+  missing?: readonly ReactNode[]
 }) {
   const { shown, toggle } = useBreakdown(load)
   const panel = useId()
@@ -155,6 +158,7 @@ export function ExplainedPredicted({
             </button>
           </span>
         ))}
+        {missing}
       </p>
       {shown && open && (
         <BreakdownSection loaded={shown.loaded} who={open.label} id={panel} />

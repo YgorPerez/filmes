@@ -165,6 +165,11 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   await page.getByLabel('Comentário: Teo').fill('')
   await field.fill('Café Amargo')
   await rate(page, 'Você', '8')
+  // The Relato is folded in "não sei a nota": one scale per row (#1074).
+  await snap(page, info, 'feedback-linha', reactionOf(page, 'Iara'))
+  await reactionOf(page, 'Iara')
+    .getByText('não sei a nota', { exact: true })
+    .click()
   await reactionOf(page, 'Iara')
     .getByRole('radio', { name: 'gostou', exact: true })
     .check()

@@ -1,3 +1,4 @@
+import { sourceText } from './source-text'
 import {
   reportSource,
   type PersonNotice,
@@ -45,33 +46,6 @@ const SAID_MANY = {
   relatos: 'Relatos',
   vistos: 'Já vistos',
 } as const
-
-const SHORT_MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-] as const
-
-/** Where an item came from, in her words (#1044), or null when it says
- * nothing: a Cartaz or a Sessão by its day ("Sessão de 23 nov"), not its
- * id; the form's own "conversa com o Dono" left out; "repassado pelo Dono"
- * dropped from the source it trails. */
-function sourceText(source: string | null): string | null {
-  if (source === null || source === 'conversa com o Dono') return null
-  const session = /^(?:cartaz|Sessão) (\d{4})-(\d{2})-(\d{2})/.exec(source)
-  if (session)
-    return `Sessão de ${Number(session[3])} ${SHORT_MONTHS[Number(session[2]) - 1] ?? session[2]}`
-  return source.replace(/, repassad[oa] pel[oa] Dono$/, '')
-}
 
 export const PERSON = {
   back: 'Pessoas',
@@ -144,6 +118,7 @@ export const PERSON = {
     /** The next step, a button: short, it is in capitals (#273). */
     steps: {
       import: (name: string) => `Trazer o histórico de ${name}`,
+      rate: (name: string) => `Avaliar o que ${name} já viu`,
       veto: (name: string) => `Dizer o que ${name} não vê`,
       ask: (name: string) => `Pedir um filme com ${name}`,
     },
@@ -245,8 +220,8 @@ export const PERSON = {
      * asked, which the list shows and the count leaves out. */
     apart: (all: number, scale: number, own: boolean) => {
       const rest = all - scale
-      const counted = `${scale.toLocaleString('pt-BR')} ${scale === 1 ? 'conta' : 'contam'} ${own ? 'na sua escala' : 'na escala dela'}`
-      return `Das ${all.toLocaleString('pt-BR')} Notas, ${counted}. ${rest === 1 ? 'A outra veio' : `As outras ${rest.toLocaleString('pt-BR')} vieram`} de uma conversa, de um Relato ou das Perguntas par a par.`
+      const these = `${scale.toLocaleString('pt-BR')} ${scale === 1 ? 'conta' : 'contam'} ${own ? 'na sua escala' : 'na escala dela'}`
+      return `${these}; ${rest === 1 ? 'mais 1 veio' : `mais ${rest.toLocaleString('pt-BR')} vieram`} de uma conversa, de um Relato ou das Perguntas par a par.`
     },
     empty: (own: boolean, name: string) =>
       own
@@ -368,6 +343,7 @@ export const PERSON = {
         'Outra Pessoa já tem esse nome. Escolha outro, com o sobrenome, por exemplo.',
       'nome-longo': 'O nome vai até 40 letras.',
       'nome-reservado': '"Dono" é uma palavra do filmes. Escolha outro nome.',
+      nascimento: `Esse ano não dá uma idade de criança. Escreva o ano em que ${name} nasceu, com 4 algarismos.`,
       'e-dono': `${name} entra no site. Tire o acesso primeiro.`,
       'tem-import': `${name} tem histórico importado. Tire as importações primeiro.`,
       'em-sessao': `${name} está numa Sessão. O arquivo fica, para a Sessão continuar lendo o gosto.`,
@@ -619,4 +595,5 @@ const REQUIRED: Record<string, string> = {
   filme: 'Falta o filme: busque pelo título e escolha um resultado.',
   email: 'Falta o e-mail do Google.',
   nome: 'Falta o nome.',
+  ano: 'Falta o ano em que nasceu.',
 }

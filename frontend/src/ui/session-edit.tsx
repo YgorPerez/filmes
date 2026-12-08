@@ -11,11 +11,13 @@ import { useHydrated } from './kit/fetch-form'
 import { Constraints, SeriesOrder, useChosenFilms } from './new-session'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { RequestChoices } from './request-choices'
+import { PresentChild } from './present-child'
+import { youngestPresent } from './youngest-present'
 import { KeptFilters, SessionFilters } from './session-filters'
 import { sessionListState } from './session-list-state'
 import { startingTags } from './tag-chips'
 import { SaveProgram } from './programs'
-import { AttendeeOptions } from './session-attendees'
+import { AttendeeOptions, RedoingStatus, useRedoing } from './session-attendees'
 import { Alert, Disclosure, Section, Submit, TextField } from './person-parts'
 import { SESSION_EDIT } from './session-edit.copy'
 
@@ -67,6 +69,16 @@ export function SessionEditScreen({
   )
 }
 
+/** The page with the child's age out of Mais opções when it is the one
+ * "por causa de" says (#1116): the box holds it, checked. */
+const childShown = (
+  page: Exclude<SessionEditPage, string>,
+): Exclude<SessionEditPage, string> =>
+  page.fields.child !== undefined &&
+  page.fields.child === youngestPresent(page.people, page.attendees)?.age
+    ? { ...page, fields: { ...page.fields, child: undefined } }
+    : page
+
 function SessionEditForm({
   page,
   refusal,
@@ -77,12 +89,14 @@ function SessionEditForm({
   programSaved: boolean
 }) {
   const path = sessionEditPath(page.id)
+  const { redoing, onSubmit } = useRedoing()
   return (
     <form
       method="post"
       action={`${path}/enviar`}
       aria-label={SESSION_EDIT.label}
       className="flex flex-col gap-3xl"
+      onSubmit={onSubmit}
     >
       {/* Enter in any field saves the edit: the first submit button is the
           one Enter presses, and "Salvar como Programa" sits above Salvar,
@@ -95,8 +109,20 @@ function SessionEditForm({
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
       <input type="hidden" name="presentes-campo" value="sim" />
       <AttendeeOptions people={page.people} selected={page.attendees} />
-      <EditFields page={page} refusal={refusal} programSaved={programSaved} />
-      <Submit variant="primary">{SESSION_EDIT.submit}</Submit>
+      <PresentChild
+        people={page.people}
+        selected={page.attendees}
+        off={page.fields.child === false}
+      />
+      <EditFields
+        page={childShown(page)}
+        refusal={refusal}
+        programSaved={programSaved}
+      />
+      <Submit variant="primary" disabled={redoing}>
+        {SESSION_EDIT.submit}
+      </Submit>
+      <RedoingStatus redoing={redoing} />
     </form>
   )
 }

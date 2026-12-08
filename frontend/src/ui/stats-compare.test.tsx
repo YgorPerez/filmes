@@ -92,3 +92,16 @@ it('says when the engine cannot run', () => {
     ),
   ).toBeTruthy()
 })
+
+it('names the Dono who looks as “Você”, first, on either side (#1096)', () => {
+  render(<CompareScreen slug="bruno" own page={CLOSE} viewer="bruno" />)
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'Você e Quim' }),
+  ).toBeTruthy()
+  expect(screen.getByText(/^O seu gosto ao lado do de Quim/)).toBeTruthy()
+  cleanup()
+  render(<CompareScreen slug="bruno" own={false} page={CLOSE} viewer="quim" />)
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'Você e Bruno' }),
+  ).toBeTruthy()
+})

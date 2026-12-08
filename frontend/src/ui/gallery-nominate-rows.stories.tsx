@@ -69,7 +69,7 @@ export const Refused: Story = {
       sessions={SESSIONS}
       sendNominate={() =>
         Promise.resolve({
-          refused: `${film.title} tem o Veto de Iara (terror)`,
+          refused: `${film.title}: Veto de Iara a terror`,
         })
       }
     />
@@ -86,7 +86,7 @@ export const Refused: Story = {
       await poster.findByRole('button', { name: /^Sessão de sex, 20 nov/ }),
     )
     await expect(await page.findByRole('status')).toHaveTextContent(
-      `Não entrou: ${film.title} tem o Veto de Iara (terror).`,
+      `Não deu para indicar ${film.title}: Veto de Iara a terror.`,
     )
   },
 }

@@ -48,10 +48,21 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
     page.getByRole('heading', { name: 'Para começar' }),
   ).toBeVisible()
 
-  // The guide asks her name first (#926), with the one she came with.
+  // The guide asks her name first (#926), with the one she came with:
+  // Google's stand-in gives none, so her e-mail's, formatted (#1109).
   const guide = page.getByRole('region', { name: 'Para começar' })
   const name = guide.getByRole('textbox', { name: 'Nome' })
-  await expect(name).toHaveValue(handle)
+  const project = info.project.name
+  await expect(name).toHaveValue(
+    `Nina Souza ${project.charAt(0).toUpperCase()}${project.slice(1)}`,
+  )
+  // Before her first Nota, the home is the guide alone (#1109).
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
+  await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /Para contar/ })).toHaveCount(0)
+  await expect(
+    guide.getByRole('link', { name: 'Avaliar o que já vi' }),
+  ).toBeVisible()
   await name.fill(full)
   await guide.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(guide.getByText('Nome salvo.')).toBeVisible()

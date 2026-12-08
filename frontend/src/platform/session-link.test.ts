@@ -83,6 +83,20 @@ const BRUNO = { person: 'bruno', name: 'Bruno', initial: 'B', color: 1 }
 const QUIM = { person: 'quim', name: 'Quim', initial: 'Q', color: 2 }
 
 test(
+  'every Dono among the Presentes gets the link, not only the opener (#1076)',
+  withLink(['dono', 'vera', 'iara'], 2, async ({ issue, url, read }) => {
+    expect(await issue('vera')).toBe(url)
+    // A Presente who is not a Dono does not.
+    expect(await issue('iara')).toBeNull()
+    // Vera votes as herself through it; the link alone never picks Bruno.
+    expect((await read({ presente: 'vera' }, 'vera'))?.selected?.person).toBe(
+      'vera',
+    )
+    expect((await read({ presente: 'bruno' }, 'vera'))?.selected).toBeNull()
+  }),
+)
+
+test(
   'the public Session link opens only with its key, at the current version',
   withLink(['dono', 'iara'], 2, async ({ session, url, issue, read }) => {
     expect(await issue('bruno', '')).toBeNull()
@@ -325,7 +339,7 @@ test('the link labels the request with the Cartaz’s words (#939)', async () =>
   try {
     const link = await read({ presente: 'iara' })
     const cartaz = await fixture.ok(billboardModel({ session }), {}, AS)
-    expect(link?.shelf).toEqual(askedParts(cartaz.request.parts))
+    expect(link?.shelf).toEqual(askedParts(cartaz.request))
     expect(link?.shelf).toEqual(['até 2h', 'nada triste'])
   } finally {
     await engine.dispose()

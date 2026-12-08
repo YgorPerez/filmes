@@ -4,6 +4,7 @@
 import { expect, test } from 'vite-plus/test'
 import {
   addToHouseholdList,
+  billboardModel,
   filmCard,
   filmCards,
   listCreate,
@@ -13,6 +14,9 @@ import {
   personView,
   ratingQueue,
   readHouseholdList,
+  recommendSession,
+  recordFeedback,
+  yearInReview,
 } from '../src/index.ts'
 import { doc, useFixture } from './fixture.ts'
 import { engineRecommendation, evidenceOf } from './recommendation/support.ts'
@@ -164,4 +168,56 @@ test('the Sessões list names the chosen film from the Catálogo, or nothing whe
     ['2026-11-18-bruno', 'O Farol'],
     ['2026-11-17-bruno', null],
   ])
+})
+
+test('the Trazer de volta band names a film the Restrição took by the Brazilian title', async () => {
+  const fixture = useFixture()
+  // Pequenos Milagres has "sad" by 5 users: nada triste takes it out.
+  const vars = await titledCatalog(fixture, {
+    originals: { tt9000601: 'Little Miracles' },
+    titles: [['tt9000601', 'Pequenos Milagrinhos', 'IMDb BR']],
+  })
+  const { session } = await fixture.ok(
+    recommendSession({ attendees: ['dono'], noSad: true }),
+    vars,
+  )
+
+  const model = await fixture.ok(billboardModel({ session: session.id }), vars)
+
+  const films = (model.removed ?? []).flatMap((group) => group.films)
+  expect(films.find((film) => film.id === 'tt9000601')?.title).toBe(
+    'Pequenos Milagrinhos',
+  )
+})
+
+test('the Retrospectiva names the Filme escolhido she liked most by the Brazilian title, in a Session recorded before', async () => {
+  const fixture = useFixture()
+  const december = { FILMES_HOJE: '2026-12-02' }
+  const { session, films } = await fixture.ok(
+    recommendSession({ attendees: ['bruno', 'iara'] }),
+    december,
+    { owner: 'bruno' },
+  )
+  const film = films[0]!.id
+  await fixture.ok(
+    recordFeedback({ session: session.id, film, ratings: ['bruno=4.5'] }),
+    december,
+    { owner: 'bruno' },
+  )
+  // The Session kept the Catálogo's title; the Catálogo now has a BR one.
+  const vars = await titledCatalog(fixture, {
+    originals: { [film]: 'An Original Title' },
+    titles: [[film, 'Um Título Brasileiro', 'IMDb BR']],
+  })
+
+  const review = await fixture.ok(
+    yearInReview({ person: 'bruno', year: 2026 }),
+    { ...december, ...vars },
+    { owner: 'bruno' },
+  )
+
+  expect(review.favouriteChoice).toMatchObject({
+    film,
+    title: 'Um Título Brasileiro',
+  })
 })

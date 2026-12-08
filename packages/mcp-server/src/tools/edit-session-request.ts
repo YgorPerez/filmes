@@ -61,9 +61,11 @@ export default defineTool({
           ...edit,
           ...(childAge !== undefined
             ? { child: childAge }
-            : child
+            : child === true
               ? { child: 0 }
-              : {}),
+              : child === false
+                ? { child: false as const }
+                : {}),
         }),
         (resolved) => editSessionRequest(session, resolved),
       ),

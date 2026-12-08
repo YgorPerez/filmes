@@ -65,6 +65,9 @@ export const FEED = {
   },
   watched: (name: string) => `${name} viu`,
   rewatched: (name: string) => `${name} reviu`,
+  /** The day she watched, after "viu" (#1108). */
+  on: (date: string) => `em ${date}`,
+  forgot: 'não lembra quando',
   newList: (name: string) => `${name} criou uma Lista`,
   changedList: (name: string) => `${name} mudou uma Lista`,
   rating: (n: number) => `${n}/10`,

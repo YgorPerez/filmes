@@ -12,6 +12,7 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
+import { searchKey } from '../catalog/search-key.ts'
 import { sessionVersions, shownFilms } from './file.ts'
 import { gesturedFilms } from './seen-gestures.ts'
 
@@ -30,14 +31,26 @@ const repliesOf = (front: YamlMapping): YamlMapping[] => [
   ...mappings(front.get('replies')),
 ]
 
-/** Every acrescentar of the Session's replies, each once, in order. */
+/** The acrescentar names her: its words hold her slug's name ("chegou o
+ * Fasubi" names `fasubi`; `ana-2` is "ana", `ana-maria` "ana maria"). */
+const names = (text: string, slug: string): boolean => {
+  const name = searchKey(slug.replace(/-\d+$/u, ''))
+  return name !== '' && ` ${searchKey(text)} `.includes(` ${name} `)
+}
+
+/** Every acrescentar of the Session's replies, each once, in order, as the
+ * request is now (#1092): one that names a Presente who has since left
+ * ("chegou o Fasubi", and Editar Presentes took him out) goes. */
 export const additionsOf = (front: YamlMapping): string[] => {
+  const now = new Set(listOf(front.get('attendees')).map(pyStrValue))
+  const gone = [...everyAttendee(front)].filter((slug) => !now.has(slug))
   const additions: string[] = []
   for (const reply of repliesOf(front)) {
     const addition = reply.get('addition')
     if (addition === undefined || !pyTruthy(addition)) continue
     const text = pyStrValue(addition).trim()
-    if (text !== '' && !additions.includes(text)) additions.push(text)
+    if (text === '' || additions.includes(text)) continue
+    if (!gone.some((slug) => names(text, slug))) additions.push(text)
   }
   return additions
 }

@@ -296,6 +296,9 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "curatedLists": {
         "weight": 0.1,
       },
+      "directorCap": {
+        "maxFilms": 2,
+      },
       "era": {
         "defaultFloor": 1970,
         "minFilms": 20,
@@ -763,6 +766,9 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "curatedLists": {
         "weight": 0.1,
       },
+      "directorCap": {
+        "maxFilms": 2,
+      },
       "era": {
         "defaultFloor": 1970,
         "minFilms": 20,
@@ -1227,6 +1233,9 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       },
       "curatedLists": {
         "weight": 0.1,
+      },
+      "directorCap": {
+        "maxFilms": 2,
       },
       "era": {
         "defaultFloor": 1970,

@@ -29,21 +29,27 @@ export const kindSearch = (value: unknown) => {
 export function statsAddress(value: unknown): {
   person: string
   year: number | null
+  kind: StatsKind
 } {
-  const { person, year } = (value ?? {}) as Record<string, unknown>
-  return { person: pathSlug(person), year: searchYear(year) }
+  const { person, year, kind } = (value ?? {}) as Record<string, unknown>
+  return {
+    person: pathSlug(person),
+    year: searchYear(year),
+    kind: kind === 'shows' || kind === 'all' ? kind : 'films',
+  }
 }
 
 /** What `/pessoas/<slug>/estatisticas` shows (#620): her name and her
- * Estatísticas of all time or of a year (#621), `'unknown'` for no one,
- * null when the engine cannot run. */
+ * Estatísticas of all time or of a year (#621), of the kind the tab
+ * counts (#1085), `'unknown'` for no one, null when the engine cannot
+ * run. */
 export const readStatsPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(statsAddress)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appStatsPage } = await import('#/platform/stats')
-    return appStatsPage(data.person, data.year)
+    return appStatsPage(data.person, data.year, data.kind)
   })
 
 /** The two slugs of `/pessoas/<a>/comparar/<b>`. */

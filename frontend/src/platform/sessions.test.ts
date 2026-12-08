@@ -864,11 +864,12 @@ const expectFreshFixture = async (sessions: Sessions) => {
   expect(options?.today).toBeNull()
   // The Painel's sliders, as `panel.toml` gives them (#493).
   expect(options?.sliders.map((s) => s.name)).toContain('popularity')
-  // The tags the picker suggests, those of the most Candidatos (#588).
+  // The tags the picker suggests, those of the most Candidatos (#588),
+  // without the Climas' tags and the genres (#1097).
   expect(options?.popularTags[0]).toEqual({
-    name: 'feel-good',
-    label: 'alto astral',
-    films: 4,
+    name: 'writers',
+    label: 'escritores',
+    films: 3,
   })
   expect(await sessionList(sessions)).toEqual([])
 }

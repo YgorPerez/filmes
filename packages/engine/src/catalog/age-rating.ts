@@ -220,14 +220,14 @@ export const convertTmdbRating = (
 export type ClassIndRating = 'L' | '10' | '12' | '14' | '16' | '18'
 
 /** The badges, mildest first. */
-export const CLASSIND_BADGES: ReadonlyArray<ClassIndRating> = [
+export const CLASSIND_BADGES = [
   'L',
   '10',
   '12',
   '14',
   '16',
   '18',
-]
+] as const satisfies ReadonlyArray<ClassIndRating>
 
 /** A ClassInd label ("ClassInd 14", "L", "AL") as a badge, or `null` when
  * the table does not take it. */

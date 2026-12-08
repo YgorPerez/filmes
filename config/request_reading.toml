@@ -98,6 +98,31 @@ assustador = ["terror", "horror"]
 "pra rir" = ["comédia"]
 "ação" = ["ação", "aventura"]
 
+# Os gêneros do IMDb fora dos Climas (#1073), pelo nome de `generos_imdb`:
+# depois de uma negação na oração ("nada de animação", "sem documentário")
+# são o gênero excluído dos Filtros de lista; como núcleo do pedido, pela
+# regra de [genre_nouns] ("um noir dos anos 40", "uma animação"), o gênero
+# incluído. Uma tag do vocabulário fora daqui vale do mesmo jeito: excluída,
+# ou "só de uma tag" como núcleo. Os gêneros dos Climas (terror, comédia,
+# romance, suspense, ação, aventura) ficam com eles. Fora daqui também as
+# palavras que dizem outra coisa ("história de amor", "música", "família").
+[imdb_genres]
+Animation = ["animação", "animações", "desenho animado", "desenhos animados", "animation"]
+Biography = ["biografia", "biografias", "cinebiografia", "biográfico"]
+Crime = ["crime", "policial", "policiais"]
+Documentary = ["documentário", "documentários", "documentary"]
+Drama = ["drama", "dramas"]
+Fantasy = ["fantasia", "fantasy"]
+"Film-Noir" = ["noir", "film noir", "filme noir", "noirs"]
+History = ["histórico", "filme histórico", "filmes históricos"]
+Musical = ["musical", "musicais"]
+Mystery = ["mistério", "mistérios", "mystery"]
+"Sci-Fi" = ["ficção científica", "sci-fi", "scifi"]
+Short = ["curta-metragem", "curtas-metragens"]
+Sport = ["esporte", "esportes"]
+War = ["guerra", "filme de guerra", "filmes de guerra"]
+Western = ["faroeste", "faroestes", "western", "westerns", "bangue-bangue"]
+
 [attendees]
 # Quem diz uma destas é o Dono logado.
 me = ["eu", "comigo"]
@@ -141,6 +166,10 @@ and = ["e", "a"]
 long = ["longo", "filme longo", "comprido", "filme comprido"]
 wanting = ["estou", "tô", "to", "tamo", "afim", "fim", "vontade", "nenhum", "muito"]
 long_minutes = 90
+# O longo negado ("nada muito longo", "não muito longo") é a duração máxima,
+# nunca a mínima (#1072). Um tempo dito na mesma frase ("até 1h45") vence o
+# vago ("mais curto", "nada longo").
+not_long_minutes = 120
 
 [min_rating]
 # A nota mínima do IMDb (#648): "nota 8 ou mais", "nota acima de 7,5". O

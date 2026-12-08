@@ -35,6 +35,12 @@ import {
   type ShelfOptions,
   type ShelfRequest,
 } from './browse-shelves.ts'
+import {
+  CLASSIND_BADGES,
+  CLASSIND_PROPERTIES,
+  ratingAge,
+  type ClassIndRating,
+} from './age-rating.ts'
 import { genreInPortuguese, imdbGenresOf } from './genres.ts'
 import {
   listFilterClauses,
@@ -76,6 +82,12 @@ export interface BrowseRequest extends ShelfRequest {
   readonly language?: string
   readonly minRating?: number
   readonly minVotes?: number
+  /** "Classificação até" (#1102): only the films whose age rating, by the
+   * stored part of the `child` chain, is at most this ClassInd badge:
+   * ClassInd (Wikidata's, else TMDB's BR) beats every other system, else
+   * the highest of the others holds. A film with no rating the table
+   * takes, or an IMDb adult, is out; nothing is asked on demand. */
+  readonly maxAgeRating?: ClassIndRating
   /** Slug, name or alias of the Pessoa `seen` and `onWatchlist` are about;
    * the logged-in Dono when absent. */
   readonly person?: string
@@ -190,6 +202,15 @@ const invalid = (message: string) => engineError('invalid_usage', message)
 const isCount = (n: number | undefined) =>
   n === undefined || (Number.isInteger(n) && n >= 0)
 
+/** The film's age by the stored `child` chain is at most `?`: the ClassInd
+ * rows' when it has any, else every row's highest; none is NULL, so out. */
+const AGE_RATING_SQL = `f.id NOT IN (SELECT filme_id FROM adultos)
+  AND coalesce(
+    (SELECT max(x.idade) FROM faixas_etarias x
+     WHERE x.filme_id = f.id AND x.propriedade IN (${[...CLASSIND_PROPERTIES].map(() => '?').join(', ')})),
+    (SELECT max(x.idade) FROM faixas_etarias x WHERE x.filme_id = f.id)
+  ) <= ?`
+
 /** The WHERE clause of the filters, with its parameters. */
 function filtersOf(
   request: BrowseRequest,
@@ -216,6 +237,10 @@ function filtersOf(
   if (request.minVotes !== undefined) {
     where.push('f.votos >= ?')
     params.push(request.minVotes)
+  }
+  if (request.maxAgeRating !== undefined) {
+    where.push(AGE_RATING_SQL)
+    params.push(...CLASSIND_PROPERTIES, ratingAge(request.maxAgeRating))
   }
   if (person !== null && request.seen !== undefined) {
     where.push(
@@ -260,6 +285,13 @@ const checked = (
     )
       return yield* invalid(
         'os anos e os votos são inteiros, e a nota mínima vai de 0 a 10',
+      )
+    if (
+      request.maxAgeRating !== undefined &&
+      !CLASSIND_BADGES.includes(request.maxAgeRating)
+    )
+      return yield* invalid(
+        `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
       )
     const after =
       request.cursor === undefined ? null : decodeCursor(request.cursor, sort)
@@ -527,31 +559,39 @@ const computeBrowseOptions: Effect.Effect<
   const moods = (yield* readMoods).map((mood) => mood.name)
   const services = yield* browseServices
   const sqlite = yield* Sqlite
-  return yield* sqlite.read((db) =>
-    Effect.gen(function* () {
-      const genres = yield* options(
-        db,
-        `SELECT genero AS id, genero AS rotulo, count(DISTINCT filme_id) AS n
+  // The counts, from the Catálogo and the config alone, which a write does
+  // not change: kept while the file is the same (`Connection.memo`, #1085).
+  // They read every edge of the countries and every genre and language row,
+  // and the live count of the filter sheet asks for the options first.
+  const counted = yield* sqlite.read((db) =>
+    db.memo(
+      'browse-options',
+      Effect.gen(function* () {
+        const genres = yield* options(
+          db,
+          `SELECT genero AS id, genero AS rotulo, count(DISTINCT filme_id) AS n
            FROM generos_imdb GROUP BY genero`,
-        (row) => genreInPortuguese(row.id),
-      )
-      const countries = yield* options(
-        db,
-        `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
+          (row) => genreInPortuguese(row.id),
+        )
+        const countries = yield* options(
+          db,
+          `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
            FROM (SELECT entidade_id AS id, count(DISTINCT filme_id) AS n
                  FROM arestas WHERE predicado = 'pais' GROUP BY entidade_id) c
            JOIN entidades e ON e.id = c.id
            LEFT JOIN rotulos_wikidata r ON r.item = c.id`,
-      )
-      const languages = yield* options(
-        db,
-        `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
+        )
+        const languages = yield* options(
+          db,
+          `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
            FROM idiomas_originais GROUP BY idioma_id`,
-      )
-      const shelves = yield* shelfOptions(db)
-      return { genres, countries, languages, moods, services, ...shelves }
-    }),
+        )
+        const shelves = yield* shelfOptions(db)
+        return { genres, countries, languages, ...shelves }
+      }),
+    ),
   )
+  return { ...counted, moods, services }
 })
 
 /** One page of the Galeria, from the cache of results when the data did
@@ -592,3 +632,13 @@ export const browseOptions = cachedRead(
   { perViewer: false },
   computeBrowseOptions,
 )
+
+/** What the filter sheet's live count reads first, read once as the app
+ * starts (#1085): the options of the Galeria, kept by the file, and a
+ * count over the whole Catálogo, which brings `filmes` into the page
+ * cache. The first count a Dono asks for after a restart then reads warm
+ * pages instead of the disk. */
+export const warmGallery = Effect.gen(function* () {
+  yield* browseOptions
+  yield* browseCount({})
+})
