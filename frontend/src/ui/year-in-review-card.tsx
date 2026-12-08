@@ -9,7 +9,7 @@ import { cardFilms, type CardFormat } from './year-in-review-card-films'
 // formats: `story` (1080×1920, a phone's story) and `og` (1200×630, the
 // link's preview in WhatsApp). Only what her Perfil shows of the year: the
 // numbers, her highest Notas (or the first and the last film, without
-// Notas), the posters from TMDB with its name under them.
+// Notas), the posters from TMDB with its name under them, once one came.
 //
 // The colours are the DESIGN.md tokens as `var(--color-*)`: the browser
 // reads them from `tokens.css`, the server writes the light values in
@@ -48,6 +48,13 @@ const fitText = (text: string, width: number, size: number): string => {
         .join('')
         .trimEnd()}…`
 }
+
+/** Whether a poster came for one of the films: "Pôsteres: TMDB" credits
+ * only what it shows, never a row of spines (#1106). */
+const withPoster = (
+  films: ReadonlyArray<StatsFilm>,
+  posters: Readonly<Record<string, string | null>>,
+) => films.some((film) => (posters[film.filmId] ?? null) !== null)
 
 const titleOf = (film: StatsFilm) => film.title ?? film.filmId
 
@@ -282,16 +289,18 @@ function Story({ review, posters, address }: Part) {
       >
         {fitText(address, 920, 34)}
       </text>
-      <text
-        x={80}
-        y={1866}
-        fontFamily={RUBIK}
-        fontWeight={500}
-        fontSize={26}
-        fill="var(--color-case-ink-2)"
-      >
-        {copy.posters}
-      </text>
+      {withPoster(films, posters) && (
+        <text
+          x={80}
+          y={1866}
+          fontFamily={RUBIK}
+          fontWeight={500}
+          fontSize={26}
+          fill="var(--color-case-ink-2)"
+        >
+          {copy.posters}
+        </text>
+      )}
     </>
   )
 }
@@ -359,16 +368,18 @@ function Preview({ review, posters, address }: Part) {
       >
         {fitText(address.split('/')[0] ?? address, 480, 26)}
       </text>
-      <text
-        x={60}
-        y={592}
-        fontFamily={RUBIK}
-        fontWeight={500}
-        fontSize={20}
-        fill="var(--color-case-ink-2)"
-      >
-        {copy.posters}
-      </text>
+      {withPoster(films, posters) && (
+        <text
+          x={60}
+          y={592}
+          fontFamily={RUBIK}
+          fontWeight={500}
+          fontSize={20}
+          fill="var(--color-case-ink-2)"
+        >
+          {copy.posters}
+        </text>
+      )}
       {films.map((film, i) => {
         const x = right - (films.length - i) * 200 + 20
         return (

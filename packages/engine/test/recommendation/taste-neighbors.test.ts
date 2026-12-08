@@ -6,9 +6,12 @@
 // oldest Nota. All of them rated Pequenos Milagres (601)
 // and Deserto Branco (701), where Bruno has no Fact. Nobody shares the
 // default minimum of 10 films with him, so the other tests do not see them.
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
   answerPairwise,
+  makeEngine,
+  personRate,
+  recommend,
   decidePairwise,
   pairwiseQuestions,
   recommendSession,
@@ -32,6 +35,34 @@ const neighbours = (out: Recommendation, title: string) =>
   )
 
 describe('the taste neighbours path', () => {
+  test('an engine that ranked before reads a new Nota as a fresh one does (#1084)', async () => {
+    const fixture = useFixture()
+    const vars = tasteWeights(fixture, 3, 5)
+    // The neighbourhood is kept by the database file, for every pooled
+    // connection, under her Notas: one more Nota is another.
+    const engine = makeEngine({ ...fixture.vars, ...vars })
+    onTestFinished(() => engine.dispose())
+    const request = recommend({ attendees: ['bruno'], count: 50 })
+    const ranked = async () => {
+      const out = await engine.run(request)
+      if (out.exitCode !== 0) throw new Error(JSON.stringify(out))
+      return JSON.parse(JSON.stringify(out.output)) as Recommendation
+    }
+    const before = await ranked()
+    // Deserto Branco (701), which his neighbours disliked: 10 of 10.
+    const rated = await engine.run(
+      personRate({
+        person: 'bruno',
+        ratings: [{ film: 'tt9000701', rating: 10 }],
+      }),
+    )
+    expect(rated.exitCode).toBe(0)
+
+    const after = await ranked()
+    expect(after).not.toEqual(before)
+    expect(after).toEqual(await bruno(fixture, vars))
+  })
+
   test('the closest neighbours speak for the film they liked', async () => {
     const fixture = useFixture()
     // No Decaimento, for the worked contribution below.

@@ -165,7 +165,11 @@ const writeReaction = (request: AddReactionRequest, today: string) =>
       setChosen(front, request.film)
       front.set(
         'feedback',
-        new Map<string, YamlValue>([['recorded_on', today]]),
+        // `partial`: the form has not told it yet, and merges (#1074).
+        new Map<string, YamlValue>([
+          ['recorded_on', today],
+          ['partial', true],
+        ]),
       )
     }
     const rating = request.rating as number

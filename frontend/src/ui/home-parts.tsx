@@ -8,7 +8,13 @@ import { Icon as DsIcon } from './ds/icons'
 import { HOME } from './home.copy'
 import { PostForm } from './kit/post-form'
 import { useHydrated } from './kit/fetch-form'
-import { guideSteps, isSkipped, stateOf, type GuideStep } from './setup-steps'
+import {
+  guideSteps,
+  homeSteps,
+  isSkipped,
+  stateOf,
+  type GuideStep,
+} from './setup-steps'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { TmdbImage } from './kit/tmdb-image'
@@ -424,34 +430,52 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
 }
 
 /** Where her Notas get done: below the ruler's minimum, the Galeria's
- * rating mode (#571); else the rating screen. */
-function RateLink({ fewRatings }: { fewRatings: boolean }) {
+ * rating mode (#571); else the rating screen. `lead`: the page's one
+ * velvet button, on the first visit (#1109). */
+function RateLink({
+  fewRatings,
+  lead = false,
+}: {
+  fewRatings: boolean
+  lead?: boolean
+}) {
   const { taste } = HOME.guide.steps
   return (
     <a
       href={fewRatings ? RATING_MODE_PATH : RATINGS_PATH}
-      className={buttonVariants({ variant: 'option' })}
+      className={
+        lead
+          ? buttonClass({ size: 'lg' })
+          : buttonVariants({ variant: 'option' })
+      }
     >
       {fewRatings ? taste.ratingMode : taste.rate}
     </a>
   )
 }
 
-/** Where Meu gosto gets done: her Notas, or an import of her history. */
+/** Where Meu gosto gets done: her Notas, or an import of her history.
+ * On the first visit, the Notas are the one call and the import a plain
+ * link beside it (#1109). */
 function TasteActions({
   person,
   fewRatings,
+  lead,
 }: {
   person: string
   fewRatings: boolean
+  lead: boolean
 }) {
   const { taste } = HOME.guide.steps
   return (
     <>
-      <RateLink fewRatings={fewRatings} />
+      <RateLink fewRatings={fewRatings} lead={lead} />
       <a
         href={importsPath(person, true)}
-        className={buttonVariants({ variant: 'option' })}
+        className={buttonVariants({
+          variant: lead ? 'link' : 'option',
+          className: lead ? 'px-sm' : undefined,
+        })}
       >
         {taste.import}
       </a>
@@ -471,6 +495,8 @@ type StepProps = {
   fewRatings: boolean
   /** The first pending step: it shows its whole content. */
   first: boolean
+  /** The home's first visit: Meu gosto holds its one call (#1109). */
+  lead: boolean
 }
 
 /** What the step holds beyond its line: the counter of Meu gosto, the
@@ -482,10 +508,11 @@ function StepContent({
   ratings,
   needed,
   fewRatings,
+  lead,
   skip,
 }: Pick<
   StepProps,
-  'step' | 'person' | 'mcpUrl' | 'ratings' | 'needed' | 'fewRatings'
+  'step' | 'person' | 'mcpUrl' | 'ratings' | 'needed' | 'fewRatings' | 'lead'
 > & {
   skip: boolean
 }) {
@@ -493,7 +520,7 @@ function StepContent({
     <>
       <Counter ratings={ratings} needed={needed} />
       <div className="flex flex-wrap items-center gap-xs">
-        <TasteActions person={person} fewRatings={fewRatings} />
+        <TasteActions person={person} fewRatings={fewRatings} lead={lead} />
         {skip && <Skip step="taste" />}
       </div>
     </>
@@ -521,6 +548,7 @@ function Pending({
   needed,
   fewRatings,
   first,
+  lead,
 }: StepProps) {
   const { guide } = HOME
   const copy = guide.steps[step.step]
@@ -539,6 +567,7 @@ function Pending({
           ratings={ratings}
           needed={needed}
           fewRatings={fewRatings}
+          lead={lead}
           skip
         />
       ) : (
@@ -643,6 +672,7 @@ function Skipped({
             ratings={ratings}
             needed={needed}
             fewRatings={fewRatings}
+            lead={false}
             skip={false}
           />
         </div>
@@ -714,6 +744,7 @@ export function Guide({
   person,
   mcpUrl,
   name,
+  first = false,
 }: {
   setup: SetupView
   person: string
@@ -721,8 +752,10 @@ export function Guide({
   /** Her name, asked first (#926): the one Google gave, to keep or
    * change; with what the last post of it did. */
   name?: ReactNode
+  /** Before her first Nota: the guide is the whole home (#1109). */
+  first?: boolean
 }) {
-  const tastePending = guideSteps(setup).some(
+  const tastePending = homeSteps(setup).some(
     (s) => s.step === 'taste' && stateOf(s) === 'pending',
   )
   return (
@@ -736,30 +769,34 @@ export function Guide({
         </h2>
         {tastePending && (
           <p className="text-body-m text-pretty text-fg-2">
-            {HOME.guide.payoff}
+            {first ? HOME.guide.firstPayoff : HOME.guide.payoff}
           </p>
         )}
       </div>
       {name}
-      <StepList setup={setup} person={person} mcpUrl={mcpUrl} />
+      <StepList setup={setup} person={person} mcpUrl={mcpUrl} lead={first} />
     </section>
   )
 }
 
-/** The guide's steps, numbered in order: all of them, or, for Meu gosto,
- * only the skipped ones (`skippedOnly`), each with its "Retomar". */
+/** The guide's steps, numbered in order: those the home shows (the
+ * connector waits for her Notas, #1109), or, for Meu gosto, only the
+ * skipped ones (`skippedOnly`), each with its "Retomar". */
 export function StepList({
   setup,
   person,
   mcpUrl,
   skippedOnly = false,
+  lead = false,
 }: {
   setup: SetupView
   person: string
   mcpUrl: string | null
   skippedOnly?: boolean
+  /** The home's first visit (#1109). */
+  lead?: boolean
 }) {
-  const all = guideSteps(setup)
+  const all = skippedOnly ? guideSteps(setup) : homeSteps(setup)
   const first = all.find((s) => stateOf(s) === 'pending')
   const steps = skippedOnly ? all.filter(isSkipped) : all
   return (
@@ -775,6 +812,7 @@ export function StepList({
           needed={setup.needed}
           fewRatings={setup.fewRatings}
           first={step === first}
+          lead={lead}
         />
       ))}
     </ol>

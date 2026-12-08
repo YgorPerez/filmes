@@ -81,6 +81,10 @@ import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { askedConstraintLabel } from '../recommendation/constraints/index.ts'
 import { unseenOff } from '../recommendation/constraints/unseen.ts'
 import {
+  childRatingOf,
+  type ChildRating,
+} from '../recommendation/constraints/child.ts'
+import {
   unseenText,
   type UnseenBefore,
 } from '../recommendation/constraints/series-order.ts'
@@ -95,9 +99,11 @@ import {
 import type { DropCause } from '../recommendation/kept.ts'
 import {
   readLine,
+  readLink,
   sameReason,
   type FilmReason,
   type ReasonKind,
+  type ReasonLink,
 } from '../recommendation/reason.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -125,6 +131,8 @@ import {
   isOpen,
   readSession,
   sessionDuration,
+  sessionVersions,
+  shownFilms,
   writeSession,
   type BodyEvidence,
   type FilmInBody,
@@ -169,10 +177,18 @@ export interface BillboardRequest {
    * duration, the minimum IMDb rating, the Climas, the Restrições' labels
    * and the Regra. */
   readonly parts: ReadonlyArray<string>
+  /** The part of `parts` that is the IMDb floor, which holds for every
+   * Recomendação and so is no limit of this night: the label leaves it
+   * out. Absent when the Dono asked a Nota mínima (#648), which the label
+   * says (#1092). */
+  readonly floor?: string
   /** "Só filmes que ninguém viu" (`unseen`) is on, as it is unless the
    * Dono turned it off (#996): a Já vi on the Cartaz marks the film's
    * Trocar (#326). */
   readonly unseen: boolean
+  /** With the `child` Restrição: the highest rating it lets in ("L",
+   * "10"), so the page can say it (#1094). */
+  readonly childMaxRating?: string
 }
 
 /** A film of the previous version that left, with the reason as the page
@@ -183,6 +199,15 @@ export type BillboardDropped = {
   readonly title: string
   readonly reason: string
 } & DropCause
+
+/** An earlier version of the Session (#1092). */
+export interface BillboardEarlier {
+  readonly version: number
+  /** The films on its screen (IMDb ids), in order. */
+  readonly films: ReadonlyArray<string>
+  /** What left the version before it, in order. */
+  readonly dropped: ReadonlyArray<BillboardDropped>
+}
 
 /** One line of "Por que cada um vai gostar". */
 export interface BillboardLine {
@@ -289,6 +314,9 @@ export interface BillboardFilm {
   /** "na coleção da Casa" (#656): Só o que temos let it in from the Casa's
    * Coleção; saved with the version. */
   readonly collection?: string
+  /** In a Session with a child: the rating that let it in and where it
+   * came from (#1094), read from the film's line in the body. */
+  readonly childRating?: ChildRating
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -372,6 +400,11 @@ export interface Billboard {
   readonly request: BillboardRequest
   /** What left the previous version (`dropped`), in order. */
   readonly dropped: ReadonlyArray<BillboardDropped>
+  /** The earlier versions, oldest first, while the Session is open: what
+   * the Cartaz counts in "Refeito" since the version the Dono replied to,
+   * when other replies came in between (#1092). Absent on a first
+   * version. */
+  readonly earlier?: ReadonlyArray<BillboardEarlier>
   /** The strip at the top when the version came up short or was relaxed
    * (#357): "Acabaram os parecidos com Home Alone; entraram 3 de antes de
    * 1990". Absent with a full list. */
@@ -673,10 +706,8 @@ const requestOf = (
 ): BillboardRequest => {
   const context = front.get('context')
   const who = requestWho(people)
-  const parts = requestLabelParts(
-    front,
-    `nota ${numberText(minRating)}+ no IMDb`,
-  )
+  const floor = `nota ${numberText(minRating)}+ no IMDb`
+  const parts = requestLabelParts(front, floor)
   const rule = front.get('rule')
   const name = get(rule, 'name')
   if (name === 'average') parts.push('pela média')
@@ -692,12 +723,52 @@ const requestOf = (
     additions: additionsOf(front),
     who,
     parts,
+    // `requestLabelParts` says the floor only when none was asked.
+    ...(!mappings(get(context, 'constraints')).some(
+      (item) => get(item, 'name') === 'min_rating',
+    ) && { floor }),
     // On unless the version stored it off (#996).
     unseen: !mappings(get(context, 'constraints')).some((item) =>
       unseenOff(yamlToJson(item) as StoredConstraint),
     ),
+    ...childMaxRatingOf(context),
   }
 }
+
+/** The rating that let the film into a Session with a child, from its
+ * line in the body (#1094). */
+const childRatingOfFilm = (film: FilmInBody): { childRating?: ChildRating } => {
+  for (const line of film.filmLines) {
+    const childRating = childRatingOf(line.text)
+    if (childRating !== undefined) return { childRating }
+  }
+  return {}
+}
+
+/** The `child` Restrição's highest rating, when the version has it on. */
+const childMaxRatingOf = (
+  context: YamlValue | undefined,
+): { childMaxRating?: string } => {
+  const child = mappings(get(context, 'constraints')).find(
+    (item) => get(item, 'name') === 'child',
+  )
+  const max = textOf(get(child, 'max_age_rating'))
+  return max === null ? {} : { childMaxRating: max }
+}
+
+/** The Session's earlier versions, oldest first (#1092). */
+const earlierOf = (
+  front: YamlMapping,
+  people: ReadonlyArray<BillboardPerson>,
+  owner: string | null,
+): BillboardEarlier[] =>
+  sessionVersions(front)
+    .slice(0, -1)
+    .map((version) => ({
+      version: Number(yamlToJson(version.get('version') ?? null)),
+      films: shownFilms(version).map((film) => film.id),
+      dropped: droppedOf(version, people, owner),
+    }))
 
 /** What left the previous version, and why (`_saiu`). */
 const droppedOf = (
@@ -792,11 +863,25 @@ const agreeing = (text: string, people: number): string =>
     : text
 
 /** The strongest Evidence of each Presente with a Fato, the ones with the
- * same sharing a line, the strongest lines first (`_linhas`). */
-const linesOf = (film: FilmInBody, relayedByYou: boolean): BillboardLine[] => {
+ * same sharing a line, the strongest lines first (`_linhas`). Under a
+ * section, her line is the strongest that passes through its Motivo when
+ * she has one (#1088): an actor's line does not sit under a director. */
+const linesOf = (
+  film: FilmInBody,
+  relayedByYou: boolean,
+  reason: FilmReason | null = null,
+): BillboardLine[] => {
   const groups = new Map<string, { evidence: BodyEvidence; people: string[] }>()
+  const forReason = (e: BodyEvidence) => {
+    if (reason === null || !isFact(e) || e.against) return false
+    const read = readLine(e.text)
+    return read !== null && sameReason(read, reason)
+  }
   for (const [person, evidence] of Object.entries(film.evidence)) {
-    const strongest = evidence.find(isFact)
+    // What weighs against the film still comes first ("pesa contra").
+    const fact = evidence.find(isFact)
+    const strongest =
+      fact?.against === true ? fact : (evidence.find(forReason) ?? fact)
     if (strongest === undefined) continue
     const key = JSON.stringify([
       strongest.text,
@@ -844,12 +929,35 @@ const storedReason = (value: YamlValue | undefined): FilmReason | null => {
   }
 }
 
+/** A Wikidata label in a title, lower-cased as the rest (#1088): "Filme
+ * carcerário" is "filme carcerário"; "LGBT" stays. */
+const lowerLabel = (label: string): string =>
+  /^\p{Lu}\p{Ll}/u.test(label)
+    ? label.charAt(0).toLocaleLowerCase('pt-BR') + label.slice(1)
+    : label
+
+/** "Corra! (2017)" is "Corra!". */
+const withoutYear = (film: string): string => film.replace(/ \(\d{4}\)$/u, '')
+
+/** An entity Motivo's link as its title says it, when it is not one she
+ * likes (#1088): only a Declarado or a link capped at strong (Teto do elo)
+ * says "gosta de"; a weaker one names the link alone. */
+const NEUTRAL: Partial<Record<ReasonLink, (name: string) => string>> = {
+  writer: (name) => `Escrito por ${name}`,
+  cast: (name) => `Com ${name}`,
+  cinematography: (name) => `Com fotografia de ${name}`,
+  producer: (name) => `Produzido por ${name}`,
+  genre: (name) => `Do gênero ${lowerLabel(name)}`,
+}
+
 /** A section's title, naming who has its Motivo. With nobody whose seed
- * is a liked Nota (#272), it names the link alone. */
+ * is a liked Nota (#272), it names the link alone, and so does a link
+ * weaker than strong (#1088): "Com Stephen Root, de Corra!". */
 const sectionTitle = (
   kind: BillboardSection['kind'],
   name: string,
   who: ReadonlyArray<BillboardPerson>,
+  link: { readonly link: ReasonLink; readonly seed?: string } | null = null,
 ): string => {
   const names = listText(who.map((p) => (p.owner ? 'você' : p.name)))
   const many = who.length > 1
@@ -858,10 +966,17 @@ const sectionTitle = (
       return 'Aposta'
     case 'other':
       return 'Outras escolhas'
-    case 'entity':
+    case 'entity': {
+      const neutral = link === null ? undefined : NEUTRAL[link.link]
+      if (neutral !== undefined)
+        return link?.seed === undefined
+          ? neutral(name)
+          : `${neutral(name)}, de ${withoutYear(link.seed)}`
+      const label = link?.link === 'genre' ? lowerLabel(name) : name
       return who.length === 0
-        ? `Ligados a ${name}`
-        : `Porque ${names} ${many ? 'gostam' : 'gosta'} de ${name}`
+        ? `Ligados a ${label}`
+        : `Porque ${names} ${many ? 'gostam' : 'gosta'} de ${label}`
+    }
     case 'film':
       return who.length === 0
         ? `Parecidos com ${name}`
@@ -869,6 +984,37 @@ const sectionTitle = (
     case 'taste':
       return `Gente de gosto parecido com ${names} gostou`
   }
+}
+
+/** The lines of a film for its Motivo, of every Presente, the strongest
+ * of each first. */
+const reasonLines = (
+  film: FilmInBody | undefined,
+  reason: FilmReason,
+): ReadonlyArray<BodyEvidence> =>
+  Object.values(film?.evidence ?? {}).flatMap((lines) =>
+    lines.filter((line) => {
+      if (line.against || line.kind === 'guess') return false
+      const read = readLine(line.text)
+      return read !== null && sameReason(read, reason)
+    }),
+  )
+
+/** How a run's entity Motivo links its films (#1088): a Declarado about it
+ * if any line is one, else the first line's link. A cast link names the
+ * film it starts from when every seed line of the run starts from it. */
+const runLink = (
+  lines: ReadonlyArray<BodyEvidence>,
+): { readonly link: ReasonLink; readonly seed?: string } | null => {
+  const links = lines.flatMap((line) => readLink(line.text) ?? [])
+  const first = links.find((l) => l.link === 'stated') ?? links[0]
+  if (first === undefined) return null
+  if (first.link !== 'cast') return { link: first.link }
+  const seeds = new Set(links.map((l) => l.seed))
+  const [seed] = seeds
+  return seeds.size === 1 && seed !== undefined
+    ? { link: 'cast', seed }
+    : { link: 'cast' }
 }
 
 /** A seed Nota's value on 1 to 10: "deu 9 de 10 a", or "deu 4,5 a" of a
@@ -920,6 +1066,7 @@ const sectionsOf = (
     kind: BillboardSection['kind']
     name: string
     who: Set<string>
+    lines: BodyEvidence[]
     films: string[]
   }
   const runs: Run[] = []
@@ -932,11 +1079,13 @@ const sectionsOf = (
     const run: Run =
       last !== undefined && last.key === key && kind !== 'bet'
         ? last
-        : { key, kind, name, who: new Set<string>(), films: [] }
+        : { key, kind, name, who: new Set<string>(), lines: [], films: [] }
     if (run !== last) runs.push(run)
     run.films.push(film.id)
-    if (reason !== null)
+    if (reason !== null) {
       for (const slug of likedBy(body.get(film.id), reason)) run.who.add(slug)
+      run.lines.push(...reasonLines(body.get(film.id), reason))
+    }
   }
   return runs.map((run, i) => ({
     kind: run.kind,
@@ -944,6 +1093,7 @@ const sectionsOf = (
       run.kind,
       run.name,
       people.filter((p) => run.who.has(p.slug)),
+      run.kind === 'entity' ? runLink(run.lines) : null,
     ),
     again: runs.slice(0, i).some((r) => r.key === run.key),
     films: run.films,
@@ -1142,9 +1292,14 @@ const filmCard = (
       ...(typeof nomination === 'string' && { nomination }),
       ...(typeof householdList === 'string' && { householdList }),
       ...(typeof collection === 'string' && { collection }),
+      ...childRatingOfFilm(film),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
-      lines: linesOf(film, input.relayedByYou),
+      lines: linesOf(
+        film,
+        input.relayedByYou,
+        storedReason(recorded?.get('reason')),
+      ),
       withoutFact,
       seen,
       coverage: `Fato sobre ${attendees.length - withoutFact.length} de ${attendees.length}`,
@@ -1311,6 +1466,10 @@ export const billboardModel = (
           attendees: people,
           request: requestOf(front, people, weights.catalog.min_imdb_rating),
           dropped: droppedOf(front, people, owner),
+          ...(isOpen(front) &&
+            sessionVersions(front).length > 1 && {
+              earlier: earlierOf(front, people, owner),
+            }),
           ...(shortfall !== undefined && {
             shortfall: shortfallText(
               shortfall,
@@ -1409,3 +1568,5 @@ export const billboard = (
       billboard: model,
     }
   })
+
+export type { ChildRating }

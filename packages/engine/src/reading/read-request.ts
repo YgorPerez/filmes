@@ -11,6 +11,11 @@
 // word of taste ("odeia") is not read: taste is never read from text.
 
 import { Effect, Schema } from 'effect'
+import {
+  LIST_FILTER_FIELDS,
+  type ListFilter,
+  type ListFilters,
+} from '../catalog/list-filters.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { readHouseholds } from '../households/Household.ts'
 import { Environment } from '../runtime/Environment.ts'
@@ -98,9 +103,32 @@ const LISTS = [
   'withPeople',
 ] as const
 
+/** Each side's lists joined, in order and each value once. */
+const mergeListFilters = (into: ListFilters, part: ListFilters) => {
+  const side = (a: ListFilter | undefined, b: ListFilter | undefined) => {
+    if (a === undefined || b === undefined) return a ?? b
+    const merged: Record<string, ReadonlyArray<string | number>> = {}
+    for (const field of LIST_FILTER_FIELDS) {
+      const values = [
+        ...((a[field] ?? []) as ReadonlyArray<string | number>),
+        ...((b[field] ?? []) as ReadonlyArray<string | number>),
+      ]
+      if (values.length > 0) merged[field] = [...new Set(values)]
+    }
+    return merged as ListFilter
+  }
+  const include = side(into.include, part.include)
+  const exclude = side(into.exclude, part.exclude)
+  return {
+    ...(include !== undefined && { include }),
+    ...(exclude !== undefined && { exclude }),
+  }
+}
+
 /** `part` over `into`: a list joined to the one there, in order and each
- * value once (the services of Só o que temos too); the Painel slider by
- * slider; any other field, `part`'s when it has one. How a reading's
+ * value once (the services of Só o que temos too, and each side of the
+ * Filtros de lista, #1073); the Painel slider by slider; any other field,
+ * `part`'s when it has one. How a reading's
  * items make its request, and how the web puts a reading on a request. */
 export const mergeReadFields = <R extends ReadFields>(
   into: R,
@@ -122,6 +150,10 @@ export const mergeReadFields = <R extends ReadFields>(
     ...lists,
     ...(into.panel &&
       part.panel && { panel: { ...into.panel, ...part.panel } }),
+    ...(into.filters &&
+      part.filters && {
+        filters: mergeListFilters(into.filters, part.filters),
+      }),
     ...(into.onlyOurs &&
       part.onlyOurs && {
         onlyOurs:
@@ -299,7 +331,7 @@ const itemsOf = (
   const understood: ReadItem[] = []
   const ambiguities: ReadAmbiguity[] = []
   for (const claim of chosen) {
-    if (!applied.has(claim.field)) continue
+    if (!applied.has(claim.field) || claim.silent === true) continue
     const words = quoted(claim)
     if ('candidates' in claim.found)
       ambiguities.push({

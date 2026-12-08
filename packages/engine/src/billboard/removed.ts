@@ -14,6 +14,7 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import { tagLabels } from '../catalog/tag-labels.ts'
+import { displayTitleSql } from '../catalog/title.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { constraintLabel } from '../recommendation/constraints/index.ts'
 import type { Environment } from '../runtime/Environment.ts'
@@ -65,8 +66,12 @@ const textOf = (count: number, label: string): string =>
   `${count} ${count === 1 ? 'tirado' : 'tirados'} por ${label}`
 
 const titleOf = (db: Connection, id: string) =>
-  Effect.map(db.get('SELECT titulo FROM filmes WHERE id = ?', id), (row) =>
-    row === undefined ? id : String(row['titulo']),
+  Effect.map(
+    db.get(
+      `SELECT ${displayTitleSql('f')} AS titulo FROM filmes f WHERE f.id = ?`,
+      id,
+    ),
+    (row) => (row === undefined ? id : String(row['titulo'])),
   )
 
 /** The strip of an open Session's current version, by Restrição in the

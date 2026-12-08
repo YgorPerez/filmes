@@ -174,6 +174,10 @@ Um passo do Guia de início que o Dono pulou. Fica no frontmatter do arquivo del
 Um limite que vale só numa Sessão, como "tem criança" ou "sem legenda". Tira o filme antes de qualquer ordenação, como o Veto.
 _Evitar_: filtro, veto da sessão
 
+**Idade da criança** [child age, `birth_year`, `childBirthYearSet`]:
+O ano em que uma Pessoa que não é Dono nasceu, que quem cuida dela grava na página dela; a idade sai dele no ano de Hoje, a que ela com certeza já fez (o ano menos o de nascimento, menos 1), e deixa de valer aos 18. Com ela entre os Presentes, a Sessão liga a Restrição de criança pela mais nova. Só quem tem Acesso a vê; nunca está no Perfil.
+_Evitar_: idade da Pessoa, aniversário
+
 **Exceção** [exception, `exceptions`]:
 Um filme que a Sessão traz de volta por cima das Restrições de tag (nada triste, nada lento, nada violento, nada de um Clima): ele passa por todas elas, mas não por um Veto nem pelo "só filmes que ninguém viu". Fica em `contexto.restricoes` da versão e os refazeres a herdam.
 _Evitar_: liberado, perdão

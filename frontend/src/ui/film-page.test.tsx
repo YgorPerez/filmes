@@ -11,6 +11,7 @@ import { FILM_PAGE } from './film-page.copy'
 import { EMPTY_DETAILS } from './film-details.fixture'
 import {
   FILM_PAGE_BACKDROP,
+  FILM_PAGE_MANY_LINES,
   FILM_PAGE_RATED,
   FILM_PAGE_SAMPLE,
   SHOW_PAGE_FINISHED,
@@ -69,6 +70,13 @@ it('lists the viewer’s Nota, Vetos and Declarados', () => {
   expect(within(you).getByText(/odiei o final/)).toBeTruthy()
 })
 
+// #1087: a Fonte in her words; on her own page she never relayed it.
+it('says a Sessão’s Fonte by its day, without "repassado pelo Dono"', () => {
+  render(<FilmScreen page={FILM_PAGE_RATED} />)
+  expect(screen.getByText('Fonte: Sessão de 28 nov')).toBeTruthy()
+  expect(screen.queryByText(/repassad/)).toBeNull()
+})
+
 // #930: her Letterboxd's tags and review are not sentences she said.
 it('says her Letterboxd tags as tags and her review as her text', () => {
   render(<FilmScreen page={FILM_PAGE_RATED} />)
@@ -105,6 +113,39 @@ it('titles the Evidência neutrally on a seen film or one whose top line weighs 
   render(<FilmScreen page={against} />)
   expect(screen.getByRole('list', { name: FILM_PAGE.whyNeutral })).toBeTruthy()
   expect(screen.queryByText(FILM_PAGE.why)).toBeNull()
+})
+
+it('shows the strongest 5 lines and folds the rest behind "Mais N motivos" (#1086)', () => {
+  const { container } = render(<FilmScreen page={FILM_PAGE_MANY_LINES} />)
+  const shown = screen.getByRole('list', { name: FILM_PAGE.why })
+  expect(within(shown).getAllByRole('listitem')).toHaveLength(5)
+  const fold = container.querySelector('details')
+  expect(fold?.open).toBe(false)
+  expect(fold?.querySelector('summary')?.textContent).toContain(
+    'Mais 4 motivos',
+  )
+  // Folded, never dropped.
+  const folded = screen.getByRole('list', {
+    name: 'Mais 4 motivos',
+    hidden: true,
+  })
+  expect(
+    within(folded).getAllByRole('listitem', { hidden: true }),
+  ).toHaveLength(4)
+})
+
+it('has no fold with 5 lines or fewer', () => {
+  const { container } = render(<FilmScreen page={FILM_PAGE_SAMPLE} />)
+  expect(
+    container.querySelector('details summary')?.textContent ?? '',
+  ).not.toContain('motivo')
+})
+
+it('marks a line against the film apart from one in favour (#1086)', () => {
+  const { container } = render(<FilmScreen page={FILM_PAGE_MANY_LINES} />)
+  const against = container.querySelector('li[data-against]')
+  expect(against?.textContent).toMatch(/^pesa contradeu 5 de 10 a Tenet/u)
+  expect(container.querySelectorAll('li[data-against]')).toHaveLength(1)
 })
 
 it('puts her part right under the synopsis, in one column (#930)', () => {

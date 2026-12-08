@@ -7,7 +7,9 @@ import { expect, test } from 'vite-plus/test'
 import {
   addToHouseholdList,
   billboard,
+  householdSeen,
   readHouseholdList,
+  recordSeenBatch,
   recommendSession,
   removeFromHouseholdList,
   type Recommendation,
@@ -279,4 +281,40 @@ test('a list written by hand reads, and one that is not a list refuses', async (
       fixture.run(readHouseholdList({ household: CASA }), undefined, AS_BRUNO),
     ),
   ).toMatchObject({ code: 'invalid_data' })
+})
+
+test('the Queremos ver search learns which members saw each film, and when', async () => {
+  const fixture = useFixture()
+  for (const person of ['teo', 'iara'])
+    await fixture.ok(
+      recordSeenBatch({ person, films: [{ film: PIADA }] }),
+      undefined,
+      AS_BRUNO,
+    )
+
+  const seen = await fixture.ok(
+    householdSeen({ household: CASA, films: [PIADA, JARDIM, 'tt9000903'] }),
+    undefined,
+    AS_BRUNO,
+  )
+
+  // In the Casa's order; Bruno rated Jardim Suspenso in the fixture, and
+  // nobody saw tt9000903.
+  expect(seen.members).toEqual(['bruno', 'iara', 'teo'])
+  expect(seen.films).toEqual({
+    [PIADA]: [
+      { person: 'iara', name: 'Iara', date: '2026-11-20' },
+      { person: 'teo', name: 'Teo', date: '2026-11-20' },
+    ],
+    [JARDIM]: [{ person: 'bruno', name: 'Bruno', date: '2024-05-05' }],
+  })
+  expect(
+    await errorOf(
+      fixture.run(
+        householdSeen({ household: CASA, films: [PIADA] }),
+        undefined,
+        { owner: 'vera' },
+      ),
+    ),
+  ).toMatchObject({ code: 'unknown_household' })
 })

@@ -11,7 +11,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 /** One engine call of the request: who called it and how long it took. */
-export type EngineTiming = { readonly name: string; readonly ms: number }
+export type EngineTiming = {
+  readonly name: string
+  readonly ms: number
+  /** A part of a call (`timedPart`, #1085), inside its call's time. */
+  readonly part?: true
+}
 
 type Scope = {
   account: string | null

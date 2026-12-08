@@ -144,6 +144,16 @@ const released = (db: Connection, set: FilmSet) =>
         earlier: row === undefined ? 0 : num(row, 'antes'),
       }))
 
+/** Every year she has an Assistida in, the oldest first: the year tabs. */
+const viewingYears = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<ReadonlyArray<number>, SqliteError> =>
+  Effect.map(
+    db.all(YEARS, set.person, set.audience === 'public' ? 1 : 0),
+    (rows) => rows.map((row) => num(row, 'ano')),
+  )
+
 export const calendar = (
   db: Connection,
   set: FilmSet,
@@ -152,11 +162,6 @@ export const calendar = (
     const { viewings } = set
     const repeats = viewings.filter((v) => v.repeat).length
     const days = [...tally(viewings.map((v) => v.date))]
-    const years = yield* db.all(
-      YEARS,
-      set.person,
-      set.audience === 'public' ? 1 : 0,
-    )
     return {
       months: months(set),
       weeks: weeks(viewings),
@@ -166,6 +171,6 @@ export const calendar = (
       streak: streak(viewings),
       repeats: { first: viewings.length - repeats, repeats },
       released: yield* released(db, set),
-      years: years.map((row) => num(row, 'ano')),
+      years: yield* viewingYears(db, set),
     }
   })

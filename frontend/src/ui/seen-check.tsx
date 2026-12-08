@@ -6,7 +6,7 @@ import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { KitIcon as Icon } from './kit/icon'
 import type { TitleKind } from './billboard.copy'
-import { SEEN_CHECK } from './seen-check.copy'
+import { SEEN_CHECK, VOCE } from './seen-check.copy'
 
 const RATINGS = Array.from({ length: 10 }, (_, i) => i + 1)
 
@@ -196,7 +196,8 @@ function PersonForm({
  * and an optional Nota; "Pronto" posts the marks to `action`, which
  * records them and redoes the Session keeping the Mantidos. On the Link
  * da Sessão (`self`) she marks her own, with the link's `fields`. Nothing
- * when no one has films to mark. */
+ * when no one has films to mark. On the Cartaz, the Dono who looks
+ * (`viewer`) is "Você", first (#1096). */
 export function SeenCheck({
   people,
   action,
@@ -204,16 +205,22 @@ export function SeenCheck({
   self = false,
   failed = false,
   kind = 'film',
+  viewer,
 }: {
   people: ReadonlyArray<SeenCheckPerson>
   action: string
   fields?: Readonly<Record<string, string>>
   self?: boolean
+  /** The slug of the Dono who looks, on the Cartaz. */
+  viewer?: string
   failed?: boolean
   /** The Session's kind: séries says séries (#934). */
   kind?: TitleKind
 }) {
-  const asked = people.filter((p) => p.films.length > 0)
+  const asked = viewerFirst(
+    people.filter((p) => p.films.length > 0),
+    viewer,
+  )
   if (asked.length === 0) return null
   const grids = asked.map((person) => (
     <PersonGrid
@@ -252,6 +259,18 @@ export function SeenCheck({
       {grids}
     </section>
   )
+}
+
+/** The Dono who looks named "Você" and put first (#1096): "Você e Teo
+ * têm filmes para marcar". */
+const viewerFirst = (
+  people: ReadonlyArray<SeenCheckPerson>,
+  viewer: string | undefined,
+): SeenCheckPerson[] => {
+  const own = people.find((p) => p.person === viewer)
+  return own
+    ? [{ ...own, name: VOCE }, ...people.filter((p) => p !== own)]
+    : [...people]
 }
 
 /** Quem já viu? on the Cartaz (#1036): one line above the films, "Quem já

@@ -15,6 +15,7 @@ import {
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { ReportLevel } from './facts.ts'
+import { isPartial } from './open.ts'
 import { isOpen, readSession } from './file.ts'
 
 export interface ToldReaction {
@@ -32,6 +33,9 @@ export interface ToldFeedback {
   readonly reactions: ReadonlyArray<ToldReaction>
   /** With a Série de TV chosen, the episode they stopped at (#523). */
   readonly upTo?: string
+  /** Only Como foi wrote it (#579): every reaction is the Presente's own,
+   * and Contar como foi merges into it instead of correcting it (#1074). */
+  readonly partial?: true
 }
 
 const LEVELS: ReadonlySet<YamlValue> = new Set(['liked', 'neutral', 'disliked'])
@@ -83,5 +87,6 @@ export const recordedFeedback = (
         ? list.flatMap((r) => toldReaction(r) ?? [])
         : [],
       ...(isMapping(feedback) && upToOf(feedback.get('up_to'))),
+      ...(isPartial(frontmatter) && { partial: true as const }),
     }
   })

@@ -30,6 +30,7 @@ const side = (
       mean: notas === 0 ? null : total / notas,
       buckets:
         notas === 0 ? [] : counts.map((count, i) => ({ rating: i + 1, count })),
+      showRatings: 0,
     },
     genres: { mostWatched: [], highestRated: [] },
     decades: [],

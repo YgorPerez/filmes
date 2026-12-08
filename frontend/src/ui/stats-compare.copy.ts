@@ -6,9 +6,17 @@ const count = (n: number) => n.toLocaleString('pt-BR')
 const decimal = (value: number) => oneDecimal(value).toLocaleString('pt-BR')
 
 export const COMPARE = {
-  title: (a: string, b: string) => `${a} e ${b}`,
-  lead: (a: string, b: string) =>
-    `O gosto de ${a} ao lado do de ${b}, de todos os tempos: onde concordam, onde discordam e o que cada Pessoa mais vê.`,
+  /** "Bruno e Quim"; the Dono who looks first, as "Você" (#1096). */
+  title: (a: string, b: string, viewer: 'a' | 'b' | null = null) =>
+    viewer === 'a'
+      ? `Você e ${b}`
+      : viewer === 'b'
+        ? `Você e ${a}`
+        : `${a} e ${b}`,
+  lead: (a: string, b: string, viewer: 'a' | 'b' | null = null) =>
+    viewer === null
+      ? `O gosto de ${a} ao lado do de ${b}, de todos os tempos: onde concordam, onde discordam e o que cada Pessoa mais vê.`
+      : `O seu gosto ao lado do de ${viewer === 'a' ? b : a}, de todos os tempos: onde concordam, onde discordam e o que cada uma mais vê.`,
   back: (name: string) => name,
   unavailable:
     'Não deu para ler a comparação agora. Tente de novo daqui a pouco.',

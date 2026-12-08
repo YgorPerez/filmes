@@ -784,6 +784,24 @@ describe('PersonScreen', () => {
         .getAttribute('href'),
     ).toBe('/pessoas/iara/importar')
     cleanup()
+    // A Pessoa a Dono keeps, without history: rate what she saw (#1101).
+    show({
+      ...IARA,
+      aliases: [],
+      vetoes: [],
+      openQuestions: [],
+      ratings: [],
+      ratingMode: true,
+    })
+    expect(
+      screen
+        .getAllByRole('link', { name: PERSON.summary.steps.rate('Iara') })[0]
+        ?.getAttribute('href'),
+    ).toBe('/galeria/avaliar?pessoa=iara')
+    expect(
+      screen.queryByRole('link', { name: PERSON.summary.steps.import('Iara') }),
+    ).toBeNull()
+    cleanup()
     show({ ...IARA, openQuestions: [], vetoes: [] })
     expect(
       screen
@@ -1937,4 +1955,15 @@ it('takes a Declarado about a film to its page in the app, an entity to the Wiki
     'https://www.wikidata.org/wiki/Q9000018',
   )
   expect(entity.getAttribute('target')).toBe('_blank')
+})
+
+describe('the Notas count', () => {
+  it('says in one line which of her Notas the big number counts (#1098)', () => {
+    expect(PERSON.notes.apart(39, 30, true)).toBe(
+      '30 contam na sua escala; mais 9 vieram de uma conversa, de um Relato ou das Perguntas par a par.',
+    )
+    expect(PERSON.notes.apart(2, 1, false)).toBe(
+      '1 conta na escala dela; mais 1 veio de uma conversa, de um Relato ou das Perguntas par a par.',
+    )
+  })
 })

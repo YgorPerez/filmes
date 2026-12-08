@@ -31,7 +31,9 @@ it('opens with the tiles, her Notas and the decades', () => {
     screen.getByText('3 filmes sem duração conhecida ficaram fora das horas.'),
   ).toBeTruthy()
   expect(
-    within(region('Notas')).getByText('318 Notas de filmes, média 7,2 de 10.'),
+    within(region('Notas')).getByText(
+      '318 Notas de filmes, média 7,2 de 10. A Nota de 1 série fica fora desta conta.',
+    ),
   ).toBeTruthy()
   expect(within(region('Décadas')).getByRole('table').textContent).toContain(
     '1990',
@@ -132,10 +134,10 @@ const tabs = () =>
     ])
 
 // the year tabs (#621):
-it('opens on Tudo, then each year with Assistidas, the latest first', () => {
+it('opens on Sempre, then each year with Assistidas, the latest first', () => {
   render(<StatsScreen slug="bruno" own={false} page={FULL} />)
   expect(tabs()).toEqual([
-    ['Tudo', '/pessoas/bruno/estatisticas', 'page'],
+    ['Sempre', '/pessoas/bruno/estatisticas', 'page'],
     ['2025', '/pessoas/bruno/estatisticas?ano=2025', null],
     ['2024', '/pessoas/bruno/estatisticas?ano=2024', null],
     ['2022', '/pessoas/bruno/estatisticas?ano=2022', null],
@@ -185,7 +187,7 @@ it('has no tabs without an Assistida with a date', () => {
 it('keeps the tabs on a year without films, and says so', () => {
   render(<StatsScreen slug="bruno" own={false} page={EMPTY_YEAR} />)
   expect(tabs().map(([label]) => label)).toEqual([
-    'Tudo',
+    'Sempre',
     '2025',
     '2024',
     '2022',

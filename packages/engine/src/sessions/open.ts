@@ -443,6 +443,16 @@ export interface SessionSummary extends OpenSession {
   /** Open and its current version from before today (#936): the list
    * says "para contar" only from the day after, as Como foi? asks (#546). */
   readonly toTell: boolean
+  /** Told only by Como foi (#1074): the form has not told it yet, so the
+   * page offers Contar, not Corrigir (#1076). Absent otherwise. */
+  readonly partial?: true
+}
+
+/** A Feedback that only Como foi wrote (#579), which the form has not
+ * told yet (#1074). */
+export const isPartial = (front: YamlMapping): boolean => {
+  const feedback = front.get('feedback')
+  return isMapping(feedback) && feedback.get('partial') === true
 }
 
 export const contextOf = (front: YamlMapping): YamlMapping | null => {
@@ -502,6 +512,7 @@ const summary = (
     kind: storedKind(front.get('context')),
     household,
     toTell: open && versionDate < today,
+    ...(isPartial(front) && { partial: true as const }),
   }
 }
 

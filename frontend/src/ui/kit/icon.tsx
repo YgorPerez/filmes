@@ -98,6 +98,14 @@ const PATHS = {
   star: (
     <path d="M12 3.6l2.6 5.4 5.9.7-4.4 4 1.2 5.9L12 16.7l-5.3 2.9 1.2-5.9-4.4-4 5.9-.7z" />
   ),
+  /** Vi e gostei (#1100): an eye with a check for its pupil, never a
+   * star or a heart, which read as a like. */
+  eyeCheck: (
+    <>
+      <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+      <path d="M9 12.2l2 2 4-4.2" />
+    </>
+  ),
   thumbsDown: (
     <>
       <path d="M16.5 13.5V4" />

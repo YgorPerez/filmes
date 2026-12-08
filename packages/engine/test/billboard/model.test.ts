@@ -308,6 +308,39 @@ describe('the Cartaz model', () => {
     expect(request.parts.join(' · ')).not.toContain('nesta Sessão')
   })
 
+  test('an open Session redone gives its earlier versions, for Refeito since the one replied to (#1092)', async () => {
+    const fixture = useFixture()
+    const first = await recommend(fixture, { attendees: ['dono', 'iara'] })
+    const id = first.session.id
+    const swap = (version: SessionRecommendation) =>
+      recommend(fixture, {
+        attendees: ['dono', 'iara'],
+        session: id,
+        swap: [version.films[0]!.id],
+        keep: version.films.slice(1).map((f) => f.id),
+      })
+    const second = await swap(first)
+    await swap(second)
+
+    const model = await fixture.ok(billboardModel({ session: id }))
+
+    expect(model.version).toBe(3)
+    expect(model.earlier?.map((v) => [v.version, v.films])).toEqual([
+      [1, first.films.map((f) => f.id)],
+      [2, second.films.map((f) => f.id)],
+    ])
+    expect(model.earlier?.[1]?.dropped.map((d) => [d.id, d.reason])).toEqual([
+      [first.films[0]!.id, 'trocado'],
+    ])
+    expect(model.dropped.map((d) => d.id)).toEqual([second.films[0]!.id])
+    // A first version has none.
+    const alone = await recommend(fixture, { attendees: ['dono'] })
+    const model1 = await fixture.ok(
+      billboardModel({ session: alone.session.id }),
+    )
+    expect(model1.earlier).toBeUndefined()
+  })
+
   test('the Cartaz has the version’s Climas and the whole vocabulary for the chips', async () => {
     const fixture = useFixture()
     const session = await recommend(fixture, {
@@ -730,6 +763,20 @@ describe('the Cartaz model', () => {
     )
 
     expect(request.parts).toEqual(['nota 8+ no IMDb', '5.000+ votos no IMDb'])
+    // Asked, it is no floor: the label says it (#1092).
+    expect(request.floor).toBeUndefined()
+  })
+
+  test('the floor is named, for the label to leave out (#1092)', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+
+    const { request } = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(request.floor).toBe('nota 7+ no IMDb')
+    expect(request.parts).toContain(request.floor)
   })
 })
 
@@ -770,6 +817,7 @@ describe('the Cartaz model', () => {
       additions: [],
       who: 'Você',
       parts: ['nota 7+ no IMDb'],
+      floor: 'nota 7+ no IMDb',
       // On unless a version turned it off (#996).
       unseen: true,
     })
@@ -1386,5 +1434,62 @@ describe('the Cartaz model for some Presentes only (#377)', () => {
       [['iara'], 'está na lista do Letterboxd'],
     ])
     expect(iara.films[0]!.coverage).toBe('Fato sobre 1 de 1')
+  })
+})
+
+describe('a Session with a child (#1094)', () => {
+  test('every card carries the rating that let it in and where it came from', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      count: 100,
+      child: 7,
+    })
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.request.childMaxRating).toBe('6')
+    expect(model.films.length).toBeGreaterThan(0)
+    for (const card of model.films) expect(card.childRating).toBeDefined()
+    const said = new Set(
+      model.films.map(
+        (card) => `${card.childRating?.rating} · ${card.childRating?.from}`,
+      ),
+    )
+    expect([...said]).toEqual(['10 · convertida do Medierådet 7'])
+  })
+
+  test('a rating from ClassInd says so; one converted names its system', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, {
+      attendees: ['dono'],
+      count: 100,
+      child: 12,
+    })
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.request.childMaxRating).toBe('12')
+    for (const card of model.films)
+      expect(card.childRating?.from).toMatch(/^(ClassInd|convertida do .+)$/u)
+    const froms = model.films.map((card) => card.childRating?.from)
+    expect(froms).toContain('ClassInd')
+    expect(froms.some((from) => from?.startsWith('convertida do '))).toBe(true)
+  })
+
+  test('without the child, no card has a rating line', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.request.childMaxRating).toBeUndefined()
+    for (const card of model.films) expect(card.childRating).toBeUndefined()
   })
 })

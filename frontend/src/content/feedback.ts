@@ -50,13 +50,21 @@ export const feedbackDraftFor = (token: string | undefined) =>
 
 /** What `/sessoes/<sessao>/contar` shows once the correction (#344) is
  * read: its page in place of the open one, what was told under what the
- * search kept, and the film to mark. `correction` is null when not asked
+ * search kept, and the film to mark. A Feedback only Como foi wrote
+ * (`partial`, #1074) fills the form the same way, but not as a
+ * correction. `correction` is null when not asked
  * for; `'unknown'` or null leaves the open page as it is. */
 export function withCorrection<P, D>(
   opened: P,
   kept: D | null,
   correction:
-    | { page: P; film: string | null; draft: D; upTo?: string }
+    | {
+        page: P
+        film: string | null
+        draft: D
+        upTo?: string
+        partial?: true
+      }
     | 'unknown'
     | null,
   filme: string | undefined,
@@ -74,7 +82,10 @@ export function withCorrection<P, D>(
     // What the search kept wins over what was told.
     draft: kept ?? fix.draft,
     noted: kept !== null,
-    correcting: true,
+    // Over a Feedback only Como foi wrote, the form tells it, merging
+    // (#1074): not a correction.
+    correcting: fix.partial !== true,
+    ...(fix.partial === true && { merging: true as const }),
     // A film the search picked wins over the one told.
     film: filme ?? fix.film ?? undefined,
     nothing: filme === undefined && fix.film === null,

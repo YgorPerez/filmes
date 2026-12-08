@@ -76,7 +76,7 @@ async function send(page: Page, id: string, done: string, says: string) {
   })
   await page.getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${id}\\?feito=${done}(&nota=[\\w-]+)?$`),
+    new RegExp(`/sessoes/${id}\\?feito=${done}(&nota=[\\w-]+)?(&desde=\\d+)?$`),
   )
   await expect(notice(page).first()).toContainText(says)
   await expect(page.locator('html')).toHaveAttribute('data-cartaz', 'original')
@@ -226,7 +226,7 @@ async function markEveryKind(page: Page) {
     bar.getByText(
       // The Já vi marks the Trocar too: "Só filmes que ninguém viu" is on
       // by default (#996).
-      '2 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e o acrescentar',
+      '2 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
     ),
   ).toBeVisible()
   await expect(bar.getByRole('button', { name: 'Enviar' })).toBeInViewport()
@@ -302,7 +302,9 @@ async function sendAndSeeRedone(
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}$`))
   await bar.getByRole('button', { name: 'Enviar assim' }).click()
   await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?$`),
+    new RegExp(
+      `/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?(&desde=\\d+)?$`,
+    ),
   )
   // The notice says it; the hand note under the request shows it (#272).
   await expect(
@@ -363,6 +365,158 @@ test('the Dono marks, reloads, sends, and the Cartaz comes back redone', async (
   await expectMarksBack(page, info)
   await refusedPostKeepsReply(page, info, id, bar)
   await sendAndSeeRedone(page, info, id, bar, [seen, swapped, third, fourth])
+})
+
+test('by keyboard, a mark reaches Enviar in a few Tabs, and focus lands on Refeito (#1091)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Pessoa per project')
+  await addPerson('Kika')
+  const id = await openSession('kika', 4)
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${id}`)
+  await expect(cards(page)).toHaveCount(4)
+  await hydrated(page)
+  // Nothing marked: no skip link in the tab order.
+  await expect(page.getByRole('link', { name: 'Ir para Enviar' })).toHaveCount(
+    0,
+  )
+  const swap = card(page, 1).getByRole('button', { name: 'Trocar' })
+  await swap.focus()
+  await page.keyboard.press('Space')
+  await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  // The card's own Já vi, then the skip link: not the whole list.
+  const skip = card(page, 1).getByRole('link', { name: 'Ir para Enviar' })
+  let tabs = 0
+  while (
+    tabs < 6 &&
+    !(await skip.evaluate((el) => el === document.activeElement))
+  ) {
+    await page.keyboard.press('Tab')
+    tabs += 1
+  }
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeVisible()
+  await snap(page, info, 'cartaz-teclado-pular')
+  await page.keyboard.press('Enter')
+  const bar = page.getByRole('region', { name: 'O que você marcou' })
+  await expect(bar.getByRole('button', { name: 'Enviar' })).toBeFocused()
+  await snap(page, info, 'cartaz-teclado-enviar')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(
+    new RegExp(
+      `/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?(&desde=\\d+)?$`,
+    ),
+  )
+  // The redo is said where the focus is: a screen reader hears it.
+  await expect(
+    page.getByRole('status').filter({ hasText: /^Refeito:/ }),
+  ).toBeFocused()
+  await snap(page, info, 'cartaz-teclado-refeito')
+})
+
+/** `guest`'s Já vi on film `n`, with `words` in the acrescentar, and
+ * Enviar: the page comes back redone. A Já vi, not a Trocar: a Trocado
+ * weighs on Bruno's other Sessions for 60 days (#522), and this file's
+ * other tests share his data. */
+async function seenAndSend(
+  page: Page,
+  id: string,
+  guest: string,
+  n: number,
+  words: string,
+) {
+  await hydrated(page)
+  await card(page, n).getByRole('button', { name: guest, exact: true }).click()
+  await page.getByLabel(/Acrescentar/).fill(words)
+  await page.getByRole('button', { name: 'Enviar' }).click()
+  await expect(page).toHaveURL(
+    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?&desde=1$`),
+    // A redo of the whole list takes a while on a busy machine.
+    { timeout: 30_000 },
+  )
+}
+
+test('two replies to the same version: Refeito counts both, only after her own Enviar, and the earlier acrescentar folds (#1092)', async ({
+  page,
+  browser,
+}, info) => {
+  // Two redoes of the whole list.
+  test.setTimeout(120_000)
+  const mobile = info.project.name === 'mobile'
+  // The personas' phone width (#1092's prints).
+  if (mobile) await page.setViewportSize({ width: 390, height: 844 })
+  const name = mobile ? 'Dalva' : 'Edu'
+  await addPerson(name)
+  const id = await openSession(name.toLowerCase(), 4)
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${id}`)
+  await expect(cards(page)).toHaveCount(4)
+  const first = await Promise.all([1, 2, 3, 4].map((n) => titleOf(page, n)))
+  await snap(page, info, 'cartaz-v1')
+
+  // Another browser (another Dona, in P4-5) answers v1 first.
+  const elsewhere = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+  })
+  const other = await elsewhere.newPage()
+  await loginAsBruno(other)
+  await other.goto(`/sessoes/${id}`)
+  await seenAndSend(other, id, name, 1, 'nada de terror')
+  await elsewhere.close()
+
+  // This page still shows v1, and answers it too.
+  await seenAndSend(page, id, name, 2, 'nada longo')
+  const { billboard: now } = await engineRun((engine) =>
+    engine.run(billboard({ session: id }), { owner: 'bruno' }),
+  )
+  expect(now.version).toBe(3)
+  const titles = now.films.map((f) => f.title)
+  const left = first.filter((t) => !titles.includes(t)).length
+  const arrived = titles.filter((t) => !first.includes(t)).length
+  expect(left).toBeGreaterThanOrEqual(2)
+  const redone = new RegExp(
+    `^Refeito: ${left} saíram, ${arrived} ${arrived === 1 ? 'novo' : 'novos'}\\.`,
+  )
+  await expect(
+    page.getByRole('status').filter({ hasText: redone }),
+  ).toBeVisible()
+  // The request as it is now: the last acrescentar, the earlier folded.
+  await expect(page.getByText('+ nada longo')).toBeVisible()
+  await expect(page.getByText('+ nada de terror')).toBeHidden()
+  await page.getByText('pedido anterior').click()
+  await expect(page.getByText('+ nada de terror')).toBeVisible()
+  await snap(page, info, 'cartaz-refeito-duas-respostas')
+
+  // Back later, with no send of hers: nothing says Refeito.
+  await page.goto(`/sessoes/${id}`)
+  await expect(cards(page).first()).toBeVisible()
+  await expect(page.getByText(/^Refeito:/)).toHaveCount(0)
+  await snap(page, info, 'cartaz-depois')
+})
+
+test('a Nota mínima she asked shows on the label, the floor does not (#1092)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'one Pessoa per project')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await addPerson('Noir')
+  const opened = await engineRun((engine) =>
+    engine.run(
+      recommendSession({
+        attendees: ['bruno', 'noir'],
+        count: 2,
+        minRating: 8,
+      }),
+      { owner: 'bruno' },
+    ),
+  )
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  await expect(
+    page.getByRole('img', { name: /^Vocês dois · nota 8\+ no IMDb/ }),
+  ).toBeVisible()
+  await snap(page, info, 'cartaz-nota-minima')
 })
 
 test('in the dark, stars alone only note, and stay on the card (#272)', async ({
@@ -428,7 +582,9 @@ test('a slider moved on the Cartaz redoes the Session with that Painel (#495)', 
 
   await page.getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?$`),
+    new RegExp(
+      `/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?(&desde=\\d+)?$`,
+    ),
   )
   await expect(
     page.getByRole('status').filter({ hasText: /^Refeito:/ }),

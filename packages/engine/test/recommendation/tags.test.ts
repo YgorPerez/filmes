@@ -242,29 +242,54 @@ describe('several tags in the Session', () => {
 
 describe('the popular tags', () => {
   test('are the own tags of the most Candidatos, most first, ties by name', async () => {
-    const { tags } = await useFixture().ok(popularTags({ limit: 4 }))
+    const { tags } = await useFixture().ok(popularTags({ limit: 3 }))
 
     expect(tags).toEqual([
-      { name: 'feel-good', label: 'alto astral', films: 4 },
-      { name: 'family', label: 'família', films: 3 },
-      { name: 'suspense', label: 'suspense', films: 3 },
       { name: 'writers', label: 'escritores', films: 3 },
+      { name: 'road trip', label: 'viagem de carro', films: 2 },
+      { name: 'teen', label: 'adolescentes', films: 2 },
     ])
+  })
+
+  test('leave out the genres and the Climas, which the chips offer (#1097)', async () => {
+    const names = (await useFixture().ok(popularTags({ limit: 50 }))).tags.map(
+      (tag) => tag.name,
+    )
+
+    // family is an IMDb genre; feel-good is a tag of leve, suspense of tenso
+    expect(names).not.toContain('family')
+    expect(names).not.toContain('feel-good')
+    expect(names).not.toContain('suspense')
+  })
+
+  test('leave out a tag that names a list or an award, and the ones under it', async () => {
+    const fixture = useFixture()
+    writeFileSync(
+      join(fixture.config, 'popular_tags.toml'),
+      'lists = ["writers", "road"]\n',
+    )
+
+    const names = (await fixture.ok(popularTags({ limit: 50 }))).tags.map(
+      (tag) => tag.name,
+    )
+    expect(names).not.toContain('writers')
+    expect(names).not.toContain('road trip')
+    expect(names).toContain('teen')
   })
 
   test('leave out a hidden tag and carry the pt-BR label', async () => {
     const fixture = useFixture()
     writeFileSync(
       join(fixture.config, 'tag_labels.toml'),
-      '[feel-good]\nhidden = true\n\n[family]\nlabel = "família"\n',
+      '[writers]\nhidden = true\n\n[boring]\nlabel = "chato"\n',
     )
 
     const { tags } = await fixture.ok(popularTags())
     expect(tags.slice(0, 2)).toEqual([
-      { name: 'family', label: 'família', films: 3 },
-      { name: 'suspense', label: null, films: 3 },
+      { name: 'boring', label: 'chato', films: 2 },
+      { name: 'road trip', label: null, films: 2 },
     ])
-    expect(tags).toHaveLength(8)
+    expect(tags.map((tag) => tag.name)).not.toContain('writers')
   })
 
   test('refuse a limit out of range', async () => {

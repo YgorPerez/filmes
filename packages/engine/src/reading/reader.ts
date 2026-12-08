@@ -36,6 +36,7 @@ export type ReadField =
   | 'preset'
   | 'panel'
   | 'household'
+  | 'filters'
 
 /** The fields of a recommendation request a sentence can fill, with the
  * same names and values: what one item read, or a whole reading. */
@@ -68,6 +69,7 @@ export type ReadFields = Partial<
     | 'watchlistOnly'
     | 'similar'
     | 'panel'
+    | 'filters'
   >
 > & {
   /** The Casa the Session starts from (#489), by slug. */
@@ -95,6 +97,9 @@ export interface Claim {
    * "parecido com"). */
   readonly quote?: { readonly start: number; readonly end: number }
   readonly found: Found
+  /** It takes its words with no item: a vague phrase that another claim of
+   * the same reader says exactly ("mais curto" beside "até 1h45", #1072). */
+  readonly silent?: boolean
 }
 
 export interface PersonName {

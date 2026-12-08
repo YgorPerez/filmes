@@ -7,6 +7,7 @@
 import { expect, test } from 'vite-plus/test'
 import {
   createHousehold,
+  signIn,
   groupStats,
   recommendSession,
   recordFeedback,
@@ -128,4 +129,46 @@ test('a Casa she is not in does not exist, and the Casa takes no Pessoas besides
     error: { code: 'unknown_household' },
   })
   expect(both.output).toMatchObject({ error: { code: 'invalid_usage' } })
+})
+
+test('a Casa with no Session of its own has empty stats, not an error', async () => {
+  const fixture = useFixture()
+  const household = (
+    await fixture.ok(
+      createHousehold({ name: 'Casa Nova', members: ['quim', 'iara', 'teo'] }),
+      undefined,
+      AS_BRUNO,
+    )
+  ).household
+  await told(fixture, { attendees: ['bruno', 'quim'] }, ['bruno=3', 'quim=3'])
+
+  const stats = await statsOf(fixture, household)
+
+  expect(stats.sessions).toBe(0)
+  expect(stats.chosen).toEqual([])
+  expect(stats.satisfaction).toEqual([])
+})
+
+test('a member whose Conta sees not every other member still reads the Casa', async () => {
+  const fixture = useFixture()
+  const household = (
+    await fixture.ok(
+      createHousehold({ name: 'Casa Nova', members: ['quim', 'iara', 'teo'] }),
+      undefined,
+      AS_BRUNO,
+    )
+  ).household
+  // Iara claims her Pessoa: her Conta sees only herself, not Bruno.
+  const iara = await fixture.ok(
+    signIn({ sub: 'g-iara', email: 'iara@example.org', name: 'Iara' }),
+  )
+  if (iara.kind !== 'account') throw new Error('no account')
+
+  const stats = await fixture.ok(groupStats({ household }), undefined, {
+    account: iara.account,
+    owner: iara.login.person,
+  })
+
+  expect(stats.people).toEqual(['bruno', 'quim', 'iara', 'teo'])
+  expect(stats.sessions).toBe(0)
 })

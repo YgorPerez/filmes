@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { nominateSearch } from '#/content/nominate-address'
+import { readNominateCheck } from '#/content/nominate-check'
 import { readNominateSearch } from '#/content/session-link'
 import { NominatePage } from '#/ui/nominate'
 
@@ -9,14 +10,24 @@ import { NominatePage } from '#/ui/nominate'
 export const Route = createFileRoute('/participar/indicar/')({
   validateSearch: nominateSearch,
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => readNominateSearch({ data: deps }),
+  loader: async ({ deps }) => {
+    const answer = await readNominateSearch({ data: deps })
+    // The films that would not enter say why before the JavaScript too.
+    const films =
+      answer && 'found' in answer ? answer.found.films.map((f) => f.id) : []
+    const refusals =
+      films.length === 0
+        ? {}
+        : await readNominateCheck({ data: { ...deps, filmes: films } })
+    return { answer, refusals }
+  },
   component: NominateRoute,
 })
 
 function NominateRoute() {
   const { participation, home } = Route.useRouteContext()
   const { chave, buscar, recusa, erro } = Route.useSearch()
-  const answer = Route.useLoaderData()
+  const { answer, refusals } = Route.useLoaderData()
   const selected = participation?.selected
   if (!participation || !selected || !chave || !home) return null
   return (
@@ -28,6 +39,7 @@ function NominateRoute() {
       }}
       query={buscar ?? ''}
       answer={answer}
+      refusals={refusals}
       refusal={recusa ?? null}
       failed={erro === 1}
       back={home}

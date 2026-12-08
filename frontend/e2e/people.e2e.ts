@@ -285,7 +285,7 @@ test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
   await loginAsBruno(page)
   await page.goto('/pessoas/bruno/comparar/quim')
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Bruno e Quim' }),
+    page.getByRole('heading', { level: 1, name: 'Você e Quim' }),
   ).toBeVisible()
   await expect(
     section(page, 'Notas').getByRole('table', {
@@ -376,6 +376,16 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
     `Pessoa criada. Conte aqui o gosto de ${name}.`,
   )
   await expectSamePage(page)
+  // Without an account or a history, her next step is to rate what she
+  // saw, and the Stremio ficha talks about her (#1101).
+  await expect(
+    page.getByRole('link', { name: `Avaliar o que ${name} já viu` }).first(),
+  ).toHaveAttribute('href', `/galeria/avaliar?pessoa=${slug}`)
+  await expect(
+    page.getByRole('link', { name: `Trazer o histórico de ${name}` }),
+  ).toHaveCount(0)
+  await expect(section(page, 'Stremio')).toContainText(`Um add-on de ${name}.`)
+  await expect(section(page, 'Stremio')).not.toContainText('só seu')
   await snap(page, info, 'pessoa-criada')
 
   await page.goto('/sessoes/nova')

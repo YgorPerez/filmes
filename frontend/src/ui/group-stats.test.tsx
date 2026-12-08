@@ -171,3 +171,33 @@ it('leaves the pairs out for one Pessoa alone', () => {
   expect(screen.queryByRole('region', { name: 'Satisfação' })).toBeNull()
   expect(screen.getByText(/As Sessões em que Bruno esteve/)).toBeTruthy()
 })
+
+it('names the Dono who looks as “você” (#1096)', () => {
+  render(
+    <GroupStatsScreen slugs={['bruno', 'iara']} page={TWO} viewer="iara" />,
+  )
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+    'Suas estatísticas com Bruno',
+  )
+  expect(screen.getByText(/As Sessões que você e Bruno dividiram/)).toBeTruthy()
+  cleanup()
+  render(
+    <GroupStatsScreen slugs={['bruno', 'iara']} page={NEVER} viewer="bruno" />,
+  )
+  expect(
+    screen.getByText('Você e Iara ainda não dividiram uma Sessão.'),
+  ).toBeTruthy()
+  cleanup()
+  const alone = {
+    ...NEVER,
+    people: [NEVER.people[0]!],
+    stats: { ...NEVER.stats, people: ['bruno'] },
+  }
+  render(<GroupStatsScreen slugs={['bruno']} page={alone} viewer="bruno" />)
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+    'Suas estatísticas',
+  )
+  expect(
+    screen.getByText('Você ainda não esteve em nenhuma Sessão.'),
+  ).toBeTruthy()
+})

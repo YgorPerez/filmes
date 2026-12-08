@@ -350,6 +350,7 @@ function Reactions({
 }) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
+  const theirOwn = new Set(page.theirOwn)
   return (
     <fieldset
       disabled={none}
@@ -371,6 +372,7 @@ function Reactions({
               attendee={attendee}
               index={index}
               kept={draft?.[attendee.person]}
+              own={theirOwn.has(attendee.person)}
             />
           ))}
         </div>
@@ -764,22 +766,27 @@ const keptRating = (value: string) => {
 }
 
 /** One Presente's reaction (#272): her avatar in the Session's colour and
- * her name ("Você" for the Dono who looks, #346), the 1 to 10, then one row of pills: "sem nota" and, for the
- * others, the Relato (gostou, neutro, não gostou), which the Dono does not
- * give about herself; then "comentar". Every row has the same parts in the
+ * her name ("Você" for the Dono who looks, #346), the 1 to 10, then "sem nota" and, for the others, the Relato
+ * (gostou, neutro, não gostou) inside "não sei a nota", which the Dono
+ * does not give about herself; then "comentar". Every row has the same parts in the
  * same place. Filled with what the Catálogo search `kept`. */
 function Reaction({
   attendee,
   index,
   kept,
+  own,
 }: {
   attendee: FeedbackAttendee
   index: number
   kept?: FeedbackDraft[string]
+  /** She gave it herself on Como foi (#1074): said as hers, with no
+   * scale to change it; it posts as it is, and the engine keeps hers. */
+  own: boolean
 }) {
   const { form } = FEEDBACK
   const name = `reacao.${attendee.person}`
   const value = kept?.reaction ?? ''
+  const hers = own ? keptRating(value) : null
   return (
     <fieldset className="flex min-w-0 flex-col gap-sm border-dashed border-line py-lg first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
@@ -788,6 +795,32 @@ function Reaction({
           {attendee.owner ? form.you : attendee.name}
         </span>
       </legend>
+      {hers === null ? (
+        <ReactionChoice attendee={attendee} name={name} value={value} />
+      ) : (
+        <p className="clear-left pt-sm text-body text-fg">
+          <input type="hidden" name={name} value={value} />
+          {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
+        </p>
+      )}
+      <ReactionComment attendee={attendee} comment={kept?.comment} />
+    </fieldset>
+  )
+}
+
+/** The 1 to 10 and the pills of a reaction the Dono gives. */
+function ReactionChoice({
+  attendee,
+  name,
+  value,
+}: {
+  attendee: FeedbackAttendee
+  name: string
+  value: string
+}) {
+  const { form } = FEEDBACK
+  return (
+    <>
       <div className="clear-left pt-sm">
         {/* The one scale of a Nota (#923); "sem nota" is a pill below,
             on the same field. */}
@@ -805,12 +838,13 @@ function Reaction({
         />
       </div>
       <ReactionPills attendee={attendee} name={name} value={value} />
-      <ReactionComment attendee={attendee} comment={kept?.comment} />
-    </fieldset>
+    </>
   )
 }
 
-/** "sem nota" and, for the others, the Relato pills (#272). */
+/** "sem nota" and, for the others, the Relato (gostou, neutro, não
+ * gostou, #272) folded in "não sei a nota", so each row shows one scale
+ * (#1074); open when the kept reaction is a Relato. */
 function ReactionPills({
   attendee,
   name,
@@ -821,23 +855,33 @@ function ReactionPills({
   value: string
 }) {
   const { form } = FEEDBACK
+  const none = (
+    <Option type="radio" name={name} value="" defaultChecked={value === ''}>
+      {attendee.owner ? form.noRating : form.none}
+    </Option>
+  )
+  if (attendee.owner) return <div className="flex flex-wrap gap-sm">{none}</div>
   return (
-    <div className="flex flex-wrap gap-sm">
-      <Option type="radio" name={name} value="" defaultChecked={value === ''}>
-        {attendee.owner ? form.noRating : form.none}
-      </Option>
-      {!attendee.owner &&
-        Object.entries(REPORT_CHOICES).map(([report, label]) => (
-          <Option
-            key={report}
-            type="radio"
-            name={name}
-            value={`relato:${report}`}
-            defaultChecked={value === `relato:${report}`}
-          >
-            {label}
-          </Option>
-        ))}
+    <div className="flex flex-col gap-sm">
+      <div className="flex flex-wrap gap-sm">{none}</div>
+      <details open={value.startsWith('relato:')} className="flex flex-col">
+        <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+          {form.noRatingKnown}
+        </summary>
+        <div className="flex flex-wrap gap-sm">
+          {Object.entries(REPORT_CHOICES).map(([report, label]) => (
+            <Option
+              key={report}
+              type="radio"
+              name={name}
+              value={`relato:${report}`}
+              defaultChecked={value === `relato:${report}`}
+            >
+              {label}
+            </Option>
+          ))}
+        </div>
+      </details>
     </div>
   )
 }

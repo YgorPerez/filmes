@@ -4,14 +4,16 @@ import {
   makeEngine,
   readHouseholdList,
   recommendSession,
+  recordSeenBatch,
 } from '@filmes/engine'
-import { describe, expect, it, onTestFinished } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
 import {
   cartazWanted,
   householdListAction,
   householdListSection,
+  householdSeenLines,
 } from './household-list'
 import { linkWanted } from './household-list-wanted'
 import { linkListAction } from './household-list-link'
@@ -263,5 +265,53 @@ describe('the Lista da Casa on the Link da Sessão, more', () => {
       null,
     )
     expect(done.headers.get('Location')).toBe('/participar')
+  })
+})
+
+describe('what the Queremos ver search says of a film seen (#1104)', () => {
+  it('names who of the Casa saw it, everyone as vocês', async () => {
+    const fixture = useFixture()
+    const engine = engineFor(fixture)
+    const PIADA = 'tt9005602'
+    for (const person of ['iara', 'teo'])
+      await fixture.ok(
+        recordSeenBatch({ person, films: [{ film: PIADA }] }),
+        undefined,
+        { owner: 'bruno' },
+      )
+
+    expect(
+      await householdSeenLines(engine, CASA, [JARDIM, PIADA], BRUNO),
+    ).toEqual({
+      [JARDIM]: 'você viu em 5 mai 2024',
+      [PIADA]: 'Iara e Teo viram em 20 nov 2026',
+    })
+    await fixture.ok(
+      recordSeenBatch({ person: 'bruno', films: [{ film: PIADA }] }),
+      undefined,
+      { owner: 'bruno' },
+    )
+    expect(await householdSeenLines(engine, CASA, [PIADA], BRUNO)).toEqual({
+      [PIADA]: 'vocês viram em 20 nov 2026',
+    })
+  })
+
+  it('says nothing, and logs, when the engine cannot run', async () => {
+    const fixture = useFixture()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => log.mockRestore())
+    const engine = engineFor({
+      ...fixture,
+      vars: { ...fixture.vars, FILMES_BANCO: `${fixture.root}/none.sqlite` },
+    })
+    expect(await householdSeenLines(engine, CASA, [JARDIM], BRUNO)).toEqual({})
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/^engine: missing_database: /),
+    )
+  })
+
+  it('says nothing to a Dono outside the Casa', async () => {
+    const engine = engineFor(useFixture())
+    expect(await householdSeenLines(engine, CASA, [JARDIM], VERA)).toEqual({})
   })
 })

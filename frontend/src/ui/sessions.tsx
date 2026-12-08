@@ -41,6 +41,7 @@ import { buttonVariants } from './session-actions'
 import { Alert, Notice, PostFailed } from './kit/status'
 import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
+import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
 import { KitIcon as Icon } from './kit/icon'
 import { plainWarnings } from '#/content/plain-warning'
@@ -288,7 +289,7 @@ export function SessionScreen({
   surprise?: Surprise | null
 }) {
   return (
-    <SessionFrame back={SESSIONS.today} backTo="/">
+    <SessionFrame back={SESSIONS.today} backTo="/" wide>
       {page === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : page === 'unknown' ? (
@@ -363,15 +364,16 @@ function SessionSeenCheck({
       people={page.seenCheck ?? []}
       action={`${sessionPath(page.session.id)}/vistos`}
       kind={page.billboard ? titleKind(page.billboard) : 'film'}
+      // The Dono who looks is "Você", as in the head (#1096).
+      viewer={page.billboard?.attendees.find((p) => p.owner)?.slug}
     />
   )
 }
 
 /** The page's head (#272): the day with the "?" of the Forças beside it
  * (#934), the Dono's Votar (#376: the group swipe, as her) and the ⋯ menu
- * with "Contar como foi"; under them, who
- * was there and, for an open Session, the edit buttons on the same row
- * (#548, #1036): the films come first on a phone's screen. */
+ * with "Contar como foi"; under them, who was there, each name a link to
+ * her page (#1090), and, for an open Session, the edit buttons (#548). */
 function SessionHead({
   page,
   onNominated,
@@ -409,20 +411,31 @@ function SessionHead({
           <SessionMenu page={page} onNominated={onNominated} />
         </div>
       </div>
-      <div className="flex min-w-0 items-center gap-sm">
-        <p className="flex min-w-0 flex-1 items-center gap-sm text-caption text-fg-2">
-          <Avatars people={s.attendees} />
-          <span className="min-w-0 truncate">{names(s.attendees)}</span>
-        </p>
-        {s.open && canEditAttendees && <EditButtons id={s.id} />}
-      </div>
+      {/* Under the date, a line of its own (#1090): every name whole. */}
+      <SessionPeople people={headPeople(page)} pages={page.personPages} />
+      {s.open && canEditAttendees && <EditButtons id={s.id} />}
     </header>
   )
 }
 
+/** The Presentes as the head names them: the Cartaz's labels, with the
+ * Dono who looks as "Você", when there is a Cartaz; else their names. */
+const headPeople = (page: CartazPage): HeadPerson[] =>
+  page.session.attendees.map((attendee) => {
+    const shown = page.billboard?.attendees.find(
+      (p) => p.slug === attendee.person,
+    )
+    return {
+      slug: attendee.person,
+      name: attendee.name,
+      label: shown?.label ?? attendee.name,
+      self: shown?.owner ?? false,
+    }
+  })
+
 /** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
  * an open Session in the head itself, where the Dono looks to change the
- * night instead of opening another Session; beside the names (#1036). */
+ * night instead of opening another Session; under the names (#1090). */
 function EditButtons({ id }: { id: string }) {
   const option = buttonVariants({ variant: 'option', className: 'px-3' })
   return (
@@ -650,14 +663,43 @@ function AdditionSaid({
   )
 }
 
+/** The sentence Recomendar read on a new Session (#1071): what it put in
+ * the request, and the words it left out. */
+function SentenceSaid({
+  reading,
+  owner,
+}: {
+  reading: PageReading
+  owner: string | undefined
+}) {
+  const { session } = SESSIONS
+  const text = [
+    reading.understood.length > 0
+      ? session.sentenceRead(
+          reading.understood.map((label) => spoken(label, owner)),
+        )
+      : session.sentenceNothing,
+    reading.notUnderstood.length > 0 &&
+      session.sentenceLeftOut(reading.notUnderstood),
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return (
+    <p role="status" className="text-caption text-pretty text-fg-2">
+      {text}
+    </p>
+  )
+}
+
 /** The page's warnings the Cartaz's strip does not say already (#550):
  * in plain words, each once (#1036). */
 function pageWarnings(page: CartazPage): string[] {
+  const childMax = page.billboard?.request.childMaxRating
   const strip =
     page.billboard?.open === true
-      ? new Set(plainWarnings(page.billboard.warnings ?? []))
+      ? new Set(plainWarnings(page.billboard.warnings ?? [], childMax))
       : new Set<string>()
-  return plainWarnings(page.warnings).filter((w) => !strip.has(w))
+  return plainWarnings(page.warnings, childMax).filter((w) => !strip.has(w))
 }
 
 /** What the last reply or the form left to say, as quiet lines: the
@@ -682,6 +724,9 @@ function Said({ page }: { page: CartazPage }) {
           reading={page.reading}
           owner={owner}
         />
+      )}
+      {!page.addition && page.reading && (
+        <SentenceSaid reading={page.reading} owner={owner} />
       )}
     </>
   )
@@ -773,13 +818,14 @@ function Tape({ page }: TapeProps) {
             {session.diary}
           </a>
         )}
-        {/* A Dono who was there corrects what was told (#344). */}
+        {/* A Dono who was there corrects what was told (#344); what only
+            Como foi wrote she has yet to tell (#1074, #1076). */}
         {s.attendees.some((a) => a.owner) && (
           <a
             href={`${feedbackPath(s.id)}?corrigir=sim`}
             className={buttonVariants({ variant: 'link' })}
           >
-            {session.correct}
+            {s.partial ? SESSIONS.list.feedback : session.correct}
           </a>
         )}
       </div>
@@ -835,6 +881,8 @@ type Rejection = { reason: ReplyRefusal; words: readonly string[] }
  * reply that went counts in `sentReplies` once the new Cartaz is in. */
 function useReplyPost(id: string, billboard: CartazPage['billboard']) {
   const [sentReplies, setSentReplies] = useState(0)
+  // The version her last reply answered (`?desde=`, #1092).
+  const [since, setSince] = useState<number | undefined>(undefined)
   const [editing, setEditing] = useState(false)
   const [rejection, setRejection] = useState<Rejection | null>(null)
   // The app's client, through the router (none in a piece's test).
@@ -864,12 +912,16 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
     const done = url.searchParams.get('feito')
     if (!billboard || (done !== 'regerada' && done !== 'anotada')) return false
     // The marks go once the new Cartaz is in: kept if it fails to load.
+    const answered = Number(url.searchParams.get('desde'))
     return () => {
       forgetMarks(openStorage(), billboard)
+      setSince(
+        Number.isSafeInteger(answered) && answered > 0 ? answered : undefined,
+      )
       setSentReplies((n) => n + 1)
     }
   })
-  return { ...post, sentReplies, editing, setEditing, rejection }
+  return { ...post, sentReplies, since, editing, setEditing, rejection }
 }
 
 /** The refusal the page says, the one in place over the query's, and the
@@ -977,6 +1029,8 @@ type SessionBillboardProps = {
   /** The page came back from Enviar: the Cartaz says what changed where
    * it is seen (#934). */
   justSent: boolean
+  /** The version her reply answered (#1092). */
+  since: number | undefined
   shelf: CartazPage['billboard']
   sessionLink: CartazPage['sessionLink']
   joinCode: CartazPage['joinCode']
@@ -999,6 +1053,7 @@ function SessionBillboard({
   sessionLink,
   joinCode,
   justSent,
+  since,
 }: SessionBillboardProps) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
@@ -1023,6 +1078,7 @@ function SessionBillboard({
         solo={isSolo(shelf)}
         legend={false}
         justSent={justSent}
+        since={since}
         after={
           open && (
             <p className="flex flex-wrap items-center gap-sm text-fg-2">
@@ -1107,6 +1163,7 @@ function TonightTop(props: TonightProps) {
           ask={null}
           feedback={feedbackPath(id)}
           allYes={same}
+          first={billboard.films[0]?.id === tonight.film}
           details={
             billboard.films.find((f) => f.id === tonight.film)?.details ?? null
           }
@@ -1206,6 +1263,7 @@ function SessionView({
     busy,
     failed,
     sentReplies,
+    since,
     editing,
     setEditing,
     rejection,
@@ -1258,6 +1316,7 @@ function SessionView({
           justSent={
             sentReplies > 0 || notice === 'regerada' || notice === 'anotada'
           }
+          since={sentReplies > 0 ? since : page.since}
         />
       </ClosedShelf>
       <AfterList page={page} tonight={tonight} post={{ onSubmit, busy }} />

@@ -36,6 +36,7 @@ import {
   type WaitingAnswers,
   type ErrorOutput,
   type Outcome,
+  readVisiblePeople,
 } from '@filmes/engine'
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
 import type { SessionLinkSearch } from '#/content/session-link-address'
@@ -118,22 +119,19 @@ export function billboardsFromEngine(
       return read.output.notUnderstood
     },
     async answer(id, text, owner) {
-      const reply = await run(answerBillboard({ session: id, text }), {
-        owner,
-      })
+      // Each engine call in a function of its own, so `Server-Timing`
+      // names it (#1084): `replyMarks`, `replyAddition`, `redoRequest`,
+      // `redoList`.
+      const replyMarks = () =>
+        run(answerBillboard({ session: id, text }), { owner })
+      const reply = await replyMarks()
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
       const { keep, moods, panel, dropped, warnings, addition, comments } =
         reply.output
       const { bringBack } = reply.output
-      const read =
-        addition === null
-          ? null
-          : await run(
-              readRequest({ text: addition, fields: ADDITION_FIELDS }),
-              {
-                owner,
-              },
-            )
+      const replyAddition = (words: string) =>
+        run(readRequest({ text: words, fields: ADDITION_FIELDS }), { owner })
+      const read = addition === null ? null : await replyAddition(addition)
       if (read !== null && read.exitCode !== 0) logEngineError(read)
       const reading = read?.exitCode === 0 ? read.output : null
       const note = (more: readonly string[] = []): Note => ({
@@ -153,23 +151,23 @@ export function billboardsFromEngine(
         (reading?.understood.length ?? 0) > 0
       if (!regenerate)
         return { exitCode: 0, output: { regenerated: false, note: note() } }
-      const asked = await run(sessionRedoRequest(id))
+      const redoRequest = () => run(sessionRedoRequest(id))
+      const asked = await redoRequest()
       if (asked.exitCode !== 0) return { ...asked, stage: 'redo' }
       const chosen = {
         ...asked.output,
         ...(moods !== null && { moods: [...moods] }),
         ...(panel !== null && { panel }),
       }
-      const redone = await run(
-        recommendSession({
-          ...(reading ? withAddition(chosen, reading.request) : chosen),
-          keep: [keep.join(',')],
-          // Trazer de volta (#538): the films come in at the end.
-          ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
-          refillComments: comments.flatMap(({ comment }) => comment ?? []),
-        }),
-        { owner },
-      )
+      const redoList = (request: Parameters<typeof recommendSession>[0]) =>
+        run(recommendSession(request), { owner })
+      const redone = await redoList({
+        ...(reading ? withAddition(chosen, reading.request) : chosen),
+        keep: [keep.join(',')],
+        // Trazer de volta (#538): the films come in at the end.
+        ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
+        refillComments: comments.flatMap(({ comment }) => comment ?? []),
+      })
       if (redone.exitCode !== 0) return { ...redone, stage: 'redo' }
       return {
         exitCode: 0,
@@ -202,6 +200,12 @@ export type CartazPage = {
   pairwise?: ReadonlyArray<WaitingAnswers>
   /** Quem já viu? for the Presentes with few Notas (#543). */
   seenCheck?: ReadonlyArray<SeenCheckPerson>
+  /** The Presentes whose page the Conta opens (#1090, #516): the head
+   * links only these. Absent, every one. */
+  personPages?: ReadonlyArray<string>
+  /** Back from her own reply (`?desde=`): the version it answered, for
+   * "Refeito" (#1092). */
+  since?: number
 }
 
 export async function cartazPage(
@@ -255,6 +259,12 @@ function refusalOf(
   return stage === 'redo' ? 'regerar' : failureOf(outcome)
 }
 
+/** The version a reply's text answers: its header, `#cartaz <id> v<n>`. */
+const repliedVersion = (text: string): number | null => {
+  const version = /^#cartaz \S+ v(\d+)\b/u.exec(text.trim())?.[1]
+  return version === undefined ? null : Number(version)
+}
+
 /** `POST /sessoes/<id>/responder`: records the Cartaz's text and, when it
  * asks, redoes the Recomendação; back to the Session's page with what
  * happened (`?feito=`, `?nota=`) or why not (`?erro=`). Only a Dono, and
@@ -301,7 +311,14 @@ export async function replyAction(
     return seeOther(`${page}?erro=${refusalOf(done, done.stage)}`)
   const feito: SessionNotice = done.output.regenerated ? 'regerada' : 'anotada'
   const token = notes.remember(done.output.note)
-  return seeOther(`${page}?feito=${feito}${token ? `&nota=${token}` : ''}`)
+  // The version she answered: "Refeito" counts from it (#1092), also
+  // when another Dono's reply made a version in between.
+  const since = done.output.regenerated ? repliedVersion(text) : null
+  return seeOther(
+    `${page}?feito=${feito}${token ? `&nota=${token}` : ''}${
+      since === null ? '' : `&desde=${since}`
+    }`,
+  )
 }
 
 // --- the app's -----------------------------------------------------------------
@@ -329,9 +346,13 @@ export async function appCartazPage(
     : null
   // Quem já viu? is a Recomendação of its own: the screen reads it apart
   // (`appSessionSeenCheck`), so the page never waits for it (#1059).
+  const visible = await engine.run(readVisiblePeople, { owner: viewer })
   const page = {
     ...made,
     pairwise: await pairwiseWaiting(id, engine),
+    // The head links a Presente to her page only where it opens (#1090).
+    personPages:
+      visible.exitCode === 0 ? visible.output.map((p) => p.slug) : [],
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
   // A told Session is a record: only its own reactions, never the
@@ -346,15 +367,16 @@ export async function appCartazPage(
     AUTH_DATABASE_PATH,
     APP_ORIGIN,
   )
-  const ownerAttends = page.session.attendees.some((person) => person.owner)
+  // Every Dono among the Presentes votes and nominates as herself, not
+  // only the one who opened it (#1076).
+  const attends = page.session.attendees.some((p) => p.person === viewer)
   return {
     ...page,
     sessionLink,
     joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
-    voteLink:
-      sessionLink && ownerAttends ? ownVotePath(sessionLink, viewer) : null,
+    voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
     nominateLink:
-      sessionLink && ownerAttends ? ownNominatePath(sessionLink, viewer) : null,
+      sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
   }
 }
 

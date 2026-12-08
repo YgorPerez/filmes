@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>
 export const AllTime: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('link', { name: 'Tudo' })).toHaveAttribute(
+    await expect(canvas.getByRole('link', { name: 'Sempre' })).toHaveAttribute(
       'aria-current',
       'page',
     )

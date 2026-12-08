@@ -71,8 +71,9 @@ const nameOf = (item: EditorItem) =>
 /** One film a row: the list is a plain column. */
 const ONE_COLUMN: GridColumns = [{ from: 0, count: 1 }]
 
-/** A row's height before it is measured: the title, the note, the buttons. */
-const ROW_HEIGHT = 200
+/** A row's height before it is measured: one line on a wide screen, the
+ * title, the note and the buttons on a phone. */
+const ROW_HEIGHT = 120
 
 /** How close to the window's edge a drag scrolls it, and by how much each
  * frame, in px. */
@@ -508,7 +509,11 @@ const ARROW = `${buttonClass({ variant: 'secondary' })} min-w-11 px-3`
 /** A film of the Lista: its place when numbered, a small poster, the
  * title, her note, and the arrows and "Tirar". With the JavaScript, an
  * empty note is a "+ nota" button until she opens it (#1044): five empty
- * boxes were 1 000 px of nothing. */
+ * boxes were 1 000 px of nothing. On a phone the row is three lines (the
+ * title, the note, the buttons); from `sm` up it is one (#1107), the
+ * handle, the place and the title on the left and "+ nota" and the
+ * buttons on the right, and a note she wrote goes under it, whole width:
+ * at 100 px a row, 50 films were 5 000 px. */
 function Row({
   item,
   poster,
@@ -560,10 +565,10 @@ function Row({
   return (
     <div
       data-list-index={index}
-      className={`flex flex-col gap-2 border-t border-line py-4 first:border-t-0 ${dragging ? 'bg-sunken' : ''}`}
+      className={`flex flex-col gap-2 border-t border-line py-4 first:border-t-0 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:py-2 ${dragging ? 'bg-sunken' : ''}`}
     >
       {!live && <input type="hidden" name="filme" value={item.film} />}
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2 sm:min-w-0 sm:flex-1 sm:items-center">
         {live && (
           <span
             aria-hidden="true"
@@ -580,7 +585,7 @@ function Row({
           src={poster}
           title={poster ? item.title : ''}
           sizes="40px"
-          className="w-10 shrink-0 rounded-sm"
+          className="w-10 shrink-0 rounded-sm sm:w-8"
         />
         <h3 className="flex min-w-0 flex-1 gap-2 self-center text-title-s text-balance">
           {ranked && (
@@ -596,13 +601,13 @@ function Row({
           onClick={() => setNoting(true)}
           className={buttonClass({
             variant: 'quiet',
-            className: '-ml-2 self-start',
+            className: '-ml-2 self-start sm:ml-0 sm:self-center',
           })}
         >
           {films.addNote}
         </button>
       ) : (
-        <div ref={noteBox}>
+        <div ref={noteBox} className="sm:order-last sm:basis-full">
           <TextArea
             label={films.note(name)}
             hideLabel
@@ -614,7 +619,7 @@ function Row({
           />
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 sm:shrink-0">
         <button
           type="submit"
           id={buttonId(item.film, 'up')}

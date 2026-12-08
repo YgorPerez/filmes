@@ -1,7 +1,8 @@
 // The whole Cartaz: on the page, open and closed (the chosen film with its
 // reactions, on its card or, without one, in a block above the cards),
 // without sections, empty, short of films (#357); "Mostrar QR" with the
-// Link da Sessão (#396); the Painel off its default on top (#495).
+// Link da Sessão (#396); the Painel off its default on top (#495); a
+// Session with a child, each card with the rating that let it in (#1094).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { Billboard } from './billboard'
@@ -40,6 +41,37 @@ export const Page: Story = {
       canvas.getByRole('heading', { name: '1 As Horas Lentas' }),
     ).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Enviar' })).toBeVisible()
+  },
+}
+
+/** A film inside a line is in italics, apart from the scores, and a Sessão
+ * as a Fonte is its day, not its id (#1088). */
+export const EvidenceWording: Story = {
+  args: {
+    billboard: {
+      ...LOCAL,
+      films: LOCAL.films.map((film, i) =>
+        i === 1
+          ? {
+              ...film,
+              lines: [
+                {
+                  people: ['bruno'],
+                  strength: 'strong' as const,
+                  text: 'deu 8,5 de 10 a 50% (2011), também com Anjelica Huston',
+                  source: 'cartaz 2026-11-25-lilise-2',
+                  against: false,
+                },
+              ],
+            }
+          : film,
+      ),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('50%', { selector: 'cite' })).toBeVisible()
+    await expect(canvas.getByText('Sessão de 25 nov')).toBeVisible()
   },
 }
 
@@ -127,5 +159,43 @@ export const WithSessionLink: Story = {
     await expect(
       within(canvasElement).getByRole('button', { name: 'Mostrar QR' }),
     ).toBeVisible()
+  },
+}
+
+/** A Session with a child (#1094): each card says the rating that let it
+ * in and where it came from, and OMDb's absence reads as the child's
+ * rule. */
+export const WithChild: Story = {
+  args: {
+    billboard: {
+      ...LOCAL,
+      request: {
+        ...LOCAL.request,
+        parts: [...LOCAL.request.parts, 'com criança'],
+        childMaxRating: 'L',
+      },
+      warnings: [
+        'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); filmes sem classificação local saem da Sessão com criança',
+      ],
+      films: LOCAL.films.map((film, index) => ({
+        ...film,
+        details: {
+          ...film.details,
+          ageRating: index === 0 ? ('L' as const) : null,
+        },
+        childRating:
+          index === 0
+            ? { rating: 'L' as const, from: 'ClassInd' }
+            : { rating: 'L' as const, from: 'convertida do MPA G' },
+      })),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('Só entram filmes com classificação conhecida até L.'),
+    ).toBeVisible()
+    await expect(canvas.getByText('convertida do MPA G')).toBeVisible()
+    await expect(canvas.getByText('ClassInd')).toBeVisible()
   },
 }

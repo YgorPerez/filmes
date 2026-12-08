@@ -23,7 +23,7 @@ import {
   RATINGS_PATH,
   statsPath,
 } from '#/content/paths'
-import { ratingModeHref } from '#/content/gallery-rating'
+import { ratingModeFor } from '#/content/gallery-rating'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import type { PushSettingsView } from '#/platform/push'
@@ -72,6 +72,7 @@ import { StrengthDots } from './person-marks'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PushSettings } from './push-settings'
 import { NameSlip } from './person-name'
+import { ChildAgeSlip } from './person-child-age'
 import { MyTasteTabs } from './my-taste-tabs'
 import { myTastePath, type MyTasteTab } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
@@ -412,6 +413,15 @@ function PersonColumns({
       <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
         <div className={column}>
           {favorites}
+          {!page.owner && (
+            <ChildAgeSlip
+              slug={slug}
+              name={page.name}
+              birthYear={page.birthYear}
+              age={page.childAge}
+              status={<SpotStatus id="idade" />}
+            />
+          )}
           <Taste slug={slug} page={page} />
           {stremio}
         </div>
@@ -685,8 +695,9 @@ function DownloadAgain({ slug }: { slug: string }) {
 
 /** Another Pessoa at a glance (#273): "também Quinzinho · 4 Notas · 1
  * Veto", or "falta conhecer"; what her Notas say she likes; and the one
- * next step, the page's orange button: her history when she has no Nota,
- * else the open questions, else a first Veto, else a film with her. */
+ * next step, the page's orange button: when she has no Nota, rating what
+ * she saw if a Dono keeps her (#1101) or else her history; else the open
+ * questions, else a first Veto, else a film with her. */
 function Summary({ slug, page }: { slug: string; page: PersonPage }) {
   const { summary } = PERSON
   const notes = page.ratings?.length ?? 0
@@ -753,6 +764,13 @@ function likesOf(page: PersonPage): string | null {
  * saved, the step moves on. */
 function nextStep(slug: string, page: PersonPage): [string, string] | null {
   const { steps } = PERSON.summary
+  // Without an account (no Dono) and without history (#1101): someone
+  // keeps her, and rates what she saw for her.
+  if (page.ratings?.length === 0 && page.ratingMode && !page.imported)
+    return [
+      steps.rate(page.name),
+      ratingModeFor(slug, page.childAge ?? undefined),
+    ]
   if (page.ratings?.length === 0)
     return [steps.import(page.name), importsPath(slug, false)]
   // The open questions are the first ficha right below, with their own
@@ -891,7 +909,10 @@ function NotesLinks({
         </a>
       )}
       {!own && page.ratingMode && (
-        <a href={ratingModeHref({ pessoa: slug })} className={option}>
+        <a
+          href={ratingModeFor(slug, page.childAge ?? undefined)}
+          className={option}
+        >
           {notes.ratingMode(page.name)}
         </a>
       )}
@@ -1599,7 +1620,7 @@ function LevelPicker({
           </span>
         )}
       </legend>
-      <div className="grid grid-cols-4 rounded-pill border-(length:--border-width-stroke) border-rule bg-surface p-0.75">
+      <div className="grid grid-cols-[repeat(4,minmax(max-content,1fr))] rounded-pill border-(length:--border-width-stroke) border-rule bg-surface p-0.75">
         {Object.entries(PERSON.levels).map(([value, label]) => (
           <label key={value} className="flex">
             <input
@@ -1609,7 +1630,7 @@ function LevelPicker({
               defaultChecked={value === level}
               className="peer sr-only"
             />
-            <span className="flex min-h-touch flex-1 cursor-pointer items-center justify-center rounded-pill px-xs font-display text-control text-ink-2 select-none peer-checked:bg-surface-2 peer-checked:font-bold peer-checked:text-ink peer-checked:ring-2 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
+            <span className="flex min-h-touch flex-1 cursor-pointer items-center justify-center rounded-pill px-xs font-display text-control whitespace-nowrap text-ink-2 select-none peer-checked:bg-surface-2 peer-checked:font-bold peer-checked:text-ink peer-checked:ring-2 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
               {label}
             </span>
           </label>

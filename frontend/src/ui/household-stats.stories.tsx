@@ -33,7 +33,7 @@ export const NoSession: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText(
-        'Sem Sessão da Casa ainda: as estatísticas começam na primeira.',
+        'Nenhuma Sessão saiu desta Casa ainda: as estatísticas começam na primeira.',
       ),
     ).toBeVisible()
   },

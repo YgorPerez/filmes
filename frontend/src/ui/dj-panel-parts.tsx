@@ -51,7 +51,11 @@ export function SliderRow({
   const at = slider.steps[step - 1]
   const atDefault = step === slider.defaultStep
   return (
-    <div role="group" aria-labelledby={label} className="flex flex-col gap-xs">
+    <div
+      role="group"
+      aria-labelledby={label}
+      className="flex flex-col gap-xs pb-lg"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-md">
         <span id={label} className="font-display text-field-label">
           {slider.label}
@@ -121,13 +125,18 @@ const fillOf = (slider: PanelSlider, step: number) => {
  * word, #933). The word "padrão" was written under all seven sliders; the
  * tick and the track's ink, which starts at the default (#971), say it in
  * less room (#1035), and the screen reader hears "padrão" in the slider's
- * value. */
+ * value. The range is a touch target taller than its track: the scale
+ * climbs into the space under the thumb, and the row ends with room before
+ * the next slider's title, so the end words read as this slider's (#1097). */
 function Scale({ slider }: { slider: PanelSlider }) {
   const first = slider.steps[0]
   const last = slider.steps.at(-1)
   const place = placeOf(slider, slider.defaultStep)
   return (
-    <div aria-hidden className="flex flex-col gap-1 text-caption leading-tight">
+    <div
+      aria-hidden
+      className="pointer-events-none -mt-4 flex flex-col gap-1 text-caption leading-tight"
+    >
       <div className="relative h-1.5">
         <span
           className="absolute top-0 h-1.5 w-0.5 rounded-full bg-line-strong"

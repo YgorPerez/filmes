@@ -1,0 +1,66 @@
+// "Por causa de" (#1116): the child Restrição a child among the Presentes
+// turns on, inside a form whose Presentes it follows.
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
+import { PresentChild } from './present-child'
+
+const PEOPLE = [
+  { person: 'bruno', name: 'Bruno' },
+  { person: 'luna', name: 'Luna', childAge: 6 },
+]
+
+const meta = {
+  component: PresentChild,
+  parameters: { layout: 'padded' },
+  args: { people: PEOPLE, selected: ['bruno', 'luna'] },
+  render: (args) => (
+    <form aria-label="Nova Sessão" className="flex flex-col gap-md">
+      {args.people.map((p) => (
+        <label key={p.person} className="flex gap-sm">
+          <input
+            type="checkbox"
+            name="presentes"
+            value={p.person}
+            defaultChecked={args.selected.includes(p.person)}
+          />
+          {p.name}
+        </label>
+      ))}
+      <PresentChild {...args} />
+    </form>
+  ),
+} satisfies Meta<typeof PresentChild>
+
+export default meta
+
+type Story = StoryObj<typeof meta>
+
+export const Checked: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('checkbox', { name: 'Criança de 6 anos' }),
+    ).toBeChecked()
+    await expect(canvas.getByText(/por causa de Luna/)).toBeVisible()
+  },
+}
+
+export const OffTonight: Story = {
+  args: { off: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('checkbox', { name: 'Criança de 6 anos' }),
+    ).not.toBeChecked()
+  },
+}
+
+export const FollowsThePresentes: Story = {
+  args: { selected: ['bruno'] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByText(/por causa de/)).toBeNull()
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Luna' }))
+    await expect(canvas.getByText(/por causa de Luna/)).toBeVisible()
+  },
+}

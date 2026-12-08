@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { MODEL } from './billboard.fixture'
 import type { Marks } from './billboard-marks'
-import { ReplyBar, ReplyBox } from './billboard-reply'
+import { ReplyBar, ReplyBox, SkipToSend } from './billboard-reply'
 
 const NO_MARKS: Marks = { addition: '', moods: null, panel: null, films: {} }
 
@@ -67,14 +67,62 @@ export const AdditionBoxHydrating: Story = {
 
 export const Bar: Story = {}
 
-/** Nothing marked yet: Enviar is off (#934), and the line says what to
+/** Nothing marked yet: Enviar is off (#934), in the sunken tone with
+ * the explaining text, not a faded orange (#1091); the line says what to
  * mark. */
 export const BarNothingMarked: Story = {
   args: { summary: '', ready: false },
   play: async ({ canvasElement }) => {
+    const send = within(canvasElement).getByRole('button', { name: 'Enviar' })
+    await expect(send).toBeDisabled()
+    await expect(getComputedStyle(send).opacity).toBe('1')
+  },
+}
+
+/** A long summary wraps whole, never cut (#1091). */
+export const BarLongSummary: Story = {
+  args: {
+    summary:
+      '2 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
+  },
+  play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByRole('button', { name: 'Enviar' }),
-    ).toBeDisabled()
+      within(canvasElement).getByText(/e um acréscimo ao pedido$/u),
+    ).toBeVisible()
+  },
+}
+
+/** "Ir para Enviar" in a card (#1091): out of the tab order until
+ * something is marked, then seen while focused, and it takes the focus
+ * to Enviar. */
+export const SkipLink: Story = {
+  render: (args) => (
+    <form onSubmit={(event) => event.preventDefault()}>
+      <button type="button">Trocar</button>
+      <SkipToSend />
+      <ReplyBar {...args} />
+    </form>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Trocar' }))
+    await userEvent.tab()
+    const skip = canvas.getByRole('link', { name: 'Ir para Enviar' })
+    await expect(skip).toHaveFocus()
+    await expect(skip).toBeVisible()
+    await userEvent.keyboard('{Enter}')
+    await expect(canvas.getByRole('button', { name: 'Enviar' })).toHaveFocus()
+  },
+}
+
+/** Nothing marked: the skip link is not there to tab to. */
+export const SkipLinkNothingMarked: Story = {
+  args: { summary: '', ready: false },
+  render: SkipLink.render,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('link', { name: 'Ir para Enviar' }),
+    ).toBeNull()
   },
 }
 

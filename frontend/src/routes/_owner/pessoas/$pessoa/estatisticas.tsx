@@ -17,10 +17,13 @@ export const Route = createFileRoute('/_owner/pessoas/$pessoa/estatisticas')({
     ano: searchYear(search.ano) ?? undefined,
     tipo: kindSearch(search.tipo),
   }),
-  loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
+  loaderDeps: ({ search }) => ({
+    year: search.ano ?? null,
+    kind: searchKind(search.tipo),
+  }),
   loader: async ({ params, deps }) => {
     const page = await readStatsPage({
-      data: { person: params.pessoa, year: deps.year },
+      data: { person: params.pessoa, year: deps.year, kind: deps.kind },
     })
     if (page === 'unknown') throw notFound()
     return { page }

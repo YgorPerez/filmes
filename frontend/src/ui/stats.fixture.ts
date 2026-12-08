@@ -71,10 +71,29 @@ export const NO_SHOWS: PersonStats['shows'] = {
   genres: EMPTY_RANKING,
 }
 
-const NOTHING: PersonStats = {
+/** Her stats with the tabs the engine gives them: the years of her films
+ * and episodes, and whether she has a show. */
+export const withTabs = (stats: Omit<PersonStats, 'tabs'>): PersonStats => ({
+  ...stats,
+  tabs: {
+    years: [
+      ...new Set([
+        ...stats.calendar.years,
+        ...stats.shows.years.map((y) => y.year),
+      ]),
+    ].toSorted((a, b) => a - b),
+    shows:
+      stats.shows.shows > 0 ||
+      stats.shows.episodes > 0 ||
+      stats.shows.years.length > 0,
+  },
+})
+
+const NOTHING: PersonStats = withTabs({
   person: 'iara',
   period: 'all',
   list: null,
+  kind: 'all',
   totals: {
     films: 0,
     minutes: 0,
@@ -82,7 +101,7 @@ const NOTHING: PersonStats = {
     directors: 0,
     countries: 0,
   },
-  ratings: { count: 0, mean: null, buckets: [] },
+  ratings: { count: 0, mean: null, buckets: [], showRatings: 0 },
   decades: [],
   calendar: CALENDAR,
   genres: EMPTY_RANKING,
@@ -101,7 +120,7 @@ const NOTHING: PersonStats = {
     watchlist: { current: 0, listed: 0, seen: 0 },
     filmLists: [],
   },
-}
+})
 
 const buckets = (counts: readonly number[]) =>
   counts.map((count, i) => ({ rating: i + 1, count }))
@@ -207,7 +226,7 @@ const BRUNO_CALENDAR: PersonStats['calendar'] = {
 export const FULL: StatsPage = {
   name: 'Bruno',
   reviewYears: [2025, 2024],
-  stats: {
+  stats: withTabs({
     ...NOTHING,
     person: 'bruno',
     calendar: BRUNO_CALENDAR,
@@ -224,6 +243,7 @@ export const FULL: StatsPage = {
       count: 318,
       mean: 7.24,
       buckets: buckets([2, 4, 9, 14, 30, 48, 71, 80, 42, 18]),
+      showRatings: 1,
     },
     decades: [
       { decade: 1950, films: 6, rated: 4, mean: 8.5 },
@@ -277,14 +297,14 @@ export const FULL: StatsPage = {
         viewings: 2,
       },
     ],
-  },
+  }),
 }
 
 /** Quim: four films, two Notas: nothing has enough for "Maior nota". */
 export const FEW: StatsPage = {
   name: 'Quim',
   reviewYears: [],
-  stats: {
+  stats: withTabs({
     ...NOTHING,
     person: 'quim',
     totals: {
@@ -298,10 +318,11 @@ export const FEW: StatsPage = {
       count: 2,
       mean: 8,
       buckets: buckets([0, 0, 0, 0, 0, 0, 1, 0, 1, 0]),
+      showRatings: 0,
     },
     decades: [{ decade: 2010, films: 4, rated: 2, mean: 8 }],
     genres: ranking([item('Drama', 3, 8, 2), item('Romance', 1, null)]),
-  },
+  }),
 }
 
 /** Iara: nothing seen yet. */
@@ -314,7 +335,7 @@ export const EMPTY: StatsPage = {
 /** Bruno's 2025: a busy January, a streak, and a film seen twice. */
 export const YEAR: StatsPage = {
   ...FULL,
-  stats: {
+  stats: withTabs({
     ...FULL.stats,
     period: { year: 2025 },
     totals: {
@@ -351,13 +372,13 @@ export const YEAR: StatsPage = {
       released: { inYear: 4, earlier: 12 },
       years: [2022, 2024, 2025],
     },
-  },
+  }),
 }
 
 /** Bruno's 2023: no Assistida with a date. */
 export const EMPTY_YEAR: StatsPage = {
   ...FULL,
-  stats: {
+  stats: withTabs({
     ...NOTHING,
     person: 'bruno',
     period: { year: 2023 },
@@ -366,7 +387,7 @@ export const EMPTY_YEAR: StatsPage = {
       released: { inYear: 0, earlier: 0 },
       years: [2022, 2024, 2025],
     },
-  },
+  }),
 }
 
 const show = (
@@ -411,14 +432,14 @@ export const BRUNO_SHOWS: PersonStats['shows'] = {
 /** Bruno with his films and his shows. */
 export const WITH_SHOWS: StatsPage = {
   ...FULL,
-  stats: { ...FULL.stats, shows: BRUNO_SHOWS },
+  stats: withTabs({ ...FULL.stats, shows: BRUNO_SHOWS }),
 }
 
 /** Lia: no film, only episodes. */
 export const ONLY_SHOWS: StatsPage = {
   name: 'Lia',
   reviewYears: [2024],
-  stats: { ...NOTHING, person: 'lia', shows: BRUNO_SHOWS },
+  stats: withTabs({ ...NOTHING, person: 'lia', shows: BRUNO_SHOWS }),
 }
 
 /** Bruno's shows of 2025 (#629): a month by month, one show finished. */

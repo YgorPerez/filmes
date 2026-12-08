@@ -9,7 +9,8 @@
 //   in the order she wants them, kept with her latest submission. The
 //   kept films go by the lowest sum of positions over the Presentes who
 //   ranked, at the numbers the kept films had; a film a ranker has not
-//   placed counts as the middle of her list. Ties, or nobody ranked yet:
+//   placed counts as the middle of her list, and one nobody said yes to
+//   as after her list (#1075). Ties, or nobody ranked yet:
 //   the Regra de escolha (the redo breaks them). A changed order calls
 //   for a redo even when every film stays (#205), and so does a new Ordem
 //   that leaves a tie for the Regra to break.
@@ -222,10 +223,24 @@ export const latestRanking = (
   return ranking
 }
 
+/** The films some Presente's standing Votos say yes to (#1075). */
+export const yesFromAnyone = (front: YamlMapping): ReadonlySet<string> => {
+  const people = new Set(sessionVotes(front).map((v) => v.person))
+  return new Set(
+    [...people].flatMap((person) =>
+      [...latestVotes(front, person)]
+        .filter(([, vote]) => vote === 'yes')
+        .map(([film]) => film),
+    ),
+  )
+}
+
 /** Film → the sum of its positions over the Presentes who ranked, for
  * `films` (#379). Each Ordem counts only its films among `films`, from 1;
- * a film she has not placed counts as the middle of her list. Undefined
- * when nobody ranked any of them. */
+ * a film she has not placed counts as the middle of her list, and one no
+ * one's standing Votos say yes to as just after it (#1075), so it never
+ * beats a film every ranker placed. Undefined when nobody ranked any of
+ * them. */
 export const rankSums = (
   front: YamlMapping,
   films: ReadonlyArray<string>,
@@ -236,12 +251,15 @@ export const rankSums = (
     .map((ranking) => ranking.filter((film) => films.includes(film)))
     .filter((ranking) => ranking.length > 0)
   if (orders.length === 0) return undefined
+  const yes = yesFromAnyone(front)
+  const unplaced = (film: string, length: number) =>
+    yes.has(film) ? (length + 1) / 2 : length + 1
   return new Map(
     films.map((film) => [
       film,
       orders.reduce((sum, ranking) => {
         const at = ranking.indexOf(film)
-        return sum + (at === -1 ? (ranking.length + 1) / 2 : at + 1)
+        return sum + (at === -1 ? unplaced(film, ranking.length) : at + 1)
       }, 0),
     ]),
   )

@@ -1,5 +1,7 @@
 // The Galeria's words (#556).
 
+import { NOMINATE } from './nominate.copy'
+
 const thousands = (n: number) => n.toLocaleString('pt-BR')
 
 const andList = (items: readonly string[]) =>
@@ -54,6 +56,22 @@ export const GALLERY = {
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
   topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
+  /** "Classificação até" (#1102): the ClassInd badge, the films with no
+   * rating out. */
+  ageRating: 'Classificação até',
+  ageRatingHint: 'Filme sem classificação fica de fora.',
+  ageRatingOf: (rating: string | number) =>
+    rating === 'L' ? 'Livre' : `${rating} anos`,
+  /** The chips of the filters that are not a list (#1102). */
+  chips: {
+    nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
+    votos: (n: number) =>
+      n >= 1000
+        ? `${thousands(n / 1000)} mil+ votos`
+        : `${thousands(n)}+ votos`,
+    classificacao: (rating: string | number) =>
+      rating === 'L' ? 'Livre' : `Até ${rating} anos`,
+  },
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
   seenYes: 'Já vi',
@@ -133,7 +151,7 @@ export const GALLERY = {
     'na-lista': (title: string) =>
       `${title} já estava na Sessão. Agora diz que você indicou.`,
   },
-  nominateRefused: (reason: string) => `Não entrou: ${reason}.`,
+  nominateRefused: NOMINATE.refused,
   nominateFailures: {
     pedido: 'Não deu para indicar: o pedido chegou incompleto.',
     sessao: 'Esta Sessão não está mais aberta para você indicar.',

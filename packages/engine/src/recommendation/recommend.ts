@@ -80,6 +80,7 @@ import {
 } from './constraints.ts'
 import { readConstraints, type ConstraintRequest } from './constraints/index.ts'
 import { criticsLines } from './critics.ts'
+import { makeDirectorCap, type DirectorCap } from './director-cap.ts'
 import {
   groupSatisfaction,
   householdOfSession,
@@ -96,7 +97,6 @@ import {
   isKept,
   isNew,
   keptWarning,
-  nominationRefusal,
   place,
   rankKept,
   type Dropped,
@@ -104,6 +104,11 @@ import {
   type Regenerate,
 } from './kept.ts'
 import { nominationLine, nominatorNames } from './nomination.ts'
+import {
+  refusalText,
+  refusalWhy,
+  type RefusalContext,
+} from './nomination-refusal.ts'
 import { moodSupport, notMoods, type MoodSupport } from './mood-support.ts'
 import { resolveMoods } from './moods.ts'
 import { resolveTags } from './tag-vocabulary.ts'
@@ -192,7 +197,10 @@ export interface RefusedNomination {
   readonly title: string
   /** Who nominated it, by slug. */
   readonly people: ReadonlyArray<string>
-  /** "Cais 3 tem o Veto de Iara (terror)". */
+  /** Why, without the title (#1077): "Veto de Iara a terror", "Teo já
+   * viu". */
+  readonly why: string
+  /** "Cais 3: Veto de Iara a terror". */
   readonly reason: string
 }
 
@@ -267,6 +275,9 @@ export interface RankOptions {
    * (#358). The Session's Recomendação asks for it; without it, the
    * Restrições hold as asked and the list may come out shorter. */
   readonly relax?: boolean
+  /** At most `[director_cap] max_films` films by the same director in the
+   * list (#1115): the Session's Recomendação asks for it. */
+  readonly directorCap?: boolean
   /** Films or Séries de TV (#512); films when absent. */
   readonly kind?: TitleKind
   /** The Lista da Casa of the Session's Casa (#502): film → the name of
@@ -297,6 +308,8 @@ interface Ordered {
   /** Trocado in a recent Session (#522): never the Aposta. */
   readonly swappedRecently: boolean
 }
+
+const idOf = (item: Ordered) => item.film.id
 
 /** How many bands a tier of relaxed films holds (#358). */
 const BANDS = 3
@@ -384,6 +397,8 @@ interface Ranking {
   readonly asked: ConstraintSet
   readonly round: Round
   readonly kept: (id: string) => boolean
+  /** The cap on films by one director, when the request asks for it. */
+  readonly directorCap?: DirectorCap
 }
 
 const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
@@ -476,6 +491,9 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       asked,
       round,
       kept,
+      ...(options.directorCap && {
+        directorCap: makeDirectorCap(db, weights.director_cap.max_films),
+      }),
     }
   })
 
@@ -733,13 +751,33 @@ const withCritics = (
     }
   })
 
-const fill = (r: Ranking, pool: ReadonlyArray<Ordered>, places: number) =>
-  r.asked.approve(
-    pool,
-    places,
-    r.weights.constraints.on_demand_reach,
-    (item) => item.film,
-  )
+/** The first `places` films of `pool` that pass, after `present`, the
+ * films already on the list: with the cap on films by one director
+ * (#1115), a film past it waits below the others. */
+const fill = (
+  r: Ranking,
+  pool: ReadonlyArray<Ordered>,
+  places: number,
+  present: ReadonlyArray<Ordered> = [],
+) =>
+  Effect.gen(function* () {
+    const admits =
+      r.directorCap === undefined
+        ? undefined
+        : yield* r.directorCap(present.map(idOf))
+    return yield* r.asked.approve(
+      pool,
+      places,
+      r.weights.constraints.on_demand_reach,
+      (item) => item.film,
+      admits && {
+        admits: (item: Ordered) => admits(item.film.id),
+        // A relaxed film, or one no asked Clima backs, never comes before
+        // the film the cap holds back.
+        group: (item: Ordered) => Math.floor(Number(item.key[0]) / BANDS),
+      },
+    )
+  })
 
 /** The Aposta (#178): the films that may be the bet, with each
  * Presente's Nota prevista. */
@@ -798,10 +836,13 @@ const drawBet = (
     readonly candidates: ReadonlyArray<Ordered>
     readonly regular: ReadonlyArray<Ordered>
     readonly slots: number
+    /** The films already on the list before the Regra's (`fill`). */
+    readonly present: ReadonlyArray<Ordered>
   },
 ): RankEffect<BetFill> =>
   Effect.gen(function* () {
     const { seed, betOdds, policy, pool, candidates, regular, slots } = draw
+    const present = [...draw.present, ...regular]
     const { weights } = r
     const taken = new Set(regular.map(idOf))
     const byId = new Map(candidates.map((item) => [item.film.id, item]))
@@ -812,7 +853,7 @@ const drawBet = (
       weights.bet.min_predicted,
       policy.floors,
     ).flatMap((id) => byId.get(id) ?? [])
-    const bets = yield* fill(r, drawn, slots)
+    const bets = yield* fill(r, drawn, slots, present)
     const cautious = new Set(
       bets
         .filter((bet) =>
@@ -833,6 +874,7 @@ const drawBet = (
         (item) => !taken.has(item.film.id) && !tried.has(item.film.id),
       ),
       slots - bets.length,
+      [...present, ...bets],
     )
     return { regular: [...regular, ...more], bets, cautious }
   })
@@ -845,11 +887,12 @@ const withBet = (
   pool: ReadonlyArray<Ordered>,
   places: number,
   slots: { readonly count: number; readonly beforeFirst: number },
+  present: ReadonlyArray<Ordered> = [],
 ): RankEffect<BetFill> =>
   Effect.gen(function* () {
     const { seed } = r.options
     const candidates = pool.filter((item) => betOdds.has(item.film.id))
-    const noBet = Effect.map(fill(r, pool, places), noBets)
+    const noBet = Effect.map(fill(r, pool, places, present), noBets)
     if (seed === undefined || candidates.length === 0 || places < 1)
       return yield* noBet
     const policy = betPolicy(
@@ -859,7 +902,7 @@ const withBet = (
     )
     if (!policy.offer) return yield* noBet
     const count = Math.min(slots.count, places)
-    const regular = yield* fill(r, pool, places - count)
+    const regular = yield* fill(r, pool, places - count, present)
     if (regular.slice(0, slots.beforeFirst).some((item) => item.tier > 0))
       return yield* noBet
     return yield* drawBet(r, {
@@ -870,6 +913,7 @@ const withBet = (
       candidates,
       regular,
       slots: count,
+      present,
     })
   })
 
@@ -939,8 +983,6 @@ const keptThatPass = (
     return fixed
   })
 
-const idOf = (item: Ordered) => item.film.id
-
 /** The refazer with each new bet kept at its place. */
 const withBetsAt = (
   regenerate: Regenerate,
@@ -996,7 +1038,7 @@ const placeRegenerated = (
     const first = open[0]
     if (first === undefined)
       return {
-        ...placing(regenerate, fixed, yield* fill(r, others, places)),
+        ...placing(regenerate, fixed, yield* fill(r, others, places, fixed)),
         betIds: new Set(keptBets),
         cautiousBets: new Set(keptCautious),
       }
@@ -1014,6 +1056,7 @@ const placeRegenerated = (
             (item) => (regenerate.positions.get(item.id) ?? first) < first,
           ).length,
       },
+      fixed,
     )
     return {
       ...placing(
@@ -1382,7 +1425,7 @@ const nominatedOf = (regenerate: Regenerate | undefined, filmId: string) => {
 }
 
 /** The nominated films a Veto, a Restrição or the IMDb minimum kept out
- * (#506), with the reason in words. */
+ * (#506), with the reason in words (#1077). */
 const refusedIn = (
   r: Ranking,
   removed: ReadonlyMap<string, RemovalCause>,
@@ -1392,17 +1435,18 @@ const refusedIn = (
   Effect.gen(function* () {
     const nominated = r.options.regenerate?.nominated ?? new Map()
     const refused: RefusedNomination[] = []
-    const names = yield* allNames(r.db)
+    const context: RefusalContext = {
+      db: r.db,
+      attendees: r.options.attendees,
+      minimums: r.weights,
+      names: yield* allNames(r.db),
+    }
     for (const [id, people] of nominated) {
       const cause = removed.get(id)
       if (cause === undefined) continue
       const title = yield* filmTitle(r, id)
-      refused.push({
-        id,
-        title,
-        people,
-        reason: nominationRefusal(title, cause, (p) => names.get(p) ?? p),
-      })
+      const why = yield* refusalWhy(context, id, cause)
+      refused.push({ id, title, people, why, reason: refusalText(title, why) })
     }
     return refused.length > 0 ? { refusedNominations: refused } : {}
   })
@@ -1467,6 +1511,29 @@ export const rank = (
       }),
     )
     return { ...recommendation, settings }
+  })
+
+/** Why each nominated film of `options.regenerate` would not enter
+ * (#1077): only the ranking's preparation and the kept films' removals,
+ * with the Presentes' values as `rank` takes them; no order, no Evidence,
+ * nothing written. */
+const nominationRefusals = (
+  db: Connection,
+  options: RankOptions,
+): RankEffect<ReadonlyArray<RefusedNomination>> =>
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const { values } = yield* attendeeValues(options.attendees)
+    return yield* Effect.gen(function* () {
+      const r = yield* prepare(db, options)
+      const removed = yield* keptRemovals(r)
+      return (yield* refusedIn(r, removed)).refusedNominations ?? []
+    }).pipe(
+      Effect.provideService(Environment, {
+        ...env,
+        weights: weightsWith(env.weights, values, options.kind ?? 'film'),
+      }),
+    )
   })
 
 const rankWith = (
@@ -1615,7 +1682,7 @@ export const requestCount = (
   })
 
 type RankedRequest = RecommendRequest &
-  Pick<RankOptions, 'refillMoods' | 'relax' | 'recordRemoved'>
+  Pick<RankOptions, 'refillMoods' | 'relax' | 'recordRemoved' | 'directorCap'>
 
 type SeedOf = (
   db: Connection,
@@ -1636,6 +1703,46 @@ export const rankRequestOn = (
   EngineError | SqliteError,
   EngineServices | Run
 > =>
+  Effect.flatMap(
+    rankOptionsOf(db, request, count, asked, regenerate, seedOf),
+    (options) => rank(db, options),
+  )
+
+/** Why each nominated film of `regenerate` would not enter (#1077), for
+ * a request whose count and Restrições are already read. */
+export const nominationRefusalsRequest = (
+  request: RankedRequest,
+  count: number,
+  asked: ReadonlyArray<Constraint>,
+  regenerate: Regenerate,
+): Effect.Effect<
+  ReadonlyArray<RefusedNomination>,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
+  Effect.gen(function* () {
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.flatMap(
+        rankOptionsOf(db, request, count, asked, regenerate),
+        (options) => nominationRefusals(db, options),
+      ),
+    )
+  })
+
+/** The `rank` options of a request: the Presentes resolved, the Regra
+ * checked, the Aposta's seed. */
+const rankOptionsOf = (
+  db: Connection,
+  request: RankedRequest,
+  count: number,
+  asked: ReadonlyArray<Constraint>,
+  regenerate?: Regenerate,
+  seedOf?: SeedOf,
+): Effect.Effect<
+  RankOptions,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const names = request.attendees
       .flatMap((item) => item.split(','))
@@ -1649,7 +1756,7 @@ export const rankRequestOn = (
     const seed =
       request.seed ??
       (seedOf === undefined ? undefined : yield* seedOf(db, attendees))
-    return yield* rank(db, {
+    return {
       attendees,
       count,
       rule,
@@ -1661,6 +1768,7 @@ export const rankRequestOn = (
         refillMoods: request.refillMoods,
       }),
       ...(request.relax && { relax: true }),
+      ...(request.directorCap && { directorCap: true }),
       ...(request.recordRemoved && { recordRemoved: true }),
       ...(request.kind !== undefined && { kind: request.kind }),
       ...(regenerate !== undefined && { regenerate }),
@@ -1670,7 +1778,7 @@ export const rankRequestOn = (
       ...(request.household !== undefined && {
         household: request.household,
       }),
-    })
+    } satisfies RankOptions
   })
 
 /** The ranking of a request whose count and Restrições are already read:

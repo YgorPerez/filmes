@@ -7,7 +7,7 @@
 // not asked yet.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { stremioOpened } from '@filmes/engine'
+import { personRate, stremioOpened } from '@filmes/engine'
 import {
   engineRun,
   expect,
@@ -25,6 +25,12 @@ test('connect, the add-on by its token, and the next-day question', async ({
   const slug = `sara-${info.project.name}`
   const email = `${slug}@example.org`
   await addOwner(`Sara ${info.project.name}`, email)
+  // One Nota: a first visit's home is the setup guide alone (#1109).
+  await engineRun((engine) =>
+    engine.run(
+      personRate({ person: slug, ratings: [{ film: 'tt9000101', rating: 8 }] }),
+    ),
+  )
   await loginAs(page, email)
 
   await page.goto('/meu-gosto?aba=dados')

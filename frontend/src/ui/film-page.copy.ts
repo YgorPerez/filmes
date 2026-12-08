@@ -23,7 +23,6 @@ export const FILM_PAGE = {
   sheetTitle: { film: 'Filme', show: 'Série' },
   /** The sheet's link to the film's own page (#990). */
   openPage: 'Abrir página',
-  rating: (value: string, date: string) => `Sua nota: ${value} de 10 · ${date}`,
   seen: (date: string) => `Você já viu · ${date}`,
   watchlist: (source: string) => `Na sua lista para ver · ${source}`,
   veto: (text: string, target: string) => `Seu Veto: “${text}” (${target})`,
@@ -41,6 +40,8 @@ export const FILM_PAGE = {
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
   whyNeutral: 'O que o filmes sabe',
+  /** The lines past the strongest 5, folded (#1086). */
+  moreLines: (n: number) => `Mais ${n} ${n === 1 ? 'motivo' : 'motivos'}`,
   /** No Evidência yet: no "fato", an internal word (#1043). */
   withoutFact: 'Ainda não sabemos o suficiente do seu gosto.',
   unavailableTitle: 'A página não abriu',

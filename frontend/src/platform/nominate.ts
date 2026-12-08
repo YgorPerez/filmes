@@ -2,15 +2,21 @@
 // (by her login, from her Cartaz), searches the Catálogo and nominates a
 // film. The engine redoes the Session with it after the films of the
 // screen (`nominateFilm`), or refuses it with the reason, which the page
-// shows. One Session's Votos, nominations and redos run one at a time.
+// shows. Before that, the search marks the films that would not enter
+// and why (`nominationCheck`, #1077). One Session's Votos, nominations and
+// redos run one at a time. The page's script posts asking for JSON and
+// stays on the page with the refusal; the plain form follows redirects.
 //
 // Every post revalidates the link (`resolveSessionLink`) and takes the
 // Session and the Presente from it, never from the form, and only takes a
 // form of this site. Server only.
 
-import { nominateFilm, type Engine } from '@filmes/engine'
+import { nominateFilm, nominationCheck, type Engine } from '@filmes/engine'
 import { field } from '#/content/form-fields'
-import { nominatePath } from '#/content/nominate-address'
+import {
+  nominatePath,
+  type LinkNominateReply,
+} from '#/content/nominate-address'
 import {
   sessionLinkPath,
   sessionLinkSearch,
@@ -41,6 +47,50 @@ export async function nominateAnswer(
   return catalogSearch(engine.run, search.buscar, 'films')
 }
 
+/** Film → why it would not enter if `person` nominated it for
+ * `session` (#1077): "Veto de Iara a terror". Empty when the engine
+ * fails: the nomination itself still says. */
+export async function nominationRefusals(
+  engine: Engine,
+  session: string,
+  person: string,
+  films: readonly string[],
+  owner?: string,
+): Promise<Record<string, string>> {
+  if (films.length === 0) return {}
+  const checked = await engine.run(
+    nominationCheck({ session, person, films }),
+    owner === undefined ? undefined : { owner },
+  )
+  if (checked.exitCode !== 0) {
+    logEngineError(checked)
+    return {}
+  }
+  return Object.fromEntries(checked.output.refusals.map((r) => [r.id, r.why]))
+}
+
+/** The page's check of the films its search found, for a link that still
+ * opens with a Presente chosen. */
+export async function nominateCheckAnswer(
+  search: Record<string, unknown>,
+  films: readonly string[],
+  engine: Engine,
+  database: string,
+  viewer: string | null,
+): Promise<Record<string, string>> {
+  const link = await resolveSessionLink(
+    sessionLinkSearch(search),
+    engine,
+    database,
+    viewer,
+  )
+  if (!link?.selected) return {}
+  return nominationRefusals(engine, link.session, link.selected.person, films)
+}
+
+const wantsJson = (request: Request) =>
+  (request.headers.get('Accept') ?? '').includes('application/json')
+
 /** `POST /participar/indicar/enviar`: nominates the form's `filme` for
  * the chosen Presente, and goes to the link's film list; back to the page
  * with `recusa` (the engine's reason) when the film does not pass, or
@@ -57,25 +107,35 @@ export async function nominateAction(
   if (posted instanceof Response) return posted
   const { form, search } = posted
   const film = field(form, 'filme')
+  const json = wantsJson(request)
+  const answer = (body: LinkNominateReply, redirect: string) =>
+    json
+      ? Response.json(body, { headers: { 'Cache-Control': 'no-store' } })
+      : seeOther(redirect)
   return oneAtATime(search.sessao ?? '', async () => {
     const link = await resolveSessionLink(search, engine, database, viewer)
-    if (!link?.selected || !search.chave) return seeOther('/participar')
+    if (!link?.selected || !search.chave)
+      return answer({ next: '/participar' }, '/participar')
     const { person } = link.selected
     const page = nominatePath(link.session, search.chave, person)
-    if (!film || !/^tt\d+$/.test(film)) return seeOther(`${page}&erro=1`)
+    if (!film || !/^tt\d+$/.test(film))
+      return answer({ error: true }, `${page}&erro=1`)
     const done = await engine.run(
       nominateFilm({ session: link.session, person, film }),
     )
     // The film list says it went in (#935).
-    if (done.exitCode === 0)
-      return seeOther(
-        `${sessionLinkPath(link.session, search.chave, person)}&indicado=${film}`,
-      )
+    if (done.exitCode === 0) {
+      const next = `${sessionLinkPath(link.session, search.chave, person)}&indicado=${film}`
+      return answer({ next }, next)
+    }
     const { reason, message } = done.output.error
     if (reason === 'nomination_refused')
-      return seeOther(`${page}&${new URLSearchParams({ recusa: message })}`)
+      return answer(
+        { refused: message },
+        `${page}&${new URLSearchParams({ recusa: message })}`,
+      )
     logEngineError(done)
-    return seeOther(`${page}&erro=1`)
+    return answer({ error: true }, `${page}&erro=1`)
   })
 }
 
@@ -84,6 +144,20 @@ export const appNominateAnswer = (
   search: Record<string, unknown> & { buscar?: string | undefined },
   viewer: string | null,
 ) => nominateAnswer(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+
+/** The page's check, for the app. */
+export const appNominateCheck = (
+  search: Record<string, unknown>,
+  films: readonly string[],
+  viewer: string | null,
+) =>
+  nominateCheckAnswer(
+    search,
+    films,
+    appEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    viewer,
+  )
 
 /** The Indicação's route, for the app. */
 export const serveNominate = async (request: Request) => {

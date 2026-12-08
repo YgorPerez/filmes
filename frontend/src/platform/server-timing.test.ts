@@ -1,6 +1,6 @@
 // Each engine call of a request, timed into its `Server-Timing` and, over
 // 500 ms, into the log (#888), on the real engine fixture.
-import { makeEngine, readPeople } from '@filmes/engine'
+import { makeEngine, personStats, readPeople } from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { requestTimings, withRequestScope } from './request-scope'
@@ -43,6 +43,41 @@ describe('timedEngine', () => {
         { name: 'listThePeople', ms: 700 },
       ])
       expect(lines).toEqual(['engine: slow listThePeople 700ms (GET /pessoas)'])
+    } finally {
+      await base.dispose()
+    }
+  })
+
+  it('keeps each part a call names, as the caller’s, after the call', async () => {
+    const fixture = useFixture()
+    const base = makeEngine(fixture.vars)
+    const engine = timedEngine(base, { write: () => {} })
+    try {
+      const timings = await withRequestScope(async () => {
+        async function statsPage() {
+          return engine.run(personStats({ person: 'bruno', period: 'all' }))
+        }
+        expect((await statsPage()).exitCode).toBe(0)
+        return requestTimings()
+      }, 'GET /pessoas/bruno/estatisticas')
+      expect(timings.map((t) => t.name)).toEqual([
+        'statsPage.filmSet',
+        'statsPage.totals',
+        'statsPage.ratings',
+        'statsPage.decades',
+        'statsPage.calendar',
+        'statsPage.genres',
+        'statsPage.countries',
+        'statsPage.languages',
+        'statsPage.crew',
+        'statsPage.mostWatchedFilms',
+        'statsPage.crowd',
+        'statsPage.progress',
+        'statsPage.themes',
+        'statsPage.shows',
+        'statsPage',
+      ])
+      expect(timings.filter((t) => t.part === true)).toHaveLength(14)
     } finally {
       await base.dispose()
     }
@@ -93,6 +128,17 @@ describe('Server-Timing', () => {
       'engine;desc="2 engine calls";dur=1512.3, e1;desc="options";dur=12.3, e2;desc="seedTiles";dur=1500',
     )
     expect(serverTimingHeader([])).toBeUndefined()
+  })
+
+  it('leaves the parts out of the total, which they are inside of', () => {
+    expect(
+      serverTimingHeader([
+        { name: 'statsPage.crew', ms: 300, part: true },
+        { name: 'statsPage', ms: 400 },
+      ]),
+    ).toBe(
+      'engine;desc="1 engine calls";dur=400, e1;desc="statsPage.crew";dur=300, e2;desc="statsPage";dur=400',
+    )
   })
 
   it('goes on a response whose headers are fixed, and not on one with no call', async () => {

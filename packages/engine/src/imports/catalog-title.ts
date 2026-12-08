@@ -1,11 +1,13 @@
-// A film by its title and year in the Catálogo, offline (#645): the title
+// A film by its title and year in the Catálogo, offline (#645): any title
+// of the film in `titulos` (the Brazilian, the original, IMDb's and the
+// others the sources bring, as the search reads them since #469, #1089)
 // matched whole as the Catálogo search matches it (`searchKey`: no case,
 // accents nor punctuation), the year within ± 1 as the Letterboxd import
 // takes it, the exact year winning. Two films at the same distance are
 // ambiguous, and the row goes on to the resolution chain and its queue.
 //
 // A row with no year (the Netflix history's, #644) takes the one film of
-// any year whose title is the row's whole, folded: the "exact" match of
+// any year with a title that is the row's whole, folded: the "exact" match of
 // the Catálogo search. Two films, or none, and it waits in the queue.
 import { Effect } from 'effect'
 import { searchKey } from '../catalog/search-key.ts'
@@ -25,13 +27,16 @@ const filmsAround = (
 ): Effect.Effect<Map<string, string[]>, SqliteError> =>
   Effect.map(
     db.all(
-      'SELECT id, titulo, ano FROM filmes WHERE ano IN (SELECT value FROM json_each(?)) ORDER BY id',
+      `SELECT DISTINCT f.id, t.chave, f.ano FROM filmes f
+       JOIN titulos t ON t.filme_id = f.id
+       WHERE f.ano IN (SELECT value FROM json_each(?)) AND t.chave <> ''
+       ORDER BY f.id, t.chave`,
       JSON.stringify([...years]),
     ),
     (rows) => {
       const index = new Map<string, string[]>()
       for (const row of rows) {
-        const key = `${searchKey(String(row.titulo))}|${String(row.ano)}`
+        const key = `${String(row.chave)}|${String(row.ano)}`
         const ids = index.get(key)
         if (ids) ids.push(String(row.id))
         else index.set(key, [String(row.id)])
@@ -73,7 +78,7 @@ export const titledKey = (film: TitledFilm): string =>
   `${film.title}|${film.year}`
 
 /** Each title's tconst when one film of the Catálogo, of any year, has it
- * whole, folded (`searchKey`); by `searchKey(title)`. One pass over the
+ * among its titles whole, folded (`searchKey`); by `searchKey(title)`. One pass over the
  * Catálogo for all of them. */
 const filmsByAnyTitle = (
   db: Connection,
@@ -84,8 +89,8 @@ const filmsByAnyTitle = (
     const found = new Map<string, string>()
     if (keys.length === 0) return found
     const rows = yield* db.all(
-      `SELECT id, k FROM (SELECT id, search_key(titulo) AS k FROM filmes)
-       WHERE k IN (SELECT value FROM json_each(?)) ORDER BY id`,
+      `SELECT DISTINCT filme_id AS id, chave AS k FROM titulos
+       WHERE chave IN (SELECT value FROM json_each(?)) ORDER BY filme_id`,
       JSON.stringify(keys),
     )
     const ids = new Map<string, string[]>()

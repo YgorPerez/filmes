@@ -61,7 +61,8 @@ test('a Denúncia reaches the admins, who hide the Perfil; its author sees the n
   await bruno.goto('/operacoes')
   const queue = section(bruno, 'Denúncias')
   const item = queue.getByRole('listitem', { name: 'Perfil de otto' })
-  await expect(item).toContainText('denunciado por nina')
+  // The name from the e-mail is capitalized (#1109).
+  await expect(item).toContainText('denunciado por Nina')
   await expect(item).toContainText('xinga quem comenta')
   await snap(bruno, info, 'moderation-queue', queue)
   await item.getByRole('button', { name: 'Ocultar perfil' }).click()
@@ -101,7 +102,7 @@ test('a Bloqueio hides both ways until Desbloquear', async ({
   await expect(rui).toHaveURL(/\/amigos\/bloqueados\?moderacao=bloqueado$/)
   await expect(rui.getByRole('status')).toHaveText('Perfil bloqueado.')
   await expect(rui.getByRole('list', { name: 'Bloqueados' })).toContainText(
-    'lia',
+    'Lia',
   )
   await snap(rui, info, 'moderation-blocked')
   expect(await sees(rui, 'lia')).toBe(false)

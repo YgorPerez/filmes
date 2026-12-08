@@ -32,6 +32,16 @@ export const ForEachPresente: Story = {
   },
 }
 
+/** The Dono who looks is "Você", first (#1096). */
+export const WithTheViewer: Story = {
+  args: { viewer: 'iara' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(SEEN_CHECK.folded(['Você', 'Teo'])),
+    ).toBeVisible()
+  },
+}
+
 /** On the link she marks her own; a marked film offers her Nota. */
 export const OnTheLink: Story = {
   args: {

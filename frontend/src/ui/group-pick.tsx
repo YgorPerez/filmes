@@ -8,10 +8,11 @@ import type { PairwiseLink } from './pairwise'
 import { FilmCover } from './session-marks'
 import { useMarkedAtHydration } from './kit/marked-at-hydration'
 
-/** One group: a checkbox with the group's name, its labels and its three
- * tapes, each over its title. The whole card is the checkbox's label, so a
- * tap anywhere on it marks the group; marked, it takes the 2px `ink`
- * outline on `sunken`, as an Opção (DESIGN.md). */
+/** One group, as a compact row (#1099): a checkbox with the group's name,
+ * its labels and its three tapes side by side; the titles are for the
+ * screen reader, which hears the tapes as the group. The whole card is the
+ * checkbox's label, so a tap anywhere on it marks the group; marked, it
+ * takes the 2px `ink` outline on `sunken`, as an Opção (DESIGN.md). */
 function GroupCard({
   group,
   checked,
@@ -25,34 +26,37 @@ function GroupCard({
   onToggle: (checked: boolean) => void
 }) {
   return (
-    <label className="flex cursor-pointer flex-col gap-sm rounded-md border border-line bg-raised p-md has-checked:border-2 has-checked:border-fg has-checked:bg-sunken has-disabled:cursor-default has-disabled:opacity-60">
-      <span className="flex items-center gap-sm">
+    <label className="flex min-w-0 cursor-pointer flex-col gap-xs rounded-md border border-line bg-raised p-sm has-checked:border-2 has-checked:border-fg has-checked:bg-sunken has-disabled:cursor-default has-disabled:opacity-60">
+      <span className="flex items-start gap-xs">
         <input
           type="checkbox"
           name="grupo"
           value={group.id}
           disabled={full && !checked}
           onChange={(e) => onToggle(e.target.checked)}
-          className="size-5 shrink-0 accent-brand"
+          className="mt-[2px] size-5 shrink-0 accent-brand"
         />
-        <span className="text-control-m font-bold text-fg">{group.name}</span>
+        <span className="text-control-s font-bold text-balance text-fg">
+          {group.name}
+        </span>
       </span>
-      <span className="text-caption text-fg-2">{group.labels.join(' · ')}</span>
-      <span className="grid max-w-[312px] grid-cols-3 gap-sm">
+      <span className="line-clamp-2 text-caption text-fg-2">
+        {group.labels.join(' · ')}
+      </span>
+      <span className="grid grid-cols-3 gap-2xs" aria-hidden="true">
         {group.films.map((film) => (
-          <span key={film.id} className="flex min-w-0 flex-col gap-2xs">
-            <FilmCover
-              poster={film.poster}
-              title={film.title}
-              sizes="100px"
-              small
-              className="w-full"
-            />
-            <span className="text-control-s text-balance text-fg-2">
-              {film.title}
-            </span>
-          </span>
+          <FilmCover
+            key={film.id}
+            poster={film.poster}
+            title={film.title}
+            sizes="(min-width: 560px) 80px, 15vw"
+            small
+            className="w-full"
+          />
         ))}
+      </span>
+      <span className="sr-only">
+        {group.films.map((film) => film.title).join(', ')}
       </span>
     </label>
   )
@@ -69,19 +73,27 @@ function LinkFields({ link }: { link: PairwiseLink }) {
   )
 }
 
-/** "Pronto" sends the marked groups; "Nenhum tem a minha cara", none. */
-function GroupPickActions({ busy }: { busy: boolean }) {
+/** The bar held at the foot of the screen (#1099): how many are marked,
+ * "Pronto" with them and "Nenhum", so she never scrolls to the end of the
+ * groups to send. */
+function GroupPickBar({
+  busy,
+  picked,
+  max,
+}: {
+  busy: boolean
+  picked: number
+  max: number
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-sm">
-      <button
-        type="submit"
-        name="acao"
-        value="escolher"
-        disabled={busy}
-        className={buttonVariants()}
+    <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-sm border-t border-line bg-raised px-4 pt-sm pb-bar-safe">
+      <p
+        aria-live="polite"
+        className="me-auto text-caption font-bold text-fg tabular-nums"
       >
-        {GROUP_PICK.send}
-      </button>
+        {GROUP_PICK.picked(picked, max)}
+        <span className="sr-only">{GROUP_PICK.pickedSr}</span>
+      </p>
       <button
         type="submit"
         name="acao"
@@ -90,6 +102,15 @@ function GroupPickActions({ busy }: { busy: boolean }) {
         className={buttonVariants({ variant: 'option' })}
       >
         {GROUP_PICK.none}
+      </button>
+      <button
+        type="submit"
+        name="acao"
+        value="escolher"
+        disabled={busy}
+        className={buttonVariants()}
+      >
+        {GROUP_PICK.send}
       </button>
     </div>
   )
@@ -113,7 +134,7 @@ function GroupCards({
   return (
     <fieldset ref={boxes} className="flex flex-col gap-md">
       <legend className="sr-only">{GROUP_PICK.legend}</legend>
-      <div className="grid max-w-[880px] gap-md min-[560px]:grid-cols-2">
+      <div className="grid max-w-[880px] grid-cols-2 gap-sm min-[560px]:gap-md">
         {choices.map((group) => (
           <GroupCard
             key={group.id}
@@ -131,8 +152,9 @@ function GroupCards({
 /** `/participar/perguntas` before the pairs (#415): "Qual destes grupos tem
  * mais a sua cara?", the groups as cards to mark, 1 to `max` of them, as a
  * plain form to `/participar/perguntas/grupos` (with the JavaScript, by
- * `fetch`, and once `max` are marked the others wait). "Pronto" sends the
- * marked groups; "Nenhum tem a minha cara" sends none. Then the pairs. */
+ * `fetch`, and once `max` are marked the others wait). The bar at the
+ * foot of the screen sends: "Pronto" the marked groups, "Nenhum" none.
+ * Then the pairs, which say the groups were kept. */
 export function GroupPickQuestion({
   groups,
   link,
@@ -177,13 +199,7 @@ export function GroupPickQuestion({
               full={picked.size >= max}
               onToggle={mark}
             />
-            <p
-              aria-live="polite"
-              className="text-caption font-bold text-fg tabular-nums"
-            >
-              {GROUP_PICK.picked(picked.size, max)}
-            </p>
-            <GroupPickActions busy={busy} />
+            <GroupPickBar busy={busy} picked={picked.size} max={max} />
           </>
         )}
       </PostForm>
