@@ -35,6 +35,12 @@ import {
   type ShelfOptions,
   type ShelfRequest,
 } from './browse-shelves.ts'
+import {
+  CLASSIND_BADGES,
+  CLASSIND_PROPERTIES,
+  ratingAge,
+  type ClassIndRating,
+} from './age-rating.ts'
 import { genreInPortuguese, imdbGenresOf } from './genres.ts'
 import {
   listFilterClauses,
@@ -76,6 +82,12 @@ export interface BrowseRequest extends ShelfRequest {
   readonly language?: string
   readonly minRating?: number
   readonly minVotes?: number
+  /** "Classificação até" (#1102): only the films whose age rating, by the
+   * stored part of the `child` chain, is at most this ClassInd badge:
+   * ClassInd (Wikidata's, else TMDB's BR) beats every other system, else
+   * the highest of the others holds. A film with no rating the table
+   * takes, or an IMDb adult, is out; nothing is asked on demand. */
+  readonly maxAgeRating?: ClassIndRating
   /** Slug, name or alias of the Pessoa `seen` and `onWatchlist` are about;
    * the logged-in Dono when absent. */
   readonly person?: string
@@ -190,6 +202,15 @@ const invalid = (message: string) => engineError('invalid_usage', message)
 const isCount = (n: number | undefined) =>
   n === undefined || (Number.isInteger(n) && n >= 0)
 
+/** The film's age by the stored `child` chain is at most `?`: the ClassInd
+ * rows' when it has any, else every row's highest; none is NULL, so out. */
+const AGE_RATING_SQL = `f.id NOT IN (SELECT filme_id FROM adultos)
+  AND coalesce(
+    (SELECT max(x.idade) FROM faixas_etarias x
+     WHERE x.filme_id = f.id AND x.propriedade IN (${[...CLASSIND_PROPERTIES].map(() => '?').join(', ')})),
+    (SELECT max(x.idade) FROM faixas_etarias x WHERE x.filme_id = f.id)
+  ) <= ?`
+
 /** The WHERE clause of the filters, with its parameters. */
 function filtersOf(
   request: BrowseRequest,
@@ -216,6 +237,10 @@ function filtersOf(
   if (request.minVotes !== undefined) {
     where.push('f.votos >= ?')
     params.push(request.minVotes)
+  }
+  if (request.maxAgeRating !== undefined) {
+    where.push(AGE_RATING_SQL)
+    params.push(...CLASSIND_PROPERTIES, ratingAge(request.maxAgeRating))
   }
   if (person !== null && request.seen !== undefined) {
     where.push(
@@ -260,6 +285,13 @@ const checked = (
     )
       return yield* invalid(
         'os anos e os votos são inteiros, e a nota mínima vai de 0 a 10',
+      )
+    if (
+      request.maxAgeRating !== undefined &&
+      !CLASSIND_BADGES.includes(request.maxAgeRating)
+    )
+      return yield* invalid(
+        `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
       )
     const after =
       request.cursor === undefined ? null : decodeCursor(request.cursor, sort)

@@ -17,6 +17,7 @@ import {
   loginAsBruno,
   notice,
   openVia,
+  reactHydrated,
   section,
   snap,
   test,
@@ -224,6 +225,58 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   for (const title of titles)
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
   await expect(section(page, 'Já vistos').getByText(seen)).toBeVisible()
+})
+
+// Rating for a child (#1102): from her page, the parent narrows the
+// Galeria to the films rated up to 12 and a minimum of votes, and the way back still
+// says her name; each filter has a chip that takes it out.
+test('the rating mode keeps the Pessoa after a filter, and Classificação até has a chip', async ({
+  page,
+}, info) => {
+  const name = `Luna ${info.project.name}`
+  const slug = `luna-${info.project.name}`
+  await addPerson(name)
+  await loginAsBruno(page)
+  await page.goto(`/pessoas/${slug}`)
+  const rate = page
+    .getByRole('link', { name: `Avaliar o que ${name} já viu` })
+    .first()
+  await reactHydrated(rate)
+  await rate.click()
+  await expect(page).toHaveURL(new RegExp(`/galeria/avaliar\\?pessoa=${slug}$`))
+  const back = page.locator('a[data-back]')
+  await expect(back).toHaveText(name)
+
+  await openSheet(page)
+  await sheet(page).getByLabel('Classificação até').selectOption('12')
+  await sheet(page).getByLabel('Votos no IMDb').selectOption('10000')
+  await sheet(page)
+    .getByRole('button', { name: /^Ver \d+ filmes?$/ })
+    .click()
+  await expect(page).toHaveURL(/[?&]classificacao=12(&|$)/)
+  await expect(page).toHaveURL(/[?&]votos=10000(&|$)/)
+  await expect(page).toHaveURL(new RegExp(`[?&]pessoa=${slug}(&|$)`))
+  await expect(back).toHaveText(name)
+  await expect(
+    page.getByRole('button', { name: 'Tirar Até 12 anos' }),
+  ).toBeVisible()
+  await snap(page, info, 'galeria-avaliar-classificacao')
+
+  await page.getByRole('button', { name: 'Tirar 10 mil+ votos' }).click()
+  await expect(page).not.toHaveURL(/[?&]votos=/)
+  await expect(page).toHaveURL(new RegExp(`[?&]pessoa=${slug}(&|$)`))
+  await expect(back).toHaveText(name)
+  await expect(
+    page.getByRole('button', { name: 'Tirar 10 mil+ votos' }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Tirar Até 12 anos' }),
+  ).toBeVisible()
+
+  // Opened from a link, with no way in the app knows: back to her page.
+  await page.goto(`/galeria/avaliar?classificacao=12&pessoa=${slug}`)
+  await expect(back).toHaveText(name)
+  await expect(back).toHaveAttribute('href', `/pessoas/${slug}`)
 })
 
 // Leaving the rating mode with a draft (#968): a tab asks first, and

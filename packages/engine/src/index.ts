@@ -107,6 +107,7 @@ export {
   type ContentNotes,
   type ContentNotesRequest,
 } from './catalog/content-notes.ts'
+export { CLASSIND_BADGES } from './catalog/age-rating.ts'
 export {
   filmDetails,
   type CastMember,
