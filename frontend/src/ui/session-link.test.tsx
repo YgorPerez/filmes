@@ -322,8 +322,10 @@ const TONIGHT_FILM = {
   confirmed: false,
 }
 
+const FIRST = { ...TONIGHT_FILM, film: VOTED.films[0]!.id }
+
 it('suggests tonight’s film once everyone voted (#398)', () => {
-  const view = { ...VOTED, tonight: TONIGHT_FILM }
+  const view = { ...VOTED, tonight: FIRST }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
   expect(screen.getByRole('heading', { name: 'Hoje é este?' })).toBeTruthy()
   const reason = '1º na ordem do grupo · Porque você gosta de Rui Tavares'
@@ -335,12 +337,19 @@ it('suggests tonight’s film once everyone voted (#398)', () => {
 it('says one film’s link in the singular (#1043)', () => {
   const view = {
     ...VOTED,
-    tonight: { ...TONIGHT_FILM, reason: 'Ligados a Eric Stoltz' },
+    tonight: { ...FIRST, reason: 'Ligados a Eric Stoltz' },
   }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
   expect(
     screen.getByText('1º na ordem do grupo · Ligado a Eric Stoltz'),
   ).toBeTruthy()
+})
+
+it('a film below one nobody voted on is not called the first (#1075)', () => {
+  const view = { ...VOTED, tonight: { ...FIRST, film: VOTED.films[1]!.id } }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.queryByText(/1º na ordem do grupo/u)).toBeNull()
+  expect(screen.getByText('Porque você gosta de Rui Tavares')).toBeTruthy()
 })
 
 it('closes the Votos once a Dono confirmed tonight’s film (#398)', () => {

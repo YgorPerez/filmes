@@ -1758,7 +1758,8 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
 
 // Todos toparam (#647): once every Presente sent a yes to one film, the
 // link and the Cartaz say so at once, and the Dono confirms that film as
-// Hoje é este from the banner.
+// Hoje é este. With everyone voted, the suggestion is that film, in one
+// card (#1075): the first film, with one yes, never wins it.
 test('everyone said yes to a film: the link and the Cartaz say so, and the Dono confirms it', async ({
   page,
   browser,
@@ -1783,14 +1784,19 @@ test('everyone said yes to a film: the link and the Cartaz say so, and the Dono 
 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
-  const banner = page.getByRole('form', { name: `Todos toparam ${title}` })
-  await expect(banner).toBeVisible()
+  const card = page.getByRole('region', { name: 'Todos toparam: hoje é este?' })
+  await expect(card).toContainText(title)
+  await expect(page.getByRole('form', { name: /^Todos toparam/u })).toHaveCount(
+    1,
+  )
+  const banner = card.getByRole('form', { name: 'Todos toparam: hoje é este?' })
   await snap(page, info, 'sessao-todos-toparam')
   const href = await sessionLinkFor(page, person)
   await asParticipant(browser, href, async (participant) => {
-    await expect(
-      participant.getByText(`Todos toparam ${title}`, { exact: true }),
-    ).toBeVisible()
+    const linkCard = participant.getByRole('region', {
+      name: 'Todos toparam: hoje é este?',
+    })
+    await expect(linkCard).toContainText(title)
     await snap(participant, info, 'link-todos-toparam')
   })
 
