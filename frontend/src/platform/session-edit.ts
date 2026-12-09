@@ -10,11 +10,13 @@ import {
   attendeeOptions,
   browseOptions,
   editSessionRequest,
+  mergeReadFields,
   panelSliders,
   popularTags,
   readHousehold,
   readMoods,
   readPeople,
+  readRequest,
   childAges,
   streamingServices,
   sessionRequestEditDraft,
@@ -26,6 +28,7 @@ import {
   type Outcome,
   type PanelSlider,
   type PopularTag,
+  type ReadFields,
 } from '@filmes/engine'
 import type {
   SessionRequestEditForm,
@@ -164,6 +167,13 @@ export type SessionEditPage =
   | {
       readonly id: string
       readonly fields: SessionRequestEditForm
+      /** The list filters the Cartaz's acrescentar read, which `fields`
+       * now hold (#1221): their words, and the fields they changed as the
+       * request had them, for the save bar to count them as changed. */
+      readonly filled?: {
+        readonly words: readonly string[]
+        readonly before: Pick<SessionRequestEditForm, 'filters' | 'onlyTags'>
+      }
       /** The Presentes checked: the current ones, or a new Session's
        * (#548). */
       readonly attendees: readonly string[]
@@ -219,6 +229,10 @@ export interface SessionEdits {
     viewer: string,
     attendees: readonly string[],
   ): Promise<Outcome<SessionPerson[]>>
+  /** The list filters in `words`, each a run the Cartaz's acrescentar
+   * read as one (#1221), as the Dono `owner` reads them; none it cannot
+   * read. */
+  filters(words: readonly string[], owner: string): Promise<ReadFields>
   /** Redoes Session `id` with `form`, as the Dono `owner` (a slug); gives
    * the Recomendação's warnings. */
   edit(
@@ -288,6 +302,19 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
     },
     people: (viewer, attendees) =>
       sessionPeople(engine, viewer, true, attendees),
+    filters: async (words, owner) => {
+      const reads = await Promise.all(
+        words.map((text) =>
+          run(readRequest({ text, fields: ['filters'] }), { owner }),
+        ),
+      )
+      return reads.reduce<ReadFields>((read, done) => {
+        if (done.exitCode === 0)
+          return mergeReadFields(read, done.output.request)
+        logEngineError(done)
+        return read
+      }, {})
+    },
     edit: async (id, form, owner) => {
       const done = await run(editSessionRequest(id, form), { owner })
       return done.exitCode === 0
@@ -329,19 +356,47 @@ const logged = (failed: Parameters<typeof logEngineError>[0]): null => {
   return null
 }
 
+/** The current request with the list filters the Cartaz's acrescentar
+ * read (`words`, #1221) added, as the filter sheet adds them; and what
+ * they changed, as it was. */
+async function withFilters(
+  current: SessionRequestEditForm,
+  words: readonly string[],
+  viewer: string,
+  edits: SessionEdits,
+) {
+  if (words.length === 0) return { fields: current }
+  const read = await edits.filters(words, viewer)
+  if (Object.keys(read).length === 0) return { fields: current }
+  const { filters, tags, onlyTags } = current
+  return {
+    fields: {
+      ...current,
+      ...mergeReadFields({ filters, tags, onlyTags }, read),
+    },
+    filled: { words, before: { filters, onlyTags } },
+  }
+}
+
 /** The edit page of Session `id` as `viewer` (the logged-in Dono's slug)
  * sees it; null when the engine cannot run here. With `draft`, a new
  * Session's choices ("Continuar nela", #548), the form comes filled with
- * them instead of the current version. */
+ * them instead of the current version; with `filters`, the runs of words
+ * the Cartaz's acrescentar read as a list filter, the current version
+ * comes with them added (#1221). */
 export async function sessionEditPage(
   id: string,
   viewer: string,
   edits: SessionEdits,
   draft?: Partial<SessionRequestForm> | null,
+  filters: readonly string[] = [],
 ): Promise<SessionEditPage | null> {
   const current = await edits.draft(id)
   if (current.exitCode !== 0) return noDraft(current)
-  const { attendees, household, kind, ...fields } = current.output
+  const { attendees, household, kind, ...asked } = current.output
+  const { fields, filled } = draft
+    ? { fields: asked, filled: undefined }
+    : await withFilters(asked, filters, viewer, edits)
   if (!attendees.includes(viewer)) return 'absent'
   const moods = await edits.moods()
   if (moods.exitCode !== 0) return logged(moods)
@@ -354,6 +409,7 @@ export async function sessionEditPage(
   return {
     id,
     fields: draft ? draftFields(draft) : fields,
+    ...(filled && { filled }),
     attendees: draft?.attendees?.length ? draft.attendees : attendees,
     people: people.output,
     ...moods.output,
@@ -375,4 +431,5 @@ export const appSessionEditPage = (
   id: string,
   viewer: string,
   draft?: Partial<SessionRequestForm> | null,
-) => sessionEditPage(id, viewer, appEdits(), draft)
+  filters?: readonly string[],
+) => sessionEditPage(id, viewer, appEdits(), draft, filters)

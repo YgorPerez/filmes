@@ -275,7 +275,7 @@ export function SessionList({
  * is `'unknown'` when there is no Session by that id, null when the engine
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
- * not take; `suggest`, that the Dono asked for Hoje é este from the Votos
+ * not take, `filters` the ones it read as a list filter (#1221); `suggest`, that the Dono asked for Hoje é este from the Votos
  * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). The
  * way back leads to Hoje, where the Sessões live (#991). */
 export function SessionScreen({
@@ -283,6 +283,7 @@ export function SessionScreen({
   notice,
   refusal,
   words,
+  filters,
   suggest = false,
   surprise = null,
 }: {
@@ -290,6 +291,7 @@ export function SessionScreen({
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
+  filters?: readonly string[]
   suggest?: boolean
   surprise?: Surprise | null
 }) {
@@ -306,6 +308,7 @@ export function SessionScreen({
           notice={notice}
           refusal={refusal}
           words={words}
+          filters={filters}
           suggest={suggest}
           surprise={surprise}
         />
@@ -880,7 +883,12 @@ function foldedShelf(billboard: BillboardOf): BillboardOf {
   }
 }
 
-type Rejection = { reason: ReplyRefusal; words: readonly string[] }
+type Rejection = {
+  reason: ReplyRefusal
+  words: readonly string[]
+  /** The ones read as a list filter (#1221). */
+  filters: readonly string[]
+}
 
 /** The reply's post: a refusal comes back in place (`rejection`), and a
  * reply that went counts in `sentReplies` once the new Cartaz is in. */
@@ -906,7 +914,11 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
     const reason = url.searchParams.get('erro')
     if (isReplyRefusal(reason)) {
       setEditing(false)
-      setRejection({ reason, words: url.searchParams.getAll('palavra') })
+      setRejection({
+        reason,
+        words: url.searchParams.getAll('palavra'),
+        filters: url.searchParams.getAll('filtro'),
+      })
       return true
     }
     setRejection(null)
@@ -930,17 +942,22 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
 }
 
 /** The refusal the page says, the one in place over the query's, and the
- * words the reading did not take: those are asked in the bar (`asking`),
- * not alerted. */
+ * words the reading did not take, or took as a list filter: those are
+ * asked in the bar (`asking`), not alerted. */
 function refusalOf(
   rejection: Rejection | null,
   refusal: ReplyRefusal | undefined,
-  words: readonly string[] | undefined,
+  queried: { words?: readonly string[]; filters?: readonly string[] },
 ) {
   const refused = rejection?.reason ?? refusal
-  const unreadWords = rejection ? rejection.words : (words ?? [])
-  const asking = refused === 'leitura' && unreadWords.length > 0
-  return { refused, unreadWords, asking }
+  const unread = {
+    words: rejection ? rejection.words : (queried.words ?? []),
+    filters: rejection ? rejection.filters : (queried.filters ?? []),
+  }
+  const asking =
+    refused === 'leitura' &&
+    (unread.words.length > 0 || unread.filters.length > 0)
+  return { refused, unread, asking }
 }
 
 /** The refusal and the post that failed, scrolled into sight when they
@@ -1001,11 +1018,14 @@ function ClosedShelf({
 }
 
 /** The words of the acrescentar the reading did not take, asked in the
- * bar until the Dono goes back to edit them. */
+ * bar until the Dono goes back to edit them; a list filter it read leads
+ * to Editar o pedido, filled with it (#1221), when a Dono who looks may
+ * edit it (`editable`: she is among the Presentes). */
 function unreadOf(
+  { id, editable }: { id: string; editable: boolean },
   asking: boolean,
   editing: boolean,
-  words: readonly string[],
+  unread: { words: readonly string[]; filters: readonly string[] },
   setEditing: (editing: boolean) => void,
 ) {
   if (!asking || editing) return undefined
@@ -1015,7 +1035,12 @@ function unreadOf(
     field?.scrollIntoView({ block: 'center' })
     field?.focus()
   }
-  return { words, onEdit }
+  const { words, filters } = unread
+  if (filters.length === 0) return { words, onEdit }
+  if (!editable) return { words: [...filters, ...words], onEdit }
+  const query = new URLSearchParams(filters.map((f) => ['filtro', f]))
+  const editRequest = `${sessionEditPath(id)}?${query.toString()}`
+  return { words, filters, editRequest, onEdit }
 }
 
 /** The notice of what the last post did, when it is one to say. */
@@ -1274,6 +1299,7 @@ function SessionView({
   notice,
   refusal,
   words,
+  filters,
   suggest,
   surprise,
 }: {
@@ -1281,6 +1307,7 @@ function SessionView({
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
+  filters?: readonly string[]
   suggest: boolean
   surprise: Surprise | null
 }) {
@@ -1296,7 +1323,10 @@ function SessionView({
     setEditing,
     rejection,
   } = useReplyPost(s.id, billboard)
-  const { refused, unreadWords, asking } = refusalOf(rejection, refusal, words)
+  const { refused, unread, asking } = refusalOf(rejection, refusal, {
+    words,
+    filters,
+  })
   const justSent = useJustSent(sentReplies, notice, billboard?.version)
   // What the Indicar sheet's last film said (#935).
   const [nominated, setNominated] = useState<string | null>(null)
@@ -1339,7 +1369,13 @@ function SessionView({
           sent={
             sentReplies === 0 && (notice === 'regerada' || notice === 'anotada')
           }
-          unread={unreadOf(asking, editing, unreadWords, setEditing)}
+          unread={unreadOf(
+            { id: s.id, editable: s.attendees.some((a) => a.owner) },
+            asking,
+            editing,
+            unread,
+            setEditing,
+          )}
           sessionLink={page.sessionLink}
           joinCode={page.joinCode}
           justSent={justSent}

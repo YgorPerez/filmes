@@ -39,6 +39,8 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     // The version her reply answered (#1092).
     desde: versionParam(search.desde),
     palavra: wordsParam(search.palavra),
+    // The ones it read as a list filter, for Editar o pedido (#1221).
+    filtro: wordsParam(search.filtro),
     editar: search.editar === 'presentes' ? ('presentes' as const) : undefined,
     // Hoje é este from the Votos so far (#398).
     sugestao: search.sugestao === 'sim' ? ('sim' as const) : undefined,
@@ -182,6 +184,7 @@ function SessionRoute() {
     feito,
     erro,
     palavra,
+    filtro,
     erroPresentes,
     sugestao,
     nota,
@@ -226,6 +229,7 @@ function SessionRoute() {
         notice={feito}
         refusal={erro}
         words={palavra}
+        filters={filtro}
         suggest={sugestao === 'sim'}
         surprise={surprise}
       />

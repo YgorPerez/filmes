@@ -965,6 +965,27 @@ describe('a Session’s page, the reading and refusals', () => {
     }
   })
 
+  it('a list filter in the acrescentar leads to Editar o pedido filled with it, not to Não entendi (#1221)', () => {
+    render(
+      <SessionScreen
+        page={PAGE}
+        refusal="leitura"
+        filters={['nada de animação']}
+      />,
+    )
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain(
+      BILLBOARD.reply.unreadFilters(['nada de animação']),
+    )
+    expect(alert.textContent).not.toContain('Não entendi')
+    const edit = within(alert).getByRole('link', {
+      name: BILLBOARD.reply.editRequest,
+    })
+    const href = new URL(edit.getAttribute('href') ?? '', 'http://x')
+    expect(href.pathname).toBe(`/sessoes/${PAGE.session.id}/pedido`)
+    expect(href.searchParams.getAll('filtro')).toEqual(['nada de animação'])
+  })
+
   it('a reading refusal with no words left is an alert', () => {
     render(<SessionScreen page={PAGE} refusal="leitura" />)
     expect(screen.getByRole('alert').textContent).toBe(

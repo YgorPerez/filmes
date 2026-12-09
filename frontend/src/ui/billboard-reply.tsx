@@ -198,15 +198,27 @@ export function ReplyBox({
  * of the app's tabs, which hide while it is on the page (#921). */
 const BAR = 'bottom-0 rounded-t-md border-x border-t'
 
-type Unread = { words: readonly string[]; onEdit: () => void }
+export type Unread = {
+  words: readonly string[]
+  onEdit: () => void
+  /** The words read as a list filter, which only the request applies, and
+   * Editar o pedido filled with them (#1221). */
+  filters?: readonly string[]
+  editRequest?: string
+}
 
 /** The acrescentar's words the reading did not take: send it as it is,
- * or edit it (#272). */
+ * or edit it (#272). A list filter it read goes to the request: Editar o
+ * pedido comes filled with it, the way out it leads to (#1221). */
 function Unread({ unread }: { unread: Unread }) {
+  const { filters = [], editRequest } = unread
+  const toRequest = filters.length > 0 && editRequest !== undefined
   return (
     <div role="alert" className="flex flex-col gap-sm py-2xs">
       <p className="text-caption text-pretty text-fg">
-        {reply.unread(unread.words)}
+        {toRequest
+          ? reply.unreadFilters(filters, unread.words)
+          : reply.unread(unread.words)}
       </p>
       <div className="flex flex-wrap justify-end gap-sm">
         <button
@@ -220,10 +232,15 @@ function Unread({ unread }: { unread: Unread }) {
           type="submit"
           name="confirmar"
           value="sim"
-          className={buttonVariants()}
+          className={buttonVariants(toRequest ? { variant: 'option' } : {})}
         >
           {reply.sendAnyway}
         </button>
+        {toRequest && (
+          <a href={editRequest} className={buttonVariants()}>
+            {reply.editRequest}
+          </a>
+        )}
       </div>
     </div>
   )
