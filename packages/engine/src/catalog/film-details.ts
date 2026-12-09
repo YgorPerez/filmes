@@ -284,7 +284,8 @@ const catalogDetails = (
     const edges = yield* edgesOf(db, film)
     const role = (name: Role) => edges.get(name) ?? []
     const ageRating = yield* ageRatingOf(db, film)
-    const converted = ageRating === null ? yield* convertedRatingOf(db, film) : null
+    const converted =
+      ageRating === null ? yield* convertedRatingOf(db, film) : null
     return {
       id: film,
       runtime: minutes ? sessionDuration(minutes) : null,
