@@ -547,15 +547,21 @@ function NewSessionForm({
         </div>
       )}
       <PostFailed failed={failed} />
-      <HouseholdChips
-        households={options.households ?? []}
-        chosen={asked.household}
-        sliders={options.sliders}
-        busy={busy !== null}
-      />
       <AttendeeOptions
         people={options.people}
         selected={asked.attendees}
+        chips={
+          options.households?.find((h) => h.household === asked.household)
+            ?.members
+        }
+        household={
+          <HouseholdChips
+            households={options.households ?? []}
+            chosen={asked.household}
+            sliders={options.sliders}
+            busy={busy !== null}
+          />
+        }
         add={added}
         busy={busy === 'acrescentar-pessoa'}
       />

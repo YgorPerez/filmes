@@ -54,14 +54,23 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     nota: search.nota,
     repetir: search.repetir,
     casa: search.casa,
+    // A group asked for (#272) opens on no Casa.
+    turma: search.presentes !== undefined,
   }),
   loader: async ({ deps }) => {
-    const [options, search, draft, stale] = await Promise.all([
+    const [options, search, asked, stale] = await Promise.all([
       readRequestOptions(),
       searchFor(deps.buscar, 'films'),
       draftFor(deps.nota, deps.repetir, deps.casa),
       readStaleSessions(),
     ])
+    // With nothing asked, the form opens on the Casa of her last Session
+    // that had one (#1156), filled as its pill fills it.
+    const last = options?.lastHousehold
+    const draft =
+      asked === null && !deps.turma && last
+        ? await draftFor(undefined, undefined, last)
+        : asked
     return { options, search, draft, stale }
   },
   component: NewSessionPage,

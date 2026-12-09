@@ -1,14 +1,16 @@
+import { useId } from 'react'
 import type { PanelSlider } from '@filmes/engine'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { Section, Submit } from './person-parts'
+import { Submit } from './person-parts'
 import { presetSummary } from './preset-summary'
 
-// The Casas on Nova Sessão (#489): each chip posts the form with
-// `usar-casa=<slug>`, and it comes back with the Casa's members as the
-// Presentes, its Padrões marked on top of what the Dono had set, and the
-// Casa kept in `casa` for the Session to record. With one chosen, "Sem
-// Casa" takes it away. None when the Dono is in no Casa.
+// The Casas on Nova Sessão (#489), at the top of "Quem vai assistir?"
+// (#1156): each pill posts the form with `usar-casa=<slug>`, and it comes
+// back with the Casa's members as the chips, its Padrões marked on top of
+// what the Dono had set, and the Casa kept in `casa` for the Session to
+// record. With one chosen, "Sem Casa" takes it away. None when the Dono is
+// in no Casa.
 
 const copy = HOUSEHOLD_DEFAULTS.chips
 
@@ -25,43 +27,43 @@ export function HouseholdChips({
   chosen?: string
   busy: boolean
 }) {
+  const id = useId()
   if (households.length === 0) return null
   const current = households.find((h) => h.household === chosen)
   return (
-    <Section
-      id="casa"
-      title={copy.title}
-      lead={current ? copy.chosen(current.name) : copy.lead}
-    >
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-sm">
+      <span id={id} className="font-display text-field-label">
+        {copy.title}
+      </span>
       {current && <input type="hidden" name="casa" value={current.household} />}
-      <ul className="flex flex-col gap-sm">
+      <div className="flex flex-wrap gap-sm">
         {households.map((h) => (
-          <li
+          <Submit
             key={h.household}
-            className="flex flex-col gap-xs sm:flex-row sm:items-center sm:gap-md"
+            name="usar-casa"
+            value={h.household}
+            disabled={busy}
+            aria-pressed={h.household === current?.household}
           >
-            <Submit
-              name="usar-casa"
-              value={h.household}
-              disabled={busy}
-              aria-pressed={h.household === current?.household}
-              className="shrink-0 self-start sm:self-auto"
-            >
-              {h.name}
-            </Submit>
-            <span className="text-meta text-ink-2">
-              {[h.memberNames.join(', '), presetSummary(h.defaults, sliders)]
-                .filter((part) => part !== '')
-                .join(' · ')}
-            </span>
-          </li>
+            {h.name}
+          </Submit>
         ))}
-      </ul>
-      {current && (
-        <Submit name="usar-casa" value="" disabled={busy}>
-          {copy.clear}
-        </Submit>
-      )}
-    </Section>
+        {current && (
+          <Submit name="usar-casa" value="" disabled={busy}>
+            {copy.clear}
+          </Submit>
+        )}
+      </div>
+      <p className="text-meta text-ink-2">
+        {current
+          ? [
+              copy.chosen(current.name),
+              presetSummary(current.defaults, sliders),
+            ]
+              .filter((part) => part !== '')
+              .join(' · ')
+          : copy.lead}
+      </p>
+    </div>
   )
 }

@@ -7,13 +7,16 @@ import { Route as Queue } from '#/routes/_owner/meu-gosto/fila'
 import { Route as SessionPage } from '#/routes/_owner/sessoes/$sessao/index'
 import { Route as NewSession } from '#/routes/_owner/sessoes/nova'
 
-const calls = vi.hoisted(() => ({ list: [] as string[] }))
+const calls = vi.hoisted(() => ({
+  list: [] as string[],
+  options: { moods: [] } as { moods: string[]; lastHousehold?: string },
+}))
 
 vi.mock('#/content/sessions', async (original) => ({
   ...(await original<object>()),
-  readRequestOptions: () => Promise.resolve({ moods: [] }),
-  draftFor: (note?: string, repeat?: string) =>
-    Promise.resolve(note ?? repeat ?? null),
+  readRequestOptions: () => Promise.resolve(calls.options),
+  draftFor: (note?: string, repeat?: string, household?: string) =>
+    Promise.resolve(note ?? repeat ?? household ?? null),
   readStaleSessions: () => Promise.resolve([]),
   readSessionPage: () =>
     Promise.resolve({
@@ -43,6 +46,7 @@ const option = (route: { options: object }, name: string) =>
 
 beforeEach(() => {
   calls.list = []
+  calls.options = { moods: [] }
 })
 
 describe('Nova Sessão', () => {
@@ -79,13 +83,38 @@ describe('Nova Sessão', () => {
     )({
       search: { buscar: 'cais', repetir: 's1' },
     })
-    expect(deps).toEqual({ buscar: 'cais', nota: undefined, repetir: 's1' })
+    expect(deps).toEqual({
+      buscar: 'cais',
+      nota: undefined,
+      repetir: 's1',
+      casa: undefined,
+      turma: false,
+    })
     expect(await option(NewSession, 'loader')({ deps })).toEqual({
       options: { moods: [] },
       search: { query: 'cais' },
       draft: 's1',
       stale: [],
     })
+  })
+
+  it('opens on the Casa of her last Session, unless the address asks something (#1156)', async () => {
+    calls.options = { moods: [], lastHousehold: 'casa-do-bruno' }
+    const load = async (search: object) =>
+      (
+        (await option(
+          NewSession,
+          'loader',
+        )({ deps: option(NewSession, 'loaderDeps')({ search }) })) as {
+          draft: unknown
+        }
+      ).draft
+    expect(await load({})).toBe('casa-do-bruno')
+    expect(await load({ nota: 'n1' })).toBe('n1')
+    expect(await load({ repetir: 's1' })).toBe('s1')
+    expect(await load({ casa: 'outra' })).toBe('outra')
+    // A group asked for opens on no Casa (#272).
+    expect(await load({ presentes: 'bruno,iara' })).toBeNull()
   })
 })
 
