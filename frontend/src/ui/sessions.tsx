@@ -38,7 +38,8 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
 import { buttonVariants } from './session-actions'
-import { Alert, Notice, PostFailed } from './kit/status'
+import { Alert, PostFailed } from './kit/status'
+import { Notice } from './ds/notice'
 import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
@@ -251,7 +252,7 @@ export function SessionList({
           </a>
         ))}
       </nav>
-      {deleted && <Notice>{list.deleted}</Notice>}
+      {deleted && <Notice tone="ok">{list.deleted}</Notice>}
       {sessions === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : sessions.length === 0 ? (
@@ -1046,11 +1047,8 @@ function unreadOf(
 /** The notice of what the last post did, when it is one to say. */
 function SpokenNotice({ notice }: { notice: SessionNotice | undefined }) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
-  return (
-    <p role="status" className="text-caption text-fg-2">
-      {SESSIONS.session.notices[notice]}
-    </p>
-  )
+  // The one look of a post that went through on the Cartaz (#1238).
+  return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
 }
 
 type SessionBillboardProps = {
@@ -1347,7 +1345,7 @@ function SessionView({
   return (
     <>
       <SessionHead page={page} onNominated={setNominated} />
-      {nominated !== null && <Notice>{nominated}</Notice>}
+      {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
       <SpokenNotice notice={notice} />
       <ReplyAlerts
         refused={asking ? undefined : refused}

@@ -3,7 +3,8 @@ import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './session-actions'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert } from './kit/status'
+import { Notice } from './ds/notice'
 import { GROUP_PICK } from './group-pick.copy'
 import { PAIRWISE } from './pairwise.copy'
 import { FilmCover } from './session-marks'
@@ -116,7 +117,7 @@ function PairsDone({
       >
         {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
       </h1>
-      {kept && <Notice>{GROUP_PICK.kept}</Notice>}
+      {kept && <Notice tone="ok">{GROUP_PICK.kept}</Notice>}
       <p role="status" className="max-w-[60ch] text-pretty text-fg-2">
         {done ? PAIRWISE.done(owner, dona) : PAIRWISE.none}
       </p>
@@ -245,7 +246,7 @@ function PairQuestion({
           <p className="max-w-[60ch] text-pretty text-fg-2">
             {PAIRWISE.lead(owner, dona)}
           </p>
-          {kept && <Notice>{GROUP_PICK.kept}</Notice>}
+          {kept && <Notice tone="ok">{GROUP_PICK.kept}</Notice>}
           {failed && <Alert>{PAIRWISE.failed}</Alert>}
           {/* One form per pair (#1037): the next pair never inherits the
               last one's post. */}
