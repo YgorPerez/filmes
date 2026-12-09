@@ -7,6 +7,7 @@ import { Alert, Notice } from './kit/status'
 import { GROUP_PICK } from './group-pick.copy'
 import { PAIRWISE } from './pairwise.copy'
 import { FilmCover } from './session-marks'
+import { BusyLabel } from './kit/busy-label'
 
 /** The link's address, carried by the answer's form. */
 export type PairwiseLink = { session: string; token: string; person: string }
@@ -147,7 +148,13 @@ function PairFields({
         >
           {PAIRWISE.progress(page.answered + 1, page.total)}
         </p>
-        <p>{busy ? PAIRWISE.saving : PAIRWISE.canStop}</p>
+        <p>
+          <BusyLabel
+            busy={busy}
+            label={PAIRWISE.canStop}
+            pending={PAIRWISE.saving}
+          />
+        </p>
       </div>
       <input type="hidden" name="sessao" value={link.session} />
       <input type="hidden" name="chave" value={link.token} />

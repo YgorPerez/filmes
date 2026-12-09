@@ -5,6 +5,7 @@ import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { PostForm } from './kit/post-form'
 import { JOIN_CODE } from './join-code.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // "Tenho um código" (#646): on a TV browser or a borrowed phone, the
 // Session's six characters from under the Cartaz's QR instead of the long
@@ -65,7 +66,11 @@ export function JoinCodeForm({ refusal, page = false }: JoinCodeFormProps) {
               disabled={busy}
               className={buttonVariants({ className: 'self-start' })}
             >
-              {busy ? JOIN_CODE.entering : JOIN_CODE.enter}
+              <BusyLabel
+                busy={busy}
+                label={JOIN_CODE.enter}
+                pending={JOIN_CODE.entering}
+              />
             </button>
           </>
         )}

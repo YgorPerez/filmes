@@ -21,6 +21,7 @@ import { PostForm } from './kit/post-form'
 import { StatTile } from './kit/stat-tile'
 import { Alert, Section, Submit } from './person-parts'
 import { Button } from './ds/button'
+import { BusyLabel } from './kit/busy-label'
 
 // "Outro CSV" (#645): any CSV, with the columns she maps. The browser reads
 // the header, so each field offers the file's columns (the likely one
@@ -158,7 +159,11 @@ export function CsvMapper({ slug, preview, refused }: CsvMapperProps) {
                 disabled={state.asking}
                 onClick={() => void state.ask()}
               >
-                {state.asking ? COPY.previewing : COPY.preview}
+                <BusyLabel
+                  busy={state.asking}
+                  label={COPY.preview}
+                  pending={COPY.previewing}
+                />
               </Button>
             )}
             {answer && !answer.ok && <Alert>{answer.message}</Alert>}
@@ -166,7 +171,11 @@ export function CsvMapper({ slug, preview, refused }: CsvMapperProps) {
               <>
                 <Preview {...answer.preview} />
                 <Submit disabled={busy}>
-                  {busy ? COPY.busy : COPY.submit}
+                  <BusyLabel
+                    busy={busy}
+                    label={COPY.submit}
+                    pending={COPY.busy}
+                  />
                 </Submit>
               </>
             )}

@@ -9,6 +9,7 @@ import { SkeletonText } from './ds/skeleton'
 import { PostForm } from './kit/post-form'
 import { MODERATION } from './moderation.copy'
 import { SocialPage } from './social-page'
+import { BusyLabel } from './kit/busy-label'
 
 // Bloqueados, under Amigos (#604; its own screen in #993, map #985): whom
 // she blocks, a row each with Desbloquear. Bloquear lands here, since the
@@ -73,7 +74,11 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
               aria-label={busy ? undefined : blocked.unblockOf(person.name)}
               disabled={busy}
             >
-              {busy ? blocked.sending : blocked.unblock}
+              <BusyLabel
+                busy={busy}
+                label={blocked.unblock}
+                pending={blocked.sending}
+              />
             </button>
           </>
         )}
