@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import {
   makeEngine,
   personCreate,
+  signIn,
   type Engine,
   type Outcome,
 } from '@filmes/engine'
@@ -53,6 +54,13 @@ export async function engineRun<A>(
  * Pessoas: her Conta keeps her (#516), or, before her first login, the
  * login keeps every Pessoa there is. */
 export async function addPerson(name: string, by = 'bruno') {
+  // The Dono's Conta first: created while another worker's test logs her
+  // in for the first time, the Pessoa could miss both the login's sweep
+  // and her Conta's keeping, and then she would not see her.
+  const email = `${by}@example.org`
+  await engineRun((engine) =>
+    engine.run(signIn({ sub: email, email, name: null })),
+  )
   await engineRun((engine) =>
     engine.run(personCreate({ name }), { owner: by }),
   ).catch((error: Error) => {
