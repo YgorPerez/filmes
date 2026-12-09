@@ -16,6 +16,14 @@ const LOOKED_IN = {
   titulo: 'primeiros de A a Z',
 } as const
 
+/** An offer in a chip's few words (#1177). */
+const OFFER_WORDS = {
+  assinatura: 'assinatura',
+  gratis: 'grátis',
+  aluguel: 'aluguel',
+  compra: 'compra',
+} as const
+
 export const GALLERY = {
   title: 'Galeria',
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
@@ -71,6 +79,9 @@ export const GALLERY = {
         : `${thousands(n)}+ votos`,
     classificacao: (rating: string | number) =>
       rating === 'L' ? 'Livre' : `Até ${rating} anos`,
+    /** The offers that count, when not the default (#1177). */
+    oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
+      `Conta: ${andList(offers.map((offer) => OFFER_WORDS[offer]))}`,
   },
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
@@ -80,9 +91,28 @@ export const GALLERY = {
   /** The streaming services (#559): only the films one offers in Brazil
    * by subscription, free or with ads. */
   services: 'Onde assistir',
+  /** The sheet's line under the services (#1177): what counts is chosen
+   * beside them. */
   servicesHint:
-    'Assinatura, grátis ou com anúncios. Aluguel e compra não contam.',
-  justWatch: 'Dados de onde assistir: JustWatch.',
+    'O que conta você escolhe em “O que conta no serviço”. Cada filme é conferido só depois, por isso o botão diz “até”. Dados: JustWatch.',
+  justWatch: 'dados: JustWatch',
+  /** The row of logos over the grid (#1177): a tap turns the service's
+   * filter on, another takes it out. */
+  serviceRow: 'Onde assistir',
+  serviceOn: (name: string) => `${name}, filtro ligado`,
+  /** With a service on, the offers that count (#1177). */
+  offers: 'O que conta no serviço',
+  offersHint: 'Sem escolher, contam assinatura e grátis.',
+  offerNames: {
+    assinatura: 'Assinatura',
+    gratis: 'Grátis ou com anúncios',
+    aluguel: 'Aluguel',
+    compra: 'Compra',
+  },
+  /** "Este ano" and "Ano passado" (#1177), from the engine's Today. */
+  year: 'Lançamento',
+  yearAny: 'Qualquer ano',
+  years: { este: 'Este ano', passado: 'Ano passado' },
   /** Under a service, in place of the count: how far the pages looked, in
    * the order of the page. */
   looked: (n: number, sort: 'votos' | 'nota' | 'ano' | 'titulo') =>
