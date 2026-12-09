@@ -69,7 +69,7 @@ const posted = (container: HTMLElement) => {
 }
 
 it('moves a film by its arrows, keeping the focus on it, and posts the order', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<FilmListEditor list={LIST} search={null} />)
   await user.click(
     screen.getByRole('button', { name: 'Descer O Farol de Areia (2012)' }),
@@ -103,7 +103,7 @@ it('moves a film by its arrows, keeping the focus on it, and posts the order', a
 })
 
 it('takes a film out, edits a note and numbers only a numbered Lista', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<FilmListEditor list={LIST} search={null} />)
   expect(screen.getByText('1º')).toBeTruthy()
   await user.click(screen.getByRole('checkbox', { name: 'Numerada' }))
@@ -139,7 +139,7 @@ it('takes a film out, edits a note and numbers only a numbered Lista', async () 
 })
 
 it('takes the focus to the search when the last film goes', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <FilmListEditor
       list={{ ...LIST, items: LIST.items.slice(0, 1) }}
@@ -154,7 +154,7 @@ it('takes the focus to the search when the last film goes', async () => {
 })
 
 it('puts a film of the search at the end, once', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <FilmListEditor
       list={{ ...LIST, items: [] }}
@@ -308,7 +308,7 @@ it('says a refusal, and deletes in a second step', () => {
 // story's to check (FiveHundred, in a browser); here, what the form posts:
 // every film, and the note of the first, whose row is off the page.
 it('posts every film of a long Lista from the state', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const items = Array.from({ length: 500 }, (_, i) => ({
     film: `tt${String(9100000 + i)}`,
     title: `Filme ${i + 1}`,
@@ -333,7 +333,7 @@ it('posts every film of a long Lista from the state', async () => {
 })
 
 it('asks before leaving with changes not saved, but not for a search nor Salvar (#968)', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onUnsaved = vi.fn<(unsaved: boolean) => void>()
   const { container } = render(
     <FilmListEditor list={LIST} search={null} onUnsaved={onUnsaved} />,
