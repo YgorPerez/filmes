@@ -85,7 +85,9 @@ const showsLinked = async (canvasElement: HTMLElement) => {
 const finishedShows = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   const done = screen.getByRole('list', { name: SHOW_PROGRESS.finished })
-  await expect(within(done).getByText('Estação Norte')).toBeTruthy()
+  await expect(
+    within(done).getByText('Estação Norte', { ignore: '[aria-hidden="true"]' }),
+  ).toBeTruthy()
   await expect(within(done).getByText('Terminou em T2E1')).toBeTruthy()
 }
 

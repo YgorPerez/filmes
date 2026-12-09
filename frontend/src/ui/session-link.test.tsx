@@ -122,13 +122,13 @@ it('a Session without films says so and has no Votar', () => {
   expect(screen.queryByRole('link', { name: PARTICIPATION.vote })).toBeNull()
 })
 
-it('a tape shows the poster, else the title, and a small one its initial', () => {
+it('a tape shows the poster, else the title, at any width (#1225)', () => {
   const { container } = render(
     <>
       <FilmCover poster="/p.jpg" title="Com pôster" sizes="64px" load="eager" />
       <FilmCover poster="/q.jpg" title="Preguiçoso" sizes="64px" />
       <FilmCover poster={null} title="Sem pôster" sizes="64px" />
-      <FilmCover poster={null} title="«ébano»" sizes="64px" small />
+      <FilmCover poster={null} title="«ébano»" sizes="40px" className="w-10" />
     </>,
   )
   const images = [...container.querySelectorAll('img')]
@@ -137,8 +137,8 @@ it('a tape shows the poster, else the title, and a small one its initial', () =>
     'lazy',
   ])
   expect(screen.getByText('Sem pôster')).toBeTruthy()
-  expect(screen.queryByText('«ébano»')).toBeNull()
-  expect(screen.getByText('É')).toBeTruthy()
+  expect(screen.getByText('«ébano»')).toBeTruthy()
+  expect(screen.queryByText('É')).toBeNull()
 })
 
 it('a poster that already failed before hydration shows the title too', () => {
