@@ -11,6 +11,7 @@ import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
 import { NeverAgainToggle } from './never-again'
+import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './never-again.copy'
 
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
@@ -64,42 +65,6 @@ function Toggle({
   )
 }
 
-/** Ten buttons; the chosen one is the orange circle. The same again takes
- * the Nota off. */
-function Scale({
-  value,
-  label,
-  onChange,
-}: {
-  value: string
-  label: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      // Two rows of 5 until the note itself is wide enough for ten
-      // 44px cells (#277): the width of the note, not of the window.
-      className="grid grid-cols-5 gap-0.75 @min-[470px]:grid-cols-10"
-    >
-      {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((n) => (
-        <button
-          key={n}
-          type="button"
-          aria-pressed={value === n}
-          onClick={() => onChange(value === n ? '' : n)}
-          className="group grid h-touch min-w-0 cursor-pointer place-items-center rounded-sm border border-line-strong bg-transparent p-0 text-control-s text-fg tabular-nums aria-pressed:border-transparent"
-        >
-          <span className="grid size-7 place-items-center rounded-full group-aria-pressed:bg-brand group-aria-pressed:text-on-brand">
-            {n}
-          </span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
 /** Her Nota and what she thought, once she marked Já vi. */
 function SeenNote({
   person,
@@ -115,19 +80,25 @@ function SeenNote({
   const { marks: copy } = BILLBOARD
   const kind = useTitleKind()
   const who = person.owner ? 'você' : person.name
+  const rating = marks.ratings[person.slug] ?? ''
   return (
-    <div className="@container flex flex-col gap-sm rounded-md bg-raised px-lg py-md text-fg">
+    <div className="flex flex-col gap-sm rounded-md bg-raised px-lg py-md text-fg">
       <span className="flex items-center gap-sm text-control-s">
         <Avatar person={person} />
         {copy.note(person.owner ? null : person.name)}
       </span>
-      <Scale
+      {/* The one Nota scale (#1215); the same again takes the Nota off. */}
+      <RatingScale
         label={copy.ratingLabel(who, position, kind)}
-        value={marks.ratings[person.slug] ?? ''}
-        onChange={(rating) =>
+        showLabel={false}
+        value={rating === '' ? null : Number(rating)}
+        onRate={(n) =>
           onChange({
             ...marks,
-            ratings: { ...marks.ratings, [person.slug]: rating },
+            ratings: {
+              ...marks.ratings,
+              [person.slug]: rating === String(n) ? '' : String(n),
+            },
           })
         }
       />

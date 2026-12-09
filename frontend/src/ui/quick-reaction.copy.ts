@@ -4,7 +4,6 @@
 export const QUICK_REACTION = {
   ask: (film: string, name: string) => `Como foi ${film}, ${name}?`,
   lead: 'Toque na sua nota, de 1 a 10.',
-  ratingLabel: (n: number) => `${n} de 10`,
   notSeen: 'Não vi',
   rated: (n: number) => `Anotado: ${n} de 10`,
   notSeenDone: 'Anotado: você não viu.',
