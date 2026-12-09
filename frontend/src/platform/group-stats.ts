@@ -20,6 +20,9 @@ export interface GroupStatsPage {
     readonly name: string
   }>
   readonly stats: GroupStats
+  /** The name of every Pessoa the stats mention, by slug: a reaction or a
+   * Trocar of a Presente outside the group too, so no slug shows (#1233). */
+  readonly names: Readonly<Record<string, string>>
   /** Each film's poster, or null, by IMDb id. */
   readonly covers: Readonly<Record<string, string | null>>
   /** The years of the group's Retrospectivas on offer to the viewer
@@ -34,6 +37,19 @@ const shown = (stats: GroupStats): string[] => [
     ...stats.mostSwapped.map((s) => s.film),
   ]),
 ]
+
+/** Every Pessoa the stats name: the group, each reaction, who pulled a
+ * choice and who swapped. */
+const mentioned = (stats: GroupStats): Set<string> =>
+  new Set([
+    ...stats.people,
+    ...stats.chosen.flatMap((c) => [
+      ...c.reactions.map((r) => r.person),
+      ...c.pickedBy,
+    ]),
+    ...stats.pickedBy.map((p) => p.name),
+    ...stats.mostSwapped.flatMap((s) => s.by.map((b) => b.name)),
+  ])
 
 /** The stats of `people` as `viewer` sees them: `'unknown'` when a name
  * is no one's or none is given, null when the engine cannot run here. */
@@ -76,6 +92,12 @@ export async function groupStatsView(
       name: names.get(slug) ?? slug,
     })),
     stats: stats.output,
+    names: Object.fromEntries(
+      [...mentioned(stats.output)].flatMap((slug) => {
+        const name = names.get(slug)
+        return name === undefined ? [] : [[slug, name]]
+      }),
+    ),
     covers: covers.exitCode === 0 ? covers.output : {},
     reviewYears,
   }

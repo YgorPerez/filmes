@@ -16,7 +16,8 @@ export const percent = (share: number) => `${Math.round(share * 100)}%`
 /** The Dono who looks, first among the names (#1096). */
 export const YOU = 'você'
 
-const capitalized = (text: string) =>
+/** A name at the start of a label: "Você", not "você". */
+export const capitalized = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1)
 
 export const GROUP_STATS = {

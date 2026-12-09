@@ -33,6 +33,39 @@ it('names the group and gives its stats, with the chosen film’s poster', async
   }
 })
 
+it('names a Presente outside the group who reacted, so no slug shows (#1233)', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine(fixture.vars)
+  try {
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'iara', 'teo'], count: 3 }),
+      undefined,
+      { owner: 'bruno' },
+    )
+    await fixture.ok(
+      recordFeedback({
+        session: opened.session.id,
+        film: opened.films[0]!.id,
+        ratings: ['teo=4'],
+      }),
+      undefined,
+      { owner: 'bruno' },
+    )
+    const page = await groupStatsPage(engine, ['bruno', 'iara'], 'bruno')
+    if (page === null || page === 'unknown') throw new Error(String(page))
+    expect(page.stats.chosen[0]?.reactions.map((r) => r.person)).toContain(
+      'teo',
+    )
+    expect(page.names).toMatchObject({
+      bruno: 'Bruno',
+      iara: 'Iara',
+      teo: 'Teo',
+    })
+  } finally {
+    await engine.dispose()
+  }
+})
+
 it('says unknown for a name of no one or no name at all', async () => {
   const fixture = useFixture()
   const engine = makeEngine(fixture.vars)
