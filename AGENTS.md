@@ -88,7 +88,7 @@ pnpm storybook    # o Storybook na porta 6006
 
 Uma peça nova em `frontend/src/ui/` leva uma história no mesmo PR (`frontend/lint/stories.ts`). A história recebe os dados por props: de `@filmes/engine` e `#/platform/*` ela só importa tipos. O CI roda as histórias no job `stories`.
 
-O e2e do app (Playwright) faz o build, sobe o app com um Google falso (`frontend/e2e/fake-google.ts`) e as Pessoas da fixture; o CI roda no job `build`.
+O e2e do app (Playwright) faz o build, sobe o app com um Google falso (`frontend/e2e/fake-google.ts`) e as Pessoas da fixture; o CI roda no job `build`. O projeto `mobile` roda só os testes com a tag `@layout` (`test('…', { tag: '@layout' }, …)`): os que dependem do layout do celular (as abas embaixo, uma folha, uma barra presa, o swipe, uma captura a 390). `E2E_ALL_MOBILE=1` roda o celular em todo teste. Um teste sem a tag que grava num dado que os dois projetos dividem continua com o `test.skip` de um projeto só, sempre o `desktop`. Decisão do Dono de 2026-12-09 (#1193, mapa #1189).
 
 Precisa de pnpm e Node 24, que roda `.ts` direto, sem build. O CI do PR (`.github/workflows/pr.yml`) depende do alvo:
 
