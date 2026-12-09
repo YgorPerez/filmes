@@ -136,7 +136,8 @@ for (const dono of DONOS)
     const id = await openSessionWithLara(page, dono)
 
     // On the Cartaz she is "Você".
-    const first = page.getByRole('article').first()
+    // In the Já vi group: the Fato popover can name Lara too.
+    const first = page.getByRole('group', { name: 'Já vi o filme 1' })
     await expect(first.getByRole('button', { name: 'Você' })).toBeVisible()
     await expect(first.getByRole('button', { name: 'Lara' })).toBeVisible()
     await snap(page, info, `donos-cartaz-${dono.slug}`)
