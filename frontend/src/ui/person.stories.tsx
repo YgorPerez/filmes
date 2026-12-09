@@ -2,7 +2,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 import type { SetupStep } from '@filmes/engine'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
+import { parseAction } from '#/content/person-action'
 import { PersonScreen } from './person'
 
 // The screen's own props: the story leaves the server module alone.
@@ -167,6 +168,230 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** The form's action as the server reads it (`parseAction`, the reader the
+ * route uses). */
+const posted = (form: Element | null, person = 'iara') => {
+  if (!(form instanceof HTMLFormElement)) throw new Error('not a form')
+  if (form.method !== 'post') throw new Error('the form does not post')
+  if (new URL(form.action).pathname !== `/pessoas/${person}/acao`)
+    throw new Error(`posts to ${form.action}`)
+  return parseAction(new FormData(form))
+}
+
+const region = (canvasElement: HTMLElement, name: string) =>
+  within(canvasElement).getByRole('region', { name })
+
+/** Opens Afinar, the fold another Pessoa's Ajustes, Declarados, Relatos
+ * and Acesso sit in. */
+const openRefine = (canvasElement: HTMLElement) =>
+  userEvent.click(
+    canvasElement.ownerDocument.querySelector('#afinar > summary')!,
+  )
+
+/** Each item of her file posts its own removal; what came from an import
+ * has neither Tirar nor Editar. */
+async function removals(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  for (const [label, removed] of [
+    ['nunca vê terror', { what: 'veto', id: 'vetos:1' }],
+    ['adoro os filmes dela', { what: 'stated', id: 'declarados:1' }],
+    ['odeia filme lento', { what: 'report', id: 'relatos:1' }],
+    ['Casa Cheia', { what: 'seen', id: 'vistos:1' }],
+  ] as const) {
+    const button = canvas.getByRole('button', {
+      name: PERSON.removeLabel(label),
+    })
+    await expect(posted(button.closest('form'))).toEqual({
+      kind: 'remove',
+      ...removed,
+    })
+  }
+  await expect(
+    canvas.queryByRole('button', { name: PERSON.removeLabel('Ótimo') }),
+  ).toBeNull()
+  await expect(
+    canvas.queryByRole('button', { name: PERSON.edit.label('Ótimo') }),
+  ).toBeNull()
+  await expect(canvas.getByText(PERSON.imported)).toBeInTheDocument()
+}
+
+/** An open question answered with one tap, or skipped with its subject. A
+ * tag group is no Catalog entity: no reaction, the words say it. */
+async function openQuestions(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  for (const [index, word, answer] of [
+    [0, PERSON.questions.likes, { text: 'curte Terror', reaction: 'like' }],
+    [
+      0,
+      PERSON.questions.dislikes,
+      { text: 'não curte Terror', reaction: 'dislike' },
+    ],
+    [
+      1,
+      PERSON.questions.likes,
+      { text: 'curte comédia boba', reaction: undefined },
+    ],
+  ] as const) {
+    const question = IARA.openQuestions[index]!
+    const form = canvas.getByRole('form', { name: `${word}: ${question.text}` })
+    await expect(posted(form)).toEqual({
+      kind: 'answer',
+      question: question.factId,
+      ...answer,
+    })
+  }
+  for (const question of IARA.openQuestions) {
+    const skip = canvas.getByRole('button', {
+      name: `${PERSON.questions.skip}: ${question.text}`,
+    })
+    await expect(posted(skip.closest('form'))).toEqual({
+      kind: 'skip',
+      text: question.text,
+      subject: question.subject,
+    })
+  }
+}
+
+/** Her Notas slip on another Pessoa's page: the import, the CSVs and her
+ * Estatísticas; the rating queue and where the CSVs go are not here. */
+async function notesSlip(canvasElement: HTMLElement) {
+  const notes = within(region(canvasElement, PERSON.notes.title))
+  for (const [name, href] of [
+    [PERSON.notes.import, '/pessoas/iara/importar'],
+    [PERSON.notes.download, '/exportar/imdb.csv?pessoa=iara'],
+    [PERSON.notes.downloadLetterboxd, '/exportar/letterboxd.csv?pessoa=iara'],
+    [PERSON.notes.stats, '/pessoas/iara/estatisticas'],
+  ] as const)
+    await expect(notes.getByRole('link', { name })).toHaveAttribute(
+      'href',
+      href,
+    )
+  await expect(
+    notes.queryByText(PERSON.notes.movielens(false, 1, 'Iara')),
+  ).toBeNull()
+  for (const name of [PERSON.notes.rate, PERSON.notes.diary])
+    await expect(notes.queryByRole('link', { name })).toBeNull()
+  // On the 1 to 10 scale she gives them on.
+  await expect(region(canvasElement, PERSON.notes.title).textContent).toContain(
+    'nota 8 · 30 ago 2025 · Letterboxd (4★)',
+  )
+}
+
+/** The page reads in the order it shows, with what fine-tunes her taste
+ * folded into Afinar, and no fold with a box of its own (#274, #347). */
+async function layout(canvasElement: HTMLElement) {
+  const doc = canvasElement.ownerDocument
+  const refine = doc.getElementById('afinar') as HTMLDetailsElement
+  const order = [
+    region(canvasElement, PERSON.vetoes.title),
+    region(canvasElement, PERSON.notes.title),
+    refine,
+    doc.getElementById('remover-pessoa')!,
+  ]
+  for (const [i, before] of order.slice(0, -1).entries())
+    await expect(
+      before.compareDocumentPosition(order[i + 1]!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  await expect(refine.open).toBe(false)
+  for (const title of [
+    PERSON.adjustments.title,
+    PERSON.stated.title,
+    PERSON.reports.title,
+  ])
+    await expect(refine.contains(region(canvasElement, title))).toBe(true)
+  await expect(
+    refine.contains(region(canvasElement, PERSON.vetoes.title)),
+  ).toBe(false)
+  await expect(
+    within(region(canvasElement, PERSON.adjustments.title)).getByText(
+      PERSON.adjustments.lead('Iara'),
+    ),
+  ).toBeInTheDocument()
+  const folds = [...canvasElement.querySelectorAll('details')]
+  await expect(folds.length).toBeGreaterThan(0)
+  for (const fold of folds)
+    await expect(fold.className.split(' ')).not.toContain('rounded-field')
+}
+
+/** A Declarado with its Força, a film leading to its page in the app and
+ * an entity to the Wikidata (#1039). */
+async function statedSlip(canvasElement: HTMLElement) {
+  const stated = within(region(canvasElement, PERSON.stated.title))
+  const row = within(stated.getByText('“adoro os filmes dela”').closest('li')!)
+  await expect(row.getByText(/^ama/)).toHaveTextContent('ama Sofia Rangel')
+  await expect(row.queryByText(/específico/)).toBeNull()
+  await expect(
+    row.getByRole('img', { name: 'Força forte' }),
+  ).toBeInTheDocument()
+  const film = stated.getByRole('link', { name: 'O Farol de Areia' })
+  await expect(film).toHaveAttribute('href', '/filme/tt9000101')
+  await expect(film).not.toHaveAttribute('target')
+  const entity = stated.getByRole('link', { name: 'Sofia Rangel' })
+  await expect(entity).toHaveAttribute(
+    'href',
+    'https://www.wikidata.org/wiki/Q9000018',
+  )
+  await expect(entity).toHaveAttribute('target', '_blank')
+}
+
+/** Tirar Pessoa, for one made by mistake: a closed fold that says what
+ * goes. A Dono who is not admin has no Acesso section. */
+async function removePerson(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  const fold = canvasElement.ownerDocument.getElementById(
+    'remover-pessoa',
+  ) as HTMLDetailsElement
+  const remove = PERSON.removePerson
+  await expect(fold.open).toBe(false)
+  await expect(fold.textContent).toContain(remove.warning('Iara'))
+  const form = within(fold).getByRole('form', { name: remove.open('Iara') })
+  await expect(
+    within(form).getByRole('button', { name: remove.confirm('Iara') }),
+  ).toBeInTheDocument()
+  await expect(posted(form)).toEqual({ kind: 'delete' })
+  await expect(
+    canvas.queryByRole('region', { name: PERSON.access.title }),
+  ).toBeNull()
+  await expect(canvasElement.ownerDocument.getElementById('cuidam')).toBeNull()
+}
+
+/** Another Pessoa's page as a Dono who keeps her reads it: how much the
+ * filmes knows of her, and what each ficha posts. */
+export const WhatHerPageHolds: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('também ia · 1 Nota · 1 Veto · 2 perguntas abertas'),
+    ).toBeVisible()
+    // The open questions are right below, with their answers: no button to
+    // them, and each starts its line.
+    await expect(canvas.queryByText(PERSON.summary.next)).toBeNull()
+    const questions = within(region(canvasElement, PERSON.questions.title))
+    await expect(questions.getByText('A Iara curte terror?')).toBeVisible()
+    await expect(questions.getByText('Curte comédia boba?')).toBeVisible()
+    await expect(
+      canvas.getByText(
+        'Pelas Notas, Iara gosta dos gêneros Drama e Crime e da direção de Rui Tavares.',
+      ),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('region', {
+        name: TASTE_ANALYSIS.title(false, 'Iara'),
+      }),
+    ).toBeNull()
+    await removals(canvasElement)
+    await openQuestions(canvasElement)
+    await notesSlip(canvasElement)
+    const notes = within(region(canvasElement, PERSON.notes.title))
+    await userEvent.click(notes.getByText(PERSON.notes.list(1)))
+    await expect(notes.getByText(/Fronteira/)).toBeVisible()
+    await layout(canvasElement)
+    await statedSlip(canvasElement)
+    await removePerson(canvasElement)
+  },
+}
+
 export const AnotherPerson: Story = {
   args: { page: WITH_HISTORY },
   play: async ({ canvasElement }) => {
@@ -179,6 +404,62 @@ export const AnotherPerson: Story = {
         name: PERSON.notes.downloadLetterboxd,
       }),
     ).toHaveAttribute('href', '/exportar/letterboxd.csv?pessoa=iara')
+    // From the ruler's minimum on, no rating mode for her (#571).
+    await expect(
+      within(canvasElement).queryByRole('link', {
+        name: PERSON.notes.ratingMode('Iara'),
+      }),
+    ).toBeNull()
+  },
+}
+
+/** Nothing known of her yet: the step is bringing her history in. */
+export const NextStepImport: Story = {
+  args: {
+    page: { ...IARA, aliases: [], vetoes: [], openQuestions: [], ratings: [] },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(PERSON.summary.unknown)).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: PERSON.summary.steps.import('Iara') }),
+    ).toHaveAttribute('href', '/pessoas/iara/importar')
+    // No CSV without a Nota, and how to get some.
+    const notes = within(region(canvasElement, PERSON.notes.title))
+    for (const name of [PERSON.notes.download, PERSON.notes.downloadLetterboxd])
+      await expect(notes.queryByRole('link', { name })).toBeNull()
+    await expect(
+      notes.getByText(PERSON.notes.empty(false, 'Iara')),
+    ).toBeVisible()
+  },
+}
+
+/** Notas and no open question: a Veto is the step while she has none. */
+export const NextStepVeto: Story = {
+  args: { page: { ...IARA, openQuestions: [], vetoes: [] } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', {
+        name: PERSON.summary.steps.veto('Iara'),
+      }),
+    ).toHaveAttribute('href', '#acrescentar-veto')
+    await expect(
+      canvasElement.ownerDocument.getElementById('acrescentar-veto'),
+    ).not.toBeNull()
+  },
+}
+
+/** With a Veto already, the step moves on: a film with her (#273). */
+export const NextStepAsk: Story = {
+  args: { page: { ...IARA, openQuestions: [] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.queryByRole('link', { name: PERSON.summary.steps.veto('Iara') }),
+    ).toBeNull()
+    await expect(
+      canvas.getByRole('link', { name: PERSON.summary.steps.ask('Iara') }),
+    ).toHaveAttribute('href', '/sessoes/nova?presentes=bruno%2Ciara')
   },
 }
 
@@ -229,11 +510,16 @@ export const AnotherPersonWithTasteAnalysis: Story = {
     page: { ...WITH_HISTORY, tasteAnalysis: { ...ANALYSIS, ratings: 30 } },
   },
   play: async ({ canvasElement }) => {
+    const analysis = within(canvasElement).getByRole('region', {
+      name: TASTE_ANALYSIS.title(false, 'Iara'),
+    })
+    await expect(analysis).toBeVisible()
+    // It follows her Notas.
     await expect(
-      within(canvasElement).getByRole('region', {
-        name: TASTE_ANALYSIS.title(false, 'Iara'),
-      }),
-    ).toBeVisible()
+      analysis.compareDocumentPosition(
+        region(canvasElement, PERSON.notes.title),
+      ) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy()
   },
 }
 
@@ -256,9 +542,28 @@ export const MyTaste: Story = {
     },
   },
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(PREDICTION_ERROR)).toBeVisible()
     await expect(
-      within(canvasElement).getByText(PREDICTION_ERROR),
+      canvas.getByRole('heading', { level: 1, name: PERSON.myTaste }),
     ).toBeVisible()
+    // Her Notas, with Dar notas, the Diário, her import and her CSV.
+    const notes = within(region(canvasElement, PERSON.notes.title))
+    for (const [name, href] of [
+      [PERSON.notes.rate, '/meu-gosto/notas'],
+      [PERSON.notes.diary, '/diario'],
+      [PERSON.notes.import, '/meu-gosto/importar'],
+      [PERSON.notes.download, '/exportar/imdb.csv?pessoa=bruno'],
+    ] as const)
+      await expect(notes.getByRole('link', { name })).toHaveAttribute(
+        'href',
+        href,
+      )
+    // No way back to Pessoas, and no Tirar Pessoa: Meu gosto is her own.
+    await expect(canvas.queryByRole('link', { name: PERSON.back })).toBeNull()
+    await expect(
+      canvasElement.ownerDocument.getElementById('remover-pessoa'),
+    ).toBeNull()
   },
 }
 
@@ -275,6 +580,23 @@ export const MyTasteWithQueue: Story = {
       directors: ['Helena Prado', 'Rui Tavares'],
     },
   },
+  play: async ({ canvasElement }) => {
+    const notes = within(region(canvasElement, PERSON.notes.title))
+    await expect(notes.getByText(PERSON.notes.pending(2))).toBeVisible()
+    await expect(
+      notes.getByRole<HTMLAnchorElement>('link', {
+        name: PERSON.notes.resolve,
+      }).pathname,
+    ).toBe('/meu-gosto/fila')
+    const glance = within(region(canvasElement, PERSON.glance.title))
+    await expect(
+      glance.getByRole('link', { name: PERSON.glance.steps.queue(2) }),
+    ).toBeVisible()
+    // What her Notas tell of her taste, said to her.
+    await expect(
+      glance.getByText(/^Pelas suas Notas, você gosta dos gêneros Drama, /),
+    ).toBeVisible()
+  },
 }
 
 /** She claimed her Pessoa (#518): Vera, who kept her, still does. */
@@ -287,6 +609,19 @@ export const MyTasteWithKeepers: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('Vera')).toBeVisible()
+    const fold = canvasElement.ownerDocument.getElementById('cuidam')!
+    await expect(fold).toHaveAttribute('open')
+    await expect(within(fold).getByText('Vera')).toBeVisible()
+  },
+}
+
+/** Taking a keeper away says so in the fold. */
+export const MyTasteKeeperTakenAway: Story = {
+  args: { ...MyTasteWithKeepers.args, notice: 'cuidador-tirado' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      canvasElement.ownerDocument.getElementById('cuidam')?.textContent,
+    ).toContain(PERSON.notices('Bruno')['cuidador-tirado'])
   },
 }
 
@@ -300,6 +635,13 @@ export const MyTasteAccount: Story = {
 
 export const MyTasteWithTrakt: Story = {
   args: { ...MyTaste.args, trakt: 'connected' },
+  play: async ({ canvasElement }) => {
+    const notes = region(canvasElement, PERSON.notes.title)
+    await expect(notes.textContent).toContain('Trakt conectado')
+    await expect(
+      within(notes).getByRole('link', { name: 'ver a conexão' }),
+    ).toBeVisible()
+  },
 }
 
 export const AdminGrantsAccess: Story = {
@@ -309,6 +651,61 @@ export const AdminGrantsAccess: Story = {
       viewer: { person: 'bruno', name: 'Bruno', admin: true },
       access: { email: null },
     },
+  },
+  play: async ({ canvasElement }) => {
+    await openRefine(canvasElement)
+    const access = within(region(canvasElement, PERSON.access.title))
+    await expect(access.getByText(PERSON.access.none)).toBeVisible()
+    const form = access.getByRole('form', { name: PERSON.access.grant })
+    await userEvent.type(
+      within(form).getByLabelText(PERSON.access.email),
+      'iara@example.org',
+    )
+    await expect(posted(form)).toEqual({
+      kind: 'grant',
+      email: 'iara@example.org',
+    })
+    // An admin is told where the CSVs go.
+    await expect(
+      within(region(canvasElement, PERSON.notes.title)).getByText(
+        PERSON.notes.movielens(false, 1, 'Iara'),
+      ),
+    ).toBeVisible()
+  },
+}
+
+/** A Dono's page for an admin: her e-mail, and "Tirar acesso" in a fold
+ * that asks first. */
+export const AdminRevokesAccess: Story = {
+  args: {
+    page: {
+      ...IARA,
+      owner: true,
+      viewer: { person: 'bruno', name: 'Bruno', admin: true },
+      access: { email: 'iara@example.org' },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await openRefine(canvasElement)
+    const access = within(region(canvasElement, PERSON.access.title))
+    await expect(
+      access.getByText(PERSON.access.owner('iara@example.org')),
+    ).toBeVisible()
+    const form = access.getByRole('form', { name: PERSON.access.revoke })
+    await expect(form.closest('details')).not.toHaveAttribute('open')
+    await expect(
+      access.getByText(PERSON.access.revokeWarning('Iara')),
+    ).toBeInTheDocument()
+    await expect(
+      within(form).getByRole('button', {
+        name: PERSON.access.revokeConfirm('Iara'),
+      }),
+    ).toBeInTheDocument()
+    await expect(posted(form)).toEqual({ kind: 'revoke' })
+    // A Dono is not taken out: the fold says why, with no form.
+    const fold = canvasElement.ownerDocument.getElementById('remover-pessoa')!
+    await expect(fold.textContent).toContain(PERSON.removePerson.owner('Iara'))
+    await expect(within(fold).queryByRole('form')).toBeNull()
   },
 }
 
@@ -325,15 +722,54 @@ export const Empty: Story = {
     },
   },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).queryByText(/a previsão erra/),
-    ).not.toBeInTheDocument()
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByText(/a previsão erra/)).not.toBeInTheDocument()
+    for (const empty of [
+      PERSON.vetoes.empty,
+      PERSON.stated.empty,
+      PERSON.reports.empty,
+      PERSON.seen.empty,
+      PERSON.notes.noDatabase,
+    ])
+      await expect(canvas.getByText(empty)).toBeInTheDocument()
   },
 }
 
-export const WithNotice: Story = { args: { notice: 'criada' } }
+/** What a post did, at the top: every notice is one line of the copy, by
+ * its key. */
+export const WithNotice: Story = {
+  args: { notice: 'criada' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      PERSON.notices('Iara').criada,
+    )
+  },
+}
 
-export const WithRefusal: Story = { args: { refusal: 'alvo' } }
+export const WithRefusal: Story = {
+  args: { refusal: 'alvo' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      PERSON.refusals('Iara').alvo,
+    )
+  },
+}
+
+/** A CSV that did not come: the downloads again, in the refusal. */
+export const ExportRefused: Story = {
+  args: { refusal: 'exportar' },
+  play: async ({ canvasElement }) => {
+    const alert = within(canvasElement).getByRole('alert')
+    await expect(
+      within(alert)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual([
+      '/exportar/imdb.csv?pessoa=iara',
+      '/exportar/letterboxd.csv?pessoa=iara',
+    ])
+  },
+}
 
 /** A Declarado saved: the Afinar fold opens on the ficha that posted, which
  * says it (#273). */
@@ -344,6 +780,13 @@ export const SavedInPlace: Story = {
       name: PERSON.stated.title,
     })
     await expect(within(stated).getByRole('status')).toBeVisible()
+    await expect(within(stated).getByRole('status')).toHaveTextContent(
+      PERSON.savedIn.declarados.gravado,
+    )
+    await expect(within(canvasElement).getAllByRole('status')).toHaveLength(1)
+    await expect(
+      canvasElement.ownerDocument.getElementById('afinar'),
+    ).toHaveAttribute('open')
   },
 }
 
@@ -353,6 +796,17 @@ export const RefusedField: Story = {
     refusal: 'pedido',
     spot: 'vetos',
     problem: { field: 'alvo', problem: 'target' },
+  },
+  play: async ({ canvasElement }) => {
+    const vetoes = within(region(canvasElement, PERSON.vetoes.title))
+    await expect(vetoes.getByRole('alert')).toHaveTextContent(
+      PERSON.fieldProblem({ field: 'alvo', problem: 'target' }),
+    )
+    const form = vetoes.getByRole('form', { name: PERSON.vetoes.add })
+    await expect(form.closest('details')).toHaveAttribute('open')
+    await expect(
+      within(form).getByRole('combobox', { name: /^Diga o quê/ }),
+    ).toHaveAttribute('aria-invalid', 'true')
   },
 }
 
@@ -384,11 +838,42 @@ export const EditedItem: Story = {
       seen: IARA.seen.map((s) => ({ ...s, rating: 4, edited: '2026-11-27' })),
     },
   },
+  // The item it saved is marked, not the ficha.
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const row = canvas
+      .getByRole('button', { name: PERSON.edit.label('Casa Cheia') })
+      .closest('li')!
+    await expect(within(row).getByRole('status')).toHaveTextContent(
+      PERSON.edit.saved,
+    )
+    await expect(canvas.queryByText(PERSON.notices('Iara').editado)).toBeNull()
+  },
 }
 
 /** An Ajuste tapped: "gravado" beside it. */
 export const AdjustmentSaved: Story = {
   args: { notice: 'ajustado', spot: 'ajuste-cast' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const cast = canvas.getByRole('group', {
+      name: new RegExp(`^${PERSON.adjustments.level(PERSON.links.cast)}`),
+    })
+    await expect(within(cast).getByRole('status')).toHaveTextContent(
+      PERSON.adjustments.saved,
+    )
+    await expect(canvas.getAllByRole('status')).toHaveLength(1)
+    // The level she has is the one picked; an elo she never moved is normal.
+    await expect(
+      within(cast).getByRole('radio', { name: PERSON.levels.none }),
+    ).toBeChecked()
+    const director = canvas.getByRole('group', {
+      name: new RegExp(`^${PERSON.adjustments.level(PERSON.links.director)}`),
+    })
+    await expect(
+      within(director).getByRole('radio', { name: PERSON.levels.normal }),
+    ).toBeChecked()
+  },
 }
 
 /** A Pessoa who went to Sessões: the latest, and how she came out. */
@@ -422,8 +907,84 @@ export const WithSessions: Story = {
       },
     },
   },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const sessions = region(canvasElement, PERSON.sessions.title('Iara'))
+    await expect(
+      within(sessions).getByText(PERSON.sessions.satisfaction('Iara', 0.65, 2)),
+    ).toBeVisible()
+    await expect(
+      within(sessions).getByRole('link', { name: /Noite de Estreia/ }),
+    ).toHaveAttribute('href', '/sessoes/2026-11-19-bruno-iara')
+    await expect(
+      canvas.getByText(/1 Veto · 2 perguntas abertas · 5 Sessões/),
+    ).toBeVisible()
+    // The Sessão that chose no film says so, with no reaction of hers.
+    await expect(sessions.textContent).toContain(PERSON.sessions.nothingChosen)
+    await expect(sessions.textContent).not.toContain(
+      PERSON.sessions.reaction(null),
+    )
+    // She was in Sessões: she is not taken out, and the fold says why.
+    const fold = canvasElement.ownerDocument.getElementById('remover-pessoa')!
+    await expect(fold.textContent).toContain(
+      PERSON.removePerson.sessions('Iara', 5),
+    )
+    await expect(within(fold).queryByRole('form')).toBeNull()
+  },
 }
 
-export const Unknown: Story = { args: { slug: 'ninguem', page: 'unknown' } }
+/** One Sessão, which chose no film: nothing she thought of any yet. */
+export const OneSessionNoFilm: Story = {
+  args: {
+    page: {
+      ...IARA,
+      sessions: {
+        total: 1,
+        recent: [
+          {
+            id: '2026-11-19-bruno-iara',
+            date: '2026-11-19',
+            chosen: null,
+            reaction: null,
+          },
+        ],
+        satisfaction: null,
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const sessions = region(canvasElement, PERSON.sessions.title('Iara'))
+    await expect(sessions.textContent).toContain(PERSON.sessions.nothingChosen)
+    await expect(sessions.textContent).toContain(
+      PERSON.sessions.noReaction('Iara'),
+    )
+    await expect(sessions.textContent).not.toContain(
+      PERSON.sessions.reaction(null),
+    )
+  },
+}
 
-export const Unavailable: Story = { args: { page: null } }
+export const Unknown: Story = {
+  args: { slug: 'ninguem', page: 'unknown' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { level: 1, name: PERSON.unknown.title }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: PERSON.unknown.back }),
+    ).toHaveAttribute('href', '/pessoas')
+    await expect(canvas.getAllByRole('link')).toHaveLength(1)
+  },
+}
+
+export const Unavailable: Story = {
+  args: { page: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('alert')).toHaveTextContent(
+      PERSON.unavailable,
+    )
+    await expect(canvas.queryByRole('form')).toBeNull()
+  },
+}
