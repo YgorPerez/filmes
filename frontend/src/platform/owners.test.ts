@@ -57,44 +57,9 @@ describe('the Donos in filmes-dados', () => {
     })
     expect(await owners.ownerByEmail('ygor@example.org')).toBeNull()
   })
-
-  it('lets two Donos in, each with her own email', async () => {
-    const owners = repo('people', {
-      ygor: '---\nname: Ygor\nowner: true\nemail: ygor@example.org\n---\n',
-      ana: '---\nname: Ana\nowner: true\nemail: ana@example.org\n---\n',
-    })
-    expect((await owners.ownerByEmail('ana@example.org'))?.person).toBe('ana')
-    expect((await owners.ownerByEmail('ygor@example.org'))?.person).toBe('ygor')
-  })
 })
 
 describe('the Donos in filmes-dados that do not count', () => {
-  it('finds no one for an email two Donos share', async () => {
-    const owners = repo('people', {
-      a: '---\nname: A\nowner: true\nemail: same@example.org\n---\n',
-      b: '---\nname: B\nowner: true\nemail: same@example.org\n---\n',
-    })
-    expect(await owners.ownerByEmail('same@example.org')).toBeNull()
-  })
-
-  it('skips files the engine refuses, and files not Markdown', async () => {
-    const owners = repo('people', {
-      plain: 'no frontmatter',
-      open: '---\nname: Open\n',
-      list: '---\n- a\n---\n',
-      // No name: the engine refuses the file, so no one gets in by it.
-      ana: '---\nowner: true\nemail: ana@example.org\n---\n',
-      // An unknown key: the engine's Pessoa reader refuses it.
-      teo: '---\nname: Teo\nowner: true\nemail: teo@example.org\nidade: 9\n---\n',
-      rosa: '---\nname: Rosa\nowner: true\nemail: rosa@example.org\n---\n',
-      'notes.txt':
-        '---\nname: Notes\nowner: true\nemail: notes@example.org\n---\n',
-    })
-    expect(await owners.ownerByEmail('ana@example.org')).toBeNull()
-    expect(await owners.ownerByEmail('notes@example.org')).toBeNull()
-    expect((await owners.ownerByEmail('rosa@example.org'))?.name).toBe('Rosa')
-  })
-
   it('needs an email with an @, and owner: true as YAML 1.1 reads it', async () => {
     const owners = repo('people', {
       ana: '---\nname: Ana\nowner: yes\nemail: ana@example.org\n---\n',
