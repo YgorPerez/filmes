@@ -92,15 +92,20 @@ type Film = VoteDeck['films'][number]
  * last, the recap's title, and the live region says the count. */
 function useVotes(
   films: readonly Film[],
-  kept: readonly Vote[] = [],
-  draft: string | null = null,
+  kept: readonly Vote[],
+  draft: string | null,
+  rewatch: ReturnType<typeof useRewatch>,
 ) {
   const [votes, setVotes] = useState<Vote[]>([...kept])
   useDraft(
     draft,
     films.map((f) => f.id),
     votes,
-    setVotes,
+    rewatch.films,
+    (kept) => {
+      if (kept.votes.length > 0) setVotes(kept.votes)
+      rewatch.restore(kept.rewatch)
+    },
   )
   const [said, setSaid] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -155,6 +160,8 @@ function useRewatch() {
   const [films, setFilms] = useState<ReadonlySet<string>>(new Set())
   return {
     films,
+    /** Back from the draft, after a reload (#1211). */
+    restore: (ids: readonly string[]) => setFilms(new Set(ids)),
     set: (id: string, on: boolean) =>
       setFilms((before) => {
         const next = new Set(before)
@@ -1040,10 +1047,12 @@ function useDeck(
   answered: ReadonlyMap<string, Vote>,
 ) {
   const { films, standing, kept } = deckParts(deck, revote)
+  const rewatch = useRewatch()
   const voting = useVotes(
     films,
     answered.size > 0 ? answeredSoFar(films, answered) : kept,
     draft,
+    rewatch,
   )
   const { votes, say, film, recap, change } = voting
   const order = useOrder({
@@ -1056,7 +1065,6 @@ function useDeck(
     drop: (i, to) => change(i, to),
   })
   const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
-  const rewatch = useRewatch()
   return { films, standing, voting, order, step, rewatch }
 }
 
