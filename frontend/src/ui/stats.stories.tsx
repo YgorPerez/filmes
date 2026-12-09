@@ -9,9 +9,11 @@ import {
   EMPTY_YEAR,
   FEW,
   FULL,
+  BRUNO_SHOWS_2025,
   ONLY_SHOWS,
   WITH_SHOWS,
   YEAR,
+  withTabs,
 } from './stats.fixture'
 
 const meta = {
@@ -368,6 +370,55 @@ const noProgress = async (canvasElement: HTMLElement) => {
   await expect(screen.queryByRole('region', { name: 'Progresso' })).toBeNull()
 }
 
+/** Counts her shows apart, all time, by year. */
+const showsApart = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  const region = (name: string) => screen.getAllByRole('region', { name })[0]!
+  const tile = (value: string) =>
+    screen.getAllByText(value).map((node) => node.nextSibling?.textContent)
+  for (const [value, label] of [
+    ['3', 'séries'],
+    ['64', 'episódios'],
+    ['49', 'horas de episódios'],
+    ['1', 'terminada'],
+  ])
+    await expect(tile(value)).toContain(label)
+  await expect(
+    screen.getByText(
+      '3 séries começadas com data. 2 episódios sem duração conhecida ficaram fora das horas.',
+    ),
+  ).toBeTruthy()
+  await expect(
+    within(region('Episódios por ano')).getByRole('table').textContent,
+  ).toContain('2024')
+  await expect(
+    within(region('Séries mais vistas'))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent),
+  ).toContain('Vila Serena (2019–2022)40')
+  await expect(
+    within(region('Terminadas')).getByText('Vila Serena'),
+  ).toBeTruthy()
+  await expect(
+    within(region('Terminadas')).getByText('terminou em 2 mar 2025'),
+  ).toBeTruthy()
+  await expect(region('Criadores')).toBeTruthy()
+  await expect(region('Gêneros das séries')).toBeTruthy()
+  await expect(screen.queryByRole('region', { name: 'Gêneros' })).toBeNull()
+}
+
+/** Puts films and shows together under "Tudo". */
+const filmsAndShowsTogether = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  const region = (name: string) => screen.getAllByRole('region', { name })[0]!
+  await expect(screen.getByText('horas no total')).toBeTruthy()
+  await expect(region('Gêneros')).toBeTruthy()
+  await expect(region('Séries mais vistas')).toBeTruthy()
+  await expect(
+    screen.getByRole('heading', { level: 2, name: 'Séries' }),
+  ).toBeTruthy()
+}
+
 export const Full: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -472,6 +523,59 @@ export const Shows: Story = {
     await expect(
       canvas.getByRole('region', { name: 'Séries mais vistas' }),
     ).toBeVisible()
+    await showsApart(canvasElement)
+  },
+}
+
+/** A year of shows: the switch keeps the year (#629). */
+export const AYearOfShows: Story = {
+  args: {
+    page: {
+      ...YEAR,
+      stats: withTabs({ ...YEAR.stats, shows: BRUNO_SHOWS_2025 }),
+    },
+    kind: 'shows',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('link', { name: 'Séries' }).getAttribute('href'),
+    ).toContain('ano=')
+    await expect(canvas.getByText('1 série começada em 2025.')).toBeVisible()
+  },
+}
+
+/** "Séries" with no episode seen says so. */
+export const OwnWithoutShows: Story = {
+  args: { own: true, kind: 'shows' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/^Você não tem nenhum episódio visto\. /),
+    ).toBeVisible()
+  },
+}
+
+/** "Tudo" with only shows: the hours together and the shows' parts. */
+export const OnlyShowsUnderAll: Story = {
+  args: { slug: 'lia', page: ONLY_SHOWS, kind: 'all' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('horas no total')).toBeVisible()
+    await expect(
+      canvas.getAllByRole('region', { name: 'Séries mais vistas' })[0],
+    ).toBeVisible()
+  },
+}
+
+/** "Tudo" with nothing seen: no total, no Séries part. */
+export const EmptyUnderAll: Story = {
+  args: { page: EMPTY, kind: 'all' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByText('horas no total')).toBeNull()
+    await expect(
+      canvas.queryByRole('heading', { level: 2, name: 'Séries' }),
+    ).toBeNull()
   },
 }
 
@@ -480,6 +584,7 @@ export const FilmsAndShows: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('879')).toBeVisible()
+    await filmsAndShowsTogether(canvasElement)
   },
 }
 
