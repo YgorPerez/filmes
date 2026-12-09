@@ -10,140 +10,39 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { readSessionFilterCount } from '#/content/sessions'
-import {
-  parseSessionRequest,
-  SESSION_REQUEST_REFUSALS,
-} from '#/content/session-request'
+import { SESSION_REQUEST_REFUSALS } from '#/content/session-request'
 import { ADJUST } from './adjust.copy'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { DJ_PANEL } from './dj-panel.copy'
-import { POPULARITY } from './dj-panel.fixture'
-import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { LIST_FILTERS } from './list-filters.copy'
-import { OFFERED } from './only-ours.fixture'
 
-// The screen's own props: the test leaves the server module alone.
-type Props = ComponentProps<typeof NewSession>
-type RequestOptions = NonNullable<Props['options']>
-type NewSessionDraft = NonNullable<Props['draft']>
+import {
+  adjustCount,
+  call,
+  copy,
+  DRAFT,
+  NOTE,
+  night,
+  notice,
+  onSheet,
+  openAdjust,
+  OPTIONS,
+  posted,
+  sheet,
+  show,
+  showDraft,
+  type NewSessionDraft,
+} from './new-session.fixture'
 import { SESSIONS } from './sessions.copy'
-import { GALLERY_OPTIONS } from './gallery.fixture'
 
 vi.mock('#/content/sessions', () => ({
   readSessionFilterCount: vi.fn<() => Promise<number>>(async () => 12),
 }))
 
 afterEach(cleanup)
-
-const OPTIONS: RequestOptions = {
-  people: [
-    { person: 'bruno', name: 'Bruno', owner: true },
-    { person: 'iara', name: 'Iara', owner: false },
-    { person: 'quim', name: 'Quim', owner: false },
-  ],
-  moods: ['leve', 'pra rir', 'tenso', 'conhecido', 'desconhecido'],
-  noMoods: ['leve', 'pra rir', 'tenso'],
-  sliders: [POPULARITY],
-  popularTags: POPULAR_TAGS,
-  presets: [
-    {
-      name: 'Noite com as crianças',
-      fields: {
-        moods: ['leve', 'pra rir'],
-        noMoods: ['tenso'],
-        child: 0,
-        maxDuration: 110,
-        noSad: true,
-      },
-      own: false,
-    },
-    { name: 'Encontro', fields: { moods: ['tenso'], since: 1990 }, own: false },
-    { name: 'Sexta leve', fields: { language: 'pt' }, own: true },
-  ],
-  today: null,
-  lists: { ...GALLERY_OPTIONS, moods: ['leve', 'pra rir', 'tenso'] },
-}
-
-function show() {
-  render(<NewSession options={OPTIONS} />)
-  const form = screen.getByRole('form', { name: SESSIONS.form.label })
-  return { user: userEvent.setup(), form: form as HTMLFormElement }
-}
-
-const posted = (form: HTMLFormElement) => {
-  expect(form.method).toBe('post')
-  expect(new URL(form.action).pathname).toBe('/sessoes/nova/enviar')
-  return parseSessionRequest(new FormData(form))
-}
-
-const { form: copy } = SESSIONS
-
-/** The page's status line; the filter sheet's toast region is one too,
- * empty until a filter is taken out. */
-const notice = () => {
-  const said = screen
-    .getAllByRole('status')
-    .find((el) => (el.textContent ?? '') !== '')
-  if (said === undefined) throw new Error('no status')
-  return said
-}
-
-const sheet = () =>
-  within(screen.getByRole('dialog', { name: ADJUST.title, hidden: true }))
-
-/** Opens "Ajustar" (#1157), the sheet with everything but the Climas and
- * the time. */
-/** How many things "Ajustar" holds off their default: the count on its
- * button (#1166). */
-const adjustCount = () =>
-  Number(
-    /\d+/u.exec(
-      screen.getByRole('button', { name: ADJUST.title }).textContent ?? '',
-    )?.[0] ?? 0,
-  )
-
-/** The night on the bar by Recomendar, the request's one summary (#1166). */
-const night = () =>
-  (
-    document.querySelector('[data-action-bar] p:last-of-type')?.textContent ??
-    ''
-  ).split(' · ')
-
-const openAdjust = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole('button', { name: ADJUST.title }))
-
-/** Sets values on the sheet's filters (#989): a tap includes, two
- * exclude; then Pronto closes it. */
-async function onSheet(
-  user: ReturnType<typeof userEvent.setup>,
-  taps: ReadonlyArray<readonly [string, 1 | 2]>,
-) {
-  await openAdjust(user)
-  for (const [name, times] of taps)
-    for (let i = 0; i < times; i++)
-      await user.click(
-        sheet().getByRole('button', { name: new RegExp(`^${name}`) }),
-      )
-  await user.click(sheet().getByRole('button', { name: ADJUST.done }))
-}
-
-/** Calls whoever is not a chip of "Quem vai assistir?" (#1156): her name
- * in the combobox, or "Criar pessoa nova". */
-const call = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
-  await user.click(
-    screen.getByRole('combobox', { name: new RegExp(copy.others.label) }),
-  )
-  await user.click(
-    within(screen.getByRole('listbox', { name: copy.others.list })).getByRole(
-      'option',
-      { name },
-    ),
-  )
-}
 
 describe('the Nova Sessão form', () => {
   it('asks for the Dono alone with the padrão Regra by default', () => {
@@ -640,7 +539,7 @@ describe('the Catálogo search', () => {
     const form = screen.getByRole('form', {
       name: SESSIONS.form.label,
     }) as HTMLFormElement
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
 
     // The search the page came back with opens the sheet on it (#1157).
     await user.click(sheet().getByRole('option', { name: /^Maré Baixa/ }))
@@ -674,59 +573,6 @@ describe('the Catálogo search', () => {
     expect(screen.queryByRole('dialog', { name: ADJUST.title })).toBeNull()
   })
 })
-
-const NOTE = '6f1c2a90-0000-4000-8000-000000000001'
-
-const DRAFT: NewSessionDraft = {
-  fields: {
-    request:
-      'a Iara, pelo gosto dela, leve, 3 filmes, até 2h, dos anos 90, nacional',
-    attendees: ['iara'],
-    rule: 'by',
-    by: 'iara',
-    moods: ['leve'],
-    count: 3,
-    maxDuration: 120,
-    since: 1990,
-    until: 1999,
-    language: 'pt',
-    child: 7,
-    triggers: ['aranha'],
-    similar: ['tt9001904'],
-    noSlow: true,
-    noViolence: true,
-    noSad: true,
-  },
-  reading: {
-    understood: ['Presente: Iara', 'Clima: leve'],
-    notUnderstood: ['pipoca', 'traz o vinho'],
-    ambiguities: [
-      {
-        field: 'attendees',
-        words: 'Teo',
-        candidates: [
-          { id: 'rosa', label: 'Rosa' },
-          { id: 'teo', label: 'Teo' },
-        ],
-      },
-      { field: 'similar', words: 'Amélie', candidates: [] },
-    ],
-  },
-}
-
-const showDraft = (draft: NewSessionDraft, similar?: string) => {
-  render(
-    <NewSession
-      options={OPTIONS}
-      draft={draft}
-      note={NOTE}
-      similar={similar}
-    />,
-  )
-  return screen.getByRole('form', {
-    name: SESSIONS.form.label,
-  }) as HTMLFormElement
-}
 
 describe('the Programas (#402)', () => {
   it('posts the form with the Programa from its chip, and says what it marks', () => {
@@ -824,7 +670,7 @@ describe('the Programas (#402)', () => {
   })
 
   it('keeps the Programa’s chip marked while its fields are as it set them (#1103)', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     showDraft(CHILD_NIGHT)
     expect(chip('Noite com as crianças').getAttribute('aria-pressed')).toBe(
       'true',
@@ -844,7 +690,7 @@ describe('the Programas (#402)', () => {
   })
 
   it('asks the child’s age right under a child Programa, as chips (#1103)', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const form = showDraft(CHILD_NIGHT)
     const region = within(screen.getByRole('region', { name: copy.choices }))
     const ages = within(
@@ -1109,7 +955,7 @@ describe('“Ajustar” (#1157)', () => {
     const count = vi.mocked(readSessionFilterCount)
     count.mockClear()
     render(<NewSession options={OPTIONS} kind="show" />)
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     await openAdjust(user)
     await user.click(sheet().getByRole('button', { name: /^Drama/ }))
     expect(
@@ -1153,315 +999,5 @@ describe('“Ajustar” (#1157)', () => {
       ADJUST.people,
       copy.constraints,
     ])
-  })
-})
-
-describe('the bar by Recomendar (#272)', () => {
-  it('says every Restrição as the Cartaz’s label does (#1103)', async () => {
-    showDraft(DRAFT)
-    const bar = screen
-      .getAllByText(/nada lento/u)
-      .find((el) => el.closest('[data-action-bar]')) as HTMLElement
-    expect(bar.textContent).toBe(
-      'Iara · leve · até 2h · parecidos com tt9001904 · nada lento · nada violento · nada triste · com criança de 7 anos · entre 1990 e 1999 · idioma original: pt · sem “aranha” · lista de 3 · pelo gosto de uma Pessoa',
-    )
-    const user = userEvent.setup()
-    await onSheet(user, [
-      ['pra rir', 2],
-      ['tenso', 2],
-    ])
-    expect(bar.textContent).toContain(
-      'parecidos com tt9001904 · nada pra rir nem tenso · nada lento',
-    )
-    // "Só filmes que ninguém viu" is the default: the bar says it off (#996).
-    await openAdjust(user)
-    await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
-    expect(bar.textContent).toContain('nada triste · já vistos também')
-  })
-
-  it('says só de a Clima (#444)', async () => {
-    const { user } = show()
-    await onSheet(user, [['tenso', 1]])
-    expect(screen.getByText(/só tenso/u).textContent).toContain('só tenso')
-  })
-
-  it('says só das listas (#504)', async () => {
-    const { user } = show()
-    await openAdjust(user)
-    await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
-    expect(screen.getAllByText(/só das listas/u)).toHaveLength(1)
-  })
-})
-
-describe('the bar by Recomendar (#272), the Restrições', () => {
-  it('says the minimum duration, alone and with the maximum (#540)', async () => {
-    const { user, form } = show()
-    await user.type(
-      screen.getByLabelText(copy.minDuration, { exact: false }),
-      '90',
-    )
-    expect(screen.getByText(`${copy.alone} · pelo menos 1h30`)).toBeTruthy()
-    await user.type(
-      screen.getByLabelText(copy.duration, { exact: false }),
-      '120',
-    )
-    expect(screen.getByText(`${copy.alone} · de 1h30 a 2h`)).toBeTruthy()
-    expect(posted(form)).toMatchObject({
-      ok: { minDuration: 90, maxDuration: 120 },
-    })
-  })
-
-  it('fills the maximum from a chip, with no typing (#1043)', async () => {
-    const { user, form } = show()
-    const chips = screen.getByRole('group', { name: copy.time })
-    await user.click(within(chips).getByRole('button', { name: '2h' }))
-    expect(
-      (
-        screen.getByLabelText(copy.duration, {
-          exact: false,
-        }) as HTMLInputElement
-      ).value,
-    ).toBe('120')
-    expect(
-      within(chips)
-        .getByRole('button', { name: '2h' })
-        .getAttribute('aria-pressed'),
-    ).toBe('true')
-    expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
-    expect(posted(form)).toMatchObject({ ok: { maxDuration: 120 } })
-    await user.click(
-      within(chips).getByRole('button', { name: copy.durationAny }),
-    )
-    expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()
-    // The minimum is in Ajustar.
-    expect(
-      screen
-        .getByLabelText(copy.minDuration, { exact: false })
-        .closest('dialog'),
-    ).toBeTruthy()
-  })
-
-  it('opens the minutes field in place from "outra" (#1157)', async () => {
-    const { user, form } = show()
-    const chips = screen.getByRole('group', { name: copy.time })
-    const field = () =>
-      screen.getByLabelText(copy.durationOther, {
-        exact: false,
-      }) as HTMLInputElement
-    expect(field().closest('[hidden]')).toBeTruthy()
-    await user.click(
-      within(chips).getByRole('button', { name: copy.durationOtherChip }),
-    )
-    expect(field().closest('[hidden]')).toBeNull()
-    expect(document.activeElement).toBe(field())
-    await user.type(field(), '100')
-    expect(posted(form)).toMatchObject({ ok: { maxDuration: 100 } })
-    // A chip's time closes it again.
-    await user.click(within(chips).getByRole('button', { name: '2h' }))
-    expect(field().closest('[hidden]')).toBeTruthy()
-    expect(posted(form)).toMatchObject({ ok: { maxDuration: 120 } })
-  })
-
-  it('comes with the field open for a time no chip says', () => {
-    showDraft({
-      fields: { attendees: ['bruno'], maxDuration: 110 },
-      reading: null,
-    })
-    expect(
-      screen
-        .getByRole('button', { name: copy.durationOtherChip })
-        .getAttribute('aria-pressed'),
-    ).toBe('true')
-    expect(
-      screen.getByLabelText(copy.durationOther, { exact: false }),
-    ).toHaveProperty('value', '110')
-  })
-
-  it('says a child with no age, and an included genre as one filter (#1040)', async () => {
-    const { user } = show()
-    await openAdjust(user)
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: copy.child }),
-      copy.childNoAge,
-    )
-    await onSheet(user, [['Drama', 1]])
-    expect(
-      screen.getByText(`${copy.alone} · com criança · + 1 filtro`),
-    ).toBeTruthy()
-  })
-})
-
-const CASA = {
-  household: 'casa-do-bruno',
-  name: 'Casa do Bruno',
-  members: ['bruno', 'iara'],
-  memberNames: ['Bruno', 'Iara'],
-  defaults: {},
-  services: [OFFERED[0]!, OFFERED[3]!],
-}
-const WITH_CASA: RequestOptions = {
-  ...OPTIONS,
-  households: [CASA],
-  services: OFFERED,
-}
-const chip = () =>
-  screen.getByRole('checkbox', { name: 'Só o que temos', hidden: true })
-
-describe('Só o que temos (#500)', () => {
-  it('from a Casa with services, names them and leaves them to the Casa', async () => {
-    render(
-      <NewSession
-        options={WITH_CASA}
-        draft={{
-          fields: { attendees: ['bruno'], household: 'casa-do-bruno' },
-          reading: null,
-        }}
-      />,
-    )
-    const form = screen.getByRole('form', { name: SESSIONS.form.label })
-    const user = userEvent.setup()
-    await openAdjust(user)
-    expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
-    await user.click(chip())
-    expect(posted(form as HTMLFormElement)).toMatchObject({
-      ok: { household: 'casa-do-bruno', onlyOurs: {} },
-    })
-    expect(screen.getAllByText(/só no que vocês têm/)).toHaveLength(1)
-  })
-
-  it('with no Casa, posts the services marked for this Session', async () => {
-    render(<NewSession options={{ ...OPTIONS, services: OFFERED }} />)
-    const form = screen.getByRole('form', { name: SESSIONS.form.label })
-    const user = userEvent.setup()
-    await openAdjust(user)
-    await user.click(chip())
-    await user.click(screen.getByRole('checkbox', { name: 'Globoplay' }))
-    await user.click(screen.getByRole('checkbox', { name: 'MUBI' }))
-    expect(posted(form as HTMLFormElement)).toMatchObject({
-      ok: { onlyOurs: { services: [307, 11] } },
-    })
-  })
-})
-
-describe('Só o que temos (#500), from a draft', () => {
-  it('with no Casa and no service marked, refuses it', async () => {
-    const { user, form } = show()
-    await openAdjust(user)
-    await user.click(chip())
-    expect(posted(form)).toEqual({ refused: 'servicos' })
-  })
-
-  it('comes on, counted on Ajustar and said on the bar, for a draft that asked it', () => {
-    render(
-      <NewSession
-        options={{ ...OPTIONS, services: OFFERED }}
-        draft={{
-          fields: { attendees: ['bruno'], onlyOurs: { services: [8] } },
-          reading: null,
-        }}
-      />,
-    )
-    expect(chip()).toHaveProperty('checked', true)
-    expect(adjustCount()).toBe(1)
-    expect(night()).toContain('só no que vocês têm')
-    expect(
-      screen.getByRole('checkbox', { name: 'Netflix', hidden: true }),
-    ).toHaveProperty('checked', true)
-  })
-})
-
-describe('“Mais alguém?” (#971)', () => {
-  it('says who came in, checked, when the form comes back with her', () => {
-    render(
-      <NewSession
-        options={OPTIONS}
-        draft={{ fields: { attendees: ['bruno', 'quim'] }, reading: null }}
-        added={{ person: 'quim' }}
-      />,
-    )
-    expect(notice().textContent).toBe(copy.addPerson.added('Quim'))
-    expect(screen.getByRole('checkbox', { name: 'Quim' })).toHaveProperty(
-      'checked',
-      true,
-    )
-  })
-})
-
-describe('today’s open Session (#548)', () => {
-  const TODAY = {
-    id: '2026-11-20-iara',
-    openedAt: '2026-11-20T23:05:00.000Z',
-    attendees: [
-      { person: 'bruno', name: 'Bruno', owner: true },
-      { person: 'iara', name: 'Iara', owner: false },
-    ],
-  }
-
-  it('asks to continue in it or open another only once the Dono presses Recomendar (#933)', async () => {
-    render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
-    const user = userEvent.setup()
-    await call(user, 'Iara')
-    expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
-    expect(screen.queryByRole('button', { name: copy.another })).toBeNull()
-    await user.click(screen.getByRole('button', { name: copy.submit }))
-    expect(screen.getByRole('alert').textContent).toContain(
-      copy.today(['Iara'], '20h05'),
-    )
-    const go = screen.getByRole('button', { name: copy.continueToday })
-    expect(go.getAttribute('name')).toBe('continuar')
-    expect(go.getAttribute('value')).toBe(TODAY.id)
-    // "Abrir outra" is no submit of its own: it sends the form pressed.
-    expect(
-      screen.getByRole('button', { name: copy.another }).getAttribute('type'),
-    ).toBe('button')
-    expect(screen.queryByRole('button', { name: copy.submit })).toBeNull()
-  })
-
-  it('adds a Pessoa with Enter in “Mais alguém?”, asking nothing about it (#971)', async () => {
-    const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
-    vi.stubGlobal('fetch', sent)
-    try {
-      render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
-      const user = userEvent.setup()
-      await call(user, copy.others.create)
-      await user.type(
-        screen.getByRole('textbox', {
-          name: new RegExp(copy.addPerson.label),
-        }),
-        'Rosa{Enter}',
-      )
-      expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
-      const body = sent.mock.calls[0]?.[1]?.body as FormData
-      expect(body.get('pessoa-nova')).toBe('Rosa')
-      expect(body.get('tecla')).toBe('enter')
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('asks nothing when the Presentes share only the Dono with it: Recomendar opens another (#1117)', async () => {
-    const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
-    vi.stubGlobal('fetch', sent)
-    try {
-      render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
-      const user = userEvent.setup()
-      await call(user, 'Quim')
-      await user.click(screen.getByRole('button', { name: copy.submit }))
-      expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
-      expect(
-        screen.queryByRole('button', { name: copy.continueToday }),
-      ).toBeNull()
-      expect(sent).toHaveBeenCalledOnce()
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('offers nothing with no open Session of today', () => {
-    render(<NewSession options={OPTIONS} />)
-    expect(
-      screen.queryByRole('button', { name: copy.continueToday }),
-    ).toBeNull()
-    expect(screen.getByRole('button', { name: copy.submit })).toBeTruthy()
   })
 })
