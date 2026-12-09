@@ -120,7 +120,10 @@ export function DeleteAccountLink({ href }: { href: string }) {
       <Panel id="excluir-conta" title={COPY.zone} lead={COPY.linkLead}>
         <a
           href={href}
-          className={buttonClass({ variant: 'danger', className: 'self-start' })}
+          className={buttonClass({
+            variant: 'danger',
+            className: 'self-start',
+          })}
         >
           <Icon name="trash" size={20} />
           {COPY.link}
