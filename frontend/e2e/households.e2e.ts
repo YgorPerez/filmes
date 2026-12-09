@@ -127,7 +127,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   // The Clima chips are on the page (#933).
   await expect(
     page
-      .getByRole('region', { name: 'Programa ou Clima' })
+      .getByRole('region', { name: 'Programa, Clima e tempo' })
       .getByRole('checkbox', { name: 'leve', includeHidden: true }),
   ).toBeChecked()
   // The Restrições are in "Ajustar", closed (#1157).

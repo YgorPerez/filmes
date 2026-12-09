@@ -6,6 +6,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
 import { Option } from './kit/option'
+import { Duration } from './new-session'
 import { RequestChoices } from './request-choices'
 import { REQUEST_CHOICES } from './request-choices.copy'
 import { SESSIONS } from './sessions.copy'
@@ -40,6 +41,7 @@ function Held({
             </Option>
           )
         }
+        time={<Duration maxDuration={120} />}
       />
     </form>
   )
@@ -64,7 +66,7 @@ export const NewSession: Story = {
       canvas.getByRole('radio', { name: SESSIONS.form.kinds.filme }),
     ).toBeChecked()
     const card = within(
-      canvas.getByRole('region', { name: SESSIONS.form.presetsAndMoods }),
+      canvas.getByRole('region', { name: SESSIONS.form.choices }),
     )
     const chips = card.getAllByRole('checkbox')
     await expect(chips[0]).toHaveAccessibleName('Encontro')

@@ -238,11 +238,11 @@ export const SESSIONS = {
     moods: 'Clima',
     moodsLead:
       'Os filmes do Clima vêm primeiro; nenhum sai da lista. Só de um Clima, ou nada dele, fica em Ajustar.',
-    /** The card with the Programas' chips (#402) before the Climas'
-     * (#1157). */
-    presetsAndMoods: 'Programa ou Clima',
-    presetsAndMoodsLead:
-      'Um Programa marca os Climas e as Restrições dele de uma vez. Os filmes do Clima vêm primeiro; nenhum sai da lista.',
+    /** The card's name (#1166): the Programas (#402), the Climas and the
+     * time, a group each. */
+    choices: 'Programa, Clima e tempo',
+    choicesNoPrograms: 'Clima e tempo',
+    presets: 'Programa',
     /** What a Programa marks, after its chip. */
     presetSummary: {
       since: (year: number) => `desde ${year}`,

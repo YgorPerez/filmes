@@ -411,7 +411,7 @@ test('a Dona edits and excludes the app’s Programas, and restores them', async
 
   // Nova Sessão's chips are her list: her Encontro, no Noite com as crianças.
   await page.goto('/sessoes/nova')
-  const chips = page.getByRole('region', { name: 'Programa ou Clima' })
+  const chips = page.getByRole('region', { name: 'Programa, Clima e tempo' })
   await expect(chips.getByRole('button', { name: /^Encontro/u })).toBeVisible()
   await expect(
     chips.getByRole('button', { name: /^Noite com as crianças/u }),
