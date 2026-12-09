@@ -8,6 +8,8 @@ import {
   fieldsOf,
   listStateOf,
 } from '#/content/list-filter-params'
+import { ADJUST } from './adjust.copy'
+import { activeFilters } from './ds/filter-state'
 import { SESSIONS } from './sessions.copy'
 
 // The Restrições a request form asks for so far, read from its fields:
@@ -27,12 +29,40 @@ const listed = (data: FormData, name: string) =>
     .map((word) => word.trim())
     .filter((word) => word !== '')
 
+/** A filter's value by its name in the sheet, or null when the page does
+ * not have it (a person a search found). */
+export type FilterLabel = (group: string, value: string) => string | null
+
+/** The list filters but the Climas: each one named, as "Ajustar" says it
+ * ("Drama", "sem Terror"), when `label` knows it (#1239), and the rest
+ * counted. */
+function filtersOf(
+  lists: ReturnType<typeof listStateOf>,
+  label: FilterLabel | undefined,
+): string[] {
+  const on = activeFilters(lists).filter((f) => f.group !== 'moods')
+  const named: string[] = []
+  let unnamed = 0
+  for (const filter of on) {
+    const name = label?.(filter.group, filter.value) ?? null
+    if (name === null) unnamed += 1
+    else named.push(filter.state === 'exclude' ? ADJUST.excluded(name) : name)
+  }
+  return unnamed > 0
+    ? [...named, SESSIONS.form.night.filters(unnamed)]
+    : named
+}
+
 /** The Restrições the form asks for so far, as the Cartaz's label says
- * them (#272), each one named (#1103); the filters counted. Without `withLists`, the
- * list filters stay out: "Ajustar" names each one itself (#1157). */
+ * them (#272), each one named (#1103); the filters named by `label`, or
+ * counted. Without `withLists`, the list filters stay out: "Ajustar"
+ * names each one itself (#1157). */
 export function limitsOf(
   data: FormData,
-  { withLists = true }: { withLists?: boolean } = {},
+  {
+    withLists = true,
+    label,
+  }: { withLists?: boolean; label?: FilterLabel } = {},
 ): string[] {
   const { night } = SESSIONS.form
   const filled = (name: string) => fieldText(data, name).trim() !== ''
@@ -46,9 +76,6 @@ export function limitsOf(
   const [since, until] = [year('desde'), year('ate')]
   const triggers = listed(data, 'gatilhos')
   const votes = fieldText(data, 'votos-minimos')
-  const filters = Object.entries(lists)
-    .filter(([group]) => group !== 'moods')
-    .reduce((n, [, values]) => n + Object.keys(values).length, 0)
   return [
     rating === '' ? null : night.minRating(Number(rating)),
     withLists && onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
@@ -64,7 +91,7 @@ export function limitsOf(
     filled('idioma') ? night.language(fieldText(data, 'idioma').trim()) : null,
     triggers.length > 0 ? night.triggers(triggers) : null,
     votes === '' ? null : night.minVotes(Number(votes)),
-    withLists && filters > 0 ? night.filters(filters) : null,
+    ...(withLists ? filtersOf(lists, label) : []),
   ].filter((item): item is string => item !== null)
 }
 
