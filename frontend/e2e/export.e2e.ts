@@ -126,7 +126,7 @@ test('Meu gosto downloads all her data as a ZIP (#605)', async ({ page }) => {
   await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados e apps' })
+    .getByRole('link', { name: 'Dados' })
     .click()
   const [file] = await Promise.all([
     page.waitForEvent('download'),
@@ -167,7 +167,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
   await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados e apps' })
+    .getByRole('link', { name: 'Dados' })
     .click()
   const [file] = await Promise.all([
     page.waitForEvent('download'),
@@ -187,7 +187,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
   await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados e apps' })
+    .getByRole('link', { name: 'Dados' })
     .click()
   const upload = page.getByRole('form', { name: 'Restaurar de um pacote' })
   await upload.locator('input[type=file]').setInputFiles(zip)

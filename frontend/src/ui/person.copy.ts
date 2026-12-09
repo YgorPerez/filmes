@@ -201,20 +201,21 @@ export const PERSON = {
       link: (connected: boolean) =>
         connected ? 'ver a conexão' : 'Conectar o Trakt',
     },
-    /** For an admin: why and where the CSVs go (#274, #276). */
-    movielens: (own: boolean, n: number, name: string) => {
-      const notes = n === 1 ? 'a Nota' : `as ${n.toLocaleString('pt-BR')} Notas`
-      return own
-        ? `Para levar ${notes} a outro serviço. No MovieLens, o CSV do IMDb entra em Import or Export Data, como avaliações do IMDb. No Letterboxd, o outro CSV leva as Notas e os Já vistos ao seu diário, pelo import de dados.`
-        : `Para levar ${notes} de ${name} a outro serviço. No MovieLens, o CSV do IMDb entra em Import or Export Data, como avaliações do IMDb. No Letterboxd, o outro CSV leva as Notas e os Já vistos ao diário de ${name}, pelo import de dados.`
-    },
+    /** For an admin: why and where the CSVs go (#274, #276). Without a
+     * number: the page's one count is her scale's (#1230). */
+    movielens: (own: boolean, name: string) =>
+      own
+        ? `Para levar as suas Notas a outro serviço. No MovieLens, o CSV do IMDb entra em Import or Export Data, como avaliações do IMDb. No Letterboxd, o outro CSV leva as Notas e os Já vistos ao seu diário, pelo import de dados.`
+        : `Para levar as Notas de ${name} a outro serviço. No MovieLens, o CSV do IMDb entra em Import or Export Data, como avaliações do IMDb. No Letterboxd, o outro CSV leva as Notas e os Já vistos ao diário de ${name}, pelo import de dados.`,
     retry: 'Baixar de novo:',
     retryImdb: 'CSV do IMDb',
     retryLetterboxd: 'CSV do Letterboxd',
     pending: (n: number) =>
       n === 1 ? '1 filme espera você' : `${n} filmes esperam você`,
     resolve: 'Resolver na fila',
-    list: (n: number) => (n === 1 ? 'Ver a Nota' : `Ver as ${n} Notas`),
+    /** The list's fold, without a number: the list holds every Nota in
+     * force, and the page's one count is her scale's (#1230). */
+    list: 'Ver as Notas, uma a uma',
     /** Her Notas in force beyond her scale's (#1044): the ones she said in
      * a conversation, that a Dono told or that the pairwise questions
      * asked, which the list shows and the count leaves out. */
@@ -452,6 +453,8 @@ export const PERSON = {
     empty:
       'Nenhum filme visto sem Nota. Os que têm Nota já contam como vistos.',
     add: 'Acrescentar Já visto',
+    /** The long list's fold (#1230). */
+    list: (n: number) => `Ver os ${n.toLocaleString('pt-BR')} Já vistos`,
     source: 'conversa com o Dono',
   },
   access: {
