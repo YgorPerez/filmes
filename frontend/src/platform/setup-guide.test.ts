@@ -123,6 +123,15 @@ describe('homeData', () => {
     const home = await homeData(BRUNO, fakeSource().source, list, ORIGIN)
     expect(home.latest?.id).toBe('2026-11-19-1')
   })
+
+  it('takes the latest her Conta sees when she was in none: the Sessões of a child she cares for (#1223)', async () => {
+    const list = [
+      session('2026-11-20-1', ['lia']),
+      session('2026-11-19-1', ['lia', 'teo']),
+    ]
+    const home = await homeData(BRUNO, fakeSource().source, list, ORIGIN)
+    expect(home.latest?.id).toBe('2026-11-20-1')
+  })
 })
 
 describe('homeData, on the shelf and a failing engine', () => {

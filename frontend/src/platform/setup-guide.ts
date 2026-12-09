@@ -118,10 +118,14 @@ export async function homeData(
   origin: string | undefined,
   shelf: HomeShelf = NO_SHELF,
 ): Promise<HomeData> {
-  const mine =
-    sessions?.filter((s) =>
-      s.attendees.some((a) => a.person === owner.person),
-    ) ?? []
+  const seen = sessions ?? []
+  const attended = seen.filter((s) =>
+    s.attendees.some((a) => a.person === owner.person),
+  )
+  // Hers first; with none, the latest her Conta sees: a Dono who only
+  // opened Sessões for the child she cares for is past the start too, and
+  // her home shows them, not the first visit's guide (#1223).
+  const mine = attended.length > 0 ? attended : seen
   // The latest still to tell comes first (#272): it is the one waiting
   // for her, with "Contar como foi" at hand.
   const latest = mine.find((s) => s.open) ?? mine[0] ?? null

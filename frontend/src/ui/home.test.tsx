@@ -18,6 +18,7 @@ import type {
 } from '#/platform/setup-guide'
 import { Home } from './home'
 import { HOME } from './home.copy'
+import { MyStartSections } from './my-start'
 import { SHOWS } from './show-progress.fixture'
 
 afterEach(cleanup)
@@ -202,54 +203,63 @@ describe('Home, the latest Sessão, its date and what comes next', () => {
 
 // Home, the setup guide:
 
-it('says what Meu gosto buys her only while it is pending', () => {
-  show(guiding())
-  expect(guide()!.textContent).toContain('a lista sai só com palpites')
-  cleanup()
-  show(guiding({ taste: 'done' }, 12))
-  expect(guide()!.textContent).not.toContain('palpites')
-  cleanup()
-  show(guiding({ taste: 'skipped' }))
-  expect(guide()!.textContent).not.toContain('palpites')
-})
-
-it('sends a Dono below the minimum of the ruler to the rating mode (#571)', () => {
-  show(guiding())
+it('sends the first visit below the minimum of the ruler to the rating mode, and from it on to Dar notas (#571)', () => {
+  show(guiding({}, 0))
   expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
   expect(screen.queryByRole('link', { name: 'Dar notas' })).toBeNull()
   cleanup()
-  // Meu gosto done with 12 Notas, still below the minimum.
-  show(guiding({ taste: 'done' }, 12))
-  expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
-})
-
-it('keeps "Dar notas" from the minimum of the ruler on (#571)', () => {
-  show(guiding({}, 4, false))
+  show(guiding({}, 0, false))
   expect(href('Dar notas')).toBe('/meu-gosto/notas')
   expect(
     screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
   ).toBeNull()
-  cleanup()
-  show(guiding({ taste: 'done' }, 25, false))
-  expect(
-    screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
-  ).toBeNull()
 })
 
-it('shows the guide to a new account only: once she was in a Sessão, it is gone, steps pending or not (#972)', () => {
-  show({ ...guiding({}, 12), latest: SESSION })
-  expect(guide()).toBeNull()
-  // The guide asks her name: a Dono with a Sessão is not asked again.
+it('has no guide from her first Nota or import on: the connector waits in Meu gosto (#1223)', () => {
+  for (const home of [
+    guiding({}, 12),
+    guiding({ taste: 'done' }, 5),
+    guiding({ taste: 'done' }, 0),
+  ]) {
+    render(<Home home={{ ...SET_UP, ...home }} name={<p>Seu nome?</p>} />)
+    expect(guide()).toBeNull()
+    expect(screen.queryByText('Conector no Claude')).toBeNull()
+    expect(screen.queryByText('Seu nome?')).toBeNull()
+    expect(href('Pedir filme')).toBe('/sessoes/nova')
+    expect(screen.getByText('Sua primeira Sessão aparece aqui.')).toBeTruthy()
+    cleanup()
+  }
+})
+
+it('shows the guide to a new account only: once she was in a Sessão, it is gone (#972)', () => {
   render(
     <Home
-      home={{ ...SET_UP, ...guiding(), latest: SESSION }}
+      home={{ ...SET_UP, ...guiding({}, 0), latest: SESSION }}
       name={<p>Como quer ser chamado?</p>}
     />,
   )
+  expect(guide()).toBeNull()
+  // The guide asks her name: a Dono with a Sessão is not asked again.
   expect(screen.queryByText('Como quer ser chamado?')).toBeNull()
 })
 
-describe('Home, the setup guide, the MCP URL and skipped steps', () => {
+describe('Meu gosto, the MCP URL and skipped steps', () => {
+  const start = (state: Parameters<typeof steps>[0] = {}) =>
+    render(
+      <MyStartSections
+        start={{
+          setup: {
+            steps: steps(state),
+            ratings: 4,
+            needed: 20,
+            fewRatings: true,
+          },
+          mcpUrl: 'https://cinema.example/mcp',
+        }}
+        person="bruno"
+      />,
+    )
+
   it('gives the MCP URL and how to add it in Claude, copies it and says where to paste', async () => {
     const writeText = vi.fn<(text: string) => Promise<void>>(
       async () => undefined,
@@ -258,7 +268,7 @@ describe('Home, the setup guide, the MCP URL and skipped steps', () => {
       value: { writeText },
       configurable: true,
     })
-    const { container } = show(guiding({ taste: 'done' }))
+    const { container } = start()
     expect(screen.getByText('https://cinema.example/mcp')).toBeTruthy()
     expect(container.textContent).toContain('Adicionar conector personalizado')
     expect(container.textContent).toContain('Este passo se marca sozinho')
@@ -277,7 +287,7 @@ describe('Home, the setup guide, the MCP URL and skipped steps', () => {
       value: { writeText: async () => Promise.reject(new Error('no')) },
       configurable: true,
     })
-    show(guiding({ taste: 'done' }))
+    start()
     await userEvent.click(
       screen.getByRole('button', { name: 'Copiar endereço' }),
     )
@@ -287,16 +297,10 @@ describe('Home, the setup guide, the MCP URL and skipped steps', () => {
   })
 
   it('keeps a skipped step closed on one line, "pulado · Retomar", with no "pular"', () => {
-    show(guiding({ taste: 'skipped' }))
-    const region = guide()!
-    expect(region.querySelector('input[value="taste"]')).toBeNull()
-    const summary = region.querySelector('summary')!
+    const { container } = start({ taste: 'skipped' })
+    expect(container.querySelector('input[value="taste"]')).toBeNull()
+    const summary = container.querySelector('summary')!
     expect(summary.textContent).toBe('Meu gostopulado · RetomarFechar')
-  })
-
-  it("leaves the engine's import step out: an import alone does not hold the guide open", () => {
-    show(guiding({ taste: 'done', connector: 'done' }))
-    expect(guide()).toBeNull()
   })
 })
 
@@ -340,7 +344,6 @@ describe('Home, the first visit (#1109)', () => {
   it('keeps what comes after for once she has a Nota', () => {
     show(guiding({}, 1))
     expect(href('Pedir filme')).toBe('/sessoes/nova')
-    expect(guide()!.textContent).toContain('Conector no Claude')
   })
 
   it('an import with no Nota counted yet opens the rest too', () => {
