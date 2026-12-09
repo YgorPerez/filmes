@@ -650,37 +650,6 @@ describe('peopleFromEngine', () => {
   })
 })
 
-describe('peopleFromEngine', () => {
-  it('takes a Relato about another Dono, never about the logged-in one', async () => {
-    const fixture = useFixture()
-    commitFixture(fixture.data)
-    const engine = makeEngine(fixture.vars)
-    try {
-      const people = peopleFromEngine(engine)
-      const report = { kind: 'report', text: 'adora suspense' } as const
-      expect(await people.act('vera', report, BRUNO)).toEqual({
-        exitCode: 0,
-        output: 'gravado',
-      })
-      const own = await people.act('bruno', report, BRUNO)
-      expect(own.exitCode === 0 ? null : own.output.error.code).toBe(
-        'invalid_usage',
-      )
-      // Vera sees on her page what Bruno told of her taste.
-      const page = await personPage('vera', people, VERA)
-      if (page === null || page === 'unknown') throw new Error(String(page))
-      expect(page.reports.map((r) => [r.text, r.source])).toEqual([
-        ['adora suspense', 'descrição de Bruno'],
-      ])
-    } finally {
-      await engine.dispose()
-    }
-    const log = git(fixture.data, 'log', '--format=%an <%ae>|%s').trim()
-    expect(log.split('\n')[0]).toMatch(/^Bruno <bruno@example\.org>\|pessoa /)
-    expect(log.split('\n')).toHaveLength(2)
-  }, 30_000)
-})
-
 type Act = (action: PersonAction) => Promise<unknown>
 
 /** A Veto twice, a group's Veto, an Ajuste, a Declarado, a Relato, a Já

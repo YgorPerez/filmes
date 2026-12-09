@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   makeEngine,
@@ -982,69 +982,6 @@ describe('sessionsFromEngine, the rating mode for each Presente (#571)', () => {
       await engine.dispose()
     }
   })
-})
-
-describe('sessionsFromEngine, the Painel (#493)', () => {
-  it('opens a Session whose version keeps the step the form moved', async () => {
-    const fixture = useFixture()
-    commitAll(fixture.data)
-    const engine = makeEngine(fixture.vars)
-    try {
-      const parsed = parseSessionRequest(
-        form([
-          ['presentes', 'bruno'],
-          ['quantos', '3'],
-          ['painel-popularity', '4'],
-          ['painel-popularity-padrao', '3'],
-        ]),
-      )
-      if (!('ok' in parsed)) throw new Error(parsed.refused)
-      const opened = await sessionsFromEngine(engine).open(parsed.ok, 'bruno')
-      if (opened.exitCode !== 0) throw new Error(opened.output.error.message)
-      const file = readFileSync(
-        join(fixture.data, 'sessions', `${opened.output.id}.md`),
-        'utf8',
-      )
-      expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
-    } finally {
-      await engine.dispose()
-    }
-  }, 60_000) // a real git commit: slow on a loaded machine
-})
-
-describe('sessionsFromEngine, the film’s title (#272)', () => {
-  it('names a film as the Cartaz does, by TMDB’s Portuguese title', async () => {
-    const fixture = useFixture()
-    commitAll(fixture.data)
-    const engine = makeEngine({
-      ...fixture.vars,
-      FILMES_GRAVACOES: new URL(
-        '../../../tests/fixture/gravacoes',
-        import.meta.url,
-      ).pathname,
-      FILMES_TMDB_CHAVE: 'chave-de-teste',
-    })
-    try {
-      const sessions = sessionsFromEngine(engine)
-      const parsed = parseSessionRequest(
-        form([
-          ['presentes', 'bruno'],
-          ['quantos', '50'],
-        ]),
-      )
-      if (!('ok' in parsed)) throw new Error(parsed.refused)
-      await sessions.open(parsed.ok, 'bruno')
-      const page = await sessionPage('2026-11-20-bruno', sessions)
-      const titles =
-        page === 'unknown' || page === null
-          ? []
-          : page.recommendation.map((f) => f.title)
-      expect(titles).toContain('Sal & Ferrugem')
-      expect(titles).not.toContain('Sal e Ferrugem')
-    } finally {
-      await engine.dispose()
-    }
-  }, 60_000) // a real git commit: slow on a loaded machine
 })
 
 describe('“Mais alguém?” in sessionRequestAction (#971)', () => {

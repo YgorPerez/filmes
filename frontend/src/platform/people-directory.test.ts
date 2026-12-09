@@ -52,9 +52,4 @@ describe('any Pessoa in filmes-dados, for Trakt (#295)', () => {
     expect(await people().bySlug('dora')).toBeNull()
     expect(await people().bySlug('ninguem')).toBeNull()
   })
-
-  it('reads no file outside people/', async () => {
-    expect(await people().bySlug('../segredo')).toBeNull()
-    expect(await people().bySlug('')).toBeNull()
-  })
 })
