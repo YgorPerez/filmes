@@ -117,27 +117,81 @@ function choicesOf(data: FormData): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-/** A section of the sheet: its title, then its fields. */
+/** A section of the sheet: its title, then its fields. The sections are
+ * the sheet's one level of structure (#1158): a rule and room between
+ * them, an `h3` each under the sheet's `h2`, and what is inside one (a
+ * filter group, the Grade de sementes) a step under it. `id` is where
+ * the sheet's jump row lands. */
 export function AdjustSection({
+  id,
   title,
   lead,
   children,
 }: {
+  id?: string
   title: string
   lead?: string
   children: ReactNode
 }) {
   const heading = useId()
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-xl">
+    <section id={id} aria-labelledby={heading} className={ADJUST_SECTION}>
       <div className="flex flex-col gap-xs">
-        <h3 id={heading} className="font-display text-title">
+        <h3 id={heading} className={ADJUST_TITLE}>
           {title}
         </h3>
         {lead && <p className="text-meta text-ink-2">{lead}</p>}
       </div>
       {children}
     </section>
+  )
+}
+
+/** A section's box: apart from the one before by the rule of the list
+ * around it, and landing under the jump row. */
+const ADJUST_SECTION =
+  'flex scroll-mt-16 flex-col gap-xl py-8 first:pt-0 last:pb-0'
+
+const ADJUST_TITLE = 'font-display text-title'
+
+/** The sections the jump row names, in the sheet's order. */
+const JUMPS = ['panel', 'filters', 'similar', 'people', 'constraints'] as const
+
+/** Where each lands: the section's id (the people's group is a filter
+ * group, named by its heading). */
+export const ADJUST_IDS = {
+  panel: 'ajustar-painel',
+  filters: 'ajustar-filtros',
+  similar: 'ajustar-parecido',
+  people: 'filtro-people',
+  constraints: 'ajustar-restricoes',
+} as const satisfies Record<(typeof JUMPS)[number], string>
+
+/** The jump row, stuck to the top of the sheet's scroll (#1158): the
+ * sheet is eight screens tall on a phone, and its last sections are the
+ * ones a night asks most (the Restrições). A tap scrolls to the section;
+ * nothing is hidden, the scroll is still one. */
+function Jumps({ shown }: { shown: ReadonlySet<(typeof JUMPS)[number]> }) {
+  return (
+    <nav
+      aria-label={ADJUST.jumpsLabel}
+      className="sticky -top-4 z-10 -mx-4 -mt-4 mb-xl flex gap-sm overflow-x-auto border-b border-line bg-raised px-4 py-2"
+    >
+      {JUMPS.filter((jump) => shown.has(jump)).map((jump) => (
+        <Button
+          key={jump}
+          variant="quiet"
+          className="shrink-0"
+          onClick={() =>
+            document
+              .getElementById(ADJUST_IDS[jump])
+              ?.scrollIntoView({ block: 'start' })
+          }
+        >
+          {ADJUST.jumps[jump]}
+        </Button>
+      ))}
+    </nav>
   )
 }
 
@@ -358,11 +412,23 @@ export function Adjust({
       filters={state}
       onChange={apply}
       onFound={learn}
+      rank={group.id === 'people' ? 'section' : 'sub'}
     />
   )
+  const jumps = new Set<(typeof JUMPS)[number]>([
+    'panel',
+    'similar',
+    'constraints',
+  ])
+  if (groups.lists.length > 0) jumps.add('filters')
+  if (groups.people.length > 0) jumps.add('people')
   const body = (
-    <div className="flex flex-col gap-3xl">
-      <AdjustSection title={DJ_PANEL.title} lead={DJ_PANEL.lead}>
+    <div className="flex flex-col divide-y divide-line">
+      <AdjustSection
+        id={ADJUST_IDS.panel}
+        title={DJ_PANEL.title}
+        lead={DJ_PANEL.lead}
+      >
         {sliders.map((slider) => (
           <SliderRow
             key={slider.name}
@@ -380,13 +446,12 @@ export function Adjust({
       </AdjustSection>
       {groups.lists.length > 0 && (
         <AdjustSection
+          id={ADJUST_IDS.filters}
           title={ADJUST.filters}
           lead={live ? FILTER_SHEET.hint : undefined}
         >
           {live ? (
-            <div className="divide-y divide-line">
-              {groups.lists.map(section)}
-            </div>
+            <div className="flex flex-col">{groups.lists.map(section)}</div>
           ) : (
             <FilterFields
               groups={groups.lists}
@@ -417,6 +482,7 @@ export function Adjust({
         className="scroll-mt-2xl rounded-card border border-rule bg-surface p-xl"
       >
         {!lists && <Hidden state={state} />}
+        <h2 className="mb-xl font-display text-title">{ADJUST.title}</h2>
         {body}
       </section>
     )
@@ -439,6 +505,7 @@ export function Adjust({
           />
         }
       >
+        <Jumps shown={jumps} />
         {body}
       </Sheet>
     </div>

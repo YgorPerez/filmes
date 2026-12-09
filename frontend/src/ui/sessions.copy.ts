@@ -196,6 +196,10 @@ export const SESSIONS = {
     /** Under the Presentes, before the links to the rating mode of
      * those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
+    /** With more than one of them: the names follow, each a link. */
+    fewRatingsMany: 'Poucas Notas, a lista acerta menos. Avaliar o que já viu:',
+    /** The Dono herself, among those names. */
+    ratingModeOwnShort: 'você',
     /** Under the Presentes of Nova Sessão (#971): a Pessoa made right
      * there, by name, and checked. */
     addPerson: {

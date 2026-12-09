@@ -235,29 +235,43 @@ function Added({
  * for the Dono herself (#571); none for whom is not coming (#971). */
 function FewRatings({ people }: { people: readonly SessionPerson[] }) {
   if (people.length === 0) return null
+  // Several of them (a Casa's members): one line of names, each still the
+  // whole sentence for the screen reader, not a column of sentences taller
+  // than the chips above it (#1158).
+  const many = people.length > 1
   return (
     <div className="flex flex-col gap-2xs rounded-md border border-line px-md py-sm text-caption">
-      <p className="text-fg-2">{SESSIONS.form.fewRatings}</p>
-      <ul className="flex flex-col">
-        {people.map((person) => (
-          <li key={person.person}>
-            <a
-              href={
-                person.owner
-                  ? RATING_MODE_PATH
-                  : ratingModeFor(person.person, person.childAge)
-              }
-              className={buttonVariants({
-                variant: 'link',
-                className: 'px-0',
-              })}
-            >
-              {person.owner
-                ? SESSIONS.form.ratingModeOwnLabel
-                : SESSIONS.form.ratingModeLabel(person.name)}
-            </a>
-          </li>
-        ))}
+      <p className="text-fg-2">
+        {many ? SESSIONS.form.fewRatingsMany : SESSIONS.form.fewRatings}
+      </p>
+      <ul className="flex flex-wrap gap-x-xl">
+        {people.map((person) => {
+          const label = person.owner
+            ? SESSIONS.form.ratingModeOwnLabel
+            : SESSIONS.form.ratingModeLabel(person.name)
+          return (
+            <li key={person.person}>
+              <a
+                href={
+                  person.owner
+                    ? RATING_MODE_PATH
+                    : ratingModeFor(person.person, person.childAge)
+                }
+                aria-label={many ? label : undefined}
+                className={buttonVariants({
+                  variant: 'link',
+                  className: 'px-0',
+                })}
+              >
+                {many
+                  ? person.owner
+                    ? SESSIONS.form.ratingModeOwnShort
+                    : person.name
+                  : label}
+              </a>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )

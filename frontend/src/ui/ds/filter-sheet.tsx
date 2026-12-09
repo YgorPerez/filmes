@@ -85,6 +85,21 @@ function useFound(
 /** How many chips a long group shows before "Ver todos". */
 export const GROUP_PREVIEW = 12
 
+/** How a group stands where it is drawn: `group`, one of the Filtros
+ * sheet's, an `h3` under the sheet's title; `sub`, a group inside a
+ * section of Nova Sessão's Ajustar (#1157), an `h4` under the section's
+ * `h3`; `section`, a group that is a section of Ajustar by itself (who
+ * made the film), with a section's title and room (#1158). */
+const RANKS = {
+  group: { heading: 'h3', title: 'text-title-s', box: 'py-4 first:pt-0' },
+  sub: { heading: 'h4', title: 'text-title-s', box: 'py-4 first:pt-0' },
+  section: {
+    heading: 'h3',
+    title: 'scroll-mt-16 font-display text-title',
+    box: 'py-8 first:pt-0 last:pb-0',
+  },
+} as const
+
 /** One group of the sheet: its title, its chips and its search. On its own
  * in Nova Sessão's Ajustar sheet (#1157). */
 export function FilterGroupSection({
@@ -92,12 +107,15 @@ export function FilterGroupSection({
   filters,
   onChange,
   onFound,
+  rank = 'group',
 }: {
   group: FilterGroup
   filters: FilterState
   onChange: (filters: FilterState) => void
   onFound?: (group: string, option: FilterOption) => void
+  rank?: keyof typeof RANKS
 }) {
+  const { heading: Heading, title, box } = RANKS[rank]
   const [all, setAll] = useState(false)
   const search = useFound(group.search, group.options)
   const on = activeCount(filters, group.id)
@@ -112,11 +130,11 @@ export function FilterGroupSection({
         )
   const heading = `filtro-${group.id}`
   return (
-    <section aria-labelledby={heading} className="py-4 first:pt-0">
+    <section aria-labelledby={heading} className={box}>
       <div className="mb-3 flex min-h-11 items-center gap-2">
-        <h3 id={heading} className="text-title-s">
+        <Heading id={heading} className={title}>
           {group.title}
-        </h3>
+        </Heading>
         {on > 0 && (
           <span className="text-caption text-fg-2">
             {FILTER_SHEET.groupCount(on)}
