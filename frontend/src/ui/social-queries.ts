@@ -1,9 +1,11 @@
+import { readArrivalsPage } from '#/content/arrivals'
 import { DIARY_PAGE_SIZE } from '#/content/diary-form'
 import { readMyDiary } from '#/content/diary'
 import { readFeedPage } from '#/content/feed'
 import { readFollowList } from '#/content/follows'
 import { readProfileDiary, readProfilePage } from '#/content/profile'
 import type { DiaryList } from '@filmes/engine'
+import type { ArrivalsScreenPage } from '#/platform/arrivals'
 import type { FeedScreenPage } from '#/platform/feed'
 import type { FollowListPage, FollowSide } from '#/platform/follows'
 import type { ProfileDiaryPage, ProfilePage } from '#/platform/profile'
@@ -28,6 +30,14 @@ export const feedQuery = () =>
     ['feed'],
     (before) => readFeedPage({ data: { before } }),
     (page: FeedScreenPage) => page.next,
+  )
+
+/** What arrived on the Serviços of the logged-in Dono's Casas (#1176). */
+export const arrivalsQuery = () =>
+  cursorListQuery(
+    ['chegou'],
+    (before) => readArrivalsPage({ data: { before } }),
+    (page: ArrivalsScreenPage) => page.next,
   )
 
 /** The logged-in Dono's Diário (`/diario`). */
@@ -82,7 +92,7 @@ export function followListView(
   }
 }
 
-/** The Perfil the pages hold: the first page's Perfil and Listas, and
+/** The Perfil the pages hold: the first page's Perfil, Favoritos and Listas, and
  * her Diário on every page read; null when the first could not be read. */
 export function profileView(
   pages: ReadonlyArray<ProfilePage | ProfileDiaryPage | 'unknown' | null>,
@@ -95,6 +105,7 @@ export function profileView(
   return {
     profile: first.profile,
     lists: first.lists,
+    favorites: first.favorites,
     diary: {
       entries: read.flatMap((page) => page.diary.entries),
       counts: Object.fromEntries(

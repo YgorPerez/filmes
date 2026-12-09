@@ -5,6 +5,7 @@ import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowButton } from './follow-button'
 import { ProfileScreen, ProfileSkeleton } from './profile'
+import { ProfileFavorites } from './profile-favorites'
 import { dark } from './ds/theme-decorators'
 import { PROFILE } from './profile.copy'
 
@@ -39,6 +40,7 @@ const meta = {
       memberSince: '2026-11-02',
       public: true,
       counts: { diary: 3, lists: 0, followers: 0, following: 0 },
+      favorites: [],
     },
     diary: {
       more: true,
@@ -101,6 +103,29 @@ export const LastPage: Story = {
   },
 }
 
+/** Her Favoritos (#1174) over her Diário, as the route puts them. */
+export const WithFavorites: Story = {
+  args: {
+    favorites: (
+      <ProfileFavorites
+        favorites={[
+          { film: 'tt9000101', title: 'O Farol de Areia', year: 2012 },
+          { film: 'tt9000102', title: 'Maré Baixa', year: 2015 },
+          { film: 'tt9000103', title: 'Cidade de Vidro', year: 2018 },
+          { film: 'tt9000104', title: 'As Horas Lentas', year: 2021 },
+        ].map((favorite) => ({ ...favorite, poster: null }))}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('heading', { name: 'Favoritos' })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Cidade de Vidro (2018)' }),
+    ).toHaveAttribute('href', '/filme/tt9000103')
+  },
+}
+
 export const NoEntries: Story = {
   args: {
     profile: {
@@ -109,6 +134,7 @@ export const NoEntries: Story = {
       memberSince: '2026-12-01',
       public: true,
       counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      favorites: [],
     },
     diary: { more: false, entries: [] },
   },
@@ -136,6 +162,7 @@ export const OwnNew: Story = {
       memberSince: '2026-12-06',
       public: true,
       counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      favorites: [],
     },
     diary: { more: false, entries: [] },
   },
@@ -156,6 +183,7 @@ export const OwnClosed: Story = {
       memberSince: '2026-11-02',
       public: false,
       counts: { diary: 1, lists: 0, followers: 0, following: 0 },
+      favorites: [],
     },
     diary: {
       more: false,

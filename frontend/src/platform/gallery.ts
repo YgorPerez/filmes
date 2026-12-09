@@ -25,6 +25,11 @@ import {
   type GallerySearch,
 } from '#/content/gallery-search'
 import { appEngine, logEngineError } from './engine'
+import {
+  galleryServiceRow,
+  withRowServices,
+  type GalleryService,
+} from './gallery-services'
 
 /** One poster of the grid. */
 export interface GalleryFilm {
@@ -48,6 +53,9 @@ export interface GalleryFilm {
  * sheet offers before a search. */
 export type GalleryOptions = BrowseOptions & {
   readonly tags: ReadonlyArray<PopularTag>
+  /** The row of logos over the grid (#1177): the Casa's Serviços, or the
+   * most common of Brazil. */
+  readonly serviceRow: ReadonlyArray<GalleryService>
 }
 
 /** One page of the Galeria: what the app's infinite query holds. */
@@ -108,6 +116,27 @@ function knownMoods(
   return withListState(search, { ...state, moods })
 }
 
+/** The filters' choices as the first page gives them: the engine's, the
+ * tags the sheet offers and the row of service logos (#1177). */
+async function firstPageOptions(
+  engine: Engine,
+  person: string,
+  options: BrowseOptions,
+): Promise<GalleryOptions> {
+  const [tags, serviceRow] = await Promise.all([
+    engine
+      .run(popularTags(), { owner: person })
+      .then((o) => valueOf(o)?.tags ?? []),
+    galleryServiceRow(engine, person),
+  ])
+  return {
+    ...options,
+    services: withRowServices(options.services, serviceRow),
+    tags,
+    serviceRow,
+  }
+}
+
 /** The page of the Galeria `search` asks for after `cursor` (the first
  * without one), as the Pessoa `person` (who looks) sees it, "Já vi" and
  * "Na minha lista" about `subject` (whoever looks, but in the rating mode,
@@ -135,13 +164,11 @@ export async function galleryPage(
   if (options === null || page === null) return null
   const ids = page.films.map((film) => film.id)
   const about = { person: subject, films: ids }
-  const [cards, seen, lists, tags] = await Promise.all([
+  const [cards, seen, lists, first] = await Promise.all([
     engine.run(filmCards(ids), owner).then(valueOf),
     engine.run(personSeenOf(about), owner).then(valueOf),
     engine.run(personWatchlistOf(about), owner).then(valueOf),
-    cursor === undefined
-      ? engine.run(popularTags(), owner).then((o) => valueOf(o)?.tags ?? [])
-      : null,
+    cursor === undefined ? firstPageOptions(engine, person, options) : null,
   ])
   const cardOf = new Map(cards?.map((card) => [card.id, card]))
   return {
@@ -159,7 +186,7 @@ export async function galleryPage(
     ...(page.streaming !== undefined && { streaming: page.streaming }),
     ...(page.warnings !== undefined &&
       page.warnings.length > 0 && { warnings: page.warnings }),
-    ...(cursor === undefined && { options: { ...options, tags: tags ?? [] } }),
+    ...(first !== null && { options: first }),
   }
 }
 

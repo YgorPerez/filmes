@@ -92,6 +92,7 @@ function SheetContent({
       page={page}
       friends={state.data.friends}
       providers={state.data.providers}
+      social={state.data.social}
       heading="h2"
       {...after}
     />
@@ -112,10 +113,7 @@ function NoFilm({ unknown }: { unknown: boolean }) {
 
 /** The routes of a title's own page, whose read-ahead an action in the
  * sheet makes old. */
-const TITLE_ROUTES: ReadonlySet<string> = new Set([
-  '/_owner/filme/$id',
-  '/_owner/serie/$id',
-])
+const TITLE_ROUTES: ReadonlySet<string> = new Set(['/filme/$id/', '/serie/$id'])
 
 /** The sheet of film `id`, read by its query; an action's answer that
  * comes back to the film stays here. */

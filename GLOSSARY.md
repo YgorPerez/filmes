@@ -282,6 +282,10 @@ Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomenda�
 **Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
 O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
 
+**Dica** [tip, `Tip`, `tip`]:
+Um filme só para uma Pessoa, fora de uma Sessão: ela diz filme ou série, um Clima e onde quer ver, e sai um, sorteado entre os primeiros da Recomendação dela sozinha. Não abre Sessão nem grava Fato (#1179).
+_Evitar_: sugestão (é o Hoje é este), palpite (é a Evidência sem Fato), Aposta
+
 **País do filme** [main country, `main_countries`]:
 O único país a que um filme pertence no filtro de país e nas Estatísticas, escolhido no `rebuild` entre os países de origem dele (P495): aquele em que um idioma original do filme é oficial (`config/official_languages.toml`); com dois ou mais assim, ou nenhum, o primeiro listado. A Ficha técnica continua listando todos os países (#1155).
 
@@ -435,7 +439,7 @@ O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece 
 _Evitar_: assistido, histórico
 
 **Favorito** [favorite, `favoritesSet`]:
-Um dos até 4 filmes que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660).
+Um dos até 4 filmes que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660). É público com o Perfil dela, e a página do filme diz quem o tem entre os Favoritos (#1174).
 _Evitar_: preferido, top 4
 
 **Abertura no Stremio** [stremio_open, `stremioOpened`]:
@@ -473,7 +477,7 @@ O Aviso de que uma Sessão começou com a Pessoa: quando um Dono abre a Sessão,
 _Evitar_: chamado, convocação
 
 **Chegou** [arrival, `arrival`, `arrivals`]:
-O Aviso de que um filme da Watchlist de alguém da Casa chegou a um dos Serviços dela: por assinatura, grátis ou com anúncios, onde na última conferência não estava. Vai a cada membro, "Sal e Ferrugem chegou na Netflix", e leva à página do filme; uma vez por filme e Casa, nunca mais (`arrivals:` no arquivo da Casa, com a data). A primeira conferência de um filme só anota o que viu (#657).
+O Aviso de que um filme da Watchlist de alguém da Casa, ou da Lista da Casa (#1176), chegou a um dos Serviços dela: por assinatura, grátis ou com anúncios, onde na última conferência não estava. Vai a cada membro, "Sal e Ferrugem chegou na Netflix", e leva à página do filme; uma vez por filme e Casa, nunca mais (`arrivals:` no arquivo da Casa, com a data). A primeira conferência de um filme só anota o que viu (#657). A página Chegou (`/chegou`, `householdArrivals`, #1176) lista o que chegou às Casas do Dono, por dia.
 _Evitar_: alerta de chegada, disponível
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:

@@ -6,7 +6,8 @@
 // who stops being Dono is out at once.
 //
 // Routes, all under `/auth/`:
-//   GET  /auth/google    starts the Google login
+//   GET  /auth/google    starts the Google login; `?voltar=` is the title's
+//                        page it comes back to (#1175)
 //   GET  /auth/callback  Google's return, shared by the web login and the
 //                        MCP connector's `/oauth/authorize` (#120)
 //   POST /auth/logout    ends the session
@@ -15,6 +16,7 @@
 import { randomBytes } from 'node:crypto'
 import type { ClaimByLink, GoogleIdentity } from '@filmes/engine'
 import { isClaimKey } from '#/content/claim-link-address'
+import { loginBack } from '#/content/login-back'
 import { claimLanding, claimsFromEngine } from './claim-link'
 import { openAuthDatabase, tokenHash as hash } from './auth-database'
 import {
@@ -181,7 +183,10 @@ export class Auth {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/auth/')) return null
     if (url.pathname === '/auth/google' && request.method === 'GET')
-      return this.start(url.searchParams.get('reivindicar'))
+      return this.start(
+        url.searchParams.get('reivindicar'),
+        url.searchParams.get('voltar'),
+      )
     if (url.pathname === '/auth/callback' && request.method === 'GET')
       return this.callback(request)
     if (url.pathname === '/auth/logout' && request.method === 'POST')
@@ -191,12 +196,13 @@ export class Auth {
     return plain(404, 'Página não encontrada.')
   }
 
-  /** The web login, or the claim of a Link de reivindicação (#521). */
-  private start(chave: string | null) {
+  /** The web login, which keeps the title's page it comes back to
+   * (#1175), or the claim of a Link de reivindicação (#521). */
+  private start(chave: string | null, back: string | null) {
     if (!this.google) return refused('indisponivel')
     return isClaimKey(chave) && this.options.claims
       ? this.google.start('claim', chave)
-      : this.google.start('web')
+      : this.google.start('web', loginBack(back) ?? '')
   }
 
   private async callback(request: Request) {
@@ -219,7 +225,7 @@ export class Auth {
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
     if (signed.kind === 'limited') return refused('muitas-contas', [clear])
-    return redirect('/', [
+    return redirect(loginBack(result.payload) ?? '/', [
       this.createSession(request, signed.login.email, signed.account),
       clear,
     ])

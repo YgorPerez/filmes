@@ -1,12 +1,13 @@
-import type {
-  CastMember,
-  DetailEntity,
-  FilmCrew,
-  FilmDetails,
-} from '@filmes/engine'
+import type { CastMember, DetailEntity, FilmDetails } from '@filmes/engine'
 import { useId, type ReactNode } from 'react'
 import { AgeRating } from './age-rating'
 import { FILM_DETAILS } from './film-details.copy'
+import {
+  CREW_ROLES,
+  hasDetails,
+  SECTION_IDS,
+  SECTION_SCROLL,
+} from './film-sections'
 
 // The Ficha técnica of the film page (#990), in the design system: what
 // the Catálogo knows of the film beyond its head (#561), a row only for
@@ -21,14 +22,6 @@ interface Row {
   readonly label: string
   readonly content: ReactNode
 }
-
-const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = [
-  'director',
-  'writer',
-  'cinematography',
-  'producer',
-  'music',
-]
 
 // A name in a line of text, its hit area 44px tall.
 const PERSON_LINK =
@@ -174,15 +167,14 @@ function Cast({ cast }: { cast: ReadonlyArray<CastMember> }) {
 
 export function FilmViewDetails({ details }: { details: FilmDetails }) {
   const heading = useId()
+  if (!hasDetails(details)) return null
   const rows = rowsOf(details)
-  if (
-    rows.length === 0 &&
-    details.cast.length === 0 &&
-    details.tags.length === 0
-  )
-    return null
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-4">
+    <section
+      id={SECTION_IDS.details}
+      aria-labelledby={heading}
+      className={`flex flex-col gap-4 ${SECTION_SCROLL}`}
+    >
       <h2 id={heading} className="text-title-m">
         {FILM_DETAILS.heading}
       </h2>

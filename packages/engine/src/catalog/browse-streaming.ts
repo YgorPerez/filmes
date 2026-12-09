@@ -3,7 +3,8 @@
 // cannot be a WHERE over the whole Catálogo: the engine walks the other
 // filters' result in the page's order, asks each film's offers and keeps
 // the ones a service offers by subscription, free or with ads, as Só o que
-// temos does (#496); rent and buy do not count. A page stops when it is
+// temos does (#496); rent and buy count only when the request's offer types
+// ask for them (#1177). A page stops when it is
 // full or after `[watch_providers] reach` films looked at, and the cursor
 // goes on from the last film looked at. Without the TMDB key the filter is
 // off, with a warning.
@@ -36,29 +37,60 @@ export interface BrowseStreaming {
 const STREAMING_OFF =
   'O filtro de streaming não vale agora: sem a chave do TMDB (FILMES_TMDB_CHAVE), não há como saber onde cada filme está.'
 
+/** The kinds of offer a service filter may count (#1177): by
+ * subscription, free or with ads (TMDB's `free` and `ads`), for rent and
+ * to buy. */
+export const OFFER_TYPES = ['subscription', 'free', 'rent', 'buy'] as const
+export type OfferType = (typeof OFFER_TYPES)[number]
+
+/** What counts when the request names no offer type: as Só o que temos. */
+const DEFAULT_OFFER_TYPES: ReadonlyArray<OfferType> = ['subscription', 'free']
+
 /** The services part of the list filters (#988), for the caller that asks
  * TMDB. */
 export interface ServiceFilter {
   readonly include: ReadonlySet<number> | null
   readonly exclude: ReadonlySet<number> | null
+  /** The offers that count (#1177); the default ones when absent or
+   * empty. */
+  readonly types?: ReadonlyArray<OfferType>
 }
 
-const offered = (offers: WatchProviders, services: ReadonlySet<number>) =>
-  [...offers.flatrate, ...offers.free, ...offers.ads].some((offer) =>
-    services.has(offer.id),
+const OFFERS_OF: Readonly<
+  Record<OfferType, (offers: WatchProviders) => WatchProviders['flatrate']>
+> = {
+  subscription: (offers) => offers.flatrate,
+  free: (offers) => [...offers.free, ...offers.ads],
+  rent: (offers) => offers.rent,
+  buy: (offers) => offers.buy,
+}
+
+const typesOf = (filter: ServiceFilter) =>
+  filter.types === undefined || filter.types.length === 0
+    ? DEFAULT_OFFER_TYPES
+    : filter.types
+
+const offered = (
+  offers: WatchProviders,
+  services: ReadonlySet<number>,
+  types: ReadonlyArray<OfferType>,
+) =>
+  types.some((type) =>
+    OFFERS_OF[type](offers).some((offer) => services.has(offer.id)),
   )
 
 /** Whether a film with these Brazilian offers (null: unknown) passes the
- * services: on one included (when any is) and on none excluded. */
+ * services: on one included (when any is) and on none excluded, by an
+ * offer of the filter's types. */
 export const passesServices = (
   offers: WatchProviders | null,
   filter: ServiceFilter,
 ): boolean =>
   (filter.include === null ||
-    (offers !== null && offered(offers, filter.include))) &&
+    (offers !== null && offered(offers, filter.include, typesOf(filter)))) &&
   (filter.exclude === null ||
     offers === null ||
-    !offered(offers, filter.exclude))
+    !offered(offers, filter.exclude, typesOf(filter)))
 
 /** Whether the filter can run: without the TMDB key it warns and is off. */
 export const streamingOn: Effect.Effect<boolean, never, Environment | Run> =

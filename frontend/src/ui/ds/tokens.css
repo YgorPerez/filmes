@@ -110,7 +110,7 @@
   --radius-seat-top: 12px;
   --radius-seat-bottom: 5px;
 
-  /* Motion: one curve, three lengths. */
+  /* Motion: one curve, for everything that moves. */
   --ease-house: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-pulse-soft: pulse-soft 1.4s ease-in-out infinite;
   @keyframes pulse-soft {
@@ -172,16 +172,25 @@
   --color-scrim: rgb(19 12 16 / 0.62);
 }
 
-/* The house lights: durations named once, read by the pieces. */
+/* The durations, named once and read by the pieces: `state` for a chip or
+ * a button that changes, `sheet` for a sheet or a dialog that opens or
+ * closes, the dimmed room behind it included (#1178: 260ms, and 360ms for
+ * the room, made every sheet take 400ms to settle). */
 :root {
   --duration-state: 120ms;
-  --duration-sheet: 260ms;
-  --duration-lights: 360ms;
+  --duration-sheet: 200ms;
+}
+
+/* What is chosen inside a sheet or a dialog shows at once (#1178): the
+ * chip, the segment and the button there change with no transition. */
+dialog {
+  --duration-state: 0ms;
 }
 
 /* The sheet's one authored moment (`ds/sheet.tsx`): it rises while the
- * house lights go down behind it, and both reverse on close. From 900px the
- * full sheet slides in from the right. Reduced motion: it just appears. */
+ * house lights go down behind it, in the same time, and both reverse on
+ * close. From 900px the full sheet slides in from the right. Reduced
+ * motion: it just appears. */
 .ds-sheet {
   translate: 0 100%;
   transition:
@@ -213,9 +222,9 @@
 .ds-sheet::backdrop {
   background-color: transparent;
   transition:
-    background-color var(--duration-lights) var(--ease-house),
-    overlay var(--duration-lights) allow-discrete,
-    display var(--duration-lights) allow-discrete;
+    background-color var(--duration-sheet) var(--ease-house),
+    overlay var(--duration-sheet) allow-discrete,
+    display var(--duration-sheet) allow-discrete;
 }
 .ds-sheet[open]::backdrop {
   background-color: var(--color-scrim);

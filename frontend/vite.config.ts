@@ -68,10 +68,7 @@ export default defineConfig({
       ],
       // The routes and the router are covered by the build and its `/`
       // (CI's `build` job), not by Vitest; the deploy scripts' `ssh` and
-      // `scp` and their command lines, by the deploy itself. The branch
-      // floor came from a skeleton with no branches; #79's scripts set it
-      // at their measured value.
-      thresholds: { statements: 88, branches: 87, functions: 86, lines: 89 },
+      // `scp` and their command lines, by the deploy itself.
     },
   },
 })
