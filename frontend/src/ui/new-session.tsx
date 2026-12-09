@@ -35,11 +35,16 @@ import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
 import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
-import { Adjust, ADJUST_IDS, AdjustSection, choicesOf } from './adjust'
-import { adjustRefused, limitsOf } from './request-limits'
+import { Adjust, AdjustSection } from './adjust'
+import { adjustRefused } from './request-limits'
+import {
+  ADJUST_IDS,
+  presentOf,
+  requestOf,
+  type NightExtras,
+} from './request-summary'
 import { CHOICE_TITLE, RequestChoices } from './request-choices'
 import { SeedGrid, useSeedGrid } from './seed-grid'
-import { SEED_GRID } from './seed-grid.copy'
 import { startingTags, tagsSummary } from './tag-chips'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
@@ -48,8 +53,8 @@ import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { buttonVariants as pillVariants } from './kit/button-variants'
-import { MarkText, Option, PRESSED_PILL } from './kit/option'
+import { MarkText, Option } from './kit/option'
+import { CHOICE_PILL } from './kit/choice-pill'
 import { PresentChild } from './present-child'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
@@ -69,7 +74,7 @@ import {
   SessionFilmLookup,
   type ChosenFilm,
 } from './film-lookup'
-import { durationOf, movedSteps, presetSummary } from './preset-summary'
+import { movedSteps, presetSummary } from './preset-summary'
 import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
@@ -287,39 +292,6 @@ const ruleChoice = (rule: Asked['rule']) =>
     (choice) => RULE_CHOICES[choice] === (rule ?? 'default'),
   )
 
-/** The Presentes the form holds: the chips marked, and never the select
- * of "Chamar mais alguém" left on "Escolha" (#1156). */
-export const presentOf = (data: FormData) =>
-  data
-    .getAll('presentes')
-    .map(String)
-    .filter((slug) => slug !== '')
-
-/** What the night line says besides the form's own fields: the Painel's
- * steps and tags and the films of "Parecido com", which live in the page's
- * state (#1166). */
-export type NightExtras = {
-  steps: readonly string[]
-  tags: readonly string[]
-  similar: readonly string[]
-}
-
-/** What the form asks besides who: the kind, the Climas (on the page
- * since #933), the duration, what "Ajustar" holds off its default and the
- * Restrições, as the shelf label would say them. */
-export function requestOf(data: FormData, extras: NightExtras): string[] {
-  return [
-    data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,
-    ...data.getAll('climas').map(String),
-    durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
-    ...extras.steps,
-    ...extras.tags,
-    extras.similar.length > 0 ? SEED_GRID.summary(extras.similar) : null,
-    ...limitsOf(data),
-    ...choicesOf(data),
-  ].filter((item): item is string => item !== null)
-}
-
 /** The night the form asks for so far: who ("você", "vocês dois"), then
  * the request. It is the one summary of the request (#1166): the "Ajustar"
  * button only counts. */
@@ -515,6 +487,50 @@ function useRequestPost(refusal: SessionRequestRefusal | undefined) {
   return { refused, alert, ...useFetchForm(onAnswer) }
 }
 
+/** Who watches: the Casa, its chips and "Chamar mais alguém", then the
+ * child's age when no Programa asks it. */
+function Who({
+  options,
+  asked,
+  added,
+  busy,
+  child,
+}: {
+  options: RequestOptions
+  asked: ReturnType<typeof startingFields>
+  added: PersonAdded
+  busy: string | null
+  child: boolean
+}) {
+  const households = options.households ?? []
+  return (
+    <>
+      <AttendeeOptions
+        people={options.people}
+        selected={asked.attendees}
+        chips={households.find((h) => h.household === asked.household)?.members}
+        household={
+          <HouseholdChips
+            households={households}
+            chosen={asked.household}
+            sliders={options.sliders}
+            busy={busy !== null}
+          />
+        }
+        add={added}
+        busy={busy === 'acrescentar-pessoa'}
+      />
+      {child && (
+        <PresentChild
+          people={options.people}
+          selected={asked.attendees ?? []}
+          off={asked.child === false}
+        />
+      )}
+    </>
+  )
+}
+
 function NewSessionForm({
   options,
   similar,
@@ -584,31 +600,13 @@ function NewSessionForm({
         </div>
       )}
       <PostFailed failed={failed} />
-      <AttendeeOptions
-        people={options.people}
-        selected={asked.attendees}
-        chips={
-          options.households?.find((h) => h.household === asked.household)
-            ?.members
-        }
-        household={
-          <HouseholdChips
-            households={options.households ?? []}
-            chosen={asked.household}
-            sliders={options.sliders}
-            busy={busy !== null}
-          />
-        }
-        add={added}
-        busy={busy === 'acrescentar-pessoa'}
+      <Who
+        options={options}
+        asked={asked}
+        added={added}
+        busy={busy}
+        child={childUp === null}
       />
-      {childUp === null && (
-        <PresentChild
-          people={options.people}
-          selected={asked.attendees ?? []}
-          off={asked.child === false}
-        />
-      )}
       <RequestChoices
         kind={asked.kind === 'show' ? 'show' : 'film'}
         moods={options.moods}
@@ -720,13 +718,6 @@ const fill = (input: HTMLInputElement, value: string) => {
   )?.set?.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
-
-/** A choice that is a button (a Programa, a time): the pill of a Clima's
- * option, marked the same way (#1166), with the room of its ✓ kept. */
-const CHOICE_PILL = pillVariants({
-  variant: 'option',
-  className: `gap-sm ${PRESSED_PILL} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`,
-})
 
 /** A chip of the duration: pressed, with its ✓. */
 function TimeChip({
