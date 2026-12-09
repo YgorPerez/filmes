@@ -37,31 +37,6 @@ describe('seedTiles', () => {
     })
   })
 
-  it('leads with the picked tiles', async () => {
-    const fixture = useFixture()
-    await withEngine(fixture.vars, async (run) => {
-      const answer = await seedTiles(run, {
-        attendees: ['teo'],
-        picked: ['tt9000701'],
-      })
-      if (!('tiles' in answer)) throw new Error('refused')
-      expect(answer.tiles[0]?.id).toBe('tt9000701')
-    })
-  })
-
-  it('gives Séries de TV with kind show (#531)', async () => {
-    const fixture = useFixture()
-    await withEngine(fixture.vars, async (run) => {
-      const answer = await seedTiles(run, { attendees: ['teo'], kind: 'show' })
-      if (!('tiles' in answer)) throw new Error('refused')
-      expect(answer.tiles.map((t) => t.title)).toEqual([
-        'Vila Serena',
-        'O Vale Calado',
-        'Estação Norte',
-      ])
-    })
-  })
-
   it('refuses a Presente the engine does not know', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (run) => {

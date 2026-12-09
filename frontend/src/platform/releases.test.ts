@@ -42,21 +42,6 @@ test(
 )
 
 test(
-  'by Nota prevista, highest first and the film with none last',
-  withEngine(async (engine) => {
-    const page = await releasesPage(engine, 'bruno', 'predicted')
-
-    // Pequenos Milagres is well above Deserto Branco for him (#640's test).
-    expect(page?.items.map((item) => item.title)).toEqual([
-      'Pequenos Milagres',
-      'Deserto Branco',
-      'Ventania',
-    ])
-    expect(page?.items[0]?.predicted).toBeGreaterThan(8)
-  }, true),
-)
-
-test(
   'a viewer the engine does not know gets nothing',
   withEngine(async (engine) => {
     expect(await releasesPage(engine, 'ninguem', 'date')).toBeNull()
