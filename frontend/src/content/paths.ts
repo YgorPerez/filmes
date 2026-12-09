@@ -29,6 +29,10 @@ const query = (year: number | null, kind: StatsKind) => {
   return parts.length === 0 ? '' : `?${parts.join('&')}`
 }
 
+/** The example `/entrar` links to (#1178): a made-up night's Cartaz, open
+ * to anyone (`routes/exemplo.tsx`). */
+export const EXAMPLE_PATH = '/exemplo'
+
 export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`

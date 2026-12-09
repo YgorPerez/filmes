@@ -38,6 +38,14 @@ describe('Login', () => {
     expect(html).not.toContain('Entre com a sua conta Google')
   })
 
+  it('links to the example Cartaz, above the sign-in card', () => {
+    const html = renderToStaticMarkup(<Login />)
+    const example = html.indexOf('<a href="/exemplo"')
+    expect(html).toMatch(/<a href="\/exemplo"[^>]*>Ver um exemplo<\/a>/u)
+    expect(example).toBeGreaterThan(-1)
+    expect(example).toBeLessThan(html.indexOf('<h1 id="entrar"'))
+  })
+
   it('leaves the access line out when the refusal already says it', () => {
     expect(renderToStaticMarkup(<Login refusal="reivindicar" />)).not.toContain(
       LOGIN.access,
