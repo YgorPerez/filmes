@@ -13,7 +13,7 @@ import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert } from './kit/status'
 import { NewSessionLink } from './session-parts'
-import { GROUP_STATS, percent, YOU } from './group-stats.copy'
+import { capitalized, GROUP_STATS, percent, YOU } from './group-stats.copy'
 import { membersOf, nameIn, type Member } from './group-members'
 import { GROUP_YEAR_IN_REVIEW } from './group-year-in-review.copy'
 
@@ -39,6 +39,7 @@ export function GroupStatsScreen({
 }) {
   const members = membersOf(
     page?.people ?? slugs.map((slug) => ({ slug, name: slug })),
+    viewer,
   )
   const names = viewerFirst(members, viewer)
   return (
@@ -65,6 +66,7 @@ export function GroupStatsScreen({
           stats={page.stats}
           covers={page.covers}
           members={members}
+          names={page.names}
         />
       )}
     </Screen>
@@ -81,13 +83,18 @@ const viewerFirst = (members: readonly Member[], viewer?: string) =>
 export function GroupStatsSections({
   stats,
   covers,
-  members,
+  members: asked,
+  names,
 }: {
   stats: GroupStats
   covers: GroupStatsPage['covers']
+  /** The Dono who looks as "você" (#1233). */
   members: readonly Member[]
+  names: GroupStatsPage['names']
 }) {
-  const name = nameIn(members)
+  const name = nameIn(asked, names)
+  /** Each one as a label starts: "Você". */
+  const members = asked.map((m) => ({ ...m, name: capitalized(m.name) }))
   const group = members.length > 1
   return (
     <>
@@ -102,7 +109,7 @@ export function GroupStatsSections({
           <BarList
             caption={GROUP_STATS.pickedBy.caption}
             items={stats.pickedBy.map((p) => ({
-              label: name(p.name),
+              label: capitalized(name(p.name)),
               value: p.count,
             }))}
           />
@@ -192,7 +199,7 @@ export function Chosen({
                     shortDate(c.date),
                     ...c.reactions.map(
                       (r) =>
-                        `${name(r.person)} ${copy.reaction(r.rating, r.reaction)}`,
+                        `${capitalized(name(r.person))} ${copy.reaction(r.rating, r.reaction)}`,
                     ),
                   ].join(' · ')}
                 </span>

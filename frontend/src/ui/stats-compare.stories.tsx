@@ -57,16 +57,24 @@ export const Lists: Story = {
       'Barulho (2013)Bruno 2 · Quim 9',
       'FronteiraBruno 10 · Quim 4',
     ])
+    // Both on one list and one scale: each one's share of her films (#1233).
     const genres = within(region('Gêneros'))
     await expect(
-      items(genres.getByRole('list', { name: 'Gêneros de Bruno' })),
-    ).toEqual(['Drama120', 'Comédia48', 'Suspense30'])
-    await expect(
-      items(genres.getByRole('list', { name: 'Gêneros de Quim' })),
-    ).toEqual(['Comédia9', 'Drama6'])
-    await expect(
-      within(region('Diretores')).getByText('Nada de Quim aqui ainda.'),
-    ).toBeVisible()
+      items(genres.getByRole('list', { name: 'Gêneros dos dois' })),
+    ).toEqual([
+      'DramaBBruno: 57%QQuim: 10%',
+      'ComédiaBBruno: 23%QQuim: 16%',
+      'SuspenseBBruno: 14%QQuim: –fora dos mais vistos',
+    ])
+    await expect(items(within(region('Décadas')).getByRole('list'))).toEqual([
+      '1990BBruno: 19%QQuim: 0%',
+      '2000BBruno: 0%QQuim: 21%',
+      '2010BBruno: 57%QQuim: 0%',
+    ])
+    await expect(items(within(region('Diretores')).getByRole('list'))).toEqual([
+      'Helena PradoBBruno: 3%QQuim: –fora dos mais vistos',
+      'Rui TavaresBBruno: 1%QQuim: –fora dos mais vistos',
+    ])
     await expect(within(region('Notas')).getByRole('table')).toHaveTextContent(
       'Quim',
     )
@@ -79,10 +87,9 @@ export const FewInCommon: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const region = (name: string) => canvas.getByRole('region', { name })
-    await expect(canvas.getByRole('link', { name: 'Bruno' })).toHaveAttribute(
-      'href',
-      '/meu-gosto',
-    )
+    await expect(
+      canvas.getByRole('link', { name: 'Meu gosto' }),
+    ).toHaveAttribute('href', '/meu-gosto')
     await expect(canvas.getAllByText('–')[0]?.nextSibling?.textContent).toBe(
       'de acordo a partir de 10 filmes com nota em comum',
     )
@@ -112,6 +119,20 @@ export const FromMyTaste: Story = {
     await expect(
       within(canvasElement).getByText(/^O seu gosto ao lado do de Quim/),
     ).toBeVisible()
+    // "Você" in the body too, never her own name (#1233).
+    const canvas = within(canvasElement)
+    await expect(
+      within(canvas.getByRole('region', { name: 'Cada Pessoa' })).getByRole(
+        'heading',
+        { level: 3, name: 'B Você' },
+      ),
+    ).toBeVisible()
+    await expect(
+      within(canvas.getByRole('region', { name: 'Adorados em comum' }))
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toContain('Ponte Aérea (2016)Você 9 · Quim 10')
+    await expect(canvas.queryByText(/Bruno/)).toBeNull()
   },
 }
 
