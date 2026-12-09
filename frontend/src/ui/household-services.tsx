@@ -1,5 +1,6 @@
 import type { StreamingService } from '@filmes/engine'
 import { useRef, useState, type RefObject } from 'react'
+import { ARRIVALS_PATH } from '#/content/arrivals'
 import { householdActionPath } from '#/content/household-form'
 import type { HouseholdServices } from '#/platform/households'
 import { SERVICES } from './household-services.copy'
@@ -20,7 +21,8 @@ import { ServiceLogo } from './service-logo'
 // them. One form posts every marked one (`acao=servicos`, `servico` per
 // id), and "dados: JustWatch" goes wherever its data shows. Without the
 // list, the Casa's own are there to take out, and nothing to put in.
-// Folded by default (#938): a Casa sets them once, and its summary names
+// With Serviços, a link leads to the Chegou page (#1176): what arrived on
+// them. Folded by default (#938): a Casa sets them once, and its summary names
 // the ones it has; it opens when its form came back.
 
 /** How many of the list are toggles; the rest are found by name. */
@@ -244,6 +246,14 @@ export function HouseholdServicesSection({
           </>
         )}
       </PostForm>
+      {services.chosen.length > 0 && (
+        <a
+          href={ARRIVALS_PATH}
+          className="flex min-h-touch items-center self-start text-meta text-ink underline underline-offset-3"
+        >
+          {SERVICES.arrivals}
+        </a>
+      )}
     </FoldSection>
   )
 }
