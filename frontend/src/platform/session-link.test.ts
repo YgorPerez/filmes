@@ -112,7 +112,7 @@ test(
       date: '2026-11-20',
       owner: 'Bruno',
       attendees: [
-        { ...BRUNO, owner: true },
+        { ...BRUNO, owner: true, dono: true },
         { person: 'iara', name: 'Iara', initial: 'I', color: 5, owner: false },
       ],
       selected: null,
