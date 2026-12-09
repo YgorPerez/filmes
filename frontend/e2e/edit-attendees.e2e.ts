@@ -5,7 +5,14 @@ import {
   recordFeedback,
 } from '@filmes/engine'
 import type { Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, snap, test } from './support'
+import {
+  callPresente,
+  engineRun,
+  expect,
+  loginAsBruno,
+  snap,
+  test,
+} from './support'
 
 test.describe.configure({ mode: 'default' })
 
@@ -38,7 +45,7 @@ async function replaceIaraWithTeo(page: Page) {
     await page.getByRole('link', { name: 'Editar Presentes' }).click()
   }
   await page.getByRole('checkbox', { name: 'Iara' }).uncheck()
-  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await callPresente(page, 'Teo')
 }
 
 test('editing the Presentes of an open Session makes a new version', async ({

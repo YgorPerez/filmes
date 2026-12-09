@@ -41,7 +41,10 @@ test('Nova Sessão: two searches fill “Parecido com”', async ({
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
-  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  // Without the JavaScript, who is not a chip is in a select (#1156).
+  await page
+    .getByRole('combobox', { name: /^Chamar mais alguém/ })
+    .selectOption({ label: 'Iara' })
   await page.getByLabel('Em uma frase', { exact: false }).fill('eu e a Iara')
   await search(page, 'farol')
   await page.getByRole('link', { name: 'Usar O Farol de Areia (2012)' }).click()
@@ -109,7 +112,10 @@ test('Nova Sessão: Enter in the search box searches, opening nothing', async ({
 }) => {
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
-  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  // Without the JavaScript, who is not a chip is in a select (#1156).
+  await page
+    .getByRole('combobox', { name: /^Chamar mais alguém/ })
+    .selectOption({ label: 'Iara' })
   await section(page, 'Buscar no Catálogo').getByRole('searchbox').fill('farol')
   await section(page, 'Buscar no Catálogo')
     .getByRole('searchbox')

@@ -285,11 +285,19 @@ const ruleChoice = (rule: Asked['rule']) =>
     (choice) => RULE_CHOICES[choice] === (rule ?? 'default'),
   )
 
+/** The Presentes the form holds: the chips marked, and never the select
+ * of "Chamar mais alguém" left on "Escolha" (#1156). */
+const presentOf = (data: FormData) =>
+  data
+    .getAll('presentes')
+    .map(String)
+    .filter((slug) => slug !== '')
+
 /** The night the form asks for so far, as the shelf label would say it:
  * who ("você", "vocês dois"), the Climas (on the page since #933), the
  * duration and the Restrições. */
 function nightOf(data: FormData, options: RequestOptions): string[] {
-  const people = data.getAll('presentes').map(String)
+  const people = presentOf(data)
   const one = options.people.find((p) => p.person === people[0])
   const who =
     people.length === 0
@@ -443,7 +451,7 @@ function useNight(options: RequestOptions, asked: Asked) {
       const now = readSessionContext(data)
       if (now !== null) setFields(now)
       setKind(data.get('tipo') === 'serie' ? 'show' : 'film')
-      const people = data.getAll('presentes').map(String)
+      const people = presentOf(data)
       setAttendees((now) => (now.join() === people.join() ? now : people))
     },
     [options],
@@ -547,15 +555,21 @@ function NewSessionForm({
         </div>
       )}
       <PostFailed failed={failed} />
-      <HouseholdChips
-        households={options.households ?? []}
-        chosen={asked.household}
-        sliders={options.sliders}
-        busy={busy !== null}
-      />
       <AttendeeOptions
         people={options.people}
         selected={asked.attendees}
+        chips={
+          options.households?.find((h) => h.household === asked.household)
+            ?.members
+        }
+        household={
+          <HouseholdChips
+            households={options.households ?? []}
+            chosen={asked.household}
+            sliders={options.sliders}
+            busy={busy !== null}
+          />
+        }
         add={added}
         busy={busy === 'acrescentar-pessoa'}
       />

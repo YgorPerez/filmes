@@ -205,6 +205,18 @@ export const SESSIONS = {
       submitting: 'Salvando…',
       added: (name: string) => `Pronto: ${name} vai assistir.`,
     },
+    /** Who is not a chip of "Quem vai assistir?" (#1156): whom she follows
+     * and the Pessoas without a Conta she keeps, by name. */
+    others: {
+      label: 'Chamar mais alguém',
+      hint: 'Quem você segue e as Pessoas de que você cuida.',
+      placeholder: 'Buscar pelo nome',
+      list: 'Pessoas para chamar',
+      choose: 'Escolha',
+      none: 'Ninguém com esse nome.',
+      create: 'Criar pessoa nova',
+      createNamed: (name: string) => `Criar pessoa nova: ${name}`,
+    },
     ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
     ratingModeOwnLabel: 'Avaliar o que já vi',
     rule: 'Regra de escolha',

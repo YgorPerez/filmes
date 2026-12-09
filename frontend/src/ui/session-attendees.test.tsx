@@ -47,7 +47,7 @@ describe('the Presentes and the rating mode (#571)', () => {
   })
 
   it('follows the chips: unchecked, her link goes; checked, it comes (#971)', () => {
-    render(<AttendeeOptions people={PEOPLE} />)
+    render(<AttendeeOptions people={PEOPLE} chips={['iara']} />)
     // Only the Dono is checked to start with.
     expect(rateLink('Iara')).toBeNull()
     expect(screen.getByText(SESSIONS.form.fewRatings)).toBeTruthy()
@@ -133,19 +133,110 @@ describe('the redo while it posts (#1084)', () => {
   })
 })
 
-describe('"Mais alguém?" (#971)', () => {
+/** The combobox of whoever is not a chip. */
+const others = () =>
+  screen.getByRole('combobox', {
+    name: new RegExp(SESSIONS.form.others.label),
+  })
+
+const option = (name: string | RegExp) => screen.getByRole('option', { name })
+
+describe('the chips and the combobox (#1156)', () => {
+  it('shows the Dono, the Casa and who was marked as chips; the rest waits in the combobox', () => {
+    render(
+      <AttendeeOptions people={PEOPLE} chips={['iara']} selected={['bruno']} />,
+    )
+    expect(
+      screen
+        .getAllByRole('checkbox')
+        .map((box) => [
+          (box as HTMLInputElement).value,
+          (box as HTMLInputElement).checked,
+        ]),
+    ).toEqual([
+      ['bruno', true],
+      ['iara', false],
+    ])
+    fireEvent.focus(others())
+    expect(
+      screen.getAllByRole('option').map((item) => item.textContent),
+    ).toEqual(['Quim'])
+  })
+
+  it('searches by name without accents, and a Pessoa picked becomes a marked chip', () => {
+    const people: People = [
+      ...PEOPLE,
+      { person: 'ze', name: 'Zé', owner: false, ratingMode: true },
+    ]
+    render(<AttendeeOptions people={people} />)
+    fireEvent.change(others(), { target: { value: 'ze' } })
+    expect(
+      screen.getAllByRole('option').map((item) => item.textContent),
+    ).toEqual(['Zé'])
+    fireEvent.click(option('Zé'))
+    const chip = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Zé' })
+    expect(chip.checked).toBe(true)
+    expect(chip.name).toBe('presentes')
+    // The form heard the mark: her link to the rating mode came.
+    expect(rateLink('Zé')).toBeTruthy()
+    // She left the list, and the field is ready for the next.
+    expect(others()).toHaveProperty('value', '')
+    fireEvent.focus(others())
+    expect(screen.queryByRole('option', { name: 'Zé' })).toBeNull()
+  })
+
+  it('walks the list with the arrows; Enter takes the option and never sends the form', () => {
+    let sent = 0
+    render(
+      <form onSubmit={() => sent++}>
+        <AttendeeOptions people={PEOPLE} />
+      </form>,
+    )
+    fireEvent.keyDown(others(), { key: 'ArrowDown' })
+    expect(others().getAttribute('aria-expanded')).toBe('true')
+    expect(option('Iara').getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(others(), { key: 'ArrowDown' })
+    fireEvent.keyDown(others(), { key: 'Enter' })
+    expect(
+      screen.getByRole<HTMLInputElement>('checkbox', { name: 'Quim' }).checked,
+    ).toBe(true)
+    expect(sent).toBe(0)
+    fireEvent.keyDown(others(), { key: 'ArrowDown' })
+    fireEvent.keyDown(others(), { key: 'Escape' })
+    expect(others().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('says when nobody has the name, and has no combobox with nobody left', () => {
+    render(<AttendeeOptions people={PEOPLE} />)
+    fireEvent.change(others(), { target: { value: 'xis' } })
+    expect(screen.getByText(SESSIONS.form.others.none)).toBeTruthy()
+    cleanup()
+    render(<AttendeeOptions people={PEOPLE} chips={['iara', 'quim']} />)
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+})
+
+describe('"Criar pessoa nova" (#971, #1156)', () => {
   const field = () =>
     screen.getByRole('textbox', {
       name: new RegExp(SESSIONS.form.addPerson.label),
     })
 
-  it('posts the name with its own button, apart from the Presentes', () => {
+  it('is the last option, and opens the name field with what was typed', () => {
     const { container } = render(
       <form>
         <AttendeeOptions people={PEOPLE} add={{}} />
       </form>,
     )
+    expect(screen.queryByRole('textbox')).toBeNull()
+    fireEvent.focus(others())
+    expect(screen.getAllByRole('option').at(-1)?.textContent).toBe(
+      SESSIONS.form.others.create,
+    )
+    fireEvent.change(others(), { target: { value: 'Nina' } })
+    fireEvent.click(option(SESSIONS.form.others.createNamed('Nina')))
     expect(field()).toHaveProperty('name', 'pessoa-nova')
+    expect(field()).toHaveProperty('value', 'Nina')
     const button = screen.getByRole('button', {
       name: SESSIONS.form.addPerson.submit,
     })
@@ -160,6 +251,8 @@ describe('"Mais alguém?" (#971)', () => {
     expect(screen.getByRole('status').textContent).toBe(
       SESSIONS.form.addPerson.added('Quim'),
     )
+    // She came back as a marked chip's place: a chip, though not selected.
+    expect(screen.getByRole('checkbox', { name: 'Quim' })).toBeTruthy()
     cleanup()
     render(
       <AttendeeOptions
@@ -173,7 +266,13 @@ describe('"Mais alguém?" (#971)', () => {
   })
 
   it('says it is running while it posts', () => {
-    render(<AttendeeOptions people={PEOPLE} add={{}} busy />)
+    render(
+      <AttendeeOptions
+        people={PEOPLE}
+        add={{ refusal: 'existe', typed: 'Iara' }}
+        busy
+      />,
+    )
     expect(
       screen.getByRole('button', { name: SESSIONS.form.addPerson.submitting }),
     ).toHaveProperty('disabled', true)
