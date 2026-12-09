@@ -91,7 +91,9 @@ export const Closed: Story = {
     })
     close.dispatchEvent(escape)
     await expect(escape.defaultPrevented).toBe(true)
-    await waitFor(() => expect(canvasElement.querySelector('iframe')).toBeNull())
+    await waitFor(() =>
+      expect(canvasElement.querySelector('iframe')).toBeNull(),
+    )
     await expect(playButton(canvasElement)).toHaveFocus()
   },
 }

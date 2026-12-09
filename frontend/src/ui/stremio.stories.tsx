@@ -30,7 +30,9 @@ export const NotConnected: Story = {
       '/pessoas/teo/stremio',
     )
     await expect(canvas.getByText(/ligue o Trakt no Stremio/)).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Desconectar' })).toBeNull()
+    await expect(
+      canvas.queryByRole('button', { name: 'Desconectar' }),
+    ).toBeNull()
   },
 }
 
@@ -50,7 +52,8 @@ export const NewLink: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const path = '/stremio/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd/manifest.json'
+    const path =
+      '/stremio/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd/manifest.json'
     await expect(
       await canvas.findByRole('link', { name: 'Instalar no Stremio' }),
     ).toHaveAttribute('href', `stremio://${window.location.host}${path}`)
@@ -62,7 +65,9 @@ export const NewLink: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Gerar um link novo' }),
     ).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Desconectar' })).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Desconectar' }),
+    ).toBeVisible()
   },
 }
 
@@ -125,7 +130,11 @@ export const HomeNoQuestion: StoryObj<typeof StremioReminder> = {
 /** The home right after an answer: the notice alone. */
 export const HomeAnswered: StoryObj<typeof StremioReminder> = {
   render: () => (
-    <StremioReminder slug="bruno" questions={NO_QUESTIONS} answer="respondido" />
+    <StremioReminder
+      slug="bruno"
+      questions={NO_QUESTIONS}
+      answer="respondido"
+    />
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toHaveTextContent(

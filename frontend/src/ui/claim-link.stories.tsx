@@ -51,9 +51,9 @@ export const LinkJustMade: Story = {
       `https://cinema.example/reivindicar?chave=${KEY}`,
     )
     await expect(page.getByText(/vence em 27 nov 2026/)).toBeVisible()
-    await expect(
-      page.getAllByRole('button').map((b) => b.textContent),
-    ).toEqual(['Criar outro link', CLAIM_KEEPER.revoke])
+    await expect(page.getAllByRole('button').map((b) => b.textContent)).toEqual(
+      ['Criar outro link', CLAIM_KEEPER.revoke],
+    )
   },
 }
 

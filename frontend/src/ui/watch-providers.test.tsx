@@ -8,7 +8,6 @@ import { MODEL } from './billboard.fixture'
 import { FilmSheet } from './film-sheet'
 import { SessionTonight } from './session-tonight'
 import { GUEST_DECK } from './session-votes.fixture'
-import { WatchProvidersBlock } from './watch-providers'
 import { WATCH } from './watch-providers.copy'
 import { NO_OFFER, OFFERS } from './watch-providers.fixture'
 

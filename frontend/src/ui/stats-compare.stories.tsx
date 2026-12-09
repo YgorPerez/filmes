@@ -67,9 +67,9 @@ export const Lists: Story = {
     await expect(
       within(region('Diretores')).getByText('Nada de Quim aqui ainda.'),
     ).toBeVisible()
-    await expect(
-      within(region('Notas')).getByRole('table'),
-    ).toHaveTextContent('Quim')
+    await expect(within(region('Notas')).getByRole('table')).toHaveTextContent(
+      'Quim',
+    )
   },
 }
 
