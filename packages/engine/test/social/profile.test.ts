@@ -50,6 +50,7 @@ test('a claimed Pessoa’s Perfil is seen by anyone, without her e-mail', async 
       memberSince: FIXTURE_TODAY,
       public: true,
       counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      favorites: [],
     },
   })
   expect(JSON.stringify(outcome)).not.toContain('@')

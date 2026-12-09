@@ -38,7 +38,11 @@ import {
 import { MY_DATA_VERSION } from '../export/my-data.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { groupPickId, seenId, statementId } from '../people/facts.ts'
-import { favoritesPath, mergedFavorites } from '../people/favorites.ts'
+import {
+  favoritesPath,
+  mergedFavorites,
+  syncFavorites,
+} from '../people/favorites.ts'
 import { decodePerson, personFile, readPersonBySlug } from '../people/people.ts'
 import { addItem, items, type Person } from '../people/Person.ts'
 import { mergedPrograms } from '../recommendation/programs.ts'
@@ -408,8 +412,10 @@ export const restoreMyData = (input: RestoreInput) =>
           for (const { path, content } of merge.files)
             yield* store.write(path, content)
           if (programs?.file) yield* store.write(programs.path, programs.file)
-          if (favorites?.file)
+          if (favorites?.file) {
             yield* store.write(favorites.path, favorites.file)
+            if (db !== null) yield* syncFavorites(db, slug, favorites.films)
+          }
           yield* savePersonAndSync(db, merge.person)
           if (episodes !== null) {
             yield* writeHistory(slug, episodes)
