@@ -68,7 +68,7 @@ import { CHOICE_PATH } from '#/content/choice-settings'
 import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
 import { FavoritesSlip } from './person-favorites'
-import { StrengthDots } from './person-marks'
+import { StrengthMark } from './ds/evidence-line'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PushSettings } from './push-settings'
 import { NameSlip } from './person-name'
@@ -1734,10 +1734,10 @@ function StatementItem({
     <>
       <span>{PERSON.statementText(s.text)}</span>
       <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-        <StrengthDots
-          strength={s.strength}
-          word={PERSON.strengths[s.strength]}
-        />
+        <span className="inline-flex items-center gap-xs text-meta text-ink-2">
+          <StrengthMark strength={s.strength} />
+          <span aria-hidden="true">Força {PERSON.strengths[s.strength]}</span>
+        </span>
         <StatementTarget s={s} />
         <Meta parts={[...dates(s), PERSON.sourceText(s.source)]} />
       </span>

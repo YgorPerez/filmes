@@ -27,8 +27,8 @@ import { KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { CartazIcon } from './billboard-icons'
-import { AgainstMark, Strength } from './billboard-top'
-import { EvidenceText } from './ds/evidence-line'
+import { AgainstMark } from './billboard-top'
+import { EvidenceText, StrengthMark } from './ds/evidence-line'
 import { Icon } from './ds/icons'
 import { sessionSourceText } from './source-text'
 import { CardWantedToggle } from './household-list-toggle'
@@ -409,7 +409,7 @@ export function BillboardEvidence({
   return (
     <li className="grid grid-cols-[28px_1fr] gap-xs text-body-m">
       <span className="flex h-lh items-center">
-        <Strength strength={line.strength} />
+        <StrengthMark strength={line.strength} against={line.against} />
       </span>
       <span>
         {who.length > 0 && (

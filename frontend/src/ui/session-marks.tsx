@@ -91,26 +91,22 @@ export function AppPickSeal({ className = '' }: { className?: string }) {
   )
 }
 
-/** The first letter or digit of a title, for a cover too small for it. */
-const initialOf = (title: string) =>
-  /[\p{L}\p{N}]/u.exec(title)?.[0]?.toLocaleUpperCase('pt-BR') ?? ''
-
 /** A film's cover, 2:3: the poster or, without one (or when it fails to
- * load), the title set condensed on the sunken tone; a `small` cover gets
- * the initial. Decorative: the title is always written beside it. */
+ * load), the title set condensed on the sunken tone from the top, at any
+ * width: the type shrinks with the cover (`cover-title`), so a narrow one
+ * in a numbered row reads as a title, never as a letter beside the number
+ * (#1225). Decorative: the title is always written beside it. */
 export function FilmCover({
   poster,
   title,
   sizes,
   load = 'lazy',
-  small = false,
   className = '',
 }: {
   poster: string | null
   title: string
   sizes: string
   load?: ImageLoad
-  small?: boolean
   className?: string
 }) {
   const [broken, setBroken] = useState(false)
@@ -123,7 +119,7 @@ export function FilmCover({
   return (
     <div
       className={cx(
-        'relative aspect-[2/3] overflow-hidden rounded-md bg-sunken',
+        '@container relative aspect-[2/3] overflow-hidden rounded-md bg-sunken',
         className,
       )}
     >
@@ -141,16 +137,9 @@ export function FilmCover({
       ) : (
         <span
           aria-hidden="true"
-          className={cx(
-            'absolute inset-0 flex p-2 text-fg font-stretch-condensed',
-            small
-              ? 'items-center justify-center text-title-m'
-              : 'items-end text-poster-title',
-          )}
+          className="cover-title absolute inset-0 line-clamp-4 break-words hyphens-auto text-fg font-stretch-condensed"
         >
-          <span className="line-clamp-4">
-            {small ? initialOf(title) : title}
-          </span>
+          {title}
         </span>
       )}
     </div>
