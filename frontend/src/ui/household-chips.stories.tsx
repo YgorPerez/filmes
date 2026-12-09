@@ -1,5 +1,6 @@
-// The Casas on Nova Sessão (#489): a chip per Casa with its members and
-// Padrões, and the one chosen kept for the Session, with "Sem Casa".
+// The Casas at the top of "Quem vai assistir?" (#489, #1156): a pill per
+// Casa, and the one chosen kept for the Session with its Padrões in a line
+// and "Sem Casa".
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { POPULARITY } from './dj-panel.fixture'
@@ -47,11 +48,11 @@ export const Choices: Story = {
     const chip = canvas.getByRole('button', { name: 'Casa do Bruno' })
     await expect(chip).toBeEnabled()
     await expect(chip.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    await expect(chip).toHaveAttribute('aria-pressed', 'false')
     await expect(
-      canvas.getByText(
-        'Bruno, Iara, Teo · Desconhecido · leve · até 2h · nada triste',
-      ),
+      canvas.getByRole('group', { name: HOUSEHOLD_DEFAULTS.chips.title }),
     ).toBeVisible()
+    await expect(canvas.getByText(HOUSEHOLD_DEFAULTS.chips.lead)).toBeVisible()
   },
 }
 
@@ -64,6 +65,11 @@ export const Chosen: Story = {
     ).toHaveAttribute('aria-pressed', 'true')
     await expect(
       canvas.getByRole('button', { name: HOUSEHOLD_DEFAULTS.chips.clear }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByText(
+        'Começando da Casa do Bruno · Desconhecido · leve · até 2h · nada triste',
+      ),
     ).toBeVisible()
   },
 }

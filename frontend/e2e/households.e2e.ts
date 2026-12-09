@@ -11,6 +11,7 @@ import {
   recordFeedback,
 } from '@filmes/engine'
 import {
+  callPresente,
   engineRun,
   expect,
   loginAs,
@@ -18,6 +19,7 @@ import {
   newCasa,
   notice,
   openVia,
+  reactHydrated,
   recommendNew,
   snap,
   tab,
@@ -42,8 +44,8 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
 
   await page.getByRole('link', { name: 'Nova Casa' }).click()
   await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
-  await page.getByRole('checkbox', { name: 'Iara' }).check()
-  await page.getByRole('checkbox', { name: 'Quim' }).check()
+  await callPresente(page, 'Iara')
+  await callPresente(page, 'Quim')
   await snap(page, info, 'casa-nova')
   await page.getByRole('button', { name: 'Criar Casa' }).click()
 
@@ -111,12 +113,16 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await expect(defaults).toContainText('leve · até 1h40 · nada triste')
   await snap(page, info, 'casa-padroes')
 
+  // Bruno's form may open on the Casa of another test's Session (#1156).
   await page.goto('/sessoes/nova')
-  await expect(page.getByText(/^Só você(?: · |$)/u)).toBeVisible()
-  const casa = page.getByRole('region', { name: 'Casa' })
-  await expect(casa).toContainText(`Bruno, ${other} · leve · até 1h40`)
+  await reactHydrated(page.getByRole('form', { name: 'Nova Sessão' }))
+  // The Casa is at the top of "Quem vai assistir?" (#1156).
+  const casa = page
+    .getByRole('region', { name: 'Quem vai assistir?' })
+    .getByRole('group', { name: 'Casa' })
   await casa.getByRole('button', { name }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(casa).toContainText(`Começando da ${name} · leve · até 1h40`)
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
   // The Clima chips are on the page (#933).
   await expect(
@@ -173,7 +179,7 @@ test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', asy
   await expect(page).toHaveURL(new RegExp(`/sessoes/nova\\?casa=${slug}$`))
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
   await expect(
-    page.getByRole('region', { name: 'Casa' }).getByRole('button', { name }),
+    page.getByRole('group', { name: 'Casa' }).getByRole('button', { name }),
   ).toHaveAttribute('aria-pressed', 'true')
 })
 

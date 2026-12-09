@@ -437,6 +437,10 @@ export {
 } from './sessions/open.ts'
 export { staleSessions, type StaleSession } from './sessions/stale.ts'
 export {
+  attendeeOptions,
+  type AttendeeOptions,
+} from './sessions/attendee-options.ts'
+export {
   openSessionFront,
   recommendSession,
   redoSession,

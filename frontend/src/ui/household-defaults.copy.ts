@@ -23,7 +23,7 @@ export const HOUSEHOLD_DEFAULTS = {
   } satisfies Record<HouseholdDefaultsRefusal, string>,
   chips: {
     title: 'Casa',
-    lead: 'Põe quem está na Casa e marca os padrões dela. Dá para mudar tudo depois.',
+    lead: 'Escolher uma Casa põe quem mora nela e marca os padrões dela.',
     chosen: (name: string) => `Começando da ${name}`,
     clear: 'Sem Casa',
   },

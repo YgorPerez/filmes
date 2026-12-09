@@ -18,9 +18,10 @@ import { type Page } from '@playwright/test'
 import {
   addOwner,
   addPerson,
+  callPresente,
   engineRun,
-  expectSignedInAs,
   expect,
+  expectSignedInAs,
   loginAs,
   makeBrunoAdmin,
   notice,
@@ -59,10 +60,11 @@ async function openSessionWithLara(page: Page, dono: Dono) {
   await expect(
     page.getByRole('checkbox', { name: new RegExp(`^${dono.name}`) }),
   ).toBeChecked()
+  // The other Dono is no chip: she waits in the combobox (#1156).
   await expect(
     page.getByRole('checkbox', { name: dono.other, exact: true }),
-  ).not.toBeChecked()
-  await page.getByRole('checkbox', { name: 'Lara' }).check()
+  ).toHaveCount(0)
+  await callPresente(page, 'Lara')
   await openAdjust(page)
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
   await recommendNew(page)

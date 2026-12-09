@@ -9,13 +9,14 @@
 import { personSkip, personView } from '@filmes/engine'
 import { type Page, type TestInfo } from '@playwright/test'
 import {
-  expectSignedInAs,
-  openVia,
+  callPresente,
   engineRun,
   expect,
+  expectSignedInAs,
   loginAs,
   loginAsBruno,
   notice,
+  openVia,
   reactHydrated,
   section,
   snap,
@@ -388,8 +389,10 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   await expect(section(page, 'Stremio')).not.toContainText('só seu')
   await snap(page, info, 'pessoa-criada')
 
+  // A Pessoa she keeps is one to call in Nova Sessão (#1156).
   await page.goto('/sessoes/nova')
-  await expect(page.getByRole('checkbox', { name })).toBeVisible()
+  await callPresente(page, name)
+  await expect(page.getByRole('checkbox', { name })).toBeChecked()
 })
 
 test('the Dono adds a Dono, who logs in with her e-mail', async ({

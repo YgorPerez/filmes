@@ -230,25 +230,17 @@ describe('HouseholdChips', () => {
     const chip = screen.getByRole('button', { name: 'Casa do Bruno' })
     expect(chip.getAttribute('name')).toBe('usar-casa')
     expect(chip.getAttribute('value')).toBe('casa-do-bruno')
-    expect(screen.getByText('Bruno, Iara · leve')).toBeTruthy()
-    rerender(
-      <form>
-        <HouseholdChips
-          households={HOUSEHOLDS}
-          sliders={[POPULARITY]}
-          busy={false}
-        />
-      </form>,
-    )
-    expect(
-      screen.getByText('Bruno, Iara · Bem desconhecido · leve'),
-    ).toBeTruthy()
+    expect(chip.getAttribute('aria-pressed')).toBe('false')
+    // In the card of who watches (#1156): a group, not a card of its own.
+    expect(screen.getByRole('group', { name: 'Casa' })).toBeTruthy()
+    expect(screen.queryByRole('heading')).toBeNull()
     expect(container.querySelector('input[name="casa"]')).toBeNull()
     rerender(
       <form>
         <HouseholdChips
           households={HOUSEHOLDS}
           chosen="casa-do-bruno"
+          sliders={[POPULARITY]}
           busy={false}
         />
       </form>,
@@ -256,7 +248,11 @@ describe('HouseholdChips', () => {
     expect(
       (container.querySelector('input[name="casa"]') as HTMLInputElement).value,
     ).toBe('casa-do-bruno')
-    expect(screen.getByText('Começando da Casa do Bruno')).toBeTruthy()
+    expect(chip.getAttribute('aria-pressed')).toBe('true')
+    // Its members are the chips under it; the line says its Padrões.
+    expect(
+      screen.getByText('Começando da Casa do Bruno · Bem desconhecido · leve'),
+    ).toBeTruthy()
     expect(
       screen.getByRole('button', { name: 'Sem Casa' }).getAttribute('value'),
     ).toBe('')

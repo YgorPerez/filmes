@@ -124,6 +124,20 @@ async function onSheet(
   await user.click(sheet().getByRole('button', { name: ADJUST.done }))
 }
 
+/** Calls whoever is not a chip of "Quem vai assistir?" (#1156): her name
+ * in the combobox, or "Criar pessoa nova". */
+const call = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.click(
+    screen.getByRole('combobox', { name: new RegExp(copy.others.label) }),
+  )
+  await user.click(
+    within(screen.getByRole('listbox', { name: copy.others.list })).getByRole(
+      'option',
+      { name },
+    ),
+  )
+}
+
 describe('the Nova Sessão form', () => {
   it('asks for the Dono alone with the padrão Regra by default', () => {
     const { form } = show()
@@ -180,7 +194,7 @@ describe('the Nova Sessão form, what it posts', () => {
 
   it('posts the Presentes, the Regra, the Climas and every Restrição', async () => {
     const { user, form } = show()
-    await user.click(screen.getByRole('checkbox', { name: 'Iara' }))
+    await call(user, 'Iara')
     await openAdjust(user)
     await user.click(screen.getByRole('radio', { name: copy.rules.de }))
     await user.selectOptions(
@@ -1357,7 +1371,7 @@ describe('today’s open Session (#548)', () => {
   it('asks to continue in it or open another only once the Dono presses Recomendar (#933)', async () => {
     render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
     const user = userEvent.setup()
-    await user.click(screen.getByRole('checkbox', { name: 'Iara' }))
+    await call(user, 'Iara')
     expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
     expect(screen.queryByRole('button', { name: copy.another })).toBeNull()
     await user.click(screen.getByRole('button', { name: copy.submit }))
@@ -1380,6 +1394,7 @@ describe('today’s open Session (#548)', () => {
     try {
       render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
       const user = userEvent.setup()
+      await call(user, copy.others.create)
       await user.type(
         screen.getByRole('textbox', {
           name: new RegExp(copy.addPerson.label),
@@ -1401,7 +1416,7 @@ describe('today’s open Session (#548)', () => {
     try {
       render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
       const user = userEvent.setup()
-      await user.click(screen.getByRole('checkbox', { name: 'Quim' }))
+      await call(user, 'Quim')
       await user.click(screen.getByRole('button', { name: copy.submit }))
       expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
       expect(

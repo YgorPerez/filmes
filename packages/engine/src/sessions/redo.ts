@@ -95,6 +95,7 @@ import {
   setNominations,
   storedNominations,
 } from './nominations.ts'
+import { seeAttendeeOptions } from './attendee-options.ts'
 import { withHousehold } from './household.ts'
 import { childForGroup, withPresentChild } from './present-child.ts'
 import { reusableSession, type ReusedSession } from './reuse.ts'
@@ -662,7 +663,7 @@ const recommendInSession = (
   })
 
 export const recommendSession = (request: RecommendSessionRequest) =>
-  recommendInSession(request)
+  Effect.andThen(seeAttendeeOptions, recommendInSession(request))
 
 /** The number of the Session's current version. */
 const versionNumber = (front: YamlMapping): number =>
@@ -699,6 +700,7 @@ export const editSessionAttendees = (
   people: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
+    yield* seeAttendeeOptions
     const front = yield* openSessionFront(id)
     yield* attendingOwner(front, 'editar')
     if (people.length === 0)

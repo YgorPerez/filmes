@@ -46,7 +46,7 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
 
   await page.goto('/sessoes/nova')
   const casa = page
-    .getByRole('region', { name: 'Casa' })
+    .getByRole('group', { name: 'Casa' })
     .getByRole('button', { name, exact: true })
   await casa.click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)

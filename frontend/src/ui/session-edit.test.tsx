@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 // The edit form of an open Session (#372): filled with the current
 // version, posting to its route, and the pages with no form.
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { ADJUST } from './adjust.copy'
@@ -162,8 +168,11 @@ it('checks the Presentes it was given, among every Pessoa (#548)', () => {
   const checked = (name: string) =>
     screen.getByRole('checkbox', { name: new RegExp(name) })
   expect(checked('Bruno')).toHaveProperty('checked', true)
-  expect(checked('Iara')).toHaveProperty('checked', false)
   expect(checked('Teo')).toHaveProperty('checked', true)
+  // Who is not a Presente waits in the combobox (#1156).
+  expect(screen.queryByRole('checkbox', { name: /Iara/ })).toBeNull()
+  fireEvent.focus(screen.getByRole('combobox', { name: /Chamar mais alguém/ }))
+  expect(screen.getByRole('option', { name: 'Iara' })).toBeTruthy()
   expect(
     container.querySelector('input[name="presentes-campo"]'),
   ).toHaveProperty('value', 'sim')
