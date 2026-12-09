@@ -91,3 +91,21 @@ export const WithoutScript: Story = {
     ).toBeChecked()
   },
 }
+
+/** "Este ano" on (#1235): the chip says it is the release year, and the
+ * sheet names the choice above the years. */
+export const ReleaseYear: Story = {
+  args: { search: { ano: 'este', visto: 'nao' } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('button', { name: 'Tirar Lançados este ano' }),
+    ).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: /^Filtros/ }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Filtros' }),
+    )
+    await expect(sheet.getByText('Lançamento')).toBeVisible()
+    await expect(sheet.getByRole('radio', { name: 'Este ano' })).toBeChecked()
+  },
+}
