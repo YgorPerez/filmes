@@ -85,7 +85,9 @@ function useFound(
 /** How many chips a long group shows before "Ver todos". */
 export const GROUP_PREVIEW = 12
 
-function GroupSection({
+/** One group of the sheet: its title, its chips and its search. On its own
+ * in Nova Sessão's Ajustar sheet (#1157). */
+export function FilterGroupSection({
   group,
   filters,
   onChange,
@@ -268,7 +270,7 @@ export function FilterSheet({
       {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
       <div className={cx('divide-y divide-line')}>
         {groups.map((group) => (
-          <GroupSection
+          <FilterGroupSection
             key={group.id}
             group={group}
             filters={filters}

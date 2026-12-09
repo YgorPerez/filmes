@@ -2,8 +2,9 @@
 // The edit form of an open Session (#372): filled with the current
 // version, posting to its route, and the pages with no form.
 import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { DJ_PANEL } from './dj-panel.copy'
+import { ADJUST } from './adjust.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { PROGRAMS } from './programs.copy'
 import { GALLERY_OPTIONS } from './gallery.fixture'
@@ -47,14 +48,21 @@ const PAGE = {
   ],
 }
 
-/** The fold whose summary says `summary`. */
-const fold = (summary: string) => {
-  const found = [...document.querySelectorAll('details')].find(
-    (details) => details.querySelector('summary')?.textContent === summary,
-  )
-  if (!found) throw new Error(`no fold ${summary}`)
-  return found
-}
+/** A service's box in "Ajustar", shut or open. */
+const service = (name: string) =>
+  screen.getByRole('checkbox', { name, hidden: true })
+
+/** "Ajustar" open, or null. */
+const adjust = () => screen.queryByRole('dialog', { name: ADJUST.title })
+
+/** The chips beside "Ajustar": what is off its default. */
+const adjustLine = () =>
+  [
+    ...(screen.getByRole('button', { name: ADJUST.title }).parentElement
+      ?.children ?? []),
+  ]
+    .slice(1)
+    .map((chip) => chip.textContent)
 
 it('is filled with the current version and posts to the Session’s edit', () => {
   render(<SessionEditScreen id={ID} page={PAGE} />)
@@ -65,13 +73,16 @@ it('is filled with the current version and posts to the Session’s edit', () =>
     'algo bom',
   )
   expect(
-    screen.getByLabelText(new RegExp(SESSION_EDIT.form.duration)),
+    screen.getByLabelText(new RegExp(SESSION_EDIT.form.durationOther)),
   ).toHaveProperty('value', '120')
   expect(
     screen.getByLabelText(new RegExp(SESSION_EDIT.form.minDuration)),
   ).toHaveProperty('value', '90')
   expect(
-    screen.getByRole('checkbox', { name: SESSION_EDIT.form.noSlow }),
+    screen.getByRole('checkbox', {
+      name: SESSION_EDIT.form.noSlow,
+      hidden: true,
+    }),
   ).toHaveProperty('checked', true)
   expect(screen.getByLabelText(SESSION_EDIT.form.minRating)).toHaveProperty(
     'value',
@@ -98,7 +109,7 @@ it('sends the Casa’s services with Só o que temos, on as the Session asked', 
     />,
   )
   expect(
-    screen.getByRole('checkbox', { name: 'Só o que temos' }),
+    screen.getByRole('checkbox', { name: 'Só o que temos', hidden: true }),
   ).toHaveProperty('checked', true)
   expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
   const sent = [
@@ -119,19 +130,10 @@ it('without a Casa, marks the services the Session asked in the picker', () => {
       }}
     />,
   )
-  expect(screen.getByRole('checkbox', { name: 'MUBI' })).toHaveProperty(
-    'checked',
-    true,
-  )
+  expect(service('MUBI')).toHaveProperty('checked', true)
   // One TMDB's list does not name now keeps its place, by its id.
-  expect(screen.getByRole('checkbox', { name: 'serviço 42' })).toHaveProperty(
-    'checked',
-    true,
-  )
-  expect(screen.getByRole('checkbox', { name: 'Netflix' })).toHaveProperty(
-    'checked',
-    false,
-  )
+  expect(service('serviço 42')).toHaveProperty('checked', true)
+  expect(service('Netflix')).toHaveProperty('checked', false)
 })
 
 it('keeps the people of Com and posts them, so leaving them out drops them (#650)', () => {
@@ -142,7 +144,8 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  expect(fold(SESSION_EDIT.form.searchFold).open).toBe(false)
+  expect(adjust()).toBeNull()
+  expect(adjustLine()).toEqual(['Q9000006'])
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
     ok: {
       moods: [],
@@ -218,6 +221,7 @@ it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tag
   const climas = within(
     screen.getByRole('region', { name: SESSION_EDIT.form.moods }),
   )
+  expect(adjustLine().slice(0, 2)).toEqual(['Desconhecido', 'assalto'])
   expect(climas.getByRole('checkbox', { name: 'leve' })).toHaveProperty(
     'checked',
     true,
@@ -225,9 +229,11 @@ it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tag
   // The popularity Clima is the slider's step, not a chip.
   expect(climas.queryByRole('checkbox', { name: 'desconhecido' })).toBeNull()
   expect(
-    screen.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
+    screen.getByRole('slider', {
+      name: 'Conhecido ou Desconhecido',
+      hidden: true,
+    }),
   ).toHaveProperty('value', '4')
-  expect(screen.getByRole('link', { name: DJ_PANEL.adjust })).toBeTruthy()
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   const parsed = parseSessionEdit(new FormData(form as HTMLFormElement))
   expect(parsed).toMatchObject({
@@ -235,7 +241,7 @@ it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tag
   })
 })
 
-it('has Nova Sessão’s folds in its order: Parecido, Com, Mais opções, Salvar como Programa (#971)', () => {
+it('is Nova Sessão’s screen: the card, the time, Ajustar, then the words (#1157)', async () => {
   render(
     <SessionEditScreen
       id={ID}
@@ -243,23 +249,44 @@ it('has Nova Sessão’s folds in its order: Parecido, Com, Mais opções, Salva
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  const folds = [...form.querySelectorAll('details > summary')].map(
-    (summary) => summary.textContent,
-  )
-  expect(folds).toEqual([
-    SESSION_EDIT.form.searchFold,
-    SESSION_EDIT.form.details,
-    PROGRAMS.save.summary,
-  ])
-  expect(fold(SESSION_EDIT.form.searchFold).open).toBe(true)
+  // One fold on the page, the Programa's small form; the rest is the sheet.
   expect(
-    screen.getByRole('combobox', { name: SESSION_EDIT.form.searchLabel }),
+    [...form.querySelectorAll('details > summary')]
+      .filter((summary) => summary.closest('dialog') === null)
+      .map((summary) => summary.textContent),
+  ).toEqual([PROGRAMS.save.summary])
+  const at = (el: Element) =>
+    [...form.querySelectorAll('*')].indexOf(el as HTMLElement)
+  const order = [
+    screen.getByRole('region', { name: SESSION_EDIT.form.moods }),
+    screen.getByRole('group', { name: SESSION_EDIT.form.time }),
+    screen.getByLabelText(new RegExp(SESSION_EDIT.words)),
+    screen.getByRole('button', { name: ADJUST.title }),
+  ].map(at)
+  expect(order).toEqual(order.toSorted((a, b) => a - b))
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: ADJUST.title }))
+  expect(
+    within(adjust() as HTMLElement).getByRole('combobox', {
+      name: SESSION_EDIT.form.searchLabel,
+    }),
   ).toBeTruthy()
 })
 
-it('opens the fold a refusal is about', () => {
+it('opens Ajustar for a refusal about a field in it', () => {
   render(<SessionEditScreen id={ID} page={PAGE} refusal="parecido" />)
-  expect(fold(SESSION_EDIT.form.searchFold).open).toBe(true)
+  expect(adjust()).toBeTruthy()
+  cleanup()
+  render(<SessionEditScreen id={ID} page={PAGE} refusal="presentes" />)
+  expect(adjust()).toBeNull()
+})
+
+it('opens Ajustar when the page comes back refused on one of its fields', () => {
+  const { rerender } = render(<SessionEditScreen id={ID} page={PAGE} />)
+  expect(adjust()).toBeNull()
+  rerender(<SessionEditScreen id={ID} page={PAGE} refusal="anos" />)
+  expect(adjust()).toBeTruthy()
 })
 
 it('shows the Session’s kind without a choice, as a redo keeps it (#933)', () => {
@@ -287,7 +314,7 @@ it('starts the filter sheet with the Session’s filters and posts them again (#
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  expect(screen.getByRole('button', { name: 'Tirar Drama' })).toBeTruthy()
+  expect(adjustLine()).toEqual(['Drama', 'sem Anos 70', 'sem tenso'])
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toMatchObject(
     {
       ok: {

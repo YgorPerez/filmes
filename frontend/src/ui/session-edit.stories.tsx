@@ -1,7 +1,7 @@
 // The edit form of an open Session's request and Restrições (#372), and
 // the pages with no form: a told Session, a Dono who was not there.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
@@ -53,7 +53,7 @@ export const Filled: Story = {
     const page = within(canvasElement)
     await expect(page.getByLabelText(/O pedido/)).toHaveValue('algo bom')
     await expect(page.getByRole('checkbox', { name: /Iara/ })).toBeChecked()
-    // Nova Sessão's choices (#933): the Climas on the page, the Painel.
+    // Nova Sessão's choices (#933): the Climas on the page.
     await expect(
       within(page.getByRole('region', { name: 'Clima' })).getByRole(
         'checkbox',
@@ -61,17 +61,13 @@ export const Filled: Story = {
       ),
     ).toBeChecked()
     await expect(
-      page.getByRole('link', { name: 'Ajustar o Painel' }),
-    ).toBeVisible()
-    await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()
-    // Nova Sessão's folds, in its order, Salvar como Programa above
-    // Salvar e refazer (#971).
+    // One fold, "Ajustar", and "Salvar como Programa" at the end of the
+    // chips (#1157).
+    await expect(page.getByRole('button', { name: 'Ajustar' })).toBeVisible()
     const folds = [...canvasElement.querySelectorAll('details > summary')]
     await expect(folds.map((fold) => fold.textContent)).toEqual([
-      'Parecido com um filme?',
-      'Mais opções',
       'Salvar como Programa',
     ])
   },
@@ -109,11 +105,15 @@ export const OnlyOursFromHousehold: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await userEvent.click(page.getByRole('button', { name: 'Ajustar' }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Ajustar' }),
+    )
     await expect(
-      page.getByRole('checkbox', { name: 'Só o que temos' }),
+      sheet.getByRole('checkbox', { name: 'Só o que temos' }),
     ).toBeChecked()
     await expect(
-      page.getByText('Netflix e Max, da Casa do Bruno'),
+      sheet.getByText('Netflix e Max, da Casa do Bruno'),
     ).toBeVisible()
   },
 }
