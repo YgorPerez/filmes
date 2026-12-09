@@ -387,7 +387,7 @@ export function LinkFilms({
   return (
     <section
       aria-labelledby="filmes-da-sessao"
-      className="flex flex-col gap-lg"
+      className="group/link flex flex-col gap-lg"
     >
       <LinkFilmsHead view={view} />
       <LinkTonight view={view} />
@@ -507,11 +507,12 @@ export function ArrivedLater({
 function VoteInvite({ deck }: { deck: string }) {
   // The button sticks to the screen's foot while the list scrolls by: on
   // a phone, five films push it out of sight (round 3 of #420). It is the
-  // section's own child, so it sticks over the whole list.
+  // section's own child, so it sticks over the whole list. While her Quem
+  // já viu? is open, its own "Pronto" bar holds the foot (#1226).
   return (
     <>
       <VoteRule consequence />
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe">
+      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe group-has-[details[open]_[data-seen-bar]]/link:static">
         <a href={deck} className={buttonVariants()}>
           {PARTICIPATION.vote}
         </a>
