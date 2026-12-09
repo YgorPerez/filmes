@@ -327,7 +327,7 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     expect(within(shared!).getByLabelText('Força moderada').dataset.level).toBe(
       '2',
     )
-    expect(card(1).getByText('Fato sobre 2 de 2')).toBeTruthy()
+    expect(card(1).getByText('2 de 2 com motivo')).toBeTruthy()
     const [strong, without] = why(2).getAllByRole('listitem')
     expect(strong!.textContent).toBe('Você: deu 10 de 10 a Maré Baixa')
     expect(within(strong!).getByLabelText('Força forte').dataset.level).toBe(
@@ -372,10 +372,10 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
   it('the Presentes without a Nota prevista are said once, last, also when nobody has one (#1093, #1228)', () => {
     render(<Billboard billboard={MODEL} />)
     expect(visibleText(card(1).getByText(/^previsto/))).toBe(
-      'previsto · Você 8,3 · Iara sem previsão ainda',
+      'previsto · Você 8,3 · Iara: ninguém de gosto parecido deu nota',
     )
     expect(visibleText(card(2).getByText(/^previsto/))).toBe(
-      'previsto · Você e Iara sem previsão ainda',
+      'previsto · Você e Iara: ninguém de gosto parecido deu nota',
     )
   })
 
@@ -388,7 +388,7 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     render(<Billboard billboard={{ ...MODEL, films: [film] }} />)
     const line = card(1).getByText(/^previsto/)
     expect(line.textContent).toBe(
-      'previsto · Você 8,3 · Iara sem previsão ainda',
+      'previsto · Você 8,3 · Iara: ninguém de gosto parecido deu nota',
     )
     expect(within(line).queryByRole('button')).toBeNull()
   })
@@ -1010,13 +1010,15 @@ describe('Enviar', () => {
     ).toBeTruthy()
   })
 
-  it('"Fato sobre" says what it counts and what the dots say (#1093)', () => {
+  it('"com motivo" says what it counts and what the dots say (#1093)', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
-    const hint = card(1).getByRole('button', { name: /^Fato sobre 2 de 2: / })
+    const hint = card(1).getByRole('button', { name: /^2 de 2 com motivo: / })
     const popover = document.getElementById(
       hint.getAttribute('popovertarget')!,
     )!
-    expect(popover.textContent).toContain('quantos Presentes têm um Fato')
+    expect(popover.textContent).toContain(
+      'quantos Presentes têm algo dito ou avaliado',
+    )
     expect(popover.textContent).toContain('três, forte')
   })
 

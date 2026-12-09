@@ -66,7 +66,7 @@ export const unseenModule: ConstraintModule<UnseenRequest> = {
     Effect.succeed(
       request.unseen === true ? on : request.unseen === false ? off : undefined,
     ),
-  label: (stored) => (unseenOff(stored) ? 'já vistos também' : 'nada repetido'),
+  label: (stored) => (unseenOff(stored) ? 'já vistos também' : 'ninguém viu'),
   inherit: (request, stored) =>
     request.unseen !== undefined
       ? request

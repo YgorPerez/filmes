@@ -28,7 +28,7 @@ import {
 const OMDB_WITHOUT_KEY =
   'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); filmes sem classificação local saem da Sessão com criança'
 const TMDB_OUT = (reason: string) =>
-  `TMDB não respondeu (${reason}); o que o Wikidata não resolveu fica na fila; \`fila reprocessar\` consulta o TMDB de novo`
+  `TMDB não respondeu (${reason}); o que o Wikidata não resolveu fica na fila; Procurar de novo, no fim dela, pergunta ao TMDB outra vez`
 
 const ageRating = (imdbId: string) =>
   Effect.flatMap(Effect.service(Omdb), (omdb) => omdb.ageRating(imdbId))
