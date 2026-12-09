@@ -45,16 +45,22 @@ export const CSV_MAPPER = {
     shown === total
       ? `Prévia: ${total === 1 ? 'a linha' : `as ${total} linhas`}`
       : `Prévia: as primeiras ${shown} de ${total} linhas`,
-  counts: (resolved: number, queued: number, outside: number) =>
-    [
-      `${resolved} ${resolved === 1 ? 'achado' : 'achados'} no Catálogo`,
-      queued > 0 &&
-        `${queued} ${queued === 1 ? 'vai' : 'vão'} para a fila, para você confirmar qual é`,
-      outside > 0 &&
-        `${outside} ${outside === 1 ? 'fica' : 'ficam'} de fora: o Catálogo do filmes não tem`,
-    ]
-      .filter(Boolean)
-      .join('; ') + '.',
+  /** The counters' list: they count every row, not only the preview's. */
+  counts: (total: number) =>
+    total === 1 ? 'Na linha do arquivo' : `Nas ${total} linhas do arquivo`,
+  /** What each counter counts, by its number. */
+  counters: {
+    resolved: (n: number) =>
+      n === 1 ? 'filme achado no Catálogo' : 'filmes achados no Catálogo',
+    queued: (n: number) =>
+      n === 1
+        ? 'vai para a fila, para você confirmar qual é'
+        : 'vão para a fila, para você confirmar qual é',
+    outside: (n: number) =>
+      n === 1
+        ? 'fica de fora: o Catálogo do filmes não tem'
+        : 'ficam de fora: o Catálogo do filmes não tem',
+  },
   head: {
     line: 'Linha',
     inFile: 'No arquivo',
