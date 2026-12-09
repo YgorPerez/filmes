@@ -34,7 +34,7 @@ import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
 import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
-import { Adjust, AdjustSection } from './adjust'
+import { Adjust, ADJUST_IDS, AdjustSection } from './adjust'
 import { adjustRefused, limitsOf } from './request-limits'
 import { RequestChoices } from './request-choices'
 import { SeedGrid, useSeedGrid } from './seed-grid'
@@ -227,7 +227,7 @@ function Sentence({
 }) {
   const { form } = SESSIONS
   return (
-    <div className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl">
+    <div className="flex flex-col gap-lg">
       <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <TextField
@@ -640,8 +640,7 @@ function NewSessionForm({
           />
         }
         constraints={
-          <div className="flex flex-col gap-3xl">
-            <MinDuration minDuration={asked.minDuration} />
+          <>
             <Constraints
               asked={asked}
               ours={oursOf(options, asked)}
@@ -649,7 +648,7 @@ function NewSessionForm({
             />
             <Rule options={options} asked={asked} />
             <SeriesOrder asked={asked} />
-          </div>
+          </>
         }
       />
       <RecommendBar
@@ -786,8 +785,8 @@ export function Duration({
   )
 }
 
-/** The Duração mínima (#540), in Ajustar (#1157). */
-export function MinDuration({
+/** The Duração mínima (#540), among the Restrições of Ajustar (#1158). */
+function MinDuration({
   minDuration,
 }: {
   minDuration: Parameters<typeof inputValue>[0]
@@ -908,9 +907,15 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
           {choice && ` ${form.todayAsk}`}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-md">
-        <p className="min-w-0 text-caption text-fg-2">{night?.join(' · ')}</p>
-        <div className="flex shrink-0 flex-wrap gap-sm">
+      {/* Recomendar keeps its corner whatever the night says (#1158): the
+          line takes the room left, on two lines at most, and only a pair
+          of buttons too wide for the phone goes under it, still at the
+          end. */}
+      <div className="flex flex-wrap items-center gap-md">
+        <p className="line-clamp-2 min-w-0 flex-1 basis-32 text-caption text-fg-2">
+          {night?.join(' · ')}
+        </p>
+        <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
           {asking && (
             <button
               type="submit"
@@ -988,7 +993,7 @@ function Similar({
 }) {
   const { form } = SESSIONS
   return (
-    <AdjustSection title={form.searchFold}>
+    <AdjustSection id={ADJUST_IDS.similar} title={form.searchFold}>
       <SessionFilmLookup
         name="buscar"
         label={form.searchLabel}
@@ -1027,7 +1032,7 @@ function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
   const { form } = SESSIONS
   const chosen = ruleChoice(asked.rule)
   return (
-    <Section id="regra" title={form.rule} plain>
+    <AdjustSection title={form.rule}>
       <div className="flex flex-col gap-sm" role="radiogroup">
         {Object.keys(RULE_CHOICES).map((value) => (
           <Option
@@ -1052,7 +1057,7 @@ function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
         ]}
         defaultValue={asked.by ?? ''}
       />
-    </Section>
+    </AdjustSection>
   )
 }
 
@@ -1061,12 +1066,7 @@ function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
 export function SeriesOrder({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
-    <Section
-      id="serie"
-      title={form.seriesOrder}
-      lead={form.seriesOrderLead}
-      plain
-    >
+    <AdjustSection title={form.seriesOrder} lead={form.seriesOrderLead}>
       <div className="flex flex-col gap-sm" role="radiogroup">
         {(
           Object.keys(
@@ -1095,7 +1095,7 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
           </Option>
         ))}
       </div>
-    </Section>
+    </AdjustSection>
   )
 }
 
@@ -1333,11 +1333,10 @@ export function Constraints({
 }: ConstraintsProps) {
   const { form } = SESSIONS
   return (
-    <Section
-      id="restricoes"
+    <AdjustSection
+      id={ADJUST_IDS.constraints}
       title={form.constraints}
       lead={form.constraintsLead}
-      plain
     >
       <OnOff asked={asked} />
       <OnlyOurs
@@ -1346,6 +1345,7 @@ export function Constraints({
         sendHousehold={sendHousehold}
       />
       <ChildAndYears asked={asked} child={child} />
+      <MinDuration minDuration={asked.minDuration} />
       <Popularity asked={asked} />
       {asked.language && (
         // The original language is the sheet's now (#989): a language
@@ -1369,6 +1369,6 @@ export function Constraints({
           defaultValue={inputValue(asked.count)}
         />
       </div>
-    </Section>
+    </AdjustSection>
   )
 }
