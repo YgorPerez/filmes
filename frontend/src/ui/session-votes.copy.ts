@@ -110,6 +110,9 @@ export const VOTES = {
     touch:
       'Arraste pela alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
     keys: 'Arraste pela alça ou use ↑ ↓ nela: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
+    /** Before the JavaScript, when nothing drags (#1238). */
+    plain:
+      'O primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
   },
   rankList: 'Sua ordem',
   /** What a screen reader hears on her Ordem, in place of the recap's

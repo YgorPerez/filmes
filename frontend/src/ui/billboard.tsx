@@ -450,7 +450,9 @@ function PageTop({
 }) {
   return (
     <>
-      <div className="flex flex-col gap-xs">
+      {/* Nothing above the list (a told Session, no Painel, no Falta)
+          leaves no empty band between two of the page's gaps (#1238). */}
+      <div className="flex flex-col gap-xs empty:hidden">
         {/* One row (#934): the films come first on a phone's screen. */}
         {(request || legend) && (
           <div className="flex items-start justify-between gap-md">
