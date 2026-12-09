@@ -282,6 +282,13 @@ it('opens Ajustar for a refusal about a field in it', () => {
   expect(adjust()).toBeNull()
 })
 
+it('opens Ajustar when the page comes back refused on one of its fields', () => {
+  const { rerender } = render(<SessionEditScreen id={ID} page={PAGE} />)
+  expect(adjust()).toBeNull()
+  rerender(<SessionEditScreen id={ID} page={PAGE} refusal="anos" />)
+  expect(adjust()).toBeTruthy()
+})
+
 it('shows the Session’s kind without a choice, as a redo keeps it (#933)', () => {
   render(<SessionEditScreen id={ID} page={{ ...PAGE, kind: 'show' }} />)
   expect(screen.getByText('Série')).toBeTruthy()

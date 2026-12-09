@@ -73,7 +73,7 @@ export function SessionEditScreen({
   )
 }
 
-/** The page with the child's age out of Mais opções when it is the one
+/** The page with the child's age out of the Restrições of "Ajustar" when it is the one
  * "por causa de" says (#1116): the box holds it, checked. */
 const childShown = (
   page: Exclude<SessionEditPage, string>,
