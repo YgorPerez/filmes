@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 // The "Nova Sessão" form as the Dono fills it: what it posts is what the
 // server reads (`parseSessionRequest`, the same reader the route uses).
+// Here stay the cases no story plays: the form filled through "Ajustar"
+// (its count is a mocked server function, and its filters come from options
+// no story has), the Painel's slider, and the drafts a story does not set
+// up. What the form shows and posts as it opens is in `new-session.stories`.
 import {
   cleanup,
   fireEvent,
@@ -12,7 +16,6 @@ import {
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { readSessionFilterCount } from '#/content/sessions'
-import { SESSION_REQUEST_REFUSALS } from '#/content/session-request'
 import { ADJUST } from './adjust.copy'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { DJ_PANEL } from './dj-panel.copy'
@@ -44,15 +47,6 @@ vi.mock('#/content/sessions', () => ({
 
 afterEach(cleanup)
 
-describe('the Nova Sessão form', () => {
-  it('asks for the Dono alone with the padrão Regra by default', () => {
-    const { form } = show()
-    expect(posted(form)).toEqual({
-      ok: { attendees: ['bruno'], rule: 'default', moods: [] },
-    })
-  })
-})
-
 describe('the Nova Sessão form, what it posts', () => {
   it('asks for Séries de TV with the Série toggle (#512)', async () => {
     const { user, form } = show()
@@ -70,32 +64,6 @@ describe('the Nova Sessão form, what it posts', () => {
     expect(posted(form)).toEqual({
       ok: { attendees: ['bruno'], rule: 'default', moods: [], kind: 'show' },
     })
-  })
-
-  it('comes back from "Ler" with the Série toggle on', () => {
-    render(
-      <NewSession
-        options={OPTIONS}
-        draft={{
-          fields: { attendees: ['bruno'], kind: 'show' },
-          reading: null,
-        }}
-      />,
-    )
-
-    expect(
-      screen.getByRole<HTMLInputElement>('radio', { name: copy.kinds.serie })
-        .checked,
-    ).toBe(true)
-  })
-
-  it('starts on Série from a show page’s "Nova Sessão parecida com esta" (#930)', () => {
-    render(<NewSession options={OPTIONS} similar="tt9050703" kind="show" />)
-
-    expect(
-      screen.getByRole<HTMLInputElement>('radio', { name: copy.kinds.serie })
-        .checked,
-    ).toBe(true)
   })
 
   it('posts the Presentes, the Regra, the Climas and every Restrição', async () => {
@@ -364,13 +332,6 @@ describe('the Nova Sessão form, the Série and refusals', () => {
     await user.click(screen.getByRole('checkbox', { name: /Bruno/ }))
     expect(posted(form)).toEqual({ refused: 'presentes' })
   })
-
-  it.each(SESSION_REQUEST_REFUSALS)('says why it refused %s', (refusal) => {
-    render(<NewSession options={OPTIONS} refusal={refusal} />)
-    expect(screen.getByRole('alert').textContent).toContain(
-      SESSIONS.refusals[refusal],
-    )
-  })
 })
 
 const slider = () =>
@@ -490,24 +451,6 @@ it('starts at the step a Clima of the draft names, and at the draft’s panel', 
   expect(posted(form)).toMatchObject({ ok: { panel: { popularity: 1 } } })
 })
 
-describe('the Nova Sessão form, its start', () => {
-  it('starts with the Presentes of “Pedir filme de novo com essa turma”', () => {
-    render(<NewSession options={OPTIONS} attendees={['iara', 'quim']} />)
-    const form = screen.getByRole('form', { name: SESSIONS.form.label })
-    expect(posted(form as HTMLFormElement)).toEqual({
-      ok: { attendees: ['iara', 'quim'], rule: 'default', moods: [] },
-    })
-  })
-
-  it('says when the engine cannot run here', () => {
-    render(<NewSession options={null} />)
-    expect(screen.getByRole('alert').textContent).toContain(
-      SESSIONS.unavailable,
-    )
-    expect(screen.queryByRole('form')).toBeNull()
-  })
-})
-
 /** The Catálogo search for "mare": one film. */
 const MARE = {
   query: 'mare',
@@ -559,85 +502,9 @@ describe('the Catálogo search', () => {
     )
     expect(new FormData(form).get('parecido')).toBe('tt9000101')
   })
-
-  it('starts “parecido com” with no search', () => {
-    render(<NewSession options={OPTIONS} search={null} />)
-    expect(screen.getByText(copy.similarNone)).toBeTruthy()
-    expect(
-      new FormData(
-        screen.getByRole('form', {
-          name: SESSIONS.form.label,
-        }) as HTMLFormElement,
-      ).get('parecido'),
-    ).toBe('')
-    expect(screen.queryByRole('dialog', { name: ADJUST.title })).toBeNull()
-  })
 })
 
 describe('the Programas (#402)', () => {
-  it('posts the form with the Programa from its chip, and says what it marks', () => {
-    const { form } = show()
-    const region = within(screen.getByRole('region', { name: copy.choices }))
-    const chip = region.getByRole('button', {
-      name: 'Noite com as crianças',
-    }) as HTMLButtonElement
-    expect([chip.form, chip.name, chip.value]).toEqual([
-      form,
-      'programa',
-      'Noite com as crianças',
-    ])
-    // A chip is the name alone; marked, what it holds is under the chips.
-    expect(chip.textContent).toBe('Noite com as crianças')
-  })
-
-  it('tags her own Programas after the fixed ones (#635)', () => {
-    show()
-    const region = within(screen.getByRole('region', { name: copy.choices }))
-    const chips = region.getAllByRole('button').map((b) => b.textContent)
-    expect(chips.slice(0, 3)).toEqual([
-      'Noite com as crianças',
-      'Encontro',
-      'Sexta leveseu',
-    ])
-    // The Climas after them, and "Salvar como Programa" last (#1157).
-    const group = region
-      .getByRole('checkbox', { name: 'leve' })
-      .closest('label')?.parentElement
-    expect(group?.lastElementChild?.querySelector('summary')?.textContent).toBe(
-      'Salvar como Programa',
-    )
-  })
-
-  it('folds “Salvar como Programa” under the form, its button posting it', () => {
-    const { form } = show()
-    const button = screen.getByRole('button', {
-      name: 'Salvar Programa',
-      hidden: true,
-    }) as HTMLButtonElement
-    expect([button.form, button.name, button.value]).toEqual([
-      form,
-      'salvar-programa',
-      'sim',
-    ])
-    expect(
-      (
-        screen.getByRole('textbox', {
-          name: /Nome do Programa/,
-          hidden: true,
-        }) as HTMLInputElement
-      ).name,
-    ).toBe('programa-nome')
-  })
-
-  it('opens the fold with the refusal under the name, and says when it saved', () => {
-    render(<NewSession options={OPTIONS} refusal="programa-usado" />)
-    const name = screen.getByRole('textbox', { name: /Nome do Programa/ })
-    expect(name.getAttribute('aria-invalid')).toBe('true')
-    cleanup()
-    render(<NewSession options={OPTIONS} programSaved />)
-    expect(screen.getByText(/Programa salvo/)).toBeTruthy()
-  })
-
   /** The form as the child Programa's chip leaves it: what the Dono had,
    * and the Programa's fields on top. */
   const CHILD_NIGHT: NewSessionDraft = {
@@ -652,63 +519,6 @@ describe('the Programas (#402)', () => {
     },
     reading: null,
   }
-
-  const chip = (name: string) =>
-    within(screen.getByRole('region', { name: copy.choices })).getByRole(
-      'button',
-      { name },
-    )
-
-  it('says under each Programa what it marks, before the tap, as the chip’s description (#1166)', () => {
-    render(<NewSession options={OPTIONS} />)
-    const said = document.getElementById(
-      chip('Encontro').getAttribute('aria-describedby') ?? '',
-    )
-    expect(said?.textContent).toBe('tenso · desde 1990')
-    // The chip is the Climas' pill, not a row of its own shape.
-    expect(chip('Encontro').className).toContain('rounded-pill')
-  })
-
-  it('keeps the Programa’s chip marked while its fields are as it set them (#1103)', async () => {
-    const user = userEvent.setup({ delay: null })
-    showDraft(CHILD_NIGHT)
-    expect(chip('Noite com as crianças').getAttribute('aria-pressed')).toBe(
-      'true',
-    )
-    expect(chip('Encontro').getAttribute('aria-pressed')).toBe('false')
-    // The child's age refines the Programa: it stays marked.
-    await user.click(screen.getByRole('radio', { name: '10' }))
-    expect(chip('Noite com as crianças').getAttribute('aria-pressed')).toBe(
-      'true',
-    )
-    // Taking one of its Restrições off unmarks it.
-    await openAdjust(user)
-    await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
-    expect(chip('Noite com as crianças').getAttribute('aria-pressed')).toBe(
-      'false',
-    )
-  })
-
-  it('asks the child’s age right under a child Programa, as chips (#1103)', async () => {
-    const user = userEvent.setup({ delay: null })
-    const form = showDraft(CHILD_NIGHT)
-    const region = within(screen.getByRole('region', { name: copy.choices }))
-    const ages = within(
-      region.getByRole('radiogroup', { name: copy.youngestAge }),
-    )
-    expect(
-      ages.getAllByRole('radio').map((r) => r.closest('label')?.textContent),
-    ).toEqual(['L', '10', '12'])
-    expect(
-      (ages.getByRole('radio', { name: 'L' }) as HTMLInputElement).checked,
-    ).toBe(true)
-    // Not again under Mais opções.
-    expect(
-      screen.queryByRole('combobox', { name: copy.child, hidden: true }),
-    ).toBeNull()
-    await user.click(ages.getByRole('radio', { name: '12' }))
-    expect(posted(form)).toMatchObject({ ok: { child: 12 } })
-  })
 
   it('keeps an age the chips do not offer among them', () => {
     showDraft({ ...CHILD_NIGHT, fields: { ...CHILD_NIGHT.fields, child: 7 } })
@@ -735,16 +545,6 @@ describe('the Programas (#402)', () => {
     expect(screen.getByText(/até 1979 · 50\.000\+ votos no IMDb/u)).toBeTruthy()
   })
 
-  it('keeps the child’s age under Mais opções with no child Programa', () => {
-    show()
-    expect(
-      screen.queryByRole('radiogroup', { name: copy.youngestAge }),
-    ).toBeNull()
-    expect(
-      screen.getByRole('combobox', { name: copy.child, hidden: true }),
-    ).toBeTruthy()
-  })
-
   it('leaves Mais opções with no age when the night had the child limit off (#1116)', () => {
     showDraft({
       fields: { attendees: ['bruno'], rule: 'default', child: false },
@@ -765,18 +565,6 @@ describe('the Programas (#402)', () => {
 })
 
 describe('reading a sentence (“Ler”)', () => {
-  it('posts the form with “ler” from its button, and Enter still sends it', () => {
-    const { form } = show()
-    const read = screen.getByRole('button', {
-      name: copy.read,
-    }) as HTMLButtonElement
-    expect([read.form, read.name, read.value]).toEqual([form, 'ler', 'sim'])
-    // Enter presses the first submit button: not “ler”, but the one that
-    // says Enter, so a search not run yet in its field searches instead.
-    const first = form.querySelector<HTMLButtonElement>('button[type=submit]')
-    expect([first?.name, first?.value]).toEqual(['tecla', 'enter'])
-  })
-
   it('comes back with every field “Ler” left, and the sentence kept', () => {
     const form = showDraft(DRAFT)
     expect(posted(form)).toEqual({ ok: DRAFT.fields })
@@ -819,24 +607,6 @@ describe('the form “Ler” filled', () => {
       'tt9001904,tt9000101',
       NOTE,
     ])
-  })
-
-  it('says what it understood, what it did not and what it could not decide', () => {
-    showDraft(DRAFT)
-    const said = notice().textContent
-    const { reading } = DRAFT
-    // As a sentence: "Presente: Iara" is Iara, "Clima: leve" is leve (#272).
-    expect(said).toContain('Entendi: Iara, leve.')
-    expect(said).toContain(copy.reading.notUnderstood(reading!.notUnderstood))
-    expect(said).toContain(
-      copy.reading.ambiguous([{ words: 'Teo', candidates: ['Rosa', 'Teo'] }]),
-    )
-    // A title the Catálogo lacks opens its search with the words (#272).
-    expect(
-      screen
-        .getByRole('link', { name: copy.reading.missingSearch })
-        .getAttribute('href'),
-    ).toBe('/sessoes/nova?buscar=Am%C3%A9lie')
   })
 })
 
