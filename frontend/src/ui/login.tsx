@@ -4,7 +4,7 @@ import {
   TRAKT_DISCONNECT,
   type TraktError,
 } from '#/content/trakt-form'
-import { MY_TASTE } from '#/content/paths'
+import { EXAMPLE_PATH, MY_TASTE } from '#/content/paths'
 import { JOIN_PATH } from '#/content/join-code'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './login.copy'
 import { Alert } from './kit/status'
@@ -46,8 +46,10 @@ function LoginLead({
 }
 
 /** What filmes is, above the card (#921): one sentence, a small Cartaz,
- * and the three steps of a night. The Cartaz is drawn, not a screenshot,
- * so `/entrar` loads no image. */
+ * the way to a whole one (#1178: "Ver um exemplo", a made-up night's
+ * Cartaz on a page of its own, so its weight stays out of `/entrar`) and
+ * the three steps of a night. The Cartaz is drawn, not a screenshot, so
+ * `/entrar` loads no image. */
 function LoginIntro() {
   const { intro } = LOGIN
   const spines = ['bg-brand', 'bg-line-strong', 'bg-fg-2']
@@ -76,6 +78,15 @@ function LoginIntro() {
           </li>
         ))}
       </ol>
+      <a
+        href={EXAMPLE_PATH}
+        className={buttonClass({
+          variant: 'quiet',
+          className: '-mt-2 self-start',
+        })}
+      >
+        {intro.example}
+      </a>
       <ol
         aria-label={intro.stepsLabel}
         className="flex list-decimal flex-col gap-1 pl-6 text-body-m"

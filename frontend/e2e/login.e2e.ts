@@ -34,6 +34,35 @@ test('a Dono logs in with Google, sees her name in Você and logs out', async ({
   await expect(page).toHaveURL(/\/entrar$/)
 })
 
+test('a visitor reads the example Cartaz from Entrar, with no account', async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  const robots = page.locator('meta[name="robots"]')
+  await expect(robots).toHaveCount(0)
+  await page.getByRole('link', { name: 'Ver um exemplo' }).click()
+  await expect(page).toHaveURL(/\/exemplo$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'O Cartaz de uma noite' }),
+  ).toBeVisible()
+  // A made-up night: nothing for a search engine to keep.
+  await expect(robots).toHaveAttribute('content', 'noindex')
+  await expect(page.getByRole('heading', { level: 3 })).toHaveText([
+    '1Sal & Ferrugem',
+    '2Jardim Suspenso',
+    '3Cais 2',
+  ])
+  await expect(page.getByText('Iara: sim, em 1º lugar')).toBeAttached()
+  // Read-only: the way on is the sign-in, and the way back is Entrar.
+  await expect(page.getByRole('button')).toHaveCount(0)
+  await expect(
+    page.getByRole('link', { name: 'Entrar com Google' }),
+  ).toHaveAttribute('href', '/auth/google')
+  await page.getByRole('link', { name: 'Entrar', exact: true }).click()
+  await expect(page).toHaveURL(/\/entrar$/)
+  await expect(robots).toHaveCount(0)
+})
+
 test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   page,
 }, info) => {

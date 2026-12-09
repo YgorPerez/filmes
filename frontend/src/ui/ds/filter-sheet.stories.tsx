@@ -71,10 +71,13 @@ export const LiveCount: Story = {
     await expect(
       sheet.getByRole('button', { name: 'Ver 15 filmes' }),
     ).toBeVisible()
-    await userEvent.click(sheet.getByRole('button', { name: /^Drama/ }))
+    const drama = sheet.getByRole('button', { name: /^Drama/ })
+    await userEvent.click(drama)
     await expect(
       sheet.getByRole('button', { name: 'Ver 10 filmes' }),
     ).toBeVisible()
+    // A choice inside a sheet shows at once, with no transition (#1178).
+    await expect(getComputedStyle(drama).transitionDuration).toBe('0s')
     await userEvent.click(sheet.getByRole('button', { name: /^Terror/ }))
     await userEvent.click(sheet.getByRole('button', { name: /^Terror/ }))
     await expect(
