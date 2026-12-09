@@ -114,6 +114,9 @@ export type SessionItem = {
   /** Told only by Como foi (#1074): the page offers Contar, not Corrigir
    * (#1076). */
   partial?: true
+  /** The slug of the Dono who opened it; absent when the file does not
+   * say (#1223). */
+  opener?: string
 }
 
 /** A Programa as the form offers it: its name, what it marks, and
@@ -218,6 +221,7 @@ function item(
         ? null
         : { name: s.household.name, deleted: s.household.deleted },
     ...(s.partial && { partial: true as const }),
+    ...(s.owner !== null && { opener: s.owner }),
   }
 }
 

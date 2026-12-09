@@ -40,10 +40,6 @@ export const hasNotas = (setup: Setup) =>
 export const homeSteps = <K extends string>(setup: Setup<K>): GuideStep[] =>
   guideSteps(setup).filter((s) => s.step === 'taste' || hasNotas(setup))
 
-/** A step is pending: the home shows the guide. Skipped does not count. */
-export const isGuiding = (setup: Setup) =>
-  homeSteps(setup).some((s) => stateOf(s) === 'pending')
-
 /** Before her first Nota, with Meu gosto pending: the home is the guide
  * alone, with one call to action (#1109). */
 export const isFirstVisit = (setup: Setup) =>
