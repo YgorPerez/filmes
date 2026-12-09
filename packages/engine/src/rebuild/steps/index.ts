@@ -12,6 +12,7 @@ import { filmSeries } from './film-series.ts'
 import { follows } from './follows.ts'
 import { heartsComments } from './hearts-comments.ts'
 import { imdb, letterboxd, simkl, trakt } from './imports.ts'
+import { mainCountry } from './main-country.ts'
 import { modelTags } from './model-tags.ts'
 import { people } from './people.ts'
 import { realCatalog } from './real-catalog.ts'
@@ -40,6 +41,7 @@ export const STEPS: ReadonlyArray<Step> = [
   titleKeys,
   titles,
   searchIndex,
+  mainCountry,
   letterboxd,
   trakt,
   imdb,

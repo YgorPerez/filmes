@@ -45,7 +45,7 @@ export interface ListFilter {
   /** Tags of the vocabulary (#587), by English name or pt-BR label, by the
    * test of "só de uma tag". */
   readonly tags?: ReadonlyArray<string>
-  /** Countries' Wikidata items (the `pais` edge). */
+  /** Countries' Wikidata items: the film's País do filme (#1155). */
   readonly countries?: ReadonlyArray<string>
   /** Original languages' Wikidata items. */
   readonly languages?: ReadonlyArray<string>
@@ -248,7 +248,7 @@ const fieldClause = (
       case 'countries':
         return listClause(
           (m) =>
-            `f.id IN (SELECT filme_id FROM arestas WHERE predicado = 'pais' AND entidade_id IN (${m}))`,
+            `f.id IN (SELECT film_id FROM main_countries WHERE country_id IN (${m}))`,
           values,
         )
       case 'languages':

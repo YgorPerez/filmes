@@ -71,6 +71,8 @@ Notas de outras Pessoas, para os testes de grupo (`test_grupo.py`):
 
 País (`pais`, P495) só para o filtro da Galeria (#554), que nenhum Elo usa: Brasil (`Q9055401`) em O Farol de Areia (101), Maré Baixa (102) e Cidade de Vidro (103); Portugal (`Q9055402`) em Maré Baixa e Inverno em Lisboa (402).
 
+País do filme (#1155): `tests/fixture/config/official_languages.toml` diz que o português é oficial no Brasil e em Portugal e o francês na França (`Q9115501`). O Farol de Areia (101) tem um país só e fica com ele. Maré Baixa (102), em português, do Brasil e de Portugal, é o empate: vale o primeiro listado, o Brasil. Ponte de Pedra (`tt9115501`), de Portugal e da França nessa ordem e em francês, é da França. Chuva em Quioto (`tt9115502`), da França e do Brasil e em japonês, que a tabela não tem, fica com o primeiro listado, a França. Os dois têm 500 votos e nunca são Candidatos. Ficha Completa (`tt9055801`) continua de Terra Firme, o único país dela.
+
 Os filmes de Lia Moura, Tomás Reis, Beatriz Sá e Jorge Amaral não ligam a Nota nenhuma: são os filmes só com palpites, que completam a lista com `--quantos 50`.
 
 ### Régua por percentil (#172)
@@ -464,7 +466,7 @@ Filmes `tt90557NN`, para o filtro de Clima da Galeria, que usa o mesmo teste do 
 
 Os testes de `packages/engine/test/stats/` contam à mão as Estatísticas do Bruno, de todos os tempos: os 11 filmes a que ele deu Nota.
 
-- Totais: 11 filmes, 1.186 minutos (112 + 98 + 121 + 101 + 95 + 126 + 110 + 118 + 105 + 92 + 108), 5 diretores (01 a 05) e 2 países. Os países são as arestas `pais` do filtro da Galeria (#554): Brasil (`Q9055401`) em O Farol de Areia (101), Maré Baixa (102) e Cidade de Vidro (103); Portugal (`Q9055402`) em Maré Baixa (102) e Inverno em Lisboa (402). O `pais` não é caminho de conteúdo, então não muda Recomendação nenhuma.
+- Totais: 11 filmes, 1.186 minutos (112 + 98 + 121 + 101 + 95 + 126 + 110 + 118 + 105 + 92 + 108), 5 diretores (01 a 05) e 2 países. Os países são o País do filme de cada um (#1155): Brasil (`Q9055401`) em O Farol de Areia (101), Maré Baixa (102) e Cidade de Vidro (103); Portugal (`Q9055402`) em Inverno em Lisboa (402). O `pais` não é caminho de conteúdo, então não muda Recomendação nenhuma.
 - Notas de 1 a 10: 2 (501), 4 (503), 7 (303), 8 quatro vezes (103, 202, 301, 402), 9 duas (102, 201) e 10 duas (101, 401); média 83 / 11.
 - Décadas: 2000 com 1 filme (401, média 10), 2010 com 9 (média 69 / 9) e 2020 com 1 (503, média 4).
 - Diretores (#615): Helena Prado com 3 filmes (10, 9 e 8, média 9) é a única nos mais bem avaliados; Otávio Lins, Marta Quintal, Rui Tavares e Caio Brandão têm 2 cada, só nos mais vistos.

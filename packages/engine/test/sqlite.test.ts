@@ -92,7 +92,7 @@ describe('read', () => {
       read((db) => db.run('DELETE FROM filmes'), { authorizer }),
     )
 
-    expect(selected).toEqual({ n: 118 })
+    expect(selected).toEqual({ n: 120 })
     expect(refused.exitCode).toBe(1)
     expect(denied).toContain(constants.SQLITE_DELETE)
   })
