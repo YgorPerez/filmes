@@ -411,11 +411,11 @@ export const PERSON = {
     /** What each level does, one line (#273), with the steps' names of
      * Como o app escolhe (#1044). */
     levelsHint:
-      'Não conta: o elo não pesa · Menos: conta metade, e a Força desce um nível · Mais: conta uma vez e meia',
+      'Não conta: essa ligação não pesa · Menos: conta metade e pesa como motivo mais fraco · Mais: conta uma vez e meia',
     /** Como o app escolhe sets the same elos for the list (#1044): which
      * one wins, and the way there. */
     choice: {
-      text: 'Como o app escolhe dá o peso de cada elo na lista; o Ajuste vale em cima dele, só para o seu gosto.',
+      text: 'Como o app escolhe dá o peso de cada ligação na lista; o Ajuste vale em cima dele, só para o seu gosto.',
       link: 'Ver Como o app escolhe',
     },
     /** The two groups of Ajustes (#273): who made the film, and what it
