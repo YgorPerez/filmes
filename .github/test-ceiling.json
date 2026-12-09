@@ -81,7 +81,6 @@
     "frontend/src/ui/new-session-live.test.tsx": 6,
     "frontend/src/ui/person-imports.test.tsx": 7,
     "frontend/src/ui/sessions.test.tsx": 12,
-    "frontend/src/ui/stats.test.tsx": 8,
     "frontend/src/ui/tag-picker.test.tsx": 6,
     "packages/engine/test/br-titles.test.ts": 10,
     "packages/engine/test/catalog-browse-shelves.test.ts": 12,
