@@ -33,7 +33,17 @@ export const Join: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // Folded until tapped; the form posts her name with the link.
+    const form = canvasElement.querySelector<HTMLFormElement>(
+      'form[action="/participar/entrar"]',
+    )!
+    await expect(form.closest('details')).not.toHaveAttribute('open')
+    const data = new FormData(form)
+    await expect([data.get('sessao'), data.get('chave')]).toEqual(['s', 'k'])
     await userEvent.click(canvas.getByText(GUEST_JOIN.open))
+    await expect(
+      canvas.getByText(/Bruno pode tirar você da lista/u),
+    ).toBeVisible()
     await expect(canvas.getByLabelText(/Seu nome/u)).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: GUEST_JOIN.join }),
@@ -44,11 +54,21 @@ export const Join: Story = {
 /** Her name finds someone else: the fold stays open, with why. */
 export const JoinNameTaken: Story = {
   render: () => (
-    <GuestJoin session="s" token="k" owner="Bruno" refusal="existe" />
+    <GuestJoin session="s" token="k" owner={null} refusal="existe" />
   ),
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText(GUEST_JOIN.refusals.existe),
+    ).toBeVisible()
+    await expect(canvasElement.querySelector('details')).toHaveAttribute('open')
+    const name = within(canvasElement).getByRole('textbox', {
+      name: /Seu nome/u,
+    })
+    await expect(name).toHaveAttribute('aria-invalid', 'true')
+    await expect(name).toHaveAccessibleDescription(GUEST_JOIN.refusals.existe)
+    // The Session's Dono has no name to say here.
+    await expect(
+      within(canvasElement).getByText(/Quem abriu a Sessão pode tirar/u),
     ).toBeVisible()
   },
 }
@@ -61,12 +81,15 @@ export const JoinNameOnList: Story = {
       token="k"
       owner="Bruno"
       refusal="presente"
-      present="Teo"
+      present="teo"
     />
   ),
   play: async ({ canvasElement }) => {
+    // By her name, as a name is written.
     await expect(
-      within(canvasElement).getByText(GUEST_JOIN.present('Teo')),
+      within(canvasElement).getByText(
+        'Teo já está na lista: toque no nome acima.',
+      ),
     ).toBeVisible()
   },
 }
@@ -115,17 +138,56 @@ export const Import: Story = {
     await expect(
       canvas.getByRole('button', { name: GUEST_IMPORT.trakt.send }),
     ).toBeVisible()
+    // Her Letterboxd, her Trakt and a file, each a form to the same address.
+    const forms = [...canvasElement.querySelectorAll('form')]
+    await expect(forms.map((f) => new FormData(f).get('acao'))).toEqual([
+      'rss',
+      'trakt',
+      'arquivo',
+    ])
+    for (const form of forms)
+      await expect(form).toHaveAttribute('action', ACTION)
+    await expect(forms[2]).toHaveAttribute('enctype', 'multipart/form-data')
   },
 }
 
 export const Imported: Story = {
-  args: { done: { notice: 'novo', ratings: 42, seen: 3 } },
+  args: { done: { notice: 'novo', ratings: 1, seen: 2 } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status').textContent).toBe(
+      'Pronto: entraram 1 nota e 2 filmes vistos. A lista da noite foi refeita com o seu gosto.',
+    )
+  },
 }
 
 export const ImportRefused: Story = {
   args: { refusal: 'trakt-privado' },
 }
 
+/** A refusal sits under its own form: her Letterboxd name, not Trakt's. */
+export const ImportRefusedLetterboxd: Story = {
+  args: { refusal: 'usuario' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('textbox', {
+        name: new RegExp(GUEST_IMPORT.letterboxd.user, 'u'),
+      }),
+    ).toHaveAttribute('aria-invalid', 'true')
+    await expect(
+      canvas.getByRole('textbox', {
+        name: new RegExp(GUEST_IMPORT.trakt.user, 'u'),
+      }),
+    ).not.toHaveAttribute('aria-invalid')
+  },
+}
+
+/** Someone the Dono invited: the page is not for her. */
 export const NotAGuest: Story = {
   args: { guest: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(GUEST_IMPORT.notGuest)).toBeVisible()
+    await expect(canvas.queryByRole('textbox')).toBeNull()
+  },
 }

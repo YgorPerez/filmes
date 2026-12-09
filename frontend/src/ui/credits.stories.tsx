@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { Credits } from './credits'
-import { CREDITS_PAGE } from './credits.copy'
+import { CREDIT_USES, CREDITS_PAGE } from './credits.copy'
 
 const meta = {
   component: Credits,
@@ -57,5 +57,37 @@ export const Sources: Story = {
       'href',
       'https://www.themoviedb.org',
     )
+    const items = page.getAllByRole('listitem')
+    await expect(items).toHaveLength(5)
+    // TMDB: named once, by the logo its terms require, with what filmes
+    // takes from it and its notice.
+    const tmdb = within(items[1]!)
+    await expect(items[1]!.querySelector('img[data-logo="tmdb"]')).toBeTruthy()
+    await expect(
+      tmdb.getByRole('heading', { level: 2, name: 'TMDB' }).textContent,
+    ).toBe('')
+    await expect(tmdb.getByText(CREDIT_USES.TMDB)).toBeVisible()
+    await expect(
+      tmdb.getByText(
+        'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+      ),
+    ).toBeVisible()
+    // A source with no notice and no logo.
+    const letterboxd = within(items[4]!)
+    await expect(
+      letterboxd.getByRole('link', { name: 'Letterboxd' }),
+    ).toBeVisible()
+    await expect(items[4]!.querySelector('img')).toBeNull()
+    await expect(letterboxd.getByText(CREDIT_USES.Letterboxd)).toBeVisible()
+    // Each address in a notice is a link, the words kept.
+    const notice = page.getByText(/Information courtesy/u)
+    await expect(notice.textContent).toBe(
+      'Information courtesy of IMDb (https://www.imdb.com). Used with permission.',
+    )
+    await expect(
+      within(notice)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['https://www.imdb.com'])
   },
 }

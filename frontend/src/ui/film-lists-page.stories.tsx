@@ -37,7 +37,46 @@ export const NoLists: Story = {
     await expect(
       within(canvasElement).getByText('Nenhuma Lista pública tem este título.'),
     ).toBeVisible()
+    await expect(
+      within(canvasElement).queryByRole('navigation', { name: 'Páginas' }),
+    ).toBeNull()
   },
 }
 
-export const Unavailable: Story = { args: { lists: null } }
+/** The first page: the way to the film and to the next page, none back. */
+export const FirstPage: Story = {
+  args: { lists: FILM_SOCIAL_SAMPLE.lists },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('link', { name: 'O Farol de Areia' }),
+    ).toHaveAttribute('href', '/filme/tt9000101')
+    await expect(
+      page.getByRole('link', { name: 'Próxima página' }),
+    ).toHaveAttribute('href', '/filme/tt9000101/listas?pagina=2')
+    await expect(page.queryByRole('link', { name: 'Página anterior' })).toBeNull()
+  },
+}
+
+/** The last page of a Série de TV's Listas. */
+export const ShowLastPage: Story = {
+  args: {
+    lists: { ...FILM_SOCIAL_SAMPLE.lists, kind: 'show', page: 3, more: false },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('link', { name: 'Página anterior' }),
+    ).toHaveAttribute('href', '/serie/tt9000101/listas?pagina=2')
+    await expect(page.queryByRole('link', { name: 'Próxima página' })).toBeNull()
+  },
+}
+
+/** The engine failed: the page says so, with no Listas. */
+export const Unavailable: Story = {
+  args: { lists: null },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.textContent).not.toBe('')
+    await expect(within(canvasElement).queryByText(/Listas com/u)).toBeNull()
+  },
+}

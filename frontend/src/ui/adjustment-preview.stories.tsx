@@ -1,8 +1,9 @@
 // The preview of an Ajuste on the Pessoa page (#544): what the tapped level
 // does to her solo top 10, before "Salvar".
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { AdjustmentPreviewPanel } from './adjustment-preview'
+import { ADJUSTMENT_PREVIEW as COPY } from './adjustment-preview.copy'
 import { CAST_NONE, NO_CHANGE } from './adjustment-preview.fixture'
 
 const meta = {
@@ -20,17 +21,48 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const FilmsInAndOut: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
+    await expect(canvas.getByRole('heading', { name: COPY.now })).toBeVisible()
+    await expect(
+      canvas.getByRole('heading', { name: 'Com nada' }),
+    ).toBeVisible()
     await expect(canvas.getByText(/Voo Noturno/u)).toHaveTextContent('sai')
     await expect(canvas.getByText(/A Casa das Marés/u)).toHaveTextContent(
       'entra',
     )
+    await userEvent.click(canvas.getByRole('button', { name: COPY.cancel }))
+    await expect(args.onCancel).toHaveBeenCalledOnce()
+    await expect(args.onSave).not.toHaveBeenCalled()
   },
 }
 
-export const NothingChanges: Story = { args: { preview: NO_CHANGE } }
+/** Nothing moves: one line, and no lists. */
+export const NothingChanges: Story = {
+  args: { preview: NO_CHANGE },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(COPY.same)).toBeVisible()
+    await expect(canvas.queryByRole('heading', { name: COPY.now })).toBeNull()
+  },
+}
 
-export const Loading: Story = { args: { preview: 'loading' } }
+export const Loading: Story = {
+  args: { preview: 'loading' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      COPY.loading,
+    )
+  },
+}
 
-export const Failed: Story = { args: { preview: null } }
+/** The engine failed: it says so, and "Salvar" still saves. */
+export const Failed: Story = {
+  args: { preview: null },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(COPY.failed)).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: COPY.save }))
+    await expect(args.onSave).toHaveBeenCalledOnce()
+  },
+}
