@@ -426,9 +426,10 @@ test('a Dona edits and excludes the app’s Programas, and restores them', async
   await expect(row('Noite com as crianças')).toBeVisible()
 })
 
-// Você and Meu gosto at 390px (#1098): Programas is one row of Você, Trakt
-// one, the Meu gosto tabs fade at the edge that hides "Conta", and each
-// level of an Ajuste keeps its name on one line.
+// Você and Meu gosto at 390px (#1098, #1230): Você names each place once
+// (Programas, Ajustes and the Trakt live in Meu gosto, not in rows of their
+// own), the five Meu gosto tabs fit with no edge hidden, and each level of
+// an Ajuste keeps its name on one line.
 test(
   'Você and Meu gosto fit a 390px phone',
   { tag: '@layout' },
@@ -441,29 +442,20 @@ test(
     await addOwner('Celular 390', email)
     await loginAs(page, email)
     await page.goto('/voce')
-    const settings = page.getByRole('link', { name: /Trakt/u })
-    await expect(settings).toHaveCount(2)
-    await expect(
-      page.getByRole('link', { name: /^Dados e apps/u }),
-    ).not.toContainText('Trakt')
+    await expect(page.getByRole('link', { name: /^Programas/u })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /Trakt/u })).toHaveCount(1)
     await snap(page, info, 'you-390')
-    await page.getByRole('link', { name: /^Programas/u }).click()
-    await expect(page).toHaveURL(/\/meu-gosto#programas$/u)
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Programas' }),
-    ).toBeInViewport()
 
-    await page.goto('/meu-gosto')
-    const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
-    await expect(tabs).toHaveAttribute('data-more', 'end')
-    await snap(page, info, 'my-taste-tabs-390', tabs)
-
-    // Conta, the last, opens in sight: the fade moves to the start.
     await page.goto('/meu-gosto?aba=conta')
-    await expect(tabs).toHaveAttribute('data-more', 'start')
+    const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
     await expect(tabs.getByRole('link', { name: 'Conta' })).toBeInViewport({
       ratio: 1,
     })
+    await expect(tabs.getByRole('link', { name: 'Gosto' })).toBeInViewport({
+      ratio: 1,
+    })
+    await expect(tabs).not.toHaveAttribute('data-more', /./u)
+    await snap(page, info, 'my-taste-tabs-390', tabs)
 
     await page.goto('/meu-gosto?aba=afinar')
     const none = page.getByText('Não conta', { exact: true }).first()

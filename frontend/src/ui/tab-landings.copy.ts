@@ -45,22 +45,12 @@ export const TAB_LANDINGS = {
   you: {
     signedInAs: 'Entrou com',
     taste: 'Seu gosto',
-    myTaste: { label: 'Meu gosto', hint: 'Seu gosto, Vetos e Já vistos' },
-    adjustments: {
-      label: 'Ajustes',
-      hint: 'O quanto conta cada elo e o que você disse',
+    myTaste: {
+      label: 'Meu gosto',
+      hint: 'Notas, Vetos, Ajustes, Programas e Já vistos',
     },
     ratings: { label: 'Notas', hint: 'Dar nota aos filmes que você viu' },
-    choice: {
-      label: 'Como o app escolhe',
-      hint: 'Nota mínima, pesos e bônus',
-    },
-    programs: {
-      label: 'Programas',
-      hint: 'Climas e Restrições que você guardou com um nome',
-    },
     imports: { label: 'Importar', hint: 'Letterboxd, Trakt, IMDb e outros' },
-    queue: { label: 'Fila do import', hint: 'Filmes que o import não achou' },
     record: 'Seu registro',
     diary: { label: 'Diário', hint: 'Os filmes que você viu, dia a dia' },
     lists: { label: 'Listas', hint: 'Suas listas de filmes' },
@@ -69,10 +59,9 @@ export const TAB_LANDINGS = {
     households: { label: 'Casas', hint: 'Quem mora junto e o que tem' },
     settings: 'Conta e aparelhos',
     data: {
-      label: 'Dados e apps',
+      label: 'Dados',
       hint: 'Stremio, baixar e restaurar seus dados',
     },
-    trakt: { label: 'Trakt', hint: 'Conectar sua conta do Trakt' },
     notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
     account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
     operations: { label: 'Operações', hint: 'Só para admin' },
