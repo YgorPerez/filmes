@@ -44,6 +44,11 @@ describe('oferta', () => {
       'aluguel',
       'compra',
     ])
+    // A form's repeated field, before the address is rewritten.
+    expect(offersOf({ oferta: ['compra', 'aluguel'] })).toEqual([
+      'aluguel',
+      'compra',
+    ])
     expect(offerField([])).toBeUndefined()
     expect(offerField(['compra'])).toBe('compra')
   })
