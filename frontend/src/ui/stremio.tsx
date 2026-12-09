@@ -278,9 +278,11 @@ function StremioControls({
       <NewLink fresh={fresh} />
       <div className="flex flex-wrap items-start gap-sm">
         <PlainForm slug={slug} action="conectar">
+          {/* Secondary even before she connects: the page's one velvet is
+              its Próximo passo (The One Velvet Rule, #1214). */}
           <Button
             type="submit"
-            variant={panel.connected ? 'secondary' : 'primary'}
+            variant="secondary"
             aria-describedby={panel.connected ? 'stremio-renovar' : undefined}
           >
             {panel.connected ? STREMIO.renew : STREMIO.connect}

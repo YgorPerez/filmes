@@ -3,8 +3,12 @@
 export const PAIRWISE = {
   invite: 'Responder perguntas de gosto',
   title: 'Qual dos dois você gostou mais?',
-  lead: (owner: string | null) =>
-    `Toque no filme que você gostou mais, se viu os dois. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
+  /** A Dona decides for herself whether her answers become taste: she is
+   * not told someone else does (#1214). */
+  lead: (owner: string | null, dona = false) =>
+    dona
+      ? 'Toque no filme que você gostou mais, se viu os dois.'
+      : `Toque no filme que você gostou mais, se viu os dois. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
   progress: (n: number, total: number) => `Pergunta ${n} de ${total}`,
   /** While her answer goes (#1037): the tap shows it was taken, so she
    * does not tap again on a pair that is leaving. */
@@ -13,8 +17,10 @@ export const PAIRWISE = {
   skip: 'Não vi um dos dois',
   failed: 'Não deu para guardar essa resposta. Responda a pergunta abaixo.',
   doneTitle: 'Obrigado!',
-  done: (owner: string | null) =>
-    `${owner ?? 'Quem abriu a Sessão'} vê suas respostas e decide se viram gosto.`,
+  done: (owner: string | null, dona = false) =>
+    dona
+      ? 'Suas respostas foram guardadas.'
+      : `${owner ?? 'Quem abriu a Sessão'} vê suas respostas e decide se viram gosto.`,
   noneTitle: 'Nenhuma pergunta agora',
   none: 'Não há perguntas para você agora.',
   unavailable:

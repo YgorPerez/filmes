@@ -938,7 +938,9 @@ function HelpButton({ open, toggle }: { open: boolean; toggle: () => void }) {
 const HELP = 'como-votar'
 
 /** Who votes on the deck: her name, initial and colour. */
-type Voter = { name: string; initial: string; color: number }
+/** `dono`: she is a Dona, who decides herself whether her answers
+ * become taste (#1214). */
+type Voter = { name: string; initial: string; color: number; dono?: boolean }
 
 /** Sair with answers on the screen: they are not sent yet, so it asks
  * first, where the rule shows (round 2 of #420). */
@@ -1532,7 +1534,9 @@ function RestartAsk({
 }
 
 /** The options of a recap row, in the buttons' order and with their
- * glyphs. Chosen, the two "vi" look like the JÁ VI stamp. */
+ * glyphs. Chosen, the two "vi" look like the JÁ VI stamp, and Sim is the
+ * velvet's tint, not its fill: the recap's one filled velvet is its foot,
+ * Pôr em ordem or Enviar votos (The One Velvet Rule, #1214). */
 const CHOICES = [
   {
     vote: 'no',
@@ -1556,7 +1560,7 @@ const CHOICES = [
     vote: 'yes',
     label: VOTES.yes,
     icon: 'heart',
-    on: 'border-brand bg-brand text-on-brand',
+    on: 'border-brand-ink bg-brand-tint text-brand-ink',
   },
 ] as const
 
@@ -1645,12 +1649,15 @@ function VoteResults({
   sent,
   links,
   owner,
+  dona,
 }: {
   deck: VoteDeck
   sent: boolean
   links: VoteLinks
   /** Who opened the Session, who sees the Perguntas' answers. */
   owner: string | null
+  /** She is a Dona: no one else decides on her answers. */
+  dona: boolean
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -1679,6 +1686,7 @@ function VoteResults({
       {deck.films.length > 0 && (
         <VotedActions
           owner={owner}
+          dona={dona}
           questions={links.questions}
           revote={links.revote}
         />
@@ -1911,6 +1919,7 @@ export function VoteScreen({
                 questions,
               }}
               owner={owner}
+              dona={voter?.dono === true}
             />
           )}
         </section>

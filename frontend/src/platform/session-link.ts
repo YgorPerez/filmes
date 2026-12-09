@@ -44,14 +44,17 @@ import { fromThisSite } from './same-site'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
- * Cartaz's; `owner` marks who opened the Session, `guest` one who joined
- * by the link (#399), who may bring her own Letterboxd or Trakt. */
+ * Cartaz's; `owner` marks who opened the Session, `dono` any Dono among
+ * them (she decides herself whether her answers become taste, #1214),
+ * `guest` one who joined by the link (#399), who may bring her own
+ * Letterboxd or Trakt. */
 export type LinkPerson = {
   person: string
   name: string
   initial: string
   color: number
   owner: boolean
+  dono?: boolean
   guest?: boolean
   /** A child (her birth year, #1116): the link speaks to her as one
    * (#1222). */
@@ -543,6 +546,7 @@ export async function resolveSessionLink(
   if (people.exitCode !== 0) return null
   const children = new Set(ages.exitCode === 0 ? Object.keys(ages.output) : [])
   const names = new Map(people.output.map((p) => [p.slug, p.name]))
+  const donos = new Set(people.output.filter((p) => p.owner).map((p) => p.slug))
   const owner = text(yamlToJson(front.get('owner') ?? null))
   const guests = new Set(sessionGuests(front))
   const attendees: LinkPerson[] = billboardPeople(
@@ -555,6 +559,7 @@ export async function resolveSessionLink(
     initial,
     color,
     owner: opened,
+    ...(donos.has(slug) && { dono: true }),
     ...(guests.has(slug) && { guest: true }),
     ...(children.has(slug) && { child: true as const }),
   }))
