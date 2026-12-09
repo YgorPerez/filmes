@@ -37,7 +37,7 @@ const rating = (who: string, film: number, n: string) =>
     screen.getByRole('group', {
       name: `nota de ${who} para o filme ${film}, de 1 a 10`,
     }),
-  ).getByRole('button', { name: n })
+  ).getByRole('button', { name: `Nota ${n}` })
 /** An element's text as the eye reads it, without the hints' popovers. */
 const visibleText = (element: HTMLElement) => {
   const copy = element.cloneNode(true) as HTMLElement
