@@ -644,7 +644,8 @@ export async function personAction(
   if (done === 'removida') return seeOther('/pessoas?feito=removida')
   // Her birth year from Avaliar pela Galeria (#1222): back there, at her
   // age's "Classificação até".
-  if (form.get('voltar') === 'avaliar') return seeOther(await ratingAt(people, person))
+  if (form.get('voltar') === 'avaliar')
+    return seeOther(await ratingAt(people, person))
   return seeOther(
     typeof done === 'string'
       ? back({ feito: done })
