@@ -28,12 +28,14 @@ import {
   type TestInfo,
 } from '@playwright/test'
 import {
+  closeAdjust,
   engineRoot,
   engineRun,
   expect,
   loginAs,
   loginAsBruno,
   notice,
+  openAdjust,
   openVia,
   ownName,
   ownOwner,
@@ -56,27 +58,19 @@ const ask = recommendNew
  * page, outside the Painel (#933). */
 const mood = (page: Page, name: string) =>
   page
-    .getByRole('region', { name: 'Clima', exact: true })
+    .getByRole('region', { name: /^(Programa ou )?Clima$/u })
     .getByRole('checkbox', { name, includeHidden: true })
 
-/** What "Ajustar o Painel" says beside it: the steps off the default,
- * the tags, the Parecido (#933). */
-const panelLine = (page: Page) =>
-  page
-    .getByRole('link', { name: 'Ajustar o Painel' })
-    .locator('xpath=following-sibling::span')
+/** What is off its default, as the chips beside "Ajustar" (#1157). */
+const adjustLine = (page: Page) =>
+  page.getByRole('button', { name: 'Ajustar', exact: true }).locator('xpath=..')
 
-/** Does `act` in the Painel: on a phone "Ajustar o Painel" opens the
- * sheet first, and Esc closes it after. */
-async function inPanel(page: Page, act: () => Promise<void>) {
-  const panel = page.locator('#painel')
-  const sheet = !(await panel.isVisible())
-  if (sheet) await page.getByRole('link', { name: 'Ajustar o Painel' }).click()
-  await act()
-  if (sheet) {
-    await page.keyboard.press('Escape')
-    await expect(panel).toBeHidden()
-  }
+/** The Tempo's own minutes: "outra" opens the field in place (#1157). */
+async function maxDuration(page: Page, minutes: string) {
+  const field = page.getByLabel('Duração máxima', { exact: false })
+  if (!(await field.isVisible()))
+    await page.getByRole('button', { name: 'outra', exact: true }).click()
+  await field.fill(minutes)
 }
 
 const checkMood = (page: Page, name: string) => mood(page, name).check()
@@ -134,13 +128,14 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await page.getByRole('checkbox', { name: 'Iara' }).check()
   await checkMood(page, 'leve')
-  await page.getByText('Mais opções', { exact: true }).click()
-  await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
   await page.getByLabel('Em uma frase', { exact: false }).fill('eu e a Iara')
-  await page.getByLabel('Duração máxima', { exact: false }).fill('130')
+  await maxDuration(page, '130')
+  await snap(page, info, 'sessoes-nova')
+  await openAdjust(page)
+  await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
   await page.getByLabel('Criança').selectOption('7')
   await page.getByRole('checkbox', { name: 'Nada lento' }).check()
-  await snap(page, info, 'sessoes-nova')
+  await snap(page, info, 'sessoes-nova-ajustar')
   await ask(page)
 
   // The sentence is read on Recomendar (#1071): its note comes along.
@@ -173,31 +168,34 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await findInList(page, info, id)
 })
 
-test('the filter sheet of Nova Sessão turns a decade away and keeps only a Clima (#989)', async ({
+test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (#989, #1157)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const sheet = page.getByRole('dialog', { name: 'Filtros' })
-  // A tap before the page hydrates opens nothing: tap again.
-  await expect(async () => {
-    await page.getByRole('button', { name: /^Filtros/ }).click()
-    await expect(sheet).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  const sheet = await openAdjust(page)
+  // One scroll, a title per section, and the count over Pronto at the foot.
+  const titles = await sheet.getByRole('heading').allTextContents()
+  const sections = [
+    'Painel',
+    'Filtros',
+    'Parecido com um filme?',
+    'Com um diretor ou ator?',
+    'Restrições',
+  ]
+  expect(titles.filter((title) => sections.includes(title))).toEqual(sections)
   await sheet.getByRole('button', { name: /^leve/ }).click()
   await sheet.getByRole('button', { name: /^Anos 70/ }).click()
   await sheet.getByRole('button', { name: /^Anos 70/ }).click()
-  const apply = sheet.getByRole('button', {
-    name: /^Usar filtros · \d+ filmes$/,
-  })
-  await expect(apply).toBeVisible()
-  await snap(page, info, 'sessoes-nova-filtros')
-  await apply.click()
+  await expect(sheet.getByText(/^\d+ filmes?/u)).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Tirar sem Anos 70' }),
-  ).toBeVisible()
+    sheet.getByRole('button', { name: 'Pronto', exact: true }),
+  ).toBeInViewport()
+  await snap(page, info, 'sessoes-nova-filtros')
+  await closeAdjust(page)
+  await expect(adjustLine(page)).toContainText('sem Anos 70')
   await ask(page)
 
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
@@ -252,8 +250,13 @@ test('“Nova Sessão com” a director opens a Session of her films only (#650)
   await page.goto('/sessoes/nova?com=Q9000001')
   await newSessionReady(page)
 
+  // Who came in the link is a chip beside "Ajustar", and in its sheet.
+  await expect(adjustLine(page)).toContainText('Helena Prado')
+  await openAdjust(page)
   await expect(
-    page.getByRole('button', { name: 'Tirar Helena Prado' }),
+    page
+      .getByRole('region', { name: 'Com um diretor ou ator?' })
+      .getByRole('button', { name: /^Helena Prado.*incluído$/u }),
   ).toBeVisible()
   await snap(page, info, 'sessoes-nova-com')
   await ask(page)
@@ -298,7 +301,12 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
   await expect(mood(page, 'pra rir')).toBeChecked()
   await expect(mood(page, 'leve')).toBeChecked()
-  await expect(page.getByRole('checkbox', { name: 'Nada lento' })).toBeChecked()
+  // The Restrições are in "Ajustar", closed, and its chips say them
+  // (#1157).
+  await expect(
+    page.getByRole('checkbox', { name: 'Nada lento', includeHidden: true }),
+  ).toBeChecked()
+  await expect(adjustLine(page)).toContainText('nada lento')
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
     '120',
   )
@@ -314,9 +322,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   // "Usar" on one of the films takes it for "Parecido com" in place, and
   // the form keeps what "Ler" filled.
   await page.getByRole('button', { name: 'Usar Reprise (2004)' }).click()
-  await expect(
-    page.getByRole('button', { name: 'Tirar Reprise (2004)' }),
-  ).toBeVisible()
+  await expect(adjustLine(page)).toContainText('parecidos com Reprise (2004)')
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   await snap(page, info, 'sessoes-nova-parecido')
   await expect(mood(page, 'pra rir')).toBeChecked()
@@ -379,7 +385,7 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
   await checkMood(page, 'leve')
-  await page.getByLabel('Duração máxima', { exact: false }).fill('100')
+  await maxDuration(page, '100')
   await page.getByText('Salvar como Programa', { exact: true }).click()
   await page.getByLabel('Nome do Programa', { exact: false }).fill(name)
   await page.getByRole('button', { name: 'Salvar Programa' }).click()
@@ -391,13 +397,14 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   // fills the form.
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const programs = page.getByRole('region', { name: 'Programas' })
-  const chip = programs
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('button', { name }) })
-  await expect(chip).toContainText('seu · leve · até 1h40')
-  await chip.getByRole('button', { name }).click()
+  const chip = page
+    .getByRole('region', { name: 'Programa ou Clima' })
+    .getByRole('button', { name })
+  await expect(chip).toContainText('seu')
+  await chip.click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  // Marked, the line under the chips says what it holds.
+  await expect(page.getByText('seu · leve · até 1h40')).toBeVisible()
   await expect(mood(page, 'leve')).toBeChecked()
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
     '100',
@@ -419,7 +426,7 @@ test('the child Programa stays marked and asks the child’s age right under it 
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const programs = page.getByRole('region', { name: 'Programas' })
+  const programs = page.getByRole('region', { name: 'Programa ou Clima' })
   const chip = programs.getByRole('button', { name: 'Noite com as crianças' })
   await expect(chip).toHaveAttribute('aria-pressed', 'false')
   await chip.click()
@@ -473,9 +480,10 @@ test('the Continuar bar names a Presente of another Conta and says every limit (
   // The bar comes only with a Presente in common besides Dora (#1117):
   // Lia is no one Dora's Conta can check, Iara is.
   await page.getByRole('checkbox', { name: 'Iara' }).check()
-  await page.getByText('Mais opções', { exact: true }).click()
+  await openAdjust(page)
   await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
   await page.getByLabel('Lançado até', { exact: false }).fill('1999')
+  await closeAdjust(page)
   await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
   const bar = page.locator('[data-action-bar]')
   await expect(bar).toContainText(`Sessão de hoje com Iara e ${lia.name}`)
@@ -502,8 +510,11 @@ test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', a
   const select = page.getByLabel('Nota mínima no IMDb')
   await expect(select).toHaveValue('8')
   await expect(notice(page)).toContainText('nota 8+ no IMDb')
+  await openAdjust(page)
   await select.selectOption('9')
-  await expect(page.getByText(/· nota 9\+/)).toBeVisible()
+  await closeAdjust(page)
+  await expect(page.locator('[data-action-bar]')).toContainText('nota 9+')
+  await expect(adjustLine(page)).toContainText('nota 9+')
 })
 
 test('the form says why it refused, and “o gosto de uma Pessoa” orders', async ({
@@ -530,10 +541,12 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await newSessionReady(page)
   await ask(page)
   await expect(page.getByRole('alert')).toContainText('Parecido com')
+  // The refusal is of a field of "Ajustar": the sheet comes back open.
   await page.getByRole('button', { name: 'Tirar tt0000001' }).click()
+  await closeAdjust(page)
 
   await page.getByRole('checkbox', { name: 'Quim' }).check()
-  await page.getByText('Mais opções', { exact: true }).click()
+  await openAdjust(page)
   await page.getByRole('radio', { name: 'O gosto de uma Pessoa' }).check()
   await page.getByRole('combobox', { name: /^De quem/ }).selectOption('quim')
   await ask(page)
@@ -546,22 +559,26 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
 test('a step of the Painel goes into the Session’s version (#493)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'mobile', 'the sheet is the phone’s')
+  test.skip(info.project.name !== 'mobile', 'one Session per project')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const line = panelLine(page)
-  await expect(line).toHaveText('tudo no padrão')
-  await inPanel(page, async () => {
-    const slider = page.getByRole('slider', {
-      name: 'Conhecido ou Desconhecido',
-    })
-    await slider.focus()
-    await page.keyboard.press('ArrowRight')
-    await expect(slider).toHaveAttribute('aria-valuetext', 'Desconhecido')
-    await snap(page, info, 'sessoes-nova-painel')
+  const line = adjustLine(page)
+  await expect(line).toContainText('tudo no padrão')
+  const sheet = await openAdjust(page)
+  // Full height on the phone, as the Galeria's Filtros (#1157).
+  const box = await sheet.boundingBox()
+  expect(box?.height).toBeCloseTo(page.viewportSize()?.height ?? 0, 0)
+  const slider = page.getByRole('slider', {
+    name: 'Conhecido ou Desconhecido',
   })
-  await expect(line).toHaveText('Desconhecido')
+  await slider.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(slider).toHaveAttribute('aria-valuetext', 'Desconhecido')
+  await snap(page, info, 'sessoes-nova-painel')
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(line).toContainText('Desconhecido')
   await ask(page)
   await expect(page).toHaveURL(
     /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
@@ -576,16 +593,18 @@ test('a step of the Painel goes into the Session’s version (#493)', async ({
 test('a tag the picker finds goes into the Session’s version (#588)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
+  await openAdjust(page)
   await page
     .getByRole('searchbox', { name: 'Subgênero ou tag' })
     .fill('enemies')
   await page.getByRole('button', { name: 'Pôr enemies to lovers' }).click()
-  await expect(panelLine(page)).toHaveText('enemies to lovers')
   await snap(page, info, 'sessoes-nova-tags')
+  await closeAdjust(page)
+  await expect(adjustLine(page)).toContainText('enemies to lovers')
   await ask(page)
   await expect(page).toHaveURL(
     /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
@@ -600,10 +619,11 @@ test('a tag the picker finds goes into the Session’s version (#588)', async ({
 test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'desktop', 'the panel stays in the page')
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
+  await openAdjust(page)
   // The grid asks for its tiles once it comes near the screen (#888).
   await page
     .getByRole('heading', { name: 'Filmes como o de hoje' })
@@ -616,10 +636,11 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   const second = grid.getByRole('listitem').nth(1).getByRole('button')
   await second.click()
   await expect(page.getByText('Sua escolha · 2')).toBeVisible()
-  await expect(panelLine(page)).toContainText(
+  await snap(page, info, 'sessoes-nova-sementes')
+  await closeAdjust(page)
+  await expect(adjustLine(page)).toContainText(
     'parecidos com O Farol de Areia (2012) e ',
   )
-  await snap(page, info, 'sessoes-nova-sementes')
   const similar = (
     await page.locator('input[name="parecido"]').inputValue()
   ).split(',')
@@ -646,7 +667,13 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  await page.getByRole('radio', { name: 'Série' }).check()
+  // The toggle's radio is under its label: the tap is on the word.
+  await page
+    .getByRole('radiogroup', { name: 'Filme ou série?' })
+    .getByText('Série', { exact: true })
+    .click()
+  await expect(page.getByRole('radio', { name: 'Série' })).toBeChecked()
+  await openAdjust(page)
   // The grid asks for its tiles once it comes near the screen (#888).
   await page
     .getByRole('heading', { name: 'Séries como a de hoje' })
@@ -2073,27 +2100,23 @@ test('the Dono edits the request from the Session page and the Session is redone
   await loginAsBruno(page)
   const form = await editForm(page, id)
   await form.getByLabel('O pedido', { exact: false }).fill('algo curto')
-  await form.getByLabel('Duração máxima', { exact: false }).fill('120')
-  // Nova Sessão's choices (#933): the kind, fixed, the Climas on the page
-  // and the Painel, which stays in the page on a desktop.
+  // 2h30 is a chip of the Tempo: "outra" opens the minutes (#1157).
+  await maxDuration(page, '120')
+  // Nova Sessão's choices (#933): the kind, fixed, and the Climas on the
+  // page; the one fold is "Ajustar", with the Painel and the Restrições,
+  // and "Salvar como Programa" ends the chips (#1157).
   await expect(form.getByText('para trocar, abra outra Sessão')).toBeVisible()
-  await expect(
-    form
-      .getByRole('region', { name: 'Clima', exact: true })
-      .getByRole('link', { name: 'Ajustar o Painel' }),
-  ).toBeVisible()
+  await expect(form.locator('details > summary')).toHaveText([
+    'Salvar como Programa',
+  ])
+  await snap(page, info, 'sessao-editar-pedido')
+  await openAdjust(page)
   await form
     .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
     .fill('4')
-  // Nova Sessão's folds, in its order (#971).
-  await expect(form.locator('details > summary')).toHaveText([
-    'Parecido com um filme?',
-    'Mais opções',
-    'Salvar como Programa',
-  ])
-  await form.getByText('Mais opções', { exact: true }).click()
   await form.getByRole('checkbox', { name: 'Nada lento' }).check()
-  await snap(page, info, 'sessao-editar-pedido')
+  await snap(page, info, 'sessao-editar-pedido-ajustar')
+  await closeAdjust(page)
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
   await expect(page).toHaveURL(

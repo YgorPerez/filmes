@@ -6,7 +6,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { parseSessionRequest } from '#/content/session-request'
-import { DJ_PANEL } from './dj-panel.copy'
+import { ADJUST } from './adjust.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
@@ -40,10 +40,15 @@ const form = () =>
 
 const posted = () => parseSessionRequest(new FormData(form()))
 
-/** What "Ajustar o Painel" says beside it (#933). */
+/** The chips beside "Ajustar": what is off its default (#1157). */
 const line = () =>
-  screen.getByRole('link', { name: DJ_PANEL.adjust }).nextElementSibling
-    ?.textContent
+  [
+    ...(screen.getByRole('button', { name: ADJUST.title }).parentElement
+      ?.children ?? []),
+  ]
+    .slice(1)
+    .map((chip) => chip.textContent)
+    .join(' · ')
 
 const field = () => screen.getByRole('searchbox', { name: TAG_PICKER.label })
 
@@ -51,6 +56,7 @@ const field = () => screen.getByRole('searchbox', { name: TAG_PICKER.label })
 it('adds a tag the search finds, by its pt-BR label, and it pulls', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
   await user.type(field(), 'loop{Enter}')
   const result = await screen.findByRole('button', {
     name: TAG_PICKER.add('loop temporal'),
@@ -67,6 +73,7 @@ it('adds a tag the search finds, by its pt-BR label, and it pulls', async () => 
 it('takes a chip out', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
   await user.click(
     screen.getByRole('button', { name: TAG_PICKER.add('assalto') }),
   )
@@ -85,6 +92,7 @@ it('takes a chip out', async () => {
 it('says why a search has nothing to pick', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
   await user.type(field(), 'x')
   expect((await screen.findByRole('status')).textContent).toBe(TAG_PICKER.short)
   await user.clear(field())
@@ -121,7 +129,8 @@ it('starts with the draft’s tags, labelled as the popular ones', () => {
   expect(posted()).toMatchObject({
     ok: { tags: ['heist', 'time loop'], onlyTags: ['time loop'] },
   })
-  expect(line()).toBe('assalto')
+  // The "só" tag is a list filter too, and says so beside the pulled one.
+  expect(line()).toBe('assalto · time loop')
 })
 
 const waitForStatus = async (text: string) => {

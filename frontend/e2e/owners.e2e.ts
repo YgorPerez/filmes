@@ -24,6 +24,7 @@ import {
   loginAs,
   makeBrunoAdmin,
   notice,
+  openAdjust,
   reactHydrated,
   recommendNew,
   section,
@@ -62,7 +63,7 @@ async function openSessionWithLara(page: Page, dono: Dono) {
     page.getByRole('checkbox', { name: dono.other, exact: true }),
   ).not.toBeChecked()
   await page.getByRole('checkbox', { name: 'Lara' }).check()
-  await page.getByText('Mais opções', { exact: true }).click()
+  await openAdjust(page)
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
   await recommendNew(page)
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)

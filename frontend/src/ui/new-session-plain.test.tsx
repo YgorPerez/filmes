@@ -80,7 +80,7 @@ it('posts the search and links each “Usar”, before the JavaScript', () => {
   expect(doc.body.textContent).toContain(SESSIONS.form.similarHint)
 })
 
-it('posts the Painel’s sliders, and its line links to it, before the JavaScript', () => {
+it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
   const doc = page(renderToString(<NewSession options={OPTIONS} />))
   const range = doc.querySelector<HTMLInputElement>(
     'input[type="range"][name="painel-popularity"]',
@@ -91,10 +91,21 @@ it('posts the Painel’s sliders, and its line links to it, before the JavaScrip
       'input[name="painel-popularity-padrao"]',
     )?.value,
   ).toBe('3')
-  const line = doc.querySelector('a[href="#painel"]')
-  expect(line?.textContent).toBe(DJ_PANEL.adjust)
-  expect(line?.nextElementSibling?.textContent).toBe(DJ_PANEL.allDefault)
-  expect(doc.getElementById('painel')?.className).not.toContain('hidden')
+  // No sheet and no button yet: "Ajustar" is a section of the page, with
+  // the Painel, "Parecido com" and the Restrições one after the other
+  // (#1157).
+  expect(doc.querySelector('dialog')).toBeNull()
+  const adjust = doc.getElementById('ajustar')
+  expect(adjust?.contains(range)).toBe(true)
+  expect(
+    [...(adjust?.querySelectorAll('h2, h3') ?? [])].map((h) => h.textContent),
+  ).toEqual([
+    DJ_PANEL.title,
+    SESSIONS.form.searchFold,
+    SESSIONS.form.constraints,
+    SESSIONS.form.rule,
+    SESSIONS.form.seriesOrder,
+  ])
   expect(doc.body.textContent).not.toContain(DJ_PANEL.done)
 })
 

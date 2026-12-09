@@ -8,7 +8,7 @@ import {
 } from './ds/filter-sheet'
 import { activeCount, type FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
-import { findPeople, type Learned } from './list-filter-groups'
+import { findPeople, labelIn, type Learned } from './list-filter-groups'
 import { LIST_FILTERS } from './list-filters.copy'
 
 // The list filters of the Galeria and of Nova Sessão on the design
@@ -18,12 +18,6 @@ import { LIST_FILTERS } from './list-filters.copy'
 // after the last tap); the band of what is on over the results, where a
 // tap takes a value out and the toast offers it back. The screen decides
 // what applying does (an address, a form's hidden fields).
-
-/** A value's name in the band, from the groups. */
-const labelIn =
-  (groups: readonly FilterGroup[]) => (group: string, value: string) =>
-    groups.find((g) => g.id === group)?.options.find((o) => o.value === value)
-      ?.label ?? value
 
 /** How long "Tirei X. Desfazer" stays (#1043). */
 const TOAST_MS = 6000
@@ -66,7 +60,7 @@ const COUNT_DELAY = 300
  * change, while the sheet is open; null while it is on its way. The draft
  * goes by its JSON, so a draft equal to the last asks nothing; `count`
  * must keep its identity (a module's function, or `useCallback`). */
-function useCount<T>(
+export function useCount<T>(
   draft: T,
   open: boolean,
   count: (draft: T) => Promise<number | null>,
