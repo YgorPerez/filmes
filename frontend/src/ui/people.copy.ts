@@ -22,6 +22,11 @@ export const PEOPLE = {
     n === 1 ? '1 Nota' : `${n.toLocaleString('pt-BR')} Notas`,
   vetoes: (n: number) => (n === 1 ? '1 Veto' : `${n} Vetos`),
   unknown: 'falta conhecer',
+  /** A child's row (#1222): the age every Sessão with her limits to. */
+  child: (age: number) =>
+    age === 0
+      ? 'criança, menos de 1 ano'
+      : `criança, ${age} ${age === 1 ? 'ano' : 'anos'}`,
   create: {
     title: 'Acrescentar Pessoa',
     name: 'Nome',

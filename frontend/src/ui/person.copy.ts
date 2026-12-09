@@ -103,6 +103,11 @@ export const PERSON = {
       n === 1 ? '1 pergunta aberta' : `${n} perguntas abertas`,
     sessions: (n: number) => (n === 1 ? '1 Sessão' : `${n} Sessões`),
     unknown: 'falta conhecer',
+    /** A child's age (#1222), as the Pessoas list says it. */
+    child: (age: number) =>
+      age === 0
+        ? 'criança, menos de 1 ano'
+        : `criança, ${age} ${age === 1 ? 'ano' : 'anos'}`,
     /** What her Notas say she likes (#273): her genres and directors,
      * each with its role, as Meu gosto says them: a bare name could read
      * as a Pessoa of the house. */

@@ -12,6 +12,7 @@ import {
   personRename,
   grantAccess,
   peopleCounts,
+  childAges,
   personAdjust,
   personCompatibility,
   personDelete,
@@ -95,6 +96,8 @@ export type PersonEntry = {
   owner: boolean
   ratings: number | null
   vetoes: number
+  /** A child's age (#1116), on her row (#1222); absent for anyone else. */
+  childAge?: number
 }
 
 /** A tag group a Veto or an open question can name. */
@@ -194,8 +197,10 @@ const asViewer = (viewer: string | undefined) =>
 
 export function peopleFromEngine(engine: Engine): People {
   return {
-    list: (viewer) =>
-      chain(engine.run(readVisiblePeople, asViewer(viewer)), (people) =>
+    list: async (viewer) => {
+      const ages = await engine.run(childAges)
+      const childAge = ages.exitCode === 0 ? ages.output : {}
+      return chain(engine.run(readVisiblePeople, asViewer(viewer)), (people) =>
         map(engine.run(peopleCounts, asViewer(viewer)), (counts) =>
           people.map(({ slug, name, aliases, owner }, i) => ({
             person: slug,
@@ -204,9 +209,11 @@ export function peopleFromEngine(engine: Engine): People {
             owner,
             ratings: counts[i]?.ratings ?? null,
             vetoes: counts[i]?.vetoes ?? 0,
+            ...(childAge[slug] !== undefined && { childAge: childAge[slug] }),
           })),
         ),
-      ),
+      )
+    },
     view: (person) =>
       engine.run(
         personView(person, { predictionError: true, tasteAnalysis: true }),
