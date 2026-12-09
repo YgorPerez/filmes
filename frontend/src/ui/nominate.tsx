@@ -113,6 +113,9 @@ function NominateSearch({
       action="/participar/indicar"
       role="search"
       aria-label={NOMINATE.title}
+      // No English bubble before the JavaScript (#1236): an empty search
+      // only opens the page again.
+      noValidate
       className="flex flex-wrap items-end gap-sm"
     >
       <LinkFields link={link} />
@@ -122,7 +125,6 @@ function NominateSearch({
           type="search"
           name="buscar"
           defaultValue={query}
-          required
           autoComplete="off"
           className={`${FIELD} w-full`}
         />
