@@ -1,6 +1,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useRef,
   useState,
   type FocusEvent,
   type ReactNode,
@@ -16,12 +17,28 @@ import { Icon } from './icons'
 // pointer is over it or the focus is in it (#1043); a new toast keyed
 // apart starts its own time.
 
-export function ToastRegion({ children }: { children?: ReactNode }) {
+export function ToastRegion({
+  children,
+  focusOnMount = false,
+}: {
+  children?: ReactNode
+  /** Takes the focus once, when it first shows, for a toast that answers
+   * a send the page came back from: a screen reader hears what changed,
+   * and the next Tab reaches its buttons (#1091, #1217). */
+  focusOnMount?: boolean
+}) {
+  const region = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focusOnMount) region.current?.focus({ preventScroll: true })
+  }, [focusOnMount])
+  // `ds-toast-region` rises above a screen's own action bar (tokens.css).
   return (
     <div
+      ref={region}
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-toast-lift z-20 flex justify-center px-4 min-[900px]:bottom-6"
+      tabIndex={focusOnMount ? -1 : undefined}
+      className="ds-toast-region pointer-events-none fixed inset-x-0 bottom-toast-lift z-20 flex justify-center px-4 outline-none min-[900px]:bottom-6"
     >
       {children}
     </div>
