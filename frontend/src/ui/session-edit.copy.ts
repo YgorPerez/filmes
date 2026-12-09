@@ -15,6 +15,17 @@ export const SESSION_EDIT = {
   words: 'O pedido',
   wordsHint: 'opcional. As palavras ficam guardadas com a Sessão.',
   submit: 'Salvar e refazer',
+  /** The save bar's line (#1166): what this edit puts in and takes out of
+   * the request, against the form as it came. */
+  changed: (added: readonly string[], removed: readonly string[]) =>
+    added.length + removed.length === 0
+      ? 'Nada mudou ainda.'
+      : [
+          added.length > 0 ? `Entra: ${added.join(' · ')}.` : null,
+          removed.length > 0 ? `Sai: ${removed.join(' · ')}.` : null,
+        ]
+          .filter((part) => part !== null)
+          .join(' '),
   unknown: 'Não encontrei essa Sessão.',
   closed:
     'Esta Sessão já foi contada: o pedido dela não muda mais. Para mudar quem estava, use Corrigir o que contei.',

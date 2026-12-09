@@ -61,14 +61,14 @@ const service = (name: string) =>
 /** "Ajustar" open, or null. */
 const adjust = () => screen.queryByRole('dialog', { name: ADJUST.title })
 
-/** The chips beside "Ajustar": what is off its default. */
-const adjustLine = () =>
-  [
-    ...(screen.getByRole('button', { name: ADJUST.title }).parentElement
-      ?.children ?? []),
-  ]
-    .slice(1)
-    .map((chip) => chip.textContent)
+/** How many things "Ajustar" holds off their default: the count on its
+ * button (#1166). */
+const adjustCount = () =>
+  Number(
+    /\d+/u.exec(
+      screen.getByRole('button', { name: ADJUST.title }).textContent ?? '',
+    )?.[0] ?? 0,
+  )
 
 it('is filled with the current version and posts to the Session’s edit', () => {
   render(<SessionEditScreen id={ID} page={PAGE} />)
@@ -151,7 +151,7 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   expect(adjust()).toBeNull()
-  expect(adjustLine()).toEqual(['Q9000006'])
+  expect(adjustCount()).toBe(1)
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toEqual({
     ok: {
       moods: [],
@@ -228,9 +228,9 @@ it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tag
     />,
   )
   const climas = within(
-    screen.getByRole('region', { name: SESSION_EDIT.form.moods }),
+    screen.getByRole('group', { name: SESSION_EDIT.form.moods }),
   )
-  expect(adjustLine().slice(0, 2)).toEqual(['Desconhecido', 'assalto'])
+  expect(adjustCount()).toBeGreaterThanOrEqual(2)
   expect(climas.getByRole('checkbox', { name: 'leve' })).toHaveProperty(
     'checked',
     true,
@@ -267,7 +267,7 @@ it('is Nova Sessão’s screen: the card, the time, Ajustar, then the words (#11
   const at = (el: Element) =>
     [...form.querySelectorAll('*')].indexOf(el as HTMLElement)
   const order = [
-    screen.getByRole('region', { name: SESSION_EDIT.form.moods }),
+    screen.getByRole('group', { name: SESSION_EDIT.form.moods }),
     screen.getByRole('group', { name: SESSION_EDIT.form.time }),
     screen.getByLabelText(new RegExp(SESSION_EDIT.words)),
     screen.getByRole('button', { name: ADJUST.title }),
@@ -323,7 +323,7 @@ it('starts the filter sheet with the Session’s filters and posts them again (#
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  expect(adjustLine()).toEqual(['Drama', 'sem Anos 70', 'sem tenso'])
+  expect(adjustCount()).toBe(3)
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toMatchObject(
     {
       ok: {
@@ -363,4 +363,40 @@ it('holds the child’s age in the "por causa de" box, not in Mais opções (#11
   expect(off.parsed).toMatchObject({ ok: { child: false } })
   // Another age stays the pick in Mais opções, over the box.
   expect(asked(12).parsed).toMatchObject({ ok: { child: 12 } })
+})
+
+it('pins the save bar to the foot, with what the edit changed in a line (#1166)', async () => {
+  render(<SessionEditScreen id={ID} page={PAGE} />)
+  const user = userEvent.setup()
+  const save = screen.getByRole('button', { name: SESSION_EDIT.submit })
+  const bar = save.closest('[data-action-bar]') as HTMLElement
+  const line = () => within(bar).getByRole('status').textContent
+  // The form as it came: nothing to say yet.
+  expect(line()).toBe(SESSION_EDIT.changed([], []))
+  // A Clima in, another out, and somebody else coming, each by name.
+  const climas = within(
+    screen.getByRole('group', { name: SESSION_EDIT.form.moods }),
+  )
+  await user.click(climas.getByRole('checkbox', { name: 'tenso' }))
+  expect(line()).toBe('Entra: tenso.')
+  await user.click(climas.getByRole('checkbox', { name: 'leve' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Teo' }))
+  expect(line()).toBe('Entra: tenso. Sai: Teo · leve.')
+  // Back to what it was: nothing changed again.
+  await user.click(climas.getByRole('checkbox', { name: 'tenso' }))
+  await user.click(climas.getByRole('checkbox', { name: 'leve' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Teo' }))
+  expect(line()).toBe('Nada mudou ainda.')
+  // What only the sheet holds counts too: a filter of "Ajustar".
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  await user.click(
+    within(adjust() as HTMLElement).getByRole('button', { name: /^Drama/u }),
+  )
+  expect(line()).toBe('Entra: + 1 filtro.')
+  // While it posts, the line says the list is being redone (#1084).
+  fireEvent.submit(save.closest('form') as HTMLFormElement, {
+    submitter: save,
+  })
+  expect(line()).toBe('Refazendo a lista…')
+  expect(save).toHaveProperty('disabled', true)
 })

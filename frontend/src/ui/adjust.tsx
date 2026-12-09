@@ -20,7 +20,6 @@ import { FILTER_SHEET } from './ds/filter-sheet.copy'
 import { activeCount, activeFilters, type FilterState } from './ds/filter-state'
 import { Sheet } from './ds/sheet'
 import { Skeleton } from './ds/skeleton'
-import { Chip } from './kit/chip'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { labelIn, listGroups } from './list-filter-groups'
@@ -32,7 +31,7 @@ import { tagsSummary } from './tag-chips'
 import { TagPicker } from './tag-picker'
 
 // "Ajustar" (#1157, map #1151): the one fold of Nova Sessão and Editar o
-// pedido. A button, with what is off its default as chips beside it, opens
+// pedido. A button, with the count of what is off its default (#1166), opens
 // a full-height sheet, like the Galeria's Filtros: the Painel, the list
 // filters, "Parecido com" with the Grade de sementes, who made the film
 // and the Restrições, in one scroll, with the count of the films the
@@ -100,9 +99,8 @@ function useFormData() {
   return { form, data, setData, attach }
 }
 
-/** The count, the Regra and the Série na ordem off their defaults, which
- * the night on the bar does not say. */
-function choicesOf(data: FormData): string[] {
+/** The count, the Regra and the Série na ordem off their defaults. */
+export function choicesOf(data: FormData): string[] {
   const text = (name: string) => {
     const value = data.get(name)
     return typeof value === 'string' ? value.trim() : ''
@@ -252,7 +250,7 @@ export type AdjustProps = {
   /** "Parecido com": the search, the films taken and the Grade de
    * sementes. */
   similar: ReactNode
-  /** The films of the Parecido, by their labels, for the chips. */
+  /** The films of the Parecido, by their labels, for the count. */
   similarLabels?: readonly string[]
   /** The Restrições, the Regra and the Série na ordem. */
   constraints: ReactNode
@@ -296,7 +294,7 @@ function useOpen(show: boolean) {
   return [open, setOpen] as const
 }
 
-/** What is off its default, a chip each: the Painel's steps, the tags,
+/** What is off its default, an item each: the Painel's steps, the tags,
  * the Parecido, each filter and the limits of the form's fields. */
 function summaryOf({
   steps,
@@ -334,23 +332,25 @@ function summaryOf({
   ]
 }
 
-/** The button and, beside it, what is off its default. */
-function Line({
-  summary,
-  onOpen,
-}: {
-  summary: readonly string[]
-  onOpen: () => void
-}) {
+/** The button, with how many things in the sheet are off their default
+ * (#1166): the bar's night line is the one that names them. */
+function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
+  const said = useId()
   return (
-    <div className="flex flex-wrap items-center gap-sm">
-      <Button variant="secondary" icon="filter" onClick={onOpen}>
+    <div className="flex">
+      <Button
+        variant="secondary"
+        icon="filter"
+        onClick={onOpen}
+        aria-describedby={count > 0 ? said : undefined}
+      >
         {ADJUST.title}
+        {count > 0 && <span aria-hidden="true">{`· ${count}`}</span>}
       </Button>
-      {summary.length === 0 ? (
-        <span className="text-meta text-ink-2">{ADJUST.allDefault}</span>
-      ) : (
-        summary.map((item) => <Chip key={item}>{item}</Chip>)
+      {count > 0 && (
+        <span id={said} className="sr-only">
+          {ADJUST.offDefault(count)}
+        </span>
       )}
     </div>
   )
@@ -490,7 +490,7 @@ export function Adjust({
   return (
     <div ref={attach} className="flex flex-col gap-sm">
       <Hidden state={state} />
-      <Line summary={summary} onOpen={() => setOpen(true)} />
+      <Line count={summary.length} onOpen={() => setOpen(true)} />
       <Sheet
         open={open}
         onClose={close}

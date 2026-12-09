@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { HouseholdChips } from './household-chips'
+import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { HouseholdDefaultsSection } from './household-defaults'
 import { HouseholdScreen } from './household'
 import { ERA, POPULARITY } from './dj-panel.fixture'
@@ -220,6 +221,25 @@ describe('HouseholdChips', () => {
       services: [],
     },
   ]
+
+  it('says nothing under a chosen Casa with no Padrões: the pressed pill is enough (#1166)', () => {
+    render(
+      <form>
+        <HouseholdChips
+          households={[{ ...HOUSEHOLDS[0]!, defaults: {} }]}
+          chosen="casa-do-bruno"
+          busy={false}
+        />
+      </form>,
+    )
+    expect(
+      screen
+        .getByRole('button', { name: 'Casa do Bruno' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(screen.queryByText(/Começando da/u)).toBeNull()
+    expect(screen.queryByText(HOUSEHOLD_DEFAULTS.chips.lead)).toBeNull()
+  })
 
   it('offers each Casa as a chip, and keeps the one chosen for the Session', () => {
     const { container, rerender } = render(
