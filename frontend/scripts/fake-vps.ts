@@ -115,7 +115,8 @@ exit 7
  * and answers like the engine with counts from the folder. \`import\`
  * refuses a second import, as the engine refuses a users.sqlite with
  * documents; \`nightly\` adds a file to the clone when the test asked for a
- * diff; \`export\` writes what the test put in \`$STATE/exported\`. */
+ * diff; \`export\` writes what the test put in \`$STATE/exported\`;
+ * \`social\` answers counts, or a refusal when the test asked for one. */
 const NODE = String.raw`#!/usr/bin/env bash
 echo "node $*" >> "$STATE/calls"
 case "$2" in
@@ -137,6 +138,12 @@ case "$2" in
   export)
     if [ -f "$STATE/exported" ]; then cp "$STATE/exported" "$4/exported.md"; fi
     echo '{"files":1,"written":1,"removed":0}' ;;
+  social)
+    [ ! -f "$STATE/social-refuses" ] || { echo '{"error":{"code":"invalid_usage"}}'; exit 2; }
+    case "$*" in
+      *--apply*) echo '{"applied":true,"profiles":3,"closed":1}' ;;
+      *) echo '{"applied":false,"profiles":3,"closed":1}' ;;
+    esac ;;
 esac
 `
 

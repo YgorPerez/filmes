@@ -18,6 +18,7 @@
     "data:import": "node frontend/scripts/data-store.ts import",
     "data:export": "node frontend/scripts/data-store.ts export",
     "data:nightly": "node frontend/scripts/data-store.ts nightly",
+    "data:social": "node frontend/scripts/data-store.ts social",
     "fmt": "vp fmt",
     "lint": "vp lint",
     "test": "vp test run && vp run -r --cache test",
