@@ -272,7 +272,7 @@ export const SESSIONS = {
       noSlow: 'nada lento',
       noViolence: 'nada violento',
       noSad: 'nada triste',
-      unseen: 'nada repetido',
+      unseen: 'ninguém viu',
       /** "Só filmes que ninguém viu" turned off (#996). */
       seenToo: 'já vistos também',
       watchlistOnly: 'só das listas',

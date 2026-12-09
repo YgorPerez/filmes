@@ -108,7 +108,7 @@ const nameAndTiles = async (canvasElement: HTMLElement) => {
     ['4', 'Sessões'],
     ['3', 'contadas'],
     ['3', 'filmes escolhidos'],
-    ['1,75', 'versões por Sessão'],
+    ['1,75', 'listas por Sessão'],
   ])
     await expect(
       screen.getByText(label, { selector: 'span' }).previousSibling
