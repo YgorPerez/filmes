@@ -244,3 +244,20 @@ test('the own tags with a label come out in order, up to 5, genome first, never 
     [],
   ])
 })
+
+test('a film with only another country’s rating shows it converted, with the country (#1222)', async () => {
+  const fixture = useFixture()
+
+  // tt9000102 has the Kijkwijzer's AL and no ClassInd; tt9055801 has one.
+  const [converted, classInd] = await fixture.ok(
+    filmDetails({ films: ['tt9000102', 'tt9055801'] }),
+  )
+
+  expect(converted?.ageRating).toBeNull()
+  expect(converted?.convertedRating).toEqual({
+    rating: 'L',
+    from: 'convertida do Kijkwijzer AL (Países Baixos)',
+  })
+  expect(classInd?.ageRating).toBe('14')
+  expect(classInd).not.toHaveProperty('convertedRating')
+})

@@ -503,6 +503,34 @@ export const AnotherPersonWithoutHistory: Story = {
   },
 }
 
+/** A child of 8 with nothing yet (#1222): her age by her name, and the
+ * next step rates what she saw from the films of her age. */
+export const AnotherPersonChild: Story = {
+  args: {
+    page: {
+      ...IARA,
+      vetoes: [],
+      openQuestions: [],
+      ratings: [],
+      ratingMode: true,
+      imported: false,
+      birthYear: 2017,
+      childAge: 8,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(PERSON.summary.child(8), { exact: false }),
+    ).toBeVisible()
+    await expect(
+      canvas.getAllByRole('link', {
+        name: PERSON.summary.steps.rate('Iara'),
+      })[0],
+    ).toHaveAttribute('href', '/galeria/avaliar?classificacao=L&pessoa=iara')
+  },
+}
+
 /** With her own Escala, what she rates above her median, under the Notas
  * (#404). */
 export const AnotherPersonWithTasteAnalysis: Story = {

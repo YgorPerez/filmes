@@ -114,7 +114,14 @@ it('says how much the filmes knows of each one', () => {
     <PeopleList
       people={[
         { ...BRUNO, aliases: [], ratings: 11, vetoes: 1 },
-        { ...BRUNO, person: 'teo', name: 'Teo', owner: false, aliases: [] },
+        {
+          ...BRUNO,
+          person: 'teo',
+          name: 'Teo',
+          owner: false,
+          aliases: [],
+          childAge: 9,
+        },
         {
           ...BRUNO,
           person: 'iara',
@@ -132,7 +139,8 @@ it('says how much the filmes knows of each one', () => {
   ).getAllByRole('link')
   expect(rows.map((row) => row.textContent)).toEqual([
     `Bruno${PEOPLE.owner}${PEOPLE.myTaste} · 11 Notas · 1 Veto`,
-    `Teo${PEOPLE.unknown}`,
+    // A child's row says her age (#1222).
+    `Teo${PEOPLE.child(9)} · ${PEOPLE.unknown}`,
     'Iara',
   ])
 })
@@ -197,6 +205,29 @@ it('posts a Dono with her Google e-mail, and warns an admin about the Test users
     email: 'Farias@Example.org',
   })
   expect(fields.getByText(PEOPLE.create.testUsers)).toBeTruthy()
+})
+
+it('posts a child with her birth year, and drops it for a Dono', async () => {
+  render(<PeopleList people={[BRUNO]} />)
+  const { user, fields, posted } = await createForm()
+  await user.type(fields.getByLabelText(PEOPLE.create.name), 'Luna')
+  const year = fields.getByLabelText(PEOPLE.create.birthYear, { exact: false })
+  await user.type(year, '20')
+  expect(posted()).toBe('nascimento')
+  await user.type(year, '17')
+  expect(posted()).toEqual({
+    name: 'Luna',
+    aliases: [],
+    owner: false,
+    birthYear: 2017,
+  })
+  await user.click(fields.getByLabelText(PEOPLE.create.owner))
+  await user.type(
+    fields.getByLabelText(PEOPLE.create.email, { exact: false }),
+    'luna@example.org',
+  )
+  expect(posted()).toMatchObject({ owner: true })
+  expect(posted()).not.toHaveProperty('birthYear')
 })
 
 it('refuses a Dono without an e-mail, and a form without a name', async () => {

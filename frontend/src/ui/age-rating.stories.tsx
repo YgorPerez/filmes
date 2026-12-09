@@ -2,7 +2,7 @@
 // age in words for the screen reader.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { AgeRating } from './age-rating'
+import { AgeRating, FichaAgeRating } from './age-rating'
 
 const meta = {
   component: AgeRating,
@@ -40,4 +40,27 @@ export const Every: Story = {
       ))}
     </div>
   ),
+}
+
+/** The Ficha's Classificação for a film with no ClassInd (#1222): another
+ * country's rating on ClassInd's scale, and where it came from in words. */
+export const ConvertedInFicha: Story = {
+  render: () => (
+    <FichaAgeRating
+      details={{
+        ageRating: null,
+        convertedRating: {
+          rating: '10',
+          from: 'convertida do FSK 6 (Alemanha)',
+        },
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('img', { name: 'Classificação indicativa: 10 anos' }),
+    ).toBeVisible()
+    await expect(page.getByText('convertida do FSK 6 (Alemanha)')).toBeVisible()
+  },
 }

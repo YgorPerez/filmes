@@ -1514,7 +1514,7 @@ describe('a Session with a child (#1094)', () => {
         (card) => `${card.childRating?.rating} · ${card.childRating?.from}`,
       ),
     )
-    expect([...said]).toEqual(['10 · convertida do Medierådet 7'])
+    expect([...said]).toEqual(['10 · convertida do Medierådet 7 (Dinamarca)'])
   })
 
   test('a rating from ClassInd says so; one converted names its system', async () => {

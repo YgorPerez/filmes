@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { sessionDay, weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
+import { AgeRating, fichaRating } from './age-rating'
 import { Chip } from './kit/chip'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
@@ -28,17 +29,21 @@ type Film = SessionLinkView['films'][number]
 function FilmFacts({ film }: { film: Film }) {
   const { card } = film
   if (!card) return null
+  const rating = fichaRating(card.details)
   const chips = [
     ...(card.year ? [String(card.year)] : []),
     ...(card.duration ? [card.duration] : []),
     ...card.genres.slice(0, 2),
   ]
   return (
-    <p className="flex flex-wrap gap-xs">
+    <p className="flex flex-wrap items-center gap-xs">
       {chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
       {card.imdbRating && <Chip>{`IMDb ${card.imdbRating}`}</Chip>}
+      {/* The ClassInd badge, else another country's converted (#1222):
+          a parent on the link sees the age without opening the film. */}
+      {rating && <AgeRating rating={rating} />}
     </p>
   )
 }
@@ -435,7 +440,9 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
         </h1>
         {view.films.length > 0 && (
           <p className="max-w-[60ch] text-pretty text-fg-2">
-            {PARTICIPATION.lead(view.films.length, view.nominated)}
+            {view.selected?.child
+              ? PARTICIPATION.childLead(view.films.length)
+              : PARTICIPATION.lead(view.films.length, view.nominated)}
           </p>
         )}
       </div>
