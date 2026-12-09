@@ -15,8 +15,10 @@ import { CSV_MAPPER as COPY } from './csv-mapper.copy'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
+import { FilmTitle } from './kit/film-title'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
+import { StatTile } from './kit/stat-tile'
 import { Alert, Section, Submit } from './person-parts'
 import { Button } from './ds/button'
 
@@ -275,10 +277,43 @@ const inFile = (row: PreviewRow) => {
   return row.year === null ? name : `${name} (${row.year})`
 }
 
+/** The Catálogo's film by its Brazilian title, the original under it. */
 const filmCell = (row: PreviewRow) =>
-  row.film
-    ? `${row.film.title}${row.film.year === null ? '' : ` (${row.film.year})`}`
-    : COPY.status[row.status === 'outside' ? 'outside' : 'queued']
+  row.film ? (
+    <FilmTitle
+      title={row.film.title}
+      original={row.film.originalTitle}
+      year={row.film.year}
+      originalClassName="text-ink-2"
+    />
+  ) : (
+    COPY.status[row.status === 'outside' ? 'outside' : 'queued']
+  )
+
+type Counts = { resolved: number; queued: number; outside: number }
+
+/** Each count as a number and what it counts; the fila and the left out
+ * only when there are some. */
+function Counters({ total, counts }: { total: number; counts: Counts }) {
+  const shown = (['resolved', 'queued', 'outside'] as const).filter(
+    (key) => key === 'resolved' || counts[key] > 0,
+  )
+  return (
+    <ul
+      aria-label={COPY.counts(total)}
+      className="grid grid-cols-[repeat(auto-fill,minmax(10rem,15rem))] gap-sm"
+    >
+      {shown.map((key) => (
+        <li key={key}>
+          <StatTile
+            value={counts[key]}
+            label={COPY.counters[key](counts[key])}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 /** The first rows as the import will read them. */
 function Preview({
@@ -288,7 +323,7 @@ function Preview({
 }: {
   rows: readonly PreviewRow[]
   total: number
-  counts: { resolved: number; queued: number; outside: number }
+  counts: Counts
 }) {
   const id = useId()
   return (
@@ -296,9 +331,7 @@ function Preview({
       <h3 id={id} className="font-display text-row-title">
         {COPY.previewTitle(rows.length, total)}
       </h3>
-      <p className="text-evidence">
-        {COPY.counts(counts.resolved, counts.queued, counts.outside)}
-      </p>
+      <Counters total={total} counts={counts} />
       <div className="overflow-x-auto">
         <table aria-labelledby={id} className="w-full text-left text-meta">
           <thead>
