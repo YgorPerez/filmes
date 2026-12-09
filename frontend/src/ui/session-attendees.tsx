@@ -77,18 +77,45 @@ function usePicked() {
   return { picked, chips, pick }
 }
 
-/** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
- * the Casa chosen (`chips`), who was already marked and whoever the
- * combobox gave; everyone else of `people` waits in the combobox, a select
- * before the JavaScript. `household` is the Casa's row, at the top. */
-export function AttendeeOptions({
-  people,
-  selected,
-  chips: members = [],
-  household,
-  add,
-  busy = false,
+/** The Pessoas apart: the chips (the Dono, the `fixed` ones and whoever
+ * the combobox gave, in the order picked) and the rest, who wait in the
+ * combobox. */
+function splitPeople(
+  people: readonly SessionPerson[],
+  fixed: ReadonlySet<string>,
+  picked: readonly string[],
+) {
+  const shown = [
+    ...people.filter((p) => p.owner || fixed.has(p.person)),
+    ...picked.flatMap(
+      (slug) =>
+        people.find((p) => p.person === slug && !p.owner && !fixed.has(slug)) ??
+        [],
+    ),
+  ]
+  const chipped = new Set(shown.map((p) => p.person))
+  return { shown, rest: people.filter((p) => !chipped.has(p.person)) }
+}
+
+/** A Presente's chip: her name, and the tag of a Dono. */
+function PersonChip({
+  person,
+  checked,
 }: {
+  person: SessionPerson
+  checked: boolean
+}) {
+  return (
+    <Option name="presentes" value={person.person} defaultChecked={checked}>
+      <span className="flex items-center gap-sm">
+        {person.name}
+        {person.owner && <OwnerTag />}
+      </span>
+    </Option>
+  )
+}
+
+type AttendeeOptionsProps = {
   people: readonly SessionPerson[]
   selected?: readonly string[]
   /** The Casa's members, by slug: chips even when not marked. */
@@ -100,23 +127,27 @@ export function AttendeeOptions({
   add?: PersonAdded
   /** "Acrescentar" is running. */
   busy?: boolean
-}) {
+}
+
+/** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
+ * the Casa chosen (`chips`), who was already marked and whoever the
+ * combobox gave; everyone else of `people` waits in the combobox, a select
+ * before the JavaScript. `household` is the Casa's row, at the top. */
+export function AttendeeOptions({
+  people,
+  selected,
+  chips: members = [],
+  household,
+  add,
+  busy = false,
+}: AttendeeOptionsProps) {
   const live = useHydrated()
   const { starts, checked, onChange } = useChecked(people, selected)
   const { picked, chips, pick } = usePicked()
   const [creating, setCreating] = useState<string | null>(null)
   const fixed = new Set([...members, ...(selected ?? [])])
   if (add?.person) fixed.add(add.person)
-  const shown = [
-    ...people.filter((p) => p.owner || fixed.has(p.person)),
-    ...picked.flatMap(
-      (slug) =>
-        people.find((p) => p.person === slug && !p.owner && !fixed.has(slug)) ??
-        [],
-    ),
-  ]
-  const chipped = new Set(shown.map((p) => p.person))
-  const rest = people.filter((p) => !chipped.has(p.person))
+  const { shown, rest } = splitPeople(people, fixed, picked)
   // With nobody left to call, the name field is there at once: a new
   // account has only herself (#971).
   const asksName =
@@ -126,17 +157,11 @@ export function AttendeeOptions({
       {household}
       <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
         {shown.map((person) => (
-          <Option
+          <PersonChip
             key={person.person}
-            name="presentes"
-            value={person.person}
-            defaultChecked={starts(person)}
-          >
-            <span className="flex items-center gap-sm">
-              {person.name}
-              {person.owner && <OwnerTag />}
-            </span>
-          </Option>
+            person={person}
+            checked={starts(person)}
+          />
         ))}
       </div>
       {live ? (

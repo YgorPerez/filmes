@@ -138,14 +138,7 @@ function useLoaded(
   return { loaded, setTiles, key, expanded }
 }
 
-export function useSeedGrid({
-  attendees,
-  chosen,
-  take,
-  drop,
-  loaders,
-  kind = 'film',
-}: {
+type SeedGridAsk = {
   attendees: readonly string[]
   chosen: readonly ChosenFilm[]
   take: (film: ChosenFilm) => void
@@ -153,7 +146,27 @@ export function useSeedGrid({
   loaders: SeedLoaders
   /** Films (the default) or Séries de TV (#531). */
   kind?: Kind
-}) {
+}
+
+/** Where the grid stands: nobody to ask for, on its way, refused or
+ * there. */
+const gridState = (key: string, loaded: unknown) =>
+  key === ''
+    ? ('noAttendees' as const)
+    : loaded === null
+      ? ('loading' as const)
+      : loaded === 'refused'
+        ? ('refused' as const)
+        : ('ready' as const)
+
+export function useSeedGrid({
+  attendees,
+  chosen,
+  take,
+  drop,
+  loaders,
+  kind = 'film',
+}: SeedGridAsk) {
   const { near, watch } = useNearScreen()
   const { loaded, setTiles, key, expanded } = useLoaded(
     attendees,
@@ -190,14 +203,7 @@ export function useSeedGrid({
     open(tile)
   }
   return {
-    state:
-      key === ''
-        ? ('noAttendees' as const)
-        : loaded === null
-          ? ('loading' as const)
-          : loaded === 'refused'
-            ? ('refused' as const)
-            : ('ready' as const),
+    state: gridState(key, loaded),
     tiles: [...pickedTiles(chosen, tiles), ...tiles],
     maxPicks,
     kind,
