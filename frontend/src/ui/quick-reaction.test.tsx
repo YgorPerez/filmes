@@ -26,7 +26,7 @@ it('posts one of ten Notas or Não vi with the key', () => {
   const form = container.querySelector('form')!
   expect(form.getAttribute('action')).toBe(props.action)
   expect(new FormData(form).get('chave')).toBe('k')
-  const eight = screen.getByRole('button', { name: '8 de 10' })
+  const eight = screen.getByRole('button', { name: 'Nota 8' })
   expect([eight.getAttribute('name'), eight.getAttribute('value')]).toEqual([
     'nota',
     '8',
@@ -65,10 +65,12 @@ it('says what was noted, with Mudar, and asks again when changing', () => {
       changing
     />,
   )
-  expect(screen.getAllByRole('button', { name: /de 10$/u })).toHaveLength(10)
+  expect(screen.getAllByRole('button', { name: /^Nota \d+$/u })).toHaveLength(
+    10,
+  )
   // Mudar marks her saved Nota, and only it (#1074).
   const pressed = screen
-    .getAllByRole('button', { name: /de 10$/u })
+    .getAllByRole('button', { name: /^Nota \d+$/u })
     .filter((b) => b.getAttribute('aria-pressed') === 'true')
   expect(pressed.map((b) => b.getAttribute('value'))).toEqual(['8'])
 })
