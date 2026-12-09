@@ -65,7 +65,9 @@ it('says what was noted, with Mudar, and asks again when changing', () => {
       changing
     />,
   )
-  expect(screen.getAllByRole('button', { name: /^Nota \d+$/u })).toHaveLength(10)
+  expect(screen.getAllByRole('button', { name: /^Nota \d+$/u })).toHaveLength(
+    10,
+  )
   // Mudar marks her saved Nota, and only it (#1074).
   const pressed = screen
     .getAllByRole('button', { name: /^Nota \d+$/u })
