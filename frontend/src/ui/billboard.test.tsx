@@ -150,9 +150,27 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(screen.getByText('algo leve pra hoje')).toBeTruthy()
     for (const level of ['forte', 'moderada', 'fraca'])
       expect(screen.getByText(level)).toBeTruthy()
+  })
+
+  it('right after her send, Refeito once: the toast, whose "por quê" opens the line (#1217)', () => {
+    render(<Billboard billboard={MODEL} justSent />)
+    const toast = screen.getByRole('status', { name: '' })
+    expect(toast.textContent).toMatch(/^Refeito:/)
+    expect(document.activeElement).toBe(toast)
+    // The toast or the line, never both.
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'por quê' }))
+    expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
     expect(screen.getByText(/^Saiu da prateleira:/).textContent).toBe(
       'Saiu da prateleira: Sessão Maldita (Iara já viu)',
     )
+  })
+
+  it('before the script, the line says Refeito and no toast does (#1217)', () => {
+    const html = renderToString(<Billboard billboard={MODEL} justSent />)
+    expect(html.match(/Refeito:/g)).toHaveLength(1)
+    expect(html).not.toContain('Fechar aviso')
   })
 })
 

@@ -63,8 +63,6 @@ export const BILLBOARD = {
         .join(', ') || 'mesma lista'
     }.`,
   redoneWhy: 'por quê',
-  /** The toast's close button (#934). */
-  redoneClose: 'Fechar aviso',
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',

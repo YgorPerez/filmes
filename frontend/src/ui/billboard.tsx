@@ -304,6 +304,7 @@ function BillboardBody({
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
   const { marks, qr } = reply
+  const redone = useRedone(billboard, justSent, since)
   const panelLine = replying && (
     <BillboardPanelSummary
       billboard={billboard}
@@ -345,11 +346,9 @@ function BillboardBody({
         after={after}
         request={request}
         legend={legend}
-        redone={justSent ? { since } : null}
+        redone={redone.line}
       />
-      {billboard.open && justSent && (
-        <RedoneToast billboard={billboard} since={since} />
-      )}
+      {redone.toast}
       {bar}
     </div>
   )
@@ -392,6 +391,38 @@ function ReplyForm({
   )
 }
 
+/** Whether the page runs its script: the server's page has none. */
+const noStore = () => () => {}
+
+/** The Refeito after her own Enviar (#934), said once (#1217): the toast
+ * once the page runs its script, and the line over the list only when no
+ * toast shows (before the script, after Fechar, or through the toast's
+ * "por quê", which opens the line's fold). */
+function useRedone(
+  billboard: BillboardModel,
+  justSent: boolean,
+  since: number | undefined,
+) {
+  const [toast, setToast] = useState<'shown' | 'closed' | 'why'>('shown')
+  const scripted = useSyncExternalStore(
+    noStore,
+    () => true,
+    () => false,
+  )
+  const shown = billboard.open && justSent && scripted && toast === 'shown'
+  return {
+    toast: shown ? (
+      <RedoneToast
+        billboard={billboard}
+        since={since}
+        onClose={() => setToast('closed')}
+        onWhy={() => setToast('why')}
+      />
+    ) : null,
+    line: justSent && !shown ? { since, why: toast === 'why' } : null,
+  }
+}
+
 /** The web: the request beside the legend, what left, the shelf and what
  * comes after it. */
 function PageTop({
@@ -407,7 +438,7 @@ function PageTop({
   billboard: BillboardModel
   /** Right after her own Enviar, what changed since the version she
    * answered (#1092); null otherwise: the line does not stay. */
-  redone: { since?: number } | null
+  redone: { since?: number; why: boolean } | null
   shelf: ReactNode
   after: ReactNode
   request: boolean
@@ -436,7 +467,11 @@ function PageTop({
         {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
-          <Dropped billboard={billboard} since={redone.since} />
+          <Dropped
+            billboard={billboard}
+            since={redone.since}
+            why={redone.why}
+          />
         )}
       </div>
       {shelf}

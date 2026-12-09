@@ -241,6 +241,13 @@ dialog {
   }
 }
 
+/* Above a screen's own action bar (the Cartaz's Enviar, a Lista's Salvar),
+ * whose height the app shell measures, on a phone and a desktop alike: the
+ * toast never covers the bar nor the tabs (#1217). */
+html:has([data-action-bar]) .ds-toast-region {
+  bottom: calc(var(--action-bar-room, 96px) + var(--spacing-sm));
+}
+
 /* A toast comes up a little as it appears (`ds/toast.tsx`). */
 .ds-toast {
   transition:
