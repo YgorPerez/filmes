@@ -1,6 +1,7 @@
 // "Em N Listas" (#1174, map #1173): on a film's page, the public Listas
 // that hold the film and that the viewer may see, the ones of the Pessoas
-// she follows first, then the last edited. It reads the derived tables
+// she follows first, then the last edited and, on the same day, by title.
+// It reads the derived tables
 // (`film_lists`, `film_list_items`, `follows`) and asks the visibility rule
 // about each Lista, like the Feed (#598): a closed Perfil, a Bloqueio and an
 // Oculto keep it out, and a private Lista never shows here, hers neither.
@@ -58,7 +59,8 @@ export interface ListsWithFilm {
 type Row = Omit<ListWithFilm, 'owner'> & { readonly owner: string }
 
 /** The public Listas with the film that the rule lets through, the
- * followed owners' first, then the last edited. */
+ * followed owners' first, then the last edited, then by title (the id is
+ * random, so it only breaks a tie of both). */
 const visibleLists = (
   db: Connection,
   rule: Visibility,
@@ -76,7 +78,7 @@ const visibleLists = (
          FROM film_lists l
         WHERE l.visibility = 'public'
           AND l.id IN (SELECT list FROM film_list_items WHERE film = ?)
-        ORDER BY followed DESC, l.edited_on DESC, l.id`,
+        ORDER BY followed DESC, l.edited_on DESC, l.title COLLATE NOCASE, l.id`,
       viewer,
       film,
     ),
