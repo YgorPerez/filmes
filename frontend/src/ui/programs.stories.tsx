@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { ERA, POPULARITY } from './dj-panel.fixture'
 import { ProgramList, SaveProgram } from './programs'
-import { PROGRAMS } from './programs.copy'
+import { PROGRAM_ANSWERS, PROGRAMS } from './programs.copy'
 
 const CHOICES = {
   moods: ['leve', 'pra rir', 'romântico', 'assustador'],
@@ -51,6 +51,14 @@ const meta = {
 export default meta
 
 type Story = StoryObj<typeof meta>
+
+const answered =
+  (role: 'alert' | 'status', text: string) =>
+  async (canvasElement: HTMLElement) => {
+    await expect(within(canvasElement).getByRole(role).textContent).toBe(text)
+  }
+const saved = answered('status', PROGRAM_ANSWERS.salvo)
+const nameTaken = answered('alert', PROGRAM_ANSWERS['programa-usado'])
 
 export const Filled: Story = {
   play: async ({ canvasElement }) => {
@@ -113,9 +121,19 @@ export const Empty: Story = {
   args: { programs: { programs: [], changed: false, choices: CHOICES } },
 }
 
-export const Saved: Story = { args: { answer: 'salvo' } }
+export const Saved: Story = {
+  args: { answer: 'salvo' },
+  play: async ({ canvasElement }) => {
+    await saved(canvasElement)
+  },
+}
 
-export const NameTaken: Story = { args: { answer: 'programa-usado' } }
+export const NameTaken: Story = {
+  args: { answer: 'programa-usado' },
+  play: async ({ canvasElement }) => {
+    await nameTaken(canvasElement)
+  },
+}
 
 /** The fold under a session form, inside the form it posts. */
 export const SaveDialog: StoryObj<typeof SaveProgram> = {

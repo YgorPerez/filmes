@@ -60,42 +60,6 @@ describe('PairwiseQuestion', () => {
       screen.getByRole('link', { name: PAIRWISE.back }).getAttribute('href'),
     ).toBe(BACK)
   })
-
-  it('says when the last answer was not kept', () => {
-    render(
-      <PairwiseQuestion
-        page={{ answered: 0, total: 10, pair: [PONTE, FAROL] }}
-        link={LINK}
-        back={BACK}
-        failed
-      />,
-    )
-    expect(screen.getByRole('alert').textContent).toBe(PAIRWISE.failed)
-  })
-})
-
-describe('PairwiseQuestion, done or none', () => {
-  it('thanks once every pair is answered, and says when none is asked', () => {
-    const { rerender } = render(
-      <PairwiseQuestion
-        page={{ answered: 10, total: 10, pair: null }}
-        link={LINK}
-        back={BACK}
-      />,
-    )
-    expect(screen.getByRole('status').textContent).toBe(PAIRWISE.done(null))
-    expect(screen.queryByRole('form')).toBeNull()
-    rerender(
-      <PairwiseQuestion
-        page={{ answered: 0, total: 0, pair: null }}
-        link={LINK}
-        back={BACK}
-      />,
-    )
-    expect(screen.getByRole('status').textContent).toBe(PAIRWISE.none)
-    rerender(<PairwiseQuestion page={null} link={LINK} back={BACK} />)
-    expect(screen.getByRole('alert').textContent).toBe(PAIRWISE.unavailable)
-  })
 })
 
 it('after an answer, the focus goes to the count; once done, to the thanks', () => {

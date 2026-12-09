@@ -35,6 +35,15 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** A Dono has the way to the Session beside what was noted. */
+const wayToTheSession = async (canvasElement: HTMLElement) => {
+  await expect(
+    within(canvasElement)
+      .getByRole('link', { name: QUICK_REACTION.session })
+      .getAttribute('href'),
+  ).toBe('/sessoes/s')
+}
+
 /** The ten Notas, wrapping on a phone, and "Não vi". */
 export const Unrated: Story = {
   play: async ({ canvasElement }) => {
@@ -62,6 +71,7 @@ export const Rated: Story = {
     await expect(
       canvas.getByRole('link', { name: QUICK_REACTION.change }),
     ).toBeVisible()
+    await wayToTheSession(canvasElement)
   },
 }
 
