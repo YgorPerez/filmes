@@ -24,7 +24,7 @@ import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { RequestChoices } from './request-choices'
 import { PresentChild } from './present-child'
 import { youngestPresent } from './youngest-present'
-import { sessionListState } from './session-list-state'
+import { sessionListState, withListsOf } from './session-list-state'
 import { startingTags, tagsSummary } from './tag-chips'
 import { movedSteps } from './preset-summary'
 import { SESSIONS } from './sessions.copy'
@@ -130,6 +130,11 @@ function SessionEditForm({
         {SESSION_EDIT.submit}
       </button>
       <p className="text-fg-2">{SESSION_EDIT.lead}</p>
+      {page.filled && (
+        <p className="text-pretty text-fg">
+          {SESSION_EDIT.filled(page.filled.words)}
+        </p>
+      )}
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
       <input type="hidden" name="presentes-campo" value="sim" />
@@ -279,16 +284,31 @@ function useAsked(page: EditFieldsProps['page'], data: FormData | null) {
   )
   const films = useChosenFilms(asked.similar?.join(','))
   const similarLabels = films.chosen.map((film) => film.label ?? film.id)
-  const now =
-    data &&
-    askedOf(data, page.people, {
-      steps: movedSteps(page.sliders, panel.steps),
-      tags: tagsSummary(panel.chips.chips),
-      similar: similarLabels,
-    })
-  // The form as it came: the first reading of it.
+  const extras = {
+    steps: movedSteps(page.sliders, panel.steps),
+    tags: tagsSummary(panel.chips.chips),
+    similar: similarLabels,
+  }
+  const now = data && askedOf(data, page.people, extras)
+  // The form as it came: the first reading of it, before the list
+  // filters the Cartaz filled in, which this edit puts in (#1221).
   const [base, setBase] = useState<readonly string[] | null>(null)
-  if (base === null && now !== null) setBase(now)
+  if (base === null && data !== null && now !== null)
+    setBase(
+      page.filled
+        ? askedOf(
+            withListsOf(data, {
+              ...asked,
+              // Each one, also when it was none (the wire drops an
+              // undefined field).
+              filters: page.filled.before.filters,
+              onlyTags: page.filled.before.onlyTags,
+            }),
+            page.people,
+            extras,
+          )
+        : now,
+    )
   return { panel, films, similarLabels, now, base }
 }
 
