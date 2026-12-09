@@ -142,6 +142,7 @@ import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
 import { storedWarnings } from '../sessions/warnings.ts'
 import { asksRequest } from '../sessions/ask-request.ts'
 import { removedStrip, type BillboardRemoved } from './removed.ts'
+import { genreWords, saidInWords, type GenreWords } from './genre-words.ts'
 import { presets } from '../recommendation/programs.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 import { storedNominations } from '../sessions/nominations.ts'
@@ -869,26 +870,63 @@ const agreeing = (text: string, people: number): string =>
       )
     : text
 
+/** Her line through a Motivo: the strongest of hers that reads as it, a
+ * Fato and not against the film; with `link`, one through that link
+ * first. */
+const motivoLine = (
+  evidence: ReadonlyArray<BodyEvidence>,
+  reason: FilmReason | null,
+  link: ReasonLink | null = null,
+): BodyEvidence | undefined => {
+  if (reason === null) return undefined
+  const through = evidence.filter((e) => {
+    if (!isFact(e) || e.against) return false
+    const read = readLine(e.text)
+    return read !== null && sameReason(read, reason)
+  })
+  return (
+    (link === null
+      ? undefined
+      : through.find((e) => readLink(e.text)?.link === link)) ?? through[0]
+  )
+}
+
+/** The link a film's Motivo is shown through (#1220): a Declarado if any
+ * Presente's line is one, else the first Presente's line's. */
+const filmLink = (
+  film: FilmInBody,
+  reason: FilmReason | null,
+): ReasonLink | null => {
+  const links = Object.values(film.evidence).flatMap((evidence) => {
+    const line = motivoLine(evidence, reason)
+    return line === undefined ? [] : (readLink(line.text)?.link ?? [])
+  })
+  return links.find((l) => l === 'stated') ?? links[0] ?? null
+}
+
 /** The strongest Evidence of each Presente with a Fato, the ones with the
  * same sharing a line, the strongest lines first (`_linhas`). Under a
  * section, her line is the strongest that passes through its Motivo when
- * she has one (#1088): an actor's line does not sit under a director. */
+ * she has one (#1088), through the link the others' lines show when she
+ * has that (#1220), and the lines through the Motivo come first, right
+ * under the title that names it. A genre is said in the screen words. */
 const linesOf = (
   film: FilmInBody,
   relayedByYou: boolean,
   reason: FilmReason | null = null,
+  words?: ReadonlyMap<string, string>,
 ): BillboardLine[] => {
-  const groups = new Map<string, { evidence: BodyEvidence; people: string[] }>()
-  const forReason = (e: BodyEvidence) => {
-    if (reason === null || !isFact(e) || e.against) return false
-    const read = readLine(e.text)
-    return read !== null && sameReason(read, reason)
-  }
+  const groups = new Map<
+    string,
+    { evidence: BodyEvidence; people: string[]; motivo: boolean }
+  >()
+  const link = filmLink(film, reason)
   for (const [person, evidence] of Object.entries(film.evidence)) {
     // What weighs against the film still comes first ("pesa contra").
     const fact = evidence.find(isFact)
-    const strongest =
-      fact?.against === true ? fact : (evidence.find(forReason) ?? fact)
+    const motivo =
+      fact?.against === true ? undefined : motivoLine(evidence, reason, link)
+    const strongest = motivo ?? fact
     if (strongest === undefined) continue
     const key = JSON.stringify([
       strongest.text,
@@ -900,19 +938,26 @@ const linesOf = (
     ])
     const group = groups.get(key)
     if (group) group.people.push(person)
-    else groups.set(key, { evidence: strongest, people: [person] })
+    else
+      groups.set(key, {
+        evidence: strongest,
+        people: [person],
+        motivo: motivo !== undefined,
+      })
   }
   return [...groups.values()]
     .map((g, index) => ({ g, index }))
     .sort(
       (a, b) =>
+        Number(b.g.motivo) - Number(a.g.motivo) ||
         STRENGTH_ORDER[a.g.evidence.strength] -
-          STRENGTH_ORDER[b.g.evidence.strength] || a.index - b.index,
+          STRENGTH_ORDER[b.g.evidence.strength] ||
+        a.index - b.index,
     )
     .map(({ g }) => ({
       people: g.people,
       strength: g.evidence.strength as Strength,
-      text: agreeing(g.evidence.text, g.people.length),
+      text: saidInWords(agreeing(g.evidence.text, g.people.length), words),
       source: g.evidence.source
         ? sourceFor(g.evidence.source, relayedByYou)
         : null,
@@ -946,10 +991,13 @@ const lowerLabel = (label: string): string =>
 /** "Corra! (2017)" is "Corra!". */
 const withoutYear = (film: string): string => film.replace(/ \(\d{4}\)$/u, '')
 
-/** An entity Motivo's link as its title says it, when it is not one she
- * likes (#1088): only a Declarado or a link capped at strong (Teto do elo)
- * says "gosta de"; a weaker one names the link alone. */
+/** An entity Motivo's link as its title says it, when no one it shows
+ * likes it through a Declarado or a link capped at strong (#1088): the
+ * link alone, the one every line under it shows (#1220). */
 const NEUTRAL: Partial<Record<ReasonLink, (name: string) => string>> = {
+  director: (name) => `Dirigido por ${name}`,
+  series: (name) => `Da série ${name}`,
+  creator: (name) => `Criada por ${name}`,
   writer: (name) => `Escrito por ${name}`,
   cast: (name) => `Com ${name}`,
   cinematography: (name) => `Com fotografia de ${name}`,
@@ -957,14 +1005,62 @@ const NEUTRAL: Partial<Record<ReasonLink, (name: string) => string>> = {
   genre: (name) => `Do gênero ${lowerLabel(name)}`,
 }
 
+/** The links whose line may say she "gosta de" the entity (Teto do elo). */
+const LIKED_LINKS: ReadonlySet<ReasonLink> = new Set<ReasonLink>([
+  'stated',
+  'director',
+  'series',
+  'creator',
+])
+
+/** The link an entity section's lines show: the one link they all show
+ * (`only`, null when they differ or none reads as one) and, for a cast
+ * link, the film every line starts from. */
+interface EntityLink {
+  readonly only: ReasonLink | null
+  readonly seed?: string
+}
+
+const runLink = (lines: ReadonlyArray<BodyEvidence>): EntityLink => {
+  const links = lines.map((line) => readLink(line.text))
+  const kinds = new Set(links.map((l) => l?.link ?? null))
+  const [only] = kinds
+  if (kinds.size !== 1 || only === undefined) return { only: null }
+  const seeds = new Set(links.map((l) => l?.seed))
+  const [seed] = seeds
+  return only === 'cast' && seeds.size === 1 && seed !== undefined
+    ? { only, seed }
+    : { only }
+}
+
+/** An entity section's title (#1088, #1220). "Porque você gosta de X"
+ * names who likes it through a Declarado or a strong link; with nobody,
+ * the link every line under it shows ("Com Stephen Root, de Corra!"), and
+ * "Ligados a X" when they show different links. */
+const entityTitle = (
+  name: string,
+  who: ReadonlyArray<BillboardPerson>,
+  link: EntityLink,
+): string => {
+  if (who.length > 0) {
+    const label = link.only === 'genre' ? lowerLabel(name) : name
+    const names = listText(who.map((p) => (p.owner ? 'você' : p.name)))
+    return `Porque ${names} ${who.length > 1 ? 'gostam' : 'gosta'} de ${label}`
+  }
+  const neutral = link.only === null ? undefined : NEUTRAL[link.only]
+  if (neutral === undefined) return `Ligados a ${name}`
+  return link.seed === undefined
+    ? neutral(name)
+    : `${neutral(name)}, de ${withoutYear(link.seed)}`
+}
+
 /** A section's title, naming who has its Motivo. With nobody whose seed
- * is a liked Nota (#272), it names the link alone, and so does a link
- * weaker than strong (#1088): "Com Stephen Root, de Corra!". */
+ * is a liked Nota (#272), it names the link alone. */
 const sectionTitle = (
   kind: BillboardSection['kind'],
   name: string,
   who: ReadonlyArray<BillboardPerson>,
-  link: { readonly link: ReasonLink; readonly seed?: string } | null = null,
+  link: EntityLink,
 ): string => {
   const names = listText(who.map((p) => (p.owner ? 'você' : p.name)))
   const many = who.length > 1
@@ -973,17 +1069,8 @@ const sectionTitle = (
       return 'Aposta'
     case 'other':
       return 'Outras escolhas'
-    case 'entity': {
-      const neutral = link === null ? undefined : NEUTRAL[link.link]
-      if (neutral !== undefined)
-        return link?.seed === undefined
-          ? neutral(name)
-          : `${neutral(name)}, de ${withoutYear(link.seed)}`
-      const label = link?.link === 'genre' ? lowerLabel(name) : name
-      return who.length === 0
-        ? `Ligados a ${label}`
-        : `Porque ${names} ${many ? 'gostam' : 'gosta'} de ${label}`
-    }
+    case 'entity':
+      return entityTitle(name, who, link)
     case 'film':
       return who.length === 0
         ? `Parecidos com ${name}`
@@ -993,35 +1080,17 @@ const sectionTitle = (
   }
 }
 
-/** The lines of a film for its Motivo, of every Presente, the strongest
- * of each first. */
-const reasonLines = (
+/** The line each Presente shows through a film's Motivo, by slug. */
+const shownLines = (
   film: FilmInBody | undefined,
   reason: FilmReason,
-): ReadonlyArray<BodyEvidence> =>
-  Object.values(film?.evidence ?? {}).flatMap((lines) =>
-    lines.filter((line) => {
-      if (line.against || line.kind === 'guess') return false
-      const read = readLine(line.text)
-      return read !== null && sameReason(read, reason)
-    }),
-  )
-
-/** How a run's entity Motivo links its films (#1088): a Declarado about it
- * if any line is one, else the first line's link. A cast link names the
- * film it starts from when every seed line of the run starts from it. */
-const runLink = (
-  lines: ReadonlyArray<BodyEvidence>,
-): { readonly link: ReasonLink; readonly seed?: string } | null => {
-  const links = lines.flatMap((line) => readLink(line.text) ?? [])
-  const first = links.find((l) => l.link === 'stated') ?? links[0]
-  if (first === undefined) return null
-  if (first.link !== 'cast') return { link: first.link }
-  const seeds = new Set(links.map((l) => l.seed))
-  const [seed] = seeds
-  return seeds.size === 1 && seed !== undefined
-    ? { link: 'cast', seed }
-    : { link: 'cast' }
+): ReadonlyArray<readonly [string, BodyEvidence]> => {
+  if (film === undefined) return []
+  const link = filmLink(film, reason)
+  return Object.entries(film.evidence).flatMap(([person, evidence]) => {
+    const line = motivoLine(evidence, reason, link)
+    return line === undefined ? [] : [[person, line] as const]
+  })
 }
 
 /** A seed Nota's value on 1 to 10: "deu 9 de 10 a", or "deu 4,5 a" of a
@@ -1059,13 +1128,24 @@ const likedBy = (
   })
 }
 
+/** Whether a Presente's shown lines through an entity Motivo let its
+ * title say she "gosta de" it (#1220): one she liked, through a Declarado,
+ * a strong link or a line that names none. */
+const likesThrough = (lines: ReadonlyArray<BodyEvidence>): boolean =>
+  lines.some((line) => {
+    const link = readLink(line.text)?.link
+    return likedLine(line) && (link === undefined || LIKED_LINKS.has(link))
+  })
+
 /** The films in sections: a run of neighbours with the same Motivo is one;
- * the Aposta is always its own. */
+ * the Aposta is always its own. Its title follows the lines its films
+ * show through the Motivo (#1220), a genre in the screen words. */
 const sectionsOf = (
   films: ReadonlyArray<Pick<BillboardFilm, 'id' | 'bet'>>,
   reasons: ReadonlyMap<string, FilmReason | null>,
   people: ReadonlyArray<BillboardPerson>,
   bodies: ReadonlyArray<FilmInBody>,
+  words: GenreWords = new Map(),
 ): BillboardSection[] => {
   const body = new Map(bodies.map((f) => [f.id, f]))
   type Run = {
@@ -1073,38 +1153,49 @@ const sectionsOf = (
     kind: BillboardSection['kind']
     name: string
     who: Set<string>
-    lines: BodyEvidence[]
+    shown: Array<readonly [string, BodyEvidence]>
     films: string[]
   }
   const runs: Run[] = []
   for (const film of films) {
     const reason = film.bet ? null : (reasons.get(film.id) ?? null)
     const kind: Run['kind'] = film.bet ? 'bet' : (reason?.kind ?? 'other')
-    const name = reason?.name ?? ''
-    const key = JSON.stringify([kind, name])
+    const said = reason?.name ?? ''
+    const key = JSON.stringify([kind, said])
     const last = runs.at(-1)
+    const name = words.get(film.id)?.get(said) ?? said
     const run: Run =
       last !== undefined && last.key === key && kind !== 'bet'
         ? last
-        : { key, kind, name, who: new Set<string>(), lines: [], films: [] }
+        : { key, kind, name, who: new Set<string>(), shown: [], films: [] }
     if (run !== last) runs.push(run)
     run.films.push(film.id)
     if (reason !== null) {
       for (const slug of likedBy(body.get(film.id), reason)) run.who.add(slug)
-      run.lines.push(...reasonLines(body.get(film.id), reason))
+      run.shown.push(...shownLines(body.get(film.id), reason))
     }
   }
-  return runs.map((run, i) => ({
-    kind: run.kind,
-    title: sectionTitle(
-      run.kind,
-      run.name,
-      people.filter((p) => run.who.has(p.slug)),
-      run.kind === 'entity' ? runLink(run.lines) : null,
-    ),
-    again: runs.slice(0, i).some((r) => r.key === run.key),
-    films: run.films,
-  }))
+  return runs.map((run, i) => {
+    const linesOfRun = (slug: string) =>
+      run.shown.flatMap(([person, line]) => (person === slug ? [line] : []))
+    const who = people.filter((p) => {
+      if (!run.who.has(p.slug)) return false
+      if (run.kind !== 'entity') return true
+      const own = linesOfRun(p.slug)
+      return own.length === 0 || likesThrough(own)
+    })
+    return {
+      kind: run.kind,
+      title: sectionTitle(
+        run.kind,
+        run.name,
+        who,
+        runLink(run.shown.map(([, line]) => line)),
+      ),
+      again: runs.slice(0, i).some((r) => r.key === run.key),
+      films: run.films,
+    }
+  })
 }
 
 /** The saved "indicado por Teo" (#506) as whoever looks reads it: her own
@@ -1232,6 +1323,8 @@ const filmCard = (
     readonly feedback: Told | null
     /** Whoever looks is the Session's Dono, who relayed its Feedback. */
     readonly relayedByYou: boolean
+    /** The film's genres in the screen words (#1220). */
+    readonly words?: ReadonlyMap<string, string>
   },
 ) =>
   Effect.gen(function* () {
@@ -1306,6 +1399,7 @@ const filmCard = (
         film,
         input.relayedByYou,
         storedReason(recorded?.get('reason')),
+        input.words,
       ),
       withoutFact,
       seen,
@@ -1422,6 +1516,10 @@ export const billboardModel = (
         const notes = notesOf(front)
         const nominators = nominatedBy(storedNominations(front))
         const picked = appPick(currentVersion(front))
+        const words = yield* genreWords(
+          db,
+          films.map((f) => f.id),
+        )
         const cards: Card[] = []
         for (const film of films) {
           const made = yield* filmCard(db, {
@@ -1431,6 +1529,7 @@ export const billboardModel = (
             attendees: visible,
             feedback,
             relayedByYou,
+            words: words.get(film.id),
           })
           const card = yoursNominated(
             made,
@@ -1461,6 +1560,7 @@ export const billboardModel = (
                 reasons,
                 people.filter((p) => visible.includes(p.slug)),
                 films,
+                words,
               )
             : [],
         )
@@ -1487,7 +1587,7 @@ export const billboardModel = (
           ...(removed.length > 0 && { removed }),
           films: cards,
           sections: withReasons
-            ? sectionsOf(cards, reasons, people, films)
+            ? sectionsOf(cards, reasons, people, films, words)
             : [],
           moods: texts(get(front.get('context'), 'moods')),
           moodChoices: (yield* readMoods).map((m) => m.name),
