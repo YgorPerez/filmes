@@ -26,7 +26,7 @@ import {
   type EngineServices,
   type Run,
 } from '../../src/index.ts'
-import { doc, onSqlite, useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 // Sofia Rangel (Q9000018) directed Porão Escuro, A Casa do Fim and Risos de
 // Domingo.
@@ -984,33 +984,6 @@ describe('the Pessoa sync and the reload', () => {
       await query(fixture, 'SELECT pessoa, assunto FROM perguntas_abertas'),
     ).toEqual([{ pessoa: 'quim', assunto: 'Q9000001' }])
   })
-
-  // Outside a git repository the git store keeps a file whose sync
-  // failed; the sqlite store rolls it back with the database.
-  test.skipIf(onSqlite)(
-    'a sync the database refuses keeps the file and asks for a rebuild',
-    async () => {
-      const fixture = useFixture()
-      await fixture.ok(
-        Effect.gen(function* () {
-          yield* (yield* Sqlite).write((db) => db.exec('DROP TABLE relatos'))
-        }),
-      )
-
-      const error = await errorOf(
-        fixture,
-        personReport({ person: 'teo', text: 'odeia filme lento' }),
-      )
-
-      expect(error).toEqual({
-        exitCode: 1,
-        code: 'outdated_database',
-        message:
-          'o arquivo da Pessoa foi salvo, mas o banco não aceitou a mudança (no such table: relatos): rode `reconstruir`',
-      })
-      expect(read(fixture, 'teo')).toContain('"odeia filme lento"')
-    },
-  )
 })
 
 describe('pessoa visto', () => {

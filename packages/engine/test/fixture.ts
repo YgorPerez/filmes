@@ -9,11 +9,14 @@
 //       const outcome = await fixture.run(otherOperation, { FILMES_DADOS: undefined })
 //     })
 //
-// The suites run twice, once per store (`vite.config.ts`'s projects, #465):
-// `git` (filmes-dados as a folder) and `sqlite` (the same documents in
-// users.sqlite). A test reads and writes the documents behind the engine's
-// back with `fixture.docs`, which works on either; one about the folder or
-// git itself is skipped on `sqlite` (`test.skipIf(onSqlite)`).
+// The suite has one project per store (`vite.config.ts`, #465): `sqlite`
+// (the documents in users.sqlite, as in production) runs every test, and
+// `git` (filmes-dados as a folder) runs the store's own tests, or every
+// test with `FILMES_TEST_STORES=all`. A test reads and writes the documents
+// behind the engine's back with `fixture.docs`, which works on either; one
+// about the folder or git itself goes in a file of the `git` project
+// (`data/git-folder.test.ts`), or is skipped on `sqlite`
+// (`test.skipIf(onSqlite)`).
 
 import { execFileSync } from 'node:child_process'
 import {

@@ -9,20 +9,48 @@ const skipped = (process.env.FILMES_TEST_SKIP ?? '')
   .filter((file) => file.startsWith('packages/engine/'))
   .map((file) => file.slice('packages/engine/'.length))
 
+/** `FILMES_TEST_STORES=all` runs the whole suite on both stores, as the
+ * nightly does. By default only `sqlite`, the store production runs on,
+ * takes the whole suite (#1191, map #1189). */
+const ALL_STORES = process.env['FILMES_TEST_STORES'] === 'all'
+
+const EVERY_TEST = ['test/**/*.test.ts']
+
+/** Tests that pick their store themselves, or are about what only the git
+ * store does: they run once, on the `git` project. */
+const OWN_STORE_TESTS = [
+  'test/data-store-git.test.ts',
+  'test/data/git-folder.test.ts',
+  'test/data/data-store-sqlite.test.ts',
+  'test/data/data-transfer.test.ts',
+  'test/data/nightly.test.ts',
+]
+
+/** What the `git` project runs by default: the data store's own tests.
+ * A new test goes here only when it is about the store: the DataStore
+ * seam, filmes-dados as a folder or a git repository (put it in
+ * `test/data/git-folder.test.ts`), the import and export between the
+ * stores, the nightly export. Any other test runs on `sqlite` alone. */
+const GIT_STORE_TESTS = [
+  ...OWN_STORE_TESTS,
+  'test/data/data-store.test.ts',
+  'test/data/documents.test.ts',
+]
+
 export default defineConfig({
   test: {
-    include: ['test/**/*.test.ts'],
     environment: 'node',
-    // Every test runs once per DataStore (#465): filmes-dados in git, and
-    // the same documents in users.sqlite (`test/fixture.ts`). One store
-    // after the other, so the suite never runs twice at once on a loaded
-    // machine.
+    // One Vitest project per DataStore (#465): filmes-dados in git, and the
+    // same documents in users.sqlite (`test/fixture.ts`). One store after
+    // the other, so two suites never run at once on a loaded machine. Each
+    // project has its own `include`: Vitest adds a project's to the root's.
     projects: [
       {
         extends: true,
         test: {
           name: 'git',
           sequence: { groupOrder: 0 },
+          include: ALL_STORES ? EVERY_TEST : GIT_STORE_TESTS,
           exclude: [...configDefaults.exclude, ...skipped],
         },
       },
@@ -32,14 +60,8 @@ export default defineConfig({
           sequence: { groupOrder: 1 },
           name: 'sqlite',
           env: { FILMES_ENGINE_TEST_STORE: 'sqlite' },
-          // The git store's own tests, and the sqlite store's, which pick
-          // their store themselves.
-          exclude: [
-            'test/data-store-git.test.ts',
-            'test/data/data-store-sqlite.test.ts',
-            'test/data/data-transfer.test.ts',
-            ...skipped,
-          ],
+          include: EVERY_TEST,
+          exclude: [...OWN_STORE_TESTS, ...skipped],
         },
       },
     ],
