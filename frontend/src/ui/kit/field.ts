@@ -5,4 +5,4 @@
 // takes the error outline. Inputs, selects and textareas all take it; the
 // label over it is `FieldLabel` (`field-label.tsx`).
 export const FIELD =
-  'min-h-touch rounded-md border-(length:--border-width-stroke) border-transparent bg-sunken px-3.5 py-[9px] font-ui text-body-m text-fg placeholder:text-fg-2 focus:border-brand-ink focus:outline-2 focus:outline-offset-2 focus:outline-brand-ink aria-invalid:border-error'
+  'min-h-touch rounded-md border-(length:--border-width-stroke) border-transparent bg-sunken px-3.5 py-[9px] font-ui text-body-m text-fg placeholder:text-fg-2 focus:border-brand-ink focus:outline-2 focus:outline-offset-2 focus:outline-brand-ink aria-invalid:border-error aria-invalid:focus:border-error aria-invalid:focus:outline-error'
