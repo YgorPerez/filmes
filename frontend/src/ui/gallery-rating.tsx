@@ -31,6 +31,8 @@ import type { MorePages } from './kit/more-button'
 import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 import { ratingBack } from './gallery-rating-back'
+import { ActionForm, Disclosure, Submit, TextField } from './person-parts'
+import { PERSON_CHILD_AGE } from './person-child-age.copy'
 import { VirtualGrid } from './kit/virtual-grid'
 import {
   loadDraft,
@@ -316,6 +318,35 @@ function Whose({
   )
 }
 
+/** "Luna é criança?" (#1222): her birth year, on her page's form
+ * (`nascimento`), which comes back here at her age's "Classificação até". */
+function AgeAsk({ view }: { view: Page }) {
+  const { ageAsk } = GALLERY_RATING
+  return (
+    <Disclosure summary={ageAsk.summary(view.name)}>
+      <ActionForm
+        slug={view.person}
+        action="nascimento"
+        label={PERSON_CHILD_AGE.title}
+        busy={PERSON_CHILD_AGE.saving}
+        className="flex flex-col gap-md"
+      >
+        <input type="hidden" name="voltar" value="avaliar" />
+        <p>{ageAsk.lead(view.name)}</p>
+        <TextField
+          name="ano"
+          type="number"
+          min={1900}
+          max={2100}
+          label={PERSON_CHILD_AGE.label}
+          hint={PERSON_CHILD_AGE.hint}
+        />
+        <Submit variant="commit">{PERSON_CHILD_AGE.save}</Submit>
+      </ActionForm>
+    </Disclosure>
+  )
+}
+
 /** The count of the sheet asks for the films she has not seen. */
 const unseenOnly = (draft: GallerySearch): GallerySearch => ({
   ...draft,
@@ -467,6 +498,7 @@ function RatingPage({
     <Column>
       <RatingHeader view={view} />
       <Whose view={view} given={state.given} />
+      {view.askAge && <AgeAsk view={view} />}
       <Answer search={search} />
       <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">
         <GalleryFilterBar

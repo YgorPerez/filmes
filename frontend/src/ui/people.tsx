@@ -32,12 +32,15 @@ export type CreateState = {
 
 /** The field a refusal is about, said under it (#347); the others (a
  * name or a nickname taken, the engine down) go over the form. */
-const FIELD_OF: Partial<Record<PersonCreateRefusal, 'nome' | 'email'>> = {
+type Field = 'nome' | 'email' | 'nascimento'
+
+const FIELD_OF: Partial<Record<PersonCreateRefusal, Field>> = {
   nome: 'nome',
   reservado: 'nome',
   existe: 'nome',
   email: 'email',
   'email-usado': 'email',
+  nascimento: 'nascimento',
 }
 
 /** The logged-in Dono first; the others in the engine's order. */
@@ -83,6 +86,9 @@ function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
             parts={[
               mine ? PEOPLE.myTaste : null,
               aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
+              entry.childAge === undefined
+                ? null
+                : PEOPLE.child(entry.childAge),
               ...knownOf(entry),
             ]}
           />
@@ -173,7 +179,7 @@ function useCreatePost(refusal: CreateState['refusal']) {
   useEffect(() => {
     if (focusAt !== null) focused.current?.focus()
   }, [focusAt])
-  const fieldProps = (name: 'nome' | 'email') => ({
+  const fieldProps = (name: Field) => ({
     refusal:
       clearedAt !== refusals && refused !== undefined && field === name
         ? PEOPLE.create.refusals[refused]
@@ -238,6 +244,20 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
           hint={create.aliasesHint}
           defaultValue={typed.aliases}
         />
+        {/* A child's birth year (#1222), only while "É Dono" is not
+            marked: a Dono is no child. */}
+        <div className="flex flex-col group-has-checked/new:hidden">
+          <TextField
+            name="nascimento"
+            type="number"
+            min={1900}
+            max={2100}
+            label={create.birthYear}
+            hint={create.birthYearHint}
+            defaultValue={typed.birthYear}
+            {...fieldProps('nascimento')}
+          />
+        </div>
         <OwnerBox checked={typed.owner} />
         {/* A Dono's e-mail, only once "É Dono" is marked: CSS, so it
             works before the JavaScript (#273). */}

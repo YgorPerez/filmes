@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import {
   billboardModel,
+  childBirthYearSet,
   castVotes,
   confirmTonight,
   makeEngine,
@@ -341,6 +342,30 @@ test('the link labels the request with the Cartaz’s words (#939)', async () =>
     const cartaz = await fixture.ok(billboardModel({ session }), {}, AS)
     expect(link?.shelf).toEqual(askedParts(cartaz.request))
     expect(link?.shelf).toEqual(['até 2h', 'nada triste'])
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('the link speaks to a child as one and leaves her age off the label (#1222)', async () => {
+  const fixture = useFixture()
+  // Fixture Hoje 2026-11-20: Teo, born in 2016, turned 9.
+  await fixture.ok(childBirthYearSet({ person: 'teo', birthYear: 2016 }))
+  const { engine, session, read } = await openWithLink(
+    fixture,
+    ['dono', 'teo'],
+    3,
+    { noSad: true },
+  )
+  try {
+    const cartaz = await fixture.ok(billboardModel({ session }), {}, AS)
+    expect(askedParts(cartaz.request)).toContain('com criança de 9 anos')
+    const link = await read({ presente: 'teo' })
+    expect(link?.selected?.child).toBe(true)
+    expect(link?.shelf).toEqual(['nada triste'])
+    expect(
+      link?.attendees.find((p) => p.person === 'bruno')?.child,
+    ).toBeUndefined()
   } finally {
     await engine.dispose()
   }

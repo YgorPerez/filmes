@@ -717,6 +717,7 @@ function Summary({ slug, page }: { slug: string; page: PersonPage }) {
       <Meta
         parts={[
           page.aliases.length > 0 ? PERSON.aliases(page.aliases) : null,
+          page.childAge == null ? null : summary.child(page.childAge),
           ...(counts.length > 0 ? counts : [summary.unknown]),
         ]}
       />
