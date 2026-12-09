@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as OwnerRouteImport } from './routes/_owner'
 import { Route as CreditosRouteImport } from './routes/creditos'
 import { Route as EntrarRouteImport } from './routes/entrar'
+import { Route as ExemploRouteImport } from './routes/exemplo'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
 import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
@@ -154,6 +155,11 @@ const CreditosRoute = CreditosRouteImport.update({
 const EntrarRoute = EntrarRouteImport.update({
   id: '/entrar',
   path: '/entrar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExemploRoute = ExemploRouteImport.update({
+  id: '/exemplo',
+  path: '/exemplo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
@@ -830,6 +836,7 @@ export interface FileRoutesByFullPath {
   '/': typeof OwnerIndexRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
+  '/exemplo': typeof ExemploRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/reivindicar': typeof ReivindicarRoute
@@ -962,6 +969,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
+  '/exemplo': typeof ExemploRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
@@ -1096,6 +1104,7 @@ export interface FileRoutesById {
   '/_owner': typeof OwnerRouteWithChildren
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
+  '/exemplo': typeof ExemploRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/reivindicar': typeof ReivindicarRoute
@@ -1232,6 +1241,7 @@ export interface FileRouteTypes {
     | '/'
     | '/creditos'
     | '/entrar'
+    | '/exemplo'
     | '/meus-dados.zip'
     | '/participar'
     | '/reivindicar'
@@ -1364,6 +1374,7 @@ export interface FileRouteTypes {
   to:
     | '/creditos'
     | '/entrar'
+    | '/exemplo'
     | '/meus-dados.zip'
     | '/reivindicar'
     | '/saude'
@@ -1497,6 +1508,7 @@ export interface FileRouteTypes {
     | '/_owner'
     | '/creditos'
     | '/entrar'
+    | '/exemplo'
     | '/meus-dados.zip'
     | '/participar'
     | '/reivindicar'
@@ -1632,6 +1644,7 @@ export interface RootRouteChildren {
   OwnerRoute: typeof OwnerRouteWithChildren
   CreditosRoute: typeof CreditosRoute
   EntrarRoute: typeof EntrarRoute
+  ExemploRoute: typeof ExemploRoute
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
   ReivindicarRoute: typeof ReivindicarRoute
@@ -1726,6 +1739,13 @@ declare module '@tanstack/react-router' {
       path: '/entrar'
       fullPath: '/entrar'
       preLoaderRoute: typeof EntrarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/exemplo': {
+      id: '/exemplo'
+      path: '/exemplo'
+      fullPath: '/exemplo'
+      preLoaderRoute: typeof ExemploRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/meus-dados.zip': {
@@ -2774,6 +2794,7 @@ const rootRouteChildren: RootRouteChildren = {
   OwnerRoute: OwnerRouteWithChildren,
   CreditosRoute: CreditosRoute,
   EntrarRoute: EntrarRoute,
+  ExemploRoute: ExemploRoute,
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
   ReivindicarRoute: ReivindicarRoute,

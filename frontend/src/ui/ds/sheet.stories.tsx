@@ -74,6 +74,12 @@ export const OpenAndClose: Story = {
       name: 'Quem está',
     })
     await expect(dialog).toBeVisible()
+    // The sheet and the dimmed room behind it take the same 200ms, to
+    // open and to close (#1178).
+    for (const part of [undefined, '::backdrop'])
+      await expect(getComputedStyle(dialog, part).transitionDuration).toMatch(
+        /^0\.2s(?:, 0\.2s)*$/u,
+      )
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Fechar' }),
     )

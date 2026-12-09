@@ -24,6 +24,8 @@ export const LOGIN = {
       },
       { title: 'Cais 2', why: 'Pra rir, até 2h, e ninguém viu' },
     ],
+    /** The way to a whole Cartaz, of a made-up night (#1178). */
+    example: 'Ver um exemplo',
     stepsLabel: 'Como funciona',
     steps: [
       'Diga quem vai ver e o clima da noite.',

@@ -27,6 +27,10 @@ export const SignIn: Story = {
     await expect(
       intro.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    // A whole Cartaz to read before signing in (#1178).
+    await expect(
+      canvas.getByRole('link', { name: LOGIN.intro.example }),
+    ).toHaveAttribute('href', '/exemplo')
     // A guest who came for a Sessão has a way in without an account
     // (#1037).
     await expect(
