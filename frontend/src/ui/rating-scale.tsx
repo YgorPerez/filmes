@@ -80,7 +80,7 @@ function Ends() {
   return (
     <div
       aria-hidden="true"
-      className="flex justify-between text-meta text-ink-2"
+      className="flex justify-between text-meta text-fg-2"
     >
       <span>{RATING_SCALE.low}</span>
       <span>{RATING_SCALE.high}</span>
@@ -161,7 +161,7 @@ export function RatingScale(props: RatingScaleProps) {
   const nameClass = showLabel
     ? 'mb-xs font-display text-field-label'
     : 'sr-only'
-  const hintLine = hint && <p className="text-meta text-ink-2">{hint}</p>
+  const hintLine = hint && <p className="text-meta text-fg-2">{hint}</p>
   if (props.onRate || props.submit !== undefined)
     return (
       <div role="group" aria-labelledby={id} className="flex flex-col gap-xs">
