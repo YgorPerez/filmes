@@ -1,0 +1,197 @@
+import { filmPath } from '#/content/releases-address'
+import type { ArrivalCard, ArrivalsScreenPage } from '#/platform/arrivals'
+import { ARRIVALS } from './arrivals.copy'
+import { longDate } from './dates'
+import { buttonClass } from './ds/button-class'
+import { EmptyState } from './ds/empty-state'
+import { Poster } from './ds/poster'
+import { Skeleton, SkeletonText } from './ds/skeleton'
+import type { MorePages } from './kit/more-button'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
+import { ServiceLogo } from './service-logo'
+import { SocialPage } from './social-page'
+import { BACK_TO_EXPLORE } from './tab-landings.copy'
+
+// `/chegou` (#1176, map #1173): the films of the members' Watchlists and
+// of Queremos ver that arrived on a Serviço of one of the Dono's Casas,
+// the newest day first, as the daily check recorded them (#657). Each day
+// is a heading over its rows; a row is the poster, the title, the service
+// it arrived on with its logo, whose list it is on and the way to the
+// film's page. With more than one Casa, the row names the Casa. The list
+// grows as it scrolls (#895). The empty page says what is missing: a
+// Casa, its Serviços, or films in a list.
+
+/** A row before it is measured: the poster's height and its margins. */
+const CARD_ROW = 132
+
+const keyOf = (item: ArrivalCard) => `${item.household}-${item.film}`
+
+/** The one thing that fills the empty page. */
+const emptyOf = (page: ArrivalsScreenPage) => {
+  if (page.households === 0)
+    return { ...ARRIVALS.empty.noHousehold, href: '/casas/nova' }
+  if (page.withServices === 0)
+    return { ...ARRIVALS.empty.noServices, href: '/casas' }
+  return { ...ARRIVALS.empty.nothing, href: '/galeria' }
+}
+
+export function ArrivalsScreen({
+  page,
+  more,
+}: {
+  /** The pages read so far, as one: the rows and the last one's `next`. */
+  page: ArrivalsScreenPage
+  /** The next page; none, the list holds what it has. */
+  more?: MorePages
+}) {
+  const { items, next } = page
+  const empty = emptyOf(page)
+  return (
+    <SocialPage
+      title={ARRIVALS.title}
+      lead={ARRIVALS.lead}
+      back={BACK_TO_EXPLORE}
+    >
+      {items.length === 0 ? (
+        <EmptyState
+          icon="film"
+          title={empty.title}
+          action={
+            <a
+              href={empty.href}
+              className={buttonClass({ variant: 'primary' })}
+            >
+              {empty.action}
+            </a>
+          }
+        >
+          {empty.body}
+        </EmptyState>
+      ) : (
+        <div>
+          <PagedList
+            items={items}
+            keyOf={keyOf}
+            itemId={(item) => `chegou-${keyOf(item)}`}
+            renderItem={(item, index) => (
+              <Row
+                item={item}
+                newDay={items[index - 1]?.day !== item.day}
+                named={page.households > 1}
+              />
+            )}
+            label={ARRIVALS.title}
+            className="flex flex-col"
+            itemClassName="flex flex-col"
+            estimateRow={CARD_ROW}
+            more={more}
+            hasMore={next !== null}
+            words={ARRIVALS.pages}
+            Foot={LoadMoreFoot}
+          />
+          <p className="border-t border-line pt-4 text-center text-caption text-fg-2">
+            {next === null && `${ARRIVALS.end} `}
+            {ARRIVALS.attribution}
+          </p>
+        </div>
+      )}
+    </SocialPage>
+  )
+}
+
+/** One arrival, under its day when it is the day's first. */
+function Row({
+  item,
+  newDay,
+  named,
+}: {
+  item: ArrivalCard
+  newDay: boolean
+  /** She has more than one Casa: the row says which. */
+  named: boolean
+}) {
+  const href = filmPath(item.film)
+  const { name, logo } = item.service
+  return (
+    <>
+      {newDay && (
+        <h2 className="pt-5 pb-2 text-overline text-fg-2 uppercase tabular-nums">
+          {longDate(item.day)}
+        </h2>
+      )}
+      <div className="flex gap-3 border-t border-line py-3.5">
+        {/* The title is the link a screen reader hears. */}
+        <a
+          href={href}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="block w-16 shrink-0 self-start"
+        >
+          <Poster
+            src={item.poster}
+            title={item.title}
+            sizes="64px"
+            className="rounded-sm"
+          />
+        </a>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 className="text-title-s text-balance font-stretch-semi-condensed">
+            <a
+              href={href}
+              className="text-fg underline-offset-3 hover:underline"
+            >
+              {item.title}
+            </a>
+            {item.year !== null && (
+              <span className="text-fg-2 tabular-nums"> ({item.year})</span>
+            )}
+          </h3>
+          <p className="flex items-center gap-2 text-body-m">
+            {name !== null && (
+              <ServiceLogo name={name} logo={logo} className="size-6" />
+            )}
+            {name === null ? ARRIVALS.onSome : ARRIVALS.on(name)}
+          </p>
+          <p className="text-caption text-pretty text-fg-2">
+            {item.whose}
+            {named && ` · ${ARRIVALS.household(item.householdName)}`}
+          </p>
+          <a
+            href={href}
+            className={buttonClass({
+              variant: 'quiet',
+              className: '-ml-2 self-start',
+            })}
+          >
+            {ARRIVALS.see}
+          </a>
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** The page while it loads: its title and three rows in a row's shape. */
+export function ArrivalsSkeleton() {
+  return (
+    <SocialPage
+      title={ARRIVALS.title}
+      lead={ARRIVALS.lead}
+      back={BACK_TO_EXPLORE}
+      busy
+    >
+      <div className="flex flex-col">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex gap-3 border-t border-line py-3.5">
+            <Skeleton className="aspect-[2/3] w-16 shrink-0 rounded-sm" />
+            <div className="flex flex-1 flex-col gap-1">
+              <SkeletonText width="60%" className="text-title-s" />
+              <SkeletonText width="45%" />
+              <SkeletonText width="35%" className="text-caption" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </SocialPage>
+  )
+}

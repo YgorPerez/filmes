@@ -707,7 +707,9 @@ export class Tmdb extends Context.Service<
               `provedores-${found.prefix}${id}-BR`,
               `${found.path}/${id}/watch/providers`,
             )
-            return answer === undefined ? null : watchProvidersOf(answer.body)
+            return answer === undefined
+              ? null
+              : watchProvidersOf(answer.body, answer.fetchedOn)
           }),
         streamingServices: Effect.map(
           ask(PROVIDERS, 'provedores-filme-BR', '/watch/providers/movie', {

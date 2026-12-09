@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { importsPath, RATINGS_PATH } from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
+import { TIP_PATH } from '#/content/tip-address'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
 import { buttonClass } from './ds/button-class'
 import { Icon as DsIcon } from './ds/icons'
@@ -42,6 +43,12 @@ export function Ask() {
       <a href={NEW_SESSION} className={buttonClass({ size: 'lg' })}>
         <DsIcon name="plus" size={20} />
         {HOME.request}
+      </a>
+      <a
+        href={TIP_PATH}
+        className={buttonClass({ variant: 'secondary', size: 'lg' })}
+      >
+        {HOME.tip}
       </a>
     </section>
   )

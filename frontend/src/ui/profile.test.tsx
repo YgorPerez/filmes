@@ -29,6 +29,7 @@ const PROFILE = {
   memberSince: '2026-11-02',
   public: true,
   counts: { diary: 1, lists: 1, followers: 2, following: 3 },
+  favorites: [],
 }
 
 describe('ProfileScreen', () => {
@@ -38,6 +39,7 @@ describe('ProfileScreen', () => {
         profile={{
           ...PROFILE,
           counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+          favorites: [],
         }}
         diary={{ more: false, entries: [] }}
         own

@@ -8,6 +8,7 @@ import {
   OTHER_FILTERS,
   type OtherFilter,
   gallerySearch,
+  offersOf,
   withListState,
   type GallerySearch,
 } from '#/content/gallery-search'
@@ -26,6 +27,7 @@ import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
+import { GalleryOfferFilters } from './gallery-offer-filters'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
@@ -263,6 +265,7 @@ function PlainFilters({
       >
         <Kept keep={keep} />
         <Extras search={search} marks={marks} />
+        <GalleryOfferFilters search={search} services={marks.marks} />
         <FilterFields
           groups={groups}
           filters={galleryListState(search)}
@@ -298,6 +301,10 @@ function chipLabel(
       return GALLERY.chips.votos(search.votos ?? 0)
     case 'classificacao':
       return GALLERY.chips.classificacao(search.classificacao ?? 'L')
+    case 'oferta':
+      return GALLERY.chips.oferta(offersOf(search))
+    case 'ano':
+      return GALLERY.years[search.ano ?? 'este']
     case 'visto':
       return search.visto === 'sim' ? GALLERY.seenYes : GALLERY.seenNo
     case 'lista':
@@ -359,7 +366,11 @@ export function GalleryFilterBar({
   const { learned, learn } = useLearned(galleryListState(search))
   const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
   const groupsOf = (state: ListState) =>
-    listGroups(options, state, learned, only)
+    listGroups(options, state, learned, only).map((group) =>
+      group.id === 'services'
+        ? { ...group, hint: GALLERY.servicesHint }
+        : group,
+    )
   const flags: Marks = { marks, shelves, topRated: options.topRated.size }
   const count = useCallback(
     (draft: GallerySearch) =>
@@ -392,7 +403,12 @@ export function GalleryFilterBar({
       noun={noun}
       on={filtersOn}
       others={(applied) => otherChips(applied, options.topRated.size)}
-      extra={(draft, set) => <Extras search={draft} set={set} marks={flags} />}
+      extra={(draft, set) => (
+        <>
+          <Extras search={draft} set={set} marks={flags} />
+          <GalleryOfferFilters search={draft} set={set} services={marks} />
+        </>
+      )}
     />
   )
 }

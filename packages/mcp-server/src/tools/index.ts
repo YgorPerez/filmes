@@ -33,6 +33,7 @@ import stats from './stats.ts'
 import searchTags from './search-tags.ts'
 import shelves from './shelves.ts'
 import surprise from './surprise.ts'
+import tip from './tip.ts'
 import verifyAnswer from './verify-answer.ts'
 
 export const TOOLS: ReadonlyArray<Tool> = [
@@ -51,6 +52,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   contentNotes,
   releases,
   shelves,
+  tip,
   filmDetails,
   browseCatalog,
   searchTags,

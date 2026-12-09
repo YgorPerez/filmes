@@ -29,6 +29,10 @@ const query = (year: number | null, kind: StatsKind) => {
   return parts.length === 0 ? '' : `?${parts.join('&')}`
 }
 
+/** The example `/entrar` links to (#1178): a made-up night's Cartaz, open
+ * to anyone (`routes/exemplo.tsx`). */
+export const EXAMPLE_PATH = '/exemplo'
+
 export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`
@@ -128,6 +132,15 @@ export const householdYearInReviewPath = (household: string, year: number) =>
  * under `/serie`. */
 export const titlePath = (id: string, kind: 'film' | 'show') =>
   `/${kind === 'show' ? 'serie' : 'filme'}/${slug(id)}`
+/** Every public Lista a title is in (#1174); with a page after the
+ * first. */
+export const titleListsPath = (id: string, kind: 'film' | 'show', page = 1) =>
+  `${titlePath(id, kind)}/listas${page > 1 ? `?pagina=${page}` : ''}`
+/** `?pagina=` of that page: 1 and up, 1 for anything else. */
+export const listsPage = (value: unknown): number => {
+  const page = Number(value)
+  return Number.isInteger(page) && page >= 1 ? page : 1
+}
 /** Her Diário (#593): the entries, and the form that registers a film. */
 export const DIARY_PATH = '/diario'
 

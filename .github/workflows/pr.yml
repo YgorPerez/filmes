@@ -6,7 +6,7 @@
 # when its plan says so) and the e2e specs of what changed, with the smoke
 # spec always. A PR into `master` (which deploys), a `workflow_call` and the
 # nightly run on every open `spec/*` (`nightly.yml`) run the whole suite:
-# `pnpm check`, with the coverage floors, fallow and React Doctor, and every
+# `pnpm check`, with fallow and React Doctor, and every
 # e2e spec.
 #
 # `plan` decides that; then three jobs in parallel, each on its own runner:
@@ -76,7 +76,7 @@ jobs:
           fi
 
   # Types and the same `pnpm check` as the machine: format, lint and types
-  # (`vp check`), the tests with the coverage floor, fallow and React Doctor.
+  # (`vp check`), the tests with coverage, fallow and React Doctor.
   check:
     needs: plan
     runs-on: ubuntu-latest

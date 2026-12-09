@@ -38,6 +38,14 @@ describe('Login', () => {
     expect(html).not.toContain('Entre com a sua conta Google')
   })
 
+  it('links to the example Cartaz, above the sign-in card', () => {
+    const html = renderToStaticMarkup(<Login />)
+    const example = html.indexOf('<a href="/exemplo"')
+    expect(html).toMatch(/<a href="\/exemplo"[^>]*>Ver um exemplo<\/a>/u)
+    expect(example).toBeGreaterThan(-1)
+    expect(example).toBeLessThan(html.indexOf('<h1 id="entrar"'))
+  })
+
   it('leaves the access line out when the refusal already says it', () => {
     expect(renderToStaticMarkup(<Login refusal="reivindicar" />)).not.toContain(
       LOGIN.access,
@@ -121,4 +129,10 @@ describe('the Trakt connection screen', () => {
     expect(html).toContain('role="alert"')
     expect(html).toContain(message)
   })
+})
+
+it('starts the login with the title’s page it comes back to (#1175)', () => {
+  expect(renderToStaticMarkup(<Login back="/filme/tt9000101" />)).toContain(
+    'href="/auth/google?voltar=%2Ffilme%2Ftt9000101"',
+  )
 })

@@ -48,6 +48,8 @@ export {
   BROWSE_LIMIT,
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
+  RELEASE_YEARS,
+  type ReleaseYear,
   browseCatalog,
   browseCount,
   browseOptions,
@@ -70,6 +72,8 @@ export {
 export {
   type BrowseService,
   type BrowseStreaming,
+  OFFER_TYPES,
+  type OfferType,
 } from './catalog/browse-streaming.ts'
 export {
   LIST_FILTER_FIELDS,
@@ -95,6 +99,12 @@ export {
   type Shelves,
   type ShelvesRequest,
 } from './recommendation/shelves.ts'
+export {
+  tip,
+  TIP_POOL,
+  type Tip,
+  type TipRequest,
+} from './recommendation/tip.ts'
 export {
   filmCard,
   type FilmCard,
@@ -547,6 +557,13 @@ export {
   type HouseholdSeen,
   type HouseholdSeenBy,
 } from './households/list.ts'
+export {
+  ARRIVALS_PAGE_SIZE,
+  householdArrivals,
+  type ArrivalItem,
+  type ArrivalsInput,
+  type ArrivalsPage,
+} from './households/arrivals.ts'
 export {
   setHouseholdServices,
   streamingServices,
@@ -1633,6 +1650,19 @@ export {
   type ProfileMatch,
   type SearchProfilesInput,
 } from './social/people-search.ts'
+export {
+  LISTS_WITH_FILM_PAGE_SIZE,
+  listsWithFilm,
+  type ListWithFilm,
+  type ListsWithFilm,
+  type ListsWithFilmInput,
+} from './social/lists-with-film.ts'
+export {
+  FAVORITED_BY_MAX,
+  favoritedBy,
+  type FavoritedBy,
+  type FavoritedByInput,
+} from './social/favorited-by.ts'
 export {
   friendsWatched,
   type FriendEntry,

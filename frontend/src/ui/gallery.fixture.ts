@@ -59,6 +59,13 @@ export const GALLERY_OPTIONS: GalleryView['options'] = {
     { id: 307, name: 'Globoplay' },
     { id: 11, name: 'Mubi' },
   ],
+  serviceRow: [
+    { id: 8, name: 'Netflix', logo: null },
+    { id: 119, name: 'Prime Video', logo: null },
+    { id: 337, name: 'Disney+', logo: null },
+    { id: 1899, name: 'Max', logo: null },
+    { id: 307, name: 'Globoplay', logo: null },
+  ],
   curatedLists: [
     { id: 'Q1204187', label: 'Criterion Collection', films: 1400 },
     { id: 'Q42369', label: 'Competição de Cannes', films: 900 },

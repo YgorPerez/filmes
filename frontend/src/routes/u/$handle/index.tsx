@@ -8,6 +8,7 @@ import { useListPages } from '#/ui/kit/infinite-list'
 import { PostAnswers } from '#/ui/kit/post-form'
 import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
 import { ProfileLists, ProfileScreen, ProfileSkeleton } from '#/ui/profile'
+import { ProfileFavorites } from '#/ui/profile-favorites'
 import { ProfileModeration } from '#/ui/profile-moderation'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { profileQuery, profileView } from '#/ui/social-queries'
@@ -89,6 +90,7 @@ function ProfileRoute() {
           diary={page.diary}
           more={list}
           own={viewer === profile.handle}
+          favorites={<ProfileFavorites favorites={page.favorites} />}
           lists={
             page.lists.length === 0 ? undefined : (
               <ProfileLists

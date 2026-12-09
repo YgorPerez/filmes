@@ -53,8 +53,9 @@ export function OutsideShell({
 }: {
   path?: string
   /** "Entrar" at the bar's right, for a public page a visitor reads
-   * (the Perfil, #594). */
-  signIn?: boolean
+   * (the Perfil, #594); a path is where it leads, when the login comes
+   * back to the page (a title's, #1175). */
+  signIn?: boolean | string
   children: ReactNode
 }) {
   return (
@@ -64,7 +65,10 @@ export function OutsideShell({
         <div className="mx-auto flex min-h-14 max-w-page items-center justify-between px-4">
           <Brand />
           {signIn && (
-            <a href="/entrar" className={buttonClass({ variant: 'secondary' })}>
+            <a
+              href={typeof signIn === 'string' ? signIn : '/entrar'}
+              className={buttonClass({ variant: 'secondary' })}
+            >
               {SHELL.signIn}
             </a>
           )}

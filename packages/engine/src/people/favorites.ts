@@ -1,12 +1,15 @@
 // Favorito [favorite] (#660): up to 4 films a Pessoa picks, in her order,
 // in filmes-dados as `favorites/<slug>.json` (a list of tconsts). They show
 // on her page and nowhere in the Recomendação: no Fato, no Evidência, no
-// semente, and a Favorito without a Nota is no Já visto.
+// semente, and a Favorito without a Nota is no Já visto. The derived table
+// `favorites` mirrors the files (the rebuild step, the start-up reload and
+// each write), for "Nos Favoritos de" on the film page (#1174).
 
 import { Effect, Schema } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import type { Environment } from '../runtime/Environment.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import type { WrittenBy } from './actions.ts'
 import { resolvePerson } from './people.ts'
 import { displayTitleSql } from '../catalog/title.ts'
@@ -16,6 +19,8 @@ export const FAVORITES_MAX = 4
 
 /** Where her Favoritos live in filmes-dados. */
 export const favoritesPath = (slug: string) => `favorites/${slug}.json`
+
+const FAVORITES_FOLDER = 'favorites'
 
 const Stored = Schema.Array(Schema.String)
 
@@ -52,10 +57,45 @@ const readFavorites = (
     return text === null ? [] : yield* parseFavorites(favoritesPath(slug), text)
   })
 
+/** Her rows of `favorites`, as her file has them. */
+export const syncFavorites = (
+  db: Connection,
+  slug: string,
+  films: ReadonlyArray<string>,
+): Effect.Effect<void, SqliteError> =>
+  Effect.gen(function* () {
+    yield* db.run('DELETE FROM favorites WHERE person = ?', slug)
+    yield* db.runMany(
+      'INSERT INTO favorites (person, position, film) VALUES (?, ?, ?)',
+      films.map((film, n) => [slug, n + 1, film]),
+    )
+  })
+
+/** Every `favorites/` file into the table (the rebuild step and the
+ * start-up reload). */
+export const loadFavorites = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    yield* db.run('DELETE FROM favorites')
+    for (const path of yield* store.list(FAVORITES_FOLDER)) {
+      const slug = path.slice(FAVORITES_FOLDER.length + 1, -'.json'.length)
+      yield* syncFavorites(db, slug, yield* readFavorites(slug))
+    }
+  })
+
+/** The start-up reload of `favorites`. */
+export const reloadFavorites: Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadFavorites))
+
 /** What a package's Favoritos (#928) add to hers: the films she lacks,
  * after hers, while there is room under `FAVORITES_MAX`. `file` is her new
- * `favorites/<slug>.json`, null when none is added; `kept` counts the ones
- * she already had. */
+ * `favorites/<slug>.json`, null when none is added, and `films` its list;
+ * `kept` counts the ones she already had. */
 export const mergedFavorites = (slug: string, from: string, text: string) =>
   Effect.gen(function* () {
     const incoming = yield* parseFavorites(favoritesPath(from), text)
@@ -71,6 +111,7 @@ export const mergedFavorites = (slug: string, from: string, text: string) =>
     const added = films.length - own.length
     return {
       path: favoritesPath(slug),
+      films,
       file: added > 0 ? `${JSON.stringify(films, null, 2)}\n` : null,
       added,
       kept: incoming.filter((film) => own.includes(film)).length,
@@ -174,6 +215,7 @@ export const favoritesSet = (input: FavoritesSetInput) =>
                 favoritesPath(person.slug),
                 `${JSON.stringify(input.films, null, 2)}\n`,
               )
+          yield* syncFavorites(db, person.slug, input.films)
           return { person: person.slug, favorites }
         }),
     )

@@ -174,6 +174,60 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   ).toBeVisible()
 })
 
+// The row of service logos, the offer types and the year shortcuts
+// (#1177). Bruno's Casa has no Serviço, so the row is the most common of
+// Brazil. The recorded TMDB offers have As Horas Lentas on Netflix by
+// subscription and on Google Play only for rent; Today is 2026 and the
+// fixture's newest film is of 2024.
+test('a logo turns its service on, and the offer type says what counts', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/galeria')
+  const row = page.getByRole('navigation', { name: 'Onde assistir' })
+  const hours = page.getByRole('link', { name: 'As Horas Lentas (2021)' })
+
+  await row.getByRole('link', { name: 'Netflix' }).click()
+  await expect(page).toHaveURL(/\/galeria\?servico=8$/)
+  await expect(posters(page)).toHaveCount(1)
+  await expect(hours).toBeVisible()
+  await expect(
+    row.getByRole('link', { name: 'Netflix, filtro ligado' }),
+  ).toHaveAttribute('aria-current', 'true')
+  await snap(page, info, 'galeria-servicos')
+  await row.getByRole('link', { name: 'Netflix, filtro ligado' }).click()
+  await expect(page).toHaveURL(/\/galeria$/)
+
+  // Only for rent on Google Play: out until "Aluguel" counts.
+  await row.getByRole('link', { name: 'Google Play Filmes' }).click()
+  await expect(page).toHaveURL(/\/galeria\?servico=3$/)
+  await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
+  await openSheet(page)
+  const offers = sheet(page).getByRole('group', {
+    name: 'O que conta no serviço',
+  })
+  await offers.getByRole('button', { name: /^Aluguel/ }).click()
+  await snap(page, info, 'galeria-oferta')
+  await sheet(page)
+    .getByRole('button', { name: /^Ver até \d+ filmes$/ })
+    .click()
+  await expect(page).toHaveURL(
+    /\/galeria\?servico=3&oferta=assinatura%2Cgratis%2Caluguel$/,
+  )
+  await expect(hours).toBeVisible()
+  await expect(
+    page.getByRole('button', {
+      name: 'Tirar Conta: assinatura, grátis e aluguel',
+    }),
+  ).toBeVisible()
+
+  await page.goto('/galeria?ano=passado')
+  await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Tirar Ano passado' }),
+  ).toBeVisible()
+})
+
 // The rating mode (#569): Bruno rates for a Pessoa of this test alone, who
 // has no Nota (each project has its own, as they share the server): five
 // Notas and one "Vi, sem nota", written by one Pronto, show on her page.

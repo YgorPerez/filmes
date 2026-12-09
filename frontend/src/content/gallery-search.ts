@@ -3,7 +3,12 @@
 // them as the grid scrolls (#894). What the query says becomes
 // `browseCatalog`'s request. Client-safe.
 
-import type { BrowseRequest, BrowseSort, ClassIndRating } from '@filmes/engine'
+import type {
+  BrowseRequest,
+  BrowseSort,
+  ClassIndRating,
+  OfferType,
+} from '@filmes/engine'
 import {
   asksNominees,
   GALLERY_PARAMS,
@@ -67,6 +72,11 @@ export type GallerySearch = ListFields & {
   readonly votos?: number
   /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
   readonly classificacao?: GalleryAgeRating
+  /** With a service on, the offers that count (#1177): a comma list of
+   * `GALLERY_OFFERS`, in their order; absent, assinatura and grátis. */
+  readonly oferta?: string
+  /** "Este ano" or "Ano passado" (#1177), counted from the engine's Today. */
+  readonly ano?: GalleryYear
   readonly visto?: 'sim' | 'nao'
   readonly lista?: 'sim'
   /** Only "Os 250 de maior nota" (#658). */
@@ -86,6 +96,58 @@ const ageRating = (value: unknown) =>
 /** The engine's badge of the query's. */
 const badgeOf = (rating: GalleryAgeRating) => String(rating) as ClassIndRating
 
+/** The offers a service filter may count (#1177), as the address names
+ * them, in the order it writes them. */
+export const GALLERY_OFFERS = [
+  'assinatura',
+  'gratis',
+  'aluguel',
+  'compra',
+] as const
+export type GalleryOffer = (typeof GALLERY_OFFERS)[number]
+
+/** What counts with no `oferta`: as before the choice (#559). */
+const DEFAULT_OFFERS: ReadonlyArray<GalleryOffer> = ['assinatura', 'gratis']
+
+const OFFER_TYPE: Readonly<Record<GalleryOffer, OfferType>> = {
+  assinatura: 'subscription',
+  gratis: 'free',
+  aluguel: 'rent',
+  compra: 'buy',
+}
+
+/** The `oferta` of the offers chosen: nothing for none or the default. */
+export function offerField(chosen: ReadonlyArray<string>): string | undefined {
+  const offers = GALLERY_OFFERS.filter((offer) => chosen.includes(offer))
+  const field = offers.join(',')
+  return field === '' || field === DEFAULT_OFFERS.join(',') ? undefined : field
+}
+
+/** The offers that count for the query: its own, or the default. A
+ * form's repeated `oferta` reaches a first render as a list, before the
+ * address is rewritten as a comma list. */
+export function offersOf(search: {
+  readonly oferta?: string | ReadonlyArray<string>
+}): ReadonlyArray<GalleryOffer> {
+  if (search.oferta === undefined) return DEFAULT_OFFERS
+  const chosen = [search.oferta].flat().flatMap((value) => value.split(','))
+  return GALLERY_OFFERS.filter((offer) => chosen.includes(offer))
+}
+
+/** The address's `oferta` (a form's repeated field, or a comma list),
+ * which only a service filter reads: with none on, it is dropped. */
+function offers(value: unknown, lists: Readonly<Record<string, unknown>>) {
+  if (lists.servico === undefined && lists['sem-servico'] === undefined)
+    return undefined
+  const values = (Array.isArray(value) ? value : [value])
+    .filter((v): v is string => typeof v === 'string')
+    .flatMap((v) => v.split(','))
+  return offerField(values)
+}
+
+export const GALLERY_YEARS = ['este', 'passado'] as const
+export type GalleryYear = (typeof GALLERY_YEARS)[number]
+
 /** The keys in the order a link writes them. */
 const KEYS = [
   'tipo',
@@ -93,6 +155,8 @@ const KEYS = [
   'nota',
   'votos',
   'classificacao',
+  'oferta',
+  'ano',
   'visto',
   'lista',
   'maior_nota',
@@ -147,6 +211,8 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     nota: rating(search.nota),
     votos: votes(search.votos),
     classificacao: ageRating(search.classificacao),
+    oferta: offers(search.oferta, lists),
+    ano: GALLERY_YEARS.find((year) => year === search.ano),
     visto:
       search.visto === 'sim' || search.visto === 'nao'
         ? search.visto
@@ -198,6 +264,13 @@ export function browseRequestOf(
     ...(search.classificacao !== undefined && {
       maxAgeRating: badgeOf(search.classificacao),
     }),
+    ...(search.oferta !== undefined && {
+      offerTypes: offersOf(search).map((offer) => OFFER_TYPE[offer]),
+    }),
+    ...(search.ano !== undefined && {
+      releaseYear:
+        search.ano === 'este' ? ('this' as const) : ('last' as const),
+    }),
     ...((search.visto !== undefined || search.lista !== undefined) && {
       person,
     }),
@@ -227,6 +300,8 @@ export const OTHER_FILTERS = [
   'nota',
   'votos',
   'classificacao',
+  'oferta',
+  'ano',
   'visto',
   'lista',
   'maior_nota',

@@ -16,6 +16,7 @@ import {
   type DiaryEntryJson,
   type DiaryList,
   type Engine,
+  type FavoriteJson,
   type FilmListJson,
   type Outcome,
   type PublicProfile,
@@ -50,6 +51,25 @@ export type ProfilePage = {
     counts: Readonly<Record<string, EntryCounts>>
   }
   lists: readonly FilmListJson[]
+  /** Her Favoritos (#1174), each with its poster. */
+  favorites: readonly ProfileFavorite[]
+}
+
+/** A Favorito on the Perfil: the film and its poster, null where TMDB has
+ * none. */
+export type ProfileFavorite = FavoriteJson & { readonly poster: string | null }
+
+/** Her Favoritos with their posters; without them when TMDB fails. */
+async function favoritesOf(
+  engine: Engine,
+  favorites: readonly FavoriteJson[],
+): Promise<ProfileFavorite[]> {
+  if (favorites.length === 0) return []
+  const covers = await engine.run(
+    filmCovers({ films: favorites.map((f) => f.film) }),
+  )
+  const posters = covers.exitCode === 0 ? covers.output : {}
+  return favorites.map((f) => ({ ...f, poster: posters[f.film] ?? null }))
 }
 
 /** How many Curtidas and comments an entry has, as the viewer sees them. */
@@ -115,9 +135,10 @@ export async function profilePage(
 ): Promise<ProfilePage | 'unknown' | null> {
   const profile = await profileOf(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const [read, lists] = await Promise.all([
+  const [read, lists, favorites] = await Promise.all([
     engine.run(diaryList({ handle, viewer, page, pageSize })),
     engine.run(listsOf({ handle, viewer })),
+    favoritesOf(engine, profile.favorites),
   ])
   if (read.exitCode !== 0) {
     logEngineError(read)
@@ -128,7 +149,9 @@ export async function profilePage(
     return null
   }
   const diary = await diaryOf(engine, read, viewer, pageSize)
-  return diary === null ? null : { profile, diary, lists: lists.output.lists }
+  return diary === null
+    ? null
+    : { profile, diary, lists: lists.output.lists, favorites }
 }
 
 /** Page `page` of the Diário of the Perfil at `handle`, without the rest
