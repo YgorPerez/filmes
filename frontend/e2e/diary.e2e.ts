@@ -68,7 +68,7 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   )
   await expect(edit.getByLabel('Quando você viu')).toHaveValue('18/11/2026')
   await edit.getByRole('radio', { name: 'Nota 7', exact: true }).check()
-  await edit.getByRole('checkbox', { name: 'A Resenha tem spoiler' }).check()
+  await edit.getByRole('checkbox', { name: 'Tem spoiler' }).check()
   await snap(page, info, 'diario-editar')
   await edit.getByRole('button', { name: 'Salvar' }).click()
 

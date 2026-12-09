@@ -1,7 +1,7 @@
 import { SESSIONS } from './sessions.copy'
 import { ADJUST } from './adjust.copy'
 import { durationOf } from './preset-summary'
-import { limitsOf } from './request-limits'
+import { limitsOf, type FilterLabel } from './request-limits'
 import { SEED_GRID } from './seed-grid.copy'
 
 // What the request's form says in words: the pieces of the night line by
@@ -57,6 +57,8 @@ export type NightExtras = {
   steps: readonly string[]
   tags: readonly string[]
   similar: readonly string[]
+  /** The list filters' names (#1239); without it, they are counted. */
+  label?: FilterLabel
 }
 
 /** What the form asks besides who: the kind, the Climas (on the page
@@ -70,7 +72,7 @@ export function requestOf(data: FormData, extras: NightExtras): string[] {
     ...extras.steps,
     ...extras.tags,
     extras.similar.length > 0 ? SEED_GRID.summary(extras.similar) : null,
-    ...limitsOf(data),
+    ...limitsOf(data, extras.label ? { label: extras.label } : {}),
     ...choicesOf(data),
   ].filter((item): item is string => item !== null)
 }

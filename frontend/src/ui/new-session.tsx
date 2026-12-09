@@ -37,6 +37,12 @@ import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
 import { Adjust, AdjustSection } from './adjust'
 import { adjustRefused } from './request-limits'
+import { knownLabelIn, listGroups } from './list-filter-groups'
+import {
+  SESSION_PARAMS,
+  fieldsOf,
+  listStateOf,
+} from '#/content/list-filter-params'
 import {
   ADJUST_IDS,
   presentOf,
@@ -316,7 +322,16 @@ function nightOf(
           ? SESSIONS.form.alone
           : (one?.name ?? null)
         : SESSIONS.form.together(people.length)
-  return [...(who === null ? [] : [who]), ...requestOf(data, extras)]
+  // The filters named as the sheet names them (#1239), not "+ 2 filtros".
+  const label = options.lists
+    ? knownLabelIn(
+        listGroups(options.lists, listStateOf(fieldsOf(data), SESSION_PARAMS)),
+      )
+    : undefined
+  return [
+    ...(who === null ? [] : [who]),
+    ...requestOf(data, label ? { ...extras, label } : extras),
+  ]
 }
 
 /** A number field's value as the input holds it. */
