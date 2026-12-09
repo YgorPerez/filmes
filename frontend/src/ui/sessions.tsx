@@ -133,7 +133,12 @@ function SessionRow({ session: s }: { session: SessionItem }) {
             href={sessionPath(s.id)}
             className="flex min-h-touch items-center gap-lg text-fg no-underline hover:underline"
           >
-            <Avatars people={s.attendees} />
+            <Avatars
+              people={s.attendees.map((a) => ({
+                slug: a.person,
+                name: a.name,
+              }))}
+            />
             <span className="flex min-w-0 flex-1 flex-col gap-2xs">
               <span className="text-title-m">{names(s.attendees)}</span>
               <RowState session={s} />

@@ -1307,7 +1307,6 @@ export {
   billboard,
   billboardModel,
   billboardPeople,
-  PERSON_COLORS,
   imdbRatingLabel,
   showFilms,
   requestLabelParts,

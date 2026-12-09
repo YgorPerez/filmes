@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
+import { personColors } from '@filmes/engine/person-colors'
 import {
   householdActionPath,
   type HouseholdNotice,
@@ -198,15 +199,16 @@ type MembersProps = {
 /** Who is in the Casa, and the form that puts one more in. */
 function Members({ household, self }: MembersProps) {
   const owners = household.members.filter((m) => m.owner).length
+  const colors = personColors(household.members.map((m) => m.person))
   return (
     <Section id="membros" title={page.members}>
       <ul className="flex flex-col">
-        {household.members.map((member, i) => (
+        {household.members.map((member) => (
           <MemberRow
             key={member.person}
             slug={household.household}
             member={member}
-            color={i + 1}
+            color={colors.get(member.person) ?? 1}
             self={member.person === self}
             last={member.owner && owners === 1}
           />
