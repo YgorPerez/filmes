@@ -2,7 +2,7 @@
 // line of what changed, with what left the shelf behind "por quê".
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { Dropped, Legend, RedoneToast, Strength } from './billboard-top'
+import { Dropped, Legend, RedoneToast } from './billboard-top'
 import { MODEL } from './billboard.fixture'
 
 const meta = {
@@ -89,14 +89,4 @@ export const LegendAtTheRight: Story = {
     </div>
   ),
   play: async ({ canvasElement }) => insideWindow(canvasElement),
-}
-
-export const Strengths: Story = {
-  render: () => (
-    <p className="flex gap-xl">
-      <Strength strength="strong" />
-      <Strength strength="moderate" />
-      <Strength strength="weak" />
-    </p>
-  ),
 }
