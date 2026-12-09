@@ -20,7 +20,9 @@ type Story = StoryObj<typeof meta>
 const fieldsOf = (canvasElement: HTMLElement, button: string) =>
   Object.fromEntries(
     new FormData(
-      within(canvasElement).getByRole('button', { name: button }).closest('form')!,
+      within(canvasElement)
+        .getByRole('button', { name: button })
+        .closest('form')!,
     ),
   )
 

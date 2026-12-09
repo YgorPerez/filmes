@@ -51,7 +51,9 @@ export const FormField: Story = {
     ).toBeChecked()
     // The form posts the Nota as the screen asks, and nothing for "sem Nota".
     await expect(posted()).toBe('3/10')
-    await userEvent.click(within(group).getByRole('radio', { name: 'sem Nota' }))
+    await userEvent.click(
+      within(group).getByRole('radio', { name: 'sem Nota' }),
+    )
     await expect(posted()).toBe('')
   },
 }

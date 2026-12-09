@@ -77,7 +77,9 @@ export const EarlierAdditions: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('+ nada de terror')).toBeVisible()
     await expect(canvas.getByText('+ chegou a Ana')).not.toBeVisible()
-    await expect(canvas.getByText('+ nada de terror').closest('details')).toBeNull()
+    await expect(
+      canvas.getByText('+ nada de terror').closest('details'),
+    ).toBeNull()
     await userEvent.click(canvas.getByText('pedido anterior'))
     await expect(canvas.getByText('+ chegou a Ana')).toBeVisible()
   },

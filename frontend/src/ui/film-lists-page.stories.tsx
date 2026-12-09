@@ -54,7 +54,9 @@ export const FirstPage: Story = {
     await expect(
       page.getByRole('link', { name: 'Próxima página' }),
     ).toHaveAttribute('href', '/filme/tt9000101/listas?pagina=2')
-    await expect(page.queryByRole('link', { name: 'Página anterior' })).toBeNull()
+    await expect(
+      page.queryByRole('link', { name: 'Página anterior' }),
+    ).toBeNull()
   },
 }
 
@@ -68,7 +70,9 @@ export const ShowLastPage: Story = {
     await expect(
       page.getByRole('link', { name: 'Página anterior' }),
     ).toHaveAttribute('href', '/serie/tt9000101/listas?pagina=2')
-    await expect(page.queryByRole('link', { name: 'Próxima página' })).toBeNull()
+    await expect(
+      page.queryByRole('link', { name: 'Próxima página' }),
+    ).toBeNull()
   },
 }
 

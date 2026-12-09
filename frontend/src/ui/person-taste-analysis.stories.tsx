@@ -54,9 +54,7 @@ export const AnotherPessoa: Story = {
     await expect(
       genres.getByText('Drama · média 8,2 em 14 filmes'),
     ).toBeVisible()
-    await expect(
-      genres.getByText('e mais 4 filmes'),
-    ).toBeInTheDocument()
+    await expect(genres.getByText('e mais 4 filmes')).toBeInTheDocument()
     await expect(
       canvas.getByText('Anos 2010 · média 8,7 em 3 filmes'),
     ).toBeVisible()
@@ -70,9 +68,7 @@ export const MyTaste: Story = {
     const region = within(canvasElement).getByRole('region', {
       name: 'Do que você mais gosta',
     })
-    await expect(
-      within(region).getByText(/a que você dá nota/u),
-    ).toBeVisible()
+    await expect(within(region).getByText(/a que você dá nota/u)).toBeVisible()
   },
 }
 
