@@ -53,7 +53,26 @@ describe('the Falta strip', () => {
 
   it('is absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, shortfall }} />)
-    expect(screen.queryByRole('note')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('is an alert that says the relaxed cards are marked, each card with what puts it outside (#1229)', () => {
+    const [first, second] = MODEL.films
+    render(
+      <Billboard
+        billboard={{
+          ...MODEL,
+          shortfall,
+          films: [first!, { ...second!, outsideRequest: 'de 1951' }],
+        }}
+      />,
+    )
+    expect(screen.getByRole('alert').textContent).toBe(
+      `${shortfall} Cada um está marcado como fora do pedido.`,
+    )
+    const [hours, salt] = screen.getAllByRole('article')
+    expect(within(salt!).getByText('Fora do pedido: de 1951')).toBeTruthy()
+    expect(within(hours!).queryByText(/Fora do pedido/u)).toBeNull()
   })
 })
 
@@ -65,7 +84,7 @@ describe('the Recomendação warnings', () => {
 
   it('appear in the strip, each on its own line, while open', () => {
     render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
-    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    const lines = within(screen.getByRole('status')).getAllByText(/./)
     expect(lines.map((line) => line.textContent)).toEqual([
       lifted,
       'Sem capas e sinopses agora.',
@@ -78,7 +97,7 @@ describe('the Recomendação warnings', () => {
     const omdb =
       'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); os filmes saem sem a nota da crítica'
     render(<Billboard billboard={{ ...MODEL, warnings: [onlyOurs, omdb] }} />)
-    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    const lines = within(screen.getByRole('status')).getAllByText(/./)
     expect(lines.map((line) => line.textContent)).toEqual([
       'Só o que temos não vale nesta Recomendação: sem o TMDB agora, não há como saber onde cada filme está.',
       'Agora, os filmes saem sem a nota da crítica.',
@@ -88,7 +107,7 @@ describe('the Recomendação warnings', () => {
 
   it('are absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, warnings: [lifted] }} />)
-    expect(screen.queryByRole('note')).toBeNull()
+    expect(screen.queryByText(lifted)).toBeNull()
   })
 })
 
