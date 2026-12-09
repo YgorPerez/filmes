@@ -30,7 +30,13 @@ import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
+import { blockedPairs } from './moderation-data.ts'
+import {
+  claimedPeople,
+  visibilityFor,
+  type Viewer,
+  type Visibility,
+} from './visibility.ts'
 
 const FOLLOWS_FOLDER = 'follows'
 
@@ -230,6 +236,55 @@ export const dropFollow = (
         follows.filter((f) => f.person !== followed),
       )
   })
+
+/** Seguir da Casa (#1153): each Pessoa in `joining` and each other in
+ * `members` follow each other both ways, from `today`, when both have their
+ * own Conta and no Bloqueio stands between them either way. A follow she
+ * has already keeps its `since`. Inside the Casa's transaction; `claimed`
+ * is read before it, since it lives in users.sqlite. */
+export const followAcross = (
+  db: Connection | null,
+  claimed: ReadonlySet<string>,
+  joining: readonly string[],
+  members: readonly string[],
+  today: string,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+  Effect.gen(function* () {
+    const blocked = yield* blockedPairs
+    const wanted = new Map<string, Set<string>>()
+    const want = (a: string, b: string) => {
+      const set = wanted.get(a) ?? new Set<string>()
+      set.add(b)
+      wanted.set(a, set)
+    }
+    for (const a of joining)
+      for (const b of members)
+        if (
+          a !== b &&
+          claimed.has(a) &&
+          claimed.has(b) &&
+          !blocked.has(`${a}\n${b}`)
+        ) {
+          want(a, b)
+          want(b, a)
+        }
+    for (const [slug, others] of wanted) {
+      const follows = yield* readFollows(slug)
+      const had = new Set(follows.map((f) => f.person))
+      const added = [...others]
+        .filter((o) => !had.has(o))
+        .map((person) => ({ person, since: today }))
+      if (added.length > 0)
+        yield* writeFollows(db, slug, [...follows, ...added])
+    }
+  })
+
+/** The Pessoas with their own Conta, as a set, for `followAcross`. */
+export const claimedSet: Effect.Effect<
+  ReadonlySet<string>,
+  EngineError,
+  Environment
+> = Effect.map(claimedPeople, (slugs) => new Set(slugs))
 
 /** She follows the Perfil at `handle`, from today. Only a public Perfil,
  * not her own: anything else is `not_found`, as `publicProfile` answers. */

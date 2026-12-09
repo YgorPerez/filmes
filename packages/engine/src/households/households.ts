@@ -5,7 +5,9 @@
 // Dono member cannot leave. Deleting a Casa leaves its Sessions alone.
 //
 // Each write is one `DataStore` transaction, signed by the Dono who asked,
-// that reads the Casa again inside the lock. No derived table: the
+// that reads the Casa again inside the lock. Joining a Casa follows its
+// members with a Conta both ways, in the same commit (#1153); leaving does
+// not unfollow. No derived table: the
 // recommendation reads only the Lista da Casa (`list.ts`, #502), from the
 // document.
 
@@ -22,6 +24,7 @@ import {
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
+import { claimedSet, followAcross } from '../social/follows.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { householdOffersFile } from './offers-file.ts'
 import { collectionFile } from './collection-file.ts'
@@ -150,17 +153,18 @@ export interface CreateHouseholdInput {
 /** A new Casa, with the Dono who creates it as its first member. */
 export const createHousehold = (
   input: CreateHouseholdInput,
-): Effect.Effect<HouseholdJson, WriteError, DataStore | Run> =>
+): Effect.Effect<HouseholdJson, WriteError, DataStore | Run | Environment> =>
   Effect.gen(function* () {
     const dono = yield* requester
     const name = yield* nameOf(input.name)
     const others = yield* Effect.forEach(input.members ?? [], resolvePerson)
     const members = [...new Set([dono.slug, ...others.map((p) => p.slug)])]
     const today = (yield* Run).today
+    const claimed = yield* claimedSet
     const store = yield* DataStore
     return yield* store.transactionFiles(
       { author: authorOf(dono), message: `casa criar ${name}` },
-      () =>
+      (db) =>
         Effect.gen(function* () {
           const household: Household = {
             slug: yield* freeSlug(name),
@@ -176,6 +180,7 @@ export const createHousehold = (
             rest: new Map(),
           }
           yield* writeHousehold(household)
+          yield* followAcross(db, claimed, members, members, today)
           return toJson(household)
         }),
     )
@@ -232,19 +237,28 @@ export interface MemberInput {
   readonly person: string
 }
 
-/** Puts the Pessoa in the Casa; one already in it changes nothing. */
+/** Puts the Pessoa in the Casa; one already in it changes nothing. She
+ * and every other member with a Conta follow each other (#1153). */
 export const addHouseholdMember = (
   input: MemberInput,
-): Effect.Effect<HouseholdJson, WriteError, DataStore | Run> =>
-  change(input.household, `pôr ${input.person} em`, (h) =>
-    Effect.gen(function* () {
-      const person = yield* resolvePerson(input.person)
-      if (h.members.includes(person.slug)) return toJson(h)
-      const added = { ...h, members: [...h.members, person.slug] }
-      yield* writeHousehold(added)
-      return toJson(added)
-    }),
-  )
+): Effect.Effect<HouseholdJson, WriteError, DataStore | Run | Environment> =>
+  Effect.gen(function* () {
+    const today = (yield* Run).today
+    const claimed = yield* claimedSet
+    return yield* change(
+      input.household,
+      `pôr ${input.person} em`,
+      (h, _, db) =>
+        Effect.gen(function* () {
+          const person = yield* resolvePerson(input.person)
+          if (h.members.includes(person.slug)) return toJson(h)
+          const added = { ...h, members: [...h.members, person.slug] }
+          yield* writeHousehold(added)
+          yield* followAcross(db, claimed, [person.slug], added.members, today)
+          return toJson(added)
+        }),
+    )
+  })
 
 /** Takes the Pessoa out of the Casa; the last Dono member stays. */
 export const removeHouseholdMember = (
