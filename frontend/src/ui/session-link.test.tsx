@@ -55,20 +55,35 @@ it('before her Votos, her own Indicação alone does not count as voted (#967)',
   expect(link(PARTICIPATION.vote).getAttribute('href')).toBe('/votar')
 })
 
-it('with every film voted, the actions come in the deck’s order: the Perguntas, then Mudar votos', () => {
+it('with every film voted, no velvet calls her to more: Mudar votos, then the Perguntas as a quiet link (#1214)', () => {
   const films = VOTED.films.map((f) => ({ ...f, mine: 'yes' as const }))
   render(
     <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
   )
   expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
-    VOTES.questions,
     VOTES.revote,
+    VOTES.questions,
   ])
-  // The Perguntas are the orange button, as on the deck's page.
   expect(screen.getByRole('link', { name: VOTES.questions }).className).toBe(
-    buttonVariants(),
+    buttonVariants({ variant: 'link', className: 'min-h-touch' }),
   )
   expect(screen.getByText(PARTICIPATION.questionsLead('Bruno'))).toBeTruthy()
+})
+
+it('tells a Dona no one else decides on her answers (#1214)', () => {
+  const films = VOTED.films.map((f) => ({ ...f, mine: 'yes' as const }))
+  const selected = { ...PEOPLE[0]!, dono: true }
+  render(
+    <LinkFilms
+      view={{ ...VOTED, films, selected }}
+      vote={VOTE}
+      questions="/perguntas"
+    />,
+  )
+  expect(
+    screen.getByText(PARTICIPATION.questionsLead('Bruno', true)),
+  ).toBeTruthy()
+  expect(screen.queryByText(/decide se viram gosto/u)).toBeNull()
 })
 
 it('counts the list shown, says when an Indicação added one and labels the request as the Cartaz does (#939)', () => {

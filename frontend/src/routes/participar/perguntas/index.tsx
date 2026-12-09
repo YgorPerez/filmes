@@ -35,6 +35,7 @@ function PairwiseRoute() {
       kept={grupos === 1}
       back={home}
       owner={participation.owner}
+      dona={selected.dono === true}
     />
   )
 }

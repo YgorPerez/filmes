@@ -67,8 +67,11 @@ export const PARTICIPATION = {
   /** Every film she was asked about has her Voto: she is done (#939). */
   voted: 'Seus votos foram enviados. Não precisa fazer mais nada.',
   questionsTitle: 'Quer ajudar a acertar da próxima?',
-  questionsLead: (owner: string | null) =>
-    `Umas perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
+  /** A Dona decides for herself: no one else to name (#1214). */
+  questionsLead: (owner: string | null, dona = false) =>
+    dona
+      ? 'Umas perguntas rápidas sobre filmes que você já viu.'
+      : `Umas perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
   mine: (vote: 'yes' | 'no') => (vote === 'yes' ? 'você: sim' : 'você: não'),
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */
