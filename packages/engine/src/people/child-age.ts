@@ -14,7 +14,7 @@
 import { Effect } from 'effect'
 import { requestToday, type Run } from '../runtime/Run.ts'
 import { engineError } from '../runtime/EngineError.ts'
-import { CHILD_AGE_MAX, childAgeOn, type Person } from './Person.ts'
+import { childAgeOn, type Person } from './Person.ts'
 import {
   savePersonAndSync,
   writePerson,
@@ -22,9 +22,12 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from './actions.ts'
-import { readPeople, readPersonBySlug, resolvePerson } from './people.ts'
-
-const yearOf = (today: string) => Number(today.slice(0, 4))
+import {
+  checkBirthYear,
+  readPeople,
+  readPersonBySlug,
+  resolvePerson,
+} from './people.ts'
 
 /** Her age today, as `childAgeOn`. */
 const childAgeOf = (person: Person): Effect.Effect<number | null, never, Run> =>
@@ -75,25 +78,7 @@ export const childBirthYearSet = (
     const person = yield* resolvePerson(input.person)
     const today = yield* requestToday
     const year = input.birthYear
-    if (year !== null) {
-      if (person.owner)
-        return yield* engineError(
-          'invalid_usage',
-          `${person.name} é Dono: a idade é só de criança`,
-          'owner_child',
-        )
-      const thisYear = yearOf(today)
-      if (
-        !Number.isInteger(year) ||
-        year > thisYear ||
-        year < thisYear - CHILD_AGE_MAX - 1
-      )
-        return yield* engineError(
-          'invalid_usage',
-          `ano de nascimento de ${thisYear - CHILD_AGE_MAX - 1} a ${thisYear}`,
-          'birth_year',
-        )
-    }
+    if (year !== null) yield* checkBirthYear(year, person, today)
     const result = {
       person: person.slug,
       birthYear: year,
