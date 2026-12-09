@@ -10,6 +10,7 @@ import pluto from './fixture-posters/logo-pluto.svg?url'
 
 export const OFFERS: WatchProviders = {
   link: 'https://www.themoviedb.org/movie/9104-as-horas-lentas/watch?locale=BR',
+  checkedOn: '2026-12-08',
   flatrate: [
     { id: 8, name: 'Netflix', logo: null },
     { id: 167, name: 'Claro video', logo: null },
@@ -25,6 +26,7 @@ export const OFFERS: WatchProviders = {
 
 export const NO_OFFER: WatchProviders = {
   link: null,
+  checkedOn: '2026-12-08',
   flatrate: [],
   free: [],
   ads: [],

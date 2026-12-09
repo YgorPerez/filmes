@@ -26,7 +26,7 @@ export const Route = createFileRoute('/_owner')({
     if (!owner)
       throw redirect({
         to: '/entrar',
-        search: { recusa: undefined, conta: undefined },
+        search: { recusa: undefined, conta: undefined, voltar: undefined },
       })
     return { owner }
   },
