@@ -47,27 +47,30 @@ const step = (active: number, count: number, key: string) =>
 const OPTION =
   'flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 aria-selected:bg-surface-2'
 
-export function AttendeeCombobox({
-  options,
-  onPick,
-  onCreate,
-}: {
+type ComboboxProps = {
   options: readonly AttendeeChoice[]
   onPick: (person: string) => void
   /** "Criar pessoa nova", with the name typed so far. Absent, the list
    * has no such option (Editar o pedido). */
   onCreate?: (typed: string) => void
-}) {
-  const id = useId()
+}
+
+/** The combobox's state: what was typed, the options it finds, the one
+ * the arrows walked to and what the keys do. */
+function useAttendeeList({ options, onPick, onCreate }: ComboboxProps) {
   const [typed, setTyped] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const found = matching(options, typed)
   const count = found.length + (onCreate ? 1 : 0)
-  const optionId = (index: number) => `${id}-option-${index}`
 
   const close = () => {
     setOpen(false)
+    setActive(-1)
+  }
+  const type = (text: string) => {
+    setTyped(text)
+    setOpen(true)
     setActive(-1)
   }
   const take = (index: number) => {
@@ -92,7 +95,100 @@ export function AttendeeCombobox({
     if (open) take(active === -1 ? 0 : active)
     else setOpen(true)
   }
+  const show = () => setOpen(true)
+  return { typed, open, active, found, close, type, take, onKeyDown, show }
+}
 
+type AttendeeList = ReturnType<typeof useAttendeeList>
+
+const optionId = (id: string, index: number) => `${id}-option-${index}`
+
+/** An option of the list: a tap, or Enter on it, takes it. */
+function ListOption({
+  id,
+  selected,
+  onTake,
+  className = OPTION,
+  children,
+}: {
+  id: string
+  selected: boolean
+  onTake: () => void
+  className?: string
+  children: string
+}) {
+  return (
+    <li
+      id={id}
+      role="option"
+      tabIndex={-1}
+      aria-selected={selected}
+      onClick={onTake}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onTake()
+      }}
+      className={className}
+    >
+      {children}
+    </li>
+  )
+}
+
+/** The list under the field: the Pessoas found, then "Criar pessoa nova". */
+function Options({
+  id,
+  list,
+  create,
+}: {
+  id: string
+  list: AttendeeList
+  create: boolean
+}) {
+  const { typed, open, active, found, take } = list
+  return (
+    <ul
+      id={`${id}-list`}
+      role="listbox"
+      aria-label={copy.list}
+      hidden={!open}
+      // The mouse down keeps the focus in the field, so the tap lands
+      // before the list closes.
+      onMouseDown={(event) => event.preventDefault()}
+      className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[min(50vh,320px)] overflow-y-auto rounded-card border border-rule bg-surface text-ink"
+    >
+      {found.length === 0 && (
+        <li role="presentation" className="px-lg py-sm text-meta text-ink-2">
+          {copy.none}
+        </li>
+      )}
+      {found.map((option, index) => (
+        <ListOption
+          key={option.person}
+          id={optionId(id, index)}
+          selected={index === active}
+          onTake={() => take(index)}
+        >
+          {option.name}
+        </ListOption>
+      ))}
+      {create && (
+        <ListOption
+          id={optionId(id, found.length)}
+          selected={active === found.length}
+          onTake={() => take(found.length)}
+          className={`${OPTION} font-display font-bold`}
+        >
+          {typed.trim() === '' ? copy.create : copy.createNamed(typed.trim())}
+        </ListOption>
+      )}
+    </ul>
+  )
+}
+
+export function AttendeeCombobox(props: ComboboxProps) {
+  const id = useId()
+  const list = useAttendeeList(props)
+  const { open, active } = list
   return (
     <div className="relative">
       <FieldLabel label={copy.label} hint={copy.hint}>
@@ -109,71 +205,21 @@ export function AttendeeCombobox({
             aria-controls={`${id}-list`}
             aria-autocomplete="list"
             aria-activedescendant={
-              open && active !== -1 ? optionId(active) : undefined
+              open && active !== -1 ? optionId(id, active) : undefined
             }
             autoComplete="off"
             placeholder={copy.placeholder}
-            value={typed}
-            onChange={(event) => {
-              setTyped(event.target.value)
-              setOpen(true)
-              setActive(-1)
-            }}
-            onFocus={() => setOpen(true)}
-            onClick={() => setOpen(true)}
-            onBlur={close}
-            onKeyDown={onKeyDown}
+            value={list.typed}
+            onChange={(event) => list.type(event.target.value)}
+            onFocus={list.show}
+            onClick={list.show}
+            onBlur={list.close}
+            onKeyDown={list.onKeyDown}
             className={`${FIELD} w-full pl-10`}
           />
         </span>
       </FieldLabel>
-      <ul
-        id={`${id}-list`}
-        role="listbox"
-        aria-label={copy.list}
-        hidden={!open}
-        // The mouse down keeps the focus in the field, so the tap lands
-        // before the list closes.
-        onMouseDown={(event) => event.preventDefault()}
-        className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[min(50vh,320px)] overflow-y-auto rounded-card border border-rule bg-surface text-ink"
-      >
-        {found.length === 0 && (
-          <li role="presentation" className="px-lg py-sm text-meta text-ink-2">
-            {copy.none}
-          </li>
-        )}
-        {found.map((option, index) => (
-          <li
-            key={option.person}
-            id={optionId(index)}
-            role="option"
-            tabIndex={-1}
-            aria-selected={index === active}
-            onClick={() => take(index)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') take(index)
-            }}
-            className={OPTION}
-          >
-            {option.name}
-          </li>
-        ))}
-        {onCreate && (
-          <li
-            id={optionId(found.length)}
-            role="option"
-            tabIndex={-1}
-            aria-selected={active === found.length}
-            onClick={() => take(found.length)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') take(found.length)
-            }}
-            className={`${OPTION} font-display font-bold`}
-          >
-            {typed.trim() === '' ? copy.create : copy.createNamed(typed.trim())}
-          </li>
-        )}
-      </ul>
+      <Options id={id} list={list} create={Boolean(props.onCreate)} />
     </div>
   )
 }
