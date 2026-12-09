@@ -29,14 +29,39 @@ export const Rows: Story = {
       within(canvasElement).getByRole('region', { name: 'Leve' }),
     )
     const links = light.getAllByRole('link')
+    // Pequenos Milagres opens "Para você": "Leve" moves it to its end.
     await expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/filme/tt9000501',
-      '/filme/tt9000601',
       '/filme/tt9000203',
+      '/filme/tt9000601',
     ])
     await expect(light.getByRole('link', { name: /^Barulho\s*2013$/u })).toBe(
       links[0],
     )
+  },
+}
+
+/** Her Nota prevista on each card that has one, and no row opening on the
+ * films a row above it opened on (#1228). */
+export const PredictedAndStaggered: Story = {
+  play: async ({ canvasElement }) => {
+    const forYou = within(
+      within(canvasElement).getByRole('region', { name: 'Para você' }),
+    )
+    await expect(
+      forYou.getByRole('link', { name: /Pequenos Milagres/ }),
+    ).toHaveTextContent(/8,6\s*previsto para você/u)
+    const list = within(
+      within(canvasElement).getByRole('region', { name: 'Da sua lista' }),
+    )
+    await expect(
+      list.getAllByRole('link').map((a) => a.getAttribute('href')),
+    ).toEqual([
+      '/filme/tt9000303',
+      '/filme/tt9000102',
+      '/filme/tt9000601',
+      '/filme/tt9000104',
+    ])
   },
 }
 

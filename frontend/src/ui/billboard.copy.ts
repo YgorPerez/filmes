@@ -116,9 +116,9 @@ export const BILLBOARD = {
     predictedHint: (raters: number) =>
       `pela nota de ${plural(raters, 'pessoa', 'pessoas')} de gosto parecido`,
     predictedLabel: (name: string, hint: string) => `${name}: ${hint}`,
-    /** A Presente with no Nota prevista yet (#1093): too few taste
-     * neighbours rated the film. */
-    predictedNone: 'sem previsão ainda',
+    /** The Presentes with no Nota prevista yet (#1093): too few taste
+     * neighbours rated the film. Said once for all of them (#1228). */
+    predictedNone: (names: string) => `${names} sem previsão ainda`,
     why: 'Por que cada um vai gostar',
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
