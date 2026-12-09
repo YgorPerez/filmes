@@ -68,12 +68,12 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
     page.getByRole('button', { name: /^Descer Cidade de Vidro/ }),
   ).toBeFocused()
   await page.getByRole('checkbox', { name: 'Numerada' }).check()
-  // An empty note is folded behind "+ nota" (#1044).
+  // An empty note is folded behind "+ comentário" (#1044).
   await page
-    .getByRole('button', { name: /^Escrever uma nota sobre O Farol de Areia/ })
+    .getByRole('button', { name: /^Escrever um comentário sobre O Farol de Areia/ })
     .click()
   await page
-    .getByRole('textbox', { name: /^Nota sobre O Farol de Areia/ })
+    .getByRole('textbox', { name: /^Comentário sobre O Farol de Areia/ })
     .fill('O farol no fim.')
   await page.getByRole('radio', { name: /^Pública/ }).check()
   await snap(page, info, 'list-editor')
@@ -215,7 +215,7 @@ test('Enter puts a film in before the answer, and asks between films of the same
   await expect(editorFilms(page).last()).toHaveText('Reprise (2004)')
 
   if (info.project.name === 'desktop') {
-    // One line a film: the title, "+ nota" and Tirar side by side.
+    // One line a film: the title, "+ comentário" and Tirar side by side.
     const row = page.locator('[data-list-index="1"]')
     const box = await row.boundingBox()
     expect(box!.height).toBeLessThan(72)

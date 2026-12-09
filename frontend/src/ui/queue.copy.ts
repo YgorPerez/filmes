@@ -83,11 +83,11 @@ export const QUEUE = {
   /** A synopsis only in a language other than Portuguese or English. */
   noOverview: 'Sem sinopse em português.',
   /** The in-app search, in place of an id from another site. */
-  search: 'Procurar outro título',
-  searchLabel: (title: string) => `Procurar outro título para ${title}`,
+  search: 'Buscar outro título',
+  searchLabel: (title: string) => `Buscar outro título para ${title}`,
   searchField: 'Título no Catálogo',
   searchHint: '“Título (ano)” filtra pelo ano',
-  searchSubmit: 'Procurar',
+  searchSubmit: 'Buscar',
   found: (query: string) => `No Catálogo, para “${query}”`,
   none: 'Nada no Catálogo com esse nome. Tente o título original, ou o ano: Matrix (1999).',
   /** The id paste, inside the search's fold. */

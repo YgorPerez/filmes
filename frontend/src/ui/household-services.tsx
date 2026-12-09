@@ -169,10 +169,10 @@ function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
   )
 }
 
-/** The fold's summary: the Casa's services, or that it has none. */
+/** The fold's summary: the Casa's services, or what to do with none. */
 const summaryOf = (services: HouseholdServices) =>
   services.chosen.length === 0
-    ? SERVICES.none
+    ? SERVICES.pick
     : services.chosen
         .map((s) => s.name ?? SERVICES.unknownName(s.id))
         .join(', ')
