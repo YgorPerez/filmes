@@ -1,0 +1,89 @@
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
+import { filmSearch } from '#/content/film-action'
+import {
+  readFilmPage,
+  readFriendsWatched,
+  readTitleFrame,
+  readWatchProviders,
+  TITLE_HEADERS,
+} from '#/content/film-page'
+import { signInPath } from '#/content/login-back'
+import { titlePath } from '#/content/paths'
+import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-page'
+import { OpenShell } from '#/ui/shell'
+
+// A film's page (#472), by its IMDb id, with "Amigos que viram" (#600)
+// and Onde assistir (#990); while it loads, its skeleton.
+// An id out of the Catálogo is a 404; a Série de TV's goes to its `/serie`
+// page (#529). Its actions post to
+// `/filme/<id>/acao` (#473) and come back here, and the loader reads the
+// change. Outside `_owner` (#1175): anyone opens it. A Dono reads it in the
+// app shell, as before; a visitor reads the Catálogo's part in the outside
+// shell, with Entrar leading back here. Never indexed (`noindex`, in the
+// head and the header).
+export const Route = createFileRoute('/filme/$id/')({
+  // What the last action did (#473), or why not.
+  validateSearch: filmSearch,
+  loader: async ({ params, context: { owner } }) => {
+    const [page, friends, providers, [alert, origin]] = await Promise.all([
+      readFilmPage({ data: params.id }),
+      // Null with nobody logged in.
+      readFriendsWatched({ data: params.id }),
+      readWatchProviders({ data: params.id }),
+      readTitleFrame(owner),
+    ])
+    if (page === 'unknown') throw notFound()
+    if (page?.kind === 'show')
+      throw redirect({ href: titlePath(page.id, 'show'), statusCode: 301 })
+    return { page, friends, providers, alert, origin }
+  },
+  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  headers: () => TITLE_HEADERS,
+  pendingComponent: FilmPending,
+  notFoundComponent: FilmNotFound,
+  component: FilmRoute,
+})
+
+/** The page's frame for whoever looks, at the film's own path. */
+function useFrame() {
+  const { owner } = Route.useRouteContext()
+  const path = titlePath(Route.useParams().id, 'film')
+  return { owner, path, signIn: signInPath(path) }
+}
+
+function FilmPending() {
+  const { owner, path, signIn } = useFrame()
+  return (
+    <OpenShell owner={owner} path={path} signIn={signIn}>
+      <FilmScreenSkeleton visitor={!owner} />
+    </OpenShell>
+  )
+}
+
+function FilmNotFound() {
+  const { owner, path, signIn } = useFrame()
+  return (
+    <OpenShell owner={owner} path={path} signIn={signIn}>
+      <UnknownFilm />
+    </OpenShell>
+  )
+}
+
+function FilmRoute() {
+  const { page, friends, providers, alert, origin } = Route.useLoaderData()
+  const { feito, erro } = Route.useSearch()
+  const { owner, path, signIn } = useFrame()
+  return (
+    <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
+      <FilmScreen
+        page={page}
+        friends={friends}
+        providers={providers}
+        notice={feito}
+        refusal={erro}
+        address={`${origin}${path}`}
+        visitor={!owner}
+      />
+    </OpenShell>
+  )
+}

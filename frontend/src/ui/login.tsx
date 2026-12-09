@@ -6,6 +6,7 @@ import {
 } from '#/content/trakt-form'
 import { EXAMPLE_PATH, MY_TASTE } from '#/content/paths'
 import { JOIN_PATH } from '#/content/join-code'
+import { googleLoginPath } from '#/content/login-back'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './login.copy'
 import { Alert } from './kit/status'
 import { buttonVariants } from './kit/button-variants'
@@ -99,13 +100,16 @@ function LoginIntro() {
   )
 }
 
-/** `deleted`: she just deleted her Conta (#606), and the page says so. */
+/** `deleted`: she just deleted her Conta (#606), and the page says so.
+ * `back`: the title's page the login comes back to (#1175). */
 export function Login({
   refusal,
   deleted = false,
+  back,
 }: {
   refusal?: LoginRefusal
   deleted?: boolean
+  back?: string
 }) {
   const buttonLabel =
     refusal === 'reivindicar'
@@ -133,7 +137,7 @@ export function Login({
             </h1>
             <LoginLead refusal={refusal} deleted={deleted} />
             <a
-              href="/auth/google"
+              href={googleLoginPath(back)}
               className={buttonClass({ className: 'sm:self-start' })}
             >
               {buttonLabel}

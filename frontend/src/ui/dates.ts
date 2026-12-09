@@ -61,6 +61,12 @@ export function shortDate(iso: string, currentYear?: number): string {
   return year === currentYear ? date : `${date} ${year}`
 }
 
+/** "8 dez": a day close to today, whose year nobody asks (#1175). */
+export function dayAndMonth(iso: string): string {
+  const parts = partsOf(iso)
+  return parts ? shortDate(iso, parts.year) : iso
+}
+
 /** "sex, 20 nov": a Session's day, for its page title. */
 export function weekdayDate(iso: string): string {
   const parts = partsOf(iso)
