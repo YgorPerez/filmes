@@ -1,15 +1,14 @@
 // @vitest-environment happy-dom
 // Each form of a Pessoa's page, as the Dono fills it: what it posts is the
 // action the server runs (`parseAction`, the same reader the route uses).
+// Here stay the cases no story plays: the target search (a mocked Catálogo),
+// the typing, focus and keyboard of a form and of an edit in progress, and
+// the pages a story does not set up. What the page shows and each ficha
+// posts as it opens is in `person.stories` and `my-start.stories`.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import {
-  formProblem,
-  parseAction,
-  PERSON_NOTICES,
-  PERSON_REFUSALS,
-} from '#/content/person-action'
+import { parseAction } from '#/content/person-action'
 import type { PersonPage } from '#/platform/people'
 import { PERSON } from './person.copy'
 import { RATING_SCALE } from './rating-scale.copy'
@@ -22,8 +21,6 @@ import type { SetupView } from '#/platform/setup-guide'
 import { MY_START } from './my-start.copy'
 import type { MyStart } from './my-start'
 import { PersonScreen } from './person'
-import { TASTE_ANALYSIS } from './person-taste-analysis.copy'
-import { ANALYSIS } from './person-taste-analysis.fixture'
 
 afterEach(cleanup)
 
@@ -212,23 +209,6 @@ async function open(region: HTMLElement, summary: string) {
   return { user, form: within(region).getByRole('form', { name: summary }) }
 }
 
-describe('the rating mode for a Pessoa she keeps (#571)', () => {
-  const rateLink = () =>
-    screen.queryByRole('link', { name: PERSON.notes.ratingMode('Iara') })
-
-  it('links a Pessoa below the minimum to the rating mode for her', () => {
-    show({ ...IARA, ratingMode: true })
-    expect(rateLink()?.getAttribute('href')).toBe(
-      '/galeria/avaliar?pessoa=iara',
-    )
-  })
-
-  it('has no link from the minimum on', () => {
-    show({ ...IARA, ratingMode: false })
-    expect(rateLink()).toBeNull()
-  })
-})
-
 describe('the target search (#447)', () => {
   beforeEach(() => {
     show()
@@ -413,13 +393,6 @@ describe('PersonScreen forms', () => {
     await user.type(target, 'Q')
     expect(target.getAttribute('aria-invalid')).toBeNull()
   })
-
-  it('shows her Notas on the 1 to 10 scale she gives them on', () => {
-    const notes = section(PERSON.notes.title)
-    expect(notes.textContent).toContain(
-      'nota 8 · 30 ago 2025 · Letterboxd (4★)',
-    )
-  })
 })
 
 describe('PersonScreen forms', () => {
@@ -493,61 +466,6 @@ describe('PersonScreen forms', () => {
     expect(
       within(answer).queryByLabelText(PERSON.reaction, { exact: false }),
     ).toBeNull()
-  })
-
-  it.each([
-    [0, 'like', { text: 'curte Terror', reaction: 'like' }],
-    [0, 'dislike', { text: 'não curte Terror', reaction: 'dislike' }],
-    // A tag group is no Catalog entity: no reaction, the words say it.
-    [1, 'like', { text: 'curte comédia boba', reaction: undefined }],
-  ] as const)(
-    'answers open question %i with one tap: %s',
-    (index, reaction, answer) => {
-      const question = IARA.openQuestions[index]!
-      const word =
-        reaction === 'like' ? PERSON.questions.likes : PERSON.questions.dislikes
-      const form = screen.getByRole('form', {
-        name: `${word}: ${question.text}`,
-      })
-      expect(posted(form)).toEqual({
-        kind: 'answer',
-        question: question.factId,
-        ...answer,
-      })
-    },
-  )
-
-  it.each([0, 1])('skips open question %i with its subject', (index) => {
-    const question = IARA.openQuestions[index]!
-    const skip = screen.getByRole('button', {
-      name: `${PERSON.questions.skip}: ${question.text}`,
-    })
-    expect(posted(skip.closest('form')!)).toEqual({
-      kind: 'skip',
-      text: question.text,
-      subject: question.subject,
-    })
-  })
-})
-
-describe('PersonScreen forms', () => {
-  beforeEach(() => {
-    show()
-  })
-
-  it.each([
-    ['nunca vê terror', { what: 'veto', id: 'vetos:1' }],
-    ['adoro os filmes dela', { what: 'stated', id: 'declarados:1' }],
-    ['odeia filme lento', { what: 'report', id: 'relatos:1' }],
-    ['Casa Cheia', { what: 'seen', id: 'vistos:1' }],
-  ])('removes %s from her file', (label, removed) => {
-    const button = screen.getByRole('button', {
-      name: PERSON.removeLabel(label),
-    })
-    expect(posted(button.closest('form')!)).toEqual({
-      kind: 'remove',
-      ...removed,
-    })
   })
 })
 
@@ -720,125 +638,10 @@ describe('PersonScreen edit', () => {
       screen.getByRole('button', { name: PERSON.removeLabel('Casa Cheia') }),
     )
   })
-
-  it('offers no Editar on what came from an import', () => {
-    expect(
-      screen.queryByRole('button', { name: PERSON.edit.label('Ótimo') }),
-    ).toBeNull()
-  })
-})
-
-describe('PersonScreen after an edit', () => {
-  it('marks the item it saved, not the ficha', () => {
-    render(
-      <PersonScreen
-        slug="iara"
-        page={IARA}
-        notice="editado"
-        spot="vistos"
-        saved="vistos:1"
-      />,
-    )
-    const row = screen
-      .getByRole('button', { name: PERSON.edit.label('Casa Cheia') })
-      .closest('li')!
-    expect(within(row).getByRole('status').textContent).toBe(PERSON.edit.saved)
-    expect(screen.queryByText(PERSON.notices('Iara').editado)).toBeNull()
-  })
 })
 
 describe('PersonScreen', () => {
-  it('folds with no box of its own, so no card sits in a ficha (#274, #347)', () => {
-    const { container } = show()
-    const folds = [...container.querySelectorAll('details')]
-    expect(folds.length).toBeGreaterThan(0)
-    for (const fold of folds)
-      expect(fold.className.split(' ')).not.toContain('rounded-field')
-  })
-
-  it('shows what came from an import, without a way to remove it', () => {
-    show()
-    expect(
-      screen.queryByRole('button', { name: PERSON.removeLabel('Ótimo') }),
-    ).toBeNull()
-    expect(screen.getByText(PERSON.imported)).toBeTruthy()
-  })
-
-  it('opens with how much the filmes knows of her and one next step', () => {
-    show()
-    expect(
-      screen.getByText('também ia · 1 Nota · 1 Veto · 2 perguntas abertas'),
-    ).toBeTruthy()
-    // The open questions are right below, with their answers: no button
-    // to them, and each starts its line.
-    expect(screen.queryByText(PERSON.summary.next)).toBeNull()
-    const questions = section(PERSON.questions.title)
-    expect(within(questions).getByText('A Iara curte terror?')).toBeTruthy()
-    expect(within(questions).getByText('Curte comédia boba?')).toBeTruthy()
-    cleanup()
-    show({ ...IARA, aliases: [], vetoes: [], openQuestions: [], ratings: [] })
-    expect(screen.getByText(PERSON.summary.unknown)).toBeTruthy()
-    expect(
-      screen
-        .getByRole('link', { name: PERSON.summary.steps.import('Iara') })
-        .getAttribute('href'),
-    ).toBe('/pessoas/iara/importar')
-    cleanup()
-    // A Pessoa a Dono keeps, without history: rate what she saw (#1101).
-    show({
-      ...IARA,
-      aliases: [],
-      vetoes: [],
-      openQuestions: [],
-      ratings: [],
-      ratingMode: true,
-    })
-    expect(
-      screen
-        .getAllByRole('link', { name: PERSON.summary.steps.rate('Iara') })[0]
-        ?.getAttribute('href'),
-    ).toBe('/galeria/avaliar?pessoa=iara')
-    expect(
-      screen.queryByRole('link', { name: PERSON.summary.steps.import('Iara') }),
-    ).toBeNull()
-    cleanup()
-    show({ ...IARA, openQuestions: [], vetoes: [] })
-    expect(
-      screen
-        .getByRole('link', { name: PERSON.summary.steps.veto('Iara') })
-        .getAttribute('href'),
-    ).toBe('#acrescentar-veto')
-    expect(document.getElementById('acrescentar-veto')).toBeTruthy()
-    cleanup()
-    // With a Veto already, the step moves on: a film with her (#273).
-    show({ ...IARA, openQuestions: [], vetoes: IARA.vetoes })
-    expect(
-      screen.queryByRole('link', { name: PERSON.summary.steps.veto('Iara') }),
-    ).toBeNull()
-    expect(
-      screen
-        .getByRole('link', { name: PERSON.summary.steps.ask('Iara') })
-        .getAttribute('href'),
-    ).toBe('/sessoes/nova?presentes=bruno%2Ciara')
-  })
-
-  it('says what her Notas show she likes, under the counts', () => {
-    show({
-      ...IARA,
-      likes: {
-        person: 'iara',
-        liked: 3,
-        genres: ['Drama', 'Crime'],
-        directors: ['Rui Tavares'],
-      },
-    })
-    expect(
-      screen.getByText(
-        'Pelas Notas, Iara gosta dos gêneros Drama e Crime e da direção de Rui Tavares.',
-      ),
-    ).toBeTruthy()
-    cleanup()
-    // The films she liked have no genre: the titles of her highest Notas.
+  it('says the titles of her highest Notas when the films she liked have no genre', () => {
     const none = { person: 'iara', liked: 1, genres: [], directors: [] }
     show({ ...IARA, likes: none })
     expect(screen.getByText('Iara deu nota alta a Fronteira.')).toBeTruthy()
@@ -849,151 +652,6 @@ describe('PersonScreen', () => {
       ratings: IARA.ratings!.map((r) => ({ ...r, rating: 3 })),
     })
     expect(screen.queryByText(/^Pelas Notas|nota alta/)).toBeNull()
-  })
-
-  it('reads in the order it shows: the Vetos before the Notas, Tirar Pessoa last', () => {
-    show()
-    const order = [
-      section(PERSON.vetoes.title),
-      section(PERSON.notes.title),
-      document.getElementById('afinar')!,
-      document.getElementById('remover-pessoa')!,
-    ]
-    for (const [before, after] of order
-      .slice(0, -1)
-      .map((el, i) => [el, order[i + 1]!]))
-      expect(
-        before.compareDocumentPosition(after) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
-  })
-
-  it('folds what fine-tunes her taste into Afinar, after the Vetos', () => {
-    show()
-    const refine = document.getElementById('afinar') as HTMLDetailsElement
-    expect(refine.open).toBe(false)
-    for (const title of [
-      PERSON.adjustments.title,
-      PERSON.stated.title,
-      PERSON.reports.title,
-    ])
-      expect(refine.contains(section(title))).toBe(true)
-    expect(refine.contains(section(PERSON.vetoes.title))).toBe(false)
-    expect(
-      within(section(PERSON.adjustments.title)).getByText(
-        PERSON.adjustments.lead('Iara'),
-      ),
-    ).toBeTruthy()
-  })
-})
-
-describe('PersonScreen', () => {
-  it('says what a form did inside the ficha that posted it, and opens its fold', () => {
-    render(
-      <PersonScreen
-        slug="iara"
-        page={IARA}
-        notice="gravado"
-        spot="declarados"
-      />,
-    )
-    expect(
-      within(section(PERSON.stated.title)).getByRole('status').textContent,
-    ).toBe(PERSON.savedIn.declarados.gravado)
-    expect(screen.getAllByRole('status')).toHaveLength(1)
-    expect((document.getElementById('afinar') as HTMLDetailsElement).open).toBe(
-      true,
-    )
-  })
-
-  it('marks the field the server refused, in its open form', () => {
-    render(
-      <PersonScreen
-        slug="iara"
-        page={IARA}
-        refusal="pedido"
-        spot="vetos"
-        problem={{ field: 'alvo', problem: 'target' }}
-      />,
-    )
-    const vetoes = section(PERSON.vetoes.title)
-    const said = PERSON.fieldProblem({ field: 'alvo', problem: 'target' })
-    expect(within(vetoes).getByRole('alert').textContent).toContain(said)
-    const form = within(vetoes).getByRole('form', { name: PERSON.vetoes.add })
-    expect(form.closest('details')?.open).toBe(true)
-    expect(
-      within(form)
-        .getByRole('combobox', { name: /^Diga o quê/ })
-        .getAttribute('aria-invalid'),
-    ).toBe('true')
-  })
-
-  it('says "gravado" beside the Ajuste that changed', () => {
-    render(
-      <PersonScreen
-        slug="iara"
-        page={IARA}
-        notice="ajustado"
-        spot="ajuste-cast"
-      />,
-    )
-    const cast = screen.getByRole('group', {
-      name: new RegExp(`^${PERSON.adjustments.level(PERSON.links.cast)}`),
-    })
-    expect(within(cast).getByRole('status').textContent).toContain(
-      PERSON.adjustments.saved,
-    )
-    expect(screen.getAllByRole('status')).toHaveLength(1)
-  })
-})
-
-describe('PersonScreen', () => {
-  it('lists the Sessões she was in, with her Satisfação in words', () => {
-    show({
-      ...IARA,
-      sessions: {
-        total: 4,
-        recent: [
-          {
-            id: '2026-11-19-bruno-iara',
-            date: '2026-11-19',
-            chosen: { id: 'tt9000302', title: 'Noite de Estreia' },
-            reaction: 1,
-          },
-        ],
-        satisfaction: { value: 0.8, sessions: 3 },
-      },
-    })
-    const sessions = section(PERSON.sessions.title('Iara'))
-    expect(
-      within(sessions).getByText(PERSON.sessions.satisfaction('Iara', 0.8, 3)),
-    ).toBeTruthy()
-    expect(
-      within(sessions)
-        .getByRole('link', { name: /Noite de Estreia/ })
-        .getAttribute('href'),
-    ).toBe('/sessoes/2026-11-19-bruno-iara')
-    expect(
-      screen.getByText(/1 Veto · 2 perguntas abertas · 4 Sessões/),
-    ).toBeTruthy()
-  })
-
-  it('shows the Força of each Declarado', () => {
-    show()
-    const stated = screen
-      .getByText('“adoro os filmes dela”')
-      .closest('li') as HTMLElement
-    // What it is about, in words, the title the link (the id behind it).
-    expect(within(stated).getByText(/^ama/).textContent).toBe(
-      'ama Sofia Rangel',
-    )
-    expect(
-      within(stated).getByRole('link', { name: 'Sofia Rangel' }),
-    ).toBeTruthy()
-    expect(within(stated).queryByText(/específico/)).toBeNull()
-    expect(
-      within(stated).getByRole('img', { name: 'Força forte' }),
-    ).toBeTruthy()
   })
 })
 
@@ -1037,150 +695,9 @@ describe('PersonScreen', () => {
       source: undefined,
     })
   })
-
-  it.each(PERSON_NOTICES)('says what happened: %s', (notice) => {
-    render(<PersonScreen slug="iara" page={IARA} notice={notice} />)
-    expect(screen.getByRole('status').textContent).toBe(
-      PERSON.notices('Iara')[notice],
-    )
-  })
-
-  it.each(PERSON_REFUSALS)('says why not: %s', (refusal) => {
-    render(<PersonScreen slug="iara" page={IARA} refusal={refusal} />)
-    expect(screen.getByRole('alert').textContent).toContain(
-      PERSON.refusals('Iara')[refusal],
-    )
-  })
-})
-
-describe('PersonScreen', () => {
-  it('offers the downloads again when a CSV did not come', () => {
-    render(<PersonScreen slug="iara" page={IARA} refusal="exportar" />)
-    const alert = screen.getByRole('alert')
-    expect(
-      within(alert)
-        .getAllByRole('link')
-        .map((a) => a.getAttribute('href')),
-    ).toEqual([
-      '/exportar/imdb.csv?pessoa=iara',
-      '/exportar/letterboxd.csv?pessoa=iara',
-    ])
-  })
-
-  it('says when no Pessoa has the name, or the engine cannot run', () => {
-    render(<PersonScreen slug="ninguem" page="unknown" />)
-    expect(
-      screen.getByRole('heading', { level: 1, name: PERSON.unknown.title }),
-    ).toBeTruthy()
-    expect(
-      screen
-        .getByRole('link', { name: PERSON.unknown.back })
-        .getAttribute('href'),
-    ).toBe('/pessoas')
-    expect(screen.getAllByRole('link')).toHaveLength(1)
-    cleanup()
-    render(<PersonScreen slug="iara" page={null} />)
-    expect(screen.getByRole('alert').textContent).toContain(PERSON.unavailable)
-    expect(screen.queryByRole('form')).toBeNull()
-  })
-
-  it('says when there is nothing yet', () => {
-    show({
-      ...IARA,
-      vetoes: [],
-      stated: [],
-      reports: [],
-      seen: [],
-      openQuestions: [],
-      ratings: null,
-    })
-    for (const empty of [
-      PERSON.vetoes.empty,
-      PERSON.stated.empty,
-      PERSON.reports.empty,
-      PERSON.seen.empty,
-      PERSON.notes.noDatabase,
-    ])
-      expect(screen.getByText(empty)).toBeTruthy()
-  })
-})
-
-const link = (region: HTMLElement, name: string) =>
-  within(region).getByRole('link', { name }).getAttribute('href')
-
-describe('the Notas section', () => {
-  it('holds her Notas, her import and her CSV', async () => {
-    show()
-    const notes = section(PERSON.notes.title)
-    expect(link(notes, PERSON.notes.import)).toBe('/pessoas/iara/importar')
-    expect(link(notes, PERSON.notes.download)).toBe(
-      '/exportar/imdb.csv?pessoa=iara',
-    )
-    expect(link(notes, PERSON.notes.downloadLetterboxd)).toBe(
-      '/exportar/letterboxd.csv?pessoa=iara',
-    )
-    // Where the CSVs go is for an admin.
-    expect(
-      within(notes).queryByText(PERSON.notes.movielens(false, 1, IARA.name)),
-    ).toBeNull()
-    // The rating queue is the logged-in Dono's: not on another's page.
-    expect(
-      within(notes).queryByRole('link', { name: PERSON.notes.rate }),
-    ).toBeNull()
-    expect(
-      within(notes).queryByRole('link', { name: PERSON.notes.diary }),
-    ).toBeNull()
-    await userEvent.setup().click(within(notes).getByText(PERSON.notes.list(1)))
-    expect(within(notes).getByText(/Fronteira/)).toBeTruthy()
-  })
-
-  it('tells an admin where the CSVs go', () => {
-    show({ ...IARA, viewer: { person: 'bruno', name: 'Bruno', admin: true } })
-    expect(
-      within(section(PERSON.notes.title)).getByText(
-        PERSON.notes.movielens(false, IARA.ratings?.length ?? 0, IARA.name),
-      ),
-    ).toBeTruthy()
-  })
-
-  it('offers no CSV without a Nota, and says how to get some', () => {
-    show({ ...IARA, ratings: [] })
-    const notes = section(PERSON.notes.title)
-    expect(
-      within(notes).queryByRole('link', { name: PERSON.notes.download }),
-    ).toBeNull()
-    expect(
-      within(notes).queryByRole('link', {
-        name: PERSON.notes.downloadLetterboxd,
-      }),
-    ).toBeNull()
-    expect(
-      within(notes).getByText(PERSON.notes.empty(false, 'Iara')),
-    ).toBeTruthy()
-  })
-})
-
-describe('the Notas section', () => {
-  it('is Meu gosto’s first section, with Dar notas beside the glance’s orange next step', () => {
-    show({ ...IARA, person: 'bruno', name: 'Bruno', owner: true })
-    expect(
-      screen.getByRole('heading', { level: 1, name: PERSON.myTaste }),
-    ).toBeTruthy()
-    const notes = section(PERSON.notes.title)
-    expect(link(notes, PERSON.notes.rate)).toBe('/meu-gosto/notas')
-    expect(link(notes, PERSON.notes.diary)).toBe('/diario')
-    expect(link(notes, PERSON.notes.import)).toBe('/meu-gosto/importar')
-    expect(link(notes, PERSON.notes.download)).toBe(
-      '/exportar/imdb.csv?pessoa=bruno',
-    )
-    // No way back to Pessoas: Meu gosto is a tab of its own.
-    expect(screen.queryByRole('link', { name: PERSON.back })).toBeNull()
-  })
 })
 
 const START_OWNER = { ...IARA, person: 'bruno', name: 'Bruno', owner: true }
-
-const MCP_URL = 'https://filmes.example/mcp'
 
 const setupView = (
   state: Partial<Record<SetupStep, 'done' | 'skipped'>> = {},
@@ -1202,53 +719,15 @@ const showMine = (start: MyStart) =>
   )
 
 describe('Meu gosto’s start', () => {
-  it('always shows the connector’s address, and how to add it', () => {
-    showMine({ setup: setupView(), mcpUrl: MCP_URL })
-    const connector = section(MY_START.connector.title)
-    expect(within(connector).getByText(MCP_URL)).toBeTruthy()
-    expect(
-      within(connector).getByRole('button', { name: /Copiar endereço/ }),
-    ).toBeTruthy()
-    expect(within(connector).getByText(MY_START.connector.pending)).toBeTruthy()
-    cleanup()
-    showMine({ setup: setupView({ connector: 'done' }), mcpUrl: MCP_URL })
-    const done = section(MY_START.connector.title)
-    expect(within(done).getByText(MCP_URL)).toBeTruthy()
-    expect(within(done).getByText(MY_START.connector.done)).toBeTruthy()
-  })
-
-  it('resumes a skipped step, even once the home has no guide', async () => {
-    showMine({
-      setup: setupView({ taste: 'skipped', connector: 'done' }),
-      mcpUrl: MCP_URL,
-    })
-    const skipped = section(MY_START.skipped.title)
-    const resume = within(skipped).getByText(MY_START.resume)
-    expect(within(skipped).queryByText(/Conector/)).toBeNull()
-    await userEvent.setup().click(resume)
-    expect(link(skipped, 'Importar')).toBe('/meu-gosto/importar')
-    // 3 Notas, below the ruler's minimum: the rating mode (#571).
-    expect(link(skipped, 'Avaliar o que já vi')).toBe('/galeria/avaliar')
-  })
-
-  it('keeps a skipped connector behind its Retomar, not twice', async () => {
-    showMine({ setup: setupView({ connector: 'skipped' }), mcpUrl: MCP_URL })
-    expect(
-      screen.queryByRole('region', { name: MY_START.connector.title }),
-    ).toBeNull()
-    const skipped = section(MY_START.skipped.title)
-    await userEvent.setup().click(within(skipped).getByText(MY_START.resume))
-    expect(within(skipped).getByText(MCP_URL)).toBeTruthy()
-  })
-})
-
-describe('Meu gosto’s start', () => {
   it('has neither on another Pessoa’s page, nor what the server cannot say', () => {
     render(
       <PersonScreen
         slug="iara"
         page={IARA}
-        start={{ setup: setupView({ import: 'skipped' }), mcpUrl: MCP_URL }}
+        start={{
+          setup: setupView({ import: 'skipped' }),
+          mcpUrl: 'https://filmes.example/mcp',
+        }}
       />,
     )
     expect(
@@ -1271,56 +750,6 @@ describe('Meu gosto’s start', () => {
 const ADMIN_VIEWER = { person: 'bruno', name: 'Bruno', admin: true }
 
 describe('the Acesso section', () => {
-  it('is not there for a Dono who is not admin', () => {
-    show()
-    expect(screen.queryByRole('region', { name: PERSON.access.title })).toBe(
-      null,
-    )
-  })
-
-  it('gives an admin a Google e-mail field and "Dar acesso"', async () => {
-    show({ ...IARA, viewer: ADMIN_VIEWER, access: { email: null } })
-    const region = section(PERSON.access.title)
-    expect(within(region).getByText(PERSON.access.none)).toBeTruthy()
-    const form = within(region).getByRole('form', {
-      name: PERSON.access.grant,
-    })
-    const user = userEvent.setup()
-    await user.type(
-      within(form).getByLabelText(PERSON.access.email),
-      'iara@example.org',
-    )
-    expect(posted(form)).toEqual({ kind: 'grant', email: 'iara@example.org' })
-  })
-
-  it('shows a Dono her e-mail and "Tirar acesso", which asks first', () => {
-    show({
-      ...IARA,
-      owner: true,
-      viewer: ADMIN_VIEWER,
-      access: { email: 'iara@example.org' },
-    })
-    const region = section(PERSON.access.title)
-    expect(
-      within(region).getByText(PERSON.access.owner('iara@example.org')),
-    ).toBeTruthy()
-    const form = within(region).getByRole('form', {
-      name: PERSON.access.revoke,
-    })
-    expect(form.closest('details')?.open).toBe(false)
-    expect(
-      within(region).getByText(PERSON.access.revokeWarning('Iara')),
-    ).toBeTruthy()
-    expect(
-      within(form).getByRole('button', {
-        name: PERSON.access.revokeConfirm('Iara'),
-      }),
-    ).toBeTruthy()
-    expect(posted(form)).toEqual({ kind: 'revoke' })
-  })
-})
-
-describe('the Acesso section', () => {
   it("has no Acesso on the admin's own page", () => {
     show({
       ...IARA,
@@ -1337,39 +766,13 @@ describe('the Acesso section', () => {
 })
 
 describe('Tirar Pessoa', () => {
-  const remove = PERSON.removePerson
-
-  const fold = () => document.getElementById('remover-pessoa') as HTMLElement
-
-  it('takes out a Pessoa made by mistake, from a fold that says what goes', () => {
-    show()
-    const form = within(fold()).getByRole('form', { name: remove.open('Iara') })
-    expect((fold() as HTMLDetailsElement).open).toBe(false)
+  it('keeps a Pessoa with an import, saying why', () => {
+    show({ ...IARA, imported: true })
+    const fold = document.getElementById('remover-pessoa') as HTMLElement
     expect(
-      within(fold()).getByText(new RegExp(remove.warning('Iara'))),
+      within(fold).getByText(PERSON.removePerson.imported('Iara')),
     ).toBeTruthy()
-    expect(
-      within(form).getByRole('button', { name: remove.confirm('Iara') }),
-    ).toBeTruthy()
-    expect(posted(form)).toEqual({ kind: 'delete' })
-  })
-
-  it.each([
-    [{ owner: true }, remove.owner('Iara')],
-    [
-      { sessions: { total: 2, recent: [], satisfaction: null } },
-      remove.sessions('Iara', 2),
-    ],
-    [{ imported: true }, remove.imported('Iara')],
-  ])('keeps her, saying why: %j', (change, why) => {
-    show({ ...IARA, ...change })
-    expect(within(fold()).getByText(why)).toBeTruthy()
-    expect(within(fold()).queryByRole('form')).toBeNull()
-  })
-
-  it('is not on Meu gosto', () => {
-    show({ ...IARA, person: 'bruno', name: 'Bruno', owner: true })
-    expect(document.getElementById('remover-pessoa')).toBeNull()
+    expect(within(fold).queryByRole('form')).toBeNull()
   })
 })
 
@@ -1472,40 +875,6 @@ describe('Meu gosto in the second person', () => {
     const glance = section(PERSON.glance.title)
     expect(glance.textContent).toContain('Nenhuma Nota ainda')
     expect(glance.textContent).not.toContain('faltam')
-  })
-
-  it('says how many of her films wait in the queue, and leads there first', () => {
-    render(<PersonScreen slug="bruno" page={MY_PAGE} pending={2} />)
-    const notes = section(PERSON.notes.title)
-    expect(within(notes).getByText(PERSON.notes.pending(2))).toBeTruthy()
-    expect(
-      within(notes).getByRole('link', { name: PERSON.notes.resolve }),
-    ).toHaveProperty('pathname', '/meu-gosto/fila')
-    expect(
-      within(section(PERSON.glance.title)).getByRole('link', {
-        name: PERSON.glance.steps.queue(2),
-      }),
-    ).toBeTruthy()
-  })
-
-  it('says what her Notas tell of her taste', () => {
-    render(
-      <PersonScreen
-        slug="bruno"
-        page={MY_PAGE}
-        taste={{
-          person: 'bruno',
-          liked: 8,
-          genres: ['Drama', 'Crime'],
-          directors: ['Rui Tavares'],
-        }}
-      />,
-    )
-    expect(
-      within(section(PERSON.glance.title)).getByText(
-        'Pelas suas Notas, você gosta dos gêneros Drama e Crime e da direção de Rui Tavares.',
-      ),
-    ).toBeTruthy()
   })
 })
 
@@ -1655,82 +1024,6 @@ describe('Meu gosto in the second person', () => {
   })
 })
 
-// The field a Pessoa's form would be refused for, which the page marks
-// before the post (#268).
-const formOf = (fields: Record<string, string | undefined>) => {
-  const data = new FormData()
-  for (const [name, value] of Object.entries(fields))
-    if (value !== undefined) data.set(name, value)
-  return data
-}
-
-describe('formProblem', () => {
-  it.each([
-    [{ acao: 'declarar' }, { field: 'texto', problem: 'required' }],
-    [
-      { acao: 'relatar', texto: 'x', alvo: 'abc' },
-      { field: 'alvo', problem: 'id' },
-    ],
-    [
-      { acao: 'declarar', texto: 'x', reacao: 'love' },
-      { field: 'alvo', problem: 'reaction' },
-    ],
-    [{ acao: 'visto' }, { field: 'filme', problem: 'required' }],
-    [
-      { acao: 'visto', filme: 'Q1' },
-      { field: 'filme', problem: 'film' },
-    ],
-    [
-      { acao: 'visto', filme: 'tt1', nota: '11/10' },
-      { field: 'nota', problem: 'rating' },
-    ],
-    [{ acao: 'vetar' }, { field: 'texto', problem: 'required' }],
-    [
-      { acao: 'vetar', texto: 'x' },
-      { field: 'alvo', problem: 'target' },
-    ],
-    [
-      { acao: 'vetar', texto: 'x', alvo: 'x1' },
-      { field: 'alvo', problem: 'id' },
-    ],
-    [
-      { acao: 'vetar', texto: 'x', alvo: 'Q1', grupo: 'slow' },
-      { field: 'alvo', problem: 'both' },
-    ],
-    [
-      { acao: 'editar', tipo: 'veto', id: 'vetos:1', texto: '' },
-      { field: 'texto', problem: 'required' },
-    ],
-    [
-      { acao: 'editar', tipo: 'seen', id: 'vistos:1', nota: '11/10' },
-      { field: 'nota', problem: 'rating' },
-    ],
-    [
-      { acao: 'editar', tipo: 'stated', id: 'declarados:1' },
-      { field: 'texto', problem: 'required' },
-    ],
-    [{ acao: 'responder' }, { field: 'texto', problem: 'required' }],
-    [{ acao: 'dar-acesso' }, { field: 'email', problem: 'required' }],
-  ])('marks %j', (fields, problem) => {
-    expect(formProblem(formOf(fields))).toEqual(problem)
-    expect(parseAction(formOf(fields))).toBeNull()
-  })
-
-  it.each([
-    { acao: 'visto', filme: 'tt1', nota: '10/10' },
-    { acao: 'visto', filme: 'tt1', nota: '4,5' },
-    { acao: 'vetar', texto: 'x', grupo: 'slow' },
-    { acao: 'vetar', texto: 'x', alvo: 'Q1' },
-    { acao: 'declarar', texto: 'x', alvo: 'tt1', reacao: 'love' },
-    { acao: 'responder', texto: 'sim', pergunta: 'p' },
-    { acao: 'dar-acesso', email: 'a@b.c' },
-    { acao: 'ajustar', elo: 'cast', nivel: 'low' },
-    { acao: 'nada' },
-  ])('passes %j', (fields) => {
-    expect(formProblem(formOf(fields))).toBeNull()
-  })
-})
-
 /** Iara on her own page, with nothing said of her taste yet. */
 const IARA_OWN: PersonPage = {
   ...IARA,
@@ -1744,24 +1037,6 @@ const IARA_OWN: PersonPage = {
 }
 
 describe('Meu gosto with little in it', () => {
-  it('shows who keeps her, after a claim, and what taking one away did', () => {
-    render(
-      <PersonScreen
-        slug="iara"
-        page={{ ...IARA_OWN, keepers: [{ person: 'bruno', name: 'Bruno' }] }}
-        notice="cuidador-tirado"
-        spot="cuidam"
-        tab="conta"
-      />,
-    )
-    const fold = document.getElementById('cuidam')!
-    expect(fold.hasAttribute('open')).toBe(true)
-    expect(within(fold).getByText('Bruno')).toBeTruthy()
-    expect(fold.textContent).toContain(
-      PERSON.notices('Iara')['cuidador-tirado'],
-    )
-  })
-
   it('has no keepers fold on another Pessoa’s page', () => {
     render(
       <PersonScreen
@@ -1785,15 +1060,6 @@ describe('Meu gosto with little in it', () => {
         .getByRole('link', { name: 'Conectar o Trakt' })
         .getAttribute('href'),
     ).toBe('/trakt')
-  })
-
-  it('says her Trakt is connected, with the way to the connection', () => {
-    render(<PersonScreen slug="iara" page={IARA_OWN} trakt="connected" />)
-    const notes = section(PERSON.notes.title)
-    expect(notes.textContent).toContain('Trakt conectado')
-    expect(
-      within(notes).getByRole('link', { name: 'ver a conexão' }),
-    ).toBeTruthy()
   })
 
   it('waits for the database before it lists her Notas', () => {
@@ -1826,59 +1092,7 @@ describe('Meu gosto with little in it', () => {
   })
 })
 
-describe('the taste analysis on the page (#404)', () => {
-  it('follows her Notas when the engine has it, and is absent without', () => {
-    const { unmount } = show({ ...IARA, tasteAnalysis: ANALYSIS })
-    expect(
-      section(TASTE_ANALYSIS.title(false, 'Iara')).compareDocumentPosition(
-        section(PERSON.notes.title),
-      ) & Node.DOCUMENT_POSITION_PRECEDING,
-    ).toBeTruthy()
-    unmount()
-
-    show(IARA)
-    expect(
-      screen.queryByRole('region', {
-        name: TASTE_ANALYSIS.title(false, 'Iara'),
-      }),
-    ).toBeNull()
-  })
-})
-
-describe('the way to her Estatísticas (#620)', () => {
-  it('is a link in her Notas, by her slug', () => {
-    show(IARA)
-    expect(
-      within(section(PERSON.notes.title))
-        .getByRole('link', { name: PERSON.notes.stats })
-        .getAttribute('href'),
-    ).toBe('/pessoas/iara/estatisticas')
-  })
-})
-
 describe('another Pessoa’s Sessões and questions', () => {
-  it('says a Sessão chose no film', () => {
-    show({
-      ...IARA,
-      sessions: {
-        total: 1,
-        recent: [
-          {
-            id: '2026-11-19-bruno-iara',
-            date: '2026-11-19',
-            chosen: null,
-            reaction: null,
-          },
-        ],
-        satisfaction: null,
-      },
-    })
-    const sessions = section(PERSON.sessions.title('Iara'))
-    expect(sessions.textContent).toContain(PERSON.sessions.nothingChosen)
-    expect(sessions.textContent).toContain(PERSON.sessions.noReaction('Iara'))
-    expect(sessions.textContent).not.toContain(PERSON.sessions.reaction(null))
-  })
-
   it('answers a question with no label by its subject', async () => {
     show({
       ...IARA,
@@ -1941,29 +1155,5 @@ describe('Meu gosto’s tabs (#926)', () => {
       />,
     )
     expect(within(section('Seu nome')).getByText('Nome salvo.')).toBeTruthy()
-  })
-})
-
-it('takes a Declarado about a film to its page in the app, an entity to the Wikidata (#1039)', () => {
-  render(<PersonScreen slug="iara" page={IARA} />)
-  const stated = section(PERSON.stated.title)
-  const film = within(stated).getByRole('link', { name: 'O Farol de Areia' })
-  expect(film.getAttribute('href')).toBe('/filme/tt9000101')
-  expect(film.getAttribute('target')).toBeNull()
-  const entity = within(stated).getByRole('link', { name: 'Sofia Rangel' })
-  expect(entity.getAttribute('href')).toBe(
-    'https://www.wikidata.org/wiki/Q9000018',
-  )
-  expect(entity.getAttribute('target')).toBe('_blank')
-})
-
-describe('the Notas count', () => {
-  it('says in one line which of her Notas the big number counts (#1098)', () => {
-    expect(PERSON.notes.apart(39, 30, true)).toBe(
-      '30 contam na sua escala; mais 9 vieram de uma conversa, de um Relato ou das Perguntas par a par.',
-    )
-    expect(PERSON.notes.apart(2, 1, false)).toBe(
-      '1 conta na escala dela; mais 1 veio de uma conversa, de um Relato ou das Perguntas par a par.',
-    )
   })
 })
