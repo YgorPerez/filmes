@@ -24,7 +24,7 @@ export const MostWatched: Story = {}
 export const HighestRated: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Maior nota' }))
+    await userEvent.click(canvas.getByRole('radio', { name: 'Maior nota' }))
     await expect(canvas.getByText('9,2')).toBeVisible()
   },
 }
@@ -33,7 +33,7 @@ export const FewNotas: Story = {
   args: { id: 'generos', title: 'Gêneros', ranking: FEW.stats.genres },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Maior nota' }))
+    await userEvent.click(canvas.getByRole('radio', { name: 'Maior nota' }))
     await expect(
       canvas.getByText('Ainda faltam filmes com Nota para esta lista.'),
     ).toBeVisible()

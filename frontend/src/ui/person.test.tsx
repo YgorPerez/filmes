@@ -245,7 +245,7 @@ describe('the target search (#447)', () => {
     await user.type(target, 'Terror')
     await fields.findByRole('listbox')
 
-    await user.click(fields.getByRole('button', { name: PERSON.save }))
+    await user.click(fields.getByRole('button', { name: PERSON.vetoes.save }))
 
     expect(target.getAttribute('aria-invalid')).toBe('true')
     const said = document.getElementById(
@@ -380,7 +380,7 @@ describe('PersonScreen forms', () => {
       fields.getByLabelText(PERSON.vetoes.text, { exact: false }),
       'nada bobo',
     )
-    await user.click(fields.getByRole('button', { name: PERSON.save }))
+    await user.click(fields.getByRole('button', { name: PERSON.vetoes.save }))
     const target = fields.getByRole('combobox', { name: /^Diga o quê/ })
     expect(target.getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(target)

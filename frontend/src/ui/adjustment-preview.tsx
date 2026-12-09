@@ -128,10 +128,11 @@ export function AdjustmentPreviewPanel({
         >
           {COPY.save}
         </button>
+        {/* Salvar outweighs Cancelar (#1239). */}
         <button
           type="button"
           onClick={onCancel}
-          className={buttonClass({ variant: 'secondary' })}
+          className={buttonClass({ variant: 'quiet' })}
         >
           {COPY.cancel}
         </button>
