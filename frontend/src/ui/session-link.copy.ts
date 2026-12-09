@@ -54,6 +54,11 @@ export const PARTICIPATION = {
       : n === 1
         ? 'O filme recomendado pra noite.'
         : `Os ${n} filmes recomendados pra noite, do primeiro ao último da ordem.`,
+  /** To a child (#1222): what to do, in her words, no "ordem". */
+  childLead: (n: number) =>
+    n === 1
+      ? 'O filme de hoje. Toque em Votar e diga se quer ver.'
+      : `Os ${n} filmes de hoje. Toque em Votar e diga quais você quer ver.`,
   empty: 'A Sessão ainda não tem filmes.',
   vote: 'Votar nos filmes',
   /** Films that came in after her Votos: an extra she may skip, never a

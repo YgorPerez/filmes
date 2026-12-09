@@ -187,6 +187,29 @@ export const AfterVoting: Story = {
   },
 }
 
+/** A child looks (#1222): the lead says what to do in her words, and each
+ * row has the ClassInd badge for the parent beside her. The label leaves
+ * her own age off (the platform takes it out). */
+export const ChildLooks: Story = {
+  args: {
+    view: {
+      ...VIEW,
+      selected: { ...PEOPLE[1]!, child: true },
+      shelf: ['leve'],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(PARTICIPATION.childLead(VIEW.films.length)),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('img', { name: 'Classificação indicativa: 14 anos' }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('img', { name: 'Livre' })).toBeVisible()
+  },
+}
+
 /** An Indicação added a film to the ones the filmes picked (#939). */
 export const NominatedLead: Story = {
   args: { view: { ...VIEW, nominated: 1 } },
