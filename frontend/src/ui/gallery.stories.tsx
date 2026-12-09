@@ -121,6 +121,55 @@ export const FiltersOpen: Story = {
   },
 }
 
+/** The curated list and the award of the address are boxes of the form;
+ * the top rated is a shelf, not a box, and the form carries it along
+ * (#658, #931). */
+export const EditorialFilters: Story = {
+  args: {
+    search: {
+      curadoria: 'Q42369',
+      premio: 'Q179808-indicado',
+      maior_nota: 'sim',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const form = within(canvasElement).getByRole<HTMLFormElement>('search', {
+      name: 'Filtros',
+      hidden: true,
+    })
+    const box = (name: string) =>
+      within(form).getByRole('checkbox', { name, hidden: true })
+    await expect(box('Incluir Competição de Cannes')).toBeChecked()
+    await expect(box('Incluir Criterion Collection')).not.toBeChecked()
+    // The nominees' old link is a value of its own.
+    await expect(box('Incluir Palma de Ouro (indicados)')).toBeChecked()
+    await expect(box('Excluir Palma de Ouro')).not.toBeChecked()
+    await expect(
+      within(form).queryByRole('checkbox', {
+        name: 'Os 250 de maior nota',
+        hidden: true,
+      }),
+    ).toBeNull()
+    await expect(new FormData(form).get('maior_nota')).toBe('sim')
+  },
+}
+
+/** A service of the address is on in the row of logos above the grid, with
+ * its chip to take it out (#1177). */
+export const ServiceOn: Story = {
+  args: { search: { servico: 8 }, onSearch: fn() },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const row = page.getByRole('navigation', { name: 'Onde assistir' })
+    await expect(
+      within(row).getByRole('link', { name: 'Netflix, filtro ligado' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Tirar Netflix' }),
+    ).toBeVisible()
+  },
+}
+
 /** Under a streaming service (#559): how far it looked in place of the
  * count, and "Procurar mais" when the page stopped at the reach. */
 export const LookedFor: Story = {
