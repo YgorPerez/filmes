@@ -162,8 +162,8 @@ describe('the Cartaz model', () => {
     expect(
       model.attendees.map((p) => [p.slug, p.label, p.initial, p.color]),
     ).toEqual([
-      ['bruno', 'Você', 'B', 1],
-      ['iara', 'Iara', 'I', 2],
+      ['bruno', 'Você', 'B', 6],
+      ['iara', 'Iara', 'I', 5],
     ])
   })
 
@@ -842,11 +842,29 @@ describe('the Cartaz model', () => {
       'ana',
     )
 
-    expect(people.map((p) => [p.initial, p.label, p.color])).toEqual([
-      ['Lé', 'Léo', 1],
-      ['Lo', 'Lopo', 2],
-      ['A', 'Você', 3],
+    expect(people.map((p) => [p.initial, p.label])).toEqual([
+      ['Lé', 'Léo'],
+      ['Lo', 'Lopo'],
+      ['A', 'Você'],
     ])
+  })
+
+  test("a Presente's colour is her slug's, whatever the order (#1224)", () => {
+    const colorsOf = (attendees: string[]) =>
+      new Map(
+        billboardPeople(attendees, new Map(), null).map((p) => [
+          p.slug,
+          p.color,
+        ]),
+      )
+    const group = ['bruno', 'iara', 'quim', 'teo', 'ana', 'vera']
+    const forward = colorsOf(group)
+    expect(colorsOf(group.toReversed())).toEqual(forward)
+    expect(new Set(forward.values()).size).toBe(group.length)
+    expect([...forward.values()].every((c) => c >= 1 && c <= 6)).toBe(true)
+    expect(colorsOf(['iara', 'bruno']).get('bruno')).toBe(
+      colorsOf(['bruno', 'iara']).get('bruno'),
+    )
   })
 })
 

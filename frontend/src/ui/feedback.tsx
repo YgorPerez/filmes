@@ -210,7 +210,9 @@ function Heading({
       </h1>
       {correcting && <p className="text-fg-2">{form.correctLead}</p>}
       <div className="flex items-center gap-lg">
-        <Avatars people={page.attendees} />
+        <Avatars
+          people={page.attendees.map((a) => ({ slug: a.person, name: a.name }))}
+        />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-caption text-fg-2">
             <SessionDate date={page.date} />
@@ -366,11 +368,11 @@ function Reactions({
         }
       >
         <div className="flex flex-col">
-          {page.attendees.map((attendee, index) => (
+          {page.attendees.map((attendee) => (
             <Reaction
               key={attendee.person}
               attendee={attendee}
-              index={index}
+              group={page.attendees.map((a) => a.person)}
               kept={draft?.[attendee.person]}
               own={theirOwn.has(attendee.person)}
             />
@@ -772,12 +774,13 @@ const keptRating = (value: string) => {
  * same place. Filled with what the Catálogo search `kept`. */
 function Reaction({
   attendee,
-  index,
+  group,
   kept,
   own,
 }: {
   attendee: FeedbackAttendee
-  index: number
+  /** The Presentes' slugs, for her colour among them. */
+  group: readonly string[]
   kept?: FeedbackDraft[string]
   /** She gave it herself on Como foi (#1074): said as hers, with no
    * scale to change it; it posts as it is, and the engine keeps hers. */
@@ -791,7 +794,10 @@ function Reaction({
     <fieldset className="flex min-w-0 flex-col gap-sm border-dashed border-line py-lg first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
         <span className="flex items-center gap-sm text-title-s">
-          <PersonAvatar person={attendee} index={index} />
+          <PersonAvatar
+            person={{ slug: attendee.person, name: attendee.name }}
+            people={group}
+          />
           {attendee.owner ? form.you : attendee.name}
         </span>
       </legend>
