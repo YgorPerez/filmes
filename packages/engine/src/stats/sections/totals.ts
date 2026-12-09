@@ -28,6 +28,12 @@ SELECT count(DISTINCT entidade_id) AS n FROM arestas
 WHERE predicado = ?2 AND filme_id IN (SELECT value FROM json_each(?1))
 `
 
+/** One country per film: the País do filme (#1155). */
+const COUNTRIES = `
+SELECT count(DISTINCT country_id) AS n FROM main_countries
+WHERE film_id IN (SELECT value FROM json_each(?1))
+`
+
 export const totals = (
   db: Connection,
   set: FilmSet,
@@ -47,6 +53,8 @@ export const totals = (
         (repeats === undefined ? 0 : num(repeats, 'minutos')),
       withoutDuration: runtime === undefined ? 0 : num(runtime, 'sem_duracao'),
       directors: yield* count('diretor'),
-      countries: yield* count('pais'),
+      countries: yield* Effect.map(db.get(COUNTRIES, films), (row) =>
+        row === undefined ? 0 : num(row, 'n'),
+      ),
     }
   })

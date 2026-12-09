@@ -97,10 +97,11 @@ test("genres, countries and languages: Bruno's, in Portuguese", async () => {
   expect(genres.highestRated.map((g) => [g.key, g.mean])).toEqual([
     ['Drama', 9],
   ])
-  // Brasil in 101, 102 and 103 (10, 9, 8); Portugal in 102 and 402.
+  // One country per film (#1155): Brasil in 101, 102 and 103 (10, 9, 8);
+  // Portugal in 402 only, since Maré Baixa (102) is Brasil's.
   expect(countries.mostWatched.map((c) => [c.label, c.films])).toEqual([
     ['Brasil', 3],
-    ['Portugal', 2],
+    ['Portugal', 1],
   ])
   expect(labels(countries.highestRated)).toEqual(['Brasil'])
   // Português in 101, 102, 103 and 301 (10, 9, 8, 8); inglês in 201,
