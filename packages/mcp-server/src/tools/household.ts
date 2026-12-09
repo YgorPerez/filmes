@@ -3,6 +3,7 @@ import {
   addToCollection,
   COLLECTION_FORMATS,
   createHousehold,
+  householdArrivals,
   householdProgress,
   householdCollection,
   listHouseholds,
@@ -37,6 +38,7 @@ const ACTIONS = [
   'collection',
   'collection_add',
   'collection_remove',
+  'arrivals',
 ] as const
 
 type Input = {
@@ -46,7 +48,36 @@ type Input = {
   upTo?: string | undefined
   date?: string | undefined
   episodes?: string[] | undefined
+  film?: string | undefined
+  format?: (typeof COLLECTION_FORMATS)[number] | undefined
 }
+
+/** The Coleção da Casa (#656): read it, put a film, take one off. */
+const collectionAction = (i: Input) => {
+  if (i.action === 'collection')
+    return asRequestOwner(householdCollection({ household: i.household }))
+  if (i.action === 'collection_add')
+    return i.film === undefined || i.format === undefined
+      ? invalidUsage('collection_add precisa de film e format')
+      : asRequestOwner(
+          addToCollection({
+            household: i.household,
+            film: i.film,
+            format: i.format,
+          }),
+        )
+  return i.film === undefined
+    ? invalidUsage('collection_remove precisa de film')
+    : asRequestOwner(
+        removeFromCollection({ household: i.household, film: i.film }),
+      )
+}
+
+const COLLECTION_ACTIONS = new Set<string>([
+  'collection',
+  'collection_add',
+  'collection_remove',
+])
 
 /** The Progresso da Casa (#526): read it, mark "pela Casa", undo. */
 const episodeAction = (i: Input) => {
@@ -85,7 +116,7 @@ const householdSlug = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug da Casa, como list devolve')
   .describe(
-    'list, read, add_member, remove_member, set_services, progress, mark_episodes, unmark_episodes, collection, collection_add, collection_remove: o slug da Casa (`household` de list)',
+    'list, read, add_member, remove_member, set_services, progress, mark_episodes, unmark_episodes, collection, collection_add, collection_remove: o slug da Casa (`household` de list); arrivals: só o que chegou a esta Casa',
   )
 
 export default defineTool({
@@ -116,14 +147,18 @@ export default defineTool({
     'ou marcado "pela Casa". `progress` dá as séries em andamento (`shows`, cada uma com `last`, `next`, `date`, `source` e `by`) e as terminadas (`finished`); ' +
     '`mark_episodes` marca pela Casa todos os episódios de `show` até `upTo`, na Casa e no histórico de cada membro (o episódio que ela já tinha fica como estava), ' +
     'com `date` o dia em que viram (sem ela, "sem data"), e devolve `marked` e `progress`; ' +
-    '`unmark_episodes` desfaz uma marcação, com os `episodes` que o `marked` dela deu.',
+    '`unmark_episodes` desfaz uma marcação, com os `episodes` que o `marked` dela deu. ' +
+    '`arrivals` é o Chegou: os filmes das listas dos membros e do Queremos ver que chegaram a um Serviço da Casa, o dia mais novo primeiro ' +
+    '(`items`: `household`, `householdName`, `film`, `title`, `year`, `day`, `service` com `id`, `name` e `logo`, e `whose`, de quem é a lista), ' +
+    'de todas as Casas do Dono ou só de `household`, 20 por página (`next` é o `before` da seguinte); lê o que a conferência diária gravou, sem perguntar ao TMDB filme a filme, ' +
+    'e `households` e `withServices` dizem quantas Casas o Dono tem e quantas têm Serviços.',
   input: z.object({
     action: z
       .enum(ACTIONS)
       .describe(
         'list (listar), read (ver), create (criar), add_member (pôr membro), remove_member (tirar membro), services (Serviços do Brasil), set_services (Serviços da Casa), ' +
           'progress (onde a Casa parou em cada série), mark_episodes (marcar episódios pela Casa), unmark_episodes (desfazer a marcação), ' +
-          'collection (ver a Coleção), collection_add (pôr filme na Coleção) ou collection_remove (tirar filme da Coleção)',
+          'collection (ver a Coleção), collection_add (pôr filme na Coleção), collection_remove (tirar filme da Coleção) ou arrivals (o que chegou aos Serviços)',
       ),
     household: householdSlug.optional(),
     name: z
@@ -166,6 +201,11 @@ export default defineTool({
     film: imdbId
       .optional()
       .describe('collection_add, collection_remove: o filme (tt... do IMDb)'),
+    before: z
+      .string()
+      .max(200)
+      .optional()
+      .describe('arrivals: o `next` da página anterior'),
     format: z
       .enum(COLLECTION_FORMATS)
       .optional()
@@ -181,6 +221,13 @@ export default defineTool({
         )
       case 'services':
         return streamingServices
+      case 'arrivals':
+        return asRequestOwner(
+          householdArrivals({
+            ...(i.household !== undefined && { household: i.household }),
+            ...(i.before !== undefined && { before: i.before }),
+          }),
+        )
       case 'create':
         return i.name === undefined
           ? invalidUsage('create precisa de name')
@@ -194,27 +241,8 @@ export default defineTool({
           return episodeAction({ ...i, household: i.household })
         if (i.action === 'read')
           return asRequestOwner(readHousehold({ household: i.household }))
-        if (i.action === 'collection')
-          return asRequestOwner(householdCollection({ household: i.household }))
-        if (i.action === 'collection_add')
-          return i.film === undefined || i.format === undefined
-            ? invalidUsage('collection_add precisa de film e format')
-            : asRequestOwner(
-                addToCollection({
-                  household: i.household,
-                  film: i.film,
-                  format: i.format,
-                }),
-              )
-        if (i.action === 'collection_remove')
-          return i.film === undefined
-            ? invalidUsage('collection_remove precisa de film')
-            : asRequestOwner(
-                removeFromCollection({
-                  household: i.household,
-                  film: i.film,
-                }),
-              )
+        if (COLLECTION_ACTIONS.has(i.action))
+          return collectionAction({ ...i, household: i.household })
         if (i.action === 'set_services')
           return i.services === undefined
             ? invalidUsage('set_services precisa de services')

@@ -473,7 +473,7 @@ O Aviso de que uma Sessão começou com a Pessoa: quando um Dono abre a Sessão,
 _Evitar_: chamado, convocação
 
 **Chegou** [arrival, `arrival`, `arrivals`]:
-O Aviso de que um filme da Watchlist de alguém da Casa chegou a um dos Serviços dela: por assinatura, grátis ou com anúncios, onde na última conferência não estava. Vai a cada membro, "Sal e Ferrugem chegou na Netflix", e leva à página do filme; uma vez por filme e Casa, nunca mais (`arrivals:` no arquivo da Casa, com a data). A primeira conferência de um filme só anota o que viu (#657).
+O Aviso de que um filme da Watchlist de alguém da Casa, ou da Lista da Casa (#1176), chegou a um dos Serviços dela: por assinatura, grátis ou com anúncios, onde na última conferência não estava. Vai a cada membro, "Sal e Ferrugem chegou na Netflix", e leva à página do filme; uma vez por filme e Casa, nunca mais (`arrivals:` no arquivo da Casa, com a data). A primeira conferência de um filme só anota o que viu (#657). A página Chegou (`/chegou`, `householdArrivals`, #1176) lista o que chegou às Casas do Dono, por dia.
 _Evitar_: alerta de chegada, disponível
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:

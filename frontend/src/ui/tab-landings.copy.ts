@@ -16,6 +16,10 @@ export const TAB_LANDINGS = {
       hint: 'O Catálogo inteiro, com filtros e destaques',
     },
     releases: { label: 'Lançamentos', hint: 'Nos cinemas e chegando' },
+    arrivals: {
+      label: 'Chegou',
+      hint: 'O que chegou aos serviços da Casa',
+    },
     rate: { label: 'Avaliar pela Galeria', hint: 'Dar notas pelas capas' },
     search: { label: 'Buscar', hint: 'Filmes, séries e pessoas' },
     /** The Galeria's editorial shelves (#658), as places. Not

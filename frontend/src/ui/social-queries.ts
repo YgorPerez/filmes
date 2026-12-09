@@ -1,9 +1,11 @@
+import { readArrivalsPage } from '#/content/arrivals'
 import { DIARY_PAGE_SIZE } from '#/content/diary-form'
 import { readMyDiary } from '#/content/diary'
 import { readFeedPage } from '#/content/feed'
 import { readFollowList } from '#/content/follows'
 import { readProfileDiary, readProfilePage } from '#/content/profile'
 import type { DiaryList } from '@filmes/engine'
+import type { ArrivalsScreenPage } from '#/platform/arrivals'
 import type { FeedScreenPage } from '#/platform/feed'
 import type { FollowListPage, FollowSide } from '#/platform/follows'
 import type { ProfileDiaryPage, ProfilePage } from '#/platform/profile'
@@ -28,6 +30,14 @@ export const feedQuery = () =>
     ['feed'],
     (before) => readFeedPage({ data: { before } }),
     (page: FeedScreenPage) => page.next,
+  )
+
+/** What arrived on the Serviços of the logged-in Dono's Casas (#1176). */
+export const arrivalsQuery = () =>
+  cursorListQuery(
+    ['chegou'],
+    (before) => readArrivalsPage({ data: { before } }),
+    (page: ArrivalsScreenPage) => page.next,
   )
 
 /** The logged-in Dono's Diário (`/diario`). */
