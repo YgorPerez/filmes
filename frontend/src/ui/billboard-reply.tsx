@@ -39,8 +39,10 @@ export function SkipToSend() {
 }
 
 /** Enviar: the form's submit, disabled until something is marked
- * (#934). Off, it is the sunken field's tone with the explaining text,
- * not a faded orange: the faded one read at under 3:1 (#1091). */
+ * (#934). Off, it is a dashed `line-strong` outline on the bar with the
+ * explaining text, not a faded velvet: the faded one read at under 3:1
+ * (#1091), and the sunken fill that replaced it hardly showed its edge on
+ * the raised bar (#1238). */
 function SendButton({
   sending = false,
   ready,
@@ -55,7 +57,7 @@ function SendButton({
       disabled={!ready && !sending}
       className={buttonVariants({
         className:
-          'shrink-0 disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
+          'shrink-0 disabled:border-(length:--border-width-stroke) disabled:border-dashed disabled:border-line-strong disabled:bg-raised disabled:text-fg-2 disabled:opacity-100',
       })}
     >
       <BusyLabel busy={sending} label={reply.send} pending={reply.sending} />

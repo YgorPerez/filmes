@@ -1,5 +1,5 @@
 import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
-import type { FormEventHandler } from 'react'
+import type { FormEventHandler, ReactNode } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
 import { buttonVariants } from './session-actions'
@@ -49,6 +49,7 @@ export function SessionTonight({
   details = null,
   allYes = false,
   first = true,
+  instead = null,
 }: {
   tonight: TonightFilm
   /** Who has not voted yet: the Dono who looks, and the others by name;
@@ -72,6 +73,9 @@ export function SessionTonight({
   /** The film is the first of the list: the card says "1º na ordem do
    * grupo". A film nobody voted on may sit above it (#1075). */
   first?: boolean
+  /** What whoever cannot confirm reads in Confirmar's place; "Quem abriu
+   * a Sessão confirma." by default. */
+  instead?: ReactNode
 }) {
   if (!tonight.confirmed && !shown)
     return <Waiting waiting={waiting} ask={ask} />
@@ -99,6 +103,7 @@ export function SessionTonight({
           waiting={waiting}
           confirm={confirm}
           label={heading}
+          instead={instead}
         />
       )}
     </section>
@@ -146,11 +151,13 @@ function Suggestion({
   waiting,
   confirm,
   label,
+  instead,
 }: {
   film: string
   waiting: Missing
   confirm: Confirm | null
   label: string
+  instead: ReactNode
 }) {
   return (
     <>
@@ -160,7 +167,7 @@ function Suggestion({
       {confirm ? (
         <ConfirmForm confirm={confirm} film={film} label={label} />
       ) : (
-        <p className="text-fg-2">{TONIGHT.ownerConfirms}</p>
+        (instead ?? <p className="text-fg-2">{TONIGHT.ownerConfirms()}</p>)
       )}
     </>
   )

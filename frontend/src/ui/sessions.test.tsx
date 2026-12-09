@@ -325,7 +325,13 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     expect(await navigator.clipboard.readText()).toBe(
       `Vem escolher o filme de hoje: ${sessionLink}`,
     )
-    expect(screen.getByText('Copiado').getAttribute('role')).toBe('status')
+    expect(
+      screen.getByText('Copiado', { selector: '[role=status]' }),
+    ).toBeTruthy()
+    // The word takes the button's place, not a line under it (#1238).
+    expect(
+      screen.getByRole('button', { name: 'Compartilhar' }).textContent,
+    ).toContain('Copiado')
   })
 
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
