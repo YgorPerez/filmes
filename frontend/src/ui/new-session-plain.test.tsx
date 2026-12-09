@@ -8,6 +8,7 @@ import { expect, it } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
+import { GALLERY_OPTIONS } from './gallery.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
@@ -80,6 +81,21 @@ it('posts the search and links each “Usar”, before the JavaScript', () => {
   expect(doc.body.textContent).toContain(SESSIONS.form.similarHint)
 })
 
+it('“Usar” of a Sessão of séries, with no film yet nor note, keeps the kind', () => {
+  const doc = page(
+    renderToString(
+      <NewSession options={OPTIONS} search={SEARCH} kind="show" />,
+    ),
+  )
+  expect(
+    doc
+      .querySelector(
+        `a[aria-label="${CATALOG_SEARCH.pickLabel('Maré Baixa (2015)')}"]`,
+      )
+      ?.getAttribute('href'),
+  ).toBe('/sessoes/nova?parecido=tt9000102&buscar=mare&tipo=serie')
+})
+
 it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
   const doc = page(renderToString(<NewSession options={OPTIONS} />))
   const range = doc.querySelector<HTMLInputElement>(
@@ -107,6 +123,33 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
     SESSIONS.form.seriesOrder,
   ])
   expect(doc.body.textContent).not.toContain(DJ_PANEL.done)
+})
+
+it('has the list filters as boxes to check, a person asked among them, before the JavaScript (#1157)', () => {
+  const doc = page(
+    renderToString(
+      <NewSession
+        options={{
+          ...OPTIONS,
+          lists: { ...GALLERY_OPTIONS, moods: ['leve', 'tenso'] },
+        }}
+        withPeople="Q9000001"
+      />,
+    ),
+  )
+  const adjust = doc.getElementById('ajustar')
+  const boxes = (name: string) =>
+    [
+      ...(adjust?.querySelectorAll<HTMLInputElement>(
+        `input[type="checkbox"][name="${name}"]`,
+      ) ?? []),
+    ].map((box) => [box.value, box.checked])
+  expect(boxes('genero')).toContainEqual(['Drama', false])
+  expect(boxes('sem-genero')).toContainEqual(['Drama', false])
+  // Who the link asked for is a box too, checked.
+  expect(boxes('com')).toEqual([['Q9000001', true]])
+  // The boxes post the filters: no hidden field repeats them.
+  expect(adjust?.querySelector('input[type="hidden"][name="com"]')).toBeNull()
 })
 
 it('offers the popular tags as checkboxes before the JavaScript (#588)', () => {

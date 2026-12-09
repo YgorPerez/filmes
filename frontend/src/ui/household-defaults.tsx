@@ -32,8 +32,8 @@ import { SESSIONS } from './sessions.copy'
 // que temos (#500) shows once the Casa has Serviços, or is already a
 // default: it takes the Casa's. The Climas are one row of three-state
 // chips (#1040): included is a Clima the Session starts with, excluded is
-// "Nada de"; before the script, each its two boxes. The Painel is Nova
-// Sessão's: "Ajustar o Painel" with the steps off the default beside it,
+// "Nada de"; before the script, each its two boxes. The Painel is the
+// one Nova Sessão had before "Ajustar" (#1157): "Ajustar o Painel" with the steps off the default beside it,
 // a sheet on a phone.
 
 const copy = HOUSEHOLD_DEFAULTS

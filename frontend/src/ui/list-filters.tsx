@@ -140,8 +140,6 @@ export function ListFilterControls<T>({
   noun,
   extra,
   on,
-  use,
-  onOpen,
   others,
 }: {
   applied: T
@@ -157,10 +155,6 @@ export function ListFilterControls<T>({
   extra?: (draft: T, set: (next: T) => void) => ReactNode
   /** How many filters the band's button says; the list's own when absent. */
   on?: (value: T) => number
-  /** The sheet fills a form: its button says "Usar filtros". */
-  use?: boolean
-  /** The sheet opens: the screen reads what it shows beside it. */
-  onOpen?: () => void
   /** The filters on that are no list's value (#1102), each a chip in the
    * band, and the state without it. */
   others?: (value: T) => ReadonlyArray<OtherFilterChip<T>>
@@ -180,7 +174,6 @@ export function ListFilterControls<T>({
         count={on?.(applied) ?? activeCount(list)}
         onOpen={() => {
           setRemoved(null)
-          onOpen?.()
           sheet.openSheet()
         }}
         onChange={(next) => {
@@ -225,7 +218,6 @@ export function ListFilterControls<T>({
           sheet.apply()
         }}
         onFound={onFound}
-        use={use}
         extra={extra?.(sheet.draft, sheet.setDraft)}
       />
       <ToastRegion>

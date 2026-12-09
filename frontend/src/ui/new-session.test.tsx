@@ -6,11 +6,13 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { readSessionFilterCount } from '#/content/sessions'
 import {
   parseSessionRequest,
   SESSION_REQUEST_REFUSALS,
@@ -1059,6 +1061,31 @@ describe('“Ajustar” (#1157)', () => {
     await user.click(sheet().getByRole('button', { name: ADJUST.done }))
     expect(open()).toBeNull()
     expect(adjustLine()).toEqual(['Drama'])
+  })
+
+  it('counts séries for a Sessão of séries, and says no number when the count fails', async () => {
+    const count = vi.mocked(readSessionFilterCount)
+    count.mockClear()
+    render(<NewSession options={OPTIONS} kind="show" />)
+    const user = userEvent.setup()
+    await openAdjust(user)
+    await user.click(sheet().getByRole('button', { name: /^Drama/ }))
+    expect(
+      await sheet().findByText(
+        ADJUST.count(12, { one: 'série', many: 'séries' }, false),
+      ),
+    ).toBeTruthy()
+    expect(count.mock.calls.at(-1)).toMatchObject([{ data: { tipo: 'serie' } }])
+    // The count that fails leaves the foot waiting, with no number.
+    count.mockRejectedValueOnce(new Error('offline'))
+    await user.click(sheet().getByRole('button', { name: /^Comédia/ }))
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(2))
+    expect(sheet().getByText(ADJUST.counting)).toBeTruthy()
+    expect(
+      sheet().queryByText(
+        ADJUST.count(12, { one: 'série', many: 'séries' }, false),
+      ),
+    ).toBeNull()
   })
 
   it('has its sections in the order of use', async () => {
