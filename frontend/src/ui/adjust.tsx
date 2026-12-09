@@ -408,7 +408,9 @@ function summaryOf({
 }
 
 /** The button, with how many things in the sheet are off their default
- * (#1166): the bar's night line is the one that names them. */
+ * (#1166): the bar's night line is the one that names them. With any, it
+ * reads as the Filtros button does with filters on: brand-tint, and the
+ * count in brand-ink figures (DESIGN.md, Veludo claro; #1238). */
 function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
   const said = useId()
   return (
@@ -418,9 +420,14 @@ function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
         icon="filter"
         onClick={onOpen}
         aria-describedby={count > 0 ? said : undefined}
+        className={
+          count > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : undefined
+        }
       >
         {ADJUST.title}
-        {count > 0 && <span aria-hidden="true">{`· ${count}`}</span>}
+        {count > 0 && (
+          <span aria-hidden="true" className="tabular-nums">{`· ${count}`}</span>
+        )}
       </Button>
       {count > 0 && (
         <span id={said} className="sr-only">

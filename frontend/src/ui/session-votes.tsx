@@ -16,7 +16,8 @@ import { buttonVariants } from './session-actions'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
-import { Alert, Notice, PostFailed } from './kit/status'
+import { Alert, PostFailed } from './kit/status'
+import { Notice } from './ds/notice'
 import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
 import { ContentNotesLoader } from './content-notes-loader'
@@ -1828,7 +1829,7 @@ function statusOf(
   if (!done && !refusal && !lost) return null
   return (
     <>
-      {done && <Notice>{VOTES.notices[done]}</Notice>}
+      {done && <Notice tone="ok">{VOTES.notices[done]}</Notice>}
       {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
       <PostFailed failed={lost} />
     </>

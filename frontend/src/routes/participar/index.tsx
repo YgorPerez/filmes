@@ -8,7 +8,7 @@ import { nominatePath } from '#/content/nominate-address'
 import { pairwisePath } from '#/content/pairwise-address'
 import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
-import { Notice } from '#/ui/kit/status'
+import { Notice } from '#/ui/ds/notice'
 import { NominateInvite } from '#/ui/nominate'
 import { NOMINATE } from '#/ui/nominate.copy'
 import { LinkSeenCheck } from '#/ui/seen-check'
@@ -97,7 +97,7 @@ function SessionLinkFilms() {
   const nominated = participation.films.find((f) => f.id === search.indicado)
   return (
     <>
-      {nominated && <Notice>{NOMINATE.done(nominated.title)}</Notice>}
+      {nominated && <Notice tone="ok">{NOMINATE.done(nominated.title)}</Notice>}
       <LinkFilms
         view={participation}
         vote={{
