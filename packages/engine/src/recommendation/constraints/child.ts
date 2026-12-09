@@ -33,10 +33,8 @@ import { Omdb, OMDB_NAME } from '../../sources/Omdb.ts'
 import { Tmdb, TMDB_NAME } from '../../sources/Tmdb.ts'
 import { num, text } from '../../sqlite/row.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
-import type { Candidate } from '../candidates.ts'
 import {
   drop,
-  filmsJson,
   pass,
   type Constraint,
   type ConstraintModule,
@@ -119,6 +117,28 @@ export interface ChildRating {
   readonly from: string
 }
 
+/** Where each converted system rates, in Portuguese, so the badge's "de
+ * onde" reads to a parent who never heard of the FSK (#1222). */
+const SYSTEM_COUNTRY: ReadonlyArray<readonly [string, string]> = [
+  ['TV Parental Guidelines', 'EUA'],
+  ['MPA', 'EUA'],
+  ['BBFC', 'Reino Unido'],
+  ['FSK', 'Alemanha'],
+  ['Kijkwijzer', 'Países Baixos'],
+  ['Medierådet', 'Dinamarca'],
+  ['EIRIN', 'Japão'],
+  ['CNC', 'França'],
+]
+
+/** "convertida do FSK 6 (Alemanha)": the label and, when known, its
+ * country. */
+const convertedFrom = (label: string) => {
+  const country = SYSTEM_COUNTRY.find(([system]) =>
+    label.startsWith(`${system} `),
+  )?.[1]
+  return `convertida do ${label}${country === undefined ? '' : ` (${country})`}`
+}
+
 /** A film line read back as the child's rating, or `undefined` when it is
  * another line. */
 export const childRatingOf = (line: string): ChildRating | undefined => {
@@ -129,19 +149,28 @@ export const childRatingOf = (line: string): ChildRating | undefined => {
   const converted = /^(.+) convertida$/u.exec(from)
   return {
     rating: rating === '6' ? '10' : rating,
-    from: converted ? `convertida do ${converted[1]}` : from,
+    from: converted ? convertedFrom(converted[1]!) : from,
   }
 }
 
-const judge = (age: number, filmId: string, judged: Judged): Pass | Drop => {
-  const { rating, system, label, converted } = judged
-  if (ratingAge(rating) > age) return drop()
+/** The line's "de onde": the system, or the label converted. */
+const fromOf = ({
+  system,
+  label,
+  converted,
+}: Pick<Judged, 'system' | 'label' | 'converted'>) => {
   // Some systems already put their name in the label ("FSK 6"); others do
   // not ("12A" of the BBFC).
   const fullLabel = label.startsWith(`${system} `)
     ? label
     : `${system} ${label}`
-  const from = converted ? `${fullLabel} convertida` : system
+  return converted ? `${fullLabel} convertida` : system
+}
+
+const judge = (age: number, filmId: string, judged: Judged): Pass | Drop => {
+  const { rating } = judged
+  if (ratingAge(rating) > age) return drop()
+  const from = fromOf(judged)
   return pass([
     requestLine(
       filmId,
@@ -156,7 +185,7 @@ const judge = (age: number, filmId: string, judged: Judged): Pass | Drop => {
 /** Film → the rating that holds among its stored ones. */
 const readRatings = (
   db: Connection,
-  films: ReadonlyMap<string, Candidate>,
+  films: ReadonlyArray<string>,
 ): Effect.Effect<ReadonlyMap<string, RatingRow>, SqliteError> =>
   Effect.gen(function* () {
     const ratings = new Map<string, RatingRow>()
@@ -164,7 +193,7 @@ const readRatings = (
       `SELECT * FROM faixas_etarias
              WHERE filme_id IN (SELECT value FROM json_each(?))
              ORDER BY filme_id, fato_id`,
-      filmsJson(films),
+      JSON.stringify(films),
     )) {
       const next: RatingRow = {
         factId: text(row, 'fato_id'),
@@ -183,6 +212,19 @@ const readRatings = (
         ratings.set(filmId, next)
     }
     return ratings
+  })
+
+/** The rating another country's system gives a film the Catálogo has no
+ * ClassInd for, as the child Restrição would read it and the card says it
+ * (#1222): the Ficha shows it. Null with ClassInd, or with none stored. */
+export const convertedRatingOf = (
+  db: Connection,
+  film: string,
+): Effect.Effect<ChildRating | null, SqliteError> =>
+  Effect.map(readRatings(db, [film]), (ratings) => {
+    const row = ratings.get(film)
+    if (row === undefined || !row.converted) return null
+    return childRatingOf(childLine(row.rating, fromOf(row))) ?? null
   })
 
 /** A show's verdict by its TMDB content rating; out with none. */
@@ -223,7 +265,7 @@ const child = (age: number): Constraint => {
             text(row, 'filme_id'),
           ),
         )
-        const ratings = yield* readRatings(context.db, films)
+        const ratings = yield* readRatings(context.db, [...films.keys()])
         return new Map<string, Verdict>(
           [...films.keys()].map((filmId) => {
             if (adults.has(filmId)) return [filmId, drop()]
