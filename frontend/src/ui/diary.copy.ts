@@ -66,7 +66,8 @@ export const DIARY = {
   rewatched: 'Já tinha visto antes',
   writeup: 'Resenha',
   writeupHint: 'opcional, até 20.000 letras',
-  spoiler: 'A Resenha tem spoiler',
+  /** Marked, the Resenha folds behind "Mostrar spoiler" (#1239). */
+  spoiler: 'Tem spoiler',
   visibility: 'Quem vê',
   public: 'Público, no seu Perfil',
   private: 'Só você',

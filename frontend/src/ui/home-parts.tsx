@@ -29,7 +29,8 @@ import { BusyLabel } from './kit/busy-label'
 // --- the request ---------------------------------------------------------------
 
 /** The page's title, what a request gives back, and "Pedir filme", the
- * one velvet button, full width under the thumb. */
+ * one velvet button, full width under the thumb, with the tip a quiet link
+ * under it. */
 export function Ask() {
   const { ask } = HOME
   return (
@@ -45,9 +46,11 @@ export function Ask() {
         <DsIcon name="plus" size={20} />
         {HOME.request}
       </a>
+      {/* One start on the page (#1239): the tip is a way beside it, not a
+          second full-width button. */}
       <a
         href={TIP_PATH}
-        className={buttonClass({ variant: 'secondary', size: 'lg' })}
+        className={buttonClass({ variant: 'quiet', className: 'self-center' })}
       >
         {HOME.tip}
       </a>

@@ -183,7 +183,9 @@ it('shows a refusal in the form that got it, keeping what was typed', async () =
   const router = showRouted()
   const { user, form } = await typeVeto('nunca')
 
-  await user.click(within(form).getByRole('button', { name: PERSON.save }))
+  await user.click(
+    within(form).getByRole('button', { name: PERSON.vetoes.save }),
+  )
 
   expect((await within(form).findByRole('alert')).textContent).toContain(
     PERSON.refusals('Iara').alvo,
@@ -201,7 +203,9 @@ it('reloads the page through the router when it went through, the fold closed an
   const router = showRouted()
   const { user, form } = await typeVeto('nunca')
 
-  await user.click(within(form).getByRole('button', { name: PERSON.save }))
+  await user.click(
+    within(form).getByRole('button', { name: PERSON.vetoes.save }),
+  )
 
   await waitFor(() =>
     expect(router.state.location.href).toBe('/pessoas/iara?feito=gravado'),
@@ -219,7 +223,9 @@ it('says it is saving while the post runs, and takes no second one', async () =>
   showRouted()
   const { user, form } = await typeVeto('nunca')
 
-  await user.click(within(form).getByRole('button', { name: PERSON.save }))
+  await user.click(
+    within(form).getByRole('button', { name: PERSON.vetoes.save }),
+  )
 
   const saving = within(form).getByRole('button', {
     name: PERSON.saving,
@@ -281,7 +287,9 @@ it('hides the notice of the last post while a form shows its refusal', async () 
   )
   const { user, form } = await typeVeto('nunca')
 
-  await user.click(within(form).getByRole('button', { name: PERSON.save }))
+  await user.click(
+    within(form).getByRole('button', { name: PERSON.vetoes.save }),
+  )
 
   await within(form).findByRole('alert')
   expect(screen.queryByRole('status')).toBeNull()
@@ -292,7 +300,9 @@ it('clears a refusal a form showed once a later post goes through', async () => 
   Element.prototype.scrollIntoView = vi.fn<() => void>()
   const router = showRouted()
   const { user, form } = await typeVeto('nunca')
-  await user.click(within(form).getByRole('button', { name: PERSON.save }))
+  await user.click(
+    within(form).getByRole('button', { name: PERSON.vetoes.save }),
+  )
   await within(form).findByRole('alert')
 
   answered.mockImplementation(() =>
@@ -358,7 +368,9 @@ it('lets a pending “Tirar de vez” go once another form posts (#347)', async 
 
   answering('/pessoas/iara?feito=gravado')
   const { form } = await typeVeto('nunca')
-  await user.click(within(form).getByRole('button', { name: PERSON.save }))
+  await user.click(
+    within(form).getByRole('button', { name: PERSON.vetoes.save }),
+  )
 
   await waitFor(() =>
     expect(router.state.location.href).toBe('/pessoas/iara?feito=gravado'),

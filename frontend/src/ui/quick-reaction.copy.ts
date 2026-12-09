@@ -11,7 +11,10 @@ export const QUICK_REACTION = {
   session: 'Ver a Sessão',
   failed: 'Não deu para anotar agora. Tente de novo daqui a pouco.',
   expired: 'Este link expirou',
-  expiredLead: 'Peça um novo pra quem te mandou.',
+  expiredLead:
+    'Peça um novo pra quem te mandou, ou dê a nota pela Sessão no filmes.',
+  /** The way out of an expired link (#1239): the home, or the login. */
+  expiredHome: 'Abrir o filmes',
   noFilm: 'Ainda não sabemos o que vocês viram',
   noFilmLead: 'Volte quando alguém contar como foi a Sessão.',
   /** The way back to the Link da Sessão, while it is open (#939). */

@@ -84,6 +84,12 @@ export const Expired: Story = {
         name: QUICK_REACTION.expired,
       }),
     ).toBeVisible()
+    // Not a dead end (#1239): the way to the home.
+    await expect(
+      within(canvasElement).getByRole('link', {
+        name: QUICK_REACTION.expiredHome,
+      }),
+    ).toHaveAttribute('href', '/')
   },
 }
 

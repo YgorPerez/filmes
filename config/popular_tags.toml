@@ -3,13 +3,26 @@
 # já tem as prateleiras de lista e de prêmio (#658). A busca de tags continua
 # achando todas. Cada nome deixa de fora a tag igual a ele e as que começam
 # por ele seguido de outra palavra ("oscar" tira "oscar (best picture)"),
-# comparados sem acento, maiúscula nem pontuação.
+# comparados sem acento, maiúscula nem pontuação, contra o nome da tag e contra
+# o rótulo dela em português ("vencedor do" tira "vencedor do Oscar").
 lists = [
+  "1001 movies you must see before you die",
+  "academy award",
   "afi 100",
+  "bafta",
+  "best picture",
+  "bfi top 100",
+  "cannes",
   "criterion",
+  "golden globe",
   "golden palm",
   "imdb top 250",
+  "indicado ao",
+  "national film registry",
   "oscar",
+  "palma de ouro",
   "palme d'or",
+  "premio",
   "saturn award",
+  "vencedor do",
 ]

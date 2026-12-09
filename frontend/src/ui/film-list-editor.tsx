@@ -508,10 +508,10 @@ const ARROW = `${buttonClass({ variant: 'secondary' })} min-w-11 px-3`
 
 /** A film of the Lista: its place when numbered, a small poster, the
  * title, her note, and the arrows and "Tirar". With the JavaScript, an
- * empty note is a "+ nota" button until she opens it (#1044): five empty
+ * empty note is a "+ comentário" button until she opens it (#1044): five empty
  * boxes were 1 000 px of nothing. On a phone the row is three lines (the
  * title, the note, the buttons); from `sm` up it is one (#1107), the
- * handle, the place and the title on the left and "+ nota" and the
+ * handle, the place and the title on the left and "+ comentário" and the
  * buttons on the right, and a note she wrote goes under it, whole width:
  * at 100 px a row, 50 films were 5 000 px. */
 function Row({
@@ -541,7 +541,7 @@ function Row({
 }) {
   const { films } = LIST_EDITOR
   const name = nameOf(item)
-  // Opened by "+ nota": the box takes the focus as it shows.
+  // Opened by "+ comentário": the box takes the focus as it shows.
   const [noting, setNoting] = useState(false)
   const noteBox = useRef<HTMLDivElement>(null)
   useEffect(() => {

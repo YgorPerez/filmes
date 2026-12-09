@@ -406,6 +406,8 @@ export const PERSON = {
     add: 'Acrescentar Veto',
     text: 'O Veto, como foi dito',
     placeholder: 'ex.: nunca vê terror',
+    /** The new Veto's button names what it saves (#1239). */
+    save: 'Salvar Veto',
   },
   adjustments: {
     title: 'Ajustes',
