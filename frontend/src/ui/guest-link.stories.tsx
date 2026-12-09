@@ -48,6 +48,16 @@ export const Join: Story = {
     await expect(
       canvas.getByRole('button', { name: GUEST_JOIN.join }),
     ).toBeVisible()
+    // No browser bubble (#1236): an empty name is told under the field,
+    // in Portuguese, without the post.
+    await expect(form).toHaveAttribute('novalidate')
+    await userEvent.click(canvas.getByRole('button', { name: GUEST_JOIN.join }))
+    await expect(canvas.getByText(GUEST_JOIN.refusals.nome)).toBeVisible()
+    await expect(canvas.getByLabelText(/Seu nome/u)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    await expect(canvas.getByLabelText(/Seu nome/u)).toHaveFocus()
   },
 }
 

@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import {
   GUEST_JOIN_ACTION,
   type GuestImportNotice,
@@ -53,8 +53,19 @@ function NameField({
   )
 }
 
+/** The name field empty (spaces only too): the server's own `nome`, said
+ * on the page before the post, focused (#1236). */
+const emptyName = (form: HTMLFormElement): boolean => {
+  const name = form.elements.namedItem('nome')
+  if (!(name instanceof HTMLInputElement) || name.value.trim() !== '')
+    return false
+  name.focus()
+  return true
+}
+
 /** "Não estou na lista", folded under the names: her name, and she joins
- * the night. Open when the server refused the name it got. */
+ * the night. Open when the server refused the name it got. No browser
+ * bubble: an empty name is told in Portuguese under the field. */
 export function GuestJoin({
   session,
   token,
@@ -70,6 +81,8 @@ export function GuestJoin({
   /** For `presente`: the Presente whose name she typed (#1099). */
   present?: string
 }) {
+  const [empty, setEmpty] = useState(false)
+  const shown = empty ? 'nome' : refusal
   return (
     <details
       open={refusal !== undefined}
@@ -85,13 +98,18 @@ export function GuestJoin({
       <PostForm
         action={GUEST_JOIN_ACTION}
         label={GUEST_JOIN.open}
+        check={(form) => {
+          const missing = emptyName(form)
+          setEmpty(missing)
+          return !missing
+        }}
         className="flex flex-col gap-md pt-md"
       >
         {(busy) => (
           <>
             <input type="hidden" name="sessao" value={session} />
             <input type="hidden" name="chave" value={token} />
-            <NameField refusal={refusal} present={present} />
+            <NameField refusal={shown} present={present} />
             <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
             </p>

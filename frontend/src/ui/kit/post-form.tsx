@@ -26,18 +26,23 @@ export function PostAnswers({
 /** A `<form method="post">` to `action` (multipart when it sends a file)
  * that posts by `fetch` once the JavaScript is in. `children` see whether
  * its post is running, to disable its buttons and say what it does; a
- * post that got no answer says so over them. */
+ * post that got no answer says so over them. With `check`, the form takes
+ * no browser bubble (`noValidate`, #1236): the server says what is wrong
+ * in Portuguese, and with the JavaScript `check` says it first, without
+ * the post, when it returns false. */
 export function PostForm({
   action,
   label,
   className,
   upload = false,
+  check,
   children,
 }: {
   action: string
   label?: string
   className?: string
   upload?: boolean
+  check?: (form: HTMLFormElement) => boolean
   children: (busy: boolean) => ReactNode
 }) {
   const { onSubmit, busy, failed } = useFetchForm(useContext(PostAnswer))
@@ -47,7 +52,14 @@ export function PostForm({
       action={action}
       encType={upload ? 'multipart/form-data' : undefined}
       aria-label={label}
-      onSubmit={onSubmit}
+      noValidate={check !== undefined}
+      onSubmit={(event) => {
+        if (check && !check(event.currentTarget)) {
+          event.preventDefault()
+          return
+        }
+        onSubmit(event)
+      }}
       className={className}
     >
       <PostFailed failed={failed} />
