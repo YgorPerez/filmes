@@ -389,7 +389,9 @@ type SendBarProps = { busy: boolean; correcting: boolean }
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
  * records the correction (#344). With the JavaScript, the bar's button
  * only asks first (#936): it sits where the thumb rests, and recording
- * closes the Session. Before it, the button posts. */
+ * closes the Session. Before it, the button posts. While the dialog is
+ * open the bar hides, so its velvet does not sit under the dialog's (The
+ * One Velvet Rule, #1214); the dialog stays visible over it. */
 function SendBar({ busy, correcting }: SendBarProps) {
   const { form } = FEEDBACK
   const live = useHydrated()
@@ -399,7 +401,7 @@ function SendBar({ busy, correcting }: SendBarProps) {
   return (
     <div
       data-action-bar=""
-      className="sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe"
+      className="sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe has-[dialog[open]]:invisible"
     >
       {live ? (
         <button
@@ -422,7 +424,7 @@ function SendBar({ busy, correcting }: SendBarProps) {
         <dialog
           ref={dialog}
           aria-labelledby={heading}
-          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
+          className="visible fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
         >
           <div className="flex flex-col gap-lg">
             <h2 id={heading} className="text-title-m">
