@@ -14,10 +14,35 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+const actionOf = (button: HTMLElement) =>
+  button.closest('form')?.querySelector<HTMLInputElement>('input[name="acao"]')
+    ?.value
+
 export const NotFollowing: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('button', { name: FOLLOW.follow }),
+    ).toBeVisible()
+    const button = within(canvasElement).getByRole('button', {
+      name: FOLLOW.follow,
+    })
+    const form = button.closest('form')
+    await expect(form?.getAttribute('action')).toBe('/u/beto/seguir')
+    await expect(form?.getAttribute('aria-label')).toBe('Seguir Beto')
+    await expect(actionOf(button)).toBe('seguir')
+  },
+}
+
+/** Right after Deixar de seguir, the answer sits over Seguir (#1044). */
+export const JustUnfollowed: Story = {
+  args: { notice: 'deixou' },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('status').textContent).toBe(
+      'Você deixou de seguir Beto.',
+    )
+    await expect(
+      page.getByRole('button', { name: FOLLOW.follow }),
     ).toBeVisible()
   },
 }
@@ -34,6 +59,13 @@ export const JustFollowed: Story = {
     await expect(
       page.getByRole('button', { name: FOLLOW.unfollow }),
     ).toBeVisible()
+    await expect(page.getByRole('status').textContent).toMatch(
+      /^Você segue Beto\. .*seu Feed/,
+    )
+    await expect(page.getAllByText(/Você segue Beto\./)).toHaveLength(1)
+    await expect(
+      actionOf(page.getByRole('button', { name: FOLLOW.unfollow })),
+    ).toBe('deixar')
   },
 }
 
@@ -42,6 +74,7 @@ export const Following: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText(FOLLOW.youFollow('Beto'))).toBeVisible()
+    await expect(page.queryByRole('status')).toBeNull()
     await expect(
       page.getByRole('button', { name: FOLLOW.unfollow }),
     ).toBeVisible()
@@ -52,5 +85,8 @@ export const Failed: Story = {
   args: { notice: 'falha' },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('alert')).toBeVisible()
+    await expect(within(canvasElement).getByRole('alert').textContent).toMatch(
+      /Não deu/,
+    )
   },
 }
