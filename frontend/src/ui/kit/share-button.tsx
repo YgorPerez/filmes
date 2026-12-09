@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { FIELD } from './field'
+import { KitIcon as Icon } from './icon'
 import { SHARE } from './share-button.copy'
 
 // Compartilhar (#655): the system share sheet where the browser has one
@@ -50,18 +51,38 @@ export function ShareButton({
   className?: string
 }) {
   const [state, setState] = useState<State>('ready')
+  const copied = state === 'copied'
+  // "Copiado" takes the word's place on the button, in a cell as wide as
+  // the wider of the two, so the row around it does not move (#1238); the
+  // status says it for the screen reader.
   return (
     <div className="flex flex-col gap-xs">
       <button
         type="button"
+        aria-label={SHARE.label}
         className={className}
         onClick={async () => setState(await shareOrCopy({ title, text, url }))}
       >
-        {icon}
-        {SHARE.label}
+        {copied ? <Icon name="check" className="size-4" /> : icon}
+        <span className="grid">
+          <span
+            className={copied ? 'invisible [grid-area:1/1]' : '[grid-area:1/1]'}
+          >
+            {SHARE.label}
+          </span>
+          <span
+            aria-hidden
+            className={copied ? '[grid-area:1/1]' : 'invisible [grid-area:1/1]'}
+          >
+            {SHARE.copied}
+          </span>
+        </span>
       </button>
-      <p role="status" className="px-md text-meta empty:hidden">
-        {state === 'copied' && SHARE.copied}
+      <p
+        role="status"
+        className={state === 'manual' ? 'px-md text-meta' : 'sr-only'}
+      >
+        {copied && SHARE.copied}
         {state === 'manual' && SHARE.manual}
       </p>
       {state === 'manual' && (

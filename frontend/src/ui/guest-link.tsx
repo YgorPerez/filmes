@@ -11,7 +11,8 @@ import { KitIcon as Icon } from './kit/icon'
 import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert } from './kit/status'
+import { Notice } from './ds/notice'
 import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
 import { BusyLabel } from './kit/busy-label'
 
@@ -259,7 +260,7 @@ type ImportDoneProps = {
 /** What the last post brought. */
 function ImportDone({ done }: { done: ImportDoneProps }) {
   return (
-    <Notice>
+    <Notice tone="ok">
       {done.notice === 'repetido'
         ? GUEST_IMPORT.repeated
         : GUEST_IMPORT.done(done.ratings, done.seen)}

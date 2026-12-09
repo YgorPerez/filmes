@@ -6,7 +6,7 @@ export const SESSION_EDIT = {
   /** Nova Sessão's fields, the same here. */
   form: SESSIONS.form,
   unavailable: SESSIONS.unavailable,
-  back: 'Voltar para a Sessão',
+  back: 'Voltar à Sessão',
   title: 'Editar o pedido',
   label: 'Editar o pedido da Sessão',
   lead: 'Os filmes que ainda passam ficam no número; os que não passam saem e o lugar é preenchido. Um Clima novo troca a lista inteira.',

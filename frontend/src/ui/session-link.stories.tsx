@@ -50,7 +50,7 @@ const beforeAnyVoto = async (canvasElement: HTMLElement) => {
   const list = screen.getByRole('list', { name: PARTICIPATION.films })
   await expect(list.querySelectorAll('li')).toHaveLength(3)
   await expect(screen.getByText(PARTICIPATION.lead(3))).toBeTruthy()
-  await expect(screen.getAllByText('IMDb 7,6')).toHaveLength(3)
+  await expect(screen.getAllByText('7,6 IMDb')).toHaveLength(3)
   await expect(
     linkOf(canvasElement, PARTICIPATION.vote).getAttribute('href'),
   ).toBe(VOTE.deck)

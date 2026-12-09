@@ -771,7 +771,7 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
   const user = userEvent.setup()
   render(<VoteCards deck={DECK} action="/participar/votos" />)
   // The card: her own Nota prevista beside the IMDb.
-  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts('2012 · 1h44 · 7,6 IMDb')).toBeTruthy()
   expect(facts(VOTES.predicted('7,1'))).toBeTruthy()
 
   await user.click(screen.getByRole('article'))
@@ -805,7 +805,7 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
 it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the card, her own', async () => {
   const user = userEvent.setup()
   render(<VoteCards deck={OWNER_DECK} action="/participar/votos" />)
-  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts('2012 · 1h44 · 7,6 IMDb')).toBeTruthy()
   expect(facts(VOTES.predicted('8,3'))).toBeTruthy()
 
   await user.click(screen.getByRole('button', { name: VOTES.more }))
@@ -1030,7 +1030,7 @@ it('without a sheet the card still votes, and the sheet has the titles and the c
   const user = userEvent.setup()
   const films = DECK.films.map((f) => ({ ...f, sheet: null }))
   render(<VoteCards deck={{ ...DECK, films }} action="/participar/votos" />)
-  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts('2012 · 1h44 · 7,6 IMDb')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   expect(sheetOf().queryByRole('list', { name: 'Por que' })).toBeNull()
   expect(sheetOf().queryByRole('link', { name: /IMDb/u })).toBeNull()

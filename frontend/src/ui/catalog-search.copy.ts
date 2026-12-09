@@ -12,6 +12,8 @@ export const CATALOG_SEARCH = {
   hint: '“Título (ano)” filtra pelo ano',
   submit: 'Buscar',
   searching: 'Buscando…',
+  /** The field's × (#1238). */
+  clear: 'Limpar a busca',
   remove: (title: string) => `Tirar ${title}`,
   results: (query: string) => `Resultado para “${query}”`,
   /** What a combobox's list says to a screen reader (#924). */
