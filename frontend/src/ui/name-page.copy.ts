@@ -9,7 +9,9 @@ export const NAME_PAGE = {
     cinematography: 'Fotografia',
     producer: 'Produção',
   } satisfies Record<NameRole, string>,
-  /** The order of each role's films. */
+  /** The one list of the name's films, each once with its roles (#1232). */
+  films: 'Filmes',
+  /** The order of the films. */
   order: 'Ordem dos filmes',
   newest: 'Mais novos',
   byVotes: 'Mais votados',
@@ -17,6 +19,14 @@ export const NAME_PAGE = {
   newSession: (name: string) => `Nova Sessão com ${name}`,
   count: (n: number) => (n === 1 ? '1 filme' : `${n} filmes`),
   billing: (place: number) => `${place}º no elenco`,
+  /** A film's roles in a sentence: "Direção, roteiro e 3º no elenco". */
+  rolesLine: (parts: readonly string[]) => {
+    const line =
+      parts.length < 2
+        ? (parts[0] ?? '')
+        : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
+    return line.charAt(0).toUpperCase() + line.slice(1)
+  },
   rated: (value: number) => `sua nota: ${value} de 10`,
   seen: 'você já viu',
   you: 'Você e este nome',
@@ -28,8 +38,12 @@ export const NAME_PAGE = {
     normal: 'padrão',
     high: 'mais',
   },
-  adjustment: (role: string, level: string) =>
-    `Seu Ajuste de ${role.toLowerCase()}: ${level}`,
+  /** Her Ajuste is per role, for every name (#1232): the page says so
+   * rather than read as set for this one. */
+  adjustments: (name: string, parts: readonly string[]) =>
+    `Seus Ajustes valem para todo nome, não só para ${name}: ${parts.join(' · ')}.`,
+  adjustment: (role: string, level: string) => `${role.toLowerCase()} ${level}`,
+  changeAdjustments: 'Mudar nos Ajustes',
   statement: (text: string) => `Você disse: “${text}”`,
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',

@@ -44,12 +44,27 @@ export const NAME_PAGE_SAMPLE: NamePage = {
       ],
     },
     {
+      role: 'writer',
+      films: [
+        film('tt9000105', 'Sal e Ferrugem', 2023, 15000),
+        film('tt9000104', 'As Horas Lentas', 2021, 28000, {
+          originalTitle: 'The Slow Hours',
+          imdbRating: 7.4,
+          imdbRatingText: '7,4',
+        }),
+      ],
+    },
+    {
       role: 'cast',
       films: [
         film('tt9001902', 'Voo Noturno', 2021, 8000, {
           billing: 2,
           imdbRating: null,
           imdbRatingText: null,
+        }),
+        film('tt9000101', 'O Farol de Areia', 2012, 45000, {
+          billing: 3,
+          viewer: { rating: 10, seen: true },
         }),
       ],
     },
