@@ -33,25 +33,25 @@ describe('programSaveAsked', () => {
 })
 
 describe('parseProgramAction', () => {
-  it('reads a rename and a removal, and nothing else', () => {
+  it('reads an edit, a removal and a restore, and nothing else', () => {
     expect(
       parseProgramAction(
         form([
-          ['acao', 'renomear'],
+          ['acao', 'editar'],
           ['anterior', 'A'],
           ['nome', ' B '],
         ]),
       ),
-    ).toEqual({ kind: 'rename', name: 'B', previous: 'A' })
+    ).toEqual({ kind: 'edit', name: 'B', previous: 'A' })
     expect(
       parseProgramAction(
         form([
-          ['acao', 'renomear'],
+          ['acao', 'editar'],
           ['anterior', 'A'],
         ]),
       ),
-    ).toEqual({ kind: 'rename', name: '', previous: 'A' })
-    expect(parseProgramAction(form([['acao', 'renomear']]))).toBeNull()
+    ).toEqual({ kind: 'edit', name: '', previous: 'A' })
+    expect(parseProgramAction(form([['acao', 'editar']]))).toBeNull()
     expect(
       parseProgramAction(
         form([
@@ -61,6 +61,9 @@ describe('parseProgramAction', () => {
       ),
     ).toEqual({ kind: 'remove', name: 'A' })
     expect(parseProgramAction(form([['acao', 'tirar']]))).toBeNull()
+    expect(parseProgramAction(form([['acao', 'restaurar']]))).toEqual({
+      kind: 'restore',
+    })
     expect(parseProgramAction(form([['acao', 'outra']]))).toBeNull()
   })
 })

@@ -1,10 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-rating'
 import type { PersonCreateRefusal } from '#/content/person-create'
 import { sessionPath } from '#/content/session-paths'
 import type { SessionItem, SessionPerson } from '#/platform/sessions'
+import { AttendeeCombobox, AttendeeSelect } from './attendee-combobox'
 import { SessionFrame } from './session-frame'
 import { buttonVariants } from './session-actions'
+import { useHydrated } from './kit/fetch-form'
 import { Option } from './kit/option'
 import { OwnerTag } from './kit/owner-tag'
 import { Alert } from './kit/status'
@@ -34,7 +42,7 @@ function useChecked(
   )
   const onChange = (event: FormEvent<HTMLDivElement>) => {
     const input = event.target as HTMLInputElement
-    if (input.name !== 'presentes') return
+    if (input.name !== 'presentes' || input.type !== 'checkbox') return
     setChecked((now) => {
       const next = new Set(now)
       if (input.checked) next.add(input.value)
@@ -45,39 +53,138 @@ function useChecked(
   return { starts, checked, onChange }
 }
 
-export function AttendeeOptions({
-  people,
-  selected,
-  add,
-  busy = false,
+/** The Pessoas the combobox gave, in the order picked (#1156): each
+ * becomes a chip, marked by a click of its own, so the form hears it as
+ * any other mark. */
+function usePicked() {
+  const [picked, setPicked] = useState<readonly string[]>([])
+  const chips = useRef<HTMLDivElement>(null)
+  const marked = useRef(new Set<string>())
+  const last = picked.at(-1)
+  useEffect(() => {
+    if (last === undefined || marked.current.has(last)) return
+    marked.current.add(last)
+    const input = [
+      ...(chips.current?.querySelectorAll<HTMLInputElement>(
+        'input[name="presentes"]',
+      ) ?? []),
+    ].find((chip) => chip.value === last)
+    if (input && !input.checked) input.click()
+    input?.focus()
+  }, [last])
+  const pick = (slug: string) =>
+    setPicked((now) => (now.includes(slug) ? now : [...now, slug]))
+  return { picked, chips, pick }
+}
+
+/** The Pessoas apart: the chips (the Dono, the `fixed` ones and whoever
+ * the combobox gave, in the order picked) and the rest, who wait in the
+ * combobox. */
+function splitPeople(
+  people: readonly SessionPerson[],
+  fixed: ReadonlySet<string>,
+  picked: readonly string[],
+) {
+  const shown = [
+    ...people.filter((p) => p.owner || fixed.has(p.person)),
+    ...picked.flatMap(
+      (slug) =>
+        people.find((p) => p.person === slug && !p.owner && !fixed.has(slug)) ??
+        [],
+    ),
+  ]
+  const chipped = new Set(shown.map((p) => p.person))
+  return { shown, rest: people.filter((p) => !chipped.has(p.person)) }
+}
+
+/** A Presente's chip: her name, and the tag of a Dono. */
+function PersonChip({
+  person,
+  checked,
 }: {
+  person: SessionPerson
+  checked: boolean
+}) {
+  return (
+    <Option name="presentes" value={person.person} defaultChecked={checked}>
+      <span className="flex items-center gap-sm">
+        {person.name}
+        {person.owner && <OwnerTag />}
+      </span>
+    </Option>
+  )
+}
+
+type AttendeeOptionsProps = {
   people: readonly SessionPerson[]
   selected?: readonly string[]
-  /** Nova Sessão's "Mais alguém?" (#971): a Pessoa made in place. Absent,
-   * no field. */
+  /** The Casa's members, by slug: chips even when not marked. */
+  chips?: readonly string[]
+  /** The Casas to start from (Nova Sessão). */
+  household?: ReactNode
+  /** Nova Sessão's "Criar pessoa nova" (#971): a Pessoa made in place.
+   * Absent, nobody is made here. */
   add?: PersonAdded
   /** "Acrescentar" is running. */
   busy?: boolean
-}) {
+}
+
+/** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
+ * the Casa chosen (`chips`), who was already marked and whoever the
+ * combobox gave; everyone else of `people` waits in the combobox, a select
+ * before the JavaScript. `household` is the Casa's row, at the top. */
+export function AttendeeOptions({
+  people,
+  selected,
+  chips: members = [],
+  household,
+  add,
+  busy = false,
+}: AttendeeOptionsProps) {
+  const live = useHydrated()
   const { starts, checked, onChange } = useChecked(people, selected)
+  const { picked, chips, pick } = usePicked()
+  const [creating, setCreating] = useState<string | null>(null)
+  const fixed = new Set([...members, ...(selected ?? [])])
+  if (add?.person) fixed.add(add.person)
+  const { shown, rest } = splitPeople(people, fixed, picked)
+  // With nobody left to call, the name field is there at once: a new
+  // account has only herself (#971).
+  const asksName =
+    add && (!live || creating !== null || add.refusal || rest.length === 0)
   return (
     <Section id="presentes" title={SESSIONS.form.attendees}>
-      <div className="flex flex-wrap gap-sm" onChange={onChange}>
-        {people.map((person) => (
-          <Option
+      {household}
+      <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
+        {shown.map((person) => (
+          <PersonChip
             key={person.person}
-            name="presentes"
-            value={person.person}
-            defaultChecked={starts(person)}
-          >
-            <span className="flex items-center gap-sm">
-              {person.name}
-              {person.owner && <OwnerTag />}
-            </span>
-          </Option>
+            person={person}
+            checked={starts(person)}
+          />
         ))}
       </div>
-      {add && <AddPerson people={people} add={add} busy={busy} />}
+      {live ? (
+        rest.length > 0 && (
+          <AttendeeCombobox
+            options={rest}
+            onPick={pick}
+            onCreate={add && ((typed) => setCreating(typed))}
+          />
+        )
+      ) : (
+        <AttendeeSelect options={rest} />
+      )}
+      {asksName && (
+        <AddPerson
+          key={creating ?? ''}
+          add={add}
+          typed={creating ?? undefined}
+          focus={creating !== null}
+          busy={busy}
+        />
+      )}
+      {add && <Added people={people} add={add} />}
       <FewRatings
         people={people.filter((p) => p.ratingMode && checked.has(p.person))}
       />
@@ -85,49 +192,66 @@ export function AttendeeOptions({
   )
 }
 
-/** "Mais alguém?" (#971): the name of a Pessoa to make right here, so a
- * new account is not left with only herself to choose. Its button posts
+/** "Criar pessoa nova" (#971): the name of a Pessoa to make right here, so
+ * a new account is not left with only herself to choose. Its button posts
  * the whole form (`acrescentar-pessoa`), which comes back as it was with
  * her checked; a refusal is said under the field, over the name typed. */
 function AddPerson({
-  people,
   add,
+  typed,
+  focus,
   busy,
 }: {
-  people: readonly SessionPerson[]
   add: PersonAdded
+  /** What the combobox had typed when "Criar pessoa nova" was taken. */
+  typed?: string
+  focus: boolean
   busy: boolean
 }) {
   const copy = SESSIONS.form.addPerson
-  const added = people.find((p) => p.person === add.person)
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focus) field.current?.focus()
+  }, [focus])
   return (
-    <div className="flex flex-col gap-sm">
-      <div className="flex flex-wrap items-end gap-sm">
-        <div className="min-w-0 flex-1 basis-56">
-          <TextField
-            name="pessoa-nova"
-            label={copy.label}
-            hint={copy.hint}
-            defaultValue={add.refusal ? add.typed : undefined}
-            refusal={add.refusal && PEOPLE.create.refusals[add.refusal]}
-          />
-        </div>
-        <button
-          type="submit"
-          name="acrescentar-pessoa"
-          value="sim"
-          disabled={busy}
-          className={buttonVariants({ variant: 'commit' })}
-        >
-          {busy ? copy.submitting : copy.submit}
-        </button>
+    <div className="flex flex-wrap items-end gap-sm">
+      <div className="min-w-0 flex-1 basis-56">
+        <TextField
+          name="pessoa-nova"
+          label={copy.label}
+          hint={copy.hint}
+          defaultValue={typed || (add.refusal ? add.typed : undefined)}
+          refusal={add.refusal && PEOPLE.create.refusals[add.refusal]}
+          inputRef={field}
+        />
       </div>
-      {added && (
-        <p role="status" className="text-caption font-semibold">
-          {copy.added(added.name)}
-        </p>
-      )}
+      <button
+        type="submit"
+        name="acrescentar-pessoa"
+        value="sim"
+        disabled={busy}
+        className={buttonVariants({ variant: 'commit' })}
+      >
+        {busy ? copy.submitting : copy.submit}
+      </button>
     </div>
+  )
+}
+
+/** "Pronto: Quim vai assistir.", once the Pessoa was made. */
+function Added({
+  people,
+  add,
+}: {
+  people: readonly SessionPerson[]
+  add: PersonAdded
+}) {
+  const added = people.find((p) => p.person === add.person)
+  if (!added) return null
+  return (
+    <p role="status" className="text-caption font-semibold">
+      {SESSIONS.form.addPerson.added(added.name)}
+    </p>
   )
 }
 
@@ -136,29 +260,43 @@ function AddPerson({
  * for the Dono herself (#571); none for whom is not coming (#971). */
 function FewRatings({ people }: { people: readonly SessionPerson[] }) {
   if (people.length === 0) return null
+  // Several of them (a Casa's members): one line of names, each still the
+  // whole sentence for the screen reader, not a column of sentences taller
+  // than the chips above it (#1158).
+  const many = people.length > 1
   return (
     <div className="flex flex-col gap-2xs rounded-md border border-line px-md py-sm text-caption">
-      <p className="text-fg-2">{SESSIONS.form.fewRatings}</p>
-      <ul className="flex flex-col">
-        {people.map((person) => (
-          <li key={person.person}>
-            <a
-              href={
-                person.owner
-                  ? RATING_MODE_PATH
-                  : ratingModeFor(person.person, person.childAge)
-              }
-              className={buttonVariants({
-                variant: 'link',
-                className: 'px-0',
-              })}
-            >
-              {person.owner
-                ? SESSIONS.form.ratingModeOwnLabel
-                : SESSIONS.form.ratingModeLabel(person.name)}
-            </a>
-          </li>
-        ))}
+      <p className="text-fg-2">
+        {many ? SESSIONS.form.fewRatingsMany : SESSIONS.form.fewRatings}
+      </p>
+      <ul className="flex flex-wrap gap-x-xl">
+        {people.map((person) => {
+          const label = person.owner
+            ? SESSIONS.form.ratingModeOwnLabel
+            : SESSIONS.form.ratingModeLabel(person.name)
+          return (
+            <li key={person.person}>
+              <a
+                href={
+                  person.owner
+                    ? RATING_MODE_PATH
+                    : ratingModeFor(person.person, person.childAge)
+                }
+                aria-label={many ? label : undefined}
+                className={buttonVariants({
+                  variant: 'link',
+                  className: 'px-0',
+                })}
+              >
+                {many
+                  ? person.owner
+                    ? SESSIONS.form.ratingModeOwnShort
+                    : person.name
+                  : label}
+              </a>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )
@@ -186,7 +324,7 @@ export function useRedoing() {
 }
 
 /** "Refazendo a lista…", while a redo form posts. */
-export function RedoingStatus({ redoing }: { redoing: boolean }) {
+function RedoingStatus({ redoing }: { redoing: boolean }) {
   return (
     <p role="status" className="text-caption text-pretty">
       {redoing ? SESSIONS.editAttendees.redoing : ''}

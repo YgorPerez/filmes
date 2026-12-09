@@ -1,83 +1,82 @@
-import type { PanelSlider, PopularTag } from '@filmes/engine'
-import type { ReactNode } from 'react'
+import type { PanelSlider } from '@filmes/engine'
+import { useState, type ReactNode } from 'react'
 import {
   DEFAULT_KIND_CHOICE,
   KIND_CHOICES,
   type KindChoice,
 } from '#/content/session-request'
-import type { TagAnswer } from '#/platform/catalog-search'
-import { DjPanel, PanelButton, usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
+import { Segmented } from './ds/segmented'
 import { Option } from './kit/option'
-import { Section } from './person-parts'
-import { movedSteps } from './preset-summary'
 import { REQUEST_CHOICES } from './request-choices.copy'
-import { SEED_GRID } from './seed-grid.copy'
 import { SESSIONS } from './sessions.copy'
-import { tagsSummary } from './tag-chips'
 
-// What a Session asks besides who and the Restrições, the same in Nova
-// Sessão and in Editar o pedido (#933, map #919): Filme ou série, the
-// Clima chips on the page, "Ajustar o Painel" with what the Painel holds,
-// and the Painel itself (the sliders, the tag picker and, in Nova Sessão,
-// the Grade de sementes). A redo keeps the list's kind (#512), so the edit
-// shows it without a choice.
+// What a Session asks besides who, the same in Nova Sessão and in Editar
+// o pedido (#933, map #919), in one card (#1157, map #1151): Filme ou
+// série as a toggle at its top, then three groups of chips, each under its
+// own small title (#1166): the Programas, each with what it marks under
+// it; the Climas, with "Salvar como Programa" last; and the time. The three
+// are the same pill, marked the same way. A redo keeps the list's kind
+// (#512), so the edit shows it in words, without a choice.
 
-const pills = 'flex flex-wrap gap-sm'
+const KINDS = (Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => ({
+  value,
+  label: SESSIONS.form.kinds[value],
+}))
 
 /** Films or Séries de TV (#512): the whole list is one kind. `fixed`, the
  * kind is the Session's, shown as words: a redo cannot change it. */
 function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
   const { form } = SESSIONS
-  const chosen: KindChoice = kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE
+  const [chosen, setChosen] = useState<KindChoice>(
+    kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE,
+  )
   if (fixed)
     return (
-      <Section id="tipo" title={form.kind}>
-        <p>
-          <span className="font-semibold">{form.kinds[chosen]}</span>
-          <span className="text-caption text-fg-2">
-            {' · '}
-            {REQUEST_CHOICES.kindFixed}
-          </span>
-        </p>
-      </Section>
+      <p>
+        <span className="font-semibold">{form.kinds[chosen]}</span>
+        <span className="text-caption text-fg-2">
+          {' · '}
+          {REQUEST_CHOICES.kindFixed}
+        </span>
+      </p>
     )
   return (
-    <Section id="tipo" title={form.kind}>
-      <div className={pills} role="radiogroup" aria-labelledby="tipo">
-        {(Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => (
-          <Option
-            key={value}
-            type="radio"
-            name="tipo"
-            value={value}
-            defaultChecked={value === chosen}
-          >
-            {form.kinds[value]}
-          </Option>
-        ))}
-      </div>
-    </Section>
+    <Segmented
+      label={form.kind}
+      name="tipo"
+      options={KINDS}
+      value={chosen}
+      onChange={setChosen}
+    />
   )
 }
 
-/** The Clima chips, on the page (#933), and under them "Ajustar o
- * Painel". A Clima that is a step of a slider has no chip (#933): the
- * slider is its only place. */
+/** A group's title inside the card: a step under a section's. */
+export const CHOICE_TITLE = 'font-display text-field-label'
+
+/** The Climas' group: its title and lead, a chip each, then "Salvar como
+ * Programa". */
 function Moods({
   moods,
   chosen,
-  children,
+  save,
 }: {
   moods: readonly string[]
   chosen: readonly string[] | undefined
-  children: ReactNode
+  save: ReactNode
 }) {
   const { form } = SESSIONS
   const checked = new Set(chosen)
   return (
-    <Section id="climas" title={form.moods} lead={form.moodsLead}>
-      <div className={pills}>
+    <div role="group" aria-labelledby="climas" className="flex flex-col gap-sm">
+      <div className="flex flex-col gap-2xs">
+        <h2 id="climas" className={CHOICE_TITLE}>
+          {form.moods}
+        </h2>
+        <p className="text-meta text-ink-2">{form.moodsLead}</p>
+      </div>
+      <div className="flex flex-wrap gap-sm">
         {moods.map((mood) => (
           <Option
             key={mood}
@@ -88,9 +87,9 @@ function Moods({
             {mood}
           </Option>
         ))}
+        {save}
       </div>
-      {children}
-    </Section>
+    </div>
   )
 }
 
@@ -100,57 +99,51 @@ export function RequestChoices({
   moods,
   chosen,
   sliders,
-  tags,
-  panel,
-  live,
-  similar = [],
-  seeds,
+  programs,
+  save,
+  time,
+  children,
 }: {
   kind: 'film' | 'show'
   /** The edit: the Session's kind, without a choice. */
   kindFixed?: boolean
-  /** Every Clima; those a slider has as a step get no chip. */
+  /** Every Clima; those a slider has as a step get no chip (#933): the
+   * slider is its only place. */
   moods: readonly string[]
   /** The Climas checked to start with. */
   chosen: readonly string[] | undefined
   sliders: readonly PanelSlider[]
-  /** The tag picker's popular tags and search (#588). */
-  tags: {
-    popular: readonly PopularTag[]
-    search: (text: string) => Promise<TagAnswer>
-  }
-  /** The Painel's state (`usePanel`). */
-  panel: ReturnType<typeof usePanel>
-  /** The JavaScript runs: on a phone, the Painel is a sheet. */
-  live: boolean
-  /** The films of the Parecido, by their labels (#499). */
-  similar?: readonly string[]
-  /** The Grade de sementes, last in the Painel (#499). */
-  seeds?: ReactNode
+  /** The Programas' chips, a group before the Climas'. */
+  programs?: ReactNode
+  /** "Salvar como Programa", the Climas' last chip. */
+  save?: ReactNode
+  /** "Quanto tempo vocês têm?", the card's last group. */
+  time?: ReactNode
+  /** Under the Climas: the child's age of a child Programa. */
+  children?: ReactNode
 }) {
-  const summary = [
-    ...movedSteps(sliders, panel.steps),
-    ...tagsSummary(panel.chips.chips),
-    ...(similar.length > 0 ? [SEED_GRID.summary(similar)] : []),
-  ]
+  const { form } = SESSIONS
   return (
-    <>
+    <section
+      aria-label={programs ? form.choices : form.choicesNoPrograms}
+      className="flex flex-col gap-xl rounded-card border border-rule bg-surface p-xl"
+    >
       <Kind kind={kind} fixed={kindFixed} />
-      <Moods moods={chipMoods(sliders, moods)} chosen={chosen}>
-        <PanelButton
-          panel="painel"
-          summary={summary}
-          onOpen={live ? panel.onOpen : undefined}
-        />
-      </Moods>
-      <DjPanel
-        id="painel"
-        sliders={sliders}
-        tags={tags}
-        panel={panel}
-        live={live}
-        seeds={seeds}
-      />
-    </>
+      {programs && (
+        <div
+          role="group"
+          aria-labelledby="programas"
+          className="flex flex-col gap-sm"
+        >
+          <h2 id="programas" className={CHOICE_TITLE}>
+            {form.presets}
+          </h2>
+          <div className="flex flex-wrap gap-x-sm gap-y-md">{programs}</div>
+        </div>
+      )}
+      <Moods moods={chipMoods(sliders, moods)} chosen={chosen} save={save} />
+      {children}
+      {time}
+    </section>
   )
 }

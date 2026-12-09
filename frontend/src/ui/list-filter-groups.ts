@@ -152,3 +152,9 @@ export function listGroups(
     }
   })
 }
+
+/** A value's name in the band, from the groups. */
+export const labelIn =
+  (groups: readonly FilterGroup[]) => (group: string, value: string) =>
+    groups.find((g) => g.id === group)?.options.find((o) => o.value === value)
+      ?.label ?? value

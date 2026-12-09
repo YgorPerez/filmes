@@ -6,6 +6,13 @@
 //   pnpm data:import <filmes-dados> <users.sqlite>
 //   pnpm data:export <users.sqlite> <folder>
 //   FILMES_USERS_DB=… FILMES_DADOS=… FILMES_BACKUPS=… pnpm data:nightly
+//   FILMES_USERS_DB=… pnpm data:social profiles|follows|keepers <slug> [--apply]
+//
+// `social` is the one-off of map #1151 (#1152, the engine's
+// `social/everyone.ts`): every Perfil public, everyone follows everyone,
+// and one Conta (named by its own Pessoa's slug) stops keeping whom it does
+// not watch with. Without `--apply` it only counts. It writes users.sqlite
+// alone: the app's `follows` table catches up on its next start-up reload.
 //
 // The import takes a clean work tree into an empty users.sqlite; the export
 // writes the tree, removes what the store no longer has and leaves `.git`
@@ -25,10 +32,13 @@
 
 import { basename, join, resolve } from 'node:path'
 import {
+  everyoneFollows,
   exportData,
   importData,
   makeEngine,
   nightlyBackup,
+  openEveryProfile,
+  trimKeepers,
   type Engine,
 } from '@filmes/engine'
 import { REPO } from './db-build.ts'
@@ -37,6 +47,7 @@ const USAGE = [
   'Usage: pnpm data:import <filmes-dados> <users.sqlite>',
   '       pnpm data:export <users.sqlite> <folder>',
   '       FILMES_USERS_DB=… FILMES_DADOS=… FILMES_BACKUPS=… pnpm data:nightly',
+  '       FILMES_USERS_DB=… pnpm data:social profiles|follows|keepers <slug> [--apply]',
 ].join('\n')
 
 /** The nightly's outcome without what could name a Pessoa: the copy's file
@@ -61,6 +72,34 @@ const nightlySummary = (engine: Engine) =>
         },
   )
 
+/** A part of the one-off (#1152), from what follows `social`: its counts,
+ * and the change only with `--apply`. */
+const socialPart = (args: readonly string[]) => {
+  const apply = args.includes('--apply')
+  const [part, account, ...rest] = args.filter((arg) => arg !== '--apply')
+  if (part === 'keepers')
+    return account === undefined || rest.length > 0
+      ? null
+      : (engine: Engine) => engine.run(trimKeepers({ account, apply }))
+  if (account !== undefined) return null
+  if (part === 'profiles')
+    return (engine: Engine) => engine.run(openEveryProfile({ apply }))
+  if (part === 'follows')
+    return (engine: Engine) => engine.run(everyoneFollows({ apply }))
+  return null
+}
+
+/** The outcome as it is printed: a refusal is its code alone, since a
+ * message may name a document, and so a Pessoa. */
+const printable = (outcome: { exitCode: number; output: unknown }) =>
+  outcome.exitCode === 0
+    ? outcome.output
+    : {
+        error: {
+          code: (outcome.output as { error: { code: string } }).error.code,
+        },
+      }
+
 /** The operation and its users.sqlite, from the command line. */
 const parse = (
   argv: readonly string[],
@@ -69,6 +108,12 @@ const parse = (
   const [command, first, second, ...rest] = argv
   if (command === 'nightly' && first === undefined && env.FILMES_USERS_DB)
     return { usersDb: env.FILMES_USERS_DB, run: nightlySummary }
+  if (command === 'social') {
+    const run = socialPart(argv.slice(1))
+    return run === null || !env.FILMES_USERS_DB
+      ? null
+      : { usersDb: env.FILMES_USERS_DB, run, countsOnly: true }
+  }
   if (first === undefined || second === undefined || rest.length > 0)
     return null
   if (command === 'import')
@@ -91,7 +136,7 @@ export async function runDataStore({
   print,
 }: {
   /** `import <filmes-dados> <users.sqlite>`, `export <users.sqlite>
-   * <folder>` or `nightly`. */
+   * <folder>`, `nightly` or `social <part> [<slug>] [--apply]`. */
   argv: readonly string[]
   env: Record<string, string | undefined>
   /** Where the outcome's JSON goes. */
@@ -115,7 +160,11 @@ export async function runDataStore({
   })
   try {
     const outcome = await parsed.run(engine)
-    print(JSON.stringify(outcome.output))
+    print(
+      JSON.stringify(
+        'countsOnly' in parsed ? printable(outcome) : outcome.output,
+      ),
+    )
     return outcome.exitCode
   } finally {
     await engine.dispose()

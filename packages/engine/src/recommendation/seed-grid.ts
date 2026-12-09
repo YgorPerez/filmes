@@ -23,6 +23,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { num, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { seeAttendeeOptions } from '../sessions/attendee-options.ts'
 import { resolveAttendees } from './attendees.ts'
 import {
   chooseCandidates,
@@ -355,7 +356,12 @@ const computeExpandSeed = (
 /** The grid for the Presentes, from the cache of results when the data did
  * not change (#890). */
 export const seedGrid = (request: SeedGridRequest) =>
-  cachedRead('seedGrid', request, { perViewer: true }, computeSeedGrid(request))
+  cachedRead(
+    'seedGrid',
+    request,
+    { perViewer: true },
+    Effect.andThen(seeAttendeeOptions, computeSeedGrid(request)),
+  )
 
 /** `expandSeed`, from the cache of results when the data did not change
  * (#890). */
@@ -364,5 +370,5 @@ export const expandSeed = (request: ExpandSeedRequest) =>
     'expandSeed',
     request,
     { perViewer: true },
-    computeExpandSeed(request),
+    Effect.andThen(seeAttendeeOptions, computeExpandSeed(request)),
   )

@@ -118,8 +118,13 @@ it('puts the film lookup in the same form as the request', () => {
   const form = screen.getByRole('form', {
     name: 'Nova Sessão',
   }) as HTMLFormElement
-  const lookup = screen.getByRole('region', { name: CATALOG_SEARCH.title })
-  const search = within(lookup).getByRole('combobox') as HTMLInputElement
+  const lookup = screen.getByRole('region', {
+    name: CATALOG_SEARCH.title,
+    hidden: true,
+  })
+  const search = within(lookup).getByRole('combobox', {
+    hidden: true,
+  }) as HTMLInputElement
 
   // With the JavaScript in, the search runs as the Dono types: no button.
   expect(search.form).toBe(form)

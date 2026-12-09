@@ -11,6 +11,7 @@ import {
   expect,
   loginAsBruno,
   notice,
+  openAdjust,
   recommendNew,
   snap,
   test,
@@ -45,14 +46,14 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
 
   await page.goto('/sessoes/nova')
   const casa = page
-    .getByRole('region', { name: 'Casa' })
+    .getByRole('group', { name: 'Casa' })
     .getByRole('button', { name, exact: true })
   await casa.click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   // The URL changes before the loader answers: the form filled from the
-  // Casa takes the old one's place (and closes Mais opções) only then.
+  // Casa takes the old one's place (and closes Ajustar) only then.
   await expect(casa).toHaveAttribute('aria-pressed', 'true')
-  await page.getByText('Mais opções', { exact: true }).click()
+  await openAdjust(page)
   await page.getByRole('checkbox', { name: 'Só o que temos' }).check()
   await expect(page.getByText(`Netflix, da ${name}`)).toBeVisible()
   await snap(page, info, 'sessoes-nova-so-o-que-temos')

@@ -1,0 +1,549 @@
+import type { PanelSlider, PopularTag } from '@filmes/engine'
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  SESSION_PARAMS,
+  listFieldsOf,
+  listQueryOf,
+  type ListOptions,
+  type ListState,
+} from '#/content/list-filter-params'
+import { readSessionFilterCount } from '#/content/sessions'
+import type { TagAnswer } from '#/platform/catalog-search'
+import { ADJUST } from './adjust.copy'
+import { DJ_PANEL } from './dj-panel.copy'
+import type { usePanel } from './dj-panel'
+import { SliderRow } from './dj-panel-parts'
+import { Button } from './ds/button'
+import { FilterFields } from './ds/filter-fields'
+import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
+import { FILTER_SHEET } from './ds/filter-sheet.copy'
+import { activeCount, activeFilters, type FilterState } from './ds/filter-state'
+import { Sheet } from './ds/sheet'
+import { Skeleton } from './ds/skeleton'
+import { useHydrated } from './kit/fetch-form'
+import { LIST_FILTERS } from './list-filters.copy'
+import { labelIn, listGroups } from './list-filter-groups'
+import { useCount, useLearned } from './list-filters'
+import { durationOf, movedSteps } from './preset-summary'
+import { limitsOf } from './request-limits'
+import { ADJUST_IDS, choicesOf, JUMPS } from './request-summary'
+import { SEED_GRID } from './seed-grid.copy'
+import { tagsSummary } from './tag-chips'
+import { TagPicker } from './tag-picker'
+
+// "Ajustar" (#1157, map #1151): the one fold of Nova Sessão and Editar o
+// pedido. A button, with the count of what is off its default (#1166), opens
+// a full-height sheet, like the Galeria's Filtros: the Painel, the list
+// filters, "Parecido com" with the Grade de sementes, who made the film
+// and the Restrições, in one scroll, with the count of the films the
+// filters leave and Pronto at its foot. Everything in it is a field of the
+// request's form, under the names it always posted: the sheet is a
+// `<dialog>` inside the form, so a closed sheet posts too. Nothing waits
+// for Pronto: a tap is the choice, and Pronto only closes. Before the
+// JavaScript, the sections are in the page, one after the other.
+
+const FILMS = { one: 'filme', many: 'filmes' }
+const SHOWS = { one: 'série', many: 'séries', none: 'Nenhuma série' }
+
+const paramNames = Object.values(SESSION_PARAMS).flatMap((p) => [
+  p.include,
+  p.exclude,
+])
+
+const nameOf = (group: string, side: 'include' | 'exclude') =>
+  SESSION_PARAMS[group as keyof typeof SESSION_PARAMS][side]
+
+/** The list filters as the form posts them. */
+const Hidden = ({ state }: { state: ListState }) =>
+  listFieldsOf(state, SESSION_PARAMS).map(([name, value]) => (
+    <input key={`${name}=${value}`} type="hidden" name={name} value={value} />
+  ))
+
+/** The count of the filters, as the server answers it. */
+const countOn = (kind: 'film' | 'show') => (state: ListState) =>
+  readSessionFilterCount({
+    data: {
+      query: listQueryOf(state, SESSION_PARAMS),
+      ...(kind === 'show' && { tipo: 'serie' }),
+    },
+  })
+
+/** The form's data with `next` in place of the filters it holds, before
+ * the hidden fields redraw. */
+function formDataWith(form: HTMLFormElement, next: ListState) {
+  const data = new FormData(form)
+  for (const name of paramNames) data.delete(name)
+  for (const [name, value] of listFieldsOf(next, SESSION_PARAMS)) {
+    data.append(name, value)
+  }
+  return data
+}
+
+/** The form around `Ajustar` and its data, read again at each change of
+ * one of its fields. */
+function useFormData() {
+  const form = useRef<HTMLFormElement | null>(null)
+  const [data, setData] = useState<FormData | null>(null)
+  const attach = useCallback((node: HTMLElement | null) => {
+    const around = node?.closest('form') ?? null
+    form.current = around
+    if (around === null) return
+    const read = () => setData(new FormData(around))
+    read()
+    around.addEventListener('change', read)
+    around.addEventListener('input', read)
+    return () => {
+      around.removeEventListener('change', read)
+      around.removeEventListener('input', read)
+    }
+  }, [])
+  return { form, data, setData, attach }
+}
+
+/** A section of the sheet: its title, then its fields. The sections are
+ * the sheet's one level of structure (#1158): a rule and room between
+ * them, an `h3` each under the sheet's `h2`, and what is inside one (a
+ * filter group, the Grade de sementes) a step under it. `id` is where
+ * the sheet's jump row lands. */
+export function AdjustSection({
+  id,
+  title,
+  lead,
+  children,
+}: {
+  id?: string
+  title: string
+  lead?: string
+  children: ReactNode
+}) {
+  const heading = useId()
+  return (
+    <section id={id} aria-labelledby={heading} className={ADJUST_SECTION}>
+      <div className="flex flex-col gap-xs">
+        <h3 id={heading} className={ADJUST_TITLE}>
+          {title}
+        </h3>
+        {lead && <p className="text-meta text-ink-2">{lead}</p>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** A section's box: apart from the one before by the rule of the list
+ * around it, and landing under the jump row. */
+const ADJUST_SECTION =
+  'flex scroll-mt-16 flex-col gap-xl py-8 first:pt-0 last:pb-0'
+
+const ADJUST_TITLE = 'font-display text-title'
+
+/** The jump row, stuck to the top of the sheet's scroll (#1158): the
+ * sheet is eight screens tall on a phone, and its last sections are the
+ * ones a night asks most (the Restrições). A tap scrolls to the section;
+ * nothing is hidden, the scroll is still one. */
+function Jumps({ shown }: { shown: ReadonlySet<(typeof JUMPS)[number]> }) {
+  return (
+    <nav
+      aria-label={ADJUST.jumpsLabel}
+      className="sticky -top-4 z-10 -mx-4 -mt-4 mb-xl flex gap-sm overflow-x-auto border-b border-line bg-raised px-4 py-2"
+    >
+      {JUMPS.filter((jump) => shown.has(jump)).map((jump) => (
+        <Button
+          key={jump}
+          variant="quiet"
+          className="shrink-0"
+          onClick={() =>
+            document
+              .getElementById(ADJUST_IDS[jump])
+              ?.scrollIntoView({ block: 'start' })
+          }
+        >
+          {ADJUST.jumps[jump]}
+        </Button>
+      ))}
+    </nav>
+  )
+}
+
+/** The count over Pronto, at the sheet's foot. */
+function Foot({
+  count,
+  noun,
+  upTo,
+  onClose,
+}: {
+  /** Undefined with no filters to count; null while it is counted. */
+  count: number | null | undefined
+  noun: { one: string; many: string; none?: string }
+  upTo: boolean
+  onClose: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      {count !== undefined && (
+        <p aria-live="polite" className="text-center text-caption text-fg-2">
+          {count === null ? (
+            <>
+              <span className="sr-only">{ADJUST.counting}</span>
+              <Skeleton className="inline-block h-3 w-40 align-middle" />
+            </>
+          ) : (
+            ADJUST.count(count, noun, upTo)
+          )}
+        </p>
+      )}
+      <Button size="lg" onClick={onClose}>
+        {ADJUST.done}
+      </Button>
+    </div>
+  )
+}
+
+export type AdjustProps = {
+  sliders: readonly PanelSlider[]
+  /** The tag picker's popular tags and search (#588). */
+  tags: {
+    popular: readonly PopularTag[]
+    search: (text: string) => Promise<TagAnswer>
+  }
+  /** The Painel's state (`usePanel`). */
+  panel: ReturnType<typeof usePanel>
+  /** The list filters' options; none, what the request asked rides along
+   * as it was. */
+  lists?: ListOptions | null
+  /** The list filters the request asks already. */
+  initial: ListState
+  kind: 'film' | 'show'
+  /** How many Candidatos the filters leave; the server's when absent. */
+  count?: (state: ListState) => Promise<number | null>
+  /** The filters changed: the form's data with them (the night on the
+   * bar). */
+  onChange?: (data: FormData) => void
+  /** "Parecido com": the search, the films taken and the Grade de
+   * sementes. */
+  similar: ReactNode
+  /** The films of the Parecido, by their labels, for the count. */
+  similarLabels?: readonly string[]
+  /** The Restrições, the Regra and the Série na ordem. */
+  constraints: ReactNode
+  /** Something in the sheet asks to be seen (a refusal about one of its
+   * fields, a search the page came back with): it opens. */
+  show?: boolean
+}
+
+/** The groups of the sheet: the Climas said as the Session's (#1040), and
+ * the people apart, a section of their own. */
+function sheetGroups(
+  groups: readonly FilterGroup[],
+  picked: readonly string[],
+) {
+  const named = groups.map((group) =>
+    group.id === 'moods'
+      ? {
+          ...group,
+          title: LIST_FILTERS.sessionMoods,
+          hint: LIST_FILTERS.sessionMoodsHint(picked),
+        }
+      : group.id === 'people'
+        ? { ...group, title: ADJUST.people }
+        : group,
+  )
+  return {
+    all: named,
+    lists: named.filter((group) => group.id !== 'people'),
+    people: named.filter((group) => group.id === 'people'),
+  }
+}
+
+type SheetGroups = ReturnType<typeof sheetGroups>
+
+/** The sheet opens when something in it asks to be seen. */
+function useOpen(show: boolean) {
+  const [open, setOpen] = useState(show)
+  const [seen, setSeen] = useState(show)
+  if (seen !== show) {
+    setSeen(show)
+    if (show) setOpen(true)
+  }
+  return [open, setOpen] as const
+}
+
+/** What is off its default, an item each: the Painel's steps, the tags,
+ * the Parecido, each filter and the limits of the form's fields. */
+function summaryOf({
+  steps,
+  tags,
+  similarLabels,
+  state,
+  label,
+  data,
+}: {
+  steps: readonly string[]
+  tags: readonly string[]
+  similarLabels: readonly string[]
+  state: ListState
+  label: (group: string, value: string) => string
+  data: FormData | null
+}): string[] {
+  const filters = activeFilters(state).map((on) =>
+    on.state === 'exclude'
+      ? ADJUST.excluded(label(on.group, on.value))
+      : label(on.group, on.value),
+  )
+  const fields = data
+    ? [
+        durationOf(undefined, Number(data.get('duracao-min'))),
+        ...limitsOf(data, { withLists: false }),
+        ...choicesOf(data),
+      ].filter((item): item is string => Boolean(item))
+    : []
+  return [
+    ...steps,
+    ...tags,
+    ...(similarLabels.length > 0 ? [SEED_GRID.summary(similarLabels)] : []),
+    ...filters,
+    ...fields,
+  ]
+}
+
+/** The button, with how many things in the sheet are off their default
+ * (#1166): the bar's night line is the one that names them. */
+function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
+  const said = useId()
+  return (
+    <div className="flex">
+      <Button
+        variant="secondary"
+        icon="filter"
+        onClick={onOpen}
+        aria-describedby={count > 0 ? said : undefined}
+      >
+        {ADJUST.title}
+        {count > 0 && <span aria-hidden="true">{`· ${count}`}</span>}
+      </Button>
+      {count > 0 && (
+        <span id={said} className="sr-only">
+          {ADJUST.offDefault(count)}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Whether a filter the count leaves out is on: the count is "up to". */
+const uncountedOn = (groups: readonly FilterGroup[], state: ListState) =>
+  groups.some(
+    (group) => group.uncounted === true && activeCount(state, group.id) > 0,
+  )
+
+/** The sections the jump row names: the filters and the people only
+ * with a group of theirs. */
+function jumpsOf(groups: SheetGroups) {
+  const jumps = new Set<(typeof JUMPS)[number]>([
+    'panel',
+    'similar',
+    'constraints',
+  ])
+  if (groups.lists.length > 0) jumps.add('filters')
+  if (groups.people.length > 0) jumps.add('people')
+  return jumps
+}
+
+/** The sheet's state: whether it is open, the list filters with what the
+ * searches found, the form's data, the count of what the filters leave
+ * and the groups as the sheet names them. */
+function useAdjust({
+  lists,
+  initial,
+  kind,
+  count,
+  onChange,
+  show = false,
+}: AdjustProps) {
+  const [open, setOpen] = useOpen(show)
+  const [state, setState] = useState(initial)
+  const { learned, learn } = useLearned(state)
+  const { form, data, setData, attach } = useFormData()
+  const counted = useCallback(
+    (now: ListState) => (count ?? countOn(kind))(now),
+    [count, kind],
+  )
+  const left = useCount(state, open && Boolean(lists), counted)
+  const groups = sheetGroups(
+    lists ? listGroups(lists, state, learned) : [],
+    data?.getAll('climas').map(String) ?? [],
+  )
+  const apply = (next: FilterState) => {
+    setState(next)
+    if (form.current === null) return
+    const now = formDataWith(form.current, next)
+    setData(now)
+    onChange?.(now)
+  }
+  const sheet = { open, setOpen, state, learn, data, left, groups, apply }
+  // `attach` is the ref of the box the form is found from.
+  return { sheet, attach }
+}
+
+type SheetState = ReturnType<typeof useAdjust>['sheet']
+
+/** The Painel's section: its réguas, then the tag picker. */
+function PanelSection({
+  sliders,
+  tags,
+  panel,
+  live,
+}: Pick<AdjustProps, 'sliders' | 'tags' | 'panel'> & { live: boolean }) {
+  return (
+    <AdjustSection
+      id={ADJUST_IDS.panel}
+      title={DJ_PANEL.title}
+      lead={DJ_PANEL.lead}
+    >
+      {sliders.map((slider) => (
+        <SliderRow
+          key={slider.name}
+          slider={slider}
+          step={panel.steps[slider.name] ?? slider.defaultStep}
+          onStep={panel.setStep}
+        />
+      ))}
+      <TagPicker
+        popular={tags.popular}
+        chips={panel.chips}
+        search={tags.search}
+        live={live}
+      />
+    </AdjustSection>
+  )
+}
+
+/** Filter groups as the sheet's controls: the people a section each, the
+ * others a step under the filters' section. */
+function GroupSections({
+  groups,
+  sheet,
+}: {
+  groups: readonly FilterGroup[]
+  sheet: SheetState
+}) {
+  return groups.map((group) => (
+    <FilterGroupSection
+      key={group.id}
+      group={group}
+      filters={sheet.state}
+      onChange={sheet.apply}
+      onFound={sheet.learn}
+      rank={group.id === 'people' ? 'section' : 'sub'}
+    />
+  ))
+}
+
+/** The sheet's sections, in its one scroll: the Painel, the filters,
+ * "Parecido com", who made the film and the Restrições. Before the
+ * JavaScript, the filters asked are the fields the form posts. */
+function Sections({
+  adjust,
+  sheet,
+  live,
+}: {
+  adjust: AdjustProps
+  sheet: SheetState
+  live: boolean
+}) {
+  const { groups, state } = sheet
+  return (
+    <div className="flex flex-col divide-y divide-line">
+      <PanelSection
+        sliders={adjust.sliders}
+        tags={adjust.tags}
+        panel={adjust.panel}
+        live={live}
+      />
+      {groups.lists.length > 0 && (
+        <AdjustSection
+          id={ADJUST_IDS.filters}
+          title={ADJUST.filters}
+          lead={live ? FILTER_SHEET.hint : undefined}
+        >
+          {live ? (
+            <div className="flex flex-col">
+              <GroupSections groups={groups.lists} sheet={sheet} />
+            </div>
+          ) : (
+            <FilterFields
+              groups={groups.lists}
+              filters={state}
+              nameOf={nameOf}
+            />
+          )}
+        </AdjustSection>
+      )}
+      {adjust.similar}
+      {live ? (
+        <GroupSections groups={groups.people} sheet={sheet} />
+      ) : (
+        activeCount(state, 'people') > 0 && (
+          <FilterFields
+            groups={groups.people}
+            filters={state}
+            nameOf={nameOf}
+          />
+        )
+      )}
+      {adjust.constraints}
+    </div>
+  )
+}
+
+export function Adjust(props: AdjustProps) {
+  const { lists, kind, panel } = props
+  const live = useHydrated()
+  const { sheet, attach } = useAdjust(props)
+  const { open, setOpen, state, groups } = sheet
+  const body = <Sections adjust={props} sheet={sheet} live={live} />
+  if (!live)
+    return (
+      <section
+        id="ajustar"
+        aria-label={ADJUST.title}
+        className="scroll-mt-2xl rounded-card border border-rule bg-surface p-xl"
+      >
+        {!lists && <Hidden state={state} />}
+        <h2 className="mb-xl font-display text-title">{ADJUST.title}</h2>
+        {body}
+      </section>
+    )
+  const summary = summaryOf({
+    steps: movedSteps(props.sliders, panel.steps),
+    tags: tagsSummary(panel.chips.chips),
+    similarLabels: props.similarLabels ?? [],
+    state,
+    label: labelIn(groups.all),
+    data: sheet.data,
+  })
+  const close = () => setOpen(false)
+  return (
+    <div ref={attach} className="flex flex-col gap-sm">
+      <Hidden state={state} />
+      <Line count={summary.length} onOpen={() => setOpen(true)} />
+      <Sheet
+        open={open}
+        onClose={close}
+        title={ADJUST.title}
+        size="full"
+        footer={
+          <Foot
+            count={lists ? sheet.left : undefined}
+            noun={kind === 'show' ? SHOWS : FILMS}
+            upTo={uncountedOn(groups.all, state)}
+            onClose={close}
+          />
+        }
+      >
+        <Jumps shown={jumpsOf(groups)} />
+        {body}
+      </Sheet>
+    </div>
+  )
+}

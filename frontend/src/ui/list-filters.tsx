@@ -8,7 +8,7 @@ import {
 } from './ds/filter-sheet'
 import { activeCount, type FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
-import { findPeople, type Learned } from './list-filter-groups'
+import { findPeople, labelIn, type Learned } from './list-filter-groups'
 import { LIST_FILTERS } from './list-filters.copy'
 
 // The list filters of the Galeria and of Nova Sessão on the design
@@ -18,12 +18,6 @@ import { LIST_FILTERS } from './list-filters.copy'
 // after the last tap); the band of what is on over the results, where a
 // tap takes a value out and the toast offers it back. The screen decides
 // what applying does (an address, a form's hidden fields).
-
-/** A value's name in the band, from the groups. */
-const labelIn =
-  (groups: readonly FilterGroup[]) => (group: string, value: string) =>
-    groups.find((g) => g.id === group)?.options.find((o) => o.value === value)
-      ?.label ?? value
 
 /** How long "Tirei X. Desfazer" stays (#1043). */
 const TOAST_MS = 6000
@@ -66,7 +60,7 @@ const COUNT_DELAY = 300
  * change, while the sheet is open; null while it is on its way. The draft
  * goes by its JSON, so a draft equal to the last asks nothing; `count`
  * must keep its identity (a module's function, or `useCallback`). */
-function useCount<T>(
+export function useCount<T>(
   draft: T,
   open: boolean,
   count: (draft: T) => Promise<number | null>,
@@ -131,25 +125,7 @@ type Removed<T> = { readonly label: string; readonly before: T }
 /** A chip of a filter that is no list's value, and the state without it. */
 export type OtherFilterChip<T> = OtherChip & { readonly without: T }
 
-/** The band over the results and the sheet, for the screen's own state
- * `T` (the Galeria's query, Nova Sessão's list state): `listOf` and
- * `withList` read and write its list filters, `extra` draws what else the
- * sheet edits. */
-export function ListFilterControls<T>({
-  applied,
-  groups,
-  listOf,
-  withList,
-  count,
-  onApply,
-  onFound,
-  noun,
-  extra,
-  on,
-  use,
-  onOpen,
-  others,
-}: {
+type ListFilterProps<T> = {
   applied: T
   /** The groups of the state the sheet shows: the draft's while open. */
   groups: (state: ListState) => readonly FilterGroup[]
@@ -163,60 +139,85 @@ export function ListFilterControls<T>({
   extra?: (draft: T, set: (next: T) => void) => ReactNode
   /** How many filters the band's button says; the list's own when absent. */
   on?: (value: T) => number
-  /** The sheet fills a form: its button says "Usar filtros". */
-  use?: boolean
-  /** The sheet opens: the screen reads what it shows beside it. */
-  onOpen?: () => void
   /** The filters on that are no list's value (#1102), each a chip in the
    * band, and the state without it. */
   others?: (value: T) => ReadonlyArray<OtherFilterChip<T>>
+}
+
+/** What the toast says of the first value of `list` that `next` no longer
+ * has; undefined when none went. */
+function removedFrom(
+  list: ListState,
+  next: FilterState,
+  label: (group: string, value: string) => string,
+) {
+  const gone = Object.entries(list).flatMap(([group, values]) =>
+    Object.entries(values)
+      .filter(([value]) => next[group]?.[value] === undefined)
+      .map(([value, state]) => ({ group, value, state })),
+  )[0]
+  if (gone === undefined) return undefined
+  const name = label(gone.group, gone.value)
+  return gone.state === 'include'
+    ? LIST_FILTERS.removed(name)
+    : LIST_FILTERS.removedExcluded(name)
+}
+
+/** The band of what is on: a tap on a chip takes its value out, and
+ * `onRemoved` hears what the toast says of it. */
+function Band<T>({
+  controls,
+  onOpen,
+  onRemoved,
+}: {
+  controls: ListFilterProps<T>
+  onOpen: () => void
+  onRemoved: (label: string) => void
 }) {
-  const sheet = useFilterSheet({ applied, count, onApply })
-  const [removed, setRemoved] = useState<Removed<T> | null>(null)
+  const { applied, listOf, withList, onApply } = controls
   const list = listOf(applied)
-  const bandGroups = groups(list)
-  const label = labelIn(bandGroups)
+  const label = labelIn(controls.groups(list))
+  const otherChips = controls.others?.(applied) ?? []
+  return (
+    <FilterBand
+      filters={list as FilterState}
+      labelOf={label}
+      count={controls.on?.(applied) ?? activeCount(list)}
+      onOpen={onOpen}
+      onChange={(next) => {
+        const gone = removedFrom(list, next, label)
+        if (gone !== undefined) onRemoved(gone)
+        onApply(withList(applied, next))
+      }}
+      others={otherChips}
+      onRemoveOther={(key) => {
+        const chip = otherChips.find((other) => other.key === key)
+        if (chip === undefined) return
+        onRemoved(LIST_FILTERS.removed(chip.label))
+        onApply(chip.without)
+      }}
+    />
+  )
+}
+
+/** The band over the results and the sheet, for the screen's own state
+ * `T` (the Galeria's query, Nova Sessão's list state): `listOf` and
+ * `withList` read and write its list filters, `extra` draws what else the
+ * sheet edits. */
+export function ListFilterControls<T>(props: ListFilterProps<T>) {
+  const { applied, groups, listOf, withList, onApply, extra } = props
+  const sheet = useFilterSheet({ applied, count: props.count, onApply })
+  const [removed, setRemoved] = useState<Removed<T> | null>(null)
   const draftList = listOf(sheet.draft)
-  const otherChips = others?.(applied) ?? []
   return (
     <>
-      <FilterBand
-        filters={list as FilterState}
-        labelOf={label}
-        count={on?.(applied) ?? activeCount(list)}
+      <Band
+        controls={props}
         onOpen={() => {
           setRemoved(null)
-          onOpen?.()
           sheet.openSheet()
         }}
-        onChange={(next) => {
-          const gone = Object.entries(list).flatMap(([group, values]) =>
-            Object.entries(values)
-              .filter(([value]) => next[group]?.[value] === undefined)
-              .map(([value, state]) => ({ group, value, state })),
-          )[0]
-          if (gone !== undefined) {
-            const name = label(gone.group, gone.value)
-            setRemoved({
-              label:
-                gone.state === 'include'
-                  ? LIST_FILTERS.removed(name)
-                  : LIST_FILTERS.removedExcluded(name),
-              before: applied,
-            })
-          }
-          onApply(withList(applied, next))
-        }}
-        others={otherChips}
-        onRemoveOther={(key) => {
-          const chip = otherChips.find((other) => other.key === key)
-          if (chip === undefined) return
-          setRemoved({
-            label: LIST_FILTERS.removed(chip.label),
-            before: applied,
-          })
-          onApply(chip.without)
-        }}
+        onRemoved={(label) => setRemoved({ label, before: applied })}
       />
       <FilterSheet
         open={sheet.open}
@@ -225,13 +226,12 @@ export function ListFilterControls<T>({
         filters={draftList as FilterState}
         onChange={(next) => sheet.setDraft(withList(sheet.draft, next))}
         resultCount={sheet.count}
-        noun={noun}
+        noun={props.noun}
         onApply={() => {
           setRemoved(null)
           sheet.apply()
         }}
-        onFound={onFound}
-        use={use}
+        onFound={props.onFound}
         extra={extra?.(sheet.draft, sheet.setDraft)}
       />
       <ToastRegion>
