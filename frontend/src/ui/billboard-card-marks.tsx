@@ -7,7 +7,6 @@ import { CartazIcon } from './billboard-icons'
 import { SkipToSend } from './billboard-reply'
 import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './session-actions'
-import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
@@ -293,13 +292,15 @@ type MarksProps = {
 
 /** The Já vi of each Presente, with Todos. Many Presentes make a long row
  * of Já vi: it opens from one option, and stays open once someone is
- * marked (#277). */
+ * marked (#277). Alone, her one option says the verb, "Já vi", not her
+ * name after a label (#1218). */
 function SeenGroup({ film, people, marks, onChange }: MarksProps) {
   const { marks: copy } = BILLBOARD
   const kind = useTitleKind()
   const seen = new Set(marks.seen)
   const [unfolded, setUnfolded] = useState(false)
   const folded = people.length > copy.seenFolded && !unfolded && seen.size === 0
+  const alone = people.length === 1 ? people[0] : undefined
   const mark = (slug: string, on: boolean) => {
     const next = new Set(seen)
     if (on) next.add(slug)
@@ -314,11 +315,19 @@ function SeenGroup({ film, people, marks, onChange }: MarksProps) {
     <div
       role="group"
       aria-label={copy.seenGroup(film.position, kind)}
-      className="flex items-center gap-x-2xs [&>*]:shrink-0"
+      className="flex flex-wrap items-center gap-x-2xs gap-y-sm"
     >
-      {/* One shape for any number of Presentes: the label, Todos, then
-       * each name, on the row's one line (#272, #1093). */}
-      {folded ? (
+      {/* The label, Todos, then each name (#272); names that don't fit
+       * wrap under it, none clipped (#1218). */}
+      {alone ? (
+        <Toggle
+          compact
+          pressed={seen.has(alone.slug)}
+          onChange={(on) => mark(alone.slug, on)}
+        >
+          {copy.seen}
+        </Toggle>
+      ) : folded ? (
         <button
           type="button"
           aria-expanded={false}
@@ -403,17 +412,12 @@ export function FilmMarksControls({
   onChange,
 }: MarksProps) {
   const seen = new Set(marks.seen)
-  // One line at any width (#1093): with more names than the card holds,
-  // the row scrolls sideways and fades at the edge that hides more,
-  // never doubling the card's height with one name on a line of its own.
-  const { ref, edges } = useHiddenEdges<HTMLDivElement>(true)
+  // Trocar, then the Já vi group beside it while it fits; a group that
+  // doesn't fit takes the next line, and its names wrap there. The row
+  // used to scroll sideways and clip names on a phone (#1093, #1218).
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg">
-      <div
-        ref={ref}
-        style={fadeOf(edges)}
-        className="-mx-1 -my-1 flex items-center gap-x-2xs overflow-x-auto px-1 py-1 whitespace-nowrap [scrollbar-width:none] [&>*]:shrink-0"
-      >
+      <div className="flex flex-wrap items-center gap-x-2xs gap-y-sm">
         <Toggle
           compact
           pressed={marks.swap}

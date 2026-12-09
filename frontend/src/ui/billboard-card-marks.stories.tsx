@@ -85,6 +85,15 @@ export const StarsAndComment: Story = {
   },
 }
 
+/** Alone, her one option says the verb, "Já vi", and opens her note
+ * (#1218). */
 export const AloneOwner: Story = {
   args: { people: MODEL.attendees.slice(0, 1) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const seen = canvas.getByRole('button', { name: 'Já vi' })
+    await userEvent.click(seen)
+    await expect(seen).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByText('Sua nota')).toBeVisible()
+  },
 }
