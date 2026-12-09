@@ -15,6 +15,28 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** Counts a year’s episodes by month. */
+const episodesByMonth = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  const region = (name: string) => screen.getAllByRole('region', { name })[0]!
+  await expect(screen.getByText('1 série começada em 2025.')).toBeTruthy()
+  await expect(
+    within(region('Episódios por mês')).getByRole('table').textContent,
+  ).toContain('jul.')
+  await expect(
+    within(region('Séries mais vistas'))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent),
+  ).toEqual(['Vila Serena (2019–2022)12', 'O Vale Calado (2023)10'])
+}
+
+/** Leaves out every part without a show. */
+const noParts = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  await expect(screen.queryAllByRole('region')).toEqual([])
+  await expect(screen.getByText('0 séries começadas em 2023.')).toBeTruthy()
+}
+
 export const AllTime: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -35,7 +57,11 @@ export const AYear: Story = {
       canvas.getByRole('heading', { name: 'Episódios por mês' }),
     ).toBeVisible()
     await expect(canvas.getByText('1 série começada em 2025.')).toBeVisible()
+    await episodesByMonth(canvasElement)
   },
 }
 
-export const Nothing: Story = { args: { shows: NO_SHOWS, year: 2023 } }
+export const Nothing: Story = {
+  args: { shows: NO_SHOWS, year: 2023 },
+  play: ({ canvasElement }) => noParts(canvasElement),
+}

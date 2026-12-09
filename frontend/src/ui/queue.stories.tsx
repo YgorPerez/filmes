@@ -5,6 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import type { QueuePage } from '#/platform/imports'
 import { QueueScreen } from './queue'
+import { QUEUE } from './queue.copy'
 
 const QUEUE_PAGE: QueuePage = {
   items: [
@@ -73,6 +74,22 @@ const meta = {
 export default meta
 
 type Story = StoryObj<typeof meta>
+
+/** Nothing waits: nothing to ask TMDB again (#348). */
+const nothingWaits = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  await expect(screen.getByText(QUEUE.empty)).toBeTruthy()
+  await expect(screen.queryByRole('form', { name: QUEUE.reprocess })).toBeNull()
+  await expect(screen.queryByText(QUEUE.reprocessLead)).toBeNull()
+}
+
+const engineOff = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  await expect(screen.getByRole('alert').textContent).toContain(
+    QUEUE.unavailable,
+  )
+  await expect(screen.queryByRole('form')).toBeNull()
+}
 
 export const Waiting: Story = {
   play: async ({ canvasElement }) => {
@@ -149,6 +166,14 @@ export const Refused: Story = { args: { refusal: 'filme' } }
 
 export const Empty: Story = {
   args: { queue: { items: [], names: {}, attributions: [] } },
+  play: async ({ canvasElement }) => {
+    await nothingWaits(canvasElement)
+  },
 }
 
-export const Unavailable: Story = { args: { queue: null } }
+export const Unavailable: Story = {
+  args: { queue: null },
+  play: async ({ canvasElement }) => {
+    await engineOff(canvasElement)
+  },
+}

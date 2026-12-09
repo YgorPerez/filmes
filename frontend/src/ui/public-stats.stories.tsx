@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { PublicStatsScreen } from './public-stats'
 import { PUBLIC_EMPTY, PUBLIC_FULL, PUBLIC_YEAR } from './public-stats.fixture'
+import { BRUNO_SHOWS } from './stats.fixture'
 
 const meta = {
   component: PublicStatsScreen,
@@ -52,4 +53,36 @@ export const NothingToShow: Story = {
   },
 }
 
-export const Unavailable: Story = { args: { page: null } }
+/** A year she has nothing to show of. */
+export const NothingInAYear: Story = {
+  args: { handle: 'iara', page: { ...PUBLIC_EMPTY, period: { year: 2024 } } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        'Iara não tem nenhum filme visto com data em 2024.',
+      ),
+    ).toBeVisible()
+  },
+}
+
+/** Her shows on the Perfil (#629). */
+export const Shows: Story = {
+  args: { page: { ...PUBLIC_FULL, shows: BRUNO_SHOWS }, kind: 'shows' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('link', { name: 'Séries' })).toHaveAttribute(
+      'href',
+      '/u/bruno/estatisticas?tipo=series',
+    )
+    await expect(canvas.getByText('Vila Serena')).toBeVisible()
+  },
+}
+
+export const Unavailable: Story = {
+  args: { page: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert').textContent).toBe(
+      'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
+    )
+  },
+}

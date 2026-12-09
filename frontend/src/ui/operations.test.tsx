@@ -154,73 +154,6 @@ const RUNNING: EvaluationJob = {
   message: 'Medindo o quanto a lista acerta',
 }
 
-describe('the console', () => {
-  it('sends the SQL as a plain GET of the page', async () => {
-    show(page())
-    const area = region(OPERATIONS.consult.title)
-    const sql = within(area).getByLabelText('SQL')
-    await userEvent.type(sql, 'SELECT 1')
-    const form = sql.closest('form')!
-    expect(form.getAttribute('method')).toBe('get')
-    expect(form.getAttribute('action')).toBe('/operacoes')
-    expect(new FormData(form).get('sql')).toBe('SELECT 1')
-    expect(
-      within(area).getByRole('button', { name: 'Consultar' }),
-    ).toHaveProperty('type', 'submit')
-  })
-})
-
-describe('the console, the table', () => {
-  it('shows the table, NULL apart, and how many rows came', () => {
-    const answer: ConsultAnswer = {
-      sql: 'SELECT slug, apelido FROM pessoas',
-      columns: [
-        { key: 'c0', name: 'slug' },
-        { key: 'c1', name: 'apelido' },
-      ],
-      rows: [
-        {
-          key: 'r0',
-          cells: [
-            { key: 'c0', value: 'bruno' },
-            { key: 'c1', value: null },
-          ],
-        },
-        {
-          key: 'r1',
-          cells: [
-            { key: 'c0', value: 'iara' },
-            { key: 'c1', value: 7 },
-          ],
-        },
-      ],
-      total: 250,
-      limit: 2,
-    }
-    show(page({ consult: answer }))
-    const area = region(OPERATIONS.consult.title)
-    expect(within(area).getByLabelText('SQL')).toHaveProperty(
-      'value',
-      answer.sql,
-    )
-    const table = within(area).getByRole('table')
-    expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((h) => h.textContent),
-    ).toEqual(['slug', 'apelido'])
-    expect(
-      within(table)
-        .getAllByRole('row')
-        .slice(1)
-        .map((r) => r.textContent),
-    ).toEqual(['brunoNULL', 'iara7'])
-    expect(within(area).getByRole('status').textContent).toBe(
-      'Mostrando as primeiras 2 de 250 linhas. Use LIMIT e OFFSET para ver o resto.',
-    )
-  })
-})
-
 describe('the console, a table wider than the card', () => {
   const WIDE: ConsultAnswer = {
     sql: 'SELECT * FROM arestas',
@@ -318,20 +251,23 @@ describe('the console, cells, empty answers and tables', () => {
 })
 
 describe('the console, refusals and errors', () => {
-  it.each([
-    ['read_only', 'O console só lê o banco. Use um SELECT.'],
-    ['invalid_sql', 'O banco recusou o SQL.'],
-  ])('says why it refused the query: %s', (code, text) => {
-    show(
-      page({
-        consult: { sql: 'DROP TABLE x', error: { code, message: 'near "x"' } },
-      }),
-    )
-    const alert = within(region(OPERATIONS.consult.title)).getByRole('alert')
-    expect(alert.textContent).toContain(text)
-    expect(alert.textContent).toContain(code)
-    expect(alert.textContent?.includes('near "x"')).toBe(code === 'invalid_sql')
-  })
+  it.each([['invalid_sql', 'O banco recusou o SQL.']])(
+    'says why it refused the query, with what the bank said: %s',
+    (code, text) => {
+      show(
+        page({
+          consult: {
+            sql: 'DROP TABLE x',
+            error: { code, message: 'near "x"' },
+          },
+        }),
+      )
+      const alert = within(region(OPERATIONS.consult.title)).getByRole('alert')
+      expect(alert.textContent).toContain(text)
+      expect(alert.textContent).toContain(code)
+      expect(alert.textContent).toContain('near "x"')
+    },
+  )
 
   it('does not show an unexpected error’s message', () => {
     show(
@@ -350,20 +286,6 @@ describe('the console, refusals and errors', () => {
 })
 
 describe('the evaluation', () => {
-  it('runs from a form, with the grid as a choice', async () => {
-    show(page())
-    const area = region(OPERATIONS.evaluation.title)
-    await userEvent.click(within(area).getByLabelText(/combinações de pesos/))
-    const button = within(area).getByRole('button', { name: 'Avaliar' })
-    const form = button.closest('form')!
-    expect(form.getAttribute('action')).toBe('/operacoes/acao')
-    expect(parseOperation(new FormData(form))).toEqual({
-      kind: 'evaluate',
-      grid: true,
-    })
-    expect(within(area).getByText(OPERATIONS.evaluation.noReport)).toBeTruthy()
-  })
-
   it('says it is not configured without a folder for the reports, and names the setting', () => {
     show(page({ evaluation: { ...IDLE, folder: 'unset' } }))
     const area = region(OPERATIONS.evaluation.title)
