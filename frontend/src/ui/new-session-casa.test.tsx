@@ -159,9 +159,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
       copy.childNoAge,
     )
     await onSheet(user, [['Drama', 1]])
-    expect(
-      screen.getByText(`${copy.alone} · com criança · Drama`),
-    ).toBeTruthy()
+    expect(screen.getByText(`${copy.alone} · com criança · Drama`)).toBeTruthy()
   })
 })
 

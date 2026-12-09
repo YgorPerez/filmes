@@ -48,9 +48,7 @@ function filtersOf(
     if (name === null) unnamed += 1
     else named.push(filter.state === 'exclude' ? ADJUST.excluded(name) : name)
   }
-  return unnamed > 0
-    ? [...named, SESSIONS.form.night.filters(unnamed)]
-    : named
+  return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
 }
 
 /** The Restrições the form asks for so far, as the Cartaz's label says
