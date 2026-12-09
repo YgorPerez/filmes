@@ -24,12 +24,15 @@ const plain = (text: string) =>
     .toLowerCase()
     .trim()
 
+/** Whether the name has the text wanted, both as `plain` leaves them. */
+const named = (name: string, wanted: string) => plain(name).includes(wanted)
+
 /** The options whose name has what was typed, in the list's order. */
 const matching = (options: readonly AttendeeChoice[], typed: string) => {
   const wanted = plain(typed)
   return wanted === ''
     ? options
-    : options.filter((option) => plain(option.name).includes(wanted))
+    : options.filter((option) => named(option.name, wanted))
 }
 
 /** Where the arrows move `active` among `count` options; -1 is none. */

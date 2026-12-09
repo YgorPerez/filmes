@@ -59,23 +59,21 @@ function useChecked(
 function usePicked() {
   const [picked, setPicked] = useState<readonly string[]>([])
   const chips = useRef<HTMLDivElement>(null)
-  const fresh = useRef<string | null>(null)
+  const marked = useRef(new Set<string>())
+  const last = picked.at(-1)
   useEffect(() => {
-    const slug = fresh.current
-    if (slug === null) return
-    fresh.current = null
+    if (last === undefined || marked.current.has(last)) return
+    marked.current.add(last)
     const input = [
       ...(chips.current?.querySelectorAll<HTMLInputElement>(
         'input[name="presentes"]',
       ) ?? []),
-    ].find((chip) => chip.value === slug)
+    ].find((chip) => chip.value === last)
     if (input && !input.checked) input.click()
     input?.focus()
-  }, [picked])
-  const pick = (slug: string) => {
-    fresh.current = slug
-    setPicked((now) => (now.includes(slug) ? [...now] : [...now, slug]))
-  }
+  }, [last])
+  const pick = (slug: string) =>
+    setPicked((now) => (now.includes(slug) ? now : [...now, slug]))
   return { picked, chips, pick }
 }
 
@@ -117,7 +115,8 @@ export function AttendeeOptions({
         [],
     ),
   ]
-  const rest = people.filter((p) => !shown.includes(p))
+  const chipped = new Set(shown.map((p) => p.person))
+  const rest = people.filter((p) => !chipped.has(p.person))
   // With nobody left to call, the name field is there at once: a new
   // account has only herself (#971).
   const asksName =
