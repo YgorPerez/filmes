@@ -32,6 +32,7 @@ const OPTIONS: GalleryView['options'] = {
   awards: [],
   topRated: { size: 250, minVotes: 25000 },
   tags: [],
+  serviceRow: [],
 }
 
 const GALLERY: GalleryView = {
