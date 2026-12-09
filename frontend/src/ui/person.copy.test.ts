@@ -111,10 +111,6 @@ describe('the Pessoa copy', () => {
       '1 filme espera você',
       '2 filmes esperam você',
     ])
-    expect([notes.list(1), notes.list(5)]).toEqual([
-      'Ver a Nota',
-      'Ver as 5 Notas',
-    ])
     expect([questions.skips(1), questions.skips(3)]).toEqual([
       'pulada 1 vez',
       'pulada 3 vezes',
@@ -154,11 +150,11 @@ describe('the Pessoa copy', () => {
     expect(notes.predictionError(2.06, 30)).toBe(
       'a previsão erra 2,1 pontos em média, em 30 filmes',
     )
-    expect(notes.movielens(true, 1, 'Iara')).toMatch(
-      /^Para levar a Nota a outro/,
+    expect(notes.movielens(true, 'Iara')).toMatch(
+      /^Para levar as suas Notas a outro/,
     )
-    expect(notes.movielens(false, 1200, 'Iara')).toMatch(
-      /^Para levar as 1\.200 Notas de Iara a outro/,
+    expect(notes.movielens(false, 'Iara')).toMatch(
+      /^Para levar as Notas de Iara a outro/,
     )
     expect(notes.empty(true, 'Iara')).toMatch(/você já viu/)
     expect(notes.empty(false, 'Iara')).toMatch(/histórico de Iara/)

@@ -42,17 +42,18 @@ export const You: Story = {
     await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
     // The landing is the page's one `main` (#1060).
     await expect(page.getAllByRole('main')).toHaveLength(1)
-    // A Programas row, and one Trakt row past Importar, which names the
-    // sites it reads (#1098).
-    await expect(
-      page.getByRole('link', { name: /^Programas/u }),
-    ).toHaveAttribute('href', '/meu-gosto#programas')
+    // Each place once (#1230): what Meu gosto holds (Programas, Ajustes,
+    // the Trakt) has no row of its own; eleven rows, not sixteen.
+    await expect(page.queryByRole('link', { name: /^Programas/u })).toBeNull()
+    await expect(page.queryByRole('link', { name: /^Ajustes/u })).toBeNull()
     await expect(
       page
         .getAllByRole('link', { name: /Trakt/u })
-        .map((link) => link.getAttribute('href'))
-        .filter((href) => href !== '/meu-gosto/importar'),
-    ).toEqual(['/trakt'])
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/meu-gosto/importar'])
+    await expect(
+      page.getAllByRole('link').filter((link) => link.closest('li') !== null),
+    ).toHaveLength(11)
   },
 }
 
