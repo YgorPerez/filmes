@@ -19,7 +19,7 @@ export function SearchResultRow({
   aside,
 }: {
   item: SearchItem
-  /** A film's poster, once known; without it, the title's initial. */
+  /** A film's poster, once known; without it, the title written on the tape. */
   poster?: string | null
   /** What the row says after the meta: her Nota, "Na lista". */
   aside?: ReactNode

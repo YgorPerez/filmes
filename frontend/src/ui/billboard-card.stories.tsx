@@ -492,7 +492,8 @@ export const SeenBeforeByTwo: Story = {
 }
 
 /** Four Presentes: the Já vi row keeps the shape of three, the label,
- * Todos, then the names (#272). */
+ * Todos, then the names (#272). On a phone the group takes the line under
+ * Trocar; no name is clipped and nothing scrolls sideways (#1218). */
 export const FourPresentes: Story = {
   args: { people: [BRUNO!, IARA!, ...MORE.slice(2)] },
   render: (args) => <Marked {...args} />,
@@ -502,15 +503,14 @@ export const FourPresentes: Story = {
     const you = canvas.getByRole('button', { name: 'Você' })
     const a = all.getBoundingClientRect()
     const b = you.getBoundingClientRect()
-    // Todos before the names, every one of them on Trocar's line: more
-    // names than the card holds scroll sideways, never wrap (#1093).
     await expect(a.top).toBe(b.top)
     await expect(a.left).toBeLessThan(b.left)
-    const swap = canvas.getByRole('button', { name: 'Trocar' })
-    for (const name of ['Iara', 'Quim', 'Teo'])
-      await expect(
-        canvas.getByRole('button', { name }).getBoundingClientRect().top,
-      ).toBe(swap.getBoundingClientRect().top)
+    const card = canvasElement.querySelector('article')!.getBoundingClientRect()
+    for (const name of ['Trocar', 'Todos', 'Você', 'Iara', 'Quim', 'Teo']) {
+      const box = canvas.getByRole('button', { name }).getBoundingClientRect()
+      await expect(box.left).toBeGreaterThanOrEqual(card.left)
+      await expect(box.right).toBeLessThanOrEqual(card.right)
+    }
   },
 }
 

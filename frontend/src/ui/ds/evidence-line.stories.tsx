@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { EvidenceKey, EvidenceLine } from './evidence-line'
+import { EvidenceKey, EvidenceLine, StrengthMark } from './evidence-line'
 import { dark, light } from './theme-decorators'
 
 // The lines of "Por que" (#990): the Força in amber dots and in words.
@@ -50,3 +50,26 @@ export const Strengths: Story = {
 }
 
 export const StrengthsDark: Story = { decorators: [dark] }
+
+/** The mark alone, as the Cartaz and a Pessoa's Declarados draw it
+ * (#1216): every level, a guess with no dot, and one against the film. */
+export const Marks: Story = {
+  render: () => (
+    <p className="flex items-center gap-4">
+      <StrengthMark strength="strong" />
+      <StrengthMark strength="moderate" />
+      <StrengthMark strength="weak" />
+      <StrengthMark strength="guess" />
+      <StrengthMark strength="strong" against />
+    </p>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('img', { name: 'Força palpite' }),
+    ).toHaveAttribute('data-level', '0')
+    await expect(
+      page.getAllByRole('img', { name: 'Força forte' }),
+    ).toHaveLength(2)
+  },
+}
