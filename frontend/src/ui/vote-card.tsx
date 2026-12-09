@@ -19,7 +19,7 @@ import { useHydrated } from './kit/fetch-form'
 
 type Film = VoteDeck['films'][number]
 
-/** "2012 · 1h44 · IMDb 7,6", after the ClassInd badge: the year, the runtime and the IMDb
+/** "2012 · 1h44 · 7,6 IMDb", after the ClassInd badge: the year, the runtime and the IMDb
  * rating. */
 function cardFacts(film: Film): string[] {
   const { card } = film

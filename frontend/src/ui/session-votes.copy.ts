@@ -50,7 +50,9 @@ export const VOTES = {
   /** The "?" in the deck's bar, after her first Voto (#420). */
   help: 'Como votar',
   /** Her own Nota prevista on the card: "previsto 8,3". */
-  imdb: (rating: string) => `IMDb ${rating}`,
+  /** The Cartaz's order, rating first (#1238); the public card has no
+   * votes to add. */
+  imdb: (rating: string) => `${rating} IMDb`,
   /** "previsto pra você", the sheet's "previsto" with whose it is. */
   predicted: (text: string) => `previsto pra você ${text}`,
   of: (n: number, total: number) => `Filme ${n} de ${total}`,

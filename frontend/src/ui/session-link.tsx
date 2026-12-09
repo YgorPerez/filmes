@@ -41,7 +41,7 @@ function FilmFacts({ film }: { film: Film }) {
       {chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
-      {card.imdbRating && <Chip>{`IMDb ${card.imdbRating}`}</Chip>}
+      {card.imdbRating && <Chip>{VOTES.imdb(card.imdbRating)}</Chip>}
       {/* The ClassInd badge, else another country's converted (#1222):
           a parent on the link sees the age without opening the film. */}
       {rating && <AgeRating rating={rating} />}
