@@ -1563,6 +1563,16 @@ export {
   type FollowResult,
 } from './social/follows.ts'
 export {
+  everyoneFollows,
+  openEveryProfile,
+  trimKeepers,
+  type EveryoneFollowed,
+  type KeepersTrimmed,
+  type OneOffInput,
+  type ProfilesOpened,
+  type TrimKeepersInput,
+} from './social/everyone.ts'
+export {
   FLAG_REASONS,
   FLAG_STATUSES,
   FLAG_TEXT_MAX,

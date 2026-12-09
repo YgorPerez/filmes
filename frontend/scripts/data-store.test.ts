@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
+import { makeEngine, signIn } from '@filmes/engine'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { runDataStore } from './data-store.ts'
 
@@ -103,6 +104,72 @@ describe('data-store', () => {
     expect(git(fixture.data, 'rev-parse', 'HEAD').trim()).toBe(head)
     expect(git(fixture.data, 'status', '--porcelain')).toBe('')
     expect(readdirSync(backups)).toEqual(['users-2026-11-20.sqlite'])
+  })
+
+  it('the one-off counts, applies with --apply and prints counts only (#1152)', async () => {
+    const fixture = useFixture()
+    git(fixture.data, 'init', '--quiet', '-b', 'master')
+    git(fixture.data, 'add', '--all')
+    git(fixture.data, 'commit', '--quiet', '-m', 'initial')
+    const usersDb = join(fixture.root, 'social-users.sqlite')
+    const env = {
+      FILMES_CONFIG: fixture.config,
+      FILMES_HOJE: '2026-11-20',
+      FILMES_USERS_DB: usersDb,
+    }
+    const printed: string[] = []
+    const print = (text: string) => printed.push(text)
+    await runDataStore({
+      argv: ['import', fixture.data, usersDb],
+      env,
+      print: () => {},
+    })
+    // Bruno and Vera, Donos of before sign-up, keep everyone; Iara claims
+    // her own Pessoa.
+    const engine = makeEngine({
+      ...env,
+      FILMES_DATA_STORE: 'sqlite',
+      FILMES_BANCO: `${usersDb}.no-database`,
+    })
+    for (const who of ['bruno', 'vera', 'iara'])
+      await engine.run(
+        signIn({ sub: who, email: `${who}@example.org`, name: who }),
+      )
+    await engine.dispose()
+    const social = (...argv: string[]) =>
+      runDataStore({ argv: ['social', ...argv], env, print })
+
+    expect(await social('follows')).toBe(0)
+    expect(await social('follows', '--apply')).toBe(0)
+    expect(await social('follows', '--apply')).toBe(0)
+    expect(await social('profiles', '--apply')).toBe(0)
+    expect(await social('keepers', 'bruno')).toBe(0)
+    expect(await social('keepers', 'bruno', '--apply')).toBe(0)
+    expect(await social('keepers', 'rosa', '--apply')).toBe(2)
+
+    const follows = { profiles: 3, pairs: 6, blocked: 0 }
+    expect(printed.map((text) => JSON.parse(text) as unknown)).toEqual([
+      { applied: false, ...follows, existing: 0, added: 6, documents: 3 },
+      { applied: true, ...follows, existing: 0, added: 6, documents: 3 },
+      { applied: true, ...follows, existing: 6, added: 0, documents: 0 },
+      { applied: true, profiles: 3, closed: 0 },
+      { applied: false, kept: 5, inHousehold: 2, onlyAccess: 0, dropped: 3 },
+      { applied: true, kept: 5, inHousehold: 2, onlyAccess: 0, dropped: 3 },
+      { error: { code: 'invalid_usage' } },
+    ])
+    expect(printed.join('\n')).not.toMatch(/bruno|vera|iara|rosa|example/)
+  })
+
+  it('the one-off needs a part it knows, a slug for the keepers and FILMES_USERS_DB', async () => {
+    const env = { FILMES_USERS_DB: '/nowhere/users.sqlite' }
+    const code = (argv: string[], vars: Record<string, string> = env) =>
+      runDataStore({ argv: ['social', ...argv], env: vars, print: () => {} })
+
+    expect(await code(['everything'])).toBe(2)
+    expect(await code(['keepers'])).toBe(2)
+    expect(await code(['keepers', 'bruno', 'vera'])).toBe(2)
+    expect(await code(['profiles', 'bruno'])).toBe(2)
+    expect(await code(['profiles'], {})).toBe(2)
   })
 
   it('the nightly needs FILMES_USERS_DB', async () => {
