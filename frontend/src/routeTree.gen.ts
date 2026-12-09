@@ -20,6 +20,7 @@ import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
 import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
 import { Route as OwnerBuscarRouteImport } from './routes/_owner/buscar'
+import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerExplorarRouteImport } from './routes/_owner/explorar'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamentos'
@@ -194,6 +195,11 @@ const OwnerIndexRoute = OwnerIndexRouteImport.update({
 const OwnerBuscarRoute = OwnerBuscarRouteImport.update({
   id: '/buscar',
   path: '/buscar',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerDicaRoute = OwnerDicaRouteImport.update({
+  id: '/dica',
+  path: '/dica',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerExplorarRoute = OwnerExplorarRouteImport.update({
@@ -837,6 +843,7 @@ export interface FileRoutesByFullPath {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/buscar': typeof OwnerBuscarRoute
+  '/dica': typeof OwnerDicaRoute
   '/explorar': typeof OwnerExplorarRoute
   '/feed': typeof OwnerFeedRoute
   '/lancamentos': typeof OwnerLancamentosRoute
@@ -968,6 +975,7 @@ export interface FileRoutesByTo {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/buscar': typeof OwnerBuscarRoute
+  '/dica': typeof OwnerDicaRoute
   '/explorar': typeof OwnerExplorarRoute
   '/feed': typeof OwnerFeedRoute
   '/lancamentos': typeof OwnerLancamentosRoute
@@ -1103,6 +1111,7 @@ export interface FileRoutesById {
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
   '/_owner/buscar': typeof OwnerBuscarRoute
+  '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/explorar': typeof OwnerExplorarRoute
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/lancamentos': typeof OwnerLancamentosRoute
@@ -1239,6 +1248,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/buscar'
+    | '/dica'
     | '/explorar'
     | '/feed'
     | '/lancamentos'
@@ -1370,6 +1380,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/buscar'
+    | '/dica'
     | '/explorar'
     | '/feed'
     | '/lancamentos'
@@ -1504,6 +1515,7 @@ export interface FileRouteTypes {
     | '/saude'
     | '/trakt'
     | '/_owner/buscar'
+    | '/_owner/dica'
     | '/_owner/explorar'
     | '/_owner/feed'
     | '/_owner/lancamentos'
@@ -1783,6 +1795,13 @@ declare module '@tanstack/react-router' {
       path: '/buscar'
       fullPath: '/buscar'
       preLoaderRoute: typeof OwnerBuscarRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/dica': {
+      id: '/_owner/dica'
+      path: '/dica'
+      fullPath: '/dica'
+      preLoaderRoute: typeof OwnerDicaRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/explorar': {
@@ -2637,6 +2656,7 @@ declare module '@tanstack/react-router' {
 
 interface OwnerRouteChildren {
   OwnerBuscarRoute: typeof OwnerBuscarRoute
+  OwnerDicaRoute: typeof OwnerDicaRoute
   OwnerExplorarRoute: typeof OwnerExplorarRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
   OwnerLancamentosRoute: typeof OwnerLancamentosRoute
@@ -2682,6 +2702,7 @@ interface OwnerRouteChildren {
 
 const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerBuscarRoute: OwnerBuscarRoute,
+  OwnerDicaRoute: OwnerDicaRoute,
   OwnerExplorarRoute: OwnerExplorarRoute,
   OwnerFeedRoute: OwnerFeedRoute,
   OwnerLancamentosRoute: OwnerLancamentosRoute,

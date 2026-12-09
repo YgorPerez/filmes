@@ -31,6 +31,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/explorar': 'Explorar',
   '/_owner/amigos': 'Amigos',
   '/_owner/voce': 'Você',
+  '/_owner/dica': 'Me dá uma dica',
   '/entrar': 'Entrar',
   '/exemplo': 'Um exemplo de Cartaz',
   '/_owner/sessoes/': 'Sessões',
