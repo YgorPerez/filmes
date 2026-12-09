@@ -73,3 +73,16 @@ export const Chosen: Story = {
     ).toBeVisible()
   },
 }
+
+/** A Casa with no Padrões: the pressed pill says it, with no line under
+ * it (#1166). */
+export const ChosenWithoutDefaults: Story = {
+  args: { chosen: 'volei' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: 'Vôlei de domingo' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.queryByText(/Começando da/u)).toBeNull()
+  },
+}

@@ -11,12 +11,13 @@ import { Option } from './kit/option'
 import { REQUEST_CHOICES } from './request-choices.copy'
 import { SESSIONS } from './sessions.copy'
 
-// What a Session asks besides who and how long, the same in Nova Sessão
-// and in Editar o pedido (#933, map #919), in one card (#1157, map #1151):
-// Filme ou série as a toggle at its top, then the Programas and the Climas
-// as one group of chips, the Programas first, and "Salvar como Programa"
-// last in it. A redo keeps the list's kind (#512), so the edit shows it in
-// words, without a choice.
+// What a Session asks besides who, the same in Nova Sessão and in Editar
+// o pedido (#933, map #919), in one card (#1157, map #1151): Filme ou
+// série as a toggle at its top, then three groups of chips, each under its
+// own small title (#1166): the Programas, each with what it marks under
+// it; the Climas, with "Salvar como Programa" last; and the time. The three
+// are the same pill, marked the same way. A redo keeps the list's kind
+// (#512), so the edit shows it in words, without a choice.
 
 const KINDS = (Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => ({
   value,
@@ -51,6 +52,9 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
   )
 }
 
+/** A group's title inside the card: a step under a section's. */
+export const CHOICE_TITLE = 'font-display text-field-label'
+
 export function RequestChoices({
   kind,
   kindFixed = false,
@@ -59,6 +63,7 @@ export function RequestChoices({
   sliders,
   programs,
   save,
+  time,
   children,
 }: {
   kind: 'film' | 'show'
@@ -70,44 +75,62 @@ export function RequestChoices({
   /** The Climas checked to start with. */
   chosen: readonly string[] | undefined
   sliders: readonly PanelSlider[]
-  /** The Programas' chips, before the Climas'. */
+  /** The Programas' chips, a group before the Climas'. */
   programs?: ReactNode
-  /** "Salvar como Programa", the group's last chip. */
+  /** "Salvar como Programa", the Climas' last chip. */
   save?: ReactNode
-  /** Under the chips: what a marked Programa holds, the child's age. */
+  /** "Quanto tempo vocês têm?", the card's last group. */
+  time?: ReactNode
+  /** Under the Climas: the child's age of a child Programa. */
   children?: ReactNode
 }) {
   const { form } = SESSIONS
   const checked = new Set(chosen)
   return (
     <section
-      aria-labelledby="climas"
+      aria-label={programs ? form.choices : form.choicesNoPrograms}
       className="flex flex-col gap-xl rounded-card border border-rule bg-surface p-xl"
     >
       <Kind kind={kind} fixed={kindFixed} />
-      <div className="flex flex-col gap-xs">
-        <h2 id="climas" className="font-display text-title">
-          {programs ? form.presetsAndMoods : form.moods}
-        </h2>
-        <p className="text-meta text-ink-2">
-          {programs ? form.presetsAndMoodsLead : form.moodsLead}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-sm">
-        {programs}
-        {chipMoods(sliders, moods).map((mood) => (
-          <Option
-            key={mood}
-            name="climas"
-            value={mood}
-            defaultChecked={checked.has(mood)}
-          >
-            {mood}
-          </Option>
-        ))}
-        {save}
+      {programs && (
+        <div
+          role="group"
+          aria-labelledby="programas"
+          className="flex flex-col gap-sm"
+        >
+          <h2 id="programas" className={CHOICE_TITLE}>
+            {form.presets}
+          </h2>
+          <div className="flex flex-wrap gap-x-sm gap-y-md">{programs}</div>
+        </div>
+      )}
+      <div
+        role="group"
+        aria-labelledby="climas"
+        className="flex flex-col gap-sm"
+      >
+        <div className="flex flex-col gap-2xs">
+          <h2 id="climas" className={CHOICE_TITLE}>
+            {form.moods}
+          </h2>
+          <p className="text-meta text-ink-2">{form.moodsLead}</p>
+        </div>
+        <div className="flex flex-wrap gap-sm">
+          {chipMoods(sliders, moods).map((mood) => (
+            <Option
+              key={mood}
+              name="climas"
+              value={mood}
+              defaultChecked={checked.has(mood)}
+            >
+              {mood}
+            </Option>
+          ))}
+          {save}
+        </div>
       </div>
       {children}
+      {time}
     </section>
   )
 }

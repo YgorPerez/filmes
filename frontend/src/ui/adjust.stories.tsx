@@ -77,36 +77,29 @@ const posted = (root: HTMLElement) => {
 const sheet = () =>
   within(within(document.body).getByRole('dialog', { name: ADJUST.title }))
 
-/** The button's line: the button and what is off its default. */
-const chipsOf = (root: HTMLElement) => {
-  const line = within(root).getByRole('button', {
-    name: ADJUST.title,
-  }).parentElement
-  if (line === null) throw new Error('no line')
-  return line
-}
-
-/** Nothing moved: the button says so, and the closed sheet posts the
+/** Nothing moved: the button has no count, and the closed sheet posts the
  * Painel at its defaults. */
 export const AllDefault: Story = {
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText(ADJUST.allDefault),
-    ).toBeVisible()
+      within(canvasElement).getByRole('button', { name: ADJUST.title }),
+    ).toHaveTextContent(new RegExp(`^${ADJUST.title}$`, 'u'))
     await expect(posted(canvasElement)).toContain('painel-popularity=3')
   },
 }
 
-/** What a draft asked, as chips beside the button and in the form. */
+/** What a draft asked, counted on the button and in the form. */
 export const FromDraft: Story = {
   args: {
     steps: { era: 4 },
     initial: { moods: { tenso: 'exclude' }, genres: { Drama: 'include' } },
   },
   play: async ({ canvasElement }) => {
-    const chips = within(chipsOf(canvasElement))
-    await expect(chips.getByText('sem tenso')).toBeVisible()
-    await expect(chips.getByText('Drama')).toBeVisible()
+    const button = within(canvasElement).getByRole('button', {
+      name: ADJUST.title,
+    })
+    await expect(button).toHaveTextContent('· 3')
+    await expect(button).toHaveAccessibleDescription(ADJUST.offDefault(3))
     await expect(posted(canvasElement)).toEqual(
       expect.arrayContaining(['genero=Drama', 'sem-climas=tenso']),
     )
@@ -125,7 +118,12 @@ export const Open: Story = {
     await expect(posted(canvasElement)).toContain('so-climas=leve')
     await expect(await sheet().findByText(/87 filmes/u)).toBeVisible()
     await userEvent.click(sheet().getByRole('button', { name: ADJUST.done }))
-    await expect(within(chipsOf(canvasElement)).getByText('leve')).toBeVisible()
+    await expect(
+      within(canvasElement).getByRole('button', {
+        name: ADJUST.title,
+        hidden: true,
+      }),
+    ).toHaveTextContent('· 1')
   },
 }
 

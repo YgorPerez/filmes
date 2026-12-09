@@ -55,10 +55,9 @@ export const Filled: Story = {
     await expect(page.getByRole('checkbox', { name: /Iara/ })).toBeChecked()
     // Nova Sessão's choices (#933): the Climas on the page.
     await expect(
-      within(page.getByRole('region', { name: 'Clima' })).getByRole(
-        'checkbox',
-        { name: 'leve' },
-      ),
+      within(page.getByRole('group', { name: 'Clima' })).getByRole('checkbox', {
+        name: 'leve',
+      }),
     ).toBeChecked()
     await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),

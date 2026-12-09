@@ -30,6 +30,7 @@ export function HouseholdChips({
   const id = useId()
   if (households.length === 0) return null
   const current = households.find((h) => h.household === chosen)
+  const said = current ? presetSummary(current.defaults, sliders) : ''
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-sm">
       <span id={id} className="font-display text-field-label">
@@ -54,16 +55,13 @@ export function HouseholdChips({
           </Submit>
         )}
       </div>
-      <p className="text-meta text-ink-2">
-        {current
-          ? [
-              copy.chosen(current.name),
-              presetSummary(current.defaults, sliders),
-            ]
-              .filter((part) => part !== '')
-              .join(' · ')
-          : copy.lead}
-      </p>
+      {/* Chosen, the pressed pill says so; the line is only for what the
+          Casa's Padrões mark (#1166). */}
+      {(!current || said !== '') && (
+        <p className="text-meta text-ink-2">
+          {current ? `${copy.chosen(current.name)} · ${said}` : copy.lead}
+        </p>
+      )}
     </div>
   )
 }
