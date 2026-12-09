@@ -282,9 +282,43 @@ const SHORT = {
 export const ShortOfFilms: Story = {
   args: { billboard: SHORT },
   play: async ({ canvasElement }) => {
-    const note = within(canvasElement).getByRole('note')
-    await expect(note).toBeVisible()
-    await expect(note.textContent).toBe(SHORT.shortfall)
+    const alert = within(canvasElement).getByRole('alert')
+    await expect(alert).toBeVisible()
+    await expect(alert.textContent).toBe(SHORT.shortfall)
+  },
+}
+
+/** A short list the year let in (#358, #1229): the request asked the
+ * 1940s, and the second film came from outside them. */
+const RELAXED = {
+  ...LOCAL,
+  request: { ...LOCAL.request, parts: ['entre 1940 e 1949'] },
+  shortfall: 'Faltaram filmes; entrou 1 de fora de 1940 a 1949.',
+  films: LOCAL.films.map((film, i) =>
+    i === 1
+      ? {
+          ...film,
+          chips: ['1951', ...film.chips.slice(1)],
+          outsideRequest: 'de 1951',
+        }
+      : { ...film, chips: ['1944', ...film.chips.slice(1)] },
+  ),
+}
+
+/** The Falta of a relaxed list is an alert, and the relaxed card says
+ * what puts it outside the request (#1229). */
+export const Relaxed: Story = {
+  args: { billboard: RELAXED },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('alert')).toHaveTextContent(
+      'Cada um está marcado como fora do pedido.',
+    )
+    const [inside, outside] = canvas.getAllByRole('article')
+    await expect(
+      within(outside!).getByText('Fora do pedido: de 1951'),
+    ).toBeVisible()
+    await expect(within(inside!).queryByText(/Fora do pedido/u)).toBeNull()
   },
 }
 
