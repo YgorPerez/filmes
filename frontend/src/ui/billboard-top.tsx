@@ -1,42 +1,15 @@
-import type { Billboard as BillboardModel, BillboardLine } from '@filmes/engine'
+import type { Billboard as BillboardModel } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { useEffect, useRef } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { Toast, ToastRegion } from './ds/toast'
 import { redoneSince } from './billboard-redone'
+import { StrengthMark } from './ds/evidence-line'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
-// "Saiu da prateleira"), and the Força the cards repeat on each Evidência.
-
-const LEVELS = { strong: 3, moderate: 2, weak: 1 } as const
-
-/** Três pontos de 7px em tinta: the level is how many are filled, never
- * the colour; the `aria-label` says it. */
-export function Strength({
-  strength,
-}: {
-  strength: BillboardLine['strength']
-}) {
-  const filled = LEVELS[strength]
-  return (
-    <span
-      role="img"
-      aria-label={BILLBOARD.strengthLabel(BILLBOARD.strength[strength])}
-      data-level={filled}
-      className="inline-flex gap-0.75"
-    >
-      {[1, 2, 3].map((dot) => (
-        <span
-          key={dot}
-          className={`size-[7px] rounded-full border border-fg ${
-            dot <= filled ? 'bg-ink' : ''
-          }`}
-        />
-      ))}
-    </span>
-  )
-}
+// "Saiu da prateleira"). The Força's dots are the app's one mark,
+// `StrengthMark` of `ds/evidence-line.tsx` (#1216).
 
 /** "pesa contra", the mark of an Evidência against the film (#272): a
  * label in its outline, beside the text it qualifies. */
@@ -86,7 +59,7 @@ export function Legend({
         <ul className="flex flex-col gap-xs">
           {(['strong', 'moderate', 'weak'] as const).map((level) => (
             <li key={level} className="inline-flex items-center gap-sm">
-              <Strength strength={level} />
+              <StrengthMark strength={level} />
               {BILLBOARD.strength[level]}
             </li>
           ))}
