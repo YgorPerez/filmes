@@ -23,6 +23,7 @@ import {
   DEFAULT_SERIES_ORDER,
   SERIES_ORDER_MODES,
 } from '../recommendation/constraints/series-order.ts'
+import { seeAttendeeOptions } from './attendee-options.ts'
 import type { RecommendSessionRequest } from './open.ts'
 import { currentVersion, shownFilms } from './file.ts'
 import { editSession, forGroup, openSessionFront } from './redo.ts'
@@ -187,6 +188,7 @@ export const editSessionRequest = (
       readonly household?: string
       readonly kind?: 'show'
     } = asked
+    yield* seeAttendeeOptions
     const front = yield* openSessionFront(id)
     const current = yield* sessionRedoRequest(id)
     const keep = shownFilms(currentVersion(front)).map((film) => film.id)

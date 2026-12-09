@@ -80,6 +80,18 @@ export const readFollows = (
     return yield* Effect.forEach(list, (item) => decodeFollow(file, item))
   })
 
+/** The Pessoas `slug` follows whose Perfil she may see now, by slug: a
+ * closed Perfil and a Bloqueio drop out (#1156). */
+export const followedBy = (
+  slug: string,
+): Effect.Effect<readonly string[], EngineError, DataStore | Environment> =>
+  Effect.gen(function* () {
+    const follows = yield* readFollows(slug)
+    if (follows.length === 0) return []
+    const rule = yield* visibilityFor(slug)
+    return follows.map((f) => f.person).filter(rule.canSeeProfile)
+  })
+
 /** Her rows of `follows`, as her document has them. */
 const syncFollows = (
   db: Connection,

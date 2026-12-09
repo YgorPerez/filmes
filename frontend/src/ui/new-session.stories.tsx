@@ -65,7 +65,19 @@ export const Empty: Story = {
     await expect(
       canvas.getByRole('form', { name: SESSIONS.form.label }),
     ).toBeVisible()
-    await expect(canvas.getByRole('checkbox', { name: 'Iara' })).toBeEnabled()
+    // No Casa yet: only the Dono is a chip, and the rest waits in the
+    // combobox (#1156).
+    await expect(
+      canvas.getAllByRole('checkbox', { name: /Bruno|Iara|Quim/ }),
+    ).toHaveLength(1)
+    await expect(
+      canvas.getByRole('combobox', {
+        name: new RegExp(SESSIONS.form.others.label),
+      }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Casa do Bruno' }),
+    ).toHaveAttribute('aria-pressed', 'false')
     await expect(
       canvas.getByRole('button', { name: 'Noite com as crianças' }),
     ).toBeEnabled()
@@ -75,6 +87,41 @@ export const Empty: Story = {
         name: SESSIONS.form.ratingModeLabel('Iara'),
       }),
     ).toBeNull()
+  },
+}
+
+/** Opened on the Casa of her last Session (#1156): its members are the
+ * chips, and a friend called in the combobox becomes one more, marked. */
+export const FromHousehold: Story = {
+  args: {
+    draft: {
+      fields: {
+        attendees: ['bruno', 'iara'],
+        household: 'casa-do-bruno',
+        moods: ['leve'],
+        noSad: true,
+      },
+      reading: null,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: 'Casa do Bruno' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
+    await expect(canvas.queryByRole('checkbox', { name: 'Quim' })).toBeNull()
+    await userEvent.click(
+      canvas.getByRole('combobox', {
+        name: new RegExp(SESSIONS.form.others.label),
+      }),
+    )
+    await userEvent.click(
+      within(
+        canvas.getByRole('listbox', { name: SESSIONS.form.others.list }),
+      ).getByRole('option', { name: 'Quim' }),
+    )
+    await expect(canvas.getByRole('checkbox', { name: 'Quim' })).toBeChecked()
   },
 }
 

@@ -69,6 +69,7 @@ import type { Owner } from './owners'
 import { appPrograms, saveProgramFrom, type Programs } from './programs'
 import {
   appEdits,
+  attendeeChoices,
   listOptionsOf,
   moodChoices,
   sessionPeople,
@@ -146,6 +147,9 @@ export type RequestOptions = {
   popularTags: readonly PopularTag[]
   /** The Casas the Dono is in, by name (#489); none when absent. */
   households?: readonly SessionHouseholdChoice[]
+  /** The Casa of her last Session that had one, by slug (#1156): the form
+   * opens on it. */
+  lastHousehold?: string | null
   /** TMDB's services of Brazil, the most common first, for Só o que
    * temos without a Casa (#500); null when TMDB did not answer. */
   services?: readonly ServiceChoice[] | null
@@ -229,8 +233,8 @@ export function sessionsFromEngine(
   invite?: Invite,
 ): Sessions {
   const run = engine.run
-  /** The Pessoas by name; to choose from, only those the Conta sees. */
-  const people = (toChoose = false) => sessionPeople(engine, viewer, toChoose)
+  /** The Pessoas by name. */
+  const people = () => sessionPeople(engine, viewer)
   /** The open Session of today the Dono looking is in. */
   const today = async (
     known: readonly SessionPerson[],
@@ -312,7 +316,7 @@ export function sessionsFromEngine(
         offer,
         browse,
       ] = await Promise.all([
-        people(true),
+        attendeeChoices(engine, viewer),
         rateableSlugs(engine, viewer),
         run(readMoods),
         run(presets({ viewer })),
@@ -329,10 +333,11 @@ export function sessionsFromEngine(
       if (sliders.exitCode !== 0) return sliders
       if (popular.exitCode !== 0) return popular
       if (theirs.exitCode !== 0) return theirs
-      const open = await today(known.output)
+      const open = await today(known.output.people)
       if (open.exitCode !== 0) return open
       return ok({
-        people: known.output.map((p) =>
+        lastHousehold: known.output.lastHousehold,
+        people: known.output.people.map((p) =>
           rateable.output.has(p.person)
             ? { ...p, ratingMode: true as const }
             : p,
