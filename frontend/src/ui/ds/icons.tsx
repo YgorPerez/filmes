@@ -112,6 +112,14 @@ const PATHS = {
   ),
   // A Lista: lines with their bullets.
   list: <path d="M9 7h10M9 12h10M9 17h10M5 7h.01M5 12h.01M5 17h.01" />,
+  // Excluir: a bin with its lid, for the danger button that deletes.
+  trash: (
+    <>
+      <path d="M4.5 7h15M9.5 7V5.5A1 1 0 0 1 10.5 4.5h3a1 1 0 0 1 1 1V7" />
+      <path d="M6.5 7l.85 11.6a1.5 1.5 0 0 0 1.5 1.4h6.3a1.5 1.5 0 0 0 1.5-1.4L17.5 7" />
+      <path d="M10.25 11v5.5M13.75 11v5.5" />
+    </>
+  ),
 } as const
 
 export type IconName = keyof typeof PATHS

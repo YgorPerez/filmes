@@ -37,7 +37,10 @@
   /* A taken seat: an excluded chip. Text on it is `on-excluded`. */
   --color-excluded: #1a1216;
   --color-on-excluded: #f6f3f4;
-  --color-error: #b4231b;
+  /* A field's error, an alert and the danger button: brick, a vermilion
+   * kept well off the velvet's crimson, so Excluir never reads as the
+   * primary (#1231). */
+  --color-error: #a83a0a;
   --color-ok: #1c7a46;
   /* The dimmed house lights behind a sheet. */
   --color-scrim: rgb(19 12 16 / 0.62);
@@ -140,7 +143,7 @@
     --color-mark-ink: #ffb547;
     --color-excluded: #f6eff2;
     --color-on-excluded: #130c10;
-    --color-error: #ff8a7a;
+    --color-error: #ff8a5c;
     --color-ok: #6fd39a;
     --color-scrim: rgb(0 0 0 / 0.7);
   }
@@ -167,7 +170,7 @@
   --color-mark-ink: #875000;
   --color-excluded: #1a1216;
   --color-on-excluded: #f6f3f4;
-  --color-error: #b4231b;
+  --color-error: #a83a0a;
   --color-ok: #1c7a46;
   --color-scrim: rgb(19 12 16 / 0.62);
 }
