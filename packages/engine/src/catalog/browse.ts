@@ -76,7 +76,7 @@ export interface BrowseRequest extends ShelfRequest {
   /** The first and the last year, both kept. */
   readonly since?: number
   readonly until?: number
-  /** A country's Wikidata item (the `pais` edge). */
+  /** A country's Wikidata item: the film's País do filme (#1155). */
   readonly country?: string
   /** An original language's Wikidata item. */
   readonly language?: string
@@ -561,7 +561,7 @@ const computeBrowseOptions: Effect.Effect<
   const sqlite = yield* Sqlite
   // The counts, from the Catálogo and the config alone, which a write does
   // not change: kept while the file is the same (`Connection.memo`, #1085).
-  // They read every edge of the countries and every genre and language row,
+  // They read every País do filme and every genre and language row,
   // and the live count of the filter sheet asks for the options first.
   const counted = yield* sqlite.read((db) =>
     db.memo(
@@ -576,8 +576,8 @@ const computeBrowseOptions: Effect.Effect<
         const countries = yield* options(
           db,
           `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
-           FROM (SELECT entidade_id AS id, count(DISTINCT filme_id) AS n
-                 FROM arestas WHERE predicado = 'pais' GROUP BY entidade_id) c
+           FROM (SELECT country_id AS id, count(*) AS n
+                 FROM main_countries GROUP BY country_id) c
            JOIN entidades e ON e.id = c.id
            LEFT JOIN rotulos_wikidata r ON r.item = c.id`,
         )

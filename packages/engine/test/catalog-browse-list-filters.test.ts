@@ -1,7 +1,7 @@
 // The Galeria's list filters (#988): each filter that takes a list of values
 // takes them to include (OR within a field, AND across fields) and to
 // exclude (any value takes the film out), and `browseCount` gives the live
-// count of the filter sheet. On the fixture's 118 films (LEIAME): Helena
+// count of the filter sheet. On the fixture's 120 films (LEIAME): Helena
 // Prado (Q9000001) directs 101–106 and 3401; As Horas Lentas (tt9000104) is
 // on Netflix in TMDB's recorded offers and TMDB knows no offer of the rest.
 import { describe, expect, test } from 'vite-plus/test'
@@ -180,7 +180,7 @@ describe('the count', () => {
       browseCount({ minRating: 7, minVotes: 1000 }),
     )
 
-    expect(everything.total).toBe(118)
+    expect(everything.total).toBe(120)
     expect(candidates.total).toBeLessThan(everything.total)
     // A film with no IMDb rating is a Candidato on its votes alone.
     expect(candidates.total).toBeGreaterThanOrEqual(floor.total)
