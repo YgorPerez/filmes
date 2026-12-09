@@ -390,6 +390,30 @@ describe('importMappedCsv by any title of the film (#1089)', () => {
     ])
   })
 
+  test('the preview names the film by its Brazilian title, with the original apart', async () => {
+    const fixture = useFixture()
+    const done = await fixture.ok(
+      importMappedCsv({
+        person: 'vera',
+        original: 'notas.csv',
+        content: bytes(
+          'Título;Ano;Nota;Data\nThe Sand Lighthouse;2012;7;2025-03-05',
+        ),
+        mapping: RATINGS,
+        author: AUTHOR,
+        dryRun: true,
+      }),
+      await titled(fixture),
+    )
+
+    expect(done.preview.rows[0]?.film).toEqual({
+      id: 'tt9000101',
+      title: 'O Farol',
+      originalTitle: 'The Sand Lighthouse',
+      year: 2012,
+    })
+  })
+
   test('the exact year wins, and a title two films have in that year is left to the queue', async () => {
     const fixture = useFixture()
     // "Mar" is Rio Abaixo (2014), and Maré Baixa and Deserto Branco (2015);
