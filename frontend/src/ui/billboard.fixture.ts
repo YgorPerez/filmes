@@ -104,7 +104,7 @@ export const MODEL: Billboard = {
       ],
       withoutFact: [],
       seen: [],
-      coverage: 'Fato sobre 2 de 2',
+      coverage: '2 de 2 com motivo',
       predictedRatings: [
         { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
       ],
@@ -135,7 +135,7 @@ export const MODEL: Billboard = {
       ],
       withoutFact: ['iara'],
       seen: [],
-      coverage: 'Fato sobre 1 de 2',
+      coverage: '1 de 2 com motivo',
       predictedRatings: [],
       details: { ...EMPTY_DETAILS, id: 'tt9000105' },
     },

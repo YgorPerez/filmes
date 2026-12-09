@@ -34,7 +34,7 @@ export const CHOICE = {
     /** The same elos on Meu gosto's Ajustes (#1044), with the same steps:
      * which one wins, and the way there. */
     adjustments: {
-      text: 'Os Ajustes de Meu gosto mexem nesses mesmos elos, só no seu gosto, e valem em cima do peso daqui.',
+      text: 'Os Ajustes de Meu gosto mexem nessas mesmas ligações, só no seu gosto, e valem em cima do peso daqui.',
       link: 'Ver os Ajustes',
     },
     labels: {

@@ -466,7 +466,7 @@ describe('TMDB', () => {
 
     expect(answer.value).toBeUndefined()
     expect(answer.warnings).toEqual([
-      'TMDB não respondeu (HTTP 400); o que o Wikidata não resolveu fica na fila; `fila reprocessar` consulta o TMDB de novo',
+      'TMDB não respondeu (HTTP 400); o que o Wikidata não resolveu fica na fila; Procurar de novo, no fim dela, pergunta ao TMDB outra vez',
     ])
     expect(net.calls[0]?.url).toContain(
       '/search/tv?query=Gambito&first_air_date_year=2020',

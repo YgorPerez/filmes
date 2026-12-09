@@ -821,7 +821,7 @@ it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the ca
   // Her name carries the hint of how many neighbours back it; who has
   // none says so, last (#1093).
   expect(sheet.getByText(/previsto/u).textContent).toMatch(
-    /^previsto · Você.+ 8,3 · Iara 7,1 · Quim sem previsão ainda$/u,
+    /^previsto · Você.+ 8,3 · Iara 7,1 · Quim: ninguém de gosto parecido deu nota$/u,
   )
 })
 
