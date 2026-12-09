@@ -2,6 +2,8 @@
 // "Ler" read, refused, and without the engine.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
+import { parseSessionRequest } from '#/content/session-request'
+import { ADJUST } from './adjust.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
@@ -59,6 +61,65 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+const { form: copy } = SESSIONS
+
+const formOf = (canvasElement: HTMLElement) =>
+  within(canvasElement).getByRole<HTMLFormElement>('form', {
+    name: copy.label,
+  })
+
+/** What the form posts, as the server reads it (`parseSessionRequest`,
+ * the reader the route uses). */
+const posted = (canvasElement: HTMLElement) => {
+  const form = formOf(canvasElement)
+  if (form.method !== 'post') throw new Error('the form does not post')
+  if (new URL(form.action).pathname !== '/sessoes/nova/enviar')
+    throw new Error(`posts to ${form.action}`)
+  return parseSessionRequest(new FormData(form))
+}
+
+/** The Programas' chips post the form by themselves, each saying what it
+ * marks before the tap (#402, #1166); "Salvar como Programa" is a fold
+ * under the form, and "Ler" a button of it. */
+async function programsAndRead(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  const form = formOf(canvasElement)
+  const choices = within(canvas.getByRole('region', { name: copy.choices }))
+  const chip = choices.getByRole<HTMLButtonElement>('button', {
+    name: 'Noite com as crianças',
+  })
+  await expect([chip.form, chip.name, chip.value]).toEqual([
+    form,
+    'programa',
+    'Noite com as crianças',
+  ])
+  // A chip is the name alone, in the Climas' pill.
+  await expect(chip).toHaveTextContent(/^Noite com as crianças$/)
+  const date = choices.getByRole('button', { name: 'Encontro' })
+  await expect(date).toHaveAccessibleDescription(/^tenso · /)
+  await expect(date.className).toContain('rounded-pill')
+  const save = canvas.getByRole<HTMLButtonElement>('button', {
+    name: 'Salvar Programa',
+    hidden: true,
+  })
+  await expect([save.form, save.name, save.value]).toEqual([
+    form,
+    'salvar-programa',
+    'sim',
+  ])
+  await expect(
+    canvas.getByRole('textbox', { name: /Nome do Programa/, hidden: true }),
+  ).toHaveAttribute('name', 'programa-nome')
+  const read = canvas.getByRole<HTMLButtonElement>('button', {
+    name: copy.read,
+  })
+  await expect([read.form, read.name, read.value]).toEqual([form, 'ler', 'sim'])
+  // Enter presses the first submit button: not "ler", but the one that
+  // says Enter, so a search not run yet in its field searches instead.
+  const first = form.querySelector<HTMLButtonElement>('button[type=submit]')
+  await expect([first?.name, first?.value]).toEqual(['tecla', 'enter'])
+}
+
 export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -87,6 +148,33 @@ export const Empty: Story = {
         name: SESSIONS.form.ratingModeLabel('Iara'),
       }),
     ).toBeNull()
+    // The Dono alone, with the padrão Regra, and "parecido com" empty.
+    await expect(posted(canvasElement)).toEqual({
+      ok: { attendees: ['bruno'], rule: 'default', moods: [] },
+    })
+    await expect(canvas.getByText(copy.similarNone)).toBeInTheDocument()
+    await expect(new FormData(formOf(canvasElement)).get('parecido')).toBe('')
+    await expect(
+      within(document.body).queryByRole('dialog', { name: ADJUST.title }),
+    ).toBeNull()
+    // With no child Programa, the child's age is in "Ajustar" alone.
+    await expect(
+      canvas.queryByRole('radiogroup', { name: copy.youngestAge }),
+    ).toBeNull()
+    await expect(
+      canvas.getByRole('combobox', { name: copy.child, hidden: true }),
+    ).toBeInTheDocument()
+    await programsAndRead(canvasElement)
+  },
+}
+
+/** From a show page's "Nova Sessão parecida com esta" (#930): on Série. */
+export const FromShowPage: Story = {
+  args: { similar: 'tt9050703', kind: 'show' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('radio', { name: copy.kinds.serie }),
+    ).toBeChecked()
   },
 }
 
@@ -208,6 +296,10 @@ export const TodayOpen: Story = {
         exact: false,
       }),
     ).toBeNull()
+    // The Presentes the page was opened with are the ones it posts.
+    await expect(posted(canvasElement)).toEqual({
+      ok: { attendees: ['bruno', 'iara'], rule: 'default', moods: [] },
+    })
     await userEvent.click(
       canvas.getByRole('button', { name: SESSIONS.form.submit }),
     )
@@ -300,6 +392,25 @@ export const ReadDraft: Story = {
       },
     },
   },
+  // What "Ler" understood, what it did not and what it could not decide.
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const said = canvas
+      .getAllByRole('status')
+      .find((el) => (el.textContent ?? '') !== '')?.textContent
+    // As a sentence: "Presente: Iara" is Iara, "Clima: leve" is leve (#272).
+    await expect(said).toContain('Entendi: Iara, leve')
+    await expect(said).toContain(
+      copy.reading.notUnderstood(['pipoca', 'traz o vinho']),
+    )
+    await expect(said).toContain(
+      copy.reading.ambiguous([{ words: 'Teo', candidates: ['Rosa', 'Teo'] }]),
+    )
+    // A title the Catálogo lacks opens its search with the words (#272).
+    await expect(
+      canvas.getByRole('link', { name: copy.reading.missingSearch }),
+    ).toHaveAttribute('href', '/sessoes/nova?buscar=Am%C3%A9lie')
+  },
 }
 
 /** "Ler" read "uma série" (#512): the toggle comes back on Série. */
@@ -377,7 +488,15 @@ export const OnlyOursPicked: Story = {
   },
 }
 
-export const Refused: Story = { args: { refusal: 'presentes' } }
+/** A refused post: why, in an alert, one line of the copy by its key. */
+export const Refused: Story = {
+  args: { refusal: 'presentes' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      SESSIONS.refusals.presentes,
+    )
+  },
+}
 
 /** Her own Programas after the fixed ones, tagged (#635). */
 export const OwnPrograms: Story = {
@@ -399,6 +518,20 @@ export const OwnPrograms: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Sexta com a Iara seu' }),
     ).toBeEnabled()
+    const choices = within(canvas.getByRole('region', { name: copy.choices }))
+    await expect(
+      choices
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+        .slice(0, 3),
+    ).toEqual(['Noite com as crianças', 'Encontro', 'Sexta com a Iaraseu'])
+    // The Climas after them, and "Salvar como Programa" last (#1157).
+    const group = choices
+      .getByRole('checkbox', { name: 'leve' })
+      .closest('label')?.parentElement
+    await expect(
+      group?.lastElementChild?.querySelector('summary'),
+    ).toHaveTextContent('Salvar como Programa')
   },
 }
 
@@ -423,19 +556,53 @@ export const ChildProgram: Story = {
     const canvas = within(canvasElement)
     const chip = canvas.getByRole('button', { name: 'Noite com as crianças' })
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      canvas.getByRole('button', { name: 'Encontro' }),
+    ).toHaveAttribute('aria-pressed', 'false')
     const ages = within(
       canvas.getByRole('radiogroup', { name: SESSIONS.form.youngestAge }),
     )
+    await expect(
+      ages.getAllByRole('radio').map((r) => r.closest('label')?.textContent),
+    ).toEqual(['L', '10', '12'])
     await expect(ages.getByRole('radio', { name: 'L' })).toBeChecked()
+    // Not again in "Ajustar".
+    await expect(
+      canvas.queryByRole('combobox', { name: copy.child, hidden: true }),
+    ).toBeNull()
+    // The child's age refines the Programa: it stays marked.
     await userEvent.click(ages.getByRole('radio', { name: '10' }))
     await expect(ages.getByRole('radio', { name: '10' })).toBeChecked()
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await expect(posted(canvasElement)).toMatchObject({ ok: { child: 10 } })
+    // Taking one of its Restrições off unmarks it.
+    await userEvent.click(canvas.getByRole('button', { name: ADJUST.title }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: ADJUST.title }),
+    )
+    await userEvent.click(sheet.getByRole('checkbox', { name: copy.noSad }))
+    await expect(chip).toHaveAttribute('aria-pressed', 'false')
   },
 }
 
 /** "Salvar como Programa" came back with a name already taken (#635). */
 export const SaveProgramRefused: Story = {
   args: { refusal: 'programa-usado' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('textbox', { name: /Nome do Programa/ }),
+    ).toHaveAttribute('aria-invalid', 'true')
+  },
+}
+
+/** "Salvar como Programa" saved it. */
+export const ProgramSaved: Story = {
+  args: { programSaved: true },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/Programa salvo/),
+    ).toBeVisible()
+  },
 }
 
 /** Past the Conta's open Sessions (#527): the form says so. */
@@ -448,4 +615,13 @@ export const OverQuota: Story = {
   },
 }
 
-export const Unavailable: Story = { args: { options: null } }
+export const Unavailable: Story = {
+  args: { options: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('alert')).toHaveTextContent(
+      SESSIONS.unavailable,
+    )
+    await expect(canvas.queryByRole('form')).toBeNull()
+  },
+}
