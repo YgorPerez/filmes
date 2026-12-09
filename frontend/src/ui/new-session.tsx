@@ -80,6 +80,7 @@ import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
 import { StaleSessions } from './stale-sessions'
+import { BusyLabel } from './kit/busy-label'
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -252,7 +253,11 @@ function Sentence({
           disabled={busy !== null}
           className="self-start sm:self-auto"
         >
-          {busy === 'ler' ? form.reading.busy : form.read}
+          <BusyLabel
+            busy={busy === 'ler'}
+            label={form.read}
+            pending={form.reading.busy}
+          />
         </Submit>
       </div>
       {reading && text !== undefined && (
@@ -1032,9 +1037,11 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
               disabled={busy !== null}
               className={buttonVariants({ variant: 'primary' })}
             >
-              {busy !== null && busy !== 'ler' && busy !== 'continuar'
-                ? form.submitting
-                : form.submit}
+              <BusyLabel
+                busy={busy !== null && busy !== 'ler' && busy !== 'continuar'}
+                label={form.submit}
+                pending={form.submitting}
+              />
             </button>
           )}
         </div>

@@ -19,6 +19,7 @@ import {
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { TmdbImage } from './kit/tmdb-image'
+import { BusyLabel } from './kit/busy-label'
 
 // The home's parts in the Sala de cinema (DESIGN.md, #991): the question
 // and the screen's one velvet button, "Pedir filme"; the latest Sessão as
@@ -311,7 +312,11 @@ function Skip({ step }: { step: GuideStep['step'] }) {
             disabled={skipping}
             className={buttonVariants({ variant: 'link', className: 'px-sm' })}
           >
-            {skipping ? guide.skipping : guide.skip}
+            <BusyLabel
+              busy={skipping}
+              label={guide.skip}
+              pending={guide.skipping}
+            />
           </button>
         </>
       )}

@@ -21,6 +21,7 @@ import { useSearchCovers } from './kit/search-covers'
 import { FilmTitle } from './kit/film-title'
 import { filmItem, foundTitle } from './search-items'
 import { SearchResultRow } from './search-result-row'
+import { BusyLabel } from './kit/busy-label'
 
 /** What the last decision did, and on which film (`item`, to take it
  * back, and its `title`). */
@@ -186,7 +187,11 @@ function Reprocess() {
             {QUEUE.reprocessLead}
           </p>
           <Submit disabled={busy}>
-            {busy ? QUEUE.busy.reprocess : QUEUE.reprocess}
+            <BusyLabel
+              busy={busy}
+              label={QUEUE.reprocess}
+              pending={QUEUE.busy.reprocess}
+            />
           </Submit>
         </>
       )}
@@ -218,7 +223,11 @@ function Done({ done }: { done: QueueDoneView }) {
               disabled={busy}
               aria-label={QUEUE.undoLabel(done.title ?? '')}
             >
-              {busy ? QUEUE.busy.reopen : QUEUE.undo}
+              <BusyLabel
+                busy={busy}
+                label={QUEUE.undo}
+                pending={QUEUE.busy.reopen}
+              />
             </Button>
           )}
         </QueueForm>
@@ -442,7 +451,11 @@ function Suggestion({
                   details ?? candidate.originalTitle,
                 )}
               >
-                {busy ? QUEUE.busy.confirm : QUEUE.pick}
+                <BusyLabel
+                  busy={busy}
+                  label={QUEUE.pick}
+                  pending={QUEUE.busy.confirm}
+                />
               </Button>
             </>
           )}
@@ -588,7 +601,11 @@ function FoundFilm({
               disabled={busy}
               aria-label={QUEUE.pickLabel(label, directors || null)}
             >
-              {busy ? QUEUE.busy.confirm : QUEUE.pick}
+              <BusyLabel
+                busy={busy}
+                label={QUEUE.pick}
+                pending={QUEUE.busy.confirm}
+              />
             </Button>
           </>
         )}
@@ -618,7 +635,11 @@ function Confirm({ id, title }: { id: string; title: string }) {
             />
           </div>
           <Submit disabled={busy}>
-            {busy ? QUEUE.busy.confirm : QUEUE.confirm}
+            <BusyLabel
+              busy={busy}
+              label={QUEUE.confirm}
+              pending={QUEUE.busy.confirm}
+            />
           </Submit>
         </>
       )}
@@ -654,7 +675,11 @@ function Discard({ id, title }: { id: string; title: string }) {
                   aria-label={QUEUE.reasonLabel(label, title)}
                   aria-describedby={`${id}-${value === 'ignorar' ? 'ignorar' : 'nao-filme'}`}
                 >
-                  {busy ? QUEUE.busy.discard : label}
+                  <BusyLabel
+                    busy={busy}
+                    label={label}
+                    pending={QUEUE.busy.discard}
+                  />
                 </Button>
                 <span
                   id={`${id}-${value === 'ignorar' ? 'ignorar' : 'nao-filme'}`}

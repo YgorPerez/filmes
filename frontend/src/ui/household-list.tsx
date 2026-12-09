@@ -10,6 +10,7 @@ import { WANTED_COPY } from './household-list.copy'
 import { buttonClass } from './ds/button-class'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
+import { BusyLabel } from './kit/busy-label'
 
 // The Lista da Casa on the Casa's page (#502): the films the Casa wants to
 // see, the latest first, each with who put it there and Tirar; under them
@@ -43,7 +44,7 @@ function RemoveForm({
             aria-label={busy ? undefined : t.removeLabel(title)}
             className={buttonClass({ variant: 'secondary' })}
           >
-            {busy ? t.removing : t.remove}
+            <BusyLabel busy={busy} label={t.remove} pending={t.removing} />
           </button>
         </>
       )}
@@ -119,7 +120,7 @@ function AddForm({
               className: 'self-start',
             })}
           >
-            {busy ? t.adding : t.add}
+            <BusyLabel busy={busy} label={t.add} pending={t.adding} />
           </button>
         </>
       )}

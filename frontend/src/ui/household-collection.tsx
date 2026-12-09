@@ -11,6 +11,7 @@ import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
 import { TargetField } from './film-lookup'
+import { BusyLabel } from './kit/busy-label'
 
 // A Casa's Coleção (#656), on its page after the Serviços: the films it
 // has on disc or as a file, which Só o que temos lets through even with no
@@ -52,7 +53,11 @@ function FilmRow({
               aria-label={busy ? undefined : COLLECTION.removeLabel(film.title)}
               className={buttonClass({ variant: 'secondary' })}
             >
-              {busy ? COLLECTION.removing : COLLECTION.remove}
+              <BusyLabel
+                busy={busy}
+                label={COLLECTION.remove}
+                pending={COLLECTION.removing}
+              />
             </button>
           </>
         )}
@@ -99,7 +104,11 @@ function AddForm({ household }: { household: string }) {
               className: 'self-start',
             })}
           >
-            {busy ? COLLECTION.adding : COLLECTION.add}
+            <BusyLabel
+              busy={busy}
+              label={COLLECTION.add}
+              pending={COLLECTION.adding}
+            />
           </button>
         </>
       )}
