@@ -17,6 +17,7 @@ import {
   nextKinds,
 } from './push-client'
 import { PUSH_SETTINGS as COPY } from './push-settings.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // Meu gosto's "Avisos neste aparelho" (#582, map #457): a switch for this
 // browser, which asks the permission and subscribes it, and her list of
@@ -105,7 +106,11 @@ function HereSwitch({
         </span>
       </button>
       <p role="status" className="text-meta text-ink-2">
-        {busy ? COPY.state.busy : COPY.state[here]}
+        <BusyLabel
+          busy={busy}
+          label={COPY.state[here]}
+          pending={COPY.state.busy}
+        />
       </p>
     </div>
   )

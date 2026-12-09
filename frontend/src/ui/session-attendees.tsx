@@ -19,6 +19,7 @@ import { Alert } from './kit/status'
 import { PEOPLE } from './people.copy'
 import { Section, TextField } from './person-parts'
 import { SESSIONS } from './sessions.copy'
+import { BusyLabel } from './kit/busy-label'
 
 /** What "Acrescentar" under the Presentes came back with (#971): the slug
  * of the Pessoa it made, or why not and the name typed. */
@@ -232,7 +233,7 @@ function AddPerson({
         disabled={busy}
         className={buttonVariants({ variant: 'commit' })}
       >
-        {busy ? copy.submitting : copy.submit}
+        <BusyLabel busy={busy} label={copy.submit} pending={copy.submitting} />
       </button>
     </div>
   )

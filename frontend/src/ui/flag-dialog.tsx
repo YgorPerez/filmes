@@ -8,6 +8,7 @@ import { useHydrated } from './kit/fetch-form'
 import { PostAnswers, PostForm } from './kit/post-form'
 import { REASON_OPTIONS } from './flag-reasons'
 import { MODERATION } from './moderation.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // Denunciar (#604, map #459; a sheet of the design system in #993): a
 // quiet button that raises a sheet with the reason and what happened,
@@ -71,7 +72,8 @@ export function ModerationDialog({
                 <DialogActions
                   busy={busy}
                   danger={danger}
-                  label={busy ? sending : submit}
+                  label={submit}
+                  pending={sending}
                   close={close}
                 />
               </>
@@ -88,11 +90,13 @@ function DialogActions({
   busy,
   danger,
   label,
+  pending,
   close,
 }: {
   busy: boolean
   danger: boolean
   label: string
+  pending: string
   close: () => void
 }) {
   return (
@@ -103,7 +107,7 @@ function DialogActions({
         variant={danger ? 'danger' : 'primary'}
         disabled={busy}
       >
-        {label}
+        <BusyLabel busy={busy} label={label} pending={pending} />
       </Button>
       <Button variant="quiet" size="lg" onClick={close} disabled={busy}>
         {MODERATION.flag.cancel}

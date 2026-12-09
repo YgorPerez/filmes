@@ -9,6 +9,7 @@ import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
 import { Button } from './ds/button'
+import { BusyLabel } from './kit/busy-label'
 
 // The form of one Diário entry (#593): a new one for the film she picked,
 // or an edit of hers. The day she watched it, as dd/mm/aaaa (empty is
@@ -168,7 +169,11 @@ export function DiaryEntryForm({
                 variant={editing ? 'secondary' : 'primary'}
                 disabled={busy}
               >
-                {busy ? submit.busy : submit.idle}
+                <BusyLabel
+                  busy={busy}
+                  label={submit.idle}
+                  pending={submit.busy}
+                />
               </Button>
               {cancelTo && (
                 <a
@@ -212,7 +217,11 @@ function RemoveEntry({ id, page }: { id: string; page: number }) {
               className="self-start"
               disabled={busy}
             >
-              {busy ? DIARY.removing : DIARY.removeSure}
+              <BusyLabel
+                busy={busy}
+                label={DIARY.removeSure}
+                pending={DIARY.removing}
+              />
             </Button>
           </>
         )}

@@ -15,6 +15,7 @@ import { FilmCover } from './session-marks'
 import type { Undone } from './vote-order'
 import { VOTES } from './session-votes.copy'
 import { FilmTitle } from './kit/film-title'
+import { BusyLabel } from './kit/busy-label'
 
 // The Ordem (#379): after the deck, with two or more yes films, she puts her
 // sim films in the order she wants them, the one she wants most first. A
@@ -198,7 +199,7 @@ function RankFoot({ sending, back }: { sending: boolean; back: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-lg">
       <button type="submit" className={buttonVariants()} disabled={sending}>
-        {sending ? VOTES.sending : VOTES.send}
+        <BusyLabel busy={sending} label={VOTES.send} pending={VOTES.sending} />
       </button>
       <button
         type="button"

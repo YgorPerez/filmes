@@ -6,6 +6,7 @@ import { buttonVariants } from './session-actions'
 import { KitIcon as Icon } from './kit/icon'
 import { FIELD } from './kit/field'
 import { Option } from './kit/option'
+import { BusyLabel } from './kit/busy-label'
 
 // The reply's pieces (DESIGN.md, Botão principal, Acrescentar and Barra
 // de envio): the acrescentar box after the last film, with the Clima chips
@@ -57,7 +58,7 @@ function SendButton({
           'shrink-0 disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
       })}
     >
-      {sending ? reply.sending : reply.send}
+      <BusyLabel busy={sending} label={reply.send} pending={reply.sending} />
     </button>
   )
 }

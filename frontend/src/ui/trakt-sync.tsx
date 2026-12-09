@@ -8,6 +8,7 @@ import { PostForm } from './kit/post-form'
 import { RowArrow } from './kit/row-arrow'
 import { Alert, Section, Submit } from './person-parts'
 import { TRAKT_SYNC as COPY } from './trakt-sync.copy'
+import { BusyLabel } from './kit/busy-label'
 
 /** What the import page knows of a Pessoa's Trakt (#269). */
 export type TraktLinkView = {
@@ -168,7 +169,9 @@ function SyncForm({
       {(busy) => (
         <>
           <input type="hidden" name="acao" value="trakt" />
-          <Submit disabled={busy}>{busy ? COPY.busy : label}</Submit>
+          <Submit disabled={busy}>
+            <BusyLabel busy={busy} label={label} pending={COPY.busy} />
+          </Submit>
         </>
       )}
     </PostForm>
@@ -217,7 +220,9 @@ function UserForm({
               <span>{COPY.consent(name)}</span>
             </label>
           )}
-          <Submit disabled={busy}>{busy ? COPY.busy : COPY.read}</Submit>
+          <Submit disabled={busy}>
+            <BusyLabel busy={busy} label={COPY.read} pending={COPY.busy} />
+          </Submit>
         </>
       )}
     </PostForm>
