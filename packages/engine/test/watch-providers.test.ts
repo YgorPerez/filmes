@@ -119,7 +119,6 @@ describe('watchProviders, for one film', () => {
       ],
     })
   })
-
 })
 
 describe('watchProviders, when TMDB has no answer', () => {
