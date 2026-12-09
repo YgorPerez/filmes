@@ -58,6 +58,7 @@ const together = (names: readonly string[]) =>
 
 export const HOME = {
   request: 'Pedir filme',
+  tip: 'Me dá uma dica',
   ask: {
     title: 'O que vai ser hoje?',
     lead: 'Saem 5 filmes, cada um com o motivo de quem está na sala gostar dele.',

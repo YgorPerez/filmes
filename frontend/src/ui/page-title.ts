@@ -31,7 +31,9 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/explorar': 'Explorar',
   '/_owner/amigos': 'Amigos',
   '/_owner/voce': 'Você',
+  '/_owner/dica': 'Me dá uma dica',
   '/entrar': 'Entrar',
+  '/exemplo': 'Um exemplo de Cartaz',
   '/_owner/sessoes/': 'Sessões',
   '/_owner/sessoes/nova': 'Nova Sessão',
   '/_owner/sessoes/$sessao/': (data) => {
@@ -49,8 +51,8 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/casas/': 'Casas',
   '/_owner/casas/nova': 'Nova Casa',
   '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
-  '/_owner/filme/$id': (data) => text(read(data, 'page', 'title')),
-  '/_owner/serie/$id': (data) => text(read(data, 'page', 'title')),
+  '/filme/$id/': (data) => text(read(data, 'page', 'title')),
+  '/serie/$id': (data) => text(read(data, 'page', 'title')),
   '/_owner/nome/$id': (data) => text(read(data, 'page', 'name')),
   '/_owner/buscar': (data) => {
     const query = text(read(data, 'answer', 'query'))

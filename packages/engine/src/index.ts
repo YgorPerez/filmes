@@ -96,6 +96,12 @@ export {
   type ShelvesRequest,
 } from './recommendation/shelves.ts'
 export {
+  tip,
+  TIP_POOL,
+  type Tip,
+  type TipRequest,
+} from './recommendation/tip.ts'
+export {
   filmCard,
   type FilmCard,
   type FilmCardRequest,

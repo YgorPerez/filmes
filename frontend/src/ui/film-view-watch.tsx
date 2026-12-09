@@ -1,5 +1,7 @@
 import type { WatchProvider, WatchProviders } from '@filmes/engine'
 import { useId } from 'react'
+import { dayAndMonth } from './dates'
+import { SECTION_IDS, SECTION_SCROLL } from './film-sections'
 import { ServiceLogo } from './service-logo'
 import { WATCH } from './watch-providers.copy'
 
@@ -8,7 +10,8 @@ import { WATCH } from './watch-providers.copy'
 // JustWatch's data), the kinds of offer side by side, each service by its logo
 // with its name under it, so nobody has to know a logo; the link out to
 // TMDB's watch page and "dados: JustWatch", which its terms ask for. TMDB
-// knows the film with no offer in Brazil: one line says so. No value
+// knows the film with no offer in Brazil: one line says so. Beside the
+// attribution, the day TMDB gave the offers (#1175), the cache's. No value
 // (TMDB off or does not know it): nothing.
 
 type Group = { key: string; label: string; offers: readonly WatchProvider[] }
@@ -35,7 +38,11 @@ export function FilmViewWatch({
   if (providers == null) return null
   const groups = groupsOf(providers)
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-3">
+    <section
+      id={SECTION_IDS.watch}
+      aria-labelledby={heading}
+      className={`flex flex-col gap-3 ${SECTION_SCROLL}`}
+    >
       <h2 id={heading} className="text-title-m">
         {WATCH.title}
       </h2>
@@ -61,6 +68,7 @@ export function FilmViewWatch({
           </a>
         )}
         <span>{WATCH.attribution}</span>
+        <span>{WATCH.checked(dayAndMonth(providers.checkedOn))}</span>
       </p>
     </section>
   )

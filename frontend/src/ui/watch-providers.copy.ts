@@ -13,6 +13,8 @@ export const WATCH = {
   more: 'ver onde assistir',
   /** For a screen reader: the link opens another site in a new tab. */
   newTab: '(abre em outra aba)',
+  /** The day TMDB gave the offers (#1175): "conferido em 8 dez". */
+  checked: (day: string) => `conferido em ${day}`,
   /** JustWatch's terms ask for it wherever the data shows. */
   attribution: 'dados: JustWatch',
 } as const

@@ -282,6 +282,10 @@ Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomenda�
 **Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
 O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
 
+**Dica** [tip, `Tip`, `tip`]:
+Um filme só para uma Pessoa, fora de uma Sessão: ela diz filme ou série, um Clima e onde quer ver, e sai um, sorteado entre os primeiros da Recomendação dela sozinha. Não abre Sessão nem grava Fato (#1179).
+_Evitar_: sugestão (é o Hoje é este), palpite (é a Evidência sem Fato), Aposta
+
 **País do filme** [main country, `main_countries`]:
 O único país a que um filme pertence no filtro de país e nas Estatísticas, escolhido no `rebuild` entre os países de origem dele (P495): aquele em que um idioma original do filme é oficial (`config/official_languages.toml`); com dois ou mais assim, ou nenhum, o primeiro listado. A Ficha técnica continua listando todos os países (#1155).
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { shortDate, weekdayDate } from './dates'
+import { shortDate, weekdayDate, dayAndMonth } from './dates'
 
 describe('shortDate', () => {
   it('writes the day, the month and the year in PT-BR', () => {
@@ -24,4 +24,9 @@ describe('weekdayDate', () => {
     expect(weekdayDate('2026-11-22')).toBe('dom, 22 nov')
     expect(weekdayDate('x')).toBe('x')
   })
+})
+
+it('says a day close to today without its year (#1175)', () => {
+  expect(dayAndMonth('2026-12-08')).toBe('8 dez')
+  expect(dayAndMonth('ontem')).toBe('ontem')
 })

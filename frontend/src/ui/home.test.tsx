@@ -104,8 +104,13 @@ describe('Home', () => {
       screen
         .getAllByRole('link')
         .map((a) => a.getAttribute('href'))
-        .every((href) => href === '/sessoes/nova'),
+        .every((href) => href === '/sessoes/nova' || href === '/dica'),
     ).toBe(true)
+  })
+
+  it('offers the Dica under "Pedir filme" (#1179)', () => {
+    show()
+    expect(href('Me dá uma dica')).toBe('/dica')
   })
 
   it('says where the first Sessão will show, once the guide is out of the way', () => {

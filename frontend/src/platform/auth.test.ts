@@ -286,6 +286,27 @@ describe('the Google login', () => {
   })
 })
 
+describe('the Google login, back to a title’s page (#1175)', () => {
+  it('lands on the film she came from, and nowhere else a link names', async () => {
+    const { request, googleReturn } = setup()
+    const back = async (voltar: string) =>
+      (await googleReturn(
+        (await request(`/auth/google?voltar=${encodeURIComponent(voltar)}`))!,
+      ))!.headers.get('location')
+
+    expect(await back('/filme/tt9000101')).toBe('/filme/tt9000101')
+    expect(await back('/serie/tt9050701')).toBe('/serie/tt9050701')
+    for (const forged of [
+      'https://evil.example/filme/tt1',
+      '//evil.example',
+      '/filme/tt1/acao',
+      '/operacoes',
+      '/filme/tt1?x=//evil.example',
+    ])
+      expect(await back(forged)).toBe('/')
+  })
+})
+
 describe('the Google login, sign-ups by IP (#527)', () => {
   it('makes at most 20 new accounts an hour from one IP; logins and other IPs go on', async () => {
     let now = Date.UTC(2026, 10, 20, 12)
