@@ -40,6 +40,19 @@ export const You: Story = {
     )
     await expect(page.queryByRole('link', { name: /^Operações/ })).toBeNull()
     await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
+    // The landing is the page's one `main` (#1060).
+    await expect(page.getAllByRole('main')).toHaveLength(1)
+    // A Programas row, and one Trakt row past Importar, which names the
+    // sites it reads (#1098).
+    await expect(
+      page.getByRole('link', { name: /^Programas/u }),
+    ).toHaveAttribute('href', '/meu-gosto#programas')
+    await expect(
+      page
+        .getAllByRole('link', { name: /Trakt/u })
+        .map((link) => link.getAttribute('href'))
+        .filter((href) => href !== '/meu-gosto/importar'),
+    ).toEqual(['/trakt'])
   },
 }
 
@@ -70,6 +83,7 @@ export const Explore: Story = {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Explorar' }),
     ).toBeVisible()
+    await expect(page.getAllByRole('main')).toHaveLength(1)
     await expect(page.getByRole('link', { name: /^Galeria/ })).toHaveAttribute(
       'href',
       '/galeria',
@@ -81,6 +95,10 @@ export const Friends: Story = {
   render: () => <FriendsLanding handle="bruno" />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Amigos' }),
+    ).toBeVisible()
+    await expect(page.getAllByRole('main')).toHaveLength(1)
     await expect(
       page.getByRole('searchbox', { name: 'Encontrar pessoas' }),
     ).toBeVisible()

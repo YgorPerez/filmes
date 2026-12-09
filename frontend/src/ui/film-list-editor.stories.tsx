@@ -40,6 +40,15 @@ type Story = StoryObj<typeof meta>
 
 const { films } = LIST_EDITOR
 
+/** The films the form posts, in order, each with its note. */
+const posted = (canvasElement: HTMLElement) => {
+  const form = canvasElement.querySelector<HTMLFormElement>(
+    'form[action="/lista/salvar"]',
+  )
+  const data = new FormData(form ?? undefined)
+  return data.getAll('filme').map((film, i) => [film, data.getAll('nota')[i]])
+}
+
 export const Numbered: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -52,6 +61,23 @@ export const Numbered: Story = {
       page.getAllByRole('heading', { level: 3 })[0],
     ).toHaveTextContent('Os Milagres')
     await expect(page.getByText(LIST_EDITOR.unsaved)).toBeVisible()
+    // At the end, the focus goes to the arrow that still moves it.
+    await userEvent.keyboard('{Enter}')
+    await expect(
+      page.getByRole('button', { name: films.up('O Farol de Areia (2012)') }),
+    ).toHaveFocus()
+    await expect(posted(canvasElement)).toEqual([
+      ['tt9000601', ''],
+      ['tt9000102', ''],
+      ['tt9000101', 'O farol no fim.'],
+    ])
+    await expect(
+      page.getByText(/O Farol de Areia \(2012\) no 3º lugar de 3/u),
+    ).toBeInTheDocument()
+    await userEvent.click(
+      page.getByRole('button', { name: films.up('Maré Baixa (2015)') }),
+    )
+    await expect(posted(canvasElement)[0]?.[0]).toBe('tt9000102')
   },
 }
 
@@ -115,13 +141,20 @@ export const TouchDrag: Story = {
         page.getByRole('button', { name: films.up('O Farol de Areia (2012)') }),
       ).toHaveFocus(),
     )
-    const posted = [
-      ...canvasElement.querySelectorAll<HTMLInputElement>('input[name=filme]'),
-    ].map((input) => input.value)
-    await expect(posted).toEqual(['tt9000601', 'tt9000102', 'tt9000101'])
+    const order = () => posted(canvasElement).map(([film]) => film)
+    await expect(order()).toEqual(['tt9000601', 'tt9000102', 'tt9000101'])
+    await expect(
+      page.getByText('O Farol de Areia (2012) no 3º lugar de 3.'),
+    ).toBeInTheDocument()
     const bar = page.getByRole('status')
     await expect(bar).toHaveTextContent(LIST_EDITOR.unsaved)
     await expect(bar.parentElement).toHaveClass('sticky')
+    // A drag that ends in its own place changes nothing.
+    const again = canvasElement.querySelector('[data-drag-handle]')
+    if (!again) throw new Error('handle missing')
+    await fireEvent.pointerDown(again, { ...touch, button: 0 })
+    await fireEvent.pointerUp(window, touch)
+    await expect(order()).toEqual(['tt9000601', 'tt9000102', 'tt9000101'])
   },
 }
 
@@ -202,5 +235,19 @@ export const FiveHundred: Story = {
     await expect(
       canvasElement.querySelectorAll('input[name=filme]'),
     ).toHaveLength(500)
+    // A move posts every film from the state, with the notes of the rows
+    // that are not drawn.
+    await userEvent.click(
+      within(canvasElement).getByRole('button', {
+        name: films.down('Filme 1 (1950)'),
+      }),
+    )
+    const sent = posted(canvasElement)
+    await expect(sent).toHaveLength(500)
+    await expect(sent.slice(0, 2)).toEqual([
+      ['tt9100001', ''],
+      ['tt9100000', 'Nota do filme 1.'],
+    ])
+    await expect(sent[497]).toEqual(['tt9100497', 'Nota do filme 498.'])
   },
 }

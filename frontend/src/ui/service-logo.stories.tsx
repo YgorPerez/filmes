@@ -14,7 +14,28 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-export const Logo: Story = {}
+/** The logo, with its name as the text when nothing beside it writes it. */
+export const Logo: Story = {
+  args: { labelled: true },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('img', { name: 'Netflix' }).tagName,
+    ).toBe('IMG')
+  },
+}
+
+/** Beside a written name the initials are decoration: no image, no text. */
+export const BesideName: Story = {
+  args: { name: 'Max', logo: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole('img')).toBeNull()
+    await expect(canvasElement.textContent).toBe('')
+    await expect(canvasElement.querySelector('[data-logo]')).toHaveAttribute(
+      'data-initials',
+      'M',
+    )
+  },
+}
 
 /** TMDB has no logo: the initials, with the name for a screen reader. */
 export const NoLogo: Story = {

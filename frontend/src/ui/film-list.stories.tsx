@@ -64,8 +64,22 @@ export const Visitor: Story = {
     await expect(
       page.getByRole('heading', { level: 2, name: /^1º O Farol/ }),
     ).toBeVisible()
+    await expect(
+      page.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
+    ).toEqual([
+      '1º O Farol de Areia (2012)',
+      '2º Os Milagres (2019)',
+      `3º ${LIST.items[2]?.title} (2015)`,
+    ])
     await expect(page.getByText(/O farol no fim/)).toBeVisible()
+    // The way back is her Perfil, at her Listas.
+    await expect(
+      page.getByRole('link', { name: 'Lista de Ana' }),
+    ).toHaveAttribute('href', '/u/ana#listas')
     await expect(page.queryByRole('button')).toBeNull()
+    await expect(page.queryByRole('link', { name: FILM_LIST.edit })).toBeNull()
+    // A visitor has no film page to open: `/filme` is behind the login.
+    await expect(page.queryByRole('link', { name: /O Farol/ })).toBeNull()
   },
 }
 
@@ -77,6 +91,14 @@ export const AnotherPessoa: Story = {
       page.getByRole('button', { name: FILM_LIST.clone }),
     ).toBeVisible()
     await expect(page.queryByText('1º')).toBeNull()
+    // Each film opens its page for whoever is logged in (#1039).
+    await expect(
+      page.getByRole('link', { name: 'O Farol de Areia (2012)' }),
+    ).toHaveAttribute('href', '/filme/tt9000101')
+    await expect(canvasElement.querySelector('input[name=id]')).toHaveAttribute(
+      'value',
+      'farois-1',
+    )
   },
 }
 
@@ -136,6 +158,20 @@ export const Shelf: StoryObj<typeof ListShelf> = {
       page.getByRole('link', { name: 'Para rever' }),
     ).toHaveAttribute('href', '/u/ana/lista/b')
     await expect(page.getByText('0 filmes')).toBeVisible()
+    await expect(page.getByText('3 filmes')).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: FILM_LIST.shelf.mine }),
+    ).toHaveAttribute('href', '/listas')
+  },
+}
+
+/** A Perfil with no public Lista says so. */
+export const EmptyShelf: StoryObj<typeof ListShelf> = {
+  render: () => <ListShelf lists={[]} href={() => ''} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('Nenhuma Lista pública ainda.'),
+    ).toBeVisible()
   },
 }
 

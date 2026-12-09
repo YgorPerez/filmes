@@ -37,6 +37,53 @@ export const Items: Story = {
     await userEvent.click(page.getByText(FEED.spoiler))
     await expect(spoiler).toBeVisible()
     await expect(page.getByText(FEED.end)).toBeVisible()
+    // Who and what, each leading to the Perfil.
+    await expect(
+      page
+        .getAllByRole('link', { name: 'Beto viu' })
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/u/beto', '/u/beto'])
+    await expect(page.getByRole('link', { name: 'Caio reviu' })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Caio criou uma Lista' }),
+    ).toBeVisible()
+    await expect(page.getByText('7 filmes · numerada')).toBeVisible()
+    await expect(page.getByText('O Farol de Areia · Quermesse')).toBeVisible()
+    // A long Resenha is cut short.
+    await expect(page.getByText(/O farol no fim/u).textContent).toMatch(/…$/u)
+    // Never the day she wrote it (#1108); a Lista has its own day.
+    await expect(page.queryByText(/20 nov 2026/u)).toBeNull()
+    await expect(page.getByText('19 nov 2026')).toBeVisible()
+    // The title and the button open the entry's page (#1039).
+    await expect(
+      page.getAllByRole('link', { name: 'Curtir e comentar' })[0],
+    ).toHaveAttribute('href', '/u/beto/diario/2026-11-20-2')
+    await expect(
+      page.getByRole('link', { name: 'O Farol de Areia' }),
+    ).toHaveAttribute('href', '/u/beto/diario/2026-11-20-2')
+    await expect(page.getByText('2 curtidas · 1 comentário')).toBeVisible()
+  },
+}
+
+/** A Lista that changed says so, and leads to its page. */
+export const ChangedList: Story = {
+  args: {
+    page: {
+      items: FEED_ITEMS.filter((item) => item.kind === 'list').map((item) => ({
+        ...item,
+        list: { ...item.list, created: false },
+      })),
+      next: null,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('link', { name: 'Caio mudou uma Lista' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Ver a Lista' }).getAttribute('href'),
+    ).toMatch(/^\/u\/caio\/lista\//u)
   },
 }
 
@@ -98,10 +145,12 @@ export const MoreFailed: Story = {
     page: { items: FEED_ITEMS.slice(0, 2), next: 'next' },
     more: { more: fn(), loading: false, failed: true },
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const page = within(canvasElement)
     await expect(page.getByText(FEED.failed)).toBeVisible()
-    await expect(page.getByRole('button', { name: FEED.retry })).toBeVisible()
+    // It asks for the page again by hand.
+    await userEvent.click(page.getByRole('button', { name: FEED.retry }))
+    await expect(args.more?.more).toHaveBeenCalled()
   },
 }
 

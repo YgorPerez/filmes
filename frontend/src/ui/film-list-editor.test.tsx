@@ -68,40 +68,6 @@ const posted = (container: HTMLElement) => {
   return data.getAll('filme').map((film, i) => [film, data.getAll('nota')[i]])
 }
 
-it('moves a film by its arrows, keeping the focus on it, and posts the order', async () => {
-  const user = userEvent.setup({ delay: null })
-  const { container } = render(<FilmListEditor list={LIST} search={null} />)
-  await user.click(
-    screen.getByRole('button', { name: 'Descer O Farol de Areia (2012)' }),
-  )
-  expect(posted(container)).toEqual([
-    ['tt9000102', ''],
-    ['tt9000101', 'O mar.'],
-    ['tt9000103', ''],
-  ])
-  expect(document.activeElement?.getAttribute('aria-label')).toBe(
-    'Descer O Farol de Areia (2012)',
-  )
-  // At the end, the focus goes to the arrow that still moves it.
-  await user.keyboard('{Enter}')
-  expect(document.activeElement?.getAttribute('aria-label')).toBe(
-    'Subir O Farol de Areia (2012)',
-  )
-  expect(posted(container).map(([film]) => film)).toEqual([
-    'tt9000102',
-    'tt9000103',
-    'tt9000101',
-  ])
-  expect(
-    screen.getByText(/O Farol de Areia \(2012\) no 3º lugar de 3/),
-  ).toBeTruthy()
-  expect(screen.getByText('Há mudanças não salvas.')).toBeTruthy()
-  await user.click(
-    screen.getByRole('button', { name: 'Subir Maré Baixa (2015)' }),
-  )
-  expect(posted(container)[0]?.[0]).toBe('tt9000102')
-})
-
 it('takes a film out, edits a note and numbers only a numbered Lista', async () => {
   const user = userEvent.setup({ delay: null })
   const { container } = render(<FilmListEditor list={LIST} search={null} />)
@@ -195,52 +161,8 @@ it('puts a film of the search at the end, once', async () => {
   expect(screen.getByText(/já está na Lista/)).toBeTruthy()
 })
 
-/** jsdom lays nothing out: each row is 100 px high, one under another. */
-function layRows() {
-  return vi
-    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-    .mockImplementation(function (this: HTMLElement) {
-      const top = Number(this.dataset.listIndex ?? 0) * 100
-      return DOMRect.fromRect({ x: 0, y: top, width: 300, height: 100 })
-    })
-}
-
 const pointer = (type: string, clientY = 0) =>
   window.dispatchEvent(new MouseEvent(type, { clientY }))
-
-it('drags a film by its handle with a finger, where it lands', () => {
-  const laid = layRows()
-  const { container } = render(<FilmListEditor list={LIST} search={null} />)
-  const grips = container.querySelectorAll('[data-drag-handle]')
-  fireEvent.pointerDown(grips[2]!, { pointerType: 'touch' })
-  act(() => {
-    pointer('pointermove', 10)
-  })
-  act(() => {
-    pointer('pointerup')
-  })
-  expect(posted(container).map(([film]) => film)).toEqual([
-    'tt9000103',
-    'tt9000101',
-    'tt9000102',
-  ])
-  // The focus stays on the film moved, and the move is said.
-  expect(document.activeElement?.getAttribute('aria-label')).toContain(
-    'Quermesse',
-  )
-  expect(screen.getByText('Quermesse no 1º lugar de 3.')).toBeTruthy()
-  // Salvar and the warning stay at the bottom of the screen.
-  expect(screen.getByRole('status').parentElement?.className).toContain(
-    'sticky',
-  )
-  // A drag that ends in its own place changes nothing.
-  fireEvent.pointerDown(grips[0]!, { pointerType: 'touch' })
-  act(() => {
-    pointer('pointerup')
-  })
-  expect(posted(container).map(([film]) => film)[0]).toBe('tt9000103')
-  laid.mockRestore()
-})
 
 it('scrolls the window while a film is dragged near its edges', () => {
   vi.useFakeTimers({
@@ -302,34 +224,6 @@ it('says a refusal, and deletes in a second step', () => {
       .getByRole('link', { name: 'Ver como os outros veem' })
       .getAttribute('href'),
   ).toBe('/u/ana/lista/far%C3%B3is-1')
-})
-
-// jsdom measures every row as 0 px high, so which rows are drawn is the
-// story's to check (FiveHundred, in a browser); here, what the form posts:
-// every film, and the note of the first, whose row is off the page.
-it('posts every film of a long Lista from the state', async () => {
-  const user = userEvent.setup({ delay: null })
-  const items = Array.from({ length: 500 }, (_, i) => ({
-    film: `tt${String(9100000 + i)}`,
-    title: `Filme ${i + 1}`,
-    year: 2000,
-    note: i === 0 ? 'O primeiro.' : null,
-  }))
-  const { container } = render(
-    <FilmListEditor list={{ ...LIST, items }} search={null} />,
-  )
-  const first = container.querySelector('ol > li h3')?.textContent ?? ''
-  const at = Number(/(\d+)º/.exec(first)?.[1]) - 1
-  await user.click(
-    screen.getByRole('button', { name: `Descer Filme ${at + 1} (2000)` }),
-  )
-  const sent = posted(container)
-  expect(sent).toHaveLength(500)
-  expect(sent[0]).toEqual(['tt9100000', 'O primeiro.'])
-  expect(sent.slice(at, at + 2).map(([film]) => film)).toEqual([
-    `tt${String(9100000 + at + 1)}`,
-    `tt${String(9100000 + at)}`,
-  ])
 })
 
 it('asks before leaving with changes not saved, but not for a search nor Salvar (#968)', async () => {

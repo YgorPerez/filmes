@@ -18,7 +18,13 @@ type Story = StoryObj<typeof meta>
 export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // Inside /participar it is a section of the page.
+    await expect(
+      canvas.getByRole('heading', { level: 2, name: JOIN_CODE.title }),
+    ).toBeVisible()
     const field = canvas.getByRole('textbox', { name: /Código da Sessão/u })
+    await expect(field).not.toHaveAttribute('aria-invalid')
+    await expect(field).not.toHaveAttribute('aria-describedby')
     await userEvent.type(field, 'k7p3xm')
     await expect(field).toHaveValue('k7p3xm')
     await expect(
@@ -49,6 +55,13 @@ export const Unknown: Story = {
         name: JOIN_CODE.title,
       }),
     ).toBeVisible()
+    const field = within(canvasElement).getByRole('textbox', {
+      name: /Código da Sessão/u,
+    })
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(field).toHaveAccessibleDescription(
+      JOIN_CODE.refusals.inexistente,
+    )
   },
 }
 
