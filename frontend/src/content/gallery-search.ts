@@ -123,15 +123,16 @@ export function offerField(chosen: ReadonlyArray<string>): string | undefined {
   return field === '' || field === DEFAULT_OFFERS.join(',') ? undefined : field
 }
 
-/** The offers that count for the query: its own, or the default. */
-export const offersOf = (
-  search: Pick<GallerySearch, 'oferta'>,
-): ReadonlyArray<GalleryOffer> =>
-  search.oferta === undefined
-    ? DEFAULT_OFFERS
-    : GALLERY_OFFERS.filter((offer) =>
-        search.oferta?.split(',').includes(offer),
-      )
+/** The offers that count for the query: its own, or the default. A
+ * form's repeated `oferta` reaches a first render as a list, before the
+ * address is rewritten as a comma list. */
+export function offersOf(search: {
+  readonly oferta?: string | ReadonlyArray<string>
+}): ReadonlyArray<GalleryOffer> {
+  if (search.oferta === undefined) return DEFAULT_OFFERS
+  const chosen = [search.oferta].flat().flatMap((value) => value.split(','))
+  return GALLERY_OFFERS.filter((offer) => chosen.includes(offer))
+}
 
 /** The address's `oferta` (a form's repeated field, or a comma list),
  * which only a service filter reads: with none on, it is dropped. */
