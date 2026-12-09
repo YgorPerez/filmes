@@ -21,7 +21,9 @@ import {
   FilmTaste,
 } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
+import { sectionsOf, SECTION_IDS, SECTION_SCROLL } from './film-sections'
 import { FilmViewDetails } from './film-view-details'
+import { FilmShortcuts, FilmSignIn } from './film-view-open'
 import { FilmViewWatch } from './film-view-watch'
 import { FriendsWatched } from './friends-watched'
 import { ShowSeasons } from './show-seasons'
@@ -58,6 +60,11 @@ export type FilmViewProps = {
   done?: ShowDone
   /** The title's heading: `h1` on the page, `h2` in the sheet. */
   heading?: 'h1' | 'h2'
+  /** The page's whole address (#1175): with it, the shortcuts to the
+   * sections and the share button under the title. The sheet has none. */
+  address?: string
+  /** Nobody is logged in (#1175): the way in where her part would be. */
+  visitor?: boolean
 }
 
 const factsOf = (page: FilmPage) =>
@@ -100,6 +107,8 @@ export function FilmView({
   refusal,
   done,
   heading = 'h1',
+  address,
+  visitor = false,
 }: FilmViewProps) {
   const { viewer } = page
   const { ageRating } = page.details
@@ -111,21 +120,25 @@ export function FilmView({
         film={headerFilm(page)}
         badge={ageRating ? <AgeRating rating={ageRating} /> : undefined}
       />
-      {viewer ? (
-        <ViewerPart
-          page={page}
-          viewer={viewer}
-          notice={notice}
-          refusal={refusal}
+      {address && (
+        <FilmShortcuts
+          sections={sectionsOf(page, providers)}
+          url={address}
+          title={page.title}
         />
-      ) : (
-        <FilmActionStatus notice={notice} refusal={refusal} kind={page.kind} />
       )}
+      <OwnPart
+        page={page}
+        notice={notice}
+        refusal={refusal}
+        visitor={visitor}
+      />
       <FilmViewWatch providers={providers} />
       {page.synopsis && (
         <p
+          id={SECTION_IDS.synopsis}
           lang={page.synopsisLanguage === 'en' ? 'en' : undefined}
-          className="max-w-[65ch] text-body-l text-pretty"
+          className={`max-w-[65ch] text-body-l text-pretty ${SECTION_SCROLL}`}
         >
           {page.synopsis}
         </p>
@@ -146,6 +159,29 @@ export function FilmView({
       <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
     </article>
   )
+}
+
+/** Under the head: her part; for a visitor, the way in (#1175); and with
+ * no viewer otherwise (the sheet of a read that had none), only what the
+ * last action said. */
+function OwnPart({
+  page,
+  notice,
+  refusal,
+  visitor,
+}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal'> & { visitor: boolean }) {
+  if (page.viewer)
+    return (
+      <ViewerPart
+        page={page}
+        viewer={page.viewer}
+        notice={notice}
+        refusal={refusal}
+      />
+    )
+  if (visitor)
+    return <FilmSignIn back={titlePath(page.id, page.kind)} kind={page.kind} />
+  return <FilmActionStatus notice={notice} refusal={refusal} kind={page.kind} />
 }
 
 /** Her part: what she does most with the film, then what the app knows
@@ -279,7 +315,11 @@ function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
   const shown = lines.slice(0, SHOWN_LINES)
   const folded = lines.slice(SHOWN_LINES)
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
+    <section
+      id={SECTION_IDS.why}
+      aria-labelledby={id}
+      className={`flex flex-col gap-3 ${SECTION_SCROLL}`}
+    >
       <div className="flex flex-col gap-1">
         <h2 id={id} className="text-title-m">
           {title}

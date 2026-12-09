@@ -32,6 +32,19 @@ it('gives the film with the Dono’s own Nota, and unknown out of the Catálogo'
   })
 })
 
+it('with nobody logged in, gives the Catálogo’s part and nothing of a Pessoa (#1175)', async () => {
+  const fixture = useFixture()
+  await withEngine(fixture.vars, async (run) => {
+    const page = await filmPageFor(run, 'tt9000101', null)
+    const unknown = await filmPageFor(run, 'tt0000000', null)
+
+    expect(page).toMatchObject({ title: 'O Farol de Areia', viewer: null })
+    // Bruno rated it 10: neither he nor his Nota is anywhere on the page.
+    expect(JSON.stringify(page)).not.toMatch(/bruno|Bruno/)
+    expect(unknown).toBe('unknown')
+  })
+})
+
 it('an engine that cannot run is null, and the error is logged', async () => {
   const fixture = useFixture()
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -5,7 +5,7 @@ import type { PushStatus } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { OutsideShell } from './outside-shell'
-import { AppShell, PublicNotFound, PublicShell } from './shell'
+import { AppShell, OpenShell, PublicNotFound, PublicShell } from './shell'
 
 afterEach(cleanup)
 
@@ -180,6 +180,30 @@ describe('OutsideShell', () => {
       ['filmes', '/'],
       ['Créditos das fontes', '/creditos'],
     ])
+  })
+})
+
+describe('OpenShell (#1175)', () => {
+  it('sends a visitor’s Entrar back to the page, and frames a Dono in the app with the strip', () => {
+    const back = '/entrar?voltar=%2Ffilme%2Ftt1'
+    render(
+      <OpenShell owner={null} path="/filme/tt1" signIn={back}>
+        <main>o filme</main>
+      </OpenShell>,
+    )
+    expect(
+      screen.getByRole('link', { name: 'Entrar' }).getAttribute('href'),
+    ).toBe(back)
+    expect(screen.queryByRole('navigation', { name: 'Principal' })).toBeNull()
+    cleanup()
+    render(
+      <OpenShell owner={BRUNO} path="/filme/tt1" alert={ALERT} signIn={back}>
+        <main>o filme</main>
+      </OpenShell>,
+    )
+    expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull()
+    expect(current()).toEqual(['Explorar'])
+    expect(screen.getByRole('alert')).toBeTruthy()
   })
 })
 

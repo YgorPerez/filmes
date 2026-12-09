@@ -5,6 +5,8 @@
 // a Dona follows another, who wrote a public Diário entry of the film,
 // sees it on the film's page and opens the Diário's form for the film from
 // there. Opened from a Cartaz, the way back names the Sessão (#1087).
+// Logged out (#1175), the page shows the Catálogo's part, `noindex`, with
+// the shortcuts and the share link; an action leads to Entrar and back.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { diaryAdd, diaryList, recommendSession } from '@filmes/engine'
@@ -214,4 +216,73 @@ test('an action in the Galeria sheet shows on the page it opens, which goes back
   await expect(back).toHaveText('Galeria')
   await back.click()
   await expect(page).toHaveURL(/\/galeria$/)
+})
+
+test('a visitor reads the Catálogo’s part, and an action leads to Entrar and back', async ({
+  page,
+}, info) => {
+  const response = await page.goto('/filme/tt9000101')
+  expect(response?.status()).toBe(200)
+  expect(response?.headers()['x-robots-tag']).toBe('noindex')
+
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'O Farol de Areia' }),
+  ).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
+    0,
+  )
+  // Bruno rated it: nothing of his, nor of anyone's, is on the page.
+  const html = await page.content()
+  expect(html).toContain('<meta name="robots" content="noindex"')
+  expect(html).not.toMatch(/bruno/i)
+  await expect(page.getByText(/Sua nota|Nota prevista/)).toHaveCount(0)
+  const shortcuts = page.getByRole('navigation', { name: 'Nesta página' })
+  await expect(shortcuts.getByRole('link', { name: 'Ficha' })).toHaveAttribute(
+    'href',
+    '#ficha',
+  )
+  await expect(shortcuts.getByRole('link', { name: 'Por que' })).toHaveCount(0)
+  // The button is the hydrated page's; before it, the field with the link.
+  await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()
+  await snap(page, info, 'filme-visitante')
+
+  await page
+    .getByRole('region', { name: 'Você e este filme' })
+    .getByRole('link', { name: /Dar nota/ })
+    .click()
+  await expect(page).toHaveURL(/\/entrar\?voltar=%2Ffilme%2Ftt9000101$/)
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page).toHaveURL(/\/filme\/tt9000101$/)
+  await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
+  await expect(
+    page.getByRole('navigation', { name: 'Nesta página' }).getByRole('link', {
+      name: 'Por que',
+    }),
+  ).toHaveAttribute('href', '#por-que')
+})
+
+test('without JavaScript, a visitor has the link in a field and the shortcuts', async ({
+  browser,
+  page,
+}, info) => {
+  const context = await browser.newContext({
+    viewport: page.viewportSize(),
+    isMobile: info.project.name === 'mobile',
+    javaScriptEnabled: false,
+  })
+  const plain = await context.newPage()
+  try {
+    await plain.goto('/serie/tt9050701')
+    await expect(plain.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(
+      plain.getByRole('textbox', { name: 'Link desta página, para copiar' }),
+    ).toHaveValue(/^http.+\/serie\/tt9050701$/)
+    await expect(
+      plain.getByRole('region', { name: 'Você e esta série' }),
+    ).toBeVisible()
+  } finally {
+    await context.close()
+  }
 })

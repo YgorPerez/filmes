@@ -146,6 +146,31 @@ export function AppShell({
   )
 }
 
+/** The frame of a page anyone opens, for whoever looks: a visitor's bar
+ * with "Entrar" (leading to `signIn`, when the login comes back to the
+ * page), or a Dono's app shell at `path`, with the admin's push strip. A
+ * title's page (#1175) and, through `PublicShell`, the Perfil's. */
+export function OpenShell({
+  owner,
+  path,
+  alert = null,
+  signIn = true,
+  children,
+}: {
+  owner: ShellOwner | null
+  path: string
+  alert?: PushStatus | null
+  signIn?: string | true
+  children: ReactNode
+}) {
+  if (!owner) return <OutsideShell signIn={signIn}>{children}</OutsideShell>
+  return (
+    <AppShell owner={owner} path={path} alert={alert}>
+      {children}
+    </AppShell>
+  )
+}
+
 /** The frame of a public page (the Perfil and its lists, #594, #599) for
  * whoever looks: a visitor's bar with "Entrar", or a Dono's app shell,
  * under Você on her own Perfil and Amigos on anyone else's. */
@@ -159,15 +184,10 @@ export function PublicShell({
   handle: string
   children: ReactNode
 }) {
-  if (!owner) return <OutsideShell signIn>{children}</OutsideShell>
   return (
-    <AppShell
-      owner={owner}
-      path={`/u/${encodeURIComponent(handle)}`}
-      alert={null}
-    >
+    <OpenShell owner={owner} path={`/u/${encodeURIComponent(handle)}`}>
       {children}
-    </AppShell>
+    </OpenShell>
   )
 }
 

@@ -18,7 +18,9 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // the Galeria's sheet shows. The column is the phone's first, 16px
 // gutters, and keeps the tab bar's room at the foot. Over it, the way back:
 // to the page she came from in the app (the Galeria, the Cartaz, a
-// search), else to Explorar (#1039).
+// search), else to Explorar (#1039). Anyone opens it (#1175): a visitor
+// reads the Catálogo's part in the outside shell, with no way back into
+// the app.
 
 const MAIN =
   'mx-auto flex w-full max-w-[720px] flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:pt-6'
@@ -35,6 +37,8 @@ export function FilmScreen({
   friends = null,
   providers = null,
   done,
+  address,
+  visitor = false,
 }: {
   page: FilmPage | null
   notice?: FilmNotice
@@ -42,11 +46,16 @@ export function FilmScreen({
   friends?: FriendsWatchedData | null
   providers?: WatchProviders | null
   done?: ShowDone
+  /** The page's whole address, for its share button (#1175). */
+  address?: string
+  /** Nobody is logged in (#1175): the Catálogo's part, with the way in,
+   * and no way back into the app. */
+  visitor?: boolean
 }) {
   const back = useBack(BACK_TO_EXPLORE)
   return (
     <main className={MAIN}>
-      <ScreenBackLink back={back} />
+      {!visitor && <ScreenBackLink back={back} />}
       {page === null ? (
         <div className="py-10">
           <EmptyState icon="alert" title={FILM_PAGE.unavailableTitle}>
@@ -61,6 +70,8 @@ export function FilmScreen({
           notice={notice}
           refusal={refusal}
           done={done}
+          address={address}
+          visitor={visitor}
         />
       )}
     </main>
@@ -68,10 +79,10 @@ export function FilmScreen({
 }
 
 /** The page while its film loads (#990). */
-export function FilmScreenSkeleton() {
+export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
   return (
     <main className={MAIN}>
-      <ScreenBackLink back={BACK_TO_EXPLORE} />
+      {!visitor && <ScreenBackLink back={BACK_TO_EXPLORE} />}
       <FilmViewSkeleton />
     </main>
   )
