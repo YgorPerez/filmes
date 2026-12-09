@@ -77,11 +77,13 @@ const appEnv = (
   ].join(' ')
 
 // Playwright starts the web servers one after the other: the first file's
-// builds the app, and the others serve that build.
+// builds the app, and the others serve that build. With `E2E_BUILT`, the
+// build is already there (CI builds in a step of its own, #1192).
+const build = process.env.E2E_BUILT ? '' : 'pnpm build && '
 const appServers = E2E_FILES.map((file, index) => {
   const server = serverOf(file)
   return {
-    command: `${index === 0 ? 'pnpm build && ' : ''}${appEnv(server, file)} node .output/server/index.mjs`,
+    command: `${index === 0 ? build : ''}${appEnv(server, file)} node .output/server/index.mjs`,
     url: `${server.origin}/entrar`,
     reuseExistingServer: false,
     stdout: 'ignore' as const,
