@@ -30,7 +30,9 @@ describe('Login', () => {
 
   it('says what the site is for and who gets in, before a trip to Google', () => {
     const html = renderToStaticMarkup(<Login />)
-    expect(html).toContain(LOGIN.taglineLabel)
+    expect(html).toContain(LOGIN.intro.lead)
+    // No overline sentence over the heading (#1239).
+    expect(html).not.toContain('text-overline')
     expect(html).toMatch(/<h1 id="entrar"[^>]*>Entrar<\/h1>/u)
     expect(html).toContain(LOGIN.access)
     // The lead says what she gets there, not the button again.

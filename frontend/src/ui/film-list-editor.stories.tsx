@@ -81,7 +81,7 @@ export const Numbered: Story = {
   },
 }
 
-/** From `sm` up, each film is one line (#1107): the title, "+ nota" and
+/** From `sm` up, each film is one line (#1107): the title, "+ comentário" and
  * the buttons side by side; a note written goes under its line. On a
  * phone, the three lines of before. */
 export const OneLinePerFilm: Story = {

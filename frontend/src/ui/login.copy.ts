@@ -3,10 +3,6 @@ import type { TraktError } from '#/content/trakt-form'
 
 export const LOGIN = {
   title: 'Entrar',
-  /** The shelf label over the card: what the site is for, before the
-   * visitor has to know anything else. */
-  tagline: ['Filme pra hoje', 'Pra sala toda'],
-  taglineLabel: 'Filme pra hoje, pra sala toda.',
   /** Above the card, for whoever arrives without knowing the site
    * (#921): what it does, a Cartaz to look at, and the three steps. */
   intro: {
