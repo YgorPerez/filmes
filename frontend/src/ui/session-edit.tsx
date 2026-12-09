@@ -14,12 +14,11 @@ import {
   ACTION_BAR_LINE,
   Constraints,
   Duration,
-  presentOf,
-  requestOf,
   SeriesOrder,
   useChosenFilms,
 } from './new-session'
-import { Adjust, ADJUST_IDS, AdjustSection } from './adjust'
+import { Adjust, AdjustSection } from './adjust'
+import { ADJUST_IDS, presentOf, requestOf } from './request-summary'
 import { adjustRefused } from './request-limits'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { RequestChoices } from './request-choices'
@@ -170,6 +169,16 @@ const askedOf = (
  * form, and a line of what this edit changes so far, against the form as
  * it came (`asked` now, `base` then; both null before the JavaScript).
  * While it posts, the line says the list is being redone (#1084). */
+/** What the edit adds to and takes from the request as it came. */
+function changedLine(asked: readonly string[], base: readonly string[]) {
+  const before = new Set(base)
+  const now = new Set(asked)
+  return SESSION_EDIT.changed(
+    asked.filter((item) => !before.has(item)),
+    base.filter((item) => !now.has(item)),
+  )
+}
+
 function SaveBar({
   asked,
   base,
@@ -182,10 +191,7 @@ function SaveBar({
   const line = redoing
     ? SESSIONS.editAttendees.redoing
     : asked && base
-      ? SESSION_EDIT.changed(
-          asked.filter((item) => !base.includes(item)),
-          base.filter((item) => !asked.includes(item)),
-        )
+      ? changedLine(asked, base)
       : ''
   return (
     <div data-action-bar="" className={ACTION_BAR}>

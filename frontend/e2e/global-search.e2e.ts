@@ -5,7 +5,7 @@
 // the box is a plain GET to `/buscar`. Read only.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { expect, loginAsBruno, snap, tab, test } from './support'
+import { expect, loginAsBruno, reactHydrated, snap, tab, test } from './support'
 
 test('Bruno types a title in Explorar and lands on the film', async ({
   page,
@@ -44,6 +44,8 @@ test('a Série de TV comes in the list and on /buscar (#1042)', async ({
   const box = page.getByRole('combobox', {
     name: 'Buscar filmes, séries e pessoas',
   })
+  // Typed before the page hydrates, the text is lost on a busy machine.
+  await reactHydrated(box)
   await box.pressSequentially('vila serena')
   const show = page.getByRole('option', { name: /^Vila Serena/ })
   await expect(show).toBeVisible()
@@ -65,6 +67,8 @@ test('Enter opens the results page, whose rows lead to the pages', async ({
   const box = page.getByRole('combobox', {
     name: 'Buscar filmes, séries e pessoas',
   })
+  // Typed before the page hydrates, the text is lost on a busy machine.
+  await reactHydrated(box)
   await box.fill('helena')
   await box.press('Enter')
 

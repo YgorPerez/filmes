@@ -26,6 +26,7 @@ import { labelIn, listGroups } from './list-filter-groups'
 import { useCount, useLearned } from './list-filters'
 import { durationOf, movedSteps } from './preset-summary'
 import { limitsOf } from './request-limits'
+import { ADJUST_IDS, choicesOf, JUMPS } from './request-summary'
 import { SEED_GRID } from './seed-grid.copy'
 import { tagsSummary } from './tag-chips'
 import { TagPicker } from './tag-picker'
@@ -99,22 +100,6 @@ function useFormData() {
   return { form, data, setData, attach }
 }
 
-/** The count, the Regra and the Série na ordem off their defaults. */
-export function choicesOf(data: FormData): string[] {
-  const text = (name: string) => {
-    const value = data.get(name)
-    return typeof value === 'string' ? value.trim() : ''
-  }
-  const count = Number(text('quantos'))
-  const rule = text('regra') as keyof typeof ADJUST.rules
-  const series = text('serie') as keyof typeof ADJUST.seriesOrders
-  return [
-    count > 0 ? ADJUST.listOf(count) : null,
-    ADJUST.rules[rule] ?? null,
-    ADJUST.seriesOrders[series] ?? null,
-  ].filter((item): item is string => item !== null)
-}
-
 /** A section of the sheet: its title, then its fields. The sections are
  * the sheet's one level of structure (#1158): a rule and room between
  * them, an `h3` each under the sheet's `h2`, and what is inside one (a
@@ -151,19 +136,6 @@ const ADJUST_SECTION =
   'flex scroll-mt-16 flex-col gap-xl py-8 first:pt-0 last:pb-0'
 
 const ADJUST_TITLE = 'font-display text-title'
-
-/** The sections the jump row names, in the sheet's order. */
-const JUMPS = ['panel', 'filters', 'similar', 'people', 'constraints'] as const
-
-/** Where each lands: the section's id (the people's group is a filter
- * group, named by its heading). */
-export const ADJUST_IDS = {
-  panel: 'ajustar-painel',
-  filters: 'ajustar-filtros',
-  similar: 'ajustar-parecido',
-  people: 'filtro-people',
-  constraints: 'ajustar-restricoes',
-} as const satisfies Record<(typeof JUMPS)[number], string>
 
 /** The jump row, stuck to the top of the sheet's scroll (#1158): the
  * sheet is eight screens tall on a phone, and its last sections are the
