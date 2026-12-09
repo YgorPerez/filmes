@@ -26,11 +26,14 @@ export const WithTitle: Story = {
   },
 }
 
-/** Too narrow for the title: its initial. */
+/** A narrow tape writes the title too, set smaller: never a lone initial,
+ * which beside a rank reads as a number ("O" as 0, #1225). */
 export const Small: Story = {
   args: { small: true, className: 'w-[48px]' },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('U')).toBeVisible()
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Um Sonho de Liberdade')).toBeVisible()
+    await expect(canvas.queryByText('U')).toBeNull()
   },
 }
 
@@ -64,7 +67,7 @@ export const NarrowLongTitle: Story = {
 }
 
 /** Small tapes with no width of their own, side by side: each one the
- * same 40px, whatever its initial (the group stats' "P", "I", "R", #1105). */
+ * same 40px, whatever its title (the group stats' "P", "I", "R", #1105). */
 export const SmallSameHeight: Story = {
   render: (args) => (
     <div className="flex items-start gap-2">

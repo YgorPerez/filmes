@@ -36,7 +36,7 @@ const chosenAndPulled = async (canvasElement: HTMLElement) => {
     'Iara2',
   ])
   await expect(
-    region('Mais trocados').getByText(/As Horas Lentas \(por Iara\)/),
+    region('Mais trocados').getByText(/As Horas Lentas \(por Iara\)/, { ignore: '[aria-hidden="true"]' }),
   ).toBeTruthy()
   await expect(region('Climas pedidos').getByText('leve')).toBeTruthy()
   await expect(region('Restrições pedidas').getByText('até 2h')).toBeTruthy()
@@ -136,7 +136,7 @@ export const TwoPresentes: Story = {
     const chosen = within(
       canvas.getByRole('region', { name: 'Filmes escolhidos' }),
     )
-    await expect(chosen.getByText('Quermesse')).toBeVisible()
+    await expect(chosen.getByText('Quermesse', { ignore: '[aria-hidden="true"]' })).toBeVisible()
     // The grid is both ways: Bruno's row and Iara's.
     await expect(canvas.getAllByText('82% · 14 filmes')).toHaveLength(2)
   },
