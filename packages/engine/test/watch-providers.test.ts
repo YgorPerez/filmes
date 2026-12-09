@@ -119,7 +119,9 @@ describe('watchProviders, for one film', () => {
       ],
     })
   })
+})
 
+describe('watchProviders, when TMDB has no answer', () => {
   test('a film TMDB does not know has no value, not an empty one', async () => {
     const fixture = useFixture()
 
