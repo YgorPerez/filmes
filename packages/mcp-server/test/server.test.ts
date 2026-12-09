@@ -29,6 +29,7 @@ describe('the server', () => {
         'content_notes',
         'releases',
         'shelves',
+        'tip',
         'film_details',
         'browse_catalog',
         'search_tags',
