@@ -50,10 +50,10 @@ const favorite = (
   films: readonly string[],
 ) => fixture.ok(favoritesSet({ person: who.person, films }), {}, who.as)
 
-// Em N Listas:
-test('lists the public Listas with the film, whom she follows first', async () => {
-  const fixture = useFixture()
-  const { ana, beto, caio, dani } = await four(fixture)
+const fiveLists = async (
+  fixture: Fixture,
+  { ana, beto, caio, dani }: Awaited<ReturnType<typeof four>>,
+) => {
   const ofCaio = await fixture.ok(
     listCreate({ title: 'Faróis', items: [{ film: FILM }, { film: OTHER }] }),
     {},
@@ -87,6 +87,13 @@ test('lists the public Listas with the film, whom she follows first', async () =
     {},
     dani.as,
   )
+  return { ofBeto, ofCaio }
+}
+
+// Em N Listas:
+test('lists the public Listas with the film, whom she follows first', async () => {
+  const fixture = useFixture()
+  const { ofBeto, ofCaio } = await fiveLists(fixture, await four(fixture))
 
   const lists = await fixture.ok(listsWithFilm({ film: FILM, viewer: 'ana' }))
 

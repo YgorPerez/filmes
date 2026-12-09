@@ -74,7 +74,9 @@ describe('the Dica', () => {
       first.map((_, i) => first.length - 1 - i),
     )
   })
+})
 
+describe('what the Dica is asked for', () => {
   test('a Clima keeps only its films, and a Série de TV comes when asked', async () => {
     const fixture = useFixture()
     const light = await top(fixture, {
