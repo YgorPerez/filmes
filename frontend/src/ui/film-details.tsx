@@ -59,13 +59,17 @@ const names = (list: ReadonlyArray<{ readonly name: string }>) =>
 
 /** People, each a link to her page when she has a QID. The comma stays
  * with the name before it (#1239): the link is an inline-block, and a
- * comma after one could start the next line. */
+ * comma after one could start the next line. The name inside the link
+ * still wraps, so a long one keeps to the column. */
 function People({ list }: { list: ReadonlyArray<DetailEntity> }) {
   return list.map((person, index) => (
     <span key={person.id || person.name}>
-      <span className="whitespace-nowrap">
+      <span className={person.id ? 'whitespace-nowrap' : undefined}>
         {person.id ? (
-          <a href={personHref(person.id)} className={PERSON_LINK}>
+          <a
+            href={personHref(person.id)}
+            className={`${PERSON_LINK} whitespace-normal`}
+          >
             {person.name}
           </a>
         ) : (

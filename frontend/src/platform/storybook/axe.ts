@@ -21,11 +21,18 @@ async function violations(theme: 'light' | 'dark') {
   )
 }
 
-/** The violations in both themes; the root goes back to no theme. */
+/** The violations in both themes; the root goes back to no theme. The
+ * colors change with no transition while axe looks: a control that fades
+ * its color (the segment, `--duration-state`) would otherwise be read
+ * halfway from one theme to the other (#1239). */
 export async function axeBothThemes() {
+  const still = document.createElement('style')
+  still.textContent = '*, *::before, *::after { transition: none !important; }'
+  document.head.append(still)
   try {
     return [...(await violations('light')), ...(await violations('dark'))]
   } finally {
     delete document.documentElement.dataset.theme
+    still.remove()
   }
 }

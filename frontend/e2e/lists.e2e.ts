@@ -70,7 +70,9 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await page.getByRole('checkbox', { name: 'Numerada' }).check()
   // An empty note is folded behind "+ comentário" (#1044).
   await page
-    .getByRole('button', { name: /^Escrever um comentário sobre O Farol de Areia/ })
+    .getByRole('button', {
+      name: /^Escrever um comentário sobre O Farol de Areia/,
+    })
     .click()
   await page
     .getByRole('textbox', { name: /^Comentário sobre O Farol de Areia/ })
