@@ -80,7 +80,7 @@ Adaptado do `AGENTS.md` do pesquisa-relacionamentos.
 
 ```sh
 pnpm install      # uma vez: o workspace inteiro, e o patch do @effect/tsgo no prepare
-pnpm check        # formato e lint (Oxfmt, Oxlint com tipos), tipos, testes com piso de cobertura, fallow e React Doctor
+pnpm check        # formato e lint (Oxfmt, Oxlint com tipos), tipos, testes com cobertura medida (sem piso), fallow e React Doctor
 pnpm --filter frontend e2e   # o app no Chrome da máquina
 pnpm test:stories # cada história do Storybook no Chrome, no celular e no desktop
 pnpm storybook    # o Storybook na porta 6006
@@ -92,13 +92,14 @@ O e2e do app (Playwright) faz o build, sobe o app com um Google falso (`frontend
 
 Precisa de pnpm e Node 24, que roda `.ts` direto, sem build. O CI do PR (`.github/workflows/pr.yml`) depende do alvo:
 
-- **PR para um `spec/*`:** só o que o diff afeta, pelo plano de `scripts/affected.ts`: formato, lint e tipos, a auditoria de supressões, o Vitest `--changed` nas pastas que o plano escolhe (tudo, quando o diff mexe no lockfile, num config ou no CI) e os specs de e2e da área que mudou (a tabela `E2E_BY_AREA`), sempre com o `login.e2e.ts` de fumaça. O harness do e2e, o núcleo do motor, o `config/` e a fixture rodam o e2e inteiro. Sem piso de cobertura, fallow nem React Doctor.
+- **PR para um `spec/*`:** só o que o diff afeta, pelo plano de `scripts/affected.ts`: formato, lint e tipos, a auditoria de supressões, o Vitest `--changed` nas pastas que o plano escolhe (tudo, quando o diff mexe no lockfile, num config ou no CI) e os specs de e2e da área que mudou (a tabela `E2E_BY_AREA`), sempre com o `login.e2e.ts` de fumaça. O harness do e2e, o núcleo do motor, o `config/` e a fixture rodam o e2e inteiro. Sem fallow nem React Doctor.
 - **PR para o `master`:** o `pnpm check` inteiro e o e2e inteiro, como antes.
 - **Toda noite** (`.github/workflows/nightly.yml`): a suíte inteira em cada `spec/*` ainda não mesclado no `master`.
 
 O gancho de push (`node scripts/install-hooks.ts`, uma vez por clone) roda a auditoria de supressões e só os testes do que o push mudou. O teto de supressões é zero (`.github/suppression-ceiling.json`).
 
 - Rode a menor prova do que você mudou antes da suíte inteira: o teste do arquivo que você mexeu, depois o `check`.
+- **Sem piso de cobertura.** O `check` mede a cobertura (o fallow lê o arquivo dela), mas nenhum número mínimo reprova o PR: não reponha `thresholds` nos `vite.config.ts`. Decisão do Dono de 2026-12-09 (mapa #1173).
 - Teste o comportamento, não a fiação. Um teste que precisa de timer ou sleep para passar está errado.
 - Uma supressão nova (`oxlint-disable`, `@ts-expect-error`) leva o motivo no mesmo comentário e cabe no teto, que é zero.
 - **Peso do JavaScript.** O que o `__root.tsx` importa e o que cada rota deixa fora do componente (`validateSearch`, `beforeLoad`, `head`, `staticData`) vai no pedaço de entrada, carregado em toda página, `/entrar` também: ali, só módulos pequenos (o `OutsideShell` de `ui/outside-shell.tsx`, não o `AppShell`). O bundler divide por módulo, então um arquivo de `src/ui/` usado por muitas telas fica leve; o que pesa e só algumas usam fica em arquivo próprio (`film-lookup.tsx` fora do `person-parts.tsx`, `dj-panel-parts.tsx` fora do `dj-panel.tsx`), e o diálogo que só abre num toque entra com `lazy` (o QR em `session-qr-dialog.tsx`). O service worker guarda `/assets/*` e `/fonts/*` no cache da versão, no primeiro pedido. Decisão do agente de 2026-12-06 (#898, mapa #887).
