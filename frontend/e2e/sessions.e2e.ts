@@ -12,6 +12,7 @@ import {
   billboardModel,
   sessionTonight,
   castVotes,
+  createHousehold,
   listSessions,
   personVeto,
   recommend,
@@ -28,6 +29,7 @@ import {
   type TestInfo,
 } from '@playwright/test'
 import {
+  callPresente,
   closeAdjust,
   engineRoot,
   engineRun,
@@ -40,6 +42,7 @@ import {
   ownName,
   ownOwner,
   ownPerson,
+  pickOther,
   recommendNew,
   roomForOpenSessions,
   sessionLinkOn,
@@ -126,7 +129,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await page.getByRole('link', { name: 'Nova Sessão' }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
-  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  await callPresente(page, 'Iara')
   await checkMood(page, 'leve')
   await page.getByLabel('Em uma frase', { exact: false }).fill('eu e a Iara')
   await maxDuration(page, '130')
@@ -221,6 +224,8 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await expect(
     page.getByRole('link', { name: 'Avaliar o que Iara já viu' }),
   ).toHaveCount(0)
+  // "Criar pessoa nova" is the combobox's last option (#1156).
+  await pickOther(page, page.getByRole('option', { name: 'Criar pessoa nova' }))
   await page.getByLabel('Vai ver com alguém?', { exact: false }).fill(name)
   await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
   await expect(page).toHaveURL(
@@ -232,6 +237,7 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await expect(mood(page, 'leve')).toBeChecked()
   await snap(page, info, 'sessoes-nova-pessoa')
   // The same name again is refused under the field, over what was typed.
+  await pickOther(page, page.getByRole('option', { name: 'Criar pessoa nova' }))
   await page.getByLabel('Vai ver com alguém?', { exact: false }).fill(name)
   await page.getByRole('button', { name: 'Acrescentar', exact: true }).click()
   await expect(page).toHaveURL(/pessoa-erro=/)
@@ -479,7 +485,7 @@ test('the Continuar bar names a Presente of another Conta and says every limit (
   await newSessionReady(page)
   // The bar comes only with a Presente in common besides Dora (#1117):
   // Lia is no one Dora's Conta can check, Iara is.
-  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  await callPresente(page, 'Iara')
   await openAdjust(page)
   await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
   await page.getByLabel('Lançado até', { exact: false }).fill('1999')
@@ -545,7 +551,7 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await page.getByRole('button', { name: 'Tirar tt0000001' }).click()
   await closeAdjust(page)
 
-  await page.getByRole('checkbox', { name: 'Quim' }).check()
+  await callPresente(page, 'Quim')
   await openAdjust(page)
   await page.getByRole('radio', { name: 'O gosto de uma Pessoa' }).check()
   await page.getByRole('combobox', { name: /^De quem/ }).selectOption('quim')
@@ -2135,6 +2141,61 @@ test('the Dono edits the request from the Session page and the Session is redone
   expect(file).toMatch(/context:[\s\S]*\bpanel: \{popularity: 4\}/u)
 })
 
+test('Quem vai assistir: the Casa gives the chips, the combobox calls someone else, and the next Nova Sessão opens on that Casa (#1156)', async ({
+  page,
+}, info) => {
+  // A Dono of this test alone: the Casa of her last Session is hers.
+  const { person: dono, name, email } = await ownOwner('Nair')
+  const casa = `Casa da ${name}`
+  await engineRun((engine) =>
+    engine.run(createHousehold({ name: casa, members: ['iara'] }), {
+      owner: dono,
+    }),
+  )
+  await loginAs(page, email)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const who = page.getByRole('region', { name: 'Quem vai assistir?' })
+  // No Casa used yet: she is the only chip, and the Casa is not pressed.
+  await expect(who.getByRole('checkbox')).toHaveCount(1)
+  const pill = who
+    .getByRole('group', { name: 'Casa' })
+    .getByRole('button', { name: casa, exact: true })
+  await expect(pill).toHaveAttribute('aria-pressed', 'false')
+  await snap(page, info, 'sessoes-nova-quem')
+
+  await pill.click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(pill).toHaveAttribute('aria-pressed', 'true')
+  await expect(who.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
+  // Teo is in no Casa of hers: he comes through the combobox, by name.
+  await expect(who.getByRole('checkbox', { name: 'Teo' })).toHaveCount(0)
+  const field = who.getByRole('combobox', { name: /^Chamar mais alguém/ })
+  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await field.fill('te')
+  await snap(page, info, 'sessoes-nova-quem-combobox')
+  await who.getByRole('option', { name: 'Teo', exact: true }).click()
+  await expect(who.getByRole('checkbox', { name: 'Teo' })).toBeChecked()
+  await snap(page, info, 'sessoes-nova-quem-casa')
+
+  await recommendNew(page)
+  await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
+  expect((await sessionFile(openedId(page)))?.attendees).toEqual([
+    dono,
+    'iara',
+    'teo',
+  ])
+
+  // The next one opens on the Casa, with its members and not Teo.
+  await page.goto('/sessoes/nova')
+  await expect(pill).toHaveAttribute('aria-pressed', 'true')
+  await expect(who.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
+  await expect(who.getByRole('checkbox', { name: 'Teo' })).toHaveCount(0)
+  // "Sem Casa" leaves her alone again.
+  await who.getByRole('button', { name: 'Sem Casa' }).click()
+  await expect(pill).toHaveAttribute('aria-pressed', 'false')
+})
+
 test('a new Session offers to continue today’s open one, which gets a new version (#548)', async ({
   page,
 }, info) => {
@@ -2150,8 +2211,8 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   await loginAs(page, email)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  await page.getByRole('checkbox', { name: 'Iara' }).check()
-  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await callPresente(page, 'Iara')
+  await callPresente(page, 'Teo')
   await page.getByLabel('Em uma frase', { exact: false }).fill('algo leve')
   // The choice comes once she presses Recomendar (#933), not before.
   await expect(
@@ -2198,7 +2259,7 @@ test('a new Session with nobody of today’s open one opens another with plain R
   await loginAs(page, email)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await callPresente(page, 'Teo')
   await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
 
   await expect(page).toHaveURL(/\/sessoes\/(?!nova)[^/?]+(\?|$)/u)

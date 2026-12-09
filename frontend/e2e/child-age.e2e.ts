@@ -6,6 +6,7 @@
 
 import { personView } from '@filmes/engine'
 import {
+  callPresente,
   engineRun,
   expect,
   loginAsBruno,
@@ -41,7 +42,7 @@ test('the age of a child turns the child Restrição on', async ({
   await reactHydrated(page.locator('form').first())
   const box = page.getByRole('checkbox', { name: 'Criança de 9 anos' })
   await expect(box).toHaveCount(0)
-  await page.getByRole('checkbox', { name }).check()
+  await callPresente(page, name)
   await expect(box).toBeChecked()
   await expect(page.getByText(`por causa de ${name}.`)).toBeVisible()
   await snap(page, info, 'nova-sessao-por-causa-de')
