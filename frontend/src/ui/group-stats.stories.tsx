@@ -24,7 +24,10 @@ const chosenAndPulled = async (canvasElement: HTMLElement) => {
   await expect(
     first.getByRole('link', { name: 'Quermesse' }).getAttribute('href'),
   ).toBe('/sessoes/2026-11-18-iara')
-  await expect(first.getByText(/Bruno 8 de 10 · Iara gostou/)).toBeTruthy()
+  // Teo, outside the group, by name and never by slug (#1233).
+  await expect(
+    first.getByText(/Bruno 8 de 10 · Iara gostou · Teo 6 de 10/),
+  ).toBeTruthy()
   await expect(first.getByText('puxou: Iara')).toBeTruthy()
   await expect(chosen.getByText('puxou: Bruno e Iara')).toBeTruthy()
   const pulled = region('Puxou a escolha').getAllByRole('listitem')
@@ -156,6 +159,17 @@ export const AsTheViewer: Story = {
     ).toBeVisible()
     await expect(
       within(canvasElement).getByText(/As Sessões que você e Iara dividiram/),
+    ).toBeVisible()
+    // "Você" in the body too, never her own name (#1233).
+    const chosen = within(
+      within(canvasElement).getByRole('region', { name: 'Filmes escolhidos' }),
+    )
+    await expect(chosen.getByText(/Você 8 de 10 · Iara gostou/)).toBeVisible()
+    await expect(chosen.getByText('puxou: você e Iara')).toBeVisible()
+    await expect(
+      within(
+        within(canvasElement).getByRole('region', { name: 'Apostas' }),
+      ).getByText('Você'),
     ).toBeVisible()
   },
 }
