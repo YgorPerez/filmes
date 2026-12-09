@@ -57,6 +57,11 @@ export const FollowingNoOne: Story = {
     await expect(
       within(canvasElement).getByText(FOLLOW_LIST.following.empty('Beto')),
     ).toBeVisible()
+    // Another's list has no people search, and leads back to her Perfil.
+    await expect(within(canvasElement).queryByRole('search')).toBeNull()
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'Perfil de Beto' }),
+    ).toHaveAttribute('href', '/u/beto')
   },
 }
 
@@ -70,7 +75,10 @@ export const OwnFollowingNoOne: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText(FOLLOW_LIST.own.following.empty)).toBeVisible()
-    await expect(page.getByRole('search')).toBeVisible()
+    await expect(page.getByRole('search')).toHaveAttribute('action', '/feed')
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Quem você segue' }),
+    ).toBeVisible()
   },
 }
 

@@ -82,7 +82,50 @@ export const ScrollingFades: Story = {
       name: 'Partes de Meu gosto',
     })
     await waitFor(() => expect(nav).toHaveAttribute('data-more', 'end'))
+    await expect(nav.style.maskImage).toContain('to left')
     nav.scrollLeft = nav.scrollWidth
     await waitFor(() => expect(nav).toHaveAttribute('data-more', 'start'))
+  },
+}
+
+/** The current view is far along (#1098): the track opens scrolled to it,
+ * fading the edge it left behind. */
+export const ScrollingToCurrent: Story = {
+  args: {
+    ...Scrolling.args,
+    options: Scrolling.args!.options!.map((option) => ({
+      ...option,
+      current: option.label === 'Avisos',
+    })),
+  },
+  decorators: ScrollingFades.decorators,
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement).getByRole('navigation', {
+      name: 'Partes de Meu gosto',
+    })
+    await waitFor(() => expect(nav).toHaveAttribute('data-more', 'both'))
+    await expect(nav.scrollLeft).toBeGreaterThan(0)
+    await expect(nav.style.maskImage).toContain('to right')
+    const current = within(nav).getByRole('link', { name: 'Avisos' })
+    await expect(current.getBoundingClientRect().right).toBeLessThanOrEqual(
+      nav.getBoundingClientRect().right + 1,
+    )
+  },
+}
+
+/** Every view fits: no fade. */
+export const ScrollingFits: Story = {
+  args: {
+    label: 'Ordem',
+    scroll: true,
+    options: [
+      { href: '#data', label: 'Data', current: false },
+      { href: '#nota', label: 'Nota', current: true },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const nav = within(canvasElement).getByRole('navigation', { name: 'Ordem' })
+    await expect(nav).not.toHaveAttribute('data-more')
+    await expect(nav.style.maskImage).toBe('')
   },
 }
