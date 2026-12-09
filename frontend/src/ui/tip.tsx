@@ -200,7 +200,10 @@ function Film({ film }: { film: TipFilm }) {
       />
       <div className="flex min-w-0 flex-col gap-2">
         <h2 className="text-title-l text-balance font-stretch-semi-condensed">
-          <a href={filmPath(film)} className="text-fg no-underline">
+          <a
+            href={filmPath(film)}
+            className="inline-flex min-h-11 items-center text-fg no-underline"
+          >
             {film.title}
           </a>
           {film.year !== null && (
