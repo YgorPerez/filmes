@@ -370,6 +370,53 @@ it('says why not', async () => {
   })
 })
 
+it('says her saved file is broken instead of what she changed', async () => {
+  const fixture = useFixtureWithPresets()
+  fixture.docs.write('programs/bruno.json', '{')
+  await withEngine(fixture, async (engine) => {
+    const changed = await programsFromEngine(engine).changed('bruno')
+    expect(changed).toMatchObject({
+      exitCode: 1,
+      output: { error: { code: 'invalid_data' } },
+    })
+  })
+})
+
+// The engine failing under Meu gosto (#1154):
+it('has no Programas section and says the post failed when the engine cannot run', async () => {
+  const failed = {
+    exitCode: 1 as const,
+    output: { error: { code: 'invalid_data' as const, message: 'broken' } },
+  }
+  const choices = { moods: [], noMoods: [], sliders: [] }
+  const working: Programs = {
+    listed: async () => ({ exitCode: 0, output: [] }),
+    changed: async () => ({ exitCode: 0, output: false }),
+    save: async () => failed,
+    remove: async () => failed,
+    restore: async () => failed,
+  }
+  const read = (programs: Programs, offered: typeof choices | null = choices) =>
+    myPrograms('bruno', programs, Promise.resolve(offered))
+
+  expect(await read(working)).toEqual({ programs: [], changed: false, choices })
+  expect(await read(working, null)).toBeNull()
+  expect(await read({ ...working, listed: async () => failed })).toBeNull()
+  expect(await read({ ...working, changed: async () => failed })).toBeNull()
+
+  const broken = { ...working, listed: async () => failed }
+  const gone = /^\/meu-gosto\?programa=(falha|indisponivel)#programas$/
+  expect(
+    await act(broken, [
+      ['acao', 'editar'],
+      ['anterior', 'Meu'],
+      ['nome', 'Meu'],
+      ['sem-lento', 'sim'],
+    ]),
+  ).toMatch(gone)
+  expect(await act(broken, [['acao', 'restaurar']])).toMatch(gone)
+})
+
 it('refuses a form it does not send, and another site’s', async () => {
   const programs = {} as Programs
   expect(
