@@ -68,6 +68,12 @@ export default defineConfig({
     // Several tests check every code point. They take ~1-2 s alone but pass 5 s when other sessions load
     // this machine (load average 20-50), so the limit is generous.
     testTimeout: 30_000,
+    // Never write a snapshot outside `vitest -u`. Vitest's default away from
+    // CI (`new`) writes any snapshot the file lacks. A test that times out
+    // keeps running, and its late `toMatchSnapshot` lands on the test running
+    // by then, as that test's second snapshot: a new key, written into the
+    // recorded `.snap`. With `none` that assertion fails (#1205).
+    update: 'none',
     // Builds the fixture database with the engine's rebuild, once (see the
     // file).
     globalSetup: ['test/global-setup.ts'],
