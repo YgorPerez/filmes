@@ -13,7 +13,6 @@
 
 import { Effect } from 'effect'
 import { requestToday, type Run } from '../runtime/Run.ts'
-import { engineError } from '../runtime/EngineError.ts'
 import { childAgeOn, type Person } from './Person.ts'
 import {
   savePersonAndSync,

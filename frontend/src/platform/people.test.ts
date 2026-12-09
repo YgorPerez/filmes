@@ -910,6 +910,24 @@ const useAccessForm = () => {
   return { fixture, engine, people, send, owners }
 }
 
+describe('a birth year from Avaliar pela Galeria (#1222)', () => {
+  it('goes back there at her age, and to her page when refused', async () => {
+    const { engine, send } = useAccessForm()
+    try {
+      const fields = { acao: 'nascimento', voltar: 'avaliar' }
+      // Fixture Hoje 2026-11-20: born in 2017, she surely turned 8.
+      expect(await send(BRUNO, 'teo', { ...fields, ano: '2017' })).toBe(
+        '/galeria/avaliar?classificacao=L&pessoa=teo',
+      )
+      expect(await send(BRUNO, 'teo', { ...fields, ano: '1990' })).toBe(
+        '/pessoas/teo?erro=nascimento&em=idade#idade',
+      )
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000)
+})
+
 describe('access (#166)', () => {
   it('lets an admin make a Pessoa a Dono, who is not admin', async () => {
     const { fixture, engine, send, owners } = useAccessForm()
