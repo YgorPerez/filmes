@@ -7,6 +7,7 @@ import { NOMINATE } from './nominate.copy'
 import { filmItem, foundTitle } from './search-items'
 import { buttonVariants } from './session-actions'
 import { SearchResultRow } from './search-result-row'
+import { BusyLabel } from './kit/busy-label'
 
 // The films of an Indicação's search (#1077), the same on the Cartaz's
 // sheet and on the Link da Sessão: the Catálogo's result row (#924), and
@@ -79,7 +80,11 @@ export function NominateButton({
       onClick={() => onNominate(film)}
       className={buttonVariants({ variant: 'commit' })}
     >
-      {busy === film.id ? NOMINATE.sending : NOMINATE.nominate}
+      <BusyLabel
+        busy={busy === film.id}
+        label={NOMINATE.nominate}
+        pending={NOMINATE.sending}
+      />
     </button>
   )
 }

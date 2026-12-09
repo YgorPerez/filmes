@@ -13,6 +13,7 @@ import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'
 import { Alert, Notice } from './kit/status'
 import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that
@@ -118,7 +119,11 @@ export function GuestJoin({
               disabled={busy}
               className={buttonVariants({ className: 'self-start' })}
             >
-              {busy ? GUEST_JOIN.joining : GUEST_JOIN.join}
+              <BusyLabel
+                busy={busy}
+                label={GUEST_JOIN.join}
+                pending={GUEST_JOIN.joining}
+              />
             </button>
           </>
         )}
@@ -190,7 +195,11 @@ function ProfileForm({
               className: 'self-start',
             })}
           >
-            {busy ? GUEST_IMPORT.sending : copy.send}
+            <BusyLabel
+              busy={busy}
+              label={copy.send}
+              pending={GUEST_IMPORT.sending}
+            />
           </button>
         </>
       )}
@@ -229,7 +238,11 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
               className: 'self-start',
             })}
           >
-            {busy ? GUEST_IMPORT.sending : file.send}
+            <BusyLabel
+              busy={busy}
+              label={file.send}
+              pending={GUEST_IMPORT.sending}
+            />
           </button>
         </>
       )}

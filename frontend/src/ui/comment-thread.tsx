@@ -8,6 +8,7 @@ import { TextArea } from './ds/field'
 import { Notice } from './ds/notice'
 import { PostForm } from './kit/post-form'
 import { REACTIONS } from './reactions.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // The Comentários públicos of an item (#602), oldest first: who wrote,
 // the day, "editado", the text. Her own comment has Editar, whose form
@@ -158,7 +159,7 @@ function NewComment({ target, back }: { target: string; back: string }) {
           <input type="hidden" name="voltar" value={back} />
           <TextField />
           <Button type="submit" className="self-start" disabled={busy}>
-            {busy ? COPY.sending : COPY.send}
+            <BusyLabel busy={busy} label={COPY.send} pending={COPY.sending} />
           </Button>
         </>
       )}
@@ -258,7 +259,7 @@ function EditComment({
           <TextField text={said.text} />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={busy}>
-              {busy ? COPY.saving : COPY.save}
+              <BusyLabel busy={busy} label={COPY.save} pending={COPY.saving} />
             </Button>
             <a
               href={reactionsHref(back, { at: `comentario-${said.id}` })}
@@ -306,7 +307,11 @@ function RemoveComment({
               className="self-start"
               disabled={busy}
             >
-              {busy ? COPY.removing : COPY.removeSure}
+              <BusyLabel
+                busy={busy}
+                label={COPY.removeSure}
+                pending={COPY.removing}
+              />
             </Button>
           </>
         )}

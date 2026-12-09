@@ -7,6 +7,7 @@ import { PostForm } from './kit/post-form'
 import { ShowDoneStatus, ShowFormFields } from './show-progress'
 import { personTarget } from './show-form-target'
 import { SHOW_SEASONS } from './show-seasons.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // A Série de TV's seasons on its title page (#529): each season's episodes
 // (code, title, year and runtime), the ones the viewer watched marked, where
@@ -65,7 +66,11 @@ function MarkUpTo({
             aria-label={SHOW_SEASONS.markLabel(episode.code, page.title)}
             className={buttonClass({ variant: 'quiet' })}
           >
-            {busy ? SHOW_SEASONS.marking : SHOW_SEASONS.mark}
+            <BusyLabel
+              busy={busy}
+              label={SHOW_SEASONS.mark}
+              pending={SHOW_SEASONS.marking}
+            />
           </button>
         </>
       )}

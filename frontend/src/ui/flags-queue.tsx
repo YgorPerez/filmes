@@ -9,6 +9,7 @@ import { buttonClass } from './ds/button-class'
 import { PostForm } from './kit/post-form'
 import { Alert, Section } from './person-parts'
 import { MODERATION, targetLabel } from './moderation.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // Denúncias, in Operações (#604, map #459): the open ones, oldest first,
 // each with the item, who reported, the reason and the text, and the
@@ -43,7 +44,11 @@ function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
             })}
             disabled={busy}
           >
-            {busy ? MODERATION.queue.sending : LABELS[answer]}
+            <BusyLabel
+              busy={busy}
+              label={LABELS[answer]}
+              pending={MODERATION.queue.sending}
+            />
           </button>
         </>
       )}
