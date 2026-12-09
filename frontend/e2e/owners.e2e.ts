@@ -251,30 +251,6 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
   await snap(page, info, 'home-first-visit')
 
-  // One Nota, and the rest of the home comes.
-  await engineRun((engine) =>
-    engine.run(
-      personRate({
-        person: `nova-${info.project.name}`,
-        ratings: [{ film: 'tt9000101', rating: 8 }],
-      }),
-    ),
-  )
-  await page.reload()
-  // The connector behind Meu gosto says what it is, and folds the rest.
-  await expect(
-    guide.getByRole('button', { name: 'Copiar endereço' }),
-  ).toBeHidden()
-  // Tapped before the page hydrates, the fold does nothing: tap again.
-  await expect(async () => {
-    await guide.getByText('Ver como conectar').click({ timeout: 1000 })
-    await expect(
-      guide.getByRole('button', { name: 'Copiar endereço' }),
-    ).toBeVisible({ timeout: 1000 })
-  }).toPass()
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
-  await snap(page, info, 'home-guide')
-
   await page.locator('html').evaluate((root) => {
     root.dataset.setupGuide = 'open'
   })
@@ -295,21 +271,41 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   } finally {
     resolve()
   }
-  await expect(guide.getByText('Retomar')).toBeVisible()
-  await snap(page, info, 'home-guide-skipped')
+  // Skipped with no Nota, the guide leaves the home; "pedir filme" comes,
+  // without a page load, and stays (#1109).
+  await expect(guide).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-setup-guide', 'open')
   await expect(page).toHaveURL(/\/$/)
   await page.reload()
-  await expect(guide.getByText('Retomar')).toBeVisible()
-  await expect(guide.getByRole('button', { name: SKIP_TASTE })).toHaveCount(0)
-
-  // Every step out of the way: the guide leaves, "pedir filme" stays. The
-  // connector, now the first pending step, shows its address.
-  await expect(guide.getByText(/^http:\/\/localhost:\d+\/mcp$/)).toBeVisible()
-  await guide.getByRole('button', { name: 'Pular: Conector no Claude' }).click()
   await expect(guide).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await snap(page, info, 'home-set-up')
+})
+
+test('from her first Nota, the home has no guide and no connector (#1223)', async ({
+  page,
+}, info) => {
+  const email = `nota-${info.project.name}@example.org`
+  await addOwner(`Nota ${info.project.name}`, email)
+  await loginAs(page, email)
+  const guide = page.getByRole('region', { name: 'Para começar', exact: true })
+  await expect(guide).toBeVisible()
+  await engineRun((engine) =>
+    engine.run(
+      personRate({
+        person: `nota-${info.project.name}`,
+        ratings: [{ film: 'tt9000101', rating: 8 }],
+      }),
+    ),
+  )
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+  await expect(guide).toHaveCount(0)
+  await expect(page.getByText('Conector no Claude')).toHaveCount(0)
+  await expect(
+    page.getByText('Sua primeira Sessão aparece aqui.'),
+  ).toBeVisible()
+  await snap(page, info, 'home-after-first-nota')
 })
 
 test('the admin gives a Pessoa access and takes it away', async ({

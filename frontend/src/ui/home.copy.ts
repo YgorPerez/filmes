@@ -67,11 +67,7 @@ export const HOME = {
     title: 'Para começar',
     firstPayoff:
       'Comece pelos filmes que você já viu: com as suas notas, cada filme que o filmes sugerir vem com o seu motivo.',
-    payoff:
-      'Você já pode pedir filme. Sem notas, a lista sai só com palpites. Com as suas notas, cada filme vem com o seu motivo.',
     state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },
-    doneRatings: (n: number) =>
-      n === 1 ? 'feito, 1 nota' : `feito, ${n} notas`,
     skip: 'Pular',
     skipping: 'Pulando…',
     skipLabel: (name: string) => `Pular: ${name}`,
@@ -86,7 +82,6 @@ export const HOME = {
     pasteIt: 'Copiado. Cole no Claude, em Conectores.',
     copyAddress: 'Copiar endereço',
     copyFailed: 'Não deu para copiar. Selecione o endereço e copie.',
-    howToConnect: 'Ver como conectar',
     steps: {
       taste: {
         name: 'Meu gosto',

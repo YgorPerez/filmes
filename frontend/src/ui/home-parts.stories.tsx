@@ -1,7 +1,7 @@
 // The home's parts on their own: the counter, the latest Sessão, the guide
 // and its steps, and the connector's address with its copy button.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { COVERS, LATEST, MCP_URL, setupOf } from './home.fixture'
 import {
   Ask,
@@ -81,64 +81,16 @@ export const LatestSessionClosed: Story = {
   ),
 }
 
-export const SetupGuide: Story = {
-  render: () => (
-    <Guide
-      setup={setupOf({ taste: 'done' }, 10)}
-      person="bruno"
-      mcpUrl={MCP_URL}
-    />
-  ),
-}
-
-/** The first visit (#1109): Meu gosto alone, its one call to action;
- * the connector waits for her Notas. */
+/** The guide, the first visit's whole home (#1109): Meu gosto alone, its
+ * one call to action; the connector waits in Meu gosto (#1223). */
 export const GuideFromZero: Story = {
   render: () => (
-    <Guide setup={setupOf({}, 0)} person="bruno" mcpUrl={MCP_URL} first />
+    <Guide setup={setupOf({}, 0)} person="bruno" mcpUrl={MCP_URL} />
   ),
   play: async ({ canvasElement }) => {
     const guide = within(canvasElement)
     await expect(guide.getByText('Leva uns 2 minutos.')).toBeVisible()
     await expect(guide.queryByText('Conector no Claude')).toBeNull()
-  },
-}
-
-/** With a Nota, the connector says what it is and folds how to add it. */
-export const GuideFromOneNota: Story = {
-  render: () => (
-    <Guide setup={setupOf({}, 1)} person="bruno" mcpUrl={MCP_URL} />
-  ),
-  play: async ({ canvasElement }) => {
-    const guide = within(canvasElement)
-    await expect(
-      guide.queryByRole('button', { name: 'Copiar endereço' }),
-    ).toBeNull()
-    await userEvent.click(
-      guide.getByRole('button', { name: 'Ver como conectar' }),
-    )
-    await expect(
-      guide.getByRole('button', { name: 'Copiar endereço' }),
-    ).toBeVisible()
-  },
-}
-
-/** Only the connector left: a new account has no Sessão yet, so it opens
- * whole (the home shows no guide once she has one, #972). */
-export const ConnectorLeft: Story = {
-  render: () => (
-    <Guide
-      setup={setupOf({ taste: 'done' }, 12)}
-      person="bruno"
-      mcpUrl={MCP_URL}
-    />
-  ),
-  play: async ({ canvasElement }) => {
-    const guide = within(canvasElement)
-    await expect(
-      guide.getByRole('button', { name: 'Copiar endereço' }),
-    ).toBeVisible()
-    await expect(guide.queryByText(/palpites/)).toBeNull()
   },
 }
 
