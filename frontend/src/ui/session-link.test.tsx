@@ -185,8 +185,18 @@ it('suggests tonight’s film once everyone voted (#398)', () => {
   expect(screen.getByRole('heading', { name: 'Hoje é este?' })).toBeTruthy()
   const reason = '1º na ordem do grupo · Porque você gosta de Rui Tavares'
   expect(screen.getByText(reason)).toBeTruthy()
-  expect(screen.getByText('Quem abriu a Sessão confirma.')).toBeTruthy()
+  expect(screen.getByText('Bruno confirma o filme.')).toBeTruthy()
   expect(link(VOTES.revote)).toBeTruthy()
+})
+
+it('sends a Dona who did not open the Session to confirm on the Cartaz (#1238)', () => {
+  const iara = { ...PEOPLE[1]!, dono: true }
+  const view = { ...VOTED, selected: iara, tonight: FIRST }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.queryByText(/confirma/u)).toBeNull()
+  expect(link('Confirmar no Cartaz').getAttribute('href')).toBe(
+    `/sessoes/${VOTED.session}`,
+  )
 })
 
 it('says one film’s link in the singular (#1043)', () => {
@@ -219,7 +229,7 @@ it('names the film every Presente said yes to (#647)', () => {
   const view = { ...VOTED, allYes: ['tt9000701'] }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
   expect(screen.getByText('Todos toparam Noite de Estreia')).toBeTruthy()
-  expect(screen.getByText('Quem abriu a Sessão confirma.')).toBeTruthy()
+  expect(screen.getByText('Bruno confirma o filme.')).toBeTruthy()
 })
 
 it('the Dono who opened the Session confirms Todos toparam from the link (#647)', () => {

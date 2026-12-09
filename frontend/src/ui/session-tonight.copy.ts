@@ -47,8 +47,13 @@ export const TONIGHT = {
   ask: 'Sugerir com os Votos de agora',
   confirm: 'Confirmar',
   confirming: 'Salvando…',
-  /** Whoever cannot confirm. */
-  ownerConfirms: 'Quem abriu a Sessão confirma.',
+  /** Whoever cannot confirm: the Dono who opened it, by name when the
+   * screen knows it (#1238). */
+  ownerConfirms: (owner: string | null = null) =>
+    owner ? `${owner} confirma o filme.` : 'Quem abriu a Sessão confirma.',
+  /** On the link, a Dona who did not open the Session: she confirms on
+   * the Cartaz, logged in (#1238). */
+  confirmOnCartaz: 'Confirmar no Cartaz',
   closed: 'Os Votos fecharam.',
   /** MCP Apps: the chat's message once a Dono confirmed on the Cartaz. */
   told: (title: string) => `Hoje é este: ${title}.`,
