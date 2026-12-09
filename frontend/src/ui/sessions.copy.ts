@@ -221,11 +221,12 @@ export const SESSIONS = {
     byNone: 'ninguém',
     moods: 'Clima',
     moodsLead:
-      'Os filmes do Clima vêm primeiro; nenhum sai da lista. Só de um Clima, ou nada dele, fica em Filtros.',
-    /** The Programas' chips (#402). */
-    presets: 'Programas',
-    presetsLead:
-      'Cada um marca os Climas e as Restrições dele, sem tirar o que você já marcou.',
+      'Os filmes do Clima vêm primeiro; nenhum sai da lista. Só de um Clima, ou nada dele, fica em Ajustar.',
+    /** The card with the Programas' chips (#402) before the Climas'
+     * (#1157). */
+    presetsAndMoods: 'Programa ou Clima',
+    presetsAndMoodsLead:
+      'Um Programa marca os Climas e as Restrições dele de uma vez. Os filmes do Clima vêm primeiro; nenhum sai da lista.',
     /** What a Programa marks, after its chip. */
     presetSummary: {
       since: (year: number) => `desde ${year}`,
@@ -312,6 +313,8 @@ export const SESSIONS = {
     durationAny: 'tanto faz',
     /** The minutes field under the chips, for any other time. */
     durationOther: 'Outra duração máxima',
+    /** The chip that opens it (#1157). */
+    durationOtherChip: 'outra',
     since: 'Lançado desde',
     until: 'Lançado até',
     yearHint: 'ano',

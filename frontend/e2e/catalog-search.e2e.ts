@@ -41,16 +41,14 @@ test('Nova Sessão: two searches fill “Parecido com”', async ({
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
-  // Folded until it is needed; open after a search, so only the first time.
   await page.getByRole('checkbox', { name: 'Iara' }).check()
   await page.getByLabel('Em uma frase', { exact: false }).fill('eu e a Iara')
-  await page.getByText('Parecido com um filme?').click()
   await search(page, 'farol')
   await page.getByRole('link', { name: 'Usar O Farol de Areia (2012)' }).click()
   await search(page, 'mare baixa')
   await page.getByRole('link', { name: 'Usar Maré Baixa (2015)' }).click()
 
-  await expect(page.getByLabel('Parecido com', { exact: false })).toHaveValue(
+  await expect(page.locator('input[name="parecido"]')).toHaveValue(
     'tt9000101,tt9000102',
   )
   await expect(page.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
@@ -112,7 +110,6 @@ test('Nova Sessão: Enter in the search box searches, opening nothing', async ({
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await page.getByRole('checkbox', { name: 'Iara' }).check()
-  await page.getByText('Parecido com um filme?').click()
   await section(page, 'Buscar no Catálogo').getByRole('searchbox').fill('farol')
   await section(page, 'Buscar no Catálogo')
     .getByRole('searchbox')
