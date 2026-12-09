@@ -15,6 +15,7 @@ import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { RowArrow } from './kit/row-arrow'
 import { Alert, Notice } from './kit/status'
+import { BusyLabel } from './kit/busy-label'
 
 // The Casas (#487): the list of the Dono's (`/casas`) and the new-Casa form
 // (`/casas/nova`). A Casa's own page is `household.tsx`. Casas live under
@@ -197,7 +198,11 @@ export function NewHousehold({
                 disabled={busy}
                 className={buttonClass({ className: 'self-start' })}
               >
-                {busy ? copy.submitting : copy.submit}
+                <BusyLabel
+                  busy={busy}
+                  label={copy.submit}
+                  pending={copy.submitting}
+                />
               </button>
             </>
           )}

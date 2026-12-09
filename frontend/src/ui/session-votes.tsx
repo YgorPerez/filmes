@@ -39,6 +39,7 @@ import { VoteRanking } from './vote-ranking'
 import { VoteCard } from './vote-card'
 import { draftKey, useDraft, writeDraft } from './vote-draft'
 import { placed, resting, useSwipe, useThrow, type Vote } from './vote-swipe'
+import { BusyLabel } from './kit/busy-label'
 
 // The group swipe's deck (#182, #275, #377, #420): one film at a time
 // over the whole screen, Tinder-like: a card with the whole poster in its
@@ -1466,7 +1467,11 @@ function RecapActions({
         </button>
       ) : (
         <button type="submit" className={buttonVariants()} disabled={sending}>
-          {sending ? VOTES.sending : VOTES.send}
+          <BusyLabel
+            busy={sending}
+            label={VOTES.send}
+            pending={VOTES.sending}
+          />
         </button>
       )}
       <button

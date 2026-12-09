@@ -13,13 +13,20 @@ function Held({
   start = [],
   attendees = ['bruno', 'iara'],
   kind,
+  waiting = false,
 }: {
   start?: ChosenFilm[]
   attendees?: string[]
   kind?: 'film' | 'show'
+  /** The grid never comes: its shape while it loads. */
+  waiting?: boolean
 }) {
   const [chosen, setChosen] = useState<readonly ChosenFilm[]>(start)
-  const [loaders] = useState(fixtureLoaders)
+  const [loaders] = useState(() =>
+    waiting
+      ? { ...fixtureLoaders(), grid: () => new Promise<never>(() => {}) }
+      : fixtureLoaders(),
+  )
   const grid = useSeedGrid({
     attendees,
     chosen,
@@ -105,6 +112,17 @@ export const Full: Story = {
     await expect(
       await canvas.findByRole('button', { name: /^Filme 1/u }),
     ).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** While the grid comes (#1237): a row of cover skeletons, the waiting
+ * words only for the screen reader. */
+export const Loading: Story = {
+  args: { waiting: true },
+  play: async ({ canvasElement }) => {
+    const waiting = within(canvasElement).getByRole('status')
+    await expect(waiting).toHaveTextContent(SEED_GRID.loading)
+    await expect(waiting).toHaveClass('sr-only')
   },
 }
 

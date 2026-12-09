@@ -17,6 +17,7 @@ import { SelectField, TextField } from './person-parts'
 import { ONLY_OURS } from './only-ours.copy'
 import { movedSteps } from './preset-summary'
 import { SESSIONS } from './sessions.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // The form of what a Programa marks: a Casa's Padrões (#489) and a
 // Programa on Meu gosto (#1154) are the same fields.
@@ -300,7 +301,7 @@ export function PresetFieldsForm({
               className: 'self-start',
             })}
           >
-            {busy ? submit.busy : submit.idle}
+            <BusyLabel busy={busy} label={submit.idle} pending={submit.busy} />
           </button>
         </>
       )}

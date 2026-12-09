@@ -35,6 +35,7 @@ import {
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TraktReadNow, TraktSync, type TraktLinkView } from './trakt-sync'
+import { BusyLabel } from './kit/busy-label'
 
 const COPY = PERSON_IMPORTS
 
@@ -366,7 +367,11 @@ function RemoveImport({
                 disabled={busy}
                 className="self-start"
               >
-                {busy ? files.removeBusy : files.removeConfirm}
+                <BusyLabel
+                  busy={busy}
+                  label={files.removeConfirm}
+                  pending={files.removeBusy}
+                />
               </Button>
             </>
           )}
@@ -682,7 +687,13 @@ function RssSync({
             <>
               <input type="hidden" name="usuario" value={user} />
               <KeptConsent own={own} />
-              <Submit disabled={busy}>{busy ? COPY.rss.busy : sync.now}</Submit>
+              <Submit disabled={busy}>
+                <BusyLabel
+                  busy={busy}
+                  label={sync.now}
+                  pending={COPY.rss.busy}
+                />
+              </Submit>
             </>
           )}
         </ImportForm>
@@ -861,7 +872,11 @@ function LetterboxdUpload({
             error={refused && COPY.refusals[refused]}
           />
           <Button type="submit" className="self-start" disabled={busy}>
-            {busy ? guide.send.busy : guide.send.submit}
+            <BusyLabel
+              busy={busy}
+              label={guide.send.submit}
+              pending={guide.send.busy}
+            />
           </Button>
         </>
       )}
@@ -918,7 +933,13 @@ function TraktZip({
               copy={picker}
               error={refused && COPY.refusals[refused]}
             />
-            <Submit disabled={busy}>{busy ? trakt.busy : trakt.submit}</Submit>
+            <Submit disabled={busy}>
+              <BusyLabel
+                busy={busy}
+                label={trakt.submit}
+                pending={trakt.busy}
+              />
+            </Submit>
           </>
         )}
       </ImportForm>
@@ -958,7 +979,13 @@ function OtherSites({
               copy={picker}
               error={refused && COPY.refusals[refused]}
             />
-            <Submit disabled={busy}>{busy ? other.busy : other.submit}</Submit>
+            <Submit disabled={busy}>
+              <BusyLabel
+                busy={busy}
+                label={other.submit}
+                pending={other.busy}
+              />
+            </Submit>
           </>
         )}
       </ImportForm>
@@ -1031,7 +1058,9 @@ function Rss({
         <>
           <UserField refused={refused} />
           {consent}
-          <Submit disabled={busy}>{busy ? rss.busy : rss.submit}</Submit>
+          <Submit disabled={busy}>
+            <BusyLabel busy={busy} label={rss.submit} pending={rss.busy} />
+          </Submit>
         </>
       )}
     </ImportForm>
@@ -1050,7 +1079,11 @@ function Rss({
             <input type="hidden" name="usuario" value={last} />
             <KeptConsent own={page.own} />
             <Submit disabled={busy}>
-              {busy ? rss.busy : rss.update(last)}
+              <BusyLabel
+                busy={busy}
+                label={rss.update(last)}
+                pending={rss.busy}
+              />
             </Submit>
           </>
         )}

@@ -8,6 +8,7 @@ import { KitIcon as Icon } from './kit/icon'
 import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK, VOCE } from './seen-check.copy'
 import { RatingScale } from './rating-scale'
+import { BusyLabel } from './kit/busy-label'
 
 /** One film: a checkbox over its cover and title, the whole tile its
  * label; marked, it takes the `ink` outline of an Opção (DESIGN.md), and
@@ -164,7 +165,11 @@ function SendBar({
         aria-live="polite"
         className="text-caption font-bold text-fg tabular-nums"
       >
-        {busy ? SEEN_CHECK.sending : SEEN_CHECK.marked(marked)}
+        <BusyLabel
+          busy={busy}
+          label={SEEN_CHECK.marked(marked)}
+          pending={SEEN_CHECK.sending}
+        />
       </span>
       <button type="submit" disabled={busy} className={buttonVariants()}>
         {SEEN_CHECK.send}
