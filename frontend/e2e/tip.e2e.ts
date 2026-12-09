@@ -32,7 +32,7 @@ test('Dica: three taps from Hoje to a film, then another', async ({
   ).toHaveAttribute('href', /\/sessoes\/nova\?parecido=tt\d+$/)
   await snap(page, info, 'dica-filme')
 
-  await page.getByRole('link', { name: 'Outra' }).click()
+  await page.getByRole('link', { name: 'Outra', exact: true }).click()
   await expect(page).toHaveURL(/fora=tt\d+$/)
   await expect(film).not.toHaveText(first!)
 })
