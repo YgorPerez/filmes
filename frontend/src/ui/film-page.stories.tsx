@@ -15,6 +15,7 @@ import {
   FILM_PAGE_SAMPLE,
   SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
+import { FILM_SOCIAL_SAMPLE } from './film-social.fixture'
 import { FRIENDS_WATCHED } from './friends-watched.fixture'
 import { WITH_LOGOS } from './watch-providers.fixture'
 
@@ -102,6 +103,21 @@ export const WithoutCritics: Story = {
 
 export const AfterAnAction: Story = {
   args: { page: FILM_PAGE_RATED, notice: 'nota' },
+}
+
+/** The Listas the film is in and whose Favoritos (#1174), under Amigos
+ * que viram. */
+export const WithListsAndFavorites: Story = {
+  args: { friends: FRIENDS_WATCHED, social: FILM_SOCIAL_SAMPLE },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: 'Em 7 Listas' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Nos Favoritos de' }),
+    ).toBeVisible()
+  },
 }
 
 export const WithFriends: Story = {

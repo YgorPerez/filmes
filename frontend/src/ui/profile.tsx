@@ -27,7 +27,7 @@ import { myTastePath } from '#/content/my-taste-tabs'
 // here; her numbers as four tiles (the Diário and the Listas jump to their
 // sections, the follows open their lists); Seguir (#599) as the screen's
 // one red button, with Denunciar and Bloquear (#604) quiet beside it; her
-// Estatísticas (#627); her Listas (#596); then her Diário newest first,
+// Estatísticas (#627); her Favoritos (#1174); her Listas (#596); then her Diário newest first,
 // growing as it scrolls (#895): each entry with the day she watched it (or
 // that she does not remember), her Nota, whether she saw it again and her
 // Resenha, folded when it has a Spoiler; the title opens the entry's page,
@@ -54,6 +54,7 @@ export function ProfileScreen({
   notice,
   moderation,
   lists,
+  favorites,
   more,
   own = false,
 }: {
@@ -71,6 +72,8 @@ export function ProfileScreen({
   moderation?: ReactNode
   /** Her Listas (#596); none when she has none to show. */
   lists?: ReactNode
+  /** Her Favoritos (#1174), which draw nothing when she has none. */
+  favorites?: ReactNode
 }) {
   return (
     <SocialPage
@@ -110,6 +113,7 @@ export function ProfileScreen({
             : []),
         ]}
       />
+      {favorites}
       {lists}
       {diary.entries.length > 0 ? (
         <Diary handle={profile.handle} diary={diary} more={more} />

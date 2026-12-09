@@ -264,6 +264,7 @@ export const personDelete = (
         yield* Effect.forEach(
           [
             ...PERSON_TABLES.map((t) => `DELETE FROM ${t} WHERE pessoa = ?`),
+            'DELETE FROM favorites WHERE person = ?',
             'DELETE FROM pessoas WHERE slug = ?',
           ],
           (sql) => db.run(sql, person.slug),

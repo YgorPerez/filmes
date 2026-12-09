@@ -5,7 +5,8 @@
 // (`diary_entries.person`), the Seguir either way (`follows`) and her Listas
 // (`film_lists.owner`, with their `film_list_items`), her Curtidas
 // (`hearts.person`) and her Comentários públicos (`public_comments.author`),
-// with the others' on her entries and Listas. The
+// with the others' on her entries and Listas, and her Favoritos
+// (`favorites.person`). The
 // account deletion drops those of the Pessoas it takes out; the start-up
 // reload (`data/reload.ts`) drops those of any Pessoa the store no longer
 // has, so a database built from an older filmes-dados cannot bring her back.
@@ -65,6 +66,7 @@ export const dropPeopleRows = (db: Connection, slugs: readonly string[]) =>
       `DELETE FROM diary_entries WHERE person IN (${them})`,
       ...slugs,
     )
+    yield* db.run(`DELETE FROM favorites WHERE person IN (${them})`, ...slugs)
     yield* db.run(`DELETE FROM pessoas WHERE slug IN (${them})`, ...slugs)
   })
 

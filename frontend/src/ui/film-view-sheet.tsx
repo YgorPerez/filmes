@@ -92,6 +92,7 @@ function SheetContent({
       page={page}
       friends={state.data.friends}
       providers={state.data.providers}
+      social={state.data.social}
       heading="h2"
       {...after}
     />
