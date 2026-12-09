@@ -1,8 +1,8 @@
 // The Imports screens over the build, on the fixture copy (never the real
 // filmes-dados), with TMDB and the Letterboxd RSS answering from the
-// recordings. The two projects run at once on the same copy, and the queue
-// is shared: the desktop imports the Letterboxd ZIP and the RSS into Olga
-// and works the queue; the mobile imports Lia's Trakt export and resolves
+// recordings. The tests run at once on the same copy, and the queue is
+// shared: one test imports the Letterboxd ZIP and the RSS into Olga and
+// works the queue; the others import into a Pessoa of their own and resolve
 // nothing for the Letterboxd queue. `E2E_SCREENSHOTS=<folder>` saves each screen there.
 
 import { readdirSync, readFileSync } from 'node:fs'
@@ -253,7 +253,7 @@ test('the Dono imports a Letterboxd ZIP and works the queue', async ({
 test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not exist say so', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'mobile', 'Lia is the mobile’s')
+  test.skip(info.project.name !== 'desktop', 'one project writes her file')
   await addPerson('Lia')
   await loginAsBruno(page)
   await page.goto('/importar/lia')
@@ -333,7 +333,7 @@ test('the Dono imports an IMDb ratings CSV', async ({ page }, info) => {
 })
 
 test('the Dono imports an IMDb Watchlist CSV', async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'Tales is the phone’s')
+  test.skip(info.project.name !== 'desktop', 'one project writes her file')
   await addPerson('Tales')
   await loginAsBruno(page)
   await page.goto('/importar/tales')
@@ -406,7 +406,7 @@ test('the Dono maps another CSV, sees its preview and imports it', async ({
 })
 
 test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'Sara is the phone’s')
+  test.skip(info.project.name !== 'desktop', 'one project writes her file')
   await addPerson('Sara')
   await loginAsBruno(page)
   await page.goto('/importar/sara')
@@ -513,7 +513,7 @@ test('the RSS needs her consent, a Dono and this site', async ({
   page,
   baseURL,
 }, info) => {
-  test.skip(info.project.name !== 'mobile', 'a request is the same anywhere')
+  test.skip(info.project.name !== 'desktop', 'a request is the same anywhere')
   const anonymous = await page.request.post('/importar/teo/acao', {
     form: { acao: 'rss', usuario: 'olga_farol', consentimento: 'sim' },
     maxRedirects: 0,

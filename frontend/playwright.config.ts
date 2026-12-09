@@ -108,6 +108,11 @@ export default defineConfig({
   projects: [
     {
       name: 'mobile',
+      // The phone runs only the tests whose assertions depend on its layout
+      // (the bottom tabs, a sheet, a sticky bar, the swipe, a capture at
+      // 390), tagged `@layout`; `E2E_ALL_MOBILE=1` runs it on every test,
+      // as the night does (#1193).
+      grep: process.env.E2E_ALL_MOBILE === '1' ? undefined : /@layout/u,
       use: { ...devices['Pixel 7'], channel: 'chrome' },
     },
     {
