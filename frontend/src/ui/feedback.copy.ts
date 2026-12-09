@@ -104,7 +104,7 @@ export const FEEDBACK = {
 
   satisfaction: {
     title: 'Satisfação',
-    lead: 'Na regra padrão, quem gostou menos dos últimos filmes ganha mais peso na próxima Sessão do grupo.',
+    lead: 'Quem gostou menos dos últimos filmes pesa mais na próxima Sessão do grupo.',
     empty: 'Ninguém deste grupo está atrás dos outros agora.',
   },
 

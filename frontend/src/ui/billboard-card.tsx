@@ -422,8 +422,8 @@ export function BillboardEvidence({
  * of "Por que": "previsto · Ana 8,3 · Iara 7,1". Her name carries the hint
  * of how many taste neighbours back it, when the version kept it; where
  * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
- * Who has none comes last, all in one line, "Iara e Teo sem previsão
- * ainda" (#1093, #1228), so a missing number is said rather than left to
+ * Who has none comes last, all in one line, "Iara e Teo: ninguém de gosto
+ * parecido deu nota" (#1093, #1228), so a missing number is said rather than left to
  * guess (#326) without repeating it per Presente. */
 export function Predicted({
   ratings,
@@ -506,7 +506,7 @@ const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
 const lineKeyOf = (line: BillboardLine) =>
   `${line.people.join(' ')}:${line.text}`
 
-/** "Fato sobre 1 de 2", with what it counts and what the dots say in its
+/** "1 de 2 com motivo", with what it counts and what the dots say in its
  * hint (#1093): the key in the page's head is far from the card. */
 function CoverageHint({ coverage }: { coverage: string }) {
   const kind = useTitleKind()
@@ -558,7 +558,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
     >
       {head && (
         <>
-          {/* "Fato sobre 1 de 1" stays whole: on a narrow card it goes
+          {/* "1 de 1 com motivo" stays whole: on a narrow card it goes
               under the title rather than breaking in two (#1060). */}
           <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
             <span>{open ? card.why : card.whyClosed}</span>

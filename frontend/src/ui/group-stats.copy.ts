@@ -45,7 +45,7 @@ export const GROUP_STATS = {
     sessions: (n: number) => (n === 1 ? 'Sessão' : 'Sessões'),
     told: (n: number) => (n === 1 ? 'contada' : 'contadas'),
     chosen: (n: number) => (n === 1 ? 'filme escolhido' : 'filmes escolhidos'),
-    versions: 'versões por Sessão',
+    versions: 'listas por Sessão',
   },
   chosen: {
     title: 'Filmes escolhidos',

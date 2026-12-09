@@ -332,7 +332,7 @@ export interface BillboardFilm {
   /** The Presentes the engine knows saw it (a Já visto), in order: the
    * case is stamped JÁ VI for them (#272). */
   readonly seen: ReadonlyArray<string>
-  /** "Fato sobre 1 de 2". */
+  /** "1 de 2 com motivo": the Presentes with a Fato about the film. */
   readonly coverage: string
   /** The Presentes with a Nota prevista, in order; a Presente with none is
    * left out, never guessed. */
@@ -838,10 +838,56 @@ const isFact = (e: BodyEvidence) => e.kind !== 'guess'
 const isSeen = (e: BodyEvidence) => e.against && e.text === SEEN_PLURAL.one
 
 /** A Feedback's Fonte as whoever looks reads it: the Dono who relayed it
- * is "você" (#277). */
+ * is "você" (#277), and another Dono is named, for with two Donos "o Dono"
+ * names no one (#1219). */
 const RELAYED = /, repassado pelo Dono$/u
-const sourceFor = (source: string, relayedByYou: boolean): string =>
-  relayedByYou ? source.replace(RELAYED, ', repassado por você') : source
+
+/** A Fonte of a Presente's Evidence as the Cartaz shows it. */
+type Relaying = (person: string, source: string) => string
+
+const relayKey = (person: string, source: string) => `${person}\u0000${source}`
+
+/** Who relayed each relayed Feedback Fonte of the Cartaz's lines, by
+ * Presente and Fonte: the Dono of the Session whose reaction it is. */
+const relayersOf = (films: ReadonlyArray<FilmInBody>) =>
+  Effect.gen(function* () {
+    const pairs = new Map<string, { person: string; source: string }>()
+    for (const film of films)
+      for (const [person, evidence] of Object.entries(film.evidence))
+        for (const e of evidence)
+          if (e.source !== null && RELAYED.test(e.source))
+            pairs.set(relayKey(person, e.source), { person, source: e.source })
+    const out = new Map<string, string>()
+    if (pairs.size === 0) return out
+    const sessions = yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const found = new Map<string, string>()
+        for (const [key, { person, source }] of pairs) {
+          const [row] = yield* db.all(
+            'SELECT sessao FROM reacoes WHERE pessoa = ? AND fonte = ? AND repassada = 1 ORDER BY sessao LIMIT 1',
+            person,
+            source,
+          )
+          if (row) found.set(key, String(row['sessao']))
+        }
+        return found
+      }),
+    )
+    const owners = new Map<string, string | null>()
+    for (const [key, session] of sessions) {
+      if (!owners.has(session)) {
+        const { frontmatter } = yield* readSession(session).pipe(
+          Effect.orElseSucceed(() => ({
+            frontmatter: new Map() as YamlMapping,
+          })),
+        )
+        owners.set(session, textOf(frontmatter.get('owner')))
+      }
+      const by = owners.get(session)
+      if (by) out.set(key, by)
+    }
+    return out
+  })
 
 /** The plural of each singular wording of a Presente's own Evidence, as
  * the files that write it give it, for a line two or more Presentes share
@@ -912,7 +958,7 @@ const filmLink = (
  * under the title that names it. A genre is said in the screen words. */
 const linesOf = (
   film: FilmInBody,
-  relayedByYou: boolean,
+  relaying: Relaying,
   reason: FilmReason | null = null,
   words?: ReadonlyMap<string, string>,
 ): BillboardLine[] => {
@@ -959,7 +1005,7 @@ const linesOf = (
       strength: g.evidence.strength as Strength,
       text: saidInWords(agreeing(g.evidence.text, g.people.length), words),
       source: g.evidence.source
-        ? sourceFor(g.evidence.source, relayedByYou)
+        ? relaying(g.people[0] ?? '', g.evidence.source)
         : null,
       against: g.evidence.against,
     }))
@@ -1321,8 +1367,8 @@ const filmCard = (
     readonly attendees: ReadonlyArray<string>
     /** The Feedback's chosen film and reactions, when it has them. */
     readonly feedback: Told | null
-    /** Whoever looks is the Session's Dono, who relayed its Feedback. */
-    readonly relayedByYou: boolean
+    /** A relayed Fonte with who relayed it (#277, #1219). */
+    readonly relaying: Relaying
     /** The film's genres in the screen words (#1220). */
     readonly words?: ReadonlyMap<string, string>
   },
@@ -1397,13 +1443,13 @@ const filmCard = (
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(
         film,
-        input.relayedByYou,
+        input.relaying,
         storedReason(recorded?.get('reason')),
         input.words,
       ),
       withoutFact,
       seen,
-      coverage: `Fato sobre ${attendees.length - withoutFact.length} de ${attendees.length}`,
+      coverage: `${attendees.length - withoutFact.length} de ${attendees.length} com motivo`,
       predictedRatings: predictionsOf(recorded, attendees),
     }
     if (feedback?.chosen !== film.id) return card
@@ -1485,6 +1531,7 @@ export const billboardModel = (
     const sessionOwner = textOf(front.get('owner'))
     const owner = (yield* Owner) ?? sessionOwner
     const relayedByYou = owner !== null && owner === sessionOwner
+    const relayers = yield* relayersOf(films)
     const listed = new Map<string, YamlMapping>()
     for (const item of mappings(front.get('recommendation')))
       listed.set(pyStrValue(item.get('id') ?? null), item)
@@ -1513,6 +1560,18 @@ export const billboardModel = (
           ]),
         )
         const people = billboardPeople(attendees, names, owner)
+        const relaying: Relaying = (person, source) => {
+          const by =
+            relayers.get(relayKey(person, source)) ??
+            (relayedByYou ? owner : null)
+          if (by === null || !RELAYED.test(source)) return source
+          if (by === owner)
+            return source.replace(RELAYED, ', repassado por você')
+          const name = names.get(by)
+          return name === undefined
+            ? source
+            : source.replace(RELAYED, `, repassado por ${name}`)
+        }
         const notes = notesOf(front)
         const nominators = nominatedBy(storedNominations(front))
         const picked = appPick(currentVersion(front))
@@ -1528,7 +1587,7 @@ export const billboardModel = (
             listed,
             attendees: visible,
             feedback,
-            relayedByYou,
+            relaying,
             words: words.get(film.id),
           })
           const card = yoursNominated(
