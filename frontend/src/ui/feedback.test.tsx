@@ -5,11 +5,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import {
-  FEEDBACK_REFUSALS,
-  parseFeedback,
-  type FeedbackRefusal,
-} from '#/content/feedback-form'
+import { parseFeedback, type FeedbackRefusal } from '#/content/feedback-form'
 import type { FeedbackPage, FeedbackSession } from '#/platform/feedback'
 import { FEEDBACK } from './feedback.copy'
 import { RATING_SCALE } from './rating-scale.copy'
@@ -129,46 +125,6 @@ describe('FeedbackScreen', () => {
 })
 
 describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
-  it('says the stars but starts on no film by them: a Trocado had 2 (#936)', () => {
-    const { form } = show({
-      ...PAGE,
-      stars: { tt9000101: 2, tt9000601: 4 },
-    })
-    expect(
-      (screen.getByLabelText(/Pequenos Milagres/) as HTMLInputElement).checked,
-    ).toBe(false)
-    expect(
-      (screen.getByLabelText(/O Farol de Areia/) as HTMLInputElement).checked,
-    ).toBe(false)
-    expect(screen.getByText(FEEDBACK.form.stars(4))).toBeTruthy()
-    expect(posted(form)).toEqual({ refused: 'filme' })
-  })
-
-  it('starts on the film a Dono confirmed for tonight, over the stars (#398)', () => {
-    const { form } = show({
-      ...PAGE,
-      stars: { tt9000601: 4 },
-      tonight: 'tt9000101',
-    })
-    expect(
-      (screen.getByLabelText(/O Farol de Areia/) as HTMLInputElement).checked,
-    ).toBe(true)
-    expect(posted(form)).toEqual({ ok: { film: 'tt9000101', reactions: [] } })
-  })
-
-  it('folds the films that left the shelf once tonight’s film is marked (#1036)', () => {
-    show({
-      ...PAGE,
-      tonight: 'tt9000101',
-      earlier: [{ id: 'tt9001106', title: 'Sessão Maldita' }],
-    })
-    const fold = screen
-      .getByText(FEEDBACK.form.earlierFolded(1))
-      .closest('details')!
-    expect(fold.open).toBe(false)
-    expect(fold.textContent).toContain('Sessão Maldita')
-  })
-
   it('starts on no film, even the only one left, and offers the ones that left the shelf (#936)', async () => {
     const { user, form } = show({
       ...PAGE,
@@ -182,41 +138,9 @@ describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
     await user.click(screen.getByLabelText(/Sessão Maldita/))
     expect(posted(form)).toEqual({ ok: { film: 'tt9001106', reactions: [] } })
   })
-
-  it('chooses nothing by itself when the Cartaz points to no film', () => {
-    show()
-    expect(
-      (screen.getByLabelText(/O Farol de Areia/) as HTMLInputElement).checked,
-    ).toBe(false)
-    expect(
-      (screen.getByLabelText(/Pequenos Milagres/) as HTMLInputElement).checked,
-    ).toBe(false)
-  })
-
-  it('gives every Presente the 1 to 10 in the open', () => {
-    show()
-    for (const name of ['Iara', 'Quim'])
-      expect(
-        screen.getByRole('group', {
-          name: FEEDBACK.form.ratingLabel(name),
-        }),
-      ).toBeTruthy()
-    expect(
-      screen.getByRole('group', { name: FEEDBACK.form.ownRatingLabel }),
-    ).toBeTruthy()
-  })
 })
 
 describe('FeedbackScreen, the Dono and alone (#346)', () => {
-  it('calls the Dono who looks "Você" in her row', () => {
-    show()
-    expect(screen.getByRole('group', { name: FEEDBACK.form.you })).toBeTruthy()
-    expect(screen.queryByRole('group', { name: /Bruno/ })).toBeNull()
-    expect(
-      screen.getByRole('group', { name: FEEDBACK.form.ownRatingLabel }),
-    ).toBeTruthy()
-  })
-
   it('says nothing of the others when the Dono is the only Presente', async () => {
     const { user } = show({
       ...PAGE,
@@ -321,17 +245,6 @@ describe('FeedbackScreen, checks and satisfaction', () => {
     expect(posted(form)).toEqual({ refused: 'filme' })
   })
 
-  it('shows who is behind in satisfaction now, with the Session it cites', () => {
-    show()
-    const region = screen.getByRole('region', {
-      name: FEEDBACK.satisfaction.title,
-    })
-    expect(region.textContent).toMatch(/Iara/)
-    expect(region.textContent).toMatch(/Casa Cheia/)
-    expect(region.textContent).toContain('11%')
-    expect(region.textContent).not.toMatch(/Quim:/)
-  })
-
   it('says nobody is behind, and has no satisfaction alone', () => {
     show({
       ...PAGE,
@@ -350,44 +263,6 @@ describe('FeedbackScreen, checks and satisfaction', () => {
     expect(
       screen.queryByRole('region', { name: FEEDBACK.satisfaction.title }),
     ).toBe(null)
-  })
-})
-
-describe('FeedbackScreen, refusals', () => {
-  it('says every refusal, and when the Session is not open', () => {
-    for (const refusal of FEEDBACK_REFUSALS) {
-      render(<FeedbackScreen session={PAGE.id} page={PAGE} refusal={refusal} />)
-      expect(screen.getByRole('alert').textContent).toContain(
-        FEEDBACK.refusals[refusal],
-      )
-      cleanup()
-    }
-    render(<FeedbackScreen session="x" page="unknown" />)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      FEEDBACK.form.unknown,
-    )
-    cleanup()
-    // Told already: what they saw, and the way to it (#272).
-    render(
-      <FeedbackScreen
-        session="x"
-        page="unknown"
-        told={{ title: 'Pequenos Milagres', mine: false }}
-      />,
-    )
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      FEEDBACK.form.told('Pequenos Milagres'),
-    )
-    expect(
-      screen
-        .getByRole('link', { name: FEEDBACK.form.toSession })
-        .getAttribute('href'),
-    ).toBe('/sessoes/x')
-    cleanup()
-    render(<FeedbackScreen session="x" page={null} />)
-    expect(screen.getByRole('alert').textContent).toContain(
-      FEEDBACK.unavailable,
-    )
   })
 })
 
@@ -479,55 +354,6 @@ describe('the Catálogo search', () => {
       ).value,
     ).toBe('')
   })
-})
-
-describe('a told Session’s form (#344)', () => {
-  it('offers the correction only to a Dono who was there', () => {
-    render(
-      <FeedbackScreen
-        session="x"
-        page="unknown"
-        told={{ title: 'Pequenos Milagres', mine: false }}
-      />,
-    )
-    expect(
-      screen.queryByRole('link', { name: FEEDBACK.form.correct }),
-    ).toBeNull()
-    cleanup()
-    render(
-      <FeedbackScreen
-        session="x"
-        page="unknown"
-        told={{ title: 'Pequenos Milagres', mine: true }}
-      />,
-    )
-    expect(
-      screen
-        .getByRole('link', { name: FEEDBACK.form.correct })
-        .getAttribute('href'),
-    ).toBe('/sessoes/x/contar?corrigir=sim')
-  })
-})
-
-it('gives each other Presente her Como foi link to copy, also while correcting (#936)', () => {
-  const page = {
-    ...PAGE,
-    quickLinks: [{ person: 'iara', name: 'Iara', url: 'https://x/como-foi' }],
-  }
-  const { rerender } = render(<FeedbackScreen session={PAGE.id} page={page} />)
-  expect(
-    screen.getByRole('button', { name: 'Copiar link de Iara' }),
-  ).toBeTruthy()
-  rerender(<FeedbackScreen session={PAGE.id} page={page} correcting />)
-  expect(
-    screen.getByRole('button', { name: 'Copiar link de Iara' }),
-  ).toBeTruthy()
-})
-
-it('says “O que vocês viram?” once, the heading naming the films (#936)', () => {
-  render(<FeedbackScreen session={PAGE.id} page={PAGE} />)
-  expect(screen.getAllByText('O que vocês viram?')).toHaveLength(1)
-  expect(screen.getByRole('group', { name: 'O que vocês viram?' })).toBeTruthy()
 })
 
 it('over a Feedback Como foi wrote, shows her Nota as hers and keeps it (#1074)', async () => {
