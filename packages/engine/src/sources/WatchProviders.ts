@@ -41,6 +41,8 @@ export interface WatchProvider {
 export type WatchProviders = {
   /** TMDB's watch page for Brazil. */
   readonly link: string | null
+  /** `YYYY-MM-DD`: the day TMDB gave this answer, the cache's (#1175). */
+  readonly checkedOn: string
 } & { readonly [K in WatchProviderKind]: ReadonlyArray<WatchProvider> }
 
 const priority = (offer: unknown) => {
@@ -100,12 +102,17 @@ const offersOf = (country: unknown, kind: WatchProviderKind) =>
       .filter((provider) => provider !== undefined),
   )
 
-/** The Brazilian offers of a watch/providers answer. */
-export const watchProvidersOf = (body: unknown): WatchProviders => {
+/** The Brazilian offers of a watch/providers answer, fetched on
+ * `checkedOn`. */
+export const watchProvidersOf = (
+  body: unknown,
+  checkedOn: string,
+): WatchProviders => {
   const brazil = field(field(body, 'results'), 'BR')
   const link = text(field(brazil, 'link'))
   return {
     link: link.startsWith('https://') ? link : null,
+    checkedOn,
     flatrate: offersOf(brazil, 'flatrate'),
     free: offersOf(brazil, 'free'),
     ads: offersOf(brazil, 'ads'),

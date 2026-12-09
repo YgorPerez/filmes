@@ -130,3 +130,9 @@ describe('the Trakt connection screen', () => {
     expect(html).toContain(message)
   })
 })
+
+it('starts the login with the title’s page it comes back to (#1175)', () => {
+  expect(renderToStaticMarkup(<Login back="/filme/tt9000101" />)).toContain(
+    'href="/auth/google?voltar=%2Ffilme%2Ftt9000101"',
+  )
+})
