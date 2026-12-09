@@ -55,6 +55,44 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
 /** A group's title inside the card: a step under a section's. */
 export const CHOICE_TITLE = 'font-display text-field-label'
 
+/** The Climas' group: its title and lead, a chip each, then "Salvar como
+ * Programa". */
+function Moods({
+  moods,
+  chosen,
+  save,
+}: {
+  moods: readonly string[]
+  chosen: readonly string[] | undefined
+  save: ReactNode
+}) {
+  const { form } = SESSIONS
+  const checked = new Set(chosen)
+  return (
+    <div role="group" aria-labelledby="climas" className="flex flex-col gap-sm">
+      <div className="flex flex-col gap-2xs">
+        <h2 id="climas" className={CHOICE_TITLE}>
+          {form.moods}
+        </h2>
+        <p className="text-meta text-ink-2">{form.moodsLead}</p>
+      </div>
+      <div className="flex flex-wrap gap-sm">
+        {moods.map((mood) => (
+          <Option
+            key={mood}
+            name="climas"
+            value={mood}
+            defaultChecked={checked.has(mood)}
+          >
+            {mood}
+          </Option>
+        ))}
+        {save}
+      </div>
+    </div>
+  )
+}
+
 export function RequestChoices({
   kind,
   kindFixed = false,
@@ -85,7 +123,6 @@ export function RequestChoices({
   children?: ReactNode
 }) {
   const { form } = SESSIONS
-  const checked = new Set(chosen)
   return (
     <section
       aria-label={programs ? form.choices : form.choicesNoPrograms}
@@ -104,31 +141,7 @@ export function RequestChoices({
           <div className="flex flex-wrap gap-x-sm gap-y-md">{programs}</div>
         </div>
       )}
-      <div
-        role="group"
-        aria-labelledby="climas"
-        className="flex flex-col gap-sm"
-      >
-        <div className="flex flex-col gap-2xs">
-          <h2 id="climas" className={CHOICE_TITLE}>
-            {form.moods}
-          </h2>
-          <p className="text-meta text-ink-2">{form.moodsLead}</p>
-        </div>
-        <div className="flex flex-wrap gap-sm">
-          {chipMoods(sliders, moods).map((mood) => (
-            <Option
-              key={mood}
-              name="climas"
-              value={mood}
-              defaultChecked={checked.has(mood)}
-            >
-              {mood}
-            </Option>
-          ))}
-          {save}
-        </div>
-      </div>
+      <Moods moods={chipMoods(sliders, moods)} chosen={chosen} save={save} />
       {children}
       {time}
     </section>

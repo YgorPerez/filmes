@@ -255,6 +255,8 @@ function sheetGroups(
   }
 }
 
+type SheetGroups = ReturnType<typeof sheetGroups>
+
 /** The sheet opens when something in it asks to be seen. */
 function useOpen(show: boolean) {
   const [open, setOpen] = useState(show)
@@ -334,21 +336,30 @@ const uncountedOn = (groups: readonly FilterGroup[], state: ListState) =>
     (group) => group.uncounted === true && activeCount(state, group.id) > 0,
   )
 
-export function Adjust({
-  sliders,
-  tags,
-  panel,
+/** The sections the jump row names: the filters and the people only
+ * with a group of theirs. */
+function jumpsOf(groups: SheetGroups) {
+  const jumps = new Set<(typeof JUMPS)[number]>([
+    'panel',
+    'similar',
+    'constraints',
+  ])
+  if (groups.lists.length > 0) jumps.add('filters')
+  if (groups.people.length > 0) jumps.add('people')
+  return jumps
+}
+
+/** The sheet's state: whether it is open, the list filters with what the
+ * searches found, the form's data, the count of what the filters leave
+ * and the groups as the sheet names them. */
+function useAdjust({
   lists,
   initial,
   kind,
   count,
   onChange,
-  similar,
-  similarLabels = [],
-  constraints,
   show = false,
 }: AdjustProps) {
-  const live = useHydrated()
   const [open, setOpen] = useOpen(show)
   const [state, setState] = useState(initial)
   const { learned, learn } = useLearned(state)
@@ -369,53 +380,86 @@ export function Adjust({
     setData(now)
     onChange?.(now)
   }
-  const summary = summaryOf({
-    steps: movedSteps(sliders, panel.steps),
-    tags: tagsSummary(panel.chips.chips),
-    similarLabels,
-    state,
-    label: labelIn(groups.all),
-    data,
-  })
-  const section = (group: FilterGroup) => (
+  const sheet = { open, setOpen, state, learn, data, left, groups, apply }
+  // `attach` is the ref of the box the form is found from.
+  return { sheet, attach }
+}
+
+type SheetState = ReturnType<typeof useAdjust>['sheet']
+
+/** The Painel's section: its réguas, then the tag picker. */
+function PanelSection({
+  sliders,
+  tags,
+  panel,
+  live,
+}: Pick<AdjustProps, 'sliders' | 'tags' | 'panel'> & { live: boolean }) {
+  return (
+    <AdjustSection
+      id={ADJUST_IDS.panel}
+      title={DJ_PANEL.title}
+      lead={DJ_PANEL.lead}
+    >
+      {sliders.map((slider) => (
+        <SliderRow
+          key={slider.name}
+          slider={slider}
+          step={panel.steps[slider.name] ?? slider.defaultStep}
+          onStep={panel.setStep}
+        />
+      ))}
+      <TagPicker
+        popular={tags.popular}
+        chips={panel.chips}
+        search={tags.search}
+        live={live}
+      />
+    </AdjustSection>
+  )
+}
+
+/** Filter groups as the sheet's controls: the people a section each, the
+ * others a step under the filters' section. */
+function GroupSections({
+  groups,
+  sheet,
+}: {
+  groups: readonly FilterGroup[]
+  sheet: SheetState
+}) {
+  return groups.map((group) => (
     <FilterGroupSection
       key={group.id}
       group={group}
-      filters={state}
-      onChange={apply}
-      onFound={learn}
+      filters={sheet.state}
+      onChange={sheet.apply}
+      onFound={sheet.learn}
       rank={group.id === 'people' ? 'section' : 'sub'}
     />
-  )
-  const jumps = new Set<(typeof JUMPS)[number]>([
-    'panel',
-    'similar',
-    'constraints',
-  ])
-  if (groups.lists.length > 0) jumps.add('filters')
-  if (groups.people.length > 0) jumps.add('people')
-  const body = (
+  ))
+}
+
+/** The sheet's sections, in its one scroll: the Painel, the filters,
+ * "Parecido com", who made the film and the Restrições. Before the
+ * JavaScript, the filters asked are the fields the form posts. */
+function Sections({
+  adjust,
+  sheet,
+  live,
+}: {
+  adjust: AdjustProps
+  sheet: SheetState
+  live: boolean
+}) {
+  const { groups, state } = sheet
+  return (
     <div className="flex flex-col divide-y divide-line">
-      <AdjustSection
-        id={ADJUST_IDS.panel}
-        title={DJ_PANEL.title}
-        lead={DJ_PANEL.lead}
-      >
-        {sliders.map((slider) => (
-          <SliderRow
-            key={slider.name}
-            slider={slider}
-            step={panel.steps[slider.name] ?? slider.defaultStep}
-            onStep={panel.setStep}
-          />
-        ))}
-        <TagPicker
-          popular={tags.popular}
-          chips={panel.chips}
-          search={tags.search}
-          live={live}
-        />
-      </AdjustSection>
+      <PanelSection
+        sliders={adjust.sliders}
+        tags={adjust.tags}
+        panel={adjust.panel}
+        live={live}
+      />
       {groups.lists.length > 0 && (
         <AdjustSection
           id={ADJUST_IDS.filters}
@@ -423,7 +467,9 @@ export function Adjust({
           lead={live ? FILTER_SHEET.hint : undefined}
         >
           {live ? (
-            <div className="flex flex-col">{groups.lists.map(section)}</div>
+            <div className="flex flex-col">
+              <GroupSections groups={groups.lists} sheet={sheet} />
+            </div>
           ) : (
             <FilterFields
               groups={groups.lists}
@@ -433,19 +479,29 @@ export function Adjust({
           )}
         </AdjustSection>
       )}
-      {similar}
-      {live
-        ? groups.people.map(section)
-        : activeCount(state, 'people') > 0 && (
-            <FilterFields
-              groups={groups.people}
-              filters={state}
-              nameOf={nameOf}
-            />
-          )}
-      {constraints}
+      {adjust.similar}
+      {live ? (
+        <GroupSections groups={groups.people} sheet={sheet} />
+      ) : (
+        activeCount(state, 'people') > 0 && (
+          <FilterFields
+            groups={groups.people}
+            filters={state}
+            nameOf={nameOf}
+          />
+        )
+      )}
+      {adjust.constraints}
     </div>
   )
+}
+
+export function Adjust(props: AdjustProps) {
+  const { lists, kind, panel } = props
+  const live = useHydrated()
+  const { sheet, attach } = useAdjust(props)
+  const { open, setOpen, state, groups } = sheet
+  const body = <Sections adjust={props} sheet={sheet} live={live} />
   if (!live)
     return (
       <section
@@ -458,6 +514,14 @@ export function Adjust({
         {body}
       </section>
     )
+  const summary = summaryOf({
+    steps: movedSteps(props.sliders, panel.steps),
+    tags: tagsSummary(panel.chips.chips),
+    similarLabels: props.similarLabels ?? [],
+    state,
+    label: labelIn(groups.all),
+    data: sheet.data,
+  })
   const close = () => setOpen(false)
   return (
     <div ref={attach} className="flex flex-col gap-sm">
@@ -470,14 +534,14 @@ export function Adjust({
         size="full"
         footer={
           <Foot
-            count={lists ? left : undefined}
+            count={lists ? sheet.left : undefined}
             noun={kind === 'show' ? SHOWS : FILMS}
             upTo={uncountedOn(groups.all, state)}
             onClose={close}
           />
         }
       >
-        <Jumps shown={jumps} />
+        <Jumps shown={jumpsOf(groups)} />
         {body}
       </Sheet>
     </div>

@@ -100,62 +100,115 @@ const RANKS = {
   },
 } as const
 
-/** One group of the sheet: its title, its chips and its search. On its own
- * in Nova Sessão's Ajustar sheet (#1157). */
-export function FilterGroupSection({
-  group,
-  filters,
-  onChange,
-  onFound,
-  rank = 'group',
-}: {
+type GroupProps = {
   group: FilterGroup
   filters: FilterState
   onChange: (filters: FilterState) => void
   onFound?: (group: string, option: FilterOption) => void
-  rank?: keyof typeof RANKS
-}) {
-  const { heading: Heading, title, box } = RANKS[rank]
+}
+
+/** A group's head: its title, how many values are on and "Limpar". */
+function GroupHead({
+  group,
+  filters,
+  onChange,
+  id,
+  rank,
+}: GroupProps & { id: string; rank: keyof typeof RANKS }) {
+  const { heading: Heading, title } = RANKS[rank]
+  const on = activeCount(filters, group.id)
+  return (
+    <div className="mb-3 flex min-h-11 items-center gap-2">
+      <Heading id={id} className={title}>
+        {group.title}
+      </Heading>
+      {on > 0 && (
+        <span className="text-caption text-fg-2">
+          {FILTER_SHEET.groupCount(on)}
+        </span>
+      )}
+      {on > 0 && (
+        <Button
+          variant="quiet"
+          className="ml-auto"
+          onClick={() => onChange(clearGroup(filters, group.id))}
+        >
+          {FILTER_SHEET.clearGroup}
+          <span className="sr-only"> {group.title}</span>
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** A group's search: the field, and what it found as chips under it. */
+function GroupSearch({
+  group,
+  filters,
+  onChange,
+  onFound,
+  search,
+}: GroupProps & { search: ReturnType<typeof useFound> }) {
+  if (!group.search) return null
+  return (
+    <div className="mt-3 flex flex-col gap-2">
+      <TextField
+        type="search"
+        icon="search"
+        label={group.search.label}
+        hideLabel
+        placeholder={group.search.label}
+        value={search.text}
+        onChange={(event) => search.setText(event.target.value)}
+      />
+      {search.found.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {search.found.map((option) => (
+            <TriChip
+              key={option.value}
+              label={option.label}
+              state="none"
+              onCycle={() => {
+                onFound?.(group.id, option)
+                onChange(cycle(filters, group.id, option.value))
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The values a group shows: all of them, or, folded, the first ones and
+ * any that is on, which stays in view. */
+const shownOf = (group: FilterGroup, filters: FilterState, all: boolean) =>
+  all
+    ? group.options
+    : group.options.filter(
+        (o, i) =>
+          i < GROUP_PREVIEW || stateOf(filters, group.id, o.value) !== 'none',
+      )
+
+/** One group of the sheet: its title, its chips and its search. On its own
+ * in Nova Sessão's Ajustar sheet (#1157). */
+export function FilterGroupSection({
+  rank = 'group',
+  ...props
+}: GroupProps & { rank?: keyof typeof RANKS }) {
+  const { group, filters, onChange } = props
   const [all, setAll] = useState(false)
   const search = useFound(group.search, group.options)
-  const on = activeCount(filters, group.id)
   const long = group.options.length > GROUP_PREVIEW
-  // A value that is on stays in view even when the group is folded.
-  const shown =
-    all || !long
-      ? group.options
-      : group.options.filter(
-          (o, i) =>
-            i < GROUP_PREVIEW || stateOf(filters, group.id, o.value) !== 'none',
-        )
   const heading = `filtro-${group.id}`
   return (
-    <section aria-labelledby={heading} className={box}>
-      <div className="mb-3 flex min-h-11 items-center gap-2">
-        <Heading id={heading} className={title}>
-          {group.title}
-        </Heading>
-        {on > 0 && (
-          <span className="text-caption text-fg-2">
-            {FILTER_SHEET.groupCount(on)}
-          </span>
-        )}
-        {on > 0 && (
-          <Button
-            variant="quiet"
-            className="ml-auto"
-            onClick={() => onChange(clearGroup(filters, group.id))}
-          >
-            {FILTER_SHEET.clearGroup}
-            <span className="sr-only"> {group.title}</span>
-          </Button>
-        )}
-      </div>
+    <section aria-labelledby={heading} className={RANKS[rank].box}>
+      <GroupHead {...props} id={heading} rank={rank} />
       {group.hint && (
         <p className="-mt-2 mb-3 text-caption text-fg-2">{group.hint}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {shown.map((option) => (
+        {shownOf(group, filters, all || !long).map((option) => (
           <TriChip
             key={option.value}
             label={option.label}
@@ -164,34 +217,7 @@ export function FilterGroupSection({
           />
         ))}
       </div>
-      {group.search && (
-        <div className="mt-3 flex flex-col gap-2">
-          <TextField
-            type="search"
-            icon="search"
-            label={group.search.label}
-            hideLabel
-            placeholder={group.search.label}
-            value={search.text}
-            onChange={(event) => search.setText(event.target.value)}
-          />
-          {search.found.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {search.found.map((option) => (
-                <TriChip
-                  key={option.value}
-                  label={option.label}
-                  state="none"
-                  onCycle={() => {
-                    onFound?.(group.id, option)
-                    onChange(cycle(filters, group.id, option.value))
-                  }}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      <GroupSearch {...props} search={search} />
       {long && (
         <Button
           variant="quiet"
@@ -208,19 +234,42 @@ export function FilterGroupSection({
   )
 }
 
-export function FilterSheet({
-  open,
-  onClose,
-  groups,
-  filters,
-  onChange,
-  resultCount,
-  noun = { one: 'filme', many: 'filmes' },
+/** The sheet's foot: the rule of the taps over the button, which says
+ * how many results the filters leave (`children`), or that it counts. */
+function SheetFoot({
+  count,
   onApply,
-  onFound,
-  extra,
-  use = false,
+  children,
 }: {
+  count: number | null
+  onApply: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-center text-caption text-fg-2">{FILTER_SHEET.hint}</p>
+      <Button
+        size="lg"
+        disabled={count === 0}
+        aria-busy={count === null}
+        onClick={onApply}
+      >
+        <span aria-live="polite">
+          {count === null ? (
+            <>
+              <span className="sr-only">{FILTER_SHEET.counting}</span>
+              <Skeleton className="inline-block h-4 w-40 bg-on-brand/30 align-middle" />
+            </>
+          ) : (
+            children
+          )}
+        </span>
+      </Button>
+    </div>
+  )
+}
+
+type FilterSheetProps = {
   open: boolean
   onClose: () => void
   groups: readonly FilterGroup[]
@@ -240,7 +289,21 @@ export function FilterSheet({
   /** The sheet fills a form (Nova Sessão), where nothing is shown yet:
    * the button says "Usar filtros". */
   use?: boolean
-}) {
+}
+
+export function FilterSheet({
+  open,
+  onClose,
+  groups,
+  filters,
+  onChange,
+  resultCount,
+  noun = { one: 'filme', many: 'filmes' },
+  onApply,
+  onFound,
+  extra,
+  use = false,
+}: FilterSheetProps) {
   const none = activeCount(filters) === 0
   const upTo = groups.some(
     (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
@@ -261,28 +324,10 @@ export function FilterSheet({
         )
       }
       footer={
-        <div className="flex flex-col gap-2">
-          <p className="text-center text-caption text-fg-2">
-            {FILTER_SHEET.hint}
-          </p>
-          <Button
-            size="lg"
-            disabled={resultCount === 0}
-            aria-busy={resultCount === null}
-            onClick={onApply}
-          >
-            <span aria-live="polite">
-              {resultCount === null ? (
-                <>
-                  <span className="sr-only">{FILTER_SHEET.counting}</span>
-                  <Skeleton className="inline-block h-4 w-40 bg-on-brand/30 align-middle" />
-                </>
-              ) : (
-                FILTER_SHEET.apply(resultCount, noun, { use, upTo })
-              )}
-            </span>
-          </Button>
-        </div>
+        <SheetFoot count={resultCount} onApply={onApply}>
+          {resultCount !== null &&
+            FILTER_SHEET.apply(resultCount, noun, { use, upTo })}
+        </SheetFoot>
       }
     >
       {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
