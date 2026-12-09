@@ -230,7 +230,7 @@ test('a logo turns its service on, and the offer type says what counts', async (
   await page.goto('/galeria?ano=passado')
   await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Tirar Ano passado' }),
+    page.getByRole('button', { name: 'Tirar Lançados no ano passado' }),
   ).toBeVisible()
 })
 

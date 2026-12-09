@@ -203,6 +203,7 @@ function Extras({
       {marks.marks && (
         <Segmented
           label={GALLERY.seen}
+          showLabel
           name={set ? undefined : 'visto'}
           options={SEEN_OPTIONS}
           value={search.visto ?? ''}
@@ -304,7 +305,7 @@ function chipLabel(
     case 'oferta':
       return GALLERY.chips.oferta(offersOf(search))
     case 'ano':
-      return GALLERY.years[search.ano ?? 'este']
+      return GALLERY.chips.ano[search.ano ?? 'este']
     case 'visto':
       return search.visto === 'sim' ? GALLERY.seenYes : GALLERY.seenNo
     case 'lista':

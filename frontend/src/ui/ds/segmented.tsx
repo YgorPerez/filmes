@@ -13,9 +13,12 @@ export function Segmented<V extends string>({
   value,
   onChange,
   name,
+  showLabel = false,
 }: {
   /** What the choice is about, for the screen reader. */
   label: string
+  /** Shows `label` above the track, as a field shows its label. */
+  showLabel?: boolean
   options: readonly { value: V; label: string }[]
   value: V
   onChange: (value: V) => void
@@ -23,10 +26,12 @@ export function Segmented<V extends string>({
   name?: string
 }) {
   const fallback = useId()
-  return (
+  const labelId = useId()
+  const group = (
     <div
       role="radiogroup"
-      aria-label={label}
+      aria-label={showLabel ? undefined : label}
+      aria-labelledby={showLabel ? labelId : undefined}
       className="inline-flex w-full rounded-md bg-sunken p-1 font-ui"
     >
       {options.map((o) => {
@@ -51,6 +56,15 @@ export function Segmented<V extends string>({
           </label>
         )
       })}
+    </div>
+  )
+  if (!showLabel) return group
+  return (
+    <div className="font-ui text-fg">
+      <p id={labelId} className="mb-1.5 text-control-s">
+        {label}
+      </p>
+      {group}
     </div>
   )
 }
