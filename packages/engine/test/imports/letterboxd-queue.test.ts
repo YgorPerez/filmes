@@ -170,7 +170,7 @@ describe('reprocessLetterboxd', () => {
     const [warning] = result.warnings
     expect(result.warnings).toHaveLength(1)
     expect(warning).toContain('Connection reset by peer')
-    expect(warning).toContain('fila reprocessar')
+    expect(warning).toContain('Procurar de novo')
     expect(await queued(fixture)).toContain(RIO)
 
     rmSync(join(recordings, 'tmdb', `${RIO_SEARCH}.falha.json`))
@@ -366,7 +366,7 @@ describe("the Dono's decisions", () => {
     ).toEqual({
       code: 'film_without_imdb',
       message:
-        'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); o que o Wikidata não resolveu fica na fila; `fila reprocessar` consulta o TMDB de novo. Use o tconst ou o link do IMDb para confirmar.',
+        'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); o que o Wikidata não resolveu fica na fila; Procurar de novo, no fim dela, pergunta ao TMDB outra vez. Use o tconst ou o link do IMDb para confirmar.',
     })
   })
 })

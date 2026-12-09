@@ -104,7 +104,7 @@ const SEARCH: SourceProfile = {
   keyVariable: 'FILMES_TMDB_CHAVE',
   validityDays: 182,
   withoutIt:
-    'o que o Wikidata não resolveu fica na fila; `fila reprocessar` consulta o TMDB de novo',
+    'o que o Wikidata não resolveu fica na fila; Procurar de novo, no fim dela, pergunta ao TMDB outra vez',
   notFound: { results: [] },
 }
 

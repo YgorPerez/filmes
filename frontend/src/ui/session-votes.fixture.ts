@@ -58,7 +58,7 @@ const everyone = (id: string, chips: string[]): FilmSheet => ({
     },
   ],
   withoutFact: ['quim'],
-  coverage: 'Fato sobre 2 de 3',
+  coverage: '2 de 3 com motivo',
   predictedRatings: [
     { person: 'bruno', value: 8.3, text: '8,3', raters: 4 },
     { person: 'iara', value: 7.1, text: '7,1' },
@@ -71,7 +71,7 @@ const onlyOf = (sheet: FilmSheet, who: string): FilmSheet => ({
   ...sheet,
   lines: sheet.lines.filter((l) => l.people.includes(who)),
   withoutFact: sheet.withoutFact.filter((p) => p === who),
-  coverage: 'Fato sobre 1 de 1',
+  coverage: '1 de 1 com motivo',
   predictedRatings: sheet.predictedRatings.filter((p) => p.person === who),
 })
 

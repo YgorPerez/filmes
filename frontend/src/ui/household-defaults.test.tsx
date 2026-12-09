@@ -45,7 +45,7 @@ it('says the Padrões in a line and posts the form with Nova Sessão’s fields'
   )
   expect(
     screen.getByText(
-      'leve · nada assustador · com criança de 7 anos · desde 1990 · até 1999 · idioma pt · nada lento · nada repetido',
+      'leve · nada assustador · com criança de 7 anos · desde 1990 · até 1999 · idioma pt · nada lento · ninguém viu',
     ),
   ).toBeTruthy()
   const form = screen.getByRole('form', { name: 'Mudar os padrões' })
