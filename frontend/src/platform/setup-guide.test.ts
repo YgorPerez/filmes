@@ -124,13 +124,22 @@ describe('homeData', () => {
     expect(home.latest?.id).toBe('2026-11-19-1')
   })
 
-  it('takes the latest her Conta sees when she was in none: the Sessões of a child she cares for (#1223)', async () => {
+  it('takes the latest she opened when she was in none: the Sessões of a child she cares for (#1223)', async () => {
     const list = [
-      session('2026-11-20-1', ['lia']),
-      session('2026-11-19-1', ['lia', 'teo']),
+      { ...session('2026-11-21-1', ['iara']), opener: 'vera' },
+      session('2026-11-20-1', ['iara']),
+      { ...session('2026-11-19-1', ['lia', 'teo']), opener: 'bruno' },
     ]
     const home = await homeData(BRUNO, fakeSource().source, list, ORIGIN)
-    expect(home.latest?.id).toBe('2026-11-20-1')
+    expect(home.latest?.id).toBe('2026-11-19-1')
+    // The others her Conta sees are not hers: still a new account.
+    const none = await homeData(
+      BRUNO,
+      fakeSource().source,
+      list.slice(0, 2),
+      ORIGIN,
+    )
+    expect(none.latest).toBeNull()
   })
 })
 
