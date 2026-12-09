@@ -6,11 +6,39 @@ import { test as base, expect } from '@playwright/test'
 import { serverOf } from './servers'
 
 /** Playwright's `test`, with `baseURL` on the app server of the test's file,
- * unless the config sets one. */
-export const test = base.extend({
+ * unless the config sets one. A test that fails says what the browser saw
+ * go wrong (an uncaught error, a console error, a request that failed or
+ * answered 5xx): a page on "A fita enroscou" names no cause by itself, and
+ * the CI keeps no trace. */
+export const test = base.extend<{ browserTroubles: void }>({
   baseURL: async ({ baseURL }, provide, info) => {
     await provide(baseURL ?? serverOf(info.file).origin)
   },
+  browserTroubles: [
+    async ({ page }, provide, info) => {
+      const troubles: string[] = []
+      page.on('pageerror', (error) => troubles.push(`pageerror: ${error}`))
+      page.on('console', (message) => {
+        if (message.type() === 'error')
+          troubles.push(`console: ${message.text()}`)
+      })
+      page.on('requestfailed', (request) =>
+        troubles.push(
+          `failed: ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ''}`,
+        ),
+      )
+      page.on('response', (response) => {
+        if (response.status() >= 500)
+          troubles.push(`${response.status()}: ${response.url()}`)
+      })
+      await provide()
+      if (info.status !== info.expectedStatus && troubles.length > 0)
+        console.log(
+          `browser troubles of "${info.title}" at ${page.url()}:\n${troubles.join('\n')}`,
+        )
+    },
+    { auto: true },
+  ],
 })
 
 export { expect }
