@@ -427,7 +427,7 @@ Arestas das Séries de TV (#509): O Vale Calado tem Ana Ruiz no roteiro e Rita L
 
 | Série de TV | Anos | Votos e nota | Episódios |
 |---|---|---|---|
-| Vila Serena (tt9050701) | 2019–2022 | 52.000, 8,4 | 3 temporadas (5 episódios) e um especial na temporada 0 (`tt9050711`–`16`) |
+| Vila Serena (tt9050701) | 2019–2022 | 52.000, 8,4 | 3 temporadas (5 episódios), um especial na temporada 0 (`tt9050711`–`16`) e um piloto não exibido como T1E0 (`tt9050717`, #1239), que fica fora da ordem de ver |
 | O Vale Calado (tt9050702) | 2023 | 18.000, 8,1 | minissérie, 3 episódios (`21`–`23`) |
 | Estação Norte (tt9050703) | 2015– | 9.000, 7,6 | 2 temporadas, ainda passando (`31`–`33`) |
 

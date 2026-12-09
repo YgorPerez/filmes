@@ -4,7 +4,8 @@
 // like a Pessoa's: her history file, the sync of her rows and one commit.
 //
 // Progresso: the furthest watched episode by (season, number), season 0
-// (the specials) and unnumbered episodes left out, and the episode after it
+// (the specials), episode 0 of a season (an unaired pilot, #1239) and
+// unnumbered episodes left out, and the episode after it
 // in `episodios`. A show with no next episode is finished (#520 lists it
 // apart); one with only specials watched has not started. Neither is in
 // progress.
@@ -90,12 +91,13 @@ const episodeJson = (row: Row): EpisodeJson => {
   }
 }
 
-/** The show's episodes in watching order: seasons from 1, numbered. */
+/** The show's episodes in watching order: seasons from 1, numbered from 1
+ * (an episode 0 is a pilot or a special, #1239). */
 export const orderedEpisodes = (db: Connection, show: string) =>
   Effect.map(
     db.all(
       `SELECT id, temporada, numero, titulo FROM episodios
-       WHERE serie_id = ? AND temporada > 0 AND numero IS NOT NULL
+       WHERE serie_id = ? AND temporada > 0 AND numero > 0
        ORDER BY temporada, numero, id`,
       show,
     ),
