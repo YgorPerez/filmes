@@ -79,8 +79,8 @@ const withLink =
     }
   }
 
-const BRUNO = { person: 'bruno', name: 'Bruno', initial: 'B', color: 1 }
-const QUIM = { person: 'quim', name: 'Quim', initial: 'Q', color: 2 }
+const BRUNO = { person: 'bruno', name: 'Bruno', initial: 'B', color: 6 }
+const QUIM = { person: 'quim', name: 'Quim', initial: 'Q', color: 4 }
 
 test(
   'every Dono among the Presentes gets the link, not only the opener (#1076)',
@@ -113,7 +113,7 @@ test(
       owner: 'Bruno',
       attendees: [
         { ...BRUNO, owner: true },
-        { person: 'iara', name: 'Iara', initial: 'I', color: 2, owner: false },
+        { person: 'iara', name: 'Iara', initial: 'I', color: 5, owner: false },
       ],
       selected: null,
       shelf: [],
