@@ -124,7 +124,7 @@ export function ClaimLanding({
       <main className="mx-auto w-full max-w-[464px] px-2xl pt-14 pb-3xl sm:pt-24">
         <section
           aria-labelledby="reivindicar"
-          className="flex flex-col gap-2xl rounded-panel bg-card-stock p-2xl text-card-stock-ink sm:p-3xl"
+          className="flex flex-col gap-2xl rounded-panel border border-rule bg-surface p-2xl text-ink sm:p-3xl"
         >
           <LandingBody chave={chave} link={link} refusal={refusal} />
         </section>

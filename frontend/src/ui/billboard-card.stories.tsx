@@ -380,13 +380,14 @@ export const WithoutSynopsis: Story = {
   },
 }
 
-/** Nobody has a Nota prevista yet: the line says so for each (#1093). */
+/** Nobody has a Nota prevista yet: the line says so once, for all of
+ * them (#1093, #1228). */
 export const WithoutPredictedRating: Story = {
   args: { film: { ...FILM, predictedRatings: [] } },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText(/^previsto/).textContent,
-    ).toMatch(/Você sem previsão ainda/)
+    ).toMatch(/· Você e Iara sem previsão ainda$/)
   },
 }
 

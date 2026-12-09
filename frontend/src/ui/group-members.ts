@@ -1,8 +1,9 @@
+import { personColors } from '@filmes/engine/person-colors'
 import type { GroupStatsPage } from '#/platform/group-stats'
 import { YOU } from './group-stats.copy'
 
 // The Pessoas of a group's Estatísticas and Retrospectiva (#623, #625):
-// each keeps one colour, by her order in the address, and her initial.
+// each keeps one colour, by her slug (#1224), and her initial.
 // The Dono who looks is "você" (#1233).
 
 export interface Member {
@@ -15,13 +16,15 @@ export interface Member {
 export const membersOf = (
   people: GroupStatsPage['people'],
   viewer?: string,
-): Member[] =>
-  people.map((p, index) => ({
+): Member[] => {
+  const colors = personColors(people.map((p) => p.slug))
+  return people.map((p) => ({
     ...p,
     name: p.slug === viewer ? YOU : p.name,
-    color: index + 1,
+    color: colors.get(p.slug) ?? 1,
     initial: p.name.charAt(0).toUpperCase(),
   }))
+}
 
 /** Who a slug is: a member's name, else the name the page knows (a
  * Presente of a shared Session outside the group), never the slug. */

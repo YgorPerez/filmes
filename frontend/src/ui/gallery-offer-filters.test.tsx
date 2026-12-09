@@ -26,6 +26,9 @@ const chip = (name: RegExp) => screen.getByRole('button', { name })
 it('offers “Este ano” and “Ano passado”, one at a time', async () => {
   const set = draft({ genero: 'Drama', ano: 'este' })
 
+  // "Lançamento" shows above the years (#1235), and names the group.
+  expect(screen.getByText('Lançamento')).toBeTruthy()
+  expect(screen.getByRole('radiogroup', { name: 'Lançamento' })).toBeTruthy()
   expect(
     screen.getByRole<HTMLInputElement>('radio', { name: 'Este ano' }).checked,
   ).toBe(true)
@@ -110,7 +113,9 @@ it('each has a chip on the band, which a tap takes out', async () => {
   expect(
     screen.getByRole('button', { name: 'Tirar Conta: aluguel e compra' }),
   ).toBeTruthy()
-  await userEvent.click(screen.getByRole('button', { name: 'Tirar Este ano' }))
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Tirar Lançados este ano' }),
+  )
 
   expect(onSearch).toHaveBeenCalledWith({
     servico: 8,

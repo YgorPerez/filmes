@@ -6,7 +6,7 @@ export const MY_TASTE_TABS_COPY = {
   tabs: {
     gosto: 'Gosto',
     afinar: 'Ajustes',
-    dados: 'Dados e apps',
+    dados: 'Dados',
     avisos: 'Avisos',
     conta: 'Conta',
   } satisfies Record<MyTasteTab, string>,

@@ -2,9 +2,7 @@ import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
 import { ARRIVALS_PATH } from '#/content/arrivals'
 import { RELEASES_PATH } from '#/content/releases-address'
-import { TRAKT_PATH } from '#/content/trakt-form'
 import { galleryHref } from '#/content/gallery-search'
-import { myTastePath } from '#/content/my-taste-tabs'
 import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
 import { LinkList } from './ds/link-list'
@@ -151,7 +149,9 @@ export function FriendsLanding({ handle }: { handle: string }) {
 }
 
 /** Você: her name and e-mail, her taste, her record, her account and
- * devices, Operações for an admin, and Sair. */
+ * devices, Operações for an admin, and Sair. Each place once (#1230): what
+ * lives in Meu gosto (Ajustes, Programas, Como o app escolhe, the queue,
+ * the Trakt, in her Notas and Importar) is reached from there, not from a row of its own. */
 export function YouLanding({
   name,
   email,
@@ -184,12 +184,8 @@ export function YouLanding({
         title={you.taste}
         items={[
           { href: '/meu-gosto', ...you.myTaste },
-          { href: '/meu-gosto?aba=afinar', ...you.adjustments },
           { href: '/meu-gosto/notas', ...you.ratings },
-          { href: '/meu-gosto/como-escolhe', ...you.choice },
-          { href: myTastePath('gosto', 'programas'), ...you.programs },
           { href: '/meu-gosto/importar', ...you.imports },
-          { href: '/meu-gosto/fila', ...you.queue },
         ]}
       />
       <LinkList
@@ -214,7 +210,6 @@ export function YouLanding({
 /** Her account and devices, and Operações for an admin. */
 const settingsLinks = (admin: boolean, pushFailing: boolean) => [
   { href: '/meu-gosto?aba=dados', ...you.data },
-  { href: TRAKT_PATH, ...you.trakt },
   { href: '/meu-gosto?aba=avisos', ...you.notifications },
   { href: '/meu-gosto?aba=conta', ...you.account },
   ...(admin

@@ -3,6 +3,7 @@ import type {
   CompareStats,
   CompatibilityFilm,
 } from '@filmes/engine'
+import { personColors } from '@filmes/engine/person-colors'
 import { personPath } from '#/content/paths'
 import { Bar } from './kit/bar-list'
 import { HistogramPair } from './kit/histogram-pair'
@@ -33,13 +34,16 @@ const shownOf = (
   sides: readonly [CompareSide, CompareSide],
   viewer: string | undefined,
 ): [Shown, Shown] => {
-  const one = (side: CompareSide, index: number): Shown => ({
+  // Her colour by her slug (#1224): the same whichever side opened the
+  // page, so A with B and B with A paint each one alike.
+  const colors = personColors(sides.map((s) => s.person))
+  const one = (side: CompareSide): Shown => ({
     side,
-    color: index + 1,
+    color: colors.get(side.person) ?? 1,
     initial: side.name.charAt(0).toUpperCase(),
     name: side.person === viewer ? YOU : side.name,
   })
-  return [one(sides[0], 0), one(sides[1], 1)]
+  return [one(sides[0]), one(sides[1])]
 }
 
 /** Her colour, initial and name at the start of a label: "Você". */
