@@ -65,7 +65,9 @@ describe('where the Dica is', () => {
     expect(none.film).toBeNull()
     expect(owned.film?.id).toBe(film)
   })
+})
 
+describe('whose Casa the Dica reads', () => {
   test('a Casa she is not in does not exist, and a Casa with services is refused', async () => {
     const fixture = useFixture()
 

@@ -117,7 +117,9 @@ describe('the Chegou page', () => {
     )
     expect((await page('bruno')).withServices).toBe(0)
   })
+})
 
+describe('what leaves the Chegou page', () => {
   test('a film nobody wants any more, or on a service the Casa dropped, leaves the page', async () => {
     const fixture = useFixture()
     const { tmdb, arrive, page } = await setUp(fixture)
