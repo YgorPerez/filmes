@@ -7,6 +7,7 @@ import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import type { ShowDone } from '#/content/show-progress'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
+import type { FilmSocial } from '#/platform/film-page'
 import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton } from './film-view'
 import { ScreenBackLink } from './ds/screen'
@@ -36,6 +37,7 @@ export function FilmScreen({
   refusal,
   friends = null,
   providers = null,
+  social = null,
   done,
   address,
   visitor = false,
@@ -45,6 +47,8 @@ export function FilmScreen({
   refusal?: FilmRefusal
   friends?: FriendsWatchedData | null
   providers?: WatchProviders | null
+  /** The Listas it is in and whose Favoritos (#1174). */
+  social?: FilmSocial | null
   done?: ShowDone
   /** The page's whole address, for its share button (#1175). */
   address?: string
@@ -67,6 +71,7 @@ export function FilmScreen({
           page={page}
           friends={friends}
           providers={providers}
+          social={social}
           notice={notice}
           refusal={refusal}
           done={done}

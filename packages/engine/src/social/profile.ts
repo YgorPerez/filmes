@@ -2,7 +2,8 @@
 // with her own Conta, at `/u/<handle>`, and the switch she turns it off
 // with on Meu gosto. The Perfil has her name, the day her Conta was made
 // and how many public Diário entries and Listas she has, whom she follows
-// and who follows her; the e-mail and her taste never. Not public, not
+// and who follows her, and her Favoritos (#1174); the e-mail and the rest
+// of her taste never. Not public, not
 // claimed or not there: all answer `not_found`, so a handle tells nothing.
 
 import { Effect } from 'effect'
@@ -15,6 +16,7 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from '../people/actions.ts'
+import { favoritesOf, type FavoriteJson } from '../people/favorites.ts'
 import { readPersonBySlug, resolvePerson } from '../people/people.ts'
 import { existingUsers } from '../people/visibility.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
@@ -22,7 +24,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { visibleDiaryCount } from './diary.ts'
 import { visibleListCount } from './lists.ts'
-import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { followCounts } from './follows.ts'
 import {
   hiddenNotice,
@@ -54,6 +56,9 @@ export interface PublicProfile {
     readonly followers: number
     readonly following: number
   }
+  /** Her Favoritos (#660), up to 4, in her order: public with the Perfil
+   * (#1174). */
+  readonly favorites: readonly FavoriteJson[]
   /** Only when an admin hid her Perfil (#603), which only she and the
    * admins then see: the notice. */
   readonly hidden?: HiddenNotice
@@ -98,6 +103,9 @@ export const publicProfile = (
         lists: yield* visibleListCount(person.slug, rule),
         ...follows,
       },
+      favorites: yield* (yield* Sqlite).read((db) =>
+        favoritesOf(db, person.slug),
+      ),
     }
   })
 
