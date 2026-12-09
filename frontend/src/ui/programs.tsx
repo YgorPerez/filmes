@@ -7,7 +7,9 @@ import {
 } from '#/content/programs'
 import type { SessionPreset } from '#/platform/sessions'
 import { presetSummary } from './preset-summary'
+import { buttonVariants } from './kit/button-variants'
 import { useFetchForm } from './kit/fetch-form'
+import { KitIcon as Icon } from './kit/icon'
 import { Panel } from './ds/panel'
 import {
   Alert,
@@ -27,10 +29,12 @@ import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './programs.copy'
 const isSaveRefusal = (value: unknown): value is ProgramSaveRefusal =>
   (PROGRAM_SAVE_REFUSALS as readonly unknown[]).includes(value)
 
-/** "Salvar como Programa", folded under a session form: the name and its
- * button, which posts the form with `salvar-programa=sim`. Open, and the
- * name marked, when the form came back refused for it (`refusal`); open
- * with a notice once `saved`. */
+/** "Salvar como Programa", the last chip of a session form's Programas
+ * and Climas (#1157): it opens its small form in place, the name and its
+ * button, which posts the form with `salvar-programa=sim`. A native
+ * disclosure, so it opens before the JavaScript. Open, and the name
+ * marked, when the form came back refused for it (`refusal`); open with a
+ * notice once `saved`. */
 export function SaveProgram({
   refusal,
   saved = false,
@@ -43,12 +47,25 @@ export function SaveProgram({
   const { save } = PROGRAMS
   const refused = isSaveRefusal(refusal) ? refusal : undefined
   return (
-    <Disclosure
+    <details
       id="salvar-programa"
-      summary={save.summary}
       open={saved || refused !== undefined}
+      className="scroll-mt-2xl open:basis-full"
     >
-      <div className="flex flex-col gap-md">
+      <summary
+        className={buttonVariants({
+          variant: 'option',
+          className:
+            'w-fit list-none gap-sm border-dashed [&::-webkit-details-marker]:hidden',
+        })}
+      >
+        <Icon
+          name="plus"
+          className="size-4 shrink-0 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
+        />
+        {save.summary}
+      </summary>
+      <div className="mt-sm flex flex-col gap-md rounded-field border border-rule p-xl">
         {saved && <Notice>{save.saved}</Notice>}
         <p className="text-meta text-ink-2">{save.lead}</p>
         <TextField
@@ -61,7 +78,7 @@ export function SaveProgram({
           {save.submit}
         </Submit>
       </div>
-    </Disclosure>
+    </details>
   )
 }
 

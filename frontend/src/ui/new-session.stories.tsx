@@ -304,11 +304,16 @@ export const OnlyOursFromHousehold: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // In "Ajustar", with the Restrições (#1157).
+    await userEvent.click(canvas.getByRole('button', { name: 'Ajustar' }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Ajustar' }),
+    )
     await expect(
-      canvas.getByRole('checkbox', { name: 'Só o que temos' }),
+      sheet.getByRole('checkbox', { name: 'Só o que temos' }),
     ).toBeChecked()
     await expect(
-      canvas.getByText('Netflix e Max, da Casa do Bruno'),
+      sheet.getByText('Netflix e Max, da Casa do Bruno'),
     ).toBeVisible()
   },
 }
@@ -345,9 +350,8 @@ export const OwnPrograms: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('button', { name: 'Sexta com a Iara' }),
+      canvas.getByRole('button', { name: 'Sexta com a Iara seu' }),
     ).toBeEnabled()
-    await expect(canvas.getByText(/^seu · leve/)).toBeVisible()
   },
 }
 
