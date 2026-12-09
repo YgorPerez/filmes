@@ -418,7 +418,11 @@ export function LinkFilms({
         </>
       )}
       {!done && view.questions > 0 && (
-        <QuestionsInvite owner={view.owner} href={questions} />
+        <QuestionsInvite
+          owner={view.owner}
+          dona={view.selected?.dono === true}
+          href={questions}
+        />
       )}
     </section>
   )
@@ -477,6 +481,7 @@ function VoteCall({
       {unvoted > 0 && <ArrivedLater unvoted={unvoted} deck={vote.deck} />}
       <VotedActions
         owner={view.owner}
+        dona={view.selected?.dono === true}
         questions={view.questions > 0 ? questions : null}
         revote={vote.revote}
       />
@@ -528,14 +533,18 @@ function VoteInvite({ deck }: { deck: string }) {
 }
 
 /** With every film voted, on the film list and on the deck's page alike
- * (pass 5 F2): the Perguntas par a par as the orange button, when some are
- * left, with who sees the answers, then Mudar votos. */
+ * (pass 5 F2): Mudar votos, then the Perguntas par a par as a quiet link,
+ * when some are left, with who sees the answers. She is done, so no velvet
+ * calls her to more (The One Velvet Rule, #1214). */
 export function VotedActions({
   owner,
+  dona = false,
   questions,
   revote,
 }: {
   owner: string | null
+  /** She is a Dona: she decides herself whether her answers become taste. */
+  dona?: boolean
   /** The Perguntas par a par's address, when some are left for her. */
   questions: string | null
   /** The deck over every film. */
@@ -544,18 +553,24 @@ export function VotedActions({
   return (
     <div className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-center gap-md">
-        {questions && (
-          <a href={questions} className={buttonVariants()}>
-            {VOTES.questions}
-          </a>
-        )}
         <a href={revote} className={buttonVariants({ variant: 'option' })}>
           {VOTES.revote}
         </a>
+        {questions && (
+          <a
+            href={questions}
+            className={buttonVariants({
+              variant: 'link',
+              className: 'min-h-touch',
+            })}
+          >
+            {VOTES.questions}
+          </a>
+        )}
       </div>
       {questions && (
         <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
-          {PARTICIPATION.questionsLead(owner)}
+          {PARTICIPATION.questionsLead(owner, dona)}
         </p>
       )}
     </div>
@@ -565,16 +580,18 @@ export function VotedActions({
 /** The quiet way to the Perguntas par a par, after the films. */
 function QuestionsInvite({
   owner,
+  dona,
   href,
 }: {
   owner: string | null
+  dona: boolean
   href: string
 }) {
   return (
     <aside className="flex flex-col gap-xs rounded-md border border-dashed border-line p-lg">
       <h2 className="text-title-s">{PARTICIPATION.questionsTitle}</h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">
-        {PARTICIPATION.questionsLead(owner)}
+        {PARTICIPATION.questionsLead(owner, dona)}
       </p>
       <a href={href} className={buttonVariants({ variant: 'link' })}>
         {VOTES.questions}

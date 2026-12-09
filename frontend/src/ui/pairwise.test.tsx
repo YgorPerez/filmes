@@ -152,3 +152,19 @@ it('reads the page search: the link, and erro only when it is 1', () => {
 it('names a film with no year by its title alone', () => {
   expect(PAIRWISE.film('Sem Ano', null)).toBe('Sem Ano')
 })
+
+it('tells a Dona her answers were kept, naming no one who decides (#1214)', () => {
+  render(
+    <PairwiseQuestion
+      page={{ answered: 2, total: 2, pair: null }}
+      link={LINK}
+      back={BACK}
+      owner="Bruno"
+      dona
+    />,
+  )
+  expect(screen.getByRole('status').textContent).toBe(
+    PAIRWISE.done('Bruno', true),
+  )
+  expect(screen.queryByText(/decide se viram gosto/u)).toBeNull()
+})

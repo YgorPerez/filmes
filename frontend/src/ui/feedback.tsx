@@ -389,39 +389,52 @@ type SendBarProps = { busy: boolean; correcting: boolean }
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
  * records the correction (#344). With the JavaScript, the bar's button
  * only asks first (#936): it sits where the thumb rests, and recording
- * closes the Session. Before it, the button posts. */
+ * closes the Session. Before it, the button posts. While the dialog is
+ * open the bar hides, so its velvet does not sit under the dialog's (The
+ * One Velvet Rule, #1214). */
 function SendBar({ busy, correcting }: SendBarProps) {
   const { form } = FEEDBACK
   const live = useHydrated()
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const label = correcting ? form.correctSubmit : form.submit
+  const [asking, setAsking] = useState(false)
   return (
-    <div
-      data-action-bar=""
-      className="sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe"
-    >
-      {live ? (
-        <button
-          type="button"
-          disabled={busy}
-          className={buttonVariants({
-            variant: 'primary',
-            className: 'w-full sm:w-auto',
-          })}
-          onClick={() => dialog.current?.showModal()}
-        >
-          <BusyLabel busy={busy} label={label} pending={form.submitting} />
-        </button>
-      ) : (
-        <Submit variant="primary" disabled={busy} className="w-full sm:w-auto">
-          <BusyLabel busy={busy} label={label} pending={form.submitting} />
-        </Submit>
-      )}
+    <>
+      <div
+        data-action-bar=""
+        className={`sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe ${asking ? 'invisible' : ''}`}
+      >
+        {live ? (
+          <button
+            type="button"
+            disabled={busy}
+            className={buttonVariants({
+              variant: 'primary',
+              className: 'w-full sm:w-auto',
+            })}
+            onClick={() => {
+              dialog.current?.showModal()
+              setAsking(true)
+            }}
+          >
+            <BusyLabel busy={busy} label={label} pending={form.submitting} />
+          </button>
+        ) : (
+          <Submit
+            variant="primary"
+            disabled={busy}
+            className="w-full sm:w-auto"
+          >
+            <BusyLabel busy={busy} label={label} pending={form.submitting} />
+          </Submit>
+        )}
+      </div>
       {live && (
         <dialog
           ref={dialog}
           aria-labelledby={heading}
+          onClose={() => setAsking(false)}
           className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
         >
           <div className="flex flex-col gap-lg">
@@ -438,7 +451,7 @@ function SendBar({ busy, correcting }: SendBarProps) {
           </div>
         </dialog>
       )}
-    </div>
+    </>
   )
 }
 

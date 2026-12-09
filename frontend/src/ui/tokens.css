@@ -44,9 +44,11 @@
   --color-sticker-yellow: #ffd23f;
   --color-sticker-pink: #ff5c9a;
   --color-sticker-green: #45c463;
-  /* The bars of a chart: the velvet's ink, the room's (#1213; the old
-   * world's violet stamp is gone). */
-  --color-stamp: #a80f3a;
+  /* The bars of a chart: the room's second text, a quiet neutral at 3:1
+   * or more on the room. Velvet is what she chose or will do, and a page
+   * of bars painted in it drowned the screen's one red action (The One
+   * Velvet Rule, #1214; the old world's violet stamp went in #1213). */
+  --color-stamp: #5e5259;
   --color-star: #b07a00;
   --color-focus: #2c62c4;
   --color-danger: #b3261e;
@@ -303,7 +305,7 @@
     --color-rule-strong: #6b7691;
     --color-case: #04060a;
     --color-case-edge: #525d78;
-    --color-stamp: #ff6f91;
+    --color-stamp: #b9abb2;
     --color-star: #ffd23f;
     --color-danger: #ff8a80;
     --color-focus: #6c9cf0;
