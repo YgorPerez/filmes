@@ -267,7 +267,7 @@ async function notesSlip(canvasElement: HTMLElement) {
       href,
     )
   await expect(
-    notes.queryByText(PERSON.notes.movielens(false, 1, 'Iara')),
+    notes.queryByText(PERSON.notes.movielens(false, 'Iara')),
   ).toBeNull()
   for (const name of [PERSON.notes.rate, PERSON.notes.diary])
     await expect(notes.queryByRole('link', { name })).toBeNull()
@@ -384,7 +384,7 @@ export const WhatHerPageHolds: Story = {
     await openQuestions(canvasElement)
     await notesSlip(canvasElement)
     const notes = within(region(canvasElement, PERSON.notes.title))
-    await userEvent.click(notes.getByText(PERSON.notes.list(1)))
+    await userEvent.click(notes.getByText(PERSON.notes.list))
     await expect(notes.getByText(/Fronteira/)).toBeVisible()
     await layout(canvasElement)
     await statedSlip(canvasElement)
@@ -668,7 +668,7 @@ export const AdminGrantsAccess: Story = {
     // An admin is told where the CSVs go.
     await expect(
       within(region(canvasElement, PERSON.notes.title)).getByText(
-        PERSON.notes.movielens(false, 1, 'Iara'),
+        PERSON.notes.movielens(false, 'Iara'),
       ),
     ).toBeVisible()
   },
