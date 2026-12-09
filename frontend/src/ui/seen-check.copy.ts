@@ -57,10 +57,21 @@ export const SEEN_CHECK = {
     year === null ? title : `${title} (${year})`,
   rating: (title: string) => `Nota para ${title}`,
   noRating: 'Sem nota',
+  /** Over the marked films' Notas, under the grid (#1226). */
+  ratingsLead: 'Quer dar nota aos que marcou? É opcional.',
   marked: (n: number) =>
     n === 0 ? 'Nenhum marcado' : n === 1 ? '1 marcado' : `${n} marcados`,
   send: 'Pronto',
   sending: 'Salvando…',
   failed: 'Não deu para salvar. Confira as notas e tente de novo.',
-  done: 'Já vistos salvos. A lista foi refeita sem eles.',
+  /** After Pronto on the link: what left the list (#1226), when the post
+   * said how many of her films were on it. */
+  done: (left?: number) =>
+    left === undefined
+      ? 'Já vistos salvos. A lista foi refeita sem eles.'
+      : left === 0
+        ? 'Já vistos salvos. Nenhum deles estava na lista desta Sessão, que fica como estava.'
+        : left === 1
+          ? 'Já vistos salvos. 1 filme que você marcou saiu da lista desta Sessão.'
+          : `Já vistos salvos. ${left} filmes que você marcou saíram da lista desta Sessão.`,
 } as const

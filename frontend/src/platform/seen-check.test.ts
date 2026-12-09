@@ -177,7 +177,8 @@ test('on the Session link, Teo marks his own and only his own', async () => {
     ).toBe(`${home}&vistos=erro`)
 
     const done = await send(fields)
-    expect(done.headers.get('location')).toBe(`${home}&vistos=feito`)
+    // The marked film was on her list: one left it (#1226).
+    expect(done.headers.get('location')).toBe(`${home}&vistos=feito&saiu=1`)
     const left = await linkSeenCheck(search('teo'), engine, database)
     expect(left!.films.map((f) => f.id)).not.toContain(shown[0])
   } finally {
