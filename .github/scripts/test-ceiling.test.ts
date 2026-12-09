@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
+  ceilingOf,
   judgeDurations,
   readDurations,
   runCeiling,
@@ -126,6 +127,41 @@ describe('judgeDurations', () => {
     expect(lines.join('\n')).toContain(
       'take `packages/engine/test/gone.test.ts` out of the list',
     )
+  })
+})
+
+describe('ceilingOf', () => {
+  const ceiling = {
+    'packages/engine/test/rebuild.test.ts': 45,
+    'packages/mcp-server/test/person.test.ts': 14,
+    'frontend/src/ui/person.test.tsx': 36,
+    'scripts/verify-push.test.ts': 18,
+  }
+
+  it('the engine’s report alone reads only the engine’s listed files (#1192)', () => {
+    expect(
+      ceilingOf(
+        ceiling,
+        ['/repo/packages/engine/coverage/test-durations.json'],
+        '/repo',
+      ),
+    ).toEqual({ 'packages/engine/test/rebuild.test.ts': 45 })
+  })
+
+  it('the root’s report is the root scripts’, not every package’s', () => {
+    expect(
+      ceilingOf(
+        ceiling,
+        [
+          '/repo/coverage/test-durations.json',
+          '/repo/frontend/coverage/test-durations.json',
+        ],
+        '/repo',
+      ),
+    ).toEqual({
+      'frontend/src/ui/person.test.tsx': 36,
+      'scripts/verify-push.test.ts': 18,
+    })
   })
 })
 
