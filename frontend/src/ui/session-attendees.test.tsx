@@ -44,6 +44,14 @@ describe('the Presentes and the rating mode (#571)', () => {
     ).toBeNull()
     // One block: the line, then a list of the links.
     expect(rateLink('Iara')?.closest('ul')?.children).toHaveLength(2)
+    // Two of them: one line of names, each the whole sentence to the
+    // screen reader (#1158).
+    expect(screen.getByText(SESSIONS.form.fewRatingsMany)).toBeTruthy()
+    expect(rateLink('Iara')?.textContent).toBe('Iara')
+    expect(
+      screen.getByRole('link', { name: SESSIONS.form.ratingModeOwnLabel })
+        .textContent,
+    ).toBe(SESSIONS.form.ratingModeOwnShort)
   })
 
   it('follows the chips: unchecked, her link goes; checked, it comes (#971)', () => {
@@ -51,6 +59,11 @@ describe('the Presentes and the rating mode (#571)', () => {
     // Only the Dono is checked to start with.
     expect(rateLink('Iara')).toBeNull()
     expect(screen.getByText(SESSIONS.form.fewRatings)).toBeTruthy()
+    // Alone, her link is the sentence itself.
+    expect(
+      screen.getByRole('link', { name: SESSIONS.form.ratingModeOwnLabel })
+        .textContent,
+    ).toBe(SESSIONS.form.ratingModeOwnLabel)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Iara' }))
     expect(rateLink('Iara')).toBeTruthy()
     fireEvent.click(screen.getByRole('checkbox', { name: /Bruno/ }))
@@ -276,5 +289,44 @@ describe('"Criar pessoa nova" (#971, #1156)', () => {
     expect(
       screen.getByRole('button', { name: SESSIONS.form.addPerson.submitting }),
     ).toHaveProperty('disabled', true)
+  })
+})
+
+describe('Editar Presentes of a told Sessão (#371)', () => {
+  const told = {
+    id: '2026-11-21-1',
+    date: '2026-11-21',
+    request: null,
+    attendees: [{ person: 'bruno', name: 'Bruno', owner: true }],
+    recommendation: [],
+    open: false,
+    chosen: null,
+    moods: [],
+    constraints: [],
+    version: 1,
+    toTell: false,
+    additions: [],
+  }
+
+  it('posts as told, says the refusal and names the button for the correction', () => {
+    const { container } = render(
+      <SessionAttendees session={told} people={PEOPLE} refusal="vazio" />,
+    )
+    expect(
+      container.querySelector<HTMLInputElement>('input[name="contada"]')?.value,
+    ).toBe('sim')
+    expect(screen.getByText(SESSIONS.editAttendees.refusals.vazio)).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: SESSIONS.editAttendees.correct }),
+    ).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('says the people did not load, with no form', () => {
+    const { container } = render(
+      <SessionAttendees session={told} people={null} />,
+    )
+    expect(screen.getByText(SESSIONS.unavailable)).toBeTruthy()
+    expect(container.querySelector('form')).toBeNull()
   })
 })

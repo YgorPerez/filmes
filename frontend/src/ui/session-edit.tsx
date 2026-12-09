@@ -11,11 +11,10 @@ import { useHydrated } from './kit/fetch-form'
 import {
   Constraints,
   Duration,
-  MinDuration,
   SeriesOrder,
   useChosenFilms,
 } from './new-session'
-import { Adjust, AdjustSection } from './adjust'
+import { Adjust, ADJUST_IDS, AdjustSection } from './adjust'
 import { adjustRefused } from './request-limits'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { RequestChoices } from './request-choices'
@@ -25,7 +24,8 @@ import { sessionListState } from './session-list-state'
 import { startingTags } from './tag-chips'
 import { SaveProgram } from './programs'
 import { AttendeeOptions, RedoingStatus, useRedoing } from './session-attendees'
-import { Alert, Submit, TextField } from './person-parts'
+import { Alert, TextField } from './person-parts'
+import { buttonVariants } from './session-actions'
 import { SESSION_EDIT } from './session-edit.copy'
 
 /** `/sessoes/<id>/pedido`: the Presentes, the request and Restrições of
@@ -123,9 +123,14 @@ function SessionEditForm({
         refusal={refusal}
         programSaved={programSaved}
       />
-      <Submit variant="primary" disabled={redoing}>
+      {/* The screen's one velvet button, as every primary (#1090). */}
+      <button
+        type="submit"
+        disabled={redoing}
+        className={buttonVariants({ variant: 'big' })}
+      >
         {SESSION_EDIT.submit}
-      </Submit>
+      </button>
       <RedoingStatus redoing={redoing} />
     </form>
   )
@@ -144,7 +149,7 @@ function EditSimilar({
 }) {
   const { form } = SESSION_EDIT
   return (
-    <AdjustSection title={form.searchFold}>
+    <AdjustSection id={ADJUST_IDS.similar} title={form.searchFold}>
       {films ? (
         <>
           <SessionFilmLookup
@@ -224,11 +229,10 @@ function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
           <EditSimilar similar={asked.similar} films={live ? films : null} />
         }
         constraints={
-          <div className="flex flex-col gap-3xl">
-            <MinDuration minDuration={asked.minDuration} />
+          <>
             <Constraints asked={asked} ours={page.ours} sendHousehold />
             <SeriesOrder asked={asked} />
-          </div>
+          </>
         }
       />
     </>
