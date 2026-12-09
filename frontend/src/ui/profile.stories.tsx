@@ -67,6 +67,22 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** Her own Perfil leads to her Diário, her Listas and the switch. */
+const herOwnLinks = async (canvasElement: HTMLElement) => {
+  const href = (name: RegExp) =>
+    within(canvasElement).getByRole('link', { name }).getAttribute('href')
+  await expect(href(/^Seu Diário/)).toBe('/diario')
+  await expect(href(/^Suas Listas/)).toBe('/listas')
+  await expect(href(/^Perfil público/)).toBe('/meu-gosto?aba=conta#perfil')
+}
+
+/** Another's Perfil has none of her own links. */
+const noneOfHerLinks = async (canvasElement: HTMLElement) => {
+  const page = within(canvasElement)
+  await expect(page.queryByText(PROFILE.own.lead)).toBeNull()
+  await expect(page.queryByRole('link', { name: /^Seu Diário/ })).toBeNull()
+}
+
 export const WithEntries: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -83,6 +99,7 @@ export const WithEntries: Story = {
     await expect(
       page.getByRole('button', { name: PROFILE.diary.pages.more }),
     ).toBeVisible()
+    await noneOfHerLinks(canvasElement)
   },
 }
 
@@ -172,6 +189,7 @@ export const OwnNew: Story = {
     await expect(
       page.getByRole('link', { name: new RegExp(PROFILE.own.diary.label) }),
     ).toHaveAttribute('href', '/diario')
+    await herOwnLinks(canvasElement)
   },
 }
 

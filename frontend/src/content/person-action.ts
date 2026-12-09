@@ -485,7 +485,7 @@ export function readProblemParam(value: unknown): FieldProblem | undefined {
 }
 
 /** What happened, in `?feito=`. */
-export const PERSON_NOTICES = [
+const PERSON_NOTICES = [
   // A new item went into her file.
   'gravado',
   // It was there already: nothing changed.
@@ -517,7 +517,7 @@ export type PersonNotice = (typeof PERSON_NOTICES)[number]
 export type PersonDone = PersonNotice | { notice: 'editado'; item: string }
 
 /** Why not, in `?erro=`. */
-export const PERSON_REFUSALS = [
+const PERSON_REFUSALS = [
   // The id is not in the Catalog.
   'alvo',
   // A field is missing or holds what the action does not take.

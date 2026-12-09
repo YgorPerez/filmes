@@ -2,6 +2,7 @@
 // "outro filme" picked, refused, unknown and without the engine.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
+import { parseFeedback } from '#/content/feedback-form'
 import type { FeedbackPage } from '#/platform/feedback'
 import { FEEDBACK } from './feedback.copy'
 import { FeedbackScreen } from './feedback'
@@ -45,17 +46,56 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** The form's Feedback as the server reads it. */
+const posted = (canvasElement: HTMLElement) =>
+  parseFeedback(
+    new FormData(
+      within(canvasElement).getByRole<HTMLFormElement>('form', {
+        name: FEEDBACK.form.label,
+      }),
+    ),
+  )
+
 export const Open: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByRole('form', { name: FEEDBACK.form.label }),
     ).toBeVisible()
+    // "O que vocês viram?" once, naming the films (#936), and no film
+    // chosen by itself.
+    await expect(canvas.getAllByText('O que vocês viram?')).toHaveLength(1)
+    await expect(
+      canvas.getByRole('group', { name: 'O que vocês viram?' }),
+    ).toBeVisible()
+    for (const radio of canvas.getAllByRole('radio', {
+      name: /Areia|Milagres/,
+    }))
+      await expect(radio).not.toBeChecked()
+    // Who is behind in satisfaction now, with the Session it cites.
+    const behind = canvas.getByRole('region', {
+      name: FEEDBACK.satisfaction.title,
+    })
+    await expect(behind).toHaveTextContent(/Iara.*11%.*Casa Cheia/)
+    await expect(behind.textContent).not.toMatch(/Quim:/)
     // The reactions show once a film is picked.
     await userEvent.click(
       canvas.getByRole('radio', { name: /O Farol de Areia/ }),
     )
     await expect(canvas.getByRole('group', { name: 'Iara' })).toBeVisible()
+    // The Dono who looks is "Você" (#346), and every Presente has the 1
+    // to 10 in the open.
+    await expect(
+      canvas.getByRole('group', { name: FEEDBACK.form.you }),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('group', { name: /Bruno/ })).toBeNull()
+    for (const name of ['Iara', 'Quim'])
+      await expect(
+        canvas.getByRole('group', { name: FEEDBACK.form.ratingLabel(name) }),
+      ).toBeVisible()
+    await expect(
+      canvas.getByRole('group', { name: FEEDBACK.form.ownRatingLabel }),
+    ).toBeVisible()
   },
 }
 
@@ -94,7 +134,10 @@ export const FromTheCartaz: Story = {
     page: {
       ...PAGE,
       additions: ['chegou a Rosa'],
-      stars: { [PAGE.recommendation[1]!.id]: 4 },
+      stars: {
+        [PAGE.recommendation[0]!.id]: 2,
+        [PAGE.recommendation[1]!.id]: 4,
+      },
       earlier: [{ id: 'tt9001106', title: 'Sessão Maldita' }],
     },
   },
@@ -105,6 +148,9 @@ export const FromTheCartaz: Story = {
         name: new RegExp(PAGE.recommendation[1]!.title),
       }),
     ).not.toBeChecked()
+    // A Trocado had 2 stars: they are said, and choose nothing (#936).
+    await expect(canvas.getByText(FEEDBACK.form.stars(4))).toBeVisible()
+    await expect(posted(canvasElement)).toEqual({ refused: 'filme' })
     await expect(canvas.getByText(FEEDBACK.form.earlier)).toBeVisible()
     await expect(canvas.getByText('+ chegou a Rosa')).toBeVisible()
   },
@@ -157,34 +203,88 @@ export const WithSearch: Story = {
 
 export const OtherFilm: Story = { args: { film: 'tt9000602' } }
 
-export const Refused: Story = { args: { refusal: 'filme' } }
+export const Refused: Story = {
+  args: { refusal: 'filme' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      FEEDBACK.refusals.filme,
+    )
+  },
+}
 
-export const Unknown: Story = { args: { session: 'x', page: 'unknown' } }
+export const Unknown: Story = {
+  args: { session: 'x', page: 'unknown' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', { level: 1 }),
+    ).toHaveTextContent(FEEDBACK.form.unknown)
+  },
+}
 
-export const Unavailable: Story = { args: { session: 'x', page: null } }
+export const Unavailable: Story = {
+  args: { session: 'x', page: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      FEEDBACK.unavailable,
+    )
+  },
+}
+
+/** Told already, by someone else: what they saw and the way to it
+ * (#272), with no correction to offer. */
+export const ToldByAnother: Story = {
+  args: {
+    session: 'x',
+    page: 'unknown',
+    told: { title: 'Pequenos Milagres', mine: false },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(
+      FEEDBACK.form.told('Pequenos Milagres'),
+    )
+    await expect(
+      canvas.getByRole('link', { name: FEEDBACK.form.toSession }),
+    ).toHaveAttribute('href', '/sessoes/x')
+    await expect(
+      canvas.queryByRole('link', { name: FEEDBACK.form.correct }),
+    ).toBeNull()
+  },
+}
 
 /** Told already, by a Dono who was there: the way to correct it (#344). */
 export const Told: Story = {
   args: {
+    session: 'x',
     page: 'unknown',
     told: { title: 'Pequenos Milagres', mine: true },
   },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('link', { name: FEEDBACK.form.correct }),
-    ).toBeVisible()
+    ).toHaveAttribute('href', '/sessoes/x/contar?corrigir=sim')
   },
 }
 
-/** Hoje é este (#398): its film is the one that comes chosen (#936). */
+/** Hoje é este (#398): its film is the one that comes chosen, over the
+ * stars of another (#936). */
 export const Tonight: Story = {
-  args: { page: { ...PAGE, tonight: PAGE.recommendation[1]!.id } },
+  args: {
+    page: {
+      ...PAGE,
+      stars: { [PAGE.recommendation[0]!.id]: 4 },
+      tonight: PAGE.recommendation[1]!.id,
+    },
+  },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('radio', {
         name: new RegExp(PAGE.recommendation[1]!.title),
       }),
     ).toBeChecked()
+    await expect(posted(canvasElement)).toEqual({
+      ok: { film: PAGE.recommendation[1]!.id, reactions: [] },
+    })
   },
 }
 

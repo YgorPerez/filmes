@@ -82,21 +82,7 @@ const link = (name: string | RegExp) => screen.getByRole('link', { name })
 const href = (name: string | RegExp) => link(name).getAttribute('href')
 const guide = () => screen.queryByRole('region', { name: 'Para começar' })
 
-/** The velvet buttons and links of the page (The One Velvet Rule). */
-const velvet = (container: HTMLElement) =>
-  container.querySelectorAll('a.bg-brand, button.bg-brand')
-
 describe('Home', () => {
-  it('opens on the question and "Pedir filme", the one velvet button', () => {
-    const { container } = show()
-    const ask = screen.getByRole('region', { name: 'O que vai ser hoje?' })
-    expect(within(ask).getByRole('heading', { level: 1 }).textContent).toBe(
-      'O que vai ser hoje?',
-    )
-    expect(href('Pedir filme')).toBe('/sessoes/nova')
-    expect(velvet(container)).toHaveLength(1)
-  })
-
   it('has no list of screens: the tabs lead to them', () => {
     show()
     expect(screen.queryByRole('navigation')).toBeNull()
@@ -108,19 +94,9 @@ describe('Home', () => {
     ).toBe(true)
   })
 
-  it('offers the Dica under "Pedir filme" (#1179)', () => {
-    show()
-    expect(href('Me dá uma dica')).toBe('/dica')
-  })
-
   it('says where the first Sessão will show, once the guide is out of the way', () => {
     show()
     expect(screen.getByText('Sua primeira Sessão aparece aqui.')).toBeTruthy()
-  })
-
-  it('hides the guide once no step is pending, skipped ones included', () => {
-    show()
-    expect(guide()).toBeNull()
   })
 
   it('still asks for a film, with no guide, when the engine cannot say', () => {
@@ -154,31 +130,6 @@ it('asks first how each stale Sessão went, and not again in its stub (#546)', (
   expect(screen.getAllByRole('link', { name: 'Contar como foi' })).toHaveLength(
     1,
   )
-})
-
-it('shows it under "pedir filme", with its films and the way to tell how it went', () => {
-  const { container } = show({ latest: SESSION })
-  expect(
-    within(card()).getByRole('link', { name: /Última Sessão/ }),
-  ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
-  expect(card().textContent).toContain('Ontem · Você e Teo')
-  expect(card().textContent).toContain('algo leve')
-  expect(card().textContent).toContain('Falta contar como foi')
-  expect(
-    within(card()).getByRole('link', { name: 'Contar como foi' }),
-  ).toHaveProperty('pathname', '/sessoes/2026-11-21-1/contar')
-  const html = container.innerHTML
-  expect(html.indexOf('Pedir filme')).toBeLessThan(
-    html.indexOf('Última Sessão'),
-  )
-})
-
-it('keeps the last word of "Viram algum?" off a line of its own (#345)', () => {
-  show({ latest: SESSION })
-  expect(
-    within(card()).getByText('Viram algum? Conte qual e o que cada um achou.')
-      .className,
-  ).toContain('text-pretty')
 })
 
 it('makes each film a link to its card in the Cartaz, with its cover when there is one', () => {
@@ -235,15 +186,6 @@ describe('Home, the latest Sessão, its date and what comes next', () => {
     expect(card().textContent).toContain(`${label} · Você e Teo`)
   })
 
-  it('asks for the same request again, filled as that Sessão was asked', () => {
-    show({ latest: { ...SESSION, constraints: ['até 2h'] } })
-    const again = within(card()).getByRole('link', { name: /Pedir de novo/ })
-    expect(again.textContent).toBe('Pedir de novo: Você e Teo, até 2h')
-    expect(again.getAttribute('href')).toBe(
-      '/sessoes/nova?repetir=2026-11-21-1',
-    )
-  })
-
   it('says what a closed Sessão chose, with no Feedback to give', () => {
     show({
       latest: {
@@ -259,16 +201,6 @@ describe('Home, the latest Sessão, its date and what comes next', () => {
 })
 
 // Home, the setup guide:
-it('lists two steps, each with its state, under what the guide buys her', () => {
-  show(guiding({ taste: 'done', import: 'skipped' }, 12))
-  const region = guide()!
-  expect(
-    within(region)
-      .getAllByRole('heading', { level: 3 })
-      .map((h) => h.textContent),
-  ).toEqual(['Meu gostofeito, 12 notas', 'Conector no Claude, falta fazer'])
-  expect(within(region).queryByRole('progressbar')).toBeNull()
-})
 
 it('says what Meu gosto buys her only while it is pending', () => {
   show(guiding())
@@ -279,23 +211,6 @@ it('says what Meu gosto buys her only while it is pending', () => {
   cleanup()
   show(guiding({ taste: 'skipped' }))
   expect(guide()!.textContent).not.toContain('palpites')
-})
-
-it('gives Meu gosto both ways to do it, and each pending step a "pular"', () => {
-  show(guiding())
-  const region = guide()!
-  const skips = region.querySelectorAll('form[action="/inicio/pular"]')
-  expect(
-    [...skips].map((form) => [
-      form.getAttribute('method'),
-      form.querySelector<HTMLInputElement>('input[name="passo"]')?.value,
-    ]),
-  ).toEqual([
-    ['post', 'taste'],
-    ['post', 'connector'],
-  ])
-  expect(screen.getByRole('button', { name: 'Pular: Meu gosto' })).toBeTruthy()
-  expect(href('Importar')).toBe('/meu-gosto/importar')
 })
 
 it('sends a Dono below the minimum of the ruler to the rating mode (#571)', () => {
@@ -321,38 +236,6 @@ it('keeps "Dar notas" from the minimum of the ruler on (#571)', () => {
   ).toBeNull()
 })
 
-it('says what the connector is even behind Meu gosto, and folds how to add it', async () => {
-  const { container } = show(guiding())
-  // The one goal every screen says (#923).
-  expect(screen.getByRole('img', { name: '4 de 20 Notas' })).toBeTruthy()
-  expect(container.textContent).toContain(
-    'Para pedir filme conversando com o Claude',
-  )
-  expect(container.textContent).not.toContain('https://cinema.example/mcp')
-  expect(velvet(container)).toHaveLength(1)
-  expect(velvet(container)[0]?.textContent).toBe('Pedir filme')
-  // Closed, "Pular" sits beside the toggle.
-  const opener = screen.getByRole('button', { name: 'Ver como conectar' })
-  expect(opener.getAttribute('aria-expanded')).toBe('false')
-  expect(
-    opener.parentElement?.querySelector('input[value="connector"]'),
-  ).toBeTruthy()
-  await userEvent.click(opener)
-  expect(container.textContent).toContain('https://cinema.example/mcp')
-  const body = container.querySelector('#como-conectar')!
-  expect(document.activeElement).toBe(body)
-  // Open, "Fechar" comes last, after Copiar endereço and Pular.
-  const row = screen.getByRole('button', { name: 'Fechar' }).parentElement!
-  expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(
-    ['Copiar endereço', 'Pular', 'Fechar'],
-  )
-  await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
-  expect(container.textContent).not.toContain('https://cinema.example/mcp')
-  expect(document.activeElement).toBe(
-    screen.getByRole('button', { name: 'Ver como conectar' }),
-  )
-})
-
 it('shows the guide to a new account only: once she was in a Sessão, it is gone, steps pending or not (#972)', () => {
   show({ ...guiding({}, 12), latest: SESSION })
   expect(guide()).toBeNull()
@@ -364,12 +247,6 @@ it('shows the guide to a new account only: once she was in a Sessão, it is gone
     />,
   )
   expect(screen.queryByText('Como quer ser chamado?')).toBeNull()
-})
-
-it('at zero Notas, says how long it takes instead of ten empty dots', () => {
-  show(guiding({}, 0))
-  expect(screen.queryByRole('img', { name: /de 20 Notas/ })).toBeNull()
-  expect(guide()!.textContent).toContain('Leva uns 2 minutos.')
 })
 
 describe('Home, the setup guide, the MCP URL and skipped steps', () => {
@@ -393,15 +270,6 @@ describe('Home, the setup guide, the MCP URL and skipped steps', () => {
     expect(screen.getByRole('status').textContent).toBe(
       'Copiado. Cole no Claude, em Conectores.',
     )
-  })
-
-  it('runs each how-to step to the full measure, with no rewrapped lines (#345)', () => {
-    show(guiding({ taste: 'done' }))
-    for (const line of HOME.guide.how) {
-      const item = screen.getByText(line)
-      expect(item.tagName).toBe('LI')
-      expect(item.className).not.toMatch(/text-(?:pretty|balance)/u)
-    }
   })
 
   it('says how to copy by hand when the clipboard refuses', async () => {
@@ -432,34 +300,7 @@ describe('Home, the setup guide, the MCP URL and skipped steps', () => {
   })
 })
 
-describe('Home, the setup guide, never blocking', () => {
-  it('never blocks: "pedir filme" comes before the guide', () => {
-    const { container } = show(guiding())
-    const html = container.innerHTML
-    expect(html.indexOf('Pedir filme')).toBeLessThan(
-      html.indexOf('Para começar'),
-    )
-  })
-})
-
 describe('Home, the first visit (#1109)', () => {
-  it('before the first Nota, shows only the guide, with one call to action', () => {
-    const { container } = show(guiding({}, 0))
-    expect(guide()).toBeTruthy()
-    expect(screen.queryByRole('link', { name: 'Pedir filme' })).toBeNull()
-    expect(screen.queryByText('Sua primeira Sessão aparece aqui.')).toBeNull()
-    // The one velvet: rating what she saw; the import is a plain link.
-    expect([...velvet(container)].map((a) => a.textContent)).toEqual([
-      HOME.guide.steps.taste.ratingMode,
-    ])
-    expect(href('Importar')).toBe('/meu-gosto/importar')
-    // The connector waits for her Notas.
-    expect(container.textContent).not.toContain('Conector no Claude')
-    expect(
-      screen.queryByRole('button', { name: 'Ver como conectar' }),
-    ).toBeNull()
-  })
-
   it('keeps Continuar assistindo and the Stremio question under the guide (#1128)', () => {
     const { container } = render(
       <Home

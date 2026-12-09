@@ -137,21 +137,6 @@ it('says how much the filmes knows of each one', () => {
   ])
 })
 
-it('says when there is no one, when one is gone, when the engine cannot run', () => {
-  expect(renderToStaticMarkup(<PeopleList people={[]} />)).toContain(
-    PEOPLE.empty,
-  )
-  expect(
-    renderToStaticMarkup(<PeopleList people={[]} gone="pessoa" />),
-  ).toContain(PEOPLE.gone.pessoa)
-  expect(renderToStaticMarkup(<PeopleList people={[]} removed />)).toContain(
-    PEOPLE.removed,
-  )
-  const html = renderToStaticMarkup(<PeopleList people={null} />)
-  expect(html).toContain(PEOPLE.unavailable)
-  expect(html).not.toContain('<ul')
-})
-
 const BRUNO = {
   person: 'bruno',
   name: 'Bruno',
@@ -312,9 +297,4 @@ it('keeps a refusal of no one field over the form', () => {
 it('has a sentence for every refusal', () => {
   for (const refusal of PERSON_CREATE_REFUSALS)
     expect(PEOPLE.create.refusals[refusal]).toBeTruthy()
-})
-
-it('offers no form when the engine cannot run', () => {
-  render(<PeopleList people={null} />)
-  expect(screen.queryByText(PEOPLE.create.title)).toBeNull()
 })

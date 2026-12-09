@@ -48,6 +48,18 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+const says = (text: string) => async (canvasElement: HTMLElement) => {
+  await expect(within(canvasElement).getByText(text)).toBeVisible()
+}
+
+/** The engine cannot run: it says so, with no list and no form to add. */
+const engineOff = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  await expect(screen.getByText(PEOPLE.unavailable)).toBeVisible()
+  await expect(canvasElement.querySelector('ul')).toBeNull()
+  await expect(screen.queryByText(PEOPLE.create.title)).toBeNull()
+}
+
 export const List: Story = {
   play: async ({ canvasElement }) => {
     await expect(
@@ -85,11 +97,26 @@ export const CreateOverQuota: Story = {
   },
 }
 
-export const NoOne: Story = { args: { people: [], self: undefined } }
+export const NoOne: Story = {
+  args: { people: [], self: undefined },
+  play: async ({ canvasElement }) => {
+    await says(PEOPLE.empty)(canvasElement)
+  },
+}
 
-export const Gone: Story = { args: { people: PEOPLE_LIST, gone: 'pessoa' } }
+export const Gone: Story = {
+  args: { people: PEOPLE_LIST, gone: 'pessoa' },
+  play: async ({ canvasElement }) => {
+    await says(PEOPLE.gone.pessoa)(canvasElement)
+  },
+}
 
-export const Removed: Story = { args: { people: PEOPLE_LIST, removed: true } }
+export const Removed: Story = {
+  args: { people: PEOPLE_LIST, removed: true },
+  play: async ({ canvasElement }) => {
+    await says(PEOPLE.removed)(canvasElement)
+  },
+}
 
 /** An admin adding a Dono: the e-mail and the Test users line show once
  * "É Dono" is marked. */
@@ -108,4 +135,9 @@ export const CreateOwner: Story = {
   },
 }
 
-export const Unavailable: Story = { args: { people: null } }
+export const Unavailable: Story = {
+  args: { people: null },
+  play: async ({ canvasElement }) => {
+    await engineOff(canvasElement)
+  },
+}

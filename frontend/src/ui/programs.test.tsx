@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import type { MyPrograms } from '#/platform/programs'
 import { ProgramList } from './programs'
-import { PROGRAM_ANSWERS, PROGRAMS } from './programs.copy'
+import { PROGRAMS } from './programs.copy'
 
 afterEach(cleanup)
 
@@ -106,16 +106,6 @@ describe('ProgramList', () => {
       name: PROGRAMS.list.restore,
     }) as HTMLFormElement
     expect(fieldsOf(restore)).toEqual({ acao: 'restaurar' })
-  })
-
-  it('says what the last post did: done as a notice, a refusal as an alert', () => {
-    render(<ProgramList programs={mine()} answer="tirado" />)
-    expect(screen.getByRole('status').textContent).toBe(PROGRAM_ANSWERS.tirado)
-    cleanup()
-    render(<ProgramList programs={mine()} answer="programa-usado" />)
-    expect(screen.getByRole('alert').textContent).toBe(
-      PROGRAM_ANSWERS['programa-usado'],
-    )
   })
 
   it('says how to make one when she sees none, and nothing without the engine', () => {

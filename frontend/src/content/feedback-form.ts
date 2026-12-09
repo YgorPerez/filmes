@@ -58,7 +58,7 @@ export type FeedbackForm = {
 }
 
 /** Why not, in `?erro=`. */
-export const FEEDBACK_REFUSALS = [
+const FEEDBACK_REFUSALS = [
   // No film chosen, or "outro filme" with nothing typed.
   'filme',
   // A comment with no Nota or Relato from that Pessoa.

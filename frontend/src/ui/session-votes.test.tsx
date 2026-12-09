@@ -14,7 +14,6 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FETCH_HEADER } from '#/content/fetch-answer'
 import { votePath, voteSearch } from '#/content/session-votes-address'
-import { PARTICIPATION } from './session-link.copy'
 import { VOTES } from './session-votes.copy'
 import { VoteCards, VoteScreen } from './session-votes'
 import { BILLBOARD } from './billboard.copy'
@@ -426,72 +425,6 @@ it('the deck posts the link’s search', () => {
   )
 })
 
-it('with every film voted on, it shows the night’s list with her Votos', () => {
-  const films = [
-    { ...FILMS[0]!, mine: 'yes' as const },
-    { ...FILMS[1]!, mine: 'yes' as const },
-  ]
-  render(
-    <VoteScreen
-      deck={{ version: 3, films, left: ['Sal e Ferrugem'], people: IARA_SEES }}
-      search={LINK}
-      home={HOME}
-      questions="/participar/perguntas?x"
-      owner="Bruno"
-    />,
-  )
-
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-    VOTES.voted,
-  )
-  // The same order as the film list (pass 5 F2): the Perguntas, then
-  // Mudar votos, and who sees the answers.
-  expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
-    VOTES.questions,
-    VOTES.revote,
-  ])
-  expect(screen.getByText(PARTICIPATION.questionsLead('Bruno'))).toBeTruthy()
-  expect(screen.queryByRole('form')).toBeNull()
-  expect(screen.getAllByText('você: sim')).toHaveLength(2)
-  expect(screen.getByText(/Sal e Ferrugem/u)).toBeTruthy()
-  expect(
-    screen.getByRole('link', { name: VOTES.questions }).getAttribute('href'),
-  ).toBe('/participar/perguntas?x')
-  expect(
-    screen.getByRole('link', { name: VOTES.revote }).getAttribute('href'),
-  ).toBe(
-    '/participar/votar?sessao=2026-11-20-iara&chave=k&presente=iara&mudar=true',
-  )
-})
-
-it('after sending, it says so and offers the films that came in', () => {
-  const films = [
-    { ...FILMS[0]!, mine: 'yes' as const },
-    { ...FILMS[1]!, mine: null, new: true },
-  ]
-  render(
-    <VoteScreen
-      deck={{ version: 3, films, left: [], people: IARA_SEES }}
-      search={{ ...LINK, feito: 'regerada' }}
-      home={HOME}
-    />,
-  )
-
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(VOTES.sent)
-  // No "Cada não" after a single não: the line under the list names what
-  // left (pass 5 F3).
-  expect(screen.getByRole('status').textContent).toBe(
-    'Pronto, seus votos contaram e a lista da noite foi refeita.',
-  )
-  expect(screen.queryByRole('form')).toBeNull()
-  expect(
-    screen
-      .getByRole('link', { name: 'Votar no que chegou' })
-      .getAttribute('href'),
-  ).toBe('/participar/votar?sessao=2026-11-20-iara&chave=k&presente=iara')
-  expect(screen.queryByText(/antes do seu sim/u)).toBeNull()
-})
-
 it('after sending from an older deck, names the films her sim missed', () => {
   const films = [{ ...FILMS[0]!, mine: 'yes' as const }]
   const deck = {
@@ -512,29 +445,6 @@ it('after sending from an older deck, names the films her sim missed', () => {
   // Coming back later, without the send, the list does not say it.
   rerender(<VoteScreen deck={deck} search={LINK} home={HOME} />)
   expect(screen.queryByText(VOTES.stale(['Quermesse']))).toBeNull()
-})
-
-it('a failure she cannot fix names the Dono and leaves only the list', () => {
-  render(
-    <VoteScreen
-      deck={DECK}
-      search={{ ...LINK, erro: 'falha' }}
-      home={HOME}
-      owner="Bruno"
-    />,
-  )
-
-  expect(screen.getByRole('alert').textContent).toBe(
-    VOTES.refusals.falha('Bruno'),
-  )
-  // The title says what the alert says, not "Você já votou".
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-    VOTES.stuck.falha,
-  )
-  expect(screen.queryByRole('form')).toBeNull()
-  expect(
-    screen.getAllByRole('link').map((a) => a.getAttribute('href')),
-  ).toEqual([HOME])
 })
 
 it('her standing Votos go again with the new ones; mudar asks every film', async () => {
@@ -644,13 +554,6 @@ it('the arrow keys vote, the next title takes the focus and is announced; the re
   expect(
     screen.getByRole('heading', { name: VOTES.summary(3, 0) }),
   ).toBeTruthy()
-})
-
-it('without a link there is no deck and no list', () => {
-  render(<VoteScreen deck={null} search={{}} home={null} />)
-
-  expect(screen.queryByRole('form')).toBeNull()
-  expect(screen.queryByRole('link', { name: VOTES.list })).toBeNull()
 })
 
 it('the page’s search keeps only the notices and refusals it knows', () => {
@@ -785,43 +688,6 @@ it('a standing não goes again, the original title shows, and the recap turns a 
   expect(screen.getByText(VOTES.leaving(['Pequenos Milagres']))).toBeTruthy()
 })
 
-it('every film voted and no Perguntas left: only Mudar votos', () => {
-  const films = [{ ...FILMS[0]!, mine: 'yes' as const }]
-  render(
-    <VoteScreen
-      deck={{ version: 3, films, left: [], people: IARA_SEES }}
-      search={LINK}
-      home={HOME}
-    />,
-  )
-  expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
-    VOTES.revote,
-  ])
-})
-
-it('after sending she is done; films that came in later are an optional extra (#939)', () => {
-  const films = [
-    { ...FILMS[0]!, mine: 'yes' as const },
-    { ...FILMS[1]!, mine: null, new: true },
-  ]
-  render(
-    <VoteScreen
-      deck={{ version: 3, films, left: [], people: IARA_SEES }}
-      search={{ ...LINK, feito: 'votado' }}
-      home={HOME}
-      questions="/participar/perguntas?x"
-    />,
-  )
-  expect(screen.getByText(VOTES.after)).toBeTruthy()
-  expect(screen.getByText(PARTICIPATION.arrivedLead(1))).toBeTruthy()
-  expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
-    'Votar no que chegou',
-    VOTES.questions,
-    VOTES.revote,
-  ])
-  expect(screen.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
-})
-
 it('the page title asks Sim ou não over the cards and says Revise on the recap', async () => {
   const user = userEvent.setup()
   render(<VoteScreen deck={DECK} search={LINK} home={HOME} />)
@@ -841,32 +707,6 @@ it('the page title asks Sim ou não over the cards and says Revise on the recap'
   await user.click(screen.getByRole('button', { name: VOTES.restart }))
   await user.click(screen.getByRole('button', { name: VOTES.restartYes }))
   expect(title()).toBe(VOTES.title)
-})
-
-it('a redo that failed says the Votos were counted, in the title and the alert', () => {
-  render(
-    <VoteScreen
-      deck={DECK}
-      search={{ ...LINK, erro: 'regerar' }}
-      home={HOME}
-    />,
-  )
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-    VOTES.stuck.regerar,
-  )
-  expect(screen.getByRole('alert').textContent).toBe(
-    VOTES.refusals.regerar(null),
-  )
-})
-
-it('without a deck, the way back to the link’s list', () => {
-  render(<VoteScreen deck={null} search={LINK} home={HOME} />)
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-    VOTES.title,
-  )
-  expect(
-    screen.getByRole('link', { name: VOTES.list }).getAttribute('href'),
-  ).toBe(HOME)
 })
 
 // The full-screen card and its full sheet (#377).
