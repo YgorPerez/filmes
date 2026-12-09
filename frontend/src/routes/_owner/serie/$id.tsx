@@ -1,5 +1,9 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
-import { readFilmPage, readWatchProviders } from '#/content/film-page'
+import {
+  readFilmPage,
+  readFilmSocial,
+  readWatchProviders,
+} from '#/content/film-page'
 import { titlePath } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-page'
@@ -11,14 +15,15 @@ import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-page'
 export const Route = createFileRoute('/_owner/serie/$id')({
   validateSearch: showSearch,
   loader: async ({ params }) => {
-    const [page, providers] = await Promise.all([
+    const [page, providers, social] = await Promise.all([
       readFilmPage({ data: params.id }),
       readWatchProviders({ data: params.id }),
+      readFilmSocial({ data: params.id }),
     ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'film')
       throw redirect({ href: titlePath(page.id, 'film'), statusCode: 301 })
-    return { page, providers }
+    return { page, providers, social }
   },
   pendingComponent: FilmScreenSkeleton,
   notFoundComponent: UnknownFilm,
@@ -26,11 +31,12 @@ export const Route = createFileRoute('/_owner/serie/$id')({
 })
 
 function ShowRoute() {
-  const { page, providers } = Route.useLoaderData()
+  const { page, providers, social } = Route.useLoaderData()
   return (
     <FilmScreen
       page={page}
       providers={providers}
+      social={social}
       done={readShowDone(Route.useSearch())}
     />
   )

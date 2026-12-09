@@ -82,7 +82,7 @@ export function followListView(
   }
 }
 
-/** The Perfil the pages hold: the first page's Perfil and Listas, and
+/** The Perfil the pages hold: the first page's Perfil, Favoritos and Listas, and
  * her Diário on every page read; null when the first could not be read. */
 export function profileView(
   pages: ReadonlyArray<ProfilePage | ProfileDiaryPage | 'unknown' | null>,
@@ -95,6 +95,7 @@ export function profileView(
   return {
     profile: first.profile,
     lists: first.lists,
+    favorites: first.favorites,
     diary: {
       entries: read.flatMap((page) => page.diary.entries),
       counts: Object.fromEntries(

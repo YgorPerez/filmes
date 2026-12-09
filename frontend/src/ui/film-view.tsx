@@ -8,6 +8,7 @@ import { useId } from 'react'
 import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import { titlePath } from '#/content/paths'
 import type { ShowDone } from '#/content/show-progress'
+import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
 import { AgeRating } from './age-rating'
 import { EvidenceKey, EvidenceLine } from './ds/evidence-line'
 import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
@@ -21,6 +22,7 @@ import {
   FilmTaste,
 } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
+import { FilmSocial } from './film-social'
 import { FilmViewDetails } from './film-view-details'
 import { FilmViewWatch } from './film-view-watch'
 import { FriendsWatched } from './friends-watched'
@@ -39,6 +41,7 @@ import { ShowSeasons } from './show-seasons'
 // 3. Onde assistir, the synopsis, and "Por que" with every line of her
 //    Evidência (#472);
 // 4. then the rest: the seasons of a show (#529), Amigos que viram (#600),
+//    the Listas it is in and whose Favoritos (#1174),
 //    what she thinks in words, the film series, the prizes and lists, the
 //    critics, the Ficha técnica (#570), and the film elsewhere.
 //
@@ -51,6 +54,8 @@ export type FilmViewProps = {
   friends?: FriendsWatchedData | null
   /** Onde assistir; null when TMDB did not answer. */
   providers?: WatchProviders | null
+  /** The Listas it is in and whose Favoritos (#1174); null when not read. */
+  social?: FilmSocialData | null
   /** What the last action did, or why not. */
   notice?: FilmNotice
   refusal?: FilmRefusal
@@ -96,6 +101,7 @@ export function FilmView({
   page,
   friends = null,
   providers = null,
+  social = null,
   notice,
   refusal,
   done,
@@ -133,6 +139,7 @@ export function FilmView({
       {viewer && <WhyLines viewer={viewer} />}
       {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
       {friends && <FriendsWatched friends={friends} kind={page.kind} />}
+      {social && <FilmSocial social={social} kind={page.kind} />}
       {viewer && <FilmTaste film={page.id} viewer={viewer} kind={page.kind} />}
       {page.series.map((series) => (
         <SeriesList key={series.id} series={series} />

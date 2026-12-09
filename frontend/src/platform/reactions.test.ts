@@ -463,7 +463,7 @@ describe('when the engine fails', () => {
 describe('when the engine fails, the Perfil', () => {
   it('opens no Perfil without its Diário or Listas, and one without the counts', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const profile = ok({ handle: 'ana', name: 'Ana' })
+    const profile = ok({ handle: 'ana', name: 'Ana', favorites: [] })
     const diary = ok({
       entries: [{ id: 'e1', visibility: 'public' }],
       total: 1,

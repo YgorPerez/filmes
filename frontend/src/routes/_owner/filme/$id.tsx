@@ -2,6 +2,7 @@ import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { filmSearch } from '#/content/film-action'
 import {
   readFilmPage,
+  readFilmSocial,
   readFriendsWatched,
   readWatchProviders,
 } from '#/content/film-page'
@@ -18,15 +19,16 @@ export const Route = createFileRoute('/_owner/filme/$id')({
   // What the last action did (#473), or why not.
   validateSearch: filmSearch,
   loader: async ({ params }) => {
-    const [page, friends, providers] = await Promise.all([
+    const [page, friends, providers, social] = await Promise.all([
       readFilmPage({ data: params.id }),
       readFriendsWatched({ data: params.id }),
       readWatchProviders({ data: params.id }),
+      readFilmSocial({ data: params.id }),
     ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'show')
       throw redirect({ href: titlePath(page.id, 'show'), statusCode: 301 })
-    return { page, friends, providers }
+    return { page, friends, providers, social }
   },
   pendingComponent: FilmScreenSkeleton,
   notFoundComponent: UnknownFilm,
@@ -34,13 +36,14 @@ export const Route = createFileRoute('/_owner/filme/$id')({
 })
 
 function FilmRoute() {
-  const { page, friends, providers } = Route.useLoaderData()
+  const { page, friends, providers, social } = Route.useLoaderData()
   const { feito, erro } = Route.useSearch()
   return (
     <FilmScreen
       page={page}
       friends={friends}
       providers={providers}
+      social={social}
       notice={feito}
       refusal={erro}
     />

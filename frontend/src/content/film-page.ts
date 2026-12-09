@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import { listsPage } from './paths'
 
 /** What `/filme/<id>` shows (`filmPage`), with the logged-in Dono's own
  * part. A request with no Dono is refused: the page gate does not protect
@@ -31,4 +32,27 @@ export const readWatchProviders = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appWatchProviders } = await import('#/platform/film-page')
     return appWatchProviders(data)
+  })
+
+/** "Em N Listas" and "Nos Favoritos de" on `/filme/<id>` (#1174), as the
+ * logged-in Pessoa may see them. */
+export const readFilmSocial = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    const { appFilmSocial } = await import('#/platform/film-page')
+    return appFilmSocial(data, context.owner?.person ?? null)
+  })
+
+/** A page of `/filme/<id>/listas` (#1174): every public Lista with the
+ * film that the logged-in Pessoa may see. */
+export const readFilmLists = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => {
+    const { id, page } = (data ?? {}) as { id?: unknown; page?: unknown }
+    return { id: pathSlug(id), page: listsPage(page) }
+  })
+  .handler(async ({ context, data }) => {
+    const { appFilmLists } = await import('#/platform/film-page')
+    return appFilmLists(data.id, context.owner?.person ?? null, data.page)
   })

@@ -124,10 +124,12 @@ import { Route as UHandleSeguindoRouteImport } from './routes/u/$handle/seguindo
 import { Route as UHandleSeguirRouteImport } from './routes/u/$handle/seguir'
 import { Route as OwnerCasasCasaIndexRouteImport } from './routes/_owner/casas/$casa/index'
 import { Route as OwnerEstatisticasRetrospectivaAnoRouteImport } from './routes/_owner/estatisticas/retrospectiva/$ano'
+import { Route as OwnerFilmeIdListasRouteImport } from './routes/_owner/filme/$id_.listas'
 import { Route as OwnerPessoasPessoaIndexRouteImport } from './routes/_owner/pessoas/$pessoa/index'
 import { Route as OwnerPessoasPessoaEntregarRouteImport } from './routes/_owner/pessoas/$pessoa/entregar'
 import { Route as OwnerPessoasPessoaEstatisticasRouteImport } from './routes/_owner/pessoas/$pessoa/estatisticas'
 import { Route as OwnerPessoasPessoaImportarRouteImport } from './routes/_owner/pessoas/$pessoa/importar'
+import { Route as OwnerSerieIdListasRouteImport } from './routes/_owner/serie/$id_.listas'
 import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/sessoes/$sessao/index'
 import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/sessoes/$sessao/contar'
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
@@ -727,6 +729,11 @@ const OwnerEstatisticasRetrospectivaAnoRoute =
     path: '/estatisticas/retrospectiva/$ano',
     getParentRoute: () => OwnerRoute,
   } as any)
+const OwnerFilmeIdListasRoute = OwnerFilmeIdListasRouteImport.update({
+  id: '/filme/$id_/listas',
+  path: '/filme/$id/listas',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerPessoasPessoaIndexRoute = OwnerPessoasPessoaIndexRouteImport.update({
   id: '/pessoas/$pessoa/',
   path: '/pessoas/$pessoa/',
@@ -750,6 +757,11 @@ const OwnerPessoasPessoaImportarRoute =
     path: '/pessoas/$pessoa/importar',
     getParentRoute: () => OwnerRoute,
   } as any)
+const OwnerSerieIdListasRoute = OwnerSerieIdListasRouteImport.update({
+  id: '/serie/$id_/listas',
+  path: '/serie/$id/listas',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerSessoesSessaoIndexRoute = OwnerSessoesSessaoIndexRouteImport.update({
   id: '/sessoes/$sessao/',
   path: '/sessoes/$sessao/',
@@ -940,9 +952,11 @@ export interface FileRoutesByFullPath {
   '/participar/perguntas/': typeof ParticiparPerguntasIndexRoute
   '/u/$handle/': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/filme/$id/listas': typeof OwnerFilmeIdListasRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
+  '/serie/$id/listas': typeof OwnerSerieIdListasRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
@@ -1072,9 +1086,11 @@ export interface FileRoutesByTo {
   '/participar/perguntas': typeof ParticiparPerguntasIndexRoute
   '/u/$handle': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/filme/$id/listas': typeof OwnerFilmeIdListasRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
+  '/serie/$id/listas': typeof OwnerSerieIdListasRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
@@ -1207,9 +1223,11 @@ export interface FileRoutesById {
   '/participar/perguntas/': typeof ParticiparPerguntasIndexRoute
   '/u/$handle/': typeof UHandleIndexRoute
   '/_owner/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/_owner/filme/$id_/listas': typeof OwnerFilmeIdListasRoute
   '/_owner/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/_owner/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/_owner/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
+  '/_owner/serie/$id_/listas': typeof OwnerSerieIdListasRoute
   '/_owner/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/_owner/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
@@ -1342,9 +1360,11 @@ export interface FileRouteTypes {
     | '/participar/perguntas/'
     | '/u/$handle/'
     | '/estatisticas/retrospectiva/$ano'
+    | '/filme/$id/listas'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
+    | '/serie/$id/listas'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
@@ -1474,9 +1494,11 @@ export interface FileRouteTypes {
     | '/participar/perguntas'
     | '/u/$handle'
     | '/estatisticas/retrospectiva/$ano'
+    | '/filme/$id/listas'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
+    | '/serie/$id/listas'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
@@ -1608,9 +1630,11 @@ export interface FileRouteTypes {
     | '/participar/perguntas/'
     | '/u/$handle/'
     | '/_owner/estatisticas/retrospectiva/$ano'
+    | '/_owner/filme/$id_/listas'
     | '/_owner/pessoas/$pessoa/entregar'
     | '/_owner/pessoas/$pessoa/estatisticas'
     | '/_owner/pessoas/$pessoa/importar'
+    | '/_owner/serie/$id_/listas'
     | '/_owner/sessoes/$sessao/contar'
     | '/_owner/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
@@ -2513,6 +2537,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerEstatisticasRetrospectivaAnoRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/filme/$id_/listas': {
+      id: '/_owner/filme/$id_/listas'
+      path: '/filme/$id/listas'
+      fullPath: '/filme/$id/listas'
+      preLoaderRoute: typeof OwnerFilmeIdListasRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/pessoas/$pessoa/': {
       id: '/_owner/pessoas/$pessoa/'
       path: '/pessoas/$pessoa'
@@ -2539,6 +2570,13 @@ declare module '@tanstack/react-router' {
       path: '/pessoas/$pessoa/importar'
       fullPath: '/pessoas/$pessoa/importar'
       preLoaderRoute: typeof OwnerPessoasPessoaImportarRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/serie/$id_/listas': {
+      id: '/_owner/serie/$id_/listas'
+      path: '/serie/$id/listas'
+      fullPath: '/serie/$id/listas'
+      preLoaderRoute: typeof OwnerSerieIdListasRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/sessoes/$sessao/': {
@@ -2667,9 +2705,11 @@ interface OwnerRouteChildren {
   OwnerPessoasIndexRoute: typeof OwnerPessoasIndexRoute
   OwnerSessoesIndexRoute: typeof OwnerSessoesIndexRoute
   OwnerEstatisticasRetrospectivaAnoRoute: typeof OwnerEstatisticasRetrospectivaAnoRoute
+  OwnerFilmeIdListasRoute: typeof OwnerFilmeIdListasRoute
   OwnerPessoasPessoaEntregarRoute: typeof OwnerPessoasPessoaEntregarRoute
   OwnerPessoasPessoaEstatisticasRoute: typeof OwnerPessoasPessoaEstatisticasRoute
   OwnerPessoasPessoaImportarRoute: typeof OwnerPessoasPessoaImportarRoute
+  OwnerSerieIdListasRoute: typeof OwnerSerieIdListasRoute
   OwnerSessoesSessaoContarRoute: typeof OwnerSessoesSessaoContarRoute
   OwnerSessoesSessaoPedidoRoute: typeof OwnerSessoesSessaoPedidoRoute
   OwnerCasasCasaIndexRoute: typeof OwnerCasasCasaIndexRoute
@@ -2713,9 +2753,11 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerSessoesIndexRoute: OwnerSessoesIndexRoute,
   OwnerEstatisticasRetrospectivaAnoRoute:
     OwnerEstatisticasRetrospectivaAnoRoute,
+  OwnerFilmeIdListasRoute: OwnerFilmeIdListasRoute,
   OwnerPessoasPessoaEntregarRoute: OwnerPessoasPessoaEntregarRoute,
   OwnerPessoasPessoaEstatisticasRoute: OwnerPessoasPessoaEstatisticasRoute,
   OwnerPessoasPessoaImportarRoute: OwnerPessoasPessoaImportarRoute,
+  OwnerSerieIdListasRoute: OwnerSerieIdListasRoute,
   OwnerSessoesSessaoContarRoute: OwnerSessoesSessaoContarRoute,
   OwnerSessoesSessaoPedidoRoute: OwnerSessoesSessaoPedidoRoute,
   OwnerCasasCasaIndexRoute: OwnerCasasCasaIndexRoute,
