@@ -1,69 +1,24 @@
 // The deploy against a fake VPS (`fake-vps.ts`): the same plan that goes
 // over SSH, run in a bash, with no real Docker or Nginx. The fake VPS already
 // serves temestudo, as the real one does.
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
-import { fakeFrontend, fakeVps, NEIGHBOUR_CONTAINERS } from './fake-vps.ts'
-import type { DataRepo } from './deploy-plan.ts'
+import { NEIGHBOUR_CONTAINERS } from './fake-vps.ts'
 import type { StoreStep } from './deploy-plan.ts'
-import type { SocialPart } from './deploy-plan.ts'
+import { dataRepoFrom, targetFrom } from './vps.ts'
 import {
-  dataRepoFrom,
-  publish,
-  rollback,
-  social,
-  socialArgs,
-  store,
-  targetFrom,
-} from './vps.ts'
-
-const SHA_1 = 'aaaaaaa'
-const SHA_2 = 'bbbbbbb'
-const SHA_3 = 'ccccccc'
-
-/** The include that tells Nginx the app's port. */
-const proxyTo = (port: number) =>
-  `# 127.0.0.1:${port}\nproxy_pass http://filmes_${port};\n`
-
-function aVps() {
-  const vps = fakeVps()
-  const log: string[] = []
-  const say = (line: string) => log.push(line)
-  const neighbourBefore = vps.neighbour()
-  return {
-    ...vps,
-    log,
-    neighbourBefore,
-    publish: (sha: string, dataRepo?: DataRepo) =>
-      publish({
-        output: fakeFrontend(sha),
-        sha,
-        dataRepo,
-        vps: vps.vps,
-        paths: vps.paths,
-        say,
-      }),
-    rollback: (sha?: string) =>
-      rollback({ sha, vps: vps.vps, paths: vps.paths, say }),
-    store: (step: StoreStep) =>
-      store({ step, vps: vps.vps, paths: vps.paths, say }),
-    social: (
-      part: SocialPart,
-      options: { apply?: boolean; account?: string } = {},
-    ) => social({ part, ...options, vps: vps.vps, paths: vps.paths, say }),
-    /** What is live: the include's port, and the app's image and port. */
-    live: () => ({
-      include: vps.read(vps.paths.include),
-      app: vps.container('filmes-app'),
-    }),
-  }
-}
-
-/** The VPS tests run the plan in a bash, which Windows lacks. */
-const NO_BASH = process.platform === 'win32'
+  aDataRemote,
+  aVps,
+  commitElsewhere,
+  git,
+  KEY,
+  NO_BASH,
+  proxyTo,
+  SHA_1,
+  SHA_2,
+  SHA_3,
+} from './vps-test-kit.ts'
 
 describe.skipIf(NO_BASH)('the deploy on the VPS', () => {
   it('the first deploy starts the app on the first port, with the volume, and installs the vhost', () => {
@@ -286,55 +241,6 @@ describe.skipIf(NO_BASH)('a deploy on the VPS that fails', () => {
   })
 })
 
-/** A fake deploy key: the shape of one, no real key. */
-const KEY =
-  '-----BEGIN OPENSSH PRIVATE KEY-----\nZmFrZQ==\n-----END OPENSSH PRIVATE KEY-----\n'
-
-/** git with a fixed author and none of the caller's `GIT_*`. */
-function git(cwd: string, ...args: string[]) {
-  const env: Record<string, string | undefined> = {}
-  for (const [name, value] of Object.entries(process.env))
-    if (!name.startsWith('GIT_')) env[name] = value
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: {
-      ...env,
-      GIT_AUTHOR_NAME: 'Setup',
-      GIT_AUTHOR_EMAIL: 'setup@example.org',
-      GIT_COMMITTER_NAME: 'Setup',
-      GIT_COMMITTER_EMAIL: 'setup@example.org',
-    },
-  })
-}
-
-/** A bare repository standing for filmes-dados' remote, with one commit of
- * two files. */
-function aDataRemote() {
-  const root = mkdtempSync(join(tmpdir(), 'data-remote-'))
-  const remote = join(root, 'filmes-dados.git')
-  git(root, 'init', '--quiet', '--bare', '-b', 'master', remote)
-  const work = join(root, 'work')
-  git(root, 'init', '--quiet', '-b', 'master', work)
-  mkdirSync(join(work, 'people'))
-  writeFileSync(join(work, 'people', 'ana.md'), 'ana\n')
-  writeFileSync(join(work, 'people', 'bia.md'), 'bia\n')
-  git(work, 'add', '--all')
-  git(work, 'commit', '--quiet', '-m', 'initial')
-  git(work, 'push', '--quiet', remote, 'master')
-  return remote
-}
-
-/** A commit on the remote that the VPS's clone has not fetched. */
-function commitElsewhere(remote: string) {
-  const work = mkdtempSync(join(tmpdir(), 'data-elsewhere-'))
-  git(work, 'clone', '--quiet', remote, '.')
-  writeFileSync(join(work, 'people', 'caio.md'), 'caio\n')
-  git(work, 'add', '--all')
-  git(work, 'commit', '--quiet', '-m', 'caio')
-  git(work, 'push', '--quiet', 'origin', 'master')
-}
-
 describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
   it('writes the key for the container only, clones once and sets app.env', () => {
     const vps = aVps()
@@ -549,119 +455,6 @@ describe.skipIf(NO_BASH)('the cutover to users.sqlite (#483)', () => {
     const vps = aVps()
 
     expect(() => vps.store('pull')).toThrow('No app is live on the VPS')
-    expect(vps.throwaway()).toEqual([])
-  })
-})
-
-describe.skipIf(NO_BASH)('the one-off of map #1151 (#1152)', () => {
-  /** A VPS live on users.sqlite, after the cutover. */
-  function onSqlite() {
-    const vps = aVps()
-    vps.publish(SHA_1, { remote: aDataRemote(), key: KEY })
-    for (const step of [
-      'maintenance',
-      'pull',
-      'import',
-      'sqlite',
-      'open',
-    ] as const)
-      vps.store(step)
-    vps.calls()
-    vps.log.length = 0
-    return vps
-  }
-  const ops = (calls: string[]) =>
-    calls.filter((c) => c.startsWith('node ')).map((c) => c.slice(5))
-
-  it('a dry run counts in the live image and leaves the app as it is', () => {
-    const vps = onSqlite()
-    const before = vps.live()
-
-    vps.social('profiles')
-    vps.social('keepers', { account: 'bruno' })
-
-    expect(ops(vps.calls())).toEqual([
-      '/app/ops/data-store.mjs social profiles',
-      '/app/ops/data-store.mjs social keepers bruno',
-    ])
-    expect(vps.throwaway().slice(-2)).toEqual(
-      Array(2).fill(`filmes-app:sha-${SHA_1}`),
-    )
-    expect(vps.live()).toEqual(before)
-    expect(vps.log.join('\n')).toContain(
-      'Dry run, nothing written: {"applied":false,"profiles":3,"closed":1}',
-    )
-    expect(vps.log.join('\n')).not.toContain('bruno')
-  })
-
-  it('an apply writes, then swaps the live image for itself so the app reloads', () => {
-    const vps = onSqlite()
-    const before = vps.live()
-
-    vps.social('follows', { apply: true })
-
-    expect(ops(vps.calls())).toEqual([
-      '/app/ops/data-store.mjs social follows --apply',
-    ])
-    expect(vps.log.join('\n')).toContain('Applied: {"applied":true')
-    expect(vps.live().app?.image).toBe(`filmes-app:sha-${SHA_1}`)
-    expect(vps.live().include).not.toBe(before.include)
-  })
-
-  it('a refusal stops before the reload', () => {
-    const vps = onSqlite()
-    const before = vps.live()
-    vps.vps.run('touch "$STATE/social-refuses"\n')
-
-    expect(() =>
-      vps.social('keepers', { account: 'rosa', apply: true }),
-    ).toThrow(
-      'The keepers part was refused: {"error":{"code":"invalid_usage"}}',
-    )
-    expect(vps.live()).toEqual(before)
-  })
-
-  it('an app on the git store is left alone', () => {
-    const vps = aVps()
-    vps.publish(SHA_1, { remote: aDataRemote(), key: KEY })
-    vps.calls()
-
-    expect(() => vps.social('profiles', { apply: true })).toThrow(
-      'The app is not on users.sqlite',
-    )
-    expect(ops(vps.calls())).toEqual([])
-  })
-
-  it('a part that is not one, or a slug that is not one, stops before the VPS', () => {
-    const vps = onSqlite()
-
-    expect(() => vps.social('everything' as SocialPart)).toThrow(
-      '"everything" is not a part: profiles, follows, keepers.',
-    )
-    expect(() => vps.social('keepers')).toThrow('needs --account <slug>')
-    expect(() => vps.social('keepers', { account: 'x; rm -rf /' })).toThrow(
-      'needs --account <slug>',
-    )
-    expect(() => vps.social('follows', { account: 'bruno' })).toThrow(
-      'The follows part takes no --account.',
-    )
-    expect(vps.calls()).toEqual([])
-  })
-
-  it('reads --apply and --account from the command line', () => {
-    expect(socialArgs([])).toEqual({ apply: false })
-    expect(socialArgs(['--account', 'bruno', '--apply'])).toEqual({
-      apply: true,
-      account: 'bruno',
-    })
-    expect(socialArgs(['--account'])).toBeNull()
-    expect(socialArgs(['--force'])).toBeNull()
-  })
-
-  it('with no app live, a part stops', () => {
-    const vps = aVps()
-
-    expect(() => vps.social('profiles')).toThrow('No app is live on the VPS')
     expect(vps.throwaway()).toEqual([])
   })
 })
