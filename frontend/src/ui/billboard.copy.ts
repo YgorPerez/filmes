@@ -91,7 +91,6 @@ export const BILLBOARD = {
   empty: (kind: TitleKind = 'film') =>
     `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
   strength: { strong: 'forte', moderate: 'moderada', weak: 'fraca' },
-  strengthLabel: (name: string) => `Força ${name}`,
   /** Who an Evidência or a Nota prevista is about, in the Cartaz's names
    * (#277): "Você e Iara", "Iara e você". */
   names: (people: readonly { label: string; owner: boolean }[]) =>
