@@ -38,7 +38,7 @@ const FOLLOWS_FOLDER = 'follows'
 export const FOLLOW_PAGE_SIZE = 50
 
 /** One Pessoa she follows, since the day she began. */
-interface Follow {
+export interface Follow {
   readonly person: string
   readonly since: string
 }
@@ -59,7 +59,7 @@ const decodeFollow = (file: string, item: YamlValue) => {
 }
 
 /** Whom the Pessoa follows, as her document keeps them; none without one. */
-const readFollows = (
+export const readFollows = (
   slug: string,
 ): Effect.Effect<readonly Follow[], EngineError, DataStore> =>
   Effect.gen(function* () {
@@ -175,7 +175,7 @@ const saveFollows = (
 
 /** Her document whole, and her rows when there is a database; inside a
  * transaction. */
-const writeFollows = (
+export const writeFollows = (
   db: Connection | null,
   slug: string,
   follows: readonly Follow[],
