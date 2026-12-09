@@ -288,7 +288,7 @@ function ClearButton({
           event.currentTarget.parentElement?.querySelector('input') ?? null,
         )
       }
-      className="absolute top-0 right-0 grid size-touch cursor-pointer place-items-center rounded-md text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+      className="absolute top-0 right-0 grid size-touch cursor-pointer place-items-center rounded-md text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
     >
       <Icon name="close" className="size-5" />
     </button>
