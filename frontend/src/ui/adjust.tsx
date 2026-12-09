@@ -421,12 +421,17 @@ function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
         onClick={onOpen}
         aria-describedby={count > 0 ? said : undefined}
         className={
-          count > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : undefined
+          count > 0
+            ? 'border-brand-ink bg-brand-tint text-brand-ink'
+            : undefined
         }
       >
         {ADJUST.title}
         {count > 0 && (
-          <span aria-hidden="true" className="tabular-nums">{`· ${count}`}</span>
+          <span
+            aria-hidden="true"
+            className="tabular-nums"
+          >{`· ${count}`}</span>
         )}
       </Button>
       {count > 0 && (

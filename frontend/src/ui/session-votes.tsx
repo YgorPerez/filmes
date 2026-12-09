@@ -987,16 +987,21 @@ function DeckLeave({
 
 /** What each gesture does and how to make it, as wide as the card. */
 function DeckHelp({ consequence }: { consequence: boolean }) {
+  const live = useHydrated()
   return (
     <div
       id={HELP}
       className="mx-auto flex w-full max-w-[492px] flex-col gap-2xs px-4 pb-xs text-caption"
     >
       <VoteRule consequence={consequence} />
-      <p className="text-fg-2">
-        <span className="keyboard:hidden">{VOTES.hint.touch}</span>
-        <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
-      </p>
+      {/* The drag and the keys come with the JavaScript; before, the
+          buttons are the way (#1238). */}
+      {live && (
+        <p className="text-fg-2">
+          <span className="keyboard:hidden">{VOTES.hint.touch}</span>
+          <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
+        </p>
+      )}
     </div>
   )
 }

@@ -980,6 +980,8 @@ function useTodayChoice(
       setAsking(null)
       send(asking, null)
     },
+    /** Back to the form, asking nothing: a tap on the dimmed room. */
+    dismiss: () => setAsking(null),
   }
 }
 
@@ -997,7 +999,11 @@ type RecommendBarProps = {
   busy: string | null
   today: TodaySession | null
   /** The choice at submit time, once the JavaScript runs. */
-  choice: { asking: boolean; another: () => void } | null
+  choice: {
+    asking: boolean
+    another: () => void
+    dismiss: () => void
+  } | null
 }
 
 /** Recomendar stays a thumb away, above the tabs, with the night so far
@@ -1009,59 +1015,71 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
   const { form } = SESSIONS
   const asking = today !== null && (choice === null || choice.asking)
   return (
-    <div data-action-bar="" className={ACTION_BAR}>
-      {asking && (
-        <p role={choice ? 'alert' : undefined} className="text-fg">
-          {form.today(
-            today.attendees.filter((p) => !p.owner).map((p) => p.name),
-            clockTime(today.openedAt),
-          )}
-          {choice && ` ${form.todayAsk}`}
-        </p>
+    <>
+      {/* While Recomendar asks, the room dims behind the bar, as behind a
+          sheet: the question is the one thing to answer, and a tap on the
+          dimmed page goes back to the form (#1238). */}
+      {choice?.asking && (
+        <div
+          aria-hidden="true"
+          onClick={choice.dismiss}
+          className="fixed inset-0 z-10 bg-scrim"
+        />
       )}
-      {/* Recomendar keeps its corner whatever the night says (#1158): the
+      <div data-action-bar="" className={ACTION_BAR}>
+        {asking && (
+          <p role={choice ? 'alert' : undefined} className="text-fg">
+            {form.today(
+              today.attendees.filter((p) => !p.owner).map((p) => p.name),
+              clockTime(today.openedAt),
+            )}
+            {choice && ` ${form.todayAsk}`}
+          </p>
+        )}
+        {/* Recomendar keeps its corner whatever the night says (#1158): the
           line takes the room left, on two lines at most, and only a pair
           of buttons too wide for the phone goes under it, still at the
           end. */}
-      <div className="flex flex-wrap items-center gap-md">
-        <p className={ACTION_BAR_LINE}>{night?.join(' · ')}</p>
-        <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
-          {asking && (
-            <button
-              type="submit"
-              name="continuar"
-              value={today.id}
-              disabled={busy !== null}
-              className={buttonVariants({ variant: 'option' })}
-            >
-              {form.continueToday}
-            </button>
-          )}
-          {asking && choice ? (
-            <button
-              type="button"
-              onClick={choice.another}
-              disabled={busy !== null}
-              className={buttonVariants({ variant: 'primary' })}
-            >
-              {form.another}
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={busy !== null}
-              className={buttonVariants({ variant: 'primary' })}
-            >
-              <BusyLabel
-                busy={busy !== null && busy !== 'ler' && busy !== 'continuar'}
-                label={form.submit}
-                pending={form.submitting}
-              />
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-md">
+          <p className={ACTION_BAR_LINE}>{night?.join(' · ')}</p>
+          <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
+            {asking && (
+              <button
+                type="submit"
+                name="continuar"
+                value={today.id}
+                disabled={busy !== null}
+                className={buttonVariants({ variant: 'option' })}
+              >
+                {form.continueToday}
+              </button>
+            )}
+            {asking && choice ? (
+              <button
+                type="button"
+                onClick={choice.another}
+                disabled={busy !== null}
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                {form.another}
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={busy !== null}
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                <BusyLabel
+                  busy={busy !== null && busy !== 'ler' && busy !== 'continuar'}
+                  label={form.submit}
+                  pending={form.submitting}
+                />
+              </button>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }
 
