@@ -696,9 +696,10 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: taking an imported film off the Lista do filmes (#564).
   imported_watchlist: 'indisponivel',
   nomination_refused: 'indisponivel',
-  // Not met on create: a child's birth year (#1116).
-  owner_child: 'indisponivel',
-  birth_year: 'indisponivel',
+  // A child's birth year on create (#1222); a Dono's never reaches the
+  // engine, the form drops it.
+  owner_child: 'nascimento',
+  birth_year: 'nascimento',
   // Not met on create: more than 4 Favoritos (#660).
   too_many_favorites: 'indisponivel',
   // Not met on create: managing a Casa (#485).
