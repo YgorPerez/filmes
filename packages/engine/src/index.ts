@@ -267,7 +267,9 @@ export {
 } from './recommendation/presets.ts'
 export {
   presets,
+  programChanges,
   programRemove,
+  programRestore,
   programSave,
   withProgram,
   type ProgramSaveInput,

@@ -77,4 +77,46 @@ describe('a personal Programa', () => {
 
     assert.equal(failure.error.code, 'unknown_program')
   })
+
+  // Programas fixos (#1154): his version, hidden, restored.
+  test('saved under a fixed name, recommend takes his version', async () => {
+    const { ok } = await connect(useFixture(), 'bruno')
+
+    const saved = await ok('person', {
+      action: 'program_save',
+      program: { ...FRIDAY, name: 'Encontro' },
+    })
+    const output = await ok('recommend', {
+      attendees: ['dono'],
+      program: 'Encontro',
+    })
+
+    assert.deepEqual(saved, {
+      name: 'Encontro',
+      fields: { maxDuration: 110, language: 'pt' },
+      own: true,
+      overrides: true,
+    })
+    assert.equal(output.constraints.duration.maxMinutes, 110)
+  })
+
+  test('a fixed one removed is hidden for him, until restored', async () => {
+    const fixture = useFixture()
+    const { ok, error } = await connect(fixture, 'bruno')
+    const asked = { attendees: ['dono'], program: 'Encontro' }
+
+    const removed = await ok('person', {
+      action: 'program_remove',
+      program: { name: 'encontro' },
+    })
+    const hidden = await error('recommend', asked)
+    const vera = await connect(fixture, 'vera')
+    await vera.ok('recommend', asked)
+    const restored = await ok('person', { action: 'program_restore' })
+    await ok('recommend', asked)
+
+    assert.deepEqual(removed, { removed: 'Encontro' })
+    assert.equal(hidden.error.code, 'unknown_program')
+    assert.deepEqual(restored, { restored: ['Encontro'] })
+  })
 })
