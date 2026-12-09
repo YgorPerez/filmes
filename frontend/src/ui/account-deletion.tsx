@@ -5,6 +5,7 @@ import { myTastePath } from '#/content/my-taste-tabs'
 import { ACCOUNT_DELETION as COPY } from './account-deletion.copy'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
+import { Icon } from './ds/icons'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { Screen } from './ds/screen'
@@ -92,8 +93,9 @@ export function AccountDeletionScreen({
             <div className="flex flex-wrap gap-sm">
               <button
                 type="submit"
-                className={buttonClass({ variant: 'secondary' })}
+                className={buttonClass({ variant: 'danger' })}
               >
+                <Icon name="trash" size={20} />
                 {COPY.submit}
               </button>
               <a
@@ -118,8 +120,12 @@ export function DeleteAccountLink({ href }: { href: string }) {
       <Panel id="excluir-conta" title={COPY.zone} lead={COPY.linkLead}>
         <a
           href={href}
-          className={`${buttonClass({ variant: 'secondary' })} self-start`}
+          className={buttonClass({
+            variant: 'danger',
+            className: 'self-start',
+          })}
         >
+          <Icon name="trash" size={20} />
           {COPY.link}
         </a>
       </Panel>
