@@ -75,6 +75,7 @@ import {
   type TypedPerson,
 } from '#/content/person-create'
 import type { CatalogScope } from '#/content/catalog-search'
+import { ratingModeFor } from '#/content/gallery-rating'
 import { personPath } from '#/content/paths'
 import { adjustmentPreview } from './adjustment-preview'
 import { catalogSearch, tagSearch } from './catalog-search'
@@ -634,11 +635,21 @@ export async function personAction(
   }
   const done = outcome.output
   if (done === 'removida') return seeOther('/pessoas?feito=removida')
+  // Her birth year from Avaliar pela Galeria (#1222): back there, at her
+  // age's "Classificação até".
+  if (form.get('voltar') === 'avaliar') return seeOther(await ratingAt(people, person))
   return seeOther(
     typeof done === 'string'
       ? back({ feito: done })
       : back({ feito: done.notice, item: done.item }),
   )
+}
+
+/** Avaliar pela Galeria for her, at her age when she is a child. */
+async function ratingAt(people: People, person: string): Promise<string> {
+  const progress = await people.progress(person)
+  const age = progress.exitCode === 0 ? progress.output.childAge : null
+  return ratingModeFor(person, age ?? undefined)
 }
 
 /** Her page's address after a form (#273): the query says what happened

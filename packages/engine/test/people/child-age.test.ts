@@ -11,6 +11,7 @@ import {
   parseYaml,
   personCreate,
   personView,
+  ratingProgress,
   recommendSession,
   sessionRedoRequest,
   yamlToJson,
@@ -161,6 +162,11 @@ describe('personCreate with a birth year', () => {
     await fixture.ok(personCreate({ name: 'Luna', birthYear: 2017 }))
     expect(front(fixture, 'people/luna.md')['birth_year']).toBe(2017)
     expect(await fixture.ok(personView('luna'))).toMatchObject({ childAge: 8 })
+    // What Avaliar pela Galeria reads to start at her age, or ask it.
+    expect(await fixture.ok(ratingProgress({ person: 'luna' }))).toMatchObject({
+      birthYear: 2017,
+      childAge: 8,
+    })
     for (const [input, reason] of [
       [{ name: 'Rui', birthYear: 2027 }, 'birth_year'],
       [
