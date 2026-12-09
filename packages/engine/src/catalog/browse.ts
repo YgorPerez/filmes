@@ -22,6 +22,8 @@ import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   browseServices,
+  OFFER_TYPES,
+  type OfferType,
   streamingOn,
   type ServiceFilter,
   walkServices,
@@ -99,6 +101,13 @@ export interface BrowseRequest extends ShelfRequest {
    * offers in Brazil by subscription, free or with ads, looked for on
    * demand up to `[watch_providers] reach` films a page (#559). */
   readonly services?: ReadonlyArray<number>
+  /** With a service filter, the offers that count (#1177): `subscription`,
+   * `free` (free or with ads), `rent` and `buy`. Absent or empty, the
+   * first two, as before; with no service asked, it changes nothing. */
+  readonly offerTypes?: ReadonlyArray<OfferType>
+  /** "Este ano" or "Ano passado" (#1177): only the films of `Today`'s
+   * year, or of the year before it; with `since` and `until`, all hold. */
+  readonly releaseYear?: ReleaseYear
   /** The list filters (#988): the values to include, OR within a field
    * and AND across fields, with the single-value fields above joining
    * their field's list; and the values to exclude, any of which takes the
@@ -113,6 +122,10 @@ export interface BrowseRequest extends ShelfRequest {
   /** The `next` of the page before. */
   readonly cursor?: string
 }
+
+/** The year shortcuts (#1177), counted from `Today`. */
+export const RELEASE_YEARS = ['this', 'last'] as const
+export type ReleaseYear = (typeof RELEASE_YEARS)[number]
 
 export interface BrowseFilm {
   readonly id: string
@@ -260,6 +273,24 @@ function filtersOf(
   return { where, params }
 }
 
+/** The offer types and the year shortcut are of their lists (#1177). */
+const checkedOffers = (
+  request: Pick<BrowseRequest, 'offerTypes' | 'releaseYear'>,
+): Effect.Effect<void, EngineError> =>
+  Effect.gen(function* () {
+    if (request.offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
+      return yield* invalid(
+        `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`,
+      )
+    if (
+      request.releaseYear !== undefined &&
+      !RELEASE_YEARS.includes(request.releaseYear)
+    )
+      return yield* invalid(
+        `o ano de lançamento é um de: ${RELEASE_YEARS.join(', ')}`,
+      )
+  })
+
 /** The request's checks and its cursor. */
 const checked = (
   request: BrowseRequest,
@@ -293,6 +324,7 @@ const checked = (
       return yield* invalid(
         `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
       )
+    yield* checkedOffers(request)
     const after =
       request.cursor === undefined ? null : decodeCursor(request.cursor, sort)
     if (request.cursor !== undefined && after === null)
@@ -447,6 +479,19 @@ const listFiltersOf = (request: BrowseRequest): ListFilters => {
   }
 }
 
+/** "Este ano" and "Ano passado" (#1177): the films of `Today`'s year, or
+ * of the one before, never the clock's. */
+const releaseYearClauses = (shortcut: ReleaseYear | undefined) =>
+  Effect.gen(function* () {
+    if (shortcut === undefined) return []
+    const year = Number((yield* Run).today.slice(0, 4))
+    const clause: Clause = {
+      sql: 'f.ano = ?',
+      params: [shortcut === 'this' ? year : year - 1],
+    }
+    return [clause]
+  })
+
 /** The WHERE of the request's filters, with its parameters, and the
  * services part, which no WHERE can hold. */
 const whereOf = (request: BrowseRequest) =>
@@ -461,8 +506,13 @@ const whereOf = (request: BrowseRequest) =>
     const { where, params } = filtersOf(request, person, [
       ...lists.clauses,
       ...(yield* shelfClauses({ topRated: request.topRated })),
+      ...(yield* releaseYearClauses(request.releaseYear)),
     ])
-    return { where, params, services: lists.services }
+    const services: ServiceFilter | null =
+      lists.services === null || request.offerTypes === undefined
+        ? lists.services
+        : { ...lists.services, types: request.offerTypes }
+    return { where, params, services }
   })
 
 /** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
@@ -517,7 +567,7 @@ const computeBrowseCount = (
 ): Effect.Effect<
   { readonly total: number },
   EngineError | SqliteError,
-  Sqlite | DataStore | Environment
+  Sqlite | DataStore | Environment | Run
 > =>
   Effect.gen(function* () {
     yield* checked(request)

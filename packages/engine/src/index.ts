@@ -48,6 +48,8 @@ export {
   BROWSE_LIMIT,
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
+  RELEASE_YEARS,
+  type ReleaseYear,
   browseCatalog,
   browseCount,
   browseOptions,
@@ -70,6 +72,8 @@ export {
 export {
   type BrowseService,
   type BrowseStreaming,
+  OFFER_TYPES,
+  type OfferType,
 } from './catalog/browse-streaming.ts'
 export {
   LIST_FILTER_FIELDS,

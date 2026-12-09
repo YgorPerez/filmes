@@ -7,6 +7,8 @@ import {
   browseCatalog,
   CLASSIND_BADGES,
   browseOptions,
+  OFFER_TYPES,
+  RELEASE_YEARS,
   type BrowseOptions,
   type BrowseRequest,
 } from '@filmes/engine'
@@ -129,6 +131,18 @@ export default defineTool({
       .optional()
       .describe(
         'true: só os 250 de maior nota no IMDb do Catálogo, entre os filmes com 25.000 votos ou mais; com sort rating, em ordem',
+      ),
+    offerTypes: z
+      .array(z.enum(OFFER_TYPES))
+      .optional()
+      .describe(
+        'com um serviço de streaming em `include` ou `exclude`, as ofertas que contam: subscription (assinatura), free (grátis ou com anúncios), rent (aluguel), buy (compra); sem isto, subscription e free',
+      ),
+    releaseYear: z
+      .enum(RELEASE_YEARS)
+      .optional()
+      .describe(
+        'this: só os filmes deste ano ("lançamentos deste ano"); last: só os do ano passado; o ano é o de hoje no motor',
       ),
     include: listFilterInput
       .optional()
