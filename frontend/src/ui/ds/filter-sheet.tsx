@@ -90,6 +90,13 @@ export const GROUP_PREVIEW = 12
  * section of Nova Sessão's Ajustar (#1157), an `h4` under the section's
  * `h3`; `section`, a group that is a section of Ajustar by itself (who
  * made the film), with a section's title and room (#1158). */
+/** How many values of a group are on one side: included or excluded. */
+const sideCount = (
+  filters: FilterState,
+  group: string,
+  side: 'include' | 'exclude',
+) => Object.values(filters[group] ?? {}).filter((on) => on === side).length
+
 const RANKS = {
   group: { heading: 'h3', title: 'text-title-s', box: 'py-4 first:pt-0' },
   sub: { heading: 'h4', title: 'text-title-s', box: 'py-4 first:pt-0' },
@@ -124,7 +131,10 @@ function GroupHead({
       </Heading>
       {on > 0 && (
         <span className="text-caption text-fg-2">
-          {FILTER_SHEET.groupCount(on)}
+          {FILTER_SHEET.groupCount(
+            sideCount(filters, group.id, 'include'),
+            sideCount(filters, group.id, 'exclude'),
+          )}
         </span>
       )}
       {on > 0 && (
