@@ -299,7 +299,7 @@ export function useRedoing() {
 }
 
 /** "Refazendo a lista…", while a redo form posts. */
-export function RedoingStatus({ redoing }: { redoing: boolean }) {
+function RedoingStatus({ redoing }: { redoing: boolean }) {
   return (
     <p role="status" className="text-caption text-pretty">
       {redoing ? SESSIONS.editAttendees.redoing : ''}
