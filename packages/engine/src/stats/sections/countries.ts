@@ -1,5 +1,5 @@
-// Countries (#615): the countries of origin of her films (`pais`, P495),
-// as a ranking.
+// Countries (#615): the País do filme of each of her films (#1155, one
+// country per film), as a ranking.
 
 import type { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
@@ -7,10 +7,9 @@ import type { FilmSet } from '../film-set.ts'
 import { ranking, type RankingTuning, type StatsRanking } from '../ranking.ts'
 
 const COUNTRIES = `
-SELECT DISTINCT a.filme_id, e.id AS chave, e.rotulo
-FROM arestas a JOIN entidades e ON e.id = a.entidade_id
-WHERE a.predicado = 'pais'
-  AND a.filme_id IN (SELECT value FROM json_each(?2))
+SELECT m.film_id AS filme_id, e.id AS chave, e.rotulo
+FROM main_countries m JOIN entidades e ON e.id = m.country_id
+WHERE m.film_id IN (SELECT value FROM json_each(?2))
 `
 
 export const countries = (

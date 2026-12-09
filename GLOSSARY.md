@@ -282,6 +282,9 @@ Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomenda�
 **Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
 O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
 
+**País do filme** [main country, `main_countries`]:
+O único país a que um filme pertence no filtro de país e nas Estatísticas, escolhido no `rebuild` entre os países de origem dele (P495): aquele em que um idioma original do filme é oficial (`config/official_languages.toml`); com dois ou mais assim, ou nenhum, o primeiro listado. A Ficha técnica continua listando todos os países (#1155).
+
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
 

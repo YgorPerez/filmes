@@ -1,4 +1,4 @@
-// The Galeria (#556) over the build and the fixture's 118 films, as Bruno:
+// The Galeria (#556) over the build and the fixture's 120 films, as Bruno:
 // a genre and "Não vi" narrow it and go into the address, the grid grows as
 // it scrolls and draws only the rows near the screen (#894), and a poster
 // opens the film's page. The filters also work without the JavaScript. The rating mode (#569) and the poster's
@@ -61,7 +61,7 @@ const farolIsOut = (page: Page) =>
 
 /** Jumps to the page's foot until every page of the grid came: each jump
  * puts its end on the screen, which fetches the next page (#931). A screen
- * at a time took a phone's 118 posters past the test's time on a busy
+ * at a time took a phone's 120 posters past the test's time on a busy
  * machine (#984). */
 async function scrollToTheEnd(page: Page) {
   const more = page.getByRole('button', { name: /Mais filmes|Carregando/ })
@@ -88,7 +88,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   await openVia(page, 'Explorar', 'Galeria')
 
   await expect(page).toHaveURL(/\/galeria$/)
-  await expect(page.getByText('118 filmes')).toBeVisible()
+  await expect(page.getByText('120 filmes')).toBeVisible()
   await expect(
     page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
   ).toBeVisible()
@@ -109,7 +109,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
   await expect(page.getByRole('button', { name: 'Tirar Drama' })).toBeVisible()
 
-  await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('118 filmes')
+  await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('120 filmes')
   await farolIsOut(page)
 
   await page.goto('/galeria')
@@ -130,7 +130,7 @@ test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', 
   await expect(
     page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
   ).toHaveCount(0)
-  expect(await posters(page).count()).toBeLessThan(118)
+  expect(await posters(page).count()).toBeLessThan(120)
   await snap(page, info, 'galeria-fim')
 
   // #990: a poster opens the film's page in a sheet over the grid, which
