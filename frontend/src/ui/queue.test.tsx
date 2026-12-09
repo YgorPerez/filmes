@@ -173,8 +173,8 @@ describe('QueueScreen', () => {
         `Direção: Jonas Weber · ${RATINGS.runtime(88)} · Alemanha, Dinamarca · em alemão`,
       ),
     })
-    // One orange button: the first suggestion of the first card (#274).
-    expect(button.className).not.toContain('bg-sticker-orange')
+    // One velvet button: the first suggestion of the first card (#274).
+    expect(button.className).not.toContain('bg-brand')
     expect(posted(button.closest('form') as HTMLElement)).toEqual({
       kind: 'confirm',
       id: 'vento-norte-2020-e2bf439e1af6',
