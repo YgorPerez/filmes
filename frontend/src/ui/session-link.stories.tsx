@@ -12,6 +12,8 @@ import {
 } from './session-link'
 import { PEOPLE, VIEW, VOTED } from './session-link.fixture'
 import { PARTICIPATION } from './session-link.copy'
+import { buttonVariants } from './session-actions'
+import { VOTES } from './session-votes.copy'
 
 const VOTE = {
   deck: '/participar/votar?sessao=s&chave=k&presente=iara',
@@ -38,6 +40,128 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+const linkOf = (canvasElement: HTMLElement, name: string | RegExp) =>
+  within(canvasElement).getByRole('link', { name })
+
+/** Before any Voto: the films, every Voto asked for, the Perguntas, and
+ * the veto rule in the buttons' colour but not as a button (pass 4 F2). */
+const beforeAnyVoto = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  const list = screen.getByRole('list', { name: PARTICIPATION.films })
+  await expect(list.querySelectorAll('li')).toHaveLength(3)
+  await expect(screen.getByText(PARTICIPATION.lead(3))).toBeTruthy()
+  await expect(screen.getAllByText('IMDb 7,6')).toHaveLength(3)
+  await expect(
+    linkOf(canvasElement, PARTICIPATION.vote).getAttribute('href'),
+  ).toBe(VOTE.deck)
+  await expect(screen.queryByRole('link', { name: VOTES.revote })).toBeNull()
+  await expect(
+    linkOf(canvasElement, VOTES.questions).getAttribute('href'),
+  ).toBe(QUESTIONS)
+  await expect(
+    screen.getByText(PARTICIPATION.questionsLead('Bruno')),
+  ).toBeTruthy()
+  await expect(
+    screen.queryByText(new RegExp(PARTICIPATION.left, 'u')),
+  ).toBeNull()
+  await expect(screen.queryByText(PARTICIPATION.arrived)).toBeNull()
+  const rule = screen.getByText(
+    (_, el) => el?.tagName === 'P' && el.textContent === VOTES.ruleText,
+  )
+  const no = within(rule).getByText(VOTES.rule.no)
+  await expect(no.className).toContain('font-bold')
+  await expect(no.className).not.toContain('border')
+  await expect(no.querySelector('.bg-brand-tint')).not.toBeNull()
+}
+
+/** After her Votos the newcomer is no new to-do: not the orange button,
+ * said in words, with the way to change her Votos (#939). */
+const afterHerVotos = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  const extra = linkOf(canvasElement, PARTICIPATION.voteNew(1))
+  await expect(extra.className).not.toBe(buttonVariants())
+  await expect(extra.getAttribute('href')).toBe(VOTE.deck)
+  await expect(screen.getAllByText(PARTICIPATION.mine('yes'))).toHaveLength(2)
+  await expect(screen.queryByText('Novo')).toBeNull()
+  await expect(screen.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
+  await expect(
+    screen.getByText(`${PARTICIPATION.left}: Sal e Ferrugem.`),
+  ).toBeTruthy()
+  await expect(linkOf(canvasElement, VOTES.revote).getAttribute('href')).toBe(
+    VOTE.revote,
+  )
+}
+
+/** Every film voted and no question: the status is text, Mudar votos is
+ * the way on, and no invite nor veto rule is left. */
+const everyFilmVoted = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  await expect(screen.getAllByText(PARTICIPATION.mine('yes'))).toHaveLength(3)
+  await expect(screen.getByText(PARTICIPATION.voted)).toBeTruthy()
+  await expect(linkOf(canvasElement, VOTES.revote).getAttribute('href')).toBe(
+    VOTE.revote,
+  )
+  await expect(screen.queryByText(PARTICIPATION.questionsTitle)).toBeNull()
+  await expect(
+    screen.queryByText(VOTES.rule.noDoes, { exact: false }),
+  ).toBeNull()
+}
+
+/** Quem já viu? comes above the films (#967). */
+const seenCheckAbove = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  const seen = screen.getByText('Mostrar os 30 filmes')
+  const list = screen.getByRole('list', { name: PARTICIPATION.films })
+  await expect(
+    seen.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+}
+
+/** A name not in the Session: the warning, and who called her. */
+const unknownName = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  await expect(screen.getByRole('status').textContent).toBe(
+    PARTICIPATION.unknownPerson,
+  )
+  await expect(screen.queryByRole('link', { name: /Bruno/u })).toBeNull()
+  await expect(linkOf(canvasElement, 'Iara').getAttribute('href')).toBe(
+    '/participar?presente=iara',
+  )
+  await expect(screen.getByText(/Bruno chamou você/u)).toBeTruthy()
+}
+
+/** Her pages are headed with her name and the way back to the names. */
+const herHeader = async (canvasElement: HTMLElement) => {
+  await expect(within(canvasElement).getByText('Iara')).toBeTruthy()
+  await expect(
+    linkOf(canvasElement, PARTICIPATION.notYou).getAttribute('href'),
+  ).toBe('/participar?sessao=s&chave=k')
+}
+
+const brokenLink = async (canvasElement: HTMLElement) => {
+  const screen = within(canvasElement)
+  await expect(
+    screen.getByRole('heading', { name: PARTICIPATION.unavailable.broken }),
+  ).toBeTruthy()
+  await expect(
+    screen.getByText(PARTICIPATION.unavailable.brokenLead),
+  ).toBeTruthy()
+}
+
+const closedSession = async (canvasElement: HTMLElement) => {
+  await expect(
+    within(canvasElement).getByRole('heading', {
+      name: PARTICIPATION.unavailable.closed,
+    }),
+  ).toBeTruthy()
+}
+
+const closedWithoutFilm = async (canvasElement: HTMLElement) => {
+  await expect(
+    within(canvasElement).getByText(PARTICIPATION.unavailable.closedLead(null)),
+  ).toBeTruthy()
+}
+
 export const Films: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -47,6 +171,7 @@ export const Films: Story = {
     await expect(
       canvas.getByRole('link', { name: PARTICIPATION.vote }),
     ).toBeVisible()
+    await beforeAnyVoto(canvasElement)
   },
 }
 
@@ -58,6 +183,7 @@ export const AfterVoting: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(PARTICIPATION.voted)).toBeVisible()
     await expect(canvas.getByText(PARTICIPATION.arrivedLead(1))).toBeVisible()
+    await afterHerVotos(canvasElement)
   },
 }
 
@@ -120,6 +246,9 @@ export const WithSeenCheck: Story = {
       </details>
     ),
   },
+  play: async ({ canvasElement }) => {
+    await seenCheckAbove(canvasElement)
+  },
 }
 
 export const AllVoted: Story = {
@@ -129,6 +258,9 @@ export const AllVoted: Story = {
       films: VOTED.films.map((f) => ({ ...f, mine: 'yes' as const })),
       questions: 0,
     },
+  },
+  play: async ({ canvasElement }) => {
+    await everyFilmVoted(canvasElement)
   },
 }
 
@@ -158,6 +290,9 @@ export const UnknownName: Story = {
       unknown
     />
   ),
+  play: async ({ canvasElement }) => {
+    await unknownName(canvasElement)
+  },
 }
 
 export const Header: Story = {
@@ -168,10 +303,16 @@ export const Header: Story = {
       cartaz="/sessoes/s"
     />
   ),
+  play: async ({ canvasElement }) => {
+    await herHeader(canvasElement)
+  },
 }
 
 export const Broken: Story = {
   render: () => <LinkUnavailable closed={null} />,
+  play: async ({ canvasElement }) => {
+    await brokenLink(canvasElement)
+  },
 }
 
 export const Closed: Story = {
@@ -180,11 +321,15 @@ export const Closed: Story = {
     await expect(
       within(canvasElement).getByText(/Vocês viram Dia de Feira/u),
     ).toBeVisible()
+    await closedSession(canvasElement)
   },
 }
 
 export const ClosedWithoutFilm: Story = {
   render: () => <LinkUnavailable closed={{ chosen: null }} />,
+  play: async ({ canvasElement }) => {
+    await closedWithoutFilm(canvasElement)
+  },
 }
 
 export const Deleted: Story = {
