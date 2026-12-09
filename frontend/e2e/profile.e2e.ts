@@ -110,7 +110,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await expect(
       anonymous.getByRole('heading', {
         level: 1,
-        name: 'Essa fita não está na prateleira',
+        name: 'Não achamos esta página',
       }),
     ).toBeVisible()
     await snap(anonymous, info, 'profile-closed-404')

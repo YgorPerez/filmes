@@ -44,10 +44,9 @@
   --color-sticker-yellow: #ffd23f;
   --color-sticker-pink: #ff5c9a;
   --color-sticker-green: #45c463;
-  --color-stamp: #5a3db5;
-  /* The membership card's blue card stock. */
-  --color-card-stock: #d5e8fa;
-  --color-card-stock-ink: #17324f;
+  /* The bars of a chart: the velvet's ink, the room's (#1213; the old
+   * world's violet stamp is gone). */
+  --color-stamp: #a80f3a;
   --color-star: #b07a00;
   --color-focus: #2c62c4;
   --color-danger: #b3261e;
@@ -60,13 +59,6 @@
   --color-person-4: #8a5a2b;
   --color-person-5: #6650c4;
   --color-person-6: #0b7676;
-  /* The dot in a genre chip, by the fixed map in `kit/chip.tsx`. */
-  --color-genre-blue: #3a78e0;
-  --color-genre-violet: #7a52d1;
-  --color-genre-yellow: #f2c200;
-  --color-genre-green: #36b35a;
-  --color-genre-orange: #ff7a1a;
-  --color-genre-pink: #ff5c9a;
   /* The ClassInd badge (`age-rating.tsx`), in the official colours, the
    * same in both themes. Its figure is `on-classind` on the 10, 16 and 18
    * and `on-sticker` on the rest, each at 3:1 or more as large text. */
@@ -311,9 +303,7 @@
     --color-rule-strong: #6b7691;
     --color-case: #04060a;
     --color-case-edge: #525d78;
-    --color-stamp: #b3a0ff;
-    --color-card-stock: #1b2b46;
-    --color-card-stock-ink: #dbe9ff;
+    --color-stamp: #ff6f91;
     --color-star: #ffd23f;
     --color-danger: #ff8a80;
     --color-focus: #6c9cf0;
