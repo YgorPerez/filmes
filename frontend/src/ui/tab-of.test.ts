@@ -9,6 +9,7 @@ describe('the tab of an address', () => {
     ['/explorar', 'explore'],
     ['/galeria/avaliar', 'explore'],
     ['/lancamentos', 'explore'],
+    ['/chegou', 'explore'],
     ['/buscar', 'explore'],
     ['/filme/tt9000101', 'explore'],
     ['/serie/tt9000301', 'explore'],

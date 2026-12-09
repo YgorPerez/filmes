@@ -1,7 +1,8 @@
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants
 // arrived on one of the Casa's Serviços. Once a day, for each Casa with
 // Serviços, the films on its members' current Watchlists (less what each
-// has seen, as Só das listas reads them) are checked against TMDB's
+// has seen, as Só das listas reads them) and on the Lista da Casa (#1176,
+// `households/wanted.ts`) are checked against TMDB's
 // Brazilian offers (#478, cached 7 days), at most `[watch_providers] reach`
 // films a Casa a day, the oldest check first (never checked is oldest).
 // What each check saw stays in `household-offers/<slug>.json`.
@@ -30,72 +31,17 @@ import {
   type StoredOffers,
 } from '../../households/offers-file.ts'
 import { readPeople } from '../../people/people.ts'
-import { WANTED } from '../../recommendation/signals/watchlist.ts'
+import { wantedFilms, whoseList } from '../../households/wanted.ts'
 import { Environment } from '../../runtime/Environment.ts'
 import { Tmdb } from '../../sources/Tmdb.ts'
 import type { WatchProviders } from '../../sources/WatchProviders.ts'
-import { Sqlite } from '../../sqlite/Sqlite.ts'
-import { text } from '../../sqlite/row.ts'
 import type { FilmNotification, NotificationKind } from '../Notification.ts'
-import { displayTitleSql } from '../../catalog/title.ts'
 
 const NAME = 'arrival'
-
-/** A film on some member's list: its title and who wants it. */
-interface Wanted {
-  readonly title: string
-  readonly by: ReadonlyArray<string>
-}
-
-/** The films the members want, by id, in id order. */
-const wantedBy = (members: ReadonlyArray<string>) =>
-  Effect.flatMap(Sqlite, (sqlite) =>
-    sqlite.read((db) =>
-      Effect.map(
-        db.all(
-          `SELECT x.pessoa, x.filme_id, ${displayTitleSql('f')} AS titulo FROM (
-             SELECT DISTINCT w.pessoa, w.filme_id
-             ${WANTED} AND w.pessoa IN (${members.map(() => '?').join(', ')})
-           ) x JOIN filmes f ON f.id = x.filme_id
-           ORDER BY x.filme_id, x.pessoa`,
-          ...members,
-        ),
-        (rows) => {
-          const films = new Map<string, Wanted>()
-          for (const row of rows) {
-            const id = text(row, 'filme_id')
-            const before = films.get(id)
-            films.set(id, {
-              title: text(row, 'titulo'),
-              by: [...(before?.by ?? []), text(row, 'pessoa')],
-            })
-          }
-          return films
-        },
-      ),
-    ),
-  )
 
 /** The services offering the film without paying for it alone. */
 const freeToUs = (offers: WatchProviders | null) =>
   offers === null ? [] : [...offers.flatrate, ...offers.free, ...offers.ads]
-
-/** "Está na sua lista e na de Iara", as `person` reads it. */
-const whose = (
-  person: string,
-  by: ReadonlyArray<string>,
-  names: ReadonlyMap<string, string>,
-) => {
-  const others = by.filter((p) => p !== person).map((p) => names.get(p) ?? p)
-  const list =
-    others.length <= 1
-      ? others.join('')
-      : `${others.slice(0, -1).join(', ')} e ${others.at(-1)}`
-  if (!by.includes(person)) return `Está na lista de ${list}`
-  return others.length === 0
-    ? 'Está na sua lista'
-    : `Está na sua lista e na de ${list}`
-}
 
 /** A film that arrived, and the Casa's service it arrived on. */
 interface Arrival {
@@ -108,7 +54,7 @@ const checkHousehold = (household: Household, today: string) =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const tmdb = yield* Tmdb
-    const wanted = yield* wantedBy(household.members)
+    const wanted = yield* wantedFilms(household)
     const before = yield* readHouseholdOffers(household.slug)
     const ours = new Set(household.services)
     const due = [...wanted.keys()]
@@ -190,7 +136,7 @@ const householdArrivals = (
         film,
         person,
         title: `${wanted.get(film)!.title} chegou na ${service}`,
-        body: whose(person, wanted.get(film)!.by, names),
+        body: whoseList(person, wanted.get(film)!, names),
         target: 'film',
         tag: `${NAME}:${household.slug}:${film}`,
       })),

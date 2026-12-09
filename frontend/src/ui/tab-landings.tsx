@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
+import { ARRIVALS_PATH } from '#/content/arrivals'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { galleryHref } from '#/content/gallery-search'
@@ -86,6 +87,7 @@ export function ExploreLanding({
         items={[
           { href: '/galeria', ...explore.gallery, preload: true },
           { href: RELEASES_PATH, ...explore.releases },
+          { href: ARRIVALS_PATH, ...explore.arrivals },
           { href: '/galeria/avaliar', ...explore.rate },
           { href: '/buscar', ...explore.search },
         ]}
