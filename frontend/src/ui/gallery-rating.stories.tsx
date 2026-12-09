@@ -124,7 +124,9 @@ export const AsksAge: Story = {
     const page = within(canvasElement)
     await userEvent.click(page.getByText('Alex é criança?'))
     const form = page.getByRole('form', { name: 'Idade' })
-    await expect(within(form).getByLabelText('Ano em que nasceu')).toBeVisible()
+    await expect(
+      within(form).getByLabelText(/^Ano em que nasceu/),
+    ).toBeVisible()
     await expect(
       form.querySelector('input[name="voltar"]')?.getAttribute('value'),
     ).toBe('avaliar')
