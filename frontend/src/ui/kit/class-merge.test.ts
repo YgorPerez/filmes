@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vite-plus/test'
 import { mergeClasses, TOKENS } from './class-merge'
 
-const tokens = readFileSync(new URL('../tokens.css', import.meta.url), 'utf8')
+const tokens = ['../tokens.css', '../ds/tokens.css']
+  .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
+  .join('\n')
 const declared = (scale: string) =>
   new Set(
     [...tokens.matchAll(new RegExp(`^\\s+--${scale}-([a-z0-9-]+):`, 'gm'))]
@@ -12,7 +14,7 @@ const declared = (scale: string) =>
 
 describe('class merge', () => {
   it.each(Object.keys(TOKENS) as (keyof typeof TOKENS)[])(
-    'knows every %s token of tokens.css',
+    'knows every %s token of the two themes',
     (scale) => {
       expect(new Set(TOKENS[scale])).toEqual(declared(scale))
     },
@@ -34,5 +36,8 @@ describe('class merge', () => {
       'text-ink text-meta',
     )
     expect(mergeClasses('text-ink', 'text-ink-2')).toBe('text-ink-2')
+    expect(mergeClasses('text-control-m text-on-brand', 'text-fg')).toBe(
+      'text-control-m text-fg',
+    )
   })
 })
