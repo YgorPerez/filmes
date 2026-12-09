@@ -548,6 +548,13 @@ export {
   type HouseholdSeenBy,
 } from './households/list.ts'
 export {
+  ARRIVALS_PAGE_SIZE,
+  householdArrivals,
+  type ArrivalItem,
+  type ArrivalsInput,
+  type ArrivalsPage,
+} from './households/arrivals.ts'
+export {
   setHouseholdServices,
   streamingServices,
   type HouseholdServicesInput,

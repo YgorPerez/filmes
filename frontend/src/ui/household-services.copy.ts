@@ -15,6 +15,8 @@ export const SERVICES = {
   none: 'A Casa ainda não tem nenhum serviço.',
   /** A Serviço of the Casa that TMDB's list does not give now. */
   unknownName: (id: number) => `Serviço ${id}`,
+  /** The way to the Chegou page (#1176). */
+  arrivals: 'Ver o que chegou nestes serviços',
   save: 'Salvar serviços',
   saving: 'Salvando…',
   attribution: WATCH.attribution,
