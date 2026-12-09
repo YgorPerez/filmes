@@ -67,7 +67,7 @@ test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
 
   expect(response?.status()).toBe(404)
   await expect(
-    page.getByRole('heading', { name: 'Esse filme não está na prateleira' }),
+    page.getByRole('heading', { name: 'Não achamos este filme' }),
   ).toBeVisible()
 })
 
