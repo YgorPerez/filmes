@@ -270,6 +270,28 @@ type EditFieldsProps = {
   redoing: boolean
 }
 
+/** The request's state: the Painel, the films of the Parecido, what the
+ * form asks now and what it asked as it came, for the save bar. */
+function useAsked(page: EditFieldsProps['page'], data: FormData | null) {
+  const asked = page.fields
+  const panel = usePanel(page.sliders, asked.panel, asked.moods, () =>
+    startingTags(asked, page.popularTags),
+  )
+  const films = useChosenFilms(asked.similar?.join(','))
+  const similarLabels = films.chosen.map((film) => film.label ?? film.id)
+  const now =
+    data &&
+    askedOf(data, page.people, {
+      steps: movedSteps(page.sliders, panel.steps),
+      tags: tagsSummary(panel.chips.chips),
+      similar: similarLabels,
+    })
+  // The form as it came: the first reading of it.
+  const [base, setBase] = useState<readonly string[] | null>(null)
+  if (base === null && now !== null) setBase(now)
+  return { panel, films, similarLabels, now, base }
+}
+
 /** The request, Nova Sessão's screen (#1157): the card with the kind, read
  * only, the Climas with "Salvar como Programa", and the time (#1166); the
  * words; "Ajustar", the one sheet with the Painel, the filters, "Parecido
@@ -285,20 +307,7 @@ function EditFields({
 }: EditFieldsProps) {
   const asked = page.fields
   const live = useHydrated()
-  const panel = usePanel(page.sliders, asked.panel, asked.moods, () =>
-    startingTags(asked, page.popularTags),
-  )
-  const films = useChosenFilms(asked.similar?.join(','))
-  const now =
-    data &&
-    askedOf(data, page.people, {
-      steps: movedSteps(page.sliders, panel.steps),
-      tags: tagsSummary(panel.chips.chips),
-      similar: films.chosen.map((film) => film.label ?? film.id),
-    })
-  // The form as it came: the first reading of it.
-  const [base, setBase] = useState<readonly string[] | null>(null)
-  if (base === null && now !== null) setBase(now)
+  const { panel, films, similarLabels, now, base } = useAsked(page, data)
   return (
     <>
       <RequestChoices
@@ -325,7 +334,7 @@ function EditFields({
         kind={page.kind}
         onChange={onData}
         show={adjustRefused(refusal)}
-        similarLabels={films.chosen.map((film) => film.label ?? film.id)}
+        similarLabels={similarLabels}
         similar={
           <EditSimilar similar={asked.similar} films={live ? films : null} />
         }
