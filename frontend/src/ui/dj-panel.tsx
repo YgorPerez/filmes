@@ -74,14 +74,27 @@ export function usePanel(
 /** The sheet's classes on a phone, open and closed; none before the
  * JavaScript, when the panel stays in the page. */
 const SHEET_OPEN =
-  'max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:bottom-0 max-[899px]:z-40 max-[899px]:max-h-[85dvh] max-[899px]:overflow-y-auto max-[899px]:overscroll-contain max-[899px]:rounded-b-none max-[899px]:border-t-2 max-[899px]:border-ink max-[899px]:pb-0'
+  'max-[899px]:fixed max-[899px]:inset-x-0 max-[899px]:bottom-0 max-[899px]:z-40 max-[899px]:max-h-[85dvh] max-[899px]:overflow-y-auto max-[899px]:overscroll-contain max-[899px]:rounded-b-none max-[899px]:pt-0 max-[899px]:pb-0'
 const SHEET_CLOSED = 'max-[899px]:hidden'
 
-/** The panel's title. */
-function PanelHead({ heading, level }: { heading: string; level: 2 | 3 }) {
+/** The head's classes in the phone's sheet: stuck to its top as the
+ * réguas scroll under it (#1227), on the sheet's own surface. */
+const HEAD_STUCK =
+  'max-[899px]:sticky max-[899px]:top-0 max-[899px]:z-10 max-[899px]:-mx-xl max-[899px]:border-b max-[899px]:border-rule max-[899px]:bg-surface max-[899px]:px-xl max-[899px]:pt-xl max-[899px]:pb-md'
+
+/** The panel's title; in the open sheet, stuck to its top. */
+function PanelHead({
+  heading,
+  level,
+  stuck,
+}: {
+  heading: string
+  level: 2 | 3
+  stuck: boolean
+}) {
   const Heading = level === 2 ? 'h2' : 'h3'
   return (
-    <div className="flex flex-col gap-xs">
+    <div className={`flex flex-col gap-xs ${stuck ? HEAD_STUCK : ''}`}>
       <Heading id={heading} className="font-display text-title">
         {DJ_PANEL.title}
       </Heading>
@@ -195,7 +208,7 @@ export function DjPanel({
         onKeyDown={live ? closeOnEscape : undefined}
         className={`flex scroll-mt-2xl flex-col gap-xl rounded-card border border-rule bg-surface p-xl outline-none ${live ? (open ? SHEET_OPEN : SHEET_CLOSED) : ''}`}
       >
-        <PanelHead heading={heading} level={level} />
+        <PanelHead heading={heading} level={level} stuck={live && open} />
         {sliders.map((slider) => (
           <SliderRow
             key={slider.name}
