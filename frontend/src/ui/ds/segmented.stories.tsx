@@ -4,11 +4,12 @@ import { expect, userEvent, within } from 'storybook/test'
 import { Segmented } from './segmented'
 import { dark, light } from './theme-decorators'
 
-function Kind() {
+function Kind({ showLabel = false }: { showLabel?: boolean }) {
   const [kind, setKind] = useState<'film' | 'show'>('film')
   return (
     <Segmented
       label="Tipo"
+      showLabel={showLabel}
       value={kind}
       onChange={setKind}
       options={[
@@ -47,3 +48,15 @@ export const FilmsOrShows: Story = {
 }
 
 export const Dark: Story = { decorators: [dark] }
+
+/** The name above the track (#1235), where the options alone mislead. */
+export const WithLabel: Story = {
+  args: { showLabel: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Tipo')).toBeVisible()
+    await expect(
+      canvas.getByRole('radiogroup', { name: 'Tipo' }),
+    ).toBeInTheDocument()
+  },
+}

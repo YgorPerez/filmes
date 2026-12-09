@@ -19,7 +19,8 @@ import { GALLERY } from './gallery.copy'
 // (#559), aluguel and compra when she asks. Over the sheet's draft
 // (`set`), or as a plain form's fields: the form always shows the offers,
 // since a box there turns no service on, and the address drops an
-// `oferta` with no service.
+// `oferta` with no service. "Lançamento" shows above the years (#1235):
+// alone, "Este ano" read as "watched this year".
 
 const YEAR_OPTIONS = [
   { value: '', label: GALLERY.yearAny },
@@ -119,6 +120,7 @@ export function GalleryOfferFilters({
     <>
       <Segmented
         label={GALLERY.year}
+        showLabel
         name={set ? undefined : 'ano'}
         options={YEAR_OPTIONS}
         value={search.ano ?? ''}

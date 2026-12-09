@@ -82,6 +82,8 @@ export const GALLERY = {
     /** The offers that count, when not the default (#1177). */
     oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
       `Conta: ${andList(offers.map((offer) => OFFER_WORDS[offer]))}`,
+    /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
+    ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
   },
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
