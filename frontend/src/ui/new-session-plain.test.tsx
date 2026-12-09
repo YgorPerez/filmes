@@ -5,6 +5,7 @@
 // with the JavaScript off, is `e2e/catalog-search.e2e.ts`.
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vite-plus/test'
+import { ADJUST } from './adjust.copy'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
@@ -116,6 +117,8 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
   expect(
     [...(adjust?.querySelectorAll('h2, h3') ?? [])].map((h) => h.textContent),
   ).toEqual([
+    // The section says what it is (#1158): there is no button to say it.
+    ADJUST.title,
     DJ_PANEL.title,
     SESSIONS.form.searchFold,
     SESSIONS.form.constraints,

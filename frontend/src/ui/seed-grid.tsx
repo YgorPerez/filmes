@@ -267,7 +267,7 @@ function Tile({
 }) {
   const label = tileLabel(tile)
   return (
-    <li className="flex min-w-0 flex-col gap-xs">
+    <li className="flex w-[30%] max-w-32 min-w-24 shrink-0 snap-start flex-col gap-xs">
       <button
         type="button"
         aria-pressed={picked}
@@ -278,7 +278,7 @@ function Tile({
         <FilmCover
           poster={tile.poster}
           title={tile.title}
-          sizes="(min-width: 1024px) 15vw, (min-width: 640px) 23vw, 31vw"
+          sizes="128px"
           className="w-full"
         />
         {picked && (
@@ -361,7 +361,11 @@ export function SeedGrid({
       {state === 'ready' ? (
         <ul
           aria-labelledby={heading}
-          className="grid grid-cols-3 gap-md sm:grid-cols-4 lg:grid-cols-6"
+          // A row that scrolls sideways, three covers and a piece of the
+          // next (#1158): in the sheet, a grid of 24 was eight rows
+          // between the search and the Restrições. The room around the
+          // covers keeps a pick's ring from being cut.
+          className="-mx-1 flex snap-x gap-md overflow-x-auto px-1 py-1.5"
         >
           {tiles.map((tile) => (
             <Tile

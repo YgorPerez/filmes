@@ -19,6 +19,15 @@ export const ADJUST = {
     'tanto-faz': 'série em qualquer ordem',
   },
   filters: 'Filtros',
+  /** The jump row at the sheet's top: one word a section. */
+  jumpsLabel: 'Seções de Ajustar',
+  jumps: {
+    panel: 'Painel',
+    filters: 'Filtros',
+    similar: 'Parecido com',
+    people: 'Diretor ou ator',
+    constraints: 'Restrições',
+  },
   /** The people's group, a section of its own. */
   people: 'Com um diretor ou ator?',
   counting: 'Contando…',
