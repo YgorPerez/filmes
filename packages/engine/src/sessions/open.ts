@@ -440,6 +440,10 @@ export interface SessionSummary extends OpenSession {
   readonly kind: TitleKind
   /** The Casa it started from (#489), or null. */
   readonly household: SessionHousehold | null
+  /** The slug of the Dono who opened it (`owner:`), or null in a Session
+   * from before #131: the home counts the ones she opened for others
+   * (#1223). */
+  readonly owner: string | null
   /** Open and its current version from before today (#936): the list
    * says "para contar" only from the day after, as Como foi? asks (#546). */
   readonly toTell: boolean
@@ -474,6 +478,12 @@ export const contextLabels = (context: YamlMapping | null): string[] => {
     ...(Array.isArray(stored) ? (stored as StoredConstraint[]) : []),
   ]
   return asked.flatMap((c) => askedConstraintLabel(c) ?? [])
+}
+
+/** The slug of the Dono who opened the Session, if it says. */
+const ownerOf = (front: YamlMapping): string | null => {
+  const owner = front.get('owner')
+  return typeof owner === 'string' && owner !== '' ? owner : null
 }
 
 const summary = (
@@ -511,6 +521,7 @@ const summary = (
     earlier: earlierFilmsOf(front),
     kind: storedKind(front.get('context')),
     household,
+    owner: ownerOf(front),
     toTell: open && versionDate < today,
     ...(isPartial(front) && { partial: true as const }),
   }

@@ -122,10 +122,14 @@ export async function homeData(
   const attended = seen.filter((s) =>
     s.attendees.some((a) => a.person === owner.person),
   )
-  // Hers first; with none, the latest her Conta sees: a Dono who only
+  // The ones she was in; with none, the ones she opened: a Dono who only
   // opened Sessões for the child she cares for is past the start too, and
-  // her home shows them, not the first visit's guide (#1223).
-  const mine = attended.length > 0 ? attended : seen
+  // her home shows them, not the first visit's guide (#1223). Never the
+  // others her Conta sees (a Dono of before keeps every Pessoa, #815).
+  const mine =
+    attended.length > 0
+      ? attended
+      : seen.filter((s) => s.opener === owner.person)
   // The latest still to tell comes first (#272): it is the one waiting
   // for her, with "Contar como foi" at hand.
   const latest = mine.find((s) => s.open) ?? mine[0] ?? null
