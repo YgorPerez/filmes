@@ -153,6 +153,16 @@ export function listGroups(
   })
 }
 
+/** A value's name when the groups know it, or null for a person known
+ * only by her QID (a search found her): the night line by Recomendar
+ * (#1239). */
+export const knownLabelIn =
+  (groups: readonly FilterGroup[]) =>
+  (group: string, value: string): string | null => {
+    const label = labelIn(groups)(group, value)
+    return group === 'people' && label === value ? null : label
+  }
+
 /** A value's name in the band, from the groups. */
 export const labelIn =
   (groups: readonly FilterGroup[]) => (group: string, value: string) =>

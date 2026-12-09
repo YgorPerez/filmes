@@ -115,11 +115,8 @@ export function DiaryEntryForm({
                   : undefined
               }
             />
-            <Option
-              name="revisao"
-              defaultChecked={entry?.rewatched}
-              shape="row"
-            >
+            {/* Every toggle of the form is the same pill (#1239). */}
+            <Option name="revisao" defaultChecked={entry?.rewatched}>
               {DIARY.rewatched}
             </Option>
             <FieldLabel label={DIARY.writeup} hint={DIARY.writeupHint}>
@@ -131,7 +128,7 @@ export function DiaryEntryForm({
                 className={control}
               />
             </FieldLabel>
-            <Option name="spoiler" defaultChecked={entry?.spoiler} shape="row">
+            <Option name="spoiler" defaultChecked={entry?.spoiler}>
               {DIARY.spoiler}
             </Option>
             <fieldset

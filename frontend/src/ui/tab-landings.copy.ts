@@ -31,7 +31,7 @@ export const TAB_LANDINGS = {
     title: 'Amigos',
     follow: 'Quem você segue',
     feed: { label: 'Feed', hint: 'O que seus amigos viram e listaram' },
-    findPeople: { label: 'Encontrar pessoas', button: 'Procurar' },
+    findPeople: { label: 'Encontrar pessoas', button: 'Buscar' },
     following: { label: 'Seguindo', hint: 'Quem você segue' },
     followers: { label: 'Seguidores', hint: 'Quem segue você' },
     watchWith: 'Quem vê com você',

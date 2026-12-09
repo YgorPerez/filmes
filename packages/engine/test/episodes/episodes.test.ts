@@ -18,7 +18,8 @@ import {
 import { useFixture } from '../fixture.ts'
 
 // Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713,
-// T2E2 tt9050714, T3E1 tt9050715, special T0E1 tt9050716.
+// T2E2 tt9050714, T3E1 tt9050715, special T0E1 tt9050716, unaired pilot
+// T1E0 tt9050717.
 const VILA = 'tt9050701'
 
 // episode history:
@@ -203,7 +204,7 @@ test('a finished show is listed apart, with its last episode', async () => {
   ])
 })
 
-test("a show's episodes in watching order, specials and unnumbered left out", async () => {
+test("a show's episodes in watching order, specials, pilots and unnumbered left out", async () => {
   const fixture = useFixture()
   const out = await fixture.ok(showEpisodes({ show: VILA }))
   expect(out.episodes.map((e) => e.code)).toEqual([

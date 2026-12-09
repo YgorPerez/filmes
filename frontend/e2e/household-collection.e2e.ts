@@ -45,7 +45,7 @@ test('a film in the Coleção comes in a Session with Só o que temos', async ({
   const slug = await newCasa(page, `Coleção ${info.project.name}`)
   const collection = page.getByRole('region', { name: 'Coleção' })
   // Folded until opened (#938), with how many films it has.
-  await expect(collection).toContainText('nenhum filme')
+  await expect(collection).toContainText('os filmes em disco ou arquivo')
   await expect(collection).toContainText(EMPTY)
   // Sal e Ferrugem has no streaming offer in Brazil (the TMDB recordings).
   await collection

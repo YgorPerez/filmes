@@ -151,7 +151,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     ).toHaveProperty('value', '110')
   })
 
-  it('says a child with no age, and an included genre as one filter (#1040)', async () => {
+  it('says a child with no age, and names an included genre (#1040, #1239)', async () => {
     const { user } = show()
     await openAdjust(user)
     await user.selectOptions(
@@ -159,9 +159,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
       copy.childNoAge,
     )
     await onSheet(user, [['Drama', 1]])
-    expect(
-      screen.getByText(`${copy.alone} · com criança · + 1 filtro`),
-    ).toBeTruthy()
+    expect(screen.getByText(`${copy.alone} · com criança · Drama`)).toBeTruthy()
   })
 })
 

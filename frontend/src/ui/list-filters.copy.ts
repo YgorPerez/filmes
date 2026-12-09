@@ -34,5 +34,5 @@ export const LIST_FILTERS = {
       ? 'Os Climas da página só põem os filmes deles na frente. Aqui, incluir deixa só o Clima e excluir tira.'
       : `Na página: ${picked.join(', ')}, que só vêm na frente. Aqui, incluir deixa só o Clima e excluir tira.`,
   servicesHint:
-    'Assinatura, grátis ou com anúncios. Cada filme é conferido só depois, por isso o botão diz “até”. Dados: JustWatch.',
+    'Assinatura, grátis ou com anúncios. Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
 }

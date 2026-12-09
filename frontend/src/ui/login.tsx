@@ -53,7 +53,6 @@ function LoginLead({
  * `/entrar` loads no image. */
 function LoginIntro() {
   const { intro } = LOGIN
-  const spines = ['bg-brand', 'bg-line-strong', 'bg-fg-2']
   return (
     <div className="flex flex-col gap-4">
       <p className="text-title-m text-balance font-stretch-condensed">
@@ -67,11 +66,13 @@ function LoginIntro() {
         {intro.films.map((film, index) => (
           <li
             key={film.title}
-            className="flex items-stretch gap-3 rounded-md bg-sunken py-2 pr-3 pl-2"
+            className="flex items-baseline gap-3 rounded-md bg-sunken px-3 py-2"
           >
-            <span className={`w-1.5 shrink-0 rounded-full ${spines[index]}`} />
+            <span className="text-title-s text-fg-2 tabular-nums">
+              {index + 1}
+            </span>
             <span className="flex min-w-0 flex-col">
-              <span className="text-title-s">{`${index + 1}. ${film.title}`}</span>
+              <span className="text-title-s">{film.title}</span>
               <span className="text-caption text-pretty text-fg-2">
                 {film.why}
               </span>
@@ -127,7 +128,6 @@ export function Login({
           aria-labelledby="entrar"
           className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg"
         >
-          <p className="text-overline text-fg-2">{LOGIN.taglineLabel}</p>
           <div className="flex flex-col gap-4">
             <h1
               id="entrar"

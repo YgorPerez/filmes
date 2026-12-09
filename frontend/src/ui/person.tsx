@@ -1459,7 +1459,7 @@ function Vetoes({ slug, page }: Part) {
             />
             {/* Below a rule, apart from the group pills (#273). */}
             <div className="border-t border-rule pt-xl">
-              <Submit variant="commit">{PERSON.save}</Submit>
+              <Submit variant="commit">{vetoes.save}</Submit>
             </div>
           </ActionForm>
         </FoldRow>

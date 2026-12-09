@@ -25,7 +25,8 @@ type QuickReactionProps = {
 /** The Como foi page (#581): the film's cover and "Como foi <filme>,
  * <nome>?", the ten Notas in two rows of five, anchored at both ends, and "Não vi"; once
  * she answered, "Anotado: 8 de 10" with Mudar and, for a Dono, the way to
- * the Session. A refused key says the link expired; without a film yet, a
+ * the Session. A refused key says the link expired, with the way to the
+ * home (#1239); without a film yet, a
  * Dono goes to Contar como foi and anyone else waits, with the way back to
  * the Link da Sessão (#939). */
 export function QuickReaction({
@@ -39,10 +40,17 @@ export function QuickReaction({
 }: QuickReactionProps) {
   if (view.state === 'expired')
     return (
-      <Message
-        title={QUICK_REACTION.expired}
-        lead={QUICK_REACTION.expiredLead}
-      />
+      <Message title={QUICK_REACTION.expired} lead={QUICK_REACTION.expiredLead}>
+        <a
+          href="/"
+          className={buttonVariants({
+            variant: 'option',
+            className: 'self-start',
+          })}
+        >
+          {QUICK_REACTION.expiredHome}
+        </a>
+      </Message>
     )
   if (view.state === 'noFilm')
     return view.tell === null ? (
