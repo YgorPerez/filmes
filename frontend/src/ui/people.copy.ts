@@ -31,6 +31,10 @@ export const PEOPLE = {
     owner: 'É Dono: entra no site e no conector',
     email: 'E-mail do Google',
     emailHint: 'o e-mail com que entra',
+    /** Only for who is no Dono (#1222). */
+    birthYear: 'Ano em que nasceu, se for criança',
+    birthYearHint:
+      'Opcional, com 4 algarismos, como 2017. Toda Sessão com ela só traz filmes da idade dela.',
     testUsers:
       'Enquanto o login do Google estiver em teste, ponha o e-mail do Dono novo em Test users no Google Cloud, ou o primeiro login falha.',
     submit: 'Acrescentar',
@@ -43,6 +47,8 @@ export const PEOPLE = {
         'Esse nome ou um desses apelidos já é de outra Pessoa. Escolha outro.',
       email: 'Um Dono precisa de um e-mail do Google válido para entrar.',
       'email-usado': 'Esse e-mail já é de outra Pessoa.',
+      nascimento:
+        'Esse ano não dá idade de criança. Use 4 algarismos, de 18 anos atrás até este ano.',
       'limite-pessoas':
         'Sua conta já cuida do máximo de Pessoas. Tire uma antes de criar outra.',
       indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',

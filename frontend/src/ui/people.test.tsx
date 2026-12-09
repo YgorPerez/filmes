@@ -199,6 +199,29 @@ it('posts a Dono with her Google e-mail, and warns an admin about the Test users
   expect(fields.getByText(PEOPLE.create.testUsers)).toBeTruthy()
 })
 
+it('posts a child with her birth year, and drops it for a Dono', async () => {
+  render(<PeopleList people={[BRUNO]} />)
+  const { user, fields, posted } = await createForm()
+  await user.type(fields.getByLabelText(PEOPLE.create.name), 'Luna')
+  const year = fields.getByLabelText(PEOPLE.create.birthYear, { exact: false })
+  await user.type(year, '20')
+  expect(posted()).toBe('nascimento')
+  await user.type(year, '17')
+  expect(posted()).toEqual({
+    name: 'Luna',
+    aliases: [],
+    owner: false,
+    birthYear: 2017,
+  })
+  await user.click(fields.getByLabelText(PEOPLE.create.owner))
+  await user.type(
+    fields.getByLabelText(PEOPLE.create.email, { exact: false }),
+    'luna@example.org',
+  )
+  expect(posted()).toMatchObject({ owner: true })
+  expect(posted()).not.toHaveProperty('birthYear')
+})
+
 it('refuses a Dono without an e-mail, and a form without a name', async () => {
   render(<PeopleList people={[BRUNO]} />)
   const { user, fields, posted } = await createForm()

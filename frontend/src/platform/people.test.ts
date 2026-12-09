@@ -497,6 +497,7 @@ describe('personCreateAction', () => {
     ['invalid_usage', 'invalid_email', 'email'],
     ['invalid_usage', 'email_not_owner', 'email'],
     ['invalid_usage', 'email_taken', 'email-usado'],
+    ['invalid_usage', 'birth_year', 'nascimento'],
     ['quota_exceeded', 'people_quota', 'limite-pessoas'],
     ['rate_limited', undefined, 'indisponivel'],
     ['invalid_usage', undefined, 'indisponivel'],
@@ -825,6 +826,10 @@ async function expectCreateRefusals(
     await send({ nome: 'Ana', dono: 'sim', email: 'BRUNO@example.org' }),
   ).toBe(
     '/pessoas?erro=email-usado&nome=Ana&dono=sim&email=BRUNO%40example.org',
+  )
+  // A child's birth year the engine reads as no child's age (#1222).
+  expect(await send({ nome: 'Luna', nascimento: '1990' })).toBe(
+    '/pessoas?erro=nascimento&nome=Luna&nascimento=1990',
   )
 }
 

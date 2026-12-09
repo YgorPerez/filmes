@@ -6,7 +6,8 @@
 // (`platform/people.ts`), so nothing here imports the engine.
 //
 // Fields (PT, as the other forms): `nome`, `apelidos` (separated by
-// commas), `dono` (checkbox, `sim`) and `email`.
+// commas), `dono` (checkbox, `sim`), `email` and, for who is no Dono,
+// `nascimento`, a child's birth year (#1222).
 
 import { field, within } from './form-fields'
 
@@ -17,6 +18,8 @@ export type NewPersonForm = {
   aliases: string[]
   owner: boolean
   email?: string
+  /** A child's birth year (#1222); never a Dono's. */
+  birthYear?: number
 }
 
 /** Why not, in `?erro=`. */
@@ -33,6 +36,8 @@ export const PERSON_CREATE_REFUSALS = [
   'email',
   // Another Pessoa has that e-mail.
   'email-usado',
+  // A birth year that is not four digits, or gives no child's age (#1222).
+  'nascimento',
   // The Conta keeps as many Pessoas as `[quotas] people` allows (#527).
   'limite-pessoas',
   // The engine cannot run here, or failed in a way that passes: the reason
@@ -52,6 +57,7 @@ export type TypedPerson = {
   aliases?: string
   owner?: boolean
   email?: string
+  birthYear?: string
 }
 
 /** The same, as it rides in the query: the form's field names (PT). */
@@ -60,6 +66,7 @@ export type TypedQuery = {
   apelidos?: string
   dono?: 'sim'
   email?: string
+  nascimento?: string
 }
 
 /** What the form held. */
@@ -68,6 +75,7 @@ export const typedPerson = (form: FormData): TypedPerson => ({
   aliases: field(form, 'apelidos'),
   owner: field(form, 'dono') === 'sim' || undefined,
   email: field(form, 'email'),
+  birthYear: field(form, 'nascimento'),
 })
 
 /** The query that brings it back. */
@@ -76,6 +84,7 @@ export const queryOfTyped = (typed: TypedPerson): TypedQuery => ({
   apelidos: typed.aliases,
   dono: typed.owner ? 'sim' : undefined,
   email: typed.email,
+  nascimento: typed.birthYear,
 })
 
 /** The typed values a page keeps from its query: strings only. */
@@ -87,6 +96,7 @@ export function typedQuery(search: Record<string, unknown>): TypedQuery {
     apelidos: text(search.apelidos),
     dono: search.dono === 'sim' ? 'sim' : undefined,
     email: text(search.email),
+    nascimento: text(search.nascimento),
   }
 }
 
@@ -96,21 +106,28 @@ export const typedOfQuery = (query: TypedQuery): TypedPerson => ({
   aliases: query.apelidos,
   owner: query.dono === 'sim' || undefined,
   email: query.email,
+  birthYear: query.nascimento,
 })
 
 /** The new Pessoa, or why the form cannot make one. The engine checks the
  * rest (the slug, the address, who has it). An e-mail typed for someone
- * who is not a Dono is left out: only a Dono has one, to log in. */
+ * who is not a Dono is left out: only a Dono has one, to log in; so is a
+ * birth year typed for a Dono, who is no child. */
 export function parseNewPerson(
   form: FormData,
-): NewPersonForm | 'nome' | 'email' {
+): NewPersonForm | 'nome' | 'email' | 'nascimento' {
   const typed = typedPerson(form)
   if (!typed.name) return 'nome'
   const aliases = (typed.aliases ?? '')
     .split(',')
     .map((alias) => alias.trim())
     .filter((alias) => alias !== '')
-  if (!typed.owner) return { name: typed.name, aliases, owner: false }
+  if (!typed.owner) {
+    const year = typed.birthYear?.trim()
+    if (!year) return { name: typed.name, aliases, owner: false }
+    if (!/^\d{4}$/.test(year)) return 'nascimento'
+    return { name: typed.name, aliases, owner: false, birthYear: Number(year) }
+  }
   if (!typed.email) return 'email'
   return { name: typed.name, aliases, owner: true, email: typed.email }
 }
