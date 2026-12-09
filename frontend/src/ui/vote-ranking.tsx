@@ -16,6 +16,7 @@ import type { Undone } from './vote-order'
 import { VOTES } from './session-votes.copy'
 import { FilmTitle } from './kit/film-title'
 import { BusyLabel } from './kit/busy-label'
+import { useHydrated } from './kit/fetch-form'
 
 // The Ordem (#379): after the deck, with two or more yes films, she puts her
 // sim films in the order she wants them, the one she wants most first. A
@@ -144,15 +145,26 @@ export function VoteRanking({
  * row. */
 function RankHeading() {
   const heading = useRef<HTMLHeadingElement>(null)
+  const live = useHydrated()
   useEffect(() => heading.current?.focus(), [])
   return (
     <div className="flex flex-col gap-xs">
       <h2 ref={heading} tabIndex={-1} className="text-title-m">
         {VOTES.rankTitle}
       </h2>
+      {/* Nothing drags before the JavaScript: no drag to promise
+          (#1238). */}
       <p className="text-caption text-fg-2">
-        <span className="keyboard:hidden">{VOTES.rankHint.touch}</span>
-        <span className="hidden keyboard:inline">{VOTES.rankHint.keys}</span>
+        {live ? (
+          <>
+            <span className="keyboard:hidden">{VOTES.rankHint.touch}</span>
+            <span className="hidden keyboard:inline">
+              {VOTES.rankHint.keys}
+            </span>
+          </>
+        ) : (
+          VOTES.rankHint.plain
+        )}
       </p>
     </div>
   )

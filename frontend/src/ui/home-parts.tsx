@@ -368,9 +368,37 @@ export function CopyAddress({
         className={buttonVariants({ variant: 'option', className: 'shrink-0' })}
       >
         <Icon name={state === 'copied' ? 'check' : 'copy'} className="size-4" />
-        {state === 'copied' ? HOME.guide.copied : label}
+        {/* Both words in one cell, as wide as the wider, so "Copiado" does
+            not move the row (#1238). */}
+        <span className="grid">
+          <span
+            aria-hidden={state === 'copied'}
+            className={
+              state === 'copied'
+                ? 'invisible [grid-area:1/1]'
+                : '[grid-area:1/1]'
+            }
+          >
+            {label}
+          </span>
+          <span
+            aria-hidden={state !== 'copied'}
+            className={
+              state === 'copied'
+                ? '[grid-area:1/1]'
+                : 'invisible [grid-area:1/1]'
+            }
+          >
+            {HOME.guide.copied}
+          </span>
+        </span>
       </button>
-      <span role="status" className="basis-full text-caption empty:hidden">
+      {/* Where to paste goes to the screen reader; the button already says
+          Copiado. Only the refusal takes a line (#1238). */}
+      <span
+        role="status"
+        className={state === 'failed' ? 'basis-full text-caption' : 'sr-only'}
+      >
         {state === 'copied'
           ? pasted
           : state === 'failed'

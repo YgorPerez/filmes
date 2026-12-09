@@ -271,6 +271,30 @@ function useCombo<T>({
   }
 }
 
+/** The field's own ×, 44px and in the room's ink, in place of the
+ * browser's small blue one (#1238). A press keeps the focus in the field. */
+function ClearButton({
+  onClear,
+}: {
+  onClear: (input: HTMLInputElement | null) => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={CATALOG_SEARCH.clear}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) =>
+        onClear(
+          event.currentTarget.parentElement?.querySelector('input') ?? null,
+        )
+      }
+      className="absolute top-0 right-0 grid size-touch cursor-pointer place-items-center rounded-md text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+    >
+      <Icon name="close" className="size-5" />
+    </button>
+  )
+}
+
 export function CatalogCombobox<T>({
   label,
   hint,
@@ -356,15 +380,24 @@ export function CatalogCombobox<T>({
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
-          className={`${FIELD} w-full ${searching ? 'pr-28' : ''}`}
+          className={`${FIELD} w-full [&::-webkit-search-cancel-button]:hidden ${searching ? 'pr-36' : query ? 'pr-12' : ''}`}
         />
         {searching && (
           <span
             role="status"
-            className="pointer-events-none absolute top-1/2 right-10 -translate-y-1/2 text-meta text-ink-2"
+            className="pointer-events-none absolute top-1/2 right-12 -translate-y-1/2 text-meta text-ink-2"
           >
             {CATALOG_SEARCH.searching}
           </span>
+        )}
+        {query && (
+          <ClearButton
+            onClear={(input) => {
+              type('')
+              onType?.('')
+              input?.focus()
+            }}
+          />
         )}
         <Options
           list={list}

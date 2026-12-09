@@ -15,6 +15,7 @@ import { PARTICIPATION } from './session-link.copy'
 import { sessionPath } from '#/content/session-paths'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
+import { TONIGHT } from './session-tonight.copy'
 import { VOTES } from './session-votes.copy'
 
 // The Presente's side of the Link da Sessão (#180, #275): the first screen
@@ -40,7 +41,7 @@ function FilmFacts({ film }: { film: Film }) {
       {chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
-      {card.imdbRating && <Chip>{`IMDb ${card.imdbRating}`}</Chip>}
+      {card.imdbRating && <Chip>{VOTES.imdb(card.imdbRating)}</Chip>}
       {/* The ClassInd badge, else another country's converted (#1222):
           a parent on the link sees the age without opening the film. */}
       {rating && <AgeRating rating={rating} />}
@@ -337,6 +338,22 @@ function LinkFilmRow({
 const linkConfirm = (view: SessionLinkView) =>
   view.selected?.owner ? { action: `${sessionPath(view.session)}/hoje` } : null
 
+/** What the link says in Confirmar's place: a Dona who did not open the
+ * Session confirms on the Cartaz; anyone else reads the opener's name
+ * (#1238). */
+function Instead({ view }: { view: SessionLinkView }) {
+  if (view.selected?.dono)
+    return (
+      <a
+        href={sessionPath(view.session)}
+        className={buttonVariants({ variant: 'option' })}
+      >
+        {TONIGHT.confirmOnCartaz}
+      </a>
+    )
+  return <p className="text-fg-2">{TONIGHT.ownerConfirms(view.owner)}</p>
+}
+
 /** Todos toparam (#647) and Hoje é este on the link: one card when they
  * name the same film (#1036). */
 function LinkTonight({ view }: { view: SessionLinkView }) {
@@ -351,6 +368,7 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
           film={film.id}
           title={film.title}
           confirm={linkConfirm(view)}
+          instead={<Instead view={view} />}
         />
       )}
       {tonight && (
@@ -360,6 +378,7 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
           allYes={same}
           first={view.films[0]?.id === tonight.film}
           confirm={same ? linkConfirm(view) : null}
+          instead={<Instead view={view} />}
         />
       )}
     </>

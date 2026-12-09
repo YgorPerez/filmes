@@ -16,7 +16,8 @@ import { buttonVariants } from './session-actions'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
-import { Alert, Notice, PostFailed } from './kit/status'
+import { Alert, PostFailed } from './kit/status'
+import { Notice } from './ds/notice'
 import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
 import { ContentNotesLoader } from './content-notes-loader'
@@ -986,16 +987,21 @@ function DeckLeave({
 
 /** What each gesture does and how to make it, as wide as the card. */
 function DeckHelp({ consequence }: { consequence: boolean }) {
+  const live = useHydrated()
   return (
     <div
       id={HELP}
       className="mx-auto flex w-full max-w-[492px] flex-col gap-2xs px-4 pb-xs text-caption"
     >
       <VoteRule consequence={consequence} />
-      <p className="text-fg-2">
-        <span className="keyboard:hidden">{VOTES.hint.touch}</span>
-        <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
-      </p>
+      {/* The drag and the keys come with the JavaScript; before, the
+          buttons are the way (#1238). */}
+      {live && (
+        <p className="text-fg-2">
+          <span className="keyboard:hidden">{VOTES.hint.touch}</span>
+          <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
+        </p>
+      )}
     </div>
   )
 }
@@ -1828,7 +1834,7 @@ function statusOf(
   if (!done && !refusal && !lost) return null
   return (
     <>
-      {done && <Notice>{VOTES.notices[done]}</Notice>}
+      {done && <Notice tone="ok">{VOTES.notices[done]}</Notice>}
       {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
       <PostFailed failed={lost} />
     </>

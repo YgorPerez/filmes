@@ -36,9 +36,10 @@ function Toggle({
 }: {
   pressed: boolean
   onChange: (pressed: boolean) => void
-  /** The Trocar and Já vi row's tighter pill, 8px a side and the same
-   * 16px of room for the smaller ✓ and its gap: Trocar, Todos and two
-   * Presentes fit one line of a phone (#272, #277, #1093). */
+  /** The Trocar and Já vi row's tighter pill, the same width pressed or
+   * not: 16px a side, and pressed 8px a side around the smaller ✓ and
+   * its gap, so the ✓ and the word never touch the outline (#272, #277,
+   * #1093, #1238). */
   compact?: boolean
   children: ReactNode
 }) {
@@ -50,7 +51,7 @@ function Toggle({
       className={buttonVariants({
         variant: 'option',
         className: compact
-          ? 'gap-0.5 px-sm aria-pressed:px-0'
+          ? 'gap-0.5 px-2xl aria-pressed:px-sm'
           : `gap-sm ${PRESSED_PILL}`,
       })}
     >

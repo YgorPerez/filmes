@@ -9,6 +9,7 @@ import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK, VOCE } from './seen-check.copy'
 import { RatingScale } from './rating-scale'
 import { BusyLabel } from './kit/busy-label'
+import { Notice } from './ds/notice'
 
 /** One film: a checkbox over its cover and title, the whole tile its
  * label; marked, it takes the `ink` outline of an Opção (DESIGN.md), and
@@ -377,11 +378,7 @@ export function LinkSeenCheck({
   left?: number
 }) {
   if (answered === 'feito')
-    return (
-      <p role="status" className="text-fg">
-        {SEEN_CHECK.done(left)}
-      </p>
-    )
+    return <Notice tone="ok">{SEEN_CHECK.done(left)}</Notice>
   return (
     <SeenCheck
       people={person ? [person] : []}
