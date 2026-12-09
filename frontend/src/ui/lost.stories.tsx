@@ -37,7 +37,7 @@ export const InTheShell: Story = {
     await expect(
       page.getByRole('heading', {
         level: 1,
-        name: 'Essa fita não está na prateleira',
+        name: 'Não achamos esta página',
       }),
     ).toBeVisible()
     await expect(
@@ -57,7 +57,7 @@ export const SessionGone: Story = {
     ).toHaveAttribute('href', '/sessoes')
     await expect(
       within(canvasElement).getByRole('heading', { level: 1 }),
-    ).toHaveTextContent('Essa Sessão não está na prateleira')
+    ).toHaveTextContent('Não achamos esta Sessão')
   },
 }
 
@@ -67,7 +67,7 @@ export const HouseholdGone: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Essa Casa não está na prateleira',
+      'Não achamos esta Casa',
     )
     await expect(
       page.getByRole('link', { name: 'Ver as Casas' }),
@@ -126,7 +126,7 @@ export const Failed: Story = {
     await userEvent.click(page.getByRole('button', { name: 'Tentar de novo' }))
     await expect(retry).toHaveBeenCalledOnce()
     await expect(
-      page.getByRole('heading', { level: 1, name: 'A fita enroscou' }),
+      page.getByRole('heading', { level: 1, name: 'Esta página não abriu' }),
     ).toBeVisible()
   },
 }

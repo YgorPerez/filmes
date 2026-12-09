@@ -1,16 +1,18 @@
 import type { ReactNode } from 'react'
+import { personColors } from '@filmes/engine/person-colors'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { HandNote, ShelfLabel } from './session-marks'
 import { buttonVariants } from './session-actions'
 import { sessionDay } from './dates'
 
-type Named = { readonly name: string }
+/** A Presente by her slug and her name. */
+type Named = { readonly slug: string; readonly name: string }
 
-/** A Presente as the avatar takes her: her colour by her order in the
- * Session (The One Color Per Person Rule), her initial. */
-const asPerson = (person: Named, index: number) => ({
-  color: index + 1,
+/** A Presente as the avatar takes her: her colour by her slug among the
+ * Session's (The One Color Per Person Rule, #1224), her initial. */
+const asPerson = (person: Named, colors: ReadonlyMap<string, number>) => ({
+  color: colors.get(person.slug) ?? 1,
   initial: person.name.slice(0, 1).toUpperCase(),
   name: person.name,
 })
@@ -18,26 +20,27 @@ const asPerson = (person: Named, index: number) => ({
 /** The Presentes' avatars side by side, so every initial shows (#272);
  * decoration beside their names, so a screen reader skips them. */
 export function Avatars({ people }: { people: readonly Named[] }) {
+  const colors = personColors(people.map((p) => p.slug))
   return (
     <span aria-hidden="true" className="inline-flex shrink-0 gap-0.5">
-      {people.map((person, index) => (
-        <Avatar key={person.name} person={asPerson(person, index)} />
+      {people.map((person) => (
+        <Avatar key={person.slug} person={asPerson(person, colors)} />
       ))}
     </span>
   )
 }
 
-/** One Presente's avatar, in her Session's colour. */
+/** One Presente's avatar, in her colour among `people`, the Session's. */
 export function PersonAvatar({
   person,
-  index,
+  people,
 }: {
   person: Named
-  index: number
+  people: readonly string[]
 }) {
   return (
     <span aria-hidden="true" className="inline-flex">
-      <Avatar person={asPerson(person, index)} />
+      <Avatar person={asPerson(person, personColors(people))} />
     </span>
   )
 }

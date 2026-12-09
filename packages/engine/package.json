@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./billboard-text": "./src/billboard/text.ts",
-    "./reading-limits": "./src/reading/limits.ts"
+    "./reading-limits": "./src/reading/limits.ts",
+    "./person-colors": "./src/people/colors.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

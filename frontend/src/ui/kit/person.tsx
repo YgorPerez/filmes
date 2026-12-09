@@ -1,11 +1,12 @@
 // A Presente's colour (DESIGN.md, Avatares; The One Color Per Person Rule):
-// one per Presente by her order in the Session, the same in her avatar in
-// the legend and in the marks, always with her initial or name beside it.
+// one per Pessoa by her slug (`personColors` of the engine, #1224), the same
+// on every phone and screen, in her avatar in the legend and in the marks,
+// always with her initial or name beside it.
 // Hollow (a ring in her colour) is the Presente without a Fato.
 
 /** What a colour needs to know of a Presente. */
 interface Person {
-  /** Her order in the Session, from 1. */
+  /** Her colour, from 1, by `personColors`. */
   readonly color: number
   readonly initial: string
   readonly name: string

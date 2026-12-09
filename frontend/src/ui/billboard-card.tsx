@@ -422,8 +422,9 @@ export function BillboardEvidence({
  * of "Por que": "previsto · Ana 8,3 · Iara 7,1". Her name carries the hint
  * of how many taste neighbours back it, when the version kept it; where
  * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
- * Who has none comes last, "Iara sem previsão ainda" (#1093), so a missing
- * number is said rather than left to guess (#326). */
+ * Who has none comes last, all in one line, "Iara e Teo sem previsão
+ * ainda" (#1093, #1228), so a missing number is said rather than left to
+ * guess (#326) without repeating it per Presente. */
 export function Predicted({
   ratings,
   people,
@@ -441,14 +442,16 @@ export function Predicted({
     const rating = predicted.get(person.slug)
     return rating ? [{ person, rating }] : []
   })
-  const missing = people
-    .filter((person) => !predicted.has(person.slug))
-    .map((person) => (
-      <span key={person.slug} className="text-fg-2">
-        {' · '}
-        {person.label} {card.predictedNone}
-      </span>
-    ))
+  const without = people.filter((person) => !predicted.has(person.slug))
+  const missing =
+    without.length === 0
+      ? []
+      : [
+          <span key="none" className="text-fg-2">
+            {' · '}
+            {card.predictedNone(BILLBOARD.names(without))}
+          </span>,
+        ]
   if (people.length === 0) return null
   if (load !== null && film !== undefined)
     return (

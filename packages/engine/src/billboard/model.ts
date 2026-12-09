@@ -147,9 +147,7 @@ import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 import { storedNominations } from '../sessions/nominations.ts'
 import { nominatedBy } from '../recommendation/nomination.ts'
 
-/** The person colours of the design (`person-1` to `person-6`), by the
- * Presente's order. */
-export const PERSON_COLORS = 6
+import { personColors } from '../people/colors.ts'
 
 /** A Presente, as the Cartaz shows her. */
 export interface BillboardPerson {
@@ -539,7 +537,8 @@ export const billboardPeople = (
     slug,
     name: presenteName(slug, names),
   }))
-  return listed.map(({ slug, name }, position) => {
+  const colors = personColors(attendees)
+  return listed.map(({ slug, name }) => {
     const others = listed
       .filter((p) => p.slug !== slug)
       .map((p) => casefold(p.name))
@@ -555,7 +554,7 @@ export const billboardPeople = (
       name,
       label: slug === owner ? 'Você' : name,
       initial: capitalize(chars.slice(0, size).join('')),
-      color: (position % PERSON_COLORS) + 1,
+      color: colors.get(slug) ?? 1,
       owner: slug === owner,
     }
   })

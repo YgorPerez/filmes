@@ -76,7 +76,7 @@ test('a Dono who is not in a Casa gets the lost page for it', async ({
   const response = await page.goto('/casas/casa-do-bruno')
   expect(response?.status()).toBe(404)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Essa Casa não está na prateleira',
+    'Não achamos esta Casa',
   )
   await expect(page.getByRole('link', { name: 'Ver as Casas' })).toBeVisible()
   await snap(page, info, 'casa-perdida')

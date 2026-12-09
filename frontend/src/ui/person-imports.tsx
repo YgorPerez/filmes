@@ -465,7 +465,7 @@ function Waiting({
 }) {
   const { results } = COPY
   return (
-    <div className="flex flex-col gap-md rounded-field bg-card-stock p-lg text-card-stock-ink">
+    <div className="flex flex-col gap-md rounded-field bg-surface-2 p-lg text-ink">
       <div className="flex flex-col gap-2xs">
         <p className="font-semibold">{results.queued(report.queued, from)}</p>
         <p className="text-meta">{results.queuedLead}</p>

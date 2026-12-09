@@ -74,10 +74,6 @@ function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
         href={personPath(person, mine)}
         className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
       >
-        <span
-          aria-hidden="true"
-          className="w-2 shrink-0 border-r border-case-edge bg-case"
-        />
         <span className="flex min-w-0 flex-1 flex-col justify-center gap-2xs py-sm pl-xl">
           <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
             <span className="font-display text-row-title">{name}</span>

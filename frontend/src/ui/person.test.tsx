@@ -929,6 +929,52 @@ it('leaves her site Notas out of Já vistos', () => {
   expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
 })
 
+// With each row's Editar and Tirar, a long list ran thousands of pixels
+// (#1230): past five, it folds behind one row, open on the one just saved.
+it('folds a long Já vistos list, open on the item just saved', () => {
+  const seen = Array.from({ length: 8 }, (_, i) => ({
+    film: `tt90009${String(i).padStart(2, '0')}`,
+    title: `Filme ${i}`,
+    rating: null,
+    date: '2026-11-20',
+    source: 'cartaz 2026-11-20-bruno',
+    factId: `vistos:${i + 20}`,
+  }))
+  const page: PersonPage = { ...MY_PAGE, seen }
+  render(<PersonScreen slug="bruno" page={page} />)
+  const fold = within(section(PERSON.seen.title))
+    .getByText(PERSON.seen.list(8))
+    .closest('details')
+  expect(fold?.open).toBe(false)
+  cleanup()
+  render(<PersonScreen slug="bruno" page={page} saved="vistos:23" />)
+  expect(
+    within(section(PERSON.seen.title))
+      .getByText(PERSON.seen.list(8))
+      .closest('details')?.open,
+  ).toBe(true)
+})
+
+// One count of her Notas (#1230): her scale's, as Meu gosto says it, not
+// every Nota in force.
+it('counts another Pessoa’s Notas on her scale', () => {
+  const [one] = IARA.ratings!
+  const said = { ...one, filmId: 'tt9000402', kind: 'stated' as const }
+  render(
+    <PersonScreen
+      slug="iara"
+      page={{
+        ...IARA,
+        ratings: [one, { ...said, factId: 'notas:2' }],
+        progress: { rated: 1, needed: 20 },
+      }}
+    />,
+  )
+  const text = document.body.textContent ?? ''
+  expect(text).toContain(PERSON.summary.notes(1))
+  expect(text).not.toContain(PERSON.summary.notes(2))
+})
+
 it('lists a film the rating mode marked “Vi, sem nota” among Já vistos (#569)', () => {
   const page: PersonPage = {
     ...MY_PAGE,
@@ -1084,10 +1130,10 @@ describe('Meu gosto with little in it', () => {
     expect(
       within(notes).getByText(PERSON.notes.predictionError(1.24, 30)),
     ).toBeTruthy()
-    await userEvent.setup().click(within(notes).getByText(PERSON.notes.list(1)))
+    await userEvent.setup().click(within(notes).getByText(PERSON.notes.list))
     expect(within(notes).getByText('tt9000401')).toBeTruthy()
     expect(
-      within(notes).getByText(PERSON.notes.movielens(true, 1, 'Iara')),
+      within(notes).getByText(PERSON.notes.movielens(true, 'Iara')),
     ).toBeTruthy()
   })
 })

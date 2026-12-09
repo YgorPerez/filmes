@@ -93,7 +93,7 @@ test('a download that fails shows the page with the reason, not a file', async (
   // The login ran out while the page was open: the link goes to log in.
   // The page first ends what it still reads behind it: a read that lands
   // after the cookies are gone fails with "Dono required", and the page
-  // gives way to "A fita enroscou" before the click.
+  // gives way to "Esta página não abriu" before the click.
   await page.waitForLoadState('networkidle')
   await page.context().clearCookies()
   await section(page, 'Notas')
@@ -126,7 +126,7 @@ test('Meu gosto downloads all her data as a ZIP (#605)', async ({ page }) => {
   await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados e apps' })
+    .getByRole('link', { name: 'Dados' })
     .click()
   const [file] = await Promise.all([
     page.waitForEvent('download'),
@@ -167,7 +167,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
   await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados e apps' })
+    .getByRole('link', { name: 'Dados' })
     .click()
   const [file] = await Promise.all([
     page.waitForEvent('download'),
@@ -187,7 +187,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
   await openVia(page, 'Você', 'Meu gosto')
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados e apps' })
+    .getByRole('link', { name: 'Dados' })
     .click()
   const upload = page.getByRole('form', { name: 'Restaurar de um pacote' })
   await upload.locator('input[type=file]').setInputFiles(zip)

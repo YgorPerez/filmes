@@ -230,7 +230,7 @@ test('a logo turns its service on, and the offer type says what counts', async (
   await page.goto('/galeria?ano=passado')
   await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Tirar Ano passado' }),
+    page.getByRole('button', { name: 'Tirar Lançados no ano passado' }),
   ).toBeVisible()
 })
 
@@ -281,7 +281,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   ).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)
-  await section(page, 'Notas').getByText('Ver as 5 Notas').click()
+  await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
   for (const title of titles)
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
   await expect(section(page, 'Já vistos').getByText(seen)).toBeVisible()
@@ -426,7 +426,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   await expect(page.getByRole('link', { name: label })).toHaveCount(0)
 
   await page.goto('/meu-gosto')
-  await section(page, 'Notas').getByText('Ver a Nota').click()
+  await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: title,
   })
@@ -469,7 +469,7 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   await expect(vila.getByText('Já vi · 9')).toBeVisible({ timeout: 15_000 })
 
   await page.goto('/meu-gosto')
-  await section(page, 'Notas').getByText('Ver a Nota').click()
+  await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: 'Vila Serena',
   })
