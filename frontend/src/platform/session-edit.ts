@@ -16,6 +16,7 @@ import {
   readMoods,
   readPeople,
   childAges,
+  childBirthYears,
   streamingServices,
   sessionRequestEditDraft,
   type AttendeeOptions,
@@ -49,6 +50,9 @@ export type SessionPerson = {
   /** She is a child (#1116): her age today, which turns the child
    * Restrição on when she is a Presente ("por causa de"). */
   childAge?: number
+  /** With `childAge`: the year she was born, which says why the age is
+   * what it is ("nasceu em 2017", #1212). */
+  childBirthYear?: number
 }
 
 /** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
@@ -96,9 +100,14 @@ async function peopleToName(
   }
   // Without the ages the forms only miss "por causa de": the engine still
   // applies the Restrição.
-  const ages = await engine.run(childAges, as)
+  const [ages, years] = await Promise.all([
+    engine.run(childAges, as),
+    engine.run(childBirthYears, as),
+  ])
   const ageOf = (slug: string) =>
     ages.exitCode === 0 ? ages.output[slug] : undefined
+  const yearOf = (slug: string) =>
+    years.exitCode === 0 ? years.output[slug] : undefined
   return {
     exitCode: 0,
     output: {
@@ -106,11 +115,14 @@ async function peopleToName(
       people: chosen
         .map((p) => {
           const childAge = ageOf(p.slug)
+          const childBirthYear = yearOf(p.slug)
           return {
             person: p.slug,
             name: p.name,
             owner: viewer === null ? p.owner : p.slug === viewer,
             ...(childAge !== undefined && { childAge }),
+            ...(childAge !== undefined &&
+              childBirthYear !== undefined && { childBirthYear }),
           }
         })
         .toSorted((a, b) => Number(b.owner) - Number(a.owner)),

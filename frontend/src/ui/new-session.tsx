@@ -55,7 +55,8 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
-import { PresentChild } from './present-child'
+import { ChildSelect, PresentChild } from './present-child'
+import type { ChildPerson } from './youngest-present'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
@@ -657,6 +658,8 @@ function RequestAdjust({
             asked={asked}
             ours={oursOf(options, asked)}
             child={state.childUp === null}
+            people={options.people}
+            attendees={asked.attendees ?? []}
           />
           <Rule options={options} asked={asked} />
           <SeriesOrder asked={asked} />
@@ -1298,15 +1301,25 @@ function OnOff({ asked }: { asked: Asked }) {
 
 /** The child's rating and the years, side by side; the rating only
  * when no child Programa has it up (`child`, #1103). */
-function ChildAndYears({ asked, child }: { asked: Asked; child: boolean }) {
+function ChildAndYears({
+  asked,
+  child,
+  people,
+  attendees,
+}: {
+  asked: Asked
+  child: boolean
+  people: readonly ChildPerson[]
+  attendees: readonly string[]
+}) {
   const { form } = SESSIONS
   const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
     <div className={grid}>
       {child && (
-        <SelectField
-          name="crianca"
-          label={form.child}
+        <ChildSelect
+          people={people}
+          selected={attendees}
           options={CHILD_OPTIONS}
           defaultValue={
             inputValue(asked.child === false ? undefined : asked.child) ?? ''
@@ -1383,6 +1396,11 @@ type ConstraintsProps = {
   /** The child's rating is here; not when a child Programa has it up
    * (#1103). */
   child?: boolean
+  /** The Pessoas the form offers, so the rating says it changes the age
+   * of the "por causa de" box when one shows (#1212). */
+  people?: readonly ChildPerson[]
+  /** The Presentes the form starts with, for the same box. */
+  attendees?: readonly string[]
 }
 
 export function Constraints({
@@ -1390,6 +1408,8 @@ export function Constraints({
   ours,
   sendHousehold,
   child = true,
+  people = [],
+  attendees = [],
 }: ConstraintsProps) {
   const { form } = SESSIONS
   return (
@@ -1404,7 +1424,12 @@ export function Constraints({
         asked={asked.onlyOurs}
         sendHousehold={sendHousehold}
       />
-      <ChildAndYears asked={asked} child={child} />
+      <ChildAndYears
+        asked={asked}
+        child={child}
+        people={people}
+        attendees={attendees}
+      />
       <MinDuration minDuration={asked.minDuration} />
       <Popularity asked={asked} />
       {asked.language && (

@@ -6,7 +6,7 @@ import { PresentChild } from './present-child'
 
 const PEOPLE = [
   { person: 'bruno', name: 'Bruno' },
-  { person: 'luna', name: 'Luna', childAge: 6 },
+  { person: 'luna', name: 'Luna', childAge: 6, childBirthYear: 2019 },
 ]
 
 const meta = {
@@ -42,6 +42,10 @@ export const Checked: Story = {
     await expect(box).toBeChecked()
     await expect(box).toHaveAttribute('value', '6')
     await expect(canvas.getByText(/por causa de Luna/)).toBeVisible()
+    // Why 6 and not 7 (#1212).
+    await expect(
+      canvas.getByText(/^Nasceu em 2019: conta 6 anos/),
+    ).toBeVisible()
   },
 }
 
