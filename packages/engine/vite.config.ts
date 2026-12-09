@@ -1,4 +1,13 @@
-import { defineConfig } from 'vite-plus'
+import { configDefaults, defineConfig } from 'vite-plus'
+
+// The test files a plan leaves out (`scripts/affected.ts`: the slow tests,
+// when the diff touches neither the evaluation nor the load), with paths
+// from the repo root. Each project names them: a project's `exclude`
+// replaces `--exclude` and the root's.
+const skipped = (process.env.FILMES_TEST_SKIP ?? '')
+  .split(/\s+/)
+  .filter((file) => file.startsWith('packages/engine/'))
+  .map((file) => file.slice('packages/engine/'.length))
 
 export default defineConfig({
   test: {
@@ -9,7 +18,14 @@ export default defineConfig({
     // after the other, so the suite never runs twice at once on a loaded
     // machine.
     projects: [
-      { extends: true, test: { name: 'git', sequence: { groupOrder: 0 } } },
+      {
+        extends: true,
+        test: {
+          name: 'git',
+          sequence: { groupOrder: 0 },
+          exclude: [...configDefaults.exclude, ...skipped],
+        },
+      },
       {
         extends: true,
         test: {
@@ -22,6 +38,7 @@ export default defineConfig({
             'test/data-store-git.test.ts',
             'test/data/data-store-sqlite.test.ts',
             'test/data/data-transfer.test.ts',
+            ...skipped,
           ],
         },
       },
