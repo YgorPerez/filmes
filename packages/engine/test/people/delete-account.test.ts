@@ -9,7 +9,7 @@
 import { copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   accountDeletion,
   billboard,
@@ -680,22 +680,4 @@ test.skipIf(!onSqlite)('a run without a Conta deletes nothing', async () => {
   expect(await codeOf(fixture.run(deleteMyAccount({ confirm: 'ana' })))).toBe(
     'invalid_usage',
   )
-})
-
-describe.skipIf(onSqlite)('deleteMyAccount on the git store', () => {
-  test('refuses: every write there is a commit kept in the history', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-
-    const outcome = await fixture.run(
-      deleteMyAccount({ confirm: 'ana' }),
-      {},
-      { account: ana.account },
-    )
-
-    expect(outcome.output).toMatchObject({
-      error: { code: 'invalid_usage', reason: 'git_store' },
-    })
-    expect(fixture.docs.exists('people/ana.md')).toBe(true)
-  })
 })

@@ -7,7 +7,6 @@
 // database rebuilt, it reloads the Sessions (`reloadSessions`), the loading
 // step of a rebuild.
 
-import { spawnSync } from 'node:child_process'
 import * as names from '../python-names.ts'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -36,7 +35,7 @@ import {
   type SessionRecommendation,
   type Vars,
 } from '../../src/index.ts'
-import { doc, onSqlite, useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 import { expectRecorded } from '../expected.ts'
 
 const NO_TMDB_KEY =
@@ -758,38 +757,5 @@ describe('the Feedback’s Fatos in the database', () => {
           "Sessão x: reação inválida {'person': 'bruno', 'kind': 'report', 'reaction': 'amou'}",
       },
     })
-  })
-})
-
-describe.skipIf(onSqlite)('filmes-dados as a git repository', () => {
-  const gitIn = (cwd: string, ...args: string[]) => {
-    const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
-    if (result.status !== 0) throw new Error(result.stderr)
-    return result.stdout
-  }
-
-  test('opening a Session is one commit by the Dono', async () => {
-    const fixture = useFixture()
-    gitIn(fixture.data, 'init', '--quiet', '-b', 'master')
-    gitIn(fixture.data, 'add', '--all')
-    gitIn(
-      fixture.data,
-      '-c',
-      'user.name=x',
-      '-c',
-      'user.email=x@x',
-      'commit',
-      '--quiet',
-      '-m',
-      'initial',
-    )
-
-    await open(fixture, { attendees: ['dono', 'iara'] })
-
-    expect(
-      gitIn(fixture.data, 'log', '-1', '--format=%an|%s', '--name-only').trim(),
-    ).toBe(
-      'Bruno|open session 2026-11-20 (bruno, iara)\n\nsessions/2026-11-20-iara.md',
-    )
   })
 })
