@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
+import { KitIcon as Icon } from './kit/icon'
 import { SESSIONS } from './sessions.copy'
 
 // Whoever is not a chip of "Quem vai assistir?" (#1156): the Pessoas the
@@ -95,29 +96,36 @@ export function AttendeeCombobox({
   return (
     <div className="relative">
       <FieldLabel label={copy.label} hint={copy.hint}>
-        <input
-          type="text"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
-          aria-autocomplete="list"
-          aria-activedescendant={
-            open && active !== -1 ? optionId(active) : undefined
-          }
-          autoComplete="off"
-          placeholder={copy.placeholder}
-          value={typed}
-          onChange={(event) => {
-            setTyped(event.target.value)
-            setOpen(true)
-            setActive(-1)
-          }}
-          onFocus={() => setOpen(true)}
-          onClick={() => setOpen(true)}
-          onBlur={close}
-          onKeyDown={onKeyDown}
-          className={FIELD}
-        />
+        {/* The search mark says the field looks people up (#1166). */}
+        <span className="relative flex">
+          <Icon
+            name="search"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-2"
+          />
+          <input
+            type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={`${id}-list`}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              open && active !== -1 ? optionId(active) : undefined
+            }
+            autoComplete="off"
+            placeholder={copy.placeholder}
+            value={typed}
+            onChange={(event) => {
+              setTyped(event.target.value)
+              setOpen(true)
+              setActive(-1)
+            }}
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            onBlur={close}
+            onKeyDown={onKeyDown}
+            className={`${FIELD} w-full pl-10`}
+          />
+        </span>
       </FieldLabel>
       <ul
         id={`${id}-list`}

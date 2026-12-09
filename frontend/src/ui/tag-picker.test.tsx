@@ -40,14 +40,15 @@ const form = () =>
 
 const posted = () => parseSessionRequest(new FormData(form()))
 
-/** The chips beside "Ajustar": what is off its default (#1157). */
+/** What the bar by Recomendar says after who is coming: the tags are
+ * named there (#1166). */
 const line = () =>
-  [
-    ...(screen.getByRole('button', { name: ADJUST.title }).parentElement
-      ?.children ?? []),
-  ]
+  (
+    document.querySelector('[data-action-bar] p:last-of-type')?.textContent ??
+    ''
+  )
+    .split(' · ')
     .slice(1)
-    .map((chip) => chip.textContent)
     .join(' · ')
 
 const field = () => screen.getByRole('searchbox', { name: TAG_PICKER.label })
@@ -129,8 +130,9 @@ it('starts with the draft’s tags, labelled as the popular ones', () => {
   expect(posted()).toMatchObject({
     ok: { tags: ['heist', 'time loop'], onlyTags: ['time loop'] },
   })
-  // The "só" tag is a list filter too, and says so beside the pulled one.
-  expect(line()).toBe('assalto · time loop')
+  // The "só" tag is a list filter too: the bar counts it after the pulled
+  // one (#1166).
+  expect(line()).toBe('assalto · + 1 filtro')
 })
 
 const waitForStatus = async (text: string) => {

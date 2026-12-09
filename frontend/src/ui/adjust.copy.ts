@@ -6,9 +6,10 @@ const number = (n: number) => n.toLocaleString('pt-BR')
 
 export const ADJUST = {
   title: 'Ajustar',
-  /** Beside the button, with nothing off its default. */
-  allDefault: 'tudo no padrão',
-  /** A value the filters take out, as its chip says it. */
+  /** The button's count, said whole to the screen reader (#1166). */
+  offDefault: (n: number) =>
+    n === 1 ? '1 ajuste fora do padrão' : `${number(n)} ajustes fora do padrão`,
+  /** A value the filters take out. */
   excluded: (label: string) => `sem ${label}`,
   /** What "Mais opções" held that the bar's night does not say: how many
    * films, the Regra and the Série na ordem, off their defaults. */

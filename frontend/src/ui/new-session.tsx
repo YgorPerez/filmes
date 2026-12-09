@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -34,11 +35,12 @@ import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
 import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
-import { Adjust, ADJUST_IDS, AdjustSection } from './adjust'
+import { Adjust, ADJUST_IDS, AdjustSection, choicesOf } from './adjust'
 import { adjustRefused, limitsOf } from './request-limits'
-import { RequestChoices } from './request-choices'
+import { CHOICE_TITLE, RequestChoices } from './request-choices'
 import { SeedGrid, useSeedGrid } from './seed-grid'
-import { startingTags } from './tag-chips'
+import { SEED_GRID } from './seed-grid.copy'
+import { startingTags, tagsSummary } from './tag-chips'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
 import { OnlyOurs } from './only-ours'
@@ -46,6 +48,7 @@ import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
+import { buttonVariants as pillVariants } from './kit/button-variants'
 import { MarkText, Option, PRESSED_PILL } from './kit/option'
 import { PresentChild } from './present-child'
 import { KitIcon as Icon } from './kit/icon'
@@ -56,7 +59,6 @@ import {
   PostFailed,
   Item,
   Notice,
-  Section,
   SelectField,
   Submit,
   TextField,
@@ -67,7 +69,7 @@ import {
   SessionFilmLookup,
   type ChosenFilm,
 } from './film-lookup'
-import { durationOf, presetSummary } from './preset-summary'
+import { durationOf, movedSteps, presetSummary } from './preset-summary'
 import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
@@ -287,16 +289,45 @@ const ruleChoice = (rule: Asked['rule']) =>
 
 /** The Presentes the form holds: the chips marked, and never the select
  * of "Chamar mais alguém" left on "Escolha" (#1156). */
-const presentOf = (data: FormData) =>
+export const presentOf = (data: FormData) =>
   data
     .getAll('presentes')
     .map(String)
     .filter((slug) => slug !== '')
 
-/** The night the form asks for so far, as the shelf label would say it:
- * who ("você", "vocês dois"), the Climas (on the page since #933), the
- * duration and the Restrições. */
-function nightOf(data: FormData, options: RequestOptions): string[] {
+/** What the night line says besides the form's own fields: the Painel's
+ * steps and tags and the films of "Parecido com", which live in the page's
+ * state (#1166). */
+export type NightExtras = {
+  steps: readonly string[]
+  tags: readonly string[]
+  similar: readonly string[]
+}
+
+/** What the form asks besides who: the kind, the Climas (on the page
+ * since #933), the duration, what "Ajustar" holds off its default and the
+ * Restrições, as the shelf label would say them. */
+export function requestOf(data: FormData, extras: NightExtras): string[] {
+  return [
+    data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,
+    ...data.getAll('climas').map(String),
+    durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
+    ...extras.steps,
+    ...extras.tags,
+    extras.similar.length > 0 ? SEED_GRID.summary(extras.similar) : null,
+    ...limitsOf(data),
+    ...choicesOf(data),
+  ].filter((item): item is string => item !== null)
+}
+
+/** The night the form asks for so far: who ("você", "vocês dois"), then
+ * the request. It is the one summary of the request (#1166): the "Ajustar"
+ * button only counts. */
+function nightOf(
+  data: FormData,
+  options: RequestOptions,
+  extras: NightExtras,
+): string[] {
   const people = presentOf(data)
   const one = options.people.find((p) => p.person === people[0])
   const who =
@@ -307,13 +338,7 @@ function nightOf(data: FormData, options: RequestOptions): string[] {
           ? SESSIONS.form.alone
           : (one?.name ?? null)
         : SESSIONS.form.together(people.length)
-  return [
-    who,
-    data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,
-    ...data.getAll('climas').map(String),
-    durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
-    ...limitsOf(data),
-  ].filter((item): item is string => item !== null)
+  return [...(who === null ? [] : [who]), ...requestOf(data, extras)]
 }
 
 /** A number field's value as the input holds it. */
@@ -436,8 +461,8 @@ const startingFields = (
 
 /** The night the form asks for so far, kept as the Dono changes it: on
  * the bar by Recomendar (#272). */
-function useNight(options: RequestOptions, asked: Asked) {
-  const [night, setNight] = useState<string[] | null>(null)
+function useNight(asked: Asked) {
+  const [data, setData] = useState<FormData | null>(null)
   const [attendees, setAttendees] = useState<readonly string[]>([])
   const [kind, setKind] = useState<'film' | 'show'>(
     asked.kind === 'show' ? 'show' : 'film',
@@ -445,17 +470,14 @@ function useNight(options: RequestOptions, asked: Asked) {
   // The fields as the form holds them, for the Programa that still holds
   // (#1103); a field refused mid-typing keeps the last ones.
   const [fields, setFields] = useState<Asked>(asked)
-  const read = useCallback(
-    (data: FormData) => {
-      setNight(nightOf(data, options))
-      const now = readSessionContext(data)
-      if (now !== null) setFields(now)
-      setKind(data.get('tipo') === 'serie' ? 'show' : 'film')
-      const people = presentOf(data)
-      setAttendees((now) => (now.join() === people.join() ? now : people))
-    },
-    [options],
-  )
+  const read = useCallback((data: FormData) => {
+    setData(data)
+    const now = readSessionContext(data)
+    if (now !== null) setFields(now)
+    setKind(data.get('tipo') === 'serie' ? 'show' : 'film')
+    const people = presentOf(data)
+    setAttendees((now) => (now.join() === people.join() ? now : people))
+  }, [])
   const listen = (event: FormEvent<HTMLFormElement>) =>
     read(new FormData(event.currentTarget))
   // What the form starts with, once it is in the page.
@@ -465,7 +487,7 @@ function useNight(options: RequestOptions, asked: Asked) {
     },
     [read],
   )
-  return { night, attendees, kind, fields, listen, start, read }
+  return { data, attendees, kind, fields, listen, start, read }
 }
 
 type NewSessionFormProps = {
@@ -514,14 +536,14 @@ function NewSessionForm({
     useRequestPost(refusal)
   const films = useChosenFilms(similar)
   const {
-    night,
+    data,
     attendees: present,
     kind,
     fields,
     listen,
     start,
     read,
-  } = useNight(options, asked)
+  } = useNight(asked)
   const today = overlapping(
     options.today,
     live ? present : (asked.attendees ?? []),
@@ -538,6 +560,13 @@ function NewSessionForm({
   const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, options.popularTags),
   )
+  const night =
+    data &&
+    nightOf(data, options, {
+      steps: movedSteps(options.sliders, panel.steps),
+      tags: tagsSummary(panel.chips.chips),
+      similar: films.chosen.map((film) => film.label ?? film.id),
+    })
   return (
     <form
       ref={start}
@@ -594,6 +623,7 @@ function NewSessionForm({
             />
           )
         }
+        time={<Duration maxDuration={asked.maxDuration} />}
         save={
           <SaveProgram
             refusal={refused}
@@ -602,13 +632,10 @@ function NewSessionForm({
           />
         }
       >
-        <PresetNotes
-          presets={options.presets}
-          fields={fields}
-          child={childUp}
-        />
+        {childUp && (
+          <ChildAge age={typeof fields.child === 'number' ? fields.child : 0} />
+        )}
       </RequestChoices>
-      <Duration maxDuration={asked.maxDuration} />
       <Sentence
         text={asked.request}
         reading={draft?.reading ?? null}
@@ -694,6 +721,13 @@ const fill = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+/** A choice that is a button (a Programa, a time): the pill of a Clima's
+ * option, marked the same way (#1166), with the room of its ✓ kept. */
+const CHOICE_PILL = pillVariants({
+  variant: 'option',
+  className: `gap-sm ${PRESSED_PILL} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`,
+})
+
 /** A chip of the duration: pressed, with its ✓. */
 function TimeChip({
   pressed,
@@ -709,10 +743,7 @@ function TimeChip({
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      className={buttonVariants({
-        variant: 'option',
-        className: `gap-sm ${PRESSED_PILL}`,
-      })}
+      className={CHOICE_PILL}
     >
       {pressed && <Icon name="check" className="size-4 shrink-0" />}
       <MarkText>{children}</MarkText>
@@ -720,10 +751,10 @@ function TimeChip({
   )
 }
 
-/** "Quanto tempo vocês têm?": chips for the maximum, and "outra", which
- * opens the minutes field in place (#1157); the field is all there is
- * before the JavaScript, and comes open with a time no chip says. The
- * minimum is in Ajustar. */
+/** "Quanto tempo vocês têm?", the last group of the request's card
+ * (#1166): chips for the maximum, and "outra", which opens the minutes
+ * field in place (#1157); the field is all there is before the JavaScript,
+ * and comes open with a time no chip says. The minimum is in Ajustar. */
 export function Duration({
   maxDuration,
 }: {
@@ -736,14 +767,19 @@ export function Duration({
     () => !DURATION_CHIPS.some((chip) => chip.minutes === minutes),
   )
   const live = useHydrated()
+  const title = useId()
   return (
-    <Section id="duracao" title={form.time}>
+    <div
+      id="duracao"
+      role="group"
+      aria-labelledby={title}
+      className="flex scroll-mt-2xl flex-col gap-sm"
+    >
+      <h2 id={title} className={CHOICE_TITLE}>
+        {form.time}
+      </h2>
       {live && (
-        <div
-          role="group"
-          aria-label={form.time}
-          className="flex flex-wrap gap-sm"
-        >
+        <div className="flex flex-wrap gap-sm">
           {DURATION_CHIPS.map((chip) => (
             <TimeChip
               key={chip.label}
@@ -781,7 +817,7 @@ export function Duration({
           onInput={() => setMinutes(field.current?.value ?? '')}
         />
       </div>
-    </Section>
+    </div>
   )
 }
 
@@ -877,6 +913,15 @@ function useTodayChoice(
   }
 }
 
+/** A form's bar at the window's foot (`data-action-bar`): Nova Sessão's
+ * Recomendar and Editar o pedido's Salvar (#1166). */
+export const ACTION_BAR =
+  'sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot'
+
+/** The bar's line: the room the button leaves, on two lines at most. */
+export const ACTION_BAR_LINE =
+  'line-clamp-2 min-w-0 flex-1 basis-32 text-caption text-fg-2'
+
 type RecommendBarProps = {
   night: readonly string[] | null
   busy: string | null
@@ -894,10 +939,7 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
   const { form } = SESSIONS
   const asking = today !== null && (choice === null || choice.asking)
   return (
-    <div
-      data-action-bar=""
-      className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot"
-    >
+    <div data-action-bar="" className={ACTION_BAR}>
       {asking && (
         <p role={choice ? 'alert' : undefined} className="text-fg">
           {form.today(
@@ -912,9 +954,7 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
           of buttons too wide for the phone goes under it, still at the
           end. */}
       <div className="flex flex-wrap items-center gap-md">
-        <p className="line-clamp-2 min-w-0 flex-1 basis-32 text-caption text-fg-2">
-          {night?.join(' · ')}
-        </p>
+        <p className={ACTION_BAR_LINE}>{night?.join(' · ')}</p>
         <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
           {asking && (
             <button
@@ -1099,17 +1139,13 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
   )
 }
 
-/** What a Programa marks; her own, tagged (#635). */
-const presetSays = (preset: SessionPreset) =>
-  preset.own
-    ? `${PROGRAMS.own} · ${presetSummary(preset.fields)}`
-    : presetSummary(preset.fields)
-
-/** The Programas (#402), chips before the Climas' (#1157): each posts
- * the form with `programa=`, and it comes back with the Programa's Climas
- * and Restrições marked on top of what the Dono had set; the Dono's own
- * come last (#635). A Programa whose fields the form still asks stays
- * marked (#1103). */
+/** The Programas (#402), a group of the card before the Climas'
+ * (#1157): each posts the form with `programa=`, and it comes back with
+ * the Programa's Climas and Restrições marked on top of what the Dono had
+ * set; the Dono's own come last (#635). A Programa whose fields the form
+ * still asks stays marked (#1103). Under each chip, what it marks, read
+ * before the tap, on a phone too (#1166); the chip is the pill of a Clima
+ * or of the time, marked the same way. */
 function PresetChips({
   presets,
   fields,
@@ -1119,58 +1155,35 @@ function PresetChips({
   fields: Asked
   busy: string | null
 }) {
-  return presets.map((preset) => {
+  const id = useId()
+  return presets.map((preset, index) => {
     const marked = presetHolds(preset.fields, fields)
     return (
-      <button
+      <div
         key={preset.name}
-        type="submit"
-        name="programa"
-        value={preset.name}
-        disabled={busy !== null}
-        aria-pressed={marked}
-        className={buttonVariants({
-          variant: 'option',
-          className: `gap-sm rounded-nav-row ${PRESSED_PILL}`,
-        })}
+        className="flex max-w-72 min-w-0 flex-col items-start gap-2xs"
       >
-        {marked && <Icon name="check" className="size-4 shrink-0" />}
-        <MarkText>{preset.name}</MarkText>
-        {preset.own && (
-          <span className="text-caption font-normal">{PROGRAMS.own}</span>
-        )}
-      </button>
+        <button
+          type="submit"
+          name="programa"
+          value={preset.name}
+          disabled={busy !== null}
+          aria-pressed={marked}
+          aria-describedby={`${id}-${index}`}
+          className={CHOICE_PILL}
+        >
+          {marked && <Icon name="check" className="size-4 shrink-0" />}
+          <MarkText>{preset.name}</MarkText>
+          {preset.own && (
+            <span className="text-caption font-normal">{PROGRAMS.own}</span>
+          )}
+        </button>
+        <p id={`${id}-${index}`} className="px-sm text-caption text-fg-2">
+          {presetSummary(preset.fields)}
+        </p>
+      </div>
     )
   })
-}
-
-/** Under the chips: what each marked Programa holds, and the child's age
- * under the child Programa the form came back with (#1103). */
-function PresetNotes({
-  presets,
-  fields,
-  child,
-}: {
-  presets: readonly SessionPreset[]
-  fields: Asked
-  child: SessionPreset | null
-}) {
-  const marked = presets.filter((preset) => presetHolds(preset.fields, fields))
-  if (marked.length === 0 && child === null) return null
-  return (
-    <div className="flex flex-col gap-sm">
-      {marked.map((preset) => (
-        <p key={preset.name} className="text-caption text-fg-2">
-          <span className="font-semibold text-fg">{preset.name}</span>
-          {': '}
-          {presetSays(preset)}
-        </p>
-      ))}
-      {child && (
-        <ChildAge age={typeof fields.child === 'number' ? fields.child : 0} />
-      )}
-    </div>
-  )
 }
 
 /** The child Programa the form starts with, its fields as it set them;

@@ -5,12 +5,17 @@ import {
 } from '#/content/session-edit'
 import type { SessionEditPage } from '#/platform/session-edit'
 import { searchTagsFor } from '#/content/tag-search'
+import { useCallback, useState, type FormEvent } from 'react'
 import { usePanel } from './dj-panel'
 import { SessionFrame } from './session-frame'
 import { useHydrated } from './kit/fetch-form'
 import {
+  ACTION_BAR,
+  ACTION_BAR_LINE,
   Constraints,
   Duration,
+  presentOf,
+  requestOf,
   SeriesOrder,
   useChosenFilms,
 } from './new-session'
@@ -21,9 +26,11 @@ import { RequestChoices } from './request-choices'
 import { PresentChild } from './present-child'
 import { youngestPresent } from './youngest-present'
 import { sessionListState } from './session-list-state'
-import { startingTags } from './tag-chips'
+import { startingTags, tagsSummary } from './tag-chips'
+import { movedSteps } from './preset-summary'
+import { SESSIONS } from './sessions.copy'
 import { SaveProgram } from './programs'
-import { AttendeeOptions, RedoingStatus, useRedoing } from './session-attendees'
+import { AttendeeOptions, useRedoing } from './session-attendees'
 import { Alert, TextField } from './person-parts'
 import { buttonVariants } from './session-actions'
 import { SESSION_EDIT } from './session-edit.copy'
@@ -83,6 +90,18 @@ const childShown = (
     ? { ...page, fields: { ...page.fields, child: undefined } }
     : page
 
+/** The form's data, read when it comes into the page and at each change
+ * of a field: what the save bar compares (#1166). */
+function useFormData() {
+  const [data, setData] = useState<FormData | null>(null)
+  const start = useCallback((form: HTMLFormElement | null) => {
+    if (form) setData(new FormData(form))
+  }, [])
+  const listen = (event: FormEvent<HTMLFormElement>) =>
+    setData(new FormData(event.currentTarget))
+  return { data, start, listen, read: setData }
+}
+
 function SessionEditForm({
   page,
   refusal,
@@ -94,13 +113,16 @@ function SessionEditForm({
 }) {
   const path = sessionEditPath(page.id)
   const { redoing, onSubmit } = useRedoing()
+  const { data, start, listen, read } = useFormData()
   return (
     <form
+      ref={start}
       method="post"
       action={`${path}/enviar`}
       aria-label={SESSION_EDIT.label}
       className="flex flex-col gap-3xl"
       onSubmit={onSubmit}
+      onChange={listen}
     >
       {/* Enter in any field saves the edit: the first submit button is the
           one Enter presses, and "Salvar como Programa" sits above Salvar,
@@ -122,17 +144,67 @@ function SessionEditForm({
         page={childShown(page)}
         refusal={refusal}
         programSaved={programSaved}
+        data={data}
+        onData={read}
+        redoing={redoing}
       />
-      {/* The screen's one velvet button, as every primary (#1090). */}
-      <button
-        type="submit"
-        disabled={redoing}
-        className={buttonVariants({ variant: 'big' })}
-      >
-        {SESSION_EDIT.submit}
-      </button>
-      <RedoingStatus redoing={redoing} />
     </form>
+  )
+}
+
+/** What the form asks now, an item each: who is coming, by name, then the
+ * request as the night line says it. */
+const askedOf = (
+  data: FormData,
+  people: Exclude<SessionEditPage, string>['people'],
+  extras: Parameters<typeof requestOf>[1],
+) => [
+  ...presentOf(data).map(
+    (slug) => people.find((p) => p.person === slug)?.name ?? slug,
+  ),
+  ...requestOf(data, extras),
+]
+
+/** The save bar, pinned to the window's foot as Nova Sessão's Recomendar
+ * (#1166): the screen's one velvet button, a thumb away however long the
+ * form, and a line of what this edit changes so far, against the form as
+ * it came (`asked` now, `base` then; both null before the JavaScript).
+ * While it posts, the line says the list is being redone (#1084). */
+function SaveBar({
+  asked,
+  base,
+  redoing,
+}: {
+  asked: readonly string[] | null
+  base: readonly string[] | null
+  redoing: boolean
+}) {
+  const line = redoing
+    ? SESSIONS.editAttendees.redoing
+    : asked && base
+      ? SESSION_EDIT.changed(
+          asked.filter((item) => !base.includes(item)),
+          base.filter((item) => !asked.includes(item)),
+        )
+      : ''
+  return (
+    <div data-action-bar="" className={ACTION_BAR}>
+      <div className="flex flex-wrap items-center gap-md">
+        <p role="status" className={ACTION_BAR_LINE}>
+          {line}
+        </p>
+        <button
+          type="submit"
+          disabled={redoing}
+          className={buttonVariants({
+            variant: 'primary',
+            className: 'ml-auto shrink-0',
+          })}
+        >
+          {SESSION_EDIT.submit}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -185,20 +257,42 @@ type EditFieldsProps = {
   page: Exclude<SessionEditPage, string>
   refusal: SessionEditRefusal | undefined
   programSaved: boolean
+  /** The form's data, as it stands; null before the JavaScript. */
+  data: FormData | null
+  /** The list filters changed: the form's data with them. */
+  onData: (data: FormData) => void
+  redoing: boolean
 }
 
 /** The request, Nova Sessão's screen (#1157): the card with the kind, read
- * only, the Climas and "Salvar como Programa"; the time; "Ajustar", the
- * one sheet with the Painel, the filters, "Parecido com", who made the
- * film and the Restrições; and the words last. The sheet comes open when
- * a refusal is about a field in it. */
-function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
+ * only, the Climas with "Salvar como Programa", and the time (#1166); the
+ * words; "Ajustar", the one sheet with the Painel, the filters, "Parecido
+ * com", who made the film and the Restrições; and the save bar. The sheet
+ * comes open when a refusal is about a field in it. */
+function EditFields({
+  page,
+  refusal,
+  programSaved,
+  data,
+  onData,
+  redoing,
+}: EditFieldsProps) {
   const asked = page.fields
   const live = useHydrated()
   const panel = usePanel(page.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, page.popularTags),
   )
   const films = useChosenFilms(asked.similar?.join(','))
+  const now =
+    data &&
+    askedOf(data, page.people, {
+      steps: movedSteps(page.sliders, panel.steps),
+      tags: tagsSummary(panel.chips.chips),
+      similar: films.chosen.map((film) => film.label ?? film.id),
+    })
+  // The form as it came: the first reading of it.
+  const [base, setBase] = useState<readonly string[] | null>(null)
+  if (base === null && now !== null) setBase(now)
   return (
     <>
       <RequestChoices
@@ -208,8 +302,8 @@ function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
         chosen={asked.moods}
         sliders={page.sliders}
         save={<SaveProgram refusal={refusal} saved={programSaved} />}
+        time={<Duration maxDuration={asked.maxDuration} />}
       />
-      <Duration maxDuration={asked.maxDuration} />
       <TextField
         name="pedido"
         label={SESSION_EDIT.words}
@@ -223,6 +317,7 @@ function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
         lists={page.lists}
         initial={sessionListState(asked)}
         kind={page.kind}
+        onChange={onData}
         show={adjustRefused(refusal)}
         similarLabels={films.chosen.map((film) => film.label ?? film.id)}
         similar={
@@ -235,6 +330,7 @@ function EditFields({ page, refusal, programSaved }: EditFieldsProps) {
           </>
         }
       />
+      <SaveBar asked={now} base={base} redoing={redoing} />
     </>
   )
 }
