@@ -168,7 +168,7 @@ export const None: Story = {
   },
 }
 
-/** The shared row alone: with the poster, and with the title's initial. */
+/** The shared row alone: with the poster, and with the title on the tape. */
 export const Rows: Story = {
   render: () => {
     const [found] = 'found' in SEARCH_ANSWER ? [SEARCH_ANSWER.found] : []
