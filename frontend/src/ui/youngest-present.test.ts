@@ -1,7 +1,7 @@
 // "Por causa de" (#1116): which child names the Restrição. The stories play
 // the box on the form (`present-child.stories.tsx`).
 import { expect, it } from 'vite-plus/test'
-import { youngestPresent } from './present-child'
+import { youngestPresent } from './youngest-present'
 
 it('a tie goes to the first offered', () => {
   expect(

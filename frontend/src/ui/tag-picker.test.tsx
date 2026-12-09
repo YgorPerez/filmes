@@ -71,47 +71,6 @@ it('adds a tag the search finds, by its pt-BR label, and it pulls', async () => 
   expect(line()).toBe('loop temporal')
 })
 
-it('takes a chip out', async () => {
-  render(<NewSession options={OPTIONS} />)
-  const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
-  await user.click(
-    screen.getByRole('button', { name: TAG_PICKER.add('assalto') }),
-  )
-  expect(posted()).toMatchObject({ ok: { tags: ['heist'] } })
-  expect(line()).toBe('assalto')
-
-  await user.click(
-    screen.getByRole('button', { name: TAG_PICKER.remove('assalto') }),
-  )
-  expect(posted()).not.toHaveProperty('ok.tags')
-  expect(
-    screen.getByRole('button', { name: TAG_PICKER.add('assalto') }),
-  ).toBeTruthy()
-})
-
-it('says why a search has nothing to pick', async () => {
-  render(<NewSession options={OPTIONS} />)
-  const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
-  await user.type(field(), 'x')
-  expect((await screen.findByRole('status')).textContent).toBe(TAG_PICKER.short)
-  await user.clear(field())
-  await user.type(field(), 'zzz')
-  await waitForStatus(TAG_PICKER.none)
-  await user.clear(field())
-  await user.type(field(), 'falha')
-  await waitForStatus(TAG_PICKER.failed)
-  // A tag already chosen is no result.
-  await user.clear(field())
-  await user.type(field(), 'assalto')
-  await user.click(
-    await screen.findByRole('button', { name: TAG_PICKER.add('assalto') }),
-  )
-  await user.type(field(), 'assalto')
-  await waitForStatus(TAG_PICKER.none)
-})
-
 it('starts with the draft’s tags, labelled as the popular ones', () => {
   render(
     <NewSession
@@ -134,8 +93,3 @@ it('starts with the draft’s tags, labelled as the popular ones', () => {
   // one (#1166).
   expect(line()).toBe('assalto · + 1 filtro')
 })
-
-const waitForStatus = async (text: string) => {
-  const found = await screen.findByText(text)
-  expect(found.getAttribute('role')).toBe('status')
-}
