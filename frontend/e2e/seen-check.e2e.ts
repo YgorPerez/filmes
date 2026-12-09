@@ -42,9 +42,11 @@ async function markAndSend(
       await expect(box).toBeChecked({ timeout: 1000 })
     }).toPass()
   }
+  // The shared Escala de nota, under the grid (#1226).
   await grid
-    .getByRole('combobox', { name: `Nota para ${label(films[0]!)}` })
-    .selectOption('9')
+    .getByRole('group', { name: `Nota para ${label(films[0]!)}` })
+    .getByRole('radio', { name: 'Nota 9' })
+    .check({ force: true })
   await expect(grid.getByText('3 marcados')).toBeVisible()
   await grid.getByRole('button', { name: 'Pronto' }).click()
 }
@@ -125,8 +127,10 @@ test('Quim marks three films on the Session link and the next version has none o
     await markAndSend(grid, opened.films)
 
     await expect(quim).toHaveURL(/vistos=feito/u)
+    // The three were on her list, and the line says they left (#1226).
+    await expect(quim).toHaveURL(/saiu=3/u)
     await expect(quim.getByRole('status').first()).toContainText(
-      'Já vistos salvos',
+      '3 filmes que você marcou saíram da lista',
     )
     await expect(grid).toHaveCount(0)
     await expectGone(
