@@ -93,7 +93,7 @@ test('a download that fails shows the page with the reason, not a file', async (
   // The login ran out while the page was open: the link goes to log in.
   // The page first ends what it still reads behind it: a read that lands
   // after the cookies are gone fails with "Dono required", and the page
-  // gives way to "A fita enroscou" before the click.
+  // gives way to "Esta página não abriu" before the click.
   await page.waitForLoadState('networkidle')
   await page.context().clearCookies()
   await section(page, 'Notas')
