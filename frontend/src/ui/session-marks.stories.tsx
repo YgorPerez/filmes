@@ -54,7 +54,14 @@ const meta = { component: Marks } satisfies Meta<typeof Marks>
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const All: Story = {}
+/** One acrescentar shows as it is, with no fold. */
+export const All: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('+ chegou a Ana')).toBeVisible()
+    await expect(canvas.queryByText('pedido anterior')).toBeNull()
+  },
+}
 
 /** Two acrescentares: the last shows, the earlier folds behind "pedido
  * anterior" (#1092). */
@@ -70,6 +77,7 @@ export const EarlierAdditions: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('+ nada de terror')).toBeVisible()
     await expect(canvas.getByText('+ chegou a Ana')).not.toBeVisible()
+    await expect(canvas.getByText('+ nada de terror').closest('details')).toBeNull()
     await userEvent.click(canvas.getByText('pedido anterior'))
     await expect(canvas.getByText('+ chegou a Ana')).toBeVisible()
   },

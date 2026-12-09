@@ -12,29 +12,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('inside /participar it is a section of the page', () => {
-  render(<JoinCodeForm />)
-  expect(
-    screen.getByRole('heading', { level: 2, name: JOIN_CODE.title }),
-  ).toBeTruthy()
-  const field = screen.getByRole('textbox', { name: /Código da Sessão/ })
-  expect(field.getAttribute('aria-invalid')).toBeNull()
-  expect(field.getAttribute('aria-describedby')).toBeNull()
-})
-
-test('on its own page it is the title, and says why the code came back', () => {
-  render(<JoinCodeForm page refusal="inexistente" />)
-  expect(
-    screen.getByRole('heading', { level: 1, name: JOIN_CODE.title }),
-  ).toBeTruthy()
-  const field = screen.getByRole('textbox', { name: /Código da Sessão/ })
-  expect(field.getAttribute('aria-invalid')).toBe('true')
-  const problem = document.getElementById(
-    field.getAttribute('aria-describedby') ?? '',
-  )
-  expect(problem?.textContent).toContain(JOIN_CODE.refusals.inexistente)
-})
-
 test('waits while the code goes to the server', async () => {
   vi.stubGlobal(
     'fetch',

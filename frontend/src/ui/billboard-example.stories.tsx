@@ -31,8 +31,45 @@ export const Visitor: Story = {
     // Nothing to mark or send: the way on is the sign-in.
     await expect(page.queryByRole('button')).toBeNull()
     await expect(
+      canvasElement.querySelector('form, input, textarea, select, img'),
+    ).toBeNull()
+    await expect(
       page.getByRole('link', { name: EXAMPLE.cta.signIn }),
     ).toHaveAttribute('href', '/auth/google')
+    await expect(canvasElement.querySelector('a[href="/entrar"]')).toBeTruthy()
+  },
+}
+
+/** What the made-up night says: each film's facts, why each Presente would
+ * like it, the Votos and the film they led to. */
+export const VisitorReads: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const text = canvasElement.textContent
+    await expect(text).toContain('2019 · 1h52 · Aventura · Comédia')
+    await expect(text).toContain(
+      'Iara: deu 10 de 10 a As Horas Lentas (2021), também de Helena Prado',
+    )
+    await expect(text).toContain('Fonte: Letterboxd da Iara')
+    await expect(
+      page.getAllByRole('img', { name: 'Força forte' })[0],
+    ).toBeVisible()
+    await expect(
+      page.getAllByRole('img', { name: 'Força moderada' })[0],
+    ).toBeVisible()
+    // The film a line names is set apart from the scores around it.
+    await expect(
+      [...canvasElement.querySelectorAll('cite')].map((c) => c.textContent),
+    ).toContain('As Horas Lentas')
+    await expect(text).toContain('previsto · Iara 8,6 · Teo 8,1')
+    await expect(text).toContain(EXAMPLE.withoutFact('Iara'))
+    for (const film of EXAMPLE.films)
+      for (const vote of film.votes)
+        await expect(text).toContain(EXAMPLE.voteLabel(vote))
+    await expect(text).toContain('Iara: sim, em 1º lugar')
+    await expect(text).toContain(`${EXAMPLE.tonight.label}Sal & Ferrugem`)
+    await expect(text).toContain(EXAMPLE.dropped)
+    await expect(text).toContain('Esta noite é inventada')
   },
 }
 
@@ -45,5 +82,9 @@ export const SignedIn: Story = {
       '/',
       '/',
     ])
+    // A Dono who opened it is never led to the sign-in.
+    await expect(
+      canvasElement.querySelector('a[href="/auth/google"], a[href="/entrar"]'),
+    ).toBeNull()
   },
 }

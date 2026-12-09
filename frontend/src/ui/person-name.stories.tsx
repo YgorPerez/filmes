@@ -15,6 +15,16 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** What the name's form posts. */
+const fields = (canvasElement: HTMLElement) =>
+  Object.fromEntries(
+    new FormData(
+      within(canvasElement)
+        .getByRole('button', { name: 'Salvar nome' })
+        .closest('form')!,
+    ),
+  )
+
 export const Prefilled: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -29,6 +39,8 @@ export const Saved: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Nome salvo.')).toBeVisible()
+    // Meu gosto's slip stays on the page: no `voltar`.
+    await expect(fields(canvasElement).voltar).toBeUndefined()
   },
 }
 
@@ -62,5 +74,11 @@ export const GuideQuestion: Story = {
     await expect(
       canvas.getByText(/Outra Pessoa já tem esse nome/),
     ).toBeVisible()
+    // Prefilled, posting `renomear` and coming back home.
+    await expect(fields(canvasElement)).toMatchObject({
+      acao: 'renomear',
+      voltar: 'inicio',
+      nome: 'Ana',
+    })
   },
 }

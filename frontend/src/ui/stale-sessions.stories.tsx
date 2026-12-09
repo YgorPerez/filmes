@@ -21,6 +21,32 @@ export const TwoSessions: Story = {
     await expect(
       canvas.getAllByRole('button', { name: 'Não vimos nada' }),
     ).toHaveLength(2)
+    await expect(
+      canvas.getAllByRole('link', { name: 'Contar como foi' })[0],
+    ).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/sessoes\/2026-11-21-teo\/contar$/u),
+    )
+    // "Não vimos nada" deletes the Sessão keeping taste, and comes back.
+    const form = canvas
+      .getAllByRole('button', { name: 'Não vimos nada' })[0]!
+      .closest('form')!
+    await expect(form).toHaveAttribute(
+      'action',
+      '/sessoes/2026-11-21-teo/excluir',
+    )
+    await expect(Object.fromEntries(new FormData(form))).toEqual({
+      modo: 'keep_taste',
+      voltar: '/',
+    })
+  },
+}
+
+/** No stale Sessão: nothing on the page. */
+export const NoSession: Story = {
+  args: { sessions: [] },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).toBeEmptyDOMElement()
   },
 }
 

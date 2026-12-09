@@ -20,6 +20,25 @@ export const WithFacts: Story = {
     await expect(within(dialog).queryAllByRole('radio')).toHaveLength(
       args.hasFacts ? 2 : 0,
     )
+    const form = dialog.querySelector('form')!
+    await expect(form).toHaveAttribute('action', args.action)
+    await expect(
+      within(dialog).getByRole('button', { name: 'Excluir Sessão' }),
+    ).toHaveAttribute('type', 'submit')
+    if (args.hasFacts) {
+      // The choice goes as `modo`.
+      await userEvent.click(
+        within(dialog).getByRole('radio', { name: /^Apagar tudo/u }),
+      )
+      await expect(Object.fromEntries(new FormData(form))).toEqual({
+        modo: 'erase',
+      })
+    }
+    // Cancelar only closes.
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Cancelar' }),
+    )
+    await expect(dialog).not.toBeVisible()
   },
 }
 

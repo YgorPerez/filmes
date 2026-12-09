@@ -22,12 +22,24 @@ export const FormField: Story = {
     name: 'nota',
     defaultValue: 8,
     none: 'sem Nota',
+    formValue: (n) => `${n}/10`,
     hint: 'Sua Nota atual: 8 (Letterboxd). Ela já vem marcada; mude se quiser.',
   },
+  decorators: [
+    (Story) => (
+      <form>
+        <Story />
+      </form>
+    ),
+  ],
   play: async ({ canvasElement }) => {
     const group = within(canvasElement).getByRole('group', {
       name: RATING_SCALE.label,
     })
+    const posted = () =>
+      new FormData(canvasElement.querySelector('form')!).get('nota')
+    // Ten Notas and "sem Nota".
+    await expect(within(group).getAllByRole('radio')).toHaveLength(11)
     await expect(
       within(group).getByRole('radio', { name: RATING_SCALE.option(8) }),
     ).toBeChecked()
@@ -37,12 +49,26 @@ export const FormField: Story = {
     await expect(
       within(group).getByRole('radio', { name: RATING_SCALE.option(3) }),
     ).toBeChecked()
+    // The form posts the Nota as the screen asks, and nothing for "sem Nota".
+    await expect(posted()).toBe('3/10')
+    await userEvent.click(within(group).getByRole('radio', { name: 'sem Nota' }))
+    await expect(posted()).toBe('')
   },
 }
 
 /** No Nota yet: "sem Nota" marked. */
 export const Empty: Story = {
   args: { name: 'nota', none: 'sem Nota' },
+}
+
+/** The group named as the screen says it, the name unseen. */
+export const OwnLabel: Story = {
+  args: { label: 'Sua nota, de 1 a 10', showLabel: false },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('group', { name: 'Sua nota, de 1 a 10' }),
+    ).toBeVisible()
+  },
 }
 
 /** The buttons, with the Nota held here as Dar notas holds it. */
