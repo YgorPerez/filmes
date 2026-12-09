@@ -439,7 +439,7 @@ O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece 
 _Evitar_: assistido, histórico
 
 **Favorito** [favorite, `favoritesSet`]:
-Um dos até 4 filmes que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660).
+Um dos até 4 filmes que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660). É público com o Perfil dela, e a página do filme diz quem o tem entre os Favoritos (#1174).
 _Evitar_: preferido, top 4
 
 **Abertura no Stremio** [stremio_open, `stremioOpened`]:

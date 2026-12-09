@@ -1640,6 +1640,19 @@ export {
   type SearchProfilesInput,
 } from './social/people-search.ts'
 export {
+  LISTS_WITH_FILM_PAGE_SIZE,
+  listsWithFilm,
+  type ListWithFilm,
+  type ListsWithFilm,
+  type ListsWithFilmInput,
+} from './social/lists-with-film.ts'
+export {
+  FAVORITED_BY_MAX,
+  favoritedBy,
+  type FavoritedBy,
+  type FavoritedByInput,
+} from './social/favorited-by.ts'
+export {
   friendsWatched,
   type FriendEntry,
   type FriendWatched,

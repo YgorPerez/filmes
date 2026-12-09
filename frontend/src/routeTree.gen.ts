@@ -94,6 +94,7 @@ import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sess
 import { Route as FeedbackSessaoEnviarRouteImport } from './routes/feedback/$sessao/enviar'
 import { Route as FilmeIdIndexRouteImport } from './routes/filme/$id/index'
 import { Route as FilmeIdAcaoRouteImport } from './routes/filme/$id/acao'
+import { Route as FilmeIdListasRouteImport } from './routes/filme/$id/listas'
 import { Route as GaleriaAvaliarEnviarRouteImport } from './routes/galeria/avaliar/enviar'
 import { Route as ImportarPessoaIndexRouteImport } from './routes/importar/$pessoa/index'
 import { Route as ImportarPessoaAcaoRouteImport } from './routes/importar/$pessoa/acao'
@@ -110,6 +111,7 @@ import { Route as PessoasPessoaAcaoRouteImport } from './routes/pessoas/$pessoa/
 import { Route as PessoasPessoaReivindicacaoRouteImport } from './routes/pessoas/$pessoa/reivindicacao'
 import { Route as PessoasPessoaStremioRouteImport } from './routes/pessoas/$pessoa/stremio'
 import { Route as PessoasNovaEnviarRouteImport } from './routes/pessoas/nova/enviar'
+import { Route as SerieIdListasRouteImport } from './routes/serie/$id_.listas'
 import { Route as SessoesSessaoEditarPresentesRouteImport } from './routes/sessoes/$sessao/editar-presentes'
 import { Route as SessoesSessaoExcluirRouteImport } from './routes/sessoes/$sessao/excluir'
 import { Route as SessoesSessaoHojeRouteImport } from './routes/sessoes/$sessao/hoje'
@@ -570,6 +572,11 @@ const FilmeIdAcaoRoute = FilmeIdAcaoRouteImport.update({
   path: '/filme/$id/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FilmeIdListasRoute = FilmeIdListasRouteImport.update({
+  id: '/filme/$id/listas',
+  path: '/filme/$id/listas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GaleriaAvaliarEnviarRoute = GaleriaAvaliarEnviarRouteImport.update({
   id: '/galeria/avaliar/enviar',
   path: '/galeria/avaliar/enviar',
@@ -654,6 +661,11 @@ const PessoasPessoaStremioRoute = PessoasPessoaStremioRouteImport.update({
 const PessoasNovaEnviarRoute = PessoasNovaEnviarRouteImport.update({
   id: '/pessoas/nova/enviar',
   path: '/pessoas/nova/enviar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SerieIdListasRoute = SerieIdListasRouteImport.update({
+  id: '/serie/$id_/listas',
+  path: '/serie/$id/listas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SessoesSessaoEditarPresentesRoute =
@@ -906,6 +918,7 @@ export interface FileRoutesByFullPath {
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/filme/$id/acao': typeof FilmeIdAcaoRoute
+  '/filme/$id/listas': typeof FilmeIdListasRoute
   '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
@@ -918,6 +931,7 @@ export interface FileRoutesByFullPath {
   '/pessoas/$pessoa/reivindicacao': typeof PessoasPessoaReivindicacaoRoute
   '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
+  '/serie/$id/listas': typeof SerieIdListasRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
@@ -1039,6 +1053,7 @@ export interface FileRoutesByTo {
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/filme/$id/acao': typeof FilmeIdAcaoRoute
+  '/filme/$id/listas': typeof FilmeIdListasRoute
   '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
@@ -1051,6 +1066,7 @@ export interface FileRoutesByTo {
   '/pessoas/$pessoa/reivindicacao': typeof PessoasPessoaReivindicacaoRoute
   '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
+  '/serie/$id/listas': typeof SerieIdListasRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
@@ -1175,6 +1191,7 @@ export interface FileRoutesById {
   '/casas/nova/enviar': typeof CasasNovaEnviarRoute
   '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
   '/filme/$id/acao': typeof FilmeIdAcaoRoute
+  '/filme/$id/listas': typeof FilmeIdListasRoute
   '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
   '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
   '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
@@ -1187,6 +1204,7 @@ export interface FileRoutesById {
   '/pessoas/$pessoa/reivindicacao': typeof PessoasPessoaReivindicacaoRoute
   '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
   '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
+  '/serie/$id_/listas': typeof SerieIdListasRoute
   '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
@@ -1311,6 +1329,7 @@ export interface FileRouteTypes {
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
     | '/filme/$id/acao'
+    | '/filme/$id/listas'
     | '/galeria/avaliar/enviar'
     | '/importar/$pessoa/acao'
     | '/meu-gosto/como-escolhe/enviar'
@@ -1323,6 +1342,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/reivindicacao'
     | '/pessoas/$pessoa/stremio'
     | '/pessoas/nova/enviar'
+    | '/serie/$id/listas'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
     | '/sessoes/$sessao/hoje'
@@ -1444,6 +1464,7 @@ export interface FileRouteTypes {
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
     | '/filme/$id/acao'
+    | '/filme/$id/listas'
     | '/galeria/avaliar/enviar'
     | '/importar/$pessoa/acao'
     | '/meu-gosto/como-escolhe/enviar'
@@ -1456,6 +1477,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/reivindicacao'
     | '/pessoas/$pessoa/stremio'
     | '/pessoas/nova/enviar'
+    | '/serie/$id/listas'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
     | '/sessoes/$sessao/hoje'
@@ -1579,6 +1601,7 @@ export interface FileRouteTypes {
     | '/casas/nova/enviar'
     | '/feedback/$sessao/enviar'
     | '/filme/$id/acao'
+    | '/filme/$id/listas'
     | '/galeria/avaliar/enviar'
     | '/importar/$pessoa/acao'
     | '/meu-gosto/como-escolhe/enviar'
@@ -1591,6 +1614,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/reivindicacao'
     | '/pessoas/$pessoa/stremio'
     | '/pessoas/nova/enviar'
+    | '/serie/$id_/listas'
     | '/sessoes/$sessao/editar-presentes'
     | '/sessoes/$sessao/excluir'
     | '/sessoes/$sessao/hoje'
@@ -1687,6 +1711,7 @@ export interface RootRouteChildren {
   CasasNovaEnviarRoute: typeof CasasNovaEnviarRoute
   FeedbackSessaoEnviarRoute: typeof FeedbackSessaoEnviarRoute
   FilmeIdAcaoRoute: typeof FilmeIdAcaoRoute
+  FilmeIdListasRoute: typeof FilmeIdListasRoute
   GaleriaAvaliarEnviarRoute: typeof GaleriaAvaliarEnviarRoute
   ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
   MeuGostoComoEscolheEnviarRoute: typeof MeuGostoComoEscolheEnviarRoute
@@ -1695,6 +1720,7 @@ export interface RootRouteChildren {
   PessoasPessoaReivindicacaoRoute: typeof PessoasPessoaReivindicacaoRoute
   PessoasPessoaStremioRoute: typeof PessoasPessoaStremioRoute
   PessoasNovaEnviarRoute: typeof PessoasNovaEnviarRoute
+  SerieIdListasRoute: typeof SerieIdListasRoute
   SessoesSessaoEditarPresentesRoute: typeof SessoesSessaoEditarPresentesRoute
   SessoesSessaoExcluirRoute: typeof SessoesSessaoExcluirRoute
   SessoesSessaoHojeRoute: typeof SessoesSessaoHojeRoute
@@ -2317,6 +2343,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FilmeIdAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/filme/$id/listas': {
+      id: '/filme/$id/listas'
+      path: '/filme/$id/listas'
+      fullPath: '/filme/$id/listas'
+      preLoaderRoute: typeof FilmeIdListasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/galeria/avaliar/enviar': {
       id: '/galeria/avaliar/enviar'
       path: '/galeria/avaliar/enviar'
@@ -2427,6 +2460,13 @@ declare module '@tanstack/react-router' {
       path: '/pessoas/nova/enviar'
       fullPath: '/pessoas/nova/enviar'
       preLoaderRoute: typeof PessoasNovaEnviarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/serie/$id_/listas': {
+      id: '/serie/$id_/listas'
+      path: '/serie/$id/listas'
+      fullPath: '/serie/$id/listas'
+      preLoaderRoute: typeof SerieIdListasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sessoes/$sessao/editar-presentes': {
@@ -2835,6 +2875,7 @@ const rootRouteChildren: RootRouteChildren = {
   CasasNovaEnviarRoute: CasasNovaEnviarRoute,
   FeedbackSessaoEnviarRoute: FeedbackSessaoEnviarRoute,
   FilmeIdAcaoRoute: FilmeIdAcaoRoute,
+  FilmeIdListasRoute: FilmeIdListasRoute,
   GaleriaAvaliarEnviarRoute: GaleriaAvaliarEnviarRoute,
   ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,
   MeuGostoComoEscolheEnviarRoute: MeuGostoComoEscolheEnviarRoute,
@@ -2843,6 +2884,7 @@ const rootRouteChildren: RootRouteChildren = {
   PessoasPessoaReivindicacaoRoute: PessoasPessoaReivindicacaoRoute,
   PessoasPessoaStremioRoute: PessoasPessoaStremioRoute,
   PessoasNovaEnviarRoute: PessoasNovaEnviarRoute,
+  SerieIdListasRoute: SerieIdListasRoute,
   SessoesSessaoEditarPresentesRoute: SessoesSessaoEditarPresentesRoute,
   SessoesSessaoExcluirRoute: SessoesSessaoExcluirRoute,
   SessoesSessaoHojeRoute: SessoesSessaoHojeRoute,

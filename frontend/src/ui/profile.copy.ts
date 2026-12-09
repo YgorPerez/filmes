@@ -22,6 +22,12 @@ export const PROFILE = {
     lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
     settings: { label: 'Perfil público', hint: 'Abrir ou fechar o Perfil' },
   },
+  /** Her Favoritos (#1174): "O Farol de Areia (2012)". */
+  favorites: {
+    title: 'Favoritos',
+    titled: (title: string, year: number | null) =>
+      year === null ? title : `${title} (${year})`,
+  },
   /** No Lista and no Diário entry to show (#929). */
   nothingYet: 'Nada público no Diário nem nas Listas ainda.',
   diary: {

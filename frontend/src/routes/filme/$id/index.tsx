@@ -2,6 +2,7 @@ import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { filmSearch } from '#/content/film-action'
 import {
   readFilmPage,
+  readFilmSocial,
   readFriendsWatched,
   readTitleFrame,
   readWatchProviders,
@@ -25,17 +26,19 @@ export const Route = createFileRoute('/filme/$id/')({
   // What the last action did (#473), or why not.
   validateSearch: filmSearch,
   loader: async ({ params, context: { owner } }) => {
-    const [page, friends, providers, [alert, origin]] = await Promise.all([
-      readFilmPage({ data: params.id }),
-      // Null with nobody logged in.
-      readFriendsWatched({ data: params.id }),
-      readWatchProviders({ data: params.id }),
-      readTitleFrame(owner),
-    ])
+    const [page, friends, providers, social, [alert, origin]] =
+      await Promise.all([
+        readFilmPage({ data: params.id }),
+        // Null with nobody logged in.
+        readFriendsWatched({ data: params.id }),
+        readWatchProviders({ data: params.id }),
+        readFilmSocial({ data: params.id }),
+        readTitleFrame(owner),
+      ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'show')
       throw redirect({ href: titlePath(page.id, 'show'), statusCode: 301 })
-    return { page, friends, providers, alert, origin }
+    return { page, friends, providers, social, alert, origin }
   },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => TITLE_HEADERS,
@@ -70,7 +73,8 @@ function FilmNotFound() {
 }
 
 function FilmRoute() {
-  const { page, friends, providers, alert, origin } = Route.useLoaderData()
+  const { page, friends, providers, social, alert, origin } =
+    Route.useLoaderData()
   const { feito, erro } = Route.useSearch()
   const { owner, path, signIn } = useFrame()
   return (
@@ -79,6 +83,7 @@ function FilmRoute() {
         page={page}
         friends={friends}
         providers={providers}
+        social={social}
         notice={feito}
         refusal={erro}
         address={`${origin}${path}`}

@@ -1,6 +1,7 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import {
   readFilmPage,
+  readFilmSocial,
   readTitleFrame,
   readWatchProviders,
   TITLE_HEADERS,
@@ -19,15 +20,16 @@ import { OpenShell } from '#/ui/shell'
 export const Route = createFileRoute('/serie/$id')({
   validateSearch: showSearch,
   loader: async ({ params, context: { owner } }) => {
-    const [page, providers, [alert, origin]] = await Promise.all([
+    const [page, providers, social, [alert, origin]] = await Promise.all([
       readFilmPage({ data: params.id }),
       readWatchProviders({ data: params.id }),
+      readFilmSocial({ data: params.id }),
       readTitleFrame(owner),
     ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'film')
       throw redirect({ href: titlePath(page.id, 'film'), statusCode: 301 })
-    return { page, providers, alert, origin }
+    return { page, providers, social, alert, origin }
   },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => TITLE_HEADERS,
@@ -62,13 +64,14 @@ function ShowNotFound() {
 }
 
 function ShowRoute() {
-  const { page, providers, alert, origin } = Route.useLoaderData()
+  const { page, providers, social, alert, origin } = Route.useLoaderData()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
       <FilmScreen
         page={page}
         providers={providers}
+        social={social}
         done={readShowDone(Route.useSearch())}
         address={`${origin}${path}`}
         visitor={!owner}
