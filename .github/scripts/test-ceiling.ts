@@ -12,13 +12,16 @@
 //   a file above it both times fails (#1190, the owner's decision of
 //   2026-12-09).
 //
-// The full suite (`pnpm check`) calls it after Vitest, with the JSON report
-// each suite writes to `coverage/test-durations.json`:
+// The full suite calls it after Vitest, with the JSON report each suite
+// writes to `coverage/test-durations.json`, once per half of `pnpm check`
+// (`check:app`, `check:engine`: CI runs each in its own job, #1192). The
+// list is read only for the packages whose report came, so the engine's
+// half does not say to take the frontend's files out:
 //   node .github/scripts/test-ceiling.ts <report.json>...
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 
 export type Duration = { file: string; seconds: number }
 export type Ceiling = Record<string, number>
@@ -93,6 +96,23 @@ export function judgeDurations({
 /** The packages with a suite of their own, the longest path first; a file
  * of none of them is the root's. */
 const PACKAGES = ['packages/mcp-server', 'packages/engine', 'frontend']
+/** The package a path from the root is in; `''` is the root's. */
+const packageOf = (path: string) =>
+  PACKAGES.find((p) => path.startsWith(`${p}/`)) ?? ''
+
+/** The listed files of the packages whose reports came. */
+export function ceilingOf(
+  ceiling: Ceiling,
+  reports: string[],
+  root: string,
+): Ceiling {
+  const packages = new Set(
+    reports.map((path) => packageOf(relative(root, resolve(path)))),
+  )
+  return Object.fromEntries(
+    Object.entries(ceiling).filter(([file]) => packages.has(packageOf(file))),
+  )
+}
 const REPORT = ['--reporter=json']
 const OUTPUT = '--outputFile.json='
 
@@ -101,7 +121,7 @@ const OUTPUT = '--outputFile.json='
 export function rerunFiles(files: string[], root: string): Duration[] {
   const groups = new Map<string, string[]>()
   for (const file of files) {
-    const pkg = PACKAGES.find((p) => file.startsWith(`${p}/`)) ?? ''
+    const pkg = packageOf(file)
     const local = pkg === '' ? file : file.slice(pkg.length + 1)
     groups.set(pkg, [...(groups.get(pkg) ?? []), local])
   }
@@ -169,9 +189,11 @@ export function runCeiling({
   const first = reports.flatMap((path) =>
     readDurations(JSON.parse(readFileSync(path, 'utf8')), root),
   )
-  const ceiling: Ceiling = JSON.parse(
-    readFileSync(join(root, CEILING_FILE), 'utf8'),
-  ).ceiling
+  const ceiling = ceilingOf(
+    JSON.parse(readFileSync(join(root, CEILING_FILE), 'utf8')).ceiling,
+    reports,
+    root,
+  )
   const slow = [
     ...new Set(
       judgeDurations({ durations: first, ceiling }).above.map((d) => d.file),

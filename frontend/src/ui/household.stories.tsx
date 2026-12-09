@@ -28,6 +28,66 @@ export const Members: Story = {
     await expect(remove.getBoundingClientRect().height).toBeGreaterThanOrEqual(
       44,
     )
+    await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Casa do Bruno',
+    )
+    await expect(
+      canvas.getByText('3 pessoas · criada por Bruno em 1 nov 2026'),
+    ).toBeVisible()
+    const members = within(
+      canvas.getByRole('region', { name: 'Quem está' }),
+    ).getAllByRole('listitem')
+    await expect(members.map((m) => m.textContent)).toEqual([
+      'BBrunoDonovocê · último Dono',
+      'IIaraTirar',
+      'TTeoTirar',
+    ])
+    // The last Dono has no "Tirar"; the others post their slug.
+    const out = canvas.getByRole<HTMLFormElement>('form', {
+      name: 'Tirar Iara da Casa',
+    })
+    await expect(out).toHaveAttribute('action', '/casas/casa-do-bruno/acao')
+    await expect([...new FormData(out)]).toEqual([
+      ['acao', 'tirar'],
+      ['pessoa', 'iara'],
+    ])
+    // The Sessões da Casa sit after the Serviços.
+    await expect(
+      canvas.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
+    ).toEqual(['Quem está', 'Serviços', 'Sessões da Casa'])
+  },
+}
+
+/** Putting one of the others in: no one is picked until she picks
+ * (#938); and the rename starts from the name. */
+export const PutInAndRename: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const add = within(canvas.getByRole('form', { name: 'Pôr na Casa' }))
+    await expect(add.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Escolha uma Pessoa',
+      'Quim',
+      'Vera',
+    ])
+    const pick = add.getByRole('combobox')
+    await expect(pick).toHaveValue('')
+    await expect(pick).toBeRequired()
+    const rename = canvas.getByRole('form', { name: 'Renomear' })
+    await expect(within(rename).getByRole('textbox')).toHaveValue(
+      'Casa do Bruno',
+    )
+  },
+}
+
+/** Another member's page: the last Dono is named, and is not her. */
+export const SeenByAnotherMember: Story = {
+  args: { self: 'iara' },
+  play: async ({ canvasElement }) => {
+    const bruno = within(canvasElement)
+      .getAllByRole('listitem')
+      .find((row) => row.textContent?.includes('Bruno'))
+    await expect(bruno?.textContent).toContain('último Dono')
+    await expect(bruno?.textContent).not.toContain('você')
   },
 }
 
@@ -44,17 +104,57 @@ export const Delete: Story = {
   },
 }
 
-export const Added: Story = { args: { notice: 'posta' } }
+export const Added: Story = {
+  args: { notice: 'posta' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Pessoa posta na Casa.',
+    )
+  },
+}
 
 export const NameRefused: Story = { args: { refusal: 'nome-longo' } }
 
-export const LastOwner: Story = { args: { refusal: 'ultimo-dono' } }
+/** A refused name opens the rename, with why. */
+export const NameMissing: Story = {
+  args: { refusal: 'nome' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('A Casa precisa de um nome.'),
+    ).toBeVisible()
+    await expect(
+      canvasElement.ownerDocument.getElementById('renomear'),
+    ).toHaveAttribute('open')
+  },
+}
+
+/** A refusal that is not about the name goes at the top. */
+export const LastOwner: Story = {
+  args: { refusal: 'ultimo-dono' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      'último Dono',
+    )
+  },
+}
 
 export const Everyone: Story = {
   args: { household: { ...HOUSEHOLD, others: [] } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('Todas as Pessoas já estão nesta Casa.'),
+    ).toBeVisible()
+  },
 }
 
-export const Unavailable: Story = { args: { household: null } }
+export const Unavailable: Story = {
+  args: { household: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      'Não deu',
+    )
+  },
+}
 
 /** The Padrões (#489), between the members and the bottom folds. */
 export const WithDefaults: Story = {

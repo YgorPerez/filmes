@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { SLOW_ENGINE_TESTS } from './affected.ts'
 import { envWithoutHookGit } from './git-env.ts'
 import { chooseTarget, verifyPush } from './verify-push.ts'
 
@@ -55,11 +56,15 @@ function repositories() {
 }
 
 function fakeRun(fail: (command: string[]) => boolean = () => false) {
-  const runs: { command: string[]; folder: string }[] = []
+  const runs: {
+    command: string[]
+    folder: string
+    env?: NodeJS.ProcessEnv
+  }[] = []
   return {
     runs,
-    run: (command: string[], folder: string) => {
-      runs.push({ command, folder })
+    run: (command: string[], folder: string, env?: NodeJS.ProcessEnv) => {
+      runs.push(env ? { command, folder, env } : { command, folder })
       return fail(command) ? 1 : 0
     },
   }
@@ -103,7 +108,7 @@ describe('verifyPush', () => {
       'pnpm exec vp',
     ])
     expect(runs[0]?.command).toContain(spec)
-    expect(runs[1]).toEqual({
+    expect(runs[1]).toMatchObject({
       command: [
         'pnpm',
         'exec',
@@ -117,6 +122,30 @@ describe('verifyPush', () => {
       folder: clone,
     })
     expect(said.join('\n')).toMatch(/origin\/spec\/9-x/)
+  })
+
+  it('tells Vitest which slow engine tests the plan leaves out', () => {
+    const { clone, commit } = repositories()
+    const pushed = (file: string) => {
+      const { run, runs } = fakeRun()
+      verifyPush({
+        root: clone,
+        remote: 'origin',
+        input: line('refs/heads/ticket/10-y', commit(file)),
+        run,
+        say: () => {},
+        env: {},
+      })
+      return runs
+        .filter((r) => r.command.includes('vp'))
+        .map((r) => r.env?.FILMES_TEST_SKIP)
+    }
+
+    expect(pushed('packages/mcp-server/src/tools/x.ts')).toEqual([
+      SLOW_ENGINE_TESTS.join(' '),
+    ])
+    // The same push now carries a change to the load.
+    expect(pushed('packages/engine/src/rebuild/x.ts')).toEqual(['', '', ''])
   })
 
   it("the branch's second push tests only what came after the first", () => {

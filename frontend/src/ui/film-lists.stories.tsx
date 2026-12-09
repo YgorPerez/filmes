@@ -51,6 +51,9 @@ export const WithLists: Story = {
     await expect(page.getByRole('status')).toHaveTextContent(
       MY_LISTS_COPY.done.criada,
     )
+    await expect(
+      page.getByRole('textbox', { name: 'Título' }).closest('form'),
+    ).toHaveAttribute('action', '/lista/criar')
   },
 }
 
@@ -78,5 +81,30 @@ export const Unavailable: Story = {
     await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
       MY_LISTS_COPY.unavailable,
     )
+  },
+}
+
+/** A Lista just deleted, its id escaped in the link of one that stays. */
+export const Deleted: Story = {
+  args: { lists: [list('faróis-1', 'Faróis')], done: 'excluida' },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('status')).toHaveTextContent('Lista excluída.')
+    await expect(page.getByRole('link', { name: /^Faróis/ })).toHaveAttribute(
+      'href',
+      '/listas/far%C3%B3is-1',
+    )
+  },
+}
+
+/** A refusal while the engine is down: both are said. */
+export const RefusedAndUnavailable: Story = {
+  args: { lists: null, done: undefined, refusal: 'titulo' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement)
+        .getAllByRole('alert')
+        .map((a) => a.textContent),
+    ).toEqual([MY_LISTS_COPY.refusals.titulo, MY_LISTS_COPY.unavailable])
   },
 }

@@ -42,7 +42,10 @@ const press = (canvasElement: HTMLElement) =>
   )
 
 export const WithShareSheet: Story = {
-  beforeEach: () => browser(sheet),
+  beforeEach: () => {
+    writeText.mockClear()
+    return browser(sheet)
+  },
   play: async ({ canvasElement }) => {
     await press(canvasElement)
     await expect(sheet).toHaveBeenCalledWith({
@@ -50,6 +53,11 @@ export const WithShareSheet: Story = {
       text: 'Vem escolher o filme de hoje:',
       url: URL_,
     })
+    // The sheet took it: nothing on the clipboard, nothing said.
+    await expect(writeText).not.toHaveBeenCalled()
+    await expect(
+      canvasElement.querySelector('[role="status"]')?.textContent,
+    ).toBe('')
   },
 }
 

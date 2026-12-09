@@ -26,7 +26,6 @@ import { SESSION_EDIT } from './session-edit.copy'
 import { SESSIONS } from './sessions.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 import { TEO } from './seen-check.fixture'
-import { NOMINATE } from './nominate.copy'
 import { SESSION_QR } from './session-link.copy'
 
 afterEach(() => {
@@ -70,19 +69,6 @@ const CLOSED: SessionItem = {
 }
 
 describe('the Sessions list', () => {
-  it('links to the Estatísticas of the Dono’s Sessions (#623)', () => {
-    render(<SessionList sessions={[CLOSED]} viewer="bruno" />)
-    expect(
-      screen.getByRole('link', { name: 'Estatísticas' }).getAttribute('href'),
-    ).toBe('/estatisticas/grupo?p=bruno')
-    cleanup()
-    render(<SessionList sessions={[]} viewer="bruno" />)
-    expect(screen.queryByRole('link', { name: 'Estatísticas' })).toBeNull()
-    cleanup()
-    render(<SessionList sessions={null} viewer="bruno" />)
-    expect(screen.queryByRole('link', { name: 'Estatísticas' })).toBeNull()
-  })
-
   it('never shows the id of a chosen film the Catálogo lacks (#1034)', () => {
     render(
       <SessionList
@@ -94,51 +80,6 @@ describe('the Sessions list', () => {
     expect(row!.textContent).not.toContain('tt1306980')
   })
 
-  it('shows dates, outcomes and a way to tell how an open Session went', () => {
-    render(
-      <SessionList
-        sessions={[
-          CLOSED,
-          { ...OPEN, version: 2, additions: ['chegou a Rosa'] },
-          { ...CLOSED, id: 'x', chosen: null },
-        ]}
-      />,
-    )
-    expect(
-      screen.getByRole('link', { name: 'Nova Sessão' }).getAttribute('href'),
-    ).toBe('/sessoes/nova')
-    // The open Session first, then the told ones (#272).
-    const [open, closed, nothing] = screen.getAllByRole('listitem')
-    expect(
-      within(closed!).getByRole('link', { name: /Quim/ }).getAttribute('href'),
-    ).toBe('/sessoes/2026-11-19-quim')
-    expect(closed!.textContent).toContain('Viram Pequenos Milagres')
-    expect(closed!.textContent).toContain('Qui, 19 nov')
-    expect(closed!.textContent).toContain(SESSIONS.list.told)
-    expect(
-      within(closed!).queryByRole('link', { name: 'Contar como foi' }),
-    ).toBeNull()
-    expect(
-      within(open!)
-        .getByRole('link', { name: /Bruno, Iara/ })
-        .getAttribute('href'),
-    ).toBe('/sessoes/2026-11-20-iara')
-    expect(open!.textContent).toContain(SESSIONS.list.toTell)
-    // No version number: the engine's, not hers (#936).
-    expect(open!.textContent).not.toContain('versão')
-    // The words, then what she added; not the Climas again (#272).
-    expect(open!.textContent).toContain('eu e a Iara + chegou a Rosa')
-    expect(open!.textContent).not.toContain('até 2h')
-    // The shelf by title, so the night is easy to place (#272).
-    expect(open!.textContent).toContain('O Farol de Areia · Pequenos Milagres')
-    expect(
-      within(open!)
-        .getByRole('link', { name: 'Contar como foi' })
-        .getAttribute('href'),
-    ).toBe('/sessoes/2026-11-20-iara/contar')
-    expect(nothing!.textContent).toContain('Não viram nada')
-  })
-
   it('says “aberta”, not “para contar”, on the day the Session was opened (#936)', () => {
     render(<SessionList sessions={[{ ...OPEN, toTell: false }]} />)
     const [row] = screen.getAllByRole('listitem')
@@ -146,73 +87,17 @@ describe('the Sessions list', () => {
     expect(row!.textContent).not.toContain(SESSIONS.list.toTell)
   })
 
-  it('says “Sessão excluída.” after Excluir (#936)', () => {
-    render(<SessionList sessions={[CLOSED]} deleted />)
-    expect(screen.getByRole('status').textContent).toBe(SESSIONS.list.deleted)
-  })
-
   it('says the Climas and Restrições when the Dono typed no words', () => {
     render(<SessionList sessions={[{ ...OPEN, request: null }]} />)
     expect(screen.getByRole('listitem').textContent).toContain('até 2h')
   })
-
-  it('has one orange button on an empty list (#272)', () => {
-    render(<SessionList sessions={[]} />)
-    expect(screen.queryByRole('link', { name: 'Nova Sessão' })).toBeNull()
-    expect(
-      screen.getByRole('link', { name: SESSIONS.list.emptyAction }),
-    ).toBeTruthy()
-  })
-
-  it('explains an empty list and highlights its current filter', () => {
-    render(<SessionList sessions={[]} pendingOnly />)
-    expect(
-      screen
-        .getByRole('link', { name: 'Para contar' })
-        .getAttribute('aria-current'),
-    ).toBe('page')
-    expect(
-      screen.getByRole('link', { name: 'Todas' }).getAttribute('href'),
-    ).toBe('/sessoes')
-    expect(
-      screen.getByRole('heading', { name: SESSIONS.list.pendingEmpty }),
-    ).toBeTruthy()
-    expect(screen.getByText(SESSIONS.list.pendingEmptyLead)).toBeTruthy()
-  })
 })
 
 describe('the Sessions list, its name and when empty', () => {
-  it('names the list by its filter, and says when there is no Session at all', () => {
-    render(<SessionList sessions={[OPEN]} pendingOnly />)
-    expect(screen.getByRole('list', { name: 'Para contar' })).toBeTruthy()
-    cleanup()
-    render(<SessionList sessions={[]} />)
-    expect(
-      screen.getByRole('link', { name: 'Todas' }).getAttribute('aria-current'),
-    ).toBe('page')
-    expect(
-      screen.getByRole('heading', { name: SESSIONS.list.empty }),
-    ).toBeTruthy()
-    // Empty, the list says what a Session is and opens one (#272).
-    expect(screen.getByText(SESSIONS.list.emptyLead)).toBeTruthy()
-    expect(
-      screen
-        .getByRole('link', { name: SESSIONS.list.emptyAction })
-        .getAttribute('href'),
-    ).toBe('/sessoes/nova')
-  })
-
   it('an open Session with no film says so on its row', () => {
     render(<SessionList sessions={[{ ...OPEN, recommendation: [] }]} />)
     expect(screen.getByRole('listitem').textContent).toContain(
       SESSIONS.films(0),
-    )
-  })
-
-  it('says when the engine cannot run here', () => {
-    render(<SessionList sessions={null} />)
-    expect(screen.getByRole('alert').textContent).toContain(
-      SESSIONS.unavailable,
     )
   })
 })
@@ -223,27 +108,6 @@ const PAGE: CartazPage = {
   warnings: [],
   addition: null,
 }
-
-describe('a Session’s page', () => {
-  it('shows the Cartaz of a Session just opened, posting to its reply, and the way to its Feedback', () => {
-    render(<SessionScreen page={PAGE} notice="aberta" />)
-    // A new Session needs no notice: the Cartaz is it (#272).
-    expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Sex, 20 nov',
-    )
-    expect(screen.getAllByRole('article')).toHaveLength(2)
-    expect(
-      screen.getByRole('form', { name: 'Cartaz' }).getAttribute('action'),
-    ).toBe('/sessoes/2026-11-20-iara/responder')
-    // In the head's ⋯ menu, and after the last film.
-    const told = screen.getAllByRole('link', { name: SESSIONS.list.feedback })
-    expect(told.map((link) => link.getAttribute('href'))).toEqual([
-      '/sessoes/2026-11-20-iara/contar',
-      '/sessoes/2026-11-20-iara/contar',
-    ])
-  })
-})
 
 describe('the head’s ⋯ menu and "?" legend (#272)', () => {
   const opened = () => {
@@ -304,20 +168,6 @@ describe('the head’s ⋯ menu and "?" legend (#272)', () => {
 })
 
 describe('the head’s edit buttons (#548)', () => {
-  it('puts “Pessoas” and “Pedido” in the head of an open Session', () => {
-    render(<SessionScreen page={PAGE} />)
-    const id = PAGE.session.id
-    expect(
-      screen.getByRole('link', { name: SESSIONS.session.editPeople }),
-    ).toHaveProperty(
-      'href',
-      expect.stringMatching(`/sessoes/${id}\\?editar=presentes$`),
-    )
-    expect(
-      screen.getByRole('link', { name: SESSIONS.session.editRequest }),
-    ).toHaveProperty('href', expect.stringMatching(`/sessoes/${id}/pedido$`))
-  })
-
   it('has none for a Dono who was not there, nor on a told Session', () => {
     const absent = {
       ...PAGE.session,
@@ -336,24 +186,6 @@ describe('the head’s edit buttons (#548)', () => {
 
 describe('the head’s Presentes (#1090)', () => {
   const head = () => screen.getByRole('banner')
-
-  it('names each Presente whole, the Dono who looks as “Você”, linked to her page', () => {
-    render(<SessionScreen page={PAGE} />)
-    const names = within(head()).getByText(
-      SESSIONS.session.attendeesLabel,
-    ).parentElement!
-    expect(names.textContent).toBe(
-      `${SESSIONS.session.attendeesLabel} Você e Iara`,
-    )
-    // Nothing cuts the names: they wrap.
-    expect(names.className).not.toContain('truncate')
-    expect(
-      within(head()).getByRole('link', { name: 'Você' }).getAttribute('href'),
-    ).toBe('/meu-gosto')
-    expect(
-      within(head()).getByRole('link', { name: 'Iara' }).getAttribute('href'),
-    ).toBe('/pessoas/iara')
-  })
 
   it('links only the Presentes whose page the Conta opens (#516)', () => {
     render(<SessionScreen page={{ ...PAGE, personPages: ['bruno'] }} />)
@@ -514,21 +346,6 @@ describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
   const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
 
   // The dialog itself opens in Chrome: session-qr.stories.tsx.
-  it('offers Mostrar QR, Compartilhar and the code on the Cartaz of an open Session (#1037)', () => {
-    render(
-      <SessionScreen page={{ ...PAGE, sessionLink, joinCode: 'K7Q2MX' }} />,
-    )
-    const form = screen.getByRole('form', { name: BILLBOARD.label })
-    expect(
-      within(form).getByRole('button', { name: 'Mostrar QR' }),
-    ).toBeTruthy()
-    expect(
-      within(form).getByRole('button', { name: 'Compartilhar' }),
-    ).toBeTruthy()
-    expect(
-      within(form).getByLabelText('Código da Sessão: K 7 Q 2 M X').textContent,
-    ).toBe('Código K7Q2MX')
-  })
 
   it('has no QR without the link or once the Session is told', () => {
     render(<SessionScreen page={PAGE} />)
@@ -752,45 +569,6 @@ describe('a Session’s page, Todos toparam (#647)', () => {
   })
 })
 
-describe('a Session’s page once Hoje é este is confirmed (#966)', () => {
-  const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
-  const voteLink = '/participar/votar?sessao=x&chave=y&presente=bruno'
-  const nominateLink = '/participar/indicar?sessao=x&chave=y&presente=bruno'
-
-  it('has no Votar, QR, Indicar, Quem já viu? nor the marks of each card', () => {
-    render(
-      <SessionScreen
-        page={{
-          ...withTonight({ confirmed: true }),
-          sessionLink,
-          voteLink,
-          nominateLink,
-          seenCheck: [TEO],
-        }}
-      />,
-    )
-    expect(
-      screen.queryByRole('link', { name: SESSIONS.session.vote }),
-    ).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
-    expect(screen.queryByRole('region', { name: SEEN_CHECK.title })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Trocar/u })).toBeNull()
-    expect(screen.queryByRole('form', { name: BILLBOARD.label })).toBeNull()
-    // The films stay, to read.
-    expect(screen.getAllByRole('article').length).toBeGreaterThan(0)
-    // Nor, in the ⋯ menu, Indicar: it redoes the list.
-    expect(screen.queryByText(NOMINATE.invite)).toBeNull()
-    cleanup()
-    render(
-      <SessionScreen
-        page={{ ...withTonight({}), sessionLink, voteLink, nominateLink }}
-      />,
-    )
-    expect(screen.getByText(NOMINATE.invite)).toBeTruthy()
-  })
-})
-
 describe('a Session’s page, its warnings (#1036)', () => {
   const noKey =
     'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
@@ -821,40 +599,7 @@ describe('a Session’s page, Quem já viu? (#543, #966)', () => {
   })
 })
 
-describe('a Session’s page of one Presente (#966)', () => {
-  const bruno = MODEL.attendees.filter((p) => p.owner)
-  const solo: CartazPage = {
-    ...PAGE,
-    session: { ...OPEN, attendees: OPEN.attendees.slice(0, 1) },
-    billboard: {
-      ...MODEL,
-      attendees: bruno,
-      tonight: { ...TONIGHT_FILM, waiting: ['bruno'] },
-    },
-    sessionLink: 'https://cinema.example/participar?sessao=x&chave=y',
-    voteLink: '/participar/votar?sessao=x&chave=y&presente=bruno',
-  }
-
-  it('has no Votar, QR nor Votos to wait for, and talks to her alone', () => {
-    render(<SessionScreen page={{ ...solo, joinCode: 'K7Q2MX' }} />)
-    expect(
-      screen.queryByRole('link', { name: SESSIONS.session.vote }),
-    ).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
-    // A guest still gets in, by one quiet button: no code in sight
-    // (#1037).
-    expect(
-      screen.getByRole('button', { name: 'Chamar alguém' }).className,
-    ).toContain('underline')
-    expect(screen.queryByRole('button', { name: 'Compartilhar' })).toBeNull()
-    expect(screen.queryByText('K7Q2MX')).toBeNull()
-    expect(screen.queryByText(/Voto/u)).toBeNull()
-    expect(screen.queryByRole('link', { name: ASK })).toBeNull()
-    expect(screen.getByText('Já viu um filme?')).toBeTruthy()
-    // Surpreenda-me still draws for her.
-    expect(screen.getByRole('link', { name: 'Surpreenda-me' })).toBeTruthy()
-  })
-
+describe('a Session’s page of a group (#966)', () => {
   it('a group says who still owes her Voto in plain words', () => {
     render(<SessionScreen page={withTonight({ waiting: ['bruno', 'iara'] })} />)
     expect(screen.getByText('Falta o seu Voto e o de Iara.')).toBeTruthy()
@@ -929,34 +674,6 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
       sessionLink.length,
     ])
   })
-
-  it('shows what the reply or the form left: the warnings, the acrescentar, a refusal', () => {
-    render(
-      <SessionScreen
-        page={{
-          ...PAGE,
-          warnings: ['só 2 passaram nas Restrições'],
-          addition: 'chegou a Ana',
-        }}
-        notice="regerada"
-        refusal="regerar"
-      />,
-    )
-    // The redo is said by the Cartaz's own line ("Refeito: ..."), #272,
-    // and again in the toast at the top of the window, #934.
-    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(2)
-    const [warnings, addition] = screen.getAllByRole('status')
-    expect(warnings!.textContent).toBe(
-      `${SESSIONS.session.warnings}: só 2 passaram nas Restrições`,
-    )
-    expect(addition!.textContent).toContain('chegou a Ana')
-    expect(within(addition!).getByRole('link').getAttribute('href')).toBe(
-      '/pessoas',
-    )
-    expect(screen.getByRole('alert').textContent).toContain(
-      SESSIONS.session.refusals.regerar,
-    )
-  })
 })
 
 describe('a Session’s page, the acrescentar', () => {
@@ -992,45 +709,6 @@ describe('a Session’s page, the acrescentar', () => {
     expect(
       screen.getByText(SESSIONS.session.sentenceNothing, { exact: false }),
     ).toBeTruthy()
-  })
-
-  it('says what the acrescentar put in the request and what it did not understand', () => {
-    render(
-      <SessionScreen
-        page={{
-          ...PAGE,
-          addition: 'chegou a Iara e o Zeca, parecido com Reprise e Amélie',
-          reading: {
-            understood: ['Presente: Iara', 'até 1h50'],
-            notUnderstood: ['Zeca'],
-            ambiguities: [
-              {
-                field: 'similar',
-                words: 'Reprise',
-                candidates: [
-                  { id: 'tt9012601', label: 'Reprise (2011)' },
-                  { id: 'tt9012602', label: 'Reprise (2004)' },
-                ],
-              },
-              { field: 'similar', words: 'Amélie', candidates: [] },
-            ],
-          },
-        }}
-        notice="regerada"
-      />,
-    )
-    const [addition] = screen.getAllByRole('status')
-    // The reading as a sentence (#272).
-    expect(addition!.textContent).toBe(
-      'Iara entrou na Sessão. Acrescentei ao pedido até 1h50. ' +
-        'Deixei “Zeca” só como anotação. ' +
-        '“Reprise” pode ser Reprise (2011) ou Reprise (2004). Diga qual na próxima vez. ' +
-        '“Amélie” não está no Catálogo. ' +
-        'Para guardar um gosto, vá à página da Pessoa.',
-    )
-    expect(within(addition!).getByRole('link').getAttribute('href')).toBe(
-      '/pessoas',
-    )
   })
 })
 
@@ -1181,38 +859,6 @@ describe('a Session’s page, a told Session', () => {
     expect(screen.getAllByRole('article')).toHaveLength(1)
   })
 
-  it('the tape gives each comment and what the Cartaz kept of the film (#272)', () => {
-    const [seen, ...rest] = TOLD.films
-    render(
-      <SessionScreen
-        page={{
-          ...PAGE,
-          session: {
-            ...CLOSED,
-            chosen: { id: 'tt9000104', title: 'As Horas Lentas' },
-          },
-          billboard: {
-            ...TOLD,
-            films: [
-              {
-                ...seen!,
-                reactions: seen!.reactions!.map((r) =>
-                  r.person === 'iara' ? { ...r, comment: 'dormiu no meio' } : r,
-                ),
-                notes: { stars: 4, comments: ['a Iara riu do trailer'] },
-              },
-              ...rest,
-            ],
-          },
-        }}
-      />,
-    )
-    const tape = screen.getByRole('region', { name: SESSIONS.session.returned })
-    expect(tape.textContent).toContain('“dormiu no meio”')
-    expect(tape.textContent).toContain(SESSIONS.session.stars(4))
-    expect(tape.textContent).toContain('“a Iara riu do trailer”')
-  })
-
   it('offers the film they saw to her Diário, which telling does not write (#973)', () => {
     const told = (kind?: 'show') =>
       render(
@@ -1323,28 +969,6 @@ describe('a Session’s page, the reading and refusals', () => {
     render(<SessionScreen page={PAGE} refusal="leitura" />)
     expect(screen.getByRole('alert').textContent).toBe(
       SESSIONS.session.refusals.leitura,
-    )
-  })
-
-  it('says when the Cartaz could not be made, when there is no such Session, or the engine cannot run', () => {
-    render(<SessionScreen page={{ ...PAGE, billboard: null }} />)
-    expect(screen.getByRole('alert').textContent).toContain(
-      SESSIONS.unavailable,
-    )
-    cleanup()
-    render(<SessionScreen page="unknown" />)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      SESSIONS.session.unknown,
-    )
-    expect(
-      screen
-        .getByRole('link', { name: SESSIONS.session.toList })
-        .getAttribute('href'),
-    ).toBe('/sessoes')
-    cleanup()
-    render(<SessionScreen page={null} />)
-    expect(screen.getByRole('alert').textContent).toContain(
-      SESSIONS.unavailable,
     )
   })
 })

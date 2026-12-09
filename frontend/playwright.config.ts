@@ -77,11 +77,13 @@ const appEnv = (
   ].join(' ')
 
 // Playwright starts the web servers one after the other: the first file's
-// builds the app, and the others serve that build.
+// builds the app, and the others serve that build. With `E2E_BUILT`, the
+// build is already there (CI builds in a step of its own, #1192).
+const build = process.env.E2E_BUILT ? '' : 'pnpm build && '
 const appServers = E2E_FILES.map((file, index) => {
   const server = serverOf(file)
   return {
-    command: `${index === 0 ? 'pnpm build && ' : ''}${appEnv(server, file)} node .output/server/index.mjs`,
+    command: `${index === 0 ? build : ''}${appEnv(server, file)} node .output/server/index.mjs`,
     url: `${server.origin}/entrar`,
     reuseExistingServer: false,
     stdout: 'ignore' as const,
@@ -108,6 +110,11 @@ export default defineConfig({
   projects: [
     {
       name: 'mobile',
+      // The phone runs only the tests whose assertions depend on its layout
+      // (the bottom tabs, a sheet, a sticky bar, the swipe, a capture at
+      // 390), tagged `@layout`; `E2E_ALL_MOBILE=1` runs it on every test,
+      // as the night does (#1193).
+      grep: process.env.E2E_ALL_MOBILE === '1' ? undefined : /@layout/u,
       use: { ...devices['Pixel 7'], channel: 'chrome' },
     },
     {

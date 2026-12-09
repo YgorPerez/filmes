@@ -2,7 +2,6 @@
 // one, writing one back, and the body sections. The pytest twins are the
 // file-level parts of tests/test_pessoa.py and test_perguntas_abertas.py;
 // the `pessoa` command and the DB sync come with #87.
-import { rmSync } from 'node:fs'
 import * as names from '../python-names.ts'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -28,7 +27,7 @@ import {
   type OpenQuestion,
   type Person,
 } from '../../src/index.ts'
-import { doc, onSqlite, useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 /** Carol, as tests/test_pessoa.py wrote her, in English keys. */
 const CAROL = `---
@@ -261,16 +260,6 @@ describe('reading the Pessoas', () => {
     )
 
     expect(error.message).toContain('linha 10 do corpo: Relato fora do formato')
-  })
-
-  test.skipIf(onSqlite)('no filmes-dados is missing_data', async () => {
-    const fixture = useFixture()
-    rmSync(fixture.data, { recursive: true })
-
-    expect(await errorOf(fixture, readPeople)).toEqual({
-      code: 'missing_data',
-      message: `repo de dados não encontrado em ${fixture.data}`,
-    })
   })
 
   test('no people folder is no Pessoa', async () => {

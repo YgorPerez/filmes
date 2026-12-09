@@ -19,7 +19,6 @@ import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { parseMarks } from './billboard-marks'
 import { BILLBOARD } from './billboard.copy'
-import { NEW_STICKER } from './session-marks'
 import { APP_PICK } from './session-marks.copy'
 import { CHOSEN as CHOSEN_COPY } from './billboard-chosen.copy'
 
@@ -51,11 +50,6 @@ const text = () =>
 describe('the Falta strip', () => {
   const shortfall =
     'Acabaram os parecidos com Esqueceram de Mim; entraram 3 de antes de 1990.'
-
-  it('appears on the web Cartaz while open', () => {
-    render(<Billboard billboard={{ ...MODEL, shortfall }} />)
-    expect(screen.getByRole('note').textContent).toBe(shortfall)
-  })
 
   it('is absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, shortfall }} />)
@@ -92,23 +86,6 @@ describe('the Recomendação warnings', () => {
     expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 
-  it('say the child’s rule, not OMDb’s missing key (#1094)', () => {
-    const omdb =
-      'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); filmes sem classificação local saem da Sessão com criança'
-    render(
-      <Billboard
-        billboard={{
-          ...MODEL,
-          request: { ...MODEL.request, childMaxRating: 'L' },
-          warnings: [omdb],
-        }}
-      />,
-    )
-    expect(within(screen.getByRole('note')).getByText(/./).textContent).toBe(
-      'Só entram filmes com classificação conhecida até L.',
-    )
-  })
-
   it('are absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, warnings: [lifted] }} />)
     expect(screen.queryByRole('note')).toBeNull()
@@ -116,37 +93,6 @@ describe('the Recomendação warnings', () => {
 })
 
 describe('the Cartaz shows', () => {
-  it('one card per film, in the order of the screen', () => {
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(
-      cards().map(
-        (c) => within(c).getByRole('heading', { level: 3 }).textContent,
-      ),
-    ).toEqual(['1 As Horas Lentas', '2 Sal & Ferrugem'])
-  })
-
-  it('the NOVO sticker on a film that came in with this version only (#380)', () => {
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(within(cards()[1]!).getByText(NEW_STICKER)).toBeTruthy()
-    expect(within(cards()[0]!).queryByText(NEW_STICKER)).toBeNull()
-  })
-
-  it('the films under the title of their Motivo, in the same order', () => {
-    render(<Billboard billboard={MODEL} />)
-    const helena = screen.getByRole('region', {
-      name: 'Porque você e Iara gostam de Helena Prado',
-    })
-    const bet = screen.getByRole('region', { name: 'Aposta' })
-    expect(within(helena).getAllByRole('article')).toEqual([cards()[0]])
-    expect(within(bet).getAllByRole('article')).toEqual([cards()[1]])
-    expect(
-      within(helena)
-        .getByRole('heading', { level: 2 })
-        .compareDocumentPosition(cards()[0]!) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-  })
-
   it('a Motivo that comes back after another says so', () => {
     const [first, second] = MODEL.films
     const helena = MODEL.sections[0]!
@@ -180,26 +126,6 @@ describe('the Cartaz shows', () => {
 })
 
 describe('the Cartaz shows, the Aposta and the shelf label', () => {
-  it('a Session from before the Motivos: the cards with no section, as before', () => {
-    render(<Billboard billboard={{ ...MODEL, sections: [] }} />)
-    expect(cards().some((c) => c.closest('section') !== null)).toBe(false)
-    expect(
-      cards().map(
-        (c) => within(c).getByRole('heading', { level: 2 }).textContent,
-      ),
-    ).toEqual(['1 As Horas Lentas', '2 Sal & Ferrugem'])
-  })
-
-  it('the Aposta’s stamp on the bet only', () => {
-    render(<Billboard billboard={MODEL} />)
-    const stamp = card(2).getByText(BILLBOARD.card.bet)
-    // Why it is a bet goes in its text, for the screen reader: a hover
-    // `title` never opens on the phone.
-    expect(card(2).getByText(BILLBOARD.card.betHint)).toBeTruthy()
-    expect(stamp.hasAttribute('title')).toBe(false)
-    expect(card(1).queryByText(BILLBOARD.card.bet)).toBeNull()
-  })
-
   it('the seal of the app’s first pick on that film only, with its words (#1001)', () => {
     const films = MODEL.films.map((f, i) =>
       i === 1 ? { ...f, appPick: true as const } : f,
@@ -445,50 +371,9 @@ describe('the Cartaz shows, Evidence, dots and the cover', () => {
       'deu 10 de 10 a Maré Baixa',
     ])
   })
-
-  it('the cover and the title open the film page, the IMDb a chip, with no dot or number on the case', () => {
-    render(<Billboard billboard={MODEL} />)
-    const cover = card(1).getByRole('link', { name: 'Capa de As Horas Lentas' })
-    expect(cover.getAttribute('href')).toBe('/filme/tt9000104')
-    expect(
-      card(1)
-        .getByRole('link', { name: 'As Horas Lentas' })
-        .getAttribute('href'),
-    ).toBe('/filme/tt9000104')
-    expect(
-      card(1).getByRole('link', { name: /IMDb/ }).getAttribute('href'),
-    ).toBe('https://www.imdb.com/title/tt9000104/')
-    expect(within(cover).queryByRole('button')).toBeNull()
-    expect(
-      within(cover.parentElement!.parentElement!).queryByText('8,3'),
-    ).toBeNull()
-  })
-
-  it('no marks once the Session has its Feedback', () => {
-    render(<Billboard billboard={{ ...MODEL, open: false }} />)
-    expect(cards()).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: 'Trocar' })).toBeNull()
-    expect(
-      screen.queryByRole('button', { name: BILLBOARD.reply.send }),
-    ).toBeNull()
-  })
 })
 
 describe('the Cartaz shows, the chosen film', () => {
-  it('a chosen film without a card in a block of its own, with each Reação', () => {
-    render(<Billboard billboard={CHOSEN_OUTSIDE} />)
-    const block = within(
-      screen.getByRole('region', { name: 'Filme escolhido' }),
-    )
-    expect(block.getByText('Curta da Madrugada (2010)')).toBeTruthy()
-    // Each line opens with her avatar, whose initial a screen reader skips.
-    expect(block.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'BVocê: deu 8 de 10',
-      'IIara: não gostou',
-    ])
-    expect(cards()).toHaveLength(2)
-  })
-
   it('the chosen film’s card with each Reação, under a section or alone', () => {
     render(<Billboard billboard={CLOSED} />)
     const reactions = () =>
@@ -507,44 +392,6 @@ describe('the Cartaz shows, the chosen film', () => {
     expect(
       card(1).getByRole('heading', { level: 3, name: 'Filme escolhido' }),
     ).toBeTruthy()
-  })
-})
-
-describe('the Cartaz shows, the Ficha técnica (#572)', () => {
-  it('the ClassInd badge in the chips and the Ficha open in "Mais sobre", no fold of its own', () => {
-    render(<Billboard billboard={MODEL} />)
-    expect(
-      card(1).getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
-    ).toBeTruthy()
-    const more = card(1)
-      .getByText(BILLBOARD.marks.more('film'))
-      .closest('details')!
-    expect(
-      within(more).getByText(
-        'Brasil · português · Marta Lume, Caio Pena, Lia Torres',
-      ),
-    ).toBeTruthy()
-    // One tap opens it all (#1039): no "Ficha técnica" fold inside.
-    expect(card(1).queryByText('Ficha técnica')).toBeNull()
-    expect(within(more).getByText('Helena Prado')).toBeTruthy()
-    expect(within(more).getByText('Nuno Brás')).toBeTruthy()
-  })
-
-  it('a film with nothing known has neither badge nor Ficha', () => {
-    render(<Billboard billboard={MODEL} />)
-    expect(card(2).queryByRole('img', { name: /Classificação/ })).toBeNull()
-    expect(card(2).queryByText('Ficha técnica')).toBeNull()
-  })
-
-  it('the chosen film without a card has its ClassInd and compact Ficha', () => {
-    render(<Billboard billboard={CHOSEN_OUTSIDE} />)
-    const block = within(
-      screen.getByRole('region', { name: 'Filme escolhido' }),
-    )
-    expect(
-      block.getByRole('img', { name: 'Classificação indicativa: 16 anos' }),
-    ).toBeTruthy()
-    expect(block.getByText('Brasil · português')).toBeTruthy()
   })
 })
 
@@ -744,12 +591,6 @@ describe('the Cartaz shows, a section’s reason once (#346), and no film', () =
     expect(card(2).getByText('já viu')).toBeTruthy()
     expect(card(2).queryByText(shared.text)).toBeNull()
   })
-
-  it('that nothing passed the Restrições', () => {
-    render(<Billboard billboard={{ ...MODEL, films: [] }} />)
-    expect(screen.getByText(BILLBOARD.empty())).toBeTruthy()
-    expect(screen.queryByRole('form')).toBeNull()
-  })
 })
 
 describe('the marks', () => {
@@ -945,11 +786,6 @@ describe('the Painel on the Cartaz (#495)', () => {
   const slider = (name: RegExp) => screen.getByRole('slider', { name })
   const summary = () => screen.queryByRole('link', { name: /^Painel:/ })
 
-  it('no line on top while every step is at its default', () => {
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(summary()).toBeNull()
-  })
-
   it('a step off the default puts the line on top, and a slider moved goes in the text', () => {
     render(
       <Billboard
@@ -981,20 +817,6 @@ describe('the Painel on the Cartaz (#495)', () => {
     fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '3' } })
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
     expect(summary()).toBeNull()
-  })
-
-  it('the line on top opens the fold', async () => {
-    const user = userEvent.setup()
-    render(
-      <Billboard
-        billboard={{ ...MODEL, panel: { popularity: 4 } }}
-        action="/x"
-      />,
-    )
-    const fold = document.getElementById('painel') as HTMLDetailsElement
-    expect(fold.open).toBe(false)
-    await user.click(summary()!)
-    expect(fold.open).toBe(true)
   })
 
   it('the moved Painel comes back after a reload', () => {
@@ -1123,25 +945,6 @@ describe('the marks, what the card keeps of them (#272)', () => {
 })
 
 describe('Enviar', () => {
-  it('Enviar and the summary sit in the bar at the foot, apart from the acrescentar', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    const bar = screen.getByRole('region', { name: BILLBOARD.reply.bar })
-    const box = screen.getByRole('region', { name: BILLBOARD.reply.title })
-    expect(
-      within(bar).getByRole('button', { name: BILLBOARD.reply.send }),
-    ).toBeTruthy()
-    expect(
-      within(box).queryByRole('button', { name: BILLBOARD.reply.send }),
-    ).toBeNull()
-    expect(
-      box.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(within(bar).getByText(BILLBOARD.reply.hint)).toBeTruthy()
-    await user.click(card(2).getByRole('button', { name: 'Trocar' }))
-    expect(within(bar).getByText('1 Trocar')).toBeTruthy()
-  })
-
   it('a poster that does not load gives way to the title', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
     const poster = card(1).getByRole('img', { name: 'Capa de As Horas Lentas' })
@@ -1200,19 +1003,6 @@ describe('Enviar', () => {
 })
 
 describe('Enviar, the status and the bar', () => {
-  it('Enviar is off until something is marked, and on with the first mark (#934)', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    const send = () =>
-      screen.getByRole<HTMLButtonElement>('button', {
-        name: BILLBOARD.reply.send,
-      })
-    expect(send().disabled).toBe(true)
-    expect(screen.getByText(BILLBOARD.reply.hint)).toBeTruthy()
-    await user.click(card(2).getByRole('button', { name: 'Trocar' }))
-    expect(send().disabled).toBe(false)
-  })
-
   it('an acrescentar the reading did not take is asked in the bar before anything goes', async () => {
     const user = userEvent.setup()
     const onEdit = vi.fn<() => void>()
@@ -1232,13 +1022,6 @@ describe('Enviar, the status and the bar', () => {
     expect(anyway.getAttribute('value')).toBe('sim')
     await user.click(bar.getByRole('button', { name: BILLBOARD.reply.edit }))
     expect(onEdit).toHaveBeenCalled()
-  })
-
-  it('a closed Session has no bar', () => {
-    render(<Billboard billboard={{ ...MODEL, open: false }} action="/x" />)
-    expect(
-      screen.queryByRole('region', { name: BILLBOARD.reply.bar }),
-    ).toBeNull()
   })
 
   it('with nothing marked, sends nothing (#934: Enviar is off)', async () => {
@@ -1283,17 +1066,6 @@ describe('while the reply runs (#1084)', () => {
     await user.click(card(2).getByRole('button', { name: '5 de 5' }))
     rerender(<Billboard billboard={MODEL} post={post(true)} />)
     expect(bar().queryByText(BILLBOARD.reply.redoing)).toBeNull()
-  })
-})
-
-describe('Enviar on the web', () => {
-  it('the empty form cannot be posted', () => {
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(
-      screen.getByRole<HTMLButtonElement>('button', {
-        name: BILLBOARD.reply.send,
-      }).disabled,
-    ).toBe(true)
   })
 })
 

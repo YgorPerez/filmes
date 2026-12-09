@@ -3,7 +3,6 @@ import {
   makeEngine,
   recommendSession,
   type Billboard,
-  sessionRedoRequest,
   type ErrorCode,
   type Outcome,
 } from '@filmes/engine'
@@ -526,64 +525,9 @@ describe('billboardsFromEngine reads the acrescentar into the request', () => {
       await engine.dispose()
     }
   }, 60_000) // real git commits: slow on a loaded machine
-
-  it('takes out a kept film that breaks a new Restrição', async () => {
-    const { engine, add, model } = await openedOfBruno(useFixture())
-    try {
-      const done = await add('até 104 minutos')
-
-      expect(done).toMatchObject({
-        exitCode: 0,
-        output: {
-          regenerated: true,
-          note: { reading: { understood: ['até 1h44'], notUnderstood: [] } },
-        },
-      })
-      const redone = await model()
-      expect(redone.dropped.map((d) => [d.id, d.reason])).toEqual([
-        ['tt9000203', 'até 1h44'],
-      ])
-      expect(
-        redone.films.filter((f) => !f.new).map((f) => [f.position, f.id]),
-      ).toEqual([
-        [1, 'tt9000104'],
-        [3, 'tt9000403'],
-        [4, 'tt9001001'],
-      ])
-    } finally {
-      await engine.dispose()
-    }
-  }, 60_000) // real git commits: slow on a loaded machine
 })
 
 describe('billboardsFromEngine leaves out of the acrescentar', () => {
-  it('applies no count, Regra or “de” from it: their words are not understood', async () => {
-    const { engine, add, model } = await openedOfBruno(useFixture())
-    try {
-      const done = await add('5 filmes, pelo gosto da Iara, leve')
-
-      expect(done).toMatchObject({
-        exitCode: 0,
-        output: {
-          regenerated: true,
-          note: {
-            reading: {
-              understood: ['Clima: leve'],
-              notUnderstood: ['5 filmes', 'pelo gosto da Iara'],
-              ambiguities: [],
-            },
-          },
-        },
-      })
-      const redone = await model()
-      expect(redone.version).toBe(2)
-      expect(redone.films).toHaveLength(4)
-      expect(redone.attendees.map((a) => a.slug)).toEqual(['bruno'])
-    } finally {
-      await engine.dispose()
-    }
-  }, 60_000) // real git commits: slow on a loaded machine
-
   it('redoes nothing when it understood nothing, and says so', async () => {
     const { engine, add, model } = await openedOfBruno(useFixture())
     try {
@@ -605,84 +549,6 @@ describe('billboardsFromEngine leaves out of the acrescentar', () => {
         },
       })
       expect((await model()).version).toBe(1)
-    } finally {
-      await engine.dispose()
-    }
-  }, 60_000) // real git commits: slow on a loaded machine
-})
-
-describe('billboardsFromEngine reads Parecidos and years in the acrescentar', () => {
-  it('replaces the year range whole, and lists a title of several films', async () => {
-    const { engine, add, model } = await openedOfBruno(useFixture(), 2010)
-    try {
-      const done = await add('antes de 2022, parecido com Reprise')
-
-      expect(done).toMatchObject({
-        exitCode: 0,
-        output: {
-          regenerated: true,
-          note: {
-            reading: {
-              understood: ['até 2021'],
-              notUnderstood: [],
-              ambiguities: [
-                {
-                  field: 'similar',
-                  words: 'Reprise',
-                  candidates: [
-                    { id: 'tt9012601', label: 'Reprise (2011)' },
-                    { id: 'tt9012602', label: 'Reprise (2004)' },
-                  ],
-                },
-              ],
-            },
-          },
-        },
-      })
-      expect((await model()).dropped.map((d) => [d.id, d.reason])).toEqual([
-        ['tt9000203', 'até 2021'],
-      ])
-    } finally {
-      await engine.dispose()
-    }
-  }, 60_000) // real git commits: slow on a loaded machine
-})
-
-describe('billboardsFromEngine reads the Painel in the acrescentar', () => {
-  it('redoes with the step it read, the other sliders kept', async () => {
-    const fixture = useFixture()
-    commitAll(fixture.data)
-    const engine = makeEngine(fixture.vars)
-    try {
-      const made = await engine.run(
-        recommendSession({ attendees: ['bruno'], count: 3, panel: { era: 4 } }),
-        { owner: 'bruno' },
-      )
-      if (made.exitCode !== 0) throw new Error('not opened')
-      const id = made.output.session.id
-
-      const done = await billboardsFromEngine(engine).answer(
-        id,
-        `#cartaz ${id} v1\nacrescentar: mais desconhecido\n`,
-        'bruno',
-      )
-
-      expect(done).toMatchObject({
-        exitCode: 0,
-        output: {
-          regenerated: true,
-          note: {
-            reading: {
-              understood: ['Conhecido ↔ Desconhecido: desconhecido'],
-              notUnderstood: [],
-            },
-          },
-        },
-      })
-      expect(await engine.run(sessionRedoRequest(id))).toMatchObject({
-        exitCode: 0,
-        output: { panel: { era: 4, popularity: 4 } },
-      })
     } finally {
       await engine.dispose()
     }

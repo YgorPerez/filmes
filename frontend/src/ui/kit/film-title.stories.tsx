@@ -24,7 +24,12 @@ export const WithOriginal: Story = {
     await expect(
       canvas.getByRole('heading', { name: 'Um Sonho de Liberdade' }),
     ).toBeVisible()
-    await expect(canvas.getByText('The Shawshank Redemption')).toBeVisible()
+    const original = canvas.getByText('The Shawshank Redemption')
+    await expect(original).toBeVisible()
+    // The original is under the heading, not in it, and says no language
+    // the engine did not give.
+    await expect(original.closest('h2')).toBeNull()
+    await expect(original).not.toHaveAttribute('lang')
   },
 }
 
@@ -75,6 +80,21 @@ export const InAList: Story = {
       'href',
       '/filme/tt0069293',
     )
+    await expect(canvas.getByRole('link')).toHaveTextContent('Solaris (1972)')
     await expect(canvas.getByText('Солярис')).toHaveAttribute('lang', 'ru')
+  },
+}
+
+/** A Portuguese original is the page's language: no `lang`. */
+export const PortugueseOriginal: Story = {
+  args: {
+    title: 'Tropa de Elite',
+    original: 'Tropa de Elite 1',
+    originalLanguage: 'pt',
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('Tropa de Elite 1'),
+    ).not.toHaveAttribute('lang')
   },
 }

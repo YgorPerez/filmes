@@ -5,7 +5,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { startingTags, useTagChips } from './tag-chips'
 import { TagPicker } from './tag-picker'
+import { TAG_PICKER } from './tag-picker.copy'
 import { POPULAR_TAGS, searchFixtureTags } from './tag-picker.fixture'
+
+/** The fixture's search, which is down for one word. */
+const search = (text: string) =>
+  text === 'falha' ? Promise.reject(new Error('down')) : searchFixtureTags(text)
 
 /** The picker, its chips held here as the Painel holds them. */
 function Held({
@@ -21,7 +26,7 @@ function Held({
       <TagPicker
         popular={POPULAR_TAGS}
         chips={chips}
-        search={searchFixtureTags}
+        search={search}
         live={live}
       />
     </form>
@@ -68,6 +73,10 @@ export const Remove: Story = {
     await expect(posted(canvasElement, 'tags')).toEqual(['heist'])
     await userEvent.click(canvas.getByRole('button', { name: 'Tirar assalto' }))
     await waitFor(() => expect(posted(canvasElement, 'tags')).toEqual([]))
+    // Out of the chips, it is a suggestion again.
+    await expect(
+      canvas.getByRole('button', { name: 'Pôr assalto' }),
+    ).toBeVisible()
   },
 }
 
@@ -92,5 +101,29 @@ export const Plain: Story = {
       canvas.getByRole('checkbox', { name: 'assalto' }),
     ).toBeChecked()
     await expect(posted(canvasElement, 'tags')).toEqual(['heist'])
+  },
+}
+
+/** Why a search has nothing to pick: too short, no tag, the search down,
+ * or the tag already chosen. */
+export const NothingToPick: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const field = canvas.getByRole('searchbox', { name: TAG_PICKER.label })
+    const says = async (typed: string, text: string) => {
+      await userEvent.clear(field)
+      await userEvent.type(field, typed)
+      await expect(await canvas.findByText(text)).toHaveRole('status')
+    }
+    await says('x', TAG_PICKER.short)
+    await says('zzz', TAG_PICKER.none)
+    await says('falha', TAG_PICKER.failed)
+    await userEvent.clear(field)
+    await userEvent.type(field, 'assalto')
+    await userEvent.click(
+      await canvas.findByRole('button', { name: TAG_PICKER.add('assalto') }),
+    )
+    await expect(field).toHaveValue('')
+    await says('assalto', TAG_PICKER.none)
   },
 }

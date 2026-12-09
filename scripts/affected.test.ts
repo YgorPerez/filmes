@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { planForDiff } from './affected.ts'
+import { planForDiff, SLOW_ENGINE_TESTS } from './affected.ts'
 
 describe('planForDiff', () => {
   it('an app file runs only the app Vitest', () => {
@@ -139,5 +139,49 @@ describe('planForDiff', () => {
 
   it('a full plan runs every e2e spec', () => {
     expect(planForDiff(['pnpm-lock.yaml']).e2e).toBe('all')
+  })
+
+  it('the slow engine tests stay out of a diff that touches neither the evaluation nor the load', () => {
+    for (const file of [
+      'frontend/src/ui/home.tsx',
+      'packages/engine/src/index.ts',
+      'packages/engine/src/runtime/makeEngine.ts',
+      'packages/engine/src/recommendation/rank.ts',
+      'packages/engine/test/evaluation/metrics.test.ts',
+      'packages/mcp-server/src/tools/evaluate.ts',
+      'README.md',
+    ])
+      expect({ file, skip: planForDiff([file]).skip }).toEqual({
+        file,
+        skip: SLOW_ENGINE_TESTS,
+      })
+  })
+
+  it('the evaluation, the load, the config, the fixture or the slow tests themselves run them', () => {
+    for (const file of [
+      'packages/engine/src/evaluation/evaluate.ts',
+      'packages/engine/src/rebuild/steps/index.ts',
+      'packages/engine/src/rebuild/schema/01_catalog.sql',
+      'config/weights.toml',
+      'tests/fixture/catalogo/filmes.csv',
+      'packages/engine/test/fixture.ts',
+      'packages/engine/test/global-setup.ts',
+      'packages/engine/test/evaluation/__snapshots__/evaluate.test.ts.snap',
+      ...SLOW_ENGINE_TESTS,
+    ])
+      expect({
+        file,
+        skip: planForDiff(['frontend/src/ui/home.tsx', file]).skip,
+      }).toEqual({ file, skip: [] })
+  })
+
+  it('a full plan leaves the slow engine tests out too, unless the diff touches what they prove', () => {
+    expect(planForDiff(['pnpm-lock.yaml']).skip).toEqual(SLOW_ENGINE_TESTS)
+    expect(
+      planForDiff([
+        'packages/engine/src/rebuild/rebuild.ts',
+        '.github/workflows/pr.yml',
+      ]),
+    ).toMatchObject({ vitest: expect.arrayContaining(['.']), skip: [] })
   })
 })
