@@ -44,7 +44,7 @@ import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
 import { KitIcon as Icon } from './kit/icon'
-import { plainWarnings } from '#/content/plain-warning'
+import { childLimitOf, plainWarnings } from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
@@ -694,7 +694,7 @@ function SentenceSaid({
 /** The page's warnings the Cartaz's strip does not say already (#550):
  * in plain words, each once (#1036). */
 function pageWarnings(page: CartazPage): string[] {
-  const childMax = page.billboard?.request.childMaxRating
+  const childMax = childLimitOf(page.billboard?.request)
   const strip =
     page.billboard?.open === true
       ? new Set(plainWarnings(page.billboard.warnings ?? [], childMax))

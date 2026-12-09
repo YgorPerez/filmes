@@ -866,6 +866,7 @@ export {
 } from './recommendation/choice-settings.ts'
 export {
   childAges,
+  childBirthYears,
   childBirthYearSet,
   type ChildBirthYearResult,
   type ChildBirthYearSetInput,

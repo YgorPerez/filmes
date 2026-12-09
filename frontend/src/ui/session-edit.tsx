@@ -340,7 +340,13 @@ function EditFields({
         }
         constraints={
           <>
-            <Constraints asked={asked} ours={page.ours} sendHousehold />
+            <Constraints
+              asked={asked}
+              ours={page.ours}
+              sendHousehold
+              people={page.people}
+              attendees={page.attendees}
+            />
             <SeriesOrder asked={asked} />
           </>
         }

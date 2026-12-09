@@ -124,3 +124,15 @@ export const childAges = Effect.gen(function* () {
   }
   return ages as Readonly<Record<string, number>>
 })
+
+/** Each Pessoa who is a child today, by slug, with the year she was born:
+ * what the forms say her age by ("nasceu em 2017", #1212). */
+export const childBirthYears = Effect.gen(function* () {
+  const years: Record<string, number> = {}
+  for (const person of yield* readPeople) {
+    if (person.owner || person.birthYear === undefined) continue
+    if ((yield* childAgeOf(person)) !== null)
+      years[person.slug] = person.birthYear
+  }
+  return years as Readonly<Record<string, number>>
+})
