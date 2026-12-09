@@ -829,8 +829,8 @@ function ReactionChoice({
   return (
     <>
       <div className="clear-left pt-sm">
-        {/* The one scale of a Nota (#923); "sem nota" is a pill below,
-            on the same field. */}
+        {/* The one scale of a Nota (#923), with its anchors (#1215);
+            "sem nota" is a pill below, on the same field. */}
         <RatingScale
           name={name}
           formValue={(n) => `nota:${n}`}
@@ -841,7 +841,6 @@ function ReactionChoice({
               : form.ratingLabel(attendee.name)
           }
           showLabel={false}
-          ends={false}
         />
       </div>
       <ReactionPills attendee={attendee} name={name} value={value} />

@@ -84,7 +84,7 @@ async function markEveryKind(page: Page) {
   await card(page, 1).getByRole('button', { name: 'Nina' }).click()
   await page
     .getByRole('group', { name: 'nota de Nina para o filme 1, de 1 a 10' })
-    .getByRole('button', { name: '8', exact: true })
+    .getByRole('button', { name: 'Nota 8', exact: true })
     .click()
   await page.getByLabel('o que Nina achou do filme 1').fill('lindo')
   await card(page, 2).getByRole('button', { name: 'Trocar' }).click()

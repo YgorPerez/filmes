@@ -58,7 +58,7 @@ test('a Presente opens her signed link and gives her Nota in one tap', async ({
       }),
     ).toBeVisible()
     await snap(her, info, 'como-foi')
-    await her.getByRole('button', { name: '8 de 10' }).click()
+    await her.getByRole('button', { name: 'Nota 8', exact: true }).click()
     await expect(her.getByRole('status')).toHaveText('Anotado: 8 de 10')
     await snap(her, info, 'como-foi-anotado')
     const told = await engineRun((engine) =>
@@ -124,16 +124,17 @@ test('Contar como foi left open merges with the Nota she gave meanwhile (#1074)'
   try {
     const her = await guest.newPage()
     await her.goto(link)
-    await her.getByRole('button', { name: '7 de 10' }).click()
+    await her.getByRole('button', { name: 'Nota 7', exact: true }).click()
     await expect(her.getByRole('status')).toHaveText('Anotado: 7 de 10')
     // Mudar marks the Nota she gave.
     await her.getByRole('link', { name: 'Mudar' }).click()
-    await expect(her.getByRole('button', { name: '1 de 10' })).toBeVisible()
+    await expect(
+      her.getByRole('button', { name: 'Nota 1', exact: true }),
+    ).toBeVisible()
     await snap(her, info, 'como-foi-mudar')
-    await expect(her.getByRole('button', { name: '7 de 10' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await expect(
+      her.getByRole('button', { name: 'Nota 7', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true')
   } finally {
     await guest.close()
   }

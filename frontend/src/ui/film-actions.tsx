@@ -10,8 +10,9 @@ import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
-import { NotaScale } from './ds/nota-scale'
+import { CHOSEN_CHECKED } from './ds/chosen'
 import { PostForm } from './kit/post-form'
+import { RatingScale } from './rating-scale'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { shortDate } from './dates'
 
@@ -258,7 +259,7 @@ function RatingForm({
         <>
           <input type="hidden" name="acao" value="nota" />
           {rating && <input type="hidden" name="substitui" value={rating.id} />}
-          <NotaScale
+          <RatingScale
             label={
               rating
                 ? FILM_ACTIONS.ratingNow(rating.text, shortDate(rating.date))
@@ -447,7 +448,9 @@ function Side({
   children: string
 }) {
   return (
-    <label className="group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg has-checked:border-fg has-checked:bg-lifted has-checked:font-bold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink">
+    <label
+      className={`group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink`}
+    >
       <input
         type="radio"
         name="lado"
