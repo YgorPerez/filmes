@@ -49,6 +49,7 @@ test(
       title: expect.any(String),
       year: expect.any(Number),
       poster: expect.toBeOneOf([null, expect.any(String)]),
+      predicted: expect.toBeOneOf([null, expect.any(Number)]),
     })
   }, 5),
 )
