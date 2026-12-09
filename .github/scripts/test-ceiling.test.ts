@@ -8,7 +8,12 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { judgeDurations, readDurations, runCeiling } from './test-ceiling.ts'
+import {
+  judgeDurations,
+  readDurations,
+  runCeiling,
+  withRerun,
+} from './test-ceiling.ts'
 
 describe('readDurations', () => {
   it('gives each file of a Vitest JSON report its time, relative to the root', () => {
@@ -67,14 +72,24 @@ describe('judgeDurations', () => {
     ).toBe(true)
     const { passes, lines } = judgeDurations({
       durations: [
-        { file: 'packages/engine/test/evaluate.test.ts', seconds: 41 },
+        { file: 'packages/engine/test/evaluate.test.ts', seconds: 45 },
       ],
       ceiling,
     })
     expect(passes).toBe(false)
     expect(lines.join('\n')).toContain(
-      '`packages/engine/test/evaluate.test.ts`: 41 s, and the ceiling is 40 s',
+      '`packages/engine/test/evaluate.test.ts`: 45 s, and the ceiling is 40 s',
     )
+  })
+
+  it('every ceiling has 10% of slack (#1190)', () => {
+    const judge = (seconds: number) =>
+      judgeDurations({
+        durations: [{ file: 'frontend/src/a.test.ts', seconds }],
+        ceiling: {},
+      }).passes
+    expect(judge(5.5)).toBe(true)
+    expect(judge(5.6)).toBe(false)
   })
 
   it('a listed file that got faster passes and asks to lower its time', () => {
@@ -154,7 +169,46 @@ describe('runCeiling', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const { root, report } = clone(6)
     const summary = join(root, 'summary.md')
-    expect(runCeiling({ reports: [report], root, summary })).toBe(1)
-    expect(readFileSync(summary, 'utf8')).toContain('`a.test.ts`: 6 s')
+    const rerun = () => [{ file: 'a.test.ts', seconds: 6.2 }]
+    expect(runCeiling({ reports: [report], root, summary, rerun })).toBe(1)
+    const written = readFileSync(summary, 'utf8')
+    expect(written).toContain('`a.test.ts`: 6 s')
+    expect(written).toContain('Ran again, alone')
+  })
+
+  it('a file above the ceiling once and within it alone passes (#1190)', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { root, report } = clone(9)
+    const asked: string[][] = []
+    const rerun = (files: string[]) => {
+      asked.push(files)
+      return [{ file: 'a.test.ts', seconds: 3 }]
+    }
+    expect(runCeiling({ reports: [report], root, rerun })).toBe(0)
+    expect(asked).toEqual([['a.test.ts']])
+  })
+
+  it('a file that gives no time the second time keeps its first verdict', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { root, report } = clone(9)
+    expect(runCeiling({ reports: [report], root, rerun: () => [] })).toBe(1)
+  })
+})
+
+describe('withRerun', () => {
+  it('takes the slowest of a file’s second runs, and never above the first', () => {
+    const first = [
+      { file: 'a.test.ts', seconds: 9 },
+      { file: 'b.test.ts', seconds: 1 },
+    ]
+    // The engine runs a file once per store.
+    const again = [
+      { file: 'a.test.ts', seconds: 2 },
+      { file: 'a.test.ts', seconds: 4 },
+    ]
+    expect(withRerun(first, again)).toEqual([
+      { file: 'a.test.ts', seconds: 4 },
+      { file: 'b.test.ts', seconds: 1 },
+    ])
   })
 })
