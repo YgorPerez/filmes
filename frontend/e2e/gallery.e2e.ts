@@ -81,69 +81,75 @@ async function scrollUntil(page: Page, done: () => Promise<void>) {
   }).toPass({ timeout: 30_000 })
 }
 
-test('the Galeria narrows by genre and “Não vi”, pages, and opens a film', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
-  await openVia(page, 'Explorar', 'Galeria')
+test(
+  'the Galeria narrows by genre and “Não vi”, pages, and opens a film',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await openVia(page, 'Explorar', 'Galeria')
 
-  await expect(page).toHaveURL(/\/galeria$/)
-  await expect(page.getByText('120 filmes')).toBeVisible()
-  await expect(
-    page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
-  ).toBeVisible()
-  await snap(page, info, 'galeria')
+    await expect(page).toHaveURL(/\/galeria$/)
+    await expect(page.getByText('120 filmes')).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
+    ).toBeVisible()
+    await snap(page, info, 'galeria')
 
-  // The sheet (#989): a tap includes a value; nothing applies until its
-  // button, which counts what the filters leave.
-  await openSheet(page)
-  await sheet(page)
-    .getByRole('button', { name: /^Drama/ })
-    .click()
-  await notSeen(sheet(page)).click()
-  await expect(sheet(page).getByRole('radio', { name: 'Não vi' })).toBeChecked()
-  const apply = sheet(page).getByRole('button', { name: /^Ver \d+ filmes$/ })
-  await expect(apply).toBeVisible()
-  await snap(page, info, 'galeria-filtros')
-  await apply.click()
-  await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
-  await expect(page.getByRole('button', { name: 'Tirar Drama' })).toBeVisible()
+    // The sheet (#989): a tap includes a value; nothing applies until its
+    // button, which counts what the filters leave.
+    await openSheet(page)
+    await sheet(page)
+      .getByRole('button', { name: /^Drama/ })
+      .click()
+    await notSeen(sheet(page)).click()
+    await expect(
+      sheet(page).getByRole('radio', { name: 'Não vi' }),
+    ).toBeChecked()
+    const apply = sheet(page).getByRole('button', { name: /^Ver \d+ filmes$/ })
+    await expect(apply).toBeVisible()
+    await snap(page, info, 'galeria-filtros')
+    await apply.click()
+    await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
+    await expect(
+      page.getByRole('button', { name: 'Tirar Drama' }),
+    ).toBeVisible()
 
-  await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('120 filmes')
-  await farolIsOut(page)
+    await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('120 filmes')
+    await farolIsOut(page)
 
-  await page.goto('/galeria')
-  await expect(posters(page).first()).toBeVisible()
-  // Nothing loads past the screen until its end comes on it, so "Mais
-  // filmes" follows the last poster drawn, with no blank gap (#931).
-  const button = page.getByRole('button', { name: 'Mais filmes' })
-  await expect(button).toBeAttached()
-  await expect(async () => {
-    const last = await posters(page).last().boundingBox()
-    const foot = await button.boundingBox()
-    expect(foot!.y - (last!.y + last!.height)).toBeLessThan(100)
-  }).toPass()
-  // Scrolling brings the pages one after the other, up to the last, with
-  // nothing in the address; the grid draws only the rows near the screen.
-  await scrollToTheEnd(page)
-  await expect(page).toHaveURL(/\/galeria$/)
-  await expect(
-    page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
-  ).toHaveCount(0)
-  expect(await posters(page).count()).toBeLessThan(120)
-  await snap(page, info, 'galeria-fim')
+    await page.goto('/galeria')
+    await expect(posters(page).first()).toBeVisible()
+    // Nothing loads past the screen until its end comes on it, so "Mais
+    // filmes" follows the last poster drawn, with no blank gap (#931).
+    const button = page.getByRole('button', { name: 'Mais filmes' })
+    await expect(button).toBeAttached()
+    await expect(async () => {
+      const last = await posters(page).last().boundingBox()
+      const foot = await button.boundingBox()
+      expect(foot!.y - (last!.y + last!.height)).toBeLessThan(100)
+    }).toPass()
+    // Scrolling brings the pages one after the other, up to the last, with
+    // nothing in the address; the grid draws only the rows near the screen.
+    await scrollToTheEnd(page)
+    await expect(page).toHaveURL(/\/galeria$/)
+    await expect(
+      page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
+    ).toHaveCount(0)
+    expect(await posters(page).count()).toBeLessThan(120)
+    await snap(page, info, 'galeria-fim')
 
-  // #990: a poster opens the film's page in a sheet over the grid, which
-  // links the page itself.
-  await posters(page).last().getByRole('link').first().click()
-  const film = page.getByRole('dialog')
-  await expect(
-    film.getByRole('heading', { name: 'Filme', exact: true }),
-  ).toBeVisible()
-  await expect(page).toHaveURL(/\/galeria$/)
-  await film.getByRole('link', { name: 'Abrir página' }).click()
-  await expect(page).toHaveURL(/\/(filme|serie)\/tt\d+$/)
-})
+    // #990: a poster opens the film's page in a sheet over the grid, which
+    // links the page itself.
+    await posters(page).last().getByRole('link').first().click()
+    const film = page.getByRole('dialog')
+    await expect(
+      film.getByRole('heading', { name: 'Filme', exact: true }),
+    ).toBeVisible()
+    await expect(page).toHaveURL(/\/galeria$/)
+    await film.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/(filme|serie)\/tt\d+$/)
+  },
+)
 
 // The editorial shelves (#658): a link of the row opens the Galeria with
 // its filter in the address, and the filters say it. The fixture has two

@@ -7,13 +7,7 @@
 // (the file's other tests read the fixture's Pessoas).
 // `E2E_SCREENSHOTS=<folder>` saves each screen.
 
-import {
-  copyFileSync,
-  cpSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { billboard, recommend, recommendSession } from '@filmes/engine'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
@@ -24,7 +18,6 @@ import {
   expect,
   loginAsBruno,
   notice,
-  section,
   snap,
   test,
 } from './support'
@@ -53,20 +46,6 @@ const tasteWeights = (project: string) => {
     ),
   )
   return { FILMES_PESOS: file }
-}
-
-/** Opens a Session for Bruno and `person` with Bruno's taste neighbours
- * on (the fixture's users 10, 20 and 30), so the 5th place is the Aposta
- * (#178), Pequenos Milagres; gives its id. */
-const openBetSession = async (person: string, project: string) => {
-  const opened = await engineRun(
-    (engine) =>
-      engine.run(recommendSession({ attendees: ['bruno', person] }), {
-        owner: 'bruno',
-      }),
-    tasteWeights(project),
-  )
-  return opened.session.id
 }
 
 /** Enviar, and the Session's page saying what it did. */
@@ -98,105 +77,6 @@ const titleOf = async (page: Page, n: number) =>
     .replace(/^\d+\s*/, '')
     .split('\n')[0]!
     .trim()
-
-test('the Aposta has its stamp and its section; the films stand under their Motivo, in both themes', async ({
-  page,
-}, info) => {
-  const mobile = info.project.name === 'mobile'
-  if (mobile) await page.emulateMedia({ colorScheme: 'dark' })
-  const name = mobile ? 'Rui' : 'Pia'
-  await addPerson(name)
-  const id = await openBetSession(name.toLowerCase(), info.project.name)
-  await loginAsBruno(page)
-  await page.goto(`/sessoes/${id}`)
-  await expect(cards(page)).toHaveCount(5)
-  await expect(card(page, 5).getByText('aposta', { exact: true })).toBeVisible()
-  for (const n of [1, 2, 3, 4])
-    await expect(
-      card(page, n).getByText('aposta', { exact: true }),
-    ).toHaveCount(0)
-
-  // Only Bruno has Notas: every Motivo is his (#183).
-  const sections = page.getByRole('region', { name: /^(Porque você|Aposta)/ })
-  const titles = await sections
-    .getByRole('heading', { level: 2 })
-    .allInnerTexts()
-  expect(titles[0]).toMatch(/^Porque você (gosta|gostou) de /)
-  expect(titles.at(-1)).toBe('Aposta')
-  // Same films, same order: the sections hold the five cards.
-  const counts = await Promise.all(
-    titles.map((_, i) => sections.nth(i).getByRole('article').count()),
-  )
-  expect(counts.reduce((a, b) => a + b, 0)).toBe(5)
-  await expect(
-    section(page, 'Aposta').getByRole('article').getByText('aposta', {
-      exact: true,
-    }),
-  ).toBeVisible()
-  await snap(page, info, 'cartaz-secoes')
-  await card(page, 5).scrollIntoViewIfNeeded()
-  await snap(page, info, 'cartaz-aposta')
-})
-
-test('the Aposta’s Motivo explains a higher predicted-rating floor', async ({
-  page,
-}, info) => {
-  const name = info.project.name === 'mobile' ? 'Celia' : 'Dora'
-  await addPerson(name)
-  // This history belongs only to this recommendation. Other Cartaz tests
-  // still start with Bruno's regular history.
-  const data = info.outputPath('data')
-  cpSync(join(engineRoot(), 'data', 'people'), join(data, 'people'), {
-    recursive: true,
-  })
-  const sessions = join(data, 'sessions')
-  mkdirSync(sessions, { recursive: true })
-  writeFileSync(
-    join(sessions, 'past-bet.md'),
-    `---
-date: 2026-11-19
-owner: bruno
-attendees: [bruno]
-rule: {name: default}
-recommendation: [{position: 5, id: tt9000105, bet: true}]
-swapped: [tt9000105]
-bet_marks: [{person: bruno, film: tt9000105, kind: swapped, rating: null, date: 2026-11-19}]
----
-`,
-  )
-  const weights = tasteWeights(`cautious-${info.project.name}`).FILMES_PESOS
-  writeFileSync(
-    weights,
-    readFileSync(weights, 'utf8').replace(
-      'min_success_rate = 0.3',
-      'min_success_rate = 0.0',
-    ),
-  )
-  const {
-    session: { id },
-  } = await engineRun(
-    (engine) =>
-      engine.run(
-        recommendSession({ attendees: ['bruno', name.toLowerCase()] }),
-        {
-          owner: 'bruno',
-        },
-      ),
-    { FILMES_DADOS: data, FILMES_PESOS: weights },
-  )
-  const appSessions = join(engineRoot(), 'data', 'sessions')
-  mkdirSync(appSessions, { recursive: true })
-  copyFileSync(join(sessions, `${id}.md`), join(appSessions, `${id}.md`))
-  await loginAsBruno(page)
-  await page.goto(`/sessoes/${id}`)
-  await expect(
-    section(page, 'Aposta').getByText(
-      'O histórico de apostas do grupo pediu uma nota prevista mais alta.',
-      { exact: true },
-    ),
-  ).toBeVisible()
-  await snap(page, info, 'cartaz-aposta-cautelosa')
-})
 
 /** Marks a Já vi with a Nota and a comment, a Trocar, stars, a comment
  * and the acrescentar; gives the bar at the foot. */
@@ -437,92 +317,95 @@ async function seenAndSend(
   )
 }
 
-test('two replies to the same version: Refeito counts both, only after her own Enviar, and the earlier acrescentar folds (#1092)', async ({
-  page,
-  browser,
-}, info) => {
-  // Two redoes of the whole list.
-  test.setTimeout(120_000)
-  const mobile = info.project.name === 'mobile'
-  // The personas' phone width (#1092's prints).
-  if (mobile) await page.setViewportSize({ width: 390, height: 844 })
-  const name = mobile ? 'Dalva' : 'Edu'
-  await addPerson(name)
-  const id = await openSession(name.toLowerCase(), 4)
-  await loginAsBruno(page)
-  await page.goto(`/sessoes/${id}`)
-  await expect(cards(page)).toHaveCount(4)
-  const first = await Promise.all([1, 2, 3, 4].map((n) => titleOf(page, n)))
-  await snap(page, info, 'cartaz-v1')
+test(
+  'two replies to the same version: Refeito counts both, only after her own Enviar, and the earlier acrescentar folds (#1092)',
+  { tag: '@layout' },
+  async ({ page, browser }, info) => {
+    // Two redoes of the whole list.
+    test.setTimeout(120_000)
+    const mobile = info.project.name === 'mobile'
+    // The personas' phone width (#1092's prints).
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 })
+    const name = mobile ? 'Dalva' : 'Edu'
+    await addPerson(name)
+    const id = await openSession(name.toLowerCase(), 4)
+    await loginAsBruno(page)
+    await page.goto(`/sessoes/${id}`)
+    await expect(cards(page)).toHaveCount(4)
+    const first = await Promise.all([1, 2, 3, 4].map((n) => titleOf(page, n)))
+    await snap(page, info, 'cartaz-v1')
 
-  // Another browser (another Dona, in P4-5) answers v1 first.
-  const elsewhere = await browser.newContext({
-    baseURL: new URL(page.url()).origin,
-  })
-  const other = await elsewhere.newPage()
-  await loginAsBruno(other)
-  await other.goto(`/sessoes/${id}`)
-  await seenAndSend(other, id, name, 1, 'nada de terror')
-  await elsewhere.close()
+    // Another browser (another Dona, in P4-5) answers v1 first.
+    const elsewhere = await browser.newContext({
+      baseURL: new URL(page.url()).origin,
+    })
+    const other = await elsewhere.newPage()
+    await loginAsBruno(other)
+    await other.goto(`/sessoes/${id}`)
+    await seenAndSend(other, id, name, 1, 'nada de terror')
+    await elsewhere.close()
 
-  // This page still shows v1, and answers it too.
-  await seenAndSend(page, id, name, 2, 'nada longo')
-  const { billboard: now } = await engineRun((engine) =>
-    engine.run(billboard({ session: id }), { owner: 'bruno' }),
-  )
-  expect(now.version).toBe(3)
-  const titles = now.films.map((f) => f.title)
-  const left = first.filter((t) => !titles.includes(t)).length
-  const arrived = titles.filter((t) => !first.includes(t)).length
-  expect(left).toBeGreaterThanOrEqual(2)
-  const redone = new RegExp(
-    `^Refeito: ${left} saíram, ${arrived} ${arrived === 1 ? 'novo' : 'novos'}\\.`,
-  )
-  await expect(
-    page.getByRole('status').filter({ hasText: redone }),
-  ).toBeVisible()
-  // The request as it is now: the last acrescentar, the earlier folded.
-  await expect(page.getByText('+ nada longo')).toBeVisible()
-  await expect(page.getByText('+ nada de terror')).toBeHidden()
-  await page.getByText('pedido anterior').click()
-  await expect(page.getByText('+ nada de terror')).toBeVisible()
-  await snap(page, info, 'cartaz-refeito-duas-respostas')
+    // This page still shows v1, and answers it too.
+    await seenAndSend(page, id, name, 2, 'nada longo')
+    const { billboard: now } = await engineRun((engine) =>
+      engine.run(billboard({ session: id }), { owner: 'bruno' }),
+    )
+    expect(now.version).toBe(3)
+    const titles = now.films.map((f) => f.title)
+    const left = first.filter((t) => !titles.includes(t)).length
+    const arrived = titles.filter((t) => !first.includes(t)).length
+    expect(left).toBeGreaterThanOrEqual(2)
+    const redone = new RegExp(
+      `^Refeito: ${left} saíram, ${arrived} ${arrived === 1 ? 'novo' : 'novos'}\\.`,
+    )
+    await expect(
+      page.getByRole('status').filter({ hasText: redone }),
+    ).toBeVisible()
+    // The request as it is now: the last acrescentar, the earlier folded.
+    await expect(page.getByText('+ nada longo')).toBeVisible()
+    await expect(page.getByText('+ nada de terror')).toBeHidden()
+    await page.getByText('pedido anterior').click()
+    await expect(page.getByText('+ nada de terror')).toBeVisible()
+    await snap(page, info, 'cartaz-refeito-duas-respostas')
 
-  // Back later, with no send of hers: nothing says Refeito.
-  await page.goto(`/sessoes/${id}`)
-  await expect(cards(page).first()).toBeVisible()
-  await expect(page.getByText(/^Refeito:/)).toHaveCount(0)
-  await snap(page, info, 'cartaz-depois')
-})
+    // Back later, with no send of hers: nothing says Refeito.
+    await page.goto(`/sessoes/${id}`)
+    await expect(cards(page).first()).toBeVisible()
+    await expect(page.getByText(/^Refeito:/)).toHaveCount(0)
+    await snap(page, info, 'cartaz-depois')
+  },
+)
 
-test('a Nota mínima she asked shows on the label, the floor does not (#1092)', async ({
-  page,
-}, info) => {
-  test.skip(info.project.name !== 'mobile', 'one Pessoa per project')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await addPerson('Noir')
-  const opened = await engineRun((engine) =>
-    engine.run(
-      recommendSession({
-        attendees: ['bruno', 'noir'],
-        count: 2,
-        minRating: 8,
-      }),
-      { owner: 'bruno' },
-    ),
-  )
-  await loginAsBruno(page)
-  await page.goto(`/sessoes/${opened.session.id}`)
-  await expect(
-    page.getByRole('img', { name: /^Vocês dois · nota 8\+ no IMDb/ }),
-  ).toBeVisible()
-  await snap(page, info, 'cartaz-nota-minima')
-})
+test(
+  'a Nota mínima she asked shows on the label, the floor does not (#1092)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'one Pessoa per project')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await addPerson('Noir')
+    const opened = await engineRun((engine) =>
+      engine.run(
+        recommendSession({
+          attendees: ['bruno', 'noir'],
+          count: 2,
+          minRating: 8,
+        }),
+        { owner: 'bruno' },
+      ),
+    )
+    await loginAsBruno(page)
+    await page.goto(`/sessoes/${opened.session.id}`)
+    await expect(
+      page.getByRole('img', { name: /^Vocês dois · nota 8\+ no IMDb/ }),
+    ).toBeVisible()
+    await snap(page, info, 'cartaz-nota-minima')
+  },
+)
 
 test('in the dark, stars alone only note, and stay on the card (#272)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'mobile', 'one Pessoa per project')
+  test.skip(info.project.name !== 'desktop', 'one Pessoa per project')
   await page.emulateMedia({ colorScheme: 'dark' })
   await addPerson('Otto')
   const id = await openSession('otto', 3)

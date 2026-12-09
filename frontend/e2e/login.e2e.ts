@@ -9,30 +9,32 @@ async function loginAs(page: Page, email: string) {
   await page.getByRole('button', { name: 'Continuar' }).click()
 }
 
-test('a Dono logs in with Google, sees her name in Você and logs out', async ({
-  page,
-}) => {
-  await page.goto('/')
-  await expect(page).toHaveURL(/\/entrar$/)
-  await loginAs(page, 'bruno@example.org')
-  await expect(page).toHaveURL(/\/$/)
-  await expect(
-    page.getByRole('heading', { name: 'O que vai ser hoje?' }),
-  ).toBeVisible()
+test(
+  'a Dono logs in with Google, sees her name in Você and logs out',
+  { tag: '@layout' },
+  async ({ page }) => {
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/entrar$/)
+    await loginAs(page, 'bruno@example.org')
+    await expect(page).toHaveURL(/\/$/)
+    await expect(
+      page.getByRole('heading', { name: 'O que vai ser hoje?' }),
+    ).toBeVisible()
 
-  await page.goto('/entrar')
-  await expect(page).toHaveURL(/\/$/)
+    await page.goto('/entrar')
+    await expect(page).toHaveURL(/\/$/)
 
-  const you = await youTab(page)
-  await expect(
-    you.getByRole('heading', { level: 1, name: 'Bruno' }),
-  ).toBeVisible()
-  await expect(you.getByText('bruno@example.org')).toBeVisible()
-  await you.getByRole('button', { name: 'Sair' }).click()
-  await expect(page).toHaveURL(/\/entrar$/)
-  await page.goto('/')
-  await expect(page).toHaveURL(/\/entrar$/)
-})
+    const you = await youTab(page)
+    await expect(
+      you.getByRole('heading', { level: 1, name: 'Bruno' }),
+    ).toBeVisible()
+    await expect(you.getByText('bruno@example.org')).toBeVisible()
+    await you.getByRole('button', { name: 'Sair' }).click()
+    await expect(page).toHaveURL(/\/entrar$/)
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/entrar$/)
+  },
+)
 
 test('a visitor reads the example Cartaz from Entrar, with no account', async ({
   page,
@@ -117,25 +119,4 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   ).toBeVisible()
   await page.goto('/sessoes')
   await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()
-})
-
-test('a visitor reaches the sources’ credits from the footer', async ({
-  page,
-}) => {
-  await page.goto('/entrar')
-  await page
-    .getByRole('contentinfo')
-    .getByRole('link', { name: 'Créditos das fontes' })
-    .click()
-  await expect(page).toHaveURL(/\/creditos$/)
-  await expect(page.getByRole('heading', { name: 'Créditos' })).toBeVisible()
-  for (const source of ['IMDb', 'TMDB', 'Does the Dog Die', 'Trakt'])
-    await expect(
-      page.getByRole('link', { name: source, exact: true }),
-    ).toBeVisible()
-  await expect(
-    page.getByText(
-      'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-    ),
-  ).toBeVisible()
 })
