@@ -7,6 +7,7 @@ import {
 import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilterBar } from './gallery-filter-bar'
+import { GalleryServiceRow } from './gallery-service-row'
 import { GalleryShelves } from './gallery-shelves'
 import { GALLERY } from './gallery.copy'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
@@ -553,6 +554,11 @@ export function GalleryScreen({
             }
           />
         </div>
+        <GalleryServiceRow
+          services={gallery.options.serviceRow}
+          search={search}
+          go={onSearch}
+        />
         <div className="flex flex-col gap-4">
           {pending ? (
             <PendingResults label={wordsOf(search).list} />
