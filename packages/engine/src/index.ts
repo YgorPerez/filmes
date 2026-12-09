@@ -267,7 +267,9 @@ export {
 } from './recommendation/presets.ts'
 export {
   presets,
+  programChanges,
   programRemove,
+  programRestore,
   programSave,
   withProgram,
   type ProgramSaveInput,
@@ -436,6 +438,10 @@ export {
   type SessionSummary,
 } from './sessions/open.ts'
 export { staleSessions, type StaleSession } from './sessions/stale.ts'
+export {
+  attendeeOptions,
+  type AttendeeOptions,
+} from './sessions/attendee-options.ts'
 export {
   openSessionFront,
   recommendSession,
@@ -1562,6 +1568,16 @@ export {
   type FollowPerson,
   type FollowResult,
 } from './social/follows.ts'
+export {
+  everyoneFollows,
+  openEveryProfile,
+  trimKeepers,
+  type EveryoneFollowed,
+  type KeepersTrimmed,
+  type OneOffInput,
+  type ProfilesOpened,
+  type TrimKeepersInput,
+} from './social/everyone.ts'
 export {
   FLAG_REASONS,
   FLAG_STATUSES,

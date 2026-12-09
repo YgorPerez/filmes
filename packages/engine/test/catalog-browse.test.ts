@@ -1,5 +1,5 @@
 // The Galeria (#554): the whole Catálogo, filtered and paged, on the
-// fixture's 118 films. The nota-7 floor of the Candidatos does not apply.
+// fixture's 120 films. The nota-7 floor of the Candidatos does not apply.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   BROWSE_SORTS,
@@ -35,7 +35,7 @@ test('with no filter, the most voted films of the whole Catálogo first, 24 a pa
 
   const page = await fixture.ok(browseCatalog({}))
 
-  expect(page.total).toBe(118)
+  expect(page.total).toBe(120)
   expect(page.films).toHaveLength(24)
   expect(page.films.slice(0, 3).map((f) => f.id)).toEqual([
     'tt9000601',
@@ -83,13 +83,36 @@ describe('each filter alone', () => {
     ])
   })
 
-  test('a country, by its Wikidata item', async () => {
+  test('a country, by its Wikidata item: a film belongs to one country', async () => {
     const fixture = useFixture()
 
-    expect(await ids(fixture, { country: 'Q9055402' })).toEqual([
+    // Maré Baixa (102) is of Brasil and Portugal, in Portuguese, official
+    // in both: the tie goes to the first listed, Brasil.
+    expect(await ids(fixture, { country: 'Q9055402' })).toEqual(['tt9000402'])
+    expect((await ids(fixture, { country: 'Q9055401' })).toSorted()).toEqual([
+      'tt9000101',
       'tt9000102',
-      'tt9000402',
+      'tt9000103',
     ])
+  })
+
+  test('a co-production is of the country whose language it speaks, else of the first listed', async () => {
+    const fixture = useFixture()
+
+    // Ponte de Pedra (Portugal, then França) is in French; Chuva em Quioto
+    // (França, then Brasil) is in Japanese, official in neither.
+    expect((await ids(fixture, { country: 'Q9115501' })).toSorted()).toEqual([
+      'tt9115501',
+      'tt9115502',
+    ])
+    const all = async (request: BrowseRequest) =>
+      (await walk(fixture, request)).ids
+    expect(await all({ exclude: { countries: ['Q9115501'] } })).not.toContain(
+      'tt9115501',
+    )
+    expect(await all({ exclude: { countries: ['Q9055402'] } })).toContain(
+      'tt9115501',
+    )
   })
 
   test('an original language, by its Wikidata item', async () => {
@@ -128,7 +151,7 @@ describe('kind (#531)', () => {
 
     const all = await walk(fixture, {})
 
-    expect(all.total).toBe(118)
+    expect(all.total).toBe(120)
     expect(all.ids).not.toContain('tt9050701')
   })
 
@@ -242,7 +265,7 @@ describe('Clima (#557)', () => {
     // has 32,000, Ponte Aérea 22,000.
     expect(known.ids).toContain('tt9000102')
     expect(unknown.ids).toContain('tt9000201')
-    expect(known.total + unknown.total).toBe(118)
+    expect(known.total + unknown.total).toBe(120)
     expect(known.ids.filter((id) => unknown.ids.includes(id))).toEqual([])
   })
 
@@ -373,10 +396,10 @@ describe('sort', () => {
 
       const walked = await walk(fixture, { sort, limit: 7 })
 
-      expect(walked.total).toBe(118)
+      expect(walked.total).toBe(120)
       expect(second.next).toBeNull()
       expect(walked.ids).toEqual(whole)
-      expect(new Set(walked.ids).size).toBe(118)
+      expect(new Set(walked.ids).size).toBe(120)
     },
   )
 
@@ -441,12 +464,15 @@ test('browseOptions: the genres, countries and languages in the Catálogo, with 
   expect(options.moods).toContain('conhecido')
   expect(options.countries).toEqual([
     { id: 'Q9055401', label: 'Brasil', films: 3 },
-    { id: 'Q9055402', label: 'Portugal', films: 2 },
+    { id: 'Q9115501', label: 'França', films: 2 },
+    { id: 'Q9055402', label: 'Portugal', films: 1 },
     { id: 'Q9055806', label: 'Terra Firme', films: 1 },
   ])
   expect(options.languages).toEqual([
     { id: 'Q5146', label: 'português', films: 7 },
     { id: 'Q1860', label: 'inglês', films: 5 },
     { id: 'Q1321', label: 'espanhol', films: 2 },
+    { id: 'Q150', label: 'francês', films: 1 },
+    { id: 'Q5287', label: 'japonês', films: 1 },
   ])
 })

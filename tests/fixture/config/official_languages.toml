@@ -1,0 +1,5 @@
+# País do filme (#1155), com os países da fixture, que têm itens inventados:
+# o português é oficial no Brasil e em Portugal, o francês na França. O
+# japonês não está na tabela, de propósito.
+Q5146 = ["Q9055401", "Q9055402"]
+Q150 = ["Q9115501"]

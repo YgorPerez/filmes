@@ -64,8 +64,10 @@ describe('browse_catalog', () => {
     const countryId = await c.ok('browse_catalog', { country: 'Q9055402' })
     const language = await c.ok('browse_catalog', { language: 'Espanhol' })
 
-    assert.deepEqual(ids(country), ['tt9000102', 'tt9000402'])
-    assert.deepEqual(ids(countryId), ['tt9000102', 'tt9000402'])
+    // One country per film (#1155): Maré Baixa (102), of Brasil and
+    // Portugal, is Brasil's.
+    assert.deepEqual(ids(country), ['tt9000402'])
+    assert.deepEqual(ids(countryId), ['tt9000402'])
     assert.deepEqual(ids(language), ['tt9000301', 'tt9000302'])
   })
 
@@ -130,20 +132,21 @@ describe('browse_catalog', () => {
     const c = await connect(useFixture(), 'bruno')
 
     const all = await c.ok('browse_catalog', { limit: 60 })
-    const portugal = await c.ok('browse_catalog', { country: 'portugal' })
-    const withoutPortugal = await c.ok('browse_catalog', {
-      exclude: { countries: ['portugal'] },
+    // Maré Baixa (102), a Romance of Brasil and Portugal, is Brasil's (#1155).
+    const brasil = await c.ok('browse_catalog', { country: 'brasil' })
+    const withoutBrasil = await c.ok('browse_catalog', {
+      exclude: { countries: ['brasil'] },
       limit: 60,
     })
     const both = await c.ok('browse_catalog', {
-      include: { countries: ['Portugal'], genres: ['romance'] },
+      include: { countries: ['Brasil'], genres: ['romance'] },
     })
     const unknown = await c.error('browse_catalog', {
       exclude: { genres: ['Nada Disso'] },
     })
 
-    assert.equal(withoutPortugal.total, all.total - portugal.total)
-    assert.ok(!ids(withoutPortugal).includes('tt9000102'))
+    assert.equal(withoutBrasil.total, all.total - brasil.total)
+    assert.ok(!ids(withoutBrasil).includes('tt9000102'))
     assert.deepEqual(ids(both), ['tt9000102'])
     assert.equal(unknown.error.code, 'invalid_usage')
   })

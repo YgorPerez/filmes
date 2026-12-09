@@ -9,12 +9,18 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { ADJUST } from './adjust.copy'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { POST_FAILED } from './kit/status'
-import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
@@ -110,7 +116,7 @@ it('searches a whole IMDb id as it is typed, and Enter there sends nothing', asy
   const sent = vi.fn<(event: SubmitEvent) => void>()
   form().addEventListener('submit', sent)
 
-  await user.click(screen.getByText(SESSIONS.form.searchFold))
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
   const box = screen.getByRole('combobox', { name: SESSIONS.form.searchLabel })
   await user.type(box, 'tt9000102')
   await screen.findByRole('option', { name: /^Maré Baixa/ })
@@ -165,9 +171,11 @@ it('names the films that came by id, and searches nothing under 2 letters', asyn
   expect(
     await screen.findByRole('button', {
       name: CATALOG_SEARCH.remove('Maré Baixa (2015)'),
+      hidden: true,
     }),
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
   await user.type(
     screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'm',
@@ -224,12 +232,12 @@ it.each([
 
 it('says the search failed when the server fails it', async () => {
   render(<NewSession options={OPTIONS} />)
-  await userEvent
-    .setup()
-    .type(
-      screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
-      'tt0000000',
-    )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  await user.type(
+    screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
+    'tt0000000',
+  )
 
   expect((await screen.findByRole('alert')).textContent).toBe(
     CATALOG_SEARCH.refusals.indisponivel,
@@ -268,14 +276,17 @@ it('keeps the id of a film it cannot name', async () => {
   render(<NewSession options={OPTIONS} similar="tt0000000" />)
   await waitFor(() => expect(searched).toEqual(['tt0000000']))
   expect(
-    screen.getByRole('button', { name: CATALOG_SEARCH.remove('tt0000000') }),
+    screen.getByRole('button', {
+      name: CATALOG_SEARCH.remove('tt0000000'),
+      hidden: true,
+    }),
   ).toBeTruthy()
 })
 
 it('finds a film by its Brazilian title and shows it over the original', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
-
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
   await user.type(
     screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'poderoso chefao',
@@ -293,23 +304,21 @@ it('finds a film by its Brazilian title and shows it over the original', async (
   ).toBeTruthy()
 })
 
-it('opens the Painel from "Ajustar o Painel", and Pronto at its foot or Esc closes it', async () => {
+it('opens the sheet from "Ajustar", and Pronto at its foot or Esc closes it (#1157)', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
-  const panel = document.getElementById('painel')
-  expect(panel?.className).toContain('max-[899px]:hidden')
-  await user.click(screen.getByRole('link', { name: DJ_PANEL.adjust }))
-  expect(panel?.className).toContain('max-[899px]:fixed')
-  expect(document.activeElement).toBe(panel)
-  expect(panel?.className).toContain('max-[899px]:overscroll-contain')
-  const done = screen.getByRole('button', { name: DJ_PANEL.done })
-  // Pronto is the sheet's last thing, at its foot.
-  expect(panel?.lastElementChild?.contains(done)).toBe(true)
+  const sheet = () => screen.queryByRole('dialog', { name: ADJUST.title })
+  expect(sheet()).toBeNull()
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  // Full height, as the Galeria's Filtros.
+  expect(sheet()?.dataset.size).toBe('full')
+  const done = screen.getByRole('button', { name: ADJUST.done })
+  expect(sheet()?.querySelector('footer')?.contains(done)).toBe(true)
   await user.click(done)
-  expect(panel?.className).toContain('max-[899px]:hidden')
-  await user.click(screen.getByRole('link', { name: DJ_PANEL.adjust }))
-  await user.keyboard('{Escape}')
-  expect(panel?.className).toContain('max-[899px]:hidden')
+  expect(sheet()).toBeNull()
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  fireEvent(sheet() as HTMLElement, new Event('cancel', { cancelable: true }))
+  expect(sheet()).toBeNull()
 })
 
 it('two tiles of the grid go to "Parecido com", and the Painel’s line names them (#499)', async () => {
@@ -333,13 +342,17 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   )
   render(<NewSession options={OPTIONS} attendees={['bruno']} />)
   const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
   await user.click(
     await screen.findByRole('button', { name: /^O Farol de Areia/u }),
   )
   await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
   expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
+  // Counted on "Ajustar", named on the bar (#1166).
+  expect(screen.getByRole('button', { name: ADJUST.title }).textContent).toBe(
+    `${ADJUST.title}· 1`,
+  )
   expect(
-    screen.getByRole('link', { name: DJ_PANEL.adjust }).nextElementSibling
-      ?.textContent,
+    document.querySelector('[data-action-bar] p:last-of-type')?.textContent,
   ).toContain('parecidos com O Farol de Areia (2012) e Maré Baixa (2015)')
 })

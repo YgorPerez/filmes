@@ -196,6 +196,10 @@ export const SESSIONS = {
     /** Under the Presentes, before the links to the rating mode of
      * those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
+    /** With more than one of them: the names follow, each a link. */
+    fewRatingsMany: 'Poucas Notas, a lista acerta menos. Avaliar o que já viu:',
+    /** The Dono herself, among those names. */
+    ratingModeOwnShort: 'você',
     /** Under the Presentes of Nova Sessão (#971): a Pessoa made right
      * there, by name, and checked. */
     addPerson: {
@@ -204,6 +208,18 @@ export const SESSIONS = {
       submit: 'Acrescentar',
       submitting: 'Salvando…',
       added: (name: string) => `Pronto: ${name} vai assistir.`,
+    },
+    /** Who is not a chip of "Quem vai assistir?" (#1156): whom she follows
+     * and the Pessoas without a Conta she keeps, by name. */
+    others: {
+      label: 'Chamar mais alguém',
+      hint: 'Quem você segue e as Pessoas de que você cuida.',
+      placeholder: 'Buscar pelo nome',
+      list: 'Pessoas para chamar',
+      choose: 'Escolha',
+      none: 'Ninguém com esse nome.',
+      create: 'Criar pessoa nova',
+      createNamed: (name: string) => `Criar pessoa nova: ${name}`,
     },
     ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
     ratingModeOwnLabel: 'Avaliar o que já vi',
@@ -221,11 +237,12 @@ export const SESSIONS = {
     byNone: 'ninguém',
     moods: 'Clima',
     moodsLead:
-      'Os filmes do Clima vêm primeiro; nenhum sai da lista. Só de um Clima, ou nada dele, fica em Filtros.',
-    /** The Programas' chips (#402). */
-    presets: 'Programas',
-    presetsLead:
-      'Cada um marca os Climas e as Restrições dele, sem tirar o que você já marcou.',
+      'Os filmes do Clima vêm primeiro; nenhum sai da lista. Só de um Clima, ou nada dele, fica em Ajustar.',
+    /** The card's name (#1166): the Programas (#402), the Climas and the
+     * time, a group each. */
+    choices: 'Programa, Clima e tempo',
+    choicesNoPrograms: 'Clima e tempo',
+    presets: 'Programa',
     /** What a Programa marks, after its chip. */
     presetSummary: {
       since: (year: number) => `desde ${year}`,
@@ -312,6 +329,8 @@ export const SESSIONS = {
     durationAny: 'tanto faz',
     /** The minutes field under the chips, for any other time. */
     durationOther: 'Outra duração máxima',
+    /** The chip that opens it (#1157). */
+    durationOtherChip: 'outra',
     since: 'Lançado desde',
     until: 'Lançado até',
     yearHint: 'ano',

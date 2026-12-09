@@ -826,3 +826,70 @@ export function storePlan({
     throw new Error(`"${step}" is not a step: ${STORE_STEPS.join(', ')}.`)
   return [{ name: `Store ${step}`, script: scripts[step]() }]
 }
+
+// --- the one-off of map #1151 (#1152) ----------------------------------------
+//
+// Today's data, once, each part run by `vps.ts --social <part>` after the
+// spec's deploy:
+//
+//   profiles           every Pessoa with her own Conta has a public Perfil
+//   follows            each of them follows every other, but for a Bloqueio
+//   keepers <slug>     the Conta of that Pessoa stops keeping whom it does
+//                      not share a Casa with and another Conta looks after
+//
+// Without `--apply` a part only counts what it would change. Each runs the
+// bundled `ops/data-store.mjs social` in a throwaway container of the live
+// image, over users.sqlite, and prints counts, never a name or a slug. An
+// apply then swaps the live image for itself: the start-up reload brings
+// the app's `follows` table in step with the documents.
+
+/** The parts `--social` takes. */
+const SOCIAL_PARTS = ['profiles', 'follows', 'keepers'] as const
+
+export type SocialPart = (typeof SOCIAL_PARTS)[number]
+
+/** A Pessoa's slug, which goes into a script as it is. */
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/** One part of the one-off, counted or applied; see above. */
+export function socialPlan({
+  part,
+  apply = false,
+  account,
+  paths = ON_VPS,
+}: {
+  part: SocialPart
+  apply?: boolean
+  /** The Conta whose keepers go, by the slug of its own Pessoa. */
+  account?: string
+  paths?: VpsPaths
+}): Step[] {
+  if (!SOCIAL_PARTS.includes(part))
+    throw new Error(`"${part}" is not a part: ${SOCIAL_PARTS.join(', ')}.`)
+  if (part === 'keepers' && (account === undefined || !SLUG.test(account)))
+    throw new Error('The keepers part needs --account <slug> of a Pessoa.')
+  if (part !== 'keepers' && account !== undefined)
+    throw new Error(`The ${part} part takes no --account.`)
+  const args = [part, ...(account === undefined ? [] : [account])]
+  const script = String.raw`[ "${'$'}{FILMES_DATA_STORE:-git}" = sqlite ] || { echo "The app is not on users.sqlite: nothing was read or changed." >&2; exit 1; }
+OUT=$(${OPS} social ${args.join(' ')}${apply ? ' --apply' : ''}) || { echo "The ${part} part was refused: $OUT" >&2; exit 1; }
+echo "${apply ? 'Applied' : 'Dry run, nothing written'}: $OUT"`
+  const steps = [
+    {
+      name: `Social ${part}${apply ? '' : ' (dry run)'}`,
+      script: inLiveImage(script, paths),
+    },
+  ]
+  return apply
+    ? [
+        ...steps,
+        {
+          name: 'Reload the app',
+          script: swapApp(
+            { image: 'live', database: 'live', withConfig: false },
+            paths,
+          ),
+        },
+      ]
+    : steps
+}
