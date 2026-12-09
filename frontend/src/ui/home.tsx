@@ -4,7 +4,7 @@ import type { HomeData } from '#/platform/setup-guide'
 import type { ShowsView } from '#/platform/show-progress'
 import type { HomeShelves } from '#/platform/shelves'
 import { Ask, Guide, Latest, NoSession } from './home-parts'
-import { hasNotas, isFirstVisit, isGuiding } from './setup-steps'
+import { hasNotas, isFirstVisit } from './setup-steps'
 import { Shelves, ShelvesLoading, type ShelvesGoal } from './shelves'
 import { ShowProgress } from './show-progress'
 import { StaleSessions } from './stale-sessions'
@@ -12,17 +12,19 @@ import { TodayMore } from './tab-landings'
 
 // The home, Hoje's landing, in the Sala de cinema (DESIGN.md, #991): the
 // question and "Pedir filme", her Prateleiras under it (#654), the latest
-// Sessão she was in with its pending Feedback (or, with none and no guide,
-// where it will show), her shows in progress (Continuar assistindo, #520),
-// and, for a new account, the setup guide while a step is pending: once she
-// has been in a Sessão, the home leaves it to Meu gosto (#972). Before all,
-// "Como foi?" for each open Sessão from before today (#546). It ends with
-// the list of what lives under Hoje (`TodayMore`, #987).
+// Sessão she was in with its pending Feedback (or, with none, where it will
+// show) and her shows in progress (Continuar assistindo, #520). Before
+// all, "Como foi?" for each open Sessão from before today (#546). It ends
+// with the list of what lives under Hoje (`TodayMore`, #987).
 //
-// Before her first Nota, the home leads with the guide alone, with one call
-// to action; the rest, the connector and "Para contar" wait for her Notas
-// (#1109). What she already has still shows under it: "Como foi?" above,
-// her Perguntas do Stremio and Continuar assistindo below (#1128).
+// Before her first Nota, and before any Sessão, the home is the setup
+// guide alone, with one call to action; the rest and "Para contar" wait
+// for her Notas (#1109). What she already has still shows under it: "Como
+// foi?" above, her Perguntas do Stremio and Continuar assistindo below
+// (#1128). From her first Nota or Sessão the home has no guide: the
+// shelves' line says how many Notas are left, and the connector and the
+// skipped steps wait in Meu gosto (#1223; before, the guide came back
+// with the connector, and the home had five calls).
 
 /** The shelves once the engine has ranked them. */
 function LoadedShelves({
@@ -58,7 +60,6 @@ function FirstVisit({
         person={home.person}
         mcpUrl={home.mcpUrl}
         name={name}
-        first
       />
       {reminder}
       {shows}
@@ -66,11 +67,10 @@ function FirstVisit({
   )
 }
 
-/** Her last Sessão; with none, the call to open one, unless the guide is
- * there to say it. */
-function LatestOrNone({ home, guiding }: { home: HomeData; guiding: boolean }) {
+/** Her last Sessão; with none, where it will show. */
+function LatestOrNone({ home }: { home: HomeData }) {
   const latest = home.latest
-  if (!latest) return guiding ? null : <NoSession />
+  if (!latest) return <NoSession />
   return (
     <Latest
       session={latest}
@@ -101,20 +101,18 @@ export function Home({
   shows?: ShowsView | null
   /** What the last marking did. */
   showDone?: ShowDone
-  /** The guide's question of her name (#926). */
+  /** The guide's question of her name (#926), on the first visit. */
   name?: ReactNode
   /** The Sessões waiting for their Como foi; without it, no "Mais em
    * Hoje" at the end. */
   toTell?: string
 }) {
   const setup = home.setup
-  // A Dono with a Sessão is past the start: the guide is for a new account.
-  const fresh = setup !== null && home.latest === null
-  const guiding = fresh && isGuiding(setup)
   const showRow = shows && (
     <ShowProgress shows={shows} where="inicio" done={showDone} />
   )
-  if (fresh && isFirstVisit(setup))
+  // A Dono with a Sessão is past the start: the guide is for a new account.
+  if (setup !== null && home.latest === null && isFirstVisit(setup))
     return (
       <FirstVisit
         home={home}
@@ -139,16 +137,8 @@ export function Home({
             />
           </Suspense>
         )}
-        <LatestOrNone home={home} guiding={guiding} />
+        <LatestOrNone home={home} />
         {showRow}
-        {setup && guiding && (
-          <Guide
-            setup={setup}
-            person={home.person}
-            mcpUrl={home.mcpUrl}
-            name={name}
-          />
-        )}
       </main>
       {toTell !== undefined && <TodayMore toTell={told ? toTell : null} />}
     </>

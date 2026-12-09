@@ -1,10 +1,10 @@
-// The home: the counter, the latest Sessão and, while a step is pending,
-// the setup guide.
+// The home: the counter, the latest Sessão and, before her first Nota,
+// the setup guide alone.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { Home } from './home'
 import { HOME } from './home.copy'
-import { HOME_DATA, MCP_URL, setupOf } from './home.fixture'
+import { HOME_DATA, LATEST, MCP_URL, setupOf } from './home.fixture'
 import { SHELVES_DATA } from './shelves.fixture'
 
 const meta = {
@@ -81,71 +81,6 @@ const latestSession = async (canvasElement: HTMLElement) => {
   )
 }
 
-/** Meu gosto pending: what it buys her, both ways to do it, a "pular" on
- * each pending step, and the rating mode below the ruler's minimum (#571). */
-const pendingSteps = async (canvasElement: HTMLElement) => {
-  const screen = within(canvasElement)
-  const region = guideOf(canvasElement)
-  await expect(region.textContent).toContain('a lista sai só com palpites')
-  const skips = region.querySelectorAll('form[action="/inicio/pular"]')
-  await expect(
-    [...skips].map((form) => [
-      form.getAttribute('method'),
-      form.querySelector<HTMLInputElement>('input[name="passo"]')?.value,
-    ]),
-  ).toEqual([
-    ['post', 'taste'],
-    ['post', 'connector'],
-  ])
-  await expect(
-    screen.getByRole('button', { name: 'Pular: Meu gosto' }),
-  ).toBeTruthy()
-  await expect(hrefOf(canvasElement, 'Importar')).toBe('/meu-gosto/importar')
-  await expect(hrefOf(canvasElement, HOME.guide.steps.taste.ratingMode)).toBe(
-    '/galeria/avaliar',
-  )
-  await expect(screen.queryByRole('link', { name: 'Dar notas' })).toBeNull()
-  // Never blocks: "pedir filme" comes before the guide.
-  const html = canvasElement.innerHTML
-  await expect(html.indexOf('Pedir filme')).toBeLessThan(
-    html.indexOf('Para começar'),
-  )
-  // The one goal every screen says (#923).
-  await expect(screen.getByRole('img', { name: '4 de 20 Notas' })).toBeTruthy()
-  await expect(velvet(canvasElement)).toEqual(['Pedir filme'])
-}
-
-/** Says what the connector is even behind Meu gosto, and folds how to
- * add it: the focus goes in, and comes back to the opener. */
-const connectorFold = async (canvasElement: HTMLElement) => {
-  const screen = within(canvasElement)
-  await expect(canvasElement.textContent).toContain(
-    'Para pedir filme conversando com o Claude',
-  )
-  await expect(canvasElement.textContent).not.toContain(MCP_URL)
-  // Closed, "Pular" sits beside the toggle.
-  const opener = screen.getByRole('button', { name: 'Ver como conectar' })
-  await expect(opener.getAttribute('aria-expanded')).toBe('false')
-  await expect(
-    opener.parentElement?.querySelector('input[value="connector"]'),
-  ).toBeTruthy()
-  await userEvent.click(opener)
-  await expect(canvasElement.textContent).toContain(MCP_URL)
-  await expect(document.activeElement).toBe(
-    canvasElement.querySelector('#como-conectar'),
-  )
-  // Open, "Fechar" comes last, after Copiar endereço and Pular.
-  const row = screen.getByRole('button', { name: 'Fechar' }).parentElement!
-  await expect(
-    [...row.querySelectorAll('button')].map((b) => b.textContent),
-  ).toEqual(['Copiar endereço', 'Pular', 'Fechar'])
-  await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
-  await expect(canvasElement.textContent).not.toContain(MCP_URL)
-  await expect(document.activeElement).toBe(
-    screen.getByRole('button', { name: 'Ver como conectar' }),
-  )
-}
-
 /** Before the first Nota: how long it takes instead of ten empty dots,
  * one call to action, the import a plain link, the connector waiting. */
 const firstVisit = async (canvasElement: HTMLElement) => {
@@ -167,35 +102,6 @@ const firstVisit = async (canvasElement: HTMLElement) => {
   await expect(screen.queryByRole('list', { name: 'Mais em Hoje' })).toBeNull()
 }
 
-/** Meu gosto done, below the minimum: two steps with their states, the
- * MCP URL and how to add it, each how-to step at the full measure (#345). */
-const halfway = async (canvasElement: HTMLElement) => {
-  const screen = within(canvasElement)
-  const region = guideOf(canvasElement)
-  await expect(
-    within(region)
-      .getAllByRole('heading', { level: 3 })
-      .map((h) => h.textContent),
-  ).toEqual(['Meu gostofeito, 10 notas', 'Conector no Claude, falta fazer'])
-  await expect(within(region).queryByRole('progressbar')).toBeNull()
-  await expect(region.textContent).not.toContain('palpites')
-  await expect(hrefOf(canvasElement, HOME.guide.steps.taste.ratingMode)).toBe(
-    '/galeria/avaliar',
-  )
-  await expect(screen.getByText(MCP_URL)).toBeTruthy()
-  await expect(canvasElement.textContent).toContain(
-    'Adicionar conector personalizado',
-  )
-  await expect(canvasElement.textContent).toContain(
-    'Este passo se marca sozinho',
-  )
-  for (const line of HOME.guide.how) {
-    const item = screen.getByText(line)
-    await expect(item.tagName).toBe('LI')
-    await expect(item.className).not.toMatch(/text-(?:pretty|balance)/u)
-  }
-}
-
 export const SetUp: Story = {
   play: async ({ canvasElement }) => {
     await expect(
@@ -203,17 +109,6 @@ export const SetUp: Story = {
     ).toBeNull()
     await asksFirst(canvasElement)
     await latestSession(canvasElement)
-  },
-}
-
-export const Guiding: Story = {
-  args: { home: { ...HOME_DATA, latest: null, setup: setupOf({}, 4) } },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('region', { name: 'Para começar' }),
-    ).toBeVisible()
-    await pendingSteps(canvasElement)
-    await connectorFold(canvasElement)
   },
 }
 
@@ -239,15 +134,6 @@ export const FirstVisit: Story = {
   },
 }
 
-export const HalfwayThroughTheGuide: Story = {
-  args: {
-    home: { ...HOME_DATA, latest: null, setup: setupOf({ taste: 'done' }, 10) },
-  },
-  play: async ({ canvasElement }) => {
-    await halfway(canvasElement)
-  },
-}
-
 export const WithMoreOfToday: Story = {
   args: { toTell: '/sessoes?filtro=para-contar' },
   play: async ({ canvasElement }) => {
@@ -270,5 +156,54 @@ export const ShelvesLoading: Story = {
   args: { shelves: new Promise(() => {}) },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toBeVisible()
+  },
+}
+
+/** Right after her first import (5 Notas, Meu gosto done by it): one
+ * velvet button, the shelves' line toward the goal, no guide and no
+ * connector, which waits in Meu gosto (#1223). */
+export const AfterTheFirstImport: Story = {
+  args: {
+    home: { ...HOME_DATA, latest: null, setup: setupOf({ taste: 'done' }, 5) },
+    shelves: Promise.resolve({ hidden: true, shelves: [] }),
+    toTell: '/sessoes?filtro=para-contar',
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await asksFirst(canvasElement)
+    await expect(
+      page.queryByRole('region', { name: 'Para começar' }),
+    ).toBeNull()
+    await expect(page.queryByText('Conector no Claude')).toBeNull()
+    await expect(page.queryByText(MCP_URL)).toBeNull()
+    await expect(
+      await page.findByRole('region', { name: 'Suas Prateleiras' }),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Sua primeira Sessão aparece aqui.'),
+    ).toBeVisible()
+  },
+}
+
+/** A Dono who only opened Sessões for the child she cares for: the home
+ * shows the latest of them, not the first visit's guide (#1223). */
+export const ChildsSessions: Story = {
+  args: {
+    home: {
+      ...HOME_DATA,
+      setup: setupOf({}, 0),
+      latest: {
+        ...LATEST,
+        attendees: [{ person: 'lia', name: 'Lia', owner: false }],
+      },
+    },
+    shelves: Promise.resolve({ hidden: true, shelves: [] }),
+  },
+  play: async ({ canvasElement }) => {
+    await asksFirst(canvasElement)
+    await expect(
+      within(canvasElement).queryByRole('region', { name: 'Para começar' }),
+    ).toBeNull()
+    await expect(cardOf(canvasElement).textContent).toContain('Ontem · Lia')
   },
 }
