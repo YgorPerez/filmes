@@ -44,6 +44,48 @@ export const FILM_PAGE = {
   moreLines: (n: number) => `Mais ${n} ${n === 1 ? 'motivo' : 'motivos'}`,
   /** No Evidência yet: no "fato", an internal word (#1043). */
   withoutFact: 'Ainda não sabemos o suficiente do seu gosto.',
+  /** The shortcuts under the title (#1175), and each section's name. */
+  shortcuts: 'Nesta página',
+  sections: {
+    watch: 'Onde assistir',
+    synopsis: 'Sinopse',
+    details: 'Ficha',
+    why: 'Por que',
+  },
+  /** Over the link, where no JavaScript shares or copies it (#1175). */
+  shareField: 'Link desta página, para copiar',
+  /** Where her part would be, with no Conta (#1175): each action says
+   * what it does, and leads to Entrar and back. */
+  signIn: {
+    lead: {
+      film: 'Com uma conta, o filmes diz por que este filme pode ser para você e guarda o que você acha dele.',
+      show: 'Com uma conta, o filmes diz por que esta série pode ser para você e guarda o que você acha dela.',
+    },
+    enter: 'Entrar',
+    actions: [
+      {
+        label: 'Quero ver',
+        does: {
+          film: 'Entre para guardar o filme na sua lista.',
+          show: 'Entre para guardar a série na sua lista.',
+        },
+      },
+      {
+        label: 'Dar nota',
+        does: {
+          film: 'Entre para dar uma nota de 1 a 10: é por elas que o filmes aprende o seu gosto.',
+          show: 'Entre para dar uma nota de 1 a 10: é por elas que o filmes aprende o seu gosto.',
+        },
+      },
+      {
+        label: 'Já vi',
+        does: {
+          film: 'Entre para marcar que você já viu este filme.',
+          show: 'Entre para marcar os episódios que você já viu.',
+        },
+      },
+    ],
+  },
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {

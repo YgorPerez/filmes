@@ -1,5 +1,6 @@
 import type { WatchProvider, WatchProviders } from '@filmes/engine'
 import { useId } from 'react'
+import { dayAndMonth } from './dates'
 import { WATCH } from './watch-providers.copy'
 import { ServiceLogo } from './service-logo'
 
@@ -62,6 +63,7 @@ export function WatchProvidersBlock({
           </a>
         )}
         <span>{WATCH.attribution}</span>
+        <span>{WATCH.checked(dayAndMonth(providers.checkedOn))}</span>
       </p>
     </section>
   )

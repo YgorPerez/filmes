@@ -17,9 +17,20 @@ import { cacheRows, RECORDINGS } from './sources/support.ts'
 const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 const NO_TMDB = { FILMES_TMDB_CHAVE: undefined }
 
-const NOTHING = { flatrate: [], free: [], ads: [], rent: [], buy: [] }
+/** The day TMDB answered: the tests' Hoje, since nothing was cached. */
+const CHECKED = { checkedOn: '2026-11-20' }
+
+const NOTHING = {
+  ...CHECKED,
+  flatrate: [],
+  free: [],
+  ads: [],
+  rent: [],
+  buy: [],
+}
 
 const HOURS = {
+  ...CHECKED,
   link: 'https://www.themoviedb.org/movie/9104-as-horas-lentas/watch?locale=BR',
   flatrate: [
     {
