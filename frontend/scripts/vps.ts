@@ -7,6 +7,8 @@
 //     node scripts/vps.ts --publish .output <sha>
 //   … node scripts/vps.ts --rollback [<sha>]
 //   … node scripts/vps.ts --store <step>
+//   … node scripts/vps.ts --social profiles|follows [--apply]
+//   … node scripts/vps.ts --social keepers --account <slug> [--apply]
 //
 // `--publish` sends the `.output`, the `Dockerfile`, the vhost and the log
 // rotation (`../nginx/`), builds the `filmes-app:sha-<sha>` image on the VPS
@@ -36,7 +38,9 @@ import {
   HOST_CONFIG,
   type DataRepo,
   type Step,
+  type SocialPart,
   type StoreStep,
+  socialPlan,
   publishPlan,
   rollbackPlan,
   storePlan,
@@ -247,6 +251,36 @@ export function store({
   followThePlan({ steps: storePlan({ step, paths }), vps, say, now })
 }
 
+/** One part of the one-off of map #1151 (#1152) on the VPS: its counts,
+ * and the change only with `apply` (`socialPlan`). */
+export function social({
+  vps,
+  say,
+  now,
+  ...plan
+}: {
+  vps: Vps
+  say: (l: string) => void
+  now?: () => number
+} & Parameters<typeof socialPlan>[0]) {
+  followThePlan({ steps: socialPlan(plan), vps, say, now })
+}
+
+/** `--social`'s arguments after the part: `--apply` and `--account <slug>`,
+ * or null for anything else. */
+export function socialArgs(args: readonly string[]) {
+  const options: { apply: boolean; account?: string } = { apply: false }
+  for (let i = 0; i < args.length; i += 1) {
+    const value = args[i + 1]
+    if (args[i] === '--apply') options.apply = true
+    else if (args[i] === '--account' && value !== undefined) {
+      options.account = value
+      i += 1
+    } else return null
+  }
+  return options
+}
+
 /** filmes-dados' remote and deploy key from the environment: both, or
  * neither (the deploy then leaves the VPS's as they are). The message names
  * the variable, never its value. */
@@ -282,6 +316,7 @@ export function targetFrom(
 
 if (import.meta.main) {
   const [mode, a, b] = process.argv.slice(2)
+  const socialOptions = socialArgs(process.argv.slice(4))
   const target = targetFrom(process.env)
   const dataRepo = dataRepoFrom(process.env)
   const say = (line: string) => console.log(`[vps] ${line}`)
@@ -297,9 +332,11 @@ if (import.meta.main) {
       publish({ output: resolve(a), sha: b, dataRepo, vps, say })
     else if (mode === '--rollback') rollback({ sha: a, vps, say })
     else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
+    else if (mode === '--social' && a && socialOptions)
+      social({ part: a as SocialPart, ...socialOptions, vps, say })
     else
       stop(
-        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <.output> <sha> | --rollback [<sha>] | --store <step>',
+        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <.output> <sha> | --rollback [<sha>] | --store <step> | --social profiles|follows|keepers [--account <slug>] [--apply]',
       )
   }
 }
