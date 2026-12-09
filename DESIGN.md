@@ -19,7 +19,7 @@ colors:
   mark-ink: '#875000'
   excluded: '#1a1216'
   on-excluded: '#f6f3f4'
-  error: '#b4231b'
+  error: '#a83a0a'
   ok: '#1c7a46'
   scrim: 'rgb(19 12 16 / 0.62)'
   dark-canvas: '#130c10'
@@ -39,7 +39,7 @@ colors:
   dark-mark-ink: '#ffb547'
   dark-excluded: '#f6eff2'
   dark-on-excluded: '#130c10'
-  dark-error: '#ff8a7a'
+  dark-error: '#ff8a5c'
   dark-ok: '#6fd39a'
   dark-scrim: 'rgb(0 0 0 / 0.7)'
 typography:
@@ -197,7 +197,7 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 - **Texto** (fg) e **texto 2** (fg-2): o texto e o que o explica (legenda, contagem, dica).
 - **Fio** (line) separa; **fio forte** (line-strong) desenha o que precisa ser visto e não é texto (a poltrona livre, a borda do botão secundário), a 3:1 ou mais.
 - **Ocupado** (excluded): a poltrona ocupada, o chip excluído. É o texto do tema virado ao avesso.
-- **Erro** e **ok**: só mensagem de campo e aviso. Nunca decoração.
+- **Erro** e **ok**: só mensagem de campo, aviso e o botão danger. Nunca decoração. O erro é tijolo, um vermelhão longe do carmim do veludo, para Excluir nunca parecer a ação principal (#1231).
 - **Luz baixa** (scrim): atrás da folha.
 
 ### Named Rules
@@ -290,7 +290,7 @@ Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos 
 
 ### Botões: `button.tsx`
 
-primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink), danger (contorno e texto na cor de erro, nunca cheio). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`). As telas que ainda não mudaram desenham os mesmos botões pelas classes de `kit/button-variants.ts`: o primary é o veludo, sem caixa alta, e o resto é o secondary, com os neutros dela (#1213). Nenhum botão laranja sobra.
+primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`). As telas que ainda não mudaram desenham os mesmos botões pelas classes de `kit/button-variants.ts`: o primary é o veludo, sem caixa alta, e o resto é o secondary, com os neutros dela (#1213). Nenhum botão laranja sobra.
 
 ### Campos e seleção: `field.tsx`
 
