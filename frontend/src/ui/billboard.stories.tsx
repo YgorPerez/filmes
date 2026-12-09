@@ -301,17 +301,18 @@ export const WithSessionLink: Story = {
   },
 }
 
-/** A Session with a child (#1094): each card says the rating that let it
- * in and where it came from, and OMDb's absence reads as the child's
- * rule. */
+/** A Session with a child of 8 (#1094): each card says the rating that
+ * let it in and where it came from, and OMDb's absence reads as the
+ * child's rule, in the badges' steps and with her age (#1212). */
 export const WithChild: Story = {
   args: {
     billboard: {
       ...LOCAL,
       request: {
         ...LOCAL.request,
-        parts: [...LOCAL.request.parts, 'com criança'],
-        childMaxRating: 'L',
+        parts: [...LOCAL.request.parts, 'com criança de 8 anos'],
+        childMaxRating: '6',
+        childAge: 8,
       },
       warnings: [
         'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); filmes sem classificação local saem da Sessão com criança',
@@ -325,16 +326,18 @@ export const WithChild: Story = {
         childRating:
           index === 0
             ? { rating: 'L' as const, from: 'ClassInd' }
-            : { rating: 'L' as const, from: 'convertida do MPA G' },
+            : { rating: '10' as const, from: 'convertida do FSK 6' },
       })),
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText('Só entram filmes com classificação conhecida até L.'),
+      canvas.getByText(
+        'Criança de 8 anos: só entram filmes livres ou de 6 anos em outro país (o selo mostra 10), com classificação conhecida.',
+      ),
     ).toBeVisible()
-    await expect(canvas.getByText('convertida do MPA G')).toBeVisible()
+    await expect(canvas.getByText('convertida do FSK 6')).toBeVisible()
     await expect(canvas.getByText('ClassInd')).toBeVisible()
   },
 }
