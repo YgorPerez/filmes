@@ -1250,6 +1250,28 @@ it('a reload mid-swipe comes back to the card she was on, until she sends (#967)
   expect(localStorage.getItem(draft)).toBeNull()
 })
 
+it('a reload keeps her reveria with the Voto, as the recap showed it (#1211)', async () => {
+  const user = userEvent.setup()
+  const draft = 'filmes-votos:s:iara'
+  const deck = () => (
+    <VoteCards deck={DECK} action="/participar/votos?sessao=s" draft={draft} />
+  )
+  const first = render(deck())
+  await user.click(screen.getByRole('button', { name: VOTES.like }))
+  await user.click(screen.getByRole('button', { name: VOTES.again.yes }))
+  first.unmount()
+
+  render(deck())
+  expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  const row = screen.getByRole('group', {
+    name: VOTES.voteOn('O Farol de Areia'),
+  }).parentElement!
+  expect(within(row).getByText(REWATCH.label)).toBeTruthy()
+  expect(posted()).toContainEqual(['reveria', 'tt9000101'])
+})
+
 it('a draft for other films brings back only the run that still fits (#967)', async () => {
   const draft = 'filmes-votos:s:iara'
   localStorage.setItem(
