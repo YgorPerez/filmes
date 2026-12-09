@@ -28,6 +28,8 @@ const PEOPLE_LIST = [
     owner: false,
     ratings: 0,
     vetoes: 0,
+    // A child: her row says her age (#1222).
+    childAge: 9,
   },
   {
     person: 'vera',
@@ -64,6 +66,9 @@ export const List: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('list', { name: PEOPLE.title }),
+    ).toBeVisible()
+    await expect(
+      within(canvasElement).getByText(PEOPLE.child(9), { exact: false }),
     ).toBeVisible()
   },
 }

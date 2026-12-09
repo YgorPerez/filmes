@@ -86,6 +86,9 @@ function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
             parts={[
               mine ? PEOPLE.myTaste : null,
               aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
+              entry.childAge === undefined
+                ? null
+                : PEOPLE.child(entry.childAge),
               ...knownOf(entry),
             ]}
           />

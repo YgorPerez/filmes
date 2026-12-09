@@ -114,7 +114,14 @@ it('says how much the filmes knows of each one', () => {
     <PeopleList
       people={[
         { ...BRUNO, aliases: [], ratings: 11, vetoes: 1 },
-        { ...BRUNO, person: 'teo', name: 'Teo', owner: false, aliases: [] },
+        {
+          ...BRUNO,
+          person: 'teo',
+          name: 'Teo',
+          owner: false,
+          aliases: [],
+          childAge: 9,
+        },
         {
           ...BRUNO,
           person: 'iara',
@@ -132,7 +139,8 @@ it('says how much the filmes knows of each one', () => {
   ).getAllByRole('link')
   expect(rows.map((row) => row.textContent)).toEqual([
     `Bruno${PEOPLE.owner}${PEOPLE.myTaste} · 11 Notas · 1 Veto`,
-    `Teo${PEOPLE.unknown}`,
+    // A child's row says her age (#1222).
+    `Teo${PEOPLE.child(9)} · ${PEOPLE.unknown}`,
     'Iara',
   ])
 })
