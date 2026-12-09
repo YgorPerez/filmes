@@ -1469,6 +1469,7 @@ describe('a Session with a child (#1094)', () => {
     )
 
     expect(model.request.childMaxRating).toBe('6')
+    expect(model.request.childAge).toBe(7)
     expect(model.films.length).toBeGreaterThan(0)
     for (const card of model.films) expect(card.childRating).toBeDefined()
     const said = new Set(

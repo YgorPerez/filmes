@@ -1,5 +1,5 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
-import { plainWarnings } from '#/content/plain-warning'
+import { childLimitOf, plainWarnings } from '#/content/plain-warning'
 
 /** The strip at the top of the Cartaz: the Falta [shortfall] (#357), when
  * fewer films passed than asked or a Restrição was relaxed to fill the list
@@ -12,7 +12,7 @@ import { plainWarnings } from '#/content/plain-warning'
 export function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
   const warnings = plainWarnings(
     billboard.warnings ?? [],
-    billboard.request.childMaxRating,
+    childLimitOf(billboard.request),
   )
   if (!billboard.open || (!billboard.shortfall && warnings.length === 0))
     return null

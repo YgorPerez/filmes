@@ -187,6 +187,9 @@ export interface BillboardRequest {
   /** With the `child` Restrição: the highest rating it lets in ("L",
    * "10"), so the page can say it (#1094). */
   readonly childMaxRating?: string
+  /** With the `child` Restrição: the youngest child's age it reads, 0
+   * with no age, so the page says the limit with it (#1212). */
+  readonly childAge?: number
 }
 
 /** A film of the previous version that left, with the reason as the page
@@ -747,12 +750,17 @@ const childRatingOfFilm = (film: FilmInBody): { childRating?: ChildRating } => {
 /** The `child` Restrição's highest rating, when the version has it on. */
 const childMaxRatingOf = (
   context: YamlValue | undefined,
-): { childMaxRating?: string } => {
+): { childMaxRating?: string; childAge?: number } => {
   const child = mappings(get(context, 'constraints')).find(
     (item) => get(item, 'name') === 'child',
   )
   const max = textOf(get(child, 'max_age_rating'))
-  return max === null ? {} : { childMaxRating: max }
+  if (max === null) return {}
+  const age = yamlToJson(get(child, 'age') ?? null)
+  return {
+    childMaxRating: max,
+    ...(typeof age === 'number' && { childAge: age }),
+  }
 }
 
 /** The Session's earlier versions, oldest first (#1092). */

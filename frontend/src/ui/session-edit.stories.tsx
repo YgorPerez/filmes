@@ -118,3 +118,44 @@ export const OnlyOursFromHousehold: Story = {
 }
 /** "Salvar como Programa" went through (#635). */
 export const ProgramSaved: Story = { args: { programSaved: true } }
+
+/** A child among the Presentes (#1116): one "Criança" on the page, the
+ * box with her birth year, and in Ajustar another age in place of hers
+ * (#1212). */
+export const WithChild: Story = {
+  args: {
+    page: {
+      id: '2026-11-20-luna',
+      fields: { moods: [], child: 8 },
+      attendees: ['bruno', 'luna'],
+      people: [
+        { person: 'bruno', name: 'Bruno', owner: true },
+        {
+          person: 'luna',
+          name: 'Luna',
+          owner: false,
+          childAge: 8,
+          childBirthYear: 2017,
+        },
+      ],
+      moods: ['leve', 'tenso'],
+      noMoods: ['leve', 'tenso'],
+      ours: TO_PICK,
+      ...PANEL,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('checkbox', { name: 'Criança de 8 anos' }),
+    ).toBeChecked()
+    await expect(page.getByText(/^Nasceu em 2017: conta 8 anos/)).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: /^Ajustar/ }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Ajustar' }),
+    )
+    await expect(
+      sheet.getByRole('combobox', { name: /Outra idade/ }),
+    ).toHaveValue('')
+  },
+}

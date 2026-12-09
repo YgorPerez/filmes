@@ -63,6 +63,8 @@ it('names a child with her age, and without the ages still lists everyone', asyn
     if (listed.exitCode !== 0) throw new Error(JSON.stringify(listed.output))
     const teo = listed.output.find((p) => p.person === 'teo')
     expect(teo?.childAge).toEqual(expect.any(Number))
+    // The year says why the age is what it is (#1212).
+    expect(teo?.childBirthYear).toBe(2016)
     expect(listed.output.find((p) => p.person === 'bruno')).not.toHaveProperty(
       'childAge',
     )
@@ -83,6 +85,7 @@ it('names a child with her age, and without the ages still lists everyone', asyn
       listed.output.map((p) => p.person),
     )
     expect(without.output.some((p) => 'childAge' in p)).toBe(false)
+    expect(without.output.some((p) => 'childBirthYear' in p)).toBe(false)
   } finally {
     await engine.dispose()
   }
