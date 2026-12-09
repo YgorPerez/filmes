@@ -5,7 +5,9 @@ import {
   type ProgramAnswer,
   type ProgramSaveRefusal,
 } from '#/content/programs'
+import type { MyPrograms } from '#/platform/programs'
 import type { SessionPreset } from '#/platform/sessions'
+import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './preset-summary'
 import { buttonVariants } from './kit/button-variants'
 import { useFetchForm } from './kit/fetch-form'
@@ -23,8 +25,11 @@ import {
 } from './person-parts'
 import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './programs.copy'
 
-// A Dono's own Programas (#635): "Salvar como Programa" in the session
-// forms, and Meu gosto's list, where each is renamed or taken out.
+// A Dono's Programas (#635): "Salvar como Programa" in the session forms,
+// and Meu gosto's list, where each is edited or taken out. The list has
+// the ones the app comes with too (#1154): editing one makes her version
+// of it, excluding one hides it for her, and "Restaurar padrões" brings
+// them back.
 
 const isSaveRefusal = (value: unknown): value is ProgramSaveRefusal =>
   (PROGRAM_SAVE_REFUSALS as readonly unknown[]).includes(value)
@@ -107,29 +112,38 @@ function ProgramForm({
   )
 }
 
-function Rename({ name }: { name: string }) {
+/** "Editar": the name and what the Programa marks, the fields of a Casa's
+ * Padrões. `id` leads the form's ids. */
+function Edit({
+  id,
+  program,
+  choices,
+}: {
+  id: string
+  program: SessionPreset
+  choices: MyPrograms['choices']
+}) {
   const { list } = PROGRAMS
   return (
-    <Disclosure summary={list.rename}>
-      <ProgramForm
-        label={list.renameLabel(name)}
-        className="flex flex-col gap-md"
+    <Disclosure summary={list.edit}>
+      <PresetFieldsForm
+        id={id}
+        action={PROGRAMS_ACTION}
+        label={list.editLabel(program.name)}
+        defaults={program.fields}
+        choices={choices}
+        submit={{ idle: list.editSubmit, busy: list.editSubmitting }}
       >
-        {(busy) => (
-          <>
-            <input type="hidden" name="acao" value="renomear" />
-            <input type="hidden" name="anterior" value={name} />
-            <TextField
-              name="nome"
-              label={list.newName}
-              hint={PROGRAMS.save.nameHint}
-              defaultValue={name}
-              required
-            />
-            <Submit disabled={busy}>{list.renameSubmit}</Submit>
-          </>
-        )}
-      </ProgramForm>
+        <input type="hidden" name="acao" value="editar" />
+        <input type="hidden" name="anterior" value={program.name} />
+        <TextField
+          name="nome"
+          label={list.name}
+          hint={PROGRAMS.save.nameHint}
+          defaultValue={program.name}
+          required
+        />
+      </PresetFieldsForm>
     </Disclosure>
   )
 }
@@ -161,30 +175,66 @@ function Answer({ answer }: { answer?: ProgramAnswer }) {
   )
 }
 
-/** Meu gosto's "Programas": hers, each with what it marks, "Renomear" and
- * "Tirar". `programs` is null when the engine cannot run here: no
- * section then. `answer`: what the last post did (`?programa=`). */
+/** "Restaurar padrões": the fixed ones back as they came. */
+function Restore() {
+  const { list } = PROGRAMS
+  return (
+    <ProgramForm label={list.restore} className="flex flex-col gap-sm">
+      {(busy) => (
+        <>
+          <p className="text-meta text-ink-2">{list.restoreLead}</p>
+          <input type="hidden" name="acao" value="restaurar" />
+          <Submit disabled={busy}>{list.restore}</Submit>
+        </>
+      )}
+    </ProgramForm>
+  )
+}
+
+/** Whose a Programa is: the app's, the app's as she changed it, or hers
+ * (which says nothing). */
+const ownerOf = (program: SessionPreset) => {
+  if (!program.own) return PROGRAMS.list.fixed
+  return program.overrides ? PROGRAMS.list.changed : null
+}
+
+/** Meu gosto's "Programas": the ones she sees, the app's and hers, each
+ * with what it marks, "Editar" and "Excluir", and "Restaurar padrões"
+ * once she changed one of the app's. `programs` is null when the engine
+ * cannot run here: no section then. `answer`: what the last post did
+ * (`?programa=`). */
 export function ProgramList({
-  programs,
+  programs: mine,
   answer,
 }: {
-  programs: readonly SessionPreset[] | null
+  programs: MyPrograms | null
   answer?: ProgramAnswer
 }) {
   const { list } = PROGRAMS
-  if (programs === null) return null
+  if (mine === null) return null
+  const { programs, changed, choices } = mine
   return (
     <Panel id="programas" title={list.title} lead={list.lead}>
       <Answer answer={answer} />
       <Items empty={list.empty}>
-        {programs.map((program) => (
+        {programs.map((program, index) => (
           <Item key={program.name} actions={<Remove name={program.name} />}>
             <span className="font-semibold">{program.name}</span>
-            <Meta parts={[presetSummary(program.fields)]} />
-            <Rename name={program.name} />
+            <Meta
+              parts={[
+                ownerOf(program),
+                presetSummary(program.fields, choices.sliders),
+              ]}
+            />
+            <Edit
+              id={`programa-${index}`}
+              program={program}
+              choices={choices}
+            />
           </Item>
         ))}
       </Items>
+      {changed && <Restore />}
     </Panel>
   )
 }

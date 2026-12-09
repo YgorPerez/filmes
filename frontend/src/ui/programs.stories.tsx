@@ -1,24 +1,50 @@
-// A Dono's own Programas (#635): Meu gosto's list, empty and filled, and
-// the "Salvar como Programa" fold of the session forms.
+// A Dono's Programas (#635, #1154): Meu gosto's list, the app's and hers,
+// empty and filled, and the "Salvar como Programa" fold of the session forms.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { ERA, POPULARITY } from './dj-panel.fixture'
 import { ProgramList, SaveProgram } from './programs'
+import { PROGRAMS } from './programs.copy'
+
+const CHOICES = {
+  moods: ['leve', 'pra rir', 'romântico', 'assustador'],
+  noMoods: ['leve', 'pra rir', 'romântico', 'assustador'],
+  sliders: [POPULARITY, ERA],
+}
+
+const OWN = [
+  {
+    name: 'Sexta com a Iara',
+    fields: { moods: ['leve'], maxDuration: 120, noSad: true },
+    own: true,
+  },
+  {
+    name: 'Domingo de terror',
+    fields: { moods: ['assustador'], unseen: true },
+    own: true,
+  },
+]
 
 const meta = {
   component: ProgramList,
   args: {
-    programs: [
-      {
-        name: 'Sexta com a Iara',
-        fields: { moods: ['leve'], maxDuration: 120, noSad: true },
-        own: true,
-      },
-      {
-        name: 'Domingo de terror',
-        fields: { moods: ['assustador'], unseen: true },
-        own: true,
-      },
-    ],
+    programs: {
+      programs: [
+        {
+          name: 'Noite com as crianças',
+          fields: { moods: ['leve', 'pra rir'], child: 0, maxDuration: 110 },
+          own: false,
+        },
+        {
+          name: 'Encontro',
+          fields: { moods: ['romântico'], noMoods: ['assustador'] },
+          own: false,
+        },
+        ...OWN,
+      ],
+      changed: false,
+      choices: CHOICES,
+    },
   },
 } satisfies Meta<typeof ProgramList>
 
@@ -38,9 +64,56 @@ export const Filled: Story = {
   },
 }
 
-export const Empty: Story = { args: { programs: [] } }
+/** Editing one of the app's: the same form as one of hers. */
+export const EditingFixed: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getAllByText(PROGRAMS.list.edit)[1]!)
+    const form = within(
+      canvas.getByRole('form', { name: 'Editar o Programa Encontro' }),
+    )
+    await expect(form.getByRole('textbox', { name: /Nome/ })).toHaveValue(
+      'Encontro',
+    )
+    await expect(
+      form.getByRole('button', { name: /^romântico/ }),
+    ).toHaveAttribute('data-state', 'include')
+  },
+}
 
-export const Renamed: Story = { args: { answer: 'renomeado' } }
+/** She changed one of the app's and hid the other: "Restaurar padrões". */
+export const Changed: Story = {
+  args: {
+    programs: {
+      programs: [
+        {
+          name: 'Encontro',
+          fields: { moods: ['romântico'], maxDuration: 100 },
+          own: true,
+          overrides: true as const,
+        },
+        ...OWN,
+      ],
+      changed: true,
+      choices: CHOICES,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('do app, mudado por você · romântico · até 1h40'),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: PROGRAMS.list.restore }),
+    ).toBeEnabled()
+  },
+}
+
+export const Empty: Story = {
+  args: { programs: { programs: [], changed: false, choices: CHOICES } },
+}
+
+export const Saved: Story = { args: { answer: 'salvo' } }
 
 export const NameTaken: Story = { args: { answer: 'programa-usado' } }
 

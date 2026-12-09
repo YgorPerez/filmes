@@ -18,6 +18,7 @@ import {
   progress,
   favoritesSet,
   programRemove,
+  programRestore,
   programSave,
   REMOVABLE,
   STATEMENT_REACTIONS,
@@ -45,6 +46,7 @@ const ACTIONS = [
   'progress',
   'program_save',
   'program_remove',
+  'program_restore',
   'watchlist_add',
   'watchlist_remove',
   'favorites',
@@ -68,6 +70,7 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   progress: ['person'],
   program_save: ['program'],
   program_remove: ['program'],
+  program_restore: [],
   watchlist_add: ['person', 'film'],
   watchlist_remove: ['person', 'film'],
   favorites: ['person', 'films'],
@@ -82,7 +85,7 @@ const imdbId = z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos')
 const program = z
   .object({
     name: word('nome do Programa').describe(
-      'o nome, até 40 letras; igual (sem maiúscula nem acento) a um fixo ou a outro do Dono é recusado',
+      'o nome, até 40 letras; igual (sem maiúscula nem acento) a outro do Dono é recusado, e igual a um fixo é a versão dele desse Programa, que fica no lugar do fixo só para ele',
     ),
     previous: word('nome do Programa')
       .optional()
@@ -127,7 +130,8 @@ const input = z.object({
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
         'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
         'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
-        'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono), ' +
+        'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
+        'program_restore (restaurar os Programas fixos), ' +
         'watchlist_add (pôr na lista do filmes), watchlist_remove (tirar da lista do filmes) ou favorites (Favoritos)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
@@ -421,6 +425,8 @@ const run = (i: Input) =>
         return yield* favoritesSet({ author, person, films: i.films! })
       case 'program_remove':
         return yield* programRemove({ author, name: i.program!.name })
+      case 'program_restore':
+        return yield* programRestore({ author })
       case 'edit':
         return yield* personEdit({
           author,
@@ -489,7 +495,9 @@ export default defineTool({
     'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +
     'próximo (a série que acabou sai); unmark_episode tira um episódio marcado por engano. ' +
     'program_save: salva um Programa do Dono logado (program: nome, Climas e Restrições com as chaves do recommend), que só ele vê e que o recommend aceita em `program`; ' +
-    'program_remove: tira um Programa dele pelo nome. ' +
+    'com o nome de um Programa fixo, é a versão dele, que toma o lugar do fixo só para ele. ' +
+    'program_remove: tira um Programa dele pelo nome; o nome de um fixo (mudado por ele ou não) o esconde só para ele. ' +
+    'program_restore: tira as versões dele dos Programas fixos e traz de volta os que ele escondeu; os outros Programas dele ficam. ' +
     'watchlist_add: põe o filme (film) na lista do filmes da Pessoa, a Watchlist que ela tem no filmes, em nome do Dono; ' +
     'conta a favor dela como a lista do Letterboxd ou do Trakt, até ela ver o filme. watchlist_remove: tira o filme da ' +
     'lista do filmes; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
