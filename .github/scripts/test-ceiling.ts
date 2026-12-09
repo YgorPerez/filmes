@@ -7,11 +7,17 @@
 //   goes down: whoever makes a file faster lowers its time or takes it out.
 //   Raising one is like raising the suppression ceiling, and needs the owner
 //   (`.github/scripts/suppressions.ts` lists the change to the reviewer).
+// - A runner can double a file's time from one run to the next, so every
+//   ceiling has 10% of slack, and the files above it run again, alone: only
+//   a file above it both times fails (#1190, the owner's decision of
+//   2026-12-09).
 //
 // The full suite (`pnpm check`) calls it after Vitest, with the JSON report
 // each suite writes to `coverage/test-durations.json`:
 //   node .github/scripts/test-ceiling.ts <report.json>...
-import { appendFileSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export type Duration = { file: string; seconds: number }
@@ -20,6 +26,8 @@ export type Ceiling = Record<string, number>
 export const CEILING_FILE = '.github/test-ceiling.json'
 /** The ceiling of a file outside the list, in seconds. */
 export const DEFAULT_CEILING = 5
+/** How far above its ceiling a file may go: a runner's noise. */
+export const SLACK = 1.1
 
 /** The part of Vitest's JSON report this reads. */
 type Report = {
@@ -51,7 +59,7 @@ export function judgeDurations({
   ceiling: Ceiling
 }) {
   const limit = (file: string) => ceiling[file] ?? DEFAULT_CEILING
-  const above = durations.filter((d) => d.seconds > limit(d.file))
+  const above = durations.filter((d) => d.seconds > limit(d.file) * SLACK)
   const measured = new Map(durations.map((d) => [d.file, d.seconds]))
   const lower: string[] = []
   for (const [file, listed] of Object.entries(ceiling)) {
@@ -66,7 +74,7 @@ export function judgeDurations({
     output.push(
       '### Test files above the ceiling',
       '',
-      `Make the file faster or split it. A file outside \`${CEILING_FILE}\` has ${DEFAULT_CEILING} s; raising a listed time needs the owner.`,
+      `Make the file faster or split it. A file outside \`${CEILING_FILE}\` has ${DEFAULT_CEILING} s, and every ceiling has 10% of slack; raising a listed time needs the owner.`,
       '',
       ...above.map(
         (d) =>
@@ -79,7 +87,63 @@ export function judgeDurations({
       `Some listed files are faster than their ceiling: in \`${CEILING_FILE}\`, ${lower.join(', ')}.`,
     )
   if (output.length === 0) output.push('Every test file is within its ceiling.')
-  return { passes: above.length === 0, lines: output }
+  return { passes: above.length === 0, lines: output, above }
+}
+
+/** The packages with a suite of their own, the longest path first; a file
+ * of none of them is the root's. */
+const PACKAGES = ['packages/mcp-server', 'packages/engine', 'frontend']
+const REPORT = ['--reporter=json']
+const OUTPUT = '--outputFile.json='
+
+/** Runs `files` again, each package's alone, and gives their times; a file
+ * that fails or gives no time is left out, and so keeps its first verdict. */
+export function rerunFiles(files: string[], root: string): Duration[] {
+  const groups = new Map<string, string[]>()
+  for (const file of files) {
+    const pkg = PACKAGES.find((p) => file.startsWith(`${p}/`)) ?? ''
+    const local = pkg === '' ? file : file.slice(pkg.length + 1)
+    groups.set(pkg, [...(groups.get(pkg) ?? []), local])
+  }
+  const out = mkdtempSync(join(tmpdir(), 'test-ceiling-'))
+  try {
+    return [...groups].flatMap(([pkg, locals], index) => {
+      const report = join(out, `${index}.json`)
+      spawnSync(
+        'pnpm',
+        [
+          'exec',
+          'vp',
+          'test',
+          'run',
+          ...locals,
+          ...REPORT,
+          `${OUTPUT}${report}`,
+        ],
+        { cwd: join(root, pkg), stdio: 'ignore' },
+      )
+      try {
+        return readDurations(JSON.parse(readFileSync(report, 'utf8')), root)
+      } catch {
+        return []
+      }
+    })
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+}
+
+/** The first run's times, with each file that ran again at its slowest
+ * second time: a file fails only when it is above the ceiling both times. */
+export function withRerun(first: Duration[], again: Duration[]): Duration[] {
+  const second = new Map<string, number>()
+  for (const d of again)
+    second.set(d.file, Math.max(second.get(d.file) ?? 0, d.seconds))
+  return first.map((d) =>
+    second.has(d.file)
+      ? { file: d.file, seconds: Math.min(d.seconds, second.get(d.file)!) }
+      : d,
+  )
 }
 
 /** The command: reads the reports and the list from `root`, prints the
@@ -89,10 +153,12 @@ export function runCeiling({
   reports,
   root,
   summary,
+  rerun = rerunFiles,
 }: {
   reports: string[]
   root: string
   summary?: string
+  rerun?: (files: string[], root: string) => Duration[]
 }): number {
   if (reports.length === 0) {
     console.error(
@@ -100,13 +166,25 @@ export function runCeiling({
     )
     return 2
   }
-  const durations = reports.flatMap((path) =>
+  const first = reports.flatMap((path) =>
     readDurations(JSON.parse(readFileSync(path, 'utf8')), root),
   )
-  const { passes, lines } = judgeDurations({
-    durations,
-    ceiling: JSON.parse(readFileSync(join(root, CEILING_FILE), 'utf8')).ceiling,
-  })
+  const ceiling: Ceiling = JSON.parse(
+    readFileSync(join(root, CEILING_FILE), 'utf8'),
+  ).ceiling
+  const slow = [
+    ...new Set(
+      judgeDurations({ durations: first, ceiling }).above.map((d) => d.file),
+    ),
+  ]
+  const durations =
+    slow.length === 0 ? first : withRerun(first, rerun(slow, root))
+  const { passes, lines } = judgeDurations({ durations, ceiling })
+  if (slow.length > 0)
+    lines.push(
+      '',
+      `Ran again, alone, for being above the ceiling the first time: ${slow.map((f) => `\`${f}\``).join(', ')}.`,
+    )
   const report = lines.join('\n')
   console.log(report)
   if (summary) appendFileSync(summary, `${report}\n`)
