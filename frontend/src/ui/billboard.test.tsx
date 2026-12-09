@@ -350,13 +350,13 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     ).toBeTruthy()
   })
 
-  it('a Presente without a Nota prevista says so, last, also when nobody has one (#1093)', () => {
+  it('the Presentes without a Nota prevista are said once, last, also when nobody has one (#1093, #1228)', () => {
     render(<Billboard billboard={MODEL} />)
     expect(visibleText(card(1).getByText(/^previsto/))).toBe(
       'previsto · Você 8,3 · Iara sem previsão ainda',
     )
     expect(visibleText(card(2).getByText(/^previsto/))).toBe(
-      'previsto · Você sem previsão ainda · Iara sem previsão ainda',
+      'previsto · Você e Iara sem previsão ainda',
     )
   })
 
