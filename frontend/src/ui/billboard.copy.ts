@@ -100,11 +100,17 @@ export const BILLBOARD = {
       ),
     ),
 
+  /** After the Falta, when cards came in from outside the request
+   * (#1229). */
+  shortfallMarked: 'Cada um está marcado como fora do pedido.',
   card: {
     poster: (title: string) => `Capa de ${title}`,
     bet: 'aposta',
     betHint:
       'Aposta: pouca Evidência, mas quem tem gosto parecido deu nota alta',
+    /** A film the Falta let in from outside the request (#1229): "Fora
+     * do pedido: de 1951". */
+    outsideRequest: (why: string) => `Fora do pedido: ${why}`,
     imdb: (rating: string | null, votes: string) =>
       rating === null
         ? `IMDb · ${votes} votos`

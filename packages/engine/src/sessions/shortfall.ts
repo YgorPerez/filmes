@@ -225,3 +225,38 @@ export const storedShortfall = (value: unknown): Shortfall | undefined => {
     ...(ours === true && { ours: true as const }),
   }
 }
+
+/** The line a Restrição writes on each film it let in, by the Restrições
+ * a short list relaxes (#358): a relaxed film has none. */
+const PASS_LINE: Readonly<Record<string, string>> = {
+  similar: 'parecido com ',
+  year: 'lançado em ',
+}
+
+/** What puts a film of the list outside the request, when the Falta
+ * relaxed something and the film lacks the line of what relaxed (#1229):
+ * "não é parecido com Escrever Cartas", "de 1951", both joined. Undefined
+ * for a film that passed every Restrição. */
+export const outsideRequestOf = (
+  shortfall: Shortfall | undefined,
+  film: {
+    readonly year: number | null
+    readonly lines: ReadonlyArray<{ readonly text: string }>
+  },
+): string | undefined => {
+  const parts: string[] = []
+  for (const { constraint } of shortfall?.relaxed ?? []) {
+    const prefix = PASS_LINE[constraint]
+    if (prefix === undefined) continue
+    if (film.lines.some((line) => line.text.startsWith(prefix))) continue
+    if (constraint === 'similar')
+      parts.push(
+        shortfall?.similar.length
+          ? `não é parecido com ${listText(shortfall.similar)}`
+          : 'não é parecido',
+      )
+    else if (film.year !== null) parts.push(`de ${film.year}`)
+  }
+  if (parts.length === 2) return `${parts[0]} e é ${parts[1]}`
+  return parts[0]
+}

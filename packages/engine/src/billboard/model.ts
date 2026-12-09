@@ -138,7 +138,12 @@ import {
   type FilmInBody,
 } from '../sessions/file.ts'
 import { authorFor, storedKind } from '../sessions/open.ts'
-import { shortfallText, storedShortfall } from '../sessions/shortfall.ts'
+import {
+  outsideRequestOf,
+  shortfallText,
+  storedShortfall,
+  type Shortfall,
+} from '../sessions/shortfall.ts'
 import { storedWarnings } from '../sessions/warnings.ts'
 import { asksRequest } from '../sessions/ask-request.ts'
 import { removedStrip, type BillboardRemoved } from './removed.ts'
@@ -319,6 +324,10 @@ export interface BillboardFilm {
   /** In a Session with a child: the rating that let it in and where it
    * came from (#1094), read from the film's line in the body. */
   readonly childRating?: ChildRating
+  /** A film the Falta let in by relaxing a Restrição (#358), what puts it
+   * outside the request (#1229): "de 1951", "não é parecido com X".
+   * Absent on a film that passed every Restrição. */
+  readonly outsideRequest?: string
   /** The first sentence of TMDB's pt-BR overview, else of its English
    * one; null with neither. */
   readonly synopsis: string | null
@@ -746,6 +755,17 @@ const childRatingOfFilm = (film: FilmInBody): { childRating?: ChildRating } => {
     if (childRating !== undefined) return { childRating }
   }
   return {}
+}
+
+/** What puts the film outside the request, when the Falta relaxed it in
+ * (#1229). */
+const outsideRequest = (
+  shortfall: Shortfall | undefined,
+  year: number | null,
+  film: FilmInBody,
+): { outsideRequest?: string } => {
+  const outside = outsideRequestOf(shortfall, { year, lines: film.filmLines })
+  return outside === undefined ? {} : { outsideRequest: outside }
 }
 
 /** The `child` Restrição's highest rating, when the version has it on. */
@@ -1369,6 +1389,8 @@ const filmCard = (
     readonly feedback: Told | null
     /** A relayed Fonte with who relayed it (#277, #1219). */
     readonly relaying: Relaying
+    /** The version's Falta, which marks the films it relaxed in (#1229). */
+    readonly shortfall: Shortfall | undefined
     /** The film's genres in the screen words (#1220). */
     readonly words?: ReadonlyMap<string, string>
   },
@@ -1439,6 +1461,7 @@ const filmCard = (
       ...(typeof householdList === 'string' && { householdList }),
       ...(typeof collection === 'string' && { collection }),
       ...childRatingOfFilm(film),
+      ...outsideRequest(input.shortfall, row.year, film),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
       lines: linesOf(
@@ -1575,6 +1598,9 @@ export const billboardModel = (
         const notes = notesOf(front)
         const nominators = nominatedBy(storedNominations(front))
         const picked = appPick(currentVersion(front))
+        const shortfall = storedShortfall(
+          yamlToJson(front.get('shortfall') ?? null),
+        )
         const words = yield* genreWords(
           db,
           films.map((f) => f.id),
@@ -1588,6 +1614,7 @@ export const billboardModel = (
             attendees: visible,
             feedback,
             relaying,
+            shortfall,
             words: words.get(film.id),
           })
           const card = yoursNominated(
@@ -1601,9 +1628,6 @@ export const billboardModel = (
             film.id === picked ? { ...card, appPick: true } : card
           cards.push(note === undefined ? marked : { ...marked, notes: note })
         }
-        const shortfall = storedShortfall(
-          yamlToJson(front.get('shortfall') ?? null),
-        )
         const removed = isOpen(front) ? yield* removedStrip(db, front) : []
         const chosenBlock =
           feedback === null || cards.some((c) => c.id === feedback.chosen)
