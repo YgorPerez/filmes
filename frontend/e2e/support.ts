@@ -218,6 +218,28 @@ export async function closeAdjust(page: Page) {
   await expect(sheet).toBeHidden()
 }
 
+/** Marks `name` among the Presentes of Nova Sessão or of an edit: her
+ * chip, or, when she is not one (#1156), her name in the combobox of
+ * "Chamar mais alguém", which makes her a marked chip. */
+export async function callPresente(page: Page, name: string) {
+  const chip = page.getByRole('checkbox', { name, exact: true })
+  if ((await chip.count()) === 0)
+    await pickOther(page, page.getByRole('option', { name, exact: true }))
+  await chip.check()
+}
+
+/** Opens the combobox of "Chamar mais alguém" (a select before the
+ * JavaScript) and takes `option` of its list. */
+export async function pickOther(page: Page, option: Locator) {
+  const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
+  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await field.click()
+  await page
+    .getByRole('listbox', { name: 'Pessoas para chamar' })
+    .locator(option)
+    .click()
+}
+
 /** Sends Nova Sessão: Recomendar, then "Abrir outra" when the Dono
  * already has an open Session of today, which asks only then (#548, #933).
  * Waits for whichever comes first, the question or the form's answer: a
