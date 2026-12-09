@@ -99,6 +99,7 @@ Precisa de pnpm e Node 24, que roda `.ts` direto, sem build. O CI do PR (`.githu
 O gancho de push (`node scripts/install-hooks.ts`, uma vez por clone) roda a auditoria de supressões e só os testes do que o push mudou. O teto de supressões é zero (`.github/suppression-ceiling.json`).
 
 - Rode a menor prova do que você mudou antes da suíte inteira: o teste do arquivo que você mexeu, depois o `check`.
+- **Teto de tempo por arquivo.** Um arquivo de teste fora de `.github/test-ceiling.json` tem 5 s, e um listado tem o tempo dele; todo teto tem 10% de folga, e o verificador roda de novo, sozinhos, só os arquivos acima dele: reprova apenas o que estourar nas duas vezes. Decisão do Dono de 2026-12-09 (#1190, mapa #1189).
 - **Sem piso de cobertura.** O `check` mede a cobertura (o fallow lê o arquivo dela), mas nenhum número mínimo reprova o PR: não reponha `thresholds` nos `vite.config.ts`. Decisão do Dono de 2026-12-09 (mapa #1173).
 - Teste o comportamento, não a fiação. Um teste que precisa de timer ou sleep para passar está errado.
 - Uma supressão nova (`oxlint-disable`, `@ts-expect-error`) leva o motivo no mesmo comentário e cabe no teto, que é zero.
