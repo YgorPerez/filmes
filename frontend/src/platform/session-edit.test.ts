@@ -133,6 +133,21 @@ describe('sessionEditPage', () => {
     expect(form?.people.map((p) => p.person)).toContain('teo')
   })
 
+  it('comes with the list filters the Cartaz’s acrescentar read, and what it had before (#1221)', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const page = await withEdits(fixture, (edits) =>
+      sessionEditPage(id, 'bruno', edits, null, ['nada de animação']),
+    )
+    expect(page).toMatchObject({
+      fields: {
+        request: 'algo bom',
+        filters: { exclude: { genres: ['Animation'] } },
+      },
+      filled: { words: ['nada de animação'], before: { filters: undefined } },
+    })
+  })
+
   it('comes filled with a new Session’s choices, to continue in this one (#548)', async () => {
     const fixture = useFixture()
     const id = await open(fixture, ['bruno', 'iara'])
@@ -302,6 +317,7 @@ describe('sessionEditPage, when the engine fails', () => {
       exitCode: 0,
       output: { sliders: [], popularTags: [] },
     }),
+    filters: async () => ({}),
     edit: failed,
     ...over,
   })

@@ -32,7 +32,7 @@ import {
   type Marks,
 } from './billboard-marks'
 import { AskRequest } from './billboard-ask'
-import { ReplyBar, ReplyBox } from './billboard-reply'
+import { ReplyBar, ReplyBox, type Unread } from './billboard-reply'
 import { askedParts } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
@@ -73,8 +73,9 @@ type Props = {
   sent?: boolean
   /** The acrescentar's words the web's reading did not take (#272): the
    * bar asks before anything is sent. `onEdit` puts the Dono back in the
-   * acrescentar. */
-  unread?: { words: readonly string[]; onEdit: () => void }
+   * acrescentar; `filters`, the ones read as a list filter, link to
+   * `editRequest`, Editar o pedido filled with them (#1221). */
+  unread?: Unread
   /** After the last film, on the web: "Contar como foi" (#272). */
   after?: ReactNode
   /** False when the page put the shelf label above already: the closed

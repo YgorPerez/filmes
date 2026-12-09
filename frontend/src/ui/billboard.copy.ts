@@ -10,6 +10,10 @@ const andList = (items: readonly string[]) =>
     : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
 
 /** "Painel: Desconhecido · Até 1999", or "Painel: tudo no padrão". */
+/** Each run of words in quotes: “nada de animação”, “xpto”. */
+const quoted = (words: readonly string[]) =>
+  words.map((w) => `“${w}”`).join(', ')
+
 const BILLBOARD_PANEL_CHOSEN = (steps: readonly string[]) =>
   `Painel: ${steps.length > 0 ? steps.join(' · ') : 'tudo no padrão'}`
 
@@ -229,7 +233,22 @@ export const BILLBOARD = {
     /** The acrescentar's words the reading did not take (#272): the
      * Cartaz is not redone until the Dono decides. */
     unread: (words: readonly string[]) =>
-      `Não entendi ${words.map((w) => `“${w}”`).join(', ')}. Enviar assim deixa isso só como anotação.`,
+      `Não entendi ${quoted(words)}. Enviar assim deixa isso só como anotação.`,
+    /** The acrescentar's list filters (#1073): it does not apply them, Editar
+     * o pedido does, filled with them (#1221). The words it did not take
+     * follow. */
+    unreadFilters: (
+      filters: readonly string[],
+      words: readonly string[] = [],
+    ) =>
+      [
+        `Entendi ${quoted(filters)}, mas filtro só vale no pedido.`,
+        words.length > 0 && `Não entendi ${quoted(words)}.`,
+        'Enviar assim deixa isso só como anotação.',
+      ]
+        .filter((part): part is string => typeof part === 'string')
+        .join(' '),
+    editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
     kept: 'O que você marcar fica guardado neste navegador, mesmo trocando de aba.',

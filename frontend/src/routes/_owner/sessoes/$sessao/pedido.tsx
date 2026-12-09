@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { isNoteToken } from '#/content/billboard-reply'
 import { isSessionEditRefusal } from '#/content/session-edit'
-import { readSessionEdit } from '#/content/session-edit-page'
+import { filterWords, readSessionEdit } from '#/content/session-edit-page'
 import { SessionEditScreen } from '#/ui/session-edit'
 
 export const Route = createFileRoute('/_owner/sessoes/$sessao/pedido')({
@@ -11,10 +11,15 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/pedido')({
     // form's choices, in a note; `programa=salvo`: the Programa was saved.
     nota: isNoteToken(search.nota) ? search.nota : undefined,
     programa: search.programa === 'salvo' ? ('salvo' as const) : undefined,
+    // The list filters the Cartaz's acrescentar read (#1221): the form
+    // comes with them added.
+    filtro: filterWords(search.filtro),
   }),
-  loaderDeps: ({ search }) => ({ nota: search.nota }),
+  loaderDeps: ({ search }) => ({ nota: search.nota, filtro: search.filtro }),
   loader: ({ params, deps }) =>
-    readSessionEdit({ data: { session: params.sessao, note: deps.nota } }),
+    readSessionEdit({
+      data: { session: params.sessao, note: deps.nota, filters: deps.filtro },
+    }),
   component: SessionEditRoute,
 })
 
