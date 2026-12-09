@@ -7,6 +7,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
+import { BILLBOARD } from './billboard.copy'
+import { NEW_STICKER } from './session-marks'
 
 // A poster drawn here, so no story reaches the network for TMDB's.
 const POSTER =
@@ -32,9 +34,114 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+const headings = (canvasElement: HTMLElement, level: number) =>
+  within(canvasElement)
+    .getAllByRole('article')
+    .map((card) => within(card).getByRole('heading', { level }).textContent)
+
+/** One card per film in the screen's order, each under the title of its
+ * Motivo, the NOVO sticker and the Aposta's stamp on their film only. */
+const cardsUnderTheirMotivo = async (canvasElement: HTMLElement) => {
+  const canvas = within(canvasElement)
+  const [hours, salt] = canvas.getAllByRole('article')
+  await expect(headings(canvasElement, 3)).toEqual([
+    '1 As Horas Lentas',
+    '2 Sal & Ferrugem',
+  ])
+  await expect(within(salt!).getByText(NEW_STICKER)).toBeInTheDocument()
+  await expect(within(hours!).queryByText(NEW_STICKER)).toBeNull()
+  const helena = canvas.getByRole('region', {
+    name: 'Porque você e Iara gostam de Helena Prado',
+  })
+  const bet = canvas.getByRole('region', { name: 'Aposta' })
+  await expect(within(helena).getAllByRole('article')).toEqual([hours])
+  await expect(within(bet).getAllByRole('article')).toEqual([salt])
+  await expect(
+    within(helena)
+      .getByRole('heading', { level: 2 })
+      .compareDocumentPosition(hours!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  // Why it is a bet goes in its text: a hover `title` never opens on the
+  // phone.
+  const stamp = within(salt!).getByText(BILLBOARD.card.bet)
+  await expect(stamp).not.toHaveAttribute('title')
+  await expect(
+    within(salt!).getByText(BILLBOARD.card.betHint),
+  ).toBeInTheDocument()
+  await expect(within(hours!).queryByText(BILLBOARD.card.bet)).toBeNull()
+}
+
+/** The cover and the title open the film page, and the Ficha técnica
+ * sits in "Mais sobre", with no fold of its own (#572, #1039). */
+const coverAndFicha = async (canvasElement: HTMLElement) => {
+  const [first, second] = within(canvasElement).getAllByRole('article')
+  const hours = within(first!)
+  const cover = hours.getByRole('link', { name: 'Capa de As Horas Lentas' })
+  await expect(cover).toHaveAttribute('href', '/filme/tt9000104')
+  await expect(
+    hours.getByRole('link', { name: 'As Horas Lentas' }),
+  ).toHaveAttribute('href', '/filme/tt9000104')
+  await expect(hours.getByRole('link', { name: /IMDb/ })).toHaveAttribute(
+    'href',
+    'https://www.imdb.com/title/tt9000104/',
+  )
+  // No dot or number on the case.
+  await expect(within(cover).queryByRole('button')).toBeNull()
+  await expect(
+    within(cover.parentElement!.parentElement!).queryByText('8,3'),
+  ).toBeNull()
+  await expect(
+    hours.getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
+  ).toBeVisible()
+  const more = within(
+    hours.getByText(BILLBOARD.marks.more('film')).closest('details')!,
+  )
+  await expect(
+    more.getByText('Brasil · português · Marta Lume, Caio Pena, Lia Torres'),
+  ).toBeInTheDocument()
+  await expect(more.getByText('Helena Prado')).toBeInTheDocument()
+  await expect(more.getByText('Nuno Brás')).toBeInTheDocument()
+  await expect(hours.queryByText('Ficha técnica')).toBeNull()
+  // A film with nothing known has neither badge nor Ficha.
+  const salt = within(second!)
+  await expect(salt.queryByRole('img', { name: /Classificação/ })).toBeNull()
+  await expect(salt.queryByText('Ficha técnica')).toBeNull()
+}
+
+/** Enviar and the summary sit in the bar at the foot, apart from the
+ * acrescentar, and Enviar is off until the first mark (#934). */
+const sendBar = async (canvasElement: HTMLElement) => {
+  const canvas = within(canvasElement)
+  const bar = within(canvas.getByRole('region', { name: BILLBOARD.reply.bar }))
+  const box = canvas.getByRole('region', { name: BILLBOARD.reply.title })
+  const send = bar.getByRole('button', { name: BILLBOARD.reply.send })
+  await expect(
+    within(box).queryByRole('button', { name: BILLBOARD.reply.send }),
+  ).toBeNull()
+  await expect(
+    box.compareDocumentPosition(
+      canvas.getByRole('region', { name: BILLBOARD.reply.bar }),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  await expect(send).toBeDisabled()
+  await expect(bar.getByText(BILLBOARD.reply.hint)).toBeVisible()
+  const swap = within(canvas.getAllByRole('article')[1]!).getByRole('button', {
+    name: 'Trocar',
+  })
+  await userEvent.click(swap)
+  await expect(send).toBeEnabled()
+  await expect(bar.getByText('1 Trocar')).toBeVisible()
+  // Unmarked again, so the mark kept in the browser reaches no other story.
+  await userEvent.click(swap)
+  await expect(send).toBeDisabled()
+}
+
 export const Page: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await cardsUnderTheirMotivo(canvasElement)
+    await coverAndFicha(canvasElement)
+    await sendBar(canvasElement)
     // Every step of the Painel at its default: no line on top (#495).
     await expect(canvas.queryByRole('link', { name: /^Painel:/ })).toBeNull()
     await expect(
@@ -84,6 +191,8 @@ export const PanelOffDefault: Story = {
     const canvas = within(canvasElement)
     const line = canvas.getByRole('link', { name: /^Painel:/ })
     await expect(line).toHaveTextContent('Desconhecido · Bem clássico')
+    const fold = canvasElement.querySelector<HTMLDetailsElement>('#painel')!
+    await expect(fold.open).toBe(false)
     await userEvent.click(line)
     await expect(
       canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
@@ -91,8 +200,19 @@ export const PanelOffDefault: Story = {
   },
 }
 
+/** A Session from before the Motivos: the cards with no section. */
 export const WithoutSections: Story = {
   args: { billboard: { ...LOCAL, sections: [] } },
+  play: async ({ canvasElement }) => {
+    const cards = within(canvasElement).getAllByRole('article')
+    await expect(cards.some((card) => card.closest('section') !== null)).toBe(
+      false,
+    )
+    await expect(headings(canvasElement, 2)).toEqual([
+      '1 As Horas Lentas',
+      '2 Sal & Ferrugem',
+    ])
+  },
 }
 
 export const Closed: Story = {
@@ -105,6 +225,12 @@ export const Closed: Story = {
     await expect(lists[0]).toHaveTextContent('Você: previsto 8,3 · deu 6 de 10')
     await expect(lists[0]).toHaveTextContent('Iara: gostou')
     await expect(canvas.queryByRole('button', { name: 'Enviar' })).toBeNull()
+    // No marks and no bar once the Session has its Feedback.
+    await expect(canvas.getAllByRole('article')).toHaveLength(2)
+    await expect(canvas.queryByRole('button', { name: 'Trocar' })).toBeNull()
+    await expect(
+      canvas.queryByRole('region', { name: BILLBOARD.reply.bar }),
+    ).toBeNull()
   },
 }
 
@@ -115,9 +241,15 @@ export const ClosedChosenWithoutCard: Story = {
       within(canvasElement).getByRole('region', { name: 'Filme escolhido' }),
     )
     await expect(block.getByText('Curta da Madrugada (2010)')).toBeVisible()
-    const list = block.getByRole('list')
-    await expect(list).toHaveTextContent('Você: deu 8 de 10')
-    await expect(list).toHaveTextContent('Iara: não gostou')
+    // Each line opens with her avatar, whose initial a screen reader skips.
+    await expect(
+      block.getAllByRole('listitem').map((li) => li.textContent),
+    ).toEqual(['BVocê: deu 8 de 10', 'IIara: não gostou'])
+    await expect(
+      block.getByRole('img', { name: 'Classificação indicativa: 16 anos' }),
+    ).toBeVisible()
+    await expect(block.getByText('Brasil · português')).toBeVisible()
+    await expect(within(canvasElement).getAllByRole('article')).toHaveLength(2)
   },
 }
 
@@ -133,6 +265,11 @@ export const Show: Story = {
 
 export const Empty: Story = {
   args: { billboard: { ...LOCAL, films: [], sections: [], dropped: [] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(BILLBOARD.empty())).toBeVisible()
+    await expect(canvas.queryByRole('form')).toBeNull()
+  },
 }
 
 const SHORT = {
@@ -145,7 +282,9 @@ const SHORT = {
 export const ShortOfFilms: Story = {
   args: { billboard: SHORT },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('note')).toBeVisible()
+    const note = within(canvasElement).getByRole('note')
+    await expect(note).toBeVisible()
+    await expect(note.textContent).toBe(SHORT.shortfall)
   },
 }
 
