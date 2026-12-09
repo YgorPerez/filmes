@@ -3,6 +3,7 @@ import type {
   CompareStats,
   CompatibilityFilm,
 } from '@filmes/engine'
+import { personColors } from '@filmes/engine/person-colors'
 import { personPath } from '#/content/paths'
 import { BarList, type BarItem } from './kit/bar-list'
 import { HistogramPair } from './kit/histogram-pair'
@@ -19,9 +20,16 @@ import { COMPARE } from './stats-compare.copy'
 // the ones they disagree on most, and each one's genres, decades and
 // directors in two columns, each in her colour with her initial.
 
-/** Each side's colour and initial, in the order of the page. */
-const personOf = (side: CompareSide, index: number) => ({
-  color: index + 1,
+type Pair = readonly [CompareSide, CompareSide]
+
+/** Her colour by her slug (#1224): the same whichever side opened the
+ * page, so A with B and B with A paint each one alike. */
+const colorOf = (side: CompareSide, sides: Pair) =>
+  personColors(sides.map((s) => s.person)).get(side.person) ?? 1
+
+/** Each side's colour and initial. */
+const personOf = (side: CompareSide, sides: Pair) => ({
+  color: colorOf(side, sides),
   initial: side.name.charAt(0).toUpperCase(),
   name: side.name,
 })
@@ -137,9 +145,9 @@ function Sides({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
   return (
     <Panel id="cada-pessoa" title={COMPARE.eachOne}>
       <div className="grid grid-cols-2 gap-sm">
-        {sides.map((side, index) => (
+        {sides.map((side) => (
           <div key={side.person} className="flex min-w-0 flex-col gap-sm">
-            <Who side={side} index={index} />
+            <Who side={side} sides={sides} />
             <StatTile
               value={side.films}
               label={COMPARE.tiles.films(side.films)}
@@ -156,10 +164,10 @@ function Sides({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
 }
 
 /** Her initial in her colour and her name. */
-function Who({ side, index }: { side: CompareSide; index: number }) {
+function Who({ side, sides }: { side: CompareSide; sides: Pair }) {
   return (
     <h3 className="flex min-w-0 items-center gap-xs text-body font-semibold text-ink">
-      <Avatar person={personOf(side, index)} />
+      <Avatar person={personOf(side, sides)} />
       <span className="truncate">{side.name}</span>
     </h3>
   )
@@ -175,11 +183,11 @@ function Ratings({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
           caption={copy.caption(sides[0].name, sides[1].name)}
           series={[
             {
-              person: personOf(sides[0], 0),
+              person: personOf(sides[0], sides),
               counts: sides[0].ratings.buckets.map((b) => b.count),
             },
             {
-              person: personOf(sides[1], 1),
+              person: personOf(sides[1], sides),
               counts: sides[1].ratings.buckets.map((b) => b.count),
             },
           ]}
@@ -257,18 +265,18 @@ function Paired({
   return (
     <Panel id={id} title={title}>
       <div className="grid gap-xl sm:grid-cols-2">
-        {sides.map((side, index) => {
+        {sides.map((side) => {
           const bars = items(side)
           return (
             <div key={side.person} className="flex min-w-0 flex-col gap-md">
-              <Who side={side} index={index} />
+              <Who side={side} sides={sides} />
               {bars.length === 0 ? (
                 <p className="text-ink-2">{COMPARE.empty(side.name)}</p>
               ) : (
                 <BarList
                   caption={COMPARE.caption(title, side.name)}
                   items={bars}
-                  color={index + 1}
+                  color={colorOf(side, sides)}
                 />
               )}
             </div>
