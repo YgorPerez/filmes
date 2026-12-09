@@ -43,6 +43,7 @@ import {
   SETUP_STEPS,
   type SetupStep,
   SKIPS_TO_DROP,
+  CHILD_AGE_MAX,
   type Adjustment,
   type OpenQuestion,
   type Person,
@@ -529,6 +530,35 @@ export const resolvePerson = (
     return first
   })
 
+/** Fails unless `year` may be the birth year of `person` today: never a
+ * Dono's, and an age of 0 to 17 (#1116). Also on create (#1222). */
+export const checkBirthYear = (
+  year: number,
+  person: { readonly name: string; readonly owner: boolean },
+  today: string,
+): Effect.Effect<void, EngineError> => {
+  if (person.owner)
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        `${person.name} é Dono: a idade é só de criança`,
+        'owner_child',
+      ),
+    )
+  const thisYear = Number(today.slice(0, 4))
+  return Number.isInteger(year) &&
+    year <= thisYear &&
+    year >= thisYear - CHILD_AGE_MAX - 1
+    ? Effect.void
+    : Effect.fail(
+        engineError(
+          'invalid_usage',
+          `ano de nascimento de ${thisYear - CHILD_AGE_MAX - 1} a ${thisYear}`,
+          'birth_year',
+        ),
+      )
+}
+
 export interface NewPerson {
   readonly name: string
   readonly aliases?: readonly string[]
@@ -537,6 +567,8 @@ export interface NewPerson {
   readonly owner?: boolean
   /** A Dono's Google e-mail, for the login; stored in lower case. */
   readonly email?: string
+  /** A child's birth year (#1222), checked by `checkBirthYear`. */
+  readonly birthYear?: number
 }
 
 /** A Dono's Google e-mail, as the login compares it: lower case, an
@@ -654,6 +686,7 @@ export const createPerson = (
       skippedSetup: [],
       watchlist: [],
       profile: { public: true },
+      ...(input.birthYear !== undefined && { birthYear: input.birthYear }),
       body: '',
     }
     yield* savePerson(person)
