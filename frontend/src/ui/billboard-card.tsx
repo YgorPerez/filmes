@@ -29,6 +29,7 @@ import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { CartazIcon } from './billboard-icons'
 import { AgainstMark, Strength } from './billboard-top'
 import { EvidenceText } from './ds/evidence-line'
+import { Icon } from './ds/icons'
 import { sessionSourceText } from './source-text'
 import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
@@ -247,6 +248,19 @@ function Chips({ film }: { film: BillboardFilm }) {
   )
 }
 
+/** A film the Falta let in by relaxing a Restrição (#358) says what puts
+ * it outside the request, with the alert mark the Falta's notice carries
+ * (#1229): the label above still says what was asked. */
+function OutsideRequest({ film }: { film: BillboardFilm }) {
+  if (!film.outsideRequest) return null
+  return (
+    <p className="flex items-start gap-xs text-caption text-fg">
+      <Icon name="alert" size={16} className="mt-px shrink-0 text-error" />
+      <span>{BILLBOARD.card.outsideRequest(film.outsideRequest)}</span>
+    </p>
+  )
+}
+
 /** What the card says about the film besides the reasons: who put it
  * forward (#506), the Casa's Coleção (#656) and Lista (#502), none a Fato,
  * then its awards, curated lists and critics. */
@@ -330,6 +344,7 @@ function CompactHeader({
       />
       {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
       <Chips film={film} />
+      <OutsideRequest film={film} />
       {film.nomination && (
         <p className="text-caption text-fg">{film.nomination}</p>
       )}
@@ -370,6 +385,7 @@ function Header({
         <p className="text-caption text-fg-2">{film.show}</p>
       )}
       <Chips film={film} />
+      <OutsideRequest film={film} />
       {film.appPick && (
         <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
       )}
