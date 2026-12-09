@@ -277,6 +277,20 @@ describe('the popular tags', () => {
     expect(names).toContain('teen')
   })
 
+  test('leave out a tag whose label names an award (#1239)', async () => {
+    const fixture = useFixture()
+    writeFileSync(
+      join(fixture.config, 'tag_labels.toml'),
+      '["road trip"]\nlabel = "vencedor do Oscar"\n',
+    )
+
+    const names = (await fixture.ok(popularTags({ limit: 50 }))).tags.map(
+      (tag) => tag.name,
+    )
+    expect(names).not.toContain('road trip')
+    expect(names).toContain('teen')
+  })
+
   test('leave out a hidden tag and carry the pt-BR label', async () => {
     const fixture = useFixture()
     writeFileSync(
