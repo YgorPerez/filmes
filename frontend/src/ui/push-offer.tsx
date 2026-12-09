@@ -12,6 +12,7 @@ import {
   type PushLink,
 } from './push-client'
 import { PUSH_OFFER as COPY } from './push-offer.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // The Session link's "Quer um lembrete amanhã pra dar a nota?" (#583, map
 // #457): after a Presente sends her Votos and on Hoje é este. "Quero" asks
@@ -58,7 +59,11 @@ export function PushOfferPanel({ state, failure, onYes, onLater }: PanelProps) {
               onClick={onYes}
               className={buttonVariants({ variant: 'option' })}
             >
-              {state === 'busy' ? COPY.busy : COPY.yes}
+              <BusyLabel
+                busy={state === 'busy'}
+                label={COPY.yes}
+                pending={COPY.busy}
+              />
             </button>
             <button
               type="button"

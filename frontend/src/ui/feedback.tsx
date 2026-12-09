@@ -43,6 +43,7 @@ import {
 } from './session-parts'
 import { FilmTitle } from './kit/film-title'
 import { KitIcon as Icon } from './kit/icon'
+import { BusyLabel } from './kit/busy-label'
 
 type FeedbackScreenProps = {
   session: string
@@ -410,11 +411,11 @@ function SendBar({ busy, correcting }: SendBarProps) {
           })}
           onClick={() => dialog.current?.showModal()}
         >
-          {busy ? form.submitting : label}
+          <BusyLabel busy={busy} label={label} pending={form.submitting} />
         </button>
       ) : (
         <Submit variant="primary" disabled={busy} className="w-full sm:w-auto">
-          {busy ? form.submitting : label}
+          <BusyLabel busy={busy} label={label} pending={form.submitting} />
         </Submit>
       )}
       {live && (
