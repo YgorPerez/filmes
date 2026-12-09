@@ -336,8 +336,9 @@ export const Deleted: Story = {
   render: () => <LinkUnavailable closed="deleted" />,
 }
 
-/** A poster that does not load: the tape falls back to the title, and the
- * small one to its initial. */
+/** A poster that does not load: the tape falls back to the title, the
+ * small one too, set smaller, never a lone letter that reads as a number
+ * beside the rank (#1225). */
 export const PosterFails: Story = {
   render: () => (
     <div className="flex items-start gap-lg">
@@ -351,14 +352,15 @@ export const PosterFails: Story = {
         poster="/nao-existe.jpg"
         title="As Horas Lentas"
         sizes="64px"
-        small
         className="w-[64px]"
       />
     </div>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByText('As Horas Lentas')).toBeVisible()
-    await expect(await canvas.findByText('A')).toBeVisible()
+    const titles = await canvas.findAllByText('As Horas Lentas')
+    await expect(titles).toHaveLength(2)
+    for (const title of titles) await expect(title).toBeVisible()
+    await expect(canvas.queryByText('A')).toBeNull()
   },
 }

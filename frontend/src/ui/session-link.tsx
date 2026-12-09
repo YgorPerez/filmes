@@ -290,7 +290,6 @@ function LinkFilmRow({
           title={film.title}
           sizes="64px"
           load={first ? 'priority' : 'lazy'}
-          small
           className="w-full"
         />
       </div>

@@ -50,7 +50,6 @@ function GroupCard({
             poster={film.poster}
             title={film.title}
             sizes="(min-width: 560px) 80px, 15vw"
-            small
             className="w-full"
           />
         ))}

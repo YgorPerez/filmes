@@ -160,7 +160,10 @@ it('before the JavaScript, shows each kind with no id, "Usar" only on films', ()
   const films = screen.getByRole('heading', { name: 'Filmes' })
     .nextElementSibling as HTMLElement
   expect(films.textContent).toContain('Rui Tavares · 40.000 votos')
-  expect(within(films).getByText('Fronteira II')).toBeTruthy()
+  // The cover writes the title too, hidden from the reader (#1225).
+  expect(
+    within(films).getByText('Fronteira II', { ignore: '[aria-hidden="true"]' }),
+  ).toBeTruthy()
   expect(screen.getAllByRole('link', { name: /^Usar/ })).toHaveLength(2)
   expect(
     screen.getByText('direção, elenco · 2 filmes · Pequenos Milagres (2019)'),
