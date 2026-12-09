@@ -19,6 +19,9 @@ export type Plan = {
   /** The e2e specs (`frontend/e2e/*.e2e.ts`) to run, the smoke spec first,
    * or `'all'`. */
   readonly e2e: readonly string[] | 'all'
+  /** The test files Vitest leaves out, with paths from the repo root: the
+   * slow engine tests, unless the diff touches what they prove. */
+  readonly skip: readonly string[]
 }
 
 /** What changes outside the import graph, or what everything else uses. */
@@ -46,6 +49,27 @@ const VITEST_FOLDERS = [
   'packages/engine',
   'packages/mcp-server',
   '.',
+]
+
+/** About 200 s of file time: they prove the whole database and the
+ * evaluation, which a ticket about a screen never changes. A PR into
+ * `master` and the nightly, which follow no plan, always run them. */
+export const SLOW_ENGINE_TESTS = [
+  'packages/engine/test/evaluation/evaluate.test.ts',
+  'packages/engine/test/evaluation/movielens.test.ts',
+  'packages/engine/test/rebuild-real.test.ts',
+]
+
+/** What the slow engine tests prove: the evaluation, the load, the config
+ * and the fixture they run on, and the files themselves, with their
+ * recorded snapshots. A full plan leaves them out too, without one of
+ * these in the diff. */
+const RUNS_SLOW_ENGINE_TESTS = [
+  /^packages\/engine\/src\/(evaluation|rebuild)\//,
+  ENGINE_FIXTURE,
+  /^packages\/engine\/test\/(fixture|global-setup)\.ts$/,
+  /^packages\/engine\/test\/evaluation\/(__snapshots__\/)?(evaluate|movielens)\.test\.ts(\.snap)?$/,
+  /^packages\/engine\/test\/rebuild-real\.test\.ts$/,
 ]
 
 /** Runs on every plan: the app builds, serves its login and lets a Dono in. */
@@ -106,6 +130,11 @@ function e2eForDiff(files: readonly string[]): Plan['e2e'] {
 export function planForDiff(files: readonly string[]): Plan {
   const vitest = new Set<string>()
   const read: string[] = []
+  const skip = files.some((file) =>
+    RUNS_SLOW_ENGINE_TESTS.some((pattern) => pattern.test(file)),
+  )
+    ? []
+    : SLOW_ENGINE_TESTS
 
   for (const file of files) {
     const affectsAll = AFFECTS_ALL.find(([pattern]) => pattern.test(file))
@@ -114,6 +143,7 @@ export function planForDiff(files: readonly string[]): Plan {
         full: `${affectsAll[1]} (${file})`,
         vitest: VITEST_FOLDERS,
         e2e: 'all',
+        skip,
       }
     // Markdown under config/ or a test folder is data the tests read, not text.
     if (TEXT_ONLY.test(file) && !CONFIG.test(file) && !TEST_DATA.test(file))
@@ -137,13 +167,14 @@ export function planForDiff(files: readonly string[]): Plan {
     full: null,
     vitest: VITEST_FOLDERS.filter((f) => vitest.has(f)),
     e2e: e2eForDiff(read),
+    skip,
   }
 }
 
 // The PR's CI (`.github/workflows/pr.yml`): `node scripts/affected.ts <base>`
 // prints the plan of the diff from `<base>` to HEAD as `key=value` lines for
 // `$GITHUB_OUTPUT`: `full` (empty when only the affected part runs),
-// `vitest` and `e2e` (space-separated, or `all`).
+// `vitest` and `e2e` (space-separated, or `all`) and `skip` (space-separated).
 if (import.meta.main) {
   const { execFileSync } = await import('node:child_process')
   const base = process.argv[2]
@@ -161,6 +192,7 @@ if (import.meta.main) {
       `full=${plan.full ?? ''}`,
       `vitest=${plan.vitest.join(' ')}`,
       `e2e=${plan.e2e === 'all' ? 'all' : plan.e2e.join(' ')}`,
+      `skip=${plan.skip.join(' ')}`,
     ].join('\n'),
   )
 }
