@@ -43,3 +43,11 @@ export const Four: Story = {
 }
 
 export const One: Story = { args: { favorites: FAVORITES.slice(0, 1) } }
+
+/** No Favorito, no block. */
+export const None: Story = {
+  args: { favorites: [] },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.textContent).toBe('')
+  },
+}

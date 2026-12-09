@@ -1,9 +1,9 @@
 // The Feedback screen over the build, on the fixture copy (never the real
 // filmes-dados). The Sessions are opened with the engine, as the Sessions
-// screen (W1) will. The two projects run at once on the same copy, so each
-// one has its own group: the desktop Bruno, Rosa and Quim, the mobile Bruno,
-// Teo and Iara (the satisfaction only counts Sessions shared with today's
-// Presentes). `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
+// screen (W1) will. The tests run at once on the same copy, so the one that
+// reads the satisfaction has a group of its own, Bruno, Rosa and Quim, and
+// the others Bruno, Teo and Iara (the satisfaction only counts Sessions
+// shared with today's Presentes). `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import {
   openSessions,
@@ -124,7 +124,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
 test('a relayed Relato, a film by its title, and a refusal in place', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'mobile', 'one group per project')
+  test.skip(info.project.name !== 'desktop', 'one group per project')
   const id = await openSession(['dono', 'teo', 'iara'])
   await loginAsBruno(page)
   // The old address still reaches the form.
@@ -194,7 +194,7 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
 test('the Dono corrects a told Session, from the tape given back (#344)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'mobile', 'one group per project')
+  test.skip(info.project.name !== 'desktop', 'one group per project')
   const id = await openSession(['dono', 'teo', 'iara'])
   await engineRun((engine) =>
     engine.run(

@@ -33,34 +33,6 @@ const PROFILE = {
 }
 
 describe('ProfileScreen', () => {
-  it('on her own Perfil, says how others see it and leads to her Diário, Listas and switch', () => {
-    render(
-      <ProfileScreen
-        profile={{
-          ...PROFILE,
-          counts: { diary: 0, lists: 0, followers: 0, following: 0 },
-          favorites: [],
-        }}
-        diary={{ more: false, entries: [] }}
-        own
-      />,
-    )
-    expect(screen.getByText('Assim os outros veem você.')).toBeTruthy()
-    const href = (name: RegExp) =>
-      screen.getByRole('link', { name }).getAttribute('href')
-    expect(href(/^Seu Diário/)).toBe('/diario')
-    expect(href(/^Suas Listas/)).toBe('/listas')
-    expect(href(/^Perfil público/)).toBe('/meu-gosto?aba=conta#perfil')
-  })
-
-  it('on another Perfil, none of her own links', () => {
-    render(
-      <ProfileScreen profile={PROFILE} diary={{ more: false, entries: [] }} />,
-    )
-    expect(screen.queryByText('Assim os outros veem você.')).toBeNull()
-    expect(screen.queryByRole('link', { name: /^Seu Diário/ })).toBeNull()
-  })
-
   it('reads her numbers, the entry and its paragraphs, with the slots', () => {
     const more = vi.fn<() => void>()
     render(

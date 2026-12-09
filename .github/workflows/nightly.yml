@@ -1,7 +1,13 @@
-# The whole suite, every night, on every open `spec/*`: a PR into a spec
-# runs only what its diff affects (`pr.yml`), so this is where a spec finds
-# out about what the import graph did not see, before its PR into `master`.
-# An open spec is a `spec/*` branch not yet merged into `master`.
+# The whole suite, every night, complete (both stores in full, the phone on
+# every e2e test, the slow engine tests), on `master` and on every open
+# `spec/*`: a PR into a spec runs only what its diff affects (`pr.yml`), so
+# this is where a spec finds out about what the import graph did not see,
+# before its PR into `master`. An open spec is a `spec/*` branch not yet
+# merged into `master`.
+#
+# A red night opens one issue with the label `nightly`, or comments on the
+# open one; the first green night closes it
+# (`.github/scripts/nightly-issue.ts`, #1192).
 name: Nightly
 
 'on':
@@ -9,12 +15,19 @@ name: Nightly
     # 06:00 UTC, 03:00 in Brasília.
     - cron: '0 6 * * *'
   workflow_dispatch:
+    inputs:
+      # By hand, one branch alone (a ticket's, before its PR): the same
+      # complete suite, with no issue opened or closed.
+      branch:
+        description: One branch alone, with no issue (empty is master and every open spec)
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
-  specs:
+  branches:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -25,20 +38,55 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Open specs
+      - name: Master and the open specs
         id: list
+        env:
+          ONE: ${{ inputs.branch }}
         run: |
-          branches=$(git branch -r --no-merged origin/master --format='%(refname:lstrip=3)' 'origin/spec/*' \
-            | jq -Rnc '[inputs | select(length > 0)]')
+          if [ -n "$ONE" ]; then
+            branches=$(jq -nc --arg one "$ONE" '[$one]')
+          else
+            branches=$(git branch -r --no-merged origin/master --format='%(refname:lstrip=3)' 'origin/spec/*' \
+              | jq -Rnc '["master"] + [inputs | select(length > 0)]')
+          fi
           echo "branches=$branches" | tee -a "$GITHUB_OUTPUT"
 
   suite:
-    needs: specs
-    if: needs.specs.outputs.branches != '[]'
+    needs: branches
     strategy:
       fail-fast: false
       matrix:
-        branch: ${{ fromJSON(needs.specs.outputs.branches) }}
+        branch: ${{ fromJSON(needs.branches.outputs.branches) }}
     uses: ./.github/workflows/pr.yml
     with:
       ref: ${{ matrix.branch }}
+      complete: true
+
+  # The night's issue: opened or commented when a job failed, closed on the
+  # first green night.
+  issue:
+    needs: [branches, suite]
+    if: always() && inputs.branch == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Open, comment or close
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUITE: ${{ needs.suite.result }}
+        run: node .github/scripts/nightly-issue.ts

@@ -1,15 +1,26 @@
 import { defineConfig } from 'vite-plus'
 
+/** `FILMES_TEST_STORES=all` runs the suite on both stores, as the nightly
+ * does (#1191, map #1189). */
+const ALL_STORES = process.env['FILMES_TEST_STORES'] === 'all'
+
 export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     environment: 'node',
-    // Every test runs once per DataStore (#465): filmes-dados in git, and
-    // the same documents in users.sqlite (`test/fixture.ts`). One store
-    // after the other, so the suite never runs twice at once on a loaded
-    // machine.
+    // One Vitest project per DataStore (#465), as in the engine. No test
+    // here is about the store, so by default only `sqlite`, the store
+    // production runs on, has a project; a test about the git store belongs
+    // in the engine (`GIT_STORE_TESTS` in its `vite.config.ts`).
     projects: [
-      { extends: true, test: { name: 'git', sequence: { groupOrder: 0 } } },
+      ...(ALL_STORES
+        ? [
+            {
+              extends: true as const,
+              test: { name: 'git', sequence: { groupOrder: 0 } },
+            },
+          ]
+        : []),
       {
         extends: true,
         test: {

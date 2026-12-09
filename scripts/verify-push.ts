@@ -211,8 +211,10 @@ export function verifyPush({
         .map((c) => c.command.join(' '))
         .join('; ')}` + (plan.full ? ` (everything: ${plan.full})` : ''),
     )
+    // The slow engine tests the plan leaves out (`packages/engine/vite.config.ts`).
+    const skip = { FILMES_TEST_SKIP: plan.skip.join(' ') }
     for (const { command, folder } of commands) {
-      if (run(command, folder) !== 0) {
+      if (run(command, folder, skip) !== 0) {
         say(`${ref}: \`${command.join(' ')}\` failed.`)
         refused = true
       }
@@ -231,10 +233,10 @@ if (import.meta.main) {
     root: process.cwd(),
     remote: process.argv[2] ?? 'origin',
     input: readFileSync(0, 'utf8'),
-    run: (command, folder) =>
+    run: (command, folder, env) =>
       spawnSync(command[0] as string, command.slice(1), {
         cwd: folder,
-        env: envWithoutHookGit(),
+        env: { ...envWithoutHookGit(), ...env },
         // Output goes to stderr: the hook's stdout belongs to git.
         stdio: ['ignore', 2, 2],
         shell: process.platform === 'win32',

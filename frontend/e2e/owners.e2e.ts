@@ -429,53 +429,57 @@ test('a Dona edits and excludes the app’s Programas, and restores them', async
 // Você and Meu gosto at 390px (#1098): Programas is one row of Você, Trakt
 // one, the Meu gosto tabs fade at the edge that hides "Conta", and each
 // level of an Ajuste keeps its name on one line.
-test('Você and Meu gosto fit a 390px phone', async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile', 'a phone, read only')
-  await page.setViewportSize({ width: 390, height: 844 })
-  // A Dona of her own: Vera's first login would come before the desktop
-  // adds Lara, and leave her without Acesso to Lara.
-  const email = 'celular-390@example.org'
-  await addOwner('Celular 390', email)
-  await loginAs(page, email)
-  await page.goto('/voce')
-  const settings = page.getByRole('link', { name: /Trakt/u })
-  await expect(settings).toHaveCount(2)
-  await expect(
-    page.getByRole('link', { name: /^Dados e apps/u }),
-  ).not.toContainText('Trakt')
-  await snap(page, info, 'you-390')
-  await page.getByRole('link', { name: /^Programas/u }).click()
-  await expect(page).toHaveURL(/\/meu-gosto#programas$/u)
-  await expect(
-    page.getByRole('heading', { level: 2, name: 'Programas' }),
-  ).toBeInViewport()
+test(
+  'Você and Meu gosto fit a 390px phone',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'a phone, read only')
+    await page.setViewportSize({ width: 390, height: 844 })
+    // A Dona of her own: Vera's first login would come before the desktop
+    // adds Lara, and leave her without Acesso to Lara.
+    const email = 'celular-390@example.org'
+    await addOwner('Celular 390', email)
+    await loginAs(page, email)
+    await page.goto('/voce')
+    const settings = page.getByRole('link', { name: /Trakt/u })
+    await expect(settings).toHaveCount(2)
+    await expect(
+      page.getByRole('link', { name: /^Dados e apps/u }),
+    ).not.toContainText('Trakt')
+    await snap(page, info, 'you-390')
+    await page.getByRole('link', { name: /^Programas/u }).click()
+    await expect(page).toHaveURL(/\/meu-gosto#programas$/u)
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Programas' }),
+    ).toBeInViewport()
 
-  await page.goto('/meu-gosto')
-  const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
-  await expect(tabs).toHaveAttribute('data-more', 'end')
-  await snap(page, info, 'my-taste-tabs-390', tabs)
+    await page.goto('/meu-gosto')
+    const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
+    await expect(tabs).toHaveAttribute('data-more', 'end')
+    await snap(page, info, 'my-taste-tabs-390', tabs)
 
-  // Conta, the last, opens in sight: the fade moves to the start.
-  await page.goto('/meu-gosto?aba=conta')
-  await expect(tabs).toHaveAttribute('data-more', 'start')
-  await expect(tabs.getByRole('link', { name: 'Conta' })).toBeInViewport({
-    ratio: 1,
-  })
+    // Conta, the last, opens in sight: the fade moves to the start.
+    await page.goto('/meu-gosto?aba=conta')
+    await expect(tabs).toHaveAttribute('data-more', 'start')
+    await expect(tabs.getByRole('link', { name: 'Conta' })).toBeInViewport({
+      ratio: 1,
+    })
 
-  await page.goto('/meu-gosto?aba=afinar')
-  const none = page.getByText('Não conta', { exact: true }).first()
-  // Marked, bold and ringed, it wrapped (#1098): one line, one text box.
-  await none.click()
-  await expect(page.getByRole('button', { name: 'Cancelar' })).toBeVisible()
-  const lines = await none.evaluate((el) => {
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    return range.getClientRects().length
-  })
-  expect(lines).toBe(1)
-  const page390 = await page.evaluate(
-    () => document.documentElement.scrollWidth,
-  )
-  expect(page390).toBeLessThanOrEqual(390)
-  await snap(page, info, 'adjustments-390')
-})
+    await page.goto('/meu-gosto?aba=afinar')
+    const none = page.getByText('Não conta', { exact: true }).first()
+    // Marked, bold and ringed, it wrapped (#1098): one line, one text box.
+    await none.click()
+    await expect(page.getByRole('button', { name: 'Cancelar' })).toBeVisible()
+    const lines = await none.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects().length
+    })
+    expect(lines).toBe(1)
+    const page390 = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    )
+    expect(page390).toBeLessThanOrEqual(390)
+    await snap(page, info, 'adjustments-390')
+  },
+)

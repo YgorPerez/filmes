@@ -3,6 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { CompatibilitySection } from './person-compatibility'
+import { COMPATIBILITY } from './person-compatibility.copy'
 import { BRUNO_COMPATIBILITY } from './person-compatibility.fixture'
 
 const meta = {
@@ -20,6 +21,59 @@ export const WithOthers: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('link', { name: 'Quim' })).toBeVisible()
     await expect(canvas.getByText('Barulho (2013)')).toBeVisible()
+    // Her own page speaks to her: "você", not her name (#972).
+    await expect(canvas.getByText(COMPATIBILITY.lead(null))).toBeVisible()
+    await expect(canvas.getByText('Você 10 · Quim 4')).toBeVisible()
+    await expect(canvas.queryByText(/Bruno 10/u)).toBeNull()
+  },
+}
+
+const films = (heading: HTMLElement) =>
+  within(heading.nextElementSibling as HTMLElement)
+    .getAllByRole('listitem')
+    .map((li) => li.textContent)
+
+/** Another Dono looks: each Pessoa, her agreement and the films. */
+export const SeenByAnother: Story = {
+  args: { viewer: 'iara' },
+  play: async ({ canvasElement }) => {
+    const section = within(
+      within(canvasElement).getByRole('region', { name: COMPATIBILITY.title }),
+    )
+    const row = (name: string) =>
+      within(section.getByRole('link', { name }).closest('li')!)
+    const [iara, quim] = [row('Iara'), row('Quim')]
+    // Iara is the Dono logged in: her link is Meu gosto.
+    await expect(iara.getByRole('link', { name: 'Iara' })).toHaveAttribute(
+      'href',
+      '/meu-gosto',
+    )
+    await expect(
+      iara.getByText('61% de acordo · 2 filmes em comum'),
+    ).toBeVisible()
+    await expect(quim.getByRole('link', { name: 'Quim' })).toHaveAttribute(
+      'href',
+      '/pessoas/quim',
+    )
+    await expect(
+      quim.getByText('47% de acordo · 4 filmes em comum'),
+    ).toBeVisible()
+    // The two side by side (#622), from her page to the other's.
+    await expect(
+      quim.getByRole('link', { name: 'Comparar com Quim' }),
+    ).toHaveAttribute('href', '/pessoas/bruno/comparar/quim')
+    await expect(
+      films(quim.getByRole('heading', { name: COMPATIBILITY.agree })),
+    ).toEqual([
+      'Ponte Aérea (2016)Bruno 9 · Quim 10',
+      'Maré Baixa (2015)Bruno 9 · Quim 7',
+    ])
+    await expect(
+      films(quim.getByRole('heading', { name: COMPATIBILITY.diverge })),
+    ).toEqual([
+      'Barulho (2013)Bruno 2 · Quim 9',
+      'Fronteira (2008)Bruno 10 · Quim 4',
+    ])
   },
 }
 
@@ -27,6 +81,11 @@ export const NoOneYet: Story = {
   args: {
     name: 'Teo',
     compatibility: { person: 'teo', minShared: 10, others: [] },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(COMPATIBILITY.none('Teo', 10))).toBeVisible()
+    await expect(canvas.queryByRole('listitem')).toBeNull()
   },
 }
 
@@ -39,7 +98,9 @@ export const NoOneYetOnHerOwnPage: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText(/filmes que você também avaliou/u),
+      within(canvasElement).getByText(
+        'A compatibilidade aparece quando alguém der nota a 10 filmes que você também avaliou.',
+      ),
     ).toBeVisible()
   },
 }

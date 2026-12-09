@@ -25,11 +25,42 @@ export const FullYear: Story = {
     await expect(
       canvas.getByRole('link', { name: 'Estatísticas' }),
     ).toHaveAttribute('href', '/u/bruno/estatisticas?ano=2025')
+    await expect(
+      canvas.getByRole('link', { name: 'Baixar imagem' }),
+    ).toHaveAttribute(
+      'href',
+      '/u/bruno/retrospectiva/2025/imagem.png?formato=story',
+    )
   },
 }
 
 export const EmptyYear: Story = {
   args: { handle: 'iara', page: PUBLIC_EMPTY_YEAR },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        /^Nenhum filme com data de quando Iara viu em 2025\./,
+      ),
+    ).toBeVisible()
+  },
 }
 
-export const Unavailable: Story = { args: { page: null } }
+export const EmptyYearOfShows: Story = {
+  args: { handle: 'iara', page: PUBLIC_EMPTY_YEAR, kind: 'shows' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        'Nenhum episódio com data de quando Iara viu em 2025.',
+      ),
+    ).toBeVisible()
+  },
+}
+
+export const Unavailable: Story = {
+  args: { page: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert').textContent).toBe(
+      'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
+    )
+  },
+}

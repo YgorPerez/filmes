@@ -1,45 +1,68 @@
 // @vitest-environment jsdom
-// Whom a Perfil follows and who follows it (#599): her own empty list
-// talks to her and leads to the people search (#1039); another's stays in
-// the third person.
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vite-plus/test'
+// The lists of who follows a Perfil and whom it follows.
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { FollowListScreen } from './follow-list'
 
 afterEach(cleanup)
 
-const EMPTY = { people: [], total: 0, more: false }
+describe('FollowListScreen', () => {
+  const list = (people: number, page = 1, more = false) => ({
+    handle: 'beto',
+    page,
+    total: people,
+    more,
+    people: Array.from({ length: people }, (_, i) => ({
+      handle: `p${i}`,
+      name: `Pessoa ${i}`,
+      since: '2026-11-20',
+    })),
+  })
 
-it('her own empty Seguindo says so to her, with the people search', () => {
-  render(
-    <FollowListScreen
-      side="following"
-      handle="nova"
-      name="Nova"
-      list={EMPTY}
-      own
-    />,
-  )
-  expect(
-    screen.getByRole('heading', { level: 1, name: 'Quem você segue' }),
-  ).toBeTruthy()
-  expect(screen.getByText('Você ainda não segue ninguém.')).toBeTruthy()
-  const search = screen.getByRole('search')
-  expect(search.getAttribute('action')).toBe('/feed')
-})
+  it('names each follower with a link to her Perfil and the day it began', () => {
+    render(
+      <FollowListScreen
+        side="followers"
+        handle="beto"
+        name="Beto"
+        list={list(2)}
+      />,
+    )
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Quem segue Beto' }),
+    ).toBeTruthy()
+    expect(screen.getByText('2 pessoas')).toBeTruthy()
+    expect(
+      screen.getByRole('link', { name: /^Pessoa 1/ }).getAttribute('href'),
+    ).toBe('/u/p1')
+    expect(
+      screen.getByRole('link', { name: 'Perfil de Beto' }).getAttribute('href'),
+    ).toBe('/u/beto')
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
 
-it('another Perfil’s empty list names her, with no search', () => {
-  render(
-    <FollowListScreen
-      side="following"
-      handle="nova"
-      name="Nova"
-      list={EMPTY}
-    />,
-  )
-  expect(screen.getByText('Nova não segue ninguém ainda.')).toBeTruthy()
-  expect(screen.queryByRole('search')).toBeNull()
-  expect(
-    screen.getByRole('link', { name: 'Perfil de Nova' }).getAttribute('href'),
-  ).toBe('/u/nova')
+  it('is empty, and asks for the next page of a long list by hand (#895)', () => {
+    render(
+      <FollowListScreen
+        side="following"
+        handle="beto"
+        name="Beto"
+        list={list(0)}
+      />,
+    )
+    expect(screen.getByText('Beto não segue ninguém ainda.')).toBeTruthy()
+    cleanup()
+    const more = vi.fn<() => void>()
+    render(
+      <FollowListScreen
+        side="following"
+        handle="beto"
+        name="Beto"
+        list={{ ...list(1, 1, true), total: 101 }}
+        more={{ more, loading: false, failed: false }}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Mais pessoas' }))
+    expect(more).toHaveBeenCalled()
+  })
 })

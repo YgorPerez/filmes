@@ -41,7 +41,16 @@ export const Found: Story = {
     await expect(
       page.getByRole('link', { name: /^Beto Araújo/ }),
     ).toHaveAttribute('href', '/u/araujo')
-    await expect(page.getByText(PROFILE_SEARCH.following)).toBeVisible()
+    // Each Perfil found is a link; only the one she follows says so.
+    const list = page.getByRole('list', { name: PROFILE_SEARCH.results })
+    await expect(
+      within(list)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/u/arantes', '/u/araujo'])
+    await expect(
+      within(list).getAllByText(PROFILE_SEARCH.following),
+    ).toHaveLength(1)
   },
 }
 
@@ -86,5 +95,21 @@ export const Suggestions: Story = {
       'href',
       '/u/rosa',
     )
+    await expect(
+      page.getByRole('list', { name: PROFILE_SEARCH.suggestions.title }),
+    ).toHaveTextContent(PROFILE_SEARCH.suggestions.sessions(1))
+  },
+}
+
+/** Above a Feed with items the suggestions stay out, even when there are
+ * some: only the box. */
+export const NoSuggestionsOverAFeed: Story = {
+  args: { suggestions: Suggestions.args!.suggestions!, suggest: false },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('searchbox')).toBeVisible()
+    await expect(
+      page.queryByRole('list', { name: PROFILE_SEARCH.suggestions.title }),
+    ).toBeNull()
   },
 }

@@ -12,6 +12,7 @@ import {
   FilmTaste,
 } from './film-actions'
 import { FILM_ACTIONS } from './film-actions.copy'
+import { RATING_SCALE } from './rating-scale.copy'
 import { dark, light } from './ds/theme-decorators'
 import {
   FILM_PAGE_ON_MY_LIST,
@@ -34,6 +35,96 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** A film with nothing yet: one tap rates (#970), each number its form's
+ * submit, beside Já vi, Reveria, Nunca mais and a Sessão like it. */
+const everyOffer = async (canvasElement: HTMLElement) => {
+  const part = within(canvasElement)
+  const seven = part.getByRole('button', { name: RATING_SCALE.option(7) })
+  await expect(seven.getAttribute('name')).toBe('nota')
+  await expect(seven.getAttribute('value')).toBe('7')
+  await expect(seven.closest('form')?.getAttribute('action')).toBe(
+    '/filme/tt9016502/acao',
+  )
+  await expect(
+    seven.closest('form')?.querySelector('[name=substitui]'),
+  ).toBeNull()
+  await expect(part.getByText(FILM_ACTIONS.rateHint)).toBeTruthy()
+  await expect(
+    part.queryByRole('button', { name: FILM_ACTIONS.unwant }),
+  ).toBeNull()
+  await expect(
+    part.getByRole('button', { name: FILM_ACTIONS.seen }),
+  ).toBeTruthy()
+  await expect(
+    part.getByRole('button', { name: FILM_ACTIONS.rewatch }),
+  ).toBeTruthy()
+  await expect(
+    part
+      .getByRole('link', { name: FILM_ACTIONS.similar.film })
+      .getAttribute('href'),
+  ).toBe('/sessoes/nova?parecido=tt9016502')
+}
+
+/** Her own list gives the film back (#970). */
+const offHerList = async (canvasElement: HTMLElement) => {
+  const off = within(canvasElement).getByRole('button', {
+    name: FILM_ACTIONS.unwant,
+  })
+  await expect(
+    off.closest('form')?.querySelector<HTMLInputElement>('[name=acao]')?.value,
+  ).toBe('tirar-da-lista')
+}
+
+/** A Nota changes in place, and Já vi is out once seen; her Veto is on a
+ * genre, taken out on Meu gosto, so Nunca mais stays. */
+const ratedInPlace = async (canvasElement: HTMLElement) => {
+  const part = within(canvasElement)
+  const ten = part.getByRole('button', { name: RATING_SCALE.option(10) })
+  await expect(
+    part
+      .getByRole('button', { name: RATING_SCALE.option(6) })
+      .getAttribute('aria-pressed'),
+  ).toBe('false')
+  await expect(
+    ten.closest('form')!.querySelector<HTMLInputElement>('[name=substitui]')
+      ?.value,
+  ).toBe('vistos:4a1c9e2b7d30')
+  await expect(part.getByText(FILM_ACTIONS.rateHint)).toBeTruthy()
+  await expect(
+    part.queryByRole('button', { name: FILM_ACTIONS.seen }),
+  ).toBeNull()
+  await expect(
+    part.getByRole('button', { name: FILM_ACTIONS.veto }),
+  ).toBeTruthy()
+}
+
+/** A Veto on the film itself comes out here, and Reveria is out once
+ * marked. */
+const vetoOnTheFilm = async (canvasElement: HTMLElement) => {
+  const part = within(canvasElement)
+  const unveto = part.getByRole('button', {
+    name: FILM_ACTIONS.unveto('nunca mais'),
+  })
+  await expect(
+    unveto.closest('form')?.querySelector<HTMLInputElement>('[name=id]')?.value,
+  ).toBe('vetos:c0ffee123456')
+  await expect(
+    part.queryByRole('button', { name: FILM_ACTIONS.veto }),
+  ).toBeNull()
+  await expect(
+    part.queryByRole('button', { name: FILM_ACTIONS.rewatch }),
+  ).toBeNull()
+}
+
+/** What she thinks takes typing: the Declarado and the Veto's text. */
+const whatTakesTyping = async (canvasElement: HTMLElement) => {
+  const part = within(canvasElement)
+  await expect(
+    part.getByRole('button', { name: FILM_ACTIONS.state }),
+  ).toBeTruthy()
+  await expect(part.getByLabelText(FILM_ACTIONS.vetoText)).toBeTruthy()
+}
+
 export const NothingYet: Story = {
   play: async ({ canvasElement }) => {
     const part = within(canvasElement)
@@ -47,6 +138,7 @@ export const NothingYet: Story = {
     await expect(
       part.getByRole('button', { name: FILM_ACTIONS.veto }),
     ).toBeVisible()
+    await everyOffer(canvasElement)
   },
 }
 
@@ -58,6 +150,7 @@ export const OnHerList: Story = {
     await expect(
       within(canvasElement).getByRole('button', { name: FILM_ACTIONS.unwant }),
     ).toBeVisible()
+    await offHerList(canvasElement)
   },
 }
 
@@ -79,6 +172,7 @@ export const Rated: Story = {
       }),
     ).toBeVisible()
     await expect(part.getAllByText(/Sua nota/)).toHaveLength(1)
+    await ratedInPlace(canvasElement)
   },
 }
 
@@ -90,6 +184,7 @@ export const Vetoed: Story = {
         name: FILM_ACTIONS.unveto('nunca mais'),
       }),
     ).toBeVisible()
+    await vetoOnTheFilm(canvasElement)
   },
 }
 
@@ -143,6 +238,7 @@ export const Taste: Story = {
     await expect(
       part.getByRole('link', { name: /Abrir no Letterboxd/ }),
     ).toHaveAttribute('href', 'https://letterboxd.com/imdb/tt9016502/')
+    await whatTakesTyping(canvasElement)
   },
 }
 

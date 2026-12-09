@@ -1,6 +1,6 @@
 // Quem já viu? (#543) over the build, on this file's fixture copy: Teo has
 // no Notas, so the Session's page asks which of the likely films he has
-// seen. On the desktop the Dono marks three for him; on the phone Quim,
+// seen. In one test the Dono marks three for him; in the other Quim,
 // with no Notas either, marks three himself through the Link da Sessão. Either way the next
 // version has none of them. `E2E_SCREENSHOTS=<folder>` saves the grid
 // before and the Cartaz after.
@@ -106,7 +106,7 @@ test('Quim marks three films on the Session link and the next version has none o
   page,
   browser,
 }, info) => {
-  test.skip(info.project.name !== 'mobile', 'one Session per project')
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
   // Not Teo: the desktop's marks would leave his grid without these films.
   const opened = await openWith('quim')
   const session = opened.session.id

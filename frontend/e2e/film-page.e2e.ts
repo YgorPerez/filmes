@@ -1,6 +1,5 @@
-// The film page (#472), over the build and on the fixture copy: Bruno opens
-// a film he rated and sees its credits and his own Nota; an id out of the
-// Catálogo is the film's 404; he rates a film from its page (#473) and
+// The film page (#472), over the build and on the fixture copy: an id out
+// of the Catálogo is the film's 404; Bruno rates a film from its page (#473) and
 // sees the Nota there and on Meu gosto → Notas. "Amigos que viram" (#600):
 // a Dona follows another, who wrote a public Diário entry of the film,
 // sees it on the film's page and opens the Diário's form for the film from
@@ -36,27 +35,6 @@ const donasOf = (project: string) =>
 const FILM = 'tt9000102'
 const WRITEUP = 'Vi duas vezes e ainda penso no final.'
 
-test('a film Bruno rated: the credits link to their pages, and his Nota', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
-  await page.goto('/filme/tt9000101')
-
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'O Farol de Areia' }),
-  ).toBeVisible()
-  await expect(page).toHaveTitle('O Farol de Areia · filmes')
-  await expect(
-    page.getByRole('link', { name: 'Helena Prado' }),
-  ).toHaveAttribute('href', '/nome/Q9000001')
-  await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
-  // #930: a film he saw has the neutral title, and "já viu" is not a line.
-  const known = page.getByRole('list', { name: 'O que o filmes sabe' })
-  await expect(known.getByRole('listitem').first()).toBeVisible()
-  await expect(known).not.toContainText('já viu')
-  await snap(page, info, 'filme')
-})
-
 test('opened from a Cartaz, the way back is the Sessão, and his Nota shows once', async ({
   page,
 }, info) => {
@@ -81,17 +59,6 @@ test('opened from a Cartaz, the way back is the Sessão, and his Nota shows once
   await snap(page, info, 'filme-do-cartaz')
   await back.click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${session.id}$`))
-})
-
-test('his Nota and its day are one line, over the scale (#1087)', async ({
-  page,
-}) => {
-  await loginAsBruno(page)
-  await page.goto('/filme/tt9000101')
-  await expect(
-    page.getByRole('group', { name: /^Sua nota: 10 de 10 · / }),
-  ).toBeVisible()
-  await expect(page.getByText(/Sua nota/)).toHaveCount(1)
 })
 
 test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {

@@ -4,14 +4,14 @@
 # (`scripts/verify-push.ts`): format, lint, types, the suppressions audit,
 # Vitest `--changed` in the folders `scripts/affected.ts` picks (everything
 # when its plan says so) and the e2e specs of what changed, with the smoke
-# spec always. A PR into `master` (which deploys), a `workflow_call` and the
-# nightly run on every open `spec/*` (`nightly.yml`) run the whole suite:
-# `pnpm check`, with fallow and React Doctor, and every
-# e2e spec.
+# spec always. A PR into `master` (which deploys) and a `workflow_call` (the
+# nightly run, `nightly.yml`) run the whole suite: `pnpm check`, with fallow
+# and React Doctor, and every e2e spec.
 #
-# `plan` decides that; then three jobs in parallel, each on its own runner:
-# `check` (the workspace), `stories` (each Storybook story in Chrome) and
-# `build` (the app builds, serves `/` and passes the e2e).
+# `plan` decides that; then the jobs in parallel, each on its own runner
+# (#1192): `check-app` and `check-engine` (the two halves of `pnpm check`),
+# `stories` (each Storybook story in Chrome) and `e2e 1/2` and `e2e 2/2`
+# (the app builds, serves `/` and passes its half of the e2e).
 #
 # Every job has `timeout-minutes`: without it, a stuck job holds the PR for
 # GitHub's default six hours.
@@ -29,9 +29,18 @@ name: PR
       ref:
         type: string
         default: ''
+      # The night's run: both stores in full and the phone on every e2e
+      # test (map #1189).
+      complete:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  FILMES_TEST_STORES: ${{ inputs.complete && 'all' || '' }}
+  E2E_ALL_MOBILE: ${{ inputs.complete && '1' || '' }}
 
 # A new push to the same PR cancels the previous run: the result that counts
 # is the one for the last commit.
@@ -50,6 +59,8 @@ jobs:
       full: ${{ steps.plan.outputs.full }}
       vitest: ${{ steps.plan.outputs.vitest }}
       e2e: ${{ steps.plan.outputs.e2e }}
+      skip: ${{ steps.plan.outputs.skip }}
+      shards: ${{ steps.plan.outputs.shards }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -70,19 +81,25 @@ jobs:
         run: |
           if [ "$AFFECTED" = true ]; then
             echo mode=affected >> "$GITHUB_OUTPUT"
-            node scripts/affected.ts "$BASE" | tee -a "$GITHUB_OUTPUT"
+            node scripts/affected.ts "$BASE" | tee "$RUNNER_TEMP/plan"
+            cat "$RUNNER_TEMP/plan" >> "$GITHUB_OUTPUT"
           else
             echo mode=full >> "$GITHUB_OUTPUT"
           fi
+          # Every e2e spec runs in two jobs; a few specs, in one.
+          if [ "$AFFECTED" = true ] && ! grep -qx 'e2e=all' "$RUNNER_TEMP/plan"; then
+            echo 'shards=[1]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'shards=[1,2]' >> "$GITHUB_OUTPUT"
+          fi
 
-  # Types and the same `pnpm check` as the machine: format, lint and types
-  # (`vp check`), the tests with coverage, fallow and React Doctor.
-  check:
+  # The app's half of `pnpm check` (`check:app`): format, lint and types
+  # (`vp check`), the tests of the frontend, the MCP server and the root
+  # scripts with coverage, the frontend's fallow and React Doctor.
+  check-app:
     needs: plan
     runs-on: ubuntu-latest
-    # The full suite with coverage, fallow and React Doctor passed 15 minutes
-    # on the land of map #919.
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -122,14 +139,22 @@ jobs:
       - name: Types
         run: pnpm typecheck
 
+      # A branch from before #1192 (the nightly checks out every open
+      # `spec/*`) has only the whole `pnpm check`, which runs here.
       - name: Check
         if: needs.plan.outputs.mode == 'full'
-        run: pnpm check
+        run: |
+          if grep -q '"check:app"' package.json; then
+            pnpm check:app
+          else
+            pnpm check
+          fi
 
       # Format, lint and types (`vp check`), the folder and story rules, and
-      # Vitest in the folders the plan picked: `--changed` since the base,
-      # or every test when the plan says so. No coverage, fallow or React
-      # Doctor: those are the whole suite's.
+      # Vitest in the folders the plan picked, the engine's aside
+      # (`check-engine`): `--changed` since the base, or every test when the
+      # plan says so. No coverage, fallow or React Doctor: those are the
+      # whole suite's.
       - name: Check the affected part
         if: needs.plan.outputs.mode == 'affected'
         env:
@@ -142,6 +167,7 @@ jobs:
           node frontend/lint/stories.ts
           if [ -n "$FULL" ]; then echo "Everything: $FULL"; fi
           for folder in $FOLDERS; do
+            if [ "$folder" = packages/engine ]; then continue; fi
             echo "::group::Vitest in $folder"
             if [ -n "$FULL" ]; then
               (cd "$folder" && pnpm exec vp test run --passWithNoTests)
@@ -150,6 +176,61 @@ jobs:
             fi
             echo '::endgroup::'
           done
+
+  # The engine's half of `pnpm check` (`check:engine`): its tests with
+  # coverage, the test ceiling and fallow. On a PR into a `spec/*`, its
+  # Vitest alone, and only when the plan picked the engine.
+  check-engine:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full' || contains(format(' {0} ', needs.plan.outputs.vitest), ' packages/engine ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          # For `fallow health`, as in `check-app`.
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check
+        if: needs.plan.outputs.mode == 'full'
+        run: |
+          if grep -q '"check:engine"' package.json; then
+            pnpm check:engine
+          else
+            echo 'A branch from before #1192: check-app ran the whole pnpm check.'
+          fi
+
+      - name: Check the affected part
+        if: needs.plan.outputs.mode == 'affected'
+        working-directory: packages/engine
+        env:
+          BASE: origin/${{ github.base_ref }}
+          FULL: ${{ needs.plan.outputs.full }}
+          # The slow engine tests the plan leaves out, which the engine's
+          # Vitest config reads (`packages/engine/vite.config.ts`).
+          FILMES_TEST_SKIP: ${{ needs.plan.outputs.skip }}
+        run: |
+          if [ -n "$FULL" ]; then
+            echo "Everything: $FULL"
+            pnpm exec vp test run --passWithNoTests
+          else
+            pnpm exec vp test run --changed "$BASE" --passWithNoTests
+          fi
 
   # Storybook builds, and each story opens in a real Chrome at phone and
   # desktop width (`frontend/vitest.stories.config.ts`), with the ubuntu
@@ -192,9 +273,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The app build, as the deploy will do it, its `/` answering, and the e2e.
-  build:
+  # The app build, as the deploy will do it, its `/` answering, and the e2e,
+  # in two jobs when every spec runs (Playwright's `--shard`), each with a
+  # build of its own.
+  e2e:
     needs: plan
+    name: e2e ${{ matrix.shard }}/${{ strategy.job-total }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -237,15 +325,18 @@ jobs:
       # The app in Chrome, with a stand-in for Google (`e2e/fake-google.ts`)
       # and the engine's fixture (`playwright.config.ts`). Every spec, or
       # only the plan's: `E2E_SPECS` starts only their servers
-      # (`e2e/servers.ts`).
+      # (`e2e/servers.ts`). `E2E_BUILT` serves the build of the step above
+      # instead of building again.
       - name: E2E
         working-directory: frontend
         env:
           SPECS: ${{ needs.plan.outputs.mode == 'full' && 'all' || needs.plan.outputs.e2e }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          E2E_BUILT: '1'
         run: |
           if [ "$SPECS" = all ]; then
-            pnpm e2e
+            pnpm e2e --shard="$SHARD"
           else
             echo "E2E specs: $SPECS"
-            E2E_SPECS="$SPECS" pnpm e2e $SPECS
+            E2E_SPECS="$SPECS" pnpm e2e $SPECS --shard="$SHARD"
           fi

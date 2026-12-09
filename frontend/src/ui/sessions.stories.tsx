@@ -5,6 +5,10 @@ import { expect, userEvent, within } from 'storybook/test'
 import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
 import { SessionAttendees } from './session-attendees'
+import { SESSIONS } from './sessions.copy'
+import { NOMINATE } from './nominate.copy'
+import { SEEN_CHECK } from './seen-check.copy'
+import { TEO } from './seen-check.fixture'
 
 // The screens' own props: the story leaves the server modules alone.
 type SessionItem = NonNullable<
@@ -82,14 +86,44 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** What a told row and an open one say, and where their links go. */
+const rowsOfTheList = async (rows: HTMLElement[]) => {
+  const [open, closed, nothing] = rows
+  await expect(
+    within(closed!).getByRole('link', { name: /Quim/ }),
+  ).toHaveAttribute('href', '/sessoes/2026-11-19-quim')
+  await expect(closed).toHaveTextContent('Viram Pequenos Milagres')
+  await expect(closed).toHaveTextContent('Qui, 19 nov')
+  await expect(
+    within(closed!).queryByRole('link', { name: 'Contar como foi' }),
+  ).toBeNull()
+  await expect(
+    within(open!).getByRole('link', { name: /Bruno, Iara/ }),
+  ).toHaveAttribute('href', '/sessoes/2026-11-20-iara')
+  // The words, then what she added; not the Climas again (#272).
+  await expect(open).toHaveTextContent('eu e a Iara + chegou a Rosa')
+  await expect(open).not.toHaveTextContent('até 2h')
+  // The shelf by title, so the night is easy to place (#272).
+  await expect(open).toHaveTextContent('O Farol de Areia · Pequenos Milagres')
+  await expect(
+    within(open!).getByRole('link', { name: 'Contar como foi' }),
+  ).toHaveAttribute('href', '/sessoes/2026-11-20-iara/contar')
+  await expect(nothing).toHaveTextContent('Não viram nada')
+}
+
 export const List: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByRole('link', { name: 'Nova Sessão' }),
-    ).toBeVisible()
+    ).toHaveAttribute('href', '/sessoes/nova')
+    // The Estatísticas of the Dono's Sessions (#623).
+    await expect(
+      canvas.getByRole('link', { name: 'Estatísticas' }),
+    ).toHaveAttribute('href', '/estatisticas/grupo?p=bruno')
     const rows = canvas.getAllByRole('listitem')
     await expect(rows).toHaveLength(3)
+    await rowsOfTheList(rows)
     // The open Session comes first, with its state and no version (#936).
     await expect(rows[0]).toHaveTextContent('para contar')
     await expect(rows[0]).not.toHaveTextContent('versão')
@@ -111,8 +145,33 @@ export const Deleted: Story = {
   },
 }
 
+/** An empty filter says why, and marks itself as the current one. */
 export const PendingEmpty: Story = {
   args: { sessions: [], pendingOnly: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('link', { name: 'Para contar' }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(canvas.getByRole('link', { name: 'Todas' })).toHaveAttribute(
+      'href',
+      '/sessoes',
+    )
+    await expect(
+      canvas.getByRole('heading', { name: SESSIONS.list.pendingEmpty }),
+    ).toBeVisible()
+    await expect(canvas.getByText(SESSIONS.list.pendingEmptyLead)).toBeVisible()
+  },
+}
+
+/** The list is named by its filter. */
+export const Pending: Story = {
+  args: { sessions: [OPEN], pendingOnly: true },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('list', { name: 'Para contar' }),
+    ).toBeVisible()
+  },
 }
 
 /** One orange button: the empty state's (#272). */
@@ -122,19 +181,90 @@ export const Empty: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('link', { name: 'Nova Sessão' })).toBeNull()
     await expect(
-      canvas.getByRole('link', { name: 'Pedir filme' }),
+      canvas.getByRole('link', { name: SESSIONS.list.emptyAction }),
+    ).toHaveAttribute('href', '/sessoes/nova')
+    await expect(canvas.getByRole('link', { name: 'Todas' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    // Empty, the list says what a Session is and opens one (#272).
+    await expect(
+      canvas.getByRole('heading', { name: SESSIONS.list.empty }),
     ).toBeVisible()
+    await expect(canvas.getByText(SESSIONS.list.emptyLead)).toBeVisible()
+    await expect(
+      canvas.queryByRole('link', { name: 'Estatísticas' }),
+    ).toBeNull()
   },
 }
 
-export const ListUnavailable: Story = { args: { sessions: null } }
+export const ListUnavailable: Story = {
+  args: { sessions: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('alert')).toHaveTextContent(
+      SESSIONS.unavailable,
+    )
+    await expect(
+      canvas.queryByRole('link', { name: 'Estatísticas' }),
+    ).toBeNull()
+  },
+}
+
+/** The head (#1090, #548): each Presente whole, the Dono who looks as
+ * "Você", linked to her page; Pessoas and Pedido for an open Session. */
+const headOfTheSession = async (canvasElement: HTMLElement) => {
+  const head = within(within(canvasElement).getByRole('banner'))
+  const names = head.getByText(SESSIONS.session.attendeesLabel).parentElement!
+  await expect(names.textContent).toBe(
+    `${SESSIONS.session.attendeesLabel} Você e Iara`,
+  )
+  // Nothing cuts the names: they wrap.
+  await expect(names.className).not.toContain('truncate')
+  await expect(head.getByRole('link', { name: 'Você' })).toHaveAttribute(
+    'href',
+    '/meu-gosto',
+  )
+  await expect(head.getByRole('link', { name: 'Iara' })).toHaveAttribute(
+    'href',
+    '/pessoas/iara',
+  )
+  await expect(
+    head
+      .getByRole('link', { name: SESSIONS.session.editPeople })
+      .getAttribute('href'),
+  ).toMatch(/\/sessoes\/2026-11-20-iara\?editar=presentes$/)
+  await expect(
+    head
+      .getByRole('link', { name: SESSIONS.session.editRequest })
+      .getAttribute('href'),
+  ).toMatch(/\/sessoes\/2026-11-20-iara\/pedido$/)
+}
 
 export const Session: Story = {
   render: () => <SessionScreen page={PAGE} notice="aberta" />,
   play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Sex, 20 nov',
+    )
+    // A new Session needs no notice: the Cartaz is it (#272).
+    await expect(page.queryByRole('status')).toBeNull()
+    await expect(page.getAllByRole('article')).toHaveLength(2)
+    await expect(page.getByRole('form', { name: 'Cartaz' })).toHaveAttribute(
+      'action',
+      '/sessoes/2026-11-20-iara/responder',
+    )
+    // In the head's ⋯ menu, and after the last film.
     await expect(
-      within(canvasElement).getByRole('heading', { level: 1 }),
-    ).toHaveTextContent('Sex, 20 nov')
+      page
+        .getAllByRole('link', { name: SESSIONS.list.feedback, hidden: true })
+        .map((link) => link.getAttribute('href')),
+    ).toEqual([
+      '/sessoes/2026-11-20-iara/contar',
+      '/sessoes/2026-11-20-iara/contar',
+    ])
+    await headOfTheSession(canvasElement)
   },
 }
 
@@ -176,12 +306,38 @@ export const SessionAfterReply: Story = {
       refusal="regerar"
     />
   ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    // The redo is said by the Cartaz's own line (#272) and again in the
+    // toast at the top of the window (#934).
+    await expect(page.getAllByText(/^Refeito:/)).toHaveLength(2)
+    const [warnings, addition] = page.getAllByRole('status')
+    await expect(warnings!.textContent).toBe(
+      `${SESSIONS.session.warnings}: só 2 passaram nas Restrições`,
+    )
+    // The reading as a sentence (#272).
+    await expect(addition!.textContent).toBe(
+      'Iara entrou na Sessão. Acrescentei ao pedido até 1h50. ' +
+        'Deixei “Zeca” só como anotação. ' +
+        '“Reprise” pode ser Reprise (2011) ou Reprise (2004). Diga qual na próxima vez. ' +
+        '“Amélie” não está no Catálogo. ' +
+        'Para guardar um gosto, vá à página da Pessoa.',
+    )
+    await expect(within(addition!).getByRole('link')).toHaveAttribute(
+      'href',
+      '/pessoas',
+    )
+    await expect(page.getByRole('alert')).toHaveTextContent(
+      SESSIONS.session.refusals.regerar,
+    )
+  },
 }
 
 const LINKS = {
   sessionLink: 'https://cinema.example/participar?sessao=x&chave=y',
   joinCode: 'K7Q2MX',
   voteLink: '/participar/votar?sessao=x&chave=y&presente=bruno',
+  nominateLink: '/participar/indicar?sessao=x&chave=y&presente=bruno',
 }
 
 const TONIGHT = {
@@ -201,6 +357,7 @@ export const SessionConfirmed: Story = {
       page={{
         ...PAGE,
         ...LINKS,
+        seenCheck: [TEO],
         billboard: { ...MODEL, tonight: { ...TONIGHT, confirmed: true } },
       }}
     />
@@ -213,6 +370,15 @@ export const SessionConfirmed: Story = {
     await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
     await expect(page.queryByRole('button', { name: 'Enviar' })).toBeNull()
     await expect(page.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    await expect(
+      page.queryByRole('region', { name: SEEN_CHECK.title }),
+    ).toBeNull()
+    await expect(page.queryByRole('button', { name: /^Trocar/u })).toBeNull()
+    await expect(page.queryByRole('form', { name: 'Cartaz' })).toBeNull()
+    // The films stay, to read.
+    await expect(page.getAllByRole('article').length).toBeGreaterThan(0)
+    // Nor, in the ⋯ menu, Indicar: it redoes the list.
+    await expect(page.queryByText(NOMINATE.invite)).toBeNull()
   },
 }
 
@@ -241,6 +407,20 @@ export const SessionSolo: Story = {
     await expect(page.queryByText(/Voto/u)).toBeNull()
     await expect(page.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
     await expect(page.queryByText('K7Q2MX')).toBeNull()
+    await expect(
+      page.queryByRole('button', { name: 'Compartilhar' }),
+    ).toBeNull()
+    await expect(
+      page.queryByRole('link', { name: 'Sugerir com os Votos de agora' }),
+    ).toBeNull()
+    // Surpreenda-me still draws for her.
+    await expect(
+      page.getByRole('link', { name: 'Surpreenda-me' }),
+    ).toBeVisible()
+    // One quiet button: no code in sight (#1037).
+    await expect(
+      page.getByRole('button', { name: 'Chamar alguém' }).className,
+    ).toContain('underline')
     await userEvent.click(page.getByRole('button', { name: 'Chamar alguém' }))
     const dialog = await page.findByRole('dialog', {
       name: 'Entrem pelo celular',
@@ -265,9 +445,13 @@ export const SessionInvite: Story = {
     await expect(
       page.getByRole('button', { name: 'Compartilhar' }),
     ).toBeVisible()
-    await expect(
-      page.getByLabelText('Código da Sessão: K 7 Q 2 M X'),
-    ).toBeVisible()
+    const code = within(
+      page.getByRole('form', { name: 'Cartaz' }),
+    ).getByLabelText('Código da Sessão: K 7 Q 2 M X')
+    await expect(code).toBeVisible()
+    await expect(code.textContent).toBe('Código K7Q2MX')
+    // Indicar sits in the ⋯ menu while the Votos are open.
+    await expect(page.getByText(NOMINATE.invite)).toBeInTheDocument()
     // Pessoas and Pedido on one row (#1037).
     const people = page.getByRole('link', { name: 'Pessoas' })
     const request = page.getByRole('link', { name: 'Pedido' })
@@ -326,10 +510,11 @@ export const SessionToldWithComments: Story = {
     })
     await expect(tape).toHaveTextContent('“dormiu no meio”')
     await expect(tape).toHaveTextContent('4 de 5 ★')
+    await expect(tape).toHaveTextContent('“a Iara riu do trailer”')
     // Telling does not write her Diário: the tape offers it (#973).
     await expect(
       within(tape).getByRole('link', { name: 'Registrar no Diário' }),
-    ).toBeVisible()
+    ).toHaveAttribute('href', '/diario?filme=tt9000104#registrar')
   },
 }
 
@@ -348,10 +533,32 @@ export const SessionClosedWithTraktWarning: Story = {
 
 export const SessionUnknown: Story = {
   render: () => <SessionScreen page="unknown" />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveTextContent(
+      SESSIONS.session.unknown,
+    )
+    await expect(
+      page.getByRole('link', { name: SESSIONS.session.toList }),
+    ).toHaveAttribute('href', '/sessoes')
+  },
+}
+
+const unavailable: Story['play'] = async ({ canvasElement }) => {
+  await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+    SESSIONS.unavailable,
+  )
 }
 
 export const SessionUnavailable: Story = {
   render: () => <SessionScreen page={null} />,
+  play: unavailable,
+}
+
+/** The Session reads, its Cartaz could not be made. */
+export const SessionWithoutCartaz: Story = {
+  render: () => <SessionScreen page={{ ...PAGE, billboard: null }} />,
+  play: unavailable,
 }
 
 export const EditAttendees: Story = {

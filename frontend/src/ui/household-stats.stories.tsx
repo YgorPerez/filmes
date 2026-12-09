@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { NEVER, TWO } from './group-stats.fixture'
 import { HouseholdStatsSection } from './household-stats'
+import { HOUSEHOLD_STATS } from './household-stats.copy'
 
 const meta = {
   component: HouseholdStatsSection,
@@ -25,6 +26,9 @@ export const Stats: Story = {
       section.getByRole('region', { name: 'Filmes escolhidos' }),
     )
     await expect(chosen.getByText('Quermesse')).toBeVisible()
+    await expect(
+      section.getByRole('region', { name: 'Satisfação' }),
+    ).toBeVisible()
   },
 }
 
@@ -39,4 +43,12 @@ export const NoSession: Story = {
   },
 }
 
-export const Unavailable: Story = { args: { stats: null } }
+/** The engine is out: the alert, not an empty section. */
+export const Unavailable: Story = {
+  args: { stats: null },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(HOUSEHOLD_STATS.unavailable),
+    ).toBeVisible()
+  },
+}

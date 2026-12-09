@@ -26,12 +26,31 @@ export const History: Story = {
       await expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(
         44,
       )
-    await expect(
-      canvas.getByText('Bruno: 44% nas últimas 2 Sessões da Casa'),
-    ).toBeVisible()
+    // The latest first, each with the film and what each one said.
+    await expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/sessoes/2026-11-27-bruno-iara-teo',
+      '/sessoes/2026-11-20-bruno-iara-teo',
+      '/sessoes/2026-11-13-bruno-iara',
+      '/sessoes/2026-11-06-bruno-iara',
+    ])
+    await expect(links.map((a) => a.textContent)).toEqual([
+      'Sessão abertasex, 27 nov',
+      'Pequenos Milagressex, 20 nov · Bruno deu 2 de 10 · Iara deu 10 de 10 · Teo achou neutro',
+      'As Horas Lentassex, 13 nov · Bruno deu 8 de 10 · Iara gostou',
+      'Não viram nadasex, 6 nov · Bruno não gostou',
+    ])
+    const satisfaction = within(
+      canvas.getByRole('list', { name: 'Satisfação nas Sessões da Casa' }),
+    ).getAllByRole('listitem')
+    await expect(satisfaction.map((li) => li.textContent)).toEqual([
+      'Bruno: 44% nas últimas 2 Sessões da Casa',
+      'Iara: 100% nas últimas 2 Sessões da Casa',
+      'Teo: 75% na última Sessão da Casa',
+    ])
+    // The Casa's Retrospectivas on offer (#625).
     await expect(
       canvas.getByRole('link', { name: 'Retrospectiva de 2025' }),
-    ).toBeVisible()
+    ).toHaveAttribute('href', '/casas/casa-do-bruno/retrospectiva/2025')
   },
 }
 
@@ -44,6 +63,11 @@ export const NoReaction: Story = {
       reviewYears: [],
     },
   },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/Ninguém disse ainda o que achou/),
+    ).toBeVisible()
+  },
 }
 
 /** No Session started from the Casa yet. */
@@ -52,13 +76,22 @@ export const Empty: Story = {
   // Why a Session of the same people is not here, and the way to one
   // (#973).
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
     await expect(
-      within(canvasElement).getByRole('link', {
-        name: 'Abrir uma Sessão pela Casa',
-      }),
+      canvas.getByText(/Nenhuma Sessão saiu desta Casa ainda/),
     ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Abrir uma Sessão pela Casa' }),
+    ).toHaveAttribute('href', '/sessoes/nova?casa=casa-do-bruno')
   },
 }
 
 /** The Sessions did not open. */
-export const Unavailable: Story = { args: { history: null } }
+export const Unavailable: Story = {
+  args: { history: null },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      'Não deu para carregar as Sessões da Casa',
+    )
+  },
+}

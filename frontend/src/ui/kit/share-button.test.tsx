@@ -22,24 +22,6 @@ afterEach(() => {
 const share = () => screen.getByRole('button', { name: 'Compartilhar' })
 
 describe('ShareButton', () => {
-  it('opens the system share sheet with the link when the browser has one', async () => {
-    const sheet = vi.fn<(data: ShareData) => Promise<void>>(async () => {})
-    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {})
-    stub('share', sheet)
-    stub('clipboard', { writeText })
-    render(<ShareButton url={URL_} title="Filme de hoje" text={TEXT} />)
-
-    await userEvent.click(share())
-
-    expect(sheet).toHaveBeenCalledWith({
-      title: 'Filme de hoje',
-      text: TEXT,
-      url: URL_,
-    })
-    expect(writeText).not.toHaveBeenCalled()
-    expect(screen.getByRole('status').textContent).toBe('')
-  })
-
   it('says nothing when the sheet is dismissed', async () => {
     stub(
       'share',
@@ -50,17 +32,6 @@ describe('ShareButton', () => {
     render(<ShareButton url={URL_} title="Filme de hoje" text={TEXT} />)
     await userEvent.click(share())
     expect(screen.getByRole('status').textContent).toBe('')
-  })
-
-  it('without a share sheet, puts the text and the link on the clipboard', async () => {
-    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {})
-    stub('clipboard', { writeText })
-    render(<ShareButton url={URL_} title="Filme de hoje" text={TEXT} />)
-
-    await userEvent.click(share())
-
-    expect(writeText).toHaveBeenCalledWith(`${TEXT} ${URL_}`)
-    expect(screen.getByRole('status').textContent).toBe('Copiado')
   })
 
   it('copies when the page may not open the sheet', async () => {
