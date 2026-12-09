@@ -39,6 +39,7 @@ export function HouseholdStatsSection({
           stats={stats.stats}
           covers={stats.covers}
           members={membersOf(stats.people)}
+          names={stats.names}
         />
       )}
     </FoldSection>

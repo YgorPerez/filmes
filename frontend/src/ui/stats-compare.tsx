@@ -5,13 +5,14 @@ import type {
 } from '@filmes/engine'
 import { personColors } from '@filmes/engine/person-colors'
 import { personPath } from '#/content/paths'
-import { BarList, type BarItem } from './kit/bar-list'
+import { Bar } from './kit/bar-list'
 import { HistogramPair } from './kit/histogram-pair'
 import { Screen } from './ds/screen'
 import { Avatar } from './kit/person'
 import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { Alert, Meta } from './person-parts'
+import { capitalized, YOU } from './group-stats.copy'
 import { COMPARE } from './stats-compare.copy'
 
 // The taste comparison of two Pessoas (#622, map #586), at
@@ -20,19 +21,33 @@ import { COMPARE } from './stats-compare.copy'
 // the ones they disagree on most, and each one's genres, decades and
 // directors in two columns, each in her colour with her initial.
 
-type Pair = readonly [CompareSide, CompareSide]
+/** One of the two as the page shows her: her colour and initial, and her
+ * name, "você" for the Dono who looks (#1233). */
+interface Shown {
+  readonly side: CompareSide
+  readonly color: number
+  readonly initial: string
+  readonly name: string
+}
 
-/** Her colour by her slug (#1224): the same whichever side opened the
- * page, so A with B and B with A paint each one alike. */
-const colorOf = (side: CompareSide, sides: Pair) =>
-  personColors(sides.map((s) => s.person)).get(side.person) ?? 1
+const shownOf = (
+  sides: readonly [CompareSide, CompareSide],
+  viewer: string | undefined,
+): [Shown, Shown] => {
+  // Her colour by her slug (#1224): the same whichever side opened the
+  // page, so A with B and B with A paint each one alike.
+  const colors = personColors(sides.map((s) => s.person))
+  const one = (side: CompareSide): Shown => ({
+    side,
+    color: colors.get(side.person) ?? 1,
+    initial: side.name.charAt(0).toUpperCase(),
+    name: side.person === viewer ? YOU : side.name,
+  })
+  return [one(sides[0]), one(sides[1])]
+}
 
-/** Each side's colour and initial. */
-const personOf = (side: CompareSide, sides: Pair) => ({
-  color: colorOf(side, sides),
-  initial: side.name.charAt(0).toUpperCase(),
-  name: side.name,
-})
+/** Her colour, initial and name at the start of a label: "Você". */
+const label = (shown: Shown) => ({ ...shown, name: capitalized(shown.name) })
 
 export function CompareScreen({
   slug,
@@ -71,12 +86,12 @@ export function CompareScreen({
           ? undefined
           : COMPARE.lead(a.name, b.name, side)
       }
-      back={{ href: personPath(slug, own), label: COMPARE.back(name) }}
+      back={{ href: personPath(slug, own), label: COMPARE.back(name, own) }}
     >
       {page === null || a === undefined || b === undefined ? (
         <Alert>{COMPARE.unavailable}</Alert>
       ) : (
-        <CompareBody page={page} sides={[a, b]} />
+        <CompareBody page={page} sides={shownOf([a, b], viewer)} />
       )}
     </Screen>
   )
@@ -88,7 +103,7 @@ function CompareBody({
   sides: [a, b],
 }: {
   page: CompareStats
-  sides: [CompareSide, CompareSide]
+  sides: [Shown, Shown]
 }) {
   return (
     <>
@@ -115,7 +130,7 @@ function CompareBody({
           id={section.id}
           title={section.title}
           sides={[a, b]}
-          items={(side) => itemsOf(side, section.part)}
+          rows={rowsOf([a.side, b.side], section.part)}
         />
       ))}
     </>
@@ -141,19 +156,19 @@ function Tiles({ page }: { page: CompareStats }) {
 }
 
 /** Each one's films and mean, in two columns. */
-function Sides({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
+function Sides({ sides }: { sides: readonly [Shown, Shown] }) {
   return (
     <Panel id="cada-pessoa" title={COMPARE.eachOne}>
       <div className="grid grid-cols-2 gap-sm">
-        {sides.map((side) => (
-          <div key={side.person} className="flex min-w-0 flex-col gap-sm">
-            <Who side={side} sides={sides} />
+        {sides.map((shown) => (
+          <div key={shown.side.person} className="flex min-w-0 flex-col gap-sm">
+            <Who shown={shown} />
             <StatTile
-              value={side.films}
-              label={COMPARE.tiles.films(side.films)}
+              value={shown.side.films}
+              label={COMPARE.tiles.films(shown.side.films)}
             />
             <StatTile
-              value={COMPARE.mean(side.ratings.mean)}
+              value={COMPARE.mean(shown.side.ratings.mean)}
               label={COMPARE.tiles.mean}
             />
           </div>
@@ -164,18 +179,18 @@ function Sides({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
 }
 
 /** Her initial in her colour and her name. */
-function Who({ side, sides }: { side: CompareSide; sides: Pair }) {
+function Who({ shown }: { shown: Shown }) {
   return (
     <h3 className="flex min-w-0 items-center gap-xs text-body font-semibold text-ink">
-      <Avatar person={personOf(side, sides)} />
-      <span className="truncate">{side.name}</span>
+      <Avatar person={shown} />
+      <span className="truncate">{capitalized(shown.name)}</span>
     </h3>
   )
 }
 
-function Ratings({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
+function Ratings({ sides }: { sides: readonly [Shown, Shown] }) {
   const copy = COMPARE.ratings
-  const rated = sides.some((side) => side.ratings.count > 0)
+  const rated = sides.some((shown) => shown.side.ratings.count > 0)
   return (
     <Panel id="notas" title={copy.title} lead={rated ? copy.lead : copy.none}>
       {rated && (
@@ -183,12 +198,12 @@ function Ratings({ sides }: { sides: readonly [CompareSide, CompareSide] }) {
           caption={copy.caption(sides[0].name, sides[1].name)}
           series={[
             {
-              person: personOf(sides[0], sides),
-              counts: sides[0].ratings.buckets.map((b) => b.count),
+              person: label(sides[0]),
+              counts: sides[0].side.ratings.buckets.map((b) => b.count),
             },
             {
-              person: personOf(sides[1], sides),
-              counts: sides[1].ratings.buckets.map((b) => b.count),
+              person: label(sides[1]),
+              counts: sides[1].side.ratings.buckets.map((b) => b.count),
             },
           ]}
         />
@@ -239,50 +254,176 @@ function Films({
 
 type Part = (typeof COMPARE.sections)[number]['part']
 
-/** One side's bars for a section: the most watched genres or directors,
- * or her decades, oldest first. */
-const itemsOf = (side: CompareSide, part: Part): readonly BarItem[] =>
-  part === 'decades'
-    ? side.decades.map((d) => ({ label: String(d.decade), value: d.films }))
-    : side[part].mostWatched.map((item) => ({
-        label: item.label,
-        value: item.films,
-      }))
+/** A row of a paired section: the label and each one's share of her
+ * films, 0 to 1; null for a genre or director outside her most watched,
+ * whose count the page does not have. */
+interface PairRow {
+  readonly label: string
+  readonly shares: readonly [number | null, number | null]
+}
 
-/** A section in two columns, one per Pessoa, side by side from the tablet
- * up and one under the other on a phone. */
+/** The most rows a ranking shows, its biggest shares first. */
+const MOST_ROWS = 10
+
+/** Her films' share that `films` is, 0 to 1. */
+const shareOf = (side: CompareSide, films: number) =>
+  side.films > 0 ? films / side.films : 0
+
+const decadeShare = (side: CompareSide, decade: number) =>
+  shareOf(side, side.decades.find((d) => d.decade === decade)?.films ?? 0)
+
+/** Null for a label outside her most watched. */
+const rankedShare = (
+  side: CompareSide,
+  part: Exclude<Part, 'decades'>,
+  text: string,
+) => {
+  const found = side[part].mostWatched.find((m) => m.label === text)
+  return found === undefined ? null : shareOf(side, found.films)
+}
+
+/** Both sides' rows of a section, on the same scale (#1233): the share of
+ * each one's films, so a Pessoa with fifty times the films does not drown
+ * the other. Decades oldest first; genres and directors by the bigger
+ * share of the two. */
+const rowsOf = (
+  sides: readonly [CompareSide, CompareSide],
+  part: Part,
+): readonly PairRow[] => {
+  if (part === 'decades') {
+    const decades = [
+      ...new Set(sides.flatMap((s) => s.decades.map((d) => d.decade))),
+    ].sort((x, y) => x - y)
+    return decades.map((decade) => ({
+      label: String(decade),
+      shares: [decadeShare(sides[0], decade), decadeShare(sides[1], decade)],
+    }))
+  }
+  const labels = [
+    ...new Set(sides.flatMap((s) => s[part].mostWatched.map((m) => m.label))),
+  ]
+  const rows = labels.map((text): PairRow => ({
+    label: text,
+    shares: [
+      rankedShare(sides[0], part, text),
+      rankedShare(sides[1], part, text),
+    ],
+  }))
+  const top = (row: PairRow) => Math.max(...row.shares.map((v) => v ?? 0))
+  return rows.sort((x, y) => top(y) - top(x)).slice(0, MOST_ROWS)
+}
+
+/** A section with both on one list and one scale: a row per genre,
+ * decade or director, a bar for each in her colour with her initial. */
 function Paired({
   id,
   title,
   sides,
-  items,
+  rows,
 }: {
   id: string
   title: string
-  sides: readonly [CompareSide, CompareSide]
-  items: (side: CompareSide) => readonly BarItem[]
+  sides: readonly [Shown, Shown]
+  rows: readonly PairRow[]
+}) {
+  const max = Math.max(
+    0,
+    ...rows.flatMap((row) => row.shares.map((v) => v ?? 0)),
+  )
+  return (
+    <Panel
+      id={id}
+      title={title}
+      lead={rows.length > 0 ? COMPARE.shareLead : undefined}
+    >
+      {rows.length === 0 ? (
+        <p className="text-ink-2">{COMPARE.empty}</p>
+      ) : (
+        <div className="flex flex-col gap-md">
+          <Legend sides={sides} />
+          <ol
+            aria-label={COMPARE.caption(title)}
+            data-chart
+            className="flex flex-col gap-md"
+          >
+            {rows.map((row) => (
+              <li
+                key={row.label}
+                className="grid gap-2xs sm:grid-cols-[minmax(0,12rem)_1fr] sm:items-center sm:gap-md"
+              >
+                <span className="min-w-0 truncate text-body text-ink">
+                  {row.label}
+                </span>
+                <span className="flex min-w-0 flex-col gap-2xs">
+                  {sides.map((shown, index) => (
+                    <ShareBar
+                      key={shown.side.person}
+                      shown={shown}
+                      share={row.shares[index] ?? null}
+                      max={max}
+                    />
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+/** Who each colour is, once above the rows. */
+function Legend({ sides }: { sides: readonly [Shown, Shown] }) {
+  return (
+    <ul
+      aria-hidden="true"
+      className="flex flex-wrap gap-md text-meta text-ink-2"
+    >
+      {sides.map((shown) => (
+        <li key={shown.side.person} className="flex items-center gap-2xs">
+          <Avatar person={shown} />
+          {capitalized(shown.name)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** One side's bar in a row: her initial, the bar on the section's scale
+ * and her share; a dash outside her most watched. */
+function ShareBar({
+  shown,
+  share,
+  max,
+}: {
+  shown: Shown
+  share: number | null
+  max: number
 }) {
   return (
-    <Panel id={id} title={title}>
-      <div className="grid gap-xl sm:grid-cols-2">
-        {sides.map((side) => {
-          const bars = items(side)
-          return (
-            <div key={side.person} className="flex min-w-0 flex-col gap-md">
-              <Who side={side} sides={sides} />
-              {bars.length === 0 ? (
-                <p className="text-ink-2">{COMPARE.empty(side.name)}</p>
-              ) : (
-                <BarList
-                  caption={COMPARE.caption(title, side.name)}
-                  items={bars}
-                  color={colorOf(side, sides)}
-                />
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </Panel>
+    <span className="grid grid-cols-[1ch_1fr_4ch] items-center gap-xs">
+      <span
+        aria-hidden="true"
+        className="text-caption font-semibold text-ink-2"
+      >
+        {shown.initial}
+      </span>
+      <Bar
+        share={share === null || max === 0 ? 0 : share / max}
+        color={shown.color}
+      />
+      <span className="text-right text-meta text-ink tabular-nums">
+        <span className="sr-only">{capitalized(shown.name)}: </span>
+        {share === null ? (
+          <>
+            <span aria-hidden="true">–</span>
+            <span className="sr-only">{COMPARE.outside}</span>
+          </>
+        ) : (
+          COMPARE.share(share)
+        )}
+      </span>
+    </span>
   )
 }
