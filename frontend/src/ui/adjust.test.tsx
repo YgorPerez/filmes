@@ -82,11 +82,12 @@ it('titles each section once, a level under the sheet’s, and the filter groups
 })
 
 it('jumps to each section there is, and names no section the sheet lacks', async () => {
-  const scrolled: string[] = []
+  // Only the sheet's body scrolls (#1227), once for each section there is.
+  const scrolled: ScrollToOptions[] = []
   const scroll = vi
-    .spyOn(Element.prototype, 'scrollIntoView')
-    .mockImplementation(function (this: Element) {
-      scrolled.push(this.id)
+    .spyOn(Element.prototype, 'scrollTo')
+    .mockImplementation((options?: ScrollToOptions | number) => {
+      if (typeof options === 'object') scrolled.push(options)
     })
   const user = userEvent.setup()
   render(<Open lists similar />)
@@ -95,7 +96,7 @@ it('jumps to each section there is, and names no section the sheet lacks', async
     await user.click(
       within(sheet().getByRole('navigation')).getByRole('button', { name }),
     )
-  expect(scrolled).toEqual(Object.values(ADJUST_IDS))
+  expect(scrolled).toHaveLength(Object.values(ADJUST_IDS).length)
   cleanup()
   // Without the list filters (the engine gave none), neither they nor the
   // people have a section; a section the screen left out is not scrolled to.
@@ -113,4 +114,18 @@ it('jumps to each section there is, and names no section the sheet lacks', async
   )
   expect(scrolled).toEqual([])
   scroll.mockRestore()
+})
+
+it('counts the films under the Filtros, not at the foot, and marks one section of the jump row (#1227)', async () => {
+  render(<Open lists similar />)
+  const filters = within(sheet().getByRole('region', { name: ADJUST.filters }))
+  const count = ADJUST.count(12, { one: 'filme', many: 'filmes' }, false)
+  expect(await filters.findByText(count)).toBeTruthy()
+  expect(sheet().getAllByText(count)).toHaveLength(1)
+  const marked = within(
+    sheet().getByRole('navigation', { name: ADJUST.jumpsLabel }),
+  )
+    .getAllByRole('button')
+    .filter((button) => button.getAttribute('aria-current') === 'location')
+  expect(marked).toHaveLength(1)
 })
