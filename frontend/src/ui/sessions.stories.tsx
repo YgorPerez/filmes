@@ -2,6 +2,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
+import { BILLBOARD } from './billboard.copy'
 import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
 import { SessionAttendees } from './session-attendees'
@@ -265,6 +266,27 @@ export const Session: Story = {
       '/sessoes/2026-11-20-iara/contar',
     ])
     await headOfTheSession(canvasElement)
+  },
+}
+
+/** A list filter in the acrescentar (#1221): the bar says it only counts
+ * in the request and leads to Editar o pedido filled with it. */
+export const SessionListFilterAsked: Story = {
+  render: () => (
+    <SessionScreen
+      page={PAGE}
+      refusal="leitura"
+      filters={['nada de animação']}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const alert = within(within(canvasElement).getByRole('alert'))
+    await expect(
+      alert.getByRole('link', { name: BILLBOARD.reply.editRequest }),
+    ).toHaveAttribute(
+      'href',
+      '/sessoes/2026-11-20-iara/pedido?filtro=nada+de+anima%C3%A7%C3%A3o',
+    )
   },
 }
 

@@ -12,6 +12,9 @@ export const SESSION_EDIT = {
   lead: 'Os filmes que ainda passam ficam no número; os que não passam saem e o lugar é preenchido. Um Clima novo troca a lista inteira.',
   /** In the head's ⋯ menu of an open Session. */
   menu: 'Editar pedido',
+  /** Come from the Cartaz's acrescentar with a list filter (#1221). */
+  filled: (words: readonly string[]) =>
+    `${words.map((w) => `“${w}”`).join(', ')}, do Cartaz, já ${words.length > 1 ? 'estão' : 'está'} nos Filtros. Para valer, toque em Salvar e refazer.`,
   words: 'O pedido',
   wordsHint: 'opcional. As palavras ficam guardadas com a Sessão.',
   submit: 'Salvar e refazer',

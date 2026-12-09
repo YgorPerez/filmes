@@ -15,7 +15,9 @@
 // `withAddition`): Presentes and Climas added, a Restrição added or
 // replacing the same one, a Parecido replacing the one there; how many
 // films, the Regra and "de" are not read from it. An acrescentar with
-// nothing understood redoes nothing by itself.
+// nothing understood redoes nothing by itself. A list filter it reads
+// ("nada de animação", #1073) is not applied either: the page says so and
+// leads to Editar o pedido filled with it (#1221).
 // It is never read for taste: gosto permanente is written only after the
 // Dono's yes, and on the web that yes is hers on the Pessoa's page. The
 // page says so. Server only.
@@ -81,9 +83,21 @@ export interface Billboards {
   ): Promise<Outcome<ReplyDone> & { stage?: 'answer' | 'redo' }>
   /** The runs of words of an acrescentar the Leitura do pedido does not
    * take (#272), read before anything is recorded; none when the engine
-   * cannot read it here. */
-  unread?(addition: string, owner: string): Promise<readonly string[]>
+   * cannot read it here. `filters`: the ones it read as a list filter
+   * ("nada de animação"), which only Editar o pedido applies (#1221). */
+  unread?(addition: string, owner: string): Promise<UnreadAddition>
 }
+
+/** The acrescentar's words left out of the redo: not understood, or a
+ * list filter (#1073), which the acrescentar does not apply (#1221). */
+export type UnreadAddition = {
+  readonly words: readonly string[]
+  readonly filters: readonly string[]
+}
+
+/** The reading of an acrescentar asks for the list filters too, only to
+ * tell them apart from the words not understood (#1221). */
+const UNREAD_FIELDS = [...ADDITION_FIELDS, 'filters'] as const
 
 /** The Cartaz as `viewer` (the logged-in Dono's slug) sees it: she is
  * "Você". */
@@ -109,14 +123,20 @@ export function billboardsFromEngine(
     },
     async unread(addition, owner) {
       const read = await run(
-        readRequest({ text: addition, fields: ADDITION_FIELDS }),
+        readRequest({ text: addition, fields: UNREAD_FIELDS }),
         { owner },
       )
       if (read.exitCode !== 0) {
         logEngineError(read)
-        return []
+        return { words: [], filters: [] }
       }
-      return read.output.notUnderstood
+      const { notUnderstood, understood } = read.output
+      return {
+        words: notUnderstood,
+        filters: understood
+          .filter((item) => item.field === 'filters')
+          .map((item) => item.words),
+      }
     },
     async answer(id, text, owner) {
       // Each engine call in a function of its own, so `Server-Timing`
@@ -294,10 +314,11 @@ export async function replyAction(
     form.get('confirmar') !== 'sim' &&
     billboards.unread
   ) {
-    const words = await billboards.unread(addition, poster.person)
-    if (words.length > 0) {
+    const { words, filters } = await billboards.unread(addition, poster.person)
+    if (words.length > 0 || filters.length > 0) {
       const query = new URLSearchParams({ erro: 'leitura' })
       for (const word of words) query.append('palavra', word)
+      for (const filter of filters) query.append('filtro', filter)
       return seeOther(`${page}?${query.toString()}`)
     }
   }

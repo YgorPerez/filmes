@@ -74,6 +74,28 @@ export const Filled: Story = {
 
 export const Refused: Story = { args: { refusal: 'duracao' } }
 
+/** From the Cartaz's acrescentar with a list filter (#1221): the form
+ * comes with it, says so, and the save bar counts it as this edit's. */
+export const FilledFromCartaz: Story = {
+  args: {
+    page: {
+      ...meta.args.page,
+      fields: {
+        ...meta.args.page.fields,
+        filters: { exclude: { genres: ['Animation'] } },
+      },
+      filled: { words: ['nada de animação'], before: {} },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByText(/“nada de animação”, do Cartaz, já está nos Filtros/u),
+    ).toBeVisible()
+    await expect(page.getByText(/^Entra: \+ 1 filtro\./u)).toBeVisible()
+  },
+}
+
 export const Told: Story = {
   args: { page: 'closed' },
   play: async ({ canvasElement }) => {
