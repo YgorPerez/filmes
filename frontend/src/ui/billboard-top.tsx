@@ -1,9 +1,9 @@
 import type { Billboard as BillboardModel, BillboardLine } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
-import { KitIcon as Icon } from './kit/icon'
+import { Toast, ToastRegion } from './ds/toast'
 import { redoneSince } from './billboard-redone'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
@@ -103,22 +103,34 @@ export function Legend({
 /** What changed since the version she replied to (`since`, #1092), in
  * one line ("Refeito: 2 saíram, 2 novos."), with why each film left
  * behind "por quê", the title in the clerk's hand. Nothing on a first
- * version. */
+ * version. `why`: the toast's "por quê" brought her here (#1217), so the
+ * fold comes open, in view, with the focus on it. */
 export function Dropped({
   billboard,
   since,
+  why = false,
 }: {
   billboard: BillboardModel
   since?: number
+  why?: boolean
 }) {
   const { left, dropped, arrived } = redoneSince(billboard, since)
+  const fold = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!why) return
+    fold.current?.scrollIntoView({ block: 'center' })
+    fold.current?.focus({ preventScroll: true })
+  }, [why])
   if (left === 0 && arrived === 0) return null
   const line = BILLBOARD.redone(left, arrived)
   if (dropped.length === 0)
     return <p className="text-caption text-fg-2">{line}</p>
   return (
-    <details className="text-caption text-fg-2">
-      <summary className="flex min-h-touch cursor-pointer list-none flex-wrap items-center gap-x-sm [&::-webkit-details-marker]:hidden">
+    <details open={why || undefined} className="text-caption text-fg-2">
+      <summary
+        ref={fold}
+        className="flex min-h-touch cursor-pointer list-none flex-wrap items-center gap-x-sm [&::-webkit-details-marker]:hidden"
+      >
         <span>{line}</span>
         <span className="font-semibold text-fg underline underline-offset-2">
           {BILLBOARD.redoneWhy}
@@ -136,44 +148,33 @@ export function Dropped({
   )
 }
 
-/** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in a toast
- * fixed at the top of the window, so the Dono sees the list changed
- * wherever the page lands; it stays until closed. The line on the Cartaz
- * keeps "por quê". Nothing when the version changed nothing. */
+/** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in the house
+ * toast (`ds/toast.tsx`), above the tabs or the Cartaz's own bar, so the
+ * Dono sees the list changed wherever the page lands; it stays until
+ * closed. While it shows, the line on the Cartaz does not (#1217): its
+ * "por quê" closes the toast and opens that line's fold. The focus comes
+ * to it once, so a screen reader hears it (#1091). */
 export function RedoneToast({
   billboard,
   since,
+  onClose,
+  onWhy,
 }: {
   billboard: BillboardModel
   since?: number
+  onClose: () => void
+  onWhy: () => void
 }) {
-  const [closed, setClosed] = useState(false)
-  const { left, arrived } = redoneSince(billboard, since)
-  const shown = !closed && (left > 0 || arrived > 0)
-  // The focus comes here once (#1091): after Enviar it fell to the page,
-  // and a screen reader never heard what changed.
-  const toast = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // Once, on the page that came back: never again on a later render.
-    toast.current?.focus({ preventScroll: true })
-  }, [])
-  if (!shown) return null
+  const { left, dropped, arrived } = redoneSince(billboard, since)
+  if (left === 0 && arrived === 0) return null
   return (
-    <div
-      ref={toast}
-      role="status"
-      tabIndex={-1}
-      className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-30 mx-auto flex w-fit max-w-[calc(100vw-32px)] items-center gap-sm rounded-md border-2 border-fg bg-raised py-2xs pr-2xs pl-lg text-control-m text-fg"
-    >
-      <span>{BILLBOARD.redone(left, arrived)}</span>
-      <button
-        type="button"
-        aria-label={BILLBOARD.redoneClose}
-        onClick={() => setClosed(true)}
-        className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-full"
-      >
-        <Icon name="close" className="size-5" />
-      </button>
-    </div>
+    <ToastRegion focusOnMount>
+      <Toast
+        message={BILLBOARD.redone(left, arrived)}
+        action={dropped.length > 0 ? BILLBOARD.redoneWhy : undefined}
+        onAction={onWhy}
+        onClose={onClose}
+      />
+    </ToastRegion>
   )
 }

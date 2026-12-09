@@ -1,7 +1,7 @@
 // The top of the Cartaz: the three Forças, the key behind its "?" and the
 // line of what changed, with what left the shelf behind "por quê".
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { Dropped, Legend, RedoneToast, Strength } from './billboard-top'
 import { MODEL } from './billboard.fixture'
 
@@ -24,17 +24,26 @@ export const DroppedFilms: Story = {
   },
 }
 
-/** Right after Enviar (#934): the same line in a toast at the top of the
- * window, until it is closed. */
+/** Right after Enviar (#934): the same line in the house toast, above
+ * the tabs or the Cartaz's bar, until it is closed (#1217). Its "por quê"
+ * hands over to the line's fold. */
+const onClose = fn()
+const onWhy = fn()
+
 export const RedoneAfterSend: Story = {
-  render: (args) => <RedoneToast {...args} />,
+  render: (args) => (
+    <RedoneToast billboard={args.billboard} onClose={onClose} onWhy={onWhy} />
+  ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('status')).toHaveTextContent(/^Refeito:/)
+    const toast = page.getByRole('status')
+    await expect(toast).toHaveTextContent(/^Refeito:/)
     // The focus comes to it, so a screen reader says it (#1091).
-    await expect(page.getByRole('status')).toHaveFocus()
+    await expect(toast).toHaveFocus()
+    await userEvent.click(page.getByRole('button', { name: 'por quê' }))
+    await expect(onWhy).toHaveBeenCalled()
     await userEvent.click(page.getByLabelText('Fechar aviso'))
-    await expect(page.queryByRole('status')).toBeNull()
+    await expect(onClose).toHaveBeenCalled()
   },
 }
 

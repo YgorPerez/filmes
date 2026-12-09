@@ -308,9 +308,9 @@ export const SessionAfterReply: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    // The redo is said by the Cartaz's own line (#272) and again in the
-    // toast at the top of the window (#934).
-    await expect(page.getAllByText(/^Refeito:/)).toHaveLength(2)
+    // The redo is said once (#1217): in the toast (#934), not again in the
+    // Cartaz's own line, which its "por quê" opens.
+    await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
     const [warnings, addition] = page.getAllByRole('status')
     await expect(warnings!.textContent).toBe(
       `${SESSIONS.session.warnings}: só 2 passaram nas Restrições`,

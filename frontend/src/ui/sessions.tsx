@@ -1241,6 +1241,29 @@ function AfterList({
   )
 }
 
+/** Whether the Cartaz shows the version her own Enviar made (#934): the
+ * one in when the send came back, or the page loaded with its notice. A
+ * later version an unrelated action made (Quem já viu?, a Indicação, a
+ * vote) is not hers, and says no Refeito (#1217). */
+function useJustSent(
+  sentReplies: number,
+  notice: SessionNotice | undefined,
+  version: number | undefined,
+) {
+  const send =
+    sentReplies > 0
+      ? `reply-${sentReplies}`
+      : notice === 'regerada' || notice === 'anotada'
+        ? `notice-${notice}`
+        : null
+  const [made, setMade] = useState<{ send: string; version: number } | null>(
+    null,
+  )
+  if (send !== null && version !== undefined && made?.send !== send)
+    setMade({ send, version })
+  return send !== null && made?.send === send && made.version === version
+}
+
 function SessionView({
   page,
   notice,
@@ -1269,6 +1292,7 @@ function SessionView({
     rejection,
   } = useReplyPost(s.id, billboard)
   const { refused, unreadWords, asking } = refusalOf(rejection, refusal, words)
+  const justSent = useJustSent(sentReplies, notice, billboard?.version)
   // What the Indicar sheet's last film said (#935).
   const [nominated, setNominated] = useState<string | null>(null)
   const closed = !s.open
@@ -1313,9 +1337,7 @@ function SessionView({
           unread={unreadOf(asking, editing, unreadWords, setEditing)}
           sessionLink={page.sessionLink}
           joinCode={page.joinCode}
-          justSent={
-            sentReplies > 0 || notice === 'regerada' || notice === 'anotada'
-          }
+          justSent={justSent}
           since={sentReplies > 0 ? since : page.since}
         />
       </ClosedShelf>

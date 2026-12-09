@@ -190,9 +190,9 @@ async function sendAndSeeRedone(
   await expect(
     page.getByRole('status').filter({ hasText: /na próxima vez/ }),
   ).toBeVisible()
-  // A toast at the top of the window says what changed, wherever the page
-  // lands (#934); the line on the Cartaz keeps why each left behind "por
-  // quê".
+  // A toast above the bar says what changed, wherever the page lands
+  // (#934); its "por quê" opens the line on the Cartaz, with why each left
+  // (#1217).
   await expect(
     page.getByRole('status').filter({ hasText: 'Refeito: 2 saíram, 2 novos.' }),
   ).toBeInViewport()
