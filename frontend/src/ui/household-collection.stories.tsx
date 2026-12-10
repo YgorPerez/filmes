@@ -1,7 +1,7 @@
 // A Casa's Coleção (#656): the films it has on disc or as a file, with
 // "Tirar", and the Catálogo search that puts one more in.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { HouseholdCollectionSection } from './household-collection'
 import { COLLECTION_FILMS } from './household-collection.fixture'
 
@@ -30,6 +30,8 @@ export const Open: Story = {
 export const WithFilms: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // The row's Tirar is quiet; the confirmation under it removes (#1428).
+    await userEvent.click(canvas.getAllByText('Tirar')[0] as HTMLElement)
     const remove = canvas.getByRole('button', {
       name: 'Tirar Sal e Ferrugem da Coleção',
     })
