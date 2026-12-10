@@ -114,6 +114,15 @@ export const SESSIONS = {
       'ja-contada':
         'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
     } satisfies Record<SessionNotice, string>,
+    /** Right after Contar (#1358), the merge with a Como foi too: the
+     * film told, by its title, and that each Nota went in; null is "não
+     * vimos nada", a null title a film outside the Catálogo. */
+    toldNotice: (chosen: { title: string | null } | null, alone: boolean) =>
+      chosen === null
+        ? alone
+          ? 'Gravado: você não viu nada.'
+          : 'Gravado: vocês não viram nada.'
+        : `Gravado: ${chosen.title ?? 'um filme fora do Catálogo'}, ${alone ? 'com a sua nota' : 'com a nota de cada um'}.`,
     /** Her Contar came after another Dono's (#1287): who told it, by the
      * head's label ("Você" when it was her, in another tab). */
     toldBy: (name: string) =>

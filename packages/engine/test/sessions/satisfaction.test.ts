@@ -82,10 +82,10 @@ const withFeedback = async (
 }
 
 const LINE =
-  'Bruno: 11% nas últimas Sessões (deu 2 de 10 a Pequenos Milagres); Quim, 100%'
+  'Nas últimas noites, Bruno gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o lado de Bruno.'
 /** Contar says it to the Dono who looks: she is "Você" (#346). */
 const LINE_NOW =
-  'Você: 11% nas últimas Sessões (deu 2 de 10 a Pequenos Milagres); Quim, 100%'
+  'Nas últimas noites, você gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o seu lado.'
 
 describe('the satisfaction', () => {
   test('the satisfaction now names the Session of who fell behind', async () => {
@@ -117,7 +117,7 @@ describe('the satisfaction', () => {
 })
 
 describe('the satisfaction now', () => {
-  test('names the Dono who looks as "você" when she is the most satisfied', async () => {
+  test('the line no longer names the most satisfied, the Dono who looks either (#1358)', async () => {
     const { fixture, vars } = useSatisfactionFixture()
     await withFeedback(fixture, vars, ['dono', 'quim'], {
       ratings: ['dono=5', 'quim=1'],
@@ -127,7 +127,7 @@ describe('the satisfaction now', () => {
 
     expect(now.people.map((p) => p.line)).toEqual([
       null,
-      'Quim: 11% nas últimas Sessões (deu 2 de 10 a Pequenos Milagres); você, 100%',
+      'Nas últimas noites, Quim gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o lado de Quim.',
     ])
   })
 })
@@ -189,8 +189,7 @@ describe('the satisfaction', () => {
       (await recommend(fixture, weights, DONO_QUIM)).films.flatMap((f) =>
         f.filmLines
           .filter(
-            (l) =>
-              l.person === 'bruno' && l.text.includes(' nas últimas Sessões ('),
+            (l) => l.person === 'bruno' && l.text.includes(' gostou menos ('),
           )
           .map((l) => l.strength),
       )
@@ -255,7 +254,7 @@ describe('the satisfaction', () => {
       'strong',
     ])
     expect(line?.text).toBe(
-      'Quim: 0% nas últimas Sessões (não gostou de Pequenos Milagres); Bruno, 100%',
+      'Nas últimas noites, Quim gostou menos (não gostou de Pequenos Milagres). A escolha puxa para o lado de Quim.',
     )
   })
 
@@ -482,7 +481,7 @@ describe('the satisfaction’s window', () => {
 
 describe('regenerating with the satisfaction', () => {
   const satisfactionLines = (f: Recommendation['films'][number]) =>
-    f.filmLines.filter((line) => line.text.includes('% nas últimas Sessões ('))
+    f.filmLines.filter((line) => line.text.includes(' gostou menos ('))
 
   test('only the free places compete, and a kept film gets no satisfaction line', async () => {
     // With Bruno behind, As Horas Lentas goes past Ruído Branco and Voo
