@@ -142,3 +142,18 @@ export const RefusalAlone: Story = {
 export const Invite: Story = {
   render: () => <NominateInvite href="/participar/indicar?sessao=x" />,
 }
+
+/** Once her Indicação is in (#1298): the invitation says it and offers to
+ * swap it, not a second Indicar. */
+export const InviteAfterHers: Story = {
+  render: () => (
+    <NominateInvite href="/participar/indicar?sessao=x" yours="Cais 2" />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(/Você indicou Cais 2/)).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Trocar a indicação' }),
+    ).toBeVisible()
+  },
+}

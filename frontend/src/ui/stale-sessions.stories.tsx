@@ -55,7 +55,7 @@ export const OneSession: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('heading', {
-        name: 'Como foi a Sessão de Quarta?',
+        name: 'Como foi a Sessão de quarta?',
       }),
     ).toBeVisible()
   },

@@ -63,7 +63,7 @@ export const Filled: Story = {
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()
     // One fold, "Ajustar", and "Salvar como Programa" at the end of the
-    // chips (#1157).
+    // card (#1157, #1298).
     await expect(page.getByRole('button', { name: 'Ajustar' })).toBeVisible()
     const folds = [...canvasElement.querySelectorAll('details > summary')]
     await expect(folds.map((fold) => fold.textContent)).toEqual([

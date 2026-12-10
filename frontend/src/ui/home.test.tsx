@@ -122,7 +122,7 @@ it('asks first how each stale Sessão went, and not again in its stub (#546)', (
   const { container } = show({ latest: SESSION, stale: STALE })
   const asked = screen.getByRole('region', { name: 'Sessões para contar' })
   expect(within(asked).getByRole('heading').textContent).toBe(
-    'Como foi a Sessão de Ontem?',
+    'Como foi a Sessão de ontem?',
   )
   expect(container.innerHTML.indexOf('Como foi')).toBeLessThan(
     container.innerHTML.indexOf('Pedir filme'),

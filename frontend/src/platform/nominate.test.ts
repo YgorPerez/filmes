@@ -11,6 +11,7 @@ import {
 import { expect, test, vi } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
+import { YOUR_NOMINATION } from '#/content/nominate-address'
 import { nominateAction, nominateAnswer, nominateCheckAnswer } from './nominate'
 import { issueSessionLink, resolveSessionLink } from './session-link'
 import { voteDeck } from './session-votes'
@@ -97,6 +98,16 @@ test('the link names her own Indicação "indicado por você", and Bruno sees he
       by: ['Teo'],
       yours: false,
     })
+    // Her search marks it as hers, with no Indicar (#1298).
+    expect(
+      await nominateCheckAnswer(
+        { ...setup.link, presente: 'teo' },
+        [setup.film.id],
+        setup.engine,
+        setup.database,
+        null,
+      ),
+    ).toEqual({ [setup.film.id]: YOUR_NOMINATION })
   } finally {
     await setup.engine.dispose()
   }

@@ -351,9 +351,16 @@ export const Correcting: Story = {
     await expect(
       canvas.getByRole('button', { name: FEEDBACK.form.correctSubmit }),
     ).toBeVisible()
+    const copy = canvas.getByRole('button', { name: 'Copiar link de Quim' })
+    await expect(copy).toBeVisible()
+    // The bar ends the page: nothing after it sits under it (#1298).
+    const bar = canvasElement.querySelector('[data-action-bar]')
     await expect(
-      canvas.getByRole('button', { name: 'Copiar link de Quim' }),
-    ).toBeVisible()
+      bar !== null &&
+        Boolean(
+          copy.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+    ).toBe(true)
   },
 }
 

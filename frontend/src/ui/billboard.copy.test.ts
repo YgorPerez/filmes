@@ -60,6 +60,21 @@ describe('the shelf label outside the Cartaz (#272)', () => {
   })
 })
 
+describe('the duration on the label (#1298)', () => {
+  it('says both ends once, and leaves a year alone', () => {
+    expect(
+      askedParts({ parts: ['até 2h', 'leve', 'pelo menos 1h30', 'até 1999'] }),
+    ).toEqual(['de 1h30 a 2h', 'leve', 'até 1999'])
+    expect(
+      sessionLabel({
+        attendees: [{ name: 'Bruno', owner: true }],
+        moods: ['leve'],
+        constraints: ['até 1999', 'pelo menos 1h30', 'até 2h'],
+      }),
+    ).toEqual(['Você', 'de 1h30 a 2h', 'leve', 'até 1999'])
+  })
+})
+
 describe('the Cartaz label (#1092)', () => {
   it('leaves out the floor, never a Nota mínima or votes she asked', () => {
     expect(

@@ -212,8 +212,11 @@ export function CardWantedForms({
 }): ReactNode {
   const wanted = useContext(CardWanted)
   if (wanted === null) return null
+  // One hidden box: each empty form, a flex item of the page, added one
+  // of its gaps, a blank band under the Cartaz (#1298). The buttons find
+  // their form by its id all the same.
   return (
-    <>
+    <div hidden>
       {wanted.lists.flatMap((list) =>
         films.map((film) => (
           <form
@@ -224,6 +227,6 @@ export function CardWantedForms({
           />
         )),
       )}
-    </>
+    </div>
   )
 }

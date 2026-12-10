@@ -31,7 +31,7 @@ describe('the Sessões copy', () => {
   })
 
   it('names the group on the bar, in words up to six', () => {
-    expect(SESSIONS.form.together(2)).toBe('vocês dois')
-    expect(SESSIONS.form.together(9)).toBe('vocês 9')
+    expect(SESSIONS.form.together(2)).toBe('Para vocês dois')
+    expect(SESSIONS.form.together(9)).toBe('Para vocês 9')
   })
 })
