@@ -63,10 +63,18 @@ export default defineTool({
     '`include` e `exclude` levam listas de valores de cada filtro (gênero, Clima, tag, país, idioma, década, serviço de streaming, prêmio, ' +
     'lista curada, pessoa): `include` fica com o filme de um dos valores de cada campo (OU dentro do campo, E entre campos, junto com os ' +
     'campos de um valor só acima), e `exclude` tira o filme com qualquer um dos valores ("terror ou suspense, sem os anos 80, fora da Netflix"). ' +
+    '`q` busca pelo título (o brasileiro, o original ou outro), sem acento nem maiúscula, junto com os outros filtros; ' +
+    'com ele a página traz também `people`, até 6 pessoas que a busca acha ({id Q..., name, role}). ' +
     'Devolve uma página: `films` ({id tt..., title, year, runtime, rating, votes, genres}), `total` (quantos passam ' +
     'nos filtros) e `next`, o cursor da página seguinte (null na última), que vai em `cursor` com os mesmos filtros e ' +
     'a mesma ordem. Serve a qualquer Dono; não grava nada.',
   input: z.object({
+    q: z
+      .string()
+      .optional()
+      .describe(
+        'parte do título, como alguém digita ("poderoso chefao"); com menos de 2 letras, não filtra',
+      ),
     kind: z
       .enum(['film', 'show'])
       .optional()
