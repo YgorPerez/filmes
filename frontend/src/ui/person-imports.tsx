@@ -19,6 +19,7 @@ import { PostAnswers, PostForm } from './kit/post-form'
 import { usePostedFeedback } from './kit/posted-feedback'
 import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
+import { ServiceGuides } from './service-guides'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
 import { Notice } from './ds/notice'
 import { Breakable } from './kit/breakable'
@@ -1024,40 +1025,6 @@ function OtherSites({
         )}
       </ImportForm>
     </Section>
-  )
-}
-
-/** How to get each site's file, one folded list per site; its first step
- * links to the site's data page (TV Time, closed, has none). */
-function ServiceGuides() {
-  const { other } = COPY
-  return (
-    <ul className="flex flex-col">
-      {other.services.map(({ service, href, steps }, index) => (
-        <li key={service}>
-          <FoldRow summary={other.how(service)} rule={index > 0}>
-            <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
-              {steps.map((step, index) => (
-                <li key={step}>
-                  {index === 0 && href !== null ? (
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline underline-offset-3"
-                    >
-                      {step}
-                    </a>
-                  ) : (
-                    step
-                  )}
-                </li>
-              ))}
-            </ol>
-          </FoldRow>
-        </li>
-      ))}
-    </ul>
   )
 }
 

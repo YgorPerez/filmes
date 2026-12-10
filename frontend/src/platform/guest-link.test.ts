@@ -14,7 +14,11 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture'
 import { zipOf } from '../../../packages/engine/test/imports/zip'
-import { guestImportPostPath as importPath } from '#/content/guest-link'
+import {
+  guestImportPath,
+  guestImportPostPath as importPath,
+  guestSagaPostPath,
+} from '#/content/guest-link'
 import {
   quickReactionTastePath,
   quickReactionTastePostPath,
@@ -30,6 +34,7 @@ import {
   quickReactionLink,
   quickReactionPage,
 } from './quick-reaction'
+import { linkSagaAction, linkSagaCards, linkSagaFilms } from './link-sagas'
 import { issueSessionLink, resolveSessionLink } from './session-link'
 
 const ORIGIN = 'https://cinema.example'
@@ -88,13 +93,14 @@ const withLink = (body: (setup: Setup) => Promise<void>) => async () => {
 }
 
 test(
-  '"Não estou na lista" makes her a Presente and opens the link as her',
+  '"Não estou na lista" makes her a Presente and opens her taste step first',
   withLink(async (setup) => {
     const { engine, database, session, link } = setup
     const joined = await joinAs(setup, { nome: 'Marina' })
     expect(joined.status).toBe(303)
+    // "Traga o seu gosto" before anything else (#1490).
     expect(joined.headers.get('location')).toBe(
-      sessionLinkPath(session, link.chave, 'marina'),
+      guestImportPath(session, link.chave, 'marina', { start: true }),
     )
     const view = await resolveSessionLink(
       sessionLinkSearch({ ...link, presente: 'marina' }),
@@ -196,17 +202,41 @@ test(
 )
 
 test(
-  'a guest brings her Letterboxd ZIP and the Session is redone with it',
+  'a guest brings her Letterboxd ZIP, the Session is redone and she goes back to her films',
   asGuest(async ({ fixture, session }, send) => {
     const done = await send('olga', upload(olgaZip(), OLGA_ZIP))
-    expect(done.pathname).toBe('/participar/importar')
+    expect(done.pathname).toBe('/participar')
     expect(done.searchParams.get('presente')).toBe('olga')
-    expect(done.searchParams.get('feito')).toBe('novo')
+    expect(done.searchParams.get('trouxe')).toBe('novo')
     expect(Number(done.searchParams.get('notas'))).toBeGreaterThan(0)
     const front = (await fixture.ok(readSession(session))).frontmatter
     expect((front.get('versions') as unknown[]).length).toBe(2)
     const again = await send('olga', upload(olgaZip(), OLGA_ZIP))
-    expect(again.searchParams.get('feito')).toBe('repetido')
+    expect(again.searchParams.get('trouxe')).toBe('repetido')
+  }),
+)
+
+test(
+  'the link takes any file the Importar reads, and a refusal keeps the step (#1490)',
+  asGuest(async ({ session, link, engine, database }, send) => {
+    const imdb = readFileSync(join(ROOT, 'tests/fixture/imdb/vera.csv'))
+    const done = await send('olga', upload(imdb, 'ratings.csv'))
+    expect(done.pathname).toBe('/participar')
+    expect(done.searchParams.get('trouxe')).toBe('novo')
+    const refused = await guestImportAction(
+      post(
+        importPath(session, link.chave, 'olga', { start: true, from: 'outro' }),
+        upload(new Uint8Array([1, 2]), 'a.csv'),
+      ),
+      engine,
+      database,
+      ORIGIN,
+    )
+    const step = new URL(refused.headers.get('location')!, ORIGIN)
+    expect(step.pathname).toBe('/participar/importar')
+    expect(step.searchParams.get('erro')).toBe('origem')
+    expect(step.searchParams.get('inicio')).toBe('1')
+    expect(step.searchParams.get('de')).toBe('outro')
   }),
 )
 
@@ -274,5 +304,44 @@ test(
     expect(done.searchParams.get('feito')).toBe('novo')
     expect(Number(done.searchParams.get('notas'))).toBeGreaterThan(0)
     expect(await versions()).toBe(before)
+  }),
+)
+
+test(
+  'a guest says she saw a Saga: recorded with its Fonte, the Session redone (#1490)',
+  asGuest(async ({ fixture, session, link, engine, database }) => {
+    const olga = sessionLinkSearch({ ...link, presente: 'olga' })
+    const cards = await linkSagaCards(olga, null, engine, database)
+    expect(cards?.map((c) => c.label)).toContain('Trilogia do Cais')
+    // Only the link's guest reads them.
+    const teo = sessionLinkSearch({ ...link, presente: 'teo' })
+    expect(await linkSagaCards(teo, null, engine, database)).toBeNull()
+    const cais = await linkSagaFilms(olga, 'Q9016501', engine, database)
+    expect(cais?.films.map((f) => f.id)).toEqual([
+      'tt9016501',
+      'tt9016502',
+      'tt9016503',
+      'tt9016504',
+    ])
+    const form = new FormData()
+    form.set('saga', 'Q9016501')
+    form.append('filme', 'tt9016501')
+    form.append('filme', 'tt9016502')
+    form.set('nota-tt9016502', '8')
+    const sent = await linkSagaAction(
+      post(guestSagaPostPath(session, link.chave, 'olga'), form),
+      engine,
+      database,
+      ORIGIN,
+    )
+    const back = new URL(sent.headers.get('location')!, ORIGIN)
+    expect(back.pathname).toBe('/participar')
+    expect(back.searchParams.get('trouxe')).toBe('saga')
+    expect(back.searchParams.get('filmes')).toBe('2')
+    expect(back.searchParams.get('notas')).toBe('1')
+    const seen = await linkSagaFilms(olga, 'Q9016501', engine, database)
+    expect(seen?.films.map((f) => f.seen)).toEqual([true, true, false, false])
+    const front = (await fixture.ok(readSession(session))).frontmatter
+    expect((front.get('versions') as unknown[]).length).toBe(2)
   }),
 )

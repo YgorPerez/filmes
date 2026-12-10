@@ -71,9 +71,10 @@ it('with every film voted, one status and the "Se quiser" rows of one weight, th
   expect(
     links.map((a) => a.getAttribute('aria-label') ?? a.textContent),
   ).toEqual([
+    // Her taste before the questions (#1490).
+    'Trazer meu Letterboxd ou Trakt',
     VOTES.questions,
     'Indicar um filme',
-    'Trazer meu Letterboxd ou Trakt',
     VOTES.revote,
   ])
   // No row is a button: none outranks the others.

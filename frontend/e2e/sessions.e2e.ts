@@ -877,6 +877,56 @@ test('the Dono shares the current films with a Presente who has no login', async
   })
 })
 
+// A guest who taps "Não estou na lista" lands on "Traga o seu gosto"
+// first (#1490): she says she saw a Saga, leaves one film unchecked, and
+// is back on her films, the list redone with her taste.
+test('a guest joins, brings a Saga from her taste step and is back on the films', async ({
+  page,
+  browser,
+}, info) => {
+  const { person } = await guestOf(info)
+  const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  const href = await sessionLinkOn(page)
+  await asParticipant(browser, href, async (participant) => {
+    await participant.getByText('Não estou na lista').click()
+    await participant
+      .getByRole('textbox', { name: /Seu nome/u })
+      .fill(ownName('Hóspede'))
+    await participant.getByRole('button', { name: 'Entrar na noite' }).click()
+    await expect(
+      participant.getByRole('heading', { level: 1, name: 'Traga o seu gosto' }),
+    ).toBeVisible()
+    await expect(participant.getByRole('link', { name: 'Pular' })).toBeVisible()
+    await expect(
+      participant.getByText('IMDb, Netflix, TV Time, Simkl ou uma planilha'),
+    ).toBeVisible()
+    await snap(participant, info, 'participar-gosto-passo')
+    // A tap before the page hydrates is lost: tap until the saga opens.
+    const films = participant.getByRole('checkbox')
+    await expect(async () => {
+      if ((await films.count()) === 0)
+        await participant
+          .getByRole('button', { name: 'Trilogia do Cais, 4 filmes' })
+          .click()
+      await expect(films).toHaveCount(4, { timeout: 1000 })
+    }).toPass()
+    await films.last().uncheck()
+    await snap(participant, info, 'participar-gosto-saga')
+    await participant.getByRole('button', { name: 'Pronto' }).click()
+    await expect(
+      participant.getByText(
+        'Pronto: 3 filmes da saga entraram como visto. A lista da noite foi refeita com o seu gosto.',
+      ),
+    ).toBeVisible()
+    await expect(
+      participant.getByRole('heading', { name: 'Filmes da Sessão' }),
+    ).toBeVisible()
+    expect(new URL(participant.url()).searchParams.get('trouxe')).toBe('saga')
+  })
+})
+
 // The Código da Sessão (#646): read under the QR on the Cartaz, typed on
 // /participar from a device with no link, it lands on the Session's link.
 test('a Presente types the code from the Cartaz and lands on the Session link', async ({

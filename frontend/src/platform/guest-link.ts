@@ -3,13 +3,16 @@
 //
 // - `POST /participar/entrar`: "Não estou na lista" with her name. The
 //   engine creates her, marks her the Session's guest and redoes the
-//   Session with her (`joinSession`); she lands on the link as herself.
+//   Session with her (`joinSession`); she lands on "Traga o seu gosto"
+//   as herself, the step before anything else (#1490).
 // - `POST /participar/importar/enviar`: her own Letterboxd or Trakt, by
-//   profile name or by the exported ZIP, with no Dono's yes. Only a guest
-//   of the open Session, still a Presente, imports, signed by the
-//   Session's Dono (`guestImportAuthor`); the Session is then redone with
-//   her taste (`redoForGuest`). Como foi posts the same forms after the
-//   night (`importForGuest`, #1356).
+//   profile name or by the exported ZIP, or a file of any other source of
+//   the Importar (IMDb, Netflix, TV Time, Simkl, a mapped CSV; #1490),
+//   with no Dono's yes. Only a guest of the open Session, still a
+//   Presente, imports, signed by the Session's Dono (`guestImportAuthor`);
+//   the Session is then redone with her taste (`redoForGuest`) and she
+//   goes back to her films. Como foi posts the same forms after the night
+//   (`importForGuest`, #1356).
 //
 // Each post revalidates the link (`resolveSessionLink`) with what the
 // request carries and takes the Session from it, never from the form, and
@@ -23,9 +26,11 @@ import {
   type Engine,
   type ErrorOutput,
 } from '@filmes/engine'
+import type { CsvPreviewAnswer, CsvPreviewRequest } from '#/content/csv-map'
 import { field } from '#/content/form-fields'
 import {
   guestImportPath,
+  type GuestImportForm,
   type GuestImportNotice,
   type GuestImportRefusal,
   type JoinRefusal,
@@ -42,7 +47,7 @@ import {
 } from '#/content/session-link-address'
 import { appLinkEngine, logEngineError } from './engine'
 import { failureOf, seeOther } from './form-post'
-import { importsFromEngine } from './imports'
+import { csvPreview, importsFromEngine } from './imports'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
 import { resolveSessionLink, type LinkPerson } from './session-link'
@@ -106,8 +111,12 @@ export async function guestJoinAction(
   const joined = await engine.run(joinSession({ session: link.session, name }))
   if (joined.exitCode !== 0)
     return seeOther(`${names}&entrada=${joinRefusal(joined)}`)
+  // Her taste first (#1490): the step before the Escolha de grupo, the
+  // par a par and Quem já viu?.
   return seeOther(
-    sessionLinkPath(link.session, search.chave, joined.output.person),
+    guestImportPath(link.session, search.chave, joined.output.person, {
+      start: true,
+    }),
   )
 }
 
@@ -136,8 +145,9 @@ function importRefusal(outcome: { output: ErrorOutput }): GuestImportRefusal {
   }
 }
 
-/** What she sent, as the engine runs it: only her Letterboxd or Trakt, by
- * profile name or ZIP. */
+/** What she sent, as the engine runs it: her Letterboxd or Trakt by
+ * profile name, a file of any source the Importar reads (#1490), or a CSV
+ * with its mapping. */
 async function guestRun(
   form: FormData,
 ): Promise<ImportRun | GuestImportRefusal> {
@@ -148,11 +158,9 @@ async function guestRun(
   if (typeof action === 'string') return 'pedido'
   if (action.kind === 'upload') {
     const source = exportSource(action.content)
-    return source === 'letterboxd' || source === 'trakt'
-      ? { ...action, kind: source }
-      : 'origem'
+    return source === null ? 'origem' : { ...action, kind: source }
   }
-  if (action.kind === 'rss') return action
+  if (action.kind === 'rss' || action.kind === 'csv') return action
   if (action.kind === 'trakt-sync' && action.user !== null) return action
   return 'pedido'
 }
@@ -161,6 +169,10 @@ const NOTICES: Partial<Record<string, GuestImportNotice>> = {
   repetido: 'repetido',
 }
 
+/** Whether `value` names a form of the fold of other sources (#1490). */
+const isImportForm = (value: string | null): value is GuestImportForm =>
+  value === 'outro' || value === 'csv'
+
 /** The guest the post's address names, on a link that still opens; else
  * where to go instead. */
 async function guestLink(request: Request, engine: Engine, database: string) {
@@ -168,8 +180,15 @@ async function guestLink(request: Request, engine: Engine, database: string) {
   const search = sessionLinkSearch(Object.fromEntries(query))
   const link = await resolveSessionLink(search, engine, database, null)
   const guest = link?.selected?.guest ? link.selected.person : null
+  const from = query.get('de')
   return link && guest && search.chave
-    ? { session: link.session, token: search.chave, guest }
+    ? {
+        session: link.session,
+        token: search.chave,
+        guest,
+        start: query.get('inicio') === '1',
+        from: isImportForm(from) ? from : undefined,
+      }
     : (sessionLinkHome(search) ?? '/participar')
 }
 
@@ -194,20 +213,31 @@ async function importAsGuest(
   return done
 }
 
+/** `page` with `fields` in its query. */
+const withFields = (page: string, fields: Record<string, string | number>) =>
+  seeOther(
+    `${page}&${new URLSearchParams(
+      Object.entries(fields).map(([k, v]) => [k, String(v)]),
+    )}`,
+  )
+
 /** A checked guest's post, from the link or from Como foi (#1356): her
- * Letterboxd or Trakt, back to `page` with what happened; to `gone` when
- * the engine no longer takes her as the Session's guest. */
+ * taste, back to `page` with what happened, or to `films` once it ran,
+ * when given (the link, #1490); to `gone` when the engine no longer takes
+ * her as the Session's guest. */
 export async function importForGuest(
   request: Request,
   engine: Engine,
-  where: { session: string; guest: string; page: string; gone: string },
+  where: {
+    session: string
+    guest: string
+    page: string
+    gone: string
+    films?: string
+  },
 ): Promise<Response> {
   const back = (fields: Record<string, string | number>) =>
-    seeOther(
-      `${where.page}&${new URLSearchParams(
-        Object.entries(fields).map(([k, v]) => [k, String(v)]),
-      )}`,
-    )
+    withFields(where.page, fields)
   if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES)
     return back({ erro: 'grande' })
   const run = await guestRun(await request.formData())
@@ -216,11 +246,14 @@ export async function importForGuest(
   if (done === null) return seeOther(where.gone)
   if (done.exitCode !== 0) return back({ erro: importRefusal(done) })
   const { notice, ratings = 0, seen = 0 } = done.output
-  return back({
-    feito: NOTICES[notice] ?? 'novo',
-    notas: ratings,
-    vistos: seen,
-  })
+  const brought = NOTICES[notice] ?? 'novo'
+  if (where.films)
+    return withFields(where.films, {
+      trouxe: brought,
+      notas: ratings,
+      filmes: seen,
+    })
+  return back({ feito: brought, notas: ratings, vistos: seen })
 }
 
 /** `POST /participar/importar/enviar?sessao=…&chave=…&presente=…`: her
@@ -235,13 +268,31 @@ export async function guestImportAction(
   if (!fromThisSite(request, origin)) return refused()
   const link = await guestLink(request, engine, database)
   if (typeof link === 'string') return seeOther(link)
-  const { session, token, guest } = link
+  const { session, token, guest, start, from } = link
+  const films = sessionLinkPath(session, token, guest)
   return importForGuest(request, engine, {
     session,
     guest,
-    page: guestImportPath(session, token, guest),
-    gone: sessionLinkPath(session, token, guest),
+    page: guestImportPath(session, token, guest, { start, from }),
+    gone: films,
+    films,
   })
+}
+
+/** A mapped CSV's preview for the guest the link chose (#1490): the
+ * Importar's, nothing written, for her and only on a link that still
+ * takes her as its guest. */
+export async function guestCsvPreview(
+  request: CsvPreviewRequest & { link: Record<string, unknown> },
+  engine: Engine,
+  database: string,
+): Promise<CsvPreviewAnswer> {
+  const search = sessionLinkSearch(request.link)
+  const link = await resolveSessionLink(search, engine, database, null)
+  const guest = link?.selected?.guest ? link.selected.person : null
+  if (!guest) return { ok: false, message: 'Este link não abre mais.' }
+  const { link: _link, ...asked } = request
+  return csvPreview({ ...asked, person: guest }, importsFromEngine(engine))
 }
 
 // --- the app's -----------------------------------------------------------------
@@ -256,6 +307,11 @@ export const serveGuestJoin = (request: Request) => {
     APP_ORIGIN,
   )
 }
+
+/** The guest's CSV preview, for the app. */
+export const appGuestCsvPreview = (
+  request: CsvPreviewRequest & { link: Record<string, unknown> },
+) => guestCsvPreview(request, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** A guest's import route, for the app. */
 export const serveGuestImport = (request: Request) => {
