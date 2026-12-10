@@ -282,7 +282,7 @@ export async function guestImportAction(
 /** A mapped CSV's preview for the guest the link chose (#1490): the
  * Importar's, nothing written, for her and only on a link that still
  * takes her as its guest. */
-export async function guestCsvPreview(
+async function guestCsvPreview(
   request: CsvPreviewRequest & { link: Record<string, unknown> },
   engine: Engine,
   database: string,

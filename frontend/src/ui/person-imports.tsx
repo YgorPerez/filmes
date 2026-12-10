@@ -253,6 +253,14 @@ const SOURCE_OF: Readonly<Record<FormName, 'letterboxd' | 'trakt' | 'outro'>> =
     csv: 'outro',
   }
 
+type SourcesProps = {
+  slug: string
+  page: PersonImportsView
+  refusedOf: Refused
+  feedback?: Ref<HTMLDivElement>
+  previewCsv?: CsvPreviewer
+}
+
 /** "De onde vêm as suas notas?" (#1421): one row per source, each opening
  * its own steps, one at a time; the one whose form came back refused
  * opens. */
@@ -262,13 +270,7 @@ function Sources({
   refusedOf,
   feedback,
   previewCsv,
-}: {
-  slug: string
-  page: PersonImportsView
-  refusedOf: Refused
-  feedback?: Ref<HTMLDivElement>
-  previewCsv?: CsvPreviewer
-}) {
+}: SourcesProps) {
   const { sources } = COPY
   const refused = (Object.keys(SOURCE_OF) as FormName[]).find(
     (form) => refusedOf(form) !== undefined,

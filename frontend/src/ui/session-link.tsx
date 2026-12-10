@@ -340,18 +340,7 @@ export type LinkInvites = {
   taste: string | null
 }
 
-/** The chosen Presente's home on the link: the night's shelf label, the
- * films in order with their tapes, Votar as the one orange button; once
- * she voted, one status at the top and what she may still do, rows of one
- * weight (#1355). */
-export function LinkFilms({
-  view,
-  vote,
-  questions,
-  seenCheck,
-  seenRow = null,
-  invites = { nominate: null, taste: null },
-}: {
+type LinkFilmsProps = {
   view: SessionLinkView
   /** The deck's address; `revote` is the deck over every film. */
   vote: { deck: string; revote: string }
@@ -365,7 +354,20 @@ export function LinkFilms({
   seenRow?: ReactNode
   /** Shown in the "Se quiser" rows once she voted. */
   invites?: LinkInvites
-}) {
+}
+
+/** The chosen Presente's home on the link: the night's shelf label, the
+ * films in order with their tapes, Votar as the one orange button; once
+ * she voted, one status at the top and what she may still do, rows of one
+ * weight (#1355). */
+export function LinkFilms({
+  view,
+  vote,
+  questions,
+  seenCheck,
+  seenRow = null,
+  invites = { nominate: null, taste: null },
+}: LinkFilmsProps) {
   const { films } = view
   const done = hasVoted(films)
   const open = !view.tonight?.confirmed
@@ -481,18 +483,7 @@ function VoteInvite({ deck }: { deck: string }) {
   )
 }
 
-/** With her Votos in, on the film list and on the deck's page alike: "Se
- * quiser", what she may still do as rows of one weight (the films that
- * came in later, the Perguntas par a par, an Indicação, her own taste),
- * then Mudar votos as a quiet link. She is done, so nothing is a button
- * (The One Velvet Rule, #1214, #1355). */
-export function VotedOptions({
-  owner,
-  dona = false,
-  unvoted,
-  seen = null,
-  links,
-}: {
+type VotedOptionsProps = {
   owner: string | null
   /** She is a Dona: she decides herself whether her answers become taste. */
   dona?: boolean
@@ -508,7 +499,20 @@ export function VotedOptions({
     /** The Perguntas par a par, when some are left for her. */
     questions: string | null
   } & Partial<LinkInvites>
-}) {
+}
+
+/** With her Votos in, on the film list and on the deck's page alike: "Se
+ * quiser", what she may still do as rows of one weight (the films that
+ * came in later, the Perguntas par a par, an Indicação, her own taste),
+ * then Mudar votos as a quiet link. She is done, so nothing is a button
+ * (The One Velvet Rule, #1214, #1355). */
+export function VotedOptions({
+  owner,
+  dona = false,
+  unvoted,
+  seen = null,
+  links,
+}: VotedOptionsProps) {
   const items: OptionItem[] = [
     ...(unvoted > 0
       ? [{ href: links.deck, label: PARTICIPATION.voteNew(unvoted) }]

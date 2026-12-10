@@ -212,6 +212,18 @@ function SessionFilm({
   )
 }
 
+type LatestProps = {
+  session: LatestSession
+  person: string
+  today?: string | null
+  covers?: Readonly<Record<string, string | null>>
+  /** "Como foi?" already asks for its Feedback above (#546). */
+  asked?: boolean
+  /** The counted Sessão's chosen film, each Presente's Nota prevista
+   * beside what she gave (#1459). */
+  reactions?: readonly BillboardReaction[]
+}
+
 /** The latest Sessão: its day and who was there (a link to the Sessão),
  * the request, its films, each a link to its card. On the night it was
  * made, the Cartaz and the Feedback; from the next day, while the
@@ -225,17 +237,7 @@ export function Latest({
   covers = {},
   asked = false,
   reactions = [],
-}: {
-  session: LatestSession
-  person: string
-  today?: string | null
-  covers?: Readonly<Record<string, string | null>>
-  /** "Como foi?" already asks for its Feedback above (#546). */
-  asked?: boolean
-  /** The counted Sessão's chosen film, each Presente's Nota prevista
-   * beside what she gave (#1459). */
-  reactions?: readonly BillboardReaction[]
-}) {
+}: LatestProps) {
   const { latest } = HOME
   const who = attendeesOf(s, person)
   if (!s.open)
@@ -490,6 +492,12 @@ function Skip({ step }: { step: GuideStep['step'] }) {
 /** How long "Copiado" stays on the button. */
 const COPIED_FOR_MS = 3000
 
+type CopyAddressProps = {
+  url: string
+  label: string
+  pasted?: string
+}
+
 /** Puts the address on the clipboard and says where to paste it
  * (`pasted`, the connector's by default); when the browser refuses, says
  * how to copy it by hand. Meu gosto's connector section and Contar como
@@ -499,11 +507,7 @@ export function CopyAddress({
   url,
   label,
   pasted = HOME.guide.pasteIt,
-}: {
-  url: string
-  label: string
-  pasted?: string
-}) {
+}: CopyAddressProps) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const live = useHydrated()
   useEffect(() => {

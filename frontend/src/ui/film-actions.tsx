@@ -309,6 +309,14 @@ function SeenAnswer({
   )
 }
 
+type FilmActionsProps = {
+  film: string
+  viewer: FilmPageViewer
+  kind?: Kind
+  /** What the last form did, under the buttons that did it. */
+  status?: ReactNode
+}
+
 /** What she does most with film (or show) `film`, for her: the first
  * button, the one-tap actions and her Nota. */
 export function FilmActions({
@@ -316,13 +324,7 @@ export function FilmActions({
   viewer,
   kind = 'film',
   status,
-}: {
-  film: string
-  viewer: FilmPageViewer
-  kind?: Kind
-  /** What the last form did, under the buttons that did it. */
-  status?: ReactNode
-}) {
+}: FilmActionsProps) {
   const action = filmActionPath(film)
   const taps = tapsOf(film, kind, viewer)
   return (

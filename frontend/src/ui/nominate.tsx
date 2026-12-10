@@ -31,7 +31,7 @@ import { foundTitle } from './search-items'
 // she types and a refusal answers on the page, without a reload.
 
 /** The link the page posts with. */
-export interface NominateLink {
+interface NominateLink {
   readonly session: string
   readonly token: string
   readonly person: string
@@ -143,7 +143,7 @@ function NominateSearch({
 }
 
 /** What the page's script sends: the link's fields and the film. */
-export type SendLinkNominate = (form: FormData) => Promise<LinkNominateReply>
+type SendLinkNominate = (form: FormData) => Promise<LinkNominateReply>
 
 /** The app's: the form to `NOMINATE_POST`, asking for JSON back. */
 const postLinkNominate: SendLinkNominate = (form) =>
@@ -158,6 +158,17 @@ const postLinkNominate: SendLinkNominate = (form) =>
     .catch(() => null)
     .then((reply) => reply ?? { error: true })
 
+type LiveNominateProps = {
+  link: NominateLink
+  query: string
+  answer: SearchAnswer | null
+  refusals: NominateRefusals | undefined
+  search: (text: string) => Promise<SearchAnswer | null>
+  check: CheckNominations
+  send: SendLinkNominate
+  go: (href: string) => void
+}
+
 /** The search with the JavaScript (#1077): it runs as she types, the films
  * are marked with why they would not enter, and Indicar posts in the
  * background: a refusal stays on the page, the film that went in goes to
@@ -171,16 +182,7 @@ function LiveNominate({
   check,
   send,
   go,
-}: {
-  link: NominateLink
-  query: string
-  answer: SearchAnswer | null
-  refusals: NominateRefusals | undefined
-  search: (text: string) => Promise<SearchAnswer | null>
-  check: CheckNominations
-  send: SendLinkNominate
-  go: (href: string) => void
-}) {
+}: LiveNominateProps) {
   const { refusals: marks, hear } = useNominationCheck(check, refusals)
   const live = useLiveSearch(true, query, answer, search, hear)
   const [busy, setBusy] = useState<string | null>(null)
@@ -236,23 +238,7 @@ function LiveNominate({
 /** The app's way to the film list once the film went in. */
 const goTo = (href: string) => window.location.assign(href)
 
-/** The page: the search, its films, and what the last nomination said.
- * `search`, `check`, `send` and `go` are the app's unless a story or a
- * test gives its own. */
-export function NominatePage({
-  link,
-  query,
-  answer,
-  refusals: checked,
-  yours = null,
-  refusal,
-  failed,
-  back,
-  search,
-  check,
-  send = postLinkNominate,
-  go = goTo,
-}: {
+type NominatePageProps = {
   link: NominateLink
   query: string
   answer: SearchAnswer | null
@@ -269,7 +255,25 @@ export function NominatePage({
   check?: CheckNominations
   send?: SendLinkNominate
   go?: (href: string) => void
-}) {
+}
+
+/** The page: the search, its films, and what the last nomination said.
+ * `search`, `check`, `send` and `go` are the app's unless a story or a
+ * test gives its own. */
+export function NominatePage({
+  link,
+  query,
+  answer,
+  refusals: checked,
+  yours = null,
+  refusal,
+  failed,
+  back,
+  search,
+  check,
+  send = postLinkNominate,
+  go = goTo,
+}: NominatePageProps) {
   const hydrated = useHydrated()
   const [apps] = useState(() => linkCalls(link))
   const refusals =

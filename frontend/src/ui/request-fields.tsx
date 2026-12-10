@@ -1,0 +1,394 @@
+import { useId, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import { MIN_RATINGS, type SessionRequestForm } from '#/content/session-request'
+import { AdjustSection } from './adjust'
+import { CHOICE_PILL } from './kit/choice-pill'
+import { useHydrated } from './kit/fetch-form'
+import { KitIcon as Icon } from './kit/icon'
+import { MarkText, Option } from './kit/option'
+import { ActionTextField, SelectField } from './person-parts'
+import { minutesOf, timeOf } from './preset-summary'
+import { CHOICE_TITLE } from './request-choices'
+import { REQUEST_STEPS } from './request-steps.copy'
+import { ADJUST_IDS } from './request-summary'
+import { SESSIONS } from './sessions.copy'
+
+type Asked = Partial<SessionRequestForm>
+const grid = 'grid grid-cols-1 gap-lg sm:grid-cols-2'
+const pills = 'flex flex-wrap gap-sm'
+const inputValue = (value: number | string | undefined) =>
+  value === undefined ? undefined : String(value)
+
+/** The maximum's common answers (#1043): a tap fills the minutes, so a
+ * phone in one hand never types "120". "Tanto faz" empties the field. */
+const DURATION_CHIPS: readonly { minutes: string; label: string }[] = [
+  { minutes: '90', label: '1h30' },
+  { minutes: '120', label: '2h' },
+  { minutes: '150', label: '2h30' },
+  { minutes: '', label: SESSIONS.form.durationAny },
+]
+
+/** Writes a value into a field as a typing would: the form's `onChange`
+ * (the bar by Recomendar) hears it. */
+const fill = (input: HTMLInputElement, value: string) => {
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )?.set?.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** A chip of the duration: pressed, with its ✓. */
+function TimeChip({
+  pressed,
+  onClick,
+  any = false,
+  children,
+}: {
+  pressed: boolean
+  onClick: () => void
+  /** The chip of "tanto faz", which a step's "Tanto faz" presses (#1480). */
+  any?: boolean
+  children: string
+}) {
+  return (
+    <button
+      type="button"
+      data-step-any={any ? '' : undefined}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={CHOICE_PILL}
+    >
+      {pressed && <Icon name="check" className="size-4 shrink-0" />}
+      <MarkText>{children}</MarkText>
+    </button>
+  )
+}
+
+/** The duration's chips: the common answers, then "outra". `pressed` is
+ * the minutes of the chip pressed; null, "outra" is, and it says its
+ * time (`other`, "1h40") once it has one (#1353). */
+function TimeChips({
+  pressed,
+  other,
+  onChip,
+  onOther,
+}: {
+  pressed: string | null
+  other: string | null
+  onChip: (minutes: string) => void
+  onOther: () => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-sm">
+      {DURATION_CHIPS.map((chip) => (
+        <TimeChip
+          key={chip.label}
+          pressed={pressed === chip.minutes}
+          onClick={() => onChip(chip.minutes)}
+          any={chip.minutes === ''}
+        >
+          {chip.label}
+        </TimeChip>
+      ))}
+      <TimeChip pressed={pressed === null} onClick={onOther}>
+        {(pressed === null && other) || SESSIONS.form.durationOtherChip}
+      </TimeChip>
+    </div>
+  )
+}
+
+/** "Quanto tempo vocês têm?", the last group of the request's card
+ * (#1166): chips for the maximum, and "outra", which opens the minutes
+ * field in place (#1157); the field is all there is before the JavaScript,
+ * and comes open with a time no chip says. The minimum is in Ajustar. */
+/** The minutes of "Quanto tempo vocês têm?": the chip's or the field's.
+ * The field says the time as the chips do ("1h40", #1424); a hidden field
+ * posts its minutes, and says so to the form's listeners. */
+function useMinutes(maxDuration: Parameters<typeof inputValue>[0]) {
+  const field = useRef<HTMLInputElement>(null)
+  const posted = useRef<HTMLInputElement>(null)
+  const [minutes, setMinutes] = useState(() => inputValue(maxDuration) ?? '')
+  const typed = () => {
+    const text = field.current?.value ?? ''
+    const said = minutesOf(text)
+    const next = said === null ? text.trim() : String(said)
+    setMinutes(next)
+    if (posted.current && posted.current.value !== next) {
+      fill(posted.current, next)
+    }
+  }
+  return { field, posted, minutes, typed }
+}
+
+/** The field of "outra": minutes before the JavaScript, then the time
+ * as the chips say it, with the hidden field that posts its minutes. */
+function OtherDuration({
+  live,
+  shown,
+  maxDuration,
+  minutes,
+  fieldRef,
+  postedRef,
+  onTyped,
+}: {
+  live: boolean
+  shown: boolean
+  maxDuration: Parameters<typeof inputValue>[0]
+  minutes: string
+  fieldRef: RefObject<HTMLInputElement | null>
+  postedRef: RefObject<HTMLInputElement | null>
+  onTyped: () => void
+}) {
+  const { form } = SESSIONS
+  return (
+    <>
+      {live && (
+        <input
+          ref={postedRef}
+          type="hidden"
+          name="duracao"
+          defaultValue={minutes}
+        />
+      )}
+      <div hidden={!shown} className={grid}>
+        <ActionTextField
+          key={live ? 'time' : 'minutes'}
+          name="duracao"
+          type={live ? 'text' : 'number'}
+          posted={!live}
+          min={live ? undefined : 1}
+          label={live ? form.durationOther : form.duration}
+          hint={live ? form.durationTyped : form.durationHint}
+          defaultValue={
+            live
+              ? (timeOf(Number(minutes)) ?? minutes)
+              : inputValue(maxDuration)
+          }
+          inputRef={fieldRef}
+          onInput={live ? onTyped : undefined}
+        />
+      </div>
+    </>
+  )
+}
+
+export function Duration({
+  maxDuration,
+  labelledBy,
+}: {
+  maxDuration: Parameters<typeof inputValue>[0]
+  /** The heading that names the group, in place of its own: the Tempo
+   * step's question (#1480). */
+  labelledBy?: string
+}) {
+  const { form } = SESSIONS
+  const { field, posted, minutes, typed } = useMinutes(maxDuration)
+  const [other, setOther] = useState(
+    () => !DURATION_CHIPS.some((chip) => chip.minutes === minutes),
+  )
+  const live = useHydrated()
+  const title = useId()
+  return (
+    <div
+      id="duracao"
+      role="group"
+      aria-labelledby={labelledBy ?? title}
+      className="flex scroll-mt-2xl flex-col gap-sm"
+    >
+      {labelledBy === undefined && (
+        <h2 id={title} className={CHOICE_TITLE}>
+          {form.time}
+        </h2>
+      )}
+      {live && (
+        <TimeChips
+          pressed={other ? null : minutes}
+          other={timeOf(Number(minutes))}
+          onChip={(chip) => {
+            if (field.current) fill(field.current, timeOf(Number(chip)) ?? '')
+            setOther(false)
+          }}
+          onOther={() => {
+            // Shown before the tap ends: the field takes the typing.
+            flushSync(() => setOther(true))
+            field.current?.focus()
+          }}
+        />
+      )}
+      <OtherDuration
+        live={live}
+        shown={!live || other}
+        maxDuration={maxDuration}
+        minutes={minutes}
+        fieldRef={field}
+        postedRef={posted}
+        onTyped={typed}
+      />
+    </div>
+  )
+}
+
+/** The Duração mínima (#540), among the Restrições of Ajustar (#1158). */
+function MinDuration({
+  minDuration,
+}: {
+  minDuration: Parameters<typeof inputValue>[0]
+}) {
+  const { form } = SESSIONS
+  return (
+    <div className={grid}>
+      <ActionTextField
+        name="duracao-min"
+        type="number"
+        min={1}
+        label={form.minDuration}
+        hint={form.durationHint}
+        defaultValue={inputValue(minDuration)}
+      />
+    </div>
+  )
+}
+
+const MIN_RATING_OPTIONS = [
+  { value: '', label: SESSIONS.form.minRatingNone },
+  ...MIN_RATINGS.map((rating) => ({
+    value: String(rating),
+    label: SESSIONS.form.minRatingChoice(rating),
+  })),
+]
+
+/** The vote counts offered; one asked that is not among them (by the
+ * chat) is offered too, so editing keeps it. */
+const MIN_VOTES = [10_000, 50_000, 100_000, 500_000]
+
+const minVotesOptions = (asked: number | undefined) => [
+  { value: '', label: SESSIONS.form.minVotesNone },
+  ...[...new Set([...MIN_VOTES, ...(asked === undefined ? [] : [asked])])]
+    .toSorted((a, b) => a - b)
+    .map((votes) => ({
+      value: String(votes),
+      label: SESSIONS.form.minVotesChoice(votes),
+    })),
+]
+
+/** The Nota mínima and the votes on the IMDb, side by side (#648). */
+export function Popularity({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  return (
+    <div className={grid}>
+      <SelectField
+        name="nota-minima"
+        label={form.minRating}
+        options={MIN_RATING_OPTIONS}
+        defaultValue={inputValue(asked.minRating) ?? ''}
+      />
+      <SelectField
+        name="votos-minimos"
+        label={form.minVotes}
+        options={minVotesOptions(asked.minVotes)}
+        defaultValue={inputValue(asked.minVotes) ?? ''}
+      />
+    </div>
+  )
+}
+
+/** The Restrições of the summary's Ajuste fino (#1480): what the steps do
+ * not ask (only the lists, the minimum, the triggers and how many), with
+ * the language an old request rode along with. */
+export function FineConstraints({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  return (
+    <AdjustSection id={ADJUST_IDS.constraints} title={form.constraints}>
+      <div className={pills}>
+        <Option name="so-das-listas" defaultChecked={asked.watchlistOnly}>
+          {form.watchlistOnly}
+        </Option>
+      </div>
+      <MinDuration minDuration={asked.minDuration} />
+      {asked.language && (
+        <input type="hidden" name="idioma" value={asked.language} />
+      )}
+      <ActionTextField
+        name="gatilhos"
+        label={form.triggers}
+        hint={form.triggersHint}
+        defaultValue={asked.triggers?.join(', ')}
+      />
+      <div className={grid}>
+        <ActionTextField
+          name="quantos"
+          type="number"
+          min={1}
+          max={50}
+          label={form.count}
+          hint={form.countHint}
+          defaultValue={inputValue(asked.count)}
+        />
+      </div>
+    </AdjustSection>
+  )
+}
+
+/** The decades a chip says, the most asked first. */
+const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960] as const
+
+/** The decade, the Limites step's last (#1480): a chip fills the years
+ * ("anos 90" is 1990 to 1999), and the fields under it take any other. */
+export function Decades({ asked }: { asked: Asked }) {
+  const since = useRef<HTMLInputElement>(null)
+  const until = useRef<HTMLInputElement>(null)
+  const [years, setYears] = useState(() => ({
+    since: inputValue(asked.since) ?? '',
+    until: inputValue(asked.until) ?? '',
+  }))
+  const read = () =>
+    setYears({
+      since: since.current?.value ?? '',
+      until: until.current?.value ?? '',
+    })
+  const choose = (start: number) => {
+    if (since.current) fill(since.current, String(start))
+    if (until.current) fill(until.current, String(start + 9))
+    read()
+  }
+  const year = { type: 'number', min: 1870, max: 2100 } as const
+  return (
+    <fieldset className="flex flex-col gap-sm">
+      <legend className={CHOICE_TITLE}>{REQUEST_STEPS.decades}</legend>
+      <div className="flex flex-wrap gap-sm">
+        {DECADES.map((start) => (
+          <TimeChip
+            key={start}
+            pressed={
+              years.since === String(start) && years.until === String(start + 9)
+            }
+            onClick={() => choose(start)}
+          >
+            {REQUEST_STEPS.decade(start)}
+          </TimeChip>
+        ))}
+      </div>
+      <div className={grid}>
+        <ActionTextField
+          name="desde"
+          {...year}
+          label={SESSIONS.form.since}
+          hint={SESSIONS.form.yearHint}
+          defaultValue={years.since}
+          inputRef={since}
+          onInput={read}
+        />
+        <ActionTextField
+          name="ate"
+          {...year}
+          label={SESSIONS.form.until}
+          hint={SESSIONS.form.yearHint}
+          defaultValue={years.until}
+          inputRef={until}
+          onInput={read}
+        />
+      </div>
+    </fieldset>
+  )
+}

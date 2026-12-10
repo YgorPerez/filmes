@@ -393,6 +393,17 @@ export const readPersonBySlug = (
     Effect.andThen(store.ready, readPerson(personFile(slug))),
   )
 
+function encodeQuestion(q: Person['openQuestions'][number]) {
+  const item = new Map<string, YamlValue>([['text', q.text]])
+  if (q.subject) {
+    item.set('subject', q.subject)
+    item.set('label', q.label)
+  }
+  item.set('date', q.date)
+  item.set('skips', pyInt(q.skips))
+  return item
+}
+
 /** The frontmatter `pessoas.salvar` writes, in its order. */
 export const encodePerson = (person: Person): YamlMapping => {
   const front = new Map<string, YamlValue>([
@@ -430,19 +441,7 @@ export const encodePerson = (person: Person): YamlMapping => {
       ),
     )
   if (person.openQuestions.length > 0)
-    front.set(
-      'open_questions',
-      person.openQuestions.map((q) => {
-        const item = new Map<string, YamlValue>([['text', q.text]])
-        if (q.subject) {
-          item.set('subject', q.subject)
-          item.set('label', q.label)
-        }
-        item.set('date', q.date)
-        item.set('skips', pyInt(q.skips))
-        return item
-      }),
-    )
+    front.set('open_questions', person.openQuestions.map(encodeQuestion))
   front.set('imports', [...person.imports])
   if (person.skippedSetup.length > 0)
     front.set('skipped_setup', [...person.skippedSetup])

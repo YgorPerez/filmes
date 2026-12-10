@@ -189,6 +189,42 @@ const knownUtility = (
 export const storedKind = (context: YamlValue | undefined): TitleKind =>
   isMapping(context) && context.get('kind') === 'show' ? 'show' : 'film'
 
+function storedFilmLines(
+  f: Omit<SessionRecommendation, 'session'>['films'][number],
+) {
+  const awards = f.filmLines
+    .filter((line) => line.factId?.startsWith(`${AWARDS_TABLE}:`))
+    .map((line) => line.text)
+  const curatedLists = f.filmLines
+    .filter((line) => line.factId?.startsWith(`${CURATED_LISTS_TABLE}:`))
+    .map((line) => line.text)
+  const critics = f.filmLines
+    .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
+    .map((line) => line.text)
+  // "na lista da Casa (Iara pôs)" (#502), as the Cartaz shows it.
+  const householdList = f.filmLines.find((line) =>
+    line.factId?.startsWith(`${HOUSEHOLD_LIST_TABLE}:`),
+  )?.text
+  // "indicado por Teo" (#506), as the Cartaz shows it.
+  const nomination = f.filmLines.find(
+    (line) => line.source === NOMINATION_SOURCE,
+  )?.text
+  // "na coleção da Casa" (#656), from Só o que temos.
+  const collection = f.filmLines.some(
+    (line) => line.person === null && line.text === IN_COLLECTION,
+  )
+  return {
+    ...(awards.length > 0 && { awards }),
+    ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
+    ...(critics.length > 0 && { critics }),
+    ...(nomination !== undefined && { nomination }),
+    ...(householdList !== undefined && {
+      household_list: householdList,
+    }),
+    ...(collection && { collection: IN_COLLECTION }),
+  }
+}
+
 /** The frontmatter fields that change when the Recomendação is redone
  * (`_campos_da_recomendacao`). Each film keeps its Motivo [reason] (#183),
  * which the Cartaz groups by: the body has no sign to find it again. */
@@ -204,29 +240,6 @@ export const recommendationFields = (
       'recommendation',
       toYaml(
         recommendation.films.map((f) => {
-          const awards = f.filmLines
-            .filter((line) => line.factId?.startsWith(`${AWARDS_TABLE}:`))
-            .map((line) => line.text)
-          const curatedLists = f.filmLines
-            .filter((line) =>
-              line.factId?.startsWith(`${CURATED_LISTS_TABLE}:`),
-            )
-            .map((line) => line.text)
-          const critics = f.filmLines
-            .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
-            .map((line) => line.text)
-          // "na lista da Casa (Iara pôs)" (#502), as the Cartaz shows it.
-          const householdList = f.filmLines.find((line) =>
-            line.factId?.startsWith(`${HOUSEHOLD_LIST_TABLE}:`),
-          )?.text
-          // "indicado por Teo" (#506), as the Cartaz shows it.
-          const nomination = f.filmLines.find(
-            (line) => line.source === NOMINATION_SOURCE,
-          )?.text
-          // "na coleção da Casa" (#656), from Só o que temos.
-          const collection = f.filmLines.some(
-            (line) => line.person === null && line.text === IN_COLLECTION,
-          )
           return {
             position: f.position,
             id: f.id,
@@ -240,14 +253,7 @@ export const recommendationFields = (
             ...('new' in f && { new: f.new }),
             ...(f.bet && { bet: true }),
             ...(f.cautiousBet && { cautious_bet: true }),
-            ...(awards.length > 0 && { awards }),
-            ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
-            ...(critics.length > 0 && { critics }),
-            ...(nomination !== undefined && { nomination }),
-            ...(householdList !== undefined && {
-              household_list: householdList,
-            }),
-            ...(collection && { collection: IN_COLLECTION }),
+            ...storedFilmLines(f),
             // The Nota prevista the Cartaz shows (#175), kept with the
             // version so an old version's Cartaz does not move when the
             // neighbours do. Only the calibrated value (#210).

@@ -9,21 +9,16 @@ import { resolvePerson } from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { cachedRead } from '../runtime/ResultCache.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
-import {
-  Sqlite,
-  type Connection,
-  type Row,
-  type SqliteError,
-} from '../sqlite/Sqlite.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
+import { groupSagas, type KnownSaga, type Saga } from './saga-catalog.ts'
+export type { Saga } from './saga-catalog.ts'
 import { SEARCH_MIN_LENGTH } from './search.ts'
 import { displayTitleSql } from './title.ts'
 
 /** How many sagas a list gives without `limit`, and at most. */
 export const SAGAS_LIMIT = 20
 export const SAGAS_LIMIT_MAX = 100
-/** How many cover films each saga carries. */
-const COVERS = 3
 
 export interface SagasRequest {
   /** 2 or more letters of the saga's label; without it, the best known. */
@@ -31,29 +26,9 @@ export interface SagasRequest {
   readonly limit?: number
 }
 
-export interface Saga {
-  /** The saga's Wikidata id (Q...). */
-  readonly id: string
-  /** Its label: pt, then pt-br, then en (`entidades.rotulo`). */
-  readonly label: string
-  /** `film_series` (P179 under Q24856) or `franchise` (Q196600). */
-  readonly kind: 'film_series' | 'franchise'
-  /** Its films in the Catálogo, 2 or more. */
-  readonly films: number
-  /** Up to 3 of its films, the most voted first, for the covers. */
-  readonly covers: ReadonlyArray<string>
-}
-
 export interface Sagas {
   readonly query: string | null
   readonly sagas: ReadonlyArray<Saga>
-}
-
-/** A saga as the memo keeps it: with its votes and search key. */
-interface KnownSaga extends Saga {
-  readonly votes: number
-  readonly key: string
-  readonly filmIds: ReadonlyArray<string>
 }
 
 /** Each saga with its films in the Catálogo (any kind of title, as the
@@ -74,35 +49,7 @@ SELECT s.id AS saga, s.rotulo AS rotulo, f.id, f.votos,
 
 /** Every saga with 2 or more films, read once per database file. */
 const allSagas = (db: Connection) =>
-  db.memo(
-    'sagas',
-    Effect.map(db.all(SAGA_FILMS_SQL), (rows) => {
-      const grouped = new Map<string, { rows: Row[] }>()
-      for (const row of rows) {
-        const id = text(row, 'saga')
-        const entry = grouped.get(id) ?? { rows: [] }
-        entry.rows.push(row)
-        grouped.set(id, entry)
-      }
-      return [...grouped.entries()].flatMap(([id, { rows: films }]) => {
-        if (films.length < 2) return []
-        const label = text(films[0]!, 'rotulo')
-        const saga: KnownSaga = {
-          id,
-          label,
-          // Under the film series when it is under both; a null raiz (a
-          // dump before #165) that is neither counts as a film series.
-          kind: num(films[0]!, 'franquia') === 1 ? 'franchise' : 'film_series',
-          films: films.length,
-          covers: films.slice(0, COVERS).map((r) => text(r, 'id')),
-          votes: films.reduce((sum, r) => sum + num(r, 'votos'), 0),
-          key: searchKey(label),
-          filmIds: films.map((r) => text(r, 'id')),
-        }
-        return [saga]
-      })
-    }),
-  )
+  db.memo('sagas', Effect.map(db.all(SAGA_FILMS_SQL), groupSagas))
 
 /** Where `query` is in the key: whole, at the start, at a word, anywhere
  * (as `searchCatalog`'s rank); null when it is not. */

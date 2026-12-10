@@ -127,6 +127,21 @@ function MarkedRatings({
   )
 }
 
+type PersonGridProps = {
+  person: SeenCheckPerson
+  action: string
+  fields: Readonly<Record<string, string>>
+  /** The Cartaz names whose grid it is; the link's is her own, and
+   * denser (#967). */
+  named: boolean
+  open: boolean
+  kind: TitleKind
+  /** A row of the link's "Se quiser", once her Votos are in (#1413). */
+  row?: boolean
+  /** The row's last Pronto failed. */
+  failed?: boolean
+}
+
 /** One Presente's grid, a form to `action` with her slug and `fields`
  * (the link's key, on the link), folded under a line with her name (or,
  * on the link, "Mostrar os filmes"): the grid is 30 posters, and the
@@ -141,20 +156,7 @@ function PersonGrid({
   kind,
   row = false,
   failed = false,
-}: {
-  person: SeenCheckPerson
-  action: string
-  fields: Readonly<Record<string, string>>
-  /** The Cartaz names whose grid it is; the link's is her own, and
-   * denser (#967). */
-  named: boolean
-  open: boolean
-  kind: TitleKind
-  /** A row of the link's "Se quiser", once her Votos are in (#1413). */
-  row?: boolean
-  /** The row's last Pronto failed. */
-  failed?: boolean
-}) {
+}: PersonGridProps) {
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const [ratings, setRatings] = useState<Readonly<Record<string, string>>>({})
   const sagaMarks = useSagaMarks(person.sagas)
@@ -397,6 +399,18 @@ function PersonForm({
   )
 }
 
+type SeenCheckProps = {
+  people: ReadonlyArray<SeenCheckPerson>
+  action: string
+  fields?: Readonly<Record<string, string>>
+  self?: boolean
+  /** The slug of the Dono who looks, on the Cartaz. */
+  viewer?: string
+  failed?: boolean
+  /** The Session's kind: séries says séries (#934). */
+  kind?: TitleKind
+}
+
 /** Quem já viu? (#543): for each Presente with few Notas, the films most
  * likely to reach the Session's list as a poster grid, one tap per film
  * and an optional Nota; "Pronto" posts the marks to `action`, which
@@ -412,17 +426,7 @@ export function SeenCheck({
   failed = false,
   kind = 'film',
   viewer,
-}: {
-  people: ReadonlyArray<SeenCheckPerson>
-  action: string
-  fields?: Readonly<Record<string, string>>
-  self?: boolean
-  /** The slug of the Dono who looks, on the Cartaz. */
-  viewer?: string
-  failed?: boolean
-  /** The Session's kind: séries says séries (#934). */
-  kind?: TitleKind
-}) {
+}: SeenCheckProps) {
   const asked = viewerFirst(
     people.filter((p) => p.films.length > 0),
     viewer,

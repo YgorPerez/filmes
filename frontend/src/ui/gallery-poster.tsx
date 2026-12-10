@@ -143,19 +143,16 @@ function sideOf(n: number) {
   ].join(' ')
 }
 
-/** The "…" menu. It closes once a row acted (#1043); while closed, its
- * rows are not there at all, so nothing nameless sits in the card. */
-function Actions({
-  film,
-  n,
-  list,
-  nominate,
-}: {
+type ActionsProps = {
   film: GalleryFilm
   n: number
   list: string | null
   nominate?: NominateMenu
-}) {
+}
+
+/** The "…" menu. It closes once a row acted (#1043); while closed, its
+ * rows are not there at all, so nothing nameless sits in the card. */
+function Actions({ film, n, list, nominate }: ActionsProps) {
   const details = useRef<HTMLDetailsElement | null>(null)
   const [open, setOpen] = useState(false)
   const live = useHydrated()

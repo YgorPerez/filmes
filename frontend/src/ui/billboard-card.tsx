@@ -84,17 +84,14 @@ type Stamp =
   | { kind: 'seen'; who: BillboardPerson[] }
   | { kind: 'seenBefore'; who: BillboardPerson[] }
 
-function Poster({
-  film,
-  first,
-  stamp,
-  everyone,
-}: {
+type PosterProps = {
   film: BillboardFilm
   first: boolean
   stamp: Stamp | null
   everyone: boolean
-}) {
+}
+
+function Poster({ film, first, stamp, everyone }: PosterProps) {
   const { card } = BILLBOARD
   // A poster that does not load gives way to the title, as none does: the
   // browser's clipped alt text never shows under the stickers (#272, #277).

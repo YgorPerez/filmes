@@ -27,7 +27,7 @@ const QUICK_MENUS = 'explorar-filtros'
 /** The minimums the Nota menu offers. */
 const RATINGS = [6, 7, 7.5, 8, 8.5]
 
-export type Choice = {
+type Choice = {
   readonly key: string
   readonly label: string
   readonly on: boolean
@@ -147,6 +147,17 @@ function chipWords(name: string, on: readonly Choice[], single: boolean) {
   return `${name} · ${on.length}`
 }
 
+type QuickMenuProps = {
+  name: string
+  choices: readonly Choice[]
+  /** One value at a time: the first choice is "any". */
+  single: boolean
+  go?: (next: GallerySearch) => void
+  /** A line under the choices (the services' source). */
+  foot?: ReactNode
+  words?: string
+}
+
 /** One chip and its menu. A `single` menu's first choice ("Todos",
  * "Tanto faz") is the filter off, so it never counts as on. `words` in
  * place of the chip's own, as plain text (the order, "Ordenar: Mais
@@ -158,16 +169,7 @@ export function QuickMenu({
   go,
   foot,
   words,
-}: {
-  name: string
-  choices: readonly Choice[]
-  /** One value at a time: the first choice is "any". */
-  single: boolean
-  go?: (next: GallerySearch) => void
-  /** A line under the choices (the services' source). */
-  foot?: ReactNode
-  words?: string
-}) {
+}: QuickMenuProps) {
   const details = useRef<HTMLDetailsElement | null>(null)
   const on = choices.filter((c, i) => c.on && !(single && i === 0))
   if (choices.length === 0) return null

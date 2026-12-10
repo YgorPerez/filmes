@@ -162,15 +162,7 @@ const Scrim = ({ onClose }: { onClose: () => void }) => (
   />
 )
 
-export function DjPanel({
-  id,
-  sliders,
-  tags,
-  panel: { steps, setStep: onStep, chips, open, onClose },
-  live,
-  seeds,
-  level = 2,
-}: {
+type DjPanelProps = {
   /** For the summary line's link (`#id`). */
   id: string
   sliders: readonly PanelSlider[]
@@ -188,7 +180,17 @@ export function DjPanel({
   seeds?: ReactNode
   /** The heading's level: 3 inside a section of its own (the Padrões). */
   level?: 2 | 3
-}) {
+}
+
+export function DjPanel({
+  id,
+  sliders,
+  tags,
+  panel: { steps, setStep: onStep, chips, open, onClose },
+  live,
+  seeds,
+  level = 2,
+}: DjPanelProps) {
   const heading = useId()
   const sheet = useRef<HTMLElement>(null)
   useEffect(() => {

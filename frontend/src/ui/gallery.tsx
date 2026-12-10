@@ -568,18 +568,57 @@ function KindSwitch({
   )
 }
 
-export function GalleryScreen({
+function CatalogFilters({
   gallery,
-  more,
-  pending = false,
   search,
   onSearch,
-  sendSeen,
-  sendWatchlist,
-  sessions,
-  sendNominate,
-  arrivals = false,
+  arrivals,
 }: {
+  gallery: GalleryView
+  search: GallerySearch
+  onSearch: ((next: GallerySearch, replace?: boolean) => void) | undefined
+  arrivals: boolean
+}) {
+  return (
+    <>
+      <ExploreTabs current="catalog" arrivals={arrivals} />
+      <div className="flex flex-col gap-2 min-[900px]:flex-row min-[900px]:items-end min-[900px]:gap-4">
+        <GalleryTitleSearch
+          search={search}
+          go={onSearch && ((next) => onSearch(next, true))}
+        />
+        <div className="min-[900px]:w-64 min-[900px]:shrink-0">
+          <KindSwitch search={search} go={onSearch} />
+        </div>
+      </div>
+      {/* The prizes and lists are of films: none under Séries (#1043). */}
+      {search.tipo !== 'serie' && (
+        <GalleryShelves
+          search={search}
+          topRated={gallery.options.topRated.size}
+          go={onSearch}
+        />
+      )}
+      <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
+        <GalleryFilterBar
+          options={gallery.options}
+          search={search}
+          keep={searchOnly(search) as Record<string, string>}
+          onSearch={onSearch}
+          shelves={search.tipo !== 'serie'}
+          quick
+          noun={
+            search.tipo === 'serie'
+              ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+              : undefined
+          }
+        />
+      </div>
+    </>
+  )
+}
+
+type GalleryScreenProps = {
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
   /** The next page; none, the grid holds what it has. */
@@ -601,7 +640,20 @@ export function GalleryScreen({
   sessions?: ReadonlyArray<NominationSession>
   /** Posts a poster's Indicação (#567); none, no Session rows. */
   sendNominate?: SendNominate
-}) {
+}
+
+export function GalleryScreen({
+  gallery,
+  more,
+  pending = false,
+  search,
+  onSearch,
+  sendSeen,
+  sendWatchlist,
+  sessions,
+  sendNominate,
+  arrivals = false,
+}: GalleryScreenProps) {
   const { live, seen, lists, nominations } = usePosterActions(
     sendSeen,
     sendWatchlist,
@@ -611,39 +663,12 @@ export function GalleryScreen({
   return (
     <FilmSheetHost kind={search.tipo === 'serie' ? 'show' : 'film'}>
       <Page>
-        <ExploreTabs current="catalog" arrivals={arrivals} />
-        <div className="flex flex-col gap-2 min-[900px]:flex-row min-[900px]:items-end min-[900px]:gap-4">
-          <GalleryTitleSearch
-            search={search}
-            go={onSearch && ((next) => onSearch(next, true))}
-          />
-          <div className="min-[900px]:w-64 min-[900px]:shrink-0">
-            <KindSwitch search={search} go={onSearch} />
-          </div>
-        </div>
-        {/* The prizes and lists are of films: none under Séries (#1043). */}
-        {search.tipo !== 'serie' && (
-          <GalleryShelves
-            search={search}
-            topRated={gallery.options.topRated.size}
-            go={onSearch}
-          />
-        )}
-        <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
-          <GalleryFilterBar
-            options={gallery.options}
-            search={search}
-            keep={searchOnly(search) as Record<string, string>}
-            onSearch={onSearch}
-            shelves={search.tipo !== 'serie'}
-            quick
-            noun={
-              search.tipo === 'serie'
-                ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-                : undefined
-            }
-          />
-        </div>
+        <CatalogFilters
+          gallery={gallery}
+          search={search}
+          onSearch={onSearch}
+          arrivals={arrivals}
+        />
         <div className="flex flex-col gap-4">
           {pending ? (
             <PendingResults label={wordsOf(search).list} />

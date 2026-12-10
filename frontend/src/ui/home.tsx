@@ -133,20 +133,7 @@ function LatestOrNone({ home }: { home: HomeData }) {
   )
 }
 
-/** The home page, for the Dono who is logged in. `shelves` come later
- * than the rest, or with it when the server waited for them; without
- * them, no row. `reminder`: her Perguntas do
- * Stremio (#698), under the counter. */
-export function Home({
-  home,
-  shelves,
-  loadShelf,
-  reminder,
-  shows = null,
-  showDone,
-  name,
-  toTell,
-}: {
+type HomeProps = {
   home: HomeData
   shelves?: Promise<HomeShelves> | HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
@@ -161,7 +148,22 @@ export function Home({
   /** The Sessões waiting for their Como foi; without it, no "Mais em
    * Hoje" at the end. */
   toTell?: string
-}) {
+}
+
+/** The home page, for the Dono who is logged in. `shelves` come later
+ * than the rest, or with it when the server waited for them; without
+ * them, no row. `reminder`: her Perguntas do
+ * Stremio (#698), under the counter. */
+export function Home({
+  home,
+  shelves,
+  loadShelf,
+  reminder,
+  shows = null,
+  showDone,
+  name,
+  toTell,
+}: HomeProps) {
   const setup = home.setup
   const showRow = shows && (
     <ShowProgress shows={shows} where="inicio" done={showDone} />

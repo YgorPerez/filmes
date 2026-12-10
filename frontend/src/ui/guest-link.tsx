@@ -67,6 +67,16 @@ const emptyName = (form: HTMLFormElement): boolean => {
   return true
 }
 
+type GuestJoinProps = {
+  session: string
+  token: string
+  /** Who opened the Session, by name, when the link knows it. */
+  owner: string | null
+  refusal?: JoinRefusal
+  /** For `presente`: the Presente whose name she typed (#1099). */
+  present?: string
+}
+
 /** "Não estou na lista", folded under the names: her name, and she joins
  * the night. Open when the server refused the name it got. No browser
  * bubble: an empty name is told in Portuguese under the field. */
@@ -76,15 +86,7 @@ export function GuestJoin({
   owner,
   refusal,
   present,
-}: {
-  session: string
-  token: string
-  /** Who opened the Session, by name, when the link knows it. */
-  owner: string | null
-  refusal?: JoinRefusal
-  /** For `presente`: the Presente whose name she typed (#1099). */
-  present?: string
-}) {
+}: GuestJoinProps) {
   const [empty, setEmpty] = useState(false)
   const shown = empty ? 'nome' : refusal
   return (
@@ -384,22 +386,7 @@ function ImportForms({
   )
 }
 
-/** `/participar/importar`, and Como foi's after the night (#1356): a
- * guest brings her Letterboxd (profile name) or Trakt (public profile
- * name), or either's exported ZIP. `done` is what the last post brought;
- * `refusal`, why it did not run. Someone who did not join by the link
- * only reads that this is not for her. */
-export function GuestImport({
-  guest,
-  action,
-  back,
-  refusal,
-  done,
-  afterNight = false,
-  more,
-  sagas,
-  skip,
-}: {
+type GuestImportProps = {
   guest: boolean
   /** Where the forms post: the link rides in the address. */
   action: string
@@ -417,7 +404,24 @@ export function GuestImport({
   /** Right after "Não estou na lista" (#1490): where Pular goes, in
    * place of the way back. */
   skip?: string
-}) {
+}
+
+/** `/participar/importar`, and Como foi's after the night (#1356): a
+ * guest brings her Letterboxd (profile name) or Trakt (public profile
+ * name), or either's exported ZIP. `done` is what the last post brought;
+ * `refusal`, why it did not run. Someone who did not join by the link
+ * only reads that this is not for her. */
+export function GuestImport({
+  guest,
+  action,
+  back,
+  refusal,
+  done,
+  afterNight = false,
+  more,
+  sagas,
+  skip,
+}: GuestImportProps) {
   return (
     <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
       <h1

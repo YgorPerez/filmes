@@ -230,6 +230,15 @@ const hereNames = (deck: PhoneDeck, turns: Turns) =>
     )
     .map((p) => p.name)
 
+type PhoneCardsProps = {
+  state: PhoneState
+  deck: PhoneDeck
+  voter: Voter & { person: string }
+  cartaz: string
+  close: () => void
+  status: ReactNode
+}
+
 /** Her deck: the Link's card, named for her. */
 function PhoneCards({
   state,
@@ -238,14 +247,7 @@ function PhoneCards({
   cartaz,
   close,
   status,
-}: {
-  state: PhoneState
-  deck: PhoneDeck
-  voter: Voter & { person: string }
-  cartaz: string
-  close: () => void
-  status: ReactNode
-}) {
+}: PhoneCardsProps) {
   const { turns, films, rewatch, setRewatch, apply, setTurns } = state
   const heading = useRef<HTMLHeadingElement>(null)
   const tutorial = useDeviceTutorial()
@@ -324,14 +326,7 @@ function PhoneDialog({ children }: { children: ReactNode }) {
 
 const HEADING = 'text-display text-balance outline-none'
 
-/** Between turns: whose turn it is, and nothing of the votes so far. */
-function HandOff({
-  name,
-  voter,
-  start,
-  away,
-  out,
-}: {
+type HandOffProps = {
   name: string
   voter: Voter
   start: () => void
@@ -339,7 +334,10 @@ function HandOff({
   away: (() => void) | null
   /** The way back to the Cartaz. */
   out: ReactNode
-}) {
+}
+
+/** Between turns: whose turn it is, and nothing of the votes so far. */
+function HandOff({ name, voter, start, away, out }: HandOffProps) {
   const { handoff } = PHONE_SWIPE
   return (
     <PhoneDialog>
@@ -401,6 +399,56 @@ function buzz() {
 /** The match: the poster, who said sim (none alone), Hoje é este, which
  * confirms the night's film once every turn's Votos are kept, and
  * Continuar votando. */
+function MatchActions({
+  film,
+  session,
+  settled,
+  keep,
+}: {
+  film: string
+  session: string
+  settled: () => Promise<unknown>
+  keep: () => void
+}) {
+  const { match } = PHONE_SWIPE
+  const [sending, setSending] = useState(false)
+  return (
+    <form
+      method="post"
+      action={`${sessionPath(session)}/hoje`}
+      onSubmit={(event) => {
+        event.preventDefault()
+        const form = event.currentTarget
+        setSending(true)
+        // The last turn's Votos first: then the film is confirmed.
+        void settled().then(() => form.submit())
+      }}
+      className="flex w-full flex-col gap-sm"
+    >
+      <input type="hidden" name="filme" value={film} />
+      <button
+        type="submit"
+        disabled={sending}
+        className={buttonVariants({ variant: 'big' })}
+      >
+        <BusyLabel
+          busy={sending}
+          label={match.confirm}
+          pending={match.sending}
+        />
+      </button>
+      <button
+        type="button"
+        onClick={keep}
+        disabled={sending}
+        className={buttonVariants({ variant: 'option' })}
+      >
+        {match.keep}
+      </button>
+    </form>
+  )
+}
+
 function Match({
   film,
   names,
@@ -418,7 +466,6 @@ function Match({
   status: ReactNode
 }) {
   const { match } = PHONE_SWIPE
-  const [sending, setSending] = useState(false)
   useEffect(buzz, [film?.id])
   if (!film) return null
   return (
@@ -442,39 +489,12 @@ function Match({
       <p className="text-title-l text-balance">{film.title}</p>
       {names && <p className="text-body-l text-fg-2">{match.who(names)}</p>}
       {status}
-      <form
-        method="post"
-        action={`${sessionPath(session)}/hoje`}
-        onSubmit={(event) => {
-          event.preventDefault()
-          const form = event.currentTarget
-          setSending(true)
-          // The last turn's Votos first: then the film is confirmed.
-          void settled().then(() => form.submit())
-        }}
-        className="flex w-full flex-col gap-sm"
-      >
-        <input type="hidden" name="filme" value={film.id} />
-        <button
-          type="submit"
-          disabled={sending}
-          className={buttonVariants({ variant: 'big' })}
-        >
-          <BusyLabel
-            busy={sending}
-            label={match.confirm}
-            pending={match.sending}
-          />
-        </button>
-        <button
-          type="button"
-          onClick={keep}
-          disabled={sending}
-          className={buttonVariants({ variant: 'option' })}
-        >
-          {match.keep}
-        </button>
-      </form>
+      <MatchActions
+        film={film.id}
+        session={session}
+        settled={settled}
+        keep={keep}
+      />
     </PhoneDialog>
   )
 }

@@ -1376,6 +1376,25 @@ const withDetails = (model: ModelWithoutDetails) =>
     } satisfies Billboard
   })
 
+function recordedLines(recorded: YamlMapping | undefined) {
+  const labels = (key: string) =>
+    listOf(recorded?.get(key)).filter((label) => typeof label === 'string')
+  const awards = labels('awards')
+  const curatedLists = labels('curated_lists')
+  const critics = labels('critics')
+  const nomination = recorded?.get('nomination')
+  const householdList = recorded?.get('household_list')
+  const collection = recorded?.get('collection')
+  return {
+    ...(awards.length > 0 && { awards }),
+    ...(curatedLists.length > 0 && { curatedLists }),
+    ...(critics.length > 0 && { critics }),
+    ...(typeof nomination === 'string' && { nomination }),
+    ...(typeof householdList === 'string' && { householdList }),
+    ...(typeof collection === 'string' && { collection }),
+  }
+}
+
 /** One film's card on the Cartaz; a film outside the Catálogo is
  * `invalid_data`. */
 const filmCard = (
@@ -1410,14 +1429,6 @@ const filmCard = (
     const synopsis = yield* tmdb.synopsis(film.id)
     const watchProviders = yield* tmdb.watchProviders(film.id)
     const recorded = listed.get(film.id)
-    const labels = (key: string) =>
-      listOf(recorded?.get(key)).filter((label) => typeof label === 'string')
-    const awards = labels('awards')
-    const curatedLists = labels('curated_lists')
-    const critics = labels('critics')
-    const nomination = recorded?.get('nomination')
-    const householdList = recorded?.get('household_list')
-    const collection = recorded?.get('collection')
     const withoutFact = Object.entries(film.evidence)
       .filter(([, evidence]) => !evidence.some(isFact))
       .map(([person]) => person)
@@ -1455,12 +1466,7 @@ const filmCard = (
       ...(isShow && {
         show: showLine(yield* showSeasons(db, row.id), row.runtimeMinutes),
       }),
-      ...(awards.length > 0 && { awards }),
-      ...(curatedLists.length > 0 && { curatedLists }),
-      ...(critics.length > 0 && { critics }),
-      ...(typeof nomination === 'string' && { nomination }),
-      ...(typeof householdList === 'string' && { householdList }),
-      ...(typeof collection === 'string' && { collection }),
+      ...recordedLines(recorded),
       ...childRatingOfFilm(film),
       ...outsideRequest(input.shortfall, row.year, film),
       synopsis: firstSentence(synopsis?.text ?? null),
@@ -1594,6 +1600,30 @@ export const chosenReactions = (input: {
     return reactionsOf(predictionsOf(item, attendees), feedback, attendees)
   })
 
+function requestDetails(
+  front: YamlMapping,
+  people: ReturnType<typeof billboardPeople>,
+  owner: string | null,
+  minimumRating: number,
+  shortfall: ReturnType<typeof storedShortfall>,
+) {
+  return {
+    request: requestOf(front, people, minimumRating),
+    dropped: droppedOf(front, people, owner),
+    ...(isOpen(front) &&
+      sessionVersions(front).length > 1 && {
+        earlier: earlierOf(front, people, owner),
+      }),
+    ...(shortfall !== undefined && {
+      shortfall: shortfallText(
+        shortfall,
+        storedKind(front.get('context')) === 'show' ? 'show' : 'film',
+      ),
+    }),
+    ...warningsOf(front),
+  }
+}
+
 /** The Cartaz of a Session (`cartaz.gerar`), as data. Reads only. */
 export const billboardModel = (
   input: BillboardRequestInput,
@@ -1696,19 +1726,13 @@ export const billboardModel = (
           ),
           title: `Recomendação de ${pyStrValue(front.get('date') ?? null)}`,
           attendees: people,
-          request: requestOf(front, people, weights.catalog.min_imdb_rating),
-          dropped: droppedOf(front, people, owner),
-          ...(isOpen(front) &&
-            sessionVersions(front).length > 1 && {
-              earlier: earlierOf(front, people, owner),
-            }),
-          ...(shortfall !== undefined && {
-            shortfall: shortfallText(
-              shortfall,
-              storedKind(front.get('context')) === 'show' ? 'show' : 'film',
-            ),
-          }),
-          ...warningsOf(front),
+          ...requestDetails(
+            front,
+            people,
+            owner,
+            weights.catalog.min_imdb_rating,
+            shortfall,
+          ),
           ...(removed.length > 0 && { removed }),
           films: cards,
           sections: withReasons
