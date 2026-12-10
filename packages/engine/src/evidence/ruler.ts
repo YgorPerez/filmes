@@ -288,17 +288,6 @@ export const genreStrength = (
     ? strength
     : weaker(strength, 'weak')
 
-/** The strength after the Pessoa's Ajuste [adjustment] to the link: `none`
- * removes the Evidence (null), `low` drops one level, `normal` and `high`
- * leave it (`high` only changes the weight). */
-export const adjustedStrength = (
-  strength: Strength,
-  level: string,
-): Strength | null => {
-  if (level === 'none') return null
-  return level === 'low' ? weaken(strength) : strength
-}
-
 /** How many MovieLens raters a film has, and how many gave it 4+ (its base
  * rate, `altas_movielens`, #519). */
 export interface HighShare {

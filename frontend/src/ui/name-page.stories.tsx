@@ -1,6 +1,6 @@
 // The name page (#474): a director who also wrote and acted, each film once
 // with its roles (#1232), with the Dono's marks,
-// Ajuste and Declarado; the page with no viewer; the 404; and the engine
+// elo weight and Declarado; the page with no viewer; the 404; and the engine
 // that failed. "Nova Sessão com" the name (#930).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
@@ -63,7 +63,7 @@ const sortsByVotes = async (canvasElement: HTMLElement) => {
 }
 
 /** Marks the Dono’s Nota and Já visto, shows her Declarado, and says her
- * Ajuste holds for every name, with the way to change it (#1232). */
+ * elo weight holds for every name, with the way to change it (#1232). */
 const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   await expect(screen.getByText(/sua nota: 10 de 10$/)).toBeTruthy()
@@ -74,12 +74,12 @@ const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   ).toEqual(['Você disse: “adoro os filmes dela”'])
   await expect(
     screen.getByText(
-      /^Seus Ajustes valem para todo nome, não só para Helena Prado: direção mais\./u,
+      /^Seus pesos valem para todo nome, não só para Helena Prado: direção mais\./u,
     ),
   ).toBeTruthy()
   await expect(
-    screen.getByRole('link', { name: NAME_PAGE.changeAdjustments }),
-  ).toHaveAttribute('href', '/meu-gosto?aba=afinar')
+    screen.getByRole('link', { name: NAME_PAGE.changeLinks }),
+  ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
 }
 
 export const WithViewer: Story = {
@@ -95,7 +95,7 @@ export const WithViewer: Story = {
     ).toHaveAttribute('href', '/filme/tt9000101')
     await expect(page.getByText(/sua nota: 10 de 10/)).toBeVisible()
     await expect(
-      page.getByRole('link', { name: NAME_PAGE.changeAdjustments }),
+      page.getByRole('link', { name: NAME_PAGE.changeLinks }),
     ).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Nova Sessão com Helena Prado' }),
@@ -147,7 +147,7 @@ export const NothingSet: Story = {
   args: {
     page: {
       ...NAME_PAGE_SAMPLE,
-      viewer: { person: 'bruno', adjustments: [], statements: [] },
+      viewer: { person: 'bruno', links: [], statements: [] },
     },
   },
   play: noViewerPart,

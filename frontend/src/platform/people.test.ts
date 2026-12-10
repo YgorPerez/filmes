@@ -103,10 +103,6 @@ const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
     { kind: 'veto', text: 'nunca mais', target: 'Q9001801', group: false },
   ],
   [
-    { acao: 'ajustar', elo: 'cast', nivel: 'none' },
-    { kind: 'adjust', link: 'cast', level: 'none' },
-  ],
-  [
     { acao: 'pular', texto: 'curte terror?', assunto: 'Q9001801' },
     { kind: 'skip', text: 'curte terror?', subject: 'Q9001801' },
   ],
@@ -210,7 +206,6 @@ describe('parseAction', () => {
     { acao: 'visto', filme: 'tt1', nota: '7' },
     { acao: 'vetar', texto: 'x', alvo: '' },
     { acao: 'vetar', texto: 'x', alvo: 'Q1', grupo: 'slow' },
-    { acao: 'ajustar', elo: 'cast', nivel: 'muito' },
     { acao: 'pular' },
     { acao: 'responder', texto: 'sim' },
     { acao: 'remover', tipo: 'open_question', id: 'x' },
@@ -369,20 +364,6 @@ describe('personAction', () => {
       '/pessoas/iara?erro=pedido&campo=alvo%3Atarget&em=vetos#vetos',
     )
     expect(acted).toEqual([])
-  })
-
-  it('goes back to the Ajuste that changed', async () => {
-    const { people } = fakePeople()
-    const response = await personAction(
-      post({ acao: 'ajustar', elo: 'cast', nivel: 'low' }),
-      'iara',
-      BRUNO,
-      people,
-      ORIGIN,
-    )
-    expect(response.headers.get('Location')).toBe(
-      '/pessoas/iara?feito=gravado&em=ajuste-cast#ajuste-cast',
-    )
   })
 
   it('goes to the list once she was taken out', async () => {
@@ -658,7 +639,7 @@ describe('peopleFromEngine', () => {
 
 type Act = (action: PersonAction) => Promise<unknown>
 
-/** A Veto twice, a group's Veto, an Ajuste, a Declarado, a Relato, a Já
+/** A Veto twice, a group's Veto, a Declarado, a Relato, a Já
  * visto and two questions skipped. */
 async function writeFacts(act: Act) {
   expect(
@@ -685,9 +666,6 @@ async function writeFacts(act: Act) {
       group: true,
     }),
   ).toBe('gravado')
-  expect(await act({ kind: 'adjust', link: 'cast', level: 'none' })).toBe(
-    'ajustado',
-  )
   expect(
     await act({
       kind: 'state',
@@ -723,7 +701,6 @@ function expectWritten(file: () => string) {
   const text = file()
   expect(text).toContain('nunca terror')
   expect(text).toContain('silly_comedy')
-  expect(text).toContain('link: cast')
   expect(text).toContain(
     '2026-11-20 · conversa com o Dono · específico · ama Sofia Rangel (Q9000018) · "adoro os filmes dela"',
   )
@@ -807,7 +784,7 @@ describe('peopleFromEngine', () => {
     // Every write but the repeated Veto (nothing changed) and the second
     // answer (refused), one commit each;
     // the answer is two (the Declarado, then the question out).
-    expect(writes).toHaveLength(12)
+    expect(writes).toHaveLength(11)
     for (const line of writes)
       expect(line).toMatch(/^Bruno <bruno@example\.org>\|pessoa /)
   }, 60_000) // twelve real git commits: slow on a loaded machine
@@ -1180,7 +1157,7 @@ describe('setupGuideFromEngine', () => {
 })
 
 describe('peopleFromEngine, writes that change nothing', () => {
-  it('says the same Ajuste or access again is the same, and answers a tag group’s question without a reaction', async () => {
+  it('says the same access again is the same, and answers a tag group’s question without a reaction', async () => {
     const fixture = useFixture()
     commitFixture(fixture.data)
     const engine = makeEngine(fixture.vars)
@@ -1188,15 +1165,6 @@ describe('peopleFromEngine, writes that change nothing', () => {
       const people = peopleFromEngine(engine)
       const act = (person: string, action: PersonAction) =>
         people.act(person, action, BRUNO)
-      const adjust = { kind: 'adjust', link: 'cast', level: 'low' } as const
-      expect(await act('iara', adjust)).toEqual({
-        exitCode: 0,
-        output: 'ajustado',
-      })
-      expect(await act('iara', adjust)).toEqual({
-        exitCode: 0,
-        output: 'igual',
-      })
       // Quim is no Dono: there is no access to take.
       expect(await act('quim', { kind: 'revoke' })).toEqual({
         exitCode: 0,

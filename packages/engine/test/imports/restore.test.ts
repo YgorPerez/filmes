@@ -13,7 +13,8 @@ import {
   importImdb,
   markEpisodes,
   personCreate,
-  personAdjust,
+  choiceSettings,
+  choiceSettingsSet,
   personState,
   personVeto,
   personView,
@@ -54,7 +55,7 @@ const signUp = async (fixture: Fixture, name: string) => {
 
 type Conta = Awaited<ReturnType<typeof signUp>>
 
-/** Ana's taste: a Veto, an Ajuste, a Declarado, Notas and a Já visto of
+/** Ana's taste: a Veto, an elo weight, a Declarado, Notas and a Já visto of
  * the rating screen, an IMDb import, a Programa, a film on her Lista do
  * filmes, two episodes, two Favoritos, a Session, a phone and a Casa. */
 const withTaste = async (fixture: Fixture, ana: Conta) => {
@@ -65,7 +66,7 @@ const withTaste = async (fixture: Fixture, ana: Conta) => {
     as,
   )
   await fixture.ok(
-    personAdjust({ person, link: 'cast', level: 'low', author }),
+    choiceSettingsSet({ person, settings: { links: { cast: 0.25 } }, author }),
     {},
     as,
   )
@@ -151,7 +152,9 @@ const tasteOf = async (fixture: Fixture, conta: Conta) => {
     items.map(({ factId: _f, ...rest }: A & { factId?: string }) => rest)
   return {
     vetoes: plain(view.vetoes),
-    adjustments: plain(view.adjustments),
+    links: (
+      await fixture.ok(choiceSettings({ person: conta.person }), {}, conta.as)
+    ).settings.links,
     stated: plain(view.stated),
     seen: plain(view.seen),
     ratings: (view.ratings ?? [])
@@ -219,7 +222,7 @@ describe('restoreMyData', () => {
     })
     expect(report.added).toEqual({
       vetoes: 1,
-      adjustments: 1,
+      links: 1,
       stated: 1,
       seen: 2,
       groupPicks: 1,

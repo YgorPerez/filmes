@@ -8,7 +8,6 @@ import {
   personSearch,
   problemParam,
   readProblemParam,
-  sectionOfSpot,
   spotOf,
 } from './person-action'
 
@@ -21,8 +20,7 @@ const form = (fields: Record<string, string>) => {
 describe('spotOf', () => {
   it.each([
     [{ acao: 'declarar' }, 'declarados'],
-    [{ acao: 'ajustar', elo: 'director' }, 'ajuste-director'],
-    [{ acao: 'ajustar', elo: 'cor' }, 'ajustes'],
+    [{ acao: 'ajustar', elo: 'director' }, undefined],
     [{ acao: 'remover', tipo: 'seen' }, 'vistos'],
     [{ acao: 'remover', tipo: 'report' }, 'relatos'],
     [{ acao: 'remover' }, 'vetos'],
@@ -32,11 +30,6 @@ describe('spotOf', () => {
     [{}, undefined],
   ])('sends %o back to %s', (fields, spot) => {
     expect(spotOf(form(fields))).toBe(spot)
-  })
-
-  it('puts an Ajuste’s row in Ajustes', () => {
-    expect(sectionOfSpot('ajuste-cast')).toBe('ajustes')
-    expect(sectionOfSpot('vetos')).toBe('vetos')
   })
 })
 
@@ -64,13 +57,13 @@ describe('personSearch', () => {
       personSearch({
         feito: 'gravado',
         erro: 'pedido',
-        em: 'ajuste-cast',
+        em: 'declarados',
         campo: 'texto:required',
       }),
     ).toEqual({
       feito: 'gravado',
       erro: 'pedido',
-      em: 'ajuste-cast',
+      em: 'declarados',
       campo: 'texto:required',
     })
   })

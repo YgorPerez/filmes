@@ -1,20 +1,20 @@
-// The preview of an Ajuste on the Pessoa page (#544): what the tapped level
-// does to her solo top 10, before "Salvar".
+// The preview of an elo weight on Como o app escolhe (#544, #1300): what
+// the chosen step does to her solo top 10, before "Salvar".
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { AdjustmentPreviewPanel } from './adjustment-preview'
-import { ADJUSTMENT_PREVIEW as COPY } from './adjustment-preview.copy'
-import { CAST_NONE, NO_CHANGE } from './adjustment-preview.fixture'
+import { LinkWeightPreviewPanel } from './link-weight-preview'
+import { LINK_WEIGHT_PREVIEW as COPY } from './link-weight-preview.copy'
+import { CAST_NONE, NO_CHANGE } from './link-weight-preview.fixture'
 
 const meta = {
-  component: AdjustmentPreviewPanel,
+  component: LinkWeightPreviewPanel,
   args: {
     preview: CAST_NONE,
-    levelLabel: 'nada',
+    stepLabel: 'Não conta',
     onSave: fn(),
     onCancel: fn(),
   },
-} satisfies Meta<typeof AdjustmentPreviewPanel>
+} satisfies Meta<typeof LinkWeightPreviewPanel>
 
 export default meta
 
@@ -25,7 +25,7 @@ export const FilmsInAndOut: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('heading', { name: COPY.now })).toBeVisible()
     await expect(
-      canvas.getByRole('heading', { name: 'Com nada' }),
+      canvas.getByRole('heading', { name: 'Com Não conta' }),
     ).toBeVisible()
     await expect(canvas.getByText(/Voo Noturno/u)).toHaveTextContent('sai')
     await expect(canvas.getByText(/A Casa das Marés/u)).toHaveTextContent(

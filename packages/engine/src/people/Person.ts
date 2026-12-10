@@ -1,7 +1,7 @@
 // A Pessoa [Person] as her file `people/<slug>.md` holds her
 // (`filmes/dados/pessoas.py`). The frontmatter has her name, aliases,
 // `owner: true` on a Dono, `email` and `admin` for the online login, her
-// Vetos, Ajustes, open questions, imports and the setup guide's skipped
+// Vetos, Como o app escolhe (`settings:`), open questions, imports and the setup guide's skipped
 // steps, and the birth year of a Pessoa who is a child (`birth_year`,
 // #1116). The body has
 // the sections `## Declarados` (what she said of her own taste) and
@@ -37,7 +37,7 @@
 // The body stays in Portuguese (ADR 0002); the rest
 // of it is free text and is kept as written.
 //
-// `SECTIONS` says where each kind of item lives: Vetos, Ajustes and open
+// `SECTIONS` says where each kind of item lives: Vetos and open
 // questions in the frontmatter, the rest in a body section. `items`,
 // `addItem` and `removeItem` go through it.
 
@@ -58,7 +58,9 @@ import type { YamlValue } from '../data/yaml.ts'
 import type { ChoiceSettings } from '../recommendation/choice-settings.ts'
 import type { WatchlistEntry } from './watchlist.ts'
 
-/** An Ajuste's elo [link], in the order of the file's error message. */
+/** An old Ajuste's elo [link], in the order of the file's error message
+ * (#1300: the Ajuste is folded into the elo weights of Como o app
+ * escolhe). */
 export const LINKS = [
   'director',
   'writer',
@@ -70,7 +72,7 @@ export const LINKS = [
   'creator',
 ] as const satisfies readonly Link[]
 
-/** An Ajuste's nível [level]; `normal` is never written to the file. */
+/** An old Ajuste's nível [level]; `normal` is never written to the file. */
 export const LEVELS = [
   'none',
   'low',
@@ -100,6 +102,9 @@ export interface Veto {
   readonly edited?: string
 }
 
+/** An old Ajuste (`adjustments:`), read from a file not saved since #1300:
+ * `foldAdjustments` turns it into her elo weight, and the next save of her
+ * file writes it there. */
 export interface Adjustment {
   readonly link: Link
   readonly level: Exclude<Level, 'normal'>
@@ -170,6 +175,7 @@ export interface Person {
   readonly email: string | null
   readonly admin: boolean
   readonly vetoes: readonly Veto[]
+  /** Her old Ajustes, until her file is next saved (#1300). */
   readonly adjustments: readonly Adjustment[]
   readonly openQuestions: readonly OpenQuestion[]
   /** The imports' records, as read: the import tickets give them a type. */
@@ -342,7 +348,6 @@ const groupPick = (g: Groups): GroupPick => ({
 
 interface SectionItems {
   readonly vetoes: Veto
-  readonly adjustments: Adjustment
   readonly open_questions: OpenQuestion
   readonly stated: Statement
   readonly reports: Statement
@@ -415,33 +420,6 @@ const vetoes: SectionRules<Veto> = {
     Effect.map(swapped(person.vetoes, veto, next), (vetoes) => ({
       ...person,
       vetoes,
-    })),
-}
-
-const adjustments: SectionRules<Adjustment> = {
-  read: (person) => Effect.succeed(person.adjustments),
-  // One per link: the new one replaces the old.
-  add: (person, adjustment) =>
-    Effect.succeed(
-      person.adjustments.some((a) => equal(a, adjustment))
-        ? null
-        : {
-            ...person,
-            adjustments: [
-              ...person.adjustments.filter((a) => a.link !== adjustment.link),
-              adjustment,
-            ],
-          },
-    ),
-  remove: (person, adjustment) =>
-    Effect.map(without(person.adjustments, adjustment), (rest) => ({
-      ...person,
-      adjustments: rest,
-    })),
-  replace: (person, adjustment, next) =>
-    Effect.map(swapped(person.adjustments, adjustment, next), (list) => ({
-      ...person,
-      adjustments: list,
     })),
 }
 
@@ -564,7 +542,6 @@ const bodySection = <A extends object>(
 
 const SECTIONS: { readonly [S in Section]: SectionRules<SectionItems[S]> } = {
   vetoes,
-  adjustments,
   open_questions: openQuestions,
   stated: bodySection('Declarados', STATEMENT_LINE, statement, statementLine),
   reports: bodySection('Relatos', STATEMENT_LINE, statement, statementLine),

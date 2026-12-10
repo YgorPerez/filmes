@@ -1,7 +1,9 @@
 // Como o app escolhe on the web (#1000): the screen reads her settings, the
 // form saves what she picked (only what is off the default stays), "Voltar
 // ao padrão" takes them all back, and a value the engine refuses or a post
-// from elsewhere changes nothing. The real engine over the fixture.
+// from elsewhere changes nothing; a Dono sets them for another Pessoa, and
+// an elo's preview writes nothing (#1300). The real engine over the
+// fixture.
 import { choiceSettings, makeEngine, type Engine } from '@filmes/engine'
 import { expect, it } from 'vite-plus/test'
 import {
@@ -9,7 +11,11 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { Route as Post } from '#/routes/meu-gosto/como-escolhe/enviar'
-import { choiceSettingsAction, choiceSettingsPage } from './choice-settings'
+import {
+  choiceSettingsAction,
+  choiceSettingsPage,
+  linkWeightPreview,
+} from './choice-settings'
 
 const ORIGIN = 'http://localhost'
 const BRUNO = {
@@ -137,4 +143,34 @@ it('the route sends a POST with no login to the login', async () => {
 
   expect(response.status).toBe(303)
   expect(response.headers.get('Location')).toBe('/entrar')
+})
+
+it('a Dono sets them for another Pessoa, and comes back to her screen', async () => {
+  const fixture = useFixture()
+
+  const answer = await send(fixture, { pessoa: 'iara', 'link-cast': '0' })
+
+  expect(answer.headers.get('location')).toBe(
+    '/meu-gosto/como-escolhe?pessoa=iara&feito=salvo',
+  )
+  expect(
+    (await fixture.ok(choiceSettings({ person: 'iara' }))).settings,
+  ).toEqual({ links: { cast: 0 } })
+  expect(await savedOf(fixture)).toEqual({})
+})
+
+it("an elo's preview gives her top 10 now and with the weight, saving nothing", async () => {
+  const fixture = useFixture()
+
+  const preview = await withEngine(fixture, (engine) =>
+    linkWeightPreview(engine, BRUNO, {
+      person: 'bruno',
+      link: 'director',
+      weight: 0,
+    }),
+  )
+
+  expect(preview).toMatchObject({ link: 'director', from: 1, weight: 0 })
+  expect(preview?.now.length).toBeGreaterThan(0)
+  expect(await savedOf(fixture)).toEqual({})
 })

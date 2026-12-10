@@ -5,7 +5,7 @@
 // engine reads them here into its English names, and a test keeps every map
 // equal to Python's names (`test/python-names.ts`).
 
-import type { Kind, Level, Link } from '../evidence/strength.ts'
+import type { Kind, Link } from '../evidence/strength.ts'
 
 /** `tipo` of `notas`, `ja_visto`, `declarados`, `relatos`, `reacoes`. */
 const KIND: Readonly<Record<string, Kind>> = {
@@ -17,7 +17,7 @@ const KIND: Readonly<Record<string, Kind>> = {
   palpite: 'guess',
 }
 
-/** `predicado` of `arestas` for each content link (`elo` of `ajustes`). */
+/** `predicado` of `arestas` for each content link. */
 export const LINK_PREDICATE: Readonly<Record<Link, string>> = {
   director: 'diretor',
   writer: 'roteiro',
@@ -30,14 +30,6 @@ export const LINK_PREDICATE: Readonly<Record<Link, string>> = {
   producer: 'produtor',
   // A Série de TV's creator, Wikidata's P170 (#509).
   creator: 'criador',
-}
-
-/** `nivel` of `ajustes`. */
-const LEVEL: Readonly<Record<string, Level>> = {
-  nada: 'none',
-  pouco: 'low',
-  normal: 'normal',
-  muito: 'high',
 }
 
 /** A tag group key, as `vetos.alvo` stores it, and its `tag_vetoes.toml`
@@ -61,10 +53,7 @@ const read = <A extends string>(
 /** The Kind of a stored `tipo`. */
 export const kindOf = (value: string): Kind => read(KIND, 'tipo', value)
 
-/** The Level of a stored `nivel`. */
-export const levelOf = (value: string): Level => read(LEVEL, 'nivel', value)
-
-/** The link of a stored `elo` or `predicado`; `undefined` for a predicate
+/** The link of a stored `predicado`; `undefined` for a predicate
  * that is not a content link (`pais`, `lista`...). */
 export const linkOf = (predicate: string): Link | undefined =>
   (Object.keys(LINK_PREDICATE) as Link[]).find(

@@ -23,7 +23,7 @@ const BETO: Owner = {
 
 const COUNTS = {
   vetoes: 1,
-  adjustments: 0,
+  links: 0,
   stated: 0,
   seen: 12,
   groupPicks: 0,

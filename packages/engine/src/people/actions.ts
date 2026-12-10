@@ -35,7 +35,6 @@ import {
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
 import {
-  adjustmentId,
   onlyGenre,
   questionId,
   ratingKindFromDb,
@@ -63,7 +62,6 @@ import {
   addItem,
   childAgeOn,
   items,
-  type Adjustment,
   type OpenQuestion,
   type Person,
   type Seen,
@@ -105,13 +103,6 @@ export interface VetoJson {
   readonly date: string
   /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
-  readonly factId: string
-}
-
-export interface AdjustmentJson {
-  readonly link: Adjustment['link']
-  readonly level: Adjustment['level']
-  readonly date: string
   readonly factId: string
 }
 
@@ -169,7 +160,6 @@ export interface RatingJson {
 
 export interface PersonView extends PersonSummary {
   readonly vetoes: readonly VetoJson[]
-  readonly adjustments: readonly AdjustmentJson[]
   /** From her file, then the imported ones and the Feedback comments. */
   readonly stated: readonly StatementJson[]
   readonly reports: readonly StatementJson[]
@@ -211,16 +201,6 @@ export const vetoJson = (slug: string, veto: Veto): VetoJson => ({
   date: veto.date,
   ...editedOf(veto),
   factId: vetoId(slug, veto),
-})
-
-export const adjustmentJson = (
-  slug: string,
-  adjustment: Adjustment,
-): AdjustmentJson => ({
-  link: adjustment.link,
-  level: adjustment.level,
-  date: adjustment.date,
-  factId: adjustmentId(slug, adjustment),
 })
 
 export const openQuestionJson = (
@@ -449,7 +429,6 @@ export const personView = (
     const view = {
       ...summary(person),
       vetoes: person.vetoes.map((v) => vetoJson(slug, v)),
-      adjustments: person.adjustments.map((a) => adjustmentJson(slug, a)),
       stated,
       reports,
       seen,

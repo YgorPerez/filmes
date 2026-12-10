@@ -1,4 +1,4 @@
-// The rest of the `pessoa` actions (ticket #88): `vetar`, `ajustar`,
+// The rest of the `pessoa` actions (ticket #88): `vetar`, the old Ajuste,
 // `pular`, `perguntas` and `remover`. The pytest twins are the `vetar` parts
 // of tests/test_pessoa.py, tests/test_perguntas_abertas.py,
 // tests/test_pessoa_remover.py (but the Feedback comment, which waits for
@@ -11,7 +11,7 @@ import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   parseYaml,
-  personAdjust,
+  choiceSettings,
   personCreate,
   personQuestions,
   personRemove,
@@ -79,7 +79,6 @@ const ana = (fixture: Fixture) =>
 
 const PERSON_ROWS = [
   'SELECT * FROM vetos ORDER BY fato_id',
-  'SELECT * FROM ajustes ORDER BY fato_id',
   'SELECT * FROM perguntas_abertas ORDER BY fato_id',
   'SELECT * FROM declarados ORDER BY fato_id',
   'SELECT * FROM relatos ORDER BY fato_id',
@@ -273,88 +272,29 @@ describe('pessoa vetar', () => {
   })
 })
 
-describe('pessoa ajustar', () => {
-  test('keeps the Ajuste in the file and the database; normal undoes it', async () => {
+describe('the old Ajuste (#1300)', () => {
+  test('reads as her elo weight and is folded into settings on the next save', async () => {
     const fixture = useFixture()
-
-    const set = await fixture.ok(
-      personAdjust({ person: 'bruno', link: 'cast', level: 'none' }),
+    fixture.docs.write(
+      file('bruno'),
+      read(fixture, 'bruno').replace(
+        '---\n',
+        "---\nadjustments:\n- {link: cast, level: none, date: '2026-11-01'}\n- {link: writer, level: low, date: '2026-11-01'}\n",
+      ),
     )
 
-    expect([set.adjustment.link, set.adjustment.level, set.new]).toEqual([
-      'cast',
-      'none',
-      true,
-    ])
-    expect(plain(frontmatter(fixture, 'bruno').adjustments)).toEqual([
-      { link: 'cast', level: 'none', date: '2026-11-20' },
-    ])
     expect(
-      await query(fixture, 'SELECT pessoa, elo, nivel FROM ajustes'),
-    ).toEqual([{ pessoa: 'bruno', elo: 'elenco', nivel: 'nada' }])
+      (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
+    ).toEqual({ links: { writer: 0.4, cast: 0 } })
 
-    const normal = await fixture.ok(
-      personAdjust({ person: 'bruno', link: 'cast', level: 'normal' }),
+    await fixture.ok(
+      personVeto({ person: 'bruno', text: 'nada', target: FAROL }),
     )
 
-    expect(normal).toEqual({
-      person: 'bruno',
-      adjustment: { link: 'cast', level: 'normal' },
-      new: true,
-    })
     expect(frontmatter(fixture, 'bruno')).not.toHaveProperty('adjustments')
-    expect((await fixture.ok(personView('bruno'))).adjustments).toEqual([])
-    expect(await query(fixture, 'SELECT * FROM ajustes')).toEqual([])
-  })
-
-  test('normal without an Ajuste changes nothing', async () => {
-    const fixture = useFixture()
-    const before = read(fixture, 'bruno')
-
-    const result = await fixture.ok(
-      personAdjust({
-        person: 'bruno',
-        link: 'cast',
-        level: 'normal',
-        date: 'x',
-      }),
-    )
-
-    expect(result.new).toBe(false)
-    expect(read(fixture, 'bruno')).toBe(before)
-  })
-})
-
-describe('pessoa ajustar', () => {
-  test('a new level of the same link replaces the old one; the same level is not new', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
-      personAdjust({ person: 'bruno', link: 'cast', level: 'none' }),
-    )
-
-    await fixture.ok(
-      personAdjust({ person: 'bruno', link: 'cast', level: 'high' }),
-    )
-    const again = await fixture.ok(
-      personAdjust({
-        person: 'bruno',
-        link: 'cast',
-        level: 'high',
-        date: '2026-12-01',
-      }),
-    )
-
-    expect(again.new).toBe(false)
-    expect(again.adjustment).toMatchObject({
-      level: 'high',
-      date: '2026-11-20',
+    expect(plain(frontmatter(fixture, 'bruno').settings)).toEqual({
+      links: { writer: 0.4, cast: 0.0 },
     })
-    expect(
-      (await fixture.ok(personView('bruno'))).adjustments.map((a) => a.level),
-    ).toEqual(['high'])
-    expect(await query(fixture, 'SELECT elo, nivel FROM ajustes')).toEqual([
-      { elo: 'elenco', nivel: 'muito' },
-    ])
   })
 })
 
@@ -832,9 +772,6 @@ describe('pessoa remover', () => {
       personReport({ person: 'teo', text: 'gosta de comédia', target: COMEDY }),
     )
     await fixture.ok(personSeen({ person: 'teo', film: PEQUENOS_MILAGRES }))
-    await fixture.ok(
-      personAdjust({ person: 'ana', link: 'genre', level: 'low' }),
-    )
     await fixture.ok(
       personVeto({
         person: 'ana',

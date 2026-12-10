@@ -6,7 +6,7 @@ import {
 import { SegmentedLinks } from './ds/segmented-links'
 import { MY_TASTE_TABS_COPY } from './my-taste-tabs.copy'
 
-// Meu gosto's tabs (#926): Gosto, Ajustes, Dados e apps, Avisos, Conta,
+// Meu gosto's tabs (#926): Gosto, O que você disse (#1300), Dados e apps, Avisos, Conta,
 // each a link (`?aba=`), so switching works without the JavaScript, as the
 // Estatísticas' year tabs; with it, the router opens them (`data-route`,
 // #1041). The one open is marked, `aria-current`. A

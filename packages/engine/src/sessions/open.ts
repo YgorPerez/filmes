@@ -46,7 +46,7 @@ import {
 import type { TitleKind } from '../recommendation/candidates.ts'
 import {
   isEmpty,
-  type ChoiceSettings,
+  type UsedSettings,
 } from '../recommendation/choice-settings.ts'
 import type { Panel } from '../recommendation/panel.ts'
 import { filmReason } from '../recommendation/reason.ts'
@@ -154,7 +154,7 @@ export const sessionContext = (
   constraints: ReadonlyArray<Constraint>,
   kind: TitleKind = 'film',
   panel?: Panel,
-  settings?: ChoiceSettings,
+  settings?: UsedSettings,
 ): YamlValue => {
   const duration = constraints.find((c) => c.name === 'duration')
   const maxDuration = duration?.toJson()['maxMinutes'] ?? null
@@ -167,8 +167,9 @@ export const sessionContext = (
     // Only the steps off the default (#481), and nothing when all are.
     panel:
       panel !== undefined && Object.keys(panel).length > 0 ? panel : undefined,
-    // Como o app escolhe (#1000): the merged values the list used, off the
-    // default; nothing when every Presente is at the default.
+    // Como o app escolhe (#1000): the merged values the list used and each
+    // Presente's elo weights (#1300), off the default; nothing when every
+    // Presente is at the default.
     settings:
       settings !== undefined && !isEmpty(settings) ? settings : undefined,
   })

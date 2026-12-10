@@ -6,16 +6,6 @@ import {
 } from '#/content/person-action'
 import { PEOPLE } from './people.copy'
 
-type Link =
-  | 'director'
-  | 'writer'
-  | 'cast'
-  | 'series'
-  | 'genre'
-  | 'cinematography'
-  | 'producer'
-  | 'creator'
-type Level = 'none' | 'low' | 'normal' | 'high'
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
 type Strength = 'strong' | 'moderate' | 'weak' | 'guess'
 
@@ -128,7 +118,7 @@ export const PERSON = {
       ask: (name: string) => `Pedir um filme com ${name}`,
     },
   },
-  /** The fold of what fine-tunes her taste: Ajustes, Declarados, Relatos,
+  /** The fold of what fine-tunes her taste: Declarados, Relatos,
    * Acesso. */
   refine: (titles: readonly string[]) => listed(titles),
   sessions: {
@@ -313,7 +303,6 @@ export const PERSON = {
     ({
       gravado: 'Salvo.',
       igual: 'Já estava assim.',
-      ajustado: 'Ajuste salvo.',
       removido: 'Tirado.',
       editado: 'Editado.',
       pulada: 'Pergunta pulada. Ela volta uma vez, quando o assunto aparecer.',
@@ -403,35 +392,14 @@ export const PERSON = {
     /** The new Veto's button names what it saves (#1239). */
     save: 'Salvar Veto',
   },
-  adjustments: {
-    title: 'Ajustes',
-    lead: (name: string) =>
-      `O quanto conta, para ${name}, um filme ter a mesma direção, o mesmo elenco ou o mesmo gênero de outro. O que foi dito sobre um nome continua valendo.`,
-    ownLead:
-      'O quanto conta, para você, um filme ter a mesma direção, o mesmo elenco ou o mesmo gênero de outro. O que você disse sobre um nome continua valendo.',
-    /** What each level does, one line (#273), with the steps' names of
-     * Como o app escolhe (#1044). */
-    levelsHint:
-      'Não conta: essa ligação não pesa · Menos: conta metade e pesa como motivo mais fraco · Mais: conta uma vez e meia',
-    /** Como o app escolhe sets the same elos for the list (#1044): which
-     * one wins, and the way there. */
-    choice: {
-      text: 'Como o app escolhe dá o peso de cada ligação na lista; o Ajuste vale em cima dele, só para o seu gosto.',
-      link: 'Ver Como o app escolhe',
-    },
-    /** The two groups of Ajustes (#273): who made the film, and what it
-     * is. */
-    groups: {
-      people: 'Pessoas do filme',
-      film: 'Do filme',
-    },
-    changed: (n: number) =>
-      n === 1 ? '1 fora do padrão' : `${n} fora do padrão`,
-    noneChanged: 'todos no padrão',
-    /** Beside the Ajuste just saved, after its ✓. */
-    saved: 'Ajuste salvo',
-    level: (link: string) => `Ajuste de ${link}`,
-    change: 'Mudar',
+  /** The way to Como o app escolhe, where the elo weights took the place
+   * of the Ajustes (#1300). */
+  choice: {
+    ownText:
+      'Quanto pesa ter a mesma direção, o mesmo elenco ou o mesmo gênero de um filme de que você gostou fica em Como o app escolhe.',
+    text: (name: string) =>
+      `Quanto pesa, para ${name}, ter a mesma direção, o mesmo elenco ou o mesmo gênero de um filme de que gostou fica em Como o app escolhe.`,
+    link: 'Ver Como o app escolhe',
   },
   stated: {
     title: 'Declarados',
@@ -475,35 +443,6 @@ export const PERSON = {
     revoking: 'Tirando…',
   },
 
-  /** The Ajustes, in their two groups (#273): who made the film, then
-   * what the film is. */
-  links: {
-    director: 'direção',
-    writer: 'roteiro',
-    cast: 'elenco',
-    cinematography: 'fotografia',
-    producer: 'produção',
-    creator: 'criação',
-    series: 'série',
-    genre: 'gênero',
-  } satisfies Record<Link, string>,
-  linkGroups: {
-    people: [
-      'director',
-      'writer',
-      'cast',
-      'cinematography',
-      'producer',
-      'creator',
-    ],
-    film: ['series', 'genre'],
-  } satisfies Record<'people' | 'film', readonly Link[]>,
-  levels: {
-    none: 'Não conta',
-    low: 'Menos',
-    normal: 'Padrão',
-    high: 'Mais',
-  } satisfies Record<Level, string>,
   reactions: {
     love: 'ama',
     like: 'gosta de',

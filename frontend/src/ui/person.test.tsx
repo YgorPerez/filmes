@@ -80,9 +80,6 @@ const IARA: PersonPage = {
       factId: 'vetos:1',
     },
   ],
-  adjustments: [
-    { link: 'cast', level: 'none', date: '2026-11-18', factId: 'ajustes:1' },
-  ],
   stated: [
     {
       text: 'adoro os filmes dela',
@@ -400,31 +397,6 @@ describe('PersonScreen forms', () => {
     show()
   })
 
-  it('changes an Ajuste, starting from the level she has', async () => {
-    const user = userEvent.setup()
-    const picker = (link: string) =>
-      screen.getByRole('group', {
-        name: new RegExp(`^${PERSON.adjustments.level(link)}`),
-      })
-    const cast = picker(PERSON.links.cast)
-    expect(
-      within(cast).getByRole('radio', { name: PERSON.levels.none }),
-    ).toHaveProperty('checked', true)
-    expect(
-      within(picker(PERSON.links.director)).getByRole('radio', {
-        name: PERSON.levels.normal,
-      }),
-    ).toHaveProperty('checked', true)
-    await user.click(
-      within(cast).getByRole('radio', { name: PERSON.levels.high }),
-    )
-    expect(posted(cast.closest('form')!)).toEqual({
-      kind: 'adjust',
-      link: 'cast',
-      level: 'high',
-    })
-  })
-
   it('answers an open question about an entity, with a reaction', async () => {
     const question = IARA.openQuestions[0]!
     const user = userEvent.setup()
@@ -659,15 +631,15 @@ describe('PersonScreen', () => {
   it("has no Relato form on the logged-in Dono's own page: what he says is Declarado", () => {
     const own = { ...IARA, person: 'bruno', name: 'Bruno', owner: true }
     render(
-      <PersonScreen slug="bruno" page={{ ...own, reports: [] }} tab="afinar" />,
+      <PersonScreen slug="bruno" page={{ ...own, reports: [] }} tab="disse" />,
     )
     expect(
       screen.queryByRole('region', { name: PERSON.reports.title }),
     ).toBeNull()
     cleanup()
-    // What another Dono told of his taste, he sees, on Meu gosto's Ajustes
-    // (#1044); he cannot add to it.
-    render(<PersonScreen slug="bruno" page={own} tab="afinar" />)
+    // What another Dono told of his taste, he sees, on Meu gosto's O que você
+    // disse (#1300); he cannot add to it.
+    render(<PersonScreen slug="bruno" page={own} tab="disse" />)
     const reports = section(PERSON.reports.title)
     expect(within(reports).getByText('“odeia filme lento”')).toBeTruthy()
     expect(within(reports).queryByText(PERSON.reports.add)).toBeNull()
@@ -786,7 +758,6 @@ const MY_PAGE: PersonPage = {
   owner: true,
   vetoes: [],
   openQuestions: [],
-  adjustments: [],
   seen: [
     {
       film: 'tt9000401',
@@ -887,40 +858,28 @@ it('says a Letterboxd tag in words', () => {
         ...MY_PAGE,
         stated: [{ ...IARA.stated[1]!, text: 'tag: chuva' }],
       }}
-      tab="afinar"
+      tab="disse"
     />,
   )
   expect(screen.getByText('Marcou com a tag “chuva”')).toBeTruthy()
   expect(screen.queryByText(/tag: chuva/)).toBeNull()
 })
 
-it('shows the empty Já vistos as a slip with its add fold, and says the Ajustes are all normal', () => {
+it('shows the empty Já vistos as a slip with its add fold, and the Vetos in O que você disse', () => {
   render(<PersonScreen slug="bruno" page={MY_PAGE} />)
   const seen = section(PERSON.seen.title)
   expect(within(seen).getByText(PERSON.seen.empty)).toBeTruthy()
   expect(within(seen).getByText(PERSON.seen.add)).toBeTruthy()
-  // The Ajustes are their own tab (#1044), with the way to Como o app
-  // escolhe, which tunes the same elos.
-  expect(
-    screen.queryByRole('region', { name: PERSON.adjustments.title }),
-  ).toBeNull()
+  // The Vetos, Declarados and Relatos are their own tab (#1300), with the
+  // way to Como o app escolhe, where the Ajustes went.
+  expect(screen.queryByRole('region', { name: PERSON.vetoes.title })).toBeNull()
   cleanup()
-  render(<PersonScreen slug="bruno" page={MY_PAGE} tab="afinar" />)
+  render(<PersonScreen slug="bruno" page={MY_PAGE} tab="disse" />)
+  expect(section(PERSON.vetoes.title)).toBeTruthy()
   expect(
-    within(section(PERSON.adjustments.title))
-      .getByRole('link', { name: PERSON.adjustments.choice.link })
-      .getAttribute('href'),
+    screen.getByRole('link', { name: PERSON.choice.link }).getAttribute('href'),
   ).toBe('/meu-gosto/como-escolhe')
-  expect(
-    within(section(PERSON.adjustments.title)).getByText(
-      PERSON.adjustments.noneChanged,
-    ),
-  ).toBeTruthy()
-  expect(
-    within(section(PERSON.adjustments.title)).getByText(
-      PERSON.adjustments.ownLead,
-    ),
-  ).toBeTruthy()
+  expect(screen.getByText(PERSON.choice.ownText)).toBeTruthy()
 })
 
 it('leaves her site Notas out of Já vistos', () => {
@@ -1030,43 +989,27 @@ it('names the next step once she has the Notas of the goal (#923)', () => {
 })
 
 describe('Meu gosto in the second person', () => {
-  it('shows a moved Ajuste, the others in one row, and speaks to her in the notice', () => {
+  it('shows what she said in one row, and speaks to her in the notice', () => {
     render(
       <PersonScreen
         slug="bruno"
-        page={{
-          ...MY_PAGE,
-          vetoes: IARA.vetoes,
-          adjustments: IARA.adjustments,
-        }}
+        page={{ ...MY_PAGE, vetoes: IARA.vetoes }}
         notice="gravado"
       />,
     )
     expect(screen.getByText(PERSON.notices('Bruno').gravado)).toBeTruthy()
-    expect(
-      within(screen.getByRole('navigation', { name: PERSON.contents }))
-        .getAllByRole('link')
-        .map((a) => a.textContent),
-    ).toEqual(['Vetos 1', 'Declarados 2', 'Relatos 1', 'Ajustes 1'])
-    // The Ajustes, Declarados and Relatos are on their own tab (#1044).
-    expect(
-      within(screen.getByRole('navigation', { name: PERSON.contents }))
-        .getByRole('link', { name: 'Ajustes 1' })
-        .getAttribute('href'),
-    ).toBe('/meu-gosto?aba=afinar#ajustes')
-    cleanup()
-    render(
-      <PersonScreen
-        slug="bruno"
-        page={{ ...MY_PAGE, adjustments: IARA.adjustments }}
-        tab="afinar"
-      />,
+    const contents = within(
+      screen.getByRole('navigation', { name: PERSON.contents }),
     )
+    expect(contents.getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'Vetos 1',
+      'Declarados 2',
+      'Relatos 1',
+    ])
+    // The Vetos, Declarados and Relatos are on O que você disse (#1300).
     expect(
-      within(section(PERSON.adjustments.title)).getByText(
-        PERSON.adjustments.changed(1),
-      ),
-    ).toBeTruthy()
+      contents.getByRole('link', { name: 'Vetos 1' }).getAttribute('href'),
+    ).toBe('/meu-gosto?aba=disse#vetos')
   })
 })
 
@@ -1075,7 +1018,6 @@ const IARA_OWN: PersonPage = {
   ...IARA,
   viewer: { person: 'iara', name: 'Iara', admin: false },
   vetoes: [],
-  adjustments: [],
   stated: [],
   reports: [],
   seen: [],
