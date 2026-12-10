@@ -64,13 +64,16 @@ export const TraktConnected: Story = {
   },
 }
 
-/** Not connected: the line that says to connect first. */
+/** Not connected: the line that says to connect first, and the way to
+ * connect next to it (#1363). */
 export const TraktNotConnected: Story = {
   render: () => <TraktSend slug="bruno" connected={false} />,
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(IMPORT_EXPORT.trakt.connect)).toBeVisible()
     await expect(
-      within(canvasElement).getByText(IMPORT_EXPORT.trakt.connect),
-    ).toBeVisible()
+      canvas.getByRole('link', { name: IMPORT_EXPORT.trakt.connectLabel }),
+    ).toHaveAttribute('href', '/trakt')
   },
 }
 

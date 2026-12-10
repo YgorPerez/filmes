@@ -11,7 +11,8 @@ import { withMergedClasses } from './class-merge'
 // screen). `big` is the same velvet at the whole width, 52px tall. `option`
 // is every other action, the room's secondary: a 1.5px `rule-strong`
 // outline on `surface`; pressed (`aria-pressed`), the one chosen look
-// (`ds/chosen.ts`, #1215): the velvet, 2px, in bold. `commit` is the secondary in bold, for the decisive
+// (`ds/chosen.ts`, #1215, #1350): the velvet outline, 2px, on the light
+// velvet, in ink and bold. `commit` is the secondary in bold, for the decisive
 // step of a form. `link` is "Pular", "Retomar" and the smaller actions: no
 // box, `ink-2`, underlined. Only `primary` and `big` name the room's
 // colours: the neutrals keep the old names, which the bridge
@@ -24,11 +25,12 @@ const variants = cva(
   {
     variants: {
       variant: {
+        // Disabled, neutral: a faded velvet read as chosen (#1350).
         primary:
-          'rounded-md bg-brand px-xl text-control-m text-on-brand hover:brightness-110',
-        big: 'min-h-13 w-full rounded-md bg-brand px-3xl text-control-m text-on-brand hover:brightness-110',
+          'rounded-md bg-brand px-xl text-control-m text-on-brand hover:brightness-110 disabled:bg-sunken disabled:text-fg-2 disabled:hover:brightness-100',
+        big: 'min-h-13 w-full rounded-md bg-brand px-3xl text-control-m text-on-brand hover:brightness-110 disabled:bg-sunken disabled:text-fg-2 disabled:hover:brightness-100',
         option:
-          'rounded-md border-(length:--border-width-stroke) border-rule-strong bg-surface px-xl text-control-m text-ink hover:border-ink aria-pressed:border-2 aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand aria-pressed:font-bold aria-pressed:hover:border-brand',
+          'rounded-md border-(length:--border-width-stroke) border-rule-strong bg-surface px-xl text-control-m text-ink hover:border-ink aria-pressed:border-2 aria-pressed:border-brand aria-pressed:bg-brand-tint aria-pressed:text-fg aria-pressed:font-bold aria-pressed:hover:border-brand',
         // The step a form exists for when the screen's one velvet is taken
         // or too loud (#330: "Gravar" of an edit, "Tirar de vez"): the
         // secondary in bold. Never the pressed look, which says chosen:

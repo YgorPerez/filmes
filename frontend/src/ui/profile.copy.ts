@@ -1,6 +1,7 @@
 // The words of the Perfil (#594): `/u/<handle>` and Meu gosto's switch.
 
 import { SPOILER } from './kit/spoiler-fold.copy'
+import { ratingText } from './ds/nota'
 
 /** "1 entrada", "3 entradas". */
 const count = (n: number, one: string, many: string) =>
@@ -35,8 +36,8 @@ export const PROFILE = {
   diary: {
     title: 'Diário',
     forgotten: 'não lembra quando',
-    rating: (n: number) => `${n}/10`,
-    ratingLabel: (n: number) => `nota ${n} de 10`,
+    rating: ratingText,
+    ratingLabel: (n: number) => `nota ${ratingText(n)}`,
     rewatched: 'revisto',
     /** Her private entry, on her own Perfil (#1044). */
     onlyYou: 'só você',

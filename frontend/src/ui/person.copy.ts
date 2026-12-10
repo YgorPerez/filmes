@@ -5,6 +5,7 @@ import {
   type PersonRefusal,
 } from '#/content/person-action'
 import { PEOPLE } from './people.copy'
+import { ratingFromFive } from './ds/nota'
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
 type Strength = 'strong' | 'moderate' | 'weak' | 'guess'
@@ -23,21 +24,9 @@ const likedParts = (genres: readonly string[], directors: readonly string[]) =>
 const escapeRegExp = (text: string) =>
   text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** The kinds of what she said of her taste, one and many (#972). */
-const SAID_ONE = {
-  vetos: 'Veto',
-  declarados: 'Declarado',
-  relatos: 'Relato',
-  vistos: 'Já visto',
-} as const
-const SAID_MANY = {
-  vetos: 'Vetos',
-  declarados: 'Declarados',
-  relatos: 'Relatos',
-  vistos: 'Já vistos',
-} as const
-
 export const PERSON = {
+  /** A long list's fold, under its first five (#1230, #1364). */
+  seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
   back: 'Pessoas',
   myTaste: 'Meu gosto',
   /** Meu gosto's line under the h1: the name the Sessões give her. */
@@ -62,15 +51,6 @@ export const PERSON = {
      * its label (#274). */
     likes: (genres: readonly string[], directors: readonly string[]) =>
       `Pelas suas Notas, você gosta ${likedParts(genres, directors)}.`,
-    said: 'O que você disse',
-    /** One part of what she said, the noun agreeing with the number
-     * (#972): "1 Já visto", "3 Já vistos". */
-    saidPart: (
-      part: 'vetos' | 'declarados' | 'relatos' | 'vistos',
-      n: number,
-    ) =>
-      `${n.toLocaleString('pt-BR')} ${(n === 1 ? SAID_ONE : SAID_MANY)[part]}`,
-    nothingSaid: 'Nada dito ainda sobre o seu gosto.',
     /** The next step, a button as on another Pessoa's page (#273). */
     steps: {
       rate: 'Dar notas a filmes que você viu',
@@ -78,8 +58,8 @@ export const PERSON = {
       questions: 'Responder as perguntas abertas',
       queue: (n: number) =>
         n === 1
-          ? 'Dizer qual é o filme que espera na fila'
-          : `Dizer quais são os ${n} filmes que esperam na fila`,
+          ? 'Resolver 1 filme da importação'
+          : `Resolver ${n.toLocaleString('pt-BR')} filmes da importação`,
       ask: 'Pedir um filme para hoje',
     },
   },
@@ -169,10 +149,17 @@ export const PERSON = {
     title: 'Notas',
     /** A Pessoa she keeps, below the ruler's minimum (#571). */
     ratingMode: (name: string) => `Avaliar o que ${name} já viu`,
-    predictionError: (error: number, films: number) => {
+    /** How far the Nota prevista misses, said as a person would (#1364):
+     * `name` null on Meu gosto, where it speaks to her. */
+    predictionError: (error: number, films: number, name: string | null) => {
       const rounded = Math.round(error * 10) / 10
       const points = rounded < 2 ? 'ponto' : 'pontos'
-      return `a previsão erra ${rounded.toLocaleString('pt-BR')} ${points} em média, em ${films.toLocaleString('pt-BR')} filmes`
+      const who = name === null ? 'você avaliou' : `${name} avaliou`
+      const these =
+        films === 1
+          ? 'No 1 filme'
+          : `Nos ${films.toLocaleString('pt-BR')} filmes`
+      return `${these} que ${who}, a gente errou por ${rounded.toLocaleString('pt-BR')} ${points}, em média.`
     },
     rate: 'Dar notas',
     /** Her Diário (#593), beside Dar notas. */
@@ -208,8 +195,12 @@ export const PERSON = {
      * asked, which the list shows and the count leaves out. */
     apart: (all: number, scale: number, own: boolean) => {
       const rest = all - scale
-      const these = `${scale.toLocaleString('pt-BR')} ${scale === 1 ? 'conta' : 'contam'} ${own ? 'na sua escala' : 'na escala dela'}`
-      return `${these}; ${rest === 1 ? 'mais 1 veio' : `mais ${rest.toLocaleString('pt-BR')} vieram`} de uma conversa, de um Relato ou das Perguntas par a par.`
+      const notes = `${scale.toLocaleString('pt-BR')} ${scale === 1 ? 'nota' : 'notas'}`
+      const others =
+        rest === 1
+          ? 'Outra veio de conversas e perguntas e não entra'
+          : `Outras ${rest.toLocaleString('pt-BR')} vieram de conversas e perguntas e não entram`
+      return `${notes} ${own ? (scale === 1 ? 'sua' : 'suas') : 'dela'}. ${others} ${own ? 'na sua escala' : 'na escala dela'}.`
     },
     empty: (own: boolean, name: string) =>
       own
@@ -424,8 +415,6 @@ export const PERSON = {
     empty:
       'Nenhum filme visto sem Nota. Os que têm Nota já contam como vistos.',
     add: 'Acrescentar Já visto',
-    /** The long list's fold (#1230). */
-    list: (n: number) => `Ver os ${n.toLocaleString('pt-BR')} Já vistos`,
     source: 'conversa com o Dono',
   },
   access: {
@@ -473,9 +462,9 @@ export const PERSON = {
   /** An engine label in plain words: "tag: chuva" is the tag “chuva”. */
   plainLabel: (label: string) => label.replace(/^tag: (.+)$/, 'a tag “$1”'),
   /** A Nota on the 1 to 10 scale she gives it on (the rating screen, the
-   * Cartaz's Já vi): the engine keeps it from 0,5 to 5, so 4.5 is "nota 9"
+   * Cartaz's Já vi): the engine keeps it from 0,5 to 5, so 4.5 is "nota 9 de 10"
    * (#268). */
-  ratingText: (rating: number) => `nota ${tenScale(rating)}`,
+  ratingText: (rating: number) => `nota ${ratingFromFive(rating)}`,
   sourceText,
   /** Where a Nota came from, by its service on the page of the Pessoa
    * (`name`), with the stars it had there when the source rates on 5:
@@ -524,10 +513,6 @@ export const PERSON = {
  * chat, is not one to show. */
 const namesOnly = (aliases: readonly string[]) =>
   aliases.filter((alias) => alias.trim().toLowerCase() !== 'eu')
-
-/** The Nota of 0,5 to 5 the engine keeps, on the scale of 1 to 10. */
-const tenScale = (rating: number) =>
-  String(Math.round(rating * 20) / 10).replace('.', ',')
 
 /** "Vetos, Declarados e Relatos". */
 const listed = (titles: readonly string[]) =>

@@ -349,7 +349,7 @@ describe('feedbackDraft', () => {
 describe('the pages', () => {
   it('shows the open Session with its Presentes’ satisfaction', async () => {
     const line =
-      'Quim: 0% nas últimas Sessões (deu 1 de 10 a Casa Cheia); você, 100%'
+      'Nas últimas noites, Quim gostou menos (deu 1 de 10 a Casa Cheia). A escolha puxa para o lado de Quim.'
     const { feedback } = fake({
       satisfaction: {
         exitCode: 0,
@@ -503,7 +503,7 @@ describe('feedbackFromEngine', () => {
           person: 'bruno',
           name: 'Bruno',
           satisfaction: 0.1111,
-          line: 'Você: 11% nas últimas Sessões (deu 2 de 10 a Pequenos Milagres); Quim, 100%',
+          line: 'Nas últimas noites, você gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o seu lado.',
         },
         { person: 'quim', name: 'Quim', satisfaction: 1, line: null },
       ])

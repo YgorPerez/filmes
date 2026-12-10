@@ -2,8 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { readQueue } from '#/content/imports'
 import { moderationSearch } from '#/content/moderation-form'
 import {
-  MY_TASTE_TABS,
   myTasteTab,
+  myTasteTabParam,
   type MyTasteTab,
 } from '#/content/my-taste-tabs'
 import { readRestorePreview, restoreSearch } from '#/content/my-data-restore'
@@ -34,12 +34,13 @@ import { myModerationQuery, myPageQuery } from '#/ui/my-taste-queries'
 import { importsPath, MY_TASTE } from '#/content/paths'
 import { pendingShape } from '#/ui/page-pending'
 
-// Meu gosto: the logged-in Dono's own Pessoa page (map #218), in five tabs
+// Meu gosto: the logged-in Dono's own Pessoa page (map #218), in four tabs
 // (#926): Gosto (her glance, Favoritos, Notas, taste and Programas),
 // O que você disse (her Vetos, Declarados and Relatos, #1300), Dados e apps (the connector and the setup guide's leftovers,
 // Stremio, "Seus dados" with its download, #605, and restore, #642),
-// Avisos (#582) and Conta (her name, her Perfil's switch, #594, who keeps
-// her, whom she blocks, #604, and Excluir minha conta). Each tab loads only
+// and Conta (her name, her Perfil's switch, #594, her browsers' Avisos,
+// #582, in a tab of their own until #1364, who keeps her, whom she blocks,
+// #604, and Excluir minha conta). Each tab loads only
 // what it shows; the notice of her hidden Perfil is on every tab.
 
 /** What a tab loads besides her page and her Moderação. */
@@ -95,10 +96,14 @@ async function loadTab(tab: MyTasteTab, person: string, restaurar?: string) {
     // Her Vetos, Declarados and Relatos are in her page (#1300).
     case 'disse':
       return none
-    case 'avisos':
-      return { ...none, push: await readPushSettings() }
-    case 'conta':
-      return { ...none, profile: await readProfileSwitch() }
+    // Her browsers' Avisos are in Conta (#1364).
+    case 'conta': {
+      const [profile, push] = await Promise.all([
+        readProfileSwitch(),
+        readPushSettings(),
+      ])
+      return { ...none, profile, push }
+    }
   }
 }
 
@@ -107,8 +112,8 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     ...personSearch(search),
     ...showSearch(search),
     ...moderationSearch(search),
-    // The tab, when a link names it (#926).
-    aba: MY_TASTE_TABS.find((tab) => tab === search.aba),
+    // The tab, when a link names it (#926), an old name too (#1364).
+    aba: myTasteTabParam(search.aba),
     perfil: profileNotice(search.perfil),
     // What her "Programas" did (#635).
     programa: isProgramAnswer(search.programa) ? search.programa : undefined,

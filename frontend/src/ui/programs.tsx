@@ -12,10 +12,10 @@ import { presetSummary } from './preset-summary'
 import { buttonVariants } from './kit/button-variants'
 import { useFetchForm } from './kit/fetch-form'
 import { KitIcon as Icon } from './kit/icon'
+import { buttonClass } from './ds/button-class'
 import { Panel } from './ds/panel'
 import {
   Alert,
-  Disclosure,
   Item,
   Items,
   Meta,
@@ -28,8 +28,8 @@ import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './programs.copy'
 // A Dono's Programas (#635): "Salvar como Programa" in the session forms,
 // and Meu gosto's list, where each is edited or taken out. The list has
 // the ones the app comes with too (#1154): editing one makes her version
-// of it, excluding one hides it for her, and "Restaurar padrões" brings
-// them back.
+// of it, and "Restaurar padrões" brings them back as they came; only her
+// own have Excluir (#1364).
 
 const isSaveRefusal = (value: unknown): value is ProgramSaveRefusal =>
   (PROGRAM_SAVE_REFUSALS as readonly unknown[]).includes(value)
@@ -61,7 +61,7 @@ export function SaveProgram({
         className={buttonVariants({
           variant: 'option',
           className:
-            'w-fit list-none gap-sm border-dashed [&::-webkit-details-marker]:hidden',
+            'w-fit list-none gap-sm [&::-webkit-details-marker]:hidden',
         })}
       >
         <Icon
@@ -125,26 +125,38 @@ function Edit({
 }) {
   const { list } = PROGRAMS
   return (
-    <Disclosure summary={list.edit}>
-      <PresetFieldsForm
-        id={id}
-        action={PROGRAMS_ACTION}
-        label={list.editLabel(program.name)}
-        defaults={program.fields}
-        choices={choices}
-        submit={{ idle: list.editSubmit, busy: list.editSubmitting }}
+    // A plain button that opens the form under it (#1364): drawn as a
+    // field with a chevron, it read as a select.
+    <details>
+      <summary
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'w-fit list-none [&::-webkit-details-marker]:hidden',
+        })}
       >
-        <input type="hidden" name="acao" value="editar" />
-        <input type="hidden" name="anterior" value={program.name} />
-        <ActionTextField
-          name="nome"
-          label={list.name}
-          hint={PROGRAMS.save.nameHint}
-          defaultValue={program.name}
-          required
-        />
-      </PresetFieldsForm>
-    </Disclosure>
+        {list.edit}
+      </summary>
+      <div className="mt-sm rounded-field border border-rule p-xl">
+        <PresetFieldsForm
+          id={id}
+          action={PROGRAMS_ACTION}
+          label={list.editLabel(program.name)}
+          defaults={program.fields}
+          choices={choices}
+          submit={{ idle: list.editSubmit, busy: list.editSubmitting }}
+        >
+          <input type="hidden" name="acao" value="editar" />
+          <input type="hidden" name="anterior" value={program.name} />
+          <ActionTextField
+            name="nome"
+            label={list.name}
+            hint={PROGRAMS.save.nameHint}
+            defaultValue={program.name}
+            required
+          />
+        </PresetFieldsForm>
+      </div>
+    </details>
   )
 }
 
@@ -156,9 +168,15 @@ function Remove({ name }: { name: string }) {
         <>
           <input type="hidden" name="acao" value="tirar" />
           <input type="hidden" name="nome" value={name} />
-          <Submit disabled={busy} aria-label={list.removeLabel(name)}>
+          {/* The danger outline (#1364): it takes the Programa away. */}
+          <button
+            type="submit"
+            disabled={busy}
+            aria-label={list.removeLabel(name)}
+            className={buttonClass({ variant: 'danger' })}
+          >
             {list.remove}
-          </Submit>
+          </button>
         </>
       )}
     </ProgramForm>
@@ -198,8 +216,13 @@ const ownerOf = (program: SessionPreset) => {
   return program.overrides ? PROGRAMS.list.changed : null
 }
 
+/** Only a Programa she made has Excluir (#1364): one of the app's, changed
+ * or not, goes back by "Restaurar padrões", never away. */
+const removable = (program: SessionPreset) =>
+  program.own && program.overrides !== true
+
 /** Meu gosto's "Programas": the ones she sees, the app's and hers, each
- * with what it marks, "Editar" and "Excluir", and "Restaurar padrões"
+ * with what it marks, "Editar" and, on hers, "Excluir", and "Restaurar padrões"
  * once she changed one of the app's. `programs` is null when the engine
  * cannot run here: no section then. `answer`: what the last post did
  * (`?programa=`). */
@@ -218,7 +241,10 @@ export function ProgramList({
       <Answer answer={answer} />
       <Items empty={list.empty}>
         {programs.map((program, index) => (
-          <Item key={program.name} actions={<Remove name={program.name} />}>
+          <Item
+            key={program.name}
+            actions={removable(program) && <Remove name={program.name} />}
+          >
             <span className="font-semibold">{program.name}</span>
             <Meta
               parts={[

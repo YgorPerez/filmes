@@ -1,9 +1,12 @@
 // The Galeria's rating mode's words (#569).
 
+import { ratingText } from './ds/nota'
+
 const notes = (n: number) => (n === 1 ? '1 nota' : `${n} notas`)
 
-/** "seu" when the Dono rates for herself; for another Pessoa, a neutral "o gosto" (#941). */
-const tasteOf = (self: boolean) => (self ? 'o seu gosto' : 'o gosto')
+/** "seu" when the Dono rates for herself; for another Pessoa, a neutral
+ * "no gosto" (#941), as people say it (#1364). */
+const tasteOf = (self: boolean) => (self ? 'no seu gosto' : 'no gosto')
 
 export const GALLERY_RATING = {
   title: 'Avaliar filmes',
@@ -16,8 +19,8 @@ export const GALLERY_RATING = {
    * Notas, and apart the ones that wait for Pronto (#968). */
   progress: (rated: number, needed: number, self: boolean, waiting = 0) =>
     (rated >= needed
-      ? `${notes(rated)}: o filmes já conhece ${tasteOf(self)}`
-      : `${needed - rated === 1 ? 'Falta' : 'Faltam'} ${notes(needed - rated)} para o filmes conhecer ${tasteOf(self)}`) +
+      ? `${notes(rated)}: já dá para acertar ${tasteOf(self)}`
+      : `Mais ${notes(needed - rated)} e a gente começa a acertar`) +
     (waiting > 0 ? `. ${notes(waiting)} esperando o Pronto` : ''),
   strip: (title: string) => `Nota de ${title}`,
   ratingOf: (n: number) => `Nota ${n}`,
@@ -31,7 +34,7 @@ export const GALLERY_RATING = {
   /** The mark on a poster with something in the draft, as the Galeria
    * writes a Já vi (#1035). */
   marked: (value: number | 'seen') =>
-    value === 'seen' ? 'Já vi' : `Já vi · ${value}`,
+    value === 'seen' ? 'Já vi' : `Já vi · ${ratingText(value)}`,
   /** What waits for Pronto: not written yet (#968). */
   pending: (ratings: number, seen: number) =>
     seen === 0

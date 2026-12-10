@@ -1,6 +1,7 @@
 // The words of a group's Estatísticas page (#623, map #586).
 
 import type { ReportLevel } from '@filmes/engine'
+import { ratingText } from './ds/nota'
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -33,7 +34,6 @@ export const GROUP_STATS = {
     names.length === 1
       ? `As Sessões em que ${names[0]} esteve, de todos os tempos: o que pediu, o que viu e quem puxou a escolha.`
       : `As Sessões que ${together(names)} dividiram, de todos os tempos: o que pediram, o que viram e quem puxou a escolha.`,
-  back: 'Sessões',
   unavailable:
     'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
   empty: (names: readonly string[]) =>
@@ -57,7 +57,7 @@ export const GROUP_STATS = {
     pickedBy: (names: readonly string[]) => `puxou: ${together(names)}`,
     reaction: (rating: number | null, reaction: ReportLevel | null) =>
       rating !== null
-        ? `${count(rating)} de 10`
+        ? ratingText(rating)
         : reaction === null
           ? 'sem reação'
           : { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' }[
@@ -88,7 +88,6 @@ export const GROUP_STATS = {
     lead: 'Depois de cada Sessão contada, quanto cada um gostou das últimas Sessões em grupo, de 0 a 100%. Quem fica atrás pesa mais na próxima escolha.',
     caption: 'Satisfação de cada um depois de cada Sessão contada',
     head: 'Sessão',
-    none: 'Ainda sem Sessão contada com reação.',
   },
   bets: {
     title: 'Apostas',

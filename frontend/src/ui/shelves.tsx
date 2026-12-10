@@ -14,7 +14,8 @@ import { SHELVES } from './shelves.copy'
 // row opens on films no row above it showed (#1228): the engine ranks each
 // shelf on its own, so "Da sua lista" could open on the films "Para você"
 // opens on, and the page moves those to the end of the later row. While
-// the engine ranks them, two shelves' skeletons. A Dono
+// the engine ranks them, two shelves' skeletons; below the Notas minimum
+// no skeleton, since no row will come (#1365). A Dono
 // with few Notas reads why she has none and goes to Dar notas; with no
 // shelf, she reads that they did not come (#1042: before, nothing, and she
 // could not find them).
@@ -49,7 +50,7 @@ function NoShelf({
   return (
     <section
       aria-labelledby="prateleiras-titulo"
-      className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong px-4 py-5 font-ui text-fg"
+      className="flex flex-col items-start gap-3 rounded-md border border-line bg-raised p-4 font-ui text-fg"
     >
       <h2 id="prateleiras-titulo" className="text-title-s">
         {SHELVES.fewTitle}

@@ -31,7 +31,7 @@ type ModerationDialogProps = {
   children: ReactNode
 }
 
-/** A quiet button that raises a sheet with a form posted to
+/** A quiet button in the neutral ink that raises a sheet with a form posted to
  * `/moderacao/acao`, which goes back to `back`: the lead, the fields,
  * the form's own submit and Cancelar. */
 export function ModerationDialog({
@@ -52,8 +52,11 @@ export function ModerationDialog({
   const live = useHydrated()
   return (
     <>
+      {/* Neutral text, not the brand's ink: velvet means what she chose,
+          and these ask for care (#1366). */}
       <Button
         variant="quiet"
+        className="text-fg-2 hover:text-fg"
         {...(icon && { icon })}
         onClick={() => setShown(true)}
         disabled={!live}

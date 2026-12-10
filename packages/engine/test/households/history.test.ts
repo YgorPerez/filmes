@@ -127,7 +127,7 @@ describe('the Satisfação of a Session with a Casa', () => {
       0.1111, 1,
     ])
     expect((await now(session.id)).people[0]?.line).toBe(
-      'Você: 11% nas últimas Sessões (deu 2 de 10 a Pequenos Milagres); Quim, 100%',
+      'Nas últimas noites, você gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o seu lado.',
     )
     expect((await now()).people.map((p) => p.satisfaction)).toEqual([
       0.5556, 0.5556,

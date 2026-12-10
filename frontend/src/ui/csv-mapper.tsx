@@ -324,6 +324,12 @@ function Counters({ total, counts }: { total: number; counts: Counts }) {
   )
 }
 
+/** On a phone the preview keeps three columns, what the file says, its
+ * Nota and the film it found: the line and the date wait for a wider
+ * screen (#1363: five were cramped at 390). */
+const ON_PHONE_HIDDEN: ReadonlySet<string> = new Set(['line', 'date'])
+const HIDDEN_ON_PHONE = 'hidden sm:table-cell'
+
 /** The first rows as the import will read them. */
 function Preview({
   rows,
@@ -345,8 +351,12 @@ function Preview({
         <table aria-labelledby={id} className="w-full text-left text-meta">
           <thead>
             <tr className="text-ink-2">
-              {Object.values(COPY.head).map((head) => (
-                <th key={head} scope="col" className="py-2xs pr-md font-normal">
+              {Object.entries(COPY.head).map(([key, head]) => (
+                <th
+                  key={key}
+                  scope="col"
+                  className={`py-2xs pr-md font-normal ${ON_PHONE_HIDDEN.has(key) ? HIDDEN_ON_PHONE : ''}`}
+                >
                   {head}
                 </th>
               ))}
@@ -355,12 +365,14 @@ function Preview({
           <tbody>
             {rows.map((row) => (
               <tr key={row.line} className="border-t border-rule">
-                <td className="py-2xs pr-md tabular-nums">{row.line}</td>
+                <td className={`py-2xs pr-md tabular-nums ${HIDDEN_ON_PHONE}`}>
+                  {row.line}
+                </td>
                 <td className="py-2xs pr-md">{inFile(row)}</td>
                 <td className="py-2xs pr-md tabular-nums">
                   {row.rating ?? ''}
                 </td>
-                <td className="py-2xs pr-md tabular-nums">
+                <td className={`py-2xs pr-md tabular-nums ${HIDDEN_ON_PHONE}`}>
                   {COPY.date(row.date)}
                 </td>
                 <td className="py-2xs pr-md">{filmCell(row)}</td>

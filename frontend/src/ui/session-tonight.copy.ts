@@ -31,6 +31,8 @@ export const TONIGHT = {
   suggested: 'Hoje é este?',
   /** A Dono confirmed it. */
   confirmed: 'Hoje é este',
+  /** The mark beside it, once confirmed (#1359). */
+  confirmedMark: 'Confirmado',
   first: '1º na ordem do grupo',
   /** The Cartaz section title of one film, in the singular: "Ligados a
    * X" is "Ligado a X" here (#1043). The Aposta's title, a bare word

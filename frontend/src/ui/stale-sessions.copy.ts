@@ -11,8 +11,8 @@ export const STALE_SESSIONS = {
   label: 'Sessões para contar',
   title: (film: string | null, date: string, today: string | null) =>
     `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
-  text: 'Viram algum filme? Contar ajuda a acertar nas próximas.',
+  text: 'Viram algum filme? Contar ajuda a acertar nas próximas. Se não viram, a Sessão sai, e o gosto que ela gravou fica.',
   feedback: 'Contar como foi',
-  nothing: 'Não vimos nada',
-  deleting: 'Salvando…',
+  nothing: 'Não vimos nada: excluir a Sessão',
+  deleting: 'Excluindo…',
 } as const

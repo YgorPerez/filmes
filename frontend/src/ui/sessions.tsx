@@ -46,7 +46,11 @@ import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
 import { CHOSEN_CURRENT } from './ds/chosen'
 import { KitIcon as Icon } from './kit/icon'
-import { childLimitOf, plainWarnings } from '#/content/plain-warning'
+import {
+  childLimitOf,
+  isKeptLeft,
+  plainWarnings,
+} from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
@@ -724,9 +728,12 @@ function pageWarnings(page: CartazPage): string[] {
 function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
   const warnings = pageWarnings(page)
+  const left = warnings.filter(isKeptLeft)
+  const rest = warnings.filter((w) => !isKeptLeft(w))
   return (
     <>
-      {warnings.length > 0 && <PageWarnings warnings={warnings} />}
+      {left.length > 0 && <KeptLeft lines={left} />}
+      {rest.length > 0 && <PageWarnings warnings={rest} />}
       {page.addition &&
         (noted ? (
           <Notice tone="ok">
@@ -747,8 +754,15 @@ function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
 }
 
 /** The Avisos as a list, each on its own line (#1293), with no heading:
- * each line says what it is about (#1332). */
+ * each line says what it is about (#1332). One alone is a line, not a
+ * one-item list (#1358). */
 function PageWarnings({ warnings }: { warnings: readonly string[] }) {
+  if (warnings.length === 1)
+    return (
+      <Notice as="div">
+        <p className="text-fg-2">{warnings[0]}</p>
+      </Notice>
+    )
   return (
     <Notice as="div">
       <ul className="ml-5 list-disc text-fg-2">
@@ -760,10 +774,27 @@ function PageWarnings({ warnings }: { warnings: readonly string[] }) {
   )
 }
 
+/** The kept films the redo took out (#1352): an `info` notice with its
+ * heading, each film on its own line, as the engine says why. */
+function KeptLeft({ lines }: { lines: readonly string[] }) {
+  return (
+    <Notice as="div">
+      <p className="font-semibold">{SESSIONS.session.keptLeft}</p>
+      <ul className="mt-1 ml-5 list-disc text-fg-2">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </Notice>
+  )
+}
+
 /** The notices the page still says in words: the rest show on the
- * Cartaz itself (a new Session, a redo, a told one). */
+ * Cartaz itself (a new Session, a redo). */
 const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'anotada',
+  // Right after Contar, the film told and each Nota in (#1358).
+  'contada',
   'perguntas-gravadas',
   'perguntas-descartadas',
   // A correction changes what the tape says, so it is said (#344).
@@ -951,16 +982,28 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
     const done = url.searchParams.get('feito')
     if (!billboard || (done !== 'regerada' && done !== 'anotada')) return false
     // The marks go once the new Cartaz is in: kept if it fails to load.
-    const answered = Number(url.searchParams.get('desde'))
+    const answered = repliedTo(done, url.searchParams.get('desde'), billboard)
     return () => {
       forgetMarks(openStorage(), billboard)
-      setSince(
-        Number.isSafeInteger(answered) && answered > 0 ? answered : undefined,
-      )
+      setSince(answered)
       setSentReplies((n) => n + 1)
     }
   })
   return { ...post, sentReplies, since, editing, setEditing, rejection }
+}
+
+/** The version her reply answered, "Refeito" counts from it (`?desde=`,
+ * #1092). "Enviar assim" (`anotada`) made no version: it answered the
+ * one on screen, so nothing is said redone, not the last redo again
+ * (#1351). */
+function repliedTo(
+  done: SessionNotice,
+  desde: string | null,
+  billboard: { version: number } | null,
+): number | undefined {
+  if (done === 'anotada') return billboard?.version
+  const answered = Number(desde)
+  return Number.isSafeInteger(answered) && answered > 0 ? answered : undefined
 }
 
 /** The refusal the page says, the one in place over the query's, and the
@@ -1083,6 +1126,15 @@ function SpokenNotice({
   // Quem já viu? says what left the list (#1291).
   if (notice === 'vistos' && seenLeft !== undefined)
     return <Notice tone="ok">{SEEN_CHECK.done(seenLeft, false)}</Notice>
+  if (notice === 'contada')
+    return (
+      <Notice tone="ok">
+        {SESSIONS.session.toldNotice(
+          page.session.chosen,
+          page.session.attendees.length === 1,
+        )}
+      </Notice>
+    )
   // The one look of a post that went through on the Cartaz (#1238).
   return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
 }
@@ -1117,6 +1169,8 @@ type SessionBillboardProps = {
   }
   sent: boolean
   unread: ReturnType<typeof unreadOf>
+  /** The Votos' row, right under the list (#1359). */
+  votes: ReactNode
 }
 
 /** The Cartaz of the Session, or why it cannot show. */
@@ -1131,6 +1185,7 @@ function SessionBillboard({
   joinCode,
   justSent,
   since,
+  votes,
 }: SessionBillboardProps) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
@@ -1157,12 +1212,17 @@ function SessionBillboard({
         justSent={justSent}
         since={since}
         after={
-          open && (
-            <p className="flex flex-wrap items-center gap-sm text-fg-2">
-              {SESSIONS.session.seenIt(isSolo(shelf))}{' '}
-              <FeedbackLink session={id} />
-            </p>
-          )
+          <>
+            {/* Under the last film, before the bar: the bar's own room
+                no longer opens a band above them (#1359). */}
+            {votes}
+            {open && (
+              <p className="flex flex-wrap items-center gap-sm text-fg-2">
+                {SESSIONS.session.seenIt(isSolo(shelf))}{' '}
+                <FeedbackLink session={id} />
+              </p>
+            )}
+          </>
         }
       />
     </PredictionBreakdownLoader>
@@ -1194,7 +1254,8 @@ function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
   const shown =
     tonight.confirmed || missing.length === 0 || (attends && suggest)
-  return { attends, waiting, confirm, shown }
+  const voted = missing.length < billboard.attendees.length
+  return { attends, waiting, confirm, shown, voted }
 }
 
 /** The drawn film's poster and Motivo, as its card and section have them
@@ -1264,7 +1325,7 @@ function TonightTop(props: TonightProps) {
  * (#966): only Surpreenda-me. */
 function TonightAfter(props: TonightProps) {
   const { id, billboard, tonight, surprise } = props
-  const { attends, waiting, confirm, shown } = tonightOf(props)
+  const { attends, waiting, confirm, shown, voted } = tonightOf(props)
   const drawable = confirm !== null && !tonight.confirmed && surprise === null
   const voting = !shown && !isSolo(billboard)
   if (!voting && !drawable) return null
@@ -1278,6 +1339,7 @@ function TonightAfter(props: TonightProps) {
           confirm={confirm}
           ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
           feedback={feedbackPath(id)}
+          voted={voted}
         />
       )}
       {drawable && (
@@ -1291,30 +1353,23 @@ function TonightAfter(props: TonightProps) {
   )
 }
 
-/** The panels that wait on the Dono but are not the films (#934), after
- * the list: the Votos' row and, while the Session is open, the answers
- * from the link (#182). Counted, nothing waits (#966). */
-function AfterList({
+/** After the list, while the Session is open, the answers from the link
+ * (#182); the Votos' row is under the films, in the Cartaz (#1359).
+ * Counted, nothing waits (#966). */
+function LinkAnswers({
   page,
-  tonight,
   post,
 }: {
   page: CartazPage
-  tonight: TonightProps | null
   post: TonightProps['post']
 }) {
-  const s = page.session
+  if (!page.session.open) return null
   return (
-    <>
-      {tonight && <TonightAfter {...tonight} />}
-      {s.open && (
-        <PairwiseAnswers
-          action={`${sessionPath(s.id)}/perguntas`}
-          waiting={page.pairwise ?? []}
-          post={post}
-        />
-      )}
-    </>
+    <PairwiseAnswers
+      action={`${sessionPath(page.session.id)}/perguntas`}
+      waiting={page.pairwise ?? []}
+      post={post}
+    />
   )
 }
 
@@ -1428,10 +1483,16 @@ function SessionView({
           sessionLink={page.sessionLink}
           joinCode={page.joinCode}
           justSent={justSent}
-          since={sentReplies > 0 ? since : page.since}
+          votes={tonight && <TonightAfter {...tonight} />}
+          since={
+            sentReplies > 0
+              ? since
+              : (page.since ??
+                (notice === 'anotada' ? billboard?.version : undefined))
+          }
         />
       </ClosedShelf>
-      <AfterList page={page} tonight={tonight} post={{ onSubmit, busy }} />
+      <LinkAnswers page={page} post={{ onSubmit, busy }} />
     </>
   )
 }

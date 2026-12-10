@@ -7,7 +7,7 @@ import { cx } from './ds/cx'
 // are the screen's one velvet button (`big` the whole width, 52px);
 // `option` is every other action, secondary, and reads as chosen when
 // pressed (`aria-pressed`: the one chosen look of `ds/chosen.ts`, the
-// velvet in bold, #1215; never only the colour, since the screen reader
+// velvet outline on the light velvet, in bold, #1215, #1350; never only the colour, since the screen reader
 // hears "pressionado"); `commit` is the
 // decisive step of a form when the velvet is taken, the secondary in bold;
 // `link` is the quiet one. A `className` passed in replaces the classes it

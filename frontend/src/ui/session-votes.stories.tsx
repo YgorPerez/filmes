@@ -1,7 +1,7 @@
 // The group swipe: one film at a time, Não or Sim, the recap, her Ordem,
 // and the night's list after the Votos went.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { VoteCards, VoteScreen } from './session-votes'
 import { VOTES } from './session-votes.copy'
 import { NEW_STICKER } from './session-marks'
@@ -22,7 +22,7 @@ const QUESTIONS = '/participar/perguntas?sessao=2026-11-20-iara&chave=k'
 const linkTexts = (canvasElement: HTMLElement) =>
   within(canvasElement)
     .getAllByRole('link')
-    .map((a) => a.textContent)
+    .map((a) => a.getAttribute('aria-label') ?? a.textContent)
 
 const meta = {
   component: VoteScreen,
@@ -67,12 +67,58 @@ export const Deck: Story = {
     await expect(
       canvas.getByRole('heading', { name: 'O Farol de Areia' }),
     ).toBeVisible()
+    // No text above the card: "?" opens the tutorial (#1341).
     await expect(
-      canvas.getByText(
-        (_, el) => el?.tagName === 'P' && el.textContent === VOTES.ruleText,
-      ),
+      await canvas.findByRole('button', { name: VOTES.help }),
     ).toBeVisible()
     await tap(canvas, VOTES.yes)
+    await expect(
+      await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
+    ).toBeVisible()
+  },
+}
+
+/** A drag past the line to the right (#1340): the whole screen green,
+ * SIM on the card, the Sim button lit; letting go throws the card. */
+export const DraggedPastTheLine: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = canvasElement.ownerDocument
+    const card = canvas.getByRole('article')
+    // A synthetic pointer is no live one for the browser to capture.
+    card.setPointerCapture = () => undefined
+    const { left, top, width } = card.getBoundingClientRect()
+    const at = (dx: number) => ({
+      clientX: left + width / 2 + dx,
+      clientY: top + 100,
+      pointerId: 1,
+      button: 0,
+    })
+    await fireEvent.pointerDown(card, at(0))
+    await fireEvent.pointerMove(card, at(20))
+    await fireEvent.pointerMove(card, at(width))
+    // The card's stamp, not the Sim button's word nor the rule's.
+    await expect(
+      canvas.getByText(VOTES.stampYes, { selector: 'article span' }),
+    ).toBeVisible()
+    const tint = page.querySelector<HTMLElement>('[data-swipe-tint="yes"]')
+    await expect(Number(tint?.style.opacity)).toBeGreaterThan(0.4)
+    await fireEvent.pointerUp(card, at(width))
+    await expect(
+      await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
+    ).toBeVisible()
+  },
+}
+
+/** A tap on Não plays the same (#1340): the card flies left with NÃO on
+ * a red screen, and the next one comes up. */
+export const TappedNo: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: VOTES.no }))
+    await expect(
+      canvasElement.ownerDocument.querySelector('[data-swipe-tint="no"]'),
+    ).not.toBeNull()
     await expect(
       await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
     ).toBeVisible()
@@ -193,8 +239,8 @@ export const Sent: Story = {
     await expect(canvas.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
     await expect(linkTexts(canvasElement)).toEqual([
       'Votar no que chegou',
-      VOTES.revote,
       VOTES.questions,
+      VOTES.revote,
     ])
     await expect(
       canvas.getByRole('link', { name: 'Votar no que chegou' }),
@@ -226,13 +272,13 @@ export const AllVoted: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(
-      VOTES.voted,
+      VOTES.sent,
     )
-    // The same order as the film list (pass 5 F2): Mudar votos, then the
-    // Perguntas as a quiet link (#1214), and who sees the answers.
+    // The same order as the film list: the "Se quiser" rows, then Mudar
+    // votos as a quiet link (#1355), and who sees the answers.
     await expect(linkTexts(canvasElement)).toEqual([
-      VOTES.revote,
       VOTES.questions,
+      VOTES.revote,
     ])
     await expect(
       canvas.getByText(PARTICIPATION.questionsLead('Bruno')),
@@ -339,4 +385,36 @@ export const WithoutDeck: Story = {
 
 export const Cards: Story = {
   render: () => <VoteCards deck={DECK} action="/participar/votos?sessao=s" />,
+}
+
+/** Her first swipe (#1341): the tutorial over the deck, the example card
+ * playing Sim and the Sim button lit; Próximo through the four moves to
+ * the rule, and Começar leaves the deck. */
+export const FirstTime: Story = {
+  render: () => (
+    <VoteCards
+      deck={DECK}
+      action="/participar/votos?sessao=s"
+      tutorial={{ due: true, done: () => {} }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    const { tutorial } = VOTES
+    await expect(
+      await page.findByRole('heading', { name: tutorial.yes.title }),
+    ).toBeVisible()
+    for (const step of [tutorial.no, tutorial.like, tutorial.dislike]) {
+      await userEvent.click(page.getByRole('button', { name: tutorial.next }))
+      await expect(
+        page.getByRole('heading', { name: step.title }),
+      ).toBeVisible()
+    }
+    await userEvent.click(page.getByRole('button', { name: tutorial.next }))
+    await expect(page.getByText(tutorial.ruleText)).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: tutorial.start }))
+    await expect(
+      page.getByRole('heading', { name: 'O Farol de Areia' }),
+    ).toBeVisible()
+  },
 }

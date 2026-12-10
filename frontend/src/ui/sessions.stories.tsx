@@ -94,7 +94,7 @@ const rowsOfTheList = async (rows: HTMLElement[]) => {
     within(closed!).getByRole('link', { name: /Quim/ }),
   ).toHaveAttribute('href', '/sessoes/2026-11-19-quim')
   await expect(closed).toHaveTextContent('Viram Pequenos Milagres')
-  await expect(closed).toHaveTextContent('Qui, 19 nov')
+  await expect(closed).toHaveTextContent('qui, 19 nov')
   await expect(
     within(closed!).queryByRole('link', { name: 'Contar como foi' }),
   ).toBeNull()
@@ -247,7 +247,7 @@ export const Session: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Sex, 20 nov',
+      'sex, 20 nov',
     )
     // A new Session needs no notice: the Cartaz is it (#272).
     await expect(page.queryByRole('status')).toBeNull()
@@ -334,15 +334,13 @@ export const SessionAfterReply: Story = {
     // Cartaz's own line, which its "por quê" opens.
     await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
     const [warnings, addition] = page.getAllByRole('status')
-    // The Avisos as a list, one per line (#1293), with no heading (#1332).
-    await expect(
-      within(warnings!)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['só 2 passaram nas Restrições'])
+    // One Aviso alone is a line, not a one-item list (#1358), with no
+    // heading (#1332).
+    await expect(within(warnings!).queryAllByRole('listitem')).toHaveLength(0)
+    await expect(warnings!.textContent).toBe('só 2 passaram nas Restrições')
     // The reading as a sentence (#272).
     await expect(addition!.textContent).toBe(
-      'Iara entrou na Sessão. Acrescentei ao pedido até 1h50. ' +
+      'Iara entrou na Sessão. O pedido agora é até 1h50. ' +
         'Deixei “Zeca” só como anotação. ' +
         '“Reprise” pode ser Reprise (2011) ou Reprise (2004). Diga qual na próxima vez. ' +
         '“Amélie” não está no Catálogo. ' +

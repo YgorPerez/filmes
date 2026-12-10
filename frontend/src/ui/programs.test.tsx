@@ -90,8 +90,19 @@ describe('ProgramList', () => {
         hidden: true,
       }),
     ).toBeTruthy()
+    // Only hers has Excluir: the app's go back by Restaurar padrões.
     expect(
-      screen.getByRole('form', { name: 'Excluir o Programa Encontro' }),
+      screen.queryByRole('form', { name: 'Excluir o Programa Encontro' }),
+    ).toBeNull()
+    expect(
+      screen.queryByRole('form', {
+        name: 'Excluir o Programa Noite com as crianças',
+      }),
+    ).toBeNull()
+    expect(
+      screen.getByRole('form', {
+        name: 'Excluir o Programa Sexta com a Iara',
+      }),
     ).toBeTruthy()
   })
 

@@ -114,6 +114,15 @@ export const SESSIONS = {
       'ja-contada':
         'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
     } satisfies Record<SessionNotice, string>,
+    /** Right after Contar (#1358), the merge with a Como foi too: the
+     * film told, by its title, and that each Nota went in; null is "não
+     * vimos nada", a null title a film outside the Catálogo. */
+    toldNotice: (chosen: { title: string | null } | null, alone: boolean) =>
+      chosen === null
+        ? alone
+          ? 'Gravado: você não viu nada.'
+          : 'Gravado: vocês não viram nada.'
+        : `Gravado: ${chosen.title ?? 'um filme fora do Catálogo'}, ${alone ? 'com a sua nota' : 'com a nota de cada um'}.`,
     /** Her Contar came after another Dono's (#1287): who told it, by the
      * head's label ("Você" when it was her, in another tab). */
     toldBy: (name: string) =>
@@ -143,8 +152,11 @@ export const SESSIONS = {
       `${quoted(text)} ficou como anotação; a lista não mudou.`,
     /** The acrescentar as the Leitura do pedido read it (#200). */
     additionRead: (text: string) => `Você acrescentou “${text}”.`,
+    /** What the acrescentar put in the request, as it is now (#1352). */
     additionAdded: (labels: readonly string[]) =>
-      `Acrescentei ao pedido ${labels.join(', ')}.`,
+      `O pedido agora é ${labels.join(', ')}.`,
+    /** The kept films a redo took out, under one heading (#1352). */
+    keptLeft: 'Saíram da lista',
     /** Who the acrescentar brought in (#272): "Rosa entrou na Sessão." */
     additionPeople: (names: readonly string[]) =>
       names.length === 1
@@ -244,8 +256,7 @@ export const SESSIONS = {
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
     moods: 'Clima',
-    moodsLead:
-      'Os filmes do Clima vêm primeiro; nenhum sai da lista. Só de um Clima, ou nada dele, fica em Ajustar.',
+    moodsLead: 'Puxa a lista para esse lado; não tira filme.',
     /** The card's name (#1166): the Programas (#402), the Climas and the
      * time, a group each. */
     choices: 'Programa, Clima e tempo',
@@ -336,6 +347,9 @@ export const SESSIONS = {
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',
     durationHint: 'em minutos',
+    /** Under the other maximum, said as the chips say it (#1353):
+     * "em minutos: até 1h40". */
+    durationSaid: (time: string) => `em minutos: até ${time}`,
     /** The chips' "no limit" (#1043). */
     durationAny: 'tanto faz',
     /** The minutes field under the chips, for any other time. */

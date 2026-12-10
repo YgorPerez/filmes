@@ -19,11 +19,12 @@ import { RATING_SCALE } from './rating-scale.copy'
 // `value` pressed. With `submit` (#970), they are the form's submit buttons,
 // each posting its Nota as that field: one tap rates, with or without the
 // JavaScript. The "sem Nota" option stays outlined while it is only the
-// default (#1282): velvet is what she chose.
+// default (#1282): the velvet outline on the light velvet is what she
+// chose (#1350), and the filled velvet stays the screen's action.
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
-const CELL = `relative grid h-touch min-w-0 cursor-pointer place-items-center rounded-rail border-(length:--border-width-stroke) border-rule bg-surface font-display text-field-label text-ink tabular-nums transition-colors duration-(--duration-state) hover:border-ink disabled:cursor-default disabled:opacity-50 ${CHOSEN_CHECKED} ${CHOSEN_PRESSED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`
+const CELL = `relative grid h-touch min-w-0 cursor-pointer place-items-center rounded-rail border-(length:--border-width-stroke) border-rule bg-surface font-display text-field-label text-ink tabular-nums transition-colors duration-(--duration-state) hover:border-ink disabled:cursor-default disabled:opacity-50 has-checked:border-2 aria-pressed:border-2 ${CHOSEN_CHECKED} ${CHOSEN_PRESSED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`
 
 /** Two rows of five until the scale's own box has room for ten 44px cells
  * (a container query: a Cartaz card or a sheet is narrower than the window). */

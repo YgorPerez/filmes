@@ -1,6 +1,7 @@
 // The words of the film page's actions (#473), and of the series page's
 // (#930): each that names the title has a film's and a show's.
 import type { FilmNotice, FilmRefusal } from '#/content/film-action'
+import { ratingText } from './ds/nota'
 
 type ByKind = { readonly film: string; readonly show: string }
 
@@ -14,7 +15,7 @@ export const FILM_ACTIONS = {
   /** Her Nota now and its day, the scale's name over the cells that
    * change it (#923, #1087): the one line that says it. */
   ratingNow: (value: string, date: string) =>
-    `Sua nota: ${value} de 10 · ${date}`,
+    `Sua nota: ${ratingText(value)} · ${date}`,
   /** Under the scale (#970): a tap on a number gives the Nota. */
   rateHint: 'Um toque no número grava a nota.',
   want: 'Quero ver',

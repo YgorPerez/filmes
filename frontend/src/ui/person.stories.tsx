@@ -154,7 +154,7 @@ const OWN: PersonPage = {
   owner: true,
 }
 
-const PREDICTION_ERROR = 'a previsão erra 1,2 ponto em média, em 30 filmes'
+const PREDICTION_ERROR = /a gente errou por 1,2 ponto, em média/
 
 const meta = {
   component: PersonScreen,
@@ -267,7 +267,7 @@ async function notesSlip(canvasElement: HTMLElement) {
     await expect(notes.queryByRole('link', { name })).toBeNull()
   // On the 1 to 10 scale she gives them on.
   await expect(region(canvasElement, PERSON.notes.title).textContent).toContain(
-    'nota 8 · 30 ago 2025 · Letterboxd (4★)',
+    'nota 8 de 10 · 30 ago 2025 · Letterboxd (4★)',
   )
 }
 
@@ -747,7 +747,7 @@ export const Empty: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.queryByText(/a previsão erra/)).not.toBeInTheDocument()
+    await expect(canvas.queryByText(/a gente errou/)).not.toBeInTheDocument()
     for (const empty of [
       PERSON.vetoes.empty,
       PERSON.stated.empty,

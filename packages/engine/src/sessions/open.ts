@@ -14,7 +14,7 @@ import {
 } from './history.ts'
 import { existsSync } from 'node:fs'
 import { Clock, Effect } from 'effect'
-import { displayTitlesOf } from '../catalog/title.ts'
+import { brTitlesOf, displayTitlesOf } from '../catalog/title.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { compareTuple, type PyOrderable } from '../compat/compare.ts'
 import { pyFloat, pyInt } from '../compat/fact-id.ts'
@@ -561,23 +561,42 @@ const shownTitle = (front: YamlMapping, film: string): string | null => {
   return shown?.title ?? null
 }
 
-/** The sessions with the chosen film's title from the Catálogo where no
- * version showed it; a missing database or a failed read leaves it null. */
+/** The sessions with the chosen film's title by the Catálogo's rule
+ * (`catalog/title.ts`, #470): the Brazilian title even when a version
+ * stored another (a Sessão from before #470 kept the original; #1365).
+ * Without one, the title the version showed (maybe TMDB's pt-BR), then
+ * the Catálogo's; a missing database or a failed read leaves the stored
+ * one, or null. */
 const withCatalogTitles = (sessions: SessionSummary[]) =>
   Effect.gen(function* () {
-    const missing = sessions.flatMap((s) =>
-      s.chosen !== null && s.chosenTitle === null ? [s.chosen] : [],
-    )
-    if (missing.length === 0) return sessions
+    const chosen = [
+      ...new Set(
+        sessions.flatMap((s) => (s.chosen === null ? [] : [s.chosen])),
+      ),
+    ]
+    if (chosen.length === 0) return sessions
     const path = yield* (yield* Environment).path('database')
     if (!(yield* Effect.sync(() => existsSync(path)))) return sessions
-    const titles = yield* (yield* Sqlite)
-      .read((db) => displayTitlesOf(db, missing))
-      .pipe(Effect.orElseSucceed(() => new Map<string, string>()))
+    const [br, catalog] = yield* (yield* Sqlite)
+      .read((db) =>
+        Effect.all([brTitlesOf(db, chosen), displayTitlesOf(db, chosen)]),
+      )
+      .pipe(
+        Effect.orElseSucceed(
+          () => [new Map<string, string>(), new Map<string, string>()] as const,
+        ),
+      )
     return sessions.map((s) =>
-      s.chosen !== null && s.chosenTitle === null
-        ? { ...s, chosenTitle: titles.get(s.chosen) ?? null }
-        : s,
+      s.chosen === null
+        ? s
+        : {
+            ...s,
+            chosenTitle:
+              br.get(s.chosen) ??
+              s.chosenTitle ??
+              catalog.get(s.chosen) ??
+              null,
+          },
     )
   })
 

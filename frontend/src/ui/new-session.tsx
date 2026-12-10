@@ -70,7 +70,6 @@ import {
   Alert,
   PostFailed,
   Item,
-  PlainNotice,
   SelectField,
   Submit,
   ActionTextField,
@@ -81,7 +80,7 @@ import {
   SessionFilmLookup,
   type ChosenFilm,
 } from './film-lookup'
-import { movedSteps, presetSummary } from './preset-summary'
+import { movedSteps, presetSummary, timeOf } from './preset-summary'
 import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
@@ -195,13 +194,14 @@ function ReadingSaid({
   const lines = readingLines(reading, others, owner)
   return (
     <>
-      <PlainNotice>
+      {/* A plain line under the field, not a box like it (#1353). */}
+      <p role="status" className="-mt-sm text-meta text-fg-2">
         {lines.map((line) => (
           <span key={line} className="block">
             {line}
           </span>
         ))}
-      </PlainNotice>
+      </p>
       {missing.map((a) => (
         <p key={a.words} className="text-caption">
           {said.missing(a.words)}{' '}
@@ -302,7 +302,7 @@ function nightOf(
   data: FormData,
   options: RequestOptions,
   extras: NightExtras,
-): string[] {
+): { who: string | null; request: string[] } {
   const people = presentOf(data)
   const one = options.people.find((p) => p.person === people[0])
   const who =
@@ -321,10 +321,10 @@ function nightOf(
         listGroups(options.lists, listStateOf(fieldsOf(data), SESSION_PARAMS)),
       )
     : undefined
-  return [
-    ...(who === null ? [] : [who]),
-    ...requestOf(data, label ? { ...extras, label } : extras),
-  ]
+  return {
+    who,
+    request: requestOf(data, label ? { ...extras, label } : extras),
+  }
 }
 
 /** A number field's value as the input holds it. */
@@ -809,13 +809,16 @@ function TimeChip({
 }
 
 /** The duration's chips: the common answers, then "outra". `pressed` is
- * the minutes of the chip pressed; null, "outra" is. */
+ * the minutes of the chip pressed; null, "outra" is, and it says its
+ * time (`other`, "1h40") once it has one (#1353). */
 function TimeChips({
   pressed,
+  other,
   onChip,
   onOther,
 }: {
   pressed: string | null
+  other: string | null
   onChip: (minutes: string) => void
   onOther: () => void
 }) {
@@ -831,7 +834,7 @@ function TimeChips({
         </TimeChip>
       ))}
       <TimeChip pressed={pressed === null} onClick={onOther}>
-        {SESSIONS.form.durationOtherChip}
+        {(pressed === null && other) || SESSIONS.form.durationOtherChip}
       </TimeChip>
     </div>
   )
@@ -854,6 +857,7 @@ export function Duration({
   )
   const live = useHydrated()
   const title = useId()
+  const time = timeOf(Number(minutes))
   return (
     <div
       id="duracao"
@@ -867,6 +871,7 @@ export function Duration({
       {live && (
         <TimeChips
           pressed={other ? null : minutes}
+          other={time}
           onChip={(chip) => {
             if (field.current) fill(field.current, chip)
             setMinutes(chip)
@@ -885,7 +890,7 @@ export function Duration({
           type="number"
           min={1}
           label={live ? form.durationOther : form.duration}
-          hint={form.durationHint}
+          hint={time ? form.durationSaid(time) : form.durationHint}
           defaultValue={inputValue(maxDuration)}
           inputRef={field}
           onInput={() => setMinutes(field.current?.value ?? '')}
@@ -999,7 +1004,7 @@ export const ACTION_BAR_LINE =
   'line-clamp-2 min-w-0 flex-1 basis-32 text-caption text-fg-2'
 
 type RecommendBarProps = {
-  night: readonly string[] | null
+  night: ReturnType<typeof nightOf> | null
   busy: string | null
   today: TodaySession | null
   /** The choice at submit time, once the JavaScript runs. */
@@ -1008,6 +1013,60 @@ type RecommendBarProps = {
     another: () => void
     dismiss: () => void
   } | null
+}
+
+/** The bar's buttons. The choice exists to bring her back to tonight's
+ * Session (#548, #933): while it asks, "Continuar nela" is the one velvet,
+ * in the corner, and "Abrir outra" the outline (#1353). Before the
+ * JavaScript (`choice` null), Recomendar is the form's velvet and opens
+ * one, with "Continuar nela" beside it. `today` is set while it asks. */
+function BarButtons({
+  today,
+  choice,
+  busy,
+}: Pick<RecommendBarProps, 'today' | 'choice' | 'busy'>) {
+  const { form } = SESSIONS
+  const disabled = busy !== null
+  return (
+    <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
+      {today && choice && (
+        <button
+          type="button"
+          onClick={choice.another}
+          disabled={disabled}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {form.another}
+        </button>
+      )}
+      {today && (
+        <button
+          type="submit"
+          name="continuar"
+          value={today.id}
+          disabled={disabled}
+          className={buttonVariants({
+            variant: choice ? 'primary' : 'option',
+          })}
+        >
+          {form.continueToday}
+        </button>
+      )}
+      {today && choice ? null : (
+        <button
+          type="submit"
+          disabled={disabled}
+          className={buttonVariants({ variant: 'primary' })}
+        >
+          <BusyLabel
+            busy={disabled && busy !== 'ler' && busy !== 'continuar'}
+            label={form.submit}
+            pending={form.submitting}
+          />
+        </button>
+      )}
+    </div>
+  )
 }
 
 /** Recomendar stays a thumb away, above the tabs, with the night so far
@@ -1045,42 +1104,20 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
           of buttons too wide for the phone goes under it, still at the
           end. */}
         <div className="flex flex-wrap items-center gap-md">
-          <p className={ACTION_BAR_LINE}>{night?.join(' · ')}</p>
-          <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
-            {asking && (
-              <button
-                type="submit"
-                name="continuar"
-                value={today.id}
-                disabled={busy !== null}
-                className={buttonVariants({ variant: 'option' })}
-              >
-                {form.continueToday}
-              </button>
-            )}
-            {asking && choice ? (
-              <button
-                type="button"
-                onClick={choice.another}
-                disabled={busy !== null}
-                className={buttonVariants({ variant: 'primary' })}
-              >
-                {form.another}
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={busy !== null}
-                className={buttonVariants({ variant: 'primary' })}
-              >
-                <BusyLabel
-                  busy={busy !== null && busy !== 'ler' && busy !== 'continuar'}
-                  label={form.submit}
-                  pending={form.submitting}
-                />
-              </button>
-            )}
-          </div>
+          {/* While it asks, the question says who: the line's "Para vocês
+            dois" would be a stray caption beside the two buttons (#1353). */}
+          <p className={ACTION_BAR_LINE}>
+            {night &&
+              [
+                ...(night.who === null || choice?.asking ? [] : [night.who]),
+                ...night.request,
+              ].join(' · ')}
+          </p>
+          <BarButtons
+            today={asking ? today : null}
+            choice={choice}
+            busy={busy}
+          />
         </div>
       </div>
     </>

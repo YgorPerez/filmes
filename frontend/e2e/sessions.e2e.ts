@@ -42,6 +42,7 @@ import {
   ownName,
   ownOwner,
   ownPerson,
+  pastTutorial,
   pickOther,
   recommendNew,
   roomForOpenSessions,
@@ -68,7 +69,8 @@ const mood = (page: Page, name: string) =>
  * names what "Ajustar" only counts (#1166). */
 const nightLine = (page: Page) => page.locator('[data-action-bar] p').last()
 
-/** The "Ajustar" button, with its count of what is off the default. */
+/** The "Ajustar" button: it names what is off the default, and its
+ * description counts it (#1353). */
 const adjustButton = (page: Page) =>
   page.getByRole('button', { name: 'Ajustar', exact: true })
 
@@ -130,7 +132,13 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await expect(page).toHaveURL(/\/sessoes$/)
   await snap(page, info, 'sessoes-lista')
 
-  await page.getByRole('link', { name: 'Nova Sessão' }).click()
+  // Bruno's list is empty until a test running beside this one opens him a
+  // Sessão, and the empty list has its own link in place of the header's
+  // (#272, #1346).
+  await page
+    .getByRole('link', { name: 'Nova Sessão', exact: true })
+    .or(page.getByRole('link', { name: 'Pedir filme', exact: true }))
+    .click()
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await callPresente(page, 'Iara')
@@ -151,7 +159,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   const id = openedId(page)
   // A new Session opens on its Cartaz, with no notice above it (#272).
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Sex, 20 nov',
+    'sex, 20 nov',
   )
   await expect(
     page.getByRole('img', { name: /até 2h10 · .*nada lento/ }),
@@ -202,7 +210,9 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   await snap(page, info, 'sessoes-nova-filtros')
   await closeAdjust(page)
   await expect(nightLine(page)).toContainText('sem Anos 1970')
-  await expect(adjustButton(page)).toContainText(/· \d+ mudanças?$/u)
+  await expect(adjustButton(page)).toHaveAccessibleDescription(
+    /ajustes? fora do padrão$/u,
+  )
   await ask(page)
 
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
@@ -262,7 +272,9 @@ test('“Nova Sessão com” a director opens a Session of her films only (#650)
 
   // Who came in the link is counted on "Ajustar" and on the bar, and is in
   // the sheet.
-  await expect(adjustButton(page)).toContainText('· 1')
+  await expect(adjustButton(page)).toHaveAccessibleDescription(
+    '1 ajuste fora do padrão',
+  )
   await expect(nightLine(page)).toContainText('+ 1 filtro')
   await openAdjust(page)
   await expect(
@@ -534,7 +546,9 @@ test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', a
   await select.selectOption('9')
   await closeAdjust(page)
   await expect(nightLine(page)).toContainText('nota 9+')
-  await expect(adjustButton(page)).toContainText('· 1')
+  await expect(adjustButton(page)).toHaveAccessibleDescription(
+    '1 ajuste fora do padrão',
+  )
 })
 
 test('the form says why it refused, and “o gosto de uma Pessoa” orders', async ({
@@ -599,7 +613,9 @@ test(
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
     await expect(nightLine(page)).toContainText('Desconhecido')
-    await expect(adjustButton(page)).toContainText('· 1')
+    await expect(adjustButton(page)).toHaveAccessibleDescription(
+      '1 ajuste fora do padrão',
+    )
     await ask(page)
     await expect(page).toHaveURL(
       /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
@@ -940,7 +956,7 @@ test('the link only works for its Session while it is open', async ({
     await participant.goto(new URL(path, shared).href)
     await expect(
       participant.getByRole('heading', {
-        name: 'Sex, 20 nov',
+        name: 'sex, 20 nov',
       }),
     ).toBeVisible()
     await expect(invite(participant)).toHaveCount(0)
@@ -1172,12 +1188,36 @@ test(
 async function firstYes(page: Page, total: number) {
   const first = page.getByText(`Filme 1 de ${total}`)
   const yes = page.getByRole('button', { name: 'Sim', exact: true })
+  await pastTutorial(page)
   await expect(first).toBeVisible()
   await expect(async () => {
     if (await first.isVisible()) await yes.click()
     await expect(first).toBeHidden({ timeout: 1000 })
   }).toPass()
   if (total > 1) await expect(yes).toHaveAttribute('type', 'button')
+}
+
+/** Her first swipe opens on the tutorial (#1341): the example card plays
+ * each move, Próximo goes on, and Pular closes it for good; a reload does
+ * not bring it back, and "?" opens it again. */
+async function firstTutorial(participant: Page, info: TestInfo) {
+  const tutorial = (step: string) =>
+    participant.getByRole('heading', { name: step, exact: true })
+  await expect(tutorial('Sim')).toBeVisible()
+  await snap(participant, info, 'sessao-votar-tutorial')
+  await participant.getByRole('button', { name: 'Próximo' }).click()
+  await expect(tutorial('Não')).toBeVisible()
+  // Pular keeps it in her file, by the link's only POST here.
+  const kept = participant.waitForResponse(
+    (response) => response.request().method() === 'POST',
+  )
+  expect(await pastTutorial(participant)).toBe(true)
+  await kept
+  await participant.reload()
+  expect(await pastTutorial(participant)).toBe(false)
+  await participant.getByRole('button', { name: 'Como votar' }).click()
+  await expect(tutorial('Sim')).toBeVisible()
+  await participant.getByRole('button', { name: 'Pular', exact: true }).click()
 }
 
 /** The title the Link's deck shows: with no Título brasileiro, the TMDB's
@@ -1200,6 +1240,7 @@ async function voteYesNoYes(
   const [first, second, third] = titles.map(deckTitle)
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await firstTutorial(participant, info)
   await expect(participant.getByRole('heading', { name: first })).toBeVisible()
   await snap(participant, info, 'sessao-votar')
 
@@ -1220,7 +1261,19 @@ async function voteYesNoYes(
     sheet.getByRole('link', { name: /IMDb.* votos$/u }),
   ).toBeVisible()
   await snap(participant, info, 'sessao-votar-ficha')
-  await sheet.getByRole('button', { name: 'Fechar' }).click()
+  // Scrolled to its end, where Nunca mais is, the X is still in view
+  // (#1342), and the sheet leaves room above it on a phone.
+  await sheet
+    .getByRole('button', { name: 'Nunca mais' })
+    .scrollIntoViewIfNeeded()
+  const close = sheet.getByRole('button', { name: 'Fechar' })
+  await expect(close).toBeInViewport()
+  if (info.project.name === 'mobile') {
+    const box = await sheet.boundingBox()
+    const screen = participant.viewportSize()
+    expect(box!.height).toBeLessThanOrEqual(screen!.height * 0.85 + 1)
+  }
+  await close.click()
   await expect(sheet).toHaveCount(0)
 
   // By button, by the keyboard, and from the sheet.
@@ -1283,12 +1336,8 @@ async function sendVotesSwapping(
   await expect(
     participant.getByText(/^A lista ainda pode mudar/u),
   ).toBeVisible()
-  await expect(
-    participant.getByText('Chegou 1 filme depois dos seus votos.', {
-      exact: false,
-    }),
-  ).toBeVisible()
   await participant.getByRole('link', { name: 'Votar no que chegou' }).click()
+  await pastTutorial(participant)
   const newcomer = participant.getByRole('article')
   await expect(newcomer).toHaveCount(1)
   await expect(newcomer).not.toContainText(deckTitle(second) ?? '')
@@ -1390,6 +1439,7 @@ test(
       await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
       const total = opened.films.length
       if (position > 0) await firstYes(participant, total)
+      else await pastTutorial(participant)
       for (let n = 2; n <= position; n++) {
         await expect(
           participant.getByText(`Filme ${n} de ${total}`, { exact: true }),
@@ -1459,7 +1509,9 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
       ),
     )
     await participant.getByRole('link', { name: 'Indicar um filme' }).click()
-    const field = participant.getByRole('searchbox', { name: 'Título ou IMDb' })
+    const field = participant.getByRole('searchbox', {
+      name: 'Título do filme',
+    })
     const nominate = participant.getByRole('button', { name: /^Indicar / })
     // The search marks the film her Veto keeps out before she taps
     // (#1077), by its target, not by her words. Enter searches before the
@@ -1579,6 +1631,7 @@ async function swipeTwoSeen(
   [first, second, third]: readonly string[],
 ) {
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await pastTutorial(participant)
   const card = (title?: string) =>
     participant.getByRole('heading', { name: title })
   await expect(card(first)).toBeVisible()
@@ -2015,6 +2068,7 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   await expect(page.getByRole('heading', { name: 'Quem é você?' })).toHaveCount(
     0,
   )
+  await pastTutorial(page)
   await expect(page.getByRole('heading', { name: first })).toBeVisible()
   await firstYes(page, 3)
   await expect(page.getByRole('heading', { name: second })).toBeVisible()

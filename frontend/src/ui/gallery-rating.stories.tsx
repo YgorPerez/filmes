@@ -48,7 +48,7 @@ export const EmptyPessoa: Story = {
     const page = within(canvasElement)
     await expect(page.getByText('Avaliando como Alex')).toBeVisible()
     await expect(
-      page.getByText('Faltam 20 notas para o filmes conhecer o gosto'),
+      page.getByText('Mais 20 notas e a gente começa a acertar'),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeDisabled()
   },
@@ -86,7 +86,7 @@ export const TwelvePending: Story = {
     // The goal counts only what is written, and says the rest waits (#968).
     await expect(
       page.getByText(
-        'Faltam 20 notas para o filmes conhecer o gosto. 11 notas esperando o Pronto',
+        'Mais 20 notas e a gente começa a acertar. 11 notas esperando o Pronto',
       ),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeEnabled()
@@ -103,7 +103,7 @@ export const AfterPronto: Story = {
     const page = within(canvasElement)
     await expect(page.getByRole('status')).toHaveTextContent('7 filmes salvos.')
     await expect(
-      page.getByText('Faltam 14 notas para o filmes conhecer o gosto'),
+      page.getByText('Mais 14 notas e a gente começa a acertar'),
     ).toBeVisible()
   },
 }

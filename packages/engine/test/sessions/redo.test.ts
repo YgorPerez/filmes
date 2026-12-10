@@ -454,7 +454,7 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
     })
     expect(
       redone.warnings.some(
-        (w) => w.includes(f[at]!.title) && w.includes('mantido'),
+        (w) => w.includes(f[at]!.title) && w.includes(' saiu: '),
       ),
     ).toBe(true)
     expect(redone.films[1]).toMatchObject({ new: true, position: 2 })
@@ -503,7 +503,7 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
     })
     expect(
       redone.warnings.some(
-        (w) => w.includes(f[0]!.title) && w.includes('mantido'),
+        (w) => w.includes(f[0]!.title) && w.includes(' saiu: '),
       ),
     ).toBe(true)
   })
@@ -574,7 +574,7 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
     })
     expect(
       redone.warnings.some(
-        (w) => w.includes('Sombra Morna') && w.includes('mantido'),
+        (w) => w.includes('Sombra Morna') && w.includes(' saiu: '),
       ),
     ).toBe(true)
   })
@@ -612,8 +612,8 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
       },
     ])
     expect(withoutPosterWarning(redone.warnings)).toEqual([
-      'Curta da Madrugada saiu mesmo mantido: 600 votos no IMDb, abaixo de 1.000',
-      'tt0000001 saiu mesmo mantido: fora do Catálogo',
+      'Curta da Madrugada saiu: 600 votos no IMDb, abaixo de 1.000.',
+      'tt0000001 saiu: fora do Catálogo.',
     ])
   })
 })
@@ -769,6 +769,8 @@ describe('out of the Session (test_fora_da_sessao)', () => {
     const third = await recommend(fixture, { attendees: ['dono'], session: id })
 
     expect(second.kept).toEqual([])
+    // Only what happened, said of the film (#1352).
+    expect(second.warnings.join(' ')).toMatch(/ saiu: passa de \d/u)
     expect(
       f.filter((film) => film !== longest.id && ids(third).includes(film)),
     ).toEqual([])

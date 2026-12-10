@@ -29,13 +29,24 @@ export const GUEST_JOIN = {
     `${capitalized(name)} já está na lista: toque no nome acima.`,
 } as const
 
+/** "3 notas e 2 filmes vistos", or null when nothing came in. */
+function broughtParts(ratings: number, seen: number): string | null {
+  const parts = [
+    ...(ratings > 0 ? [ratings === 1 ? '1 nota' : `${ratings} notas`] : []),
+    ...(seen > 0
+      ? [seen === 1 ? '1 filme visto' : `${seen} filmes vistos`]
+      : []),
+  ]
+  return parts.length === 0 ? null : parts.join(' e ')
+}
+
 export const GUEST_IMPORT = {
   title: 'Traga o seu gosto',
   invite: 'Trazer meu Letterboxd ou Trakt',
   lead: 'Com o que você já viu e deu nota, o filmes acerta mais pra você hoje e nas próximas. Entra direto, sem esperar ninguém aprovar.',
   inviteLead:
     'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes refaz a lista com o seu gosto.',
-  /** On Como foi, while the night is open (#1295). */
+  /** On Como foi, once she gave her Nota (#1295, #1356). */
   afterRatingLead:
     'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você nas próximas noites.',
   /** On Meu gosto, right after she claimed her Pessoa (#1295). */
@@ -68,17 +79,22 @@ export const GUEST_IMPORT = {
   },
   sending: 'Trazendo…',
   done: (ratings: number, seen: number) => {
-    const parts = [
-      ...(ratings > 0 ? [ratings === 1 ? '1 nota' : `${ratings} notas`] : []),
-      ...(seen > 0
-        ? [seen === 1 ? '1 filme visto' : `${seen} filmes vistos`]
-        : []),
-    ]
-    return parts.length === 0
+    const brought = broughtParts(ratings, seen)
+    return brought === null
       ? 'Pronto, mas nada de novo entrou.'
-      : `Pronto: entraram ${parts.join(' e ')}. A lista da noite foi refeita com o seu gosto.`
+      : `Pronto: entraram ${brought}. A lista da noite foi refeita com o seu gosto.`
   },
   repeated: 'Esse arquivo já tinha entrado: nada mudou.',
+  /** On Como foi's Trazer gosto, after the night (#1356): no list to redo. */
+  afterNight: {
+    done: (ratings: number, seen: number) => {
+      const brought = broughtParts(ratings, seen)
+      return brought === null
+        ? 'Pronto, mas nada de novo entrou.'
+        : `Pronto: entraram ${brought}. O filmes acerta mais pra você nas próximas noites.`
+    },
+    back: 'Voltar à sua nota',
+  },
   notGuest:
     'Só quem entrou pelo link nesta noite traz o próprio gosto por aqui.',
   back: 'Voltar aos filmes',

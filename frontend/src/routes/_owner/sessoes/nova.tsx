@@ -25,7 +25,7 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     // A show page's "Nova Sessão parecida com esta" (#930): of Séries de TV.
     tipo: search.tipo === 'serie' ? ('serie' as const) : undefined,
     nota: isNoteToken(search.nota) ? search.nota : undefined,
-    // The home's "Pedir de novo": the form filled as that Sessão asked.
+    // The home's "Refazer com": the form filled as that Sessão asked.
     repetir:
       typeof search.repetir === 'string' && search.repetir !== ''
         ? search.repetir

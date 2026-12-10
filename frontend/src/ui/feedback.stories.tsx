@@ -31,7 +31,7 @@ const PAGE: FeedbackPage = {
       person: 'iara',
       name: 'Iara',
       satisfaction: 0.1111,
-      line: 'Iara: 11% nas últimas Sessões (deu 2 de 10 a Casa Cheia); você e Quim, 100%',
+      line: 'Nas últimas noites, Iara gostou menos (deu 2 de 10 a Casa Cheia). A escolha puxa para o lado de Iara.',
     },
     { person: 'quim', name: 'Quim', satisfaction: 1, line: null },
   ],
@@ -76,8 +76,10 @@ export const Open: Story = {
     const behind = canvas.getByRole('region', {
       name: FEEDBACK.satisfaction.title,
     })
-    await expect(behind).toHaveTextContent(/Iara.*11%.*Casa Cheia/)
-    await expect(behind.textContent).not.toMatch(/Quim:/)
+    await expect(behind).toHaveTextContent(
+      /Nas últimas noites, Iara gostou menos \(.*Casa Cheia\)/,
+    )
+    await expect(behind.textContent).not.toMatch(/Quim/)
     // The reactions show once a film is picked.
     await userEvent.click(
       canvas.getByRole('radio', { name: /O Farol de Areia/ }),
@@ -152,7 +154,7 @@ export const FromTheCartaz: Story = {
     await expect(canvas.getByText(FEEDBACK.form.stars(4))).toBeVisible()
     await expect(posted(canvasElement)).toEqual({ refused: 'filme' })
     await expect(canvas.getByText(FEEDBACK.form.earlier)).toBeVisible()
-    await expect(canvas.getByText('+ chegou a Rosa')).toBeVisible()
+    await expect(canvas.getByText('anotação: “chegou a Rosa”')).toBeVisible()
   },
 }
 

@@ -80,12 +80,14 @@ export const sheet = () =>
  * the time. */
 /** How many things "Ajustar" holds off their default: the count on its
  * button (#1166). */
-export const adjustCount = () =>
-  Number(
-    /\d+/u.exec(
-      screen.getByRole('button', { name: ADJUST.title }).textContent ?? '',
-    )?.[0] ?? 0,
-  )
+export const adjustCount = () => {
+  // The button names the change (#1353); its description counts them.
+  const said = screen
+    .getByRole('button', { name: ADJUST.title })
+    .getAttribute('aria-describedby')
+  const text = said ? document.getElementById(said)?.textContent : ''
+  return Number(/\d+/u.exec(text ?? '')?.[0] ?? 0)
+}
 
 /** The night on the bar by Recomendar, the request's one summary (#1166). */
 export const night = () =>

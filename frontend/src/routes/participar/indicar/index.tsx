@@ -40,6 +40,9 @@ function NominateRoute() {
       query={buscar ?? ''}
       answer={answer}
       refusals={refusals}
+      yours={
+        participation.films.find((film) => film.nomination?.yours)?.id ?? null
+      }
       refusal={recusa ?? null}
       failed={erro === 1}
       back={home}

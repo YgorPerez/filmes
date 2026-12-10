@@ -22,6 +22,14 @@ colors:
   error: '#a83a0a'
   ok: '#1c7a46'
   scrim: 'rgb(19 12 16 / 0.62)'
+  swipe-no: '#c22d2d'
+  on-swipe-no: '#ffffff'
+  swipe-yes: '#1c7a46'
+  on-swipe-yes: '#ffffff'
+  swipe-like: '#2259b8'
+  on-swipe-like: '#ffffff'
+  swipe-dislike: '#b85c00'
+  on-swipe-dislike: '#ffffff'
   dark-canvas: '#130c10'
   dark-raised: '#1d151a'
   dark-sunken: '#2a1f25'
@@ -42,6 +50,14 @@ colors:
   dark-error: '#ff8a5c'
   dark-ok: '#6fd39a'
   dark-scrim: 'rgb(0 0 0 / 0.7)'
+  dark-swipe-no: '#ff7a6e'
+  dark-on-swipe-no: '#130c10'
+  dark-swipe-yes: '#6fd39a'
+  dark-on-swipe-yes: '#130c10'
+  dark-swipe-like: '#7fb2ff'
+  dark-on-swipe-like: '#130c10'
+  dark-swipe-dislike: '#f59a3c'
+  dark-on-swipe-dislike: '#130c10'
 typography:
   display:
     fontFamily: 'Archivo, system-ui, sans-serif'
@@ -134,7 +150,7 @@ components:
     minHeight: '44px'
     rounded: '{rounded.seat}'
     free: 'contorno line-strong, texto fg'
-    included: 'brand, texto on-brand, ✓'
+    included: 'contorno brand sobre brand-tint, texto fg, ✓'
     excluded: 'excluded, texto on-excluded riscado, ⊘'
   button-primary:
     backgroundColor: '{colors.brand}'
@@ -179,14 +195,14 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 
 ### Primary
 
-- **Veludo** (brand; dark-brand): a ação principal da tela (um botão por tela), a aba atual, o chip incluído e todo escolhido (`chosen.ts`), o "Ver N filmes" da folha. Texto em on-brand (branco): 7,5:1 no claro, 5,0:1 no escuro.
+- **Veludo** (brand; dark-brand): a ação principal da tela (um botão por tela), o "Ver N filmes" da folha. Texto em on-brand (branco): 7,5:1 no claro, 5,0:1 no escuro. No escolhido (`chosen.ts`) e no chip incluído, só o contorno, em volta do veludo claro (#1350).
 - **Veludo como texto** (brand-ink; dark-brand-ink): link, "Limpar", a aba atual escrita, a contagem do botão Filtros. No escuro sobe para rosa claro para ler sobre a sala.
-- **Veludo claro** (brand-tint): o fundo do que está escolhido sem ser a ação (o botão Filtros com filtros ligados, a aba atual no topo).
+- **Veludo claro** (brand-tint): o fundo do que está escolhido sem ser a ação: todo escolhido (`chosen.ts`), com o contorno de veludo e o texto em fg (15:1 no claro, 13:1 no escuro), o botão Filtros com filtros ligados, a aba atual no topo.
 
 ### Secondary
 
 - **Luz do corredor** (mark; dark-mark): o que o app pensa do filme. O selo "Escolha do app", "novo". Texto em on-mark.
-- **Luz como texto** (mark-ink): a nota prevista ("8,9 pra você") e a estrela dela. Nunca em botão nem em link.
+- **Luz como texto** (mark-ink): a nota prevista ("8,9 pra você", "previsto 8,9"), sem estrela, que a faria ler como nota. Nunca em botão nem em link.
 
 ### Neutral
 
@@ -200,10 +216,14 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 - **Erro** e **ok**: só mensagem de campo, aviso e o botão danger. Nunca decoração. O erro é tijolo, um vermelhão longe do carmim do veludo, para Excluir nunca parecer a ação principal (#1231).
 - **Luz baixa** (scrim): atrás da folha.
 
+### Os quatro lados do swipe
+
+Só o swipe do Link da Sessão as usa (#1340): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
+
 ### Named Rules
 
 - **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu.
-- **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto.
+- **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto; o escolhido é contorno de veludo sobre o veludo claro, nunca cheio, e o botão desligado é neutro (sunken, texto fg-2), nunca um veludo apagado (#1350).
 
 ## Typography
 
@@ -250,7 +270,9 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 
 Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **state** 120ms (mudança de estado de chip e botão) e **sheet** 200ms (a folha sobe ou entra pela direita, e a sala escurece atrás dela no mesmo tempo). O único momento desenhado é a folha: ela sobe enquanto as luzes baixam, e as duas coisas voltam ao fechar. Dentro de uma folha ou de um diálogo, o que se escolhe muda na hora, sem transição (**state** vale 0 ali). O diálogo pequeno de confirmação aparece de uma vez. O aviso desliza 8px e aparece. O esqueleto pulsa devagar (1,4s).
 
-Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado.
+O swipe (`vote-swipe.ts`) é o outro momento: o cartão segue o dedo e, ao votar, voa para o lado do Voto, girando, com a cor do lado e o carimbo; o botão daquele lado cresce e acende. Uma vibração curta, onde o navegador deixa, marca o ponto em que soltar vota.
+
+Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
 
 ## Components
 
@@ -258,7 +280,11 @@ Cada peça mora em `frontend/src/ui/ds/`, com a história na seção "Design sys
 
 ### Chip de três estados (assinatura): `tri-chip.tsx`
 
-A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): veludo cheio, ✓, texto on-brand. Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`TRI_STATE_WORDS`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). A lógica dos estados está em `filter-state.ts`, sem tela.
+A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`TRI_STATE_WORDS`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). A lógica dos estados está em `filter-state.ts`, sem tela.
+
+### Folha: `sheet.tsx`
+
+A única folha do app: a do filme (no swipe e na Galeria), Indicar, Surpreenda-me, Sair sem salvar e as outras. No celular ela sobe de baixo e nunca passa de 85% da tela, com a alça no topo; a folha de filtros pode tomar a tela inteira. Fecha pelo X, que fica à vista enquanto o conteúdo rola, por um toque fora dela, arrastando a alça ou o topo para baixo e pelo Esc. O foco fica nela e volta para o que a abriu, e a página atrás não rola. O que se faz com o filme vai no fim da rolagem, nunca numa barra presa por cima (#1342).
 
 ### Folha de filtros: `filter-sheet.tsx`
 
@@ -302,7 +328,7 @@ Um `radiogroup`. Trilho sunken; o escolhido erguido (lifted) e em negrito. Para 
 
 ### Pôster e card do filme: `poster.tsx`, `poster-card.tsx`
 
-A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink com a estrela ("previsto para você" para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
+A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink, escrita "previsto 8,9", sem estrela ("para você" a mais para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
 
 ### Cabeçalho da tela: `page-header.tsx`
 
@@ -334,11 +360,11 @@ O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma m�
 
 ### Escala de nota: `rating-scale.tsx`
 
-As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma quando a caixa dela tem 480px, com as âncoras "1 · não gostei" e "adorei · 10" embaixo. A nota dela é escolha dela, então a célula escolhida é veludo, em negrito. Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava, com ou sem JavaScript. É a mesma em toda tela que pede Nota: Dar notas, o Diário, a página do filme, o Já vi do Cartaz, Contar como foi e Como foi (#1215).
+As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma quando a caixa dela tem 480px, com as âncoras "1 · não gostei" e "adorei · 10" embaixo. A nota dela é escolha dela, então a célula escolhida tem a aparência do escolhido (contorno de veludo de 2px sobre o veludo claro, em negrito). Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava, com ou sem JavaScript. É a mesma em toda tela que pede Nota: Dar notas, o Diário, a página do filme, o Já vi do Cartaz, Contar como foi e Como foi (#1215).
 
 ### O escolhido: `chosen.ts`
 
-O que ela escolheu tem uma aparência só: o veludo cheio, o texto em on-brand e em negrito, com o ✓ ou o número. É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel), o lado do Declarado na página do filme, o botão apertado (Trocar, Já vi, Não), o Voto de cada filme na revisão dos Votos, o filme marcado em Quem já viu?, a tag escolhida no Painel e a aba de link atual (o ano das Estatísticas, o filtro das Sessões; `CHOSEN_CURRENT`, #1283). O veludo claro fica para o que está ligado sem ser escolha (o botão Filtros com filtros, a aba atual), e o erguido para o segmento do segmentado (#1215). O que o formulário marca por ela, sem ela escolher ("sem nota" e "sem reação" no Diário e em Contar, o "a favor" do Declarado), fica no contorno, com o ✓, enquanto é só o padrão (`CHOSEN_DEFAULT`): o veludo da tela fica para a ação. Pelo mesmo motivo, o botão que só envia o que ela ainda não pôs (o ZIP do Letterboxd, o filme de "Pôr na lista" da Casa) é secundário até ela pôr, e o Salvar do Diário é o veludo da folha também na edição (#1282).
+O que ela escolheu tem uma aparência só: o contorno de veludo em volta do veludo claro, o texto em fg e em negrito, com o ✓ ou o número. O veludo cheio fica para a ação da tela: Contar, a Nova Sessão, o Editar Presentes e o formulário do Diário tinham três a seis veludos cheios ao lado do botão de enviar (#1350). É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel), o lado do Declarado na página do filme, o botão apertado (Trocar, Já vi, Não), o Voto de cada filme na revisão dos Votos, o filme marcado em Quem já viu?, a tag escolhida no Painel e a aba de link atual (o ano das Estatísticas, o filtro das Sessões; `CHOSEN_CURRENT`, #1283). O veludo claro sozinho, sem o contorno, fica para o que está ligado sem ser escolha (o botão Filtros com filtros, a aba atual), e o erguido para o segmento do segmentado (#1215). O que o formulário marca por ela, sem ela escolher ("sem nota" e "sem reação" no Diário e em Contar, o "a favor" do Declarado), fica no contorno neutro, sobre a superfície, com o ✓, enquanto é só o padrão (`CHOSEN_DEFAULT`). Pelo mesmo motivo, o botão que só envia o que ela ainda não pôs (o ZIP do Letterboxd, o filme de "Pôr na lista" da Casa) é secundário até ela pôr, e o Salvar do Diário é o veludo da folha também na edição (#1282).
 
 ### Linha de Evidência: `evidence-line.tsx`
 
@@ -358,7 +384,7 @@ O que a tela diz depois de um envio ou sobre ela mesma ("Você segue Ana.", "Est
 
 ### Aviso: `toast.tsx`
 
-Um por vez, acima da barra de abas, em `role="status"`. Uma frase, uma ação quando há ("Desfazer") e Fechar, os dois de 44px. Não fecha sozinho: quem chama decide quando ele sai.
+Um por vez, acima da barra de abas, ou da barra de ação da tela, nunca sobre ela, em `role="status"`. Uma frase, uma ação quando há ("Desfazer") e Fechar, os dois de 44px. O `neutral` é a barra invertida; o `ok` (o Refeito do Cartaz) tem a cara do aviso `ok` da página: raised, fio de 1px e o certo. Não fecha sozinho: quem chama decide quando ele sai.
 
 ### Estado vazio: `empty-state.tsx`
 

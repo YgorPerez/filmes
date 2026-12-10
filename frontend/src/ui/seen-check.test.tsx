@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { LinkSeenCheck, SeenCheck } from './seen-check'
-import { SEEN_CHECK } from './seen-check.copy'
+import { SEEN_CHECK, VOCE } from './seen-check.copy'
 import { IARA, TEO } from './seen-check.fixture'
 
 afterEach(cleanup)
@@ -84,7 +84,7 @@ it('on the link, her own grid carries the link and no name over it', () => {
   expect(screen.getByText(SEEN_CHECK.hideOwn(5))).toBeTruthy()
   // A failed post comes back open.
   expect(form.closest('details')?.open).toBe(true)
-  expect(screen.getByText(SEEN_CHECK.lead(true))).toBeTruthy()
+  expect(screen.getByText(SEEN_CHECK.lead([VOCE]))).toBeTruthy()
   expect(screen.getByText(SEEN_CHECK.failed)).toBeTruthy()
 })
 
@@ -101,7 +101,7 @@ it('on the link, after Pronto, says the marks were kept instead of the grid', ()
     <LinkSeenCheck person={TEO} link={link} answered="feito" left={2} />,
   )
   expect(screen.getByRole('status').textContent).toBe(SEEN_CHECK.done(2))
-  expect(SEEN_CHECK.done(2)).toContain('2 filmes que você marcou saíram')
+  expect(SEEN_CHECK.done(2)).toBe('2 filmes saíram da lista: você já viu.')
   // The Cartaz's Pronto says it too, for anyone's marks (#1291).
   expect(SEEN_CHECK.done(2, false)).toBe('Já vistos salvos. 2 saíram da lista.')
   expect(screen.queryByRole('form')).toBeNull()
@@ -141,4 +141,15 @@ it('names the Dono who looks as “Você”, first (#1096)', () => {
   expect(
     screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') }),
   ).toBeTruthy()
+})
+
+it('on a Cartaz with one Presente to ask, names her, never “cada um” (#1354)', () => {
+  const { rerender } = render(
+    <SeenCheck people={[TEO]} action="/sessoes/s/vistos" viewer="teo" />,
+  )
+  expect(screen.getByText(/^Toque nos filmes que você já viu\./u)).toBeTruthy()
+  rerender(<SeenCheck people={[TEO]} action="/sessoes/s/vistos" />)
+  expect(screen.getByText(/^Toque nos filmes que Teo já viu\./u)).toBeTruthy()
+  rerender(<SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" />)
+  expect(screen.getByText(/que cada um já viu/u)).toBeTruthy()
 })

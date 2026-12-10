@@ -179,7 +179,7 @@ export const Rows: Story = {
             <SearchResultRow
               item={filmItem(film)}
               poster={i === 0 ? poster : null}
-              aside={i === 0 ? 'sua nota 8' : undefined}
+              aside={i === 0 ? 'sua nota 8 de 10' : undefined}
             />
           </li>
         ))}

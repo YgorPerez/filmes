@@ -1,6 +1,7 @@
 // The Galeria's words (#556).
 
 import { NOMINATE } from './nominate.copy'
+import { ratingText } from './ds/nota'
 
 const thousands = (n: number) => n.toLocaleString('pt-BR')
 
@@ -139,13 +140,12 @@ export const GALLERY = {
   retry: 'Tentar de novo',
   /** The JÁ VI stamp on a poster (#562), with her Nota. */
   stamp: (mark: number | 'seen') =>
-    mark === 'seen' ? 'Já vi' : `Já vi · ${mark}`,
+    mark === 'seen' ? 'Já vi' : `Já vi · ${ratingText(mark)}`,
   /** The poster's button that opens the 1–10 strip. */
   seenButton: (title: string, mark: number | 'seen' | null) =>
     mark === null
       ? `Já vi ${title}`
-      : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${mark}`}`,
-  seenShort: 'Já vi',
+      : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${ratingText(mark)}`}`,
   undo: 'Desfazer',
   actions: 'Mais ações',
   openFilm: 'Abrir a página do filme',

@@ -112,7 +112,7 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
     ])
     await expect(anonymous.getByText('O farol no fim.')).toBeVisible()
     await expect(
-      anonymous.getByRole('link', { name: `Lista de ${dona.name}` }),
+      anonymous.getByRole('link', { name: `Perfil de ${dona.name}` }),
     ).toBeVisible()
     await expect(
       anonymous.getByRole('button', { name: 'Copiar para mim' }),
@@ -121,7 +121,9 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
     await snap(anonymous, info, 'list-public')
 
     // The way back is her Perfil, at her Listas (#993).
-    await anonymous.getByRole('link', { name: `Lista de ${dona.name}` }).click()
+    await anonymous
+      .getByRole('link', { name: `Perfil de ${dona.name}` })
+      .click()
     await expect(anonymous).toHaveURL(new RegExp(`/u/${dona.slug}#listas$`))
     await expect(
       anonymous.getByRole('link', { name: 'Faróis e marés' }),

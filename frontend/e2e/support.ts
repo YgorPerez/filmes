@@ -203,6 +203,20 @@ export const reactHydrated = (target: Locator) =>
     )
     .toBe(true)
 
+/** Past the swipe's first-time tutorial (#1341): it covers the deck once
+ * the page hydrates, for a Presente who never finished nor skipped it;
+ * for one who did, "?" shows in its place. Taps Pular when it shows, and
+ * says whether it did. */
+export async function pastTutorial(page: Page): Promise<boolean> {
+  const skip = page.getByRole('button', { name: 'Pular', exact: true })
+  const help = page.getByRole('button', { name: 'Como votar', exact: true })
+  await expect(skip.or(help)).toBeVisible()
+  if (!(await skip.isVisible())) return false
+  await skip.click()
+  await expect(help).toBeVisible()
+  return true
+}
+
 /** Opens "Ajustar" (#1157), the sheet of Nova Sessão and Editar o pedido
  * with the Painel, the filters, "Parecido com" and the Restrições; a tap
  * before the page hydrates finds no button, so it tries again. */

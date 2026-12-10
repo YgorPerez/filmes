@@ -33,9 +33,9 @@ describe('the Link da Sessão copy', () => {
   it('names who sent the link, or says it plainly', () => {
     expect(PARTICIPATION.who('Bruno')).toBe('Bruno')
     expect(PARTICIPATION.who(null)).toBe('quem te mandou o link')
-    expect(PARTICIPATION.questionsLead(null)).toMatch(/Quem abriu a Sessão vê/u)
-    expect(PARTICIPATION.invited(null, 'sexta')).toBe(
-      'Escolha o filme da noite · sexta',
+    expect(PARTICIPATION.questionsLead(null)).toMatch(
+      /Quem abriu a Sessão decide/u,
     )
+    expect(PARTICIPATION.invited(null)).toBe('Escolha o filme da noite · ')
   })
 })

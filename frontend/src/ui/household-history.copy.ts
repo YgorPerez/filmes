@@ -1,4 +1,5 @@
 // The words of a Casa's Sessões (#492).
+import { ratingText } from './ds/nota'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
 
@@ -23,7 +24,7 @@ export const HISTORY = {
   nothingChosen: 'Não viram nada',
   /** The chosen film the Catálogo does not have (#1034). */
   outsideCatalog: 'Um filme fora do Catálogo',
-  rating: (name: string, rating: number) => `${name} deu ${rating} de 10`,
+  rating: (name: string, rating: number) => `${name} deu ${ratingText(rating)}`,
   report: {
     liked: (name: string) => `${name} gostou`,
     neutral: (name: string) => `${name} achou neutro`,

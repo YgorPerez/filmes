@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { hasMore, shelfOf } from '#/content/name-shelves'
 import type {
   NameFilm,
   NamePage,
@@ -6,10 +7,12 @@ import type {
   NameRole,
 } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
 import { PageHeader } from './ds/page-header'
+import { PosterCard } from './ds/poster-card'
+import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { Segmented } from './ds/segmented'
 import { NAME_PAGE } from './name-page.copy'
 import { CHOICE_PATH } from '#/content/choice-settings'
@@ -24,7 +27,15 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
 // the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the
 // design system in #992: the Sessão is the screen's one red button, the
-// order a segmented control, and each film a row the whole width.
+// order a segmented control, and each film a row the whole width. Since
+// #1368 each role opens as a shelf of its 6 newest films, with posters,
+// and the one list of them all is folded under "Todos os N filmes", which
+// a role's "Ver todos" opens.
+
+/** The fold of the whole list, which "Ver todos" opens. */
+const ALL_ID = 'todos-os-filmes'
+
+type Covers = Readonly<Record<string, string | null>>
 
 /** The screen's column, on the design system's canvas. */
 function Page({ children }: { children: ReactNode }) {
@@ -38,7 +49,14 @@ function Page({ children }: { children: ReactNode }) {
 }
 
 /** The page, or the block that says the engine failed (`null`). */
-export function NameScreen({ page }: { page: NamePage | null }) {
+export function NameScreen({
+  page,
+  covers = {},
+}: {
+  page: NamePage | null
+  /** The shelves' posters by film id (#1368). */
+  covers?: Covers
+}) {
   return (
     <Page>
       {page === null ? (
@@ -48,7 +66,7 @@ export function NameScreen({ page }: { page: NamePage | null }) {
           </EmptyState>
         </div>
       ) : (
-        <NameBody page={page} />
+        <NameBody page={page} covers={covers} />
       )}
     </Page>
   )
@@ -56,8 +74,10 @@ export function NameScreen({ page }: { page: NamePage | null }) {
 
 type Order = 'newest' | 'votes'
 
-function NameBody({ page }: { page: NamePage }) {
+function NameBody({ page, covers }: { page: NamePage; covers: Covers }) {
   const [order, setOrder] = useState<Order>('newest')
+  const [all, setAll] = useState(false)
+  const films = filmsOf(page)
   const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
   // From the film she came from, back to it (#1039).
   const back = useBack(BACK_TO_EXPLORE)
@@ -70,25 +90,50 @@ function NameBody({ page }: { page: NamePage }) {
       />
       <a
         href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
-        className={buttonClass({ size: 'lg' })}
+        className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
       >
         {NAME_PAGE.newSession(page.name)}
       </a>
       {page.viewer && <ViewerPart viewer={page.viewer} name={page.name} />}
-      <Segmented
-        label={NAME_PAGE.order}
-        value={order}
-        onChange={setOrder}
-        options={[
-          { value: 'newest', label: NAME_PAGE.newest },
-          { value: 'votes', label: NAME_PAGE.byVotes },
-        ]}
-      />
-      <FilmsSection
-        films={filmsOf(page)}
-        withRoles={page.roles.length > 1}
-        byVotes={order === 'votes'}
-      />
+      {page.roles.map((role) => (
+        <RoleShelf
+          key={role.role}
+          role={role}
+          covers={covers}
+          onAll={() => setAll(true)}
+        />
+      ))}
+      <details
+        id={ALL_ID}
+        open={all}
+        onToggle={(event) => setAll(event.currentTarget.open)}
+        className="group scroll-mt-6"
+      >
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-control-m text-fg focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
+          <Icon
+            name="chevronRight"
+            size={20}
+            className="shrink-0 text-fg-2 transition-transform duration-(--duration-state) group-open:rotate-90"
+          />
+          {NAME_PAGE.all(films.length)}
+        </summary>
+        <div className="flex flex-col gap-4 pt-3">
+          <Segmented
+            label={NAME_PAGE.order}
+            value={order}
+            onChange={setOrder}
+            options={[
+              { value: 'newest', label: NAME_PAGE.newest },
+              { value: 'votes', label: NAME_PAGE.byVotes },
+            ]}
+          />
+          <FilmsSection
+            films={films}
+            withRoles={page.roles.length > 1}
+            byVotes={order === 'votes'}
+          />
+        </div>
+      </details>
     </>
   )
 }
@@ -138,6 +183,49 @@ function ViewerPart({
         </p>
       )}
     </section>
+  )
+}
+
+/** A role's shelf: its newest films as posters, the year under each, and
+ * "Ver todos" when it has more, which opens the whole list. */
+function RoleShelf({
+  role,
+  covers,
+  onAll,
+}: {
+  role: NamePage['roles'][number]
+  covers: Covers
+  onAll: () => void
+}) {
+  return (
+    <ShelfRow
+      title={NAME_PAGE.roles[role.role]}
+      aside={
+        hasMore(role) && (
+          <a
+            href={`#${ALL_ID}`}
+            onClick={onAll}
+            aria-label={NAME_PAGE.seeAllLabel(NAME_PAGE.roles[role.role])}
+            className="inline-flex min-h-11 items-center px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
+          >
+            {NAME_PAGE.seeAll}
+          </a>
+        )
+      }
+    >
+      {shelfOf(role).map((film) => (
+        <ShelfItem key={film.id}>
+          <PosterCard
+            film={{
+              title: film.title,
+              year: film.year,
+              posterUrl: covers[film.id] ?? null,
+            }}
+            href={`/filme/${film.id}`}
+          />
+        </ShelfItem>
+      ))}
+    </ShelfRow>
   )
 }
 

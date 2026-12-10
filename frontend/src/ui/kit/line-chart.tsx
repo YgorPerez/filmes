@@ -49,18 +49,18 @@ const SIDE = 24
 const BOTTOM = 18
 
 /** Where a point goes: its slot and its height between 0 and `max`. */
-const at = (index: number, value: number, max: number) => ({
-  x: SIDE + index * STEP,
+const at = (index: number, value: number, max: number, left = SIDE) => ({
+  x: left + index * STEP,
   y: PAD + PLOT - (max > 0 ? (value / max) * PLOT : 0),
 })
 
 /** The line through her points, broken at each gap. */
-function pathOf(values: LineSeries['values'], max: number) {
+function pathOf(values: LineSeries['values'], max: number, left: number) {
   let path = ''
   let drawing = false
   values.forEach((value, index) => {
     if (value === null) return void (drawing = false)
-    const { x, y } = at(index, value, max)
+    const { x, y } = at(index, value, max, left)
     path += `${drawing ? 'L' : 'M'}${x} ${y} `
     drawing = true
   })
@@ -68,14 +68,22 @@ function pathOf(values: LineSeries['values'], max: number) {
 }
 
 /** Her line and, on her last point, her initial in her colour. */
-function SeriesLine({ series, max }: { series: LineSeries; max: number }) {
+function SeriesLine({
+  series,
+  max,
+  left,
+}: {
+  series: LineSeries
+  max: number
+  left: number
+}) {
   const last = series.values.findLastIndex((value) => value !== null)
-  const end = last < 0 ? null : at(last, series.values[last] ?? 0, max)
+  const end = last < 0 ? null : at(last, series.values[last] ?? 0, max, left)
   return (
     <g>
       <path
         className={`${classOf(STROKE, series.person)} fill-none`}
-        d={pathOf(series.values, max)}
+        d={pathOf(series.values, max, left)}
         strokeLinecap="round"
         strokeLinejoin="round"
         strokeWidth="2.5"
@@ -103,6 +111,51 @@ function SeriesLine({ series, max }: { series: LineSeries; max: number }) {
   )
 }
 
+/** The room the scale's labels take at the left, in px. */
+const AXIS = 36
+
+/** The scale at the left (#1362): the bottom and the top, each a faint
+ * line across with its value ("0%", "100%"), so a line near the top reads
+ * as high, not as the chart's middle. */
+function Axis({
+  top,
+  width,
+  format,
+}: {
+  top: number
+  width: number
+  format: (value: number) => string
+}) {
+  return (
+    <g>
+      {[...new Set([0, top])].map((value) => {
+        const y = at(0, value, top).y
+        return (
+          <g key={value}>
+            <line
+              className="stroke-rule"
+              strokeDasharray="2 3"
+              x1={AXIS}
+              x2={width}
+              y1={y + 0.5}
+              y2={y + 0.5}
+            />
+            <text
+              className="fill-ink-2 text-tab tabular-nums"
+              dominantBaseline="central"
+              textAnchor="end"
+              x={AXIS - 6}
+              y={y}
+            >
+              {format(value)}
+            </text>
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
 export function LineChart({
   caption,
   head,
@@ -110,6 +163,7 @@ export function LineChart({
   series,
   max,
   format = formatNumber,
+  ticks = false,
 }: {
   caption: string
   /** What a label is, the table's first header ("Sessão", "Ano"). */
@@ -120,11 +174,14 @@ export function LineChart({
   max?: number
   /** How a value is written in the table ("75%"). */
   format?: (value: number) => string
+  /** The scale at the left, its bottom and top written in `format`. */
+  ticks?: boolean
 }) {
   const top =
     max ??
     Math.max(0, ...series.flatMap((one) => one.values.map((v) => v ?? 0)))
-  const width = SIDE * 2 + Math.max(labels.length - 1, 0) * STEP
+  const left = SIDE + (ticks ? AXIS : 0)
+  const width = left + SIDE + Math.max(labels.length - 1, 0) * STEP
   const height = PAD + PLOT + PAD + BOTTOM
   return (
     <figure className="m-0 flex flex-col gap-sm">
@@ -141,9 +198,10 @@ export function LineChart({
           viewBox={`0 0 ${width} ${height}`}
           width={width}
         >
+          {ticks && <Axis top={top} width={width} format={format} />}
           <line
             className="stroke-rule-strong"
-            x1="0"
+            x1={ticks ? AXIS : 0}
             x2={width}
             y1={PAD + PLOT + 0.5}
             y2={PAD + PLOT + 0.5}
@@ -153,14 +211,19 @@ export function LineChart({
               key={index}
               className="fill-ink-2 text-tab"
               textAnchor="middle"
-              x={SIDE + index * STEP}
+              x={left + index * STEP}
               y={height - 4}
             >
               {label}
             </text>
           ))}
           {series.map((one) => (
-            <SeriesLine key={one.person.name} series={one} max={top} />
+            <SeriesLine
+              key={one.person.name}
+              series={one}
+              max={top}
+              left={left}
+            />
           ))}
         </svg>
       </div>

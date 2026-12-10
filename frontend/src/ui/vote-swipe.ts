@@ -8,8 +8,9 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 // card off in its direction, turning, while the next card grows from
 // behind; only when it is gone does the Voto count. Under
 // `prefers-reduced-motion` nothing moves and the Voto counts at once; the
-// card still gets the sticker of the answer it is near, which is not
-// motion but what the drag will do.
+// card still gets the stamp and the screen the colour of the answer it
+// goes toward, which are not motion but what the drag will do (#1340).
+// Crossing the line buzzes the phone once, where the browser lets it.
 
 /** What she answers on a card: a Voto, a Vi e gostei / Vi e não gostei,
  * or, from the film's sheet, her Nunca mais (#400): a não, and a film
@@ -36,12 +37,13 @@ const FLICK_SPEED = 0.5
 const FLICK_WINDOW = 100
 const FLICK_MIN = 30
 
+/** The share of the line where the answer shows: the card's stamp and
+ * the screen's colour, together, so the colour never says it alone. */
+const STAMP_AT = 0.4
+
 /** A card's width when the page has no layout to measure (a test): a
  * phone's. */
 const PHONE = 320
-
-/** The share of the line where the card gets its sticker. */
-const STAMP_AT = 0.4
 
 /** The card's turn per pixel dragged sideways, in degrees. */
 const TURN = 0.06
@@ -168,7 +170,8 @@ function follow(event: PointerEvent, at: Gesture): Point {
 }
 
 /** How near the line a card dragged to `drag` is, from 0 to 1, and the
- * sticker it has by then. */
+ * answer it shows by then: its stamp and the screen's colour, faint where
+ * they show and whole at the line (#1340). */
 function nearness(drag: Point, width: number) {
   const line = width * LINE
   const axis = drag.x !== 0 ? 'x' : drag.y !== 0 ? 'y' : null
@@ -179,11 +182,19 @@ function nearness(drag: Point, width: number) {
   }
 }
 
+/** A short buzz, where the browser has one and lets the page use it. */
+const buzz = () => {
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator)
+    navigator.vibrate(12)
+}
+
 type Gesture = {
   start: Point
   axis: 'x' | 'y' | null
   width: number
   samples: (Point & { t: number })[]
+  /** Past the line on the last move. */
+  over?: boolean
 }
 
 /** The card dragged: it follows the finger along its axis, gets the
@@ -217,7 +228,12 @@ export function useSwipe({
   const onPointerMove = (event: PointerEvent) => {
     const at = gesture.current
     if (!at) return
-    setDrag(follow(event, at))
+    const to = follow(event, at)
+    // Crossing the line, where letting go votes, buzzes once (#1340).
+    const over = nearness(to, at.width).progress >= 1
+    if (over && !at.over) buzz()
+    at.over = over
+    setDrag(to)
   }
   const onPointerUp = (event: PointerEvent) => {
     const at = gesture.current
@@ -273,10 +289,24 @@ const thrown = (vote: Vote, from: Point) => {
 
 type Leaving = { vote: Vote; from: Point }
 
+/** What the swipe shows of an answer, whoever drives it: the Voto it
+ * goes toward (`vote`) and how near it is, from 0 to 1 (`near`). The
+ * screen's colour (`SwipeTint`), the card's stamp (`VoteCard`'s `top`)
+ * and the button of that side read it; a card thrown is a whole cue. */
+export type Cue = { vote: Vote; near: number }
+
+/** The cue of a card on the deck: the one thrown, else the one dragged. */
+export const cueOf = (
+  swipe: { stamp: Vote | null; progress: number },
+  toss: { cue: Cue | null },
+): Cue | null =>
+  toss.cue ?? (swipe.stamp ? { vote: swipe.stamp, near: swipe.progress } : null)
+
 /** The Voto on its way out: `fling` throws the card, and the Voto counts
  * (`cast`) when it is gone, by its transition's end or, if the browser
  * never sends one, a moment after. Under reduced motion it counts at
- * once. */
+ * once. Nothing here votes by itself: `cast` is whatever the caller
+ * makes of it, so a tutorial can throw a card with no Voto (#1340). */
 export function useThrow(cast: (vote: Vote) => void) {
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   const done = useRef<Leaving | null>(null)
@@ -304,6 +334,8 @@ export function useThrow(cast: (vote: Vote) => void) {
       setLeaving(done.current)
     },
     finish,
+    /** The thrown card's cue: its Voto, whole. */
+    cue: leaving ? { vote: leaving.vote, near: 1 } : null,
     /** The thrown card's transform and transition, if it is flying. */
     style: leaving
       ? { transform: thrown(leaving.vote, leaving.from), transition: THROW }

@@ -235,7 +235,7 @@ function RankFilm({
         className="w-full"
       />
       <FilmTitle
-        title={film.title}
+        title={gluedTail(film.title)}
         before={
           <>
             <span className="text-fg-2 tabular-nums">{`${place}.`}</span>{' '}
@@ -246,6 +246,10 @@ function RankFilm({
     </button>
   )
 }
+
+/** The title with its last short word held to the one before it: even
+ * balanced, a narrow row left "de" or "2" alone on line two (#1355). */
+const gluedTail = (title: string) => title.replace(/ (\S{1,3})$/u, '\u00a0$1')
 
 /** Enviar votos, and back to the votes. */
 function RankFoot({ sending, back }: { sending: boolean; back: () => void }) {
