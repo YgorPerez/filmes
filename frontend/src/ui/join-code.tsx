@@ -9,7 +9,8 @@ import { BusyLabel } from './kit/busy-label'
 
 // "Tenho um código" (#646): on a TV browser or a borrowed phone, the
 // Session's six characters from under the Cartaz's QR instead of the long
-// link. A plain form: it works before the JavaScript.
+// link. A plain form: it works before the JavaScript. The field keeps one
+// width, empty or with its error under it (#1357).
 
 type JoinCodeFormProps = {
   refusal?: JoinCodeRefusal
@@ -58,7 +59,7 @@ export function JoinCodeForm({ refusal, page = false }: JoinCodeFormProps) {
                 spellCheck={false}
                 aria-invalid={refusal ? true : undefined}
                 aria-describedby={refusal ? problem : undefined}
-                className={`${FIELD} w-full max-w-[280px] text-display font-stretch-condensed tracking-widest uppercase`}
+                className={`${FIELD} w-[280px] max-w-full text-display font-stretch-condensed tracking-widest uppercase`}
               />
             </FieldLabel>
             <button

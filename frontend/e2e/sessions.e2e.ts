@@ -1505,7 +1505,9 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
       ),
     )
     await participant.getByRole('link', { name: 'Indicar um filme' }).click()
-    const field = participant.getByRole('searchbox', { name: 'Título ou IMDb' })
+    const field = participant.getByRole('searchbox', {
+      name: 'Título do filme',
+    })
     const nominate = participant.getByRole('button', { name: /^Indicar / })
     // The search marks the film her Veto keeps out before she taps
     // (#1077), by its target, not by her words. Enter searches before the

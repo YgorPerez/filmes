@@ -19,8 +19,9 @@ export const NOMINATE = {
   title: 'Indicar um filme',
   /** The one lead of the Indicação, on the link's page and the Cartaz's
    * sheet (#1298). */
-  lead: 'Busque pelo título. Se passar nos Vetos e no pedido, o filme entra na lista com o seu nome. Você indica um filme por Sessão; o novo toma o lugar do anterior.',
-  label: 'Título ou IMDb',
+  lead: 'Busque o título. Se ninguém vetou e ele cabe no pedido, entra na lista com o seu nome. Você indica um filme por Sessão; o novo toma o lugar do anterior.',
+  /** In her words, not the app's (#1357). */
+  label: 'Título do filme',
   submit: 'Buscar',
   nominate: 'Indicar',
   nominateFilm: (title: string) => `Indicar ${title}`,
@@ -30,8 +31,8 @@ export const NOMINATE = {
   /** The engine's refusal, the same on every screen (#1077): "Não deu
    * para indicar Cais 3: Veto de Iara a terror." */
   refused: (reason: string) => `Não deu para indicar ${reason}.`,
-  /** The film she nominated, in a search (#1298). */
-  yours: 'Já é a sua indicação',
+  /** The film she nominated, in a search: its button, off (#1298, #1357). */
+  yours: 'Indicado por você',
   /** A film of the search the check refused (#1077). */
   wontEnter: (why: string) => `Não entra: ${why}`,
   failed: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
