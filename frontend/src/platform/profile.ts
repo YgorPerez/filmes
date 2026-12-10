@@ -21,6 +21,7 @@ import {
   type Outcome,
   type PublicProfile,
 } from '@filmes/engine'
+import { ACCOUNT_PAGE } from '#/content/my-taste-tabs'
 import type { ProfileNotice } from '#/content/profile'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, formPoster, seeOther } from './form-post'
@@ -221,7 +222,7 @@ export async function profileSwitch(
 }
 
 const back = (notice: ProfileNotice) =>
-  seeOther(`/meu-gosto?aba=conta&perfil=${notice}#perfil`)
+  seeOther(`${ACCOUNT_PAGE}?perfil=${notice}#perfil`)
 
 /** The switch's POST: `publico=sim` opens her Perfil, `publico=nao` closes
  * it. Only her own: the engine refuses anyone else's. */

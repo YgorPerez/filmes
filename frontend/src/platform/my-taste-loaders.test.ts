@@ -1,10 +1,13 @@
-// The loaders of Meu gosto (#926), Dar notas (#923) and the Feed (#929):
-// each Meu gosto tab reads only what it shows, Dar notas asks her Notas of
+// The loaders of Meu gosto (#926), its pages Dados and Conta (#1419), Dar
+// notas (#923) and the Feed (#929): each part of Meu gosto reads only what
+// it shows, Dar notas asks her Notas of
 // the films on screen, and the Feed searches the Perfis beside its first
 // page. The server functions are faked: their own tests run the engine.
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Route as Feed } from '#/routes/_owner/feed'
+import { Route as Account } from '#/routes/_owner/meu-gosto/conta'
+import { Route as MyData } from '#/routes/_owner/meu-gosto/dados'
 import { Route as MyTaste } from '#/routes/_owner/meu-gosto/index'
 import { Route as Ratings } from '#/routes/_owner/meu-gosto/notas'
 
@@ -100,12 +103,13 @@ beforeEach(() => {
 })
 
 describe('Meu gosto’s loader', () => {
+  const ROUTES = { dados: MyData, conta: Account } as const
   const load = (
     tab: string,
     restaurar?: string,
     { queryClient = new QueryClient(), cause = 'enter' } = {},
   ) =>
-    loaderOf(MyTaste)({
+    loaderOf(tab === 'dados' || tab === 'conta' ? ROUTES[tab] : MyTaste)({
       context: { owner: OWNER, queryClient },
       deps: { tab, restaurar },
       cause,
@@ -114,10 +118,10 @@ describe('Meu gosto’s loader', () => {
   it('reads the tab the address names, and the one its answer belongs to', () => {
     const search = searchOf(MyTaste)
     const deps = depsOf(MyTaste)
-    expect(search({ aba: 'conta' }).aba).toBe('conta')
+    expect(search({ aba: 'disse' }).aba).toBe('disse')
     expect(search({ aba: 'x' }).aba).toBeUndefined()
-    expect(deps({ search: search({ aba: 'avisos' }) })).toEqual({
-      tab: 'conta',
+    expect(deps({ search: search({ aba: 'afinar' }) })).toEqual({
+      tab: 'disse',
       restaurar: undefined,
     })
     expect(deps({ search: search({}) })).toMatchObject({ tab: 'gosto' })
@@ -179,7 +183,7 @@ describe('Meu gosto’s tabs (#1041)', () => {
   it('keeps her page and Moderação on a switch of tab, and reads them coming from another page', async () => {
     const queryClient = appClient()
     await load('gosto', queryClient, 'enter')
-    await load('conta', queryClient, 'stay')
+    await load('disse', queryClient, 'stay')
     expect(pageReads()).toHaveLength(1)
     expect(calls.list.filter((call) => call === 'moderation')).toHaveLength(1)
     await load('gosto', queryClient, 'enter')
@@ -190,7 +194,7 @@ describe('Meu gosto’s tabs (#1041)', () => {
     const queryClient = appClient()
     await load('gosto', queryClient, 'enter')
     await queryClient.invalidateQueries({ refetchType: 'none' })
-    await load('conta', queryClient, 'stay')
+    await load('disse', queryClient, 'stay')
     expect(pageReads()).toHaveLength(2)
   })
 })

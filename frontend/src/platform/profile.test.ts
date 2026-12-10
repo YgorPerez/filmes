@@ -141,7 +141,7 @@ it('is unknown for a handle with no Perfil, and for a closed one to others', asy
       ORIGIN,
     )
     expect(closed.headers.get('Location')).toBe(
-      '/meu-gosto?aba=conta&perfil=fechado#perfil',
+      '/meu-gosto/conta?perfil=fechado#perfil',
     )
     expect(await profilePage(engine, 'ana', null, 1)).toBe('unknown')
     // She still sees hers.
@@ -181,7 +181,7 @@ it('says whether her Perfil is open, and opens it again', async () => {
       ORIGIN,
     )
     expect(opened.headers.get('Location')).toBe(
-      '/meu-gosto?aba=conta&perfil=aberto#perfil',
+      '/meu-gosto/conta?perfil=aberto#perfil',
     )
     expect((await profileSwitch(engine, ana.owner))?.public).toBe(true)
   })
@@ -218,7 +218,7 @@ it('refuses a form of another site, a bad value and no login', async () => {
       ORIGIN,
     )
     expect(bad.headers.get('Location')).toBe(
-      '/meu-gosto?aba=conta&perfil=falha#perfil',
+      '/meu-gosto/conta?perfil=falha#perfil',
     )
     const anonymous = await profileAction(
       post({ publico: 'nao' }),
@@ -251,7 +251,7 @@ it('says falha when the engine refuses', async () => {
       ORIGIN,
     )
     expect(response.headers.get('Location')).toBe(
-      '/meu-gosto?aba=conta&perfil=falha#perfil',
+      '/meu-gosto/conta?perfil=falha#perfil',
     )
   } finally {
     await engine.dispose()

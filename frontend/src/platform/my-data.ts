@@ -10,7 +10,7 @@ import {
   type MyData,
   type Outcome,
 } from '@filmes/engine'
-import { MY_TASTE } from '#/content/paths'
+import { MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import { currentOwner } from './auth'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
@@ -37,7 +37,7 @@ export async function myDataDownload(
   source: MyDataSource,
 ): Promise<Response> {
   if (!owner) return redirect('/entrar')
-  const refused = redirect(`${MY_TASTE}?erro=meus-dados`)
+  const refused = redirect(`${MY_DATA_PAGE}?erro=meus-dados`)
   if (account === undefined) return refused
   const zip = await source(account)
   if (zip.exitCode !== 0) {
