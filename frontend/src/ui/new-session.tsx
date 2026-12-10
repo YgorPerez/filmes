@@ -302,7 +302,7 @@ function nightOf(
   data: FormData,
   options: RequestOptions,
   extras: NightExtras,
-): string[] {
+): { who: string | null; request: string[] } {
   const people = presentOf(data)
   const one = options.people.find((p) => p.person === people[0])
   const who =
@@ -321,10 +321,10 @@ function nightOf(
         listGroups(options.lists, listStateOf(fieldsOf(data), SESSION_PARAMS)),
       )
     : undefined
-  return [
-    ...(who === null ? [] : [who]),
-    ...requestOf(data, label ? { ...extras, label } : extras),
-  ]
+  return {
+    who,
+    request: requestOf(data, label ? { ...extras, label } : extras),
+  }
 }
 
 /** A number field's value as the input holds it. */
@@ -1004,7 +1004,7 @@ export const ACTION_BAR_LINE =
   'line-clamp-2 min-w-0 flex-1 basis-32 text-caption text-fg-2'
 
 type RecommendBarProps = {
-  night: readonly string[] | null
+  night: ReturnType<typeof nightOf> | null
   busy: string | null
   today: TodaySession | null
   /** The choice at submit time, once the JavaScript runs. */
@@ -1107,7 +1107,11 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
           {/* While it asks, the question says who: the line's "Para vocês
             dois" would be a stray caption beside the two buttons (#1353). */}
           <p className={ACTION_BAR_LINE}>
-            {choice?.asking ? null : night?.join(' · ')}
+            {night &&
+              [
+                ...(night.who === null || choice?.asking ? [] : [night.who]),
+                ...night.request,
+              ].join(' · ')}
           </p>
           <BarButtons
             today={asking ? today : null}
