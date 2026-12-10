@@ -7,6 +7,7 @@ import { ChipAgeRating } from './age-rating'
 import { Chip } from './kit/chip'
 import { Icon as DsIcon } from './ds/icons'
 import { GUEST_IMPORT } from './guest-link.copy'
+import { GuestTasteInvite } from './guest-link'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './session-marks'
 import { SessionDate } from './session-parts'
@@ -410,6 +411,9 @@ export function LinkFilms({
           )}
         </>
       )}
+      {/* Her taste before the questions (#1490): a guest who skipped the
+       * step finds it first. */}
+      {!done && invites.taste && <GuestTasteInvite href={invites.taste} />}
       {!done && view.questions > 0 && (
         <QuestionsInvite
           owner={view.owner}
@@ -509,6 +513,16 @@ export function VotedOptions({
     ...(unvoted > 0
       ? [{ href: links.deck, label: PARTICIPATION.voteNew(unvoted) }]
       : []),
+    // Her taste before the questions (#1490).
+    ...(links.taste
+      ? [
+          {
+            href: links.taste,
+            label: GUEST_IMPORT.invite,
+            hint: GUEST_IMPORT.inviteLead,
+          },
+        ]
+      : []),
     ...(links.questions
       ? [
           {
@@ -519,15 +533,6 @@ export function VotedOptions({
         ]
       : []),
     ...(links.nominate ? [nominateRow(links.nominate)] : []),
-    ...(links.taste
-      ? [
-          {
-            href: links.taste,
-            label: GUEST_IMPORT.invite,
-            hint: GUEST_IMPORT.inviteLead,
-          },
-        ]
-      : []),
   ]
   return (
     <div className="flex flex-col gap-sm">

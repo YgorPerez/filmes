@@ -123,6 +123,9 @@ type CsvMapperProps = {
   refused?: string
   /** Inside a fold of the import page (#1421): no card. */
   plain?: boolean
+  /** Where the import posts; a Pessoa's import page by default, the
+   * guest's on the Link da Sessão (#1490). */
+  action?: string
 }
 
 /** "Outro CSV": the file, the mapping, the preview and the import. */
@@ -131,14 +134,16 @@ export function CsvMapper({
   preview,
   refused,
   plain = false,
+  action,
 }: CsvMapperProps) {
+  const target = action ?? `/importar/${encodeURIComponent(slug)}/acao?de=csv`
   const state = useMapping(slug, preview)
   const { picked, answer } = state
   const film = state.columns.imdb !== '' || state.columns.title !== ''
   return (
     <Section id="outro-csv" title={COPY.title} lead={COPY.lead} plain={plain}>
       <PostForm
-        action={`/importar/${encodeURIComponent(slug)}/acao?de=csv`}
+        action={target}
         upload
         label={COPY.title}
         className="flex flex-col gap-xl"

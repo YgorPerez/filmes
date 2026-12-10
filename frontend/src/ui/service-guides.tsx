@@ -1,0 +1,40 @@
+import { FoldRow } from './kit/fold-row'
+import { PERSON_IMPORTS } from './imports.copy'
+
+// How to get the file of each site the Importar reads (IMDb, Simkl,
+// Netflix, TV Time): on a Pessoa's import page and on the guest's "Traga
+// o seu gosto" of the Link da Sessão (#1490).
+
+/** How to get each site's file, one folded list per site; its first step
+ * links to the site's data page (TV Time, closed, has none). */
+export function ServiceGuides() {
+  const { other } = PERSON_IMPORTS
+  return (
+    <ul className="flex flex-col">
+      {other.services.map(({ service, href, steps }, index) => (
+        <li key={service}>
+          <FoldRow summary={other.how(service)} rule={index > 0}>
+            <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
+              {steps.map((step, index) => (
+                <li key={step}>
+                  {index === 0 && href !== null ? (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-3"
+                    >
+                      {step}
+                    </a>
+                  ) : (
+                    step
+                  )}
+                </li>
+              ))}
+            </ol>
+          </FoldRow>
+        </li>
+      ))}
+    </ul>
+  )
+}
