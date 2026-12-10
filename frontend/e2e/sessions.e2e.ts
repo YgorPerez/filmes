@@ -1797,7 +1797,7 @@ async function rankFirstLast(
   await expect(participant.getByText('2 sins · nenhum não')).toBeVisible()
   await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
   await expect(
-    participant.getByRole('heading', { name: 'Qual você quer mais?' }),
+    participant.getByRole('heading', { level: 1, name: 'Sua ordem' }),
   ).toBeVisible()
   await expectOrdered(participant, [a, b, c])
   const move = participant.getByRole('button', {
