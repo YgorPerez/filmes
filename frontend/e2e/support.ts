@@ -368,7 +368,7 @@ export const phoneSwipe = (page: Page) =>
  * takes the mark once it shows the swipe (or knows it will not, for a
  * Session the Dono is not in): from then on, whether it came is known. */
 export async function pastPhoneSwipe(page: Page) {
-  await expect(page).toHaveURL(/\?feito=aberta$/u)
+  await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
   await expect
     .poll(() => page.evaluate(() => sessionStorage.getItem('filmes-escolher')))
     .toBeNull()
