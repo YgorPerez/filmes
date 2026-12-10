@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Skeleton, SkeletonText } from './ds/skeleton'
+import { OPENING } from './page-skeleton'
 import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './session-actions'
@@ -272,5 +274,29 @@ function PairQuestion({
         {PAIRWISE.back}
       </a>
     </section>
+  )
+}
+
+/** `/participar/perguntas` while its pair comes (#1413): the progress
+ * line, the two posters and the two buttons where they will land, so the
+ * first question after the Escolha de grupo never opens on a blank page.
+ * The reader hears it once, in the hidden line. */
+export function PairwiseSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-lg">
+      <p role="status" className="sr-only">
+        {OPENING}
+      </p>
+      <SkeletonText width="45%" className="text-display" />
+      <SkeletonText width="30%" className="text-caption" />
+      <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
+        <Skeleton className="aspect-[2/3] rounded-md" />
+        <Skeleton className="aspect-[2/3] rounded-md" />
+      </div>
+      <div className="flex flex-wrap gap-md">
+        <Skeleton className="h-11 w-32 rounded-md" />
+        <Skeleton className="h-11 w-32 rounded-md" />
+      </div>
+    </div>
   )
 }

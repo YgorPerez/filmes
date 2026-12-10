@@ -51,6 +51,9 @@ export const SEEN_CHECK = {
   /** The folded grid's line, on the Session's page and on the link. */
   summary: (name: string, count: number, kind: TitleKind = 'film') =>
     `${name}: ${count === 1 ? `1 ${WORDS[kind].one}` : `${count} ${WORDS[kind].many}`} para marcar`,
+  /** Her grid as a row of the link's "Se quiser" (#1413). */
+  markOwn: (count: number, kind: TitleKind = 'film') =>
+    `Marcar o que já vi (${count === 1 ? `1 ${WORDS[kind].one}` : `${count} ${WORDS[kind].many}`})`,
   showOwn: (count: number, kind: TitleKind = 'film') =>
     count === 1
       ? WORDS[kind].showOne
