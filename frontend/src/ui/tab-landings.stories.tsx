@@ -51,6 +51,15 @@ export const You: Story = {
         .getAllByRole('link', { name: /Trakt/u })
         .map((link) => link.getAttribute('href')),
     ).toEqual(['/meu-gosto/importar'])
+    // Dados and Conta are pages of their own (#1419).
+    await expect(page.getByRole('link', { name: /^Dados/ })).toHaveAttribute(
+      'href',
+      '/meu-gosto/dados',
+    )
+    await expect(page.getByRole('link', { name: /^Conta/ })).toHaveAttribute(
+      'href',
+      '/meu-gosto/conta',
+    )
     await expect(
       page.getAllByRole('link').filter((link) => link.closest('li') !== null),
     ).toHaveLength(11)
@@ -77,6 +86,7 @@ export const Explore: Story = {
           className="min-h-12 w-full rounded-md bg-sunken px-3.5"
         />
       }
+      arrivals
     />
   ),
   play: async ({ canvasElement }) => {
@@ -89,6 +99,33 @@ export const Explore: Story = {
       'href',
       '/galeria',
     )
+    await expect(page.getByRole('link', { name: /^Chegou/ })).toHaveAttribute(
+      'href',
+      '/chegou',
+    )
+    // The search box is the way to Buscar, not a row too (#1419).
+    await expect(page.queryByRole('link', { name: /^Buscar/ })).toBeNull()
+  },
+}
+
+/** Without a Casa that has Serviços, Chegou has nothing to say (#1419). */
+export const ExploreWithoutServices: Story = {
+  render: () => (
+    <ExploreLanding
+      search={
+        <input
+          type="search"
+          aria-label="Buscar filmes, séries e pessoas"
+          className="min-h-12 w-full rounded-md bg-sunken px-3.5"
+        />
+      }
+      arrivals={false}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('link', { name: /^Chegou/ }),
+    ).toBeNull()
   },
 }
 

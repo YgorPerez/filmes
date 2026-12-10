@@ -263,8 +263,9 @@ async function notesSlip(canvasElement: HTMLElement) {
       href,
     )
   await expect(notes.queryByRole('link', { name: /CSV/ })).toBeNull()
-  for (const name of [PERSON.notes.rate, PERSON.notes.diary])
-    await expect(notes.queryByRole('link', { name })).toBeNull()
+  await expect(
+    notes.queryByRole('link', { name: PERSON.notes.rate }),
+  ).toBeNull()
   // On the 1 to 10 scale she gives them on.
   await expect(region(canvasElement, PERSON.notes.title).textContent).toContain(
     'nota 8 de 10 · 30 ago 2025 · Letterboxd (4★)',
@@ -313,6 +314,8 @@ async function statedSlip(canvasElement: HTMLElement) {
   await expect(
     row.getByRole('img', { name: 'Força forte' }),
   ).toBeInTheDocument()
+  // The Força in words is for the screen reader only (#1419).
+  await expect(row.queryByText(/Força/)).toBeNull()
   const film = stated.getByRole('link', { name: 'O Farol de Areia' })
   await expect(film).toHaveAttribute('href', '/filme/tt9000101')
   await expect(film).not.toHaveAttribute('target')
@@ -561,17 +564,14 @@ export const MyTaste: Story = {
     await expect(
       canvas.getByRole('heading', { level: 1, name: PERSON.myTaste }),
     ).toBeVisible()
-    // Her Notas, with Dar notas, the Diário and Importar e exportar.
+    // Her Notas keep only Dar notas: the Diário, the import and the
+    // Estatísticas are Você's rows (#1419).
     const notes = within(region(canvasElement, PERSON.notes.title))
-    for (const [name, href] of [
-      [PERSON.notes.rate, '/meu-gosto/notas'],
-      [PERSON.notes.diary, '/diario'],
-      [PERSON.notes.import, '/meu-gosto/importar'],
-    ] as const)
-      await expect(notes.getByRole('link', { name })).toHaveAttribute(
-        'href',
-        href,
-      )
+    await expect(
+      notes.getByRole('link', { name: PERSON.notes.rate }),
+    ).toHaveAttribute('href', '/meu-gosto/notas')
+    for (const name of [PERSON.notes.import, PERSON.notes.stats])
+      await expect(notes.queryByRole('link', { name })).toBeNull()
     // No way back to Pessoas, and no Tirar Pessoa: Meu gosto is her own.
     await expect(canvas.queryByRole('link', { name: PERSON.back })).toBeNull()
     await expect(
@@ -655,12 +655,32 @@ export const MyTasteSaid: Story = {
   },
 }
 
+/** Dados, a page of its own reached from Você (#1419): its own title,
+ * no tabs of Meu gosto. */
 export const MyTasteData: Story = {
   args: { ...MyTaste.args, tab: 'dados' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { level: 1, name: PERSON.myDataPage }),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('navigation', { name: 'Partes de Meu gosto' }),
+    ).toBeNull()
+  },
 }
 
+/** Conta, a page of its own reached from Você (#1419). */
 export const MyTasteAccount: Story = {
   args: { ...MyTaste.args, tab: 'conta' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', {
+        level: 1,
+        name: PERSON.accountPage,
+      }),
+    ).toBeVisible()
+  },
 }
 
 export const MyTasteWithTrakt: Story = {

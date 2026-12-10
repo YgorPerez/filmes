@@ -74,7 +74,8 @@ import {
 } from '#/content/person-create'
 import type { CatalogScope } from '#/content/catalog-search'
 import { ratingModeFor } from '#/content/gallery-rating'
-import { personPath } from '#/content/paths'
+import { MY_TASTE, personPath } from '#/content/paths'
+import { movedPart } from '#/content/my-taste-tabs'
 import { catalogSearch, tagSearch } from './catalog-search'
 import { seedExpansion, seedTiles } from './seed-grid'
 import { appEngine, logEngineError } from './engine'
@@ -665,7 +666,11 @@ const backTo =
       ...query,
       ...(spot !== undefined && { em: spot }),
     })
-    return `${path}?${params.toString()}${spot === undefined ? '' : `#${spot}`}`
+    // Meu gosto's Conta and Dados are pages of their own (#1419).
+    const to =
+      (path === MY_TASTE && movedPart(params.toString())) ||
+      `${path}?${params.toString()}`
+    return `${to}${spot === undefined ? '' : `#${spot}`}`
   }
 
 /** The create form's reason for each of the engine's (`createPerson`). */

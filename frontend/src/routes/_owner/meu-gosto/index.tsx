@@ -1,148 +1,52 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { readQueue } from '#/content/imports'
-import { moderationSearch } from '#/content/moderation-form'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import {
+  movedPart,
   myTasteTab,
   myTasteTabParam,
   type MyTasteTab,
 } from '#/content/my-taste-tabs'
-import { readRestorePreview, restoreSearch } from '#/content/my-data-restore'
-import { isProgramAnswer } from '#/content/programs'
-import { readMyPrograms } from '#/content/programs-page'
-import { readPushSettings } from '#/content/push'
-import { readTasteSummary } from '#/content/ratings'
-import { personSearch, readProblemParam } from '#/content/person-action'
-import { readMyStart, readShows } from '#/content/people'
-import { profileNotice, readProfileSwitch } from '#/content/profile'
-import { readStremioPanel } from '#/content/stremio-page'
-import { readTraktPage } from '#/content/trakt'
-import { readShowDone, showSearch } from '#/content/show-progress'
-import { BlockedPeople } from '#/ui/blocked-people'
-import { ChoiceSettingsLink } from '#/ui/choice-settings'
-import { claimedSearch } from '#/content/claim-link-address'
-import { GuestTasteInvite } from '#/ui/guest-link'
-import { GUEST_IMPORT } from '#/ui/guest-link.copy'
-import { HiddenNotice } from '#/ui/hidden-notice'
-import { ModerationStatus } from '#/ui/moderation-status'
-import { MyDataDownload } from '#/ui/my-data'
-import { RestorePackage } from '#/ui/my-data-restore'
-import { PersonScreen } from '#/ui/person'
-import { ProfileSwitch } from '#/ui/profile-switch'
-import { ProgramList } from '#/ui/programs'
-import { StremioSection } from '#/ui/stremio'
-import { myModerationQuery, myPageQuery } from '#/ui/my-taste-queries'
-import { importsPath, MY_TASTE } from '#/content/paths'
+import { MY_TASTE } from '#/content/paths'
+import { MyTastePage } from '#/ui/my-taste-page'
+import { loadMyTaste, myTasteSearch } from '#/ui/my-taste-queries'
 import { pendingShape } from '#/ui/page-pending'
 
-// Meu gosto: the logged-in Dono's own Pessoa page (map #218), in four tabs
-// (#926): Gosto (her glance, Favoritos, Notas, taste and Programas),
-// O que você disse (her Vetos, Declarados and Relatos, #1300), Dados e apps (the connector and the setup guide's leftovers,
-// Stremio, "Seus dados" with its download, #605, and restore, #642),
-// and Conta (her name, her Perfil's switch, #594, her browsers' Avisos,
-// #582, in a tab of their own until #1364, who keeps her, whom she blocks,
-// #604, and Excluir minha conta). Each tab loads only
-// what it shows; the notice of her hidden Perfil is on every tab.
+// Meu gosto, her taste in two tabs (#926, #1419): Gosto and O que você
+// disse. An address of the Dados or Conta that were tabs here (an old
+// `?aba=dados`, a form that comes back with `?em=nome`) goes on to that
+// page, with its query (#1419).
 
-/** What a tab loads besides her page and her Moderação. */
-async function loadTab(tab: MyTasteTab, person: string, restaurar?: string) {
-  const none = {
-    start: undefined,
-    trakt: null,
-    pending: 0,
-    taste: null,
-    shows: null,
-    profile: null,
-    programs: null,
-    stremio: null,
-    restore: null,
-    push: undefined,
-  }
-  switch (tab) {
-    case 'gosto': {
-      const [start, trakt, queue, taste, programs, shows] = await Promise.all([
-        readMyStart(),
-        readTraktPage(),
-        readQueue(),
-        readTasteSummary(),
-        readMyPrograms(),
-        readShows({ data: person }),
-      ])
-      return {
-        ...none,
-        start,
-        trakt:
-          trakt.status === 'connected' || trakt.status === 'disconnected'
-            ? trakt.status
-            : null,
-        // The films of her imports that wait for her in the queue (#274).
-        pending:
-          queue?.items.filter((item) => item.people.includes(person)).length ??
-          0,
-        taste,
-        programs,
-        shows,
-      }
-    }
-    case 'dados': {
-      const [start, stremio, restore] = await Promise.all([
-        readMyStart(),
-        readStremioPanel({ data: person }),
-        restaurar === undefined
-          ? null
-          : readRestorePreview({ data: restaurar }),
-      ])
-      return { ...none, start, stremio, restore }
-    }
-    // Her Vetos, Declarados and Relatos are in her page (#1300).
-    case 'disse':
-      return none
-    // Her browsers' Avisos are in Conta (#1364).
-    case 'conta': {
-      const [profile, push] = await Promise.all([
-        readProfileSwitch(),
-        readPushSettings(),
-      ])
-      return { ...none, profile, push }
-    }
-  }
+/** The tab the query opens: Gosto for one that names a page. */
+const tabOf = (search: Record<string, unknown>): MyTasteTab => {
+  const part = myTasteTab(search)
+  return part === 'disse' ? 'disse' : 'gosto'
 }
 
 export const Route = createFileRoute('/_owner/meu-gosto/')({
   validateSearch: (search: Record<string, unknown>) => ({
-    ...personSearch(search),
-    ...showSearch(search),
-    ...moderationSearch(search),
+    ...myTasteSearch(search),
     // The tab, when a link names it (#926), an old name too (#1364).
     aba: myTasteTabParam(search.aba),
-    perfil: profileNotice(search.perfil),
-    // What her "Programas" did (#635).
-    programa: isProgramAnswer(search.programa) ? search.programa : undefined,
-    ...restoreSearch(search),
-    ...claimedSearch(search),
   }),
   loaderDeps: ({ search }) => ({
-    tab: myTasteTab(search),
+    tab: tabOf(search),
     restaurar: search.restaurar,
   }),
-  // A switch of tab (`stay`, or its preload from Meu gosto itself) keeps
-  // her page and Moderação from the query cache, which a post marks
-  // stale; coming from another page reads them again (#1041).
-  loader: async ({ context, deps, cause }) => {
-    const person = context.owner.person
-    const { queryClient } = context
-    const switching =
-      cause === 'stay' ||
-      (cause === 'preload' &&
-        typeof window !== 'undefined' &&
-        window.location.pathname === MY_TASTE)
-    const fresh = switching ? {} : { staleTime: 0 }
-    const [page, moderation, tab] = await Promise.all([
-      queryClient.fetchQuery({ ...myPageQuery(person), ...fresh }),
-      queryClient.fetchQuery({ ...myModerationQuery(), ...fresh }),
-      loadTab(deps.tab, person, deps.restaurar),
-    ])
-    return { page, moderation, ...tab }
+  beforeLoad: ({ location }) => {
+    const moved = movedPart(location.searchStr)
+    if (moved !== null) throw redirect({ href: moved, statusCode: 301 })
   },
+  loader: ({ context, deps, cause }) =>
+    loadMyTaste({
+      queryClient: context.queryClient,
+      person: context.owner.person,
+      part: deps.tab,
+      restaurar: deps.restaurar,
+      switching:
+        cause === 'stay' ||
+        (cause === 'preload' &&
+          typeof window !== 'undefined' &&
+          window.location.pathname === MY_TASTE),
+    }),
   component: MyTasteRoute,
   pendingComponent: pendingShape('person'),
 })
@@ -150,88 +54,12 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
 function MyTasteRoute() {
   const { owner } = Route.useRouteContext()
   const search = Route.useSearch()
-  const { feito, erro, em, campo, editar, item, perfil, programa } = search
-  const {
-    page,
-    start,
-    trakt,
-    pending,
-    taste,
-    profile,
-    moderation,
-    programs,
-    stremio,
-    restore,
-    push,
-    shows,
-  } = Route.useLoaderData()
   return (
-    <PersonScreen
-      slug={owner.person}
-      page={page}
-      tab={myTasteTab(search)}
-      start={start}
-      trakt={trakt}
-      pending={pending}
-      taste={taste}
-      push={push}
-      profile={
-        profile && (
-          <ProfileSwitch
-            handle={profile.handle}
-            open={profile.public}
-            notice={perfil}
-          />
-        )
-      }
-      notice={feito}
-      refusal={erro}
-      spot={em}
-      problem={readProblemParam(campo)}
-      editing={editar}
-      saved={item}
-      shows={shows}
-      showDone={readShowDone(search)}
-      programs={
-        <>
-          <ChoiceSettingsLink />
-          <ProgramList programs={programs} answer={programa} />
-        </>
-      }
-      stremio={
-        <StremioSection
-          slug={owner.person}
-          panel={stremio}
-          answer={search.stremio}
-        />
-      }
-      myData={
-        <MyDataDownload>
-          <RestorePackage
-            token={search.restaurar}
-            preview={restore}
-            done={search.restauro === 'feito'}
-            refusal={search['restauro-erro']}
-          />
-        </MyDataDownload>
-      }
-      banner={
-        <>
-          {moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
-          {search.reivindicada === 1 && (
-            <GuestTasteInvite
-              href={importsPath(owner.person, true)}
-              lead={GUEST_IMPORT.claimedLead}
-            />
-          )}
-        </>
-      }
-    >
-      <ModerationStatus
-        notice={search.moderacao}
-        refusal={search['moderacao-erro']}
-      />
-      <BlockedPeople count={moderation.blocked?.length ?? null} />
-    </PersonScreen>
+    <MyTastePage
+      person={owner.person}
+      part={tabOf(search)}
+      search={search}
+      data={Route.useLoaderData()}
+    />
   )
 }

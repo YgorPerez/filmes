@@ -62,6 +62,8 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/notas': 'Dar notas',
   '/_owner/meu-gosto/importar': 'Importar',
   '/_owner/meu-gosto/fila': 'Fila de resolução',
+  '/_owner/meu-gosto/dados': 'Dados',
+  '/_owner/meu-gosto/conta': 'Conta',
   '/trakt': 'Trakt',
   '/creditos': 'Créditos',
   '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
