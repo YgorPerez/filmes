@@ -75,8 +75,9 @@ type SubmitProps = Common & {
 
 export type RatingScaleProps = FieldProps | TapProps | SubmitProps
 
-/** The ends of the scale, which the cells' names already say. */
-function Ends() {
+/** The ends of the scale, which the cells' names already say; the
+ * Galeria's rating strip shows them too (#1297). */
+export function RatingEnds() {
   return (
     <div
       aria-hidden="true"
@@ -175,7 +176,7 @@ export function RatingScale(props: RatingScaleProps) {
           value={props.value}
           disabled={'disabled' in props ? props.disabled : undefined}
         />
-        {ends && <Ends />}
+        {ends && <RatingEnds />}
       </div>
     )
   return (
@@ -188,7 +189,7 @@ export function RatingScale(props: RatingScaleProps) {
         formValue={props.formValue}
         required={props.required}
       />
-      {ends && <Ends />}
+      {ends && <RatingEnds />}
       {props.none !== undefined && (
         <div className="flex flex-wrap gap-xs">
           <Option

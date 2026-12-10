@@ -8,7 +8,7 @@ import type { FilmPage } from '@filmes/engine'
 import { EMPTY_DETAILS } from './film-details.fixture'
 import { FilmScreen, FilmScreenSkeleton } from './film-page'
 import { FILM_PAGE_SAMPLE, SHOW_PAGE_SAMPLE } from './film-page.fixture'
-import { sectionsOf } from './film-sections'
+import { fichaOf, sectionsOf } from './film-sections'
 import { WITH_LOGOS } from './watch-providers.fixture'
 
 afterEach(cleanup)
@@ -38,6 +38,22 @@ it('leads to each section the page has, by an anchor on the page', () => {
   ])
   for (const [, href] of shortcuts())
     expect(container.querySelector(href!)).not.toBeNull()
+})
+
+it('leaves a prize tag to "Prêmios e listas" when the page has it', () => {
+  const tags = [
+    { tag: 'oscar (best picture)', label: 'Oscar de melhor filme' },
+    { tag: 'criterion', label: 'Criterion' },
+    { tag: 'heist', label: 'assalto' },
+  ]
+  const page: FilmPage = {
+    ...VISITOR,
+    details: { ...EMPTY_DETAILS, tags },
+    awards: ['ganhou o Oscar de melhor filme'],
+  }
+  expect(fichaOf(page).tags.map(({ label }) => label)).toEqual(['assalto'])
+  const bare: FilmPage = { ...page, awards: [], curatedLists: [] }
+  expect(fichaOf(bare).tags).toEqual(tags)
 })
 
 it('has no shortcut to a section the page lacks', () => {

@@ -386,7 +386,12 @@ export function FilmTaste({
       </h2>
       <StatementForm action={action} kind={kind} />
       {!vetoed && (
-        <PostForm action={action} className="flex flex-col gap-3">
+        // A rule and room between the two forms: "Gravar no meu gosto"
+        // ran into the Veto's "Por quê?" (#1297).
+        <PostForm
+          action={action}
+          className="flex flex-col gap-3 border-t border-line pt-5"
+        >
           {(busy) => (
             <>
               <input type="hidden" name="acao" value="vetar" />

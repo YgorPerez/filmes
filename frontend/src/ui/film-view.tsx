@@ -23,7 +23,12 @@ import {
   FilmTaste,
 } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
-import { sectionsOf, SECTION_IDS, SECTION_SCROLL } from './film-sections'
+import {
+  fichaOf,
+  sectionsOf,
+  SECTION_IDS,
+  SECTION_SCROLL,
+} from './film-sections'
 import { FilmSocial } from './film-social'
 import { FilmViewDetails } from './film-view-details'
 import { FilmShortcuts, FilmSignIn } from './film-view-open'
@@ -163,7 +168,7 @@ export function FilmView({
         lines={[...page.awards, ...page.curatedLists]}
       />
       <Lines heading={FILM_PAGE.critics} lines={page.critics} />
-      <FilmViewDetails details={page.details} />
+      <FilmViewDetails details={fichaOf(page)} />
       <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
     </article>
   )
