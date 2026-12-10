@@ -39,8 +39,8 @@ export const Members: Story = {
     ).getAllByRole('listitem')
     await expect(members.map((m) => m.textContent)).toEqual([
       'BBrunoDonovocê · último Dono',
-      'IIaraTirar',
-      'TTeoTirar',
+      'IIaraTirar IaraTirar Iara da Casa',
+      'TTeoTirar TeoTirar Teo da Casa',
     ])
     // The last Dono has no "Tirar"; the others post their slug.
     const out = canvas.getByRole<HTMLFormElement>('form', {

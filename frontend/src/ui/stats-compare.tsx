@@ -127,31 +127,34 @@ function CompareBody({
         names={[a.name, b.name]}
         none={COMPARE.disagreements.none(page.minShared)}
       />
-      {COMPARE.sections.map((section) => (
-        <Paired
-          key={section.id}
-          id={section.id}
-          title={section.title}
-          sides={[a, b]}
-          rows={rowsOf([a.side, b.side], section.part)}
-        />
-      ))}
+      {COMPARE.sections.map((section) => {
+        const rows = rowsOf([a.side, b.side], section.part)
+        return standsOut(rows) ? (
+          <Paired
+            key={section.id}
+            id={section.id}
+            title={section.title}
+            sides={[a, b]}
+            rows={rows}
+          />
+        ) : null
+      })}
     </>
   )
 }
 
+/** The agreement tile only once it has a number (#1428): a "–" said
+ * nothing that "Onde mais discordam" does not say. */
 function Tiles({ page }: { page: CompareStats }) {
   const { tiles } = COMPARE
   return (
     <div className="grid grid-cols-2 gap-sm sm:grid-cols-3">
-      <StatTile
-        value={page.agreement === null ? '–' : COMPARE.percent(page.agreement)}
-        label={
-          page.agreement === null
-            ? tiles.noAgreement(page.minShared)
-            : tiles.agreement
-        }
-      />
+      {page.agreement !== null && (
+        <StatTile
+          value={COMPARE.percent(page.agreement)}
+          label={tiles.agreement}
+        />
+      )}
       <StatTile value={page.bothSeen} label={tiles.bothSeen(page.bothSeen)} />
       <StatTile value={page.shared} label={tiles.shared(page.shared)} />
     </div>
@@ -170,10 +173,12 @@ function Sides({ sides }: { sides: readonly [Shown, Shown] }) {
               value={shown.side.films}
               label={COMPARE.tiles.films(shown.side.films)}
             />
-            <StatTile
-              value={COMPARE.mean(shown.side.ratings.mean)}
-              label={COMPARE.tiles.mean}
-            />
+            {shown.side.ratings.mean !== null && (
+              <StatTile
+                value={COMPARE.mean(shown.side.ratings.mean)}
+                label={COMPARE.tiles.mean}
+              />
+            )}
           </div>
         ))}
       </div>
@@ -349,6 +354,19 @@ const rowsOf = (
     .slice(0, MOST_ROWS)
 }
 
+/** A share from which a row says something about her films. */
+const NOTABLE_SHARE = 0.1
+
+/** Whether a section has something to show (#1428): a row of 10% or more
+ * of someone's films, and not every share the same. Six directors at 6%
+ * each filled the width with bars that said nothing. */
+const standsOut = (rows: readonly PairRow[]) => {
+  const shares = rows.flatMap((row) =>
+    row.shares.filter((v): v is number => v !== null),
+  )
+  return shares.some((v) => v >= NOTABLE_SHARE) && new Set(shares).size > 1
+}
+
 /** A section with both on one list and one scale: a row per genre,
  * decade or director, a bar for each in her colour with her initial. */
 function Paired({
@@ -367,35 +385,27 @@ function Paired({
     ...rows.flatMap((row) => row.shares.map((v) => v ?? 0)),
   )
   return (
-    <Panel
-      id={id}
-      title={title}
-      lead={rows.length > 0 ? COMPARE.shareLead : undefined}
-    >
-      {rows.length === 0 ? (
-        <p className="text-ink-2">{COMPARE.empty}</p>
-      ) : (
-        <div className="flex flex-col gap-md">
-          <Legend sides={sides} />
-          <PairRows
-            caption={COMPARE.caption(title)}
-            sides={sides}
-            rows={rows.slice(0, PREVIEW)}
-            max={max}
-          />
-          {rows.length > PREVIEW && (
-            <ShowAll count={rows.length}>
-              <PairRows
-                caption={STATS.restCaption(COMPARE.caption(title))}
-                sides={sides}
-                rows={rows.slice(PREVIEW)}
-                max={max}
-                start={PREVIEW + 1}
-              />
-            </ShowAll>
-          )}
-        </div>
-      )}
+    <Panel id={id} title={title} lead={COMPARE.shareLead}>
+      <div className="flex flex-col gap-md">
+        <Legend sides={sides} />
+        <PairRows
+          caption={COMPARE.caption(title)}
+          sides={sides}
+          rows={rows.slice(0, PREVIEW)}
+          max={max}
+        />
+        {rows.length > PREVIEW && (
+          <ShowAll count={rows.length}>
+            <PairRows
+              caption={STATS.restCaption(COMPARE.caption(title))}
+              sides={sides}
+              rows={rows.slice(PREVIEW)}
+              max={max}
+              start={PREVIEW + 1}
+            />
+          </ShowAll>
+        )}
+      </div>
     </Panel>
   )
 }

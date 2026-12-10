@@ -25,8 +25,6 @@ export const COMPARE = {
   tiles: {
     agreement: 'de acordo',
     /** Below the minimum of films both rated. */
-    noAgreement: (minShared: number) =>
-      `de acordo a partir de ${count(minShared)} filmes com nota em comum`,
     bothSeen: (n: number) =>
       n === 1 ? 'filme visto em comum' : 'filmes vistos em comum',
     shared: (n: number) =>
@@ -36,8 +34,8 @@ export const COMPARE = {
   },
   /** The agreement, 0 to 1, as a whole percentage. */
   percent: (value: number) => `${Math.round(value * 100)}%`,
-  /** A mean on 1 to 10, "7,4", or a dash without Notas. */
-  mean: (value: number | null) => (value === null ? '–' : decimal(value)),
+  /** A mean on 1 to 10, "7,4". */
+  mean: (value: number) => decimal(value),
   eachOne: 'Cada Pessoa',
   ratings: {
     title: 'Notas',
@@ -77,6 +75,4 @@ export const COMPARE = {
     value > 0 && value < 0.005 ? '<1%' : `${Math.round(value * 100)}%`,
   /** A genre or director outside her most watched, for a screen reader. */
   outside: 'fora dos mais vistos',
-  /** Neither has films in the section. */
-  empty: 'Nada aqui ainda.',
 } as const
