@@ -193,15 +193,15 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   ]
   expect(titles.filter((title) => sections.includes(title))).toEqual(sections)
   await sheet.getByRole('button', { name: /^leve/ }).click()
-  await sheet.getByRole('button', { name: /^Anos 70/ }).click()
-  await sheet.getByRole('button', { name: /^Anos 70/ }).click()
+  await sheet.getByRole('button', { name: /^Anos 1970/ }).click()
+  await sheet.getByRole('button', { name: /^Anos 1970/ }).click()
   await expect(sheet.getByText(/^\d+ filmes?/u)).toBeVisible()
   await expect(
     sheet.getByRole('button', { name: 'Pronto', exact: true }),
   ).toBeInViewport()
   await snap(page, info, 'sessoes-nova-filtros')
   await closeAdjust(page)
-  await expect(nightLine(page)).toContainText('sem Anos 70')
+  await expect(nightLine(page)).toContainText('sem Anos 1970')
   await expect(adjustButton(page)).toContainText(/· \d+$/u)
   await ask(page)
 

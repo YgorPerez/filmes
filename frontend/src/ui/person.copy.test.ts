@@ -63,7 +63,7 @@ describe('the Pessoa copy', () => {
     expect(PERSON.savedIn.vetos.gravado).toBe('Veto salvo.')
     expect(PERSON.sessions.reaction(null)).toBe('sem reação')
     expect(PERSON.sessions.reaction(0.2)).toBe('não gostou')
-    expect(PERSON.ownName('Bruno', [])).toBe('Nas Sessões, você é Bruno.')
+    expect(PERSON.ownName('Bruno', [])).toBe('Seu nome nas Sessões: Bruno')
     expect(PERSON.glance.notes(1)).toBe('1 Nota')
     expect(PERSON.glance.notes(1200)).toBe('1.200 Notas')
     expect(PERSON.plainLabel('tag: chuva')).toBe('a tag “chuva”')

@@ -14,8 +14,7 @@ export const LIST_FILTERS = {
     tags: 'Tag',
     people: 'Diretor ou ator',
   },
-  decadeOf: (year: number) =>
-    year >= 2000 ? `Anos ${year}` : `Anos ${String(year).slice(2)}`,
+  decadeOf: (year: number) => `Anos ${year}`,
   nominees: (award: string) => `${award} (indicados)`,
   findTag: 'Buscar tag',
   findPerson: 'Buscar diretor ou ator',

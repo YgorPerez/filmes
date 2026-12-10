@@ -175,7 +175,7 @@ export const SAMPLE_GROUPS: readonly FilterGroup[] = [
   {
     id: 'decade',
     title: 'Década',
-    options: DECADES.map((d) => ({ value: d, label: `Anos ${d.slice(2)}` })),
+    options: DECADES.map((d) => ({ value: d, label: `Anos ${d}` })),
   },
   {
     id: 'country',

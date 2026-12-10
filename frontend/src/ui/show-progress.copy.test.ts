@@ -19,8 +19,9 @@ describe('Continuar assistindo', () => {
   it('groups the sheet by season, an episode with no number by its title', () => {
     expect(SHOW_PROGRESS.season(2)).toBe('Temporada 2')
     expect(SHOW_PROGRESS.season(null)).toBe('Sem temporada')
-    expect(SHOW_PROGRESS.option(5, 'O Farol')).toBe('E5 · O Farol')
-    expect(SHOW_PROGRESS.option(null, 'Especial')).toBe('Especial')
+    expect(SHOW_PROGRESS.option(2, 5, 'O Farol')).toBe('T2E5 · O Farol')
+    expect(SHOW_PROGRESS.option(null, 5, 'O Farol')).toBe('E5 · O Farol')
+    expect(SHOW_PROGRESS.option(0, null, 'Especial')).toBe('Especial')
   })
 
   it('counts what a marking marked', () => {
