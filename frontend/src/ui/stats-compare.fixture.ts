@@ -109,3 +109,16 @@ export const FEW: CompareStats = {
   bothLoved: [],
   disagreements: [],
 }
+
+/** A heavy rater beside another (#1289): more films both loved than the
+ * first five. */
+export const LONG: CompareStats = {
+  ...CLOSE,
+  bothLoved: Array.from({ length: 8 }, (_, i) => ({
+    filmId: `tt90003${String(i).padStart(2, '0')}`,
+    title: `Filme ${i + 1}`,
+    year: 2010 + i,
+    mine: 9,
+    theirs: 9,
+  })),
+}

@@ -1,9 +1,9 @@
 // The taste comparison of two Pessoas (#622): close tastes, too few Notas
 // in common, from Meu gosto, and the engine out.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { CompareScreen } from './stats-compare'
-import { CLOSE, FEW } from './stats-compare.fixture'
+import { CLOSE, FEW, LONG } from './stats-compare.fixture'
 
 const meta = {
   component: CompareScreen,
@@ -157,5 +157,19 @@ export const Unavailable: Story = {
         'Não deu para ler a comparação agora. Tente de novo daqui a pouco.',
       ),
     ).toBeVisible()
+  },
+}
+
+/** A long list shows its first five and "Ver todos" for the rest (#1289). */
+export const LongLists: Story = {
+  args: { page: LONG },
+  play: async ({ canvasElement }) => {
+    const loved = within(
+      within(canvasElement).getByRole('region', { name: 'Adorados em comum' }),
+    )
+    await expect(loved.getByText('Filme 5 (2014)')).toBeVisible()
+    await expect(loved.getByText('Filme 6 (2015)')).not.toBeVisible()
+    await userEvent.click(loved.getByText('Ver todos os 8'))
+    await expect(loved.getByText('Filme 8 (2017)')).toBeVisible()
   },
 }

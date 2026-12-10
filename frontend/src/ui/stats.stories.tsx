@@ -10,6 +10,7 @@ import {
   FEW,
   FULL,
   BRUNO_SHOWS_2025,
+  HEAVY_YEAR,
   ONLY_SHOWS,
   WITH_SHOWS,
   YEAR,
@@ -66,13 +67,18 @@ const rankingTurns = async (canvasElement: HTMLElement) => {
       .getAllByRole('listitem')
       .map((row) => row.textContent)
   await expect(list()).toEqual(['Drama260', 'Comédia98', 'Suspense64'])
-  await userEvent.click(
-    within(genres).getByRole('radio', { name: 'Maior nota' }),
-  )
+  // One switch for the page turns every ranking (#1289).
+  await expect(
+    screen.getAllByRole('radiogroup', { name: 'Ordem das listas' }),
+  ).toHaveLength(1)
+  await userEvent.click(screen.getByRole('radio', { name: 'Maior nota' }))
   await expect(list()).toEqual(['Documentário8,6', 'Drama7,4'])
   await expect(
-    within(genres).getByRole('radio', { name: 'Maior nota' }),
-  ).toBeChecked()
+    within(region('Países'))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent),
+  ).toEqual(['Japão8,2'])
+  await expect(screen.getByRole('radio', { name: 'Maior nota' })).toBeChecked()
 }
 
 /** Shows each part of the crew with films, and skips what it does not know. */
@@ -108,9 +114,7 @@ const notEnoughNotas = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   const region = (name: string) => screen.getByRole('region', { name })
   const genres = region('Gêneros')
-  await userEvent.click(
-    within(genres).getByRole('radio', { name: 'Maior nota' }),
-  )
+  await userEvent.click(screen.getByRole('radio', { name: 'Maior nota' }))
   await expect(
     within(genres).getByText('Ainda faltam filmes com Nota para esta lista.'),
   ).toBeTruthy()
@@ -432,7 +436,7 @@ export const Full: Story = {
     ).toHaveAttribute('href', '/pessoas/bruno/retrospectiva/2025')
     await expect(canvas.getByText('412')).toBeVisible()
     const genres = within(canvas.getByRole('region', { name: 'Gêneros' }))
-    await userEvent.click(genres.getByRole('radio', { name: 'Maior nota' }))
+    await userEvent.click(canvas.getByRole('radio', { name: 'Maior nota' }))
     await expect(genres.getByText('Documentário')).toBeVisible()
   },
 }
@@ -594,5 +598,31 @@ export const OnlyShows: Story = {
       'href',
       '/pessoas/lia/estatisticas?tipo=series',
     )
+  },
+}
+
+/** A heavy rater's year (#1289): the lists where every count is 1 are left
+ * out, and a long one shows its first five and "Ver todos". */
+export const HeavyRaterYear: Story = {
+  args: { page: HEAVY_YEAR },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('region', { name: 'Países' })).toBeNull()
+    await expect(canvas.queryByRole('region', { name: 'Diretores' })).toBeNull()
+    const genres = within(canvas.getByRole('region', { name: 'Gêneros' }))
+    const shown = () =>
+      genres
+        .getAllByRole('listitem')
+        .filter((row) => row.checkVisibility())
+        .map((row) => row.textContent)
+    await expect(shown()).toEqual([
+      'Drama7',
+      'Suspense4',
+      'Comédia3',
+      'Romance3',
+      'Crime2',
+    ])
+    await userEvent.click(genres.getByText('Ver todos os 8'))
+    await expect(shown()).toHaveLength(8)
   },
 }
