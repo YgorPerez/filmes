@@ -78,6 +78,7 @@ import { OnlyOurs } from './only-ours'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { askPhoneSwipe } from './phone-ask'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option, OptionHint } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
@@ -555,7 +556,13 @@ function useRequestPost(refusal: SessionRequestRefusal | undefined) {
     refusal,
     refusalOn(isSessionRequestRefusal, '/sessoes/nova'),
   )
-  return { refused, alert, ...useFetchForm(onAnswer) }
+  // A Session opened: its Cartaz opens with the same-phone swipe (#1482).
+  const opened = (to: string) => {
+    const refused = onAnswer(to)
+    if (!refused) askPhoneSwipe(to)
+    return refused
+  }
+  return { refused, alert, ...useFetchForm(opened) }
 }
 
 /** Who watches: the Casa, its chips and "Chamar mais alguém". The

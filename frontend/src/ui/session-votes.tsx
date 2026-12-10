@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type FormEventHandler,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -305,6 +306,9 @@ type CardStepProps = {
   back: (() => void) | null
   /** The link's film list, the way out of the deck. */
   exit: string | null
+  /** Leaves in place instead of going to `exit` (the same-phone swipe
+   * over the Cartaz, #1482). */
+  close?: () => void
   /** How many answers are on the screen, which leaving loses. */
   voted: number
   /** Who votes, named on top: the phone goes around the sofa. */
@@ -346,7 +350,7 @@ function useDeckState(tutorial: TutorialProp) {
 
 /** The tutorial a deck gets: whether it is still due for her, and what
  * keeps that she finished or skipped it. */
-type TutorialProp = { due: boolean; done: () => void }
+export type TutorialProp = { due: boolean; done: () => void }
 
 const NO_TUTORIAL: TutorialProp = { due: false, done: () => {} }
 
@@ -354,6 +358,7 @@ const NO_TUTORIAL: TutorialProp = { due: false, done: () => {} }
 function deckTop({
   back,
   exit,
+  close,
   voted,
   heading,
   busy,
@@ -361,14 +366,19 @@ function deckTop({
   ...bar
 }: Pick<
   CardStepProps,
-  'place' | 'total' | 'voter' | 'back' | 'exit' | 'voted' | 'heading'
+  'place' | 'total' | 'voter' | 'back' | 'exit' | 'close' | 'voted' | 'heading'
 > & { busy: boolean; state: ReturnType<typeof useDeckState> }) {
   return {
     bar: {
       ...bar,
       back: back && { undo: back, busy },
       exit: exit
-        ? { href: exit, voted: voted > 0, ask: () => setQuitting(true) }
+        ? {
+            href: exit,
+            voted: voted > 0,
+            ask: () => setQuitting(true),
+            ...(close && { close }),
+          }
         : null,
       help: showGuide,
     },
@@ -377,6 +387,7 @@ function deckTop({
         ? {
             href: exit,
             voted,
+            ...(close && { close }),
             stay: () => {
               setQuitting(false)
               heading.current?.focus()
@@ -461,7 +472,7 @@ function useCardStep(
  * The arrow keys vote while the sheet is closed and no card flies; so
  * does Desfazer wait, or it would undo the card before the one flying. */
 
-function CardStep({
+export function CardStep({
   film,
   next,
   people,
@@ -874,7 +885,12 @@ function DeckBar({
   voter: Voter | null
   back: { undo: () => void; busy: boolean } | null
   /** With answers on the screen, leaving asks first (`ask`). */
-  exit: { href: string; voted: boolean; ask: () => void } | null
+  exit: {
+    href: string
+    voted: boolean
+    ask: () => void
+    close?: () => void
+  } | null
   help: () => void
 }) {
   // Before the JavaScript (#1038), Sair cannot ask first, so it is a plain
@@ -909,10 +925,12 @@ function DeckExit({
   href,
   voted,
   ask,
+  close,
 }: {
   href: string
   voted: boolean
   ask: () => void
+  close?: () => void
 }) {
   const look =
     '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg'
@@ -926,11 +944,24 @@ function DeckExit({
       <Icon name="home" className="size-6" />
     </button>
   ) : (
-    <a href={href} aria-label={VOTES.leave} className={look}>
+    <a
+      href={href}
+      onClick={inPlace(close)}
+      aria-label={VOTES.leave}
+      className={look}
+    >
       <Icon name="home" className="size-6" />
     </a>
   )
 }
+
+/** A way out that leaves in place, when the deck has `close`. */
+const inPlace = (close: (() => void) | undefined) =>
+  close &&
+  ((event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault()
+    close()
+  })
 
 /** Who votes and where she is: on a phone the bar has room for her
  * colour and initial only, and the name is still read. */
@@ -985,7 +1016,12 @@ function HelpButton({ show }: { show: () => void }) {
 /** Who votes on the deck: her name, initial and colour. */
 /** `dono`: she is a Dona, who decides herself whether her answers
  * become taste (#1214). */
-type Voter = { name: string; initial: string; color: number; dono?: boolean }
+export type Voter = {
+  name: string
+  initial: string
+  color: number
+  dono?: boolean
+}
 
 /** Sair with answers on the screen: they are not sent yet, so it asks
  * first, where the rule shows (round 2 of #420). */
@@ -993,10 +1029,12 @@ function DeckLeave({
   href,
   voted,
   stay,
+  close,
 }: {
   href: string
   voted: number
   stay: () => void
+  close?: () => void
 }) {
   return (
     <div className="mx-auto w-full max-w-[492px] px-4 pb-xs">
@@ -1020,7 +1058,11 @@ function DeckLeave({
           >
             {VOTES.leaveNo}
           </button>
-          <a href={href} className={buttonVariants({ variant: 'link' })}>
+          <a
+            href={href}
+            onClick={inPlace(close)}
+            className={buttonVariants({ variant: 'link' })}
+          >
             {VOTES.leaveYes}
           </a>
         </div>
