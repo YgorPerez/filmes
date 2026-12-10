@@ -73,7 +73,7 @@ import {
   PlainNotice,
   SelectField,
   Submit,
-  TextField,
+  ActionTextField,
 } from './person-parts'
 import {
   ChosenFilms,
@@ -245,7 +245,7 @@ function Sentence({
     <div className="flex flex-col gap-lg">
       <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
-          <TextField
+          <ActionTextField
             name="pedido"
             label={form.words}
             hint={form.wordsHint}
@@ -880,7 +880,7 @@ export function Duration({
         />
       )}
       <div hidden={live && !other} className={grid}>
-        <TextField
+        <ActionTextField
           name="duracao"
           type="number"
           min={1}
@@ -904,7 +904,7 @@ function MinDuration({
   const { form } = SESSIONS
   return (
     <div className={grid}>
-      <TextField
+      <ActionTextField
         name="duracao-min"
         type="number"
         min={1}
@@ -1146,7 +1146,7 @@ function Similar({
           onLabel={films.name}
         />
       ) : (
-        <TextField
+        <ActionTextField
           name="parecido"
           label={form.similar}
           hint={form.similarHint}
@@ -1375,14 +1375,14 @@ function Years({ asked }: { asked: Asked }) {
   const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
     <div className={grid}>
-      <TextField
+      <ActionTextField
         name="desde"
         {...year}
         label={form.since}
         hint={form.yearHint}
         defaultValue={inputValue(asked.since)}
       />
-      <TextField
+      <ActionTextField
         name="ate"
         {...year}
         label={form.until}
@@ -1466,14 +1466,14 @@ export function Constraints({ asked, ours, sendHousehold }: ConstraintsProps) {
         // the chat or an old Session asked rides along as it was.
         <input type="hidden" name="idioma" value={asked.language} />
       )}
-      <TextField
+      <ActionTextField
         name="gatilhos"
         label={form.triggers}
         hint={form.triggersHint}
         defaultValue={asked.triggers?.join(', ')}
       />
       <div className={grid}>
-        <TextField
+        <ActionTextField
           name="quantos"
           type="number"
           min={1}

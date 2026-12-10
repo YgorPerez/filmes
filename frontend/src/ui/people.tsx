@@ -20,7 +20,7 @@ import {
   PlainNotice,
   PostFailed,
   Submit,
-  TextField,
+  ActionTextField,
 } from './person-parts'
 import { RowArrow } from './kit/row-arrow'
 
@@ -231,14 +231,14 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
           </div>
         )}
         <PostFailed failed={failed} />
-        <TextField
+        <ActionTextField
           name="nome"
           label={create.name}
           required
           defaultValue={typed.name}
           {...fieldProps('nome')}
         />
-        <TextField
+        <ActionTextField
           name="apelidos"
           label={create.aliases}
           hint={create.aliasesHint}
@@ -247,7 +247,7 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
         {/* A child's birth year (#1222), only while "É Dono" is not
             marked: a Dono is no child. */}
         <div className="flex flex-col group-has-checked/new:hidden">
-          <TextField
+          <ActionTextField
             name="nascimento"
             type="number"
             min={1900}
@@ -262,7 +262,7 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
         {/* A Dono's e-mail, only once "É Dono" is marked: CSS, so it
             works before the JavaScript (#273). */}
         <div className="hidden flex-col gap-xl group-has-checked/new:flex">
-          <TextField
+          <ActionTextField
             name="email"
             type="email"
             label={create.email}

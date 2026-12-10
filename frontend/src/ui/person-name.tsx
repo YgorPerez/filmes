@@ -10,7 +10,7 @@ import {
   Alert,
   PlainNotice,
   Submit,
-  TextField,
+  ActionTextField,
 } from './person-parts'
 import { PERSON } from './person.copy'
 import { PERSON_NAME } from './person-name.copy'
@@ -44,7 +44,11 @@ export function NameForm({
       className="flex flex-col gap-md"
     >
       {back && <input type="hidden" name="voltar" value={back} />}
-      <TextField name="nome" label={PERSON_NAME.label} defaultValue={name} />
+      <ActionTextField
+        name="nome"
+        label={PERSON_NAME.label}
+        defaultValue={name}
+      />
       <Submit>{PERSON_NAME.save}</Submit>
     </ActionForm>
   )

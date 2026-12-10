@@ -17,7 +17,7 @@ import { Option } from './kit/option'
 import { OwnerTag } from './kit/owner-tag'
 import { Alert } from './kit/status'
 import { PEOPLE } from './people.copy'
-import { Section, TextField } from './person-parts'
+import { Section, ActionTextField } from './person-parts'
 import { SESSIONS } from './sessions.copy'
 import { BusyLabel } from './kit/busy-label'
 
@@ -217,7 +217,7 @@ function AddPerson({
   return (
     <div className="flex flex-wrap items-end gap-sm">
       <div className="min-w-0 flex-1 basis-56">
-        <TextField
+        <ActionTextField
           name="pessoa-nova"
           label={copy.label}
           hint={copy.hint}

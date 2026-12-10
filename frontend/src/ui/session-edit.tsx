@@ -31,7 +31,7 @@ import { movedSteps } from './preset-summary'
 import { SESSIONS } from './sessions.copy'
 import { SaveProgram } from './programs'
 import { AttendeeOptions, useRedoing } from './session-attendees'
-import { Alert, TextField } from './person-parts'
+import { Alert, ActionTextField } from './person-parts'
 import { buttonVariants } from './session-actions'
 import { SESSION_EDIT } from './session-edit.copy'
 
@@ -254,7 +254,7 @@ function EditSimilar({
           />
         </>
       ) : (
-        <TextField
+        <ActionTextField
           name="parecido"
           label={form.similar}
           hint={form.similarHint}
@@ -340,7 +340,7 @@ function EditFields({
         save={<SaveProgram refusal={refusal} saved={programSaved} />}
         time={<Duration maxDuration={asked.maxDuration} />}
       />
-      <TextField
+      <ActionTextField
         name="pedido"
         label={SESSION_EDIT.words}
         hint={SESSION_EDIT.wordsHint}
