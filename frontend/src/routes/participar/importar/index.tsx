@@ -13,7 +13,8 @@ import {
 import { pairwisePath } from '#/content/pairwise-address'
 import type { SagaReaders } from '#/content/sagas'
 import { GuestImport } from '#/ui/guest-link'
-import { GuestMoreSources, moreRefusal } from '#/ui/guest-more-sources'
+import { GuestMoreSources } from '#/ui/guest-more-sources'
+import { moreRefusal } from '#/ui/guest-import-refusals'
 import { SagaPicker } from '#/ui/saga-picker'
 
 // A guest's own taste on the Link da Sessão (#399): her Letterboxd or

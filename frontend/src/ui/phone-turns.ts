@@ -53,12 +53,17 @@ export type TurnPost = {
 
 type Step = { turns: Turns; post: TurnPost | null }
 
-const here = (t: Turns) => t.people.filter((p) => !t.away.includes(p))
+const here = (t: Turns) => {
+  const away = new Set(t.away)
+  return t.people.filter((p) => !away.has(p))
+}
 
 /** Whose turn comes after `from` in `people`, skipping who is away; -1
  * when nobody. */
-const nextAfter = (t: Turns, from: number) =>
-  t.people.findIndex((p, i) => i > from && !t.away.includes(p))
+const nextAfter = (t: Turns, from: number) => {
+  const away = new Set(t.away)
+  return t.people.findIndex((p, i) => i > from && !away.has(p))
+}
 
 /** The first round: the Dono's phone, so no hand-off before her deck. */
 export function startTurns(
@@ -185,7 +190,8 @@ export function keepVoting(t: Turns): Turns {
 /** The next batch: the films of the list nobody answered tonight, from
  * the first Presente here; none left is the end. */
 export function nextRound(t: Turns, films: readonly string[]): Turns {
-  const fresh = films.filter((f) => !t.answered.includes(f))
+  const answered = new Set(t.answered)
+  const fresh = films.filter((f) => !answered.has(f))
   const first = nextAfter(t, -1)
   if (fresh.length === 0 || first === -1) return { ...t, screen: 'empty' }
   return {

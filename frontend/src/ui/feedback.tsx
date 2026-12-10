@@ -699,7 +699,7 @@ function FilmChoice({
         <ShelfOptions
           page={page}
           radio={radio}
-          open={opensEarlier(page, choice)}
+          initialOpen={opensEarlier(page, choice)}
         />
         <Option {...radio('outro')}>
           {page.kind === 'show' ? FEEDBACK.show.other : form.other}
@@ -792,13 +792,13 @@ const opensEarlier = (page: FeedbackPage, choice: string | undefined) =>
 function ShelfOptions({
   page,
   radio,
-  open,
+  initialOpen,
 }: {
   page: FeedbackPage
   radio: (value: string) => Omit<ComponentProps<typeof Option>, 'children'>
-  open: boolean
+  initialOpen: boolean
 }) {
-  const [startsOpen] = useState(open)
+  const [startsOpen] = useState(() => initialOpen)
   const earlier = page.earlier.map((item) => (
     <Option key={item.id} {...radio(item.id)}>
       <span className="flex items-center gap-md">

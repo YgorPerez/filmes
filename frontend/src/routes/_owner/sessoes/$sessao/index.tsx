@@ -2,7 +2,6 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
   notFound,
-  useHydrated,
   useRouter,
   useRouterState,
 } from '@tanstack/react-router'
@@ -288,15 +287,18 @@ function PhoneSwipeOver({
   session: string
   page: NonNullable<Exclude<SessionPageData, 'unknown'>>
 }) {
-  const [on, setOn] = useState(() => phoneAsked(session))
-  const live = useHydrated()
+  const [on, setOn] = useState(false)
   const router = useRouter()
-  const asked =
-    on && live && !!page.voteLink && !page.billboard?.tonight?.confirmed
+  const asked = on && !!page.voteLink && !page.billboard?.tonight?.confirmed
   const deck = useQuery({ ...phoneDeckQuery(session), enabled: asked })
   useEffect(() => {
-    if (on) forgetPhoneAsk()
-  }, [on])
+    const frame = requestAnimationFrame(() => {
+      const requested = phoneAsked(session)
+      setOn(requested)
+      if (requested) forgetPhoneAsk()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [session])
   const close = () => {
     setOn(false)
     void router.invalidate()

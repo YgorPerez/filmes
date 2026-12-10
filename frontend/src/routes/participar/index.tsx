@@ -76,9 +76,10 @@ const linkSeenCheckQuery = (
     queryFn: () => readLinkSeenCheck({ data: { sessao, chave, presente } }),
   })
 
-function SessionLinkFilms() {
-  const { participation } = Route.useRouteContext()
-  const search = Route.useSearch()
+function useLinkSeenCheck(
+  search: ReturnType<typeof Route.useSearch>,
+  participation: ReturnType<typeof Route.useRouteContext>['participation'],
+) {
   const loaded = Route.useLoaderData().seenCheck
   const selected = participation?.selected
   // Once the router is idle: the server computes it on the thread that
@@ -92,7 +93,14 @@ function SessionLinkFilms() {
       Boolean(selected) &&
       search.vistos !== 'feito',
   }).data
-  const seenCheck = loaded ?? asked
+  return loaded ?? asked
+}
+
+function SessionLinkFilms() {
+  const { participation } = Route.useRouteContext()
+  const search = Route.useSearch()
+  const seenCheck = useLinkSeenCheck(search, participation)
+  const selected = participation?.selected
   if (!participation || !selected || !search.chave) return null
   // Once her Votos are in, or Hoje é este is out (#583).
   const remind = reminderLink(participation, search.chave)

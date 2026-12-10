@@ -1091,8 +1091,7 @@ function useReplyPost(
   // The version her last reply answered (`?desde=`, #1092).
   const [since, setSince] = useState<number | undefined>(undefined)
   const [editing, setEditing] = useState(false)
-  const [rejection, setRejection] = useState<Rejection | null>(null)
-  useQueriedReading(queried, setRejection)
+  const { rejection, setRejection } = useQueriedReading(queried)
   // The app's client, through the router (none in a piece's test).
   const queryClient = (
     useRouter({ warn: false })?.options.context as
@@ -1140,23 +1139,16 @@ function useReplyPost(
  * script, #272): kept in place with the text it read, and taken off the
  * address, so a reload does not ask it again nor apply its exclusion
  * (#1449). */
-function useQueriedReading(
-  queried: Rejection | null,
-  setRejection: (rejection: Rejection) => void,
-) {
-  const [taken] = useState(queried)
+function useQueriedReading(queried: Rejection | null) {
+  const [rejection, setRejection] = useState(() => queried)
   useEffect(() => {
-    if (!taken) return
-    const field = document.getElementById('acrescentar')
-    setRejection({
-      ...taken,
-      read: field instanceof HTMLTextAreaElement ? field.value : undefined,
-    })
+    if (!queried) return
     const url = new URL(window.location.href)
     for (const name of ['erro', 'palavra', 'filtro', 'tirar'])
       url.searchParams.delete(name)
     window.history.replaceState(window.history.state, '', url)
-  }, [taken, setRejection])
+  }, [queried])
+  return { rejection, setRejection }
 }
 
 /** The acrescentar the form sent (none in a form without it). */
@@ -1279,13 +1271,16 @@ function unreadOf(
     field?.focus()
   }
   const { words, filters, excluded, read } = unread
-  if (filters.length === 0) return { words, onEdit, read }
-  if (!editable) return { words: [...filters, ...words], onEdit, read }
+  // The query carries the question but no copy of the submitted field.
+  // An actual edit dismisses that question, even when the draft was kept.
+  const change = read === undefined ? () => setEditing(true) : undefined
+  if (filters.length === 0) return { words, onEdit, read, change }
+  if (!editable) return { words: [...filters, ...words], onEdit, read, change }
   if (words.length === 0 && excluded.length > 0)
-    return { words, filters, excluded, onEdit, read }
+    return { words, filters, excluded, onEdit, read, change }
   const query = new URLSearchParams(filters.map((f) => ['filtro', f]))
   const editRequest = `${sessionEditPath(id)}?${query.toString()}`
-  return { words, filters, editRequest, onEdit, read }
+  return { words, filters, editRequest, onEdit, read, change }
 }
 
 /** The notice of what the last post did, when it is one to say. */
@@ -1589,6 +1584,52 @@ function useJustSent(
   return send !== null && made?.send === send && made.version === version
 }
 
+function queryRejection(
+  refusal: ReplyRefusal | undefined,
+  {
+    words = [],
+    filters = [],
+    excluded = [],
+  }: {
+    words?: readonly string[]
+    filters?: readonly string[]
+    excluded?: readonly string[]
+  },
+): Rejection | null {
+  return refusal === 'leitura' && (words.length > 0 || filters.length > 0)
+    ? { reason: refusal, words, filters, excluded }
+    : null
+}
+
+function replyVersion(
+  sent: number,
+  since: number | undefined,
+  page: CartazPage,
+  notice: SessionNotice | undefined,
+) {
+  if (sent > 0) return since
+  return (
+    page.since ?? (notice === 'anotada' ? page.billboard?.version : undefined)
+  )
+}
+
+function availableTonight(
+  { session, billboard }: CartazPage,
+  suggest: boolean,
+  surprise: Surprise | null,
+  post: TonightProps['post'],
+): TonightProps | null {
+  if (!session.open || !billboard?.tonight) return null
+  return {
+    id: session.id,
+    billboard,
+    tonight: billboard.tonight,
+    suggest,
+    surprise,
+    post,
+  }
+}
+
 function SessionView({
   page,
   notice,
@@ -1624,15 +1665,7 @@ function SessionView({
   } = useReplyPost(
     s.id,
     billboard,
-    refusal === 'leitura' &&
-      ((words?.length ?? 0) > 0 || (filters?.length ?? 0) > 0)
-      ? {
-          reason: refusal,
-          words: words ?? [],
-          filters: filters ?? [],
-          excluded: excluded ?? [],
-        }
-      : null,
+    queryRejection(refusal, { words, filters, excluded }),
   )
   const { refused, unread, asking } = refusalOf(rejection, refusal, {
     words,
@@ -1640,26 +1673,13 @@ function SessionView({
     excluded,
   })
   const justSent = useJustSent(sentReplies, notice, billboard?.version)
-  const redoneSince =
-    sentReplies > 0
-      ? since
-      : (page.since ?? (notice === 'anotada' ? billboard?.version : undefined))
+  const redoneSince = replyVersion(sentReplies, since, page, notice)
   // What the Indicar sheet's last film said (#935).
   const [nominated, setNominated] = useState<string | null>(null)
   const closed = !s.open
   const shelf =
     closed && billboard !== null ? foldedShelf(billboard) : billboard
-  const tonight: TonightProps | null =
-    s.open && billboard?.tonight
-      ? {
-          id: s.id,
-          billboard,
-          tonight: billboard.tonight,
-          suggest,
-          surprise,
-          post: { onSubmit, busy },
-        }
-      : null
+  const tonight = availableTonight(page, suggest, surprise, { onSubmit, busy })
   return (
     <>
       <SessionHead page={page} onNominated={setNominated} />

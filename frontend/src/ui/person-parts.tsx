@@ -15,7 +15,7 @@ import {
   isPersonRefusal,
   type FieldProblem,
 } from '#/content/person-action'
-import { buttonClass } from './ds/button-class'
+import { ROW_ACTION } from './person-action-style'
 import { PERSON } from './person.copy'
 import { FIELD } from './kit/field'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -318,10 +318,6 @@ type RemoveFormProps = {
   quiet?: boolean
 }
 
-/** A row's small text action (Editar, Tirar on Você disse, #1456): the
- * design system's quiet button, no box, 44px tall. */
-export const ROW_ACTION = buttonClass({ variant: 'quiet' })
-
 /** "Tirar": takes one item out of her file. With the JavaScript, it asks
  * first, in place (#330): beside "Editar", a slip of the thumb would lose
  * the item. Before it, the post goes at once. */
@@ -350,43 +346,69 @@ export function RemoveForm({
           {PERSON.removeWarning}
         </p>
       )}
-      {live && !asking ? (
-        <AskButton
-          ref={ask}
-          quiet={quiet}
-          label={PERSON.removeLabel(label)}
-          onClick={() => {
-            if (mayAsk()) toggle(true)
-          }}
-        />
-      ) : !live && quiet ? (
-        <button
-          type="submit"
-          className={ROW_ACTION}
-          aria-label={PERSON.removeLabel(label)}
-        >
-          {PERSON.remove}
-        </button>
-      ) : (
-        <Submit
-          ref={confirm}
-          // The decisive step, in the commit look: no new colour, and not
-          // the look of a marked option (#347).
-          variant={live ? 'commit' : 'option'}
-          className=""
-          aria-label={
-            live ? PERSON.removeSure(label) : PERSON.removeLabel(label)
-          }
-        >
-          {live ? PERSON.removeSureShort : PERSON.remove}
-        </Submit>
-      )}
+      <RemoveButton
+        live={live}
+        asking={asking}
+        quiet={quiet}
+        label={label}
+        askRef={ask}
+        confirmRef={confirm}
+        onAsk={() => {
+          if (mayAsk()) toggle(true)
+        }}
+      />
       {live && asking && (
         <Button type="button" variant="link" onClick={keep}>
           {PERSON.removeKeep}
         </Button>
       )}
     </ActionForm>
+  )
+}
+
+function RemoveButton({
+  live,
+  asking,
+  quiet,
+  label,
+  askRef,
+  confirmRef,
+  onAsk,
+}: {
+  live: boolean
+  asking: boolean
+  quiet: boolean
+  label: string
+  askRef: Ref<HTMLButtonElement>
+  confirmRef: Ref<HTMLButtonElement>
+  onAsk: () => void
+}) {
+  return live && !asking ? (
+    <AskButton
+      ref={askRef}
+      quiet={quiet}
+      label={PERSON.removeLabel(label)}
+      onClick={onAsk}
+    />
+  ) : !live && quiet ? (
+    <button
+      type="submit"
+      className={ROW_ACTION}
+      aria-label={PERSON.removeLabel(label)}
+    >
+      {PERSON.remove}
+    </button>
+  ) : (
+    <Submit
+      ref={confirmRef}
+      // The decisive step, in the commit look: no new colour, and not
+      // the look of a marked option (#347).
+      variant={live ? 'commit' : 'option'}
+      className=""
+      aria-label={live ? PERSON.removeSure(label) : PERSON.removeLabel(label)}
+    >
+      {live ? PERSON.removeSureShort : PERSON.remove}
+    </Submit>
   )
 }
 

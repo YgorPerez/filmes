@@ -46,12 +46,12 @@ import {
   Meta,
   PlainNotice,
   RemoveForm,
-  ROW_ACTION,
   SelectField,
   Submit,
   ActionTextField,
   useRefusedInPlace,
 } from './person-parts'
+import { ROW_ACTION } from './person-action-style'
 import { RatingScale } from './rating-scale'
 import { TargetField, type Target } from './film-lookup'
 import { ClaimLinkRow } from './claim-link'

@@ -33,8 +33,11 @@ function useSagaList(readers: SagaReaders) {
     setShort(query.length < 2)
     if (query.length < 2) return
     setBusy(true)
-    setSearch({ query, found: await readers.search(query) })
-    setBusy(false)
+    await readers
+      .search(query)
+      .catch(() => null)
+      .then((found) => setSearch({ query, found }))
+      .finally(() => setBusy(false))
   }
   return { search, busy, short, find, reset: () => setSearch(null) }
 }

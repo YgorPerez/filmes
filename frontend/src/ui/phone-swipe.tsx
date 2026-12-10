@@ -74,21 +74,21 @@ function useDeviceTutorial(): TutorialProp {
 /** The posts, one after another, and whether one failed. `settled` waits
  * for every post sent so far. */
 function usePosts(send: PhoneSwipeProps['send']) {
-  const chain = useRef<Promise<unknown>>(Promise.resolve())
+  const chain = useRef<Promise<unknown> | null>(null)
   const [failed, setFailed] = useState(false)
   return {
     failed,
     post: (post: Parameters<PhoneSwipeProps['send']>[0]) => {
-      chain.current = chain.current.then(async () => {
+      chain.current = (chain.current ?? Promise.resolve()).then(async () => {
         if (!(await send(post))) setFailed(true)
       })
     },
-    settled: () => chain.current,
+    settled: () => chain.current ?? Promise.resolve(),
   }
 }
 
 /** The turns, the films they name and her reveria (#401) per turn. */
-function usePhoneTurns({ deck, send }: PhoneSwipeProps) {
+function usePhoneTurns({ deck, send, more }: PhoneSwipeProps) {
   const [turns, setTurns] = useState(() =>
     startTurns(
       deck.turns.map((p) => p.person),
@@ -122,15 +122,6 @@ function usePhoneTurns({ deck, send }: PhoneSwipeProps) {
       ),
     )
   }
-  return { turns, setTurns, films, rewatch, setRewatch, posts, apply, batch }
-}
-
-type PhoneState = ReturnType<typeof usePhoneTurns>
-
-export function PhoneSwipe(props: PhoneSwipeProps) {
-  const state = usePhoneTurns(props)
-  const { turns, posts } = state
-  const { more } = props
   const asking = turns.screen === 'more'
   // The last turn's redo goes first: the next batch is the list after it.
   const ask = useEffectEvent((on: () => boolean) => {
@@ -138,7 +129,7 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
       .settled()
       .then(more)
       .then((next) => {
-        if (on()) state.batch(next)
+        if (on()) batch(next)
       })
   })
   useEffect(() => {
@@ -149,6 +140,13 @@ export function PhoneSwipe(props: PhoneSwipeProps) {
       on = false
     }
   }, [asking])
+  return { turns, setTurns, films, rewatch, setRewatch, posts, apply }
+}
+
+type PhoneState = ReturnType<typeof usePhoneTurns>
+
+export function PhoneSwipe(props: PhoneSwipeProps) {
+  const state = usePhoneTurns(props)
   return <PhoneScreen {...props} state={state} />
 }
 
@@ -223,12 +221,13 @@ function PhoneScreen({
 }
 
 /** The names of who takes turns tonight. */
-const hereNames = (deck: PhoneDeck, turns: Turns) =>
-  deck.turns
-    .filter(
-      (p) => turns.people.includes(p.person) && !turns.away.includes(p.person),
-    )
+const hereNames = (deck: PhoneDeck, turns: Turns) => {
+  const people = new Set(turns.people)
+  const away = new Set(turns.away)
+  return deck.turns
+    .filter((p) => people.has(p.person) && !away.has(p.person))
     .map((p) => p.name)
+}
 
 type PhoneCardsProps = {
   state: PhoneState
@@ -416,12 +415,17 @@ function MatchActions({
     <form
       method="post"
       action={`${sessionPath(session)}/hoje`}
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault()
         const form = event.currentTarget
         setSending(true)
         // The last turn's Votos first: then the film is confirmed.
-        void settled().then(() => form.submit())
+        try {
+          await settled()
+          form.submit()
+        } catch {
+          setSending(false)
+        }
       }}
       className="flex w-full flex-col gap-sm"
     >
