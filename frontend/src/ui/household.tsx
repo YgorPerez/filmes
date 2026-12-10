@@ -17,6 +17,7 @@ import { HouseholdShows } from './household-shows'
 import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonClass } from './ds/button-class'
+import { Icon } from './ds/icons'
 import { Screen } from './ds/screen'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
@@ -143,7 +144,9 @@ function MemberRow({
                 type="submit"
                 disabled={busy}
                 aria-label={busy ? undefined : page.removeLabel(member.name)}
-                className={buttonClass({ variant: 'secondary' })}
+                // Takes her out of the Casa: danger, the one destructive
+                // colour (DESIGN.md), not the neutral outline (#1366).
+                className={buttonClass({ variant: 'danger' })}
               >
                 <BusyLabel
                   busy={busy}
@@ -292,11 +295,13 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
           <button
             type="submit"
             disabled={busy}
+            // Deletes the Casa: danger and its bin (#1366).
             className={buttonClass({
-              variant: 'secondary',
+              variant: 'danger',
               className: 'self-start',
             })}
           >
+            <Icon name="trash" size={20} className="shrink-0" />
             <BusyLabel
               busy={busy}
               label={page.deleteConfirm(household.name)}

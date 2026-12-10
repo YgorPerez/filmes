@@ -1,6 +1,8 @@
 import type { StaleSession } from '@filmes/engine'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { buttonVariants } from './session-actions'
+import { buttonClass } from './ds/button-class'
+import { Icon } from './ds/icons'
 import { PostForm } from './kit/post-form'
 import { STALE_SESSIONS } from './stale-sessions.copy'
 import { BusyLabel } from './kit/busy-label'
@@ -39,11 +41,14 @@ function StaleCard({
             <>
               <input type="hidden" name="modo" value="keep_taste" />
               <input type="hidden" name="voltar" value={back} />
+              {/* It deletes the Sessão: the danger outline and the bin, and
+                  the words say so (#1366). */}
               <button
                 type="submit"
                 disabled={busy}
-                className={buttonVariants({ variant: 'link' })}
+                className={buttonClass({ variant: 'danger' })}
               >
+                <Icon name="trash" size={20} className="shrink-0" />
                 <BusyLabel
                   busy={busy}
                   label={copy.nothing}
