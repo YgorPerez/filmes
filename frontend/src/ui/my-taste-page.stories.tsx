@@ -65,8 +65,9 @@ export const Taste: Story = {
       'aria-current',
       'page',
     )
+    // Como o app escolhe, the card above her Programas.
     await expect(
-      canvas.getByRole('link', { name: PERSON.choice.link }),
+      canvasElement.querySelector('a[href="/meu-gosto/como-escolhe"]'),
     ).toBeVisible()
   },
 }
