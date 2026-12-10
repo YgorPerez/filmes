@@ -1,6 +1,7 @@
 // The words of a Casa's or a group's Retrospectiva (#625, map #586).
 
 import { GROUP_STATS, percent } from './group-stats.copy'
+import { ratingText } from './ds/nota'
 
 /** "Bruno", "Bruno e Iara", "Bruno, Iara e Teo". */
 const together = (names: readonly string[]) =>
@@ -9,8 +10,7 @@ const together = (names: readonly string[]) =>
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 /** A 0-to-1 liking as a mean on 1 to 10: "8,5 de 10". */
-const tenScale = (liking: number) =>
-  `${(Math.round(liking * 100) / 10).toLocaleString('pt-BR')} de 10`
+const tenScale = (liking: number) => ratingText(Math.round(liking * 100) / 10)
 
 export const GROUP_YEAR_IN_REVIEW = {
   /** The Casa's name, or the group's names. */

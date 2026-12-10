@@ -1,11 +1,12 @@
 // The Como foi page's words (#581): one Presente gives her Nota in one
 // tap, often from a notification and without an account. No jargon.
+import { ratingText } from './ds/nota'
 
 export const QUICK_REACTION = {
   ask: (film: string, name: string) => `Como foi ${film}, ${name}?`,
   lead: 'Toque na sua nota, de 1 a 10.',
   notSeen: 'Não vi',
-  rated: (n: number) => `Anotado: ${n} de 10`,
+  rated: (n: number) => `Anotado: ${ratingText(n)}`,
   notSeenDone: 'Anotado: você não viu.',
   change: 'Mudar',
   session: 'Ver a Sessão',

@@ -84,7 +84,7 @@ export const Rated: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     // The sticker comes in from transparent (`animate-stick`).
-    await expect(page.getByText('Já vi · 8')).toBeInTheDocument()
+    await expect(page.getByText('Já vi · 8 de 10')).toBeInTheDocument()
     await expect(page.getByRole('button', { name: 'Desfazer' })).toBeVisible()
   },
 }
