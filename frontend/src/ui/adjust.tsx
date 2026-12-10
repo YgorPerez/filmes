@@ -34,6 +34,7 @@ import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { labelIn, listGroups } from './list-filter-groups'
 import { useCount, useLearned } from './list-filters'
+import { listSizeOf, withListSize } from './discovery-steps'
 import { durationOf, movedSteps } from './preset-summary'
 import { limitsOf } from './request-limits'
 import { ADJUST_IDS, choicesOf, JUMPS } from './request-summary'
@@ -222,8 +223,9 @@ function useCurrentJump(key: string) {
  * sheet is eight screens tall on a phone, and its last sections are the
  * ones a night asks most (the Restrições). A tap scrolls to the section;
  * nothing is hidden, the scroll is still one. The section in view is
- * marked (#1227), and the row scrolls sideways to keep it in sight, its
- * hidden ends faded rather than cut. */
+ * marked (#1227). The five fit a phone at 390px, sharing the row (#1424);
+ * narrower, the row scrolls sideways to keep it in sight, its hidden
+ * ends faded rather than cut. */
 function Jumps({ shown }: { shown: ReadonlySet<(typeof JUMPS)[number]> }) {
   const jumps = JUMPS.filter((jump) => shown.has(jump))
   const { row, current } = useCurrentJump(jumps.join(' '))
@@ -237,7 +239,7 @@ function Jumps({ shown }: { shown: ReadonlySet<(typeof JUMPS)[number]> }) {
       <div
         ref={track}
         style={fadeOf(edges)}
-        className="flex gap-1 overflow-x-auto px-4"
+        className="flex overflow-x-auto px-4"
       >
         {jumps.map((jump) => (
           <button
@@ -260,46 +262,44 @@ function Jumps({ shown }: { shown: ReadonlySet<(typeof JUMPS)[number]> }) {
  * the velvet's tint and ink, like the tab you are on. */
 const jumpClass = (here: boolean) =>
   cx(
-    'flex min-h-11 shrink-0 cursor-pointer items-center rounded-sm px-3 font-ui text-control-m whitespace-nowrap transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+    'flex min-h-11 flex-1 shrink-0 cursor-pointer items-center justify-center rounded-sm px-2 font-ui text-control-s whitespace-nowrap transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
     here
       ? 'bg-brand-tint font-semibold text-brand-ink'
       : 'text-fg-2 hover:text-fg',
   )
 
-/** How many films the filters leave, under the Filtros (#1227): only
- * they narrow the list, so the count is theirs, not the whole sheet's. */
-function FilterCount({
+/** Pronto, at the sheet's foot: it says how many films the filters leave
+ * ("Usar filtros · 9 filmes", #1424), counted live, the skeleton while
+ * it counts; with no list filters to count, Pronto. */
+function Foot({
   count,
-  noun,
-  upTo,
+  onClose,
 }: {
-  /** Null while it is counted. */
-  count: number | null
-  noun: { one: string; many: string; none?: string }
-  upTo: boolean
+  count: { n: number | null; noun: Noun; upTo: boolean } | null
+  onClose: () => void
 }) {
   return (
-    <p aria-live="polite" className="text-meta font-semibold text-fg">
-      {count === null ? (
-        <>
-          <span className="sr-only">{ADJUST.counting}</span>
-          <Skeleton className="inline-block h-3 w-40 align-middle" />
-        </>
-      ) : (
-        ADJUST.count(count, noun, upTo)
-      )}
-    </p>
-  )
-}
-
-/** Pronto, at the sheet's foot. */
-function Foot({ onClose }: { onClose: () => void }) {
-  return (
-    <Button size="lg" onClick={onClose}>
-      {ADJUST.done}
+    <Button size="lg" aria-busy={count?.n === null} onClick={onClose}>
+      <span aria-live="polite">
+        {count === null ? (
+          ADJUST.done
+        ) : count.n === null ? (
+          <>
+            <span className="sr-only">{ADJUST.counting}</span>
+            <Skeleton className="inline-block h-4 w-40 bg-on-brand/30 align-middle" />
+          </>
+        ) : (
+          FILTER_SHEET.apply(count.n, count.noun, {
+            use: true,
+            upTo: count.upTo,
+          })
+        )}
+      </span>
     </Button>
   )
 }
+
+type Noun = { one: string; many: string; none?: string }
 
 export type AdjustProps = {
   sliders: readonly PanelSlider[]
@@ -334,6 +334,45 @@ export type AdjustProps = {
   /** Something in the sheet asks to be seen (a refusal about one of its
    * fields, a search the page came back with): it opens. */
   show?: boolean
+  /** The form comes filled (Editar o pedido): the button is tinted only
+   * when the sheet holds something other than what it came with. */
+  fromStart?: boolean
+}
+
+/** The line under the genres when one excluded is the genre of a Clima
+ * the night asks, on the page or "só" in the filters (#1424). */
+function tooFewOf(
+  genres: FilterGroup,
+  picked: readonly string[],
+  state: ListState,
+  context: SheetContext,
+) {
+  const asked = [
+    ...picked,
+    ...Object.keys(state.moods ?? {}).filter(
+      (mood) => state.moods?.[mood] === 'include',
+    ),
+  ]
+  // Each genre a Clima asked stands on, to the first Clima that asked it.
+  const askedBy = new Map<string, string>()
+  for (const mood of asked)
+    for (const genre of context.moodGenres?.[mood] ?? [])
+      if (!askedBy.has(genre)) askedBy.set(genre, mood)
+  const genre = Object.entries(state.genres ?? {}).find(
+    ([value, on]) => on === 'exclude' && askedBy.has(value),
+  )?.[0]
+  if (genre === undefined) return undefined
+  const label = genres.options.find((o) => o.value === genre)?.label
+  return ADJUST.tooFew(
+    askedBy.get(genre) ?? '',
+    label ?? genre,
+    context.kind === 'show',
+  )
+}
+
+type SheetContext = {
+  moodGenres?: ListOptions['moodGenres']
+  kind: 'film' | 'show'
 }
 
 /** The groups of the sheet: the Climas said as the Session's (#1040), and
@@ -341,6 +380,8 @@ export type AdjustProps = {
 function sheetGroups(
   groups: readonly FilterGroup[],
   picked: readonly string[],
+  state: ListState,
+  context: SheetContext,
 ) {
   const named = groups.map((group) =>
     group.id === 'moods'
@@ -352,7 +393,9 @@ function sheetGroups(
         }
       : group.id === 'people'
         ? { ...group, title: ADJUST.people }
-        : group,
+        : group.id === 'genres'
+          ? { ...group, note: tooFewOf(group, picked, state, context) }
+          : group,
   )
   return {
     all: named,
@@ -412,15 +455,33 @@ function summaryOf({
   ]
 }
 
+/** Whether the summary says a change: anything off its default, or,
+ * `fromStart` (Editar o pedido), anything other than what the form came
+ * with, its first summary read (#1424). Null until the form is read. */
+function useChanged(
+  summary: readonly string[],
+  fromStart: boolean,
+  read: boolean,
+) {
+  const said = summary.join('\n')
+  const [start, setStart] = useState<string | null>(null)
+  if (fromStart && read && start === null) setStart(said)
+  if (!fromStart) return summary.length > 0
+  return start !== null && said !== start
+}
+
 /** The button, with what in the sheet is off its default (#1166): the
- * one change by name, or the first and how many more (#1353). With any, it
+ * one change by name, or the first and how many more (#1353). Changed, it
  * reads as the Filtros button does with filters on: brand-tint, and the
- * count in brand-ink figures (DESIGN.md, Veludo claro; #1238). */
+ * count in brand-ink figures (DESIGN.md, Veludo claro; #1238); only then
+ * (#1424): Editar o pedido's own "lista de 5" is no change. */
 function Line({
   summary,
+  changed,
   onOpen,
 }: {
   summary: readonly string[]
+  changed: boolean
   onOpen: () => void
 }) {
   const said = useId()
@@ -433,9 +494,7 @@ function Line({
         onClick={onOpen}
         aria-describedby={count > 0 ? said : undefined}
         className={
-          count > 0
-            ? 'border-brand-ink bg-brand-tint text-brand-ink'
-            : undefined
+          changed ? 'border-brand-ink bg-brand-tint text-brand-ink' : undefined
         }
       >
         {ADJUST.title}
@@ -496,6 +555,8 @@ function useAdjust({
   const groups = sheetGroups(
     lists ? listGroups(lists, state, learned) : [],
     data?.getAll('climas').map(String) ?? [],
+    state,
+    { moodGenres: lists?.moodGenres, kind },
   )
   const apply = (next: FilterState) => {
     setState(next)
@@ -592,16 +653,9 @@ function Sections({
         >
           {adjust.seenAndRating}
           {groups.lists.length === 0 ? null : live ? (
-            <>
-              <div className="flex flex-col">
-                <GroupSections groups={groups.lists} sheet={sheet} />
-              </div>
-              <FilterCount
-                count={sheet.left}
-                noun={adjust.kind === 'show' ? SHOWS : FILMS}
-                upTo={uncountedOn(groups.all, state)}
-              />
-            </>
+            <div className="flex flex-col">
+              <GroupSections groups={groups.lists} sheet={sheet} />
+            </div>
           ) : (
             <FilterFields
               groups={groups.lists}
@@ -628,12 +682,36 @@ function Sections({
   )
 }
 
-export function Adjust(props: AdjustProps) {
-  const { lists, panel } = props
+/** What the button says, and whether it is a change (#1424). */
+function useLineOf(props: AdjustProps, sheet: SheetState) {
+  const summary = summaryOf({
+    steps: movedSteps(props.sliders, props.panel.steps),
+    tags: tagsSummary(props.panel.chips.chips),
+    similarLabels: props.similarLabels ?? [],
+    state: sheet.state,
+    label: labelIn(sheet.groups.all),
+    data: sheet.data,
+  })
+  const changed = useChanged(
+    summary,
+    props.fromStart === true,
+    sheet.data !== null,
+  )
+  return { summary, changed }
+}
+
+export function Adjust(given: AdjustProps) {
+  const { lists } = given
   const live = useHydrated()
-  const { sheet, attach } = useAdjust(props)
+  const { sheet, attach } = useAdjust(given)
   const { open, setOpen, state, groups } = sheet
+  // The discovery's steps in films of the list asked (#1424).
+  const props = {
+    ...given,
+    sliders: withListSize(given.sliders, listSizeOf(sheet.data)),
+  }
   const body = <Sections adjust={props} sheet={sheet} live={live} />
+  const line = useLineOf(props, sheet)
   if (!live)
     return (
       <section
@@ -646,25 +724,34 @@ export function Adjust(props: AdjustProps) {
         {body}
       </section>
     )
-  const summary = summaryOf({
-    steps: movedSteps(props.sliders, panel.steps),
-    tags: tagsSummary(panel.chips.chips),
-    similarLabels: props.similarLabels ?? [],
-    state,
-    label: labelIn(groups.all),
-    data: sheet.data,
-  })
   const close = () => setOpen(false)
   return (
     <div ref={attach} className="flex flex-col gap-sm">
       <Hidden state={state} />
-      <Line summary={summary} onOpen={() => setOpen(true)} />
+      <Line
+        summary={line.summary}
+        changed={line.changed}
+        onOpen={() => setOpen(true)}
+      />
       <Sheet
         open={open}
         onClose={close}
         title={ADJUST.title}
         size="full"
-        footer={<Foot onClose={close} />}
+        footer={
+          <Foot
+            count={
+              lists
+                ? {
+                    n: sheet.left,
+                    noun: props.kind === 'show' ? SHOWS : FILMS,
+                    upTo: uncountedOn(groups.all, state),
+                  }
+                : null
+            }
+            onClose={close}
+          />
+        }
       >
         <Jumps shown={jumpsOf(groups, props.seenAndRating !== undefined)} />
         {body}

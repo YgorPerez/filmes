@@ -15,6 +15,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -312,7 +313,10 @@ it('opens the sheet from "Ajustar", and Pronto at its foot or Esc closes it (#11
   await user.click(screen.getByRole('button', { name: ADJUST.title }))
   // Full height, as the Galeria's Filtros.
   expect(sheet()?.dataset.size).toBe('full')
-  const done = screen.getByRole('button', { name: ADJUST.done })
+  // Pronto says what the filters leave (#1424): the foot's one button.
+  const done = within(
+    sheet()?.querySelector('footer') as HTMLElement,
+  ).getByRole('button')
   expect(sheet()?.querySelector('footer')?.contains(done)).toBe(true)
   await user.click(done)
   expect(sheet()).toBeNull()

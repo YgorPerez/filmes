@@ -100,7 +100,8 @@ export const openAdjust = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: ADJUST.title }))
 
 /** Sets values on the sheet's filters (#989): a tap includes, two
- * exclude; then Pronto closes it. */
+ * exclude; then the foot's button ("Usar filtros · 9 filmes", #1424)
+ * closes it. */
 export async function onSheet(
   user: ReturnType<typeof userEvent.setup>,
   taps: ReadonlyArray<readonly [string, 1 | 2]>,
@@ -114,7 +115,10 @@ export async function onSheet(
           name: new RegExp(`^(só |nada de )?${name}`),
         }),
       )
-  await user.click(sheet().getByRole('button', { name: ADJUST.done }))
+  const foot = document.querySelector<HTMLButtonElement>(
+    'dialog[open] footer button',
+  )
+  if (foot) await user.click(foot)
 }
 
 /** Calls whoever is not a chip of "Quem vai assistir?" (#1156): her name

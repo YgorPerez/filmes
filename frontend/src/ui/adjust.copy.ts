@@ -32,23 +32,17 @@ export const ADJUST = {
   jumps: {
     panel: 'Painel',
     filters: 'Filtros',
-    // Short, so the row fits a phone (#1299).
+    // Short, so the row fits a phone at 390px (#1299, #1424).
     similar: 'Parecido',
-    people: 'Com quem',
+    people: 'Quem',
     constraints: 'Restrições',
   },
   /** The people's group, a section of its own. */
   people: 'Com um diretor ou ator?',
   counting: 'Contando…',
-  /** Over Pronto: how many Candidatos the filters leave; `upTo`, a
-   * streaming service is on, checked film by film only later. */
-  count: (
-    n: number,
-    noun: { one: string; many: string; none?: string },
-    upTo: boolean,
-  ) =>
-    n === 0
-      ? `${noun.none ?? `Nenhum ${noun.one}`} com esses filtros`
-      : `${upTo ? 'até ' : ''}${number(n)} ${n === 1 ? noun.one : noun.many} com esses filtros`,
+  /** Under the genres, when the filters take out a genre a Clima of the
+   * night stands on (#1424). */
+  tooFew: (mood: string, genre: string, show: boolean) =>
+    `Você pediu ${mood}: tirar ${genre} deixa ${show ? 'poucas séries' : 'poucos filmes'}.`,
   done: 'Pronto',
 } as const

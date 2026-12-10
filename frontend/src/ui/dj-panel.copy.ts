@@ -1,5 +1,6 @@
 // The Painel's words (#493). The sliders' names and steps come from the
-// engine (`panelSliders`, `config/panel.toml`), never from here.
+// engine (`panelSliders`, `config/panel.toml`), never from here, but for
+// the discovery's, said in films of the list (#1424).
 
 export const DJ_PANEL = {
   title: 'Painel',
@@ -16,4 +17,8 @@ export const DJ_PANEL = {
   /** The line itself: "Painel: Até 1979" (#966). */
   summary: (summary: string) => `Painel: ${summary}`,
   done: 'Pronto',
+  /** A step of Conhecido do gosto ↔ Descoberta in the list's films
+   * (#1424): "Arriscar: 2 de 5 filmes". */
+  risk: (bets: number, size: number) =>
+    `Arriscar: ${bets} de ${size} ${size === 1 ? 'filme' : 'filmes'}`,
 } as const
