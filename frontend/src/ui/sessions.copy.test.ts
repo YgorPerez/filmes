@@ -16,13 +16,14 @@ describe('the Sessões copy', () => {
     expect(spoken('Clima: leve')).toBe('leve')
   })
 
-  it('names the shelf by its first titles', () => {
-    expect(SESSIONS.list.shelf(['Cais', 'Fronteira'], 0)).toBe(
-      'Cais · Fronteira',
-    )
-    expect(SESSIONS.list.shelf(['Cais', 'Fronteira', 'Sal'], 2)).toBe(
-      'Cais · Fronteira · Sal e mais 2',
-    )
+  it('says how many more films the shelf has', () => {
+    expect(SESSIONS.list.more(2)).toBe(' e mais 2')
+  })
+
+  it('names who watched, “Você” first', () => {
+    expect(SESSIONS.list.who(true, [])).toBe('Você')
+    expect(SESSIONS.list.who(true, ['Iara', 'Teo'])).toBe('Você, Iara e Teo')
+    expect(SESSIONS.list.who(false, ['Quim'])).toBe('Quim')
   })
 
   it('names the rest of a told shelf', () => {

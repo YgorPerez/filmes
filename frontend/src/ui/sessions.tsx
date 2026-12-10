@@ -1,4 +1,5 @@
 import {
+  Fragment,
   lazy,
   Suspense,
   useEffect,
@@ -40,7 +41,6 @@ import { Slip } from './kit/slip'
 import { buttonVariants } from './session-actions'
 import { Alert, PostFailed } from './kit/status'
 import { Notice } from './ds/notice'
-import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
@@ -86,17 +86,45 @@ function FeedbackLink({ session }: { session: string }) {
   )
 }
 
-/** What a closed Session ended with. */
-const outcome = (s: SessionItem) =>
-  s.chosen ? SESSIONS.list.chosen(s.chosen.title) : SESSIONS.list.nothing
+/** What a closed Session ended with; the title in italic, so "50%"
+ * reads as a film (#1427). */
+function outcome(s: SessionItem): ReactNode {
+  const { list } = SESSIONS
+  if (!s.chosen) return list.nothing
+  if (s.chosen.title === null) return list.outside
+  return (
+    <>
+      {list.saw} <i>{s.chosen.title}</i>
+    </>
+  )
+}
 
 /** An open Session's shelf by title (#272): what the night was, at a
- * glance; the first three and how many more. */
-const shelfOf = (s: SessionItem) => {
+ * glance; the first three, in italic as the Evidence sets a title (#1427),
+ * and how many more. */
+function shelfOf(s: SessionItem): ReactNode {
   const titles = s.recommendation.map((film) => film.title)
   if (titles.length === 0) return SESSIONS.films(0)
-  return SESSIONS.list.shelf(titles.slice(0, 3), titles.length - 3)
+  return (
+    <>
+      {titles.slice(0, 3).map((title, index) => (
+        <Fragment key={title}>
+          {index > 0 && ' · '}
+          <i>{title}</i>
+        </Fragment>
+      ))}
+      {titles.length > 3 && SESSIONS.list.more(titles.length - 3)}
+    </>
+  )
 }
+
+/** Who watched, as the row's caption: "Você" for the Dono looking, first
+ * (#1427). */
+const whoOf = (s: SessionItem, viewer: string | undefined) =>
+  SESSIONS.list.who(
+    s.attendees.some((a) => a.person === viewer),
+    s.attendees.filter((a) => a.person !== viewer).map((a) => a.name),
+  )
 
 /** What was asked, in one quiet line (#272): the Dono's words and what
  * she added later; the Climas and Restrições only when she typed no words,
@@ -109,13 +137,20 @@ const askedOf = (s: SessionItem) => {
   return [...s.moods, ...s.constraints].join(', ')
 }
 
-/** "aberta", "para contar" from the day after its current version, or
- * "contada" (#272, #936); no version number, which is the engine's. */
-function RowState({ session: s }: { session: SessionItem }) {
+/** Who watched, then "aberta", "para contar" from the day after its
+ * current version, or "contada" (#272, #936); no version number, which is
+ * the engine's. */
+function RowState({
+  session: s,
+  viewer,
+}: {
+  session: SessionItem
+  viewer: string | undefined
+}) {
   const { list } = SESSIONS
   return (
     <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2">
-      <SessionDate date={s.date} />
+      <span>{whoOf(s, viewer)}</span>
       {s.household && (
         <span>
           · {s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}
@@ -132,7 +167,13 @@ function RowState({ session: s }: { session: SessionItem }) {
   )
 }
 
-function SessionRow({ session: s }: { session: SessionItem }) {
+function SessionRow({
+  session: s,
+  viewer,
+}: {
+  session: SessionItem
+  viewer: string | undefined
+}) {
   const asked = askedOf(s)
   return (
     <li>
@@ -150,8 +191,10 @@ function SessionRow({ session: s }: { session: SessionItem }) {
               }))}
             />
             <span className="flex min-w-0 flex-1 flex-col gap-2xs">
-              <span className="text-title-m">{names(s.attendees)}</span>
-              <RowState session={s} />
+              <span className="text-title-m">
+                <SessionDate date={s.date} />
+              </span>
+              <RowState session={s} viewer={viewer} />
             </span>
             <RowArrow />
           </a>
@@ -224,7 +267,7 @@ export function SessionList({
     { href: PENDING_FEEDBACK_PATH, label: list.pending, current: pendingOnly },
   ]
   return (
-    <SessionFrame back={SESSIONS.today} backTo="/">
+    <SessionFrame back={SESSIONS.today} backTo="/" wide>
       <header className="flex flex-wrap items-center justify-between gap-lg">
         <h1 className="text-display font-stretch-condensed">{list.title}</h1>
         <div className="flex flex-wrap items-center gap-sm">
@@ -268,10 +311,10 @@ export function SessionList({
       ) : (
         <ul
           aria-label={pendingOnly ? list.pending : list.title}
-          className="flex flex-col gap-md"
+          className="flex flex-col gap-md min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start"
         >
           {openFirst(sessions).map((session) => (
-            <SessionRow key={session.id} session={session} />
+            <SessionRow key={session.id} session={session} viewer={viewer} />
           ))}
         </ul>
       )}

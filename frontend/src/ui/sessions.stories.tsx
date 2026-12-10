@@ -99,7 +99,7 @@ const rowsOfTheList = async (rows: HTMLElement[]) => {
     within(closed!).queryByRole('link', { name: 'Contar como foi' }),
   ).toBeNull()
   await expect(
-    within(open!).getByRole('link', { name: /Bruno, Iara/ }),
+    within(open!).getByRole('link', { name: /Você e Iara/ }),
   ).toHaveAttribute('href', '/sessoes/2026-11-20-iara')
   // The words, then what she added; not the Climas again (#272).
   await expect(open).toHaveTextContent('eu e a Iara + chegou a Rosa')
