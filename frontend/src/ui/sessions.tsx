@@ -51,6 +51,7 @@ import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SeenCheck } from './seen-check'
+import { SEEN_CHECK } from './seen-check.copy'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
@@ -277,7 +278,8 @@ export function SessionList({
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
  * not take, `filters` the ones it read as a list filter (#1221); `suggest`, that the Dono asked for Hoje é este from the Votos
- * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). The
+ * so far (#398), `surprise`, the film Surpreenda-me drew (#652), and
+ * `seenLeft`, how many films Quem já viu? took off the list (#1291). The
  * way back leads to Hoje, where the Sessões live (#991). */
 export function SessionScreen({
   page,
@@ -287,9 +289,11 @@ export function SessionScreen({
   filters,
   suggest = false,
   surprise = null,
+  seenLeft,
 }: {
   page: CartazPage | 'unknown' | null
   notice?: SessionNotice
+  seenLeft?: number
   refusal?: ReplyRefusal
   words?: readonly string[]
   filters?: readonly string[]
@@ -312,6 +316,7 @@ export function SessionScreen({
           filters={filters}
           suggest={suggest}
           surprise={surprise}
+          seenLeft={seenLeft}
         />
       )}
     </SessionFrame>
@@ -1050,13 +1055,18 @@ function unreadOf(
 function SpokenNotice({
   notice,
   page,
+  seenLeft,
 }: {
   notice: SessionNotice | undefined
   page: CartazPage
+  seenLeft?: number
 }) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
   // Not her post that went through: who told the Session first (#1287).
   if (notice === 'ja-contada') return <ToldFirst page={page} />
+  // Quem já viu? says what left the list (#1291).
+  if (notice === 'vistos' && seenLeft !== undefined)
+    return <Notice tone="ok">{SEEN_CHECK.done(seenLeft, false)}</Notice>
   // The one look of a post that went through on the Cartaz (#1238).
   return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
 }
@@ -1323,6 +1333,7 @@ function SessionView({
   filters,
   suggest,
   surprise,
+  seenLeft,
 }: {
   page: CartazPage
   notice?: SessionNotice
@@ -1331,6 +1342,7 @@ function SessionView({
   filters?: readonly string[]
   suggest: boolean
   surprise: Surprise | null
+  seenLeft?: number
 }) {
   const s = page.session
   const billboard = page.billboard
@@ -1369,7 +1381,7 @@ function SessionView({
     <>
       <SessionHead page={page} onNominated={setNominated} />
       {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
-      <SpokenNotice notice={notice} page={page} />
+      <SpokenNotice notice={notice} page={page} seenLeft={seenLeft} />
       <ReplyAlerts
         refused={asking ? undefined : refused}
         rejection={rejection}

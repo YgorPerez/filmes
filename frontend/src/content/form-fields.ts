@@ -47,3 +47,11 @@ export const within =
   <T extends string>(values: readonly T[]) =>
   (value: unknown): value is T =>
     (values as readonly unknown[]).includes(value)
+
+/** A count from the address, or nothing when it is not one: `saiu` of
+ * Quem já viu? (#1226, #1291). */
+export const countParam = (value: unknown): number | undefined => {
+  const n =
+    typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined
+}
