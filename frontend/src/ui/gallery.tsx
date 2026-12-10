@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
 import {
+  GALLERY_SORTS,
+  filtersOn,
   galleryHref,
   gallerySearch,
+  searchOnly,
   type GallerySearch,
 } from '#/content/gallery-search'
 import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilterBar } from './gallery-filter-bar'
-import { GalleryServiceRow } from './gallery-service-row'
+import { QuickMenu } from './gallery-quick-filters'
 import { GalleryShelves } from './gallery-shelves'
+import { GalleryTitleSearch } from './gallery-title-search'
+import { CATALOG_SEARCH } from './catalog-search.copy'
 import { GALLERY } from './gallery.copy'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { ExploreTabs } from './explore-tabs'
 import {
   useNominations,
   type Nominations,
@@ -29,30 +35,27 @@ import { EmptyState } from './ds/empty-state'
 import { LoadMore } from './ds/load-more'
 import { PosterCardSkeleton } from './ds/poster-card'
 import { SkeletonText } from './ds/skeleton'
-import { PageHeader } from './ds/page-header'
 import { SegmentedLinks } from './ds/segmented-links'
 import { useHydrated } from './kit/fetch-form'
 import type { MorePages } from './kit/more-button'
 import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 
-// The Galeria (#556, map #452): the whole Catálogo as a grid of tapes,
-// each opening the film's page (`/filme/<id>`, #472), and the filters. The
-// filters live in the address, so a filtered Galeria is a link, and a
-// change of filter applies at once. The grid grows as it scrolls (#894):
-// the next page comes when its end nears the screen, and only the rows
-// near the screen are drawn. "Mais filmes" at the foot asks for the page
-// by hand, by keyboard, and puts the focus on its first poster. The
-// filters are a bar that sticks to the top: the sheet's button and the
-// band of what is on (#989). Above them, "Filmes" and "Séries" (#531):
-// two links, since a page is of one kind, which keep the other filters.
-// Redrawn on the design system for the phone in #992: the way back to
-// Explorar, the switch as a segmented control, the shelves in a row that
-// scrolls sideways, the count over the grid, and the cards' skeletons
-// while a page comes. The film's sheet (#990) opens over the grid. A
-// change of filters keeps the page (#1040): while the new list comes, the
-// count and the grid are skeletons, and the header, the shelves and the
-// band stay. The bar that sticks takes the whole width, on the canvas, so
-// the posters pass under it and never show around the Filtros button.
+// Explorar is the Galeria (#556, map #452; #1478): the whole Catálogo as
+// a grid of tapes, each opening the film's sheet (#990), under Explorar's
+// tabs (Catálogo, Lançamentos, Chegou). On top, the title search, which
+// adds to the filters, and Filmes · Séries beside it (below it on the
+// phone); then the Destaques, a row of chips; then the bar that sticks to
+// the top, with the five quick filters, Mais filtros and the chips of
+// what is on. The filters live in the address, so a filtered Galeria is a
+// link, and a change applies at once. Over the covers, the people the
+// search finds; beside the count, the order and Dar notas. The grid grows
+// as it scrolls (#894): the next page comes when its end nears the
+// screen, and only the rows near the screen are drawn. "Mais filmes" at
+// the foot asks for the page by hand, by keyboard, and puts the focus on
+// its first poster. A change of filters keeps the page (#1040): while the
+// new list comes, the count and the grid are skeletons, and the rest
+// stays. The bar that sticks takes the whole width, on the canvas, so the
+// posters pass under it.
 
 /** The words of the page's kind: films or Séries de TV (#531). */
 const wordsOf = (search: GallerySearch) =>
@@ -266,32 +269,109 @@ function Empty({
 }: {
   search: GallerySearch
   stopped: boolean
-  go?: () => void
+  go?: (next: GallerySearch) => void
 }) {
   const words = wordsOf(search)
+  // A search with filters on, nothing left: the search alone (#1478).
+  const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
+  const target = searched ? searchOnly(search) : kindOnly(search)
   return (
     <EmptyState
-      icon="filter"
-      title={stopped ? GALLERY.emptySoFar : words.empty}
+      icon={searched ? 'search' : 'filter'}
+      title={
+        stopped
+          ? GALLERY.emptySoFar
+          : searched
+            ? GALLERY.searchEmpty(search.q ?? '')
+            : words.empty
+      }
       action={
         <GoLink
-          href={galleryHref(kindOnly(search))}
-          go={go}
+          href={galleryHref(target)}
+          go={go && (() => go(target))}
           className={buttonClass({ variant: 'secondary' })}
         >
-          {GALLERY.clear}
+          {searched ? GALLERY.searchWithoutFilters : GALLERY.clear}
         </GoLink>
       }
     >
-      {stopped ? GALLERY.emptySoFarHint : words.emptyHint}
+      {stopped
+        ? GALLERY.emptySoFarHint
+        : searched
+          ? GALLERY.searchEmptyHint
+          : words.emptyHint}
     </EmptyState>
   )
 }
 
-function Unavailable() {
+/** The people the title search finds (#1478), each a link to her page
+ * with her main role, in a small row over the covers. */
+function PeopleRow({ people }: { people: GalleryView['people'] }) {
+  if (people === undefined || people.length === 0) return null
+  return (
+    <nav aria-label={GALLERY.people} className="-mx-4 overflow-x-auto px-4">
+      <ul className="flex gap-2">
+        {people.map((person) => (
+          <li key={person.id} className="shrink-0">
+            <a
+              href={`/nome/${person.id}`}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 text-control-s text-fg no-underline hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+            >
+              <span className="font-bold">{person.name}</span>
+              <span className="text-fg-2">
+                {CATALOG_SEARCH.links[person.role]}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+/** "Ordenar: Mais votados" beside the count (#1478): a menu of links. */
+function SortMenu({
+  search,
+  go,
+}: {
+  search: GallerySearch
+  go?: (next: GallerySearch) => void
+}) {
+  const now = search.ordem ?? 'votos'
+  const { ordem: _o, ...rest } = search
+  return (
+    <QuickMenu
+      name={GALLERY.sort}
+      single
+      words={GALLERY.sortBy(GALLERY.sorts[now])}
+      go={go}
+      choices={GALLERY_SORTS.map((sort) => ({
+        key: sort,
+        label: GALLERY.sorts[sort],
+        on: sort === now,
+        next: sort === 'votos' ? rest : { ...rest, ordem: sort },
+      }))}
+    />
+  )
+}
+
+/** Dar notas (#1478): the rating mode of the same filters. */
+function RateLink({ search }: { search: GallerySearch }) {
+  const { visto: _v, ...filters } = search
+  return (
+    <a
+      href={ratingModeHref(filters, RATING_MODE_PATH)}
+      className={buttonClass({ variant: 'quiet', className: 'ml-auto' })}
+    >
+      {GALLERY.rate}
+    </a>
+  )
+}
+
+function Unavailable({ arrivals }: { arrivals: boolean }) {
   return (
     <Page>
-      <PageHeader title={GALLERY.title} back={BACK_TO_EXPLORE} />
+      <ExploreTabs current="catalog" arrivals={arrivals} />
       <EmptyState icon="alert" title={GALLERY.unavailable}>
         {GALLERY.unavailableHint}
       </EmptyState>
@@ -412,14 +492,15 @@ function Results({
   const auto = more && !stopped && !more.failed ? more.more : undefined
   return (
     <section aria-label={words.list} className="flex min-w-0 flex-col gap-4">
-      <CountBar gallery={gallery} search={search} />
+      <PeopleRow people={gallery.people} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <CountBar gallery={gallery} search={search} />
+        <SortMenu search={search} go={go} />
+        <RateLink search={search} />
+      </div>
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
-        <Empty
-          search={search}
-          stopped={stopped}
-          go={go && (() => go(kindOnly(search)))}
-        />
+        <Empty search={search} stopped={stopped} go={go} />
       ) : (
         <Grid
           films={gallery.films}
@@ -497,6 +578,7 @@ export function GalleryScreen({
   sendWatchlist,
   sessions,
   sendNominate,
+  arrivals = false,
 }: {
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
@@ -506,8 +588,11 @@ export function GalleryScreen({
    * last one's, for the header; the grid waits. */
   pending?: boolean
   search: GallerySearch
-  /** Goes to the Galeria of `next` without loading the page again. */
-  onSearch?: (next: GallerySearch) => void
+  /** Goes to the Galeria of `next` without loading the page again;
+   * `replace`, in place of the address (the search box as she types). */
+  onSearch?: (next: GallerySearch, replace?: boolean) => void
+  /** Explorar's Chegou tab: one of her Casas has Serviços (#1419). */
+  arrivals?: boolean
   /** Posts a poster's Já vi (#562); none, no "Já vi". */
   sendSeen?: SendSeen
   /** Posts a poster's "Quero ver" (#566); none, no toggle. */
@@ -522,16 +607,20 @@ export function GalleryScreen({
     sendWatchlist,
     sendNominate,
   )
-  if (gallery === null) return <Unavailable />
+  if (gallery === null) return <Unavailable arrivals={arrivals} />
   return (
     <FilmSheetHost kind={search.tipo === 'serie' ? 'show' : 'film'}>
       <Page>
-        <PageHeader
-          title={GALLERY.title}
-          lead={search.tipo === 'serie' ? GALLERY.leadShows : GALLERY.lead}
-          back={BACK_TO_EXPLORE}
-        />
-        <KindSwitch search={search} go={onSearch} />
+        <ExploreTabs current="catalog" arrivals={arrivals} />
+        <div className="flex flex-col gap-2 min-[900px]:flex-row min-[900px]:items-end min-[900px]:gap-4">
+          <GalleryTitleSearch
+            search={search}
+            go={onSearch && ((next) => onSearch(next, true))}
+          />
+          <div className="min-[900px]:w-64 min-[900px]:shrink-0">
+            <KindSwitch search={search} go={onSearch} />
+          </div>
+        </div>
         {/* The prizes and lists are of films: none under Séries (#1043). */}
         {search.tipo !== 'serie' && (
           <GalleryShelves
@@ -544,9 +633,10 @@ export function GalleryScreen({
           <GalleryFilterBar
             options={gallery.options}
             search={search}
-            keep={kindOnly(search)}
+            keep={searchOnly(search) as Record<string, string>}
             onSearch={onSearch}
             shelves={search.tipo !== 'serie'}
+            quick
             noun={
               search.tipo === 'serie'
                 ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
@@ -554,11 +644,6 @@ export function GalleryScreen({
             }
           />
         </div>
-        <GalleryServiceRow
-          services={gallery.options.serviceRow}
-          search={search}
-          go={onSearch}
-        />
         <div className="flex flex-col gap-4">
           {pending ? (
             <PendingResults label={wordsOf(search).list} />

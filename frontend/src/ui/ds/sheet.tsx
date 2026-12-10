@@ -9,7 +9,9 @@ import { useBackdropClose, useDragClose, useModal } from './sheet-behaviour'
 // its content (a select's options, a confirmation), `tall` at the 85%
 // (a film), `full` over the whole screen (the filters). From 900px, `auto`
 // sits in the middle and `tall` and `full` are a panel on the right, so
-// the results stay in view. It is a native modal `<dialog>`: the focus
+// the results stay in view. `center` (Explorar's Mais filtros, #1478) is
+// `tall` on the phone and a wide box in the middle from 900px, with no
+// panel's scrollbar beside the page's. It is a native modal `<dialog>`: the focus
 // stays in it and goes back to what opened it, Esc closes it, and the page
 // behind does not scroll (`ds/tokens.css`). It closes by its X, by a tap
 // in the dimmed room and by dragging its top down. The house lights go
@@ -20,7 +22,7 @@ import { useBackdropClose, useDragClose, useModal } from './sheet-behaviour'
 // stays in view; the footer stays at the foot, above the phone's safe
 // area.
 
-type SheetSize = 'auto' | 'tall' | 'full'
+type SheetSize = 'auto' | 'tall' | 'full' | 'center'
 
 type SheetProps = {
   open: boolean
@@ -52,6 +54,8 @@ const PLACE: Record<SheetSize, string> = {
   auto: 'mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-[560px] rounded-t-lg min-[900px]:my-auto min-[900px]:rounded-lg',
   tall: 'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:m-0 min-[900px]:ml-auto min-[900px]:h-dvh min-[900px]:w-[440px] min-[900px]:rounded-none min-[900px]:border-l min-[900px]:border-line',
   full: 'm-0 h-dvh max-h-none w-full max-w-none min-[900px]:ml-auto min-[900px]:w-[440px] min-[900px]:border-l min-[900px]:border-line',
+  center:
+    'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:my-auto min-[900px]:h-[min(85dvh,720px)] min-[900px]:w-[640px] min-[900px]:rounded-lg',
 }
 
 /** The panel's height, under the dialog's. */
@@ -59,6 +63,7 @@ const HEIGHT: Record<SheetSize, string> = {
   auto: 'max-h-[85dvh]',
   tall: 'h-[85dvh] min-[900px]:h-dvh',
   full: 'h-dvh',
+  center: 'h-[85dvh] min-[900px]:h-[min(85dvh,720px)]',
 }
 
 export function Sheet({

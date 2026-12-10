@@ -9,7 +9,7 @@ const notes = (n: number) => (n === 1 ? '1 nota' : `${n} notas`)
 const tasteOf = (self: boolean) => (self ? 'no seu gosto' : 'no gosto')
 
 export const GALLERY_RATING = {
-  title: 'Avaliar filmes',
+  title: 'Dar notas',
   lead: 'Os filmes mais votados que ainda não foram vistos. Escolha uma capa e dê a nota.',
   /** Only where there is a keyboard, and not at a phone's width (#922, #968). */
   keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',

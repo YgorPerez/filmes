@@ -9,21 +9,6 @@ export const TAB_LANDINGS = {
   },
   explore: {
     title: 'Explorar',
-    places: 'Onde procurar',
-    gallery: {
-      label: 'Galeria',
-      hint: 'O Catálogo inteiro, com filtros e destaques',
-    },
-    releases: { label: 'Lançamentos', hint: 'Nos cinemas e chegando' },
-    arrivals: {
-      label: 'Chegou',
-      hint: 'O que chegou aos serviços da Casa',
-    },
-    rate: { label: 'Avaliar pela Galeria', hint: 'Dar notas pelas capas' },
-    /** The Galeria's editorial shelves (#658), as places. Not
-     * "Prateleiras": that word is her own rows on the home (#1042). */
-    shelves: 'Destaques da Galeria',
-    topRated: 'As maiores notas do IMDb',
   },
   friends: {
     title: 'Amigos',

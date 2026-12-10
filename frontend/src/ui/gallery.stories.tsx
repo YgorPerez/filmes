@@ -1,5 +1,6 @@
-// The Galeria (#556): the grid of tapes, the count, "Mais filmes" (#894),
-// and the filters over the grid (#989).
+// Explorar, the Galeria (#556, #1478): the tabs, the title search, the
+// grid of tapes, the count and its order, "Mais filmes" (#894), and the
+// quick filters and Mais filtros over the grid.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { GalleryScreen } from './gallery'
@@ -106,13 +107,18 @@ export const Empty: Story = {
 }
 
 /** The filters open, with two on (#989): before the script hands the
- * screen a way to apply them, a disclosure with the GET form, each value
- * a three-way radio. */
+ * screen a way to apply them, the quick chips are menus of links and Mais
+ * filtros a disclosure with the GET form, each value a three-way radio,
+ * the quick ones too, since the form sends the whole query. */
 export const FiltersOpen: Story = {
   args: { search: { genero: 'Drama', visto: 'nao', ordem: 'nota' } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(page.getByText('Filtros · 2'))
+    await expect(page.getByText('Gênero: Drama')).toBeVisible()
+    await expect(
+      page.getByText('Não vi', { selector: 'summary span' }),
+    ).toBeVisible()
+    await userEvent.click(page.getByText('Mais filtros'))
     const form = page.getByRole('search', { name: 'Filtros' })
     await expect(form).toBeVisible()
     await expect(
@@ -154,19 +160,69 @@ export const EditorialFilters: Story = {
   },
 }
 
-/** A service of the address is on in the row of logos above the grid, with
- * its chip to take it out (#1177). */
+/** A service of the address is on in the Onde assistir chip, whose menu
+ * has the Casa's logos (#1177, #1478), with its chip to take it out. */
 export const ServiceOn: Story = {
   args: { search: { servico: 8 }, onSearch: fn() },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    const row = page.getByRole('navigation', { name: 'Onde assistir' })
+    await userEvent.click(page.getByText('Onde assistir: Netflix'))
     await expect(
-      within(row).getByRole('link', { name: 'Netflix, filtro ligado' }),
+      within(page.getByRole('list', { name: 'Onde assistir' })).getByRole(
+        'link',
+        { name: 'Netflix', current: true },
+      ),
     ).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Tirar Netflix' }),
     ).toBeVisible()
+  },
+}
+
+/** A title search on top of a filter (#1478): the box says it, and the
+ * people it finds are a row over the covers. */
+export const Searched: Story = {
+  args: {
+    gallery: {
+      ...GALLERY_PAGE,
+      people: [
+        { id: 'Q9000201', name: 'Helena Prado', role: 'director' },
+        { id: 'Q9000202', name: 'Bruno Lage', role: 'cast' },
+      ],
+    },
+    search: { q: 'helena', genero: 'Drama' },
+    onSearch: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+    ).toHaveValue('helena')
+    await expect(
+      within(page.getByRole('navigation', { name: 'Pessoas' })).getAllByRole(
+        'link',
+      ),
+    ).toHaveLength(2)
+  },
+}
+
+/** "Mais filtros" opens in the middle on a wide screen, a bottom sheet on
+ * the phone, with what the quick chips do not hold (#1478). */
+export const MoreFilters: Story = {
+  args: { onSearch: fn() },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByRole('button', { name: 'Mais filtros' }))
+    const sheet = await within(document.body).findByRole('dialog', {
+      name: 'Mais filtros',
+    })
+    await expect(
+      within(sheet).queryByRole('heading', { name: 'Gênero' }),
+    ).toBeNull()
+    await expect(
+      within(sheet).getByRole('heading', { name: 'País' }),
+    ).toBeVisible()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Fechar' }))
   },
 }
 

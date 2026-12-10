@@ -102,7 +102,7 @@ it('keeps the header and the band while a change of filters comes, the grid wait
       pending
     />,
   )
-  expect(screen.getByRole('heading', { name: 'Galeria' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Explorar' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Tirar Drama' })).toBeTruthy()
   expect(screen.getByText('Contando os filmes…')).toBeTruthy()
   expect(screen.queryByText('1.234 filmes')).toBeNull()
@@ -209,7 +209,7 @@ it('says when no film passes, with a way back to the whole Galeria', () => {
     screen
       .getAllByRole('link', { name: 'Tirar os filtros', hidden: true })
       .map((link) => link.getAttribute('href')),
-  ).toEqual(['/galeria', '/galeria'])
+  ).toEqual(['/explorar', '/explorar'])
   expect(screen.getByText('0 filmes')).toBeTruthy()
 })
 
@@ -327,11 +327,11 @@ describe('Filmes / Séries (#531)', () => {
     const shows = within(kinds()).getByRole('link', { name: 'Séries' })
     expect(films.getAttribute('aria-current')).toBe('page')
     expect(shows.getAttribute('aria-current')).toBeNull()
-    expect(shows.getAttribute('href')).toBe('/galeria?tipo=serie&genero=Drama')
+    expect(shows.getAttribute('href')).toBe('/explorar?tipo=serie&genero=Drama')
   })
 
   it('counts and names the Séries, and the filters keep the kind', async () => {
-    const onSearch = vi.fn<(next: GallerySearch, hash?: string) => void>()
+    const onSearch = vi.fn<(next: GallerySearch, replace?: boolean) => void>()
     render(
       <GalleryScreen
         gallery={SHOWS}
@@ -341,10 +341,7 @@ describe('Filmes / Séries (#531)', () => {
     )
 
     expect(screen.getByText('3 séries')).toBeTruthy()
-    // A series, not a film; and no shelves of film prizes (#1043).
-    expect(
-      screen.getByText('O Catálogo inteiro. Cada capa abre a série.'),
-    ).toBeTruthy()
+    // No shelves of film prizes (#1043).
     expect(screen.queryByRole('navigation', { name: 'Prateleiras' })).toBeNull()
     expect(
       within(screen.getByRole('list', { name: 'Séries' })).getByRole('link', {
@@ -357,10 +354,11 @@ describe('Filmes / Séries (#531)', () => {
         .getAttribute('aria-current'),
     ).toBe('page')
     // The band's word for the sheet's button is the page's kind.
-    await userEvent.click(screen.getByRole('button', { name: /^Filtros/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Mais filtros/ }))
     expect(
-      screen.getByRole('dialog', { name: 'Filtros' }).querySelector('footer')
-        ?.textContent,
+      screen
+        .getByRole('dialog', { name: 'Mais filtros' })
+        .querySelector('footer')?.textContent,
     ).toMatch(/séries|Contando/)
     await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
     await userEvent.click(within(kinds()).getByRole('link', { name: 'Filmes' }))
@@ -380,7 +378,79 @@ describe('Filmes / Séries (#531)', () => {
       name: 'Tirar os filtros',
       hidden: true,
     }))
-      expect(link.getAttribute('href')).toBe('/galeria?tipo=serie')
+      expect(link.getAttribute('href')).toBe('/explorar?tipo=serie')
+  })
+})
+
+describe('Explorar (#1478)', () => {
+  it('searches by title as she types, in place of the address, on top of the filters', async () => {
+    const onSearch = vi.fn<(next: GallerySearch, replace?: boolean) => void>()
+    render(
+      <GalleryScreen
+        gallery={GALLERY}
+        search={{ genero: 'Drama' }}
+        onSearch={onSearch}
+      />,
+    )
+    await userEvent.type(
+      screen.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+      'horas{Enter}',
+    )
+    expect(onSearch).toHaveBeenLastCalledWith(
+      { genero: 'Drama', q: 'horas' },
+      true,
+    )
+  })
+
+  it('names the people the search finds over the covers', () => {
+    render(
+      <GalleryScreen
+        gallery={{
+          ...GALLERY,
+          people: [{ id: 'Q9000201', name: 'Helena Prado', role: 'director' }],
+        }}
+        search={{ q: 'helena' }}
+      />,
+    )
+    const person = within(
+      screen.getByRole('navigation', { name: 'Pessoas' }),
+    ).getByRole('link')
+    expect(person.getAttribute('href')).toBe('/nome/Q9000201')
+    expect(person.textContent).toBe('Helena Pradodireção')
+  })
+
+  it('with the search and the filters leaving nothing, offers the search alone', () => {
+    render(
+      <GalleryScreen
+        gallery={{ ...GALLERY, films: [], total: 0 }}
+        search={{ q: 'horas', genero: 'Comedy' }}
+      />,
+    )
+    expect(screen.getByText('Nada com “horas” e esses filtros')).toBeTruthy()
+    expect(
+      screen
+        .getByRole('link', { name: 'Buscar sem os filtros' })
+        .getAttribute('href'),
+    ).toBe('/explorar?q=horas')
+  })
+
+  it('opens a quick chip’s menu of links and the order beside the count', async () => {
+    const onSearch = vi.fn<(next: GallerySearch, replace?: boolean) => void>()
+    render(<GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />)
+    const genres = screen.getByRole('list', { name: 'Gênero' })
+    const comedy = within(genres).getByRole('link', { name: 'Comédia' })
+    expect(comedy.getAttribute('href')).toBe('/explorar?genero=Comedy')
+    await userEvent.click(comedy)
+    expect(onSearch).toHaveBeenLastCalledWith({ genero: 'Comedy' })
+    expect(screen.getByText('Ordenar: Mais votados')).toBeTruthy()
+    expect(
+      within(screen.getByRole('list', { name: 'Ordem', hidden: true }))
+        .getByRole('link', { name: 'Mais novos', hidden: true })
+        .getAttribute('href'),
+    ).toBe('/explorar?ordem=ano')
+    expect(
+      screen.getByRole('link', { name: 'Dar notas' }).getAttribute('href'),
+    ).toBe('/galeria/avaliar')
   })
 })
 
