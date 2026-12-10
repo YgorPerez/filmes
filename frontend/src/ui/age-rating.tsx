@@ -1,4 +1,5 @@
 import type { ClassIndRating, FilmDetails } from '@filmes/engine'
+import { Chip } from './kit/chip'
 import { ratingCountry } from './ficha-rating'
 import {
   ageRatingLabel,
@@ -49,6 +50,25 @@ export function FactsAgeRating({ details }: { details: Rated }) {
     <span className="whitespace-nowrap">
       <span className="sr-only">{foreignRatingPrefix}</span>
       {foreignRating(converted.rating, ratingCountry(converted.from))}
+    </span>
+  )
+}
+
+/** The rating among a film's chips (the Link da Sessão's rows): the seal
+ * for a Brazilian rating, another country's in words on a chip of the
+ * same size as its neighbours (#1413), where the bare text stood taller
+ * than the chips beside it. */
+export function ChipAgeRating({ details }: { details: Rated }) {
+  if (details.ageRating !== null)
+    return <AgeRating rating={details.ageRating} />
+  const converted = details.convertedRating
+  if (!converted) return null
+  return (
+    <span className="inline-flex">
+      <span className="sr-only">{foreignRatingPrefix}</span>
+      <Chip>
+        {foreignRating(converted.rating, ratingCountry(converted.from))}
+      </Chip>
     </span>
   )
 }

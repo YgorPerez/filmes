@@ -355,6 +355,7 @@ function EditFields({
         kind={page.kind}
         onChange={onData}
         show={adjustRefused(refusal)}
+        fromStart
         similarLabels={similarLabels}
         seenAndRating={
           <SessionSeenAndRating

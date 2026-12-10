@@ -17,7 +17,9 @@ export const BREAKDOWN = {
   title: 'Como chegamos nisso',
   /** Once, at the end of the "previsto" line whose names open the panel
    * (#1349): before, "(como?)" followed each name. */
-  how: 'como chegamos nisso? Toque no nome.',
+  how: 'como chegamos nisso?',
+  /** After it, where it is said (the Cartaz's first card, #1405). */
+  tap: 'Toque no nome.',
   open: (who: string, value: string) => `${who} ${value}: como chegamos nisso`,
   raters: (raters: number, neighbors: number) =>
     `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido deram nota a este filme.`,

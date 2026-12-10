@@ -385,7 +385,7 @@ describe('the rating screen and the Notas she has (#274)', () => {
     expect(results.textContent).not.toContain('tt9000401')
     expect(
       within(results).getByRole('option', { name: /^Fronteira/ }).textContent,
-    ).toContain(`Rui Tavares · 40.000 votos · ${RATINGS.yourRating(10)}`)
+    ).toContain(`Rui Tavares · 40 mil votos · ${RATINGS.yourRating(10)}`)
   })
 
   it('opens a film no search found on its card, with her Nota', () => {

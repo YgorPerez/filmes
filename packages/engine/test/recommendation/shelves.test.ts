@@ -1,11 +1,12 @@
 // The Prateleiras [shelves] (#653): what one Pessoa can browse outside a
 // Session, each a Recomendação with her alone as Presente and `unseen` on.
 // Bruno has Notas (the fixture's LEIAME), so each of them is a Já visto of
-// his; Teo's watchlist comes from a Letterboxd import, as in
+// his; Teo's watchlist comes from a Letterboxd or an IMDb import, as in
 // watchlist.test.ts.
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  importImdb,
   importLetterboxd,
   makeEngine,
   recommend,
@@ -29,6 +30,39 @@ const shelf = (out: Shelves, key: string, mood?: string): Shelf | undefined =>
   )
 
 const ids = (s: Shelf | undefined) => s?.films.map((film) => film.id) ?? []
+
+/** Teo's IMDb watchlist with these films, as the export writes it. */
+const imdbWatchlist = (films: ReadonlyArray<string>) =>
+  new TextEncoder().encode(
+    [
+      'Position,Const,Created,Title Type',
+      ...films.map((id, i) => `${i + 1},${id},2025-04-12,Movie`),
+    ].join('\n') + '\n',
+  )
+
+/** The first films of the fixture's Catálogo with more than 1,000 votes. */
+const WATCHLISTED = [
+  'tt9000101',
+  'tt9000102',
+  'tt9000103',
+  'tt9000104',
+  'tt9000105',
+  'tt9000201',
+  'tt9000202',
+  'tt9000203',
+  'tt9000301',
+  'tt9000302',
+  'tt9000303',
+  'tt9000401',
+  'tt9000402',
+  'tt9000403',
+  'tt9000501',
+  'tt9000502',
+  'tt9000503',
+  'tt9000601',
+  'tt9000602',
+  'tt9000701',
+]
 
 /** The films her "já viu" weighs against, in a round without `unseen`. */
 const seenBy = async (fixture: Fixture, person: string) => {
@@ -105,7 +139,28 @@ describe('the shelves', () => {
     expect(moods.slice(2).every((m) => m === 'tenso')).toBe(true)
   })
 
-  test('Da sua lista only has her watchlist', async () => {
+  test('Da sua lista only has her watchlist, without what Para você shows', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      importImdb({
+        person: 'teo',
+        original: 'WATCHLIST.csv',
+        content: imdbWatchlist(WATCHLISTED),
+        author: AUTHOR,
+      }),
+    )
+
+    const out = await shelvesOf(fixture, 'teo')
+    const listed = ids(shelf(out, 'watchlist'))
+
+    expect(shelf(out, 'watchlist')?.title).toBe('Da sua lista')
+    expect(listed.length).toBeGreaterThan(0)
+    expect(listed.filter((id) => !WATCHLISTED.includes(id))).toEqual([])
+    const forYou = new Set(ids(shelf(out, 'for_you')))
+    expect(listed.filter((id) => forYou.has(id))).toEqual([])
+  })
+
+  test('a watchlist that Para você already shows whole has no shelf', async () => {
     const fixture = useFixture()
     await fixture.ok(
       importLetterboxd({
@@ -123,8 +178,9 @@ describe('the shelves', () => {
 
     const out = await shelvesOf(fixture, 'teo')
 
-    expect(shelf(out, 'watchlist')?.title).toBe('Da sua lista')
-    expect(ids(shelf(out, 'watchlist'))).toEqual(['tt9000301'])
+    // Jardim Suspenso is on her list: Para você lifts it to its top.
+    expect(ids(shelf(out, 'for_you'))).toContain('tt9000301')
+    expect(shelf(out, 'watchlist')).toBe(undefined)
     // Bruno has no watchlist: no shelf.
     expect(shelf(await shelvesOf(fixture, 'bruno'), 'watchlist')).toBe(
       undefined,
@@ -151,6 +207,50 @@ describe('the shelves', () => {
     expect(bets?.films[0]?.predictedRating?.['bruno']?.value).toBeGreaterThan(8)
     // Without taste neighbours, no Aposta: no shelf.
     expect(shelf(await shelvesOf(fixture, 'bruno'), 'bet')).toBe(undefined)
+  })
+
+  test('a shelf skips the films the shelves above it show, and fills up from the next', async () => {
+    const fixture = useFixture()
+    const out = await shelvesOf(fixture, 'bruno')
+    const leve = await fixture.ok(
+      recommend({
+        attendees: ['bruno'],
+        count: 500,
+        moods: ['leve'],
+        onlyMoods: ['leve'],
+        unseen: true,
+      }),
+    )
+
+    const shown = out.shelves.flatMap(ids)
+    expect(new Set(shown).size).toBe(shown.length)
+    const above = new Set(ids(shelf(out, 'for_you')))
+    expect(ids(shelf(out, 'mood', 'leve'))).toEqual(
+      leve.films
+        .map((f) => f.id)
+        .filter((id) => !above.has(id))
+        .slice(0, 12),
+    )
+  })
+
+  test('the films of her Session of today are on no shelf but Para você', async () => {
+    const fixture = useFixture()
+    const before = await shelvesOf(fixture, 'bruno')
+    const session = await fixture.ok(
+      recommendSession({ attendees: ['dono'], count: 6, moods: ['leve'] }),
+    )
+    const tonight = new Set(session.films.map((f) => f.id))
+    const lower = (shelves: Shelves) =>
+      shelves.shelves.filter((s) => s.key !== 'for_you').flatMap(ids)
+    // Without the Session, its films were on the shelves below.
+    expect(lower(before).filter((id) => tonight.has(id))).not.toEqual([])
+
+    const out = await shelvesOf(fixture, 'bruno')
+
+    expect(ids(shelf(out, 'for_you'))).toEqual(ids(shelf(before, 'for_you')))
+    const below = lower(out)
+    expect(below.length).toBeGreaterThan(0)
+    expect(below.filter((id) => tonight.has(id))).toEqual([])
   })
 
   test('her Vetos hold', async () => {

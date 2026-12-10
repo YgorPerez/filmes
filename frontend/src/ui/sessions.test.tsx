@@ -1051,6 +1051,32 @@ describe('a Session’s page, the reading and refusals', () => {
     expect(href.searchParams.getAll('filtro')).toEqual(['nada de animação'])
   })
 
+  it('an exclusion it understood, and nothing else, applies in one tap: no Enviar assim (#1411)', () => {
+    render(
+      <SessionScreen
+        page={PAGE}
+        refusal="leitura"
+        filters={['nada de animação']}
+        excluded={['animação']}
+      />,
+    )
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain(
+      BILLBOARD.reply.understoodFilters(['nada de animação']),
+    )
+    const apply = within(alert).getByRole('button', {
+      name: 'Tirar animação e refazer',
+    })
+    expect(apply.getAttribute('name')).toBe('confirmar')
+    expect(apply.getAttribute('value')).toBe('filtros')
+    within(alert).getByRole('button', { name: BILLBOARD.reply.edit })
+    expect(
+      within(alert).queryByRole('button', {
+        name: BILLBOARD.reply.sendAnyway,
+      }),
+    ).toBeNull()
+  })
+
   it('a reading refusal with no words left is an alert', () => {
     render(<SessionScreen page={PAGE} refusal="leitura" />)
     expect(screen.getByRole('alert').textContent).toBe(

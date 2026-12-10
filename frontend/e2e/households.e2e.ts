@@ -55,6 +55,12 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
   await page.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} 2`)
 
+  // The row's Tirar is quiet; its confirmation removes (#1428).
+  await members
+    .getByRole('listitem')
+    .filter({ hasText: 'Quim' })
+    .locator('summary')
+    .click()
   await page.getByRole('button', { name: 'Tirar Quim da Casa' }).click()
   await expect(notice(page)).toHaveText('Pessoa tirada da Casa.')
   await expect(members.getByRole('listitem')).toHaveCount(2)
@@ -130,7 +136,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
     page.getByRole('checkbox', { name: 'Nada triste', includeHidden: true }),
   ).toBeChecked()
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
-    '100',
+    '1h40',
   )
   await expect(casa.getByRole('button', { name })).toHaveAttribute(
     'aria-pressed',

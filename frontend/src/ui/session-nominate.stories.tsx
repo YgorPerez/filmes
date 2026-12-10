@@ -71,7 +71,7 @@ export const Marked: Story = {
     const page = within(canvasElement)
     await userEvent.type(page.getByRole('searchbox'), 'fronteira')
     await expect(
-      await page.findByText('Não entra: Veto de Simigu a animação'),
+      await page.findByText('Veto de Simigu a animação'),
     ).toBeVisible()
   },
 }

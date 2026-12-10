@@ -14,6 +14,8 @@ test('five wrong attempts in a minute make the client wait a minute', () => {
   expect(brake.waiting('b', 5000)).toBe(false)
   expect(brake.waiting('a', 4000 + MINUTE - 1)).toBe(true)
   expect(brake.waiting('a', 4000 + MINUTE)).toBe(false)
+  expect(brake.waitLeft('a', 5000)).toBe(MINUTE - 1000)
+  expect(brake.waitLeft('a', 4000 + MINUTE)).toBe(0)
 })
 
 test('wrong attempts spread over more than a minute never make it wait', () => {

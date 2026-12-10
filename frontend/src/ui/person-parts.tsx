@@ -464,6 +464,7 @@ export function ActionTextField({
   refusal,
   inputRef,
   onInput,
+  posted = true,
 }: {
   name: string
   label: string
@@ -480,6 +481,10 @@ export function ActionTextField({
   refusal?: string
   inputRef?: Ref<HTMLInputElement>
   onInput?: () => void
+  /** False, the field is only typed in: a hidden field posts `name` from
+   * it (the duration said as "1h40", #1424); a refusal of `name` is still
+   * said under it. */
+  posted?: boolean
 }) {
   const fromForm = useFieldProblem(name)
   const id = useId()
@@ -499,7 +504,7 @@ export function ActionTextField({
         type={type}
         min={min}
         max={max}
-        name={name}
+        name={posted ? name : undefined}
         required={required}
         placeholder={placeholder}
         pattern={pattern}

@@ -15,19 +15,10 @@ export const VOTES = {
    * the heart only for Sim and the eye with a check for Já vi, so no
    * stranger reads a "vi" as a like. */
   rule: {
-    yes: 'Sim',
-    no: 'Não',
-    or: 'ou',
-    seen: 'Já vi',
-    like: 'gostei',
-    dislike: 'não gostei',
-    /** What a não does, under the legend where there is room: the film
-     * list and "?". Starts with "Um": a sentence that starts with "Não"
-     * read as a negation (#967, #1037). */
+    /** What a não does, under the Ordem. Starts with "Um": a sentence
+     * that starts with "Não" read as a negation (#967, #1037). */
     noDoes: 'Um não já tira o filme da noite, pra todo mundo.',
   },
-  /** The legend as one sentence, for tests and the screen reader. */
-  ruleText: 'Sim, Não, ou Já vi (gostei / não gostei)',
   /** Vi e gostei asks first whether she would watch it again tonight
    * (#1100): Sim is her reveria and a sim (#401), the film stays. */
   again: {
@@ -47,7 +38,8 @@ export const VOTES = {
   /** The first-time tutorial (#1341): the example card plays each move
    * and the button of that side lights up; nothing is voted. */
   tutorial: {
-    of: (n: number, total: number) => `${n} de ${total}`,
+    /** For screen readers: the screen shows a dot per step (#1415). */
+    of: (n: number, total: number) => `Dica ${n} de ${total}`,
     card: 'Filme de exemplo',
     yes: {
       title: 'Sim',
