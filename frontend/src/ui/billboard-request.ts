@@ -45,6 +45,48 @@ export const echoes = (words: string, items: readonly string[]): boolean => {
   )
 }
 
+/** Words a request says around what it asks: no fact of the night. */
+const FILLER = new Set([
+  'a',
+  'o',
+  'um',
+  'uma',
+  'algo',
+  'alguma',
+  'coisa',
+  'filme',
+  'filmes',
+  'serie',
+  'de',
+  'do',
+  'da',
+  'pra',
+  'para',
+  'e',
+  'com',
+  'hoje',
+  'que',
+  'seja',
+  'quero',
+  'queremos',
+  'ver',
+])
+
+/** What she wrote, when the label already says all of it (#1407): each
+ * word but the filler is a word of the label, or it echoes it. Then the
+ * label says the night once, and her note does not repeat it. */
+export const repeatsLabel = (
+  words: string,
+  items: readonly string[],
+): boolean => {
+  if (echoes(words, items)) return true
+  const label = new Set(fold(items.join(' ')).split(/[^\p{L}\p{N}]+/u))
+  const said = fold(words)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== '' && !FILLER.has(word))
+  return said.length > 0 && said.every((word) => label.has(word))
+}
+
 /** The parts of the request the Dono asked for, in order: all but the
  * floor (`floor`), the duration said once. */
 export const askedParts = (request: {

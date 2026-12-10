@@ -100,6 +100,8 @@ export const SESSION_QR = {
   show: 'Mostrar QR',
   /** A Dono alone (#1037): the one quiet way to let someone in. */
   invite: 'Chamar alguém',
+  /** With someone in already (#1407): "Chamar · QH63Z6". */
+  call: 'Chamar',
   /** Beside the buttons of a group's Cartaz (#1037). */
   codeShort: 'Código',
   title: 'Entrem pelo celular',

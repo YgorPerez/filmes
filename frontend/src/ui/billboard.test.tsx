@@ -82,13 +82,16 @@ describe('the Recomendação warnings', () => {
   const noKey =
     'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
 
-  it('appear in the strip, each on its own line, while open', () => {
+  it('appear in the strip, each on its own line, while open; the setup’s at the foot (#1407)', () => {
     render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
-    const lines = within(screen.getByRole('status')).getAllByText(/./)
-    expect(lines.map((line) => line.textContent)).toEqual([
-      lifted,
-      'Capas e sinopses voltam daqui a pouco.',
-    ])
+    const [top, foot] = screen.getAllByRole('status')
+    expect(top!.textContent).toBe(lifted)
+    expect(foot!.textContent).toBe('Capas e sinopses voltam daqui a pouco.')
+    // Under the films: they come first on a phone's screen.
+    const film = screen.getAllByRole('heading', { level: 3 })[0]!
+    expect(
+      film.compareDocumentPosition(foot!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('never name an environment variable (#1036)', () => {
@@ -166,7 +169,8 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
         .getByRole('img', { name: /^Vocês dois/ })
         .getAttribute('aria-label'),
     ).toBe('Vocês dois · até 2h05 · leve')
-    expect(screen.getByText('algo leve pra hoje')).toBeTruthy()
+    // Her note says only what the label does: said once (#1407).
+    expect(screen.queryByText('algo leve pra hoje')).toBeNull()
     for (const level of ['forte', 'moderada', 'fraca'])
       expect(screen.getByText(level)).toBeTruthy()
   })

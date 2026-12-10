@@ -158,6 +158,7 @@ export function ShelfLabel({
   added = [],
   single = false,
   tag,
+  after,
 }: {
   items: readonly string[]
   label?: string
@@ -169,10 +170,12 @@ export function ShelfLabel({
   single?: boolean
   /** A short word beside the line: the version ("v2"). */
   tag?: string
+  /** What follows the facts on their line: the Cartaz's Painel (#1407). */
+  after?: ReactNode
 }) {
   return (
     <div className="flex flex-col items-start gap-2">
-      <div className="flex max-w-full items-baseline gap-2">
+      <div className="flex max-w-full flex-wrap items-baseline gap-x-2">
         <p
           role="img"
           aria-label={label ?? items.join(' · ')}
@@ -186,6 +189,7 @@ export function ShelfLabel({
           ))}
         </p>
         {tag && <span className="shrink-0 text-caption text-fg-2">{tag}</span>}
+        {after}
       </div>
       {note && <HandNote>{note}</HandNote>}
       <AddedNotes added={added.filter((words) => !echoes(words, items))} />
@@ -197,14 +201,21 @@ export function ShelfLabel({
  * acrescentar is her words, and a chip reads as a filter that is on. The
  * last shows; the earlier ones fold behind "pedido anterior" (#1092),
  * after it, so the request reads as it is now. One the label already says
- * (the duration it set) is left out by the caller. */
-export function AddedNotes({ added }: { added: readonly string[] }) {
+ * (the duration it set) is left out by the caller. `folded`: all of them
+ * behind the fold, under the Cartaz's redo notice (#1407). */
+export function AddedNotes({
+  added,
+  folded = false,
+}: {
+  added: readonly string[]
+  folded?: boolean
+}) {
   const last = added.at(-1)
   if (last === undefined) return null
-  const earlier = added.slice(0, -1)
+  const earlier = folded ? added : added.slice(0, -1)
   return (
     <>
-      <Annotation words={last} />
+      {!folded && <Annotation words={last} />}
       {earlier.length > 0 && (
         <details className="max-w-full">
           <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
