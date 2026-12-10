@@ -994,7 +994,7 @@ export {
   swipeTutorialSeen,
   type SwipeTutorialInput,
   type SwipeTutorialResult,
-} from './people/swipe-tutorial.ts'
+} from './people/actions.ts'
 export {
   setupGuide,
   skipSetupStep,
