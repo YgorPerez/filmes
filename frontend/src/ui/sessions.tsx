@@ -282,7 +282,8 @@ export function SessionList({
  * is `'unknown'` when there is no Session by that id, null when the engine
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
- * not take, `filters` the ones it read as a list filter (#1221); `suggest`, that the Dono asked for Hoje é este from the Votos
+ * not take, `filters` the ones it read as a list filter (#1221) and
+ * `excluded` what they take out, when they only exclude (#1411); `suggest`, that the Dono asked for Hoje é este from the Votos
  * so far (#398), `surprise`, the film Surpreenda-me drew (#652), and
  * `seenLeft`, how many films Quem já viu? took off the list (#1291). The
  * way back leads to Hoje, where the Sessões live (#991). */
@@ -292,6 +293,7 @@ export function SessionScreen({
   refusal,
   words,
   filters,
+  excluded,
   suggest = false,
   surprise = null,
   seenLeft,
@@ -302,6 +304,7 @@ export function SessionScreen({
   refusal?: ReplyRefusal
   words?: readonly string[]
   filters?: readonly string[]
+  excluded?: readonly string[]
   suggest?: boolean
   surprise?: Surprise | null
 }) {
@@ -319,6 +322,7 @@ export function SessionScreen({
           refusal={refusal}
           words={words}
           filters={filters}
+          excluded={excluded}
           suggest={suggest}
           surprise={surprise}
           seenLeft={seenLeft}
@@ -941,6 +945,8 @@ type Rejection = {
   words: readonly string[]
   /** The ones read as a list filter (#1221). */
   filters: readonly string[]
+  /** What those take out, when they only exclude (#1411). */
+  excluded: readonly string[]
 }
 
 /** The reply's post: a refusal comes back in place (`rejection`), and a
@@ -971,6 +977,7 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
         reason,
         words: url.searchParams.getAll('palavra'),
         filters: url.searchParams.getAll('filtro'),
+        excluded: url.searchParams.getAll('tirar'),
       })
       return true
     }
@@ -1012,12 +1019,13 @@ function repliedTo(
 function refusalOf(
   rejection: Rejection | null,
   refusal: ReplyRefusal | undefined,
-  queried: { words?: readonly string[]; filters?: readonly string[] },
+  queried: Partial<Omit<Rejection, 'reason'>>,
 ) {
   const refused = rejection?.reason ?? refusal
   const unread = {
     words: rejection ? rejection.words : (queried.words ?? []),
     filters: rejection ? rejection.filters : (queried.filters ?? []),
+    excluded: rejection ? rejection.excluded : (queried.excluded ?? []),
   }
   const asking =
     refused === 'leitura' &&
@@ -1085,12 +1093,13 @@ function ClosedShelf({
 /** The words of the acrescentar the reading did not take, asked in the
  * bar until the Dono goes back to edit them; a list filter it read leads
  * to Editar o pedido, filled with it (#1221), when a Dono who looks may
- * edit it (`editable`: she is among the Presentes). */
+ * edit it (`editable`: she is among the Presentes). An exclusion that is
+ * all the bar asks about applies in one tap instead (#1411). */
 function unreadOf(
   { id, editable }: { id: string; editable: boolean },
   asking: boolean,
   editing: boolean,
-  unread: { words: readonly string[]; filters: readonly string[] },
+  unread: Omit<Rejection, 'reason'>,
   setEditing: (editing: boolean) => void,
 ) {
   if (!asking || editing) return undefined
@@ -1100,9 +1109,11 @@ function unreadOf(
     field?.scrollIntoView({ block: 'center' })
     field?.focus()
   }
-  const { words, filters } = unread
+  const { words, filters, excluded } = unread
   if (filters.length === 0) return { words, onEdit }
   if (!editable) return { words: [...filters, ...words], onEdit }
+  if (words.length === 0 && excluded.length > 0)
+    return { words, filters, excluded, onEdit }
   const query = new URLSearchParams(filters.map((f) => ['filtro', f]))
   const editRequest = `${sessionEditPath(id)}?${query.toString()}`
   return { words, filters, editRequest, onEdit }
@@ -1402,6 +1413,7 @@ function SessionView({
   refusal,
   words,
   filters,
+  excluded,
   suggest,
   surprise,
   seenLeft,
@@ -1411,6 +1423,7 @@ function SessionView({
   refusal?: ReplyRefusal
   words?: readonly string[]
   filters?: readonly string[]
+  excluded?: readonly string[]
   suggest: boolean
   surprise: Surprise | null
   seenLeft?: number
@@ -1430,6 +1443,7 @@ function SessionView({
   const { refused, unread, asking } = refusalOf(rejection, refusal, {
     words,
     filters,
+    excluded,
   })
   const justSent = useJustSent(sentReplies, notice, billboard?.version)
   // What the Indicar sheet's last film said (#935).

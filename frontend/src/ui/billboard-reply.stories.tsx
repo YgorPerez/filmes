@@ -173,3 +173,26 @@ export const BarListFilter: Story = {
     )
   },
 }
+
+/** An exclusion understood, and nothing else left unread (#1411): one
+ * tap applies it, and Enviar assim is gone. */
+export const BarExclusion: Story = {
+  args: {
+    unread: {
+      words: [],
+      filters: ['nada de animação'],
+      excluded: ['animação'],
+      onEdit: () => {},
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const bar = within(canvasElement)
+    await expect(bar.getByRole('alert')).toHaveTextContent(
+      'Entendi “nada de animação”.',
+    )
+    await expect(
+      bar.getByRole('button', { name: 'Tirar animação e refazer' }),
+    ).toHaveAttribute('value', 'filtros')
+    await expect(bar.queryByRole('button', { name: 'Enviar assim' })).toBeNull()
+  },
+}
