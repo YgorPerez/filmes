@@ -2,7 +2,7 @@
 // age in words for the screen reader.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { AgeRating, FichaAgeRating } from './age-rating'
+import { AgeRating, FactsAgeRating } from './age-rating'
 
 const meta = {
   component: AgeRating,
@@ -43,10 +43,11 @@ export const Every: Story = {
 }
 
 /** The Ficha's Classificação for a film with no ClassInd (#1222): another
- * country's rating on ClassInd's scale, and where it came from in words. */
+ * country's rating in words with its country, never ClassInd's seal
+ * (#1422). */
 export const ConvertedInFicha: Story = {
   render: () => (
-    <FichaAgeRating
+    <FactsAgeRating
       details={{
         ageRating: null,
         convertedRating: {
@@ -58,11 +59,9 @@ export const ConvertedInFicha: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(
-      page.getByRole('img', { name: 'Classificação indicativa: 10 anos' }),
-    ).toBeVisible()
+    await expect(page.queryByRole('img')).toBeNull()
     // By its country only, never the foreign label (#1277).
-    await expect(page.getByText('classificação da Dinamarca')).toBeVisible()
+    await expect(page.getByText('10 (Dinamarca)')).toBeVisible()
     await expect(page.queryByText(/Suitable/u)).toBeNull()
   },
 }

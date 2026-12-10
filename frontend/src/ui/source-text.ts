@@ -41,3 +41,23 @@ export function sourceText(source: string | null): string | null {
   if (session) return sessionSourceText(session[0])
   return source.replace(/, repassad[oa] pel[oa] Dono$/, '')
 }
+
+/** An import of hers, as the engine names it ("Letterboxd de Ana"). */
+const OWN_IMPORT =
+  /^(RSS do Letterboxd|Letterboxd|Trakt|IMDb|Simkl|TV Time|Netflix) de .+$/
+
+const OWN_SERVICE: Readonly<Record<string, string>> = {
+  'RSS do Letterboxd': 'RSS do seu Letterboxd',
+  Netflix: 'sua Netflix',
+}
+
+/** The source of a line about her, on her own page (#1422): her own
+ * import is "seu Letterboxd", never her name ("Letterboxd de Ana"). */
+export function ownSourceText(source: string | null): string | null {
+  const text = sourceText(source)
+  if (text === null) return null
+  const own = OWN_IMPORT.exec(text)
+  if (!own) return text
+  const service = own[1]!
+  return OWN_SERVICE[service] ?? `seu ${service}`
+}
