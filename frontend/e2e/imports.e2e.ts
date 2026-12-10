@@ -156,7 +156,8 @@ async function confirmInQueue(page: Page, info: TestInfo, letterboxd: Locator) {
   await snap(page, info, 'fila')
 
   // Something that is not a film: the queue says why, and nothing changes.
-  await lost.getByText('Buscar outro título').click()
+  // No suggestion for it: the search is already open (#1292).
+  await expect(lost.getByText('Qual é este filme?')).toBeVisible()
   const confirmLost = lost.getByRole('form', {
     name: 'Confirmar Filme Perdido (2001)',
   })

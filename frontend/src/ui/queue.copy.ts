@@ -84,6 +84,8 @@ export const QUEUE = {
   noOverview: 'Sem sinopse em português.',
   /** The in-app search, in place of an id from another site. */
   search: 'Buscar outro título',
+  /** The same fold, open, on a film with no suggestion (#1292). */
+  which: 'Qual é este filme?',
   searchLabel: (title: string) => `Buscar outro título para ${title}`,
   searchField: 'Título no Catálogo',
   searchHint: '“Título (ano)” filtra pelo ano',

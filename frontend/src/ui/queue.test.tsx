@@ -141,6 +141,20 @@ describe('QueueScreen', () => {
     expect(wind.textContent).toContain(QUEUE.noOverview)
   })
 
+  it('opens the search on a film with no suggestion, asking which film (#1292)', () => {
+    render(<QueueScreen queue={QUEUE_PAGE} />)
+    const fold = (title: string) =>
+      card(title).querySelector('details') as HTMLDetailsElement
+    expect(fold('Filme Perdido (2001)').open).toBe(true)
+    expect(
+      within(card('Filme Perdido (2001)')).getByText(QUEUE.which),
+    ).toBeTruthy()
+    expect(fold('Vento Norte (2020)').open).toBe(false)
+    expect(
+      within(card('Vento Norte (2020)')).getByText(QUEUE.search),
+    ).toBeTruthy()
+  })
+
   it('says “seu gosto” to the logged-in Pessoa and names the others (#932)', () => {
     render(<QueueScreen queue={QUEUE_PAGE} viewer="quim" />)
     expect(card('Filme Perdido (2001)').textContent).toContain(
@@ -207,7 +221,8 @@ describe('QueueScreen, from another Pessoa’s import', () => {
   it('puts the title on a tape with no poster, never a bare “?”', () => {
     render(<QueueScreen queue={QUEUE_PAGE} />)
     const lost = card('Filme Perdido (2001)')
-    expect(lost.textContent).not.toContain('?')
+    const tape = lost.querySelector('[aria-hidden=true]')
+    expect(tape?.textContent).toBe('Filme Perdido (2001)')
     expect(
       within(lost).getAllByText('Filme Perdido (2001)').length,
     ).toBeGreaterThan(1)
