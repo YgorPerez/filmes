@@ -619,11 +619,18 @@ function useAdjust({
   count,
   onChange,
   show = false,
+  peopleIn,
 }: AdjustProps) {
   const [open, setOpen] = useOpen(show)
   const [state, setState] = useState(initial)
   const { learned, learn } = useLearned(state)
   const { form, data, setData, attach } = useFormData()
+  // The people's group comes into its step after the form's first read
+  // (#1480): once it is in the page, the form is read again, so the
+  // summary names who the link brought (`?com=`).
+  useEffect(() => {
+    if (peopleIn && form.current) onChange?.(new FormData(form.current))
+  }, [peopleIn, onChange, form])
   const counted = useCallback(
     (now: ListState) => (count ?? countOn(kind))(now),
     [count, kind],
