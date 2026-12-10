@@ -595,7 +595,7 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
       .getByRole('button', { name: `Nota ${rating}` })
       .click()
     await expect(
-      search.getByText(`nota ${rating}, ainda não salva`),
+      search.getByText(`nota ${rating} de 10, ainda não salva`),
     ).toBeVisible()
     // The page stayed: the search keeps what she typed, and its list, open
     // again, says the Nota.
