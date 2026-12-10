@@ -1,11 +1,12 @@
+import { coverWordStyle } from './cover-title'
 import { cx } from './cx'
 
 // A film's poster (#986), 2:3, the product's image. The box is reserved
 // before the image arrives, so nothing jumps. A film without a poster is
 // not a hole: its title, set condensed on the sunken tone from the top,
 // the way a cinema's board writes a title it has no art for; the size and
-// margin shrink with the box (`cover-title`), so a long word wraps whole
-// at any width, never cut at the edge (#1105).
+// margin shrink with the box and its longest word (`cover-title`), so a
+// long word fits or breaks with a hyphen, never cut at the edge (#1462).
 
 export function Poster({
   src,
@@ -43,8 +44,11 @@ export function Poster({
       ) : (
         // The title beside the poster already names the film: the reader
         // hears it once.
-        <div aria-hidden="true" className="@container size-full">
-          <span className="cover-title line-clamp-4 text-fg font-stretch-condensed">
+        <div aria-hidden="true" lang="pt-BR" className="@container size-full">
+          <span
+            className="cover-title line-clamp-3 text-fg font-stretch-condensed"
+            style={coverWordStyle(title)}
+          >
             {title}
           </span>
         </div>

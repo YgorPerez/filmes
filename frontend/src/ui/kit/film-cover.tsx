@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { coverWordStyle } from '../ds/cover-title'
 import { TapeCase } from './tape-case'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 
@@ -48,7 +49,11 @@ export function FilmCover({
             className="absolute inset-0 size-full object-cover"
           />
         ) : (
-          <span aria-hidden="true" className="line-clamp-4">
+          <span
+            aria-hidden="true"
+            className="cover-fit line-clamp-3"
+            style={coverWordStyle(title)}
+          >
             {title}
           </span>
         )

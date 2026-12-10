@@ -135,7 +135,7 @@ function Poster({
               // The title on the top half: a stamp goes on the bottom one.
               // It starts below NOVO and the number at the top corners and
               // stops above the seals at the foot (#1238).
-              <span className="line-clamp-4 self-start pt-6.5 text-center text-title-s text-balance">
+              <span className="line-clamp-4 self-start pt-6.5 text-center text-title-s text-balance hyphens-auto [overflow-wrap:break-word]">
                 {film.title}
               </span>
             )}

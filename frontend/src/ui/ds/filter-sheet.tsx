@@ -266,7 +266,8 @@ export function FilterGroupSection({
       {long && (
         <Button
           variant="quiet"
-          className="mt-2"
+          // On its own row: the words line up with the options (#1462).
+          className="mt-2 px-0"
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >

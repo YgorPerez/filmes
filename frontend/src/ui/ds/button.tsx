@@ -10,7 +10,8 @@ import { Icon, type IconName } from './icons'
 // The design system's buttons (#986). `primary` is the screen's one main
 // action, the velvet seat's red (one per screen). `secondary` is every
 // other action that matters: an outline on the raised surface. `quiet` is
-// the small, frequent action (Limpar tudo, Pular): no box, the brand's ink.
+// the small, frequent action (Limpar tudo, Pular): no box, the brand's ink;
+// on its own row it takes `px-0`, so its words line up with the column (#1462).
 // `danger` asks for care (Excluir): an outline in the error colour, never a
 // red fill, so it never reads as the primary. Every size keeps the 44px tap
 // target; `lg` is the full-width action at a sheet's foot.
