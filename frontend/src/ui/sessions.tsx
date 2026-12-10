@@ -1036,8 +1036,8 @@ function ClosedShelf({
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-title-s [&::-webkit-details-marker]:hidden">
         {chosen ? session.others(others) : session.shelf}
         <Icon
-          name="plus"
-          className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-45 motion-reduce:transition-none"
+          name="chevron"
+          className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-180 motion-reduce:transition-none"
         />
       </summary>
       <div className="pt-lg">{children}</div>

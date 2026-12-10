@@ -91,7 +91,7 @@ function LoginIntro() {
       </a>
       <ol
         aria-label={intro.stepsLabel}
-        className="flex list-decimal flex-col gap-1 pl-6 text-body-m"
+        className="flex list-decimal flex-col gap-1 pl-6 text-body-m text-pretty"
       >
         {intro.steps.map((step) => (
           <li key={step}>{step}</li>

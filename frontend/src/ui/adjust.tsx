@@ -433,10 +433,9 @@ function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
       >
         {ADJUST.title}
         {count > 0 && (
-          <span
-            aria-hidden="true"
-            className="tabular-nums"
-          >{`· ${count}`}</span>
+          <span aria-hidden="true" className="tabular-nums">
+            {ADJUST.changed(count)}
+          </span>
         )}
       </Button>
       {count > 0 && (

@@ -102,7 +102,7 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(
     page.getByRole('heading', { name: 'Meu gosto', level: 1 }),
   ).toBeVisible()
-  await expect(page.getByText(`Nas Sessões, você é ${full}.`)).toBeVisible()
+  await expect(page.getByText(`Seu nome nas Sessões: ${full}`)).toBeVisible()
   // And she changes it again in Conta.
   await page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
@@ -115,7 +115,7 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await mine.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(mine.getByText('Nome salvo.')).toBeVisible()
   await expect(
-    page.getByText(`Nas Sessões, você é Nina S. ${info.project.name}.`),
+    page.getByText(`Seu nome nas Sessões: Nina S. ${info.project.name}`),
   ).toBeVisible()
   await page.goto('/sessoes')
   await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()

@@ -174,7 +174,7 @@ describe('design system pieces', () => {
       const onClose = vi.fn<() => void>()
       render(
         <Toast
-          message="Tirei Anos 90."
+          message="Tirei Anos 1990."
           action="Desfazer"
           onClose={onClose}
           closeAfter={6000}

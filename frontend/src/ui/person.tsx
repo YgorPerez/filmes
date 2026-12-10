@@ -34,6 +34,7 @@ import type { TasteSummary } from '@filmes/engine'
 import { KitIcon as Icon } from './kit/icon'
 import { OwnerTag } from './kit/owner-tag'
 import { FoldRow } from './kit/fold-row'
+import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
 import { ScreenBackLink } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
@@ -235,6 +236,7 @@ export function PersonScreen({
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
+  const shown = page === null ? null : askable(page)
   return (
     // Meu gosto is one column at every width (#926): two columns of
     // fichas of different heights never ended together.
@@ -245,19 +247,19 @@ export function PersonScreen({
       <ScreenBackLink
         back={own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }}
       />
-      {page === null ? (
+      {shown === null ? (
         <Alert>{PERSON.unavailable}</Alert>
       ) : (
         <PostedAt.Provider
-          value={{ spot, notice, refusal, problem, name: page.name, own }}
+          value={{ spot, notice, refusal, problem, name: shown.name, own }}
         >
-          <ActionForms name={page.name}>
+          <ActionForms name={shown.name}>
             <EditingItem initial={editing} saved={saved}>
-              <PersonHeader slug={slug} page={page} own={own} />
+              <PersonHeader slug={slug} page={shown} own={own} />
               {own && <MyTasteTabs current={tab} />}
               <PersonColumns
                 slug={slug}
-                page={page}
+                page={shown}
                 own={own}
                 tab={tab}
                 start={start}
@@ -290,6 +292,14 @@ export function PersonScreen({
       {!own && children}
     </main>
   )
+}
+
+/** A child under 13 is not asked the taste questions (#1299): she does
+ * not read them, and a Dono answering for her would only guess. */
+function askable(page: PersonPage): PersonPage {
+  return page.childAge != null && page.childAge < 13
+    ? { ...page, openQuestions: [] }
+    : page
 }
 
 type PersonColumnsProps = {
@@ -918,14 +928,13 @@ function NotesLinks({
 function Pending({ pending }: { pending: number }) {
   const { notes } = PERSON
   return (
-    <p className="flex flex-wrap items-center gap-x-sm">
-      <span className="rounded-pill bg-sticker-orange px-sm font-display text-meta-strong text-on-sticker">
-        {notes.pending(pending)}
-      </span>
-      <a href={QUEUE_PATH} className="text-ink underline underline-offset-3">
+    // A plain notice, not an orange pill (#1299): orange is no state here.
+    <Notice>
+      <span>{notes.pending(pending)}</span>{' '}
+      <a href={QUEUE_PATH} className="text-fg underline underline-offset-3">
         {notes.resolve}
       </a>
-    </p>
+    </Notice>
   )
 }
 
@@ -1548,7 +1557,9 @@ function StatementItem({
             <span className="font-display text-label text-ink-2 uppercase">
               {origin}
             </span>
-            <span className="text-meta text-ink-2">{PERSON.edit.readOnly}</span>
+            <span className="text-meta text-ink-2">
+              {PERSON.edit.readOnly(origin === PERSON.fromFeedback)}
+            </span>
           </span>
         }
       >

@@ -5,7 +5,6 @@ export const TAB_LANDINGS = {
   today: {
     title: 'Mais em Hoje',
     sessions: { label: 'Sessões', hint: 'Todas, abertas e contadas' },
-    newSession: { label: 'Nova Sessão', hint: 'Escolher o filme de hoje' },
     toTell: { label: 'Para contar', hint: 'Sessões que esperam o Como foi' },
   },
   explore: {

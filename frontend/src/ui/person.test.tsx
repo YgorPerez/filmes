@@ -833,7 +833,7 @@ describe('Meu gosto in the second person', () => {
       within(glance).getByRole('link', { name: PERSON.glance.steps.rate }),
     ).toHaveProperty('pathname', '/meu-gosto/notas')
     // "eu" is how he says himself in the chat, not a name to show.
-    expect(screen.getByText('Nas Sessões, você é Bruno.')).toBeTruthy()
+    expect(screen.getByText('Seu nome nas Sessões: Bruno')).toBeTruthy()
   })
 
   it('says she has no Nota yet, with no countdown from zero (#274)', () => {

@@ -83,6 +83,19 @@ export const OtherPessoa: Story = {
   },
 }
 
+/** A child's page, not connected (#1299): the ficha folded, one tap
+ * opens it. */
+export const ChildFolded: Story = {
+  args: { slug: 'luna', name: 'Luna', folded: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const region = canvas.getByRole('region', { name: 'Stremio' })
+    await expect(region.querySelector('details')).not.toHaveAttribute('open')
+    // The summary says it; the folded body says it again, hidden.
+    await expect(canvas.getAllByText('Ainda não conectado.')[0]).toBeVisible()
+  },
+}
+
 /** Another Dono's page: no buttons, no questions. */
 export const OtherOwner: Story = {
   args: { slug: 'vera', panel: { ...STREMIO_CONNECTED, editable: false } },

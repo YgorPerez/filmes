@@ -15,6 +15,7 @@ const NAMES: readonly IconName[] = [
   'share',
   'arrow',
   'plus',
+  'chevron',
   'upload',
   'check',
   'close',
