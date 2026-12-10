@@ -93,6 +93,8 @@ test('the Como foi link gives one Presente her Nota in one tap', async () => {
       film: { id: film, title },
       rating: null,
       session: null,
+      // Teo was on the list from the start: no guest's Trazer gosto.
+      taste: null,
     })
 
     const sent = await quickReactionAction(

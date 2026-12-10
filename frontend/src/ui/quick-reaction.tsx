@@ -3,6 +3,8 @@ import { NOT_SEEN } from '#/content/quick-reaction-address'
 import type { QuickReactionView } from '#/platform/quick-reaction'
 import { buttonVariants } from './session-actions'
 import { Poster } from './ds/poster'
+import { GuestTasteInvite } from './guest-link'
+import { GUEST_IMPORT } from './guest-link.copy'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { QUICK_REACTION } from './quick-reaction.copy'
@@ -25,7 +27,7 @@ type QuickReactionProps = {
 /** The Como foi page (#581): the film's cover and "Como foi <filme>,
  * <nome>?", the ten Notas in two rows of five, anchored at both ends, and "Não vi"; once
  * she answered, "Anotado: 8 de 10" with Mudar and, for a Dono, the way to
- * the Session. A refused key says the link expired, with the way to the
+ * the Session; for a guest of the open Session, Traga o seu gosto (#1295). A refused key says the link expired, with the way to the
  * home (#1239); without a film yet, a
  * Dono goes to Contar como foi and anyone else waits, with the way back to
  * the Link da Sessão (#939). */
@@ -77,7 +79,7 @@ export function QuickReaction({
         </a>
       </Message>
     )
-  const { film, name, rating, session } = view
+  const { film, name, rating, session, taste } = view
   const done = changing
     ? null
     : rating !== null
@@ -116,6 +118,9 @@ export function QuickReaction({
             )}
           </div>
         </div>
+      )}
+      {done !== null && taste !== null && (
+        <GuestTasteInvite href={taste} lead={GUEST_IMPORT.afterRatingLead} />
       )}
     </div>
   )

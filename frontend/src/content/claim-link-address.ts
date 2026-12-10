@@ -2,7 +2,21 @@
 // page under the Pessoa's, the public page the link opens, and the Google
 // login that claims. Client-safe.
 
+import { MY_TASTE } from './paths'
+
 export const CLAIM_PATH = '/reivindicar'
+
+/** Where a claim lands: Meu gosto, with `reivindicada=1`, which invites
+ * her to bring her Letterboxd or Trakt (#1295). */
+export const CLAIMED_HOME = `${MY_TASTE}?reivindicada=1`
+
+/** Meu gosto's search: whether she just claimed her Pessoa. */
+export const claimedSearch = (search: Record<string, unknown>) => ({
+  reivindicada:
+    search.reivindicada === 1 || search.reivindicada === '1'
+      ? (1 as const)
+      : undefined,
+})
 
 /** A key as the app issues it: the engine's token, a dot, the HMAC. */
 const KEY = /^[\w-]{43}\.[\w-]{43}$/u
