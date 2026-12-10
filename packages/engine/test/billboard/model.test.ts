@@ -1257,11 +1257,46 @@ describe('the Cartaz model, what weighs against the film (#272)', () => {
         people: ['bruno'],
         strength: 'strong',
         text: 'deu 2 de 10 a X (2001), também de Y',
-        source: 'Letterboxd do Bruno',
+        // Her own import, to her (#1348).
+        source: 'seu Letterboxd',
         against: true,
       },
     ])
     expect(card!.seen).toEqual(['bruno'])
+  })
+
+  test('her own import is "seu"; another Presente’s keeps her name (#1348)', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+    const id = session.session.id
+    const first = session.films[0]!
+    await fixture.ok(
+      Effect.gen(function* () {
+        const { frontmatter, body } = yield* readSession(id)
+        const lines = body.split('\n')
+        const film = lines.findIndex((l) => l.includes(first.id))
+        const at = (name: string) =>
+          lines.findIndex((l, i) => i > film && l === `   - ${name}`)
+        // Each one's line first, against the film: the line her card shows.
+        lines.splice(
+          at('Iara') + 1,
+          0,
+          '     - Evidência: deu 2 de 10 a X (2001), também de Y · Fonte: Netflix de Iara, 2025-01-01 · Força: forte · Tipo: nota · Sentido: contra',
+        )
+        lines.splice(
+          at('Bruno') + 1,
+          0,
+          '     - Evidência: deu 2 de 10 a Z (2003), também de W · Fonte: RSS do Letterboxd de Bruno, 2025-01-01 · Força: forte · Tipo: nota · Sentido: contra',
+        )
+        yield* writeSession(id, frontmatter, lines.join('\n'))
+      }),
+    )
+
+    const [card] = (await fixture.ok(billboardModel({ session: id }))).films
+    const sources = new Map(card!.lines.map((l) => [l.people[0], l.source]))
+
+    expect(sources.get('bruno')).toBe('RSS do seu Letterboxd')
+    expect(sources.get('iara')).toBe('Netflix de Iara')
   })
 })
 

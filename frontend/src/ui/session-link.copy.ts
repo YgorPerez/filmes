@@ -24,8 +24,7 @@ export const PARTICIPATION = {
       : `Escolha o filme da noite · ${day}`,
   pick: 'Quem é você?',
   opened: 'abriu a Sessão',
-  noLogin:
-    'Sem login. Toque no seu nome pra votar nos filmes e, se quiser, responder umas perguntas de gosto.',
+  noLogin: 'Não precisa de conta. Toque no seu nome para votar.',
   unavailable: {
     broken: 'Esse link não abre',
     brokenLead:
@@ -65,19 +64,14 @@ export const PARTICIPATION = {
    * new to-do (#939). */
   voteNew: (n: number) =>
     n === 1 ? 'Votar no que chegou' : `Votar nos ${n} que chegaram`,
-  arrivedLead: (n: number) =>
-    n === 1
-      ? 'Chegou 1 filme depois dos seus votos. Votar nele é opcional.'
-      : `Chegaram ${n} filmes depois dos seus votos. Votar neles é opcional.`,
-  /** Every film she was asked about has her Voto: she is done (#939). */
-  /** She is done: what follows is optional, never a to-do (#1288). */
-  voted: 'Seus votos foram enviados.',
+  /** After her Votos, what she may still do, rows of one weight (#1355). */
+  optional: 'Se quiser',
   questionsTitle: 'Quer ajudar a acertar da próxima?',
   /** A Dona decides for herself: no one else to name (#1214). */
   questionsLead: (owner: string | null, dona = false) =>
     dona
-      ? 'Umas perguntas rápidas sobre filmes que você já viu.'
-      : `Umas perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
+      ? 'Perguntas rápidas sobre filmes que você já viu.'
+      : `Perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} decide se elas entram no seu gosto.`,
   mine: (vote: 'yes' | 'no') =>
     vote === 'yes' ? 'Você topou' : 'Você recusou',
   /** A film that came in after her Votos, on a list where she voted the

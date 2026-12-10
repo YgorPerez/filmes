@@ -171,7 +171,6 @@ export const VOTES = {
   restartYes: 'Apagar e recomeçar',
   restartNo: 'Manter',
   sent: 'Votos enviados',
-  voted: 'Você já votou',
   /** The title over a failure she cannot fix. */
   stuck: {
     falha: 'Seus votos não foram contados',

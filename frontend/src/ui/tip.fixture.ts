@@ -51,7 +51,7 @@ export const TIP_FILM: TipPage = {
       year: 2021,
       kind: 'film',
       poster: null,
-      reason: { kind: 'entity', name: 'Helena Prado' },
+      reason: 'Porque você gosta de Helena Prado',
       lines: [
         'deu 10 de 10 a Fronteira (2008), também de Helena Prado',
         'está na sua lista do filmes',

@@ -92,6 +92,67 @@ export const Details: Story = {
   },
 }
 
+/** A crew row of three names at a phone's width (#1369): the commas
+ * read "A, B, C", and the row wraps between names, never inside one. */
+export const DetailsThreeNamesPhone: Story = {
+  render: () => (
+    <div className="w-[358px]">
+      <FilmViewDetails
+        details={{
+          ...FILM_PAGE_SAMPLE.details,
+          crew: {
+            ...FILM_PAGE_SAMPLE.details.crew,
+            writer: [
+              { id: 'Q900031', name: 'Mariana Albuquerque Seixas' },
+              { id: 'Q900032', name: 'Tomás Lira Vasconcelos' },
+              { id: 'Q900033', name: 'Joana Vento Carvalhal' },
+            ],
+          },
+        }}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const first = page.getByRole('link', { name: 'Mariana Albuquerque Seixas' })
+    const last = page.getByRole('link', { name: 'Joana Vento Carvalhal' })
+    await expect(first.closest('dd')).toHaveTextContent(
+      'Mariana Albuquerque Seixas, Tomás Lira Vasconcelos, Joana Vento Carvalhal',
+    )
+    // The row wrapped, and it wrapped between names.
+    await expect(last.getBoundingClientRect().top).toBeGreaterThan(
+      first.getBoundingClientRect().top,
+    )
+  },
+}
+
+/** A film with only another country's rating (#1369): the header says the
+ * age and the country in words, not ClassInd's seal. */
+export const ViewForeignRating: Story = {
+  render: () => (
+    <FilmView
+      page={{
+        ...FILM_PAGE_SAMPLE,
+        details: {
+          ...FILM_PAGE_SAMPLE.details,
+          ageRating: null,
+          ageRatingSource: null,
+          convertedRating: {
+            rating: '12',
+            from: 'convertida do FSK 12 (Alemanha)',
+          },
+        },
+      }}
+      providers={NO_OFFER}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const header = within(canvasElement.querySelector('header')!)
+    await expect(header.getByText('12 (Alemanha)')).toBeVisible()
+    await expect(header.queryByRole('img')).toBeNull()
+  },
+}
+
 export const Watch: Story = {
   render: () => <FilmViewWatch providers={WITH_LOGOS} />,
   decorators: [light],

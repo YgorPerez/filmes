@@ -161,6 +161,14 @@ function SheetChips({ sheet }: { sheet: Sheet }) {
   )
 }
 
+/** The title over the lines: for a group, "Por que"; for her alone, "Por
+ * que pode ser para você" only when no line weighs against the film
+ * (#930, #1348). */
+const whyTitle = (people: number, lines: Sheet['lines']) => {
+  if (people > 1) return BILLBOARD.card.why
+  return lines.some((line) => line.against) ? SHEET.whyNeutral : SHEET.whyYou
+}
+
 /** "Por que": the Nota prevista, the lines and who has no Fato, for the
  * people the server sent. Nothing to say, no block. */
 function SheetWhy({
@@ -188,7 +196,7 @@ function SheetWhy({
   return (
     <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
       <p className="text-overline text-fg-2">
-        {people.length === 1 ? SHEET.whyYou : BILLBOARD.card.why}
+        {whyTitle(people.length, sheet.lines)}
       </p>
       <Predicted ratings={sheet.predictedRatings} people={people} film={film} />
       <ul aria-label={SHEET.why} className="flex flex-col gap-2.25">

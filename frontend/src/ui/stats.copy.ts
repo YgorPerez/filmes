@@ -138,7 +138,7 @@ export const STATS = {
     { section: 'themes', part: 'tags', title: 'Temas' },
     { section: 'themes', part: 'moods', title: 'Climas' },
   ] as ReadonlyArray<{ section: string; part?: string; title: string }>,
-  toggle: { watched: 'Mais vistos', rated: 'Maior nota' },
+  toggle: { watched: 'Vistos', rated: 'Nota' },
   /** The page's one switch over every ranking (#1289), for the screen
    * reader. */
   toggleLabel: 'Ordem das listas',
@@ -221,6 +221,9 @@ export const STATS = {
     topRated: (n: number) => `As ${count(n)} maiores notas do IMDb`,
     of: (seen: number, total: number) => `${count(seen)} de ${count(total)}`,
     series: 'Séries de filmes',
+    /** A group past its first five (#1362): "Ver todas as 70". */
+    showAll: (n: number, feminine: boolean) =>
+      feminine ? `Ver todas as ${count(n)}` : `Ver todos os ${count(n)}`,
     complete: 'completa',
     missing: (title: string) => `falta ${title}`,
     watchlist: 'Watchlist',

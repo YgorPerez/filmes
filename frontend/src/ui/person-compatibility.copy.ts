@@ -28,6 +28,10 @@ export const COMPATIBILITY = {
   /** The link to the two side by side (#622). */
   compare: 'Comparar',
   compareLabel: (name: string) => `Comparar com ${name}`,
+  /** The fold of one Pessoa's films (#1364). */
+  films: 'Onde concordam e discordam',
+  /** The fold of the Pessoas past the first five (#1364). */
+  seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
   agree: 'Concordam em',
   diverge: 'Discordam em',
   film: (title: string, year: number | null) =>

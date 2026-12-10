@@ -1,7 +1,7 @@
 import type { StatsCalendar } from '@filmes/engine'
 import { CalendarHeat } from './kit/calendar-heat'
 import { Columns } from './kit/columns'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { monthName, STATS } from './stats.copy'
 
@@ -29,6 +29,10 @@ const weeksOf = (year: number, weeks: StatsCalendar['weeks']) => {
   }))
 }
 
+/** A week's column, in px: the whole year fits the desktop's card, and a
+ * phone scrolls to the latest week (#1361). */
+const WEEK_SLOT = 18
+
 /** All time, the months summed per year. */
 const yearsOf = (months: StatsCalendar['months']) => {
   const counts = new Map<string, number>()
@@ -52,7 +56,7 @@ export function CalendarSlip({
   const { streak, repeats, released } = calendar
   if (streak === null) return null
   return (
-    <Slip id="calendario" title={copy.title}>
+    <Panel id="calendario" title={copy.title}>
       <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
         <StatTile value={streak.weeks} label={copy.streak(streak.weeks)} />
         <StatTile
@@ -113,6 +117,7 @@ export function CalendarSlip({
             caption={copy.weeks}
             head={copy.weeksHead}
             items={weeksOf(year, calendar.weeks)}
+            slot={WEEK_SLOT}
           />
         </>
       )}
@@ -124,6 +129,6 @@ export function CalendarSlip({
           value,
         }))}
       />
-    </Slip>
+    </Panel>
   )
 }

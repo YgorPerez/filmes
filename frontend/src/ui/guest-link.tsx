@@ -271,13 +271,20 @@ type ImportDoneProps = {
   seen: number
 }
 
-/** What the last post brought. */
-function ImportDone({ done }: { done: ImportDoneProps }) {
+/** What the last post brought; after the night, no list was redone. */
+function ImportDone({
+  done,
+  afterNight,
+}: {
+  done: ImportDoneProps
+  afterNight: boolean
+}) {
+  const said = afterNight ? GUEST_IMPORT.afterNight.done : GUEST_IMPORT.done
   return (
     <Notice tone="ok">
       {done.notice === 'repetido'
         ? GUEST_IMPORT.repeated
-        : GUEST_IMPORT.done(done.ratings, done.seen)}
+        : said(done.ratings, done.seen)}
     </Notice>
   )
 }
@@ -303,7 +310,7 @@ function OtherWays({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <details
       open={open}
-      className="group rounded-md border border-dashed border-line p-lg"
+      className="group rounded-md border border-line bg-raised p-lg"
     >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {GUEST_IMPORT.otherWays}
@@ -324,17 +331,19 @@ function ImportForms({
   action,
   refusal,
   done,
+  afterNight,
 }: {
   action: string
   refusal?: GuestImportRefusal
   done?: ImportDoneProps
+  afterNight: boolean
 }) {
   const place = refusal && PLACE[refusal]
   const said = refusal && GUEST_IMPORT.refusals[refusal]
   return (
     <>
       <p className="max-w-[60ch] text-pretty text-fg-2">{GUEST_IMPORT.lead}</p>
-      {done && <ImportDone done={done} />}
+      {done && <ImportDone done={done} afterNight={afterNight} />}
       {place === 'page' && <Alert>{said}</Alert>}
       <ProfileForm
         action={action}
@@ -359,24 +368,28 @@ function ImportForms({
   )
 }
 
-/** `/participar/importar`: a guest brings her Letterboxd (profile name) or
- * Trakt (public profile name), or either's exported ZIP. `done` is what
- * the last post brought; `refusal`, why it did not run. Someone who did
- * not join by the link only reads that this is not for her. */
+/** `/participar/importar`, and Como foi's after the night (#1356): a
+ * guest brings her Letterboxd (profile name) or Trakt (public profile
+ * name), or either's exported ZIP. `done` is what the last post brought;
+ * `refusal`, why it did not run. Someone who did not join by the link
+ * only reads that this is not for her. */
 export function GuestImport({
   guest,
   action,
   back,
   refusal,
   done,
+  afterNight = false,
 }: {
   guest: boolean
   /** Where the forms post: the link rides in the address. */
   action: string
-  /** Her film list. */
+  /** Her film list, or her Nota on Como foi. */
   back: string
   refusal?: GuestImportRefusal
   done?: ImportDoneProps
+  /** From Como foi: the back link is her Nota, and no list is redone. */
+  afterNight?: boolean
 }) {
   return (
     <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
@@ -391,10 +404,15 @@ export function GuestImport({
           {GUEST_IMPORT.notGuest}
         </p>
       ) : (
-        <ImportForms action={action} refusal={refusal} done={done} />
+        <ImportForms
+          action={action}
+          refusal={refusal}
+          done={done}
+          afterNight={afterNight}
+        />
       )}
       <a href={back} className={buttonVariants({ variant: 'link' })}>
-        {GUEST_IMPORT.back}
+        {afterNight ? GUEST_IMPORT.afterNight.back : GUEST_IMPORT.back}
       </a>
     </section>
   )

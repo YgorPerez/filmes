@@ -778,7 +778,9 @@ describe('a Session’s page, an acrescentar only noted and a told Session', () 
     )
     expect(rest.map((status) => status.textContent)).not.toContainEqual(
       SESSIONS.session.notices.anotada,
-    )
+    ) // "Enviar assim" redid nothing: no Refeito of the last redo (#1351).
+    expect(screen.queryByText(/^Refeito:/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
   })
 
   it('opens a told Session with the tape given back, and folds the shelf', () => {

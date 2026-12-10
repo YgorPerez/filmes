@@ -951,16 +951,28 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
     const done = url.searchParams.get('feito')
     if (!billboard || (done !== 'regerada' && done !== 'anotada')) return false
     // The marks go once the new Cartaz is in: kept if it fails to load.
-    const answered = Number(url.searchParams.get('desde'))
+    const answered = repliedTo(done, url.searchParams.get('desde'), billboard)
     return () => {
       forgetMarks(openStorage(), billboard)
-      setSince(
-        Number.isSafeInteger(answered) && answered > 0 ? answered : undefined,
-      )
+      setSince(answered)
       setSentReplies((n) => n + 1)
     }
   })
   return { ...post, sentReplies, since, editing, setEditing, rejection }
+}
+
+/** The version her reply answered, "Refeito" counts from it (`?desde=`,
+ * #1092). "Enviar assim" (`anotada`) made no version: it answered the
+ * one on screen, so nothing is said redone, not the last redo again
+ * (#1351). */
+function repliedTo(
+  done: SessionNotice,
+  desde: string | null,
+  billboard: { version: number } | null,
+): number | undefined {
+  if (done === 'anotada') return billboard?.version
+  const answered = Number(desde)
+  return Number.isSafeInteger(answered) && answered > 0 ? answered : undefined
 }
 
 /** The refusal the page says, the one in place over the query's, and the
@@ -1428,7 +1440,12 @@ function SessionView({
           sessionLink={page.sessionLink}
           joinCode={page.joinCode}
           justSent={justSent}
-          since={sentReplies > 0 ? since : page.since}
+          since={
+            sentReplies > 0
+              ? since
+              : (page.since ??
+                (notice === 'anotada' ? billboard?.version : undefined))
+          }
         />
       </ClosedShelf>
       <AfterList page={page} tonight={tonight} post={{ onSubmit, busy }} />

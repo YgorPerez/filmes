@@ -23,6 +23,10 @@ const SIZES: Record<ButtonSize, string> = {
   lg: 'min-h-13 w-full px-5 text-control-m',
 }
 
+/** A page's `lg` action from 900px (#1360): the phone's full width, capped
+ * at the content's 320px on a wide page, never a 1000px velvet bar. */
+export const PAGE_ACTION = 'min-[900px]:max-w-80'
+
 /** The classes of a button, for a link that looks like one. */
 export function buttonClass({
   variant = 'primary',

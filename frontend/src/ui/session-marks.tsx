@@ -137,6 +137,7 @@ export function FilmCover({
       ) : (
         <span
           aria-hidden="true"
+          lang="pt-BR"
           className="cover-title absolute inset-0 line-clamp-4 break-words hyphens-auto text-fg font-stretch-condensed"
         >
           {title}

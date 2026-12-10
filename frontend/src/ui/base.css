@@ -166,14 +166,27 @@
 /* The title written on a poster-less cover (#1105): the poster title's
  * type and margin, shrunk with the cover below 94px (the nearest `@container`),
  * so a narrow tape still fits a long word whole ("essencial" at 64px),
- * down to 9px, so a row's 40px tape writes the title too, with the word
+ * down to DESIGN.md's floor of 11.5px (#1357; it was 9px), with the word
  * space opened a little: the condensed space all but closes at that size
- * ("O Farolde Areia", #1225). */
+ * ("O Farolde Areia", #1225). A word too long for the tape breaks with a
+ * hyphen (`hyphens-auto` and `lang="pt-BR"` on the title). */
 @utility cover-title {
   padding: min(10px, 8cqi);
-  font-size: clamp(9px, 16cqi, var(--text-poster-title));
+  font-size: clamp(var(--text-overline), 16cqi, var(--text-poster-title));
   line-height: var(--text-poster-title--line-height);
   font-weight: var(--text-poster-title--font-weight);
   letter-spacing: var(--text-poster-title--letter-spacing);
   word-spacing: 0.12em;
+}
+
+/* One frame across the tabs (#1360): from 900px the bar, the footer and the
+ * wide pages sit in the 1040px column, so a page in the 720px one starts
+ * on its left edge instead of centring under it, and switching tabs never
+ * moves the content's left edge. Outside the layers, so it wins over
+ * `mx-auto`; the wide pages, whose parent is the window too, land where
+ * they already were. */
+@media (width >= 900px) {
+  [data-app-frame] .max-w-page.mx-auto {
+    margin-inline-start: max(0px, calc((100% - var(--container-wide)) / 2));
+  }
 }
