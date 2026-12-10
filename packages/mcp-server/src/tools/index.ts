@@ -28,7 +28,9 @@ import recordFeedback from './record-feedback.ts'
 import filmDetails from './film-details.ts'
 import recordSeen from './record-seen.ts'
 import releases from './releases.ts'
+import sagaFilms from './saga-films.ts'
 import searchCatalog from './search-catalog.ts'
+import searchSagas from './search-sagas.ts'
 import stats from './stats.ts'
 import searchTags from './search-tags.ts'
 import shelves from './shelves.ts'
@@ -64,6 +66,8 @@ export const TOOLS: ReadonlyArray<Tool> = [
   listCreate,
   listAddFilm,
   lists,
+  searchSagas,
+  sagaFilms,
   recordSeen,
   importTool,
   importQueue,

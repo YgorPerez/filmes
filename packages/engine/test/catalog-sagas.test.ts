@@ -1,0 +1,114 @@
+// Sagas (#1489): the film series and franchises with 2 or more films in the
+// Catálogo, listed by votes or searched by label, one saga's films in
+// release order with what a Pessoa has seen, and the Já vi em lote with the
+// saga as the Fonte.
+import { describe, expect, test } from 'vite-plus/test'
+import { personView, recordSeenBatch, sagaFilms, sagas } from '../src/index.ts'
+import { useFixture } from './fixture.ts'
+
+const labels = (list: { sagas: ReadonlyArray<{ label: string }> }) =>
+  list.sagas.map((s) => s.label)
+
+describe('sagas', () => {
+  test('without a query, the sagas of 2 or more films by the sum of their votes', async () => {
+    const fixture = useFixture()
+    const list = await fixture.ok(sagas())
+    // Fronteira 40.000 + 8.000; Cais 4 × 1.000; Lados and Estelar tie on
+    // 2.000 and go by label. The BBC-like list (Q9004901) is no saga.
+    expect(labels(list)).toEqual([
+      'Trilogia da Fronteira',
+      'Trilogia do Cais',
+      'Díptico dos Lados',
+      'Universo Estelar',
+    ])
+    expect(list.sagas[1]).toEqual({
+      id: 'Q9016501',
+      label: 'Trilogia do Cais',
+      kind: 'film_series',
+      films: 4,
+      covers: ['tt9016501', 'tt9016502', 'tt9016503'],
+    })
+    expect(list.sagas.find((s) => s.id === 'Q9016502')?.kind).toBe('franchise')
+    expect(labels(await fixture.ok(sagas({ limit: 1 })))).toEqual([
+      'Trilogia da Fronteira',
+    ])
+  })
+
+  test('a query finds the label with no accent or case, the start before a word', async () => {
+    const fixture = useFixture()
+    expect(labels(await fixture.ok(sagas({ query: 'DIPTICO' })))).toEqual([
+      'Díptico dos Lados',
+    ])
+    expect(labels(await fixture.ok(sagas({ query: 'estelar' })))).toEqual([
+      'Universo Estelar',
+    ])
+    expect(labels(await fixture.ok(sagas({ query: 'trilogia' })))).toEqual([
+      'Trilogia da Fronteira',
+      'Trilogia do Cais',
+    ])
+    expect(labels(await fixture.ok(sagas({ query: 'nada disso' })))).toEqual([])
+    const short = await fixture.run(sagas({ query: 'c' }))
+    expect(short.exitCode).toBe(2)
+  })
+})
+
+describe('sagaFilms', () => {
+  test('the films in release order, with what the Pessoa has seen', async () => {
+    const fixture = useFixture()
+    const saga = await fixture.ok(
+      sagaFilms({ saga: 'Q9016501', person: 'rosa' }),
+    )
+    expect(saga.label).toBe('Trilogia do Cais')
+    // Cais: Origens has no release date and goes by its year.
+    expect(saga.films).toEqual([
+      { id: 'tt9016501', title: 'Cais', year: 2010, seen: false },
+      { id: 'tt9016502', title: 'Cais 2', year: 2012, seen: true },
+      { id: 'tt9016503', title: 'Cais 3', year: 2014, seen: false },
+      { id: 'tt9016504', title: 'Cais: Origens', year: 2016, seen: false },
+    ])
+  })
+
+  test('a franchise too; without a Pessoa nothing is seen', async () => {
+    const fixture = useFixture()
+    const saga = await fixture.ok(sagaFilms({ saga: 'Q9016502' }))
+    expect(saga.kind).toBe('franchise')
+    expect(saga.films.map((f) => [f.title, f.seen])).toEqual([
+      ['Estelar', false],
+      ['Estelar: Retorno', false],
+    ])
+  })
+
+  test('a QID that is no saga is unknown_target', async () => {
+    const fixture = useFixture()
+    const outcome = await fixture.run(sagaFilms({ saga: 'Q9004901' }))
+    if (outcome.exitCode === 0) throw new Error('expected an error')
+    expect(outcome.output.error.code).toBe('unknown_target')
+  })
+})
+
+describe('recordSeenBatch from a saga', () => {
+  test('the Já vistos take the saga as the Fonte, and the saga shows them seen', async () => {
+    const fixture = useFixture()
+    const result = await fixture.ok(
+      recordSeenBatch({
+        person: 'teo',
+        films: [{ film: 'tt9016501', rating: 8 }, { film: 'tt9016503' }],
+        saga: 'Q9016501',
+      }),
+    )
+    expect(result).toEqual({ person: 'teo', added: 2 })
+    const view = await fixture.ok(personView('teo'))
+    expect(
+      view.seen
+        .filter((s) => s.film.startsWith('tt90165'))
+        .map((s) => [s.film, s.source]),
+    ).toEqual([
+      ['tt9016501', 'saga Trilogia do Cais'],
+      ['tt9016503', 'saga Trilogia do Cais'],
+    ])
+    const saga = await fixture.ok(
+      sagaFilms({ saga: 'Q9016501', person: 'teo' }),
+    )
+    expect(saga.films.map((f) => f.seen)).toEqual([true, false, true, false])
+  })
+})
