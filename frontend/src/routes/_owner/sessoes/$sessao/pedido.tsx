@@ -3,6 +3,7 @@ import { isNoteToken } from '#/content/billboard-reply'
 import { isSessionEditRefusal } from '#/content/session-edit'
 import { filterWords, readSessionEdit } from '#/content/session-edit-page'
 import { SessionEditScreen } from '#/ui/session-edit'
+import { isStepScreen } from '#/ui/request-step-lines'
 
 export const Route = createFileRoute('/_owner/sessoes/$sessao/pedido')({
   validateSearch: (search) => ({
@@ -14,6 +15,8 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/pedido')({
     // The list filters the Cartaz's acrescentar read (#1221): the form
     // comes with them added.
     filtro: filterWords(search.filtro),
+    // The screen of the steps (#1481): the summary with none.
+    passo: isStepScreen(search.passo) ? search.passo : undefined,
   }),
   loaderDeps: ({ search }) => ({ nota: search.nota, filtro: search.filtro }),
   loader: ({ params, deps }) =>
@@ -25,7 +28,7 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/pedido')({
 
 function SessionEditRoute() {
   const { sessao } = Route.useParams()
-  const { erro, nota, programa } = Route.useSearch()
+  const { erro, nota, programa, passo } = Route.useSearch()
   return (
     <SessionEditScreen
       id={sessao}
@@ -33,6 +36,7 @@ function SessionEditRoute() {
       refusal={erro}
       note={nota}
       programSaved={programa === 'salvo'}
+      step={passo}
     />
   )
 }
