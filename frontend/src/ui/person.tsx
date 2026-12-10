@@ -49,7 +49,7 @@ import {
   RemoveForm,
   SelectField,
   Submit,
-  TextField,
+  ActionTextField,
   useRefusedInPlace,
 } from './person-parts'
 import { RatingScale } from './rating-scale'
@@ -1372,7 +1372,11 @@ function LongAnswer({
         label={`${questions.answer}: ${q.text}`}
       >
         <input type="hidden" name="pergunta" value={q.factId} />
-        <TextField name="texto" label={questions.answerText(name)} required />
+        <ActionTextField
+          name="texto"
+          label={questions.answerText(name)}
+          required
+        />
         {q.subject?.startsWith('Q') === true && (
           <SelectField
             name="reacao"
@@ -1422,7 +1426,7 @@ function Vetoes({ slug, page }: Part) {
             label={vetoes.add}
             problem={refused}
           >
-            <TextField
+            <ActionTextField
               name="texto"
               label={vetoes.text}
               hint={vetoes.textHint}
@@ -1602,7 +1606,7 @@ function AddStatement({
         label={copy.add}
         problem={refused}
       >
-        <TextField name="texto" label={PERSON.text} required />
+        <ActionTextField name="texto" label={PERSON.text} required />
         <TargetField
           name="alvo"
           label={PERSON.statementTarget}
@@ -1614,7 +1618,7 @@ function AddStatement({
           label={PERSON.reaction}
           options={REACTION_OPTIONS}
         />
-        <TextField name="fonte" label={PERSON.source} hint={hint} />
+        <ActionTextField name="fonte" label={PERSON.source} hint={hint} />
         <Submit variant="commit">{PERSON.save}</Submit>
       </ActionForm>
     </FoldRow>
@@ -1673,7 +1677,7 @@ function Seen({ slug, page }: Part) {
               formValue={(n) => `${n}/10`}
               none={PERSON.noRating}
             />
-            <TextField name="fonte" label={PERSON.source} hint={hint} />
+            <ActionTextField name="fonte" label={PERSON.source} hint={hint} />
             <Submit variant="commit">{PERSON.save}</Submit>
           </ActionForm>
         </FoldRow>
@@ -1771,7 +1775,7 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
         <>
           <p>{copy.none}</p>
           <ActionForm slug={slug} action="dar-acesso" label={copy.grant}>
-            <TextField
+            <ActionTextField
               type="email"
               name="email"
               label={copy.email}
@@ -2171,7 +2175,7 @@ const targetOf = (id: string | null, label: string | null): Target | null =>
 function StatementFields({ s }: { s: Statement }) {
   return (
     <>
-      <TextField
+      <ActionTextField
         name="texto"
         label={PERSON.text}
         required
@@ -2190,7 +2194,7 @@ function StatementFields({ s }: { s: Statement }) {
         options={REACTION_OPTIONS}
         defaultValue={s.reaction ?? ''}
       />
-      <TextField
+      <ActionTextField
         name="fonte"
         label={PERSON.source}
         hint={PERSON.edit.sourceHint}
@@ -2213,7 +2217,7 @@ function VetoFields({
   const { vetoes } = PERSON
   return (
     <>
-      <TextField
+      <ActionTextField
         name="texto"
         label={vetoes.text}
         hint={vetoes.textHint}
@@ -2246,7 +2250,7 @@ function SeenFields({ s }: { s: SeenItem }) {
         defaultValue={s.rating === null ? null : Math.round(s.rating * 2)}
         none={PERSON.noRating}
       />
-      <TextField
+      <ActionTextField
         name="fonte"
         label={PERSON.source}
         hint={PERSON.edit.sourceHint}

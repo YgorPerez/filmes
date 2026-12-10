@@ -180,7 +180,7 @@ export const useRefusedInPlace = () =>
   (useContext(RefusedIn)?.form ?? null) !== null
 
 /** The field of the `ActionForm` around that its action would refuse, and
- * what to say under it: `TextField` and `SelectField` read it. */
+ * what to say under it: `ActionTextField` and `SelectField` read it. */
 const ProblemIn = createContext<FieldProblem | null>(null)
 
 /** A field's `aria-invalid`, `aria-describedby` and the text under it, when
@@ -450,7 +450,7 @@ export function Disclosure({
 
 const control = `${FIELD} w-full`
 
-export function TextField({
+export function ActionTextField({
   name,
   label,
   hint,

@@ -21,7 +21,7 @@ import {
   Meta,
   PlainNotice,
   Submit,
-  TextField,
+  ActionTextField,
 } from './person-parts'
 import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './programs.copy'
 
@@ -73,7 +73,7 @@ export function SaveProgram({
       <div className="mt-sm flex flex-col gap-md rounded-field border border-rule p-xl">
         {saved && <PlainNotice>{save.saved}</PlainNotice>}
         <p className="text-meta text-ink-2">{save.lead}</p>
-        <TextField
+        <ActionTextField
           name="programa-nome"
           label={save.name}
           hint={save.nameHint}
@@ -136,7 +136,7 @@ function Edit({
       >
         <input type="hidden" name="acao" value="editar" />
         <input type="hidden" name="anterior" value={program.name} />
-        <TextField
+        <ActionTextField
           name="nome"
           label={list.name}
           hint={PROGRAMS.save.nameHint}

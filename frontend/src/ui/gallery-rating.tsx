@@ -39,7 +39,7 @@ import type { MorePages } from './kit/more-button'
 import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 import { ratingBack } from './gallery-rating-back'
-import { ActionForm, Submit, TextField } from './person-parts'
+import { ActionForm, Submit, ActionTextField } from './person-parts'
 import { PERSON_CHILD_AGE } from './person-child-age.copy'
 import { VirtualGrid } from './kit/virtual-grid'
 import {
@@ -470,7 +470,7 @@ function AgeAsk({ view }: { view: Page }) {
           className="flex flex-col gap-md"
         >
           <input type="hidden" name="voltar" value="avaliar" />
-          <TextField
+          <ActionTextField
             name="ano"
             type="number"
             min={1900}

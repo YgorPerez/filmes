@@ -13,7 +13,7 @@ import { TriChip } from './ds/tri-chip'
 import { useHydrated } from './kit/fetch-form'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
-import { SelectField, TextField } from './person-parts'
+import { SelectField, ActionTextField } from './person-parts'
 import { ONLY_OURS } from './only-ours.copy'
 import { movedSteps } from './preset-summary'
 import { SESSIONS } from './sessions.copy'
@@ -191,7 +191,7 @@ function DefaultsFields({ defaults }: { defaults: HouseholdDefaults }) {
         options={CHILD_OPTIONS}
         defaultValue={text(defaults.child) ?? ''}
       />
-      <TextField
+      <ActionTextField
         name="duracao"
         type="number"
         min={1}
@@ -199,21 +199,21 @@ function DefaultsFields({ defaults }: { defaults: HouseholdDefaults }) {
         hint={form.durationHint}
         defaultValue={text(defaults.maxDuration)}
       />
-      <TextField
+      <ActionTextField
         name="desde"
         {...year}
         label={form.since}
         hint={form.yearHint}
         defaultValue={text(defaults.since)}
       />
-      <TextField
+      <ActionTextField
         name="ate"
         {...year}
         label={form.until}
         hint={form.yearHint}
         defaultValue={text(defaults.until)}
       />
-      <TextField
+      <ActionTextField
         name="idioma"
         label={form.language}
         hint={form.languageHint}
