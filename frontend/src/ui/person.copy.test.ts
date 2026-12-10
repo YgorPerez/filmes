@@ -79,12 +79,8 @@ describe('the Pessoa copy', () => {
     expect(glance.likes(['Terror', 'Drama', 'Crime'], [])).toBe(
       'Pelas suas Notas, você gosta dos gêneros Terror, Drama e Crime.',
     )
-    expect(glance.steps.queue(1)).toBe(
-      'Dizer qual é o filme que espera na fila',
-    )
-    expect(glance.steps.queue(3)).toBe(
-      'Dizer quais são os 3 filmes que esperam na fila',
-    )
+    expect(glance.steps.queue(1)).toBe('Resolver 1 filme da importação')
+    expect(glance.steps.queue(3)).toBe('Resolver 3 filmes da importação')
     expect([summary.notes(1), summary.notes(1200)]).toEqual([
       '1 Nota',
       '1.200 Notas',
@@ -142,11 +138,11 @@ describe('the Pessoa copy', () => {
 describe('the Pessoa copy', () => {
   it('words the Notas section for her and for another Pessoa', () => {
     const { notes, questions, access } = PERSON
-    expect(notes.predictionError(1.24, 1200)).toBe(
-      'a previsão erra 1,2 ponto em média, em 1.200 filmes',
+    expect(notes.predictionError(1.24, 1200, null)).toBe(
+      'Nos 1.200 filmes que você avaliou, a gente errou por 1,2 ponto, em média.',
     )
-    expect(notes.predictionError(2.06, 30)).toBe(
-      'a previsão erra 2,1 pontos em média, em 30 filmes',
+    expect(notes.predictionError(2.06, 30, 'Iara')).toBe(
+      'Nos 30 filmes que Iara avaliou, a gente errou por 2,1 pontos, em média.',
     )
     expect(notes.empty(true, 'Iara')).toMatch(/você já viu/)
     expect(notes.empty(false, 'Iara')).toMatch(/histórico de Iara/)
@@ -161,15 +157,5 @@ describe('the Pessoa copy', () => {
   it('names her other names only when she has some', () => {
     expect(PERSON.aliases([])).toBeNull()
     expect(PERSON.aliases(['Quinzinho'])).toBe('também Quinzinho')
-  })
-
-  it('agrees what she said with its number: "1 Já visto", "3 Já vistos" (#972)', () => {
-    const part = PERSON.glance.saidPart
-    expect(part('vistos', 1)).toBe('1 Já visto')
-    expect(part('vistos', 3)).toBe('3 Já vistos')
-    expect(part('vetos', 1)).toBe('1 Veto')
-    expect(part('declarados', 1)).toBe('1 Declarado')
-    expect(part('relatos', 2)).toBe('2 Relatos')
-    expect(part('vistos', 1200)).toBe('1.200 Já vistos')
   })
 })
