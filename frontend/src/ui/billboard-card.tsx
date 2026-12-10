@@ -44,7 +44,8 @@ import { titlePath } from '#/content/paths'
 // TMDB knows the film (#482), "Por que cada um
 // vai gostar", opened by each Presente's Nota prevista (#326), and, while
 // the Session takes a reply, the marks (`billboard-card-marks.tsx`). A grid:
-// the case on the left (112px, 160px from 560px), the header on the right;
+// the case on the left (112px, 160px from 560px, 240px from 900px, where
+// the Cartaz has the wide column, #1427), the header on the right;
 // "Por que" and the marks across below, each opened by a rule, "Por
 // que" going up under the chips from 560px. The state is the Cartaz's (`billboard.tsx`). Inside a
 // section by Motivo (#183) the title is a level below the section's.
@@ -119,7 +120,7 @@ function Poster({
               <TmdbImage
                 src={film.poster}
                 kind="poster"
-                sizes="(min-width: 560px) 160px, 112px"
+                sizes="(min-width: 900px) 240px, (min-width: 560px) 160px, 112px"
                 load={first ? 'priority' : 'lazy'}
                 alt={card.poster(film.title)}
                 onError={() => setBroken(true)}
@@ -724,7 +725,7 @@ export function BillboardCard({
     <article
       aria-labelledby={`filme-${film.id}`}
       data-swap={marks?.swap || undefined}
-      className="group/card grid grid-cols-[112px_1fr] content-start gap-xl rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_1fr]"
+      className="group/card grid grid-cols-[112px_1fr] content-start gap-xl rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_1fr] min-[900px]:grid-cols-[240px_1fr] min-[900px]:gap-x-2xl"
     >
       <Poster
         film={film}

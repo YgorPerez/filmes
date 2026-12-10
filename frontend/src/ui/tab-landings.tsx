@@ -20,28 +20,37 @@ import { TAB_LANDINGS } from './tab-landings.copy'
 
 const { today, explore, friends, you } = TAB_LANDINGS
 
-/** A landing's column and room: the design system's canvas under it. */
+/** A landing's column and room: the design system's canvas under it.
+ * From 900px the wide column, with the lists two by two beside each other
+ * and `top` (a search) across both, so the right half is not empty
+ * (#1427). */
 function Landing({
   title,
   lead,
+  top,
   children,
 }: {
   title: string
   /** Under the title: the e-mail she entered with, on Você. */
   lead?: ReactNode
+  /** Over the lists, the width of both columns. */
+  top?: ReactNode
   children: ReactNode
 }) {
   // The page's `main`, so a screen reader jumps to it (#1060).
   return (
     <main className="bg-canvas font-ui text-fg">
-      <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:pt-10">
+      <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:max-w-wide min-[900px]:pt-10">
         <header>
           <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
             {title}
           </h1>
           {lead && <p className="mt-1 text-body-m text-fg-2">{lead}</p>}
         </header>
-        {children}
+        {top}
+        <div className="flex flex-col gap-6 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-8">
+          {children}
+        </div>
       </div>
     </main>
   )
@@ -84,8 +93,7 @@ export function ExploreLanding({
   arrivals: boolean
 }) {
   return (
-    <Landing title={explore.title}>
-      {search}
+    <Landing title={explore.title} top={search}>
       <LinkList
         title={explore.places}
         items={[
@@ -112,27 +120,7 @@ export function ExploreLanding({
 export function FriendsLanding({ handle }: { handle: string }) {
   const perfil = `/u/${encodeURIComponent(handle)}`
   return (
-    <Landing title={friends.title}>
-      <form method="get" action="/feed" className="flex items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <TextField
-            type="search"
-            name="pessoa"
-            label={friends.findPeople.label}
-            icon="search"
-            autoComplete="off"
-          />
-        </div>
-        <button
-          type="submit"
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'min-h-12',
-          })}
-        >
-          {friends.findPeople.button}
-        </button>
-      </form>
+    <Landing title={friends.title} top={<FindPeople />}>
       <LinkList
         title={friends.follow}
         items={[
@@ -141,15 +129,43 @@ export function FriendsLanding({ handle }: { handle: string }) {
           { href: `${perfil}/seguidores`, ...friends.followers },
         ]}
       />
-      <LinkList
-        title={friends.watchWith}
-        items={[{ href: '/pessoas', ...friends.people }]}
-      />
-      <LinkList
-        title={friends.safety}
-        items={[{ href: BLOCKED_PATH, ...friends.blocked }]}
-      />
+      <div className="flex flex-col gap-6">
+        <LinkList
+          title={friends.watchWith}
+          items={[{ href: '/pessoas', ...friends.people }]}
+        />
+        <LinkList
+          title={friends.safety}
+          items={[{ href: BLOCKED_PATH, ...friends.blocked }]}
+        />
+      </div>
     </Landing>
+  )
+}
+
+/** Amigos' search for someone to follow: a GET to the Feed. */
+function FindPeople() {
+  return (
+    <form method="get" action="/feed" className="flex items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <TextField
+          type="search"
+          name="pessoa"
+          label={friends.findPeople.label}
+          icon="search"
+          autoComplete="off"
+        />
+      </div>
+      <button
+        type="submit"
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'min-h-12',
+        })}
+      >
+        {friends.findPeople.button}
+      </button>
+    </form>
   )
 }
 
@@ -196,20 +212,29 @@ export function YouLanding({
           { href: '/meu-gosto/importar', ...you.imports },
         ]}
       />
-      <LinkList
-        title={you.record}
-        items={[
-          { href: '/diario', ...you.diary },
-          { href: '/listas', ...you.lists },
-          { href: stats, ...you.stats },
-          { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
-          { href: '/casas', ...you.households },
-        ]}
-      />
-      <LinkList title={you.settings} items={settingsLinks(admin, pushFailing)}>
-        <InstallRow />
-      </LinkList>
-      <Logout />
+      {/* The longest list owns the right column on a desktop, so her
+          settings sit under her taste with no hole between (#1427). */}
+      <div className="min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1">
+        <LinkList
+          title={you.record}
+          items={[
+            { href: '/diario', ...you.diary },
+            { href: '/listas', ...you.lists },
+            { href: stats, ...you.stats },
+            { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
+            { href: '/casas', ...you.households },
+          ]}
+        />
+      </div>
+      <div className="flex flex-col gap-6">
+        <LinkList
+          title={you.settings}
+          items={settingsLinks(admin, pushFailing)}
+        >
+          <InstallRow />
+        </LinkList>
+        <Logout />
+      </div>
     </Landing>
   )
 }
