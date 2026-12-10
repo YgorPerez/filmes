@@ -601,6 +601,7 @@ type RatingPageProps = {
   search: RatingModeSearch
   onSearch?: (next: RatingModeSearch) => void
   onUnsaved?: (unsaved: boolean) => void
+  sagas?: ReactNode
 }
 
 /** The mode's title, its lead and, on a keyboard, its keys. */
@@ -627,6 +628,7 @@ function RatingPage({
   search,
   onSearch,
   onUnsaved,
+  sagas,
 }: RatingPageProps) {
   const state = useDraft(
     view.person,
@@ -649,6 +651,7 @@ function RatingPage({
       <Whose view={view} given={state.given} />
       {view.askAge && <AgeAsk view={view} />}
       <Answer search={search} />
+      {sagas}
       <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">
         <GalleryFilterBar
           options={gallery.options}
@@ -682,6 +685,7 @@ export function GalleryRatingScreen({
   search,
   onSearch,
   onUnsaved,
+  sagas,
 }: {
   /** The first page's: whose taste, or why not. */
   view: RatingModeView
@@ -694,6 +698,7 @@ export function GalleryRatingScreen({
   onSearch?: (next: RatingModeSearch) => void
   /** Whether the draft holds anything, for the route's leave question. */
   onUnsaved?: (unsaved: boolean) => void
+  sagas?: ReactNode
 }) {
   if (view.kind === 'refused')
     return <Plain title={GALLERY_RATING.refusals[view.reason]} />
@@ -712,6 +717,7 @@ export function GalleryRatingScreen({
       search={search}
       onSearch={onSearch}
       onUnsaved={onUnsaved}
+      sagas={sagas}
     />
   )
 }

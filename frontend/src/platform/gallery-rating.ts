@@ -56,7 +56,7 @@ type Whose =
   | { readonly kind: 'refused'; readonly reason: RatingModeRefusal }
 
 /** Whose taste `pessoa` names, if the Dono `viewer` may rate for her. */
-async function whose(
+export async function whoseRating(
   engine: Engine,
   viewer: Viewer,
   pessoa: string | undefined,
@@ -85,7 +85,7 @@ export async function ratingModePage(
   search: RatingModeSearch,
   cursor?: string,
 ): Promise<RatingModeView> {
-  const found = await whose(engine, viewer, search.pessoa)
+  const found = await whoseRating(engine, viewer, search.pessoa)
   if (found.kind === 'refused')
     return found.reason === 'dono' || found.reason === 'pessoa'
       ? { kind: 'refused', reason: found.reason }
@@ -136,7 +136,7 @@ export async function rateModeAction(
     seeOther(ratingModeHref({ ...search, ...answer }, RATING_MODE_PATH))
   const draft = parseRatingMode(await request.formData())
   if (draft === null) return back({ erro: 'pedido' })
-  const found = await whose(engine, poster, search.pessoa)
+  const found = await whoseRating(engine, poster, search.pessoa)
   if (found.kind === 'refused') return back({ erro: found.reason })
   const outcome = await engine.run(
     personRate({

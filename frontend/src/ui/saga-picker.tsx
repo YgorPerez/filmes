@@ -5,7 +5,7 @@ import { FilmCover } from './session-marks'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { KitIcon as Icon } from './kit/icon'
-import { PostForm } from './kit/post-form'
+import { PostAnswers, PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
 import { CHOSEN_CHECKED } from './ds/chosen'
@@ -195,8 +195,14 @@ function SagaCovers({
 
 /** One film of the opened saga: checked, unless she has it already; its
  * Nota folded under it, on the shared Escala de nota. */
-function SagaFilmRow({ film }: { film: SagaChoice['films'][number] }) {
-  const name = COPY.year(film.title, film.year)
+function SagaFilmRow({
+  film,
+  name,
+}: {
+  film: SagaChoice['films'][number]
+  name?: string
+}) {
+  const title = COPY.year(film.title, film.year)
   return (
     <li className="flex flex-col gap-xs border-line not-first:border-t not-first:pt-sm">
       <label
@@ -211,10 +217,10 @@ function SagaFilmRow({ film }: { film: SagaChoice['films'][number] }) {
           className="size-5 shrink-0 accent-brand"
         />
         <span className="min-w-0 flex-1">
-          <span className="block text-pretty">{name}</span>
+          <span className="block text-pretty">{title}</span>
           {film.seen && (
             <span className="block text-caption font-normal text-fg-2">
-              {COPY.seen}
+              {COPY.seen(name)}
             </span>
           )}
         </span>
@@ -231,7 +237,7 @@ function SagaFilmRow({ film }: { film: SagaChoice['films'][number] }) {
           <div className="pt-xs">
             <RatingScale
               name={`nota-${film.id}`}
-              label={COPY.rating(name)}
+              label={COPY.rating(title)}
               none={COPY.noRating}
               ends={false}
             />
@@ -251,10 +257,14 @@ function ChosenSaga({
   saga,
   action,
   onBack,
+  name,
+  saveFailed,
 }: {
   saga: SagaChoice
   action: string
   onBack: () => void
+  name?: string
+  saveFailed: boolean
 }) {
   const [empty, setEmpty] = useState(false)
   return (
@@ -279,13 +289,14 @@ function ChosenSaga({
             {saga.label}
           </h3>
           <p className="max-w-[60ch] text-pretty text-fg-2">
-            {COPY.chosenLead}
+            {COPY.chosenLead(name)}
           </p>
           <ul className="flex flex-col gap-sm">
             {saga.films.map((film) => (
-              <SagaFilmRow key={film.id} film={film} />
+              <SagaFilmRow key={film.id} film={film} name={name} />
             ))}
           </ul>
+          {saveFailed && <Alert>{COPY.saveFailed}</Alert>}
           {empty && <Alert>{COPY.nothing}</Alert>}
           <div className="flex flex-wrap items-center gap-md">
             <button type="submit" disabled={busy} className={buttonVariants()}>
@@ -313,15 +324,25 @@ export function SagaPicker({
   loading = false,
   readers,
   action,
+  name,
+  stayOnPage = false,
 }: {
   sagas: ReadonlyArray<SagaCard> | null
   loading?: boolean
   readers: SagaReaders
   /** Where "Pronto" posts. */
   action: string
+  name?: string
+  stayOnPage?: boolean
 }) {
   const list = useSagaList(readers)
   const chosen = useChosenSaga(readers)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const close = () => {
+    setSaveFailed(false)
+    chosen.close()
+  }
   return (
     <section aria-labelledby="sagas" className="flex flex-col gap-md">
       <div className="flex flex-col gap-xs">
@@ -329,17 +350,45 @@ export function SagaPicker({
           {COPY.title}
         </h2>
         {!chosen.chosen && (
-          <p className="max-w-[60ch] text-pretty text-fg-2">{COPY.lead}</p>
+          <p className="max-w-[60ch] text-pretty text-fg-2">
+            {COPY.lead(name)}
+          </p>
         )}
       </div>
       {chosen.chosen ? (
-        <ChosenSaga
-          saga={chosen.chosen}
-          action={action}
-          onBack={chosen.close}
-        />
+        <PostAnswers
+          onAnswer={(to) => {
+            if (!stayOnPage) return false
+            const status = new URLSearchParams(
+              to.split('?')[1]?.split('#')[0],
+            ).get('saga')
+            if (status === 'falha') {
+              setSaveFailed(true)
+              return true
+            }
+            if (status !== 'gravada') return false
+            const label = chosen.chosen?.label
+            return () => {
+              if (label !== undefined) setSaved(COPY.saved(label, name))
+              close()
+            }
+          }}
+        >
+          <ChosenSaga
+            saga={chosen.chosen}
+            action={action}
+            onBack={close}
+            name={name}
+            saveFailed={saveFailed}
+          />
+        </PostAnswers>
       ) : (
         <>
+          {saved && (
+            <p role="status" className="text-fg">
+              {saved}
+            </p>
+          )}
           <SagaCovers
             sagas={sagas}
             loading={loading}

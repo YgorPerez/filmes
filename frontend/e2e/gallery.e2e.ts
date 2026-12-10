@@ -7,7 +7,7 @@
 // of their own test.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { recommend, recommendSession } from '@filmes/engine'
+import { personView, recommend, recommendSession } from '@filmes/engine'
 import { type Locator, type Page } from '@playwright/test'
 import {
   addOwner,
@@ -17,6 +17,7 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  ownName,
   reactHydrated,
   section,
   snap,
@@ -598,4 +599,44 @@ test.describe('without JavaScript', () => {
     await expect(page).toHaveURL(/visto=nao/)
     await farolIsOut(page)
   })
+})
+
+test('Avaliar records a saga and refreshes the child’s Nota count', async ({
+  page,
+}, info) => {
+  const name = ownName('Luna')
+  const slug = name.toLowerCase().replace(' ', '-')
+  await addPerson(name)
+  await loginAsBruno(page)
+  await page.goto(`/pessoas/${slug}`)
+  const age = section(page, 'Idade')
+  await age.getByLabel(/Ano em que nasceu/u).fill('2016')
+  await age.getByRole('button', { name: 'Salvar' }).click()
+  await expect(age).toContainText('tem 9 anos')
+  await page.goto(`/galeria/avaliar?pessoa=${slug}`)
+  await expect(
+    page.getByText('Mais 20 notas e a gente começa a acertar'),
+  ).toBeVisible()
+  const picker = section(page, 'Já vi a saga inteira')
+  const cover = picker.getByRole('button', {
+    name: 'Trilogia do Cais, 4 filmes',
+  })
+  await reactHydrated(cover)
+  await snap(page, info, 'avaliar-saga-capas')
+  await cover.click()
+  const boxes = picker.getByRole('checkbox')
+  await expect(boxes).toHaveCount(4)
+  await boxes.last().uncheck()
+  await picker.getByText('Dar nota', { exact: true }).first().click()
+  await picker.getByRole('radio', { name: 'Nota 8' }).click()
+  await snap(page, info, 'avaliar-saga-nota')
+  await picker.getByRole('button', { name: 'Pronto', exact: true }).click()
+  await expect(picker.getByRole('status')).toHaveText(
+    `Trilogia do Cais: filmes guardados no gosto de ${name}.`,
+  )
+  await expect(
+    page.getByText('Mais 19 notas e a gente começa a acertar'),
+  ).toBeVisible()
+  const view = await engineRun((engine) => engine.run(personView(slug)))
+  expect(view.ratings).toHaveLength(1)
 })
