@@ -358,9 +358,10 @@ test(
     const redone = new RegExp(
       `^Refeito: ${left} saíram, ${arrived} ${arrived === 1 ? 'novo' : 'novos'}\\.`,
     )
-    await expect(
-      page.getByRole('status').filter({ hasText: redone }),
-    ).toBeVisible()
+    // One redo, one notice (#1407): what the acrescentar did, then the
+    // Refeito, said once on the page.
+    await expect(page.getByRole('status').getByText(redone)).toBeVisible()
+    await expect(page.getByText(/^Refeito:/)).toHaveCount(1)
     // The redo's notice says the last acrescentar; the earlier one folds
     // under it (#1407), never on the label.
     await expect(page.getByText('anotação: “nada longo”')).toHaveCount(0)

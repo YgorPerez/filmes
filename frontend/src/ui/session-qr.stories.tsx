@@ -10,10 +10,12 @@ import { QrDialog } from './session-qr-dialog'
 function Owned({
   url,
   code,
+  joined,
   open,
 }: {
   url: string
   code?: string | null
+  joined?: boolean
   open: boolean
 }) {
   const [shown, setShown] = useState(open)
@@ -21,6 +23,7 @@ function Owned({
     <SessionQr
       url={url}
       code={code ?? null}
+      joined={joined}
       open={shown}
       onOpen={() => setShown(true)}
       onClose={() => setShown(false)}
@@ -37,7 +40,9 @@ const meta = {
     onOpen: fn(),
     onClose: fn(),
   },
-  render: ({ url, code, open }) => <Owned url={url} code={code} open={open} />,
+  render: ({ url, code, joined, open }) => (
+    <Owned url={url} code={code} joined={joined} open={open} />
+  ),
 } satisfies Meta<typeof SessionQr>
 
 export default meta
