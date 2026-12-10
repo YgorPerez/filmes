@@ -51,6 +51,16 @@ export const timeOf = (minutes: number | undefined) => {
     : `${minutes}min`
 }
 
+/** The minutes a time typed says: "100", "1h40", "1h", "1:40", "45min";
+ * null when it says none (#1424). */
+export function minutesOf(text: string): number | null {
+  const bare = text.toLowerCase().replace(/\s+/gu, '')
+  const plain = /^(\d+)(?:min|m)?$/u.exec(bare)
+  if (plain) return Number(plain[1])
+  const hours = /^(\d+)(?:h|:)(?:(\d{1,2})(?:min|m)?)?$/u.exec(bare)
+  return hours ? Number(hours[1]) * 60 + Number(hours[2] ?? 0) : null
+}
+
 /** "até 2h", "pelo menos 1h30" (#540), "de 1h30 a 2h"; null with no
  * minutes. */
 export const durationOf = (max: number | undefined, min?: number) => {

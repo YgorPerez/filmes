@@ -46,6 +46,17 @@ export const NewSession: Story = {
 
 export const NewSessionDark: Story = { decorators: [dark] }
 
+/** Nova Sessão with no child marked: no line about the child's rating
+ * (#1424). */
+export const NewSessionNoChild: Story = {
+  args: { withChild: false },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByText(SESSIONS.form.ratingByChild),
+    ).toBeNull()
+  },
+}
+
 /** Editar o pedido: the child's rating is a field here. */
 export const EditRequest: Story = {
   args: {
