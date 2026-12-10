@@ -60,7 +60,7 @@ export const AdditionBoxHydrating: Story = {
   render: () => <Box kept={null} />,
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText(/fica guardado neste navegador/u),
+      within(canvasElement).getByText(/ficam salvas neste navegador/u),
     ).not.toBeVisible()
   },
 }

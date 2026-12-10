@@ -49,7 +49,7 @@ function plainWarning(warning: string, child?: ChildLimit): string {
   const noKey = NO_KEY.exec(warning)
   if (noKey) {
     const cost = noKey[1]!.trim()
-    if (cost === NO_TMDB) return 'Sem capas e sinopses agora.'
+    if (cost === NO_TMDB) return 'Sem capas e sinopses por enquanto.'
     return `Agora, ${cost.replace(/\.$/u, '')}.`
   }
   return warning.replace(NAMED_KEY, 'sem o $1 agora')

@@ -78,7 +78,8 @@ export const PARTICIPATION = {
     dona
       ? 'Umas perguntas rápidas sobre filmes que você já viu.'
       : `Umas perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
-  mine: (vote: 'yes' | 'no') => (vote === 'yes' ? 'você: sim' : 'você: não'),
+  mine: (vote: 'yes' | 'no') =>
+    vote === 'yes' ? 'Você topou' : 'Você recusou',
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */
   arrived: 'chegou depois, votar é opcional',

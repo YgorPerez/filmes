@@ -134,7 +134,6 @@ export const SESSIONS = {
         'Não deu para salvar a resposta agora. Tente de novo daqui a pouco.',
       falha: 'Não deu para salvar. O erro ficou registrado.',
     } satisfies Record<ReplyRefusal, string>,
-    warnings: 'Avisos',
     addition: (text: string) =>
       `Anotei “${text}” nesta Sessão. Para guardar um gosto,`,
     additionLink: 'vá à página da Pessoa.',
@@ -351,8 +350,7 @@ export const SESSIONS = {
     child: 'Criança',
     /** Under a child Programa, as chips (#1103). */
     youngestAge: 'Idade da criança mais nova',
-    youngestAgeLead:
-      'L deixa só os filmes livres; 10 e 12, até essa classificação.',
+    youngestAgeLead: 'L: só filmes livres. 10 ou 12: até essa idade.',
     /** The lead when the chips start on a marked child's age (#1276). */
     youngestAgeOf: (name: string, age: number) =>
       age === 0

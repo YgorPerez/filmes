@@ -747,7 +747,7 @@ describe('the bet record', () => {
     )
     const out = await session(fixture, vars, { attendees: ['bruno'] })
     const explanation =
-      'O histórico de apostas do grupo pediu uma nota prevista mais alta.'
+      'As últimas Apostas não agradaram, então esta precisou de uma nota prevista mais alta.'
     const bet = out.films.find((film) => film.bet)
     expect(bet?.cautiousBet).toBe(true)
     expect(bet?.filmLines).toContainEqual(
