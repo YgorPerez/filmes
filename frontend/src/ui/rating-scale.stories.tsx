@@ -62,6 +62,13 @@ export const FormField: Story = {
  * default; a Nota she picks is the velvet of a choice (#1282). */
 export const Empty: Story = {
   args: { name: 'nota', none: 'sem Nota' },
+  decorators: [
+    (Story) => (
+      <form>
+        <Story />
+      </form>
+    ),
+  ],
   play: async ({ canvasElement }) => {
     const group = within(canvasElement).getByRole('group', {
       name: RATING_SCALE.label,
@@ -81,6 +88,8 @@ export const Empty: Story = {
     await expect(weight(three)).toBeGreaterThanOrEqual(700)
     await expect(weight(none)).toBeLessThan(700)
     await userEvent.click(none)
+    await expect(none).toBeChecked()
+    await expect(three).not.toBeChecked()
     await expect(weight(three)).toBeLessThan(700)
     await expect(weight(none)).toBeLessThan(700)
   },
