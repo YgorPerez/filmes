@@ -17,6 +17,7 @@ import { HouseholdShows } from './household-shows'
 import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonClass } from './ds/button-class'
+import { RemoveFold } from './remove-fold'
 import { Icon } from './ds/icons'
 import { Screen } from './ds/screen'
 import { FIELD } from './kit/field'
@@ -132,31 +133,32 @@ function MemberRow({
       </span>
       {!last && self && <LeaveRow slug={slug} member={member} />}
       {!last && !self && (
-        <ActionForm
-          slug={slug}
-          action="tirar"
-          label={page.removeLabel(member.name)}
-        >
-          {(busy) => (
-            <>
-              <input type="hidden" name="pessoa" value={member.person} />
-              <button
-                type="submit"
-                disabled={busy}
-                aria-label={busy ? undefined : page.removeLabel(member.name)}
-                // Takes her out of the Casa: danger, the one destructive
-                // colour (DESIGN.md), not the neutral outline (#1366).
-                className={buttonClass({ variant: 'danger' })}
-              >
-                <BusyLabel
-                  busy={busy}
-                  label={page.remove}
-                  pending={page.removing}
-                />
-              </button>
-            </>
-          )}
-        </ActionForm>
+        <RemoveFold label={page.remove} what={member.name}>
+          <ActionForm
+            slug={slug}
+            action="tirar"
+            label={page.removeLabel(member.name)}
+          >
+            {(busy) => (
+              <>
+                <input type="hidden" name="pessoa" value={member.person} />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  // Takes her out of the Casa: the confirmation is the
+                  // danger step, the row's Tirar is quiet (#1428).
+                  className={buttonClass({ variant: 'danger' })}
+                >
+                  <BusyLabel
+                    busy={busy}
+                    label={page.removeLabel(member.name)}
+                    pending={page.removing}
+                  />
+                </button>
+              </>
+            )}
+          </ActionForm>
+        </RemoveFold>
       )}
     </li>
   )

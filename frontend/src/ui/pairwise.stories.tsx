@@ -1,7 +1,7 @@
 // A Presente's Pergunta par a par on the Link da Sessão, and the invite to it.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { PairwiseQuestion } from './pairwise'
+import { PairwiseQuestion, PairwiseSkeleton } from './pairwise'
 import { PAIRWISE } from './pairwise.copy'
 
 const LINK = { session: '2026-11-20-teo', token: 'k'.repeat(43), person: 'teo' }
@@ -88,5 +88,15 @@ export const Unavailable: Story = {
   args: { page: null },
   play: async ({ canvasElement }) => {
     await engineOff(canvasElement)
+  },
+}
+
+/** While the pair comes (#1413): the shape, said once to the reader. */
+export const Opening: Story = {
+  render: () => <PairwiseSkeleton />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status').textContent).toBe(
+      'Abrindo a página',
+    )
   },
 }

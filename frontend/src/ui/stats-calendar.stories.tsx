@@ -1,5 +1,5 @@
 // The calendar of the Estatísticas (#621): a year, with its days, months
-// and weeks, under their titles, all time, by year, and a streak of one
+// and weekdays, under their titles, all time, by year, and a streak of one
 // day (#927).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
@@ -38,7 +38,7 @@ const inView = (canvasElement: HTMLElement, name: string, label: string) => {
   return inner.left >= outer.left - 1 && inner.right <= outer.right + 1
 }
 
-/** A year whose last films are in December (#1361): its last weeks and
+/** A year whose last films are in December (#1361): its last
  * months are in view on a phone and on the desktop, never cut by width. */
 export const DecemberYear: Story = {
   args: {
@@ -62,7 +62,6 @@ export const DecemberYear: Story = {
     },
   },
   play: async ({ canvasElement }) => {
-    await expect(inView(canvasElement, 'Filmes por semana', '52')).toBe(true)
     await expect(inView(canvasElement, 'Filmes por mês', 'dez.')).toBe(true)
     await expect(inView(canvasElement, 'Filmes por dia em 2025', 'dez.')).toBe(
       true,

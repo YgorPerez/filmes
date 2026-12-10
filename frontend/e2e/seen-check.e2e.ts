@@ -129,7 +129,7 @@ test('Quim marks three films on the Session link and the next version has none o
     // The three were on her list, and the line says they left (#1226).
     await expect(quim).toHaveURL(/saiu=3/u)
     await expect(quim.getByRole('status').first()).toContainText(
-      '3 filmes saíram da lista: você já viu.',
+      '3 filmes saíram: você já viu.',
     )
     await expect(grid).toHaveCount(0)
     await expectGone(

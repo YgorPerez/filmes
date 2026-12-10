@@ -175,12 +175,13 @@ function KindBody({
 }) {
   const films = stats.totals.films > 0
   const shows = hasShows(stats.shows)
+  const who = own ? null : name
   const noShows = (
     <p className="text-ink-2">{STATS.shows.empty(own, name, year)}</p>
   )
   if (kind === 'films')
     return films ? (
-      <StatsSections stats={stats} year={year} switchHere />
+      <StatsSections stats={stats} year={year} who={who} switchHere />
     ) : (
       noFilms
     )
@@ -197,7 +198,12 @@ function KindBody({
     <>
       <AllTiles stats={stats} />
       {films ? (
-        <StatsSections stats={stats} year={year} switchHere={filmsSwitch} />
+        <StatsSections
+          stats={stats}
+          year={year}
+          who={who}
+          switchHere={filmsSwitch}
+        />
       ) : (
         noFilms
       )}
@@ -250,10 +256,13 @@ export type ShownStats = Omit<PersonStats, 'list' | 'progress' | 'kind'> & {
 function StatsSections({
   stats,
   year,
+  who,
   switchHere,
 }: {
   stats: ShownStats
   year: number | null
+  /** Whose page it is, by name; null is the one looking (#1428). */
+  who: string | null
   /** Whether the page's one switch goes above these rankings. */
   switchHere: boolean
 }) {
@@ -263,7 +272,7 @@ function StatsSections({
       <Tiles totals={stats.totals} />
       <CalendarSlip calendar={stats.calendar} year={year} />
       <Ratings ratings={stats.ratings} />
-      <CrowdSlip crowd={stats.crowd} />
+      <CrowdSlip crowd={stats.crowd} who={who} />
       <Decades decades={stats.decades} />
       {switchHere && rankings.length > 0 && <RankingViewSwitch />}
       {rankings.map(({ id, title, ranking }) => (

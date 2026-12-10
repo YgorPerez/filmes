@@ -453,7 +453,6 @@ export const ManyPresentes: Story = {
     film: {
       ...FILM,
       withoutFact: ['quim'],
-      coverage: 'motivo para 5 dos 6',
       predictedRatings: [
         { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
         { person: 'iara', value: 10, text: '10,0', raters: 3 },
@@ -473,6 +472,80 @@ export const ManyPresentes: Story = {
       await expect(box.left).toBeGreaterThanOrEqual(card.left)
       await expect(box.right).toBeLessThanOrEqual(card.right)
     }
+  },
+}
+
+/** Three Presentes (#1405): Bruno's only line weighs against it, Iara
+ * has a reason and Teo only a Nota prevista. Each has a row, Teo's "sem
+ * fato", and the count counts Iara alone. */
+export const ThreePresentes: Story = {
+  args: {
+    people: [BRUNO!, IARA!, MORE[3]!],
+    film: {
+      ...FILM,
+      lines: [
+        {
+          people: ['iara'],
+          strength: 'strong',
+          text: 'deu 10 de 10 a Maré Baixa',
+          source: null,
+          against: false,
+        },
+        {
+          people: ['bruno'],
+          strength: 'strong',
+          text: 'já viu',
+          source: 'Letterboxd do Bruno',
+          against: true,
+        },
+      ],
+      withoutFact: ['teo'],
+      seen: ['bruno'],
+      predictedRatings: [
+        { person: 'iara', value: 8.31, text: '8,3', raters: 12 },
+        { person: 'teo', value: 7.06, text: '7,1', raters: 4 },
+      ],
+    },
+  },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const rows = within(
+      canvas.getByRole('list', { name: 'Por que cada um vai gostar' }),
+    ).getAllByRole('listitem')
+    await expect(rows).toHaveLength(3)
+    await expect(
+      canvas.getByText('Teo: sem fato sobre este filme'),
+    ).toBeVisible()
+    await expect(canvas.getByText('motivo para 1 de 3')).toBeVisible()
+  },
+}
+
+/** A Presente alone (#1405): "Por que você vai gostar", with no count. */
+export const Alone: Story = {
+  args: {
+    people: [BRUNO!],
+    film: {
+      ...FILM,
+      lines: [
+        {
+          people: ['bruno'],
+          strength: 'strong',
+          text: 'deu 10 de 10 a Maré Baixa',
+          source: null,
+          against: false,
+        },
+      ],
+      predictedRatings: [
+        { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
+      ],
+    },
+  },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Por que você vai gostar')).toBeVisible()
+    await expect(canvas.queryByText(/^motivo para/)).toBeNull()
   },
 }
 
