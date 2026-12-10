@@ -8,7 +8,7 @@ import {
   type ImportRefusal,
 } from '#/content/import-action'
 import type { CsvPreviewer } from '#/content/csv-map'
-import { personPath, QUEUE_PATH } from '#/content/paths'
+import { exportPath, personPath, QUEUE_PATH } from '#/content/paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
@@ -30,13 +30,7 @@ import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TraktReadNow, TraktSync, type TraktLinkView } from './trakt-sync'
 import { BusyLabel } from './kit/busy-label'
-import {
-  ImdbExport,
-  LetterboxdExport,
-  TraktSend,
-  type ExportList,
-} from './import-export'
-import { MyDataDownload } from './my-data'
+import type { ExportList } from './import-export'
 
 const COPY = PERSON_IMPORTS
 
@@ -45,7 +39,8 @@ const COPY = PERSON_IMPORTS
 export type PersonImportsView = PersonImports & {
   own: boolean
   traktLink?: Omit<TraktLinkView, 'user'>
-  /** Her Listas, on her own page: each one's Letterboxd CSV (#1301). */
+  /** Her Listas, on her own page: each one's Letterboxd CSV, on Levar
+   * daqui (#1301, #1421). */
   lists?: readonly ExportList[]
 }
 
@@ -73,13 +68,16 @@ export type ImportDoneView = {
   outside?: number
 }
 
-/** A Pessoa's imports (`importsPath`). Once something came in, what came
- * in goes first (#274): the counts in her words, the films that wait for
- * her in the queue with "Dizer qual é", the files, and the forms under
- * "Importar de novo", open (#932). Before that, the forms are the page: the
- * guided Letterboxd flow (#270: the data page, the ZIP once, the profile
- * after) and the other sites' upload (Trakt, IMDb, Simkl and the TV Time
- * backup, told apart by what the file holds). A refusal shows under the
+/** A Pessoa's imports (`importsPath`). The page asks where her Notas come
+ * from, one row per source, each opening its own steps, one at a time
+ * (#1421): the guided Letterboxd flow (#270: the data page, the ZIP once,
+ * the profile after), Trakt, and the other sites with any CSV (IMDb,
+ * Simkl, Netflix and the TV Time backup, told apart by what the file
+ * holds). Once something came in, what came in goes first (#274): the
+ * counts in her words, the films that wait for her in the queue, the
+ * files, then the sources; right after an import, the sources fold under
+ * "Importar mais" (#1421). Levar daqui is linked once, at the foot. A
+ * refusal shows under the
  * form that was sent (`refusedIn`), with its field marked. Every form is
  * a plain POST (the upload multipart) that comes back here; with the
  * JavaScript, by `fetch`, without a reload (#240). `page` is `'unknown'`
@@ -160,8 +158,8 @@ function ImportsPage({
   const inForm = refusal ? refusedForm(refusal, refusedIn) : undefined
   /** The refusal of `form`, when it is the one refused. */
   const refusedOf = (form: FormName) => (inForm === form ? refusal : undefined)
-  const forms = (
-    <Forms
+  const sources = (
+    <Sources
       slug={slug}
       page={page}
       refusedOf={refusedOf}
@@ -177,17 +175,25 @@ function ImportsPage({
         feedback={feedback}
         notes={`${personPath(slug, page.own)}#notas`}
       />
-      {page.imports.length > 0 ? (
-        <>
-          <Results slug={slug} page={page} />
-          <Files slug={slug} page={page} />
-          <Again>{forms}</Again>
-        </>
+      {page.imports.length > 0 && <Results slug={slug} page={page} />}
+      {/* Right after an import, the result and its queue are the page;
+          the sources wait folded (#1421). */}
+      {done ? (
+        <FoldRow summary={COPY.sources.more}>{sources}</FoldRow>
       ) : (
-        forms
+        sources
       )}
-      {/* Everything her Conta holds, at the end (#1301). */}
-      {page.own && <MyDataDownload />}
+      {page.imports.length > 0 && <Files slug={slug} page={page} />}
+      <a
+        href={exportPath(slug, page.own)}
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
+      >
+        {COPY.sources.toExport}
+        <RowArrow />
+      </a>
     </>
   )
 }
@@ -227,30 +233,23 @@ function PageFeedback({
   )
 }
 
-/** "Importar de novo": the source cards under the results, open, each
- * with its name and steps, so the other sites stay in sight after the
- * first import (#932; they were folded, #274). */
-function Again({ children }: { children: ReactNode }) {
-  return (
-    <section
-      aria-labelledby="importar-de-novo"
-      className="flex flex-col gap-xl"
-    >
-      <h2
-        id="importar-de-novo"
-        className="font-display text-step-title border-t border-dashed border-rule pt-2xl"
-      >
-        {COPY.results.again}
-      </h2>
-      {children}
-    </section>
-  )
-}
-
 type Refused = (form: FormName) => ImportRefusal | undefined
 
-/** The two ways in: Letterboxd, guided, and the other sites. */
-function Forms({
+/** Which source row a refused form opens. */
+const SOURCE_OF: Readonly<Record<FormName, 'letterboxd' | 'trakt' | 'outro'>> =
+  {
+    letterboxd: 'letterboxd',
+    perfil: 'letterboxd',
+    trakt: 'trakt',
+    'trakt-zip': 'trakt',
+    outro: 'outro',
+    csv: 'outro',
+  }
+
+/** "De onde vêm as suas notas?" (#1421): one row per source, each opening
+ * its own steps, one at a time; the one whose form came back refused
+ * opens. */
+function Sources({
   slug,
   page,
   refusedOf,
@@ -263,43 +262,60 @@ function Forms({
   feedback?: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
 }) {
+  const { sources } = COPY
+  const refused = (Object.keys(SOURCE_OF) as FormName[]).find(
+    (form) => refusedOf(form) !== undefined,
+  )
+  const open = refused === undefined ? undefined : SOURCE_OF[refused]
   const csvRefused = refusedOf('csv')
   const traktRefused = refusedOf('trakt')
-  const otherRefused = refusedOf('outro')
   return (
-    <div ref={feedback} className="flex flex-col gap-3xl">
-      <LetterboxdGuide slug={slug} page={page} refusedOf={refusedOf} />
-      {/* One Trakt slip (#274): the account or the profile, the ZIP
-          folded under them. */}
-      <TraktSync
-        slug={slug}
-        name={page.name}
-        own={page.own}
-        link={{
-          ...(page.traktLink ?? { available: false, connected: false }),
-          user: traktUser(page),
-        }}
-        refusal={traktRefused && COPY.refusals[traktRefused]}
-        zip={<TraktZip slug={slug} refused={refusedOf('trakt-zip')} />}
-        zipOpen={refusedOf('trakt-zip') !== undefined}
-        send={
-          page.own && (
-            <TraktSend
+    <section
+      aria-labelledby="de-onde"
+      className="flex flex-col gap-xs rounded-card border border-rule bg-surface p-xl"
+    >
+      <h2 id="de-onde" className="font-display text-title">
+        {sources.title(page.name, page.own)}
+      </h2>
+      <div ref={feedback} className="flex flex-col">
+        <FoldRow
+          name="fonte"
+          summary={sources.letterboxd}
+          rule={false}
+          open={open === 'letterboxd'}
+        >
+          <LetterboxdGuide slug={slug} page={page} refusedOf={refusedOf} />
+        </FoldRow>
+        <FoldRow name="fonte" summary={sources.trakt} open={open === 'trakt'}>
+          {/* One Trakt slip (#274): the account or the profile, the ZIP
+              folded under them. */}
+          <TraktSync
+            slug={slug}
+            name={page.name}
+            own={page.own}
+            link={{
+              ...(page.traktLink ?? { available: false, connected: false }),
+              user: traktUser(page),
+            }}
+            refusal={traktRefused && COPY.refusals[traktRefused]}
+            zip={<TraktZip slug={slug} refused={refusedOf('trakt-zip')} />}
+            zipOpen={refusedOf('trakt-zip') !== undefined}
+            inFold
+          />
+        </FoldRow>
+        <FoldRow name="fonte" summary={sources.other} open={open === 'outro'}>
+          <OtherSites slug={slug} refused={refusedOf('outro')} />
+          {previewCsv && (
+            <CsvMapper
               slug={slug}
-              connected={page.traktLink?.connected === true}
+              preview={previewCsv}
+              refused={csvRefused && COPY.refusals[csvRefused]}
+              plain
             />
-          )
-        }
-      />
-      <OtherSites slug={slug} refused={otherRefused} />
-      {previewCsv && (
-        <CsvMapper
-          slug={slug}
-          preview={previewCsv}
-          refused={csvRefused && COPY.refusals[csvRefused]}
-        />
-      )}
-    </div>
+          )}
+        </FoldRow>
+      </div>
+    </section>
   )
 }
 
@@ -734,7 +750,7 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
       {rss && <RssSync slug={slug} own={page.own} rss={rss} />}
       {lines.length > 0 && (
         <div
-          className={`flex flex-col gap-xs ${letterboxd ? 'border-t border-dashed border-rule pt-lg' : ''}`}
+          className={`flex flex-col gap-xs ${letterboxd ? 'border-t border-rule pt-lg' : ''}`}
         >
           <p className="text-meta text-ink-2">{results.siteLead}</p>
           <ul className="flex flex-col gap-xs">
@@ -781,7 +797,7 @@ function Step({
   children: ReactNode
 }) {
   return (
-    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-dashed [&+li]:border-rule">
+    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-rule">
       <span
         aria-hidden="true"
         className="grid size-7 shrink-0 place-items-center rounded-round border-(length:--border-width-stroke) border-ink font-display text-price-compact text-ink"
@@ -813,7 +829,13 @@ function LetterboxdGuide({
 }) {
   const { letterboxd: guide } = COPY
   return (
-    <Section id="letterboxd" title={guide.title} lead={guide.lead}>
+    <Section
+      id="letterboxd"
+      title={guide.title}
+      lead={guide.lead}
+      plain
+      titleHidden
+    >
       <ol className="flex flex-col">
         <Step n={1} title={guide.open.title}>
           <p className="text-evidence text-ink-2">{guide.open.text}</p>
@@ -843,10 +865,6 @@ function LetterboxdGuide({
           <Rss slug={slug} page={page} refused={refusedOf('perfil')} />
         </Step>
       </ol>
-      <LetterboxdExport
-        slug={slug}
-        lists={page.own ? (page.lists ?? []) : []}
-      />
     </Section>
   )
 }
@@ -975,7 +993,7 @@ function OtherSites({
 }) {
   const { other, picker } = COPY
   return (
-    <Section id="outros" title={other.title} lead={other.lead}>
+    <Section id="outros" title={other.title} lead={other.lead} plain>
       <ServiceGuides />
       <ImportForm
         slug={slug}
@@ -1005,7 +1023,6 @@ function OtherSites({
           </>
         )}
       </ImportForm>
-      <ImdbExport slug={slug} />
     </Section>
   )
 }

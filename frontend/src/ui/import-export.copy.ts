@@ -1,9 +1,18 @@
-// The export side of Importar e exportar (#1301): what each app's card
-// takes away, and where to put it in the other app.
+// Levar daqui (#1421; the export side of each app's card before, #1301):
+// what each app takes away, and where to put it in the other app.
 
 const films = (n: number) => (n === 1 ? '1 filme' : `${n} filmes`)
 
 export const IMPORT_EXPORT = {
+  screen: {
+    title: (name: string, own: boolean) =>
+      own ? 'Levar daqui' : `Levar daqui: ${name}`,
+    lead: (name: string, own: boolean) =>
+      own
+        ? 'Leve as suas Notas e o que você já viu para outro app.'
+        : `Leve as Notas e os filmes vistos de ${name} para outro app.`,
+    back: 'Importar',
+  },
   /** The heading of each card's export part. */
   title: (app: string) => `Levar para o ${app}`,
   letterboxd: {
