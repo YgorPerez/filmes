@@ -146,7 +146,6 @@ export const GALLERY = {
     mark === null
       ? `Já vi ${title}`
       : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${ratingText(mark)}`}`,
-  seenShort: 'Já vi',
   undo: 'Desfazer',
   actions: 'Mais ações',
   openFilm: 'Abrir a página do filme',

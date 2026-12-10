@@ -2,7 +2,6 @@ import type { SeenSaid } from '#/content/gallery-seen'
 import type { GalleryFilm } from '#/platform/gallery'
 import { GALLERY } from './gallery.copy'
 import { NominateRows, type NominateMenu } from './gallery-nominate-rows'
-import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { MENU_PANEL, MENU_ROW } from './ds/menu-row'
@@ -22,9 +21,14 @@ import { useFilmLinkClick } from './film-view-sheet'
 // (#567, `NominateRows`) joins "Abrir a página do filme". The strip needs the script, as the rating
 // mode's does (#569): without it, no "Já vi"; the menu is a `<details>` and
 // works, opening under the "…" (`sideOf`). "Já vi", "Desfazer" and "…" are
-// each a 44×44px target at least (#931). With the JavaScript, a tap on
+// each a 44px tall target (#931). With the JavaScript, a tap on
 // the poster opens the film's sheet over the grid (#990, `FilmSheetHost`);
-// without it, the page.
+// without it, the page. Since #1368 every card has the same three slots,
+// icons whatever its state, so a row of the grid lines its actions up on
+// one line, 38px wide each to fit a phone's third: Já vi (an eye; a check
+// once she said it), which "Desfazer" takes the place of while there is
+// something to take back; the bookmark (a film only an imported list has
+// keeps its filled bookmark, which does nothing); and the "…".
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -72,6 +76,11 @@ function ImportedList({ list }: { list: string | null }) {
   )
 }
 
+/** One icon slot of a card's row (#1368): 44px tall, 38px wide, so three
+ * fit a phone's column of the grid on one line. */
+const SLOT =
+  'inline-flex h-11 w-9.5 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink'
+
 /** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
  * beside "Já vi", a toggle for her Lista do filmes. A film only an
  * imported list has gets none: the menu says where to take it off. */
@@ -82,7 +91,15 @@ function WantToWatch({
   list: string | null
   onList?: () => void
 }) {
-  if (!onList || (list !== null && list !== 'filmes')) return null
+  if (list !== null && list !== 'filmes')
+    // An imported list's film: the slot stays, the bookmark filled, and
+    // the "…" says where to take it off.
+    return (
+      <span aria-hidden className={cx(SLOT, 'cursor-default text-fg-2')}>
+        <Icon name="bookmark" size={20} filled />
+      </span>
+    )
+  if (!onList) return null
   const on = list === 'filmes'
   return (
     <button
@@ -90,7 +107,7 @@ function WantToWatch({
       aria-pressed={on}
       aria-label={GALLERY.wantToWatch}
       onClick={onList}
-      className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink"
+      className={cx(SLOT, 'text-brand-ink')}
     >
       <Icon name="bookmark" size={20} filled={on} />
     </button>
@@ -143,7 +160,12 @@ function Actions({
       }}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="inline-flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
+      <summary
+        className={cx(
+          SLOT,
+          'list-none text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden',
+        )}
+      >
         <Icon name="more" size={22} />
         <span className="sr-only">{GALLERY.actions}</span>
       </summary>
@@ -190,13 +212,8 @@ type RowProps = {
   nominate?: NominateMenu
 }
 
-/** The quiet actions of a card: a word in the brand's ink, 44px tall. */
-const QUIET = buttonClass({
-  variant: 'quiet',
-  className: 'min-w-11 px-1 text-control-s',
-})
-
-/** "Já vi", "Desfazer" and the "…" menu, under the card. */
+/** Já vi, or Desfazer while there is something to take back, the
+ * bookmark and the "…" menu, under the card. */
 function Row({
   film,
   n,
@@ -211,22 +228,28 @@ function Row({
   return (
     // At the card's foot: a one-line title and a two-line one leave the
     // row's actions on one line across the grid (#1297).
-    <div className="-mx-1 mt-auto flex flex-wrap items-center pt-1">
-      {onSeen && (
+    <div className="-mx-1 mt-auto flex items-center pt-1">
+      {onUndo ? (
         <button
           type="button"
-          aria-expanded={open}
-          aria-label={GALLERY.seenButton(film.title, mark)}
-          onClick={onSeen}
-          className={QUIET}
+          onClick={onUndo}
+          aria-label={GALLERY.undo}
+          className={cx(SLOT, 'text-fg')}
         >
-          {GALLERY.seenShort}
+          <Icon name="undo" size={20} />
         </button>
-      )}
-      {onUndo && (
-        <button type="button" onClick={onUndo} className={QUIET}>
-          {GALLERY.undo}
-        </button>
+      ) : (
+        onSeen && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={GALLERY.seenButton(film.title, mark)}
+            onClick={onSeen}
+            className={cx(SLOT, mark === null ? 'text-fg-2' : 'text-fg')}
+          >
+            <Icon name={mark === null ? 'eye' : 'check'} size={20} />
+          </button>
+        )
       )}
       <span className="ml-auto flex items-center">
         <WantToWatch list={list} onList={onList} />
