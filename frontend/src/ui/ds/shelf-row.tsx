@@ -34,10 +34,12 @@ export function ShelfRow({
   )
 }
 
-/** One card's slot on the shelf: a fixed width, snapping at the start. */
+/** One card's slot on the shelf: a fixed width, snapping at the start.
+ * `relative`, so nothing absolute in a card escapes the row's clip and
+ * widens the page (#1279). */
 export function ShelfItem({ children }: { children: ReactNode }) {
   return (
-    <li className="w-[7.25rem] shrink-0 snap-start min-[600px]:w-36">
+    <li className="relative w-[7.25rem] shrink-0 snap-start min-[600px]:w-36">
       {children}
     </li>
   )
