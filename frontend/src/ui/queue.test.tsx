@@ -146,9 +146,13 @@ describe('QueueScreen', () => {
     const fold = (title: string) =>
       card(title).querySelector('details') as HTMLDetailsElement
     expect(fold('Filme Perdido (2001)').open).toBe(true)
-    expect(within(card('Filme Perdido (2001)')).getByText(QUEUE.which)).toBeTruthy()
+    expect(
+      within(card('Filme Perdido (2001)')).getByText(QUEUE.which),
+    ).toBeTruthy()
     expect(fold('Vento Norte (2020)').open).toBe(false)
-    expect(within(card('Vento Norte (2020)')).getByText(QUEUE.search)).toBeTruthy()
+    expect(
+      within(card('Vento Norte (2020)')).getByText(QUEUE.search),
+    ).toBeTruthy()
   })
 
   it('says “seu gosto” to the logged-in Pessoa and names the others (#932)', () => {
