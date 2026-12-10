@@ -1,6 +1,7 @@
 // The words of the Retrospectiva's share image and of its buttons (#628).
 
 import type { PublicYearInReview } from '@filmes/engine'
+import { ratingText } from './ds/nota'
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -19,7 +20,7 @@ export const YEAR_IN_REVIEW_CARD = {
     `${films(filmCount)} · ${hours(hourCount)}`,
   top: 'As maiores Notas',
   firstAndLast: 'O primeiro e o último',
-  rating: (n: number) => `${count(n)} de 10`,
+  rating: ratingText,
   /** TMDB's name where its posters are (the credits' rule). */
   posters: 'Pôsteres: TMDB',
   share: {

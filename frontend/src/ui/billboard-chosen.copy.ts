@@ -3,6 +3,7 @@
 // 1 to 10 scale of the Já vi (#272).
 
 import { chosenTitle } from './billboard.copy'
+import { ratingText } from './ds/nota'
 
 export const CHOSEN = {
   /** "Filme escolhido", or "Série escolhida" in a show Sessão (#804). */
@@ -12,7 +13,7 @@ export const CHOSEN = {
     year === null ? title : `${title} (${year})`,
   predicted: (rating: string) => `previsto ${rating}`,
   /** Her Nota on the Já vi's scale, said with it (#272). */
-  rating: (rating: string) => `deu ${rating} de 10`,
+  rating: (rating: string) => `deu ${ratingText(rating)}`,
   reaction: { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' },
   /** Her comment in the Feedback, quoted (#272). */
   comment: (text: string) => `“${text}”`,

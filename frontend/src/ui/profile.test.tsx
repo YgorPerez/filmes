@@ -57,7 +57,7 @@ describe('ProfileScreen', () => {
       ]),
     )
     expect(screen.getByText('não lembra quando')).toBeTruthy()
-    expect(screen.getByLabelText('nota 7 de 10').textContent).toBe('7/10')
+    expect(screen.getByLabelText('nota 7 de 10').textContent).toBe('7 de 10')
     expect(screen.getByText('revisto')).toBeTruthy()
     expect(screen.getByText('Dois.')).toBeTruthy()
     expect(screen.getByText('2 curtidas · 1 comentário')).toBeTruthy()

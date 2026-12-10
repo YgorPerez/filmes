@@ -55,7 +55,7 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   const row = entries(page).getByRole('listitem')
   await expect(row).toHaveCount(1)
   await expect(row).toContainText('O Farol de Areia')
-  await expect(row).toContainText('visto em 18 nov 2026 · nota 9')
+  await expect(row).toContainText('visto em 18 nov 2026 · 9 de 10')
   await expect(row).toContainText('A última meia hora, no farol.')
   await snap(page, info, 'diario-lista')
 
@@ -73,7 +73,7 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   await edit.getByRole('button', { name: 'Salvar' }).click()
 
   await expect(notice(page)).toHaveText('Entrada salva.')
-  await expect(row).toContainText('nota 7')
+  await expect(row).toContainText('7 de 10')
   await expect(row.getByText('A última meia hora, no farol.')).toBeHidden()
   await row.getByText('Mostrar spoiler').click()
   await expect(row.getByText('A última meia hora, no farol.')).toBeVisible()

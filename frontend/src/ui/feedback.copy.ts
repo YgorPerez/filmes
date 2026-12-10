@@ -1,4 +1,5 @@
 import type { FeedbackRefusal } from '#/content/feedback-form'
+import { ratingText } from './ds/nota'
 
 export const FEEDBACK = {
   back: 'Voltar',
@@ -56,7 +57,7 @@ export const FEEDBACK = {
     ratings: 'Nota',
     /** Her own Nota from Como foi, kept as hers (#1074). */
     theirOwn: (name: string, rating: number) =>
-      `${name} deu ${rating} de 10 pelo Como foi.`,
+      `${name} deu ${ratingText(rating)} pelo Como foi.`,
     ratingLabel: (name: string) => `Nota de ${name}, de 1 a 10`,
     reports: 'Relato',
     rating: (value: string) => `Nota ${value}`,

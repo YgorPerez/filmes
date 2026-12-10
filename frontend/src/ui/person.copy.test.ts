@@ -5,8 +5,8 @@ import { PERSON } from './person.copy'
 
 describe('the Pessoa copy', () => {
   it('writes a Nota on the 1 to 10 scale', () => {
-    expect(PERSON.ratingText(4.5)).toBe('nota 9')
-    expect(PERSON.ratingText(3.75)).toBe('nota 7,5')
+    expect(PERSON.ratingText(4.5)).toBe('nota 9 de 10')
+    expect(PERSON.ratingText(3.75)).toBe('nota 7,5 de 10')
   })
 
   it('names the source by its service, with the stars of one that rates on 5', () => {

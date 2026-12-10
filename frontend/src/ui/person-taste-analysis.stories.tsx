@@ -44,9 +44,9 @@ export const AnotherPessoa: Story = {
         .map((film) => film.textContent)
         .slice(0, 3),
     ).toEqual([
-      'O Farol de Areia (2012)nota 10',
-      'Maré Baixa (2015)nota 9',
-      'Cidade de Vidro (2018)nota 8',
+      'O Farol de Areia (2012)nota 10 de 10',
+      'Maré Baixa (2015)nota 9 de 10',
+      'Cidade de Vidro (2018)nota 8 de 10',
     ])
     // An item says how many films it has beyond the ten it shows, and a
     // decade is named.
