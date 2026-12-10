@@ -1,25 +1,34 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
+import { useId, useRef, type ReactNode, type RefObject } from 'react'
 import { IconButton } from './button'
 import { cx } from './cx'
+import { useBackdropClose, useDragClose, useModal } from './sheet-behaviour'
 
-// The sheet (#986): the one layer the design system has. On the phone it
-// rises from the bottom: `auto` as tall as its content (a select's
-// options, a confirmation), `full` over the whole screen (the filters).
-// From 900px, `auto` sits in the middle and `full` is a panel on the right,
-// so the results stay in view. It is a native modal `<dialog>`: the focus
-// stays in it, Esc closes it, and the page behind does not scroll. The
-// house lights go down behind it (the scrim fades in, `ds/tokens.css`).
+// The sheet (#986, #1342): the one layer the design system has, the one
+// every screen's sheet is. On the phone it rises from the bottom, never
+// taller than 85% of the screen, with a handle on top: `auto` as tall as
+// its content (a select's options, a confirmation), `tall` at the 85%
+// (a film), `full` over the whole screen (the filters). From 900px, `auto`
+// sits in the middle and `tall` and `full` are a panel on the right, so
+// the results stay in view. It is a native modal `<dialog>`: the focus
+// stays in it and goes back to what opened it, Esc closes it, and the page
+// behind does not scroll (`ds/tokens.css`). It closes by its X, by a tap
+// in the dimmed room and by dragging its top down. The house lights go
+// down behind it (the scrim fades in); with reduced motion it just shows.
 //
 // The header holds the close button, the title and one optional action
-// (Limpar tudo); the body scrolls on its own; the footer stays at the foot,
-// above the phone's safe area.
+// (Limpar tudo); the body scrolls on its own, under the header, so the X
+// stays in view; the footer stays at the foot, above the phone's safe
+// area.
 
-type SheetSize = 'auto' | 'full'
+type SheetSize = 'auto' | 'tall' | 'full'
 
 type SheetProps = {
   open: boolean
   onClose: () => void
-  title: string
+  /** The sheet's name, in its header. Without it, `labelledBy` names the
+   * sheet by a heading of its own content (a film's title). */
+  title?: string
+  labelledBy?: string
   /** One or two sentences under the header that say what the sheet is
    * for: the dialog's accessible description. */
   description?: string
@@ -27,65 +36,58 @@ type SheetProps = {
   /** One action in the header, at the end (Limpar tudo). */
   action?: ReactNode
   footer?: ReactNode
+  /** Dark in both themes, over the swipe's deck (#420). */
+  dark?: boolean
+  /** Inside, the old pieces' colour names read as the room's
+   * (`ds/bridge.css`). */
+  bridge?: boolean
+  /** Takes the focus as it opens (a search field); the sheet itself
+   * without it. */
+  initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
 }
 
-/** Opens the dialog as a modal while `open`, and closes it after. */
-function useModal(ref: RefObject<HTMLDialogElement | null>, open: boolean) {
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog === null) return
-    if (open && !dialog.open) {
-      dialog.showModal?.()
-      // The sheet takes the focus, not its first button: a ring on Fechar
-      // at every opening reads as a selection. The browser leaves it on
-      // the opener when nothing inside asks for it (#1060).
-      if (!dialog.contains(document.activeElement)) dialog.focus()
-    }
-    if (!open && dialog.open) dialog.close?.()
-  }, [ref, open])
+/** The dialog's own place and size, by `size`. */
+const PLACE: Record<SheetSize, string> = {
+  auto: 'mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-[560px] rounded-t-lg min-[900px]:my-auto min-[900px]:rounded-lg',
+  tall: 'mx-auto mt-auto mb-0 h-[85dvh] max-h-none w-full max-w-none rounded-t-lg min-[900px]:m-0 min-[900px]:ml-auto min-[900px]:h-dvh min-[900px]:w-[440px] min-[900px]:rounded-none min-[900px]:border-l min-[900px]:border-line',
+  full: 'm-0 h-dvh max-h-none w-full max-w-none min-[900px]:ml-auto min-[900px]:w-[440px] min-[900px]:border-l min-[900px]:border-line',
 }
 
-/** A tap on the dimmed room behind the sheet (the dialog itself, outside
- * its panel) closes it. */
-function useBackdropClose(
-  ref: RefObject<HTMLDialogElement | null>,
-  onClose: () => void,
-) {
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog === null) return
-    const onClick = (event: MouseEvent) => {
-      if (event.target === dialog) onClose()
-    }
-    dialog.addEventListener('click', onClick)
-    return () => dialog.removeEventListener('click', onClick)
-  }, [ref, onClose])
+/** The panel's height, under the dialog's. */
+const HEIGHT: Record<SheetSize, string> = {
+  auto: 'max-h-[85dvh]',
+  tall: 'h-[85dvh] min-[900px]:h-dvh',
+  full: 'h-dvh',
 }
 
 export function Sheet({
   open,
   onClose,
   title,
+  labelledBy,
   description,
   size = 'auto',
-  action,
-  footer,
-  children,
+  dark = false,
+  bridge = false,
+  initialFocus,
+  ...panel
 }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const describing = useId()
-  useModal(ref, open)
+  useModal(ref, open, initialFocus)
   useBackdropClose(ref, onClose)
+  const drag = useDragClose(ref, onClose)
   return (
     <dialog
       ref={ref}
       // Focusable from the script, never by Tab.
       tabIndex={-1}
-      aria-labelledby={heading}
+      aria-labelledby={title === undefined ? labelledBy : heading}
       aria-describedby={description === undefined ? undefined : describing}
       data-size={size}
+      data-theme={dark ? 'dark' : undefined}
       // Esc: the parent decides, so the sheet stays controlled.
       onCancel={(event) => {
         event.preventDefault()
@@ -93,77 +95,74 @@ export function Sheet({
       }}
       className={cx(
         'ds-sheet bg-raised p-0 font-ui text-fg focus-visible:outline-none',
-        size === 'full'
-          ? 'm-0 h-dvh max-h-none w-full max-w-none min-[900px]:ml-auto min-[900px]:w-[440px] min-[900px]:border-l min-[900px]:border-line'
-          : 'mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-[560px] rounded-t-lg min-[900px]:my-auto min-[900px]:rounded-lg',
+        bridge && 'ds-bridge',
+        PLACE[size],
       )}
     >
-      <SheetPanel
-        size={size}
-        onClose={onClose}
-        title={title}
-        heading={heading}
-        action={action}
-        description={description}
-        describing={describing}
-        footer={footer}
-      >
-        {children}
-      </SheetPanel>
+      <div className={cx('flex flex-col', HEIGHT[size])}>
+        <SheetTop
+          onClose={onClose}
+          title={title}
+          heading={heading}
+          action={panel.action}
+          drag={drag}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+          {description !== undefined && (
+            <p
+              id={describing}
+              className="mb-5 text-body-m text-pretty text-fg-2"
+            >
+              {description}
+            </p>
+          )}
+          {panel.children}
+        </div>
+        {panel.footer && (
+          <footer className="shrink-0 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot">
+            {panel.footer}
+          </footer>
+        )}
+      </div>
     </dialog>
   )
 }
 
-/** The sheet's panel: the handle, the header, the body that scrolls and
- * the footer. */
-function SheetPanel({
-  size,
+/** The sheet's top, what a finger drags down: the handle (on a phone)
+ * and the header, with the X, the title and the action. */
+function SheetTop({
   onClose,
   title,
   heading,
   action,
-  description,
-  describing,
-  footer,
-  children,
-}: Omit<SheetProps, 'open' | 'size'> & {
-  size: SheetSize
+  drag,
+}: {
+  onClose: () => void
+  title: string | undefined
   heading: string
-  describing: string
+  action: ReactNode
+  drag: ReturnType<typeof useDragClose>
 }) {
   return (
     <div
-      className={cx(
-        'flex flex-col',
-        size === 'full' ? 'h-dvh' : 'max-h-[88dvh]',
-      )}
+      {...drag}
+      className="shrink-0 touch-none border-b border-line select-none"
     >
-      {size === 'auto' && (
-        <div
-          aria-hidden="true"
-          className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong min-[900px]:hidden"
-        />
-      )}
-      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-1">
+      <div
+        aria-hidden="true"
+        className="mx-auto mt-2 h-1 w-9 rounded-full bg-line-strong min-[900px]:hidden"
+      />
+      <header className="flex min-h-14 items-center gap-1 px-1">
         <IconButton icon="close" label="Fechar" onClick={onClose} />
-        <h2 id={heading} className="flex-1 truncate text-title-m">
-          {title}
-        </h2>
+        {title === undefined ? (
+          <span className="flex-1" />
+        ) : (
+          <h2 id={heading} className="flex-1 truncate text-title-m">
+            {title}
+          </h2>
+        )}
         {action}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
-        {description !== undefined && (
-          <p id={describing} className="mb-5 text-body-m text-pretty text-fg-2">
-            {description}
-          </p>
-        )}
-        {children}
-      </div>
-      {footer && (
-        <footer className="shrink-0 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot">
-          {footer}
-        </footer>
-      )}
     </div>
   )
 }
