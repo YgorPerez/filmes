@@ -8,7 +8,8 @@ import { DiaryList, type DiaryListEntry } from './diary-list'
 import type { MorePages } from './kit/more-button'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
-import { Alert, PlainNotice, Section } from './person-parts'
+import { Notice } from './ds/notice'
+import { Alert, Section } from './person-parts'
 import { CatalogSearch } from './film-lookup'
 
 /** What the page lists: her entries on the pages read so far (#895). */
@@ -66,7 +67,7 @@ export function DiaryScreen({
 }: DiaryScreenProps) {
   return (
     <Screen title={DIARY.title} lead={DIARY.lead} back={YOU_BACK}>
-      {notice && <PlainNotice>{DIARY.notices[notice]}</PlainNotice>}
+      {notice && <Notice tone="ok">{DIARY.notices[notice]}</Notice>}
       {refusal && <Alert>{DIARY.refusals[refusal]}</Alert>}
       {diary === null ? (
         <Alert>{DIARY.unavailable}</Alert>

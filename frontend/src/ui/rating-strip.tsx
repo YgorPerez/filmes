@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { IconButton } from './ds/button'
+import { RatingEnds } from './rating-scale'
 import { buttonVariants } from './session-actions'
 
 // The 1–10 strip of the Galeria's rating mode (#569): the Nota of the film
@@ -133,7 +134,10 @@ export function RatingStrip({
       className="flex flex-col gap-sm outline-none"
     >
       <Head title={title} onClose={onClose} />
-      <Digits value={value} onRate={onRate} />
+      <div className="flex flex-col gap-1">
+        <Digits value={value} onRate={onRate} />
+        <RatingEnds />
+      </div>
       <div className="flex flex-wrap gap-xs">
         <Option
           label={GALLERY_RATING.seen}

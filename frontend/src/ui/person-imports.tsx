@@ -20,18 +20,11 @@ import { usePostedFeedback } from './kit/posted-feedback'
 import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
+import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
 import { Screen } from './ds/screen'
 import { RowArrow } from './kit/row-arrow'
-import {
-  Alert,
-  Item,
-  Items,
-  Meta,
-  PlainNotice,
-  Section,
-  Submit,
-} from './person-parts'
+import { Alert, Item, Items, Meta, Section, Submit } from './person-parts'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TraktReadNow, TraktSync, type TraktLinkView } from './trakt-sync'
@@ -217,7 +210,7 @@ function PageFeedback({
     <div ref={feedback}>
       {refusal && <Alert>{COPY.refusals[refusal]}</Alert>}
       {done && (
-        <PlainNotice>
+        <Notice tone="ok">
           {COPY.notices[done.notice](done)}
           {(done.changed ?? 0) > 0 && (
             <>
@@ -227,7 +220,7 @@ function PageFeedback({
               </a>
             </>
           )}
-        </PlainNotice>
+        </Notice>
       )}
     </div>
   )

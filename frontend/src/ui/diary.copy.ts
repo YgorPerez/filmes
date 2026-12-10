@@ -1,3 +1,4 @@
+import { SPOILER } from './kit/spoiler-fold.copy'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
 import { weekdayDate } from './dates'
 
@@ -94,7 +95,7 @@ export const DIARY = {
   rated: (n: number) => `nota ${n}`,
   rewatch: 'revisão',
   privateTag: 'só você',
-  showSpoiler: 'Mostrar spoiler',
+  showSpoiler: SPOILER.show,
   /** The next page of a long Diário (#895). */
   more: 'Mais entradas',
   loadingMore: 'Carregando…',

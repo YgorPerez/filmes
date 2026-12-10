@@ -346,7 +346,7 @@ Uma linha do "Por que": três pontos da Força em mark-ink (é a leitura do app)
 
 ### Página do filme
 
-Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (o veludo da tela, de ponta a ponta), as ações de um toque duas a duas e a escala de nota; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. Enquanto carrega, o esqueleto nessa forma.
+Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster: a rota a põe na tela por `ui/film-page.tsx`, a Galeria por `ui/film-view-sheet.tsx`, e a Ficha técnica é `ui/film-view-details.tsx`. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (o veludo da tela, de ponta a ponta), as ações de um toque duas a duas e a escala de nota; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. A Ficha deixa a "Prêmios e listas" as tags que nomeiam um prêmio ou uma lista, e a vírgula de uma lista de nomes nunca começa uma linha. Enquanto carrega, o esqueleto nessa forma.
 
 ### Esqueletos: `skeleton.tsx`
 
