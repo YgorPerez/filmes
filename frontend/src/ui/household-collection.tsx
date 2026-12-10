@@ -81,38 +81,39 @@ function AddForm({ household }: { household: string }) {
         <>
           <input type="hidden" name="acao" value="por" />
           <TargetField name="filme" label={COLLECTION.film} scope="films" />
-          <fieldset className="flex flex-col gap-sm">
-            <legend className="mb-sm font-display text-field-label">
-              {COLLECTION.format}
-            </legend>
-            <div className="flex flex-wrap gap-sm">
-              {(['disco', 'arquivo'] as const).map((value) => (
-                <Option
-                  key={value}
-                  type="radio"
-                  name="formato"
-                  value={value}
-                  defaultChecked={value === 'disco'}
-                >
-                  {COLLECTION.formatChoices[value]}
-                </Option>
-              ))}
-            </div>
-          </fieldset>
-          <button
-            type="submit"
-            disabled={busy}
-            className={buttonClass({
-              variant: 'secondary',
-              className: 'self-start',
-            })}
-          >
-            <BusyLabel
-              busy={busy}
-              label={COLLECTION.add}
-              pending={COLLECTION.adding}
-            />
-          </button>
+          {/* The format and the button on one row (#1461): they wrap
+              only where the row is too narrow for both. */}
+          <div className="flex flex-wrap items-end justify-between gap-md">
+            <fieldset className="flex flex-col gap-sm">
+              <legend className="mb-sm font-display text-field-label">
+                {COLLECTION.format}
+              </legend>
+              <div className="flex flex-wrap gap-sm">
+                {(['disco', 'arquivo'] as const).map((value) => (
+                  <Option
+                    key={value}
+                    type="radio"
+                    name="formato"
+                    value={value}
+                    defaultChecked={value === 'disco'}
+                  >
+                    {COLLECTION.formatChoices[value]}
+                  </Option>
+                ))}
+              </div>
+            </fieldset>
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'secondary' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={COLLECTION.add}
+                pending={COLLECTION.adding}
+              />
+            </button>
+          </div>
         </>
       )}
     </PostForm>
