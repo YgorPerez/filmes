@@ -268,6 +268,9 @@ export function ActionForm({
       method="post"
       action={`/pessoas/${encodeURIComponent(slug)}/acao`}
       aria-label={label}
+      // `formProblem` says what is wrong in Portuguese, under the field: no
+      // browser bubble in English (#1275).
+      noValidate
       onSubmit={(event) => {
         const found = formProblem(new FormData(event.currentTarget))
         setProblem(found)
