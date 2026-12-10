@@ -1,6 +1,15 @@
 import type { FilmMatch } from '@filmes/engine'
 import { YOUR_NOMINATION } from '#/content/nominate-address'
-import { useRef, useState, type ReactNode } from 'react'
+import {
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { CATALOG_SEARCH } from './catalog-search.copy'
+import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './kit/field'
+import { KitIcon } from './kit/icon'
 import type { SearchAnswer } from './kit/film-search'
 import { useSearchCovers } from './kit/search-covers'
 import { Alert } from './kit/status'
@@ -16,6 +25,31 @@ import { BusyLabel } from './kit/busy-label'
 // terror"), from the engine's check, before anyone taps Indicar. The
 // Indicar itself is the screen's: a button that posts in the background,
 // or the plain form before the JavaScript.
+
+/** The Indicação's search field, on the sheet and on the link's page: the
+ * label above, the lens and an example inside (#1458). */
+export function NominateField({
+  className = '',
+  ...input
+}: InputHTMLAttributes<HTMLInputElement> & {
+  ref?: Ref<HTMLInputElement>
+}) {
+  return (
+    <label className={`flex flex-col gap-xs ${className}`}>
+      <span className="text-control-s">{NOMINATE.label}</span>
+      <span className="relative flex">
+        <KitIcon name="search" className={SEARCH_LENS} />
+        <input
+          type="search"
+          autoComplete="off"
+          placeholder={CATALOG_SEARCH.placeholder}
+          className={`${FIELD} ${FIELD_LENS_ROOM} w-full`}
+          {...input}
+        />
+      </span>
+    </label>
+  )
+}
 
 /** Film → why it would not enter; a film that would is not in it. */
 export type NominateRefusals = Readonly<Record<string, string>>

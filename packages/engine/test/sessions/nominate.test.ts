@@ -227,6 +227,24 @@ test('a film a Presente saw names who saw it, not the Restrição (#1077)', asyn
   })
 })
 
+test('a film under the IMDb votes says the minimum, not its votes again (#1458)', async () => {
+  const fixture = useFixture()
+  const { session } = await openWithOthers(fixture)
+
+  const refused = await fixture.run(
+    // 600 votes on the IMDb, under the 1.000 of the minimum.
+    nominateFilm({ session, person: 'bruno', film: 'tt9000106' }),
+    undefined,
+    OWNER,
+  )
+
+  expect(refused.output).toMatchObject({
+    error: {
+      message: 'Curta da Madrugada: poucos votos no IMDb (o mínimo é 1.000)',
+    },
+  })
+})
+
 test('the check says which films of a search would not enter, writing nothing (#1077)', async () => {
   const fixture = useFixture()
   const { session, others } = await openWithOthers(fixture)
