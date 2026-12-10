@@ -384,7 +384,7 @@ O que a tela diz depois de um envio ou sobre ela mesma ("Você segue Ana.", "Est
 
 ### Aviso: `toast.tsx`
 
-Um por vez, acima da barra de abas, em `role="status"`. Uma frase, uma ação quando há ("Desfazer") e Fechar, os dois de 44px. Não fecha sozinho: quem chama decide quando ele sai.
+Um por vez, acima da barra de abas, ou da barra de ação da tela, nunca sobre ela, em `role="status"`. Uma frase, uma ação quando há ("Desfazer") e Fechar, os dois de 44px. O `neutral` é a barra invertida; o `ok` (o Refeito do Cartaz) tem a cara do aviso `ok` da página: raised, fio de 1px e o certo. Não fecha sozinho: quem chama decide quando ele sai.
 
 ### Estado vazio: `empty-state.tsx`
 
