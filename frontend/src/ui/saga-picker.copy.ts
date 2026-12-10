@@ -3,7 +3,8 @@
 
 export const SAGA_PICKER = {
   title: 'Já vi a saga inteira',
-  lead: 'Toque numa saga que você viu: os filmes dela vêm marcados, e você desmarca os que não viu.',
+  lead: (name = 'você') =>
+    `Toque numa saga que ${name} viu: os filmes dela vêm marcados, e você desmarca os que ${name} não viu.`,
   films: (count: number) => (count === 1 ? '1 filme' : `${count} filmes`),
   /** A cover's name for the screen reader. */
   open: (label: string, count: number) =>
@@ -17,16 +18,20 @@ export const SAGA_PICKER = {
   famous: 'Ver as mais conhecidas',
   loading: 'Trazendo as sagas…',
   failed: 'Não deu para trazer as sagas agora.',
-  chosenLead:
-    'Desmarque os filmes que você não viu. Se quiser, dê uma nota a algum deles.',
+  chosenLead: (name = 'você') =>
+    `Desmarque os filmes que ${name} não viu. Se quiser, dê uma nota a algum deles.`,
   year: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
-  seen: 'já está no seu gosto',
+  seen: (name?: string) =>
+    name === undefined ? 'já está no seu gosto' : `já está no gosto de ${name}`,
   rate: 'Dar nota',
   rating: (film: string) => `Nota de ${film}`,
   noRating: 'Sem nota',
   done: 'Pronto',
   sending: 'Guardando…',
   nothing: 'Marque pelo menos um filme.',
+  saved: (saga: string, name?: string) =>
+    `${saga}: filmes guardados ${name === undefined ? 'no seu gosto' : `no gosto de ${name}`}.`,
+  saveFailed: 'Não deu para guardar a saga. Tente de novo.',
   other: 'Escolher outra saga',
 } as const

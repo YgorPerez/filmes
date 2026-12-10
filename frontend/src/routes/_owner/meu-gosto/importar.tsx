@@ -1,3 +1,5 @@
+import { SagaPicker } from '#/ui/saga-picker'
+import { useOwnerSagas } from '#/ui/owner-sagas-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { previewCsv, readImportsPage } from '#/content/imports'
 import { doneOf, importsSearch } from '#/content/imports-search'
@@ -13,6 +15,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/importar')({
 function MyImportsRoute() {
   const { owner } = Route.useRouteContext()
   const search = Route.useSearch()
+  const sagas = useOwnerSagas()
   return (
     <PersonImportsScreen
       slug={owner.person}
@@ -21,6 +24,7 @@ function MyImportsRoute() {
       refusal={search.erro}
       refusedIn={search.de}
       previewCsv={previewCsv}
+      sagas={<SagaPicker {...sagas} stayOnPage />}
     />
   )
 }

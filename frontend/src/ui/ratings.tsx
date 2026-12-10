@@ -129,6 +129,7 @@ export function RatingScreen({
   refusal,
   loadCard,
   loadRatings,
+  sagas,
 }: {
   queue: RatingQueue | null
   search: SearchAnswer | null
@@ -142,6 +143,7 @@ export function RatingScreen({
   loadCard?: LoadCard
   /** Her Notas of the films the live search finds. */
   loadRatings?: LoadRatings
+  sagas?: ReactNode
 }) {
   const { feedback, onAnswer } = usePostedFeedback()
   return (
@@ -170,6 +172,7 @@ export function RatingScreen({
           feedback={refusal ? undefined : feedback}
           loadCard={loadCard}
           loadRatings={loadRatings}
+          sagas={sagas}
         />
       )}
     </Screen>
@@ -284,6 +287,7 @@ type RatingProps = {
   feedback?: RefObject<HTMLDivElement | null>
   loadCard?: LoadCard
   loadRatings?: LoadRatings
+  sagas?: ReactNode
 }
 
 function Rating({
@@ -298,6 +302,7 @@ function Rating({
   feedback,
   loadCard,
   loadRatings,
+  sagas,
 }: RatingProps) {
   const voice = useVoice()
   const sitting = useSitting(queue, settled, onAnswer, voice.clear)
@@ -336,6 +341,7 @@ function Rating({
         }
         rated={current && rated[current.id]}
       />
+      {sagas}
       <RatingSearch
         initial={search}
         rated={rated}

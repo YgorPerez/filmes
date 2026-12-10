@@ -65,6 +65,7 @@ import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
 import { Route as PerfilPublicoRouteImport } from './routes/perfil/publico'
 import { Route as ReacoesEnviarRouteImport } from './routes/reacoes/enviar'
+import { Route as SagasEnviarRouteImport } from './routes/sagas/enviar'
 import { Route as SerieIdRouteImport } from './routes/serie/$id'
 import { Route as SeriesMarcarRouteImport } from './routes/series/marcar'
 import { Route as OwnerAmigosIndexRouteImport } from './routes/_owner/amigos/index'
@@ -437,6 +438,11 @@ const PerfilPublicoRoute = PerfilPublicoRouteImport.update({
 const ReacoesEnviarRoute = ReacoesEnviarRouteImport.update({
   id: '/reacoes/enviar',
   path: '/reacoes/enviar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SagasEnviarRoute = SagasEnviarRouteImport.update({
+  id: '/sagas/enviar',
+  path: '/sagas/enviar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SerieIdRoute = SerieIdRouteImport.update({
@@ -970,6 +976,7 @@ export interface FileRoutesByFullPath {
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
+  '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
   '/series/marcar': typeof SeriesMarcarRoute
   '/exportar/': typeof ExportarIndexRoute
@@ -1116,6 +1123,7 @@ export interface FileRoutesByTo {
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
+  '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
   '/series/marcar': typeof SeriesMarcarRoute
   '/': typeof OwnerIndexRoute
@@ -1266,6 +1274,7 @@ export interface FileRoutesById {
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
+  '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
   '/series/marcar': typeof SeriesMarcarRoute
   '/_owner/': typeof OwnerIndexRoute
@@ -1417,6 +1426,7 @@ export interface FileRouteTypes {
     | '/participar/votos'
     | '/perfil/publico'
     | '/reacoes/enviar'
+    | '/sagas/enviar'
     | '/serie/$id'
     | '/series/marcar'
     | '/exportar/'
@@ -1563,6 +1573,7 @@ export interface FileRouteTypes {
     | '/participar/votos'
     | '/perfil/publico'
     | '/reacoes/enviar'
+    | '/sagas/enviar'
     | '/serie/$id'
     | '/series/marcar'
     | '/'
@@ -1712,6 +1723,7 @@ export interface FileRouteTypes {
     | '/participar/votos'
     | '/perfil/publico'
     | '/reacoes/enviar'
+    | '/sagas/enviar'
     | '/serie/$id'
     | '/series/marcar'
     | '/_owner/'
@@ -1846,6 +1858,7 @@ export interface RootRouteChildren {
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
   PerfilPublicoRoute: typeof PerfilPublicoRoute
   ReacoesEnviarRoute: typeof ReacoesEnviarRoute
+  SagasEnviarRoute: typeof SagasEnviarRoute
   SerieIdRoute: typeof SerieIdRoute
   SeriesMarcarRoute: typeof SeriesMarcarRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
@@ -2291,6 +2304,13 @@ declare module '@tanstack/react-router' {
       path: '/reacoes/enviar'
       fullPath: '/reacoes/enviar'
       preLoaderRoute: typeof ReacoesEnviarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sagas/enviar': {
+      id: '/sagas/enviar'
+      path: '/sagas/enviar'
+      fullPath: '/sagas/enviar'
+      preLoaderRoute: typeof SagasEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/serie/$id': {
@@ -3114,6 +3134,7 @@ const rootRouteChildren: RootRouteChildren = {
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
   PerfilPublicoRoute: PerfilPublicoRoute,
   ReacoesEnviarRoute: ReacoesEnviarRoute,
+  SagasEnviarRoute: SagasEnviarRoute,
   SerieIdRoute: SerieIdRoute,
   SeriesMarcarRoute: SeriesMarcarRoute,
   ExportarIndexRoute: ExportarIndexRoute,
