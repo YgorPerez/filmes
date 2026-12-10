@@ -2,7 +2,7 @@ import { MY_LISTS } from '#/content/list-form'
 import type { ProfileNotice } from '#/content/profile'
 import { buttonClass } from './ds/button-class'
 import { useFetchForm } from './kit/fetch-form'
-import { Alert, Notice, PostFailed } from './kit/status'
+import { Alert, PlainNotice, PostFailed } from './kit/status'
 import { Panel } from './ds/panel'
 import { PROFILE_SWITCH } from './profile.copy'
 
@@ -36,7 +36,7 @@ export function ProfileSwitch({
       {notice === 'falha' ? (
         <Alert>{text.notices.falha}</Alert>
       ) : (
-        notice && <Notice>{text.notices[notice]}</Notice>
+        notice && <PlainNotice>{text.notices[notice]}</PlainNotice>
       )}
       <div className="flex flex-wrap items-center gap-md">
         <form method="post" action="/perfil/publico" onSubmit={onSubmit}>

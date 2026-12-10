@@ -76,18 +76,27 @@ export const statsFilm = (row: Row): StatsFilm => {
  * out. */
 export type Label = (raw: string) => string | undefined
 
+/** By key; with `byShown`, by the label shown, so two keys of one label
+ * are one item, each film once (the themes' tags, #1239), keyed by the
+ * first. */
 const grouped = (
   rows: ReadonlyArray<Row>,
   label: Label,
+  byShown = false,
 ): ReadonlyArray<Group> => {
   const groups = new Map<string, Group>()
   for (const row of rows) {
-    const key = text(row, 'chave')
-    const shown = groups.get(key)?.label ?? label(text(row, 'rotulo'))
+    const raw = text(row, 'chave')
+    const shown = byShown
+      ? label(text(row, 'rotulo'))
+      : (groups.get(raw)?.label ?? label(text(row, 'rotulo')))
     if (shown === undefined) continue
-    const group = groups.get(key) ?? { key, label: shown, films: [] }
-    group.films.push(statsFilm(row))
-    groups.set(key, group)
+    const at = byShown ? shown : raw
+    const group = groups.get(at) ?? { key: raw, label: shown, films: [] }
+    const film = statsFilm(row)
+    if (byShown && group.films.some((f) => f.filmId === film.filmId)) continue
+    group.films.push(film)
+    groups.set(at, group)
   }
   return [...groups.values()]
 }
@@ -120,8 +129,11 @@ export const rankRows = (
   rows: ReadonlyArray<Row>,
   tuning: RankingTuning,
   label: Label = (raw) => raw,
+  byShown = false,
 ): StatsRanking => {
-  const items = grouped(rows, label).map((g) => item(g, tuning.max_films))
+  const items = grouped(rows, label, byShown).map((g) =>
+    item(g, tuning.max_films),
+  )
   return {
     mostWatched: items
       .toSorted((a, b) => b.films - a.films || byLabel(a, b))
@@ -158,8 +170,9 @@ export const ranking = (
   links: Links,
   tuning: RankingTuning,
   label?: Label,
+  byShown = false,
 ): Effect.Effect<StatsRanking, SqliteError> =>
   Effect.map(
     db.all(linked(set, links), set.person, asJson(set.films)),
-    (rows) => rankRows(rows, tuning, label),
+    (rows) => rankRows(rows, tuning, label, byShown),
   )

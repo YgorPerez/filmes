@@ -19,7 +19,7 @@ colors:
   mark-ink: '#875000'
   excluded: '#1a1216'
   on-excluded: '#f6f3f4'
-  error: '#b4231b'
+  error: '#a83a0a'
   ok: '#1c7a46'
   scrim: 'rgb(19 12 16 / 0.62)'
   dark-canvas: '#130c10'
@@ -39,7 +39,7 @@ colors:
   dark-mark-ink: '#ffb547'
   dark-excluded: '#f6eff2'
   dark-on-excluded: '#130c10'
-  dark-error: '#ff8a7a'
+  dark-error: '#ff8a5c'
   dark-ok: '#6fd39a'
   dark-scrim: 'rgb(0 0 0 / 0.7)'
 typography:
@@ -179,7 +179,7 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 
 ### Primary
 
-- **Veludo** (brand; dark-brand): a ação principal da tela (um botão por tela), a aba atual, o chip incluído, o "Ver N filmes" da folha. Texto em on-brand (branco): 7,5:1 no claro, 5,0:1 no escuro.
+- **Veludo** (brand; dark-brand): a ação principal da tela (um botão por tela), a aba atual, o chip incluído e todo escolhido (`chosen.ts`), o "Ver N filmes" da folha. Texto em on-brand (branco): 7,5:1 no claro, 5,0:1 no escuro.
 - **Veludo como texto** (brand-ink; dark-brand-ink): link, "Limpar", a aba atual escrita, a contagem do botão Filtros. No escuro sobe para rosa claro para ler sobre a sala.
 - **Veludo claro** (brand-tint): o fundo do que está escolhido sem ser a ação (o botão Filtros com filtros ligados, a aba atual no topo).
 
@@ -197,7 +197,7 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 - **Texto** (fg) e **texto 2** (fg-2): o texto e o que o explica (legenda, contagem, dica).
 - **Fio** (line) separa; **fio forte** (line-strong) desenha o que precisa ser visto e não é texto (a poltrona livre, a borda do botão secundário), a 3:1 ou mais.
 - **Ocupado** (excluded): a poltrona ocupada, o chip excluído. É o texto do tema virado ao avesso.
-- **Erro** e **ok**: só mensagem de campo e aviso. Nunca decoração.
+- **Erro** e **ok**: só mensagem de campo, aviso e o botão danger. Nunca decoração. O erro é tijolo, um vermelhão longe do carmim do veludo, para Excluir nunca parecer a ação principal (#1231).
 - **Luz baixa** (scrim): atrás da folha.
 
 ### Named Rules
@@ -290,7 +290,7 @@ Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos 
 
 ### Botões: `button.tsx`
 
-primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink), danger (contorno e texto na cor de erro, nunca cheio). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`).
+primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md 44px, lg 52px. Botão de ícone sempre 44×44 e com nome (`IconButton`). As telas que ainda não mudaram desenham os mesmos botões pelas classes de `kit/button-variants.ts`: o primary é o veludo, sem caixa alta, e o resto é o secondary, com os neutros dela (#1213). Nenhum botão laranja sobra.
 
 ### Campos e seleção: `field.tsx`
 
@@ -332,9 +332,13 @@ Para listas: capa pequena, título, fatos e a primeira razão; à direita, a not
 
 O fundo da imagem, de ponta a ponta atrás do topo, que se apaga na sala (uma máscara, a única transição de tom permitida); a capa e o título estreito ao lado, sobre o pé já apagado da imagem, então o título sempre se lê no tom da sala; o título original embaixo; os fatos; duas notas lado a lado (IMDb, que leva à página do IMDb, e "pra você", esta em mark-ink); as ações.
 
-### Escala de nota: `nota-scale.tsx`
+### Escala de nota: `rating-scale.tsx`
 
-As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma a partir de 560px. A nota dela é escolha dela, então a célula escolhida é veludo, em negrito. Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava, com ou sem JavaScript.
+As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma quando a caixa dela tem 480px, com as âncoras "1 · não gostei" e "adorei · 10" embaixo. A nota dela é escolha dela, então a célula escolhida é veludo, em negrito. Cada célula se chama "Nota N". Num formulário, cada célula é um botão de envio: um toque grava, com ou sem JavaScript. É a mesma em toda tela que pede Nota: Dar notas, o Diário, a página do filme, o Já vi do Cartaz, Contar como foi e Como foi (#1215).
+
+### O escolhido: `chosen.ts`
+
+O que ela escolheu tem uma aparência só: o veludo cheio, o texto em on-brand e em negrito, com o ✓ ou o número. É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel, "sem nota" em Contar), o lado do Declarado na página do filme e o botão apertado (Trocar, Já vi, Não). O veludo claro fica para o que está ligado sem ser escolha (o botão Filtros com filtros, a aba atual), e o erguido para o segmento do segmentado (#1215).
 
 ### Linha de Evidência: `evidence-line.tsx`
 

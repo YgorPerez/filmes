@@ -497,6 +497,7 @@ describe('personCreateAction', () => {
     ['invalid_usage', 'invalid_email', 'email'],
     ['invalid_usage', 'email_not_owner', 'email'],
     ['invalid_usage', 'email_taken', 'email-usado'],
+    ['invalid_usage', 'birth_year', 'nascimento'],
     ['quota_exceeded', 'people_quota', 'limite-pessoas'],
     ['rate_limited', undefined, 'indisponivel'],
     ['invalid_usage', undefined, 'indisponivel'],
@@ -826,6 +827,10 @@ async function expectCreateRefusals(
   ).toBe(
     '/pessoas?erro=email-usado&nome=Ana&dono=sim&email=BRUNO%40example.org',
   )
+  // A child's birth year the engine reads as no child's age (#1222).
+  expect(await send({ nome: 'Luna', nascimento: '1990' })).toBe(
+    '/pessoas?erro=nascimento&nome=Luna&nascimento=1990',
+  )
 }
 
 describe('peopleFromEngine', () => {
@@ -904,6 +909,24 @@ const useAccessForm = () => {
   }
   return { fixture, engine, people, send, owners }
 }
+
+describe('a birth year from Avaliar pela Galeria (#1222)', () => {
+  it('goes back there at her age, and to her page when refused', async () => {
+    const { engine, send } = useAccessForm()
+    try {
+      const fields = { acao: 'nascimento', voltar: 'avaliar' }
+      // Fixture Hoje 2026-11-20: born in 2017, she surely turned 8.
+      expect(await send(BRUNO, 'teo', { ...fields, ano: '2017' })).toBe(
+        '/galeria/avaliar?classificacao=L&pessoa=teo',
+      )
+      expect(await send(BRUNO, 'teo', { ...fields, ano: '1990' })).toBe(
+        '/pessoas/teo?erro=nascimento&em=idade#idade',
+      )
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000)
+})
 
 describe('access (#166)', () => {
   it('lets an admin make a Pessoa a Dono, who is not admin', async () => {

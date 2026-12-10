@@ -5,10 +5,10 @@ import { extendTailwindMerge } from 'tailwind-merge'
 // so `buttonVariants({ className: 'min-h-[64px]' })` replaces the variant's
 // `min-h-touch` instead of losing to it in the CSS order (#268).
 //
-// tailwind-merge only knows Tailwind's own scales; these are the DESIGN.md
-// tokens of `ui/tokens.css`, so it can tell `text-control` (a size) from
-// `text-ink` (a colour). `class-merge.test.ts` checks the lists against the
-// file.
+// tailwind-merge only knows Tailwind's own scales; these are the tokens of
+// the old theme (`ui/tokens.css`) and of the room's (`ui/ds/tokens.css`), so
+// it can tell `text-control-m` (a size) from `text-on-brand` (a colour).
+// `class-merge.test.ts` checks the lists against the two files.
 
 export const TOKENS = {
   color: [
@@ -30,8 +30,6 @@ export const TOKENS = {
     'sticker-pink',
     'sticker-green',
     'stamp',
-    'card-stock',
-    'card-stock-ink',
     'star',
     'focus',
     'danger',
@@ -42,12 +40,6 @@ export const TOKENS = {
     'person-4',
     'person-5',
     'person-6',
-    'genre-blue',
-    'genre-violet',
-    'genre-yellow',
-    'genre-green',
-    'genre-orange',
-    'genre-pink',
     'classind-l',
     'classind-10',
     'classind-12',
@@ -55,6 +47,26 @@ export const TOKENS = {
     'classind-16',
     'classind-18',
     'on-classind',
+    'canvas',
+    'raised',
+    'sunken',
+    'lifted',
+    'fg',
+    'fg-2',
+    'line',
+    'line-strong',
+    'brand',
+    'on-brand',
+    'brand-ink',
+    'brand-tint',
+    'mark',
+    'on-mark',
+    'mark-ink',
+    'excluded',
+    'on-excluded',
+    'error',
+    'ok',
+    'scrim',
   ],
   text: [
     'shelf',
@@ -93,6 +105,19 @@ export const TOKENS = {
     'meta',
     'source',
     'url',
+    'display',
+    'title-l',
+    'title-m',
+    'title-s',
+    'body-l',
+    'body-m',
+    'control-m',
+    'control-s',
+    'caption',
+    'overline',
+    'tab-label',
+    'display-wide',
+    'poster-title',
   ],
   radius: [
     'plate',
@@ -107,6 +132,12 @@ export const TOKENS = {
     'panel',
     'pill',
     'round',
+    'xs',
+    'sm',
+    'md',
+    'lg',
+    'seat-top',
+    'seat-bottom',
   ],
   spacing: [
     '2xs',
@@ -122,6 +153,10 @@ export const TOKENS = {
     'top-safe',
     'tab-clearance',
     'bar-safe',
+    'safe-bottom',
+    'sheet-foot',
+    'tab-room',
+    'toast-lift',
   ],
 } as const
 

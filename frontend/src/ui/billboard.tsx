@@ -32,7 +32,7 @@ import {
   type Marks,
 } from './billboard-marks'
 import { AskRequest } from './billboard-ask'
-import { ReplyBar, ReplyBox } from './billboard-reply'
+import { ReplyBar, ReplyBox, type Unread } from './billboard-reply'
 import { askedParts } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
@@ -73,8 +73,9 @@ type Props = {
   sent?: boolean
   /** The acrescentar's words the web's reading did not take (#272): the
    * bar asks before anything is sent. `onEdit` puts the Dono back in the
-   * acrescentar. */
-  unread?: { words: readonly string[]; onEdit: () => void }
+   * acrescentar; `filters`, the ones read as a list filter, link to
+   * `editRequest`, Editar o pedido filled with them (#1221). */
+  unread?: Unread
   /** After the last film, on the web: "Contar como foi" (#272). */
   after?: ReactNode
   /** False when the page put the shelf label above already: the closed
@@ -304,6 +305,7 @@ function BillboardBody({
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
   const { marks, qr } = reply
+  const redone = useRedone(billboard, justSent, since)
   const panelLine = replying && (
     <BillboardPanelSummary
       billboard={billboard}
@@ -345,11 +347,9 @@ function BillboardBody({
         after={after}
         request={request}
         legend={legend}
-        redone={justSent ? { since } : null}
+        redone={redone.line}
       />
-      {billboard.open && justSent && (
-        <RedoneToast billboard={billboard} since={since} />
-      )}
+      {redone.toast}
       {bar}
     </div>
   )
@@ -392,6 +392,38 @@ function ReplyForm({
   )
 }
 
+/** Whether the page runs its script: the server's page has none. */
+const noStore = () => () => {}
+
+/** The Refeito after her own Enviar (#934), said once (#1217): the toast
+ * once the page runs its script, and the line over the list only when no
+ * toast shows (before the script, after Fechar, or through the toast's
+ * "por quê", which opens the line's fold). */
+function useRedone(
+  billboard: BillboardModel,
+  justSent: boolean,
+  since: number | undefined,
+) {
+  const [toast, setToast] = useState<'shown' | 'closed' | 'why'>('shown')
+  const scripted = useSyncExternalStore(
+    noStore,
+    () => true,
+    () => false,
+  )
+  const shown = billboard.open && justSent && scripted && toast === 'shown'
+  return {
+    toast: shown ? (
+      <RedoneToast
+        billboard={billboard}
+        since={since}
+        onClose={() => setToast('closed')}
+        onWhy={() => setToast('why')}
+      />
+    ) : null,
+    line: justSent && !shown ? { since, why: toast === 'why' } : null,
+  }
+}
+
 /** The web: the request beside the legend, what left, the shelf and what
  * comes after it. */
 function PageTop({
@@ -407,7 +439,7 @@ function PageTop({
   billboard: BillboardModel
   /** Right after her own Enviar, what changed since the version she
    * answered (#1092); null otherwise: the line does not stay. */
-  redone: { since?: number } | null
+  redone: { since?: number; why: boolean } | null
   shelf: ReactNode
   after: ReactNode
   request: boolean
@@ -418,7 +450,9 @@ function PageTop({
 }) {
   return (
     <>
-      <div className="flex flex-col gap-xs">
+      {/* Nothing above the list (a told Session, no Painel, no Falta)
+          leaves no empty band between two of the page's gaps (#1238). */}
+      <div className="flex flex-col gap-xs empty:hidden">
         {/* One row (#934): the films come first on a phone's screen. */}
         {(request || legend) && (
           <div className="flex items-start justify-between gap-md">
@@ -436,7 +470,11 @@ function PageTop({
         {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
-          <Dropped billboard={billboard} since={redone.since} />
+          <Dropped
+            billboard={billboard}
+            since={redone.since}
+            why={redone.why}
+          />
         )}
       </div>
       {shelf}

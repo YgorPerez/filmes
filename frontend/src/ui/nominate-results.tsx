@@ -7,6 +7,7 @@ import { NOMINATE } from './nominate.copy'
 import { filmItem, foundTitle } from './search-items'
 import { buttonVariants } from './session-actions'
 import { SearchResultRow } from './search-result-row'
+import { BusyLabel } from './kit/busy-label'
 
 // The films of an Indicação's search (#1077), the same on the Cartaz's
 // sheet and on the Link da Sessão: the Catálogo's result row (#924), and
@@ -79,15 +80,31 @@ export function NominateButton({
       onClick={() => onNominate(film)}
       className={buttonVariants({ variant: 'commit' })}
     >
-      {busy === film.id ? NOMINATE.sending : NOMINATE.nominate}
+      <BusyLabel
+        busy={busy === film.id}
+        label={NOMINATE.nominate}
+        pending={NOMINATE.sending}
+      />
     </button>
   )
 }
 
-/** Why the film would not enter, after the row's meta. */
+/** Why the film would not enter, after the row's meta: a fact of the
+ * film in the explaining tone, not an error of hers (#1238; DESIGN.md,
+ * Erro is only for a field's message, a notice and danger). */
 function RefusedMark({ why }: { why: string }) {
-  return <span className="text-error">{NOMINATE.wontEnter(why)}</span>
+  return <span className="text-fg-2">{NOMINATE.wontEnter(why)}</span>
 }
+
+/** The films that would enter first, the refused after, each part in
+ * the search's order (#1238): the first row is one she can tap. */
+const enteringFirst = (
+  films: readonly FilmMatch[],
+  refusals: NominateRefusals,
+) => [
+  ...films.filter((f) => refusals[f.id] === undefined),
+  ...films.filter((f) => refusals[f.id] !== undefined),
+]
 
 /** The search's films, each with its Indicar (`action`, told whether the
  * check refused the film). */
@@ -111,7 +128,7 @@ export function NominateResults({
   if (films.length === 0) return <p className="text-fg-2">{NOMINATE.none}</p>
   return (
     <ul className="flex flex-col">
-      {films.map((film) => {
+      {enteringFirst(films, refusals).map((film) => {
         const why = refusals[film.id]
         return (
           <li

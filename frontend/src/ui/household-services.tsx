@@ -13,6 +13,7 @@ import { useMarkedAtHydration } from './kit/marked-at-hydration'
 import { PostForm } from './kit/post-form'
 import { asHeld } from './service-ids'
 import { ServiceLogo } from './service-logo'
+import { BusyLabel } from './kit/busy-label'
 
 // A Casa's Serviços (#494), on its page between "Quem está" and the bottom
 // folds: the streaming services it has, which Só o que temos reads. The
@@ -155,7 +156,11 @@ function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
         disabled={busy}
         className={buttonClass({ variant: 'secondary' })}
       >
-        {busy ? SERVICES.saving : SERVICES.save}
+        <BusyLabel
+          busy={busy}
+          label={SERVICES.save}
+          pending={SERVICES.saving}
+        />
       </button>
       {listed && (
         <span className="text-source text-ink-2">{SERVICES.attribution}</span>
@@ -164,10 +169,10 @@ function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
   )
 }
 
-/** The fold's summary: the Casa's services, or that it has none. */
+/** The fold's summary: the Casa's services, or what to do with none. */
 const summaryOf = (services: HouseholdServices) =>
   services.chosen.length === 0
-    ? SERVICES.none
+    ? SERVICES.pick
     : services.chosen
         .map((s) => s.name ?? SERVICES.unknownName(s.id))
         .join(', ')

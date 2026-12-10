@@ -30,6 +30,11 @@ const TAB = buttonVariants({
 
 const KINDS: ReadonlyArray<StatsKind> = ['films', 'shows', 'all']
 
+/** One kind in the track: the segmented control's look (`ds/segmented`),
+ * as links, since each one is a page (#1239). */
+const KIND =
+  'flex min-h-10 flex-1 items-center justify-center rounded-sm px-3 text-control-s text-fg-2 transition-colors duration-(--duration-state) hover:text-fg aria-[current=page]:bg-lifted aria-[current=page]:font-bold aria-[current=page]:text-fg'
+
 /** "Filmes / Séries / Tudo" (#629): what the page counts, each a link
  * (`?tipo=series`), so it works without JavaScript. */
 export function StatsKindTabs({
@@ -40,14 +45,17 @@ export function StatsKindTabs({
   href: (kind: StatsKind) => string
 }) {
   return (
-    <nav aria-label={STATS.kinds.label} className="flex flex-wrap gap-sm">
+    <nav
+      aria-label={STATS.kinds.label}
+      className="inline-flex w-full max-w-sm rounded-md bg-sunken p-1 font-ui"
+    >
       {KINDS.map((kind) => (
         <a
           key={kind}
           href={href(kind)}
           data-route
           aria-current={kind === current ? 'page' : undefined}
-          className={TAB}
+          className={KIND}
         >
           {STATS.kinds[kind]}
         </a>

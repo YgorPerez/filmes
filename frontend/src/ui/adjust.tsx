@@ -1,5 +1,12 @@
 import type { PanelSlider, PopularTag } from '@filmes/engine'
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   SESSION_PARAMS,
   listFieldsOf,
@@ -14,9 +21,11 @@ import { DJ_PANEL } from './dj-panel.copy'
 import type { usePanel } from './dj-panel'
 import { SliderRow } from './dj-panel-parts'
 import { Button } from './ds/button'
+import { cx } from './ds/cx'
 import { FilterFields } from './ds/filter-fields'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET } from './ds/filter-sheet.copy'
+import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { activeCount, activeFilters, type FilterState } from './ds/filter-state'
 import { Sheet } from './ds/sheet'
 import { Skeleton } from './ds/skeleton'
@@ -137,65 +146,157 @@ const ADJUST_SECTION =
 
 const ADJUST_TITLE = 'font-display text-title'
 
+type Jump = (typeof JUMPS)[number]
+
+/** The room between the jump row and the title it lands on. */
+const LANDING_GAP = 8
+
+/** Where a jump lands: the section's top just under the jump row, however
+ * tall the row is (#1227). Only the sheet's body scrolls: the browser's
+ * own jump scrolled the dialog too when a section near the end could not
+ * reach the top, and the header and the row went out of sight. */
+function jumpTo(row: HTMLElement | null, id: string) {
+  const section = document.getElementById(id)
+  const body = row?.parentElement
+  if (section === null || !row || !body) return
+  const top =
+    section.getBoundingClientRect().top -
+    body.getBoundingClientRect().top +
+    body.scrollTop -
+    row.offsetHeight -
+    LANDING_GAP
+  body.scrollTo({ top: Math.max(0, top) })
+}
+
+/** The section the sheet's scroll is in: the last whose top has passed
+ * under the jump row (#1227), kept as the body scrolls. */
+function useCurrentJump(key: string) {
+  const row = useRef<HTMLElement>(null)
+  const [current, setCurrent] = useState<Jump | null>(null)
+  useEffect(() => {
+    const body = row.current?.parentElement
+    if (!body) return
+    const jumps = key.split(' ') as Jump[]
+    const measure = () => {
+      const line =
+        (row.current?.getBoundingClientRect().bottom ?? 0) + 2 * LANDING_GAP
+      let at = jumps[0] ?? null
+      for (const jump of jumps) {
+        const top = document.getElementById(ADJUST_IDS[jump])
+        if (top && top.getBoundingClientRect().top <= line) at = jump
+      }
+      // Scrolled to the end, the last section is the one in view.
+      const end = body.scrollTop + body.clientHeight >= body.scrollHeight - 1
+      if (body.scrollTop > 0 && end) at = jumps.at(-1) ?? at
+      setCurrent(at)
+    }
+    measure()
+    body.addEventListener('scroll', measure, { passive: true })
+    // The sheet opening gives the body its size: measure again then.
+    const resize =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    resize?.observe(body)
+    return () => {
+      body.removeEventListener('scroll', measure)
+      resize?.disconnect()
+    }
+  }, [key])
+  useEffect(() => {
+    // Sideways only: the row keeps the section in view in sight.
+    if (current === null) return
+    const here = row.current?.querySelector<HTMLElement>(
+      `[data-jump="${current}"]`,
+    )
+    const strip = here?.parentElement
+    if (!here || !strip) return
+    const start = here.offsetLeft - strip.offsetLeft
+    if (start < strip.scrollLeft) strip.scrollLeft = start
+    else if (start + here.offsetWidth > strip.scrollLeft + strip.clientWidth)
+      strip.scrollLeft = start + here.offsetWidth - strip.clientWidth
+  }, [current])
+  return { row, current }
+}
+
 /** The jump row, stuck to the top of the sheet's scroll (#1158): the
  * sheet is eight screens tall on a phone, and its last sections are the
  * ones a night asks most (the Restrições). A tap scrolls to the section;
- * nothing is hidden, the scroll is still one. */
+ * nothing is hidden, the scroll is still one. The section in view is
+ * marked (#1227), and the row scrolls sideways to keep it in sight, its
+ * hidden ends faded rather than cut. */
 function Jumps({ shown }: { shown: ReadonlySet<(typeof JUMPS)[number]> }) {
+  const jumps = JUMPS.filter((jump) => shown.has(jump))
+  const { row, current } = useCurrentJump(jumps.join(' '))
+  const { ref: track, edges } = useHiddenEdges<HTMLDivElement>(true)
   return (
     <nav
+      ref={row}
       aria-label={ADJUST.jumpsLabel}
-      className="sticky -top-4 z-10 -mx-4 -mt-4 mb-xl flex gap-sm overflow-x-auto border-b border-line bg-raised px-4 py-2"
+      className="sticky -top-4 z-10 -mx-4 -mt-4 mb-xl border-b border-line bg-raised py-2"
     >
-      {JUMPS.filter((jump) => shown.has(jump)).map((jump) => (
-        <Button
-          key={jump}
-          variant="quiet"
-          className="shrink-0"
-          onClick={() =>
-            document
-              .getElementById(ADJUST_IDS[jump])
-              ?.scrollIntoView({ block: 'start' })
-          }
-        >
-          {ADJUST.jumps[jump]}
-        </Button>
-      ))}
+      <div
+        ref={track}
+        style={fadeOf(edges)}
+        className="flex gap-1 overflow-x-auto px-4"
+      >
+        {jumps.map((jump) => (
+          <button
+            key={jump}
+            type="button"
+            data-jump={jump}
+            aria-current={jump === current ? 'location' : undefined}
+            className={jumpClass(jump === current)}
+            onClick={() => jumpTo(row.current, ADJUST_IDS[jump])}
+          >
+            {ADJUST.jumps[jump]}
+          </button>
+        ))}
+      </div>
     </nav>
   )
 }
 
-/** The count over Pronto, at the sheet's foot. */
-function Foot({
+/** A jump's classes: the current one in the house's one selected look,
+ * the velvet's tint and ink, like the tab you are on. */
+const jumpClass = (here: boolean) =>
+  cx(
+    'flex min-h-11 shrink-0 cursor-pointer items-center rounded-sm px-3 font-ui text-control-m whitespace-nowrap transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+    here
+      ? 'bg-brand-tint font-semibold text-brand-ink'
+      : 'text-fg-2 hover:text-fg',
+  )
+
+/** How many films the filters leave, under the Filtros (#1227): only
+ * they narrow the list, so the count is theirs, not the whole sheet's. */
+function FilterCount({
   count,
   noun,
   upTo,
-  onClose,
 }: {
-  /** Undefined with no filters to count; null while it is counted. */
-  count: number | null | undefined
+  /** Null while it is counted. */
+  count: number | null
   noun: { one: string; many: string; none?: string }
   upTo: boolean
-  onClose: () => void
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      {count !== undefined && (
-        <p aria-live="polite" className="text-center text-caption text-fg-2">
-          {count === null ? (
-            <>
-              <span className="sr-only">{ADJUST.counting}</span>
-              <Skeleton className="inline-block h-3 w-40 align-middle" />
-            </>
-          ) : (
-            ADJUST.count(count, noun, upTo)
-          )}
-        </p>
+    <p aria-live="polite" className="text-meta font-semibold text-fg">
+      {count === null ? (
+        <>
+          <span className="sr-only">{ADJUST.counting}</span>
+          <Skeleton className="inline-block h-3 w-40 align-middle" />
+        </>
+      ) : (
+        ADJUST.count(count, noun, upTo)
       )}
-      <Button size="lg" onClick={onClose}>
-        {ADJUST.done}
-      </Button>
-    </div>
+    </p>
+  )
+}
+
+/** Pronto, at the sheet's foot. */
+function Foot({ onClose }: { onClose: () => void }) {
+  return (
+    <Button size="lg" onClick={onClose}>
+      {ADJUST.done}
+    </Button>
   )
 }
 
@@ -307,7 +408,9 @@ function summaryOf({
 }
 
 /** The button, with how many things in the sheet are off their default
- * (#1166): the bar's night line is the one that names them. */
+ * (#1166): the bar's night line is the one that names them. With any, it
+ * reads as the Filtros button does with filters on: brand-tint, and the
+ * count in brand-ink figures (DESIGN.md, Veludo claro; #1238). */
 function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
   const said = useId()
   return (
@@ -317,9 +420,19 @@ function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
         icon="filter"
         onClick={onOpen}
         aria-describedby={count > 0 ? said : undefined}
+        className={
+          count > 0
+            ? 'border-brand-ink bg-brand-tint text-brand-ink'
+            : undefined
+        }
       >
         {ADJUST.title}
-        {count > 0 && <span aria-hidden="true">{`· ${count}`}</span>}
+        {count > 0 && (
+          <span
+            aria-hidden="true"
+            className="tabular-nums"
+          >{`· ${count}`}</span>
+        )}
       </Button>
       {count > 0 && (
         <span id={said} className="sr-only">
@@ -467,9 +580,16 @@ function Sections({
           lead={live ? FILTER_SHEET.hint : undefined}
         >
           {live ? (
-            <div className="flex flex-col">
-              <GroupSections groups={groups.lists} sheet={sheet} />
-            </div>
+            <>
+              <div className="flex flex-col">
+                <GroupSections groups={groups.lists} sheet={sheet} />
+              </div>
+              <FilterCount
+                count={sheet.left}
+                noun={adjust.kind === 'show' ? SHOWS : FILMS}
+                upTo={uncountedOn(groups.all, state)}
+              />
+            </>
           ) : (
             <FilterFields
               groups={groups.lists}
@@ -497,7 +617,7 @@ function Sections({
 }
 
 export function Adjust(props: AdjustProps) {
-  const { lists, kind, panel } = props
+  const { lists, panel } = props
   const live = useHydrated()
   const { sheet, attach } = useAdjust(props)
   const { open, setOpen, state, groups } = sheet
@@ -532,14 +652,7 @@ export function Adjust(props: AdjustProps) {
         onClose={close}
         title={ADJUST.title}
         size="full"
-        footer={
-          <Foot
-            count={lists ? sheet.left : undefined}
-            noun={kind === 'show' ? SHOWS : FILMS}
-            upTo={uncountedOn(groups.all, state)}
-            onClose={close}
-          />
-        }
+        footer={<Foot onClose={close} />}
       >
         <Jumps shown={jumpsOf(groups)} />
         {body}

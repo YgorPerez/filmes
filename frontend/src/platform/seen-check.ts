@@ -118,7 +118,7 @@ export async function seenCheckAction(
 
 /** `POST /participar/vistos`: the Presente the link chose records what she
  * marked and the Session is redone; back to her film list with
- * `vistos=feito`, or `vistos=erro` when it was not kept. A link that no
+ * `vistos=feito` and `saiu`, how many of them were on the list, or `vistos=erro` when it was not kept. A link that no
  * longer opens goes to `/participar`. Only a form of this site. */
 export async function linkSeenCheckAction(
   request: Request,
@@ -146,7 +146,10 @@ export async function linkSeenCheckAction(
       films,
     }),
   )
-  if (done.exitCode === 0) return seeOther(`${home}&vistos=feito`)
+  // What left the list (#1226): her marked films that were on it.
+  const onList = new Set(link.films.map((f) => f.id))
+  const left = films.filter((f) => onList.has(f.film)).length
+  if (done.exitCode === 0) return seeOther(`${home}&vistos=feito&saiu=${left}`)
   if (done.output.error.code !== 'invalid_usage') logEngineError(done)
   return seeOther(`${home}&vistos=erro`)
 }

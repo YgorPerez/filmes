@@ -3,6 +3,7 @@
 // each film's Motivo, written when the Recomendação is made, because the
 // body loses the sign of each Evidence.
 
+import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -372,6 +373,44 @@ describe('the Cartaz by Motivo, who liked it (#272)', () => {
   })
 })
 
+/** The first film's Motivo is `reason`, and Bruno's `lines` come first
+ * in its body, of Força `strength`; `at` is another film's Motivo and
+ * lines, the same way. */
+const withLines = async (
+  fixture: Fixture,
+  session: SessionRecommendation,
+  reason: string,
+  lines: ReadonlyArray<string>,
+  strength = 'forte',
+  more: ReadonlyArray<readonly [number, ReadonlyArray<string>]> = [],
+) => {
+  const id = session.session.id
+  const motivo = new Map([
+    [0, reason],
+    ...more.map(([i]) => [i, reason] as const),
+  ])
+  editReasons(fixture, id, (_, i) => motivo.get(i) ?? 'null')
+  await fixture.ok(
+    Effect.gen(function* () {
+      const { frontmatter, body } = yield* readSession(id)
+      const all = body.split('\n')
+      for (const [index, texts] of [[0, lines] as const, ...more]) {
+        const film = session.films[index]!
+        const at = all.findIndex((l) => l.includes(film.id))
+        all.splice(
+          at + 2,
+          0,
+          ...texts.map(
+            (text) =>
+              `     - Evidência: ${text} · Fonte: Letterboxd do Bruno, 2025-01-01 · Força: ${strength} · Tipo: nota`,
+          ),
+        )
+      }
+      yield* writeSession(id, frontmatter, all.join('\n'))
+    }),
+  )
+}
+
 describe('the Cartaz by Motivo, the link it names (#1088)', () => {
   test('a Wikidata genre is the Motivo only with no other line for the film', () => {
     expect(
@@ -402,35 +441,6 @@ describe('the Cartaz by Motivo, the link it names (#1088)', () => {
       }),
     ).toEqual({ kind: 'entity', name: 'Filme carcerário', people: ['bruno'] })
   })
-
-  /** The first film's Motivo is `reason`, and Bruno's `lines` come first
-   * in its body. */
-  const withLines = async (
-    fixture: Fixture,
-    session: SessionRecommendation,
-    reason: string,
-    lines: ReadonlyArray<string>,
-  ) => {
-    const id = session.session.id
-    editReasons(fixture, id, (_, i) => (i === 0 ? reason : 'null'))
-    const first = session.films[0]!
-    await fixture.ok(
-      Effect.gen(function* () {
-        const { frontmatter, body } = yield* readSession(id)
-        const all = body.split('\n')
-        const at = all.findIndex((l) => l.includes(first.id))
-        all.splice(
-          at + 2,
-          0,
-          ...lines.map(
-            (text) =>
-              `     - Evidência: ${text} · Fonte: Letterboxd do Bruno, 2025-01-01 · Força: forte · Tipo: nota`,
-          ),
-        )
-        yield* writeSession(id, frontmatter, all.join('\n'))
-      }),
-    )
-  }
 
   test('a cast link names the actor and the film it starts from, without "gosta de"', async () => {
     const fixture = useFixture()
@@ -489,5 +499,103 @@ describe('the Cartaz by Motivo, the link it names (#1088)', () => {
     expect(model.films[0]?.lines.map((l) => l.text)).toEqual([
       'deu 8 de 10 a Rushmore (1998), também de Wes Anderson',
     ])
+  })
+})
+
+describe('the Cartaz by Motivo, a title that follows the line it shows (#1220)', () => {
+  test('with nobody who liked it, a director link is named, and its line comes first', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+    await withLines(
+      fixture,
+      session,
+      '{kind: entity, name: Wes Anderson, people: [bruno]}',
+      ['deu 6 de 10 a Rushmore (1998), também de Wes Anderson'],
+      'fraca',
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.sections[0]?.title).toBe('Dirigido por Wes Anderson')
+    // Iara's moderate line about Rui Tavares is stronger, and comes after.
+    expect(model.films[0]?.lines.map((l) => l.text)).toEqual([
+      'deu 6 de 10 a Rushmore (1998), também de Wes Anderson',
+      'deu 8 de 10 a Fronteira (2008), também de Rui Tavares',
+    ])
+  })
+
+  test('films that show the Motivo through different links are only "ligados" to it', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    await withLines(
+      fixture,
+      session,
+      '{kind: entity, name: Wes Anderson, people: [bruno]}',
+      ['deu 6 de 10 a Rushmore (1998), também de Wes Anderson'],
+      'fraca',
+      [[1, ['deu 6 de 10 a 50% (2011), também com Wes Anderson']]],
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(sections(model)[0]).toEqual([
+      'Ligados a Wes Anderson',
+      false,
+      [1, 2],
+    ])
+  })
+
+  test('a liked weak link never says "gosta de", even beside a strong one she did not like', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    await withLines(
+      fixture,
+      session,
+      '{kind: entity, name: Wes Anderson, people: [bruno]}',
+      ['deu 9 de 10 a 50% (2011), também com Wes Anderson'],
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.sections[0]?.title).toBe('Com Wes Anderson, de 50%')
+  })
+
+  test('a Wikidata genre is said in the genome tag’s words, in the title and its line', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    const film = session.films[0]!.id
+    // "crime film" is the genome's "crime" (tag_labels.toml); Wikidata's
+    // Portuguese label is what the line was written in.
+    const db = new DatabaseSync(fixture.database)
+    db.prepare(
+      "INSERT INTO rotulos_wikidata (item, pt, en) VALUES ('Q959790', 'filme policial', 'crime film')",
+    ).run()
+    db.prepare(
+      "INSERT INTO arestas VALUES ('teste-1220', ?, 'genero', 'Q959790', 'Wikidata', '2026-11-20')",
+    ).run(film)
+    db.close()
+    const line =
+      'do gênero filme policial, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)'
+    await withLines(
+      fixture,
+      session,
+      '{kind: entity, name: filme policial, people: [bruno]}',
+      [line],
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.sections[0]?.title).toBe('Do gênero crime')
+    expect(model.films[0]?.lines[0]?.text).toBe(
+      line.replace('filme policial', 'crime'),
+    )
   })
 })

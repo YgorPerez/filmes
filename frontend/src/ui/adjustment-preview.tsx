@@ -3,6 +3,7 @@ import { useContext, useState } from 'react'
 import { buttonClass } from './ds/button-class'
 import { ADJUSTMENT_PREVIEW as COPY } from './adjustment-preview.copy'
 import { AdjustmentPreviewer } from './adjustment-previewer'
+import { SkeletonText } from './ds/skeleton'
 
 type Film = AdjustmentPreview['now'][number]
 type Level = AdjustmentPreview['level']
@@ -108,11 +109,7 @@ export function AdjustmentPreviewPanel({
       aria-label={COPY.title}
       className="flex w-full flex-col gap-sm rounded-card border-(length:--border-width-stroke) border-rule p-md"
     >
-      {preview === 'loading' && (
-        <p role="status" className="text-meta text-ink-2">
-          {COPY.loading}
-        </p>
-      )}
+      {preview === 'loading' && <PreviewSkeleton />}
       {preview === null && <p className="text-meta">{COPY.failed}</p>}
       {preview !== null && preview !== 'loading' && !changed && (
         <p className="text-meta">{COPY.same}</p>
@@ -131,14 +128,43 @@ export function AdjustmentPreviewPanel({
         >
           {COPY.save}
         </button>
+        {/* Salvar outweighs Cancelar (#1239). */}
         <button
           type="button"
           onClick={onCancel}
-          className={buttonClass({ variant: 'secondary' })}
+          className={buttonClass({ variant: 'quiet' })}
         >
           {COPY.cancel}
         </button>
       </div>
     </section>
+  )
+}
+
+/** While the engine counts (#1237): the two top 10s' shape, the waiting
+ * words only for the screen reader. */
+function PreviewSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-wrap gap-md">
+      <p role="status" className="sr-only">
+        {COPY.loading}
+      </p>
+      {[COPY.now, COPY.after('')].map((title) => (
+        <div
+          key={title}
+          aria-hidden="true"
+          className="flex min-w-0 flex-1 basis-[200px] flex-col gap-xs"
+        >
+          <SkeletonText width="30%" className="text-label" />
+          {Array.from({ length: 10 }, (_, i) => (
+            <SkeletonText
+              key={i}
+              width={`${60 + ((i * 17) % 30)}%`}
+              className="text-meta"
+            />
+          ))}
+        </div>
+      ))}
+    </div>
   )
 }

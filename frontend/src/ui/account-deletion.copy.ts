@@ -20,9 +20,9 @@ export const ACCOUNT_DELETION = {
   staysTitle: 'O que fica por um tempo:',
   backupsLabel: 'Cópias de segurança:',
   backups: (date: string) =>
-    ` seus dados continuam nas cópias de segurança do servidor até ${date}, quando a última cópia é apagada. Ninguém as usa, a não ser para recuperar o site depois de uma falha, e nesse caso sua exclusão é refeita antes de o site voltar.`,
-  externalLabel: 'Cópia externa (GitHub):',
-  external: ' sai na madrugada seguinte.',
+    ` ficam até ${date}. Só servem para pôr o site de volta se ele quebrar, e aí sua conta é apagada de novo antes de o site voltar.`,
+  externalLabel: 'Cópia no GitHub:',
+  external: ' apagada na madrugada seguinte.',
   notOursTitle: 'O que não depende de nós:',
   trakt:
     'o que já foi enviado ao seu Trakt fica na sua conta de lá; apague em trakt.tv se quiser.',

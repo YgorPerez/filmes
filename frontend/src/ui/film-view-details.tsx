@@ -1,6 +1,7 @@
 import type { CastMember, DetailEntity, FilmDetails } from '@filmes/engine'
 import { useId, type ReactNode } from 'react'
-import { AgeRating } from './age-rating'
+import { FichaAgeRating } from './age-rating'
+import { fichaRating } from './ficha-rating'
 import { FILM_DETAILS } from './film-details.copy'
 import {
   CREW_ROLES,
@@ -70,11 +71,11 @@ function rowsOf(details: FilmDetails): Row[] {
     ...(details.runtime
       ? [{ label: FILM_DETAILS.runtime, content: details.runtime }]
       : []),
-    ...(details.ageRating
+    ...(fichaRating(details)
       ? [
           {
             label: FILM_DETAILS.ageRating,
-            content: <AgeRating rating={details.ageRating} />,
+            content: <FichaAgeRating details={details} />,
           },
         ]
       : []),

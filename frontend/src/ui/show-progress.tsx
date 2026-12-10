@@ -13,6 +13,7 @@ import { Slip } from './kit/slip'
 import { Alert } from './kit/status'
 import { SHOW_PROGRESS } from './show-progress.copy'
 import { personTarget, type ShowFormTarget } from './show-form-target'
+import { BusyLabel } from './kit/busy-label'
 
 // Continuar assistindo (#520): a Pessoa's shows in progress, each with its
 // cover, the next episode ("T2E5 a seguir") and its title, a "Vi" that marks
@@ -116,7 +117,11 @@ function MarkSheet({
                 className: 'self-start',
               })}
             >
-              {busy ? SHOW_PROGRESS.marking : SHOW_PROGRESS.markUpTo}
+              <BusyLabel
+                busy={busy}
+                label={SHOW_PROGRESS.markUpTo}
+                pending={SHOW_PROGRESS.marking}
+              />
             </button>
           </>
         )}
@@ -142,7 +147,6 @@ function WatchingRow({
           poster={entry.cover}
           title={entry.title}
           sizes="56px"
-          small
           className="w-14"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
@@ -194,7 +198,6 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
         poster={entry.cover}
         title={entry.title}
         sizes="40px"
-        small
         className="w-10"
       />
       <div className="flex min-w-0 flex-col">

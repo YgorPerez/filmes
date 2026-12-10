@@ -40,7 +40,12 @@ const PREVIEW: CsvPreview = {
       year: 2012,
       rating: 8,
       date: '2025-03-05',
-      film: { id: 'tt9000101', title: 'O Farol de Areia', year: 2012 },
+      film: {
+        id: 'tt9000101',
+        title: 'O Farol de Areia',
+        originalTitle: 'The Sand Lighthouse',
+        year: 2012,
+      },
       status: 'resolved',
     },
     {
@@ -107,7 +112,11 @@ it('shows the preview, then posts the file and the mapping', async () => {
   })
   expect(table.textContent).toContain('O Farol de Areia (2012)')
   expect(table.textContent).toContain(COPY.status.queued)
-  expect(screen.getByText(COPY.counts(1, 1, 0))).toBeTruthy()
+  expect(table.textContent).toContain('The Sand Lighthouse')
+  const counters = screen.getByRole('list', { name: COPY.counts(2) })
+  expect(counters.textContent).toContain(COPY.counters.resolved(1))
+  expect(counters.textContent).toContain(COPY.counters.queued(1))
+  expect(counters.textContent).not.toContain(COPY.counters.outside(0))
 
   const form = screen.getByRole('form', { name: COPY.title })
   const data = new FormData(form as HTMLFormElement)

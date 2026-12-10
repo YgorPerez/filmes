@@ -9,28 +9,38 @@ import { cx } from './cx'
 // amber dots read as strong in favour, whatever the words said after. Its source, smaller, under it,
 // named as one ("Fonte: Wikidata"). `EvidenceKey` reads the dots once,
 // above the lines (#1034). A film's title in the line is in italics, apart
-// from the scores around it (#1088).
+// from the scores around it (#1088). `StrengthMark` is the same dots alone,
+// the one Força mark of the app: the Cartaz's lines and its key, and the
+// Declarados and Relatos of a Pessoa's page draw it too (#1216).
 
 export type EvidenceStrength = 'strong' | 'moderate' | 'weak'
 
-const LEVEL: Record<EvidenceStrength, number> = {
+/** A Declarado's Força can also be a guess: no dot filled. */
+type MarkStrength = EvidenceStrength | 'guess'
+
+const LEVEL: Record<MarkStrength, number> = {
   strong: 3,
   moderate: 2,
   weak: 1,
+  guess: 0,
 }
 
-const WORD: Record<EvidenceStrength, string> = {
+const WORD: Record<MarkStrength, string> = {
   strong: 'forte',
   moderate: 'moderada',
   weak: 'fraca',
+  guess: 'palpite',
 }
 
-function Dots({
+/** The Força in three dots, filled one to three (none for a guess), with
+ * "Força forte" for the screen reader; `hidden` when a word beside it says
+ * the Força already. */
+export function StrengthMark({
   strength,
   hidden = false,
   against = false,
 }: {
-  strength: EvidenceStrength
+  strength: MarkStrength
   /** The key's: its word beside it says the Força already. */
   hidden?: boolean
   /** Grey, not the aisle light: the Força of a line against the film. */
@@ -106,7 +116,7 @@ export function EvidenceLine({
       )}
     >
       <span className="flex h-lh items-center">
-        <Dots strength={strength} against={against} />
+        <StrengthMark strength={strength} against={against} />
       </span>
       <span className="min-w-0 text-pretty">
         {against && (
@@ -135,7 +145,7 @@ export function EvidenceKey() {
       <span>Força:</span>
       {(['strong', 'moderate', 'weak'] as const).map((strength) => (
         <span key={strength} className="inline-flex items-center gap-1.5">
-          <Dots strength={strength} hidden />
+          <StrengthMark strength={strength} hidden />
           {WORD[strength]}
         </span>
       ))}

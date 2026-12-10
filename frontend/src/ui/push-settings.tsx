@@ -17,6 +17,7 @@ import {
   nextKinds,
 } from './push-client'
 import { PUSH_SETTINGS as COPY } from './push-settings.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // Meu gosto's "Avisos neste aparelho" (#582, map #457): a switch for this
 // browser, which asks the permission and subscribes it, and her list of
@@ -105,7 +106,11 @@ function HereSwitch({
         </span>
       </button>
       <p role="status" className="text-meta text-ink-2">
-        {busy ? COPY.state.busy : COPY.state[here]}
+        <BusyLabel
+          busy={busy}
+          label={COPY.state[here]}
+          pending={COPY.state.busy}
+        />
       </p>
     </div>
   )
@@ -124,7 +129,9 @@ function Devices({
       {view.devices.length === 0 ? (
         <p className="text-meta text-ink-2">{COPY.none}</p>
       ) : (
-        <ul className="flex flex-col gap-md">
+        // One row a device, split by a 1px rule, as the room's lists are:
+        // no grey box around each (#1238).
+        <ul className="flex flex-col border-y border-rule">
           {view.devices.map((device) => (
             <DeviceRow
               key={device.endpoint}
@@ -153,7 +160,7 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
   const ticked = device.kinds === null ? null : new Set(device.kinds)
   const name = here ? `${device.device} (${COPY.here})` : device.device
   return (
-    <li className="flex flex-col gap-sm rounded-field bg-surface-2 p-lg">
+    <li className="flex flex-col gap-xs border-rule py-md not-first:border-t">
       <div className="flex items-center justify-between gap-md">
         <p>
           <span className="font-bold">{name}</span>{' '}

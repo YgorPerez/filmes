@@ -7,23 +7,22 @@ import { Alert } from './kit/status'
 import { KitIcon as Icon } from './kit/icon'
 import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK, VOCE } from './seen-check.copy'
-
-const RATINGS = Array.from({ length: 10 }, (_, i) => i + 1)
+import { RatingScale } from './rating-scale'
+import { BusyLabel } from './kit/busy-label'
+import { Notice } from './ds/notice'
 
 /** One film: a checkbox over its cover and title, the whole tile its
- * label; marked, it takes the `ink` outline of an Opção (DESIGN.md) and
- * offers her Nota, 1 to 10, or none. */
+ * label; marked, it takes the `ink` outline of an Opção (DESIGN.md), and
+ * her Nota waits under the grid (`MarkedRatings`). */
 function FilmToggle({
   film,
   onToggle,
   dense,
 }: {
   film: SeenCheckFilm
-  onToggle: (checked: boolean) => void
+  onToggle: (id: string, checked: boolean) => void
   dense: boolean
 }) {
-  const [checked, setChecked] = useState(false)
-  const title = SEEN_CHECK.film(film.title, film.year)
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
       <label className="flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md p-2xs outline-offset-2 has-checked:outline-2 has-checked:outline-ink has-checked:bg-sunken">
@@ -42,35 +41,40 @@ function FilmToggle({
             type="checkbox"
             name="filme"
             value={film.id}
-            onChange={(e) => {
-              setChecked(e.target.checked)
-              onToggle(e.target.checked)
-            }}
+            onChange={(e) => onToggle(film.id, e.target.checked)}
             className="mt-[2px] size-4 shrink-0 accent-brand"
           />
           {/* No letter spacing, two lines at most (#934): a long title
            * never spills past its poster. */}
           <span className="line-clamp-2 min-w-0 text-caption break-words text-fg-2">
-            {title}
+            {SEEN_CHECK.film(film.title, film.year)}
           </span>
         </span>
       </label>
-      {checked && (
-        <select
-          name={`nota-${film.id}`}
-          aria-label={SEEN_CHECK.rating(title)}
-          defaultValue=""
-          className="min-h-touch rounded-md border border-line bg-raised px-xs text-caption text-fg"
-        >
-          <option value="">{SEEN_CHECK.noRating}</option>
-          {RATINGS.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      )}
     </li>
+  )
+}
+
+/** The marked films' Notas, after the grid: the shared Escala de nota
+ * (#923), "Sem nota" chosen, one per film, in the grid's order (#1226).
+ * A tile is too narrow for ten 44px cells. */
+function MarkedRatings({ films }: { films: ReadonlyArray<SeenCheckFilm> }) {
+  if (films.length === 0) return null
+  return (
+    <div className="flex flex-col gap-lg">
+      <p className="max-w-[60ch] text-pretty text-fg-2">
+        {SEEN_CHECK.ratingsLead}
+      </p>
+      {films.map((film) => (
+        <RatingScale
+          key={film.id}
+          name={`nota-${film.id}`}
+          label={SEEN_CHECK.rating(SEEN_CHECK.film(film.title, film.year))}
+          none={SEEN_CHECK.noRating}
+          ends={false}
+        />
+      ))}
+    </div>
   )
 }
 
@@ -96,7 +100,7 @@ function PersonGrid({
   open: boolean
   kind: TitleKind
 }) {
-  const [marked, setMarked] = useState(0)
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const count = person.films.length
   return (
     <details open={open} className="group border-t border-line">
@@ -112,7 +116,14 @@ function PersonGrid({
         kind={kind}
         dense={!named}
         marked={marked}
-        onToggle={(on) => setMarked((n) => n + (on ? 1 : -1))}
+        onToggle={(id, on) =>
+          setMarked((was) => {
+            const next = new Set(was)
+            if (on) next.add(id)
+            else next.delete(id)
+            return next
+          })
+        }
       />
     </details>
   )
@@ -123,12 +134,52 @@ type PersonFormProps = {
   action: string
   fields: Readonly<Record<string, string>>
   dense: boolean
-  marked: number
-  onToggle: (checked: boolean) => void
+  marked: ReadonlySet<string>
+  onToggle: (id: string, checked: boolean) => void
   kind: TitleKind
 }
 
-/** The grid's form: the marks and "Pronto". */
+/** "N marcados · Pronto", stuck to the screen's foot while the grid
+ * scrolls by (#1226): 30 posters put Pronto thousands of pixels down. On
+ * the link, the Votar bar lets go of the foot while it is open; on the
+ * Cartaz (not `dense`), above the phone's tabs. The bleed matches the box
+ * around it. */
+function SendBar({
+  busy,
+  marked,
+  dense,
+}: {
+  busy: boolean
+  marked: number
+  dense: boolean
+}) {
+  return (
+    <div
+      data-seen-bar=""
+      className={`sticky z-20 flex flex-wrap items-center justify-between gap-sm border-t border-line bg-raised pt-sm ${
+        dense
+          ? 'bottom-0 -mx-xl px-xl pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg'
+          : 'bottom-tab-room -mx-lg px-lg pb-sm min-[900px]:bottom-0'
+      }`}
+    >
+      <span
+        aria-live="polite"
+        className="text-caption font-bold text-fg tabular-nums"
+      >
+        <BusyLabel
+          busy={busy}
+          label={SEEN_CHECK.marked(marked)}
+          pending={SEEN_CHECK.sending}
+        />
+      </span>
+      <button type="submit" disabled={busy} className={buttonVariants()}>
+        {SEEN_CHECK.send}
+      </button>
+    </div>
+  )
+}
+
+/** The grid's form: the marks, their Notas and "Pronto". */
 function PersonForm({
   person,
   action,
@@ -174,17 +225,8 @@ function PersonForm({
               ))}
             </ul>
           </fieldset>
-          <div className="flex flex-wrap items-center gap-sm">
-            <button type="submit" disabled={busy} className={buttonVariants()}>
-              {SEEN_CHECK.send}
-            </button>
-            <span
-              aria-live="polite"
-              className="text-caption font-bold text-fg tabular-nums"
-            >
-              {busy ? SEEN_CHECK.sending : SEEN_CHECK.marked(marked)}
-            </span>
-          </div>
+          <MarkedRatings films={person.films.filter((f) => marked.has(f.id))} />
+          <SendBar busy={busy} marked={marked.size} dense={dense} />
         </>
       )}
     </PostForm>
@@ -322,22 +364,21 @@ function FoldedSeenCheck({
 
 /** Quem já viu? on the Link da Sessão (#543): her own grid, posted with
  * the link to `/participar/vistos`; once she pressed Pronto (`answered`
- * `feito`), only what happened. */
+ * `feito`), only what happened: how many of her films left the list. */
 export function LinkSeenCheck({
   person,
   link,
   answered,
+  left,
 }: {
   person: SeenCheckPerson | null
   link: { sessao: string; chave: string }
   answered?: 'feito' | 'erro'
+  /** How many films she marked were on the list and left it (#1226). */
+  left?: number
 }) {
   if (answered === 'feito')
-    return (
-      <p role="status" className="text-fg">
-        {SEEN_CHECK.done}
-      </p>
-    )
+    return <Notice tone="ok">{SEEN_CHECK.done(left)}</Notice>
   return (
     <SeenCheck
       people={person ? [person] : []}

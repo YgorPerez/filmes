@@ -771,7 +771,7 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
   const user = userEvent.setup()
   render(<VoteCards deck={DECK} action="/participar/votos" />)
   // The card: her own Nota prevista beside the IMDb.
-  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts('2012 · 1h44 · 7,6 IMDb')).toBeTruthy()
   expect(facts(VOTES.predicted('7,1'))).toBeTruthy()
 
   await user.click(screen.getByRole('article'))
@@ -805,7 +805,7 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
 it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the card, her own', async () => {
   const user = userEvent.setup()
   render(<VoteCards deck={OWNER_DECK} action="/participar/votos" />)
-  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts('2012 · 1h44 · 7,6 IMDb')).toBeTruthy()
   expect(facts(VOTES.predicted('8,3'))).toBeTruthy()
 
   await user.click(screen.getByRole('button', { name: VOTES.more }))
@@ -821,7 +821,7 @@ it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the ca
   // Her name carries the hint of how many neighbours back it; who has
   // none says so, last (#1093).
   expect(sheet.getByText(/previsto/u).textContent).toMatch(
-    /^previsto · Você.+ 8,3 · Iara 7,1 · Quim sem previsão ainda$/u,
+    /^previsto · Você.+ 8,3 · Iara 7,1 · Quim: ninguém de gosto parecido deu nota$/u,
   )
 })
 
@@ -1030,7 +1030,7 @@ it('without a sheet the card still votes, and the sheet has the titles and the c
   const user = userEvent.setup()
   const films = DECK.films.map((f) => ({ ...f, sheet: null }))
   render(<VoteCards deck={{ ...DECK, films }} action="/participar/votos" />)
-  expect(facts('2012 · 1h44 · IMDb 7,6')).toBeTruthy()
+  expect(facts('2012 · 1h44 · 7,6 IMDb')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   expect(sheetOf().queryByRole('list', { name: 'Por que' })).toBeNull()
   expect(sheetOf().queryByRole('link', { name: /IMDb/u })).toBeNull()
@@ -1248,6 +1248,28 @@ it('a reload mid-swipe comes back to the card she was on, until she sends (#967)
   form.addEventListener('submit', (e) => e.preventDefault())
   fireEvent.submit(form)
   expect(localStorage.getItem(draft)).toBeNull()
+})
+
+it('a reload keeps her reveria with the Voto, as the recap showed it (#1211)', async () => {
+  const user = userEvent.setup()
+  const draft = 'filmes-votos:s:iara'
+  const deck = () => (
+    <VoteCards deck={DECK} action="/participar/votos?sessao=s" draft={draft} />
+  )
+  const first = render(deck())
+  await user.click(screen.getByRole('button', { name: VOTES.like }))
+  await user.click(screen.getByRole('button', { name: VOTES.again.yes }))
+  first.unmount()
+
+  render(deck())
+  expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  const row = screen.getByRole('group', {
+    name: VOTES.voteOn('O Farol de Areia'),
+  }).parentElement!
+  expect(within(row).getByText(REWATCH.label)).toBeTruthy()
+  expect(posted()).toContainEqual(['reveria', 'tt9000101'])
 })
 
 it('a draft for other films brings back only the run that still fits (#967)', async () => {

@@ -28,6 +28,10 @@ import { searchKey } from './search-key.ts'
 import { tagLabels, type TagLabels } from './tag-labels.ts'
 import { storedExtras } from './tmdb-extras.ts'
 import {
+  convertedRatingOf,
+  type ChildRating,
+} from '../recommendation/constraints/child.ts'
+import {
   CLASSIND,
   CLASSIND_BADGES,
   classIndBadge,
@@ -84,6 +88,10 @@ export interface FilmDetails {
   /** Wikidata's ClassInd, else TMDB's BR certification. */
   readonly ageRating: ClassIndRating | null
   readonly ageRatingSource: 'Wikidata' | 'TMDB' | null
+  /** With no ClassInd, the rating another country's system gives, on the
+   * badge's scale, with where it came from (#1222): the one the child
+   * Restrição reads. Absent with a ClassInd or none. */
+  readonly convertedRating?: ChildRating
   /** The first `TAGS_MAX` own tags with a label, in own-tag order: the
    * genome's, else MovieLens'. Never a Tag do modelo. */
   readonly tags: ReadonlyArray<FilmTag>
@@ -276,6 +284,8 @@ const catalogDetails = (
     const edges = yield* edgesOf(db, film)
     const role = (name: Role) => edges.get(name) ?? []
     const ageRating = yield* ageRatingOf(db, film)
+    const converted =
+      ageRating === null ? yield* convertedRatingOf(db, film) : null
     return {
       id: film,
       runtime: minutes ? sessionDuration(minutes) : null,
@@ -293,6 +303,7 @@ const catalogDetails = (
       cast: yield* castOf(db, film, role('cast')),
       ageRating,
       ageRatingSource: ageRating === null ? null : 'Wikidata',
+      ...(converted !== null && { convertedRating: converted }),
       tags: yield* tagsOf(db, film, labels),
       backdrop: null,
       attributions: [],
@@ -340,12 +351,14 @@ const withExtras = (
   const certification =
     details.ageRating === null ? (extras?.certificationBr ?? null) : null
   const backdrop = extras?.backdrop ?? null
+  // TMDB's BR certification is ClassInd: no converted one beside it.
+  const { convertedRating: _converted, ...withoutConverted } = details
   const fromTmdb =
     cast.some((member) => member.photo !== null || member.character !== null) ||
     certification !== null ||
     backdrop !== null
   return {
-    ...details,
+    ...(certification === null ? details : withoutConverted),
     cast,
     ...(certification === null
       ? {}

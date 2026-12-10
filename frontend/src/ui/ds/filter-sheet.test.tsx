@@ -78,8 +78,10 @@ describe('FilterSheet', () => {
     expect(sheet().getByText('1 escolhido')).toBeTruthy()
     await userEvent.click(drama())
     expect(drama().textContent).toContain('excluído')
+    // An exclusion is no choice (#1227).
+    expect(sheet().getByText('1 excluído')).toBeTruthy()
     await userEvent.click(sheet().getByRole('button', { name: /^Terror/ }))
-    expect(sheet().getByText('2 escolhidos')).toBeTruthy()
+    expect(sheet().getByText('1 escolhido · 1 excluído')).toBeTruthy()
     await userEvent.click(
       sheet().getByRole('button', { name: 'Ver 80 filmes' }),
     )

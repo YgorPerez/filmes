@@ -7,11 +7,11 @@ import { CartazIcon } from './billboard-icons'
 import { SkipToSend } from './billboard-reply'
 import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './session-actions'
-import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
 import { NeverAgainToggle } from './never-again'
+import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './never-again.copy'
 
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
@@ -36,9 +36,10 @@ function Toggle({
 }: {
   pressed: boolean
   onChange: (pressed: boolean) => void
-  /** The Trocar and Já vi row's tighter pill, 8px a side and the same
-   * 16px of room for the smaller ✓ and its gap: Trocar, Todos and two
-   * Presentes fit one line of a phone (#272, #277, #1093). */
+  /** The Trocar and Já vi row's tighter pill, the same width pressed or
+   * not: 16px a side, and pressed 8px a side around the smaller ✓ and
+   * its gap, so the ✓ and the word never touch the outline (#272, #277,
+   * #1093, #1238). */
   compact?: boolean
   children: ReactNode
 }) {
@@ -50,7 +51,7 @@ function Toggle({
       className={buttonVariants({
         variant: 'option',
         className: compact
-          ? 'gap-0.5 px-sm aria-pressed:px-0'
+          ? 'gap-0.5 px-2xl aria-pressed:px-sm'
           : `gap-sm ${PRESSED_PILL}`,
       })}
     >
@@ -62,42 +63,6 @@ function Toggle({
       )}
       <MarkText>{children}</MarkText>
     </button>
-  )
-}
-
-/** Ten buttons; the chosen one is the orange circle. The same again takes
- * the Nota off. */
-function Scale({
-  value,
-  label,
-  onChange,
-}: {
-  value: string
-  label: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      // Two rows of 5 until the note itself is wide enough for ten
-      // 44px cells (#277): the width of the note, not of the window.
-      className="grid grid-cols-5 gap-0.75 @min-[470px]:grid-cols-10"
-    >
-      {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((n) => (
-        <button
-          key={n}
-          type="button"
-          aria-pressed={value === n}
-          onClick={() => onChange(value === n ? '' : n)}
-          className="group grid h-touch min-w-0 cursor-pointer place-items-center rounded-sm border border-line-strong bg-transparent p-0 text-control-s text-fg tabular-nums aria-pressed:border-transparent"
-        >
-          <span className="grid size-7 place-items-center rounded-full group-aria-pressed:bg-brand group-aria-pressed:text-on-brand">
-            {n}
-          </span>
-        </button>
-      ))}
-    </div>
   )
 }
 
@@ -116,19 +81,25 @@ function SeenNote({
   const { marks: copy } = BILLBOARD
   const kind = useTitleKind()
   const who = person.owner ? 'você' : person.name
+  const rating = marks.ratings[person.slug] ?? ''
   return (
-    <div className="@container flex flex-col gap-sm rounded-md bg-raised px-lg py-md text-fg">
+    <div className="flex flex-col gap-sm rounded-md bg-raised px-lg py-md text-fg">
       <span className="flex items-center gap-sm text-control-s">
         <Avatar person={person} />
         {copy.note(person.owner ? null : person.name)}
       </span>
-      <Scale
+      {/* The one Nota scale (#1215); the same again takes the Nota off. */}
+      <RatingScale
         label={copy.ratingLabel(who, position, kind)}
-        value={marks.ratings[person.slug] ?? ''}
-        onChange={(rating) =>
+        showLabel={false}
+        value={rating === '' ? null : Number(rating)}
+        onRate={(n) =>
           onChange({
             ...marks,
-            ratings: { ...marks.ratings, [person.slug]: rating },
+            ratings: {
+              ...marks.ratings,
+              [person.slug]: rating === String(n) ? '' : String(n),
+            },
           })
         }
       />
@@ -293,13 +264,15 @@ type MarksProps = {
 
 /** The Já vi of each Presente, with Todos. Many Presentes make a long row
  * of Já vi: it opens from one option, and stays open once someone is
- * marked (#277). */
+ * marked (#277). Alone, her one option says the verb, "Já vi", not her
+ * name after a label (#1218). */
 function SeenGroup({ film, people, marks, onChange }: MarksProps) {
   const { marks: copy } = BILLBOARD
   const kind = useTitleKind()
   const seen = new Set(marks.seen)
   const [unfolded, setUnfolded] = useState(false)
   const folded = people.length > copy.seenFolded && !unfolded && seen.size === 0
+  const alone = people.length === 1 ? people[0] : undefined
   const mark = (slug: string, on: boolean) => {
     const next = new Set(seen)
     if (on) next.add(slug)
@@ -314,11 +287,19 @@ function SeenGroup({ film, people, marks, onChange }: MarksProps) {
     <div
       role="group"
       aria-label={copy.seenGroup(film.position, kind)}
-      className="flex items-center gap-x-2xs [&>*]:shrink-0"
+      className="flex flex-wrap items-center gap-x-2xs gap-y-sm"
     >
-      {/* One shape for any number of Presentes: the label, Todos, then
-       * each name, on the row's one line (#272, #1093). */}
-      {folded ? (
+      {/* The label, Todos, then each name (#272); names that don't fit
+       * wrap under it, none clipped (#1218). */}
+      {alone ? (
+        <Toggle
+          compact
+          pressed={seen.has(alone.slug)}
+          onChange={(on) => mark(alone.slug, on)}
+        >
+          {copy.seen}
+        </Toggle>
+      ) : folded ? (
         <button
           type="button"
           aria-expanded={false}
@@ -403,17 +384,12 @@ export function FilmMarksControls({
   onChange,
 }: MarksProps) {
   const seen = new Set(marks.seen)
-  // One line at any width (#1093): with more names than the card holds,
-  // the row scrolls sideways and fades at the edge that hides more,
-  // never doubling the card's height with one name on a line of its own.
-  const { ref, edges } = useHiddenEdges<HTMLDivElement>(true)
+  // Trocar, then the Já vi group beside it while it fits; a group that
+  // doesn't fit takes the next line, and its names wrap there. The row
+  // used to scroll sideways and clip names on a phone (#1093, #1218).
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg">
-      <div
-        ref={ref}
-        style={fadeOf(edges)}
-        className="-mx-1 -my-1 flex items-center gap-x-2xs overflow-x-auto px-1 py-1 whitespace-nowrap [scrollbar-width:none] [&>*]:shrink-0"
-      >
+      <div className="flex flex-wrap items-center gap-x-2xs gap-y-sm">
         <Toggle
           compact
           pressed={marks.swap}

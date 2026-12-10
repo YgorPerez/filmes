@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { StatsItem, StatsRanking } from '@filmes/engine'
 import { BarList } from './kit/bar-list'
-import { PressedPill } from './kit/pressed-pill'
+import { Segmented } from './ds/segmented'
 import { Slip } from './kit/slip'
 import { oneDecimal, STATS } from './stats.copy'
 
 // One ranking of the Estatísticas (#620): genres, countries, a part of the
 // crew... as bars, the most watched by films or, with the toggle, the
-// highest rated by her mean Nota.
+// highest rated by her mean Nota: the DS segmented control, one look for a
+// choice of one of two on the page (#1239).
 
 type View = 'watched' | 'rated'
 
@@ -35,16 +36,16 @@ export function RankingSlip({
   const items = view === 'watched' ? ranking.mostWatched : ranking.highestRated
   return (
     <Slip id={id} title={title}>
-      <div aria-label={title} className="flex flex-wrap gap-sm" role="group">
-        {VIEWS.map((option) => (
-          <PressedPill
-            key={option}
-            pressed={view === option}
-            onChange={() => setView(option)}
-          >
-            {STATS.toggle[option]}
-          </PressedPill>
-        ))}
+      <div className="max-w-xs">
+        <Segmented
+          label={title}
+          options={VIEWS.map((option) => ({
+            value: option,
+            label: STATS.toggle[option],
+          }))}
+          value={view}
+          onChange={setView}
+        />
       </div>
       {items.length === 0 ? (
         <p className="text-ink-2">{STATS.fewRated}</p>

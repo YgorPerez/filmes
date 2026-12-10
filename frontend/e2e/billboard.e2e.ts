@@ -84,7 +84,7 @@ async function markEveryKind(page: Page) {
   await card(page, 1).getByRole('button', { name: 'Nina' }).click()
   await page
     .getByRole('group', { name: 'nota de Nina para o filme 1, de 1 a 10' })
-    .getByRole('button', { name: '8', exact: true })
+    .getByRole('button', { name: 'Nota 8', exact: true })
     .click()
   await page.getByLabel('o que Nina achou do filme 1').fill('lindo')
   await card(page, 2).getByRole('button', { name: 'Trocar' }).click()
@@ -190,9 +190,9 @@ async function sendAndSeeRedone(
   await expect(
     page.getByRole('status').filter({ hasText: /na próxima vez/ }),
   ).toBeVisible()
-  // A toast at the top of the window says what changed, wherever the page
-  // lands (#934); the line on the Cartaz keeps why each left behind "por
-  // quê".
+  // A toast above the bar says what changed, wherever the page lands
+  // (#934); its "por quê" opens the line on the Cartaz, with why each left
+  // (#1217).
   await expect(
     page.getByRole('status').filter({ hasText: 'Refeito: 2 saíram, 2 novos.' }),
   ).toBeInViewport()

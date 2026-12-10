@@ -55,20 +55,35 @@ it('before her Votos, her own Indicação alone does not count as voted (#967)',
   expect(link(PARTICIPATION.vote).getAttribute('href')).toBe('/votar')
 })
 
-it('with every film voted, the actions come in the deck’s order: the Perguntas, then Mudar votos', () => {
+it('with every film voted, no velvet calls her to more: Mudar votos, then the Perguntas as a quiet link (#1214)', () => {
   const films = VOTED.films.map((f) => ({ ...f, mine: 'yes' as const }))
   render(
     <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
   )
   expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
-    VOTES.questions,
     VOTES.revote,
+    VOTES.questions,
   ])
-  // The Perguntas are the orange button, as on the deck's page.
   expect(screen.getByRole('link', { name: VOTES.questions }).className).toBe(
-    buttonVariants(),
+    buttonVariants({ variant: 'link', className: 'min-h-touch' }),
   )
   expect(screen.getByText(PARTICIPATION.questionsLead('Bruno'))).toBeTruthy()
+})
+
+it('tells a Dona no one else decides on her answers (#1214)', () => {
+  const films = VOTED.films.map((f) => ({ ...f, mine: 'yes' as const }))
+  const selected = { ...PEOPLE[0]!, dono: true }
+  render(
+    <LinkFilms
+      view={{ ...VOTED, films, selected }}
+      vote={VOTE}
+      questions="/perguntas"
+    />,
+  )
+  expect(
+    screen.getByText(PARTICIPATION.questionsLead('Bruno', true)),
+  ).toBeTruthy()
+  expect(screen.queryByText(/decide se viram gosto/u)).toBeNull()
 })
 
 it('counts the list shown, says when an Indicação added one and labels the request as the Cartaz does (#939)', () => {
@@ -122,13 +137,13 @@ it('a Session without films says so and has no Votar', () => {
   expect(screen.queryByRole('link', { name: PARTICIPATION.vote })).toBeNull()
 })
 
-it('a tape shows the poster, else the title, and a small one its initial', () => {
+it('a tape shows the poster, else the title, at any width (#1225)', () => {
   const { container } = render(
     <>
       <FilmCover poster="/p.jpg" title="Com pôster" sizes="64px" load="eager" />
       <FilmCover poster="/q.jpg" title="Preguiçoso" sizes="64px" />
       <FilmCover poster={null} title="Sem pôster" sizes="64px" />
-      <FilmCover poster={null} title="«ébano»" sizes="64px" small />
+      <FilmCover poster={null} title="«ébano»" sizes="40px" className="w-10" />
     </>,
   )
   const images = [...container.querySelectorAll('img')]
@@ -137,8 +152,8 @@ it('a tape shows the poster, else the title, and a small one its initial', () =>
     'lazy',
   ])
   expect(screen.getByText('Sem pôster')).toBeTruthy()
-  expect(screen.queryByText('«ébano»')).toBeNull()
-  expect(screen.getByText('É')).toBeTruthy()
+  expect(screen.getByText('«ébano»')).toBeTruthy()
+  expect(screen.queryByText('É')).toBeNull()
 })
 
 it('a poster that already failed before hydration shows the title too', () => {
@@ -170,8 +185,18 @@ it('suggests tonight’s film once everyone voted (#398)', () => {
   expect(screen.getByRole('heading', { name: 'Hoje é este?' })).toBeTruthy()
   const reason = '1º na ordem do grupo · Porque você gosta de Rui Tavares'
   expect(screen.getByText(reason)).toBeTruthy()
-  expect(screen.getByText('Quem abriu a Sessão confirma.')).toBeTruthy()
+  expect(screen.getByText('Bruno confirma o filme.')).toBeTruthy()
   expect(link(VOTES.revote)).toBeTruthy()
+})
+
+it('sends a Dona who did not open the Session to confirm on the Cartaz (#1238)', () => {
+  const iara = { ...PEOPLE[1]!, dono: true }
+  const view = { ...VOTED, selected: iara, tonight: FIRST }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  expect(screen.queryByText(/confirma/u)).toBeNull()
+  expect(link('Confirmar no Cartaz').getAttribute('href')).toBe(
+    `/sessoes/${VOTED.session}`,
+  )
 })
 
 it('says one film’s link in the singular (#1043)', () => {
@@ -204,7 +229,7 @@ it('names the film every Presente said yes to (#647)', () => {
   const view = { ...VOTED, allYes: ['tt9000701'] }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
   expect(screen.getByText('Todos toparam Noite de Estreia')).toBeTruthy()
-  expect(screen.getByText('Quem abriu a Sessão confirma.')).toBeTruthy()
+  expect(screen.getByText('Bruno confirma o filme.')).toBeTruthy()
 })
 
 it('the Dono who opened the Session confirms Todos toparam from the link (#647)', () => {

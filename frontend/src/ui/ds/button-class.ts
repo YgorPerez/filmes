@@ -15,7 +15,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
     'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg',
   quiet: 'rounded-sm px-2 text-brand-ink underline-offset-4 hover:underline',
   danger:
-    'rounded-md border-(length:--border-width-stroke) border-error bg-raised text-error',
+    'rounded-md border-(length:--border-width-stroke) border-error bg-raised text-error hover:bg-sunken',
 }
 
 const SIZES: Record<ButtonSize, string> = {

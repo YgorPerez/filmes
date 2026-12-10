@@ -24,7 +24,10 @@ const chosenAndPulled = async (canvasElement: HTMLElement) => {
   await expect(
     first.getByRole('link', { name: 'Quermesse' }).getAttribute('href'),
   ).toBe('/sessoes/2026-11-18-iara')
-  await expect(first.getByText(/Bruno 8 de 10 · Iara gostou/)).toBeTruthy()
+  // Teo, outside the group, by name and never by slug (#1233).
+  await expect(
+    first.getByText(/Bruno 8 de 10 · Iara gostou · Teo 6 de 10/),
+  ).toBeTruthy()
   await expect(first.getByText('puxou: Iara')).toBeTruthy()
   await expect(chosen.getByText('puxou: Bruno e Iara')).toBeTruthy()
   const pulled = region('Puxou a escolha').getAllByRole('listitem')
@@ -33,7 +36,9 @@ const chosenAndPulled = async (canvasElement: HTMLElement) => {
     'Iara2',
   ])
   await expect(
-    region('Mais trocados').getByText(/As Horas Lentas \(por Iara\)/),
+    region('Mais trocados').getByText(/As Horas Lentas \(por Iara\)/, {
+      ignore: '[aria-hidden="true"]',
+    }),
   ).toBeTruthy()
   await expect(region('Climas pedidos').getByText('leve')).toBeTruthy()
   await expect(region('Restrições pedidas').getByText('até 2h')).toBeTruthy()
@@ -105,7 +110,7 @@ const nameAndTiles = async (canvasElement: HTMLElement) => {
     ['4', 'Sessões'],
     ['3', 'contadas'],
     ['3', 'filmes escolhidos'],
-    ['1,75', 'versões por Sessão'],
+    ['1,75', 'listas por Sessão'],
   ])
     await expect(
       screen.getByText(label, { selector: 'span' }).previousSibling
@@ -133,7 +138,9 @@ export const TwoPresentes: Story = {
     const chosen = within(
       canvas.getByRole('region', { name: 'Filmes escolhidos' }),
     )
-    await expect(chosen.getByText('Quermesse')).toBeVisible()
+    await expect(
+      chosen.getByText('Quermesse', { ignore: '[aria-hidden="true"]' }),
+    ).toBeVisible()
     // The grid is both ways: Bruno's row and Iara's.
     await expect(canvas.getAllByText('82% · 14 filmes')).toHaveLength(2)
   },
@@ -156,6 +163,17 @@ export const AsTheViewer: Story = {
     ).toBeVisible()
     await expect(
       within(canvasElement).getByText(/As Sessões que você e Iara dividiram/),
+    ).toBeVisible()
+    // "Você" in the body too, never her own name (#1233).
+    const chosen = within(
+      within(canvasElement).getByRole('region', { name: 'Filmes escolhidos' }),
+    )
+    await expect(chosen.getByText(/Você 8 de 10 · Iara gostou/)).toBeVisible()
+    await expect(chosen.getByText('puxou: você e Iara')).toBeVisible()
+    await expect(
+      within(
+        within(canvasElement).getByRole('region', { name: 'Apostas' }),
+      ).getByText('Você'),
     ).toBeVisible()
   },
 }

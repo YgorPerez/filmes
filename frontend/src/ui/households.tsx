@@ -14,7 +14,8 @@ import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { RowArrow } from './kit/row-arrow'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
+import { BusyLabel } from './kit/busy-label'
 
 // The Casas (#487): the list of the Dono's (`/casas`) and the new-Casa form
 // (`/casas/nova`). A Casa's own page is `household.tsx`. Casas live under
@@ -28,10 +29,6 @@ function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
         href={householdPath(entry.household)}
         className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
       >
-        <span
-          aria-hidden="true"
-          className="w-2 shrink-0 border-r border-case-edge bg-case"
-        />
         <span className="flex min-w-0 flex-1 flex-col justify-center gap-2xs py-sm pl-xl">
           <span className="font-display text-row-title">{entry.name}</span>
           <span className="text-meta text-ink-2">
@@ -62,7 +59,7 @@ export function HouseholdList({
 }) {
   return (
     <Screen title={HOUSEHOLDS.title} lead={HOUSEHOLDS.lead} back={YOU_BACK}>
-      {deleted && <Notice>{HOUSEHOLDS.deleted}</Notice>}
+      {deleted && <PlainNotice>{HOUSEHOLDS.deleted}</PlainNotice>}
       {gone && <Alert>{HOUSEHOLDS.gone}</Alert>}
       {households === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
@@ -201,7 +198,11 @@ export function NewHousehold({
                 disabled={busy}
                 className={buttonClass({ className: 'self-start' })}
               >
-                {busy ? copy.submitting : copy.submit}
+                <BusyLabel
+                  busy={busy}
+                  label={copy.submit}
+                  pending={copy.submitting}
+                />
               </button>
             </>
           )}

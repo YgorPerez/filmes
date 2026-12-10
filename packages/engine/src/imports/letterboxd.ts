@@ -216,7 +216,7 @@ const NO_YEAR = 'o export não traz o ano do filme'
 const MINISERIES =
   'minissérie (no TMDB, a série com esse título tem mais votos que qualquer filme)'
 const NOT_ASKED =
-  'o Wikidata não deu um ID do IMDb, e o TMDB ainda não respondeu (`fila reprocessar` tenta de novo)'
+  'o Wikidata não deu um ID do IMDb, e o TMDB ainda não respondeu: Procurar de novo, no fim da fila, pergunta outra vez'
 
 /** Resolves offline: the Dono, the TMDB id, Wikidata, what TMDB already
  * answered, the queue (`resolver`). */

@@ -9,8 +9,9 @@ import { buttonClass } from './ds/button-class'
 import { FoldSection } from './kit/fold-section'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { TargetField } from './film-lookup'
+import { BusyLabel } from './kit/busy-label'
 
 // A Casa's Coleção (#656), on its page after the Serviços: the films it
 // has on disc or as a file, which Só o que temos lets through even with no
@@ -52,7 +53,11 @@ function FilmRow({
               aria-label={busy ? undefined : COLLECTION.removeLabel(film.title)}
               className={buttonClass({ variant: 'secondary' })}
             >
-              {busy ? COLLECTION.removing : COLLECTION.remove}
+              <BusyLabel
+                busy={busy}
+                label={COLLECTION.remove}
+                pending={COLLECTION.removing}
+              />
             </button>
           </>
         )}
@@ -99,7 +104,11 @@ function AddForm({ household }: { household: string }) {
               className: 'self-start',
             })}
           >
-            {busy ? COLLECTION.adding : COLLECTION.add}
+            <BusyLabel
+              busy={busy}
+              label={COLLECTION.add}
+              pending={COLLECTION.adding}
+            />
           </button>
         </>
       )}
@@ -130,7 +139,7 @@ export function HouseholdCollectionSection({
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {COLLECTION.lead}
       </p>
-      {notice && <Notice>{COLLECTION.notices[notice]}</Notice>}
+      {notice && <PlainNotice>{COLLECTION.notices[notice]}</PlainNotice>}
       {refusal && <Alert>{COLLECTION.refusals[refusal]}</Alert>}
       {films === null ? (
         <Alert>{COLLECTION.unavailable}</Alert>

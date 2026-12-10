@@ -18,7 +18,12 @@ const PREVIEW: CsvPreview = {
       year: 2012,
       rating: 8,
       date: '2025-03-05',
-      film: { id: 'tt9000101', title: 'O Farol de Areia', year: 2012 },
+      film: {
+        id: 'tt9000101',
+        title: 'O Farol de Areia',
+        originalTitle: 'The Sand Lighthouse',
+        year: 2012,
+      },
       status: 'resolved',
     },
     {
@@ -28,7 +33,12 @@ const PREVIEW: CsvPreview = {
       year: 2016,
       rating: 10,
       date: '2025-03-06',
-      film: { id: 'tt9000102', title: 'Maré Baixa', year: 2015 },
+      film: {
+        id: 'tt9000102',
+        title: 'Maré Baixa',
+        originalTitle: null,
+        year: 2015,
+      },
       status: 'resolved',
     },
     {
@@ -84,6 +94,9 @@ export const Previewed: Story = {
     await expect(
       await canvas.findByRole('button', { name: CSV_MAPPER.submit }),
     ).toBeVisible()
+    await expect(
+      canvas.getByRole('list', { name: CSV_MAPPER.counts(3) }),
+    ).toHaveTextContent(CSV_MAPPER.counters.resolved(2))
   },
 }
 

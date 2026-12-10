@@ -3,6 +3,7 @@ import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { buttonVariants } from './session-actions'
 import { PostForm } from './kit/post-form'
 import { STALE_SESSIONS } from './stale-sessions.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // Como foi? (#546): the open Sessões of the Dono from before today, each a
 // box asking how it went. "Contar como foi" opens the Feedback;
@@ -43,7 +44,11 @@ function StaleCard({
                 disabled={busy}
                 className={buttonVariants({ variant: 'link' })}
               >
-                {busy ? copy.deleting : copy.nothing}
+                <BusyLabel
+                  busy={busy}
+                  label={copy.nothing}
+                  pending={copy.deleting}
+                />
               </button>
             </>
           )}

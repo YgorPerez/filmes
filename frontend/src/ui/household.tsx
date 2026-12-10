@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
+import { personColors } from '@filmes/engine/person-colors'
 import {
   householdActionPath,
   type HouseholdNotice,
@@ -23,7 +24,8 @@ import { FoldRow } from './kit/fold-row'
 import { OwnerTag } from './kit/owner-tag'
 import { Avatar } from './kit/person'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
+import { BusyLabel } from './kit/busy-label'
 
 // A Casa's page (#487, `/casas/<slug>`): its name, who is in it, and, at the
 // bottom, renaming and deleting it. The page is the anchor the next tickets
@@ -143,7 +145,11 @@ function MemberRow({
                 aria-label={busy ? undefined : page.removeLabel(member.name)}
                 className={buttonClass({ variant: 'secondary' })}
               >
-                {busy ? page.removing : page.remove}
+                <BusyLabel
+                  busy={busy}
+                  label={page.remove}
+                  pending={page.removing}
+                />
               </button>
             </>
           )}
@@ -181,7 +187,11 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
               disabled={busy}
               className={buttonClass({ variant: 'danger' })}
             >
-              {busy ? page.removing : page.leaveConfirm}
+              <BusyLabel
+                busy={busy}
+                label={page.leaveConfirm}
+                pending={page.removing}
+              />
             </button>
           </>
         )}
@@ -198,15 +208,16 @@ type MembersProps = {
 /** Who is in the Casa, and the form that puts one more in. */
 function Members({ household, self }: MembersProps) {
   const owners = household.members.filter((m) => m.owner).length
+  const colors = personColors(household.members.map((m) => m.person))
   return (
     <Section id="membros" title={page.members}>
       <ul className="flex flex-col">
-        {household.members.map((member, i) => (
+        {household.members.map((member) => (
           <MemberRow
             key={member.person}
             slug={household.household}
             member={member}
-            color={i + 1}
+            color={colors.get(member.person) ?? 1}
             self={member.person === self}
             last={member.owner && owners === 1}
           />
@@ -257,7 +268,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
             </select>
           </label>
           <button type="submit" disabled={busy} className={option}>
-            {busy ? page.adding : page.add}
+            <BusyLabel busy={busy} label={page.add} pending={page.adding} />
           </button>
         </>
       )}
@@ -286,7 +297,11 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
               className: 'self-start',
             })}
           >
-            {busy ? page.deleting : page.deleteConfirm(household.name)}
+            <BusyLabel
+              busy={busy}
+              label={page.deleteConfirm(household.name)}
+              pending={page.deleting}
+            />
           </button>
         )}
       </ActionForm>
@@ -344,7 +359,11 @@ function Manage({
                   className: 'self-start',
                 })}
               >
-                {busy ? page.renaming : page.renameSubmit}
+                <BusyLabel
+                  busy={busy}
+                  label={page.renameSubmit}
+                  pending={page.renaming}
+                />
               </button>
             </>
           )}
@@ -392,7 +411,7 @@ function HouseholdHead({
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
     <>
-      {notice && <Notice>{HOUSEHOLDS.notices[notice]}</Notice>}
+      {notice && <PlainNotice>{HOUSEHOLDS.notices[notice]}</PlainNotice>}
       {refusal && !nameRefused && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
     </>
   )

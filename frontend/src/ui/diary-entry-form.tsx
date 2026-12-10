@@ -9,6 +9,7 @@ import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
 import { Button } from './ds/button'
+import { BusyLabel } from './kit/busy-label'
 
 // The form of one Diário entry (#593): a new one for the film she picked,
 // or an edit of hers. The day she watched it, as dd/mm/aaaa (empty is
@@ -114,11 +115,8 @@ export function DiaryEntryForm({
                   : undefined
               }
             />
-            <Option
-              name="revisao"
-              defaultChecked={entry?.rewatched}
-              shape="row"
-            >
+            {/* Every toggle of the form is the same pill (#1239). */}
+            <Option name="revisao" defaultChecked={entry?.rewatched}>
               {DIARY.rewatched}
             </Option>
             <FieldLabel label={DIARY.writeup} hint={DIARY.writeupHint}>
@@ -130,7 +128,7 @@ export function DiaryEntryForm({
                 className={control}
               />
             </FieldLabel>
-            <Option name="spoiler" defaultChecked={entry?.spoiler} shape="row">
+            <Option name="spoiler" defaultChecked={entry?.spoiler}>
               {DIARY.spoiler}
             </Option>
             <fieldset
@@ -168,7 +166,11 @@ export function DiaryEntryForm({
                 variant={editing ? 'secondary' : 'primary'}
                 disabled={busy}
               >
-                {busy ? submit.busy : submit.idle}
+                <BusyLabel
+                  busy={busy}
+                  label={submit.idle}
+                  pending={submit.busy}
+                />
               </Button>
               {cancelTo && (
                 <a
@@ -212,7 +214,11 @@ function RemoveEntry({ id, page }: { id: string; page: number }) {
               className="self-start"
               disabled={busy}
             >
-              {busy ? DIARY.removing : DIARY.removeSure}
+              <BusyLabel
+                busy={busy}
+                label={DIARY.removeSure}
+                pending={DIARY.removing}
+              />
             </Button>
           </>
         )}

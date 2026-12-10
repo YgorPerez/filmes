@@ -8,6 +8,8 @@ import type { DataStore } from '../data/DataStore.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { requestToday, type Run } from '../runtime/Run.ts'
+import { childAgeOn } from './Person.ts'
 import { resolvePerson } from './people.ts'
 import { ownRatingCount } from './rating-scale.ts'
 
@@ -25,6 +27,12 @@ export interface RatingProgress {
   readonly rated: number
   /** `[rating_percentile] min_ratings`. */
   readonly needed: number
+  /** Her `birth_year:` (#1116), so the mode can ask a child's when it is
+   * missing (#1222); null without one. */
+  readonly birthYear: number | null
+  /** Her age today as the `child` Restrição reads it; null with no year
+   * or from 18 on. */
+  readonly childAge: number | null
 }
 
 /** The Pessoa and her Notas against the ruler's minimum. Fails
@@ -34,7 +42,7 @@ export const ratingProgress = (
 ): Effect.Effect<
   RatingProgress,
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore
+  Sqlite | Environment | DataStore | Run
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
@@ -48,5 +56,7 @@ export const ratingProgress = (
       owner: person.owner,
       rated,
       needed: weights.rating_percentile.min_ratings,
+      birthYear: person.birthYear ?? null,
+      childAge: childAgeOn(person.birthYear, yield* requestToday),
     }
   })

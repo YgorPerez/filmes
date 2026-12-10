@@ -9,7 +9,9 @@ import {
   childBirthYearSet,
   editSessionAttendees,
   parseYaml,
+  personCreate,
   personView,
+  ratingProgress,
   recommendSession,
   sessionRedoRequest,
   yamlToJson,
@@ -151,5 +153,30 @@ describe('a child among the Presentes', () => {
       OWNER,
     )
     expect(await childOf(fixture, older.session.id)).toBe(9)
+  })
+})
+
+describe('personCreate with a birth year', () => {
+  test('keeps the year on the new file, checked as on her page', async () => {
+    const fixture = useFixture()
+    await fixture.ok(personCreate({ name: 'Luna', birthYear: 2017 }))
+    expect(front(fixture, 'people/luna.md')['birth_year']).toBe(2017)
+    expect(await fixture.ok(personView('luna'))).toMatchObject({ childAge: 8 })
+    // What Avaliar pela Galeria reads to start at her age, or ask it.
+    expect(await fixture.ok(ratingProgress({ person: 'luna' }))).toMatchObject({
+      birthYear: 2017,
+      childAge: 8,
+    })
+    for (const [input, reason] of [
+      [{ name: 'Rui', birthYear: 2027 }, 'birth_year'],
+      [
+        { name: 'Rui', birthYear: 2017, owner: true, email: 'rui@x.com' },
+        'owner_child',
+      ],
+    ] as const) {
+      const refused = await fixture.run(personCreate(input))
+      expect(refused.output).toMatchObject({ error: { reason } })
+    }
+    expect(fixture.docs.exists('people/rui.md')).toBe(false)
   })
 })

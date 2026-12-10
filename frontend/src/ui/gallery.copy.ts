@@ -82,6 +82,8 @@ export const GALLERY = {
     /** The offers that count, when not the default (#1177). */
     oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
       `Conta: ${andList(offers.map((offer) => OFFER_WORDS[offer]))}`,
+    /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
+    ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
   },
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
@@ -91,10 +93,10 @@ export const GALLERY = {
   /** The streaming services (#559): only the films one offers in Brazil
    * by subscription, free or with ads. */
   services: 'Onde assistir',
-  /** The sheet's line under the services (#1177): what counts is chosen
-   * beside them. */
+  /** The sheet's line under the services (#1177): why the button says
+   * "até", in the visitor's words, not the sheet's own labels (#1239). */
   servicesHint:
-    'O que conta você escolhe em “O que conta no serviço”. Cada filme é conferido só depois, por isso o botão diz “até”. Dados: JustWatch.',
+    'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
   justWatch: 'dados: JustWatch',
   /** The row of logos over the grid (#1177): a tap turns the service's
    * filter on, another takes it out. */

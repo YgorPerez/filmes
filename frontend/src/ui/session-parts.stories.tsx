@@ -10,7 +10,11 @@ import {
   SessionDate,
 } from './session-parts'
 
-const PEOPLE = [{ name: 'Bruno' }, { name: 'Iara' }, { name: 'Quim' }]
+const PEOPLE = [
+  { slug: 'bruno', name: 'Bruno' },
+  { slug: 'iara', name: 'Iara' },
+  { slug: 'quim', name: 'Quim' },
+]
 
 function Parts({
   items,
@@ -21,8 +25,13 @@ function Parts({
 }) {
   return (
     <div className="flex flex-col items-start gap-lg">
-      <Avatars people={PEOPLE} />
-      <PersonAvatar person={{ name: 'Iara' }} index={1} />
+      <span data-testid="in-order">
+        <Avatars people={PEOPLE} />
+      </span>
+      <span data-testid="reversed">
+        <Avatars people={PEOPLE.toReversed()} />
+      </span>
+      <PersonAvatar person={PEOPLE[1]} people={PEOPLE.map((p) => p.slug)} />
       <SessionDate date="2026-11-20" />
       <NewSessionLink>Nova Sessão</NewSessionLink>
       <NightRequest items={items} note={note} />
@@ -43,6 +52,13 @@ export const WithItems: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Sex, 20 nov')).toBeVisible()
+    // Her colour is her slug's, not her place in the list (#1224).
+    const classOf = (testId: string, initial: string) =>
+      within(canvas.getByTestId(testId)).getByText(initial).className
+    for (const initial of ['B', 'I', 'Q'])
+      await expect(classOf('reversed', initial)).toBe(
+        classOf('in-order', initial),
+      )
     await expect(
       canvas.getByRole('link', { name: 'Nova Sessão' }),
     ).toBeVisible()

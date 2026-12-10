@@ -16,7 +16,8 @@ import { buttonVariants } from './session-actions'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
-import { Alert, Notice, PostFailed } from './kit/status'
+import { Alert, PostFailed } from './kit/status'
+import { Notice } from './ds/notice'
 import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
 import { ContentNotesLoader } from './content-notes-loader'
@@ -39,6 +40,7 @@ import { VoteRanking } from './vote-ranking'
 import { VoteCard } from './vote-card'
 import { draftKey, useDraft, writeDraft } from './vote-draft'
 import { placed, resting, useSwipe, useThrow, type Vote } from './vote-swipe'
+import { BusyLabel } from './kit/busy-label'
 
 // The group swipe's deck (#182, #275, #377, #420): one film at a time
 // over the whole screen, Tinder-like: a card with the whole poster in its
@@ -92,15 +94,20 @@ type Film = VoteDeck['films'][number]
  * last, the recap's title, and the live region says the count. */
 function useVotes(
   films: readonly Film[],
-  kept: readonly Vote[] = [],
-  draft: string | null = null,
+  kept: readonly Vote[],
+  draft: string | null,
+  rewatch: ReturnType<typeof useRewatch>,
 ) {
   const [votes, setVotes] = useState<Vote[]>([...kept])
   useDraft(
     draft,
     films.map((f) => f.id),
     votes,
-    setVotes,
+    rewatch.films,
+    (kept) => {
+      if (kept.votes.length > 0) setVotes(kept.votes)
+      rewatch.restore(kept.rewatch)
+    },
   )
   const [said, setSaid] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -155,6 +162,8 @@ function useRewatch() {
   const [films, setFilms] = useState<ReadonlySet<string>>(new Set())
   return {
     films,
+    /** Back from the draft, after a reload (#1211). */
+    restore: (ids: readonly string[]) => setFilms(new Set(ids)),
     set: (id: string, on: boolean) =>
       setFilms((before) => {
         const next = new Set(before)
@@ -930,7 +939,9 @@ function HelpButton({ open, toggle }: { open: boolean; toggle: () => void }) {
 const HELP = 'como-votar'
 
 /** Who votes on the deck: her name, initial and colour. */
-type Voter = { name: string; initial: string; color: number }
+/** `dono`: she is a Dona, who decides herself whether her answers
+ * become taste (#1214). */
+type Voter = { name: string; initial: string; color: number; dono?: boolean }
 
 /** Sair with answers on the screen: they are not sent yet, so it asks
  * first, where the rule shows (round 2 of #420). */
@@ -976,16 +987,21 @@ function DeckLeave({
 
 /** What each gesture does and how to make it, as wide as the card. */
 function DeckHelp({ consequence }: { consequence: boolean }) {
+  const live = useHydrated()
   return (
     <div
       id={HELP}
       className="mx-auto flex w-full max-w-[492px] flex-col gap-2xs px-4 pb-xs text-caption"
     >
       <VoteRule consequence={consequence} />
-      <p className="text-fg-2">
-        <span className="keyboard:hidden">{VOTES.hint.touch}</span>
-        <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
-      </p>
+      {/* The drag and the keys come with the JavaScript; before, the
+          buttons are the way (#1238). */}
+      {live && (
+        <p className="text-fg-2">
+          <span className="keyboard:hidden">{VOTES.hint.touch}</span>
+          <span className="hidden keyboard:inline">{VOTES.hint.keys}</span>
+        </p>
+      )}
     </div>
   )
 }
@@ -1040,10 +1056,12 @@ function useDeck(
   answered: ReadonlyMap<string, Vote>,
 ) {
   const { films, standing, kept } = deckParts(deck, revote)
+  const rewatch = useRewatch()
   const voting = useVotes(
     films,
     answered.size > 0 ? answeredSoFar(films, answered) : kept,
     draft,
+    rewatch,
   )
   const { votes, say, film, recap, change } = voting
   const order = useOrder({
@@ -1056,7 +1074,6 @@ function useDeck(
     drop: (i, to) => change(i, to),
   })
   const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
-  const rewatch = useRewatch()
   return { films, standing, voting, order, step, rewatch }
 }
 
@@ -1458,7 +1475,11 @@ function RecapActions({
         </button>
       ) : (
         <button type="submit" className={buttonVariants()} disabled={sending}>
-          {sending ? VOTES.sending : VOTES.send}
+          <BusyLabel
+            busy={sending}
+            label={VOTES.send}
+            pending={VOTES.sending}
+          />
         </button>
       )}
       <button
@@ -1519,7 +1540,9 @@ function RestartAsk({
 }
 
 /** The options of a recap row, in the buttons' order and with their
- * glyphs. Chosen, the two "vi" look like the JÁ VI stamp. */
+ * glyphs. Chosen, the two "vi" look like the JÁ VI stamp, and Sim is the
+ * velvet's tint, not its fill: the recap's one filled velvet is its foot,
+ * Pôr em ordem or Enviar votos (The One Velvet Rule, #1214). */
 const CHOICES = [
   {
     vote: 'no',
@@ -1543,7 +1566,7 @@ const CHOICES = [
     vote: 'yes',
     label: VOTES.yes,
     icon: 'heart',
-    on: 'border-brand bg-brand text-on-brand',
+    on: 'border-brand-ink bg-brand-tint text-brand-ink',
   },
 ] as const
 
@@ -1632,12 +1655,15 @@ function VoteResults({
   sent,
   links,
   owner,
+  dona,
 }: {
   deck: VoteDeck
   sent: boolean
   links: VoteLinks
   /** Who opened the Session, who sees the Perguntas' answers. */
   owner: string | null
+  /** She is a Dona: no one else decides on her answers. */
+  dona: boolean
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -1666,6 +1692,7 @@ function VoteResults({
       {deck.films.length > 0 && (
         <VotedActions
           owner={owner}
+          dona={dona}
           questions={links.questions}
           revote={links.revote}
         />
@@ -1807,7 +1834,7 @@ function statusOf(
   if (!done && !refusal && !lost) return null
   return (
     <>
-      {done && <Notice>{VOTES.notices[done]}</Notice>}
+      {done && <Notice tone="ok">{VOTES.notices[done]}</Notice>}
       {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
       <PostFailed failed={lost} />
     </>
@@ -1898,6 +1925,7 @@ export function VoteScreen({
                 questions,
               }}
               owner={owner}
+              dona={voter?.dono === true}
             />
           )}
         </section>

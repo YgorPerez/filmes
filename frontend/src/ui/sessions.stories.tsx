@@ -2,6 +2,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
+import { BILLBOARD } from './billboard.copy'
 import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
 import { SessionAttendees } from './session-attendees'
@@ -268,6 +269,27 @@ export const Session: Story = {
   },
 }
 
+/** A list filter in the acrescentar (#1221): the bar says it only counts
+ * in the request and leads to Editar o pedido filled with it. */
+export const SessionListFilterAsked: Story = {
+  render: () => (
+    <SessionScreen
+      page={PAGE}
+      refusal="leitura"
+      filters={['nada de animação']}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const alert = within(within(canvasElement).getByRole('alert'))
+    await expect(
+      alert.getByRole('link', { name: BILLBOARD.reply.editRequest }),
+    ).toHaveAttribute(
+      'href',
+      '/sessoes/2026-11-20-iara/pedido?filtro=nada+de+anima%C3%A7%C3%A3o',
+    )
+  },
+}
+
 export const SessionWithLink: Story = {
   render: () => (
     <SessionScreen
@@ -308,9 +330,9 @@ export const SessionAfterReply: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    // The redo is said by the Cartaz's own line (#272) and again in the
-    // toast at the top of the window (#934).
-    await expect(page.getAllByText(/^Refeito:/)).toHaveLength(2)
+    // The redo is said once (#1217): in the toast (#934), not again in the
+    // Cartaz's own line, which its "por quê" opens.
+    await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
     const [warnings, addition] = page.getAllByRole('status')
     await expect(warnings!.textContent).toBe(
       `${SESSIONS.session.warnings}: só 2 passaram nas Restrições`,

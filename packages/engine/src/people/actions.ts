@@ -53,6 +53,7 @@ import { personTasteAnalysis, type TasteAnalysis } from './taste-analysis.ts'
 import { checkPeopleQuota } from '../data/limits.ts'
 import { keepCreated } from './visibility.ts'
 import {
+  checkBirthYear,
   createPerson,
   resolvePerson,
   savePerson,
@@ -341,13 +342,23 @@ export const dateOf = (date: string | undefined) =>
 
 export interface NewPersonInput extends WrittenBy, NewPerson {}
 
+/** The new Pessoa's birth year, when given, as `childBirthYearSet` takes
+ * it (#1222). */
+const newBirthYear = ({ birthYear, name, owner }: NewPerson) =>
+  birthYear === undefined
+    ? Effect.void
+    : Effect.flatMap(Run, ({ today }) =>
+        checkBirthYear(birthYear, { name, owner: owner ?? false }, today),
+      )
+
 /** Creates the Pessoa's file (`pessoa criar`). */
 export const personCreate = (
   input: NewPersonInput,
 ): Effect.Effect<PersonSummary, PersonWriteError, PersonServices> =>
   Effect.andThen(
-    // Past the Conta's quota, nothing is written (#527).
-    checkPeopleQuota(),
+    // Past the Conta's quota, nothing is written (#527); nor with a birth
+    // year that is no child's (#1222).
+    Effect.andThen(checkPeopleQuota(), () => newBirthYear(input)),
     writePerson(
       input,
       `pessoa criar ${input.name}`,

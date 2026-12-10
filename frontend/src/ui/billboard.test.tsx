@@ -37,7 +37,7 @@ const rating = (who: string, film: number, n: string) =>
     screen.getByRole('group', {
       name: `nota de ${who} para o filme ${film}, de 1 a 10`,
     }),
-  ).getByRole('button', { name: n })
+  ).getByRole('button', { name: `Nota ${n}` })
 /** An element's text as the eye reads it, without the hints' popovers. */
 const visibleText = (element: HTMLElement) => {
   const copy = element.cloneNode(true) as HTMLElement
@@ -53,7 +53,26 @@ describe('the Falta strip', () => {
 
   it('is absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, shortfall }} />)
-    expect(screen.queryByRole('note')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('is an alert that says the relaxed cards are marked, each card with what puts it outside (#1229)', () => {
+    const [first, second] = MODEL.films
+    render(
+      <Billboard
+        billboard={{
+          ...MODEL,
+          shortfall,
+          films: [first!, { ...second!, outsideRequest: 'de 1951' }],
+        }}
+      />,
+    )
+    expect(screen.getByRole('alert').textContent).toBe(
+      `${shortfall} Cada um está marcado como fora do pedido.`,
+    )
+    const [hours, salt] = screen.getAllByRole('article')
+    expect(within(salt!).getByText('Fora do pedido: de 1951')).toBeTruthy()
+    expect(within(hours!).queryByText(/Fora do pedido/u)).toBeNull()
   })
 })
 
@@ -65,7 +84,7 @@ describe('the Recomendação warnings', () => {
 
   it('appear in the strip, each on its own line, while open', () => {
     render(<Billboard billboard={{ ...MODEL, warnings: [lifted, noKey] }} />)
-    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    const lines = within(screen.getByRole('status')).getAllByText(/./)
     expect(lines.map((line) => line.textContent)).toEqual([
       lifted,
       'Sem capas e sinopses agora.',
@@ -78,7 +97,7 @@ describe('the Recomendação warnings', () => {
     const omdb =
       'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); os filmes saem sem a nota da crítica'
     render(<Billboard billboard={{ ...MODEL, warnings: [onlyOurs, omdb] }} />)
-    const lines = within(screen.getByRole('note')).getAllByText(/./)
+    const lines = within(screen.getByRole('status')).getAllByText(/./)
     expect(lines.map((line) => line.textContent)).toEqual([
       'Só o que temos não vale nesta Recomendação: sem o TMDB agora, não há como saber onde cada filme está.',
       'Agora, os filmes saem sem a nota da crítica.',
@@ -88,7 +107,7 @@ describe('the Recomendação warnings', () => {
 
   it('are absent once the Session closes', () => {
     render(<Billboard billboard={{ ...CLOSED, warnings: [lifted] }} />)
-    expect(screen.queryByRole('note')).toBeNull()
+    expect(screen.queryByText(lifted)).toBeNull()
   })
 })
 
@@ -150,9 +169,27 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(screen.getByText('algo leve pra hoje')).toBeTruthy()
     for (const level of ['forte', 'moderada', 'fraca'])
       expect(screen.getByText(level)).toBeTruthy()
+  })
+
+  it('right after her send, Refeito once: the toast, whose "por quê" opens the line (#1217)', () => {
+    render(<Billboard billboard={MODEL} justSent />)
+    const toast = screen.getByRole('status', { name: '' })
+    expect(toast.textContent).toMatch(/^Refeito:/)
+    expect(document.activeElement).toBe(toast)
+    // The toast or the line, never both.
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'por quê' }))
+    expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
     expect(screen.getByText(/^Saiu da prateleira:/).textContent).toBe(
       'Saiu da prateleira: Sessão Maldita (Iara já viu)',
     )
+  })
+
+  it('before the script, the line says Refeito and no toast does (#1217)', () => {
+    const html = renderToString(<Billboard billboard={MODEL} justSent />)
+    expect(html.match(/Refeito:/g)).toHaveLength(1)
+    expect(html).not.toContain('Fechar aviso')
   })
 })
 
@@ -290,7 +327,7 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     expect(within(shared!).getByLabelText('Força moderada').dataset.level).toBe(
       '2',
     )
-    expect(card(1).getByText('Fato sobre 2 de 2')).toBeTruthy()
+    expect(card(1).getByText('2 de 2 com motivo')).toBeTruthy()
     const [strong, without] = why(2).getAllByRole('listitem')
     expect(strong!.textContent).toBe('Você: deu 10 de 10 a Maré Baixa')
     expect(within(strong!).getByLabelText('Força forte').dataset.level).toBe(
@@ -332,13 +369,13 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     ).toBeTruthy()
   })
 
-  it('a Presente without a Nota prevista says so, last, also when nobody has one (#1093)', () => {
+  it('the Presentes without a Nota prevista are said once, last, also when nobody has one (#1093, #1228)', () => {
     render(<Billboard billboard={MODEL} />)
     expect(visibleText(card(1).getByText(/^previsto/))).toBe(
-      'previsto · Você 8,3 · Iara sem previsão ainda',
+      'previsto · Você 8,3 · Iara: ninguém de gosto parecido deu nota',
     )
     expect(visibleText(card(2).getByText(/^previsto/))).toBe(
-      'previsto · Você sem previsão ainda · Iara sem previsão ainda',
+      'previsto · Você e Iara: ninguém de gosto parecido deu nota',
     )
   })
 
@@ -351,7 +388,7 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     render(<Billboard billboard={{ ...MODEL, films: [film] }} />)
     const line = card(1).getByText(/^previsto/)
     expect(line.textContent).toBe(
-      'previsto · Você 8,3 · Iara sem previsão ainda',
+      'previsto · Você 8,3 · Iara: ninguém de gosto parecido deu nota',
     )
     expect(within(line).queryByRole('button')).toBeNull()
   })
@@ -973,13 +1010,15 @@ describe('Enviar', () => {
     ).toBeTruthy()
   })
 
-  it('"Fato sobre" says what it counts and what the dots say (#1093)', () => {
+  it('"com motivo" says what it counts and what the dots say (#1093)', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
-    const hint = card(1).getByRole('button', { name: /^Fato sobre 2 de 2: / })
+    const hint = card(1).getByRole('button', { name: /^2 de 2 com motivo: / })
     const popover = document.getElementById(
       hint.getAttribute('popovertarget')!,
     )!
-    expect(popover.textContent).toContain('quantos Presentes têm um Fato')
+    expect(popover.textContent).toContain(
+      'quantos Presentes têm algo dito ou avaliado',
+    )
     expect(popover.textContent).toContain('três, forte')
   })
 

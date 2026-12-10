@@ -3,7 +3,8 @@
 // Clima reads it (#439): relevance of at least 0.6 and among the film's
 // `[mood] genome_own_tags` tags most above the tag's mean. The tag shows
 // by its pt-BR label (`config/tag_labels.toml`, #560); one without a label,
-// or hidden, is left out. A Clima has the films "só de um Clima" keeps
+// or hidden, is left out, and tags of the same label are one theme, each
+// film once (#1239). A Clima has the films "só de um Clima" keeps
 // (#444); one of popularity has none to count.
 
 import { Effect } from 'effect'
@@ -54,6 +55,8 @@ const tags = (
       ownTags(weights.mood.genome_own_tags),
       tuning,
       (tag) => labels.get(tag),
+      // Two tags of one label ("kids", "children": crianças) are one theme.
+      true,
     )
   })
 

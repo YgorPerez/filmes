@@ -27,8 +27,9 @@ import { KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { CartazIcon } from './billboard-icons'
-import { AgainstMark, Strength } from './billboard-top'
-import { EvidenceText } from './ds/evidence-line'
+import { AgainstMark } from './billboard-top'
+import { EvidenceText, StrengthMark } from './ds/evidence-line'
+import { Icon } from './ds/icons'
 import { sessionSourceText } from './source-text'
 import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
@@ -131,7 +132,9 @@ function Poster({
               />
             ) : (
               // The title on the top half: a stamp goes on the bottom one.
-              <span className="self-start pt-lg text-center text-title-s text-balance">
+              // It starts below NOVO and the number at the top corners and
+              // stops above the seals at the foot (#1238).
+              <span className="line-clamp-4 self-start pt-6.5 text-center text-title-s text-balance">
                 {film.title}
               </span>
             )}
@@ -247,6 +250,19 @@ function Chips({ film }: { film: BillboardFilm }) {
   )
 }
 
+/** A film the Falta let in by relaxing a Restrição (#358) says what puts
+ * it outside the request, with the alert mark the Falta's notice carries
+ * (#1229): the label above still says what was asked. */
+function OutsideRequest({ film }: { film: BillboardFilm }) {
+  if (!film.outsideRequest) return null
+  return (
+    <p className="flex items-start gap-xs text-caption text-fg">
+      <Icon name="alert" size={16} className="mt-px shrink-0 text-error" />
+      <span>{BILLBOARD.card.outsideRequest(film.outsideRequest)}</span>
+    </p>
+  )
+}
+
 /** What the card says about the film besides the reasons: who put it
  * forward (#506), the Casa's Coleção (#656) and Lista (#502), none a Fato,
  * then its awards, curated lists and critics. */
@@ -330,6 +346,7 @@ function CompactHeader({
       />
       {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
       <Chips film={film} />
+      <OutsideRequest film={film} />
       {film.nomination && (
         <p className="text-caption text-fg">{film.nomination}</p>
       )}
@@ -370,6 +387,7 @@ function Header({
         <p className="text-caption text-fg-2">{film.show}</p>
       )}
       <Chips film={film} />
+      <OutsideRequest film={film} />
       {film.appPick && (
         <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
       )}
@@ -393,7 +411,7 @@ export function BillboardEvidence({
   return (
     <li className="grid grid-cols-[28px_1fr] gap-xs text-body-m">
       <span className="flex h-lh items-center">
-        <Strength strength={line.strength} />
+        <StrengthMark strength={line.strength} against={line.against} />
       </span>
       <span>
         {who.length > 0 && (
@@ -422,8 +440,9 @@ export function BillboardEvidence({
  * of "Por que": "previsto · Ana 8,3 · Iara 7,1". Her name carries the hint
  * of how many taste neighbours back it, when the version kept it; where
  * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
- * Who has none comes last, "Iara sem previsão ainda" (#1093), so a missing
- * number is said rather than left to guess (#326). */
+ * Who has none comes last, all in one line, "Iara e Teo: ninguém de gosto
+ * parecido deu nota" (#1093, #1228), so a missing number is said rather than left to
+ * guess (#326) without repeating it per Presente. */
 export function Predicted({
   ratings,
   people,
@@ -441,14 +460,16 @@ export function Predicted({
     const rating = predicted.get(person.slug)
     return rating ? [{ person, rating }] : []
   })
-  const missing = people
-    .filter((person) => !predicted.has(person.slug))
-    .map((person) => (
-      <span key={person.slug} className="text-fg-2">
-        {' · '}
-        {person.label} {card.predictedNone}
-      </span>
-    ))
+  const without = people.filter((person) => !predicted.has(person.slug))
+  const missing =
+    without.length === 0
+      ? []
+      : [
+          <span key="none" className="text-fg-2">
+            {' · '}
+            {card.predictedNone(BILLBOARD.names(without))}
+          </span>,
+        ]
   if (people.length === 0) return null
   if (load !== null && film !== undefined)
     return (
@@ -503,7 +524,7 @@ const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
 const lineKeyOf = (line: BillboardLine) =>
   `${line.people.join(' ')}:${line.text}`
 
-/** "Fato sobre 1 de 2", with what it counts and what the dots say in its
+/** "1 de 2 com motivo", with what it counts and what the dots say in its
  * hint (#1093): the key in the page's head is far from the card. */
 function CoverageHint({ coverage }: { coverage: string }) {
   const kind = useTitleKind()
@@ -555,7 +576,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
     >
       {head && (
         <>
-          {/* "Fato sobre 1 de 1" stays whole: on a narrow card it goes
+          {/* "1 de 1 com motivo" stays whole: on a narrow card it goes
               under the title rather than breaking in two (#1060). */}
           <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
             <span>{open ? card.why : card.whyClosed}</span>

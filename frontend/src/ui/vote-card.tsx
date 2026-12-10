@@ -19,7 +19,7 @@ import { useHydrated } from './kit/fetch-form'
 
 type Film = VoteDeck['films'][number]
 
-/** "2012 · 1h44 · IMDb 7,6", after the ClassInd badge: the year, the runtime and the IMDb
+/** "2012 · 1h44 · 7,6 IMDb", after the ClassInd badge: the year, the runtime and the IMDb
  * rating. */
 function cardFacts(film: Film): string[] {
   const { card } = film
@@ -260,7 +260,15 @@ function CardText({
 function Stamp({ vote, near }: { vote: Vote; near: number }) {
   return (
     <span className={`absolute ${STAMP_PLACE[vote]}`} style={{ opacity: near }}>
-      <Sticker kind={STAMPS[vote].kind}>{STAMPS[vote].text}</Sticker>
+      {/* A stamp the size of the card it marks, read at arm's length
+          as the drag nears the line, not the poster corner's 11.5px
+          seal (#1238). */}
+      <Sticker
+        kind={STAMPS[vote].kind}
+        className="rounded-sm px-3 py-1.5 text-title-m whitespace-nowrap"
+      >
+        {STAMPS[vote].text}
+      </Sticker>
     </span>
   )
 }

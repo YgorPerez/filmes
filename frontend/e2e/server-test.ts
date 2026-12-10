@@ -8,7 +8,7 @@ import { serverOf } from './servers'
 /** Playwright's `test`, with `baseURL` on the app server of the test's file,
  * unless the config sets one. A test that fails says what the browser saw
  * go wrong (an uncaught error, a console error, a request that failed or
- * answered 5xx): a page on "A fita enroscou" names no cause by itself, and
+ * answered 5xx): a page on "Esta página não abriu" names no cause by itself, and
  * the CI keeps no trace. */
 export const test = base.extend<{ browserTroubles: void }>({
   baseURL: async ({ baseURL }, provide, info) => {

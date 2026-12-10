@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { ChildAgeSlip } from './person-child-age'
 import { PERSON_CHILD_AGE } from './person-child-age.copy'
-import { Notice } from './person-parts'
+import { PlainNotice } from './person-parts'
 
 const meta = {
   component: ChildAgeSlip,
@@ -46,7 +46,7 @@ export const Set: Story = {
   args: {
     birthYear: 2019,
     age: 6,
-    status: <Notice>Gravado.</Notice>,
+    status: <PlainNotice>Gravado.</PlainNotice>,
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

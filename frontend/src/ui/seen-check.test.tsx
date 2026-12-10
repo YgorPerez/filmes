@@ -32,18 +32,26 @@ it("posts each Presente's marks with her slug, and a Nota only once marked", asy
   })
   expect(farol.getAttribute('name')).toBe('filme')
   expect(within(form).getByRole('checkbox', { name: 'Sem Ano' })).toBeTruthy()
-  expect(within(form).queryByRole('combobox')).toBeNull()
+  expect(within(form).queryByRole('radio')).toBeNull()
 
   await user.click(farol)
-  const rating = within(form).getByRole('combobox', {
+  // The shared Escala de nota under the grid, "Sem nota" chosen (#1226).
+  const scale = within(form).getByRole('group', {
     name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
   })
-  expect(rating.getAttribute('name')).toBe('nota-tt9000101')
+  const none = within(scale).getByRole('radio', { name: SEEN_CHECK.noRating })
+  expect(none.getAttribute('name')).toBe('nota-tt9000101')
+  expect((none as HTMLInputElement).checked).toBe(true)
   expect(within(form).getByText(SEEN_CHECK.marked(1))).toBeTruthy()
   await user.click(within(form).getByRole('checkbox', { name: /Maré Baixa/u }))
   expect(within(form).getByText(SEEN_CHECK.marked(2))).toBeTruthy()
   await user.click(farol)
   expect(within(form).getByText(SEEN_CHECK.marked(1))).toBeTruthy()
+  expect(
+    within(form).queryByRole('group', {
+      name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
+    }),
+  ).toBeNull()
 })
 
 it('on the link, her own grid carries the link and no name over it', () => {
@@ -77,9 +85,10 @@ it('shows nothing when no one has films to mark', () => {
 it('on the link, after Pronto, says the marks were kept instead of the grid', () => {
   const link = { sessao: 's', chave: 'k' }
   const { rerender } = render(
-    <LinkSeenCheck person={TEO} link={link} answered="feito" />,
+    <LinkSeenCheck person={TEO} link={link} answered="feito" left={2} />,
   )
-  expect(screen.getByRole('status').textContent).toBe(SEEN_CHECK.done)
+  expect(screen.getByRole('status').textContent).toBe(SEEN_CHECK.done(2))
+  expect(SEEN_CHECK.done(2)).toContain('2 filmes que você marcou saíram')
   expect(screen.queryByRole('form')).toBeNull()
   rerender(<LinkSeenCheck person={TEO} link={link} answered="erro" />)
   expect(screen.getByText(SEEN_CHECK.failed)).toBeTruthy()

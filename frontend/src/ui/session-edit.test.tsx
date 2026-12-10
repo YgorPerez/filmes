@@ -363,6 +363,22 @@ it('holds the child’s age in the "por causa de" box, not in Mais opções (#11
   expect(off.parsed).toMatchObject({ ok: { child: false } })
   // Another age stays the pick in Mais opções, over the box.
   expect(asked(12).parsed).toMatchObject({ ok: { child: 12 } })
+  // One "Criança" on the page (#1212): the select is another age, and its
+  // empty choice is the box's.
+  asked(9)
+  const other = screen.getByRole('combobox', {
+    name: /Outra idade/,
+    hidden: true,
+  })
+  expect(
+    within(other).getByRole('option', {
+      name: 'a da caixa de cima',
+      hidden: true,
+    }),
+  ).toBeTruthy()
+  expect(
+    screen.queryByRole('combobox', { name: /^Criança/, hidden: true }),
+  ).toBeNull()
 })
 
 it('pins the save bar to the foot, with what the edit changed in a line (#1166)', async () => {

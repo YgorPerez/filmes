@@ -4,8 +4,9 @@ import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'
 import { buttonClass } from './ds/button-class'
 import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { MY_DATA_RESTORE } from './my-data-restore.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // "Restaurar de um pacote" (#642), under "Baixar meus dados": the upload,
 // then what it would bring (nothing is written yet), then the confirm.
@@ -88,7 +89,11 @@ function Preview({ token, report }: PreviewProps) {
                 disabled={busy}
                 className={buttonClass({ variant: 'secondary' })}
               >
-                {busy ? copy.restoring : copy.confirm}
+                <BusyLabel
+                  busy={busy}
+                  label={copy.confirm}
+                  pending={copy.restoring}
+                />
               </button>
             )}
             <a
@@ -150,7 +155,11 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
               className: 'self-start',
             })}
           >
-            {busy ? copy.reading : copy.preview}
+            <BusyLabel
+              busy={busy}
+              label={copy.preview}
+              pending={copy.reading}
+            />
           </button>
         </>
       )}
@@ -177,7 +186,7 @@ export function RestorePackage({
     <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
       <h3 className="font-display text-step-title-small">{copy.title}</h3>
       <p className="text-ink-2">{copy.lead}</p>
-      {done && <Notice>{copy.done}</Notice>}
+      {done && <PlainNotice>{copy.done}</PlainNotice>}
       {refusal === 'expirou' && <Alert>{copy.refusals.expirou}</Alert>}
       {token !== undefined && preview !== null ? (
         <Preview token={token} report={preview} />

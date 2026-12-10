@@ -80,15 +80,19 @@ it('takes a film out, edits a note and numbers only a numbered Lista', async () 
   expect(document.activeElement?.getAttribute('aria-label')).toBe(
     'Tirar Quermesse',
   )
-  // An empty note is folded behind "+ nota" (#1044), which opens it with
+  // An empty note is folded behind "+ comentário" (#1044), which opens it with
   // the focus in it.
   expect(
-    screen.queryByRole('textbox', { name: 'Nota sobre Quermesse' }),
+    screen.queryByRole('textbox', { name: 'Comentário sobre Quermesse' }),
   ).toBeNull()
   await user.click(
-    screen.getByRole('button', { name: 'Escrever uma nota sobre Quermesse' }),
+    screen.getByRole('button', {
+      name: 'Escrever um comentário sobre Quermesse',
+    }),
   )
-  const note = screen.getByRole('textbox', { name: 'Nota sobre Quermesse' })
+  const note = screen.getByRole('textbox', {
+    name: 'Comentário sobre Quermesse',
+  })
   expect(document.activeElement).toBe(note)
   await user.type(note, 'Festa.')
   expect(posted(container)).toEqual([
@@ -246,10 +250,12 @@ it('asks before leaving with changes not saved, but not for a search nor Salvar 
   expect(onUnsaved).not.toHaveBeenCalled()
 
   await user.click(
-    screen.getByRole('button', { name: 'Escrever uma nota sobre Quermesse' }),
+    screen.getByRole('button', {
+      name: 'Escrever um comentário sobre Quermesse',
+    }),
   )
   await user.type(
-    screen.getByRole('textbox', { name: 'Nota sobre Quermesse' }),
+    screen.getByRole('textbox', { name: 'Comentário sobre Quermesse' }),
     'Festa.',
   )
   expect(leave()).toBe(true)

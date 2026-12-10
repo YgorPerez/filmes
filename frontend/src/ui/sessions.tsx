@@ -38,13 +38,14 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
 import { buttonVariants } from './session-actions'
-import { Alert, Notice, PostFailed } from './kit/status'
+import { Alert, PostFailed } from './kit/status'
+import { Notice } from './ds/notice'
 import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
 import { KitIcon as Icon } from './kit/icon'
-import { plainWarnings } from '#/content/plain-warning'
+import { childLimitOf, plainWarnings } from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
@@ -133,7 +134,12 @@ function SessionRow({ session: s }: { session: SessionItem }) {
             href={sessionPath(s.id)}
             className="flex min-h-touch items-center gap-lg text-fg no-underline hover:underline"
           >
-            <Avatars people={s.attendees} />
+            <Avatars
+              people={s.attendees.map((a) => ({
+                slug: a.person,
+                name: a.name,
+              }))}
+            />
             <span className="flex min-w-0 flex-1 flex-col gap-2xs">
               <span className="text-title-m">{names(s.attendees)}</span>
               <RowState session={s} />
@@ -246,7 +252,7 @@ export function SessionList({
           </a>
         ))}
       </nav>
-      {deleted && <Notice>{list.deleted}</Notice>}
+      {deleted && <Notice tone="ok">{list.deleted}</Notice>}
       {sessions === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : sessions.length === 0 ? (
@@ -270,7 +276,7 @@ export function SessionList({
  * is `'unknown'` when there is no Session by that id, null when the engine
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
- * not take; `suggest`, that the Dono asked for Hoje é este from the Votos
+ * not take, `filters` the ones it read as a list filter (#1221); `suggest`, that the Dono asked for Hoje é este from the Votos
  * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). The
  * way back leads to Hoje, where the Sessões live (#991). */
 export function SessionScreen({
@@ -278,6 +284,7 @@ export function SessionScreen({
   notice,
   refusal,
   words,
+  filters,
   suggest = false,
   surprise = null,
 }: {
@@ -285,6 +292,7 @@ export function SessionScreen({
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
+  filters?: readonly string[]
   suggest?: boolean
   surprise?: Surprise | null
 }) {
@@ -301,6 +309,7 @@ export function SessionScreen({
           notice={notice}
           refusal={refusal}
           words={words}
+          filters={filters}
           suggest={suggest}
           surprise={surprise}
         />
@@ -694,7 +703,7 @@ function SentenceSaid({
 /** The page's warnings the Cartaz's strip does not say already (#550):
  * in plain words, each once (#1036). */
 function pageWarnings(page: CartazPage): string[] {
-  const childMax = page.billboard?.request.childMaxRating
+  const childMax = childLimitOf(page.billboard?.request)
   const strip =
     page.billboard?.open === true
       ? new Set(plainWarnings(page.billboard.warnings ?? [], childMax))
@@ -875,7 +884,12 @@ function foldedShelf(billboard: BillboardOf): BillboardOf {
   }
 }
 
-type Rejection = { reason: ReplyRefusal; words: readonly string[] }
+type Rejection = {
+  reason: ReplyRefusal
+  words: readonly string[]
+  /** The ones read as a list filter (#1221). */
+  filters: readonly string[]
+}
 
 /** The reply's post: a refusal comes back in place (`rejection`), and a
  * reply that went counts in `sentReplies` once the new Cartaz is in. */
@@ -901,7 +915,11 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
     const reason = url.searchParams.get('erro')
     if (isReplyRefusal(reason)) {
       setEditing(false)
-      setRejection({ reason, words: url.searchParams.getAll('palavra') })
+      setRejection({
+        reason,
+        words: url.searchParams.getAll('palavra'),
+        filters: url.searchParams.getAll('filtro'),
+      })
       return true
     }
     setRejection(null)
@@ -925,17 +943,22 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
 }
 
 /** The refusal the page says, the one in place over the query's, and the
- * words the reading did not take: those are asked in the bar (`asking`),
- * not alerted. */
+ * words the reading did not take, or took as a list filter: those are
+ * asked in the bar (`asking`), not alerted. */
 function refusalOf(
   rejection: Rejection | null,
   refusal: ReplyRefusal | undefined,
-  words: readonly string[] | undefined,
+  queried: { words?: readonly string[]; filters?: readonly string[] },
 ) {
   const refused = rejection?.reason ?? refusal
-  const unreadWords = rejection ? rejection.words : (words ?? [])
-  const asking = refused === 'leitura' && unreadWords.length > 0
-  return { refused, unreadWords, asking }
+  const unread = {
+    words: rejection ? rejection.words : (queried.words ?? []),
+    filters: rejection ? rejection.filters : (queried.filters ?? []),
+  }
+  const asking =
+    refused === 'leitura' &&
+    (unread.words.length > 0 || unread.filters.length > 0)
+  return { refused, unread, asking }
 }
 
 /** The refusal and the post that failed, scrolled into sight when they
@@ -996,11 +1019,14 @@ function ClosedShelf({
 }
 
 /** The words of the acrescentar the reading did not take, asked in the
- * bar until the Dono goes back to edit them. */
+ * bar until the Dono goes back to edit them; a list filter it read leads
+ * to Editar o pedido, filled with it (#1221), when a Dono who looks may
+ * edit it (`editable`: she is among the Presentes). */
 function unreadOf(
+  { id, editable }: { id: string; editable: boolean },
   asking: boolean,
   editing: boolean,
-  words: readonly string[],
+  unread: { words: readonly string[]; filters: readonly string[] },
   setEditing: (editing: boolean) => void,
 ) {
   if (!asking || editing) return undefined
@@ -1010,17 +1036,19 @@ function unreadOf(
     field?.scrollIntoView({ block: 'center' })
     field?.focus()
   }
-  return { words, onEdit }
+  const { words, filters } = unread
+  if (filters.length === 0) return { words, onEdit }
+  if (!editable) return { words: [...filters, ...words], onEdit }
+  const query = new URLSearchParams(filters.map((f) => ['filtro', f]))
+  const editRequest = `${sessionEditPath(id)}?${query.toString()}`
+  return { words, filters, editRequest, onEdit }
 }
 
 /** The notice of what the last post did, when it is one to say. */
 function SpokenNotice({ notice }: { notice: SessionNotice | undefined }) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
-  return (
-    <p role="status" className="text-caption text-fg-2">
-      {SESSIONS.session.notices[notice]}
-    </p>
-  )
+  // The one look of a post that went through on the Cartaz (#1238).
+  return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
 }
 
 type SessionBillboardProps = {
@@ -1241,11 +1269,35 @@ function AfterList({
   )
 }
 
+/** Whether the Cartaz shows the version her own Enviar made (#934): the
+ * one in when the send came back, or the page loaded with its notice. A
+ * later version an unrelated action made (Quem já viu?, a Indicação, a
+ * vote) is not hers, and says no Refeito (#1217). */
+function useJustSent(
+  sentReplies: number,
+  notice: SessionNotice | undefined,
+  version: number | undefined,
+) {
+  const send =
+    sentReplies > 0
+      ? `reply-${sentReplies}`
+      : notice === 'regerada' || notice === 'anotada'
+        ? `notice-${notice}`
+        : null
+  const [made, setMade] = useState<{ send: string; version: number } | null>(
+    null,
+  )
+  if (send !== null && version !== undefined && made?.send !== send)
+    setMade({ send, version })
+  return send !== null && made?.send === send && made.version === version
+}
+
 function SessionView({
   page,
   notice,
   refusal,
   words,
+  filters,
   suggest,
   surprise,
 }: {
@@ -1253,6 +1305,7 @@ function SessionView({
   notice?: SessionNotice
   refusal?: ReplyRefusal
   words?: readonly string[]
+  filters?: readonly string[]
   suggest: boolean
   surprise: Surprise | null
 }) {
@@ -1268,7 +1321,11 @@ function SessionView({
     setEditing,
     rejection,
   } = useReplyPost(s.id, billboard)
-  const { refused, unreadWords, asking } = refusalOf(rejection, refusal, words)
+  const { refused, unread, asking } = refusalOf(rejection, refusal, {
+    words,
+    filters,
+  })
+  const justSent = useJustSent(sentReplies, notice, billboard?.version)
   // What the Indicar sheet's last film said (#935).
   const [nominated, setNominated] = useState<string | null>(null)
   const closed = !s.open
@@ -1288,7 +1345,7 @@ function SessionView({
   return (
     <>
       <SessionHead page={page} onNominated={setNominated} />
-      {nominated !== null && <Notice>{nominated}</Notice>}
+      {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
       <SpokenNotice notice={notice} />
       <ReplyAlerts
         refused={asking ? undefined : refused}
@@ -1310,12 +1367,16 @@ function SessionView({
           sent={
             sentReplies === 0 && (notice === 'regerada' || notice === 'anotada')
           }
-          unread={unreadOf(asking, editing, unreadWords, setEditing)}
+          unread={unreadOf(
+            { id: s.id, editable: s.attendees.some((a) => a.owner) },
+            asking,
+            editing,
+            unread,
+            setEditing,
+          )}
           sessionLink={page.sessionLink}
           joinCode={page.joinCode}
-          justSent={
-            sentReplies > 0 || notice === 'regerada' || notice === 'anotada'
-          }
+          justSent={justSent}
           since={sentReplies > 0 ? since : page.since}
         />
       </ClosedShelf>

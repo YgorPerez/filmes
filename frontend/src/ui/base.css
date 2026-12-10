@@ -85,35 +85,38 @@
 /* A slider of the Painel (#971): a two-sided scale, so the track is plain
  * and the ink runs only between the default's step and the chosen one
  * (`--fill-from`, `--fill-to`, shares of the width from 0 to 1), never
- * from the left like progress. The thumb is a round ink knob, and the
- * shares are taken between the thumb's centers at the two ends. */
+ * from the left like progress. The thumb is a round knob in the
+ * foreground, and the shares are taken between the thumb's centers at the
+ * two ends. The Sala de cinema tokens (`line`, `fg`, `raised`), and the
+ * focus on the thumb itself, in the focus colour, not a box around the
+ * whole 44px row (#1239). */
 @utility panel-range {
   --thumb: 22px;
   --from: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fill-from, 0));
   --to: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fill-to, 0));
+  --track: linear-gradient(
+    to right,
+    var(--color-line-strong) var(--from),
+    var(--color-fg) var(--from) var(--to),
+    var(--color-line-strong) var(--to)
+  );
   appearance: none;
   background: transparent;
+
+  &:focus-visible {
+    outline: none;
+  }
 
   &::-webkit-slider-runnable-track {
     height: 6px;
     border-radius: 9999px;
-    background: linear-gradient(
-      to right,
-      var(--color-rule) var(--from),
-      var(--color-ink) var(--from) var(--to),
-      var(--color-rule) var(--to)
-    );
+    background: var(--track);
   }
 
   &::-moz-range-track {
     height: 6px;
     border-radius: 9999px;
-    background: linear-gradient(
-      to right,
-      var(--color-rule) var(--from),
-      var(--color-ink) var(--from) var(--to),
-      var(--color-rule) var(--to)
-    );
+    background: var(--track);
   }
 
   &::-webkit-slider-thumb {
@@ -121,27 +124,41 @@
     width: var(--thumb);
     height: var(--thumb);
     margin-top: calc((6px - var(--thumb)) / 2);
-    border: 2px solid var(--color-surface);
+    border: 2px solid var(--color-raised);
     border-radius: 9999px;
-    background: var(--color-ink);
+    background: var(--color-fg);
   }
 
   &::-moz-range-thumb {
     width: var(--thumb);
     height: var(--thumb);
-    border: 2px solid var(--color-surface);
+    border: 2px solid var(--color-raised);
     border-radius: 9999px;
-    background: var(--color-ink);
+    background: var(--color-fg);
+  }
+
+  &:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--color-brand-ink);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible::-moz-range-thumb {
+    outline: 2px solid var(--color-brand-ink);
+    outline-offset: 2px;
   }
 }
 
 /* The title written on a poster-less cover (#1105): the poster title's
  * type and margin, shrunk with the cover below 94px (the nearest `@container`),
- * so a narrow tape still fits a long word whole ("essencial" at 64px). */
+ * so a narrow tape still fits a long word whole ("essencial" at 64px),
+ * down to 9px, so a row's 40px tape writes the title too, with the word
+ * space opened a little: the condensed space all but closes at that size
+ * ("O Farolde Areia", #1225). */
 @utility cover-title {
   padding: min(10px, 8cqi);
-  font-size: min(var(--text-poster-title), 16cqi);
+  font-size: clamp(9px, 16cqi, var(--text-poster-title));
   line-height: var(--text-poster-title--line-height);
   font-weight: var(--text-poster-title--font-weight);
   letter-spacing: var(--text-poster-title--letter-spacing);
+  word-spacing: 0.12em;
 }

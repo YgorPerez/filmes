@@ -43,6 +43,7 @@ import {
 } from './session-parts'
 import { FilmTitle } from './kit/film-title'
 import { KitIcon as Icon } from './kit/icon'
+import { BusyLabel } from './kit/busy-label'
 
 type FeedbackScreenProps = {
   session: string
@@ -210,7 +211,9 @@ function Heading({
       </h1>
       {correcting && <p className="text-fg-2">{form.correctLead}</p>}
       <div className="flex items-center gap-lg">
-        <Avatars people={page.attendees} />
+        <Avatars
+          people={page.attendees.map((a) => ({ slug: a.person, name: a.name }))}
+        />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-caption text-fg-2">
             <SessionDate date={page.date} />
@@ -366,11 +369,11 @@ function Reactions({
         }
       >
         <div className="flex flex-col">
-          {page.attendees.map((attendee, index) => (
+          {page.attendees.map((attendee) => (
             <Reaction
               key={attendee.person}
               attendee={attendee}
-              index={index}
+              group={page.attendees.map((a) => a.person)}
               kept={draft?.[attendee.person]}
               own={theirOwn.has(attendee.person)}
             />
@@ -386,39 +389,52 @@ type SendBarProps = { busy: boolean; correcting: boolean }
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
  * records the correction (#344). With the JavaScript, the bar's button
  * only asks first (#936): it sits where the thumb rests, and recording
- * closes the Session. Before it, the button posts. */
+ * closes the Session. Before it, the button posts. While the dialog is
+ * open the bar hides, so its velvet does not sit under the dialog's (The
+ * One Velvet Rule, #1214). */
 function SendBar({ busy, correcting }: SendBarProps) {
   const { form } = FEEDBACK
   const live = useHydrated()
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const label = correcting ? form.correctSubmit : form.submit
+  const [asking, setAsking] = useState(false)
   return (
-    <div
-      data-action-bar=""
-      className="sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe"
-    >
-      {live ? (
-        <button
-          type="button"
-          disabled={busy}
-          className={buttonVariants({
-            variant: 'primary',
-            className: 'w-full sm:w-auto',
-          })}
-          onClick={() => dialog.current?.showModal()}
-        >
-          {busy ? form.submitting : label}
-        </button>
-      ) : (
-        <Submit variant="primary" disabled={busy} className="w-full sm:w-auto">
-          {busy ? form.submitting : label}
-        </Submit>
-      )}
+    <>
+      <div
+        data-action-bar=""
+        className={`sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe ${asking ? 'invisible' : ''}`}
+      >
+        {live ? (
+          <button
+            type="button"
+            disabled={busy}
+            className={buttonVariants({
+              variant: 'primary',
+              className: 'w-full sm:w-auto',
+            })}
+            onClick={() => {
+              dialog.current?.showModal()
+              setAsking(true)
+            }}
+          >
+            <BusyLabel busy={busy} label={label} pending={form.submitting} />
+          </button>
+        ) : (
+          <Submit
+            variant="primary"
+            disabled={busy}
+            className="w-full sm:w-auto"
+          >
+            <BusyLabel busy={busy} label={label} pending={form.submitting} />
+          </Submit>
+        )}
+      </div>
       {live && (
         <dialog
           ref={dialog}
           aria-labelledby={heading}
+          onClose={() => setAsking(false)}
           className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
         >
           <div className="flex flex-col gap-lg">
@@ -435,7 +451,7 @@ function SendBar({ busy, correcting }: SendBarProps) {
           </div>
         </dialog>
       )}
-    </div>
+    </>
   )
 }
 
@@ -772,12 +788,13 @@ const keptRating = (value: string) => {
  * same place. Filled with what the Catálogo search `kept`. */
 function Reaction({
   attendee,
-  index,
+  group,
   kept,
   own,
 }: {
   attendee: FeedbackAttendee
-  index: number
+  /** The Presentes' slugs, for her colour among them. */
+  group: readonly string[]
   kept?: FeedbackDraft[string]
   /** She gave it herself on Como foi (#1074): said as hers, with no
    * scale to change it; it posts as it is, and the engine keeps hers. */
@@ -791,7 +808,10 @@ function Reaction({
     <fieldset className="flex min-w-0 flex-col gap-sm border-dashed border-line py-lg first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
         <span className="flex items-center gap-sm text-title-s">
-          <PersonAvatar person={attendee} index={index} />
+          <PersonAvatar
+            person={{ slug: attendee.person, name: attendee.name }}
+            people={group}
+          />
           {attendee.owner ? form.you : attendee.name}
         </span>
       </legend>
@@ -822,8 +842,8 @@ function ReactionChoice({
   return (
     <>
       <div className="clear-left pt-sm">
-        {/* The one scale of a Nota (#923); "sem nota" is a pill below,
-            on the same field. */}
+        {/* The one scale of a Nota (#923), with its anchors (#1215);
+            "sem nota" is a pill below, on the same field. */}
         <RatingScale
           name={name}
           formValue={(n) => `nota:${n}`}
@@ -834,7 +854,6 @@ function ReactionChoice({
               : form.ratingLabel(attendee.name)
           }
           showLabel={false}
-          ends={false}
         />
       </div>
       <ReactionPills attendee={attendee} name={name} value={value} />

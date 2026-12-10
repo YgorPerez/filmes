@@ -141,3 +141,35 @@ export const BarSending: Story = {
 export const BarWithClima: Story = {
   args: { summary: '1 Trocar', moods: ['leve', 'pra rir'] },
 }
+
+/** An acrescentar the reading did not take: send it as it is, or fix it
+ * (#272). */
+export const BarUnread: Story = {
+  args: { unread: { words: ['xpto'], onEdit: () => {} } },
+}
+
+/** A list filter in the acrescentar (#1221): it does not apply it, so the
+ * bar says so and Editar o pedido comes filled with it. */
+export const BarListFilter: Story = {
+  args: {
+    unread: {
+      words: [],
+      filters: ['nada de animação'],
+      editRequest: '/sessoes/s/pedido?filtro=nada+de+anima%C3%A7%C3%A3o',
+      onEdit: () => {},
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const bar = within(canvasElement)
+    await expect(bar.getByRole('alert')).toHaveTextContent(
+      'Entendi “nada de animação”, mas filtro só vale no pedido.',
+    )
+    await expect(bar.queryByText(/Não entendi/u)).toBeNull()
+    await expect(
+      bar.getByRole('link', { name: 'Editar o pedido' }),
+    ).toHaveAttribute(
+      'href',
+      '/sessoes/s/pedido?filtro=nada+de+anima%C3%A7%C3%A3o',
+    )
+  },
+}

@@ -148,3 +148,23 @@ it.each([
   await send()
   expect(screen.queryByRole('alert')).toBeNull()
 })
+
+it('takes no browser bubble with a check, and posts nothing it refuses', async () => {
+  const answered = answering(() =>
+    Promise.resolve(Response.json({ to: '/fila?feito=1' })),
+  )
+  const check = vi.fn<(form: HTMLFormElement) => boolean>(() => false)
+  render(
+    <PostForm action="/fila/acao" label="Descartar" check={check}>
+      {() => <button type="submit">Descartar</button>}
+    </PostForm>,
+  )
+
+  await send()
+
+  expect(
+    screen.getByRole<HTMLFormElement>('form', { name: 'Descartar' }).noValidate,
+  ).toBe(true)
+  expect(check).toHaveBeenCalledOnce()
+  expect(answered).not.toHaveBeenCalled()
+})

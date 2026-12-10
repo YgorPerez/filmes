@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ConfirmForm, type Confirm } from './session-tonight'
 import { TONIGHT } from './session-tonight.copy'
 
@@ -9,11 +10,15 @@ export function SessionAllYes({
   film,
   title,
   confirm = null,
+  instead = null,
 }: {
   film: string
   title: string
   /** Where Confirmar posts; null for whoever cannot confirm. */
   confirm?: Confirm | null
+  /** What whoever cannot confirm reads instead; "Quem abriu a Sessão
+   * confirma." by default. */
+  instead?: ReactNode
 }) {
   const label = TONIGHT.allYes(title)
   return (
@@ -25,7 +30,7 @@ export function SessionAllYes({
       {confirm ? (
         <ConfirmForm confirm={confirm} film={film} label={label} />
       ) : (
-        <p className="text-fg-2">{TONIGHT.ownerConfirms}</p>
+        (instead ?? <p className="text-fg-2">{TONIGHT.ownerConfirms()}</p>)
       )}
     </section>
   )

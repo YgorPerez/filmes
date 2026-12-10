@@ -14,7 +14,7 @@ import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { useFetchForm } from './kit/fetch-form'
 import { Panel } from './ds/panel'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { STREMIO, STREMIO_ANSWERS, STREMIO_DONE } from './stremio.copy'
 
 // The Stremio add-on (#698): her ficha, which connects, makes a new link or
@@ -25,7 +25,7 @@ import { STREMIO, STREMIO_ANSWERS, STREMIO_DONE } from './stremio.copy'
 function Answer({ answer }: { answer?: StremioAnswer }) {
   if (answer === undefined) return null
   return STREMIO_DONE.has(answer) ? (
-    <Notice>{STREMIO_ANSWERS[answer]}</Notice>
+    <PlainNotice>{STREMIO_ANSWERS[answer]}</PlainNotice>
   ) : (
     <Alert>{STREMIO_ANSWERS[answer]}</Alert>
   )
@@ -278,9 +278,11 @@ function StremioControls({
       <NewLink fresh={fresh} />
       <div className="flex flex-wrap items-start gap-sm">
         <PlainForm slug={slug} action="conectar">
+          {/* Secondary even before she connects: the page's one velvet is
+              its Próximo passo (The One Velvet Rule, #1214). */}
           <Button
             type="submit"
-            variant={panel.connected ? 'secondary' : 'primary'}
+            variant="secondary"
             aria-describedby={panel.connected ? 'stremio-renovar' : undefined}
           >
             {panel.connected ? STREMIO.renew : STREMIO.connect}

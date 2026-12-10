@@ -37,6 +37,12 @@ import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
 import { Adjust, AdjustSection } from './adjust'
 import { adjustRefused } from './request-limits'
+import { knownLabelIn, listGroups } from './list-filter-groups'
+import {
+  SESSION_PARAMS,
+  fieldsOf,
+  listStateOf,
+} from '#/content/list-filter-params'
 import {
   ADJUST_IDS,
   presentOf,
@@ -55,7 +61,8 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
-import { PresentChild } from './present-child'
+import { ChildSelect, PresentChild } from './present-child'
+import type { ChildPerson } from './youngest-present'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
@@ -63,7 +70,7 @@ import {
   Alert,
   PostFailed,
   Item,
-  Notice,
+  PlainNotice,
   SelectField,
   Submit,
   TextField,
@@ -79,6 +86,7 @@ import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
 import { StaleSessions } from './stale-sessions'
+import { BusyLabel } from './kit/busy-label'
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -187,13 +195,13 @@ function ReadingSaid({
   const lines = readingLines(reading, others, owner)
   return (
     <>
-      <Notice>
+      <PlainNotice>
         {lines.map((line) => (
           <span key={line} className="block">
             {line}
           </span>
         ))}
-      </Notice>
+      </PlainNotice>
       {missing.map((a) => (
         <p key={a.words} className="text-caption">
           {said.missing(a.words)}{' '}
@@ -251,7 +259,11 @@ function Sentence({
           disabled={busy !== null}
           className="self-start sm:self-auto"
         >
-          {busy === 'ler' ? form.reading.busy : form.read}
+          <BusyLabel
+            busy={busy === 'ler'}
+            label={form.read}
+            pending={form.reading.busy}
+          />
         </Submit>
       </div>
       {reading && text !== undefined && (
@@ -310,7 +322,16 @@ function nightOf(
           ? SESSIONS.form.alone
           : (one?.name ?? null)
         : SESSIONS.form.together(people.length)
-  return [...(who === null ? [] : [who]), ...requestOf(data, extras)]
+  // The filters named as the sheet names them (#1239), not "+ 2 filtros".
+  const label = options.lists
+    ? knownLabelIn(
+        listGroups(options.lists, listStateOf(fieldsOf(data), SESSION_PARAMS)),
+      )
+    : undefined
+  return [
+    ...(who === null ? [] : [who]),
+    ...requestOf(data, label ? { ...extras, label } : extras),
+  ]
 }
 
 /** A number field's value as the input holds it. */
@@ -657,6 +678,8 @@ function RequestAdjust({
             asked={asked}
             ours={oursOf(options, asked)}
             child={state.childUp === null}
+            people={options.people}
+            attendees={asked.attendees ?? []}
           />
           <Rule options={options} asked={asked} />
           <SeriesOrder asked={asked} />
@@ -957,6 +980,8 @@ function useTodayChoice(
       setAsking(null)
       send(asking, null)
     },
+    /** Back to the form, asking nothing: a tap on the dimmed room. */
+    dismiss: () => setAsking(null),
   }
 }
 
@@ -974,7 +999,11 @@ type RecommendBarProps = {
   busy: string | null
   today: TodaySession | null
   /** The choice at submit time, once the JavaScript runs. */
-  choice: { asking: boolean; another: () => void } | null
+  choice: {
+    asking: boolean
+    another: () => void
+    dismiss: () => void
+  } | null
 }
 
 /** Recomendar stays a thumb away, above the tabs, with the night so far
@@ -986,57 +1015,71 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
   const { form } = SESSIONS
   const asking = today !== null && (choice === null || choice.asking)
   return (
-    <div data-action-bar="" className={ACTION_BAR}>
-      {asking && (
-        <p role={choice ? 'alert' : undefined} className="text-fg">
-          {form.today(
-            today.attendees.filter((p) => !p.owner).map((p) => p.name),
-            clockTime(today.openedAt),
-          )}
-          {choice && ` ${form.todayAsk}`}
-        </p>
+    <>
+      {/* While Recomendar asks, the room dims behind the bar, as behind a
+          sheet: the question is the one thing to answer, and a tap on the
+          dimmed page goes back to the form (#1238). */}
+      {choice?.asking && (
+        <div
+          aria-hidden="true"
+          onClick={choice.dismiss}
+          className="fixed inset-0 z-10 bg-scrim"
+        />
       )}
-      {/* Recomendar keeps its corner whatever the night says (#1158): the
+      <div data-action-bar="" className={ACTION_BAR}>
+        {asking && (
+          <p role={choice ? 'alert' : undefined} className="text-fg">
+            {form.today(
+              today.attendees.filter((p) => !p.owner).map((p) => p.name),
+              clockTime(today.openedAt),
+            )}
+            {choice && ` ${form.todayAsk}`}
+          </p>
+        )}
+        {/* Recomendar keeps its corner whatever the night says (#1158): the
           line takes the room left, on two lines at most, and only a pair
           of buttons too wide for the phone goes under it, still at the
           end. */}
-      <div className="flex flex-wrap items-center gap-md">
-        <p className={ACTION_BAR_LINE}>{night?.join(' · ')}</p>
-        <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
-          {asking && (
-            <button
-              type="submit"
-              name="continuar"
-              value={today.id}
-              disabled={busy !== null}
-              className={buttonVariants({ variant: 'option' })}
-            >
-              {form.continueToday}
-            </button>
-          )}
-          {asking && choice ? (
-            <button
-              type="button"
-              onClick={choice.another}
-              disabled={busy !== null}
-              className={buttonVariants({ variant: 'primary' })}
-            >
-              {form.another}
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={busy !== null}
-              className={buttonVariants({ variant: 'primary' })}
-            >
-              {busy !== null && busy !== 'ler' && busy !== 'continuar'
-                ? form.submitting
-                : form.submit}
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-md">
+          <p className={ACTION_BAR_LINE}>{night?.join(' · ')}</p>
+          <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-sm">
+            {asking && (
+              <button
+                type="submit"
+                name="continuar"
+                value={today.id}
+                disabled={busy !== null}
+                className={buttonVariants({ variant: 'option' })}
+              >
+                {form.continueToday}
+              </button>
+            )}
+            {asking && choice ? (
+              <button
+                type="button"
+                onClick={choice.another}
+                disabled={busy !== null}
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                {form.another}
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={busy !== null}
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                <BusyLabel
+                  busy={busy !== null && busy !== 'ler' && busy !== 'continuar'}
+                  label={form.submit}
+                  pending={form.submitting}
+                />
+              </button>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }
 
@@ -1298,15 +1341,25 @@ function OnOff({ asked }: { asked: Asked }) {
 
 /** The child's rating and the years, side by side; the rating only
  * when no child Programa has it up (`child`, #1103). */
-function ChildAndYears({ asked, child }: { asked: Asked; child: boolean }) {
+function ChildAndYears({
+  asked,
+  child,
+  people,
+  attendees,
+}: {
+  asked: Asked
+  child: boolean
+  people: readonly ChildPerson[]
+  attendees: readonly string[]
+}) {
   const { form } = SESSIONS
   const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
     <div className={grid}>
       {child && (
-        <SelectField
-          name="crianca"
-          label={form.child}
+        <ChildSelect
+          people={people}
+          selected={attendees}
           options={CHILD_OPTIONS}
           defaultValue={
             inputValue(asked.child === false ? undefined : asked.child) ?? ''
@@ -1383,6 +1436,11 @@ type ConstraintsProps = {
   /** The child's rating is here; not when a child Programa has it up
    * (#1103). */
   child?: boolean
+  /** The Pessoas the form offers, so the rating says it changes the age
+   * of the "por causa de" box when one shows (#1212). */
+  people?: readonly ChildPerson[]
+  /** The Presentes the form starts with, for the same box. */
+  attendees?: readonly string[]
 }
 
 export function Constraints({
@@ -1390,6 +1448,8 @@ export function Constraints({
   ours,
   sendHousehold,
   child = true,
+  people = [],
+  attendees = [],
 }: ConstraintsProps) {
   const { form } = SESSIONS
   return (
@@ -1404,7 +1464,12 @@ export function Constraints({
         asked={asked.onlyOurs}
         sendHousehold={sendHousehold}
       />
-      <ChildAndYears asked={asked} child={child} />
+      <ChildAndYears
+        asked={asked}
+        child={child}
+        people={people}
+        attendees={attendees}
+      />
       <MinDuration minDuration={asked.minDuration} />
       <Popularity asked={asked} />
       {asked.language && (

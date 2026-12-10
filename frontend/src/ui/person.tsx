@@ -45,7 +45,7 @@ import {
   Item,
   Items,
   Meta,
-  Notice,
+  PlainNotice,
   RemoveForm,
   SelectField,
   Submit,
@@ -68,7 +68,7 @@ import { CHOICE_PATH } from '#/content/choice-settings'
 import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
 import { FavoritesSlip } from './person-favorites'
-import { StrengthDots } from './person-marks'
+import { StrengthMark } from './ds/evidence-line'
 import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PushSettings } from './push-settings'
 import { NameSlip } from './person-name'
@@ -160,7 +160,7 @@ function SpotStatus({ id }: { id: string }) {
   // An edit says it beside its item (#330).
   if (notice === 'editado' && saved !== undefined && !refusal) return null
   if (refusal) return <Alert>{text.refusal(refusal)}</Alert>
-  return notice ? <Notice>{text.notice(notice)}</Notice> : null
+  return notice ? <PlainNotice>{text.notice(notice)}</PlainNotice> : null
 }
 
 /** Her Trakt connection, as Meu gosto's Notas say it (#274). */
@@ -669,7 +669,7 @@ function PersonHeader({
           {refusal === 'exportar' && <DownloadAgain slug={slug} />}
         </Alert>
       )}
-      {here && notice && <Notice>{text.notice(notice)}</Notice>}
+      {here && notice && <PlainNotice>{text.notice(notice)}</PlainNotice>}
     </>
   )
 }
@@ -700,7 +700,8 @@ function DownloadAgain({ slug }: { slug: string }) {
  * questions, else a first Veto, else a film with her. */
 function Summary({ slug, page }: { slug: string; page: PersonPage }) {
   const { summary } = PERSON
-  const notes = page.ratings?.length ?? 0
+  // Her scale's count, as Meu gosto and the Pessoas say it (#1230).
+  const notes = page.progress?.rated ?? page.ratings?.length ?? 0
   const counts = [
     notes > 0 ? summary.notes(notes) : null,
     page.vetoes.length > 0 ? summary.vetoes(page.vetoes.length) : null,
@@ -716,6 +717,7 @@ function Summary({ slug, page }: { slug: string; page: PersonPage }) {
       <Meta
         parts={[
           page.aliases.length > 0 ? PERSON.aliases(page.aliases) : null,
+          page.childAge == null ? null : summary.child(page.childAge),
           ...(counts.length > 0 ? counts : [summary.unknown]),
         ]}
       />
@@ -880,7 +882,7 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
       {ratings !== null && ratings.length > 0 && (
         <>
           <NotesList slug={slug} own={own} page={page} ratings={ratings} />
-          <NotesMore slug={slug} own={own} page={page} count={ratings.length} />
+          <NotesMore slug={slug} own={own} page={page} />
         </>
       )}
     </Panel>
@@ -965,7 +967,7 @@ function NotesList({
   const { notes } = PERSON
   const inFile = new Set(page.seen.map((s) => s.factId))
   return (
-    <FoldRow summary={notes.list(ratings.length)}>
+    <FoldRow summary={notes.list}>
       <ul className="flex flex-col">
         {ratings.map((r) => {
           const title = r.title ?? r.filmId
@@ -1016,12 +1018,10 @@ function NotesMore({
   slug,
   own,
   page,
-  count,
 }: {
   slug: string
   own: boolean
   page: PersonPage
-  count: number
 }) {
   const { notes } = PERSON
   const link =
@@ -1040,7 +1040,7 @@ function NotesMore({
       </p>
       {page.viewer.admin && (
         <p className="text-meta text-ink-2">
-          {notes.movielens(own, count, page.name)}
+          {notes.movielens(own, page.name)}
         </p>
       )}
     </div>
@@ -1459,7 +1459,7 @@ function Vetoes({ slug, page }: Part) {
             />
             {/* Below a rule, apart from the group pills (#273). */}
             <div className="border-t border-rule pt-xl">
-              <Submit variant="commit">{PERSON.save}</Submit>
+              <Submit variant="commit">{vetoes.save}</Submit>
             </div>
           </ActionForm>
         </FoldRow>
@@ -1735,10 +1735,10 @@ function StatementItem({
     <>
       <span>{PERSON.statementText(s.text)}</span>
       <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
-        <StrengthDots
-          strength={s.strength}
-          word={PERSON.strengths[s.strength]}
-        />
+        <span className="inline-flex items-center gap-xs text-meta text-ink-2">
+          <StrengthMark strength={s.strength} />
+          <span aria-hidden="true">Força {PERSON.strengths[s.strength]}</span>
+        </span>
         <StatementTarget s={s} />
         <Meta parts={[...dates(s), PERSON.sourceText(s.source)]} />
       </span>
@@ -1819,11 +1819,12 @@ function Seen({ slug, page }: Part) {
   const refused = useRefusedField('vistos')
   const editingIn = useEditingIn()
   const hint = useSourceHint(seen.source)
+  const items = seenOf(page)
   return (
-    <Panel id="vistos" title={seen.title} aside={countOf(seenOf(page))}>
+    <Panel id="vistos" title={seen.title} aside={countOf(items)}>
       <SpotStatus id="vistos" />
-      <Items empty={seen.empty}>
-        {seenOf(page).map((s) => (
+      <SeenFold items={items}>
+        {items.map((s) => (
           <EditableItem
             key={s.factId}
             slug={slug}
@@ -1850,8 +1851,8 @@ function Seen({ slug, page }: Part) {
             />
           </EditableItem>
         ))}
-      </Items>
-      {!editingIn(seenOf(page)) && (
+      </SeenFold>
+      {!editingIn(items) && (
         <FoldRow summary={seen.add} open={refused !== null || undefined}>
           <ActionForm
             slug={slug}
@@ -1871,6 +1872,36 @@ function Seen({ slug, page }: Part) {
         </FoldRow>
       )}
     </Panel>
+  )
+}
+
+/** Up to this many Já vistos show open; more fold behind one row, as the
+ * Notas do (#1230): with each row's Editar and Tirar, hundreds of them ran
+ * thousands of pixels before Programas. */
+const SEEN_OPEN = 5
+
+/** The Já vistos' list, folded when long, and open when one of them is
+ * being edited or was just saved. */
+function SeenFold({
+  items,
+  children,
+}: {
+  items: ReturnType<typeof seenOf>
+  children: ReactNode[]
+}) {
+  const editingIn = useEditingIn()
+  const { saved } = useContext(Editing)
+  const { spot } = useContext(PostedAt)
+  const list = <Items empty={PERSON.seen.empty}>{children}</Items>
+  if (items.length <= SEEN_OPEN) return list
+  const open =
+    editingIn(items) ||
+    items.some((s) => s.factId === saved) ||
+    (spot !== undefined && sectionOfSpot(spot) === 'vistos')
+  return (
+    <FoldRow summary={PERSON.seen.list(items.length)} open={open || undefined}>
+      {list}
+    </FoldRow>
   )
 }
 

@@ -21,7 +21,7 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { FieldLabel } from './kit/field-label'
 import { KitIcon as Icon } from './kit/icon'
-import { Alert, Notice, PostFailed } from './kit/status'
+import { Alert, PlainNotice, PostFailed } from './kit/status'
 import { ShadcnButton as Button } from './shadcn/button'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
@@ -31,7 +31,7 @@ import { ShadcnButton as Button } from './shadcn/button'
 // their parts, which keeps kit/status under fallow's coupling threshold
 // (its fan-in at most the project's p95).
 
-export { Alert, Notice, PostFailed }
+export { Alert, PlainNotice, PostFailed }
 
 /** A section of the Pessoa's page: a card with its title. */
 export function Section({
