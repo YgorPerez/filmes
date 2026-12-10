@@ -11,14 +11,12 @@ import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
-  MAX_CHILD_AGE,
   MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
   readSessionContext,
   PRESENT_CHILD_SHOWN,
-  UNSEEN_SHOWN,
   type SessionRequestForm,
   type SessionRequestRefusal,
 } from '#/content/session-request'
@@ -62,12 +60,9 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option, OptionHint } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
-import { ChildSelect, PresentChild } from './present-child'
-import {
-  type ChildPerson,
-  type YoungestChild,
-  youngestPresent,
-} from './youngest-present'
+import { PresentChild } from './present-child'
+import { SessionSeenAndRating } from './session-seen-and-rating'
+import { type YoungestChild, youngestPresent } from './youngest-present'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
@@ -290,15 +285,6 @@ function Sentence({
 
 const grid = 'grid grid-cols-1 gap-lg sm:grid-cols-2'
 const pills = 'flex flex-wrap gap-sm'
-
-const CHILD_OPTIONS = [
-  { value: '', label: SESSIONS.form.childNone },
-  { value: '0', label: SESSIONS.form.childNoAge },
-  ...Array.from({ length: MAX_CHILD_AGE }, (_, i) => ({
-    value: String(i + 1),
-    label: SESSIONS.form.childAge(i + 1),
-  })),
-]
 
 /** The form's fields as "Ler" left them; none before a reading. */
 type Asked = Partial<SessionRequestForm>
@@ -680,6 +666,11 @@ function RequestAdjust({
       onChange={heard.read}
       show={search !== null || adjustRefused(state.post.refused)}
       similarLabels={state.similarLabels}
+      seenAndRating={
+        // The child's age is the Programa's chips or the "por causa de"
+        // box, never a third control here (#1276).
+        <SessionSeenAndRating asked={asked} />
+      }
       similar={
         <Similar
           search={search}
@@ -691,13 +682,7 @@ function RequestAdjust({
       }
       constraints={
         <>
-          {/* The child's age is the Programa's chips or the "por causa
-              de" box, never a third control here (#1276). */}
-          <Constraints
-            asked={asked}
-            ours={oursOf(options, asked)}
-            child={false}
-          />
+          <Constraints asked={asked} ours={oursOf(options, asked)} />
           <Rule options={options} asked={asked} />
           <SeriesOrder asked={asked} />
         </>
@@ -1365,10 +1350,6 @@ function OnOff({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
     <div className={pills}>
-      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
-      <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
-        {form.unseen}
-      </Option>
       <Option name="sem-lento" defaultChecked={asked.noSlow}>
         {form.noSlow}
       </Option>
@@ -1385,33 +1366,13 @@ function OnOff({ asked }: { asked: Asked }) {
   )
 }
 
-/** The child's rating and the years, side by side; the rating only
- * when no child Programa has it up (`child`, #1103). */
-function ChildAndYears({
-  asked,
-  child,
-  people,
-  attendees,
-}: {
-  asked: Asked
-  child: boolean
-  people: readonly ChildPerson[]
-  attendees: readonly string[]
-}) {
+/** The years, side by side; the child's rating is the "Já vi?" and
+ * "Classificação" block's (#1294). */
+function Years({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
     <div className={grid}>
-      {child && (
-        <ChildSelect
-          people={people}
-          selected={attendees}
-          options={CHILD_OPTIONS}
-          defaultValue={
-            inputValue(asked.child === false ? undefined : asked.child) ?? ''
-          }
-        />
-      )}
       <TextField
         name="desde"
         {...year}
@@ -1479,24 +1440,9 @@ type ConstraintsProps = {
   ours: OnlyOursChoice
   /** The form posts the Casa's services with the chip (the edit form). */
   sendHousehold?: boolean
-  /** The child's rating is here; not when a child Programa has it up
-   * (#1103). */
-  child?: boolean
-  /** The Pessoas the form offers, so the rating says it changes the age
-   * of the "por causa de" box when one shows (#1212). */
-  people?: readonly ChildPerson[]
-  /** The Presentes the form starts with, for the same box. */
-  attendees?: readonly string[]
 }
 
-export function Constraints({
-  asked,
-  ours,
-  sendHousehold,
-  child = true,
-  people = [],
-  attendees = [],
-}: ConstraintsProps) {
+export function Constraints({ asked, ours, sendHousehold }: ConstraintsProps) {
   const { form } = SESSIONS
   return (
     <AdjustSection
@@ -1510,12 +1456,7 @@ export function Constraints({
         asked={asked.onlyOurs}
         sendHousehold={sendHousehold}
       />
-      <ChildAndYears
-        asked={asked}
-        child={child}
-        people={people}
-        attendees={attendees}
-      />
+      <Years asked={asked} />
       <MinDuration minDuration={asked.minDuration} />
       <Popularity asked={asked} />
       {asked.language && (

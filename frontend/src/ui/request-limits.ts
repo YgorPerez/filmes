@@ -81,7 +81,9 @@ export function limitsOf(
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-violencia') ? night.noViolence : null,
     data.has('sem-tristeza') ? night.noSad : null,
-    data.has(UNSEEN_SHOWN) && !data.has('sem-ja-visto') ? night.seenToo : null,
+    data.has(UNSEEN_SHOWN) && data.get('sem-ja-visto') !== 'sim'
+      ? night.seenToo
+      : null,
     data.has('so-das-listas') ? night.watchlistOnly : null,
     data.has('so-o-que-temos') ? night.onlyOurs : null,
     child === '' ? null : night.child(child),

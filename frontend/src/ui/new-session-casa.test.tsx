@@ -49,14 +49,17 @@ describe('the bar by Recomendar (#272)', () => {
     )
     // "Só filmes que ninguém viu" is the default: the bar says it off (#996).
     await openAdjust(user)
-    await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
+    await user.click(screen.getByRole('radio', { name: copy.unseenToo }))
     expect(bar.textContent).toContain('nada triste · já vistos também')
   })
 
   it('says só de a Clima (#444)', async () => {
     const { user } = show()
     await onSheet(user, [['tenso', 1]])
-    expect(screen.getByText(/só tenso/u).textContent).toContain('só tenso')
+    const bar = screen
+      .getAllByText(/só tenso/u)
+      .find((el) => el.closest('[data-action-bar]'))
+    expect(bar?.textContent).toContain('só tenso')
   })
 
   it('says só das listas (#504)', async () => {

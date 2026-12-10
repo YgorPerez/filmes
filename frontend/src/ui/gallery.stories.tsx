@@ -107,7 +107,7 @@ export const Empty: Story = {
 
 /** The filters open, with two on (#989): before the script hands the
  * screen a way to apply them, a disclosure with the GET form, each value
- * two boxes. */
+ * a three-way radio. */
 export const FiltersOpen: Story = {
   args: { search: { genero: 'Drama', visto: 'nao', ordem: 'nota' } },
   play: async ({ canvasElement }) => {
@@ -116,7 +116,7 @@ export const FiltersOpen: Story = {
     const form = page.getByRole('search', { name: 'Filtros' })
     await expect(form).toBeVisible()
     await expect(
-      within(form).getByRole('checkbox', { name: 'Incluir Drama' }),
+      within(form).getByRole('radio', { name: 'Incluir Drama' }),
     ).toBeChecked()
   },
 }
@@ -138,7 +138,7 @@ export const EditorialFilters: Story = {
       hidden: true,
     })
     const box = (name: string) =>
-      within(form).getByRole('checkbox', { name, hidden: true })
+      within(form).getByRole('radio', { name, hidden: true })
     await expect(box('Incluir Competição de Cannes')).toBeChecked()
     await expect(box('Incluir Criterion Collection')).not.toBeChecked()
     // The nominees' old link is a value of its own.
