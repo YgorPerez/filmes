@@ -12,12 +12,12 @@ import { BusyLabel } from './kit/busy-label'
 import { CHOSEN_CHECKED } from './ds/chosen'
 import { Notice } from './ds/notice'
 import {
-  gridTiles,
   MarkedSagas,
   SagaTile,
   useSagaMarks,
   type SagaMarks,
 } from './seen-check-saga'
+import { gridTiles } from './seen-check-tiles'
 
 /** Where a marked film's Nota waits, under the grid: its tile links there. */
 const ratingAnchor = (person: string, film: string) => `nota-${person}-${film}`

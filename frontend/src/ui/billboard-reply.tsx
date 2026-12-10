@@ -210,6 +210,8 @@ export type Unread = {
   /** The acrescentar as the reading read it: once the text differs, the
    * question is about words no longer there, and Enviar is back (#1449). */
   read?: string
+  /** The question came back in the address without the submitted text. */
+  change?: () => void
 }
 
 /** The question stands while the acrescentar is the text it read. */

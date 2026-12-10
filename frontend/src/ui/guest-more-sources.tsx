@@ -6,6 +6,7 @@ import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'
 import { BusyLabel } from './kit/busy-label'
 import { GUEST_IMPORT } from './guest-link.copy'
+import { MORE_REFUSALS } from './guest-import-refusals'
 import { OtherWays } from './guest-link'
 import { PERSON_IMPORTS } from './imports.copy'
 import { ServiceGuides } from './service-guides'
@@ -26,15 +27,6 @@ export type MoreSourcesProps = {
   preview: CsvPreviewer
   from?: GuestImportForm
 }
-
-/** The fold's refusals in its own words, by the form that posted. */
-const MORE_REFUSALS: Partial<Record<GuestImportRefusal, string>> =
-  GUEST_IMPORT.more.refusals
-
-/** Whether a refusal of the fold's forms is told under them, not over the
- * page. */
-export const moreRefusal = (refusal: GuestImportRefusal | undefined) =>
-  refusal !== undefined && MORE_REFUSALS[refusal] !== undefined
 
 /** A file of another site the Importar reads: the server tells which by
  * what it holds. */

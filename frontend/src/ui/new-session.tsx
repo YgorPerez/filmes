@@ -5,7 +5,6 @@ import {
   useId,
   useState,
   type FormEvent,
-  type KeyboardEvent,
   type ReactNode,
 } from 'react'
 import type { StaleSession } from '@filmes/engine'
@@ -78,6 +77,7 @@ import {
   useStepFlow,
   type StepFlow,
 } from './request-steps'
+import { stepEnter } from './request-step-events'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags, tagsSummary } from './tag-chips'
 import { HouseholdChips } from './household-chips'
@@ -737,24 +737,6 @@ function linesOf(
           : undefined,
       })
     : null
-}
-
-/** Enter on a step goes on, never opens the Session: in the sentence it
- * reads it, and the searches keep their own Enter (#1480). */
-export function stepEnter(flow: StepFlow) {
-  return (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== 'Enter' || flow.screen === 'resumo') return
-    const target = event.target as HTMLElement
-    if (!(target instanceof HTMLInputElement)) return
-    if (target.name === 'buscar' || target.name === 'pessoa-nova') return
-    if (target.getAttribute('role') === 'combobox') return
-    event.preventDefault()
-    if (target.name === 'pedido')
-      target.form
-        ?.querySelector<HTMLButtonElement>('button[name="ler"]')
-        ?.click()
-    else flow.next()
-  }
 }
 
 function NewSessionForm(props: NewSessionFormProps) {

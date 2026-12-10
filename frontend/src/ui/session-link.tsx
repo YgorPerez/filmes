@@ -379,40 +379,15 @@ export function LinkFilms({
       <LinkFilmsHead view={view} done={done} />
       <LinkTonight view={view} />
       {seenCheck}
-      {films.length === 0 ? (
-        <p>{PARTICIPATION.empty}</p>
-      ) : (
-        <>
-          {done && (
-            <h2 id="lista-da-noite" className="text-title-m">
-              {VOTES.lineup}
-            </h2>
-          )}
-          <LinkFilmList
-            films={films}
-            left={view.left}
-            arrived={done}
-            labelledBy={done ? 'lista-da-noite' : 'filmes-da-sessao'}
-          />
-          {/* Hoje é este closed the Votos (#398). */}
-          {open && !done && <VoteInvite deck={vote.deck} />}
-          {done && (
-            <VotedOptions
-              owner={view.owner}
-              dona={view.selected?.dono === true}
-              unvoted={open ? awaitingVote(films) : 0}
-              seen={seenRow}
-              links={{
-                deck: vote.deck,
-                revote: open ? vote.revote : null,
-                questions: view.questions > 0 ? questions : null,
-                nominate: open ? invites.nominate : null,
-                taste: invites.taste,
-              }}
-            />
-          )}
-        </>
-      )}
+      <LinkLineup
+        view={view}
+        done={done}
+        open={open}
+        vote={vote}
+        questions={questions}
+        seenRow={seenRow}
+        invites={invites}
+      />
       {/* Her taste before the questions (#1490): a guest who skipped the
        * step finds it first. */}
       {!done && invites.taste && <GuestTasteInvite href={invites.taste} />}
@@ -424,6 +399,56 @@ export function LinkFilms({
         />
       )}
     </section>
+  )
+}
+
+function LinkLineup({
+  view,
+  done,
+  open,
+  vote,
+  questions,
+  seenRow,
+  invites,
+}: Required<
+  Pick<LinkFilmsProps, 'view' | 'vote' | 'questions' | 'seenRow' | 'invites'>
+> & {
+  done: boolean
+  open: boolean
+}) {
+  const { films } = view
+  if (films.length === 0) return <p>{PARTICIPATION.empty}</p>
+  return (
+    <>
+      {done && (
+        <h2 id="lista-da-noite" className="text-title-m">
+          {VOTES.lineup}
+        </h2>
+      )}
+      <LinkFilmList
+        films={films}
+        left={view.left}
+        arrived={done}
+        labelledBy={done ? 'lista-da-noite' : 'filmes-da-sessao'}
+      />
+      {/* Hoje é este closed the Votos (#398). */}
+      {open && !done && <VoteInvite deck={vote.deck} />}
+      {done && (
+        <VotedOptions
+          owner={view.owner}
+          dona={view.selected?.dono === true}
+          unvoted={open ? awaitingVote(films) : 0}
+          seen={seenRow}
+          links={{
+            deck: vote.deck,
+            revote: open ? vote.revote : null,
+            questions: view.questions > 0 ? questions : null,
+            nominate: open ? invites.nominate : null,
+            taste: invites.taste,
+          }}
+        />
+      )}
+    </>
   )
 }
 

@@ -19,7 +19,6 @@ import {
   NightNo,
   Popularity,
   SeriesOrder,
-  stepEnter,
   useChosenFilms,
 } from './new-session'
 import { Adjust, AdjustSection } from './adjust'
@@ -60,6 +59,7 @@ import {
   useStepFlow,
   type StepFlow,
 } from './request-steps'
+import { stepEnter } from './request-step-events'
 import { SESSION_EDIT } from './session-edit.copy'
 
 /** `/sessoes/<id>/pedido`: the Presentes, the request and Restrições of
@@ -108,18 +108,12 @@ export function SessionEditScreen({
           {SESSION_EDIT.title}
         </h1>
       )}
-      {page === null ? (
-        <Alert>{SESSION_EDIT.unavailable}</Alert>
-      ) : page === 'unknown' ? (
-        <Alert>{SESSION_EDIT.unknown}</Alert>
-      ) : page === 'closed' ? (
-        <Alert>{SESSION_EDIT.closed}</Alert>
-      ) : page === 'absent' ? (
-        <Alert>{SESSION_EDIT.absent}</Alert>
+      {form === null ? (
+        <Alert>{editProblem(page)}</Alert>
       ) : (
         <SessionEditForm
           key={note}
-          page={page}
+          page={form}
           refusal={refusal}
           programSaved={programSaved}
           flow={flow}
@@ -127,6 +121,19 @@ export function SessionEditScreen({
       )}
     </SessionFrame>
   )
+}
+
+function editProblem(page: SessionEditPage | null) {
+  switch (page) {
+    case 'unknown':
+      return SESSION_EDIT.unknown
+    case 'closed':
+      return SESSION_EDIT.closed
+    case 'absent':
+      return SESSION_EDIT.absent
+    default:
+      return SESSION_EDIT.unavailable
+  }
 }
 
 type Page = Exclude<SessionEditPage, string>

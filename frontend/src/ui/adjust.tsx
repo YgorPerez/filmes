@@ -193,12 +193,12 @@ function jumpTo(row: HTMLElement | null, id: string) {
 
 /** The section the sheet's scroll is in: the last whose top has passed
  * under the jump row (#1227), kept as the body scrolls. */
-function useCurrentJump(key: string) {
+function useCurrentJump(key: string, open: boolean) {
   const row = useRef<HTMLElement>(null)
   const [current, setCurrent] = useState<Jump | null>(null)
   useEffect(() => {
     const body = row.current?.parentElement
-    if (!body) return
+    if (!open || !body) return
     const jumps = key.split(' ') as Jump[]
     const measure = () => {
       const line =
@@ -223,7 +223,7 @@ function useCurrentJump(key: string) {
       body.removeEventListener('scroll', measure)
       resize?.disconnect()
     }
-  }, [key])
+  }, [key, open])
   useEffect(() => {
     // Sideways only: the row keeps the section in view in sight.
     if (current === null) return
@@ -248,16 +248,12 @@ function useCurrentJump(key: string) {
  * narrower, the row scrolls sideways to keep it in sight, its hidden
  * ends faded rather than cut. */
 function Jumps({
-  shown,
-  onCurrent,
+  jumps,
+  row,
+  current,
 }: {
-  shown: ReadonlySet<(typeof JUMPS)[number]>
-  /** The section in view changed: the foot's button follows it. */
-  onCurrent: (jump: Jump | null) => void
-}) {
-  const jumps = JUMPS.filter((jump) => shown.has(jump))
-  const { row, current } = useCurrentJump(jumps.join(' '))
-  useEffect(() => onCurrent(current), [current, onCurrent])
+  jumps: readonly Jump[]
+} & ReturnType<typeof useCurrentJump>) {
   const { ref: track, edges } = useHiddenEdges<HTMLDivElement>(true)
   return (
     <nav
@@ -619,18 +615,11 @@ function useAdjust({
   count,
   onChange,
   show = false,
-  peopleIn,
 }: AdjustProps) {
   const [open, setOpen] = useOpen(show)
   const [state, setState] = useState(initial)
   const { learned, learn } = useLearned(state)
   const { form, data, setData, attach } = useFormData()
-  // The people's group comes into its step after the form's first read
-  // (#1480): once it is in the page, the form is read again, so the
-  // summary names who the link brought (`?com=`).
-  useEffect(() => {
-    if (peopleIn && form.current) onChange?.(new FormData(form.current))
-  }, [peopleIn, onChange, form])
   const counted = useCallback(
     (now: ListState) => (count ?? countOn(kind))(now),
     [count, kind],
@@ -786,7 +775,7 @@ function useLineOf(props: AdjustProps, sheet: SheetState) {
 }
 
 export function Adjust(given: AdjustProps) {
-  const { lists } = given
+  const { lists, onChange } = given
   const live = useHydrated()
   const { sheet, attach } = useAdjust(given)
   const { open, setOpen, state, groups } = sheet
@@ -797,7 +786,20 @@ export function Adjust(given: AdjustProps) {
   }
   const body = <Sections adjust={props} sheet={sheet} live={live} />
   const line = useLineOf(props, sheet)
-  const [jump, setJump] = useState<Jump | null>(null)
+  const jumps = JUMPS.filter((jump) =>
+    jumpsOf(groups, props.seenAndRating !== undefined, {
+      similar: props.similar === undefined,
+      people: peopleApart(props),
+    }).has(jump),
+  )
+  const current = useCurrentJump(jumps.join(' '), live && open)
+  const portalRef = useCallback(
+    (portal: HTMLDivElement | null) => {
+      const form = portal?.closest('form')
+      if (form) onChange?.(new FormData(form))
+    },
+    [onChange],
+  )
   if (!live)
     return (
       <section
@@ -811,7 +813,7 @@ export function Adjust(given: AdjustProps) {
       </section>
     )
   const close = () => setOpen(false)
-  const onPanel = jump === 'panel'
+  const onPanel = current.current === 'panel'
   return (
     <div ref={attach} className="flex flex-col gap-sm">
       <Hidden state={state} />
@@ -840,18 +842,14 @@ export function Adjust(given: AdjustProps) {
           />
         }
       >
-        <Jumps
-          shown={jumpsOf(groups, props.seenAndRating !== undefined, {
-            similar: props.similar === undefined,
-            people: peopleApart(props),
-          })}
-          onCurrent={setJump}
-        />
+        <Jumps jumps={jumps} {...current} />
         {body}
       </Sheet>
       {given.peopleIn &&
         createPortal(
-          <GroupSections groups={groups.people} sheet={sheet} />,
+          <div ref={portalRef} className="contents">
+            <GroupSections groups={groups.people} sheet={sheet} />
+          </div>,
           given.peopleIn,
         )}
     </div>

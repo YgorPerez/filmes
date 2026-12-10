@@ -152,10 +152,10 @@ function useGrowingFilms(shelf: ShelfView, load: ShelfLoader | undefined) {
   })
   const more = useCallback(() => {
     if (row.busy || row.done || load === undefined) return
-    setRow({ ...row, busy: true })
+    setRow((current) => ({ ...current, busy: true }))
     void load(shelf.slug, row.served).then(
-      (page) => setRow(grown(row, page)),
-      () => setRow({ ...row, busy: false, done: true }),
+      (page) => setRow((current) => grown(current, page)),
+      () => setRow((current) => ({ ...current, busy: false, done: true })),
     )
   }, [row, load, shelf.slug])
   return { row, more }

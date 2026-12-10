@@ -320,6 +320,7 @@ function BillboardBody({
             change={reply.change}
             canKeep={reply.canKeep}
             panel={reply.panel}
+            onEditAddition={unread?.change}
           />
         }
         panel={panelLine}
@@ -494,6 +495,7 @@ type ShelfProps = {
   marks: Marks
   change: (next: Marks) => void
   canKeep: boolean | null
+  onEditAddition?: () => void
   panel: ReturnType<typeof usePanelFold>
 }
 
@@ -506,6 +508,7 @@ function Shelf({
   change,
   canKeep,
   panel,
+  onEditAddition,
 }: ShelfProps) {
   const empty = billboard.films.length === 0
   return (
@@ -523,7 +526,10 @@ function Shelf({
           <AskRequest
             billboard={billboard}
             marks={marks}
-            onAddition={(addition) => change({ ...marks, addition })}
+            onAddition={(addition) => {
+              onEditAddition?.()
+              change({ ...marks, addition })
+            }}
             onMoods={(moods) => change({ ...marks, moods })}
           />
         </>
@@ -540,7 +546,10 @@ function Shelf({
           billboard={billboard}
           marks={marks}
           kept={canKeep}
-          onAddition={(addition) => change({ ...marks, addition })}
+          onAddition={(addition) => {
+            onEditAddition?.()
+            change({ ...marks, addition })
+          }}
           onMoods={(moods) => change({ ...marks, moods })}
           panel={
             billboard.panelSliders.length > 0 && (
