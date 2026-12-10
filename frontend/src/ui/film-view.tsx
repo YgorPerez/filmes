@@ -109,6 +109,19 @@ const headerFilm = (page: FilmViewProps['page']) => ({
   predicted: page.viewer?.predicted?.value ?? null,
 })
 
+// From a 56rem column (the page from 900px, never the Galeria's sheet,
+// #1360), two columns under the head: her part and Onde assistir at the
+// left, in a 20rem column, so every button of hers is in one grid of that
+// width; the synopsis, "Por que", the Ficha and the rest at the right.
+// Under it, the two wrappers are `contents`: the phone reads the same one
+// column, in the same order.
+const COLUMNS =
+  'contents @min-[56rem]:grid @min-[56rem]:grid-cols-[20rem_minmax(0,1fr)] @min-[56rem]:items-start @min-[56rem]:gap-x-10'
+const SIDE =
+  'contents @min-[56rem]:flex @min-[56rem]:flex-col @min-[56rem]:gap-8'
+const READ =
+  'contents @min-[56rem]:flex @min-[56rem]:min-w-0 @min-[56rem]:flex-col @min-[56rem]:gap-8'
+
 export function FilmView({
   page,
   friends = null,
@@ -123,7 +136,7 @@ export function FilmView({
 }: FilmViewProps) {
   const { viewer } = page
   return (
-    <article className="flex flex-col gap-8 font-ui text-fg">
+    <article className="@container flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
         as={heading}
         bleed
@@ -137,37 +150,45 @@ export function FilmView({
           title={page.title}
         />
       )}
-      <OwnPart
-        page={page}
-        notice={notice}
-        refusal={refusal}
-        visitor={visitor}
-      />
-      <FilmViewWatch providers={providers} />
-      {page.synopsis && (
-        <p
-          id={SECTION_IDS.synopsis}
-          lang={page.synopsisLanguage === 'en' ? 'en' : undefined}
-          className={`max-w-[65ch] text-body-l text-pretty ${SECTION_SCROLL}`}
-        >
-          {page.synopsis}
-        </p>
-      )}
-      {viewer && <WhyLines viewer={viewer} />}
-      {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
-      {friends && <FriendsWatched friends={friends} kind={page.kind} />}
-      {social && <FilmSocial social={social} kind={page.kind} />}
-      {viewer && <FilmTaste film={page.id} viewer={viewer} kind={page.kind} />}
-      {page.series.map((series) => (
-        <SeriesList key={series.id} series={series} />
-      ))}
-      <Lines
-        heading={FILM_PAGE.distinctions}
-        lines={[...page.awards, ...page.curatedLists]}
-      />
-      <Lines heading={FILM_PAGE.critics} lines={page.critics} />
-      <FilmViewDetails details={fichaOf(page)} />
-      <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+      <div className={COLUMNS}>
+        <div className={SIDE}>
+          <OwnPart
+            page={page}
+            notice={notice}
+            refusal={refusal}
+            visitor={visitor}
+          />
+          <FilmViewWatch providers={providers} />
+        </div>
+        <div className={READ}>
+          {page.synopsis && (
+            <p
+              id={SECTION_IDS.synopsis}
+              lang={page.synopsisLanguage === 'en' ? 'en' : undefined}
+              className={`max-w-[65ch] text-body-l text-pretty ${SECTION_SCROLL}`}
+            >
+              {page.synopsis}
+            </p>
+          )}
+          {viewer && <WhyLines viewer={viewer} />}
+          {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
+          {friends && <FriendsWatched friends={friends} kind={page.kind} />}
+          {social && <FilmSocial social={social} kind={page.kind} />}
+          {viewer && (
+            <FilmTaste film={page.id} viewer={viewer} kind={page.kind} />
+          )}
+          {page.series.map((series) => (
+            <SeriesList key={series.id} series={series} />
+          ))}
+          <Lines
+            heading={FILM_PAGE.distinctions}
+            lines={[...page.awards, ...page.curatedLists]}
+          />
+          <Lines heading={FILM_PAGE.critics} lines={page.critics} />
+          <FilmViewDetails details={fichaOf(page)} />
+          <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+        </div>
+      </div>
     </article>
   )
 }
