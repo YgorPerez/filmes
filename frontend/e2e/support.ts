@@ -227,15 +227,26 @@ const STEPS = {
   tempo: ['Quanto tempo vocês têm?', 'Tempo'],
   limites: ['Algum limite?', 'Limites'],
   parecido: ['Parecido com um filme ou com alguém?', 'Parecido'],
-  resumo: ['Resumo da noite', ''],
+  // Nova Sessão's summary, and Editar o pedido's (#1481).
+  resumo: [/^(Resumo da noite|Editar o pedido)$/u, ''],
 } as const
 
 export type NewSessionStep = keyof typeof STEPS
 
-const stepScreen = (page: Page, step: NewSessionStep) =>
-  page.getByRole('region', { name: STEPS[step][0], exact: true })
+const stepScreen = (page: Page, step: NewSessionStep) => {
+  const [name] = STEPS[step]
+  return page.getByRole(
+    'region',
+    typeof name === 'string' ? { name, exact: true } : { name },
+  )
+}
 
-/** Goes to `step` of Nova Sessão (#1480), keeping what the form holds:
+/** Whether the page is one of the steps (#1480): Nova Sessão, or
+ * Editar o pedido (#1481). */
+export const onSteps = (page: Page) =>
+  /^\/sessoes\/(nova|[^/]+\/pedido)$/u.test(new URL(page.url()).pathname)
+
+/** Goes to `step` of Nova Sessão (#1480) or Editar o pedido, keeping what the form holds:
  * Continuar up to the summary, then the step's line in it. Each move
  * changes the address (`?passo=`), which also says the page hydrated. */
 export async function toStep(page: Page, step: NewSessionStep) {
@@ -266,8 +277,7 @@ export async function toStep(page: Page, step: NewSessionStep) {
 export async function openAdjust(page: Page) {
   const sheet = page.getByRole('dialog', { name: 'Ajustar' })
   if (await sheet.isVisible()) return sheet
-  if (new URL(page.url()).pathname === '/sessoes/nova')
-    await toStep(page, 'resumo')
+  if (onSteps(page)) await toStep(page, 'resumo')
   await expect(async () => {
     await page
       .getByRole('button', { name: 'Ajustar', exact: true })
@@ -290,8 +300,7 @@ export async function closeAdjust(page: Page) {
  * chip, or, when she is not one (#1156), her name in the combobox of
  * "Chamar mais alguém", which makes her a marked chip. */
 export async function callPresente(page: Page, name: string) {
-  if (new URL(page.url()).pathname === '/sessoes/nova')
-    await toStep(page, 'quem')
+  if (onSteps(page)) await toStep(page, 'quem')
   const chip = page.getByRole('checkbox', { name, exact: true })
   if ((await chip.count()) === 0)
     await pickOther(page, page.getByRole('option', { name, exact: true }))

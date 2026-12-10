@@ -180,6 +180,7 @@ export function StepScreen({
   lead,
   keep,
   onAny,
+  any = true,
   children,
 }: {
   id: StepScreenId
@@ -190,6 +191,9 @@ export function StepScreen({
   keep?: (input: HTMLInputElement) => boolean
   /** What "Tanto faz" empties besides the fields (the films taken). */
   onAny?: () => void
+  /** Whether the step has "Tanto faz": not a step she cannot change
+   * (Editar o pedido's kind, #1481). */
+  any?: boolean
   children: ReactNode
 }) {
   const box = useRef<HTMLElement>(null)
@@ -204,7 +208,7 @@ export function StepScreen({
     >
       <StepHead screen={id} title={title} lead={lead} />
       {children}
-      {id !== 'resumo' && (
+      {id !== 'resumo' && any && (
         <button
           type="button"
           onClick={() => {
