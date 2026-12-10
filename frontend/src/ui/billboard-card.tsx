@@ -547,12 +547,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
   const without = film.withoutFact.flatMap((slug) => known.get(slug) ?? [])
   if (!hasReason(film, without)) return null
   const head = part !== 'rest'
-  const lines =
-    part === 'head'
-      ? film.lines.slice(0, REASON_LINES)
-      : part === 'rest'
-        ? film.lines.slice(REASON_LINES)
-        : film.lines
+  const lines = linesOf(film.lines, part)
   const showWithout = part !== 'rest' && without.length > 0
   // An Aposta nobody has a Nota prevista for says so in one sentence
   // (#1349), not "sem fato sobre este filme" after the line of who has none.
@@ -566,23 +561,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
           : 'col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2'
       }
     >
-      {head && (
-        <>
-          {/* "motivo para 1 dos 2" stays whole: on a narrow card it goes
-              under the title rather than breaking in two (#1060). */}
-          <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
-            <span>{open ? card.why : card.whyClosed}</span>
-            <span className="font-medium tracking-normal whitespace-nowrap normal-case">
-              <CoverageHint coverage={film.coverage} />
-            </span>
-          </p>
-          <Predicted
-            ratings={film.predictedRatings}
-            people={people}
-            film={film.id}
-          />
-        </>
-      )}
+      {head && <WhyHead film={film} people={people} open={open} />}
       <ul
         aria-label={part === 'rest' ? card.whyMore : card.why}
         className="flex flex-col gap-2.25"
@@ -600,6 +579,39 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
         )}
       </ul>
     </div>
+  )
+}
+
+/** The part of the film's lines `part` shows. */
+function linesOf<T>(lines: readonly T[], part: WhyProps['part']) {
+  if (part === 'head') return lines.slice(0, REASON_LINES)
+  if (part === 'rest') return lines.slice(REASON_LINES)
+  return lines
+}
+
+/** The head of "Por que": its label, the coverage and the Nota prevista. */
+function WhyHead({
+  film,
+  people,
+  open,
+}: Pick<WhyProps, 'film' | 'people' | 'open'>) {
+  const { card } = BILLBOARD
+  return (
+    <>
+      {/* "motivo para 1 dos 2" stays whole: on a narrow card it goes
+          under the title rather than breaking in two (#1060). */}
+      <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
+        <span>{open ? card.why : card.whyClosed}</span>
+        <span className="font-medium tracking-normal whitespace-nowrap normal-case">
+          <CoverageHint coverage={film.coverage} />
+        </span>
+      </p>
+      <Predicted
+        ratings={film.predictedRatings}
+        people={people}
+        film={film.id}
+      />
+    </>
   )
 }
 
