@@ -29,7 +29,8 @@ export const AnotherPessoa: Story = {
     ).toBeVisible()
     await expect(
       region.getAllByRole('heading', { level: 3 }).map((h) => h.textContent),
-    ).toEqual(['Gêneros', 'Diretores', 'Atores'])
+      // Décadas still has its section: it sits inside "Ver todos" (#1364).
+    ).toEqual(['Gêneros', 'Diretores', 'Atores', 'Décadas'])
     const item = canvas.getByText(TASTE_ANALYSIS.item('Helena Prado', 4.5, 3))
     await userEvent.click(item)
     // The same film can sit under several items: look inside this one.
