@@ -109,6 +109,8 @@ export const HOME = {
   },
   latest: {
     title: 'Última Sessão',
+    /** Its title on the night it was opened: nothing to tell yet (#936). */
+    tonight: 'Sessão de hoje',
     when: (date: string, today: string | null, names: readonly string[]) =>
       `${day(date, today)} · ${together(names)}`,
     you: 'Você',
@@ -119,8 +121,8 @@ export const HOME = {
     chosen: (title: string | null) =>
       title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
     nothing: 'Não viram nada',
-    billboard: 'Ver o Cartaz',
-    again: 'Pedir de novo:',
+    back: 'Voltar para a Sessão',
+    again: 'Refazer com:',
     againWhat: (names: readonly string[], constraints: readonly string[]) =>
       [together(names), ...constraints].join(', '),
     none: 'Sua primeira Sessão aparece aqui.',
