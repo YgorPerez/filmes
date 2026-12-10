@@ -148,7 +148,7 @@ test('a kept film that left is in dropped, not among the warnings', async () => 
     keep: [first.films.map((f) => f.id).join(',')],
   })
 
-  expect(redo.warnings.join(' ')).toContain('saiu mesmo mantido')
+  expect(redo.warnings.join(' ')).toContain(' saiu: Veto de ')
   const shown = await cartazWarnings(fixture, first.session.id)
-  expect(shown.join(' ')).not.toContain('saiu mesmo mantido')
+  expect(shown.join(' ')).not.toContain(' saiu: ')
 })

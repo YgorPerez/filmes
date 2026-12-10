@@ -72,3 +72,9 @@ export const childLimitOf = (request?: {
   }),
   ...(request?.childAge !== undefined && { age: request.childAge }),
 })
+
+/** A kept film a redo took out, as the engine says it ("Cais 3 saiu:
+ * passa de 1h40.", #1352; the older "saiu mesmo mantido" too): the page
+ * lists these under their own heading. */
+export const isKeptLeft = (warning: string) =>
+  / saiu(?: mesmo mantido)?: |, apesar de mantido: /u.test(warning)

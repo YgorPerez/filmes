@@ -45,11 +45,11 @@ test('a request with no items is its papers alone, and nothing without them', ()
   render(<NightRequest items={[]} note="algo leve" added={['sem terror']} />)
   expect(screen.queryByRole('img')).toBeNull()
   expect(screen.getByText('algo leve')).toBeTruthy()
-  expect(screen.getByText('+ sem terror')).toBeTruthy()
+  expect(screen.getByText('anotação: “sem terror”')).toBeTruthy()
   cleanup()
   render(<NightRequest items={[]} note={null} added={['sem terror']} />)
   expect(screen.queryByText('algo leve')).toBeNull()
-  expect(screen.getByText('+ sem terror')).toBeTruthy()
+  expect(screen.getByText('anotação: “sem terror”')).toBeTruthy()
 })
 
 test('the outline link to a new Session, beside an orange button', () => {

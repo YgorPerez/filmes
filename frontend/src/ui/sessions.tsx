@@ -46,7 +46,11 @@ import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
 import { CHOSEN_CURRENT } from './ds/chosen'
 import { KitIcon as Icon } from './kit/icon'
-import { childLimitOf, plainWarnings } from '#/content/plain-warning'
+import {
+  childLimitOf,
+  isKeptLeft,
+  plainWarnings,
+} from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
@@ -724,9 +728,12 @@ function pageWarnings(page: CartazPage): string[] {
 function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
   const warnings = pageWarnings(page)
+  const left = warnings.filter(isKeptLeft)
+  const rest = warnings.filter((w) => !isKeptLeft(w))
   return (
     <>
-      {warnings.length > 0 && <PageWarnings warnings={warnings} />}
+      {left.length > 0 && <KeptLeft lines={left} />}
+      {rest.length > 0 && <PageWarnings warnings={rest} />}
       {page.addition &&
         (noted ? (
           <Notice tone="ok">
@@ -754,6 +761,21 @@ function PageWarnings({ warnings }: { warnings: readonly string[] }) {
       <ul className="ml-5 list-disc text-fg-2">
         {warnings.map((warning) => (
           <li key={warning}>{warning}</li>
+        ))}
+      </ul>
+    </Notice>
+  )
+}
+
+/** The kept films the redo took out (#1352): an `info` notice with its
+ * heading, each film on its own line, as the engine says why. */
+function KeptLeft({ lines }: { lines: readonly string[] }) {
+  return (
+    <Notice as="div">
+      <p className="font-semibold">{SESSIONS.session.keptLeft}</p>
+      <ul className="mt-1 ml-5 list-disc text-fg-2">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
         ))}
       </ul>
     </Notice>

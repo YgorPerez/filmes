@@ -57,29 +57,31 @@ type Story = StoryObj<typeof meta>
 export const All: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('+ chegou a Ana')).toBeVisible()
+    await expect(canvas.getByText('anotação: “chegou a Ana”')).toBeVisible()
     await expect(canvas.queryByText('pedido anterior')).toBeNull()
   },
 }
 
-/** Two acrescentares: the last shows, the earlier folds behind "pedido
- * anterior" (#1092). */
+/** Two acrescentares, quiet lines and no chips (#1352): the last shows,
+ * the earlier folds behind "pedido anterior", after it (#1092). One the
+ * label already says (the duration) is left out. */
 export const EarlierAdditions: Story = {
   render: () => (
     <ShelfLabel
-      items={['Vocês dois', 'leve']}
       note="algo leve pra hoje"
-      added={['chegou a Ana', 'nada de terror']}
+      items={['Vocês dois', 'até 1h40', 'leve']}
+      added={['chegou a Ana', 'nada de terror', 'algo até 1h40']}
     />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('+ nada de terror')).toBeVisible()
-    await expect(canvas.getByText('+ chegou a Ana')).not.toBeVisible()
+    await expect(canvas.getByText('anotação: “nada de terror”')).toBeVisible()
+    await expect(canvas.getByText('anotação: “chegou a Ana”')).not.toBeVisible()
     await expect(
-      canvas.getByText('+ nada de terror').closest('details'),
+      canvas.getByText('anotação: “nada de terror”').closest('details'),
     ).toBeNull()
+    await expect(canvas.queryByText(/algo até 1h40/u)).toBeNull()
     await userEvent.click(canvas.getByText('pedido anterior'))
-    await expect(canvas.getByText('+ chegou a Ana')).toBeVisible()
+    await expect(canvas.getByText('anotação: “chegou a Ana”')).toBeVisible()
   },
 }
