@@ -20,6 +20,9 @@ import { readTraktPage } from '#/content/trakt'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { BlockedPeople } from '#/ui/blocked-people'
 import { ChoiceSettingsLink } from '#/ui/choice-settings'
+import { claimedSearch } from '#/content/claim-link-address'
+import { GuestTasteInvite } from '#/ui/guest-link'
+import { GUEST_IMPORT } from '#/ui/guest-link.copy'
 import { HiddenNotice } from '#/ui/hidden-notice'
 import { ModerationStatus } from '#/ui/moderation-status'
 import { MyDataDownload } from '#/ui/my-data'
@@ -29,7 +32,7 @@ import { ProfileSwitch } from '#/ui/profile-switch'
 import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
 import { myModerationQuery, myPageQuery } from '#/ui/my-taste-queries'
-import { MY_TASTE } from '#/content/paths'
+import { importsPath, MY_TASTE } from '#/content/paths'
 import { pendingShape } from '#/ui/page-pending'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218), in five tabs
@@ -111,6 +114,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     // What her "Programas" did (#635).
     programa: isProgramAnswer(search.programa) ? search.programa : undefined,
     ...restoreSearch(search),
+    ...claimedSearch(search),
   }),
   loaderDeps: ({ search }) => ({
     tab: myTasteTab(search),
@@ -210,7 +214,17 @@ function MyTasteRoute() {
           />
         </MyDataDownload>
       }
-      banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
+      banner={
+        <>
+          {moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
+          {search.reivindicada === 1 && (
+            <GuestTasteInvite
+              href={importsPath(owner.person, true)}
+              lead={GUEST_IMPORT.claimedLead}
+            />
+          )}
+        </>
+      }
     >
       <ModerationStatus
         notice={search.moderacao}

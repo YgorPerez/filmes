@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import {
   GUEST_JOIN_ACTION,
   type GuestImportNotice,
@@ -133,14 +133,20 @@ export function GuestJoin({
   )
 }
 
-/** On a guest's film list: the way to bring her Letterboxd or Trakt. */
-export function GuestTasteInvite({ href }: { href: string }) {
+/** The way to bring her Letterboxd or Trakt: on a guest's film list, on
+ * Como foi and on Meu gosto right after a claim (#1295), each with its
+ * own lead. */
+export function GuestTasteInvite({
+  href,
+  lead = GUEST_IMPORT.inviteLead,
+}: {
+  href: string
+  lead?: string
+}) {
   return (
     <aside className="flex flex-col gap-xs rounded-md border border-dashed border-line p-lg">
       <h2 className="text-title-s">{GUEST_IMPORT.title}</h2>
-      <p className="max-w-[60ch] text-pretty text-fg-2">
-        {GUEST_IMPORT.inviteLead}
-      </p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>
       <a href={href} className={buttonVariants({ variant: 'link' })}>
         {GUEST_IMPORT.invite}
       </a>
@@ -154,11 +160,14 @@ function ProfileForm({
   kind,
   copy,
   refused,
+  recommended = false,
 }: {
   action: string
   kind: 'rss' | 'trakt'
   copy: { title: string; user: string; hint: string; send: string }
   refused?: string
+  /** The one path the page leads with: the velvet button (#1295). */
+  recommended?: boolean
 }) {
   const problem = useId()
   return (
@@ -195,7 +204,7 @@ function ProfileForm({
               type="submit"
               disabled={busy}
               className={buttonVariants({
-                variant: 'option',
+                variant: recommended ? 'primary' : 'option',
                 className: 'self-start',
               })}
             >
@@ -288,7 +297,29 @@ const PLACE: Record<GuestImportRefusal, 'rss' | 'trakt' | 'file' | 'page'> = {
   indisponivel: 'page',
 }
 
-/** The guest's three forms, each with the refusal that belongs to it. */
+/** Trakt and the ZIP, folded under the Letterboxd profile; open when the
+ * refusal belongs to one of them (#1295). */
+function OtherWays({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <details
+      open={open}
+      className="group rounded-md border border-dashed border-line p-lg"
+    >
+      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
+        {GUEST_IMPORT.otherWays}
+        <Icon
+          name="plus"
+          className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-45 motion-reduce:transition-none"
+        />
+      </summary>
+      <div className="flex flex-col gap-lg pt-md">{children}</div>
+    </details>
+  )
+}
+
+/** The guest's forms, each with the refusal that belongs to it: her
+ * Letterboxd profile first, the one recommended path, and Trakt and the
+ * ZIP folded (#1295). */
 function ImportForms({
   action,
   refusal,
@@ -310,14 +341,20 @@ function ImportForms({
         kind="rss"
         copy={GUEST_IMPORT.letterboxd}
         refused={place === 'rss' ? said : undefined}
+        recommended
       />
-      <ProfileForm
-        action={action}
-        kind="trakt"
-        copy={GUEST_IMPORT.trakt}
-        refused={place === 'trakt' ? said : undefined}
-      />
-      <FileForm action={action} refused={place === 'file' ? said : undefined} />
+      <OtherWays open={place === 'trakt' || place === 'file'}>
+        <ProfileForm
+          action={action}
+          kind="trakt"
+          copy={GUEST_IMPORT.trakt}
+          refused={place === 'trakt' ? said : undefined}
+        />
+        <FileForm
+          action={action}
+          refused={place === 'file' ? said : undefined}
+        />
+      </OtherWays>
     </>
   )
 }
