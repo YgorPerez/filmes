@@ -18,6 +18,10 @@ export const NAME_PAGE = {
   byVotes: 'Mais votados',
   /** The new Sessão with the name in "Com" (#650, #930). */
   newSession: (name: string) => `Nova Sessão com ${name}`,
+  /** The fold of the whole list under the shelves (#1368). */
+  all: (n: number) => (n === 1 ? 'O filme' : `Todos os ${n} filmes`),
+  seeAll: 'Ver todos',
+  seeAllLabel: (role: string) => `Ver todos os filmes: ${role.toLowerCase()}`,
   count: (n: number) => (n === 1 ? '1 filme' : `${n} filmes`),
   billing: (place: number) => `${place}º no elenco`,
   /** A film's roles in a sentence: "Direção, roteiro e 3º no elenco". */

@@ -1,7 +1,8 @@
 // The name page (#474): a director who also wrote and acted, each film once
 // with its roles (#1232), with the Dono's marks,
 // elo weight and Declarado; the page with no viewer; the 404; and the engine
-// that failed. "Nova Sessão com" the name (#930).
+// that failed. "Nova Sessão com" the name (#930). Each role a shelf of its
+// newest films over the folded list of them all (#1368).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { NameScreen, UnknownName } from './name-page'
@@ -17,6 +18,15 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** Opens the fold of the whole list, under the shelves (#1368). */
+const openAll = async (canvasElement: HTMLElement) => {
+  const fold = canvasElement.querySelector('details')!
+  if (!fold.open)
+    await userEvent.click(
+      within(canvasElement).getByText(/^Todos os \d+ filmes$/),
+    )
+}
+
 const titles = (canvasElement: HTMLElement) =>
   within(within(canvasElement).getByRole('region', { name: NAME_PAGE.films }))
     .getAllByRole('link')
@@ -26,6 +36,7 @@ const titles = (canvasElement: HTMLElement) =>
  * page (#1232). */
 const filmsWithRoles = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
+  await openAll(canvasElement)
   await expect(
     screen.getByRole('heading', { level: 1, name: 'Helena Prado' }),
   ).toBeTruthy()
@@ -66,6 +77,7 @@ const sortsByVotes = async (canvasElement: HTMLElement) => {
  * elo weight holds for every name, with the way to change it (#1232). */
 const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
+  await openAll(canvasElement)
   await expect(screen.getByText(/sua nota: 10 de 10$/)).toBeTruthy()
   await expect(screen.getByText(/· você já viu$/)).toBeTruthy()
   const you = within(screen.getByRole('list', { name: NAME_PAGE.you }))
@@ -82,9 +94,20 @@ const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
 }
 
+/** Each role a shelf of its newest films, with posters; no "Ver todos"
+ * when the shelf holds them all (#1368). */
+const shelves = async (canvasElement: HTMLElement) => {
+  const page = within(canvasElement)
+  const direction = within(page.getByRole('region', { name: 'Direção' }))
+  await expect(direction.getAllByRole('link')).toHaveLength(4)
+  await expect(page.getByRole('region', { name: 'Elenco' })).toBeVisible()
+  await expect(page.queryByRole('link', { name: /^Ver todos/ })).toBeNull()
+}
+
 export const WithViewer: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await shelves(canvasElement)
     await filmsWithRoles(canvasElement)
     await marksAndWhatSheSet(canvasElement)
     await expect(
@@ -106,6 +129,7 @@ export const WithViewer: Story = {
 export const ByVotes: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await openAll(canvasElement)
     await userEvent.click(page.getByRole('radio', { name: 'Mais votados' }))
     await expect(titles(canvasElement)[0]).toBe('Cidade de Vidro')
     await userEvent.click(page.getByRole('radio', { name: NAME_PAGE.newest }))
@@ -131,6 +155,7 @@ export const OneRole: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await openAll(canvasElement)
     await expect(titles(canvasElement)).toEqual([
       'Voo Noturno',
       'O Farol de Areia',
@@ -151,6 +176,35 @@ export const NothingSet: Story = {
     },
   },
   play: noViewerPart,
+}
+
+/** A role with more films than its shelf: the 6 newest, and "Ver todos"
+ * opens the whole list (#1368). */
+export const ManyFilms: Story = {
+  args: {
+    page: {
+      ...NAME_PAGE_SAMPLE,
+      roles: [
+        {
+          role: 'director',
+          films: Array.from({ length: 8 }, (_, i) => ({
+            ...NAME_PAGE_SAMPLE.roles[0]!.films[0]!,
+            id: `tt90099${String(i).padStart(2, '0')}`,
+            title: `Filme ${i + 1}`,
+            year: 2024 - i,
+          })),
+        },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const shelf = within(page.getByRole('region', { name: 'Direção' }))
+    await expect(shelf.getAllByRole('heading', { level: 3 })).toHaveLength(6)
+    await userEvent.click(page.getByRole('link', { name: /^Ver todos/ }))
+    await expect(canvasElement.querySelector('details')!.open).toBe(true)
+    await expect(titles(canvasElement)).toHaveLength(8)
+  },
 }
 
 export const Unavailable: Story = {
