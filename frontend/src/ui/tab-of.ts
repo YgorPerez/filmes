@@ -21,7 +21,7 @@ const under = (path: string, root: string) =>
  * Pessoas the Dono watches with), but her own (`/pessoas/<ela>`, her
  * Perfil at `/u/<ela>`) are Você's. */
 const ROOTS: readonly [Tab, readonly string[]][] = [
-  ['today', ['/sessoes', '/como-foi', '/feedback']],
+  ['today', ['/sessoes', '/como-foi', '/feedback', '/prateleiras']],
   [
     'explore',
     [

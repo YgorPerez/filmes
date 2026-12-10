@@ -3,16 +3,20 @@
 // fewer Notas than `[rating_percentile] min_ratings` gets none: her
 // Recomendação still reads her on the population's scale, and the home
 // leaves the rows out. Each film carries her Nota prevista, when the
-// taste neighbours give one (#1228). Server only.
+// taste neighbours give one (#1228). Each shelf keeps up to 100 films, and
+// `shelfPageView` reads them a page at a time, for the row that loads more
+// and the shelf's own page (#1479). Server only.
 
 import {
   fewRatings,
   filmCovers,
+  shelfPage,
   shelves,
   type Engine,
+  type RecommendedFilm,
   type ShelfKey,
 } from '@filmes/engine'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { valueOf } from './sessions'
 
 /** A film on a shelf, as the home draws it. */
@@ -30,7 +34,21 @@ export type ShelfFilm = {
 export type ShelfView = {
   readonly key: ShelfKey
   readonly title: string
+  /** Its name in the address: `/prateleiras/<slug>`. */
+  readonly slug: string
+  /** How many films it keeps, past the ones the row shows. */
+  readonly total: number
   readonly films: ReadonlyArray<ShelfFilm>
+}
+
+/** A page of one shelf, and the cursor of the next (null on the last). */
+export type ShelfPageView = {
+  readonly key: ShelfKey
+  readonly title: string
+  readonly slug: string
+  readonly total: number
+  readonly films: ReadonlyArray<ShelfFilm>
+  readonly next: number | null
 }
 
 export type HomeShelves = {
@@ -52,25 +70,78 @@ export async function homeShelves(
   if (few) return { hidden: true, shelves: [] }
   const out = valueOf(await engine.run(shelves({ person }), options))
   if (out === null) return NONE
-  const films = out.shelves.flatMap((s) => s.films.map((f) => f.id))
-  // Covers never fail: a film with none shows its title on the tape.
-  const covers =
-    valueOf(await engine.run(filmCovers({ films: [...new Set(films)] }))) ?? {}
+  const draw = await drawing(
+    engine,
+    out.person,
+    out.shelves.flatMap((s) => s.films),
+  )
   return {
     hidden: false,
     shelves: out.shelves.map((s) => ({
       key: s.key,
       title: s.title,
-      films: s.films.map((f) => ({
-        id: f.id,
-        title: f.title,
-        year: f.year,
-        poster: covers[f.id] ?? null,
-        predicted: f.predictedRating?.[out.person]?.value ?? null,
-      })),
+      slug: s.slug,
+      total: s.total,
+      films: s.films.map(draw),
     })),
+  }
+}
+
+/** How each film of `films` is drawn for `person`: covers never fail, a
+ * film with none shows its title on the tape. */
+async function drawing(
+  engine: Engine,
+  person: string,
+  films: ReadonlyArray<RecommendedFilm>,
+) {
+  const ids = [...new Set(films.map((f) => f.id))]
+  const covers = valueOf(await engine.run(filmCovers({ films: ids }))) ?? {}
+  return (f: RecommendedFilm): ShelfFilm => ({
+    id: f.id,
+    title: f.title,
+    year: f.year,
+    poster: covers[f.id] ?? null,
+    predicted: f.predictedRating?.[person]?.value ?? null,
+  })
+}
+
+/** A page of her shelf `slug` from `cursor`; 'unknown' for a shelf she
+ * has none of today, null when the engine refused (the log says why). */
+export async function shelfPageView(
+  engine: Engine,
+  person: string,
+  request: { slug: string; cursor: number; size: number },
+): Promise<ShelfPageView | 'unknown' | null> {
+  const outcome = await engine.run(
+    shelfPage({
+      person,
+      shelf: request.slug,
+      cursor: request.cursor,
+      size: request.size,
+    }),
+    { owner: person },
+  )
+  if (outcome.exitCode !== 0) {
+    if (outcome.output.error.code === 'not_found') return 'unknown'
+    logEngineError(outcome)
+    return null
+  }
+  const page = outcome.output
+  const draw = await drawing(engine, page.person, page.films)
+  return {
+    key: page.shelf.key,
+    title: page.shelf.title,
+    slug: page.shelf.slug,
+    total: page.shelf.total,
+    films: page.films.map(draw),
+    next: page.next,
   }
 }
 
 export const appHomeShelves = (person: string) =>
   homeShelves(appEngine(), person)
+
+export const appShelfPage = (
+  person: string,
+  request: { slug: string; cursor: number; size: number },
+) => shelfPageView(appEngine(), person, request)

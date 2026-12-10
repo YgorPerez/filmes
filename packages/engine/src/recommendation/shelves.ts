@@ -1,7 +1,9 @@
 // The Prateleiras [shelves] (#653): what one Pessoa can browse outside a
 // Session. Each shelf is a Recomendação with her alone as Presente and
-// `unseen` on, up to `SHELF_SIZE` films, through the same `rank` as any
-// other (no second ranking):
+// `unseen` on, up to `SHELF_MAX` films, through the same `rank` as any
+// other (no second ranking). `shelves` gives each shelf's first page, the
+// row the home opens on (`SHELF_PAGE` films, the Aposta `BET_SHELF_SIZE`);
+// `shelfPage` the rest, a page at a time, in the same order (#1479):
 //
 // - "Para você": the plain Regra order;
 // - one per Clima among her `MOOD_SHELVES` most frequent in her last
@@ -11,10 +13,10 @@
 // - "Da sua lista": her watchlist, by the Regra's order;
 // - "Aposta": the `BET_SHELF_SIZE` best Apostas, by Nota prevista.
 //
-// Below Para você, each shelf skips the films already shown above it, in
-// the page's order, and the films of the Session Hoje shows today (her
-// latest open Session of today), and fills up from the next ones in its
-// order (#1418). Para você keeps its own top.
+// Below Para você, each shelf skips the films the first pages above it
+// already show, in the page's order, and the films of the Session Hoje
+// shows today (her latest open Session of today), and fills up from the
+// next ones in its order (#1418). Para você keeps its own top.
 //
 // Her Vetos hold; no Session's Restrições do. A shelf with no film is left
 // out. Computed on request and kept in memory for the day (`Run.today`),
@@ -27,6 +29,8 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
+import { searchKey } from '../catalog/search-key.ts'
+import { engineError } from '../runtime/EngineError.ts'
 import { listSessions, type SessionSummary } from '../sessions/open.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
@@ -36,8 +40,12 @@ import type { ConstraintRequest } from './constraints/index.ts'
 import { resolveMoods } from './moods.ts'
 import { rank, type RankOptions, type RecommendedFilm } from './recommend.ts'
 
-const SHELF_SIZE = 12
+/** The films a shelf keeps, and the first page the home opens on. */
+const SHELF_MAX = 100
+const SHELF_PAGE = 12
 const BET_SHELF_SIZE = 5
+/** The sizes of a page `shelfPage` serves. */
+export const SHELF_PAGE_SIZES: ReadonlyArray<number> = [12, 24]
 /** How many Clima shelves, and the Sessions their Climas come from. */
 const MOOD_SHELVES = 3
 const SESSIONS_READ = 10
@@ -52,7 +60,12 @@ export interface Shelf {
   readonly title: string
   /** Only on a Clima shelf: the Clima's name. */
   readonly mood?: string
+  /** Its name in the address (`/prateleiras/pra-rir`, #1479). */
+  readonly slug: string
+  /** Its first page. */
   readonly films: ReadonlyArray<RecommendedFilm>
+  /** How many films it keeps, up to `SHELF_MAX`. */
+  readonly total: number
 }
 
 export interface Shelves {
@@ -67,6 +80,26 @@ export interface Shelves {
 export interface ShelvesRequest {
   /** Slug, name or nickname, or "dono". */
   readonly person: string
+}
+
+/** Her shelves with every film each keeps, as the cache holds them. */
+type FullShelves = Shelves
+
+export interface ShelfPageRequest extends ShelvesRequest {
+  /** The shelf's `slug`. */
+  readonly shelf: string
+  /** How many films come before the page: the last page's `next`. */
+  readonly cursor?: number
+  /** 12 (the default) or 24. */
+  readonly size?: number
+}
+
+export interface ShelfPage {
+  readonly person: string
+  readonly shelf: Omit<Shelf, 'films'>
+  readonly films: ReadonlyArray<RecommendedFilm>
+  /** The next page's cursor; null on the last. */
+  readonly next: number | null
 }
 
 type ShelvesEffect<A> = Effect.Effect<
@@ -85,9 +118,9 @@ export class ShelfCache extends Context.Service<
       person: string,
       date: string,
       session: string,
-    ) => Shelves | undefined
+    ) => FullShelves | undefined
     /** Keeps `shelves`, and forgets every other day's. */
-    readonly set: (shelves: Shelves, session: string) => void
+    readonly set: (shelves: FullShelves, session: string) => void
     /** Drops hers: what she changed shows before the day ends. */
     readonly forget: (person: string) => void
   }
@@ -97,7 +130,7 @@ export class ShelfCache extends Context.Service<
     Effect.sync(() => {
       const kept = new Map<
         string,
-        { readonly shelves: Shelves; readonly session: string }
+        { readonly shelves: FullShelves; readonly session: string }
       >()
       return ShelfCache.of({
         get: (person, date, session) => {
@@ -168,7 +201,7 @@ const todaySessionFilms = (
 const WATCHLIST = 'SELECT DISTINCT filme_id FROM watchlist WHERE pessoa = ?'
 
 /** Her shelf's films in the Regra's order, without `skip` (the films the
- * page already shows), up to `count`. */
+ * page already shows), up to `count` (`SHELF_MAX` when not given). */
 const ranked = (
   db: Connection,
   person: string,
@@ -178,7 +211,7 @@ const ranked = (
 ): ShelvesEffect<ReadonlyArray<RecommendedFilm>> =>
   Effect.gen(function* () {
     const constraints = yield* readConstraints({ ...request, unseen: true })
-    const count = options.count ?? SHELF_SIZE
+    const count = options.count ?? SHELF_MAX
     const out = yield* rank(db, {
       attendees: [person],
       constraints,
@@ -217,8 +250,21 @@ const watchlistShelf = (
 const capitalized = (name: string) =>
   name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
 
+/** The films of a shelf's first page. */
+const firstPage = (key: ShelfKey) =>
+  key === 'bet' ? BET_SHELF_SIZE : SHELF_PAGE
+
+const slugOf = (key: ShelfKey, mood?: string) =>
+  key === 'for_you'
+    ? 'para-voce'
+    : key === 'watchlist'
+      ? 'da-sua-lista'
+      : key === 'bet'
+        ? 'aposta'
+        : searchKey(mood ?? '').replaceAll(' ', '-')
+
 /** Her shelves in the page's order; `shown` starts with the films of
- * today's Session and grows with each shelf's. */
+ * today's Session and grows with each shelf's first page. */
 const shelvesIn = (
   db: Connection,
   person: string,
@@ -227,9 +273,14 @@ const shelvesIn = (
 ): ShelvesEffect<ReadonlyArray<Shelf>> =>
   Effect.gen(function* () {
     const all: Shelf[] = []
-    const add = (shelf: Shelf) => {
-      all.push(shelf)
-      for (const film of shelf.films) shown.add(film.id)
+    const add = (shelf: Omit<Shelf, 'slug' | 'total'>) => {
+      all.push({
+        ...shelf,
+        slug: slugOf(shelf.key, shelf.mood),
+        total: shelf.films.length,
+      })
+      for (const film of shelf.films.slice(0, firstPage(shelf.key)))
+        shown.add(film.id)
     }
     add({
       key: 'for_you',
@@ -257,13 +308,7 @@ const shelvesIn = (
     add({
       key: 'bet',
       title: 'Aposta',
-      films: yield* ranked(
-        db,
-        person,
-        {},
-        { count: BET_SHELF_SIZE, bestBets: true },
-        shown,
-      ),
+      films: yield* ranked(db, person, {}, { bestBets: true }, shown),
     })
     return all.filter((shelf) => shelf.films.length > 0)
   })
@@ -273,7 +318,7 @@ const compute = (
   date: string,
   sessions: ReadonlyArray<SessionSummary>,
   sessionFilms: ReadonlyArray<string>,
-): ShelvesEffect<Shelves> =>
+): ShelvesEffect<FullShelves> =>
   Effect.gen(function* () {
     const moods = yield* moodsOf(person, sessions)
     const shelves = yield* (yield* Sqlite).read((db) =>
@@ -283,11 +328,9 @@ const compute = (
     return { person, date, shelves, warnings }
   })
 
-/** Her shelves, from the cache when computed today with the same films in
- * today's Session. */
-export const shelves = (
-  request: ShelvesRequest,
-): Effect.Effect<Shelves, EngineError | SqliteError, EngineServices | Run> =>
+/** Her shelves with every film, from the cache when computed today with
+ * the same films in today's Session. */
+const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(request.person)
     const { today } = yield* Run
@@ -300,4 +343,58 @@ export const shelves = (
     const computed = yield* compute(slug, today, sessions, sessionFilms)
     cache.set(computed, key)
     return computed
+  })
+
+/** Each cached day's first pages, made once: the same shelves twice. */
+const firstPages = new WeakMap<FullShelves, Shelves>()
+
+/** Her shelves, each with its first page. */
+export const shelves = (
+  request: ShelvesRequest,
+): Effect.Effect<Shelves, EngineError | SqliteError, EngineServices | Run> =>
+  Effect.map(fullShelves(request), (out) => {
+    const kept = firstPages.get(out)
+    if (kept !== undefined) return kept
+    const first = {
+      ...out,
+      shelves: out.shelves.map((shelf) => ({
+        ...shelf,
+        films: shelf.films.slice(0, firstPage(shelf.key)),
+      })),
+    }
+    firstPages.set(out, first)
+    return first
+  })
+
+/** A page of one of her shelves (#1479), from `cursor` on, in the order
+ * of `shelves`: its first page with `cursor` 0 and `size` 12 is the row
+ * the home opens on. A shelf she has none of today is `not_found`. */
+export const shelfPage = (
+  request: ShelfPageRequest,
+): Effect.Effect<ShelfPage, EngineError | SqliteError, EngineServices | Run> =>
+  Effect.gen(function* () {
+    const size = request.size ?? SHELF_PAGE
+    const cursor = request.cursor ?? 0
+    if (!SHELF_PAGE_SIZES.includes(size))
+      return yield* engineError(
+        'invalid_usage',
+        'Uma página de Prateleira tem 12 ou 24 filmes.',
+      )
+    if (!Number.isInteger(cursor) || cursor < 0 || cursor > SHELF_MAX)
+      return yield* engineError(
+        'invalid_usage',
+        `O cursor vai de 0 a ${SHELF_MAX}.`,
+      )
+    const out = yield* fullShelves(request)
+    const found = out.shelves.find((s) => s.slug === request.shelf)
+    if (found === undefined)
+      return yield* engineError('not_found', 'Esta Prateleira não existe hoje.')
+    const { films, ...shelf } = found
+    const end = cursor + size
+    return {
+      person: out.person,
+      shelf,
+      films: films.slice(cursor, end),
+      next: end < films.length ? end : null,
+    }
   })

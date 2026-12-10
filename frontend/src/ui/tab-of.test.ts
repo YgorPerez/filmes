@@ -6,6 +6,7 @@ describe('the tab of an address', () => {
     ['/', 'today'],
     ['/sessoes', 'today'],
     ['/sessoes/2026-11-20-1/contar', 'today'],
+    ['/prateleiras/pra-rir', 'today'],
     ['/explorar', 'explore'],
     ['/galeria/avaliar', 'explore'],
     ['/lancamentos', 'explore'],
