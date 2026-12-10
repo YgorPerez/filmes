@@ -7,7 +7,7 @@
 // of their own test.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { recommend, recommendSession } from '@filmes/engine'
+import { personView, recommend, recommendSession } from '@filmes/engine'
 import { type Locator, type Page } from '@playwright/test'
 import {
   addOwner,
@@ -17,6 +17,7 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  ownName,
   reactHydrated,
   section,
   snap,
@@ -47,14 +48,18 @@ async function openSheet(page: Page, name = 'Filtros') {
 /** A chip of Explorar's bar opens its menu, whose choice is a link (#1478):
  * it works before the page hydrates too. */
 async function pick(page: Page, menu: string, choice: string) {
-  await page
+  const summary = page
     .locator('details[name="explorar-filtros"] > summary')
     .filter({ hasText: new RegExp(`^${menu}`) })
-    .click()
-  await page
+  const link = page
     .getByRole('list', { name: menu })
     .getByRole('link', { name: choice, exact: true })
-    .click()
+  await reactHydrated(summary)
+  await expect(async () => {
+    if (!(await link.isVisible())) await summary.click()
+    await expect(link).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await link.click()
 }
 
 /** A plain form's way of a value (`Incluir Drama`, a three-way radio,
@@ -245,8 +250,8 @@ test('a logo turns its service on, and the offer type says what counts', async (
 test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto', async ({
   page,
 }, info) => {
-  const name = `Alex ${info.project.name}`
-  const slug = `alex-${info.project.name}`
+  const name = ownName('Alex')
+  const slug = name.toLowerCase().replace(' ', '-')
   await addPerson(name)
   await loginAsBruno(page)
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
@@ -280,9 +285,11 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await snap(page, info, 'galeria-avaliar')
 
   await page.getByRole('button', { name: 'Pronto' }).click()
-  await expect(notice(page)).toHaveText(
-    '5 notas salvas e 1 filme visto sem nota.',
-  )
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: '5 notas salvas e 1 filme visto sem nota.' }),
+  ).toBeVisible()
   await expect(
     page.getByText('Mais 15 notas e a gente começa a acertar'),
   ).toBeVisible()
@@ -598,4 +605,44 @@ test.describe('without JavaScript', () => {
     await expect(page).toHaveURL(/visto=nao/)
     await farolIsOut(page)
   })
+})
+
+test('Avaliar records a saga and refreshes the child’s Nota count', async ({
+  page,
+}, info) => {
+  const name = ownName('Luna')
+  const slug = name.toLowerCase().replace(' ', '-')
+  await addPerson(name)
+  await loginAsBruno(page)
+  await page.goto(`/pessoas/${slug}`)
+  const age = section(page, 'Idade')
+  await age.getByLabel(/Ano em que nasceu/u).fill('2016')
+  await age.getByRole('button', { name: 'Salvar' }).click()
+  await expect(age).toContainText('tem 9 anos')
+  await page.goto(`/galeria/avaliar?pessoa=${slug}`)
+  await expect(
+    page.getByText('Mais 20 notas e a gente começa a acertar'),
+  ).toBeVisible()
+  const picker = section(page, 'Já vi a saga inteira')
+  const cover = picker.getByRole('button', {
+    name: 'Trilogia do Cais, 4 filmes',
+  })
+  await reactHydrated(cover)
+  await snap(page, info, 'avaliar-saga-capas')
+  await cover.click()
+  const boxes = picker.getByRole('checkbox')
+  await expect(boxes).toHaveCount(4)
+  await boxes.last().uncheck()
+  await picker.getByText('Dar nota', { exact: true }).first().click()
+  await picker.getByRole('radio', { name: 'Nota 8' }).click()
+  await snap(page, info, 'avaliar-saga-nota')
+  await picker.getByRole('button', { name: 'Pronto', exact: true }).click()
+  await expect(picker.getByRole('status')).toHaveText(
+    `Trilogia do Cais: filmes guardados no gosto de ${name}.`,
+  )
+  await expect(
+    page.getByText('Mais 19 notas e a gente começa a acertar'),
+  ).toBeVisible()
+  const view = await engineRun((engine) => engine.run(personView(slug)))
+  expect(view.ratings).toHaveLength(1)
 })

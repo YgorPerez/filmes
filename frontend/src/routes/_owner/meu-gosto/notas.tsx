@@ -1,3 +1,5 @@
+import { SagaPicker } from '#/ui/saga-picker'
+import { useOwnerSagas } from '#/ui/owner-sagas-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
 import { isRatingRefusal, writtenCount } from '#/content/rating-form'
@@ -40,6 +42,7 @@ const loadRatings = (ids: readonly string[]) =>
 function RatingRoute() {
   const { feito, erro, filme } = Route.useSearch()
   const { queue, search, picked, rated } = Route.useLoaderData()
+  const sagas = useOwnerSagas()
   return (
     <RatingScreen
       queue={queue}
@@ -51,6 +54,7 @@ function RatingRoute() {
       refusal={erro}
       loadCard={loadCard}
       loadRatings={loadRatings}
+      sagas={<SagaPicker {...sagas} stayOnPage />}
     />
   )
 }

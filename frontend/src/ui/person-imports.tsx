@@ -91,6 +91,7 @@ export function PersonImportsScreen({
   refusal,
   refusedIn,
   previewCsv,
+  sagas,
 }: {
   slug: string
   page: PersonImportsView | 'unknown' | null
@@ -99,6 +100,7 @@ export function PersonImportsScreen({
   refusedIn?: FormName
   /** "Outro CSV"'s preview (#645); without it, the page has no mapper. */
   previewCsv?: CsvPreviewer
+  sagas?: ReactNode
 }) {
   const own = typeof page === 'object' && page?.own === true
   const name = typeof page === 'object' && page !== null ? page.name : slug
@@ -130,6 +132,7 @@ export function PersonImportsScreen({
             refusedIn={refusedIn}
             feedback={feedback}
             previewCsv={previewCsv}
+            sagas={sagas}
           />
         )}
       </Screen>
@@ -147,6 +150,7 @@ function ImportsPage({
   refusedIn,
   feedback,
   previewCsv,
+  sagas,
 }: {
   slug: string
   page: PersonImportsView
@@ -155,6 +159,7 @@ function ImportsPage({
   refusedIn?: FormName
   feedback: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
+  sagas?: ReactNode
 }) {
   const inForm = refusal ? refusedForm(refusal, refusedIn) : undefined
   /** The refusal of `form`, when it is the one refused. */
@@ -184,6 +189,7 @@ function ImportsPage({
       ) : (
         sources
       )}
+      {sagas}
       {page.imports.length > 0 && <Files slug={slug} page={page} />}
       <a
         href={exportPath(slug, page.own)}
