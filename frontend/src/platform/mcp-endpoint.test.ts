@@ -420,6 +420,8 @@ describe('the ChatGPT pilot', () => {
       'search_catalog',
       'film_details',
       'search_tags',
+      'search_sagas',
+      'saga_films',
       'record_seen',
     ])
     for (const tool of tools)
