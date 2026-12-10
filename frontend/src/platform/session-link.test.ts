@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import {
+  answerSeenCheck,
   billboardModel,
   childBirthYearSet,
   castVotes,
@@ -440,4 +441,21 @@ test(
       expect(nominations[second!]).toEqual({ by: ['Quim'], yours: false })
     },
   ),
+)
+
+test(
+  'what she marked in Quem já viu? joins her "já viu" line on the link (#1354)',
+  withLink(['dono', 'iara'], 3, async ({ fixture, session, opened, read }) => {
+    const [a] = opened.films
+    if (!a) throw new Error('Expected a film on the list')
+    await fixture.ok(
+      answerSeenCheck({ session, person: 'iara', films: [{ film: a.id }] }),
+      {},
+      AS,
+    )
+    const view = await read({ presente: 'iara' })
+    expect(view?.films.map((f) => f.id)).not.toContain(a.id)
+    expect(view?.left.seen).toEqual([a.title])
+    expect((await read({ presente: 'bruno' }, 'bruno'))?.left.seen).toEqual([])
+  }),
 )
