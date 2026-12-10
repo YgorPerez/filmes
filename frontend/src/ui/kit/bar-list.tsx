@@ -4,7 +4,9 @@ import { FilmCover } from './film-cover'
 // A ranking (#611): each row a label, a bar as long as its share of the
 // first and the number, with a link and a film's tape when it has them
 // ("Diretores mais vistos", "Filmes mais Trocados"). The list is the text a
-// screen reader reads; the bar is drawn for the eye only.
+// screen reader reads; the bar is drawn for the eye only. When every value
+// ties (five directors at 9, one film at 1), the bars would all be full and
+// say nothing: the list goes without them (#1362).
 
 export interface BarItem {
   readonly label: string
@@ -49,10 +51,13 @@ function Row({
   item,
   max,
   color,
+  bar,
 }: {
   item: BarItem
   max: number
   color?: number
+  /** Whether the row draws its bar. */
+  bar: boolean
 }) {
   return (
     <li className="flex items-center gap-sm">
@@ -78,11 +83,15 @@ function Row({
             {formatNumber(item.value)}
           </span>
         </span>
-        <Bar share={max > 0 ? item.value / max : 0} color={color} />
+        {bar && <Bar share={max > 0 ? item.value / max : 0} color={color} />}
       </div>
     </li>
   )
 }
+
+/** Whether every value is the same, one row included. */
+export const ties = (items: readonly { value: number }[]) =>
+  items.length > 0 && items.every((item) => item.value === items[0]?.value)
 
 export function BarList({
   caption,
@@ -90,6 +99,7 @@ export function BarList({
   color,
   max: scale,
   start,
+  flat,
 }: {
   /** The list's name, for a screen reader; the page titles it on screen. */
   caption: string
@@ -103,8 +113,12 @@ export function BarList({
   max?: number
   /** The first row's number, when the list goes on from another one. */
   start?: number
+  /** Whether every value of the whole list ties, so no row draws a bar;
+   * left out, whether every value of `items` does. */
+  flat?: boolean
 }) {
   const max = scale ?? Math.max(0, ...items.map((item) => item.value))
+  const bars = !(flat ?? ties(items))
   return (
     <ol
       aria-label={caption}
@@ -118,6 +132,7 @@ export function BarList({
           item={item}
           max={max}
           color={color}
+          bar={bars}
         />
       ))}
     </ol>
