@@ -94,10 +94,20 @@ export function NominateButton({
  * film in the explaining tone, not an error of hers (#1238; DESIGN.md,
  * Erro is only for a field's message, a notice and danger). */
 function RefusedMark({ why }: { why: string }) {
+  return <span className="text-fg-2">{NOMINATE.wontEnter(why)}</span>
+}
+
+/** Her own Indicação, already in: its button says so, off (#1298,
+ * #1357), where the others' Indicar stands. */
+function YoursButton() {
   return (
-    <span className="text-fg-2">
-      {why === YOUR_NOMINATION ? NOMINATE.yours : NOMINATE.wontEnter(why)}
-    </span>
+    <button
+      type="button"
+      disabled
+      className={buttonVariants({ variant: 'commit' })}
+    >
+      {NOMINATE.yours}
+    </button>
   )
 }
 
@@ -112,7 +122,8 @@ const enteringFirst = (
 ]
 
 /** The search's films, each with its Indicar (`action`, told whether the
- * check refused the film); the one she nominated says so instead. */
+ * check refused the film); the one she nominated says "Indicado por
+ * você", off. */
 export function NominateResults({
   answer,
   refusals,
@@ -143,10 +154,17 @@ export function NominateResults({
             <SearchResultRow
               item={filmItem(film)}
               poster={covers[film.id] ?? null}
-              aside={why === undefined ? undefined : <RefusedMark why={why} />}
+              aside={
+                why === undefined || why === YOUR_NOMINATION ? undefined : (
+                  <RefusedMark why={why} />
+                )
+              }
             />
-            {/* Her own Indicação is in already: no Indicar (#1298). */}
-            {why !== YOUR_NOMINATION && action(film, why !== undefined)}
+            {why === YOUR_NOMINATION ? (
+              <YoursButton />
+            ) : (
+              action(film, why !== undefined)
+            )}
           </li>
         )
       })}

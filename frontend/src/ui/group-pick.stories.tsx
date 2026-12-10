@@ -36,6 +36,21 @@ export const Groups: Story = {
   },
 }
 
+/** Nothing marked yet (#1357): Pronto waits, Nenhum is the one thing to
+ * do; the first group marked turns Pronto on. */
+export const NonePicked: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const send = canvas.getByRole('button', { name: GROUP_PICK.send })
+    await expect(send).toBeDisabled()
+    await expect(
+      canvas.getByRole('button', { name: GROUP_PICK.none }),
+    ).toBeEnabled()
+    await userEvent.click(canvas.getAllByRole('checkbox')[0]!)
+    await expect(send).toBeEnabled()
+  },
+}
+
 /** Three marked: the fourth waits. */
 export const Full: Story = {
   play: async ({ canvasElement }) => {

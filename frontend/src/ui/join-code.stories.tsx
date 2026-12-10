@@ -25,6 +25,7 @@ export const Empty: Story = {
     const field = canvas.getByRole('textbox', { name: /Código da Sessão/u })
     await expect(field).not.toHaveAttribute('aria-invalid')
     await expect(field).not.toHaveAttribute('aria-describedby')
+    await expect(field.getBoundingClientRect().width).toBe(280)
     await userEvent.type(field, 'k7p3xm')
     await expect(field).toHaveValue('k7p3xm')
     await expect(
@@ -65,4 +66,18 @@ export const Unknown: Story = {
   },
 }
 
-export const Waiting: Story = { args: { refusal: 'espera' } }
+/** Past five wrong codes in a minute (#1357): the sixth says to wait, and
+ * the field keeps its width, as when empty. */
+export const Waiting: Story = {
+  args: { refusal: 'espera', page: true },
+  play: async ({ canvasElement }) => {
+    const field = within(canvasElement).getByRole('textbox', {
+      name: /Código da Sessão/u,
+    })
+    await expect(field).toHaveAccessibleDescription(JOIN_CODE.refusals.espera)
+    await expect(
+      within(canvasElement).getByText(JOIN_CODE.refusals.espera),
+    ).toBeVisible()
+    await expect(field.getBoundingClientRect().width).toBe(280)
+  },
+}
