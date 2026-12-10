@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import {
+  expect,
+  fireEvent,
+  fn,
+  userEvent,
+  waitFor,
+  within,
+} from 'storybook/test'
 import { Button } from './button'
 import { Sheet } from './sheet'
 import { dark, light } from './theme-decorators'
@@ -100,5 +107,83 @@ export const Described: Story = {
     await expect(dialog).toHaveAccessibleDescription(
       'Vocês deixam de ver o Perfil um do outro.',
     )
+  },
+}
+
+const sheetNamed = (name: string) =>
+  within(document.body).getByRole('dialog', { name }) as HTMLDialogElement
+
+/** Never taller than 85% of the screen (#1342). */
+export const AtMost85: Story = {
+  args: {
+    title: 'Filme',
+    size: 'tall',
+    children: <p className="h-[300dvh]">Muito texto.</p>,
+  },
+  play: async () => {
+    const dialog = sheetNamed('Filme')
+    if (window.innerWidth < 900)
+      await expect(dialog.getBoundingClientRect().height).toBeLessThanOrEqual(
+        window.innerHeight * 0.85 + 1,
+      )
+  },
+}
+
+/** A finger drags its top down past a quarter of it: it closes; a short
+ * drag puts it back (#1342). */
+export const DragToClose: Story = {
+  play: async ({ args }) => {
+    const dialog = sheetNamed('Ordenar por')
+    const top = dialog.querySelector('header')?.parentElement
+    if (!top) throw new Error('top missing')
+    const touch = { pointerId: 3, pointerType: 'touch', isPrimary: true }
+    const from = top.getBoundingClientRect().top + 4
+    const drag = async (by: number) => {
+      await fireEvent.pointerDown(top, { ...touch, clientY: from })
+      await fireEvent.pointerMove(top, { ...touch, clientY: from + by })
+      await fireEvent.pointerUp(top, { ...touch, clientY: from + by })
+    }
+    await drag(4)
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(dialog.style.translate).toBe('')
+    await drag(window.innerHeight)
+    await expect(args.onClose).toHaveBeenCalledOnce()
+  },
+}
+
+/** A tap in the dimmed room closes it; a tap inside does not (#1342). */
+export const BackdropTap: Story = {
+  play: async ({ args }) => {
+    const dialog = sheetNamed('Ordenar por')
+    await userEvent.click(within(dialog).getByText('O conteúdo da folha.'))
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await fireEvent.click(dialog)
+    await expect(args.onClose).toHaveBeenCalledOnce()
+  },
+}
+
+/** Scrolled to its end, the X is still on the screen, and closes it
+ * (#1342). */
+export const CloseAfterScroll: Story = {
+  args: {
+    title: 'Filme',
+    size: 'tall',
+    children: (
+      <>
+        <p className="h-[200dvh]">Muito texto.</p>
+        <p>Fim.</p>
+      </>
+    ),
+  },
+  play: async ({ args }) => {
+    const dialog = sheetNamed('Filme')
+    within(dialog).getByText('Fim.').scrollIntoView()
+    const close = within(dialog).getByRole('button', { name: 'Fechar' })
+    await waitFor(() =>
+      expect(close.getBoundingClientRect().top).toBeGreaterThanOrEqual(0),
+    )
+    await expect(close).toBeVisible()
+    await userEvent.click(close)
+    await expect(args.onClose).toHaveBeenCalledOnce()
   },
 }
