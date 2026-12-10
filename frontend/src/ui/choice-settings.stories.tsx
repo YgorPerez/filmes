@@ -182,9 +182,9 @@ export const ForAnotherPessoa: Story = {
       'href',
       '/pessoas/iara',
     )
-    await expect(
-      fieldsOf(canvasElement, CHOICE.titleOf('Iara')),
-    ).toMatchObject({ pessoa: 'iara' })
+    await expect(fieldsOf(canvasElement, CHOICE.titleOf('Iara'))).toMatchObject(
+      { pessoa: 'iara' },
+    )
     await expect(fieldsOf(canvasElement, CHOICE.reset)).toEqual({
       acao: 'padrao',
       pessoa: 'iara',

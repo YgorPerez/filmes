@@ -152,8 +152,9 @@ const tasteOf = async (fixture: Fixture, conta: Conta) => {
     items.map(({ factId: _f, ...rest }: A & { factId?: string }) => rest)
   return {
     vetoes: plain(view.vetoes),
-    links: (await fixture.ok(choiceSettings({ person: conta.person }), {}, conta.as))
-      .settings.links,
+    links: (
+      await fixture.ok(choiceSettings({ person: conta.person }), {}, conta.as)
+    ).settings.links,
     stated: plain(view.stated),
     seen: plain(view.seen),
     ratings: (view.ratings ?? [])

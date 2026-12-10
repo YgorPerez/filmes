@@ -67,10 +67,7 @@ import {
 import { engineError } from '../../runtime/EngineError.ts'
 import { num, numOrNull, text, textOrNull } from '../../sqlite/row.ts'
 import type { Row } from '../../sqlite/Sqlite.ts'
-import {
-  kindOf,
-  LINK_PREDICATE,
-} from '../../sqlite/vocabulary.ts'
+import { kindOf, LINK_PREDICATE } from '../../sqlite/vocabulary.ts'
 import { candidatesJson, scaleOf, type Round, type Signal } from './Signal.ts'
 import { displayTitleSql } from '../../catalog/title.ts'
 
