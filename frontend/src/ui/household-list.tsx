@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import {
   householdListPath,
   type HouseholdListNotice,
@@ -89,7 +89,8 @@ function ListedFilms({
   )
 }
 
-/** The Catálogo search, the same as the Coleção's: one more film. */
+/** The Catálogo search, the same as the Coleção's: one more film. "Pôr na
+ * lista" is quiet until a film is picked, then the form's velvet (#1282). */
 function AddForm({
   household,
   describe,
@@ -97,6 +98,7 @@ function AddForm({
   household: string
   describe?: Describe
 }) {
+  const [picked, setPicked] = useState(false)
   return (
     <PostForm
       action={householdListPath(household)}
@@ -111,12 +113,13 @@ function AddForm({
             label={t.film}
             scope="films"
             describe={describe}
+            onPick={(target) => setPicked(target !== null)}
           />
           <button
             type="submit"
             disabled={busy}
             className={buttonClass({
-              variant: 'secondary',
+              variant: picked ? 'primary' : 'secondary',
               className: 'self-start',
             })}
           >

@@ -251,16 +251,18 @@ describe('PersonImportsScreen', () => {
     expect(new URL((upload as HTMLFormElement).action).search).toBe(
       '?de=letterboxd',
     )
-    // One primary button on the screen (DESIGN.md).
-    expect(
+    // One primary button on the screen (DESIGN.md), and only once there is
+    // a ZIP to send (#1282).
+    const velvet = () =>
       [...container.querySelectorAll('button.bg-brand, a.bg-brand')].map(
         (b) => b.textContent,
-      ),
-    ).toEqual([COPY.letterboxd.send.submit])
+      )
+    expect(velvet()).toEqual([])
     const input = within(upload).getByLabelText(COPY.letterboxd.send.file)
     expect(input.getAttribute('accept')).toBe('.zip,application/zip')
     const file = new File(['PK'], 'export.zip', { type: 'application/zip' })
     await user.upload(input, file)
+    expect(velvet()).toEqual([COPY.letterboxd.send.submit])
     // The zone names the file picked.
     expect(upload.textContent).toContain('export.zip')
     expect(await posted(upload)).toEqual({
