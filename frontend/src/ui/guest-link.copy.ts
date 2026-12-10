@@ -85,6 +85,9 @@ export const GUEST_IMPORT = {
       : `Pronto: entraram ${brought}. A lista da noite foi refeita com o seu gosto.`
   },
   repeated: 'Esse arquivo já tinha entrado: nada mudou.',
+  /** Back on her films after "Já vi a saga inteira" (#1490). */
+  sagaDone: (films: number) =>
+    `Pronto: ${films === 1 ? '1 filme da saga entrou' : `${films} filmes da saga entraram`} como visto. A lista da noite foi refeita com o seu gosto.`,
   /** On Como foi's Trazer gosto, after the night (#1356): no list to redo. */
   afterNight: {
     done: (ratings: number, seen: number) => {
@@ -94,6 +97,27 @@ export const GUEST_IMPORT = {
         : `Pronto: entraram ${brought}. O filmes acerta mais pra você nas próximas noites.`
     },
     back: 'Voltar à sua nota',
+  },
+  /** Right after "Não estou na lista" (#1490): before anything else. */
+  startLead:
+    'Antes de votar, traga o que você já viu: com isso, o filmes acerta mais pra você hoje. Entra direto, sem esperar ninguém aprovar.',
+  /** The step's way out: the Escolha de grupo, the par a par, her films. */
+  skip: 'Pular',
+  /** Every other source of the Importar, folded under Letterboxd and
+   * Trakt (#1490). */
+  more: {
+    title: 'IMDb, Netflix, TV Time, Simkl ou uma planilha',
+    file: {
+      title: 'O arquivo de outro site',
+      send: 'Enviar arquivo',
+    },
+    refusals: {
+      arquivo: 'Escolha o arquivo que o site te mandou.',
+      origem:
+        'Esse arquivo não é de nenhum desses sites: mande como o site te deu, sem abrir.',
+      grande: 'Esse arquivo é grande demais.',
+      pedido: 'Escolha as colunas e veja a prévia de novo.',
+    },
   },
   notGuest:
     'Só quem entrou pelo link nesta noite traz o próprio gosto por aqui.',
