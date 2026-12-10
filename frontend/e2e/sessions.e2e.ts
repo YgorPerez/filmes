@@ -69,7 +69,8 @@ const mood = (page: Page, name: string) =>
  * names what "Ajustar" only counts (#1166). */
 const nightLine = (page: Page) => page.locator('[data-action-bar] p').last()
 
-/** The "Ajustar" button, with its count of what is off the default. */
+/** The "Ajustar" button: it names what is off the default, and its
+ * description counts it (#1353). */
 const adjustButton = (page: Page) =>
   page.getByRole('button', { name: 'Ajustar', exact: true })
 
@@ -209,7 +210,9 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   await snap(page, info, 'sessoes-nova-filtros')
   await closeAdjust(page)
   await expect(nightLine(page)).toContainText('sem Anos 1970')
-  await expect(adjustButton(page)).toContainText(/· \d+ mudanças?$/u)
+  await expect(adjustButton(page)).toHaveAccessibleDescription(
+    /ajustes? fora do padrão$/u,
+  )
   await ask(page)
 
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
@@ -269,7 +272,9 @@ test('“Nova Sessão com” a director opens a Session of her films only (#650)
 
   // Who came in the link is counted on "Ajustar" and on the bar, and is in
   // the sheet.
-  await expect(adjustButton(page)).toContainText('· 1')
+  await expect(adjustButton(page)).toHaveAccessibleDescription(
+    '1 ajuste fora do padrão',
+  )
   await expect(nightLine(page)).toContainText('+ 1 filtro')
   await openAdjust(page)
   await expect(
@@ -541,7 +546,9 @@ test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', a
   await select.selectOption('9')
   await closeAdjust(page)
   await expect(nightLine(page)).toContainText('nota 9+')
-  await expect(adjustButton(page)).toContainText('· 1')
+  await expect(adjustButton(page)).toHaveAccessibleDescription(
+    '1 ajuste fora do padrão',
+  )
 })
 
 test('the form says why it refused, and “o gosto de uma Pessoa” orders', async ({
@@ -606,7 +613,9 @@ test(
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
     await expect(nightLine(page)).toContainText('Desconhecido')
-    await expect(adjustButton(page)).toContainText('· 1')
+    await expect(adjustButton(page)).toHaveAccessibleDescription(
+      '1 ajuste fora do padrão',
+    )
     await ask(page)
     await expect(page).toHaveURL(
       /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,

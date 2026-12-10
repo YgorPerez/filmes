@@ -124,7 +124,7 @@ export const Open: Story = {
         name: ADJUST.title,
         hidden: true,
       }),
-    ).toHaveTextContent('· 1')
+    ).toHaveAccessibleDescription(ADJUST.offDefault(1))
   },
 }
 
