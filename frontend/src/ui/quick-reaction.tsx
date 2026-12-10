@@ -24,6 +24,53 @@ type QuickReactionProps = {
   failed?: boolean
 }
 
+/** The page without a film to rate: the link expired, or the film is not
+ * known yet. */
+function Unavailable({
+  view,
+}: {
+  view: Exclude<QuickReactionView, { state: 'film' }>
+}) {
+  if (view.state === 'expired')
+    return (
+      <Message title={QUICK_REACTION.expired} lead={QUICK_REACTION.expiredLead}>
+        <a
+          href="/"
+          className={buttonVariants({
+            variant: 'option',
+            className: 'self-start',
+          })}
+        >
+          {QUICK_REACTION.expiredHome}
+        </a>
+      </Message>
+    )
+  return view.tell === null ? (
+    <Message title={QUICK_REACTION.noFilm} lead={QUICK_REACTION.noFilmLead}>
+      {view.link && (
+        <a
+          href={view.link}
+          className={buttonVariants({
+            variant: 'option',
+            className: 'self-start',
+          })}
+        >
+          {QUICK_REACTION.toLink}
+        </a>
+      )}
+    </Message>
+  ) : (
+    <Message title={QUICK_REACTION.tell} lead={QUICK_REACTION.tellLead}>
+      <a
+        href={view.tell}
+        className={buttonVariants({ className: 'self-start' })}
+      >
+        {QUICK_REACTION.tellLink}
+      </a>
+    </Message>
+  )
+}
+
 /** The Como foi page (#581): the film's cover and "Como foi <filme>,
  * <nome>?", the ten Notas in two rows of five, anchored at both ends, and "Não vi"; once
  * she answered, "Anotado: 8 de 10" with Mudar and, for a Dono, the way to
@@ -40,45 +87,7 @@ export function QuickReaction({
   notSeen = false,
   failed = false,
 }: QuickReactionProps) {
-  if (view.state === 'expired')
-    return (
-      <Message title={QUICK_REACTION.expired} lead={QUICK_REACTION.expiredLead}>
-        <a
-          href="/"
-          className={buttonVariants({
-            variant: 'option',
-            className: 'self-start',
-          })}
-        >
-          {QUICK_REACTION.expiredHome}
-        </a>
-      </Message>
-    )
-  if (view.state === 'noFilm')
-    return view.tell === null ? (
-      <Message title={QUICK_REACTION.noFilm} lead={QUICK_REACTION.noFilmLead}>
-        {view.link && (
-          <a
-            href={view.link}
-            className={buttonVariants({
-              variant: 'option',
-              className: 'self-start',
-            })}
-          >
-            {QUICK_REACTION.toLink}
-          </a>
-        )}
-      </Message>
-    ) : (
-      <Message title={QUICK_REACTION.tell} lead={QUICK_REACTION.tellLead}>
-        <a
-          href={view.tell}
-          className={buttonVariants({ className: 'self-start' })}
-        >
-          {QUICK_REACTION.tellLink}
-        </a>
-      </Message>
-    )
+  if (view.state !== 'film') return <Unavailable view={view} />
   const { film, name, rating, session, taste } = view
   const done = changing
     ? null
