@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type FocusEvent, type ReactNode } from 'react'
 import { PosterCardSkeleton } from './poster-card'
 import { Skeleton } from './skeleton'
 
@@ -6,7 +6,15 @@ import { Skeleton } from './skeleton'
 // swipe, the wheel, or Tab through its links), three and a bit on a
 // phone so the cut card says there is more. It bleeds to the screen's
 // edge and snaps at the gutter. `children` are the cards, one `<li>` each
-// (`ShelfItem`).
+// (`ShelfItem`). A card that takes the focus scrolls the row just enough
+// to show it whole (#1290): the browser's own scroll can leave it half
+// past the column's edge, where the page clips the bleed.
+
+/** Brings the focused card's slot fully into the row, sideways only. */
+function showFocused(event: FocusEvent<HTMLUListElement>) {
+  const slot = (event.target as Element).closest('li')
+  slot?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+}
 
 export function ShelfRow({
   title,
@@ -27,7 +35,10 @@ export function ShelfRow({
         </h2>
         {aside}
       </div>
-      <ul className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+      <ul
+        onFocus={showFocused}
+        className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]"
+      >
         {children}
       </ul>
     </section>
