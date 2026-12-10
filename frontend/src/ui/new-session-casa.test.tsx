@@ -99,7 +99,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
           exact: false,
         }) as HTMLInputElement
       ).value,
-    ).toBe('120')
+    ).toBe('2h')
     expect(
       within(chips)
         .getByRole('button', { name: '2h' })
@@ -132,7 +132,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     )
     expect(field().closest('[hidden]')).toBeNull()
     expect(document.activeElement).toBe(field())
-    await user.type(field(), '100')
+    await user.type(field(), '1h40')
     expect(posted(form)).toMatchObject({ ok: { maxDuration: 100 } })
     // "outra" says the time as the bar does (#1353).
     expect(
@@ -140,7 +140,11 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
         .getByRole('button', { name: '1h40' })
         .getAttribute('aria-pressed'),
     ).toBe('true')
-    expect(screen.getByText(copy.durationSaid('1h40'))).toBeTruthy()
+    // The field says the time as the chips do (#1424).
+    expect(field().value).toBe('1h40')
+    await user.clear(field())
+    await user.type(field(), '100')
+    expect(posted(form)).toMatchObject({ ok: { maxDuration: 100 } })
     // A chip's time closes it again.
     await user.click(within(chips).getByRole('button', { name: '2h' }))
     expect(field().closest('[hidden]')).toBeTruthy()
@@ -157,7 +161,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     ).toBe('true')
     expect(
       screen.getByLabelText(copy.durationOther, { exact: false }),
-    ).toHaveProperty('value', '110')
+    ).toHaveProperty('value', '1h50')
   })
 
   it('says a child with no age, and names an included genre (#1040, #1239)', async () => {

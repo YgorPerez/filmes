@@ -20,14 +20,28 @@ vi.mock('#/content/sessions', () => ({
 
 afterEach(cleanup)
 
-const LISTS = { ...GALLERY_OPTIONS, moods: ['leve', 'tenso'] }
+const LISTS = {
+  ...GALLERY_OPTIONS,
+  moods: ['leve', 'tenso'],
+  moodGenres: { 'pra rir': ['Comedy'] },
+}
 
 /** The sheet, open, in a form: with the list filters or without, and with
  * its "Parecido com" section or without. */
-function Open({ lists, similar }: { lists: boolean; similar: boolean }) {
+function Open({
+  lists,
+  similar,
+  fromStart = false,
+}: {
+  lists: boolean
+  similar: boolean
+  fromStart?: boolean
+}) {
   const panel = usePanel([POPULARITY], undefined, undefined)
   return (
     <form>
+      <input type="hidden" name="climas" value="pra rir" />
+      <input type="hidden" name="quantos" value="5" />
       <Adjust
         sliders={[POPULARITY]}
         tags={{ popular: [], search: async (query) => ({ query, found: [] }) }}
@@ -35,7 +49,8 @@ function Open({ lists, similar }: { lists: boolean; similar: boolean }) {
         lists={lists ? LISTS : null}
         initial={sessionListState({})}
         kind="film"
-        show
+        show={!fromStart}
+        fromStart={fromStart}
         similar={
           similar && (
             <AdjustSection id={ADJUST_IDS.similar} title="Parecido">
@@ -116,16 +131,48 @@ it('jumps to each section there is, and names no section the sheet lacks', async
   scroll.mockRestore()
 })
 
-it('counts the films under the Filtros, not at the foot, and marks one section of the jump row (#1227)', async () => {
+it('counts the films on the foot’s button, and marks one section of the jump row (#1227, #1424)', async () => {
   render(<Open lists similar />)
-  const filters = within(sheet().getByRole('region', { name: ADJUST.filters }))
-  const count = ADJUST.count(12, { one: 'filme', many: 'filmes' }, false)
-  expect(await filters.findByText(count)).toBeTruthy()
-  expect(sheet().getAllByText(count)).toHaveLength(1)
+  const foot = within(sheet().getByRole('contentinfo', { hidden: true }))
+  expect(
+    await foot.findByRole('button', { name: 'Usar filtros · 12 filmes' }),
+  ).toBeTruthy()
+  expect(sheet().queryByText(/12 filmes com esses filtros/u)).toBeNull()
   const marked = within(
     sheet().getByRole('navigation', { name: ADJUST.jumpsLabel }),
   )
     .getAllByRole('button')
     .filter((button) => button.getAttribute('aria-current') === 'location')
   expect(marked).toHaveLength(1)
+})
+
+it('warns under the genres when the filters take out the genre of a Clima asked (#1424)', async () => {
+  render(<Open lists similar={false} />)
+  const user = userEvent.setup({ delay: null })
+  const warning = ADJUST.tooFew('pra rir', 'Comédia', false)
+  expect(sheet().queryByText(warning)).toBeNull()
+  const comedy = () => sheet().getByRole('button', { name: /^Comédia/u })
+  await user.click(comedy())
+  expect(sheet().queryByText(warning)).toBeNull()
+  await user.click(comedy())
+  expect(sheet().getByText(warning)).toBeTruthy()
+})
+
+it('Pronto closes it when there are no list filters to count', () => {
+  render(<Open lists={false} similar={false} />)
+  expect(sheet().getByRole('button', { name: ADJUST.done })).toBeTruthy()
+})
+
+it('Editar o pedido tints the button only once something changed (#1424)', async () => {
+  render(<Open lists similar={false} fromStart />)
+  const user = userEvent.setup({ delay: null })
+  const button = screen.getByRole('button', { name: ADJUST.title })
+  // The edit's own "lista de 5" is said, and is no change.
+  expect(button.textContent).toContain(ADJUST.listOf(5))
+  expect(button.className).not.toContain('bg-brand-tint')
+  await user.click(button)
+  await user.click(sheet().getByRole('button', { name: /^Drama/u }))
+  expect(
+    screen.getByRole('button', { name: ADJUST.title, hidden: true }).className,
+  ).toContain('bg-brand-tint')
 })

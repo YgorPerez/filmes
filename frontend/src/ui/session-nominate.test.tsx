@@ -66,7 +66,7 @@ it('posts the film with the Session and closes with the reply', async () => {
   })
   fireEvent.click(
     await screen.findByRole('button', {
-      name: NOMINATE.nominateFilm('Cais 3'),
+      name: NOMINATE.buttonName('Cais 3', false),
     }),
   )
   await waitFor(() =>
@@ -83,7 +83,7 @@ it('keeps the refusal in the sheet', async () => {
   )
   fireEvent.click(
     await screen.findByRole('button', {
-      name: NOMINATE.nominateFilm('Cais 3'),
+      name: NOMINATE.buttonName('Cais 3', false),
     }),
   )
   expect(
@@ -104,13 +104,12 @@ it('marks the film that would not enter, and its Indicar is off (#1077)', async 
       return Promise.resolve({ [ID]: 'Veto de Iara a terror' })
     },
   )
-  expect(
-    await screen.findByText(NOMINATE.wontEnter('Veto de Iara a terror')),
-  ).toBeTruthy()
+  expect(await screen.findByText('Veto de Iara a terror')).toBeTruthy()
   const button = screen.getByRole('button', {
-    name: NOMINATE.nominateFilm('Cais 3'),
+    name: NOMINATE.buttonName('Cais 3', true),
   }) as HTMLButtonElement
   expect(button.disabled).toBe(true)
+  expect(button.textContent).toBe('Não entra')
   expect(asked).toEqual([[ID]])
 })
 

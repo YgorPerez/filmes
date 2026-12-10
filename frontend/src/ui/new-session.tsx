@@ -5,6 +5,7 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { flushSync } from 'react-dom'
 import type { StaleSession } from '@filmes/engine'
@@ -80,7 +81,8 @@ import {
   SessionFilmLookup,
   type ChosenFilm,
 } from './film-lookup'
-import { movedSteps, presetSummary, timeOf } from './preset-summary'
+import { listSizeOf, withListSize } from './discovery-steps'
+import { minutesOf, movedSteps, presetSummary, timeOf } from './preset-summary'
 import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
@@ -671,7 +673,15 @@ function RequestAdjust({
       seenAndRating={
         // The child's age is the Programa's chips or the "por causa de"
         // box, never a third control here (#1276).
-        <SessionSeenAndRating asked={asked} />
+        <SessionSeenAndRating
+          asked={asked}
+          withChild={
+            youngestPresent(
+              options.people,
+              live ? heard.attendees : (asked.attendees ?? []),
+            ) !== null
+          }
+        />
       }
       similar={
         <Similar
@@ -700,7 +710,10 @@ function NewSessionForm(props: NewSessionFormProps) {
   const night =
     heard.data &&
     nightOf(heard.data, options, {
-      steps: movedSteps(options.sliders, state.panel.steps),
+      steps: movedSteps(
+        withListSize(options.sliders, listSizeOf(heard.data)),
+        state.panel.steps,
+      ),
       tags: tagsSummary(state.panel.chips.chips),
       similar: state.similarLabels,
     })
@@ -844,20 +857,89 @@ function TimeChips({
  * (#1166): chips for the maximum, and "outra", which opens the minutes
  * field in place (#1157); the field is all there is before the JavaScript,
  * and comes open with a time no chip says. The minimum is in Ajustar. */
+/** The minutes of "Quanto tempo vocês têm?": the chip's or the field's.
+ * The field says the time as the chips do ("1h40", #1424); a hidden field
+ * posts its minutes, and says so to the form's listeners. */
+function useMinutes(maxDuration: Parameters<typeof inputValue>[0]) {
+  const field = useRef<HTMLInputElement>(null)
+  const posted = useRef<HTMLInputElement>(null)
+  const [minutes, setMinutes] = useState(() => inputValue(maxDuration) ?? '')
+  const typed = () => {
+    const text = field.current?.value ?? ''
+    const said = minutesOf(text)
+    const next = said === null ? text.trim() : String(said)
+    setMinutes(next)
+    if (posted.current && posted.current.value !== next) {
+      fill(posted.current, next)
+    }
+  }
+  return { field, posted, minutes, typed }
+}
+
+/** The field of "outra": minutes before the JavaScript, then the time
+ * as the chips say it, with the hidden field that posts its minutes. */
+function OtherDuration({
+  live,
+  shown,
+  maxDuration,
+  minutes,
+  fieldRef,
+  postedRef,
+  onTyped,
+}: {
+  live: boolean
+  shown: boolean
+  maxDuration: Parameters<typeof inputValue>[0]
+  minutes: string
+  fieldRef: RefObject<HTMLInputElement | null>
+  postedRef: RefObject<HTMLInputElement | null>
+  onTyped: () => void
+}) {
+  const { form } = SESSIONS
+  return (
+    <>
+      {live && (
+        <input
+          ref={postedRef}
+          type="hidden"
+          name="duracao"
+          defaultValue={minutes}
+        />
+      )}
+      <div hidden={!shown} className={grid}>
+        <ActionTextField
+          key={live ? 'time' : 'minutes'}
+          name="duracao"
+          type={live ? 'text' : 'number'}
+          posted={!live}
+          min={live ? undefined : 1}
+          label={live ? form.durationOther : form.duration}
+          hint={live ? form.durationTyped : form.durationHint}
+          defaultValue={
+            live
+              ? (timeOf(Number(minutes)) ?? minutes)
+              : inputValue(maxDuration)
+          }
+          inputRef={fieldRef}
+          onInput={live ? onTyped : undefined}
+        />
+      </div>
+    </>
+  )
+}
+
 export function Duration({
   maxDuration,
 }: {
   maxDuration: Parameters<typeof inputValue>[0]
 }) {
   const { form } = SESSIONS
-  const field = useRef<HTMLInputElement>(null)
-  const [minutes, setMinutes] = useState(() => inputValue(maxDuration) ?? '')
+  const { field, posted, minutes, typed } = useMinutes(maxDuration)
   const [other, setOther] = useState(
     () => !DURATION_CHIPS.some((chip) => chip.minutes === minutes),
   )
   const live = useHydrated()
   const title = useId()
-  const time = timeOf(Number(minutes))
   return (
     <div
       id="duracao"
@@ -871,10 +953,9 @@ export function Duration({
       {live && (
         <TimeChips
           pressed={other ? null : minutes}
-          other={time}
+          other={timeOf(Number(minutes))}
           onChip={(chip) => {
-            if (field.current) fill(field.current, chip)
-            setMinutes(chip)
+            if (field.current) fill(field.current, timeOf(Number(chip)) ?? '')
             setOther(false)
           }}
           onOther={() => {
@@ -884,18 +965,15 @@ export function Duration({
           }}
         />
       )}
-      <div hidden={live && !other} className={grid}>
-        <ActionTextField
-          name="duracao"
-          type="number"
-          min={1}
-          label={live ? form.durationOther : form.duration}
-          hint={time ? form.durationSaid(time) : form.durationHint}
-          defaultValue={inputValue(maxDuration)}
-          inputRef={field}
-          onInput={() => setMinutes(field.current?.value ?? '')}
-        />
-      </div>
+      <OtherDuration
+        live={live}
+        shown={!live || other}
+        maxDuration={maxDuration}
+        minutes={minutes}
+        fieldRef={field}
+        postedRef={posted}
+        onTyped={typed}
+      />
     </div>
   )
 }

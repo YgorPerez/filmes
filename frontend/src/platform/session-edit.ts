@@ -154,13 +154,19 @@ const attendeeOrder = (
 export const moodChoices = (moods: ReadonlyArray<Mood>) => ({
   moods: moods.map((m) => m.name),
   noMoods: moods.filter((m) => m.popularity === null).map((m) => m.name),
+  /** The IMDb genres of each Clima that has some (#1424). */
+  moodGenres: Object.fromEntries(
+    moods
+      .filter((m) => m.imdbGenres.length > 0)
+      .map((m) => [m.name, [...m.imdbGenres]]),
+  ) as Record<string, readonly string[]>,
 })
 
 /** The filter sheet's values (#989): the Galeria's, with the Climas Só de
  * and Nada de can name and the popular tags. */
 export const listOptionsOf = (
   browse: BrowseOptions,
-  moods: readonly string[],
+  moods: Pick<ReturnType<typeof moodChoices>, 'noMoods' | 'moodGenres'>,
   tags: readonly PopularTag[],
 ): ListOptions => ({
   genres: browse.genres,
@@ -169,8 +175,9 @@ export const listOptionsOf = (
   services: browse.services,
   awards: browse.awards,
   curatedLists: browse.curatedLists,
-  moods,
+  moods: moods.noMoods,
   tags,
+  moodGenres: moods.moodGenres,
 })
 
 /** What the edit page shows: the form's fields and the Climas to choose
@@ -428,7 +435,7 @@ export async function sessionEditPage(
     ours,
     ...picker,
     lists: browse
-      ? listOptionsOf(browse, moods.output.noMoods, picker.popularTags)
+      ? listOptionsOf(browse, moods.output, picker.popularTags)
       : null,
     kind: kind === 'show' ? 'show' : 'film',
   }
