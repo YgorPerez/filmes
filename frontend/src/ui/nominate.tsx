@@ -10,12 +10,12 @@ import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { buttonVariants } from './session-actions'
 import { useHydrated } from './kit/fetch-form'
-import { FIELD } from './kit/field'
 import { useLiveSearch } from './kit/live-search'
 import { Alert } from './kit/status'
 import { NOMINATE } from './nominate.copy'
 import {
   NominateButton,
+  NominateField,
   NominateResults,
   useNominationCheck,
   type CheckNominations,
@@ -130,16 +130,11 @@ function NominateSearch({
       className="flex flex-wrap items-end gap-sm"
     >
       <LinkFields link={link} />
-      <label className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs">
-        <span className="text-control-s">{NOMINATE.label}</span>
-        <input
-          type="search"
-          name="buscar"
-          defaultValue={query}
-          autoComplete="off"
-          className={`${FIELD} w-full`}
-        />
-      </label>
+      <NominateField
+        name="buscar"
+        defaultValue={query}
+        className="min-w-0 flex-1 basis-[220px]"
+      />
       <button type="submit" className={buttonVariants({ variant: 'commit' })}>
         {NOMINATE.submit}
       </button>
@@ -212,16 +207,10 @@ function LiveNominate({
 
   return (
     <div className="flex flex-col gap-lg">
-      <label className="flex flex-col gap-xs">
-        <span className="text-control-s">{NOMINATE.label}</span>
-        <input
-          type="search"
-          value={live.query}
-          onChange={(event) => live.setQuery(event.target.value)}
-          autoComplete="off"
-          className={`${FIELD} w-full`}
-        />
-      </label>
+      <NominateField
+        value={live.query}
+        onChange={(event) => live.setQuery(event.target.value)}
+      />
       {reply !== null && <Alert>{reply}</Alert>}
       <div aria-live="polite" className="flex flex-col gap-sm">
         {live.searching && <p className="text-fg-2">{NOMINATE.searching}</p>}

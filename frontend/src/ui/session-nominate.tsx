@@ -8,13 +8,13 @@ import {
 } from './gallery-nominate'
 import { readOwnerNominateCheck } from '#/content/nominate-check'
 import { Sheet } from './ds/sheet'
-import { FIELD } from './kit/field'
 import { searchFilms, type SearchAnswer } from './kit/film-search'
 import { useLiveSearch } from './kit/live-search'
 import { Alert } from './kit/status'
 import { NOMINATE } from './nominate.copy'
 import {
   NominateButton,
+  NominateField,
   NominateResults,
   useNominationCheck,
   type CheckNominations,
@@ -88,22 +88,17 @@ export function NominateSheet({
       open
       onClose={onClose}
       title={NOMINATE.title}
-      size="tall"
+      // Sized to what it holds (#1458): the field alone at first, growing
+      // with the films found, up to the sheet's 85%.
       initialFocus={field}
     >
       <div className="flex flex-col gap-lg">
-        <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
-        <label className="flex flex-col gap-xs">
-          <span className="text-control-s">{NOMINATE.label}</span>
-          <input
-            ref={field}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            autoComplete="off"
-            className={`${FIELD} w-full`}
-          />
-        </label>
+        <p className="text-pretty text-fg-2">{NOMINATE.lead}</p>
+        <NominateField
+          ref={field}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
         {refused !== null && <Alert>{refused}</Alert>}
         <div aria-live="polite" className="flex flex-col gap-sm">
           {searching && <p className="text-fg-2">{NOMINATE.searching}</p>}

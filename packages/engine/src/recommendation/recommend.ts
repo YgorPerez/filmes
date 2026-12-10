@@ -1444,6 +1444,7 @@ const refusedIn = (
       attendees: r.options.attendees,
       minimums: r.weights,
       names: yield* allNames(r.db),
+      catalog: r.weights.catalog,
     }
     for (const [id, people] of nominated) {
       const cause = removed.get(id)

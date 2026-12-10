@@ -7,7 +7,7 @@ import {
 } from 'react'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
-import { FIELD } from './kit/field'
+import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './kit/field'
 import { KitIcon as Icon } from './kit/icon'
 import { MIN_LENGTH, useLiveSearch } from './kit/live-search'
 import { useSearchCovers } from './kit/search-covers'
@@ -300,7 +300,7 @@ export function CatalogCombobox<T>({
   hint,
   error,
   name,
-  placeholder,
+  placeholder = CATALOG_SEARCH.placeholder,
   initial = null,
   initialQuery,
   search,
@@ -355,6 +355,7 @@ export function CatalogCombobox<T>({
         )}
       </label>
       <span className="relative flex">
+        <Icon name="search" className={SEARCH_LENS} />
         <input
           {...inputProps}
           id={field}
@@ -380,7 +381,7 @@ export function CatalogCombobox<T>({
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
-          className={`${FIELD} w-full [&::-webkit-search-cancel-button]:hidden ${searching ? 'pr-36' : query ? 'pr-12' : ''}`}
+          className={`${FIELD} ${FIELD_LENS_ROOM} w-full [&::-webkit-search-cancel-button]:hidden ${searching ? 'pr-36' : query ? 'pr-12' : ''}`}
         />
         {searching && (
           <span

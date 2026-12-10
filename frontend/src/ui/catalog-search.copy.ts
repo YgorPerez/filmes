@@ -27,6 +27,9 @@ export const CATALOG_SEARCH = {
     'Ache um filme, diretor ou ator para um Veto ou Declarado. Usar põe o ID no campo do alvo.',
   label: 'Título ou nome',
   hint: '“Título (ano)” filtra pelo ano',
+  /** What an empty film search shows (#1458): an example, with the year
+   * that narrows it; the label above still names the field. */
+  placeholder: 'Ex.: Central do Brasil (1998)',
   submit: 'Buscar',
   searching: 'Buscando…',
   /** The field's × (#1238). */

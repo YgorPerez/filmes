@@ -4,13 +4,17 @@
 // "odeio musical da Disney" read as the reason of whoever nominated); a Veto
 // on the film itself is "Iara vetou este filme". "Só filmes que ninguém viu"
 // names who saw it ("Teo já viu"). Any other Restrição says its label after
-// "fora do pedido", never the word Restrição; the IMDb minimum says its own.
+// "fora do pedido", never the word Restrição; the IMDb minimum says its own,
+// and the votes one says only the minimum: the film's row already shows its
+// votes (#1458).
 
 import { Effect } from 'effect'
+import { thousandsDot } from '../compat/number.ts'
 import { SEEN_AGAINST } from '../people/rewatch.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
-import { text } from '../sqlite/row.ts'
+import type { Weights } from '../runtime/Weights.ts'
+import { numOrNull, text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import type { RemovalCause } from './kept.ts'
 import { nominatorNames } from './nomination.ts'
@@ -23,6 +27,7 @@ export interface RefusalContext {
   readonly attendees: ReadonlyArray<string>
   readonly minimums: TagMinimums
   readonly names: ReadonlyMap<string, string>
+  readonly catalog: Weights['catalog']
 }
 
 const nameOf = (context: RefusalContext, slug: string): string =>
@@ -58,6 +63,20 @@ const vetoWhy = (context: RefusalContext, film: string, person: string) =>
     return `Veto de ${who} a ${veto.label}`
   })
 
+/** The IMDb minimum's reason: the rating's as the cause says it; the
+ * votes', the minimum alone ("poucos votos no IMDb (o mínimo é 1.000)"). */
+const minimumWhy = (context: RefusalContext, film: string, label: string) =>
+  Effect.map(
+    context.db.get('SELECT nota_imdb FROM filmes WHERE id = ?', film),
+    (row) => {
+      if (row === undefined) return label
+      const rating = numOrNull(row, 'nota_imdb')
+      if (rating !== null && rating < context.catalog.min_imdb_rating)
+        return label
+      return `poucos votos no IMDb (o mínimo é ${thousandsDot(context.catalog.min_votes)})`
+    },
+  )
+
 /** Why `film` does not enter, without its title: "Veto de Iara a
  * animação", "Teo já viu", "fora do pedido: nada triste". */
 export const refusalWhy = (
@@ -68,7 +87,8 @@ export const refusalWhy = (
   Effect.gen(function* () {
     if (cause.cause === 'veto')
       return yield* vetoWhy(context, film, cause.person)
-    if (cause.cause === 'min_rating') return cause.label
+    if (cause.cause === 'min_rating')
+      return yield* minimumWhy(context, film, cause.label)
     if (cause.constraint === 'unseen') {
       const saw = yield* whoSaw(context, film)
       if (saw.length > 0)
