@@ -43,7 +43,7 @@ export type PresetSummaryFields = {
 }
 
 /** "2h", "1h50", "90min"; null with no minutes. */
-const timeOf = (minutes: number | undefined) => {
+export const timeOf = (minutes: number | undefined) => {
   if (minutes === undefined || !(minutes > 0)) return null
   const hours = Math.floor(minutes / 60)
   return hours > 0

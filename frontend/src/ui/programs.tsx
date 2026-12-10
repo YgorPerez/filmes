@@ -61,7 +61,7 @@ export function SaveProgram({
         className={buttonVariants({
           variant: 'option',
           className:
-            'w-fit list-none gap-sm border-dashed [&::-webkit-details-marker]:hidden',
+            'w-fit list-none gap-sm [&::-webkit-details-marker]:hidden',
         })}
       >
         <Icon

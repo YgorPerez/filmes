@@ -146,8 +146,8 @@ describe('the Nova Sessão form, what it posts', () => {
 
     await user.selectOptions(select, '8.5')
 
-    // On the bar only: "Ajustar" counts it (#1166).
-    expect(screen.getAllByText(/nota 8,5\+/)).toHaveLength(1)
+    // On the bar, and named on "Ajustar" (#1166, #1353).
+    expect(night()).toContain('nota 8,5+')
     expect(adjustCount()).toBe(1)
   })
 
