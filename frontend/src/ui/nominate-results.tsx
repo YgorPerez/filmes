@@ -1,4 +1,5 @@
 import type { FilmMatch } from '@filmes/engine'
+import { YOUR_NOMINATION } from '#/content/nominate-address'
 import { useRef, useState, type ReactNode } from 'react'
 import type { SearchAnswer } from './kit/film-search'
 import { useSearchCovers } from './kit/search-covers'
@@ -93,7 +94,11 @@ export function NominateButton({
  * film in the explaining tone, not an error of hers (#1238; DESIGN.md,
  * Erro is only for a field's message, a notice and danger). */
 function RefusedMark({ why }: { why: string }) {
-  return <span className="text-fg-2">{NOMINATE.wontEnter(why)}</span>
+  return (
+    <span className="text-fg-2">
+      {why === YOUR_NOMINATION ? NOMINATE.yours : NOMINATE.wontEnter(why)}
+    </span>
+  )
 }
 
 /** The films that would enter first, the refused after, each part in
@@ -107,7 +112,7 @@ const enteringFirst = (
 ]
 
 /** The search's films, each with its Indicar (`action`, told whether the
- * check refused the film). */
+ * check refused the film); the one she nominated says so instead. */
 export function NominateResults({
   answer,
   refusals,
@@ -140,7 +145,8 @@ export function NominateResults({
               poster={covers[film.id] ?? null}
               aside={why === undefined ? undefined : <RefusedMark why={why} />}
             />
-            {action(film, why !== undefined)}
+            {/* Her own Indicação is in already: no Indicar (#1298). */}
+            {why !== YOUR_NOMINATION && action(film, why !== undefined)}
           </li>
         )
       })}

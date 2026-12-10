@@ -8,6 +8,7 @@ import { Chip } from './kit/chip'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './session-marks'
+import { joinDurations } from './billboard-request'
 import { FilmCover } from './session-marks'
 import { AppPickSeal } from './session-marks'
 import { APP_PICK } from './session-marks.copy'
@@ -126,7 +127,7 @@ export function LinkPicker({
               })}
             >
               <span aria-hidden="true">
-                <Avatar person={person} />
+                <Avatar person={person} named />
               </span>
               {person.name}
               {person.owner && (
@@ -161,7 +162,7 @@ export function LinkHeader({
   return (
     <header className="flex flex-wrap items-center gap-sm border-b border-line pb-md">
       <span aria-hidden="true">
-        <Avatar person={person} />
+        <Avatar person={person} named />
       </span>
       <p>
         {`${PARTICIPATION.as} `}
@@ -461,7 +462,9 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
   return (
     <>
       {/* The Cartaz's words for the request (#939). */}
-      <ShelfLabel items={[weekdayDate(view.date), ...view.shelf]} />
+      <ShelfLabel
+        items={[weekdayDate(view.date), ...joinDurations(view.shelf)]}
+      />
       <div className="flex flex-col gap-xs">
         <h1
           id="filmes-da-sessao"
@@ -615,7 +618,7 @@ function QuestionsInvite({
   href: string
 }) {
   return (
-    <aside className="flex flex-col gap-xs rounded-md border border-dashed border-line p-lg">
+    <aside className="flex flex-col gap-xs rounded-md border border-line bg-raised p-lg">
       <h2 className="text-title-s">{PARTICIPATION.questionsTitle}</h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">
         {PARTICIPATION.questionsLead(owner, dona)}

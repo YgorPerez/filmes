@@ -33,11 +33,14 @@ export const TONIGHT = {
   confirmed: 'Hoje é este',
   first: '1º na ordem do grupo',
   /** The Cartaz section title of one film, in the singular: "Ligados a
-   * X" is "Ligado a X" here (#1043). */
+   * X" is "Ligado a X" here (#1043). The Aposta's title, a bare word
+   * under the film, says what the bet is (#1298). */
   reason: (title: string) =>
-    title
-      .replace(/^Ligados a /, 'Ligado a ')
-      .replace(/^Parecidos com /, 'Parecido com '),
+    title === 'Aposta'
+      ? 'Uma aposta: quem tem gosto parecido deu nota alta'
+      : title
+          .replace(/^Ligados a /, 'Ligado a ')
+          .replace(/^Parecidos com /, 'Parecido com '),
   /** Who has not sent her Votos yet, with the suggestion of the Votos so
    * far shown. */
   sofar: (missing: Missing) =>

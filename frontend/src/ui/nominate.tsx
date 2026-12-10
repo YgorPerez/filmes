@@ -52,12 +52,22 @@ export function NominateRefusal({ reason }: { reason: string }) {
   return <Alert>{NOMINATE.refused(reason)}</Alert>
 }
 
-/** The invitation on the link's film list and the Cartaz. */
-export function NominateInvite({ href }: { href: string }) {
+/** The invitation on the link's film list: a question, then the way in;
+ * once her Indicação is in (`yours`, its title), what another one does
+ * (#1298). */
+export function NominateInvite({
+  href,
+  yours,
+}: {
+  href: string
+  yours?: string
+}) {
   return (
     <section className="flex flex-col gap-sm">
       <p className="max-w-[60ch] text-pretty text-fg-2">
-        {NOMINATE.inviteLead}
+        {yours === undefined
+          ? NOMINATE.inviteLead
+          : NOMINATE.invitedLead(yours)}
       </p>
       <a
         href={href}
@@ -66,7 +76,7 @@ export function NominateInvite({ href }: { href: string }) {
           className: 'self-start',
         })}
       >
-        {NOMINATE.invite}
+        {yours === undefined ? NOMINATE.invite : NOMINATE.inviteAgain}
       </a>
     </section>
   )
