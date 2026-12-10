@@ -1,11 +1,13 @@
 import { ChartTable } from './chart-table'
 import { formatNumber } from './format-number'
+import { latestShare, useScrollToLatest } from './scroll-to-latest'
 
 // Columns (#611): one per period ("Filmes por mês", "por semana"), its
 // height its share of the tallest, the number over it and the label under,
 // under the chart's title. The columns share the full width of the page
-// (#927): a few columns grow on the desktop, and each keeps a minimum width,
-// so 52 weeks scroll sideways on a 360px phone rather than shrink. Boxes,
+// (#927): a few columns grow on the desktop, and each keeps a minimum width
+// (`slot`), so 53 weeks scroll sideways on a phone rather than shrink, and
+// open with the latest column in view (#1361). Boxes,
 // not an SVG, so the text never scales with the width. The drawing is for
 // the eye; the table says it all.
 
@@ -14,8 +16,9 @@ export interface ColumnItem {
   readonly value: number
 }
 
-/** A column's minimum slot and the plot's height, in px. */
-const SLOT = 28
+/** A column's default minimum slot and the plot's height, in px: 12 months
+ * fit a 390px phone's card. */
+const SLOT = 26
 const PLOT = 128
 
 function Column({ item, max }: { item: ColumnItem; max: number }) {
@@ -45,13 +48,19 @@ export function Columns({
   caption,
   head,
   items,
+  slot = SLOT,
 }: {
   caption: string
   /** The table's two headers: what a column is and what it counts. */
   head: readonly [string, string]
   items: readonly ColumnItem[]
+  /** A column's minimum width, in px. */
+  slot?: number
 }) {
   const max = Math.max(0, ...items.map((item) => item.value))
+  const scroller = useScrollToLatest<HTMLDivElement>(
+    latestShare(items.map((item) => item.value)),
+  )
   return (
     <figure data-chart className="m-0 flex w-full flex-col gap-xs">
       {/* The title the eye reads; the table's caption is the one a screen
@@ -63,6 +72,7 @@ export function Columns({
       <div
         aria-label={caption}
         className="scrollbar-pointer w-full overflow-x-auto"
+        ref={scroller}
         role="region"
         tabIndex={0}
       >
@@ -70,8 +80,8 @@ export function Columns({
           aria-hidden="true"
           className="grid w-full"
           style={{
-            gridTemplateColumns: `repeat(${items.length}, minmax(${SLOT}px, 1fr))`,
-            minWidth: items.length * SLOT,
+            gridTemplateColumns: `repeat(${items.length}, minmax(${slot}px, 1fr))`,
+            minWidth: items.length * slot,
           }}
         >
           {items.map((item, index) => (

@@ -1,9 +1,11 @@
 import { ChartTable } from './chart-table'
+import { useScrollToLatest } from './scroll-to-latest'
 
 // A year of Assistidas as a calendar (#611): a column per week, a row per
 // weekday from Sunday, each day darker the more films it had (1, 2, 3, 4
 // or more), under the chart's title. It fills the page's width (#927),
-// and 53 weeks scroll sideways on a phone. The drawing is for the eye; the
+// and 53 weeks scroll sideways on a phone, opening on the week of the
+// latest day with films (#1361). The drawing is for the eye; the
 // table lists each day with films.
 
 export interface CalendarDay {
@@ -81,6 +83,11 @@ export function CalendarHeat({
   const withFilms = days
     .filter((day) => day.count > 0)
     .toSorted((a, b) => utc(a.date) - utc(b.date))
+  const lastDate = withFilms.at(-1)?.date
+  const lastColumn = cells.find((cell) => cell.date === lastDate)?.column
+  const scroller = useScrollToLatest<HTMLDivElement>(
+    lastColumn === undefined ? 1 : ((lastColumn + 1) * STEP) / width,
+  )
   return (
     <figure data-chart className="m-0 flex w-full flex-col gap-xs">
       {/* The title the eye reads; the table's caption is the one a screen
@@ -91,6 +98,7 @@ export function CalendarHeat({
       <div
         aria-label={caption}
         className="scrollbar-pointer w-full overflow-x-auto"
+        ref={scroller}
         role="region"
         tabIndex={0}
       >
