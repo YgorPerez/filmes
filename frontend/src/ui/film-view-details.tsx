@@ -4,6 +4,13 @@ import { FichaAgeRating } from './age-rating'
 import { fichaRating } from './ficha-rating'
 import { FILM_DETAILS } from './film-details.copy'
 import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from './shadcn/carousel'
+import {
   CREW_ROLES,
   hasDetails,
   SECTION_IDS,
@@ -131,23 +138,25 @@ function CastItem({ member }: { member: CastMember }) {
     </>
   )
   return (
-    <li className="flex w-22 shrink-0 flex-col items-center gap-1 text-center">
-      {member.id ? (
-        <a
-          href={personHref(member.id)}
-          className="flex flex-col items-center gap-1.5 rounded-md hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-        >
-          {body}
-        </a>
-      ) : (
-        body
-      )}
-      {member.character && (
-        <span className="text-caption break-words text-fg-2">
-          {member.character}
-        </span>
-      )}
-    </li>
+    <CarouselItem className="w-22">
+      <div className="flex flex-col items-center gap-1 text-center">
+        {member.id ? (
+          <a
+            href={personHref(member.id)}
+            className="flex flex-col items-center gap-1.5 rounded-md hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+          >
+            {body}
+          </a>
+        ) : (
+          body
+        )}
+        {member.character && (
+          <span className="text-caption break-words text-fg-2">
+            {member.character}
+          </span>
+        )}
+      </div>
+    </CarouselItem>
   )
 }
 
@@ -155,19 +164,24 @@ function Cast({ cast }: { cast: ReadonlyArray<CastMember> }) {
   const heading = useId()
   if (cast.length === 0) return null
   return (
-    <div className="flex flex-col gap-2">
-      <h3 id={heading} className="text-title-s">
-        {FILM_DETAILS.cast}
-      </h3>
-      <ul
-        aria-labelledby={heading}
-        className="-mx-4 flex gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1"
-      >
-        {cast.map((member) => (
-          <CastItem key={member.id || member.name} member={member} />
-        ))}
-      </ul>
-    </div>
+    <Carousel>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <h3 id={heading} className="text-title-s">
+            {FILM_DETAILS.cast}
+          </h3>
+          <div className="flex gap-1">
+            <CarouselPrevious />
+            <CarouselNext />
+          </div>
+        </div>
+        <CarouselContent aria-labelledby={heading} variant="cast">
+          {cast.map((member) => (
+            <CastItem key={member.id || member.name} member={member} />
+          ))}
+        </CarouselContent>
+      </div>
+    </Carousel>
   )
 }
 
