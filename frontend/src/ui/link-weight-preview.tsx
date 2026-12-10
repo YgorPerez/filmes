@@ -1,5 +1,5 @@
 import type { LinkWeightPreview } from '@filmes/engine'
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
 import { buttonClass } from './ds/button-class'
 import { LINK_WEIGHT_PREVIEW as COPY } from './link-weight-preview.copy'
 import { SkeletonText } from './ds/skeleton'
@@ -23,7 +23,6 @@ export const LinkWeightPreviewer = createContext<PreviewLinkWeight | undefined>(
 type Asked = {
   weight: number
   label: string
-  select: HTMLSelectElement
   preview: LinkWeightPreview | 'loading' | null
 }
 
@@ -33,13 +32,16 @@ type Asked = {
 export function usePreviewedWeight(link: string, saved: string) {
   const previewer = useContext(LinkWeightPreviewer)
   const [asked, setAsked] = useState<Asked | null>(null)
+  // The list being previewed: a DOM node, so a ref, not state.
+  const selectRef = useRef<HTMLSelectElement | null>(null)
   const onChange = (select: HTMLSelectElement) => {
     if (previewer === undefined) return
     const weight = Number(select.value)
     if (select.value === saved || !Number.isFinite(weight))
       return setAsked(null)
     const label = select.selectedOptions[0]?.textContent ?? select.value
-    setAsked({ weight, label, select, preview: 'loading' })
+    selectRef.current = select
+    setAsked({ weight, label, preview: 'loading' })
     void previewer(link, weight)
       .catch(() => null)
       .then((preview) =>
@@ -51,11 +53,11 @@ export function usePreviewedWeight(link: string, saved: string) {
       preview={asked.preview}
       stepLabel={asked.label}
       onSave={() => {
-        asked.select.form?.requestSubmit()
+        selectRef.current?.form?.requestSubmit()
         setAsked(null)
       }}
       onCancel={() => {
-        asked.select.value = saved
+        if (selectRef.current) selectRef.current.value = saved
         setAsked(null)
       }}
     />
