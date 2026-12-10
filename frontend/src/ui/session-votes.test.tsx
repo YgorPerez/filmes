@@ -1517,9 +1517,14 @@ it('the tutorial plays each move in a loop where motion is allowed', () => {
   })
   expect(card().transform).toMatch(/^translate\(\d+(\.\d+)?%, 0\)/u)
   expect(screen.getByText(VOTES.stampYes, onCard)).toBeTruthy()
-  // Thrown off and back: the loop starts again.
+  // Held at its side, the card still on the screen (#1415).
   act(() => {
-    vi.advanceTimersByTime(1900)
+    vi.advanceTimersByTime(800)
+  })
+  expect(card().transform).toBe('translate(35%, 0) rotate(14deg)')
+  // Back in the middle, never thrown off: the loop starts again.
+  act(() => {
+    vi.advanceTimersByTime(1100)
   })
   expect(screen.queryByText(VOTES.stampYes, onCard)).toBeNull()
 })

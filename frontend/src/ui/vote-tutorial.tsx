@@ -6,8 +6,8 @@ import { SwipeStamp, SwipeTint } from './vote-cue'
 import type { Pose, Tutorial, TutorialStep } from './vote-tutorial-pose'
 
 // The swipe's first-time tutorial (#1341), in place of the text that
-// stood above the card: a dark layer over the deck with an example card,
-// not a film of the Session. Four steps, one per move, and the rule last.
+// stood above the card: the side's colour, dimmed by a scrim, with an
+// example card on it, not a film of the Session (#1415). Four steps, one per move, and the rule last.
 // The card plays each move (`vote-tutorial-pose.ts`) and the deck lights
 // the button of that side; she only reads and taps Próximo. Pular is on
 // every step. Nothing here votes.
@@ -28,9 +28,8 @@ function ExampleCard({ pose, step }: { pose: Pose; step: TutorialStep }) {
       style={{
         width: 'min(100cqw, 340px, calc(100cqh * 2 / 3))',
         transform: `${move} rotate(${pose.turn}deg)`,
-        opacity: pose.opacity,
       }}
-      className="relative grid aspect-[2/3] place-items-center overflow-hidden rounded-md border border-line bg-sunken text-fg-2"
+      className="relative grid aspect-[2/3] place-items-center overflow-hidden rounded-md border border-line-strong bg-raised text-fg-2"
     >
       <Icon name="film" className="size-16" />
       <span className="absolute inset-x-0 bottom-0 px-lg pb-lg text-left text-title-m text-fg">
@@ -71,6 +70,30 @@ function StepText({
   )
 }
 
+/** Where she is in the tutorial: a dot per step, the current one filled,
+ * read as "Dica 1 de 5", so it never reads as the deck's film count
+ * (#1415). */
+function StepDots({ place, total }: { place: number; total: number }) {
+  return (
+    <p className="flex flex-1 items-center gap-xs">
+      <span className="sr-only">{COPY.of(place, total)}</span>
+      {Array.from({ length: total }, (_, at) => (
+        <span
+          key={at}
+          aria-hidden="true"
+          className={`size-2 rounded-full border border-fg ${at + 1 === place ? 'bg-fg' : ''}`}
+        />
+      ))}
+    </p>
+  )
+}
+
+/** Próximo and Começar: ink on the side's colour, so the velvet stays the
+ * deck's (#1415). */
+const NEXT = buttonVariants({
+  className: 'self-start bg-fg text-canvas focus-visible:outline-fg',
+})
+
 /** The tutorial over the deck, from its top to the buttons, which stay
  * below it and light up with the card. */
 export function SwipeTutorial({
@@ -85,13 +108,13 @@ export function SwipeTutorial({
     <section
       aria-labelledby={headingId}
       data-swipe-tutorial={step}
-      className="relative isolate flex min-h-0 flex-1 flex-col bg-scrim"
+      className="relative isolate flex min-h-0 flex-1 flex-col"
     >
       <SwipeTint cue={pose.cue} held />
+      {/* The scrim dims the colour, so the example card stands out. */}
+      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-scrim" />
       <div className="mx-auto flex w-full max-w-page items-center gap-xs px-4 pt-top-safe">
-        <p className="flex-1 text-caption text-fg-2 tabular-nums">
-          {COPY.of(place, total)}
-        </p>
+        <StepDots place={place} total={total} />
         <button
           type="button"
           onClick={skip}
@@ -108,11 +131,7 @@ export function SwipeTutorial({
       </div>
       <div className="mx-auto flex w-full max-w-page flex-col gap-md px-4 pb-md">
         <StepText key={step} step={step} headingId={headingId} />
-        <button
-          type="button"
-          onClick={next}
-          className={buttonVariants({ className: 'self-start' })}
-        >
+        <button type="button" onClick={next} className={NEXT}>
           {last ? COPY.start : COPY.next}
         </button>
       </div>
