@@ -61,7 +61,7 @@ const seenForTrakt = (session: string) =>
   })
 
 /** "Título (ano)" for a warning, or the IMDb id outside the catalogue. */
-const filmName = (film: string) =>
+export const filmName = (film: string) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const row = yield* sqlite.read((db) =>

@@ -61,7 +61,7 @@ export const LOGIN = {
 export const TRAKT_SCREEN = {
   heading: 'Trakt',
   /** The title of the page it goes back to (#348). */
-  back: 'Importar Notas',
+  back: 'Importar e exportar',
   title: 'Histórico e notas',
   google: 'Entrar com Google',
   disconnect: 'Desconectar Trakt',
