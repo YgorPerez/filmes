@@ -340,7 +340,7 @@ function Compatibility({
     <Panel id="compatibilidade" title={copy.title} lead={copy.lead}>
       <div
         aria-label={copy.caption}
-        className="overflow-x-auto"
+        className="scrollbar-pointer overflow-x-auto"
         role="region"
         tabIndex={0}
       >

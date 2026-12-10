@@ -7,6 +7,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personRate } from '@filmes/engine'
+import type { Locator, Page } from '@playwright/test'
 import { engineRun, expect, loginAsBruno, snap, tab, test } from './support'
 
 /** Films Bruno had not rated, none of them a neighbour of his Notas. */
@@ -22,9 +23,8 @@ const MORE = [
   'tt9028402',
 ]
 
-test('Para você on the home, and a tap opens the film', async ({
-  page,
-}, info) => {
+/** Bruno's Notas up to the shelves, and his home. */
+async function homeWithShelves(page: Page) {
   await engineRun((engine) =>
     engine.run(
       personRate({
@@ -34,6 +34,12 @@ test('Para você on the home, and a tap opens the film', async ({
     ),
   )
   await loginAsBruno(page)
+}
+
+test('Para você on the home, and a tap opens the film', async ({
+  page,
+}, info) => {
+  await homeWithShelves(page)
 
   const forYou = page.getByRole('region', { name: 'Para você' })
   await expect(forYou).toBeVisible()
@@ -51,6 +57,43 @@ test('Para você on the home, and a tap opens the film', async ({
   expect(href).toMatch(/^\/filme\/tt\d+$/)
   await first.click()
   await expect(page).toHaveURL(new RegExp(`${href}$`))
+})
+
+/** Whether a card is whole inside its row's viewport. */
+async function inView(row: Locator, card: Locator): Promise<boolean> {
+  const view = await row.locator('[data-slot="carousel-content"]').boundingBox()
+  const box = await card.boundingBox()
+  if (!view || !box) return false
+  return box.x >= view.x - 1 && box.x + box.width <= view.x + view.width + 1
+}
+
+test('with a mouse, the next arrow moves Para você', async ({ page }, info) => {
+  // On a desktop, the shelf is shadcn's Carousel (#1337): the arrow beside
+  // the title brings in a card that was out of view.
+  test.skip(info.project.name === 'mobile', 'a finger drags the row')
+  await homeWithShelves(page)
+
+  const forYou = page.getByRole('region', { name: 'Para você' })
+  const next = forYou.getByRole('button', { name: 'Próximos' })
+  await expect(next).toBeEnabled()
+  const cards = forYou.getByRole('link')
+  let hidden: Locator | null = null
+  for (const card of await cards.all()) {
+    if (!(await inView(forYou, card))) {
+      hidden = card
+      break
+    }
+  }
+  if (!hidden) throw new Error('every card of Para você is in view')
+  const outOfView = hidden
+  await next.click()
+  await expect.poll(() => inView(forYou, outOfView)).toBe(true)
+  await expect(forYou.getByRole('button', { name: 'Anteriores' })).toBeEnabled()
+  const widths = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    screen: window.innerWidth,
+  }))
+  expect(widths.page).toBeLessThanOrEqual(widths.screen)
 })
 
 test('the top bar keeps one edge on every tab, wide page or narrow', async ({
