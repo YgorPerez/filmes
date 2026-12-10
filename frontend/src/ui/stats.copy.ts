@@ -138,6 +138,14 @@ export const STATS = {
     { section: 'themes', part: 'moods', title: 'Climas' },
   ] as ReadonlyArray<{ section: string; part?: string; title: string }>,
   toggle: { watched: 'Mais vistos', rated: 'Maior nota' },
+  /** The page's one switch over every ranking (#1289), for the screen
+   * reader. */
+  toggleLabel: 'Ordem das listas',
+  /** A list past its first five (#1289): "Ver todos os 10". */
+  showAll: (n: number) => `Ver todos os ${n.toLocaleString('pt-BR')}`,
+  /** The list under "Ver todos", for a screen reader: "Gêneros mais
+   * vistos, por filmes: os outros". */
+  restCaption: (caption: string) => `${caption}: os outros`,
   watchedCaption: (title: string, unit = 'filmes') =>
     `${title} mais vistos, por ${unit}`,
   ratedCaption: (title: string) =>

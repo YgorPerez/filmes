@@ -14,12 +14,15 @@ import { StatTile } from './kit/stat-tile'
 import { Alert, Meta } from './person-parts'
 import { capitalized, YOU } from './group-stats.copy'
 import { COMPARE } from './stats-compare.copy'
+import { PREVIEW, ShowAll } from './stats-ranking'
+import { STATS } from './stats.copy'
 
 // The taste comparison of two Pessoas (#622, map #586), at
 // `/pessoas/<a>/comparar/<b>`, from a row of her Compatibilidade: the
 // tiles of both, their Notas side by side, the films both rated high and
 // the ones they disagree on most, and each one's genres, decades and
-// directors in two columns, each in her colour with her initial.
+// directors in two columns, each in her colour with her initial. Each list
+// shows its first five and "Ver todos" for the rest (#1289).
 
 /** One of the two as the page shows her: her colour and initial, and her
  * name, "você" for the Dono who looks (#1233). */
@@ -235,20 +238,37 @@ function Films({
       {films.length === 0 ? (
         <p className="text-ink-2">{none}</p>
       ) : (
-        <ul className="flex flex-col gap-2xs">
-          {films.map((film) => (
-            <li key={film.filmId} className="flex flex-wrap gap-x-sm">
-              <span>{COMPARE.film(film.title, film.year)}</span>
-              <Meta
-                parts={[
-                  COMPARE.ratingsOf(mine, film.mine, theirs, film.theirs),
-                ]}
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-sm">
+          <FilmList films={films.slice(0, PREVIEW)} names={[mine, theirs]} />
+          {films.length > PREVIEW && (
+            <ShowAll count={films.length}>
+              <FilmList films={films.slice(PREVIEW)} names={[mine, theirs]} />
+            </ShowAll>
+          )}
+        </div>
       )}
     </Panel>
+  )
+}
+
+function FilmList({
+  films,
+  names: [mine, theirs],
+}: {
+  films: readonly CompatibilityFilm[]
+  names: readonly [string, string]
+}) {
+  return (
+    <ul className="flex flex-col gap-2xs">
+      {films.map((film) => (
+        <li key={film.filmId} className="flex flex-wrap gap-x-sm">
+          <span>{COMPARE.film(film.title, film.year)}</span>
+          <Meta
+            parts={[COMPARE.ratingsOf(mine, film.mine, theirs, film.theirs)]}
+          />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -341,35 +361,72 @@ function Paired({
       ) : (
         <div className="flex flex-col gap-md">
           <Legend sides={sides} />
-          <ol
-            aria-label={COMPARE.caption(title)}
-            data-chart
-            className="flex flex-col gap-md"
-          >
-            {rows.map((row) => (
-              <li
-                key={row.label}
-                className="grid gap-2xs sm:grid-cols-[minmax(0,12rem)_1fr] sm:items-center sm:gap-md"
-              >
-                <span className="min-w-0 truncate text-body text-ink">
-                  {row.label}
-                </span>
-                <span className="flex min-w-0 flex-col gap-2xs">
-                  {sides.map((shown, index) => (
-                    <ShareBar
-                      key={shown.side.person}
-                      shown={shown}
-                      share={row.shares[index] ?? null}
-                      max={max}
-                    />
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <PairRows
+            caption={COMPARE.caption(title)}
+            sides={sides}
+            rows={rows.slice(0, PREVIEW)}
+            max={max}
+          />
+          {rows.length > PREVIEW && (
+            <ShowAll count={rows.length}>
+              <PairRows
+                caption={STATS.restCaption(COMPARE.caption(title))}
+                sides={sides}
+                rows={rows.slice(PREVIEW)}
+                max={max}
+                start={PREVIEW + 1}
+              />
+            </ShowAll>
+          )}
         </div>
       )}
     </Panel>
+  )
+}
+
+/** Rows of a paired section, on the section's scale `max`; `start`
+ * numbers the rest under "Ver todos" after the first ones. */
+function PairRows({
+  caption,
+  sides,
+  rows,
+  max,
+  start,
+}: {
+  caption: string
+  sides: readonly [Shown, Shown]
+  rows: readonly PairRow[]
+  max: number
+  start?: number
+}) {
+  return (
+    <ol
+      aria-label={caption}
+      data-chart
+      start={start}
+      className="flex flex-col gap-md"
+    >
+      {rows.map((row) => (
+        <li
+          key={row.label}
+          className="grid gap-2xs sm:grid-cols-[minmax(0,12rem)_1fr] sm:items-center sm:gap-md"
+        >
+          <span className="min-w-0 truncate text-body text-ink">
+            {row.label}
+          </span>
+          <span className="flex min-w-0 flex-col gap-2xs">
+            {sides.map((shown, index) => (
+              <ShareBar
+                key={shown.side.person}
+                shown={shown}
+                share={row.shares[index] ?? null}
+                max={max}
+              />
+            ))}
+          </span>
+        </li>
+      ))}
+    </ol>
   )
 }
 

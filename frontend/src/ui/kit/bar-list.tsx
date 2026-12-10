@@ -88,6 +88,8 @@ export function BarList({
   caption,
   items,
   color,
+  max: scale,
+  start,
 }: {
   /** The list's name, for a screen reader; the page titles it on screen. */
   caption: string
@@ -96,10 +98,20 @@ export function BarList({
   /** A Pessoa's colour, 1 to 6, when the list is hers beside another's
    * (#622); left out, the bars are the stamp. */
   color?: number
+  /** The value of a full bar, when the list goes on in another one (the
+   * rest under "Ver todos", #1289); left out, its biggest value. */
+  max?: number
+  /** The first row's number, when the list goes on from another one. */
+  start?: number
 }) {
-  const max = Math.max(0, ...items.map((item) => item.value))
+  const max = scale ?? Math.max(0, ...items.map((item) => item.value))
   return (
-    <ol aria-label={caption} data-chart className="flex flex-col gap-md">
+    <ol
+      aria-label={caption}
+      data-chart
+      start={start}
+      className="flex flex-col gap-md"
+    >
       {items.map((item) => (
         <Row
           key={`${item.label}-${item.href ?? ''}`}
