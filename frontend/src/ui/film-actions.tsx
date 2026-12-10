@@ -6,11 +6,12 @@ import {
   type FilmNotice,
   type FilmRefusal,
 } from '#/content/film-action'
+import { FILM_RATING_ID } from '#/content/releases-address'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
-import { CHOSEN_CHECKED } from './ds/chosen'
+import { CHOSEN_CHECKED, CHOSEN_DEFAULT } from './ds/chosen'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
 import { FILM_ACTIONS } from './film-actions.copy'
@@ -340,7 +341,7 @@ export function FilmActions({
         </div>
       )}
       {status}
-      <div className="flex flex-col gap-1 pt-2">
+      <div id={FILM_RATING_ID} className="flex scroll-mt-4 flex-col gap-1 pt-2">
         <RatingForm action={action} rating={viewer.rating} />
         <div className="flex flex-wrap gap-x-5">
           {!viewer.seen && (
@@ -385,7 +386,12 @@ export function FilmTaste({
       </h2>
       <StatementForm action={action} kind={kind} />
       {!vetoed && (
-        <PostForm action={action} className="flex flex-col gap-3">
+        // A rule and room between the two forms: "Gravar no meu gosto"
+        // ran into the Veto's "Por quê?" (#1297).
+        <PostForm
+          action={action}
+          className="flex flex-col gap-3 border-t border-line pt-5"
+        >
           {(busy) => (
             <>
               <input type="hidden" name="acao" value="vetar" />
@@ -460,7 +466,9 @@ function StatementForm({ action, kind }: { action: string; kind: Kind }) {
 }
 
 /** For or against: a radio whose box is the whole 44px pill, the chosen
- * one in bold and with the check, never the colour alone. */
+ * one in bold and with the check, never the colour alone. "a favor", the
+ * side the form starts on, stays outlined until she picks (#1282), so the
+ * velvet beside "Quero ver" is not one she never chose. */
 function Side({
   value,
   defaultChecked,
@@ -472,7 +480,7 @@ function Side({
 }) {
   return (
     <label
-      className={`group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink`}
+      className={`group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg ${CHOSEN_CHECKED} ${CHOSEN_DEFAULT} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink`}
     >
       <input
         type="radio"

@@ -48,7 +48,7 @@ export const EmptyPessoa: Story = {
     const page = within(canvasElement)
     await expect(page.getByText('Avaliando como Alex')).toBeVisible()
     await expect(
-      page.getByText('Mais 20 notas e o filmes já conhece o gosto'),
+      page.getByText('Faltam 20 notas para o filmes conhecer o gosto'),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeDisabled()
   },
@@ -86,7 +86,7 @@ export const TwelvePending: Story = {
     // The goal counts only what is written, and says the rest waits (#968).
     await expect(
       page.getByText(
-        'Mais 20 notas e o filmes já conhece o gosto (+11 a gravar)',
+        'Faltam 20 notas para o filmes conhecer o gosto. 11 notas esperando o Pronto',
       ),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeEnabled()
@@ -103,7 +103,7 @@ export const AfterPronto: Story = {
     const page = within(canvasElement)
     await expect(page.getByRole('status')).toHaveTextContent('7 filmes salvos.')
     await expect(
-      page.getByText('Mais 14 notas e o filmes já conhece o gosto'),
+      page.getByText('Faltam 14 notas para o filmes conhecer o gosto'),
     ).toBeVisible()
   },
 }
@@ -116,13 +116,16 @@ export const OtherDono: Story = {
   },
 }
 
-/** A Pessoa with no birth year (#1222): a quiet fold asks if she is a
- * child, with her page's year field, which comes back here at her age. */
+/** A Pessoa with no birth year (#1222, #1278): the ask is open above the
+ * grid, with her page's year field, which comes back here at her age;
+ * "Alex não é criança" shuts it. */
 export const AsksAge: Story = {
   args: { view: { ...ALEX, askAge: true } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(page.getByText('Alex é criança?'))
+    await expect(
+      page.getByRole('heading', { name: 'Alex é criança?' }),
+    ).toBeVisible()
     const form = page.getByRole('form', { name: 'Idade' })
     await expect(
       within(form).getByLabelText(/^Ano em que nasceu/),
@@ -130,5 +133,12 @@ export const AsksAge: Story = {
     await expect(
       form.querySelector('input[name="voltar"]')?.getAttribute('value'),
     ).toBe('avaliar')
+    await userEvent.click(
+      page.getByRole('button', { name: 'Alex não é criança' }),
+    )
+    await expect(
+      page.queryByRole('heading', { name: 'Alex é criança?' }),
+    ).toBeNull()
+    window.localStorage.removeItem('filmes-avaliar-nao-crianca:alex')
   },
 }

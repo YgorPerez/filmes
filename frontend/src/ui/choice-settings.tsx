@@ -12,8 +12,7 @@ import {
   type ChoiceDone,
   type ChoiceRefusal,
 } from '#/content/choice-settings'
-import type { ReactNode } from 'react'
-import { myTastePath } from '#/content/my-taste-tabs'
+import { personPath } from '#/content/paths'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './choice-settings.copy'
 import { formatNumber } from './kit/format-number'
 import { Screen } from './ds/screen'
@@ -21,16 +20,17 @@ import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { Alert, PlainNotice } from './kit/status'
 import { Section, SelectField, Submit } from './person-parts'
+import { usePreviewedWeight } from './link-weight-preview'
 
 // Como o app escolhe (#1000, map #985): Meu gosto's screen where she sets
 // the Candidate minimums, the weight of each elo and the bonuses, each a
 // list of steps with today's value marked "padrão", and "Voltar ao padrão".
-// Built with today's primitives; the Você tab restyles it.
+// Built with today's primitives; the Você tab restyles it. The elo weights
+// took the place of the Ajuste (#1300): each weighs only her own
+// Evidências, also in a group, and changing one opens the preview of her
+// top 10 (#544).
 
 type Option = { value: string; label: string }
-
-/** Meu gosto's Ajustes tab (#1044). */
-const ADJUSTMENTS_PATH = myTastePath('afinar', 'ajustes')
 
 /** The steps, each labelled, the default marked; a saved value off the
  * steps comes in as "Outro". */
@@ -136,37 +136,54 @@ function Minimums({ settings }: { settings: ChoiceSettingsJson }) {
   )
 }
 
+type WeightEntry = {
+  /** The elo, for the preview; none on a bonus. */
+  link?: string
+  name: string
+  label: readonly [string, string]
+  value: number
+  standard: number
+}
+
+function WeightField({ entry }: { entry: WeightEntry }) {
+  const {
+    link = '',
+    name,
+    label: [label, hint],
+    value,
+    standard,
+  } = entry
+  const { onChange, panel } = usePreviewedWeight(link, stepValue(value))
+  return (
+    <div className="flex flex-col gap-sm">
+      <SelectField
+        name={name}
+        label={label}
+        hint={hint}
+        options={weightOptions(standard, value)}
+        defaultValue={stepValue(value)}
+        onChange={entry.link === undefined ? undefined : onChange}
+      />
+      {panel}
+    </div>
+  )
+}
+
 function Weights({
   id,
   title,
   lead,
-  note,
   entries,
 }: {
   id: string
   title: string
   lead: string
-  /** A line under the lead, with its link. */
-  note?: ReactNode
-  entries: ReadonlyArray<{
-    name: string
-    label: readonly [string, string]
-    value: number
-    standard: number
-  }>
+  entries: ReadonlyArray<WeightEntry>
 }) {
   return (
     <Section id={id} title={title} lead={lead}>
-      {note}
-      {entries.map(({ name, label: [label, hint], value, standard }) => (
-        <SelectField
-          key={name}
-          name={name}
-          label={label}
-          hint={hint}
-          options={weightOptions(standard, value)}
-          defaultValue={stepValue(value)}
-        />
+      {entries.map((entry) => (
+        <WeightField key={entry.name} entry={entry} />
       ))}
     </Section>
   )
@@ -175,6 +192,7 @@ function Weights({
 /** Each elo's weight, hers and the default. */
 const linkEntries = ({ values, defaults }: ChoiceSettingsJson) =>
   Object.keys(defaults.links).map((link) => ({
+    link,
     name: linkField(link),
     label: CHOICE.links.labels[link] ?? [link, ''],
     value: values.links[link] ?? 0,
@@ -190,8 +208,15 @@ const bonusEntries = ({ values, defaults }: ChoiceSettingsJson) =>
     standard: defaults.bonuses[bonus],
   }))
 
+/** The Pessoa a Dono sets them for (#1300), as the form's field. */
+function PersonField({ person }: { person?: string }) {
+  return person === undefined ? null : (
+    <input type="hidden" name="pessoa" value={person} />
+  )
+}
+
 /** "Voltar ao padrão", once something is off the default. */
-function ResetForm() {
+function ResetForm({ person }: { person?: string }) {
   return (
     <PostForm
       action={CHOICE_ACTION}
@@ -202,6 +227,7 @@ function ResetForm() {
         <>
           <p className="text-meta text-ink-2">{CHOICE.resetLead}</p>
           <input type="hidden" name="acao" value="padrao" />
+          <PersonField person={person} />
           <Submit disabled={busy}>{CHOICE.reset}</Submit>
         </>
       )}
@@ -213,24 +239,34 @@ function ResetForm() {
  * "Voltar ao padrão" when something is off the default. */
 export function ChoiceSettingsScreen({
   settings,
+  other,
   done,
   refusal,
 }: {
   /** Null when the engine could not read them. */
   settings: ChoiceSettingsJson | null
+  /** Set when a Dono sets them for another Pessoa (#1300). */
+  other?: boolean
   done?: ChoiceDone
   refusal?: ChoiceRefusal
 }) {
+  const person = other === true ? settings?.person : undefined
+  const back =
+    person === undefined
+      ? YOU_BACK
+      : { href: personPath(person, false), label: settings?.name ?? person }
+  const title =
+    person === undefined ? CHOICE.title : CHOICE.titleOf(settings?.name ?? '')
   if (settings === null)
     return (
-      <Screen title={CHOICE.title} lead={CHOICE.lead} back={YOU_BACK}>
+      <Screen title={title} lead={CHOICE.lead} back={back}>
         <Alert>{CHOICE.unavailable}</Alert>
       </Screen>
     )
   const { values, defaults } = settings
   const changed = changedCount(values, defaults)
   return (
-    <Screen title={CHOICE.title} lead={CHOICE.lead} back={YOU_BACK}>
+    <Screen title={title} lead={CHOICE.lead} back={back}>
       {done && <PlainNotice>{CHOICE_DONE[done]}</PlainNotice>}
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
       <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>
@@ -239,17 +275,17 @@ export function ChoiceSettingsScreen({
         // (Salvar, Voltar ao padrão) builds them anew.
         key={JSON.stringify(values)}
         action={CHOICE_ACTION}
-        label={CHOICE.title}
+        label={title}
         className="flex flex-col gap-xl"
       >
         {(busy) => (
           <>
+            <PersonField person={person} />
             <Minimums settings={settings} />
             <Weights
               id="elos"
               title={CHOICE.links.title}
               lead={CHOICE.links.lead}
-              note={<AdjustmentsNote />}
               entries={linkEntries(settings)}
             />
             <Weights
@@ -264,25 +300,8 @@ export function ChoiceSettingsScreen({
           </>
         )}
       </PostForm>
-      {changed > 0 && <ResetForm />}
+      {changed > 0 && <ResetForm person={person} />}
     </Screen>
-  )
-}
-
-/** The elos' word on the Ajustes (#1044): the same elos, tuned for her
- * taste alone, on Meu gosto's Ajustes tab. */
-function AdjustmentsNote() {
-  const { adjustments } = CHOICE.links
-  return (
-    <p className="text-meta text-ink-2">
-      {adjustments.text}{' '}
-      <a
-        href={ADJUSTMENTS_PATH}
-        className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
-      >
-        {adjustments.link}
-      </a>
-    </p>
   )
 }
 

@@ -132,12 +132,13 @@ import {
   offDefault,
   weightsWith,
   type ChoiceSettings,
+  type UsedSettings,
 } from './choice-settings.ts'
 import { SIGNALS } from './signals/index.ts'
 import { predictRatings } from './taste-neighbors.ts'
 import {
   scaleOf,
-  type AdjustmentOverride,
+  type LinkWeightOverride,
   type Round,
 } from './signals/Signal.ts'
 import { individualUtility } from './utility.ts'
@@ -220,8 +221,8 @@ export interface Recommendation {
   /** The Painel's steps off the default (#481); absent when all are. */
   readonly panel?: Panel
   /** Como o app escolhe (#1000): the Presentes' merged values off the
-   * default; absent when all are. */
-  readonly settings?: ChoiceSettings
+   * default and each one's elo weights (#1300); absent when all are. */
+  readonly settings?: UsedSettings
   readonly films: ReadonlyArray<RecommendedFilm>
   readonly constraints: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
@@ -291,8 +292,11 @@ export interface RankOptions {
   /** Record what the tag Restrições took out of the top (#537): the
    * Session's Recomendação asks for it. */
   readonly recordRemoved?: boolean
-  /** One Pessoa's link at an unsaved level (the preview of an Ajuste). */
-  readonly adjustment?: AdjustmentOverride
+  /** One Pessoa's elo at an unsaved weight (the preview, #544, #1300). */
+  readonly linkWeight?: LinkWeightOverride
+  /** Each Presente's elo weights off the default (#1300); `rank` reads
+   * them from the files. */
+  readonly linkWeights?: ReadonlyMap<string, Readonly<Record<string, number>>>
 }
 
 type Key = readonly PyOrderable[]
@@ -474,8 +478,8 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
       yearAsked:
         (options.constraints ?? []).some((c) => c.name === 'year') ||
         panel.steps.era !== undefined,
-      ...(options.adjustment !== undefined && {
-        adjustment: options.adjustment,
+      ...(options.linkWeights !== undefined && {
+        linkWeights: options.linkWeights,
       }),
       genreLabel: yield* genreLabels,
     }
@@ -1490,6 +1494,31 @@ const relaxedIn = (
   return relaxed.length > 0 ? { relaxed } : {}
 }
 
+/** The Presentes' elo weights with one Pessoa's elo at an unsaved weight
+ * (the preview). */
+const withOverride = (
+  links: ReadonlyMap<string, Readonly<Record<string, number>>>,
+  override: LinkWeightOverride | undefined,
+): ReadonlyMap<string, Readonly<Record<string, number>>> => {
+  if (override === undefined) return links
+  const next = new Map(links)
+  next.set(override.person, {
+    ...links.get(override.person),
+    [override.link]: override.weight,
+  })
+  return next
+}
+
+/** What a list used off the default: the merged values without the elo
+ * weights, which go by Presente (#1300). */
+const usedSettings = (
+  merged: ChoiceSettings,
+  links: ReadonlyMap<string, Readonly<Record<string, number>>>,
+): UsedSettings => {
+  const { links: _merged, ...rest } = merged
+  return links.size === 0 ? rest : { ...rest, links: Object.fromEntries(links) }
+}
+
 /** The recommendation for Presentes already resolved, on an open read
  * connection (Python's `recomendar(conn, ...)`). Warnings go to the
  * request's `Run`; the result carries the ones this call added. */
@@ -1499,12 +1528,15 @@ export const rank = (
 ): RankEffect<Recommendation> =>
   Effect.gen(function* () {
     // Como o app escolhe (#1000): the Presentes' values in place of the
-    // config's, merged; the list says the ones off the default.
+    // config's, merged, and each one's elo weights for her own Evidências
+    // (#1300); the list says the ones off the default.
     const env = yield* Environment
-    const { values, defaults } = yield* attendeeValues(options.attendees)
-    const settings = offDefault(values, defaults)
-    if (isEmpty(settings)) return yield* rankWith(db, options)
-    const recommendation = yield* rankWith(db, options).pipe(
+    const { values, defaults, links } = yield* attendeeValues(options.attendees)
+    const linkWeights = withOverride(links, options.linkWeight)
+    const settings = usedSettings(offDefault(values, defaults), linkWeights)
+    const withLinks = { ...options, linkWeights }
+    if (isEmpty(settings)) return yield* rankWith(db, withLinks)
+    const recommendation = yield* rankWith(db, withLinks).pipe(
       Effect.provideService(Environment, {
         ...env,
         weights: weightsWith(env.weights, values, options.kind ?? 'film'),

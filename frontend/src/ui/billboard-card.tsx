@@ -7,6 +7,7 @@ import type {
 } from '@filmes/engine'
 import { useState } from 'react'
 import { AgeRating } from './age-rating'
+import { ratingOrigin } from './ficha-rating'
 import { FilmDetails } from './film-details'
 import { hasFoldedMarks, type FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
@@ -230,7 +231,7 @@ function Chips({ film }: { film: BillboardFilm }) {
         <span className="inline-flex items-center gap-xs">
           <AgeRating rating={film.childRating.rating} />
           <span className="text-caption text-fg-2">
-            {film.childRating.from}
+            {ratingOrigin(film.childRating.from)}
           </span>
         </span>
       ) : (
@@ -441,7 +442,7 @@ export function BillboardEvidence({
  * of how many taste neighbours back it, when the version kept it; where
  * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
  * Who has none comes last, all in one line, "Iara e Teo: ninguém de gosto
- * parecido deu nota" (#1093, #1228), so a missing number is said rather than left to
+ * parecido viu ainda" (#1093, #1228), so a missing number is said rather than left to
  * guess (#326) without repeating it per Presente. */
 export function Predicted({
   ratings,
@@ -524,7 +525,7 @@ const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
 const lineKeyOf = (line: BillboardLine) =>
   `${line.people.join(' ')}:${line.text}`
 
-/** "1 de 2 com motivo", with what it counts and what the dots say in its
+/** "motivo para 1 dos 2", with what it counts and what the dots say in its
  * hint (#1093): the key in the page's head is far from the card. */
 function CoverageHint({ coverage }: { coverage: string }) {
   const kind = useTitleKind()
@@ -576,7 +577,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
     >
       {head && (
         <>
-          {/* "1 de 1 com motivo" stays whole: on a narrow card it goes
+          {/* "motivo para 1 dos 2" stays whole: on a narrow card it goes
               under the title rather than breaking in two (#1060). */}
           <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
             <span>{open ? card.why : card.whyClosed}</span>

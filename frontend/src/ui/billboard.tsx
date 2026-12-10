@@ -38,6 +38,7 @@ import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
 import { SessionQr } from './session-qr'
 import { Dropped, Legend, RedoneToast } from './billboard-top'
+import { focusInToast } from './toast-focus'
 import {
   BillboardPanel,
   BillboardPanelSummary,
@@ -305,7 +306,7 @@ function BillboardBody({
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
   const { marks, qr } = reply
-  const redone = useRedone(billboard, justSent, since)
+  const redone = useRedone(billboard, justSent, since, post?.busy)
   const panelLine = replying && (
     <BillboardPanelSummary
       billboard={billboard}
@@ -398,13 +399,26 @@ const noStore = () => () => {}
 /** The Refeito after her own Enviar (#934), said once (#1217): the toast
  * once the page runs its script, and the line over the list only when no
  * toast shows (before the script, after Fechar, or through the toast's
- * "por quê", which opens the line's fold). */
+ * "por quê", which opens the line's fold). The toast belongs to the
+ * version that made it (#1286): it closes by itself after a few seconds,
+ * or as soon as she sends again, so it never stays over the bar, the
+ * acrescentar she types or Surpreenda-me; the line stays for who wants
+ * it. */
 function useRedone(
   billboard: BillboardModel,
   justSent: boolean,
   since: number | undefined,
+  busy: boolean | undefined,
 ) {
-  const [toast, setToast] = useState<'shown' | 'closed' | 'why'>('shown')
+  const [state, setState] = useState<{
+    version: number
+    toast: 'shown' | 'closed' | 'why' | 'focus'
+  }>({ version: billboard.version, toast: 'shown' })
+  const toast = state.version === billboard.version ? state.toast : 'shown'
+  const set = (next: 'closed' | 'why' | 'focus') =>
+    setState({ version: billboard.version, toast: next })
+  // Her next send closes it: what it said is about the list she answers.
+  if (busy && toast === 'shown') set(focusInToast() ? 'focus' : 'closed')
   const scripted = useSyncExternalStore(
     noStore,
     () => true,
@@ -414,13 +428,17 @@ function useRedone(
   return {
     toast: shown ? (
       <RedoneToast
+        key={billboard.version}
         billboard={billboard}
         since={since}
-        onClose={() => setToast('closed')}
-        onWhy={() => setToast('why')}
+        onClose={(focused) => set(focused ? 'focus' : 'closed')}
+        onWhy={() => set('why')}
       />
     ) : null,
-    line: justSent && !shown ? { since, why: toast === 'why' } : null,
+    line:
+      justSent && !shown
+        ? { since, why: toast === 'why', focus: toast === 'focus' }
+        : null,
   }
 }
 
@@ -439,7 +457,7 @@ function PageTop({
   billboard: BillboardModel
   /** Right after her own Enviar, what changed since the version she
    * answered (#1092); null otherwise: the line does not stay. */
-  redone: { since?: number; why: boolean } | null
+  redone: { since?: number; why: boolean; focus: boolean } | null
   shelf: ReactNode
   after: ReactNode
   request: boolean
@@ -474,6 +492,7 @@ function PageTop({
             billboard={billboard}
             since={redone.since}
             why={redone.why}
+            focus={redone.focus}
           />
         )}
       </div>

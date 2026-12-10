@@ -1,6 +1,8 @@
 // Como o app escolhe (#1000, map #985): a screen of Meu gosto where the
 // logged-in Pessoa sets, for herself, the Candidate minimums (films and
-// series), the weight of each elo and the bonuses. It posts to
+// series), the weight of each elo and the bonuses. The elo weights took
+// the place of the Ajuste (#1300): they weigh only her own Evidências, and
+// a Dono sets them for a Pessoa she keeps too (`?pessoa=`). It posts to
 // `POST /meu-gosto/como-escolhe/enviar` (the whole form, or `acao=padrao`
 // for "Voltar ao padrão") and hears back in `?feito=` or `?erro=`. Shared by
 // the page and the server, so nothing here imports the engine.
@@ -23,12 +25,41 @@ const CHOICE_REFUSALS = ['invalido', 'falha', 'indisponivel'] as const
 export type ChoiceRefusal = (typeof CHOICE_REFUSALS)[number]
 export const isChoiceRefusal = within(CHOICE_REFUSALS)
 
+/** The screen of another Pessoa (#1300); her own without one. */
+export const choicePathOf = (person?: string) =>
+  person === undefined
+    ? CHOICE_PATH
+    : `${CHOICE_PATH}?pessoa=${encodeURIComponent(person)}`
+
 export const choiceBack = (
   answer: { done: ChoiceDone } | { refusal: ChoiceRefusal },
-) =>
-  'done' in answer
-    ? `${CHOICE_PATH}?feito=${answer.done}`
-    : `${CHOICE_PATH}?erro=${answer.refusal}`
+  person?: string,
+) => {
+  const path = choicePathOf(person)
+  const joint = path.includes('?') ? '&' : '?'
+  return 'done' in answer
+    ? `${path}${joint}feito=${answer.done}`
+    : `${path}${joint}erro=${answer.refusal}`
+}
+
+/** The elos the screen weighs, the engine's `[path.weight]` keys. */
+export const CHOICE_LINKS = [
+  'director',
+  'writer',
+  'cast',
+  'cinematography',
+  'producer',
+  'series',
+  'creator',
+  'genre',
+] as const
+export type ChoiceLink = (typeof CHOICE_LINKS)[number]
+
+/** The Pessoa the post is for, when not the poster herself. */
+export const choicePersonOf = (form: FormData) => {
+  const person = field(form, 'pessoa')
+  return person === undefined || person === '' ? undefined : person
+}
 
 /** The minimum IMDb ratings the screen offers, from 5 to 9. */
 export const RATING_STEPS = [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9] as const

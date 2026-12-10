@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { moderationSearch } from '#/content/moderation-form'
 import {
@@ -20,6 +19,9 @@ import { readTraktPage } from '#/content/trakt'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { BlockedPeople } from '#/ui/blocked-people'
 import { ChoiceSettingsLink } from '#/ui/choice-settings'
+import { claimedSearch } from '#/content/claim-link-address'
+import { GuestTasteInvite } from '#/ui/guest-link'
+import { GUEST_IMPORT } from '#/ui/guest-link.copy'
 import { HiddenNotice } from '#/ui/hidden-notice'
 import { ModerationStatus } from '#/ui/moderation-status'
 import { MyDataDownload } from '#/ui/my-data'
@@ -29,12 +31,12 @@ import { ProfileSwitch } from '#/ui/profile-switch'
 import { ProgramList } from '#/ui/programs'
 import { StremioSection } from '#/ui/stremio'
 import { myModerationQuery, myPageQuery } from '#/ui/my-taste-queries'
-import { MY_TASTE } from '#/content/paths'
+import { importsPath, MY_TASTE } from '#/content/paths'
 import { pendingShape } from '#/ui/page-pending'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218), in five tabs
 // (#926): Gosto (her glance, Favoritos, Notas, taste and Programas),
-// Ajustes (her Ajustes, Declarados and Relatos, #1044), Dados e apps (the connector and the setup guide's leftovers,
+// O que você disse (her Vetos, Declarados and Relatos, #1300), Dados e apps (the connector and the setup guide's leftovers,
 // Stremio, "Seus dados" with its download, #605, and restore, #642),
 // Avisos (#582) and Conta (her name, her Perfil's switch, #594, who keeps
 // her, whom she blocks, #604, and Excluir minha conta). Each tab loads only
@@ -90,8 +92,8 @@ async function loadTab(tab: MyTasteTab, person: string, restaurar?: string) {
       ])
       return { ...none, start, stremio, restore }
     }
-    // Her Ajustes, Declarados and Relatos are in her page (#1044).
-    case 'afinar':
+    // Her Vetos, Declarados and Relatos are in her page (#1300).
+    case 'disse':
       return none
     case 'avisos':
       return { ...none, push: await readPushSettings() }
@@ -111,6 +113,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/')({
     // What her "Programas" did (#635).
     programa: isProgramAnswer(search.programa) ? search.programa : undefined,
     ...restoreSearch(search),
+    ...claimedSearch(search),
   }),
   loaderDeps: ({ search }) => ({
     tab: myTasteTab(search),
@@ -197,9 +200,6 @@ function MyTasteRoute() {
           answer={search.stremio}
         />
       }
-      previewAdjustment={(link, level) =>
-        readAdjustmentPreview({ data: { person: owner.person, link, level } })
-      }
       myData={
         <MyDataDownload>
           <RestorePackage
@@ -210,7 +210,17 @@ function MyTasteRoute() {
           />
         </MyDataDownload>
       }
-      banner={moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
+      banner={
+        <>
+          {moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
+          {search.reivindicada === 1 && (
+            <GuestTasteInvite
+              href={importsPath(owner.person, true)}
+              lead={GUEST_IMPORT.claimedLead}
+            />
+          )}
+        </>
+      }
     >
       <ModerationStatus
         notice={search.moderacao}

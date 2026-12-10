@@ -84,6 +84,8 @@ export const QUEUE = {
   noOverview: 'Sem sinopse em português.',
   /** The in-app search, in place of an id from another site. */
   search: 'Buscar outro título',
+  /** The same fold, open, on a film with no suggestion (#1292). */
+  which: 'Qual é este filme?',
   searchLabel: (title: string) => `Buscar outro título para ${title}`,
   searchField: 'Título no Catálogo',
   searchHint: '“Título (ano)” filtra pelo ano',
@@ -98,7 +100,7 @@ export const QUEUE = {
   discard: 'Tirar da fila',
   /** What both reasons do, said once over them (#932). */
   discardLead:
-    'Os dois tiram o filme da fila sem contar a Nota, para todas as Pessoas que o têm. Desfazer traz de volta.',
+    'Os dois tiram o filme da fila de todas as Pessoas que o têm, e a Nota dele não conta. Dá para desfazer.',
   /** The reasons, one button each: what the engine records, and what each
    * one is for (#932). */
   reasons: [

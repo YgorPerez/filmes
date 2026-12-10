@@ -48,6 +48,10 @@ describe('Refeito (#1092)', () => {
     }
   })
 
+  it('counts nothing when her reply made no new version (#1286)', () => {
+    expect(redoneSince(THIRD, 3)).toEqual({ left: 0, dropped: [], arrived: 0 })
+  })
+
   it('counts this version alone when the version she replied to is not kept', () => {
     const redone = redoneSince({ ...THIRD, earlier: undefined }, 1)
     expect([redone.left, redone.arrived]).toEqual([1, 1])

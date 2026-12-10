@@ -1,3 +1,4 @@
+import { focusInToast } from './toast-focus'
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
@@ -77,27 +78,40 @@ export function Legend({
  * one line ("Refeito: 2 saíram, 2 novos."), with why each film left
  * behind "por quê", the title in the clerk's hand. Nothing on a first
  * version. `why`: the toast's "por quê" brought her here (#1217), so the
- * fold comes open, in view, with the focus on it. */
+ * fold comes open, in view, with the focus on it. `focus`: the toast
+ * closed with the focus in it (#1286), so the focus comes to the line,
+ * where the toast's words still are, never lost to the page. */
 export function Dropped({
   billboard,
   since,
   why = false,
+  focus = false,
 }: {
   billboard: BillboardModel
   since?: number
   why?: boolean
+  focus?: boolean
 }) {
   const { left, dropped, arrived } = redoneSince(billboard, since)
-  const fold = useRef<HTMLElement>(null)
+  const fold = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    if (!why) return
-    fold.current?.scrollIntoView({ block: 'center' })
-    fold.current?.focus({ preventScroll: true })
-  }, [why])
+    if (why) fold.current?.scrollIntoView({ block: 'center' })
+    if (why || focus) fold.current?.focus({ preventScroll: true })
+  }, [why, focus])
   if (left === 0 && arrived === 0) return null
   const line = BILLBOARD.redone(left, arrived)
   if (dropped.length === 0)
-    return <p className="text-caption text-fg-2">{line}</p>
+    return (
+      <p
+        ref={(p) => {
+          fold.current = p
+        }}
+        tabIndex={-1}
+        className="text-caption text-fg-2 outline-none"
+      >
+        {line}
+      </p>
+    )
   return (
     <details open={why || undefined} className="text-caption text-fg-2">
       <summary
@@ -121,10 +135,14 @@ export function Dropped({
   )
 }
 
+/** How long the Refeito stays on its own (#1286), as the Filtros' toast. */
+const REDONE_MS = 6000
+
 /** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in the house
  * toast (`ds/toast.tsx`), above the tabs or the Cartaz's own bar, so the
- * Dono sees the list changed wherever the page lands; it stays until
- * closed. While it shows, the line on the Cartaz does not (#1217): its
+ * Dono sees the list changed wherever the page lands; it closes by itself
+ * after a few seconds, held while the pointer or the focus is on it
+ * (#1286). While it shows, the line on the Cartaz does not (#1217): its
  * "por quê" closes the toast and opens that line's fold. The focus comes
  * to it once, so a screen reader hears it (#1091). */
 export function RedoneToast({
@@ -135,7 +153,8 @@ export function RedoneToast({
 }: {
   billboard: BillboardModel
   since?: number
-  onClose: () => void
+  /** `focused`: the focus was in the toast as it closed (#1286). */
+  onClose: (focused: boolean) => void
   onWhy: () => void
 }) {
   const { left, dropped, arrived } = redoneSince(billboard, since)
@@ -146,7 +165,8 @@ export function RedoneToast({
         message={BILLBOARD.redone(left, arrived)}
         action={dropped.length > 0 ? BILLBOARD.redoneWhy : undefined}
         onAction={onWhy}
-        onClose={onClose}
+        onClose={() => onClose(focusInToast())}
+        closeAfter={REDONE_MS}
       />
     </ToastRegion>
   )

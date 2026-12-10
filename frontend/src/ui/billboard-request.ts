@@ -4,15 +4,35 @@
 // of this night, so the label and the empty Cartaz leave it out (#277).
 // A Nota mínima she asked is hers, and the label says it (#1092).
 
+/** A time as the engine writes it: "20min", "2h", "1h30". */
+const TIME = String.raw`\d+h(?:\d{2})?|\d+min`
+const MOST = new RegExp(`^até (${TIME})$`, 'u')
+const LEAST = new RegExp(`^pelo menos (${TIME})$`, 'u')
+const BOTH = new RegExp(`^de (?:${TIME}) a (?:${TIME})$`, 'u')
+
+/** The duration limit ("até 20min", "pelo menos 1h30", "de 1h30 a 2h"),
+ * not a year's ("até 1999"). */
+const isDuration = (part: string) =>
+  MOST.test(part) || LEAST.test(part) || BOTH.test(part)
+
+/** The two ends of the duration said once (#1298): "até 2h" and "pelo
+ * menos 1h30" are "de 1h30 a 2h", as the bar by Recomendar says them. */
+export const joinDurations = (parts: readonly string[]): string[] => {
+  const most = parts.map((p) => MOST.exec(p)?.[1]).find(Boolean)
+  const least = parts.map((p) => LEAST.exec(p)?.[1]).find(Boolean)
+  if (!most || !least) return [...parts]
+  return parts.flatMap((part) => {
+    if (MOST.test(part)) return [`de ${least} a ${most}`]
+    return LEAST.test(part) ? [] : [part]
+  })
+}
+
 /** The parts of the request the Dono asked for, in order: all but the
- * floor (`floor`). */
+ * floor (`floor`), the duration said once. */
 export const askedParts = (request: {
   readonly parts: readonly string[]
   readonly floor?: string
-}) => request.parts.filter((part) => part !== request.floor)
-
-/** The duration limit ("até 20min"), when the request has one. */
-const isDuration = (part: string) => part.startsWith('até ')
+}) => joinDurations(request.parts.filter((part) => part !== request.floor))
 
 const IN_WORDS = [
   '',
@@ -45,10 +65,11 @@ export const sessionLabel = (s: {
         ? 'Você'
         : only.name
       : `Vocês ${IN_WORDS[s.attendees.length] ?? s.attendees.length}`
+  const constraints = joinDurations(s.constraints)
   return [
     who,
-    ...s.constraints.filter(isDuration),
+    ...constraints.filter(isDuration),
     ...s.moods,
-    ...s.constraints.filter((c) => !isDuration(c)),
+    ...constraints.filter((c) => !isDuration(c)),
   ]
 }

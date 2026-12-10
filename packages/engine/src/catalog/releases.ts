@@ -18,7 +18,7 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
-import { field, list, text } from '../sources/json.ts'
+import { field, jsonText, list } from '../sources/json.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { posterUrl, Tmdb, type ReleaseList } from '../sources/Tmdb.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -93,8 +93,8 @@ interface Listed {
 
 const listed = (film: unknown): Listed | undefined => {
   const id = field(film, 'id')
-  const date = text(field(film, 'release_date'))
-  const title = text(field(film, 'title'))
+  const date = jsonText(field(film, 'release_date'))
+  const title = jsonText(field(film, 'title'))
   if (!Number.isSafeInteger(id) || !DATE.test(date) || title === '')
     return undefined
   return {

@@ -107,7 +107,10 @@ export async function onSheet(
   for (const [name, times] of taps)
     for (let i = 0; i < times; i++)
       await user.click(
-        sheet().getByRole('button', { name: new RegExp(`^${name}`) }),
+        sheet().getByRole('button', {
+          // On, a Clima's chip says "só" or "nada de" first (#1294).
+          name: new RegExp(`^(só |nada de )?${name}`),
+        }),
       )
   await user.click(sheet().getByRole('button', { name: ADJUST.done }))
 }

@@ -34,14 +34,15 @@ export const Account: Story = {
   },
 }
 
-/** Ajustes (#1044): the Ajustes, Declarados and Relatos, once a fold. */
-export const Refine: Story = {
-  args: { current: 'afinar' },
+/** O que você disse (#1300): the Vetos, Declarados and Relatos, where the
+ * Ajustes tab was. */
+export const Said: Story = {
+  args: { current: 'disse' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('link', { name: 'Ajustes' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    const said = canvas.getByRole('link', { name: 'Você disse' })
+    await expect(said).toHaveAttribute('aria-current', 'page')
+    await expect(said).toHaveAttribute('href', '/meu-gosto?aba=disse')
+    await expect(canvas.queryByRole('link', { name: 'Ajustes' })).toBeNull()
   },
 }

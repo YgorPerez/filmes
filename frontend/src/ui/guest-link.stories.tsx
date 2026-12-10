@@ -139,12 +139,20 @@ export const GuestFilms: Story = {
   },
 }
 
+/** Her Letterboxd profile first, the one velvet button; Trakt and the ZIP
+ * folded under it (#1295). */
 export const Import: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByRole('heading', { level: 1, name: GUEST_IMPORT.title }),
     ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: GUEST_IMPORT.letterboxd.send }),
+    ).toBeVisible()
+    const fold = canvasElement.querySelector('details')!
+    await expect(fold).not.toHaveAttribute('open')
+    await userEvent.click(canvas.getByText(GUEST_IMPORT.otherWays))
     await expect(
       canvas.getByRole('button', { name: GUEST_IMPORT.trakt.send }),
     ).toBeVisible()
@@ -170,8 +178,15 @@ export const Imported: Story = {
   },
 }
 
+/** A refusal of Trakt opens the fold it sits in. */
 export const ImportRefused: Story = {
   args: { refusal: 'trakt-privado' },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('details')).toHaveAttribute('open')
+    await expect(
+      within(canvasElement).getByText(GUEST_IMPORT.refusals['trakt-privado']),
+    ).toBeVisible()
+  },
 }
 
 /** A refusal sits under its own form: her Letterboxd name, not Trakt's. */
@@ -187,8 +202,13 @@ export const ImportRefusedLetterboxd: Story = {
     await expect(
       canvas.getByRole('textbox', {
         name: new RegExp(GUEST_IMPORT.trakt.user, 'u'),
+        hidden: true,
       }),
     ).not.toHaveAttribute('aria-invalid')
+    // Her Letterboxd's refusal leaves Trakt and the file folded.
+    await expect(canvasElement.querySelector('details')).not.toHaveAttribute(
+      'open',
+    )
   },
 }
 

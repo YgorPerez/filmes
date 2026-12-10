@@ -1,7 +1,7 @@
 // Restaurar de um pacote (#642, map #461): the ZIP of "Baixar meus dados"
 // (#605) brought back into a Conta. It reads the manifest's version and
 // takes only the taste of the package's own Pessoa (`self` in
-// `account.json`): her Vetos, Ajustes, Declarados, Já vistos with their
+// `account.json`): her Vetos, elo weights (#1300), Declarados, Já vistos with their
 // Notas, Escolhas de grupo, her Lista do filmes (#564), her imports, her
 // Programas, her episode history and her Favoritos (#928). They go into
 // the restoring Conta's own Pessoa and nowhere else; Sessions, the
@@ -9,7 +9,7 @@
 // subscriptions, the Stremio add-on) stay out, counted in `ignored`.
 //
 // Merge, never replace: an item she already has stays as it is. A Veto is
-// the same by its target, an Ajuste by its elo, a Lista do filmes entry by
+// the same by its target, an elo weight by its elo, a Lista do filmes entry by
 // its film (it comes in as hers), an import by its kind and
 // hash, a Programa by its name (folded), an episode by its tconst (the
 // line comes as it was), a Favorito by its film while she has room for
@@ -45,7 +45,13 @@ import {
 } from '../people/favorites.ts'
 import { decodePerson, personFile, readPersonBySlug } from '../people/people.ts'
 import { addItem, items, type Person } from '../people/Person.ts'
+import {
+  defaultValues,
+  foldAdjustments,
+  isEmpty,
+} from '../recommendation/choice-settings.ts'
 import { mergedPrograms } from '../recommendation/programs.ts'
+import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { reloadImdb } from './imdb.ts'
 import { reloadLetterboxd } from './letterboxd.ts'
@@ -66,7 +72,8 @@ export interface RestoreInput {
 /** How many items of each kind. */
 export interface RestoreCounts {
   readonly vetoes: number
-  readonly adjustments: number
+  /** Elo weights of Como o app escolhe (#1300). */
+  readonly links: number
   readonly stated: number
   /** Já vistos, with or without a Nota. */
   readonly seen: number
@@ -223,7 +230,7 @@ interface Merge {
 
 const zero = (): Record<keyof RestoreCounts, number> => ({
   vetoes: 0,
-  adjustments: 0,
+  links: 0,
   stated: 0,
   seen: 0,
   groupPicks: 0,
@@ -313,18 +320,28 @@ const merged = (pack: Package, hers: Person) =>
     const vetoes = from.vetoes.filter((v) =>
       tally(merge, 'vetoes', !targets.has(v.target)),
     )
-    const links = new Set(hers.adjustments.map((a) => a.link))
-    const adjustments = from.adjustments.filter((a) =>
-      tally(merge, 'adjustments', !links.has(a.link)),
+    const defaults = defaultValues((yield* Environment).weights)
+    const mine = foldAdjustments(defaults, hers.settings, hers.adjustments)
+    const theirs = foldAdjustments(defaults, from.settings, from.adjustments)
+    const links = Object.entries(theirs.links ?? {}).filter(([link]) =>
+      tally(merge, 'links', mine.links?.[link] === undefined),
     )
+    const settings = {
+      ...mine,
+      ...(links.length > 0 && {
+        links: { ...mine.links, ...Object.fromEntries(links) },
+      }),
+    }
+    const { settings: _settings, ...rest } = merge.person
     const films = new Set(hers.watchlist.map((e) => e.film))
     const watchlist = from.watchlist
       .filter((e) => tally(merge, 'watchlist', !films.has(e.film)))
       .map((e) => ({ ...e, addedBy: hers.slug }))
     merge.person = {
-      ...merge.person,
+      ...rest,
+      ...(!isEmpty(settings) && { settings }),
       vetoes: [...hers.vetoes, ...vetoes],
-      adjustments: [...hers.adjustments, ...adjustments],
+      adjustments: [],
       watchlist: [...hers.watchlist, ...watchlist],
     }
     yield* mergeBody(merge, from)

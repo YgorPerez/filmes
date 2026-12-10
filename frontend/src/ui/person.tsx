@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  sectionOfSpot,
   type FieldProblem,
   type PersonNotice,
   type PersonRefusal,
@@ -35,6 +34,7 @@ import type { TasteSummary } from '@filmes/engine'
 import { KitIcon as Icon } from './kit/icon'
 import { OwnerTag } from './kit/owner-tag'
 import { FoldRow } from './kit/fold-row'
+import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
 import { ScreenBackLink } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
@@ -49,7 +49,7 @@ import {
   RemoveForm,
   SelectField,
   Submit,
-  TextField,
+  ActionTextField,
   useRefusedInPlace,
 } from './person-parts'
 import { RatingScale } from './rating-scale'
@@ -57,14 +57,9 @@ import { TargetField, type Target } from './film-lookup'
 import { ClaimLinkRow } from './claim-link'
 import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
-import { usePreviewedPick } from './adjustment-preview'
-import {
-  AdjustmentPreviewer,
-  type PreviewAdjustment,
-} from './adjustment-previewer'
 import { DeleteAccountLink } from './account-deletion'
 import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
-import { CHOICE_PATH } from '#/content/choice-settings'
+import { CHOICE_PATH, choicePathOf } from '#/content/choice-settings'
 import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
 import { FavoritesSlip } from './person-favorites'
@@ -108,12 +103,7 @@ const PostedAt = createContext<Posted>({ name: '', own: false })
  * back refused there. */
 function useRefusedField(id: string): FieldProblem | null {
   const { spot, refusal, problem } = useContext(PostedAt)
-  return spot !== undefined &&
-    sectionOfSpot(spot) === id &&
-    refusal === 'pedido' &&
-    problem
-    ? problem
-    : null
+  return spot === id && refusal === 'pedido' && problem ? problem : null
 }
 
 /** What a save or a Tirar did, by the ficha that posted it: "Veto
@@ -125,7 +115,7 @@ const noticeIn = (
   if (spot === undefined) return undefined
   const words: Partial<Record<string, Partial<Record<PersonNotice, string>>>> =
     PERSON.savedIn
-  return words[sectionOfSpot(spot)]?.[notice]
+  return words[spot]?.[notice]
 }
 
 /** The hint of a form's Fonte: on her own page, what she says counts as
@@ -148,15 +138,13 @@ function useAnswerText() {
   }
 }
 
-/** What the last form did, inside the ficha `id` that posted it. An
- * Ajuste says it beside its own row instead. */
+/** What the last form did, inside the ficha `id` that posted it. */
 function SpotStatus({ id }: { id: string }) {
   const { spot, notice, refusal } = useContext(PostedAt)
   const stale = useRefusedInPlace()
   const text = useAnswerText()
   const { saved } = useContext(Editing)
-  if (stale || spot === undefined || sectionOfSpot(spot) !== id) return null
-  if (spot.startsWith('ajuste-') && !refusal) return null
+  if (stale || spot === undefined || spot !== id) return null
   // An edit says it beside its item (#330).
   if (notice === 'editado' && saved !== undefined && !refusal) return null
   if (refusal) return <Alert>{text.refusal(refusal)}</Alert>
@@ -207,9 +195,6 @@ type PersonScreenProps = {
   banner?: ReactNode
   /** What other screens add at the foot of Meu gosto: Bloqueados (#604). */
   children?: ReactNode
-  /** With the JavaScript, the preview of an Ajuste before it is saved
-   * (#544). */
-  previewAdjustment?: PreviewAdjustment
   /** On Meu gosto, the tab open (#926). */
   tab?: MyTasteTab
 }
@@ -218,7 +203,7 @@ type PersonScreenProps = {
  * opens with how much the filmes knows of her and the one next step
  * (#273); then her Sessões and Notas on the left, and on the right what
  * the Dono acts on: the open questions, the Vetos, and "Afinar" folded
- * (Ajustes, Declarados, Relatos, Acesso). Meu gosto opens with its
+ * (Declarados, Relatos, Como o app escolhe, Acesso). Meu gosto opens with its
  * glance and the setup guide's leftovers (`start`). Every form is a plain
  * POST that comes back to the ficha that posted it (`spot`, `#<spot>`),
  * which says what happened (`notice`, `refusal`, the refused field in
@@ -247,11 +232,11 @@ export function PersonScreen({
   stremio,
   banner,
   children,
-  previewAdjustment,
   tab = 'gosto',
 }: PersonScreenProps) {
   if (page === 'unknown') return <UnknownPerson />
   const own = page !== null && page.person === page.viewer.person
+  const shown = page === null ? null : askable(page)
   return (
     // Meu gosto is one column at every width (#926): two columns of
     // fichas of different heights never ended together.
@@ -262,53 +247,59 @@ export function PersonScreen({
       <ScreenBackLink
         back={own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }}
       />
-      {page === null ? (
+      {shown === null ? (
         <Alert>{PERSON.unavailable}</Alert>
       ) : (
         <PostedAt.Provider
-          value={{ spot, notice, refusal, problem, name: page.name, own }}
+          value={{ spot, notice, refusal, problem, name: shown.name, own }}
         >
-          <ActionForms name={page.name}>
-            <AdjustmentPreviewer.Provider value={previewAdjustment}>
-              <EditingItem initial={editing} saved={saved}>
-                <PersonHeader slug={slug} page={page} own={own} />
-                {own && <MyTasteTabs current={tab} />}
-                <PersonColumns
-                  slug={slug}
-                  page={page}
-                  own={own}
-                  tab={tab}
-                  start={start}
-                  trakt={trakt}
-                  pending={pending}
-                  taste={taste}
-                  shows={
-                    shows && (
-                      <ShowProgress
-                        shows={shows}
-                        where="pessoa"
-                        done={showDone}
-                        finished
-                        slip={own}
-                      />
-                    )
-                  }
-                  programs={programs}
-                  stremio={stremio}
-                  profile={profile}
-                  myData={myData}
-                  push={push}
-                >
-                  {own && children}
-                </PersonColumns>
-              </EditingItem>
-            </AdjustmentPreviewer.Provider>
+          <ActionForms name={shown.name}>
+            <EditingItem initial={editing} saved={saved}>
+              <PersonHeader slug={slug} page={shown} own={own} />
+              {own && <MyTasteTabs current={tab} />}
+              <PersonColumns
+                slug={slug}
+                page={shown}
+                own={own}
+                tab={tab}
+                start={start}
+                trakt={trakt}
+                pending={pending}
+                taste={taste}
+                shows={
+                  shows && (
+                    <ShowProgress
+                      shows={shows}
+                      where="pessoa"
+                      done={showDone}
+                      finished
+                      slip={own}
+                    />
+                  )
+                }
+                programs={programs}
+                stremio={stremio}
+                profile={profile}
+                myData={myData}
+                push={push}
+              >
+                {own && children}
+              </PersonColumns>
+            </EditingItem>
           </ActionForms>
         </PostedAt.Provider>
       )}
       {!own && children}
     </main>
   )
+}
+
+/** A child under 13 is not asked the taste questions (#1299): she does
+ * not read them, and a Dono answering for her would only guess. */
+function askable(page: PersonPage): PersonPage {
+  return page.childAge != null && page.childAge < 13
+    ? { ...page, openQuestions: [] }
+    : page
 }
 
 type PersonColumnsProps = {
@@ -358,7 +349,7 @@ function PersonColumns({
   children,
 }: PersonColumnsProps) {
   const { spot } = useContext(PostedAt)
-  const posted = spot === undefined ? undefined : sectionOfSpot(spot)
+  const posted = spot
   const favorites = (
     <FavoritesSlip
       slug={slug}
@@ -465,8 +456,9 @@ type OwnTabProps = {
 }
 
 /** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
- * her Favoritos, her shows, her Notas, what she said, then her Programas.
- * Ajustes: her Ajustes, Declarados and Relatos, open (#1044). Dados e apps: the connector and the steps she skipped, Stremio
+ * her Favoritos, her shows, her Notas, the open questions and Já vistos,
+ * then her Programas. O que você disse: her Vetos, Declarados and Relatos,
+ * open, with the way to Como o app escolhe (#1300). Dados e apps: the connector and the steps she skipped, Stremio
  * and her package. Avisos: her browsers. Conta: her name, her Perfil, who
  * keeps her, whom she blocks, and last, apart, Excluir minha conta. */
 function OwnTab(props: OwnTabProps) {
@@ -474,9 +466,11 @@ function OwnTab(props: OwnTabProps) {
   switch (tab) {
     case 'gosto':
       return <TasteTab {...props} />
-    case 'afinar':
+    case 'disse':
       return (
         <div className={column}>
+          <ChoiceSettingsRow page={page} />
+          <Vetoes slug={slug} page={page} />
           <RefineParts slug={slug} page={page} />
         </div>
       )
@@ -517,7 +511,7 @@ function TasteTab({
       {favorites}
       {shows}
       {notes}
-      <Taste slug={slug} page={page} />
+      <Taste slug={slug} page={page} vetoes={false} />
       {programs}
     </div>
   )
@@ -880,10 +874,7 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
       <NotesLinks slug={slug} own={own} page={page} />
       {trakt && <TraktStatus state={trakt} />}
       {ratings !== null && ratings.length > 0 && (
-        <>
-          <NotesList slug={slug} own={own} page={page} ratings={ratings} />
-          <NotesMore slug={slug} own={own} page={page} />
-        </>
+        <NotesList slug={slug} own={own} page={page} ratings={ratings} />
       )}
     </Panel>
   )
@@ -937,14 +928,13 @@ function NotesLinks({
 function Pending({ pending }: { pending: number }) {
   const { notes } = PERSON
   return (
-    <p className="flex flex-wrap items-center gap-x-sm">
-      <span className="rounded-pill bg-sticker-orange px-sm font-display text-meta-strong text-on-sticker">
-        {notes.pending(pending)}
-      </span>
-      <a href={QUEUE_PATH} className="text-ink underline underline-offset-3">
+    // A plain notice, not an orange pill (#1299): orange is no state here.
+    <Notice>
+      <span>{notes.pending(pending)}</span>{' '}
+      <a href={QUEUE_PATH} className="text-fg underline underline-offset-3">
         {notes.resolve}
       </a>
-    </p>
+    </Notice>
   )
 }
 
@@ -1012,41 +1002,6 @@ function NotesList({
   )
 }
 
-/** The CSVs of her Notas, as two links, and for an admin the MovieLens
- * word (#274). */
-function NotesMore({
-  slug,
-  own,
-  page,
-}: {
-  slug: string
-  own: boolean
-  page: PersonPage
-}) {
-  const { notes } = PERSON
-  const link =
-    'inline-flex min-h-touch items-center text-ink underline underline-offset-3'
-  return (
-    <div className="flex flex-col gap-2xs">
-      <p className="flex flex-wrap items-center gap-x-sm text-meta text-ink-2">
-        {notes.more}
-        <a href={imdbCsvPath(slug)} className={link}>
-          {notes.download}
-        </a>
-        <span aria-hidden="true">·</span>
-        <a href={letterboxdCsvPath(slug)} className={link}>
-          {notes.downloadLetterboxd}
-        </a>
-      </p>
-      {page.viewer.admin && (
-        <p className="text-meta text-ink-2">
-          {notes.movielens(own, page.name)}
-        </p>
-      )}
-    </div>
-  )
-}
-
 /** A Nota of the rating screen is a Já visto too; the Notas list shows it,
  * so Já vistos leaves it out. The engine's `RATING_SCREEN_SOURCE`. A "Vi,
  * sem nota" of the Galeria's rating mode (#569) has no Nota: it stays. */
@@ -1074,9 +1029,6 @@ function tasteParts(page: PersonPage) {
     ['vistos', PERSON.seen.title, seenOf(page).length],
   ] as const
 }
-
-/** How many elos she moved off normal (the engine lists only those). */
-const changedAdjustments = (page: PersonPage) => page.adjustments.length
 
 /** The one next step of Meu gosto's opening ficha, and where it leads:
  * the queue, then Notas to the goal, then the open questions, else a
@@ -1147,13 +1099,10 @@ function Glance({
 }
 
 /** Meu gosto's fichas that hold something, as a row of links with how
- * many: the page is long, and the Dono comes for one of them. The Ajustes,
- * Declarados and Relatos are in their own tab (#1044). */
+ * many: the page is long, and the Dono comes for one of them. The Vetos,
+ * Declarados and Relatos are in O que você disse (#1300). */
 function Contents({ page }: { page: PersonPage }) {
-  const entries: readonly (readonly [string, string, number])[] = [
-    ...tasteParts(page).filter(([, , n]) => n > 0),
-    ['ajustes', PERSON.adjustments.title, changedAdjustments(page)] as const,
-  ].filter(([, , n]) => n !== 0)
+  const entries = tasteParts(page).filter(([, , n]) => n > 0)
   if (entries.length === 0) return null
   return (
     <nav aria-label={PERSON.contents}>
@@ -1161,7 +1110,7 @@ function Contents({ page }: { page: PersonPage }) {
         {entries.map(([id, title, n]) => (
           <li key={id}>
             <a
-              href={REFINE.has(id) ? myTastePath('afinar', id) : `#${id}`}
+              href={SAID.has(id) ? myTastePath('disse', id) : `#${id}`}
               className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
             >
               {title} <span className="text-ink-2 tabular-nums">{n}</span>
@@ -1174,14 +1123,25 @@ function Contents({ page }: { page: PersonPage }) {
 }
 
 /** The fichas the Afinar fold holds. */
-const REFINE = new Set(['ajustes', 'declarados', 'relatos', 'acesso'])
+const REFINE = new Set(['declarados', 'relatos', 'acesso'])
+
+/** The fichas of Meu gosto's O que você disse (#1300). */
+const SAID = new Set(['vetos', 'declarados', 'relatos'])
 
 /** What the Dono acts on, in that order (#273): the open questions (only
- * when there is one), the Vetos (always: the strongest thing she can say),
- * the Já vistos without a Nota. */
-function Taste({ slug, page }: { slug: string; page: PersonPage }) {
+ * when there is one), the Vetos (always: the strongest thing she can say;
+ * on Meu gosto, in O que você disse), the Já vistos without a Nota. */
+function Taste({
+  slug,
+  page,
+  vetoes = true,
+}: {
+  slug: string
+  page: PersonPage
+  vetoes?: boolean
+}) {
   const { spot } = useContext(PostedAt)
-  const posted = spot === undefined ? undefined : sectionOfSpot(spot)
+  const posted = spot
   return (
     <>
       {/* Only with a question, or right after the last one left: it
@@ -1189,7 +1149,7 @@ function Taste({ slug, page }: { slug: string; page: PersonPage }) {
       {(page.openQuestions.length > 0 || posted === 'perguntas') && (
         <OpenQuestions slug={slug} page={page} />
       )}
-      <Vetoes slug={slug} page={page} />
+      {vetoes && <Vetoes slug={slug} page={page} />}
       {/* A plain slip even while empty, like the Vetos: its add fold is
           the one step to a Já visto (#273). */}
       <Seen slug={slug} page={page} />
@@ -1197,8 +1157,8 @@ function Taste({ slug, page }: { slug: string; page: PersonPage }) {
   )
 }
 
-/** "Afinar", folded: the Ajustes, Declarados, Relatos and Acesso, each
- * with how many it holds on the fold's summary. */
+/** "Afinar", folded: the Declarados, Relatos, Como o app escolhe and
+ * Acesso, each with how many it holds on the fold's summary. */
 function Refine({
   slug,
   page,
@@ -1212,7 +1172,6 @@ function Refine({
   const access = !own && page.viewer.admin && page.access !== undefined
   const reports = hasReports(page)
   const refine: readonly (readonly [string, number])[] = [
-    [PERSON.adjustments.title, changedAdjustments(page)],
     [PERSON.stated.title, page.stated.length],
     ...(reports ? [[PERSON.reports.title, page.reports.length] as const] : []),
     ...(access ? [[PERSON.access.title, 0] as const] : []),
@@ -1232,15 +1191,15 @@ function Refine({
   )
 }
 
-/** The Ajustes, then the Declarados, the Relatos and, for an admin on
- * another Pessoa's page, the Acesso: inside Afinar's fold there, and as
- * Meu gosto's Ajustes tab (#1044). */
+/** The Declarados, the Relatos and, for an admin on another Pessoa's page,
+ * the Acesso: inside Afinar's fold there, with the way to her Como o app
+ * escolhe, and in Meu gosto's O que você disse (#1300). */
 function RefineParts({ slug, page }: Part) {
   const own = page.person === page.viewer.person
   const access = !own && page.viewer.admin && page.access !== undefined
   return (
     <>
-      <Adjustments slug={slug} page={page} />
+      {!own && <ChoiceSettingsRow page={page} />}
       <div className="flex min-w-0 flex-col gap-2xl">
         <Statements
           slug={slug}
@@ -1265,6 +1224,24 @@ function RefineParts({ slug, page }: Part) {
 }
 
 type Part = { slug: string; page: PersonPage }
+
+/** The way to Como o app escolhe, where the elo weights took the place of
+ * the Ajustes (#1300): hers on Meu gosto, another Pessoa's on her page. */
+function ChoiceSettingsRow({ page }: { page: PersonPage }) {
+  const own = page.person === page.viewer.person
+  const { choice } = PERSON
+  return (
+    <p className="text-meta text-ink-2">
+      {own ? choice.ownText : choice.text(page.name)}{' '}
+      <a
+        href={own ? CHOICE_PATH : choicePathOf(page.person)}
+        className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+      >
+        {choice.link}
+      </a>
+    </p>
+  )
+}
 
 /** How many a ficha holds, on its stub. */
 const countOf = (items: readonly unknown[]) => String(items.length)
@@ -1395,7 +1372,11 @@ function LongAnswer({
         label={`${questions.answer}: ${q.text}`}
       >
         <input type="hidden" name="pergunta" value={q.factId} />
-        <TextField name="texto" label={questions.answerText(name)} required />
+        <ActionTextField
+          name="texto"
+          label={questions.answerText(name)}
+          required
+        />
         {q.subject?.startsWith('Q') === true && (
           <SelectField
             name="reacao"
@@ -1445,11 +1426,11 @@ function Vetoes({ slug, page }: Part) {
             label={vetoes.add}
             problem={refused}
           >
-            <TextField
+            <ActionTextField
               name="texto"
               label={vetoes.text}
+              hint={vetoes.textHint}
               placeholder={vetoes.placeholder}
-              required
             />
             <TargetField
               name="alvo"
@@ -1459,184 +1440,12 @@ function Vetoes({ slug, page }: Part) {
             />
             {/* Below a rule, apart from the group pills (#273). */}
             <div className="border-t border-rule pt-xl">
-              <Submit variant="commit">{vetoes.save}</Submit>
+              <Submit variant="primary">{vetoes.save}</Submit>
             </div>
           </ActionForm>
         </FoldRow>
       )}
     </Panel>
-  )
-}
-
-function Adjustments({ slug, page }: Part) {
-  const { adjustments } = PERSON
-  const own = page.person === page.viewer.person
-  const levelOf = (link: string) =>
-    page.adjustments.find((a) => a.link === link)
-  const changed = changedAdjustments(page)
-  return (
-    <Panel
-      id="ajustes"
-      title={adjustments.title}
-      aside={
-        changed > 0 ? adjustments.changed(changed) : adjustments.noneChanged
-      }
-      lead={own ? adjustments.ownLead : adjustments.lead(page.name)}
-    >
-      <SpotStatus id="ajustes" />
-      <p className="text-meta text-ink-2">{adjustments.levelsHint}</p>
-      {own && (
-        <p className="text-meta text-ink-2">
-          {adjustments.choice.text}{' '}
-          <a
-            href={CHOICE_PATH}
-            className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
-          >
-            {adjustments.choice.link}
-          </a>
-        </p>
-      )}
-      {(['people', 'film'] as const).map((group) => (
-        <AdjustmentGroup
-          key={group}
-          group={group}
-          slug={slug}
-          levelOf={levelOf}
-        />
-      ))}
-    </Panel>
-  )
-}
-
-/** One group of Ajustes (the people, the film): a form for each link. */
-function AdjustmentGroup({
-  group,
-  slug,
-  levelOf,
-}: {
-  group: 'people' | 'film'
-  slug: string
-  levelOf: (link: string) => PersonPage['adjustments'][number] | undefined
-}) {
-  const { adjustments } = PERSON
-  return (
-    <section aria-labelledby={`ajustes-${group}`} className="flex flex-col">
-      <h3
-        id={`ajustes-${group}`}
-        className="font-display text-label text-ink-2 uppercase"
-      >
-        {adjustments.groups[group]}
-      </h3>
-      <ul className="flex flex-col">
-        {PERSON.linkGroups[group].map((link) => (
-          <li
-            key={link}
-            id={`ajuste-${link}`}
-            className="scroll-mt-2xl border-rule py-md not-first:border-t"
-          >
-            <AdjustmentForm
-              slug={slug}
-              link={link}
-              legend={adjustments.level(PERSON.links[link])}
-              current={levelOf(link)}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-/** One Ajuste: its four levels. With the JavaScript, a tap on a level
- * shows what it does to her top 10 first, and "Salvar" saves it (#544);
- * "gravado" then shows beside it. Before, "Mudar" posts the form. */
-function AdjustmentForm({
-  slug,
-  link,
-  legend,
-  current,
-}: {
-  slug: string
-  link: PersonPage['adjustments'][number]['link']
-  legend: string
-  current?: PersonPage['adjustments'][number]
-}) {
-  const hydrated = useHydrated()
-  const level = current?.level ?? 'normal'
-  const { pick, panel, shown } = usePreviewedPick(link, level, PERSON.levels)
-  const { spot, notice } = useContext(PostedAt)
-  const stale = useRefusedInPlace()
-  const saved =
-    !stale &&
-    spot === `ajuste-${link}` &&
-    (notice === 'ajustado' || notice === 'igual')
-  return (
-    <ActionForm
-      slug={slug}
-      action="ajustar"
-      className="flex flex-wrap items-end gap-sm"
-    >
-      <input type="hidden" name="elo" value={link} />
-      <LevelPicker
-        legend={legend}
-        saved={saved}
-        level={shown}
-        onPick={hydrated ? pick : undefined}
-      />
-      {!hydrated && <Submit className="">{PERSON.adjustments.change}</Submit>}
-      {panel}
-    </ActionForm>
-  )
-}
-
-/** The four levels of an Ajuste side by side, one marked: radios, so the
- * form posts the marked one without JavaScript. 44px tall, the whole row
- * wide. */
-function LevelPicker({
-  legend,
-  saved,
-  level,
-  onPick,
-}: {
-  legend: string
-  saved: boolean
-  level: string
-  /** A level was tapped: the fieldset's form. */
-  onPick?: (form: HTMLFormElement | null) => void
-}) {
-  return (
-    <fieldset
-      onChange={(event) => onPick?.(event.currentTarget.form)}
-      className="flex min-w-0 flex-1 basis-[240px] flex-col gap-xs"
-    >
-      <legend className="mb-xs font-display text-field-label">
-        {legend}
-        {/* The tick stays on the label's line: no date beside it, which
-            said nothing to the Dono there (#273). */}
-        {saved && (
-          <span className="ml-sm font-body font-normal whitespace-nowrap text-ink-2">
-            <span aria-hidden="true">✓ </span>
-            <span role="status">{PERSON.adjustments.saved}</span>
-          </span>
-        )}
-      </legend>
-      <div className="grid grid-cols-[repeat(4,minmax(max-content,1fr))] rounded-pill border-(length:--border-width-stroke) border-rule bg-surface p-0.75">
-        {Object.entries(PERSON.levels).map(([value, label]) => (
-          <label key={value} className="flex">
-            <input
-              type="radio"
-              name="nivel"
-              value={value}
-              defaultChecked={value === level}
-              className="peer sr-only"
-            />
-            <span className="flex min-h-touch flex-1 cursor-pointer items-center justify-center rounded-pill px-xs font-display text-control whitespace-nowrap text-ink-2 select-none peer-checked:bg-surface-2 peer-checked:font-bold peer-checked:text-ink peer-checked:ring-2 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
-              {label}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   )
 }
 
@@ -1752,7 +1561,9 @@ function StatementItem({
             <span className="font-display text-label text-ink-2 uppercase">
               {origin}
             </span>
-            <span className="text-meta text-ink-2">{PERSON.edit.readOnly}</span>
+            <span className="text-meta text-ink-2">
+              {PERSON.edit.readOnly(origin === PERSON.fromFeedback)}
+            </span>
           </span>
         }
       >
@@ -1795,7 +1606,7 @@ function AddStatement({
         label={copy.add}
         problem={refused}
       >
-        <TextField name="texto" label={PERSON.text} required />
+        <ActionTextField name="texto" label={PERSON.text} required />
         <TargetField
           name="alvo"
           label={PERSON.statementTarget}
@@ -1807,7 +1618,7 @@ function AddStatement({
           label={PERSON.reaction}
           options={REACTION_OPTIONS}
         />
-        <TextField name="fonte" label={PERSON.source} hint={hint} />
+        <ActionTextField name="fonte" label={PERSON.source} hint={hint} />
         <Submit variant="commit">{PERSON.save}</Submit>
       </ActionForm>
     </FoldRow>
@@ -1866,7 +1677,7 @@ function Seen({ slug, page }: Part) {
               formValue={(n) => `${n}/10`}
               none={PERSON.noRating}
             />
-            <TextField name="fonte" label={PERSON.source} hint={hint} />
+            <ActionTextField name="fonte" label={PERSON.source} hint={hint} />
             <Submit variant="commit">{PERSON.save}</Submit>
           </ActionForm>
         </FoldRow>
@@ -1897,7 +1708,7 @@ function SeenFold({
   const open =
     editingIn(items) ||
     items.some((s) => s.factId === saved) ||
-    (spot !== undefined && sectionOfSpot(spot) === 'vistos')
+    (spot !== undefined && spot === 'vistos')
   return (
     <FoldRow summary={PERSON.seen.list(items.length)} open={open || undefined}>
       {list}
@@ -1964,7 +1775,7 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
         <>
           <p>{copy.none}</p>
           <ActionForm slug={slug} action="dar-acesso" label={copy.grant}>
-            <TextField
+            <ActionTextField
               type="email"
               name="email"
               label={copy.email}
@@ -2364,7 +2175,7 @@ const targetOf = (id: string | null, label: string | null): Target | null =>
 function StatementFields({ s }: { s: Statement }) {
   return (
     <>
-      <TextField
+      <ActionTextField
         name="texto"
         label={PERSON.text}
         required
@@ -2383,7 +2194,7 @@ function StatementFields({ s }: { s: Statement }) {
         options={REACTION_OPTIONS}
         defaultValue={s.reaction ?? ''}
       />
-      <TextField
+      <ActionTextField
         name="fonte"
         label={PERSON.source}
         hint={PERSON.edit.sourceHint}
@@ -2406,10 +2217,10 @@ function VetoFields({
   const { vetoes } = PERSON
   return (
     <>
-      <TextField
+      <ActionTextField
         name="texto"
         label={vetoes.text}
-        required
+        hint={vetoes.textHint}
         defaultValue={v.text}
       />
       <TargetField
@@ -2439,7 +2250,7 @@ function SeenFields({ s }: { s: SeenItem }) {
         defaultValue={s.rating === null ? null : Math.round(s.rating * 2)}
         none={PERSON.noRating}
       />
-      <TextField
+      <ActionTextField
         name="fonte"
         label={PERSON.source}
         hint={PERSON.edit.sourceHint}

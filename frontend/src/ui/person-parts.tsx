@@ -180,7 +180,7 @@ export const useRefusedInPlace = () =>
   (useContext(RefusedIn)?.form ?? null) !== null
 
 /** The field of the `ActionForm` around that its action would refuse, and
- * what to say under it: `TextField` and `SelectField` read it. */
+ * what to say under it: `ActionTextField` and `SelectField` read it. */
 const ProblemIn = createContext<FieldProblem | null>(null)
 
 /** A field's `aria-invalid`, `aria-describedby` and the text under it, when
@@ -268,6 +268,9 @@ export function ActionForm({
       method="post"
       action={`/pessoas/${encodeURIComponent(slug)}/acao`}
       aria-label={label}
+      // `formProblem` says what is wrong in Portuguese, under the field: no
+      // browser bubble in English (#1275).
+      noValidate
       onSubmit={(event) => {
         const found = formProblem(new FormData(event.currentTarget))
         setProblem(found)
@@ -432,12 +435,12 @@ export function Disclosure({
     >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm px-3 py-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
-        {/* The drawn +, a × while open: the fold's state not by colour.
+        {/* The drawn chevron, turned up while open: the fold's state not by colour.
          * Only its own fold turns it: a group variant would match any open
          * fold around this one too. */}
         <Icon
-          name="plus"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
+          name="chevron"
+          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
       </summary>
       <div className="border-t border-rule p-xl">{children}</div>
@@ -447,7 +450,7 @@ export function Disclosure({
 
 const control = `${FIELD} w-full`
 
-export function TextField({
+export function ActionTextField({
   name,
   label,
   hint,
@@ -514,12 +517,15 @@ export function SelectField({
   hint,
   options,
   defaultValue,
+  onChange,
 }: {
   name: string
   label: string
   hint?: string
   options: readonly { value: string; label: string }[]
   defaultValue?: string
+  /** A step was picked: the select itself (the elo's preview, #1300). */
+  onChange?: (select: HTMLSelectElement) => void
 }) {
   const { error, aria } = useFieldProblem(name)
   return (
@@ -528,6 +534,7 @@ export function SelectField({
         {...aria}
         name={name}
         defaultValue={defaultValue}
+        onChange={(event) => onChange?.(event.currentTarget)}
         className={control}
       >
         {options.map(({ value, label: text }) => (

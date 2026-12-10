@@ -15,6 +15,7 @@ import { nominateFilm, nominationCheck, type Engine } from '@filmes/engine'
 import { field } from '#/content/form-fields'
 import {
   nominatePath,
+  YOUR_NOMINATION,
   type LinkNominateReply,
 } from '#/content/nominate-address'
 import {
@@ -85,7 +86,19 @@ export async function nominateCheckAnswer(
     viewer,
   )
   if (!link?.selected) return {}
-  return nominationRefusals(engine, link.session, link.selected.person, films)
+  const refusals = await nominationRefusals(
+    engine,
+    link.session,
+    link.selected.person,
+    films,
+  )
+  // Her own Indicação is already in: it offers no Indicar (#1298).
+  const asked = new Set(films)
+  const yours = link.films.filter((f) => f.nomination?.yours && asked.has(f.id))
+  return {
+    ...refusals,
+    ...Object.fromEntries(yours.map((f) => [f.id, YOUR_NOMINATION])),
+  }
 }
 
 const wantsJson = (request: Request) =>

@@ -6,16 +6,6 @@ import {
 } from '#/content/person-action'
 import { PEOPLE } from './people.copy'
 
-type Link =
-  | 'director'
-  | 'writer'
-  | 'cast'
-  | 'series'
-  | 'genre'
-  | 'cinematography'
-  | 'producer'
-  | 'creator'
-type Level = 'none' | 'low' | 'normal' | 'high'
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
 type Strength = 'strong' | 'moderate' | 'weak' | 'guess'
 
@@ -54,8 +44,8 @@ export const PERSON = {
   ownName: (name: string, aliases: readonly string[]) => {
     const others = namesOnly(aliases)
     return others.length === 0
-      ? `Nas Sessões, você é ${name}.`
-      : `Nas Sessões, você é ${name} (também ${others.join(', ')}).`
+      ? `Seu nome nas Sessões: ${name}`
+      : `Seu nome nas Sessões: ${name} (também ${others.join(', ')})`
   },
   glance: {
     title: 'Seu gosto em uma olhada',
@@ -128,7 +118,7 @@ export const PERSON = {
       ask: (name: string) => `Pedir um filme com ${name}`,
     },
   },
-  /** The fold of what fine-tunes her taste: Ajustes, Declarados, Relatos,
+  /** The fold of what fine-tunes her taste: Declarados, Relatos,
    * Acesso. */
   refine: (titles: readonly string[]) => listed(titles),
   sessions: {
@@ -137,12 +127,13 @@ export const PERSON = {
     satisfaction: (name: string, value: number, n: number) => {
       const how =
         value >= 0.75
-          ? 'tem saído contente'
+          ? 'gostou'
           : value >= 0.5
-            ? 'tem saído mais ou menos'
-            : 'tem saído sem gostar muito'
-      const of = n === 1 ? 'da última Sessão' : `das últimas ${n} Sessões`
-      return `${name} ${how} ${of} em que disse o que achou.`
+            ? 'achou mais ou menos'
+            : 'não gostou muito'
+      return n === 1
+        ? `Na última Sessão em que disse o que achou, ${name} ${how}.`
+        : `Nas últimas ${n} Sessões em que disse o que achou, ${name} ${how}, em média.`
     },
     noReaction: (name: string) =>
       `${name} ainda não disse o que achou de nenhuma.`,
@@ -186,14 +177,11 @@ export const PERSON = {
     rate: 'Dar notas',
     /** Her Diário (#593), beside Dar notas. */
     diary: 'Diário',
-    // The page's own title (#274): "De outro site" there is IMDb, Simkl and
-    // TV Time only.
-    import: 'Importar Notas',
+    // The page's own title (#274, #1301): each app's card brings in and
+    // takes away.
+    import: 'Importar e exportar',
     /** Her Estatísticas page (#620). */
     stats: 'Estatísticas',
-    more: 'Baixar as Notas:',
-    download: 'CSV do IMDb',
-    downloadLetterboxd: 'CSV do Letterboxd',
     /** Each Nota of the list: change it on Dar notas, or take it out. */
     change: 'Mudar',
     changeLabel: (title: string) => `Mudar a Nota de ${title}`,
@@ -206,18 +194,12 @@ export const PERSON = {
       link: (connected: boolean) =>
         connected ? 'ver a conexão' : 'Conectar o Trakt',
     },
-    /** For an admin: why and where the CSVs go (#274, #276). Without a
-     * number: the page's one count is her scale's (#1230). */
-    movielens: (own: boolean, name: string) =>
-      own
-        ? `Para levar as suas Notas a outro serviço. No MovieLens, o CSV do IMDb entra em Import or Export Data, como avaliações do IMDb. No Letterboxd, o outro CSV leva as Notas e os Já vistos ao seu diário, pelo import de dados.`
-        : `Para levar as Notas de ${name} a outro serviço. No MovieLens, o CSV do IMDb entra em Import or Export Data, como avaliações do IMDb. No Letterboxd, o outro CSV leva as Notas e os Já vistos ao diário de ${name}, pelo import de dados.`,
     retry: 'Baixar de novo:',
     retryImdb: 'CSV do IMDb',
     retryLetterboxd: 'CSV do Letterboxd',
     pending: (n: number) =>
       n === 1 ? '1 filme espera você' : `${n} filmes esperam você`,
-    resolve: 'Resolver na fila',
+    resolve: 'resolver na fila',
     /** The list's fold, without a number: the list holds every Nota in
      * force, and the page's one count is her scale's (#1230). */
     list: 'Ver as Notas, uma a uma',
@@ -270,8 +252,10 @@ export const PERSON = {
     filmFixed: 'Para trocar o filme, tire este Já visto e ponha o certo.',
     /** The Fonte of an edit: left empty, the one it had stays. */
     sourceHint: 'de onde veio; em branco, fica a de antes',
-    /** Why an imported item has no "Editar", for a screen reader. */
-    readOnly: 'corrija na origem',
+    /** Why an item that came from elsewhere has no "Editar": where it
+     * changes (#1299). */
+    readOnly: (fromSession: boolean) =>
+      fromSession ? 'mude em Contar como foi' : 'mude no site de onde veio',
   },
   remove: 'Tirar',
   removeLabel: (what: string) => `Tirar ${what}`,
@@ -284,7 +268,7 @@ export const PERSON = {
   save: 'Salvar',
   saving: 'Salvando…',
   imported: 'importado',
-  fromFeedback: 'do Feedback',
+  fromFeedback: 'de uma Sessão',
   /** What a save or a Tirar did, by the ficha that posted it (#273):
    * "Veto gravado.", not where the file is. */
   savedIn: {
@@ -321,7 +305,6 @@ export const PERSON = {
     ({
       gravado: 'Salvo.',
       igual: 'Já estava assim.',
-      ajustado: 'Ajuste salvo.',
       removido: 'Tirado.',
       editado: 'Editado.',
       pulada: 'Pergunta pulada. Ela volta uma vez, quando o assunto aparecer.',
@@ -406,38 +389,19 @@ export const PERSON = {
     add: 'Acrescentar Veto',
     text: 'O Veto, como foi dito',
     placeholder: 'ex.: nunca vê terror',
+    /** The phrase is optional once the target is there (#1275). */
+    textHint: 'Opcional. Sem ela, o Veto fica “nunca mais”.',
     /** The new Veto's button names what it saves (#1239). */
     save: 'Salvar Veto',
   },
-  adjustments: {
-    title: 'Ajustes',
-    lead: (name: string) =>
-      `O quanto conta, para ${name}, um filme ter a mesma direção, o mesmo elenco ou o mesmo gênero de outro. O que foi dito sobre um nome continua valendo.`,
-    ownLead:
-      'O quanto conta, para você, um filme ter a mesma direção, o mesmo elenco ou o mesmo gênero de outro. O que você disse sobre um nome continua valendo.',
-    /** What each level does, one line (#273), with the steps' names of
-     * Como o app escolhe (#1044). */
-    levelsHint:
-      'Não conta: essa ligação não pesa · Menos: conta metade e pesa como motivo mais fraco · Mais: conta uma vez e meia',
-    /** Como o app escolhe sets the same elos for the list (#1044): which
-     * one wins, and the way there. */
-    choice: {
-      text: 'Como o app escolhe dá o peso de cada ligação na lista; o Ajuste vale em cima dele, só para o seu gosto.',
-      link: 'Ver Como o app escolhe',
-    },
-    /** The two groups of Ajustes (#273): who made the film, and what it
-     * is. */
-    groups: {
-      people: 'Pessoas do filme',
-      film: 'Do filme',
-    },
-    changed: (n: number) =>
-      n === 1 ? '1 fora do padrão' : `${n} fora do padrão`,
-    noneChanged: 'todos no padrão',
-    /** Beside the Ajuste just saved, after its ✓. */
-    saved: 'Ajuste salvo',
-    level: (link: string) => `Ajuste de ${link}`,
-    change: 'Mudar',
+  /** The way to Como o app escolhe, where the elo weights took the place
+   * of the Ajustes (#1300). */
+  choice: {
+    ownText:
+      'Quanto pesa ter a mesma direção, o mesmo elenco ou o mesmo gênero de um filme de que você gostou fica em Como o app escolhe.',
+    text: (name: string) =>
+      `Quanto pesa, para ${name}, ter a mesma direção, o mesmo elenco ou o mesmo gênero de um filme de que gostou fica em Como o app escolhe.`,
+    link: 'Ver Como o app escolhe',
   },
   stated: {
     title: 'Declarados',
@@ -481,35 +445,6 @@ export const PERSON = {
     revoking: 'Tirando…',
   },
 
-  /** The Ajustes, in their two groups (#273): who made the film, then
-   * what the film is. */
-  links: {
-    director: 'direção',
-    writer: 'roteiro',
-    cast: 'elenco',
-    cinematography: 'fotografia',
-    producer: 'produção',
-    creator: 'criação',
-    series: 'série',
-    genre: 'gênero',
-  } satisfies Record<Link, string>,
-  linkGroups: {
-    people: [
-      'director',
-      'writer',
-      'cast',
-      'cinematography',
-      'producer',
-      'creator',
-    ],
-    film: ['series', 'genre'],
-  } satisfies Record<'people' | 'film', readonly Link[]>,
-  levels: {
-    none: 'Não conta',
-    low: 'Menos',
-    normal: 'Padrão',
-    high: 'Mais',
-  } satisfies Record<Level, string>,
   reactions: {
     love: 'ama',
     like: 'gosta de',

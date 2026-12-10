@@ -90,7 +90,7 @@ export interface ShowMatch extends FilmRef {
 export interface EntityMatch {
   readonly id: string
   readonly label: string
-  /** The content links it has in the Catálogo (an Ajuste's or a Declarado's
+  /** The content links it has in the Catálogo (a Declarado's
    * link), in `LINK_PREDICATE` order. */
   readonly links: ReadonlyArray<Link>
   /** How many films it is linked to through them. */

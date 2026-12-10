@@ -15,7 +15,7 @@ import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import type { Candidate } from '../candidates.ts'
 import type { Mood } from '../moods.ts'
-import type { Level, Link } from '../../evidence/strength.ts'
+import type { Link } from '../../evidence/strength.ts'
 import type { Tag } from '../tag-vocabulary.ts'
 import type { SliderName } from '../panel/index.ts'
 
@@ -50,20 +50,22 @@ export interface Round {
   readonly yearAsked?: boolean
   /** The Session being redone, which the Trocado recente leaves out. */
   readonly session?: string
-  /** A level for one Pessoa's link in place of her Ajuste, unsaved: the
-   * preview of an Ajuste (#544). */
-  readonly adjustment?: AdjustmentOverride
+  /** Each Presente's elo weights off the default (#1300), by slug: they
+   * weigh only her own Evidências. A Presente without an entry, or an elo
+   * she left at the default, takes `[path.weight]`. */
+  readonly linkWeights?: ReadonlyMap<string, Readonly<Record<string, number>>>
   /** A Wikidata genre's label as an Evidência line says it (#1034,
    * #1058): null when it has no Portuguese words, and the line is left
    * out. Without it, the label as it is. */
   readonly genreLabel?: GenreLabel
 }
 
-/** One Pessoa's link at a level she has not saved. */
-export interface AdjustmentOverride {
+/** One Pessoa's elo at a weight she has not saved: the preview of an elo
+ * weight (#544, #1300). */
+export interface LinkWeightOverride {
   readonly person: string
   readonly link: Link
-  readonly level: Level
+  readonly weight: number
 }
 
 /** The Escala of a Presente of the round. */

@@ -120,6 +120,36 @@ const PATHS = {
       <path d="M10.25 11v5.5M13.75 11v5.5" />
     </>
   ),
+  // Compartilhar, as the iPhone draws it: a tray with an arrow out of it,
+  // for the steps of "Instalar o app" (#1302).
+  share: (
+    <>
+      <path d="M12 3.75v11M8.25 7.5L12 3.75l3.75 3.75" />
+      <path d="M8.5 10.5H7a1.5 1.5 0 0 0-1.5 1.5v6.75A1.5 1.5 0 0 0 7 20.25h10a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-1.5" />
+    </>
+  ),
+  // Adicionar à Tela de Início: a plus in a rounded square.
+  addToHome: (
+    <>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="3" />
+      <path d="M12 8.5v7M8.5 12h7" />
+    </>
+  ),
+  // An Android browser's menu: three dots, one over the other.
+  menuVertical: (
+    <>
+      <circle cx="12" cy="6" r="1.25" />
+      <circle cx="12" cy="12" r="1.25" />
+      <circle cx="12" cy="18" r="1.25" />
+    </>
+  ),
+  // Instalar o app: an arrow down onto a phone's home screen.
+  install: (
+    <>
+      <rect x="6.5" y="3.5" width="11" height="17" rx="2" />
+      <path d="M12 7.5v6.5M9.25 11.25L12 14l2.75-2.75M10.5 17.5h3" />
+    </>
+  ),
 } as const
 
 export type IconName = keyof typeof PATHS

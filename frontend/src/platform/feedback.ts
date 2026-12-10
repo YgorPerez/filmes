@@ -352,8 +352,6 @@ export async function feedbackCorrection(
 /** Why the engine refused the Feedback. */
 function refusalOf(outcome: { output: ErrorOutput }): FeedbackRefusal {
   switch (outcome.output.error.code) {
-    case 'closed_session':
-      return 'fechada'
     case 'unknown_film':
       return 'desconhecido'
     case 'ambiguous_film':
@@ -393,7 +391,8 @@ function searchCatalog(
 /** `POST /feedback/<sessao>/enviar`: records the form's Feedback as the
  * logged-in Dono and goes to the Sessão (`?feito=contada`), or back to the
  * form saying why not (`?erro=`); a Sessão gone shows its page's own
- * notice. The Catálogo search (its button, or Enter in its field) records
+ * notice, and one another Dono told first, its Cartaz
+ * (`?feito=ja-contada`, #1287). The Catálogo search (its button, or Enter in its field) records
  * nothing: `searchCatalog`. Only a Dono, and only a form of this site
  * (the `Origin`, as the logout checks): the page gate does not cover this
  * route. */
@@ -426,6 +425,10 @@ export async function feedbackAction(
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'unknown_session')
       return seeOther(sessionPath(session))
+    // Another Dono told it first: her Cartaz says who, and the way to
+    // change it (#1287).
+    if (outcome.output.error.code === 'closed_session')
+      return seeOther(`${sessionPath(session)}?feito=ja-contada`)
     return seeOther(
       `${feedbackPath(session)}?erro=${refusalOf(outcome)}${again}`,
     )

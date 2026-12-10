@@ -30,9 +30,6 @@ const IARA: PersonPage = {
       factId: 'vetos:1',
     },
   ],
-  adjustments: [
-    { link: 'cast', level: 'none', date: '2026-11-18', factId: 'ajustes:1' },
-  ],
   stated: [
     {
       text: 'adoro os filmes dela',
@@ -181,8 +178,8 @@ const posted = (form: Element | null, person = 'iara') => {
 const region = (canvasElement: HTMLElement, name: string) =>
   within(canvasElement).getByRole('region', { name })
 
-/** Opens Afinar, the fold another Pessoa's Ajustes, Declarados, Relatos
- * and Acesso sit in. */
+/** Opens Afinar, the fold another Pessoa's Declarados, Relatos, way to
+ * Como o app escolhe and Acesso sit in. */
 const openRefine = (canvasElement: HTMLElement) =>
   userEvent.click(
     canvasElement.ownerDocument.querySelector('#afinar > summary')!,
@@ -252,23 +249,20 @@ async function openQuestions(canvasElement: HTMLElement) {
   }
 }
 
-/** Her Notas slip on another Pessoa's page: the import, the CSVs and her
- * Estatísticas; the rating queue and where the CSVs go are not here. */
+/** Her Notas slip on another Pessoa's page: Importar e exportar (where the
+ * CSVs are now, #1301) and her Estatísticas; the rating queue is not
+ * here, nor any CSV. */
 async function notesSlip(canvasElement: HTMLElement) {
   const notes = within(region(canvasElement, PERSON.notes.title))
   for (const [name, href] of [
     [PERSON.notes.import, '/pessoas/iara/importar'],
-    [PERSON.notes.download, '/exportar/imdb.csv?pessoa=iara'],
-    [PERSON.notes.downloadLetterboxd, '/exportar/letterboxd.csv?pessoa=iara'],
     [PERSON.notes.stats, '/pessoas/iara/estatisticas'],
   ] as const)
     await expect(notes.getByRole('link', { name })).toHaveAttribute(
       'href',
       href,
     )
-  await expect(
-    notes.queryByText(PERSON.notes.movielens(false, 'Iara')),
-  ).toBeNull()
+  await expect(notes.queryByRole('link', { name: /CSV/ })).toBeNull()
   for (const name of [PERSON.notes.rate, PERSON.notes.diary])
     await expect(notes.queryByRole('link', { name })).toBeNull()
   // On the 1 to 10 scale she gives them on.
@@ -294,20 +288,15 @@ async function layout(canvasElement: HTMLElement) {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   await expect(refine.open).toBe(false)
-  for (const title of [
-    PERSON.adjustments.title,
-    PERSON.stated.title,
-    PERSON.reports.title,
-  ])
+  for (const title of [PERSON.stated.title, PERSON.reports.title])
     await expect(refine.contains(region(canvasElement, title))).toBe(true)
   await expect(
     refine.contains(region(canvasElement, PERSON.vetoes.title)),
   ).toBe(false)
+  // Her elo weights are on her Como o app escolhe (#1300).
   await expect(
-    within(region(canvasElement, PERSON.adjustments.title)).getByText(
-      PERSON.adjustments.lead('Iara'),
-    ),
-  ).toBeInTheDocument()
+    within(refine).getByRole('link', { name: PERSON.choice.link }),
+  ).toHaveAttribute('href', '/meu-gosto/como-escolhe?pessoa=iara')
   const folds = [...canvasElement.querySelectorAll('details')]
   await expect(folds.length).toBeGreaterThan(0)
   for (const fold of folds)
@@ -399,11 +388,10 @@ export const AnotherPerson: Story = {
       name: PERSON.notes.title,
     })
     await expect(within(notes).getByText(PREDICTION_ERROR)).toBeVisible()
+    // The CSVs are on Importar e exportar (#1301).
     await expect(
-      within(notes).getByRole('link', {
-        name: PERSON.notes.downloadLetterboxd,
-      }),
-    ).toHaveAttribute('href', '/exportar/letterboxd.csv?pessoa=iara')
+      within(notes).getByRole('link', { name: PERSON.notes.import }),
+    ).toHaveAttribute('href', '/pessoas/iara/importar')
     // From the ruler's minimum on, no rating mode for her (#571).
     await expect(
       within(canvasElement).queryByRole('link', {
@@ -424,10 +412,8 @@ export const NextStepImport: Story = {
     await expect(
       canvas.getByRole('link', { name: PERSON.summary.steps.import('Iara') }),
     ).toHaveAttribute('href', '/pessoas/iara/importar')
-    // No CSV without a Nota, and how to get some.
+    // How to get some Notas.
     const notes = within(region(canvasElement, PERSON.notes.title))
-    for (const name of [PERSON.notes.download, PERSON.notes.downloadLetterboxd])
-      await expect(notes.queryByRole('link', { name })).toBeNull()
     await expect(
       notes.getByText(PERSON.notes.empty(false, 'Iara')),
     ).toBeVisible()
@@ -575,13 +561,12 @@ export const MyTaste: Story = {
     await expect(
       canvas.getByRole('heading', { level: 1, name: PERSON.myTaste }),
     ).toBeVisible()
-    // Her Notas, with Dar notas, the Diário, her import and her CSV.
+    // Her Notas, with Dar notas, the Diário and Importar e exportar.
     const notes = within(region(canvasElement, PERSON.notes.title))
     for (const [name, href] of [
       [PERSON.notes.rate, '/meu-gosto/notas'],
       [PERSON.notes.diary, '/diario'],
       [PERSON.notes.import, '/meu-gosto/importar'],
-      [PERSON.notes.download, '/exportar/imdb.csv?pessoa=bruno'],
     ] as const)
       await expect(notes.getByRole('link', { name })).toHaveAttribute(
         'href',
@@ -653,6 +638,23 @@ export const MyTasteKeeperTakenAway: Story = {
   },
 }
 
+/** O que você disse (#1300): her Vetos, Declarados and Relatos, where the
+ * Ajustes tab was, with the way to Como o app escolhe. */
+export const MyTasteSaid: Story = {
+  args: { ...MyTaste.args, tab: 'disse' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const title of [PERSON.vetoes.title, PERSON.stated.title])
+      await expect(region(canvasElement, title)).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: PERSON.choice.link }),
+    ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
+    await expect(
+      canvas.getByRole('link', { name: 'Você disse' }),
+    ).toHaveAttribute('aria-current', 'page')
+  },
+}
+
 export const MyTasteData: Story = {
   args: { ...MyTaste.args, tab: 'dados' },
 }
@@ -693,12 +695,6 @@ export const AdminGrantsAccess: Story = {
       kind: 'grant',
       email: 'iara@example.org',
     })
-    // An admin is told where the CSVs go.
-    await expect(
-      within(region(canvasElement, PERSON.notes.title)).getByText(
-        PERSON.notes.movielens(false, 'Iara'),
-      ),
-    ).toBeVisible()
   },
 }
 
@@ -876,31 +872,6 @@ export const EditedItem: Story = {
       PERSON.edit.saved,
     )
     await expect(canvas.queryByText(PERSON.notices('Iara').editado)).toBeNull()
-  },
-}
-
-/** An Ajuste tapped: "gravado" beside it. */
-export const AdjustmentSaved: Story = {
-  args: { notice: 'ajustado', spot: 'ajuste-cast' },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const cast = canvas.getByRole('group', {
-      name: new RegExp(`^${PERSON.adjustments.level(PERSON.links.cast)}`),
-    })
-    await expect(within(cast).getByRole('status')).toHaveTextContent(
-      PERSON.adjustments.saved,
-    )
-    await expect(canvas.getAllByRole('status')).toHaveLength(1)
-    // The level she has is the one picked; an elo she never moved is normal.
-    await expect(
-      within(cast).getByRole('radio', { name: PERSON.levels.none }),
-    ).toBeChecked()
-    const director = canvas.getByRole('group', {
-      name: new RegExp(`^${PERSON.adjustments.level(PERSON.links.director)}`),
-    })
-    await expect(
-      within(director).getByRole('radio', { name: PERSON.levels.normal }),
-    ).toBeChecked()
   },
 }
 

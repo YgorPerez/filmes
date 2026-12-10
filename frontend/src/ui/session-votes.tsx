@@ -17,6 +17,7 @@ import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, PostFailed } from './kit/status'
+import { CHOSEN_PRESSED } from './ds/chosen'
 import { Notice } from './ds/notice'
 import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
@@ -1540,33 +1541,29 @@ function RestartAsk({
 }
 
 /** The options of a recap row, in the buttons' order and with their
- * glyphs. Chosen, the two "vi" look like the JÁ VI stamp, and Sim is the
- * velvet's tint, not its fill: the recap's one filled velvet is its foot,
- * Pôr em ordem or Enviar votos (The One Velvet Rule, #1214). */
+ * glyphs. The chosen one has the one chosen look (`ds/chosen.ts`, #1283):
+ * it is her answer, not an action, so the foot stays the one velvet
+ * button. */
 const CHOICES = [
   {
     vote: 'no',
     label: VOTES.no,
     icon: 'close',
-    on: 'border-excluded bg-excluded text-on-excluded',
   },
   {
     vote: 'dislike',
     label: VOTES.recapDisliked,
     icon: 'thumbsDown',
-    on: 'border-fg bg-raised text-fg',
   },
   {
     vote: 'like',
     label: VOTES.recapLiked,
     icon: 'eyeCheck',
-    on: 'border-fg bg-raised text-fg',
   },
   {
     vote: 'yes',
     label: VOTES.yes,
     icon: 'heart',
-    on: 'border-brand-ink bg-brand-tint text-brand-ink',
   },
 ] as const
 
@@ -1621,8 +1618,8 @@ function RecapRow({
   )
 }
 
-/** One way of the recap's switch, its glyph over its word, filled in its
- * colour when chosen. */
+/** One way of the recap's switch, its glyph over its word, in the chosen
+ * look when chosen. */
 function RecapChoice({
   choice,
   chosen,
@@ -1640,7 +1637,7 @@ function RecapChoice({
       aria-pressed={chosen}
       disabled={sending}
       onClick={() => onChange(choice.vote)}
-      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 px-2xs py-xs text-center text-caption leading-tight disabled:cursor-default disabled:opacity-60 ${chosen ? `${choice.on} font-bold` : 'border-transparent text-fg-2 hover:text-fg'}`}
+      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 border-transparent px-2xs py-xs text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 aria-pressed:hover:text-on-brand ${CHOSEN_PRESSED}`}
     >
       <Icon name={choice.icon} className="size-[18px]" />
       {choice.label}

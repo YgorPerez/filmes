@@ -94,13 +94,12 @@ describe('the Nova Sessão form, what it posts', () => {
     )
     await user.type(screen.getByLabelText(copy.since, { exact: false }), '1980')
     await user.type(screen.getByLabelText(copy.until, { exact: false }), '2000')
-    await user.selectOptions(screen.getByLabelText(copy.child), '7')
     await user.type(
       screen.getByLabelText(copy.triggers, { exact: false }),
       'animal morre',
     )
     // On by default (#996): a tap turns it off.
-    await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
+    await user.click(screen.getByRole('radio', { name: copy.unseenToo }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
     await user.click(screen.getByRole('checkbox', { name: copy.noViolence }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
@@ -122,7 +121,6 @@ describe('the Nova Sessão form, what it posts', () => {
         maxDuration: 100,
         since: 1980,
         until: 2000,
-        child: 7,
         triggers: ['animal morre'],
         unseen: false,
         noSlow: true,
@@ -211,7 +209,7 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       ['Terror', 2],
       ['tenso', 1],
       ['pra rir', 2],
-      ['Anos 90', 1],
+      ['Anos 1990', 1],
     ])
 
     expect(posted(form)).toEqual({
@@ -230,7 +228,7 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
     expect(adjustCount()).toBe(5)
     // The bar names each filter as the sheet does (#1239).
     expect(night()).toEqual(
-      expect.arrayContaining(['Drama', 'sem Terror', 'Anos 90']),
+      expect.arrayContaining(['Drama', 'sem Terror', 'Anos 1990']),
     )
   })
 
@@ -276,7 +274,6 @@ describe('the Nova Sessão form, Mais opções (#346)', () => {
     const { user } = show()
     await openAdjust(user)
     const shapes = [
-      copy.unseen,
       copy.noSlow,
       copy.noViolence,
       copy.noSad,
@@ -312,11 +309,19 @@ describe('the Nova Sessão form, the Série and refusals', () => {
     expect(posted(form)).toMatchObject({ ok: { seriesOrder: 'off' } })
   })
 
-  it('offers a child with no age (only “livre”)', async () => {
-    const { user, form } = show()
-    await openAdjust(user)
-    await user.selectOptions(screen.getByLabelText(copy.child), '0')
+  it('takes an age the sentence read on its chips, or off (#1276)', async () => {
+    const form = showDraft({
+      fields: { attendees: ['bruno'], rule: 'default', child: 7 },
+      reading: null,
+    })
+    const user = userEvent.setup({ delay: null })
+    const ages = within(
+      screen.getByRole('radiogroup', { name: copy.youngestAge }),
+    )
+    await user.click(ages.getByRole('radio', { name: 'L' }))
     expect(posted(form)).toMatchObject({ ok: { child: 0 } })
+    await user.click(ages.getByRole('radio', { name: copy.childNone }))
+    expect(posted(form)).toMatchObject({ ok: { child: false } })
   })
 
   it('refuses “o gosto de uma Pessoa” for someone who is not a Presente', async () => {
@@ -523,7 +528,7 @@ describe('the Programas (#402)', () => {
     reading: null,
   }
 
-  it('keeps an age the chips do not offer among them', () => {
+  it('keeps an age the chips do not offer among them, in order', () => {
     showDraft({ ...CHILD_NIGHT, fields: { ...CHILD_NIGHT.fields, child: 7 } })
     const ages = within(
       screen.getByRole('radiogroup', { name: copy.youngestAge }),
@@ -531,6 +536,40 @@ describe('the Programas (#402)', () => {
     expect(
       (ages.getByRole('radio', { name: '7' }) as HTMLInputElement).checked,
     ).toBe(true)
+    expect(
+      ages.getAllByRole('radio').map((r) => r.closest('label')?.textContent),
+    ).toEqual(['L', '7', '10', '12'])
+  })
+
+  it('is the one child control, on the youngest child’s age (#1276)', () => {
+    const options = {
+      ...OPTIONS,
+      people: [
+        ...OPTIONS.people,
+        { person: 'teo', name: 'Teo', owner: false, childAge: 9 },
+      ],
+    }
+    const fields = { ...CHILD_NIGHT.fields, attendees: ['bruno', 'teo'] }
+    render(
+      <NewSession
+        options={options}
+        draft={{ ...CHILD_NIGHT, fields: { ...fields, child: 9 } }}
+      />,
+    )
+    const ages = within(
+      screen.getByRole('radiogroup', { name: copy.youngestAge }),
+    )
+    expect(
+      (ages.getByRole('radio', { name: '9' }) as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(screen.getByText(copy.youngestAgeOf('Teo', 9))).toBeTruthy()
+    // Neither the "por causa de" box nor a select in "Ajustar".
+    expect(
+      screen.queryByRole('checkbox', { name: /Criança de 9 anos/ }),
+    ).toBeNull()
+    expect(
+      screen.queryByRole('combobox', { name: copy.child, hidden: true }),
+    ).toBeNull()
   })
 
   it('says one end of the years on the bar', () => {
@@ -548,14 +587,17 @@ describe('the Programas (#402)', () => {
     expect(screen.getByText(/até 1979 · 50\.000\+ votos no IMDb/u)).toBeTruthy()
   })
 
-  it('leaves Mais opções with no age when the night had the child limit off (#1116)', () => {
+  it('shows no child control when the night had the limit off and no child comes (#1116, #1276)', () => {
     showDraft({
       fields: { attendees: ['bruno'], rule: 'default', child: false },
       reading: null,
     })
     expect(
-      screen.getByRole('combobox', { name: copy.child, hidden: true }),
-    ).toHaveProperty('value', '')
+      screen.queryByRole('radiogroup', { name: copy.youngestAge }),
+    ).toBeNull()
+    expect(
+      screen.queryByRole('combobox', { name: copy.child, hidden: true }),
+    ).toBeNull()
   })
 
   it('shows no Programas when there are none', () => {

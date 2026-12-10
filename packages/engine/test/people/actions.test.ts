@@ -10,7 +10,6 @@ import * as names from '../python-names.ts'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
-  DB_LEVELS,
   DB_LINKS,
   DB_REACTIONS,
   DB_TAG_GROUPS,
@@ -73,7 +72,6 @@ const PERSON_ROWS = [
   'SELECT slug, nome, dono FROM pessoas ORDER BY slug',
   'SELECT * FROM apelidos ORDER BY pessoa, apelido',
   'SELECT * FROM vetos ORDER BY fato_id',
-  'SELECT * FROM ajustes ORDER BY fato_id',
   'SELECT * FROM perguntas_abertas ORDER BY fato_id',
   'SELECT * FROM declarados ORDER BY fato_id',
   'SELECT * FROM relatos ORDER BY fato_id',
@@ -117,8 +115,6 @@ describe('the database spellings', () => {
     const flip = (table: Record<string, string>) =>
       Object.fromEntries(Object.entries(table).map(([pt, en]) => [en, pt]))
     expect(DB_LINKS).toEqual(flip({ ...names.LINKS, ...names.LATER_LINKS }))
-    const { normal: _, ...levels } = flip(names.LEVELS)
-    expect(DB_LEVELS).toEqual(levels)
     expect(DB_REACTIONS).toEqual(flip(names.STATEMENT_REACTIONS))
     expect(DB_TAG_GROUPS).toEqual(flip(names.TAG_GROUPS))
     expect(dbTarget('slow')).toBe('lento')
@@ -290,7 +286,6 @@ describe('pessoa criar and ver', () => {
     ])
     expect(view).toMatchObject({
       vetoes: [],
-      adjustments: [],
       seen: [],
       openQuestions: [],
       imports: [],
@@ -299,7 +294,7 @@ describe('pessoa criar and ver', () => {
 })
 
 describe('pessoa criar and ver', () => {
-  test('ver shows the Vetos, Ajustes, open questions and imports of the file, with their fato_ids', async () => {
+  test('ver shows the Vetos, open questions and imports of the file, with their fato_ids', async () => {
     const fixture = useFixture()
     fixture.docs.write(file('carol'), CAROL_WITH_LISTS)
 
@@ -313,14 +308,6 @@ describe('pessoa criar and ver', () => {
         label: 'comédia boba',
         date: '2026-01-05',
         factId: 'vetos:ccaca318c0d0',
-      },
-    ])
-    expect(view.adjustments).toEqual([
-      {
-        link: 'cast',
-        level: 'low',
-        date: '2026-01-06',
-        factId: 'ajustes:b84f5a60f900',
       },
     ])
     expect(view.openQuestions).toEqual([
@@ -935,14 +922,12 @@ imports: []
       await query(
         fixture,
         "SELECT 'v' AS t, alvo AS a, rotulo AS b FROM vetos WHERE pessoa = 'carol' " +
-          "UNION ALL SELECT 'j', elo, nivel FROM ajustes WHERE pessoa = 'carol' " +
           "UNION ALL SELECT 'p', fato_id, assunto FROM perguntas_abertas WHERE pessoa = 'carol' " +
           "UNION ALL SELECT 'a', apelido, NULL FROM apelidos WHERE pessoa = 'carol' ORDER BY 1, 2",
       ),
     ).toEqual([
       { t: 'a', a: 'Carol', b: null },
       { t: 'a', a: 'Carolzinha', b: null },
-      { t: 'j', a: 'serie', b: 'muito' },
       { t: 'p', a: 'perguntas_abertas:36a96bc7fb7f', b: 'lento' },
       // Without a subject, the id is the casefolded text's.
       { t: 'p', a: 'perguntas_abertas:c53ae61e78d0', b: null },

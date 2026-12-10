@@ -11,13 +11,12 @@ import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
   isSessionRequestRefusal,
-  MAX_CHILD_AGE,
   MIN_RATINGS,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
   readSessionContext,
-  UNSEEN_SHOWN,
+  PRESENT_CHILD_SHOWN,
   type SessionRequestForm,
   type SessionRequestRefusal,
 } from '#/content/session-request'
@@ -59,10 +58,11 @@ import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { MarkText, Option } from './kit/option'
+import { MarkText, Option, OptionHint } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
-import { ChildSelect, PresentChild } from './present-child'
-import type { ChildPerson } from './youngest-present'
+import { PresentChild } from './present-child'
+import { SessionSeenAndRating } from './session-seen-and-rating'
+import { type YoungestChild, youngestPresent } from './youngest-present'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
@@ -73,7 +73,7 @@ import {
   PlainNotice,
   SelectField,
   Submit,
-  TextField,
+  ActionTextField,
 } from './person-parts'
 import {
   ChosenFilms,
@@ -245,7 +245,7 @@ function Sentence({
     <div className="flex flex-col gap-lg">
       <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
-          <TextField
+          <ActionTextField
             name="pedido"
             label={form.words}
             hint={form.wordsHint}
@@ -286,15 +286,6 @@ function Sentence({
 const grid = 'grid grid-cols-1 gap-lg sm:grid-cols-2'
 const pills = 'flex flex-wrap gap-sm'
 
-const CHILD_OPTIONS = [
-  { value: '', label: SESSIONS.form.childNone },
-  { value: '0', label: SESSIONS.form.childNoAge },
-  ...Array.from({ length: MAX_CHILD_AGE }, (_, i) => ({
-    value: String(i + 1),
-    label: SESSIONS.form.childAge(i + 1),
-  })),
-]
-
 /** The form's fields as "Ler" left them; none before a reading. */
 type Asked = Partial<SessionRequestForm>
 
@@ -304,8 +295,8 @@ const ruleChoice = (rule: Asked['rule']) =>
     (choice) => RULE_CHOICES[choice] === (rule ?? 'default'),
   )
 
-/** The night the form asks for so far: who ("você", "vocês dois"), then
- * the request. It is the one summary of the request (#1166): the "Ajustar"
+/** The night the form asks for so far: who ("Só você", "Para vocês
+ * dois"), then the request. It is the one summary of the request (#1166): the "Ajustar"
  * button only counts. */
 function nightOf(
   data: FormData,
@@ -320,7 +311,9 @@ function nightOf(
       : people.length === 1
         ? one?.owner
           ? SESSIONS.form.alone
-          : (one?.name ?? null)
+          : one
+            ? SESSIONS.form.forOne(one.name)
+            : null
         : SESSIONS.form.together(people.length)
   // The filters named as the sheet names them (#1239), not "+ 2 filtros".
   const label = options.lists
@@ -585,16 +578,24 @@ function useRequestForm({
     startingTags(asked, options.popularTags),
   )
   const childUp = childAsked(options.presets, asked)
+  // The one child control (#1276): the chips while a child Programa
+  // holds or the request already says an age (Ler, a Casa); else the
+  // "por causa de" box.
+  const childChips = childUp !== null || typeof asked.child === 'number'
   const similarLabels = films.chosen.map((film) => film.label ?? film.id)
   const state = { asked, live, post, films, heard, today, choice, grid, panel }
   // The refs apart: the alert's and the form's.
-  return { state: { ...state, childUp, similarLabels }, alert, start }
+  return {
+    state: { ...state, childUp, childChips, similarLabels },
+    alert,
+    start,
+  }
 }
 
 type RequestForm = ReturnType<typeof useRequestForm>['state']
 
-/** The request's card (#1157): the Programas, the Climas with "Salvar como
- * Programa", the child's age a Programa asks, and the time. */
+/** The request's card (#1157): the Programas, the Climas, the child's age
+ * a Programa asks, the time and "Salvar como Programa". */
 function Choices({
   options,
   state,
@@ -604,7 +605,7 @@ function Choices({
   state: RequestForm
   programSaved: boolean | undefined
 }) {
-  const { asked, childUp, post } = state
+  const { asked, childUp, childChips, post } = state
   const { fields } = state.heard
   return (
     <RequestChoices
@@ -630,8 +631,12 @@ function Choices({
         />
       }
     >
-      {childUp && (
-        <ChildAge age={typeof fields.child === 'number' ? fields.child : 0} />
+      {childChips && (
+        <ChildAge
+          age={typeof fields.child === 'number' ? fields.child : 0}
+          youngest={youngestPresent(options.people, asked.attendees ?? [])}
+          optional={childUp === null}
+        />
       )}
     </RequestChoices>
   )
@@ -663,6 +668,11 @@ function RequestAdjust({
       onChange={heard.read}
       show={search !== null || adjustRefused(state.post.refused)}
       similarLabels={state.similarLabels}
+      seenAndRating={
+        // The child's age is the Programa's chips or the "por causa de"
+        // box, never a third control here (#1276).
+        <SessionSeenAndRating asked={asked} />
+      }
       similar={
         <Similar
           search={search}
@@ -674,13 +684,7 @@ function RequestAdjust({
       }
       constraints={
         <>
-          <Constraints
-            asked={asked}
-            ours={oursOf(options, asked)}
-            child={state.childUp === null}
-            people={options.people}
-            attendees={asked.attendees ?? []}
-          />
+          <Constraints asked={asked} ours={oursOf(options, asked)} />
           <Rule options={options} asked={asked} />
           <SeriesOrder asked={asked} />
         </>
@@ -722,7 +726,7 @@ function NewSessionForm(props: NewSessionFormProps) {
         asked={asked}
         added={props.added ?? {}}
         busy={post.busy}
-        child={state.childUp === null}
+        child={!state.childChips}
       />
       <Choices
         options={options}
@@ -876,7 +880,7 @@ export function Duration({
         />
       )}
       <div hidden={live && !other} className={grid}>
-        <TextField
+        <ActionTextField
           name="duracao"
           type="number"
           min={1}
@@ -900,7 +904,7 @@ function MinDuration({
   const { form } = SESSIONS
   return (
     <div className={grid}>
-      <TextField
+      <ActionTextField
         name="duracao-min"
         type="number"
         min={1}
@@ -1142,7 +1146,7 @@ function Similar({
           onLabel={films.name}
         />
       ) : (
-        <TextField
+        <ActionTextField
           name="parecido"
           label={form.similar}
           hint={form.similarHint}
@@ -1217,9 +1221,11 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
           >
             {form.seriesOrders[value]}
             {value === DEFAULT_SERIES_ORDER_CHOICE && (
-              <span className="text-caption font-normal text-fg-2">
-                {' · '}
-                {form.seriesOrderDefault}
+              <span className="text-caption">
+                <OptionHint>
+                  {' · '}
+                  {form.seriesOrderDefault}
+                </OptionHint>
               </span>
             )}
           </Option>
@@ -1285,19 +1291,46 @@ const childAsked = (presets: readonly SessionPreset[], asked: Asked) =>
   ) ?? null
 
 /** "Idade da criança mais nova" as chips, under a child Programa (#1103):
- * L, 10 and 12, and the age the form had if it is another. */
-function ChildAge({ age }: { age: number }) {
+ * L, 10 and 12, and the age the form had if it is another, in order. It
+ * is the one child control while the Programa is up or the request says
+ * an age (#1276): it starts on the youngest child marked, and says so;
+ * with no Programa, "sem criança" takes the age off. */
+function ChildAge({
+  age,
+  youngest,
+  optional,
+}: {
+  age: number
+  youngest: YoungestChild | null
+  /** No Programa holds the age: a chip takes it off. */
+  optional: boolean
+}) {
   const { form } = SESSIONS
   const ages = form.youngestAges.some((a) => a.value === age)
     ? form.youngestAges
-    : [...form.youngestAges, { value: age, label: String(age) }]
+    : [...form.youngestAges, { value: age, label: String(age) }].toSorted(
+        (a, b) => a.value - b.value,
+      )
   return (
     <fieldset className="flex flex-col gap-sm">
       <legend className="font-display text-control text-ink">
         {form.youngestAge}
       </legend>
-      <p className="text-caption text-fg-2">{form.youngestAgeLead}</p>
+      <p className="text-caption text-fg-2">
+        {youngest !== null && youngest.age === age
+          ? form.youngestAgeOf(youngest.name, age)
+          : form.youngestAgeLead}
+      </p>
       <div className={pills} role="radiogroup" aria-label={form.youngestAge}>
+        {optional && (
+          <>
+            {/* Unchecked, the age is off tonight, as the box's (#1116). */}
+            <input type="hidden" name={PRESENT_CHILD_SHOWN} value="sim" />
+            <Option type="radio" name="crianca" value="">
+              {form.childNone}
+            </Option>
+          </>
+        )}
         {ages.map(({ value, label }) => (
           <Option
             key={value}
@@ -1319,10 +1352,6 @@ function OnOff({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
     <div className={pills}>
-      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
-      <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
-        {form.unseen}
-      </Option>
       <Option name="sem-lento" defaultChecked={asked.noSlow}>
         {form.noSlow}
       </Option>
@@ -1339,41 +1368,21 @@ function OnOff({ asked }: { asked: Asked }) {
   )
 }
 
-/** The child's rating and the years, side by side; the rating only
- * when no child Programa has it up (`child`, #1103). */
-function ChildAndYears({
-  asked,
-  child,
-  people,
-  attendees,
-}: {
-  asked: Asked
-  child: boolean
-  people: readonly ChildPerson[]
-  attendees: readonly string[]
-}) {
+/** The years, side by side; the child's rating is the "Já vi?" and
+ * "Classificação" block's (#1294). */
+function Years({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
     <div className={grid}>
-      {child && (
-        <ChildSelect
-          people={people}
-          selected={attendees}
-          options={CHILD_OPTIONS}
-          defaultValue={
-            inputValue(asked.child === false ? undefined : asked.child) ?? ''
-          }
-        />
-      )}
-      <TextField
+      <ActionTextField
         name="desde"
         {...year}
         label={form.since}
         hint={form.yearHint}
         defaultValue={inputValue(asked.since)}
       />
-      <TextField
+      <ActionTextField
         name="ate"
         {...year}
         label={form.until}
@@ -1433,24 +1442,9 @@ type ConstraintsProps = {
   ours: OnlyOursChoice
   /** The form posts the Casa's services with the chip (the edit form). */
   sendHousehold?: boolean
-  /** The child's rating is here; not when a child Programa has it up
-   * (#1103). */
-  child?: boolean
-  /** The Pessoas the form offers, so the rating says it changes the age
-   * of the "por causa de" box when one shows (#1212). */
-  people?: readonly ChildPerson[]
-  /** The Presentes the form starts with, for the same box. */
-  attendees?: readonly string[]
 }
 
-export function Constraints({
-  asked,
-  ours,
-  sendHousehold,
-  child = true,
-  people = [],
-  attendees = [],
-}: ConstraintsProps) {
+export function Constraints({ asked, ours, sendHousehold }: ConstraintsProps) {
   const { form } = SESSIONS
   return (
     <AdjustSection
@@ -1464,12 +1458,7 @@ export function Constraints({
         asked={asked.onlyOurs}
         sendHousehold={sendHousehold}
       />
-      <ChildAndYears
-        asked={asked}
-        child={child}
-        people={people}
-        attendees={attendees}
-      />
+      <Years asked={asked} />
       <MinDuration minDuration={asked.minDuration} />
       <Popularity asked={asked} />
       {asked.language && (
@@ -1477,14 +1466,14 @@ export function Constraints({
         // the chat or an old Session asked rides along as it was.
         <input type="hidden" name="idioma" value={asked.language} />
       )}
-      <TextField
+      <ActionTextField
         name="gatilhos"
         label={form.triggers}
         hint={form.triggersHint}
         defaultValue={asked.triggers?.join(', ')}
       />
       <div className={grid}>
-        <TextField
+        <ActionTextField
           name="quantos"
           type="number"
           min={1}

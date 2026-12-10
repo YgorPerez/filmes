@@ -1,8 +1,9 @@
 // Como o app escolhe (#1000, map #985): each Pessoa sets the Candidate
 // minimums (films and series), the weight of each elo and the bonuses for
 // herself; today's config is the default. In a group the minimums take the
-// strictest Presente and the weights and bonuses the mean, and the Session
-// records what it used.
+// strictest Presente and the bonuses the mean, each Presente's elo weights
+// weigh only her own Evidências (#1300), and the Session records what it
+// used.
 
 import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
@@ -92,6 +93,7 @@ describe('Como o app escolhe', () => {
 
     expect(read).toEqual({
       person: 'iara',
+      name: 'Iara',
       values: DEFAULTS,
       defaults: DEFAULTS,
       settings: {},
@@ -247,7 +249,7 @@ describe('Como o app escolhe', () => {
     expect(contributionOf(after.films, text)).toBe(1.0127)
   })
 
-  test('in a group, the strictest minimum and the mean weight, recorded in the Session', async () => {
+  test('in a group, the strictest minimum, the mean bonus and her own elo weight, recorded in the Session', async () => {
     const fixture = useFixture()
     await fixture.ok(
       choiceSettingsSet({
@@ -275,17 +277,18 @@ describe('Como o app escolhe', () => {
 
     const merged = {
       film: { min_votes: 25000 },
-      links: { director: 1.5 },
+      links: { iara: { director: 2 } },
       bonuses: { era: 0.1 },
     }
     expect(group.settings).toEqual(merged)
     for (const film of group.films)
       expect(VOTES[film.id] ?? Infinity).toBeGreaterThanOrEqual(25000)
-    expect(contributionOf(group.films, 'também de Rui Tavares')).toBe(0.7596)
-    // The Dono set nothing: Iara's values meet the defaults halfway.
+    // Her elo weight is hers alone: not averaged with Teo's default.
+    expect(contributionOf(group.films, 'também de Rui Tavares')).toBe(1.0127)
+    // The Dono set nothing: the minimum is Iara's, the weight hers.
     expect(context['settings']).toEqual({
       film: { min_votes: 25000 },
-      links: { director: 1.5 },
+      links: { iara: { director: 2 } },
     })
   })
 

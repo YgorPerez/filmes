@@ -334,9 +334,12 @@ export const SessionAfterReply: Story = {
     // Cartaz's own line, which its "por quê" opens.
     await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
     const [warnings, addition] = page.getAllByRole('status')
-    await expect(warnings!.textContent).toBe(
-      `${SESSIONS.session.warnings}: só 2 passaram nas Restrições`,
-    )
+    // The Avisos as a list, one per line (#1293), with no heading (#1332).
+    await expect(
+      within(warnings!)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['só 2 passaram nas Restrições'])
     // The reading as a sentence (#272).
     await expect(addition!.textContent).toBe(
       'Iara entrou na Sessão. Acrescentei ao pedido até 1h50. ' +
@@ -537,6 +540,27 @@ export const SessionToldWithComments: Story = {
     await expect(
       within(tape).getByRole('link', { name: 'Registrar no Diário' }),
     ).toHaveAttribute('href', '/diario?filme=tt9000104#registrar')
+  },
+}
+
+/** Her Contar came after Iara's (#1287): the Cartaz says who told it and
+ * where to change it, not a silent bounce; "Você" when it was her. */
+export const SessionToldByAnother: Story = {
+  render: () => (
+    <SessionScreen
+      page={{
+        ...PAGE,
+        session: { ...CLOSED, attendees: OPEN.attendees, opener: 'iara' },
+        billboard: { ...MODEL, open: false },
+      }}
+      notice="ja-contada"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const said = within(canvasElement).getByText(
+      SESSIONS.session.toldBy('Iara'),
+    )
+    await expect(said.closest('[role="status"]')).not.toBeNull()
   },
 }
 

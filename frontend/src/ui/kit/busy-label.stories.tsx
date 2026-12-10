@@ -1,5 +1,6 @@
-// A button's words while its post is on the way (#1237): same size, a
-// pulsing line, the waiting words for the reader alone.
+// A button's words while its post is on the way (#1237, #1285): the words
+// stay on screen, a pulsing line under them, the button busy and dimmed,
+// the waiting words for the reader alone.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { buttonVariants } from './button-variants'
@@ -38,7 +39,7 @@ export const Idle: Story = {
   },
 }
 
-/** On the way: the same width, the waiting words only for the reader. */
+/** On the way: the words still there, the line under them, busy. */
 export const Busy: Story = {
   args: { busy: true },
   play: async ({ canvasElement }) => {
@@ -46,5 +47,9 @@ export const Busy: Story = {
       name: 'Salvando…',
     })
     await expect(button).toBeDisabled()
+    await expect(button).toHaveAttribute('aria-busy', 'true')
+    await expect(
+      within(button).getByText('Gravar e fechar a Sessão'),
+    ).toBeVisible()
   },
 }

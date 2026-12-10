@@ -612,8 +612,8 @@ describe('regenerating with kept films (test_regerar_mantidos)', () => {
       },
     ])
     expect(withoutPosterWarning(redone.warnings)).toEqual([
-      'Curta da Madrugada saiu, apesar de mantido: 600 votos no IMDb, abaixo de 1.000',
-      'tt0000001 saiu, apesar de mantido: fora do Catálogo',
+      'Curta da Madrugada saiu mesmo mantido: 600 votos no IMDb, abaixo de 1.000',
+      'tt0000001 saiu mesmo mantido: fora do Catálogo',
     ])
   })
 })

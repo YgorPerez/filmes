@@ -18,7 +18,8 @@ import { RATING_SCALE } from './rating-scale.copy'
 // "sem Nota" option). With `onRate`, they are buttons that rate on a tap,
 // `value` pressed. With `submit` (#970), they are the form's submit buttons,
 // each posting its Nota as that field: one tap rates, with or without the
-// JavaScript.
+// JavaScript. The "sem Nota" option stays outlined while it is only the
+// default (#1282): velvet is what she chose.
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
@@ -75,8 +76,9 @@ type SubmitProps = Common & {
 
 export type RatingScaleProps = FieldProps | TapProps | SubmitProps
 
-/** The ends of the scale, which the cells' names already say. */
-function Ends() {
+/** The ends of the scale, which the cells' names already say; the
+ * Galeria's rating strip shows them too (#1297). */
+export function RatingEnds() {
   return (
     <div
       aria-hidden="true"
@@ -175,7 +177,7 @@ export function RatingScale(props: RatingScaleProps) {
           value={props.value}
           disabled={'disabled' in props ? props.disabled : undefined}
         />
-        {ends && <Ends />}
+        {ends && <RatingEnds />}
       </div>
     )
   return (
@@ -188,13 +190,14 @@ export function RatingScale(props: RatingScaleProps) {
         formValue={props.formValue}
         required={props.required}
       />
-      {ends && <Ends />}
+      {ends && <RatingEnds />}
       {props.none !== undefined && (
         <div className="flex flex-wrap gap-xs">
           <Option
             type="radio"
             name={props.name}
             value=""
+            quietDefault
             defaultChecked={
               props.defaultValue === null || props.defaultValue === undefined
             }

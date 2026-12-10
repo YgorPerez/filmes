@@ -108,8 +108,8 @@ export const VOTES = {
   rankTitle: 'Qual você quer mais?',
   rankHint: {
     touch:
-      'Arraste pela alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
-    keys: 'Arraste pela alça ou use ↑ ↓ nela: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
+      'Toque nas setas ou arraste pela alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
+    keys: 'Use as setas, ou ↑ ↓ na alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
     /** Before the JavaScript, when nothing drags (#1238). */
     plain:
       'O primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
@@ -121,6 +121,9 @@ export const VOTES = {
   /** The handle's name, with where the film is now. */
   rankMove: (title: string, n: number, total: number) =>
     `Mover ${title}, ${n}º de ${total}`,
+  /** The step buttons beside the handle (#1298). */
+  rankUp: (title: string) => `Subir ${title}`,
+  rankDown: (title: string) => `Descer ${title}`,
   /** What a screen reader hears after a move. */
   rankMoved: (title: string, n: number, total: number) =>
     `${title}: ${n}º de ${total}`,
@@ -142,10 +145,9 @@ export const VOTES = {
     regerar: 'Votos contados',
   },
   lineup: 'A lista da noite agora',
-  /** Under it, after sending: she is done, whatever comes in later
-   * (#939). */
-  after:
-    'Não precisa fazer mais nada. A lista ainda pode mudar com os votos dos outros.',
+  /** Under it, after sending: the list may still move (#939); what
+   * follows is optional, so no "nothing else to do" before it (#1288). */
+  after: 'A lista ainda pode mudar com os votos dos outros.',
   revote: 'Mudar votos',
   list: 'Ver a lista',
   /** Short enough to stay on one line of the pill at 390px, with "1 min"

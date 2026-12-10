@@ -60,15 +60,6 @@ k = 1.0
 # quem tem mil Notas não encosta em 1. O Já visto fica fora e sempre conta inteiro.
 decay = 0.8
 
-[adjustment.level]
-# Ajuste de uma Pessoa a um elo do caminho de conteúdo (`pessoa ajustar`): o
-# nível multiplica o peso do elo. "nada" tira as Evidências do elo e "pouco"
-# também desce a Força um nível (régua).
-none = 0.0
-low = 0.5
-normal = 1.0
-high = 1.5
-
 [catalog]
 # Mínimo de votos no IMDb para um filme virar Candidato.
 min_votes = 1000

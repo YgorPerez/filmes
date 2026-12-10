@@ -79,8 +79,9 @@ function openInPlace(go: (href: string) => void, href: string) {
 
 function linkClass(scroll: boolean, current: boolean) {
   return cx(
-    'flex min-h-11 flex-1 items-center justify-center rounded-sm px-3 text-control-s no-underline',
-    scroll && 'shrink-0 whitespace-nowrap',
+    'flex min-h-11 flex-1 items-center justify-center rounded-sm text-control-s no-underline',
+    // A scrolling track is tighter, so Meu gosto's five tabs fit 390px.
+    scroll ? 'shrink-0 px-2.5 whitespace-nowrap' : 'px-3',
     'transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
     current ? 'bg-lifted font-bold text-fg' : 'text-fg-2 hover:text-fg',
   )

@@ -140,7 +140,6 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await snap(page, info, 'sessoes-nova')
   await openAdjust(page)
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  await page.getByLabel('Criança').selectOption('7')
   await page.getByRole('checkbox', { name: 'Nada lento' }).check()
   await snap(page, info, 'sessoes-nova-ajustar')
   await ask(page)
@@ -155,7 +154,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
     'Sex, 20 nov',
   )
   await expect(
-    page.getByRole('img', { name: /até 2h10 · .*com criança de 7 anos/ }),
+    page.getByRole('img', { name: /até 2h10 · .*nada lento/ }),
   ).toBeVisible()
   const films = page.getByRole('article')
   await expect(films.first()).toBeVisible()
@@ -169,7 +168,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
     attendees: ['bruno', 'iara'],
     request: 'eu e a Iara',
     moods: ['leve'],
-    constraints: ['até 2h10', 'com criança de 7 anos', 'nada lento'],
+    constraints: ['até 2h10', 'nada lento'],
   })
 
   await findInList(page, info, id)
@@ -194,16 +193,16 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   ]
   expect(titles.filter((title) => sections.includes(title))).toEqual(sections)
   await sheet.getByRole('button', { name: /^leve/ }).click()
-  await sheet.getByRole('button', { name: /^Anos 70/ }).click()
-  await sheet.getByRole('button', { name: /^Anos 70/ }).click()
+  await sheet.getByRole('button', { name: /^Anos 1970/ }).click()
+  await sheet.getByRole('button', { name: /^Anos 1970/ }).click()
   await expect(sheet.getByText(/^\d+ filmes?/u)).toBeVisible()
   await expect(
     sheet.getByRole('button', { name: 'Pronto', exact: true }),
   ).toBeInViewport()
   await snap(page, info, 'sessoes-nova-filtros')
   await closeAdjust(page)
-  await expect(nightLine(page)).toContainText('sem Anos 70')
-  await expect(adjustButton(page)).toContainText(/· \d+$/u)
+  await expect(nightLine(page)).toContainText('sem Anos 1970')
+  await expect(adjustButton(page)).toContainText(/· \d+ mudanças?$/u)
   await ask(page)
 
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
@@ -284,6 +283,13 @@ test('“Nova Sessão com” a director opens a Session of her films only (#650)
   for (const film of films) expect(hers).toContain(film.id)
 })
 
+/** The chip of `age` in "Idade da criança mais nova", the one child
+ * control once the request says an age (#1276). */
+const childAge = (page: Page, age: string) =>
+  page
+    .getByRole('radiogroup', { name: 'Idade da criança mais nova' })
+    .getByRole('radio', { name: age })
+
 test('“Ler” fills the form from one sentence and says what it left out', async ({
   page,
 }, info) => {
@@ -323,7 +329,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
     '120',
   )
-  await expect(page.getByLabel('Criança')).toHaveValue('7')
+  await expect(childAge(page, '7')).toBeChecked()
   const said = notice(page)
   await expect(said).toContainText('Entendi: você, Iara')
   await expect(said).toContainText('Deixei “pipoca” de fora')
@@ -339,7 +345,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   await snap(page, info, 'sessoes-nova-parecido')
   await expect(mood(page, 'pra rir')).toBeChecked()
-  await expect(page.getByLabel('Criança')).toHaveValue('7')
+  await expect(childAge(page, '7')).toBeChecked()
 })
 
 /** Types `sentence` in Nova Sessão and taps Recomendar without "Ler"
@@ -1272,9 +1278,10 @@ async function sendVotesSwapping(
   await expect(
     participant.getByRole('heading', { name: 'Votos enviados' }),
   ).toBeVisible()
-  // She is done; the film that came in is an extra she may skip (#939).
+  // She is done; the film that came in is an extra she may skip (#939),
+  // with no "nothing else to do" before the extras (#1288).
   await expect(
-    participant.getByText(/^Não precisa fazer mais nada\./u),
+    participant.getByText(/^A lista ainda pode mudar/u),
   ).toBeVisible()
   await expect(
     participant.getByText('Chegou 1 filme depois dos seus votos.', {
@@ -2027,6 +2034,13 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   await page.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
   await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
   await expectSwapped(page, [first, second, third])
+  // She voted: the head's Votar is Mudar votos, over every film (#1288).
+  await expect(
+    page.getByRole('link', { name: 'Votar', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('link', { name: 'Mudar votos', exact: true }),
+  ).toHaveAttribute('href', /mudar=true/u)
   await snap(page, info, 'sessao-cartaz-depois-do-voto-do-dono')
 
   // The same address, logged out: no swipe as her, only the names.

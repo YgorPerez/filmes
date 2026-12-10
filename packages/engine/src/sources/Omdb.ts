@@ -18,7 +18,7 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import type { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
-import { field, list, text } from './json.ts'
+import { field, list, jsonText } from './json.ts'
 import {
   getJson,
   makeObtain,
@@ -69,7 +69,7 @@ interface OmdbCritics {
 /** A whole number from 0 to 100 at the start of `value` ("93%", "81/100",
  * "81"); `undefined` for "N/A" and anything else. */
 const score = (value: unknown): number | undefined => {
-  const match = /^\s*(\d{1,3})(?:%|\/100)?\s*$/u.exec(text(value))
+  const match = /^\s*(\d{1,3})(?:%|\/100)?\s*$/u.exec(jsonText(value))
   if (match === null) return undefined
   const number = Number(match[1])
   return number <= 100 ? number : undefined
@@ -116,7 +116,7 @@ export class Omdb extends Context.Service<
           ),
           (body) => {
             if (body === null) return Effect.succeed(PROFILE.notFound)
-            const error = text(field(body, 'Error'))
+            const error = jsonText(field(body, 'Error'))
             const folded = casefold(error)
             // "Invalid API key!", "No API key provided.", "Request limit
             // reached!": true for every film, so the source goes off.
@@ -141,7 +141,7 @@ export class Omdb extends Context.Service<
               field(answer.body, 'Response') !== 'True'
             )
               return undefined
-            const rated = pyStrip(text(field(answer.body, 'Rated')))
+            const rated = pyStrip(jsonText(field(answer.body, 'Rated')))
             if (rated === '' || rated === 'N/A') return undefined
             return {
               rated,

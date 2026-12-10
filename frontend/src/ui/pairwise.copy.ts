@@ -32,7 +32,7 @@ export const PAIRWISE = {
     /** In plain words (#966): what each one said, and whether it goes
      * into her taste. */
     title: 'O que responderam pelo link',
-    lead: 'Cada um contou pelo link o que já viu e do que gosta. Gravar põe isso no gosto da pessoa, para as próximas listas; Descartar deixa de lado.',
+    lead: 'Pelo link, cada um contou o que já viu e do que gosta. Grave para usar nas próximas listas, ou descarte.',
     prefers: (chosen: string, other: string) => `Preferiu ${chosen} a ${other}`,
     saw: (film: string, liked: boolean) =>
       liked ? `Viu e gostou de ${film}` : `Viu e não gostou de ${film}`,

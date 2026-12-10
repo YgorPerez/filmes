@@ -3,7 +3,7 @@ import { mergeClasses } from './class-merge'
 import { KitIcon as Icon } from './icon'
 
 // A fold with no box of its own (#274): a row of the touch height, its
-// label and the drawn +, a × while open, with a dashed rule above it, as
+// label and the drawn chevron, turned up while open, with a dashed rule above it, as
 // the import page's "Como baixar" rows and the queue's cards. For more of
 // what a slip already shows, or a way that is not the recommended one,
 // inside a slip, where a bordered fold would be a card inside a card. The
@@ -48,8 +48,8 @@ export function FoldRow({
         {/* Only its own fold turns it: a group variant would match an open
             fold around this one too. */}
         <Icon
-          name="plus"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
+          name="chevron"
+          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
       </summary>
       <div className="flex flex-col gap-lg pt-xs pb-md">{children}</div>

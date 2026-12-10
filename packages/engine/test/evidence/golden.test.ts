@@ -7,7 +7,6 @@
 import * as names from '../python-names.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import {
-  adjustedStrength,
   castStrength,
   contribution,
   durationText,
@@ -56,7 +55,8 @@ const english = (table: Record<string, string>, pt: string): string =>
 const strength = (pt: string) => english(names.STRENGTHS, pt) as Strength
 const kind = (pt: string) => english(names.KINDS, pt) as Kind
 const link = (pt: string) => english(names.LINKS, pt)
-const level = (pt: string) => english(names.LEVELS, pt)
+/** Python functions a decision of the Dono took out of the engine. */
+const RETIRED = new Set(['forca_ajustada'])
 const rule = (pt: string) => english(names.RULES, pt)
 
 /** A result against a tagged expected value: lists item by item, floats by
@@ -120,8 +120,6 @@ const rulerCalls: Record<string, (args: Tagged[]) => unknown> = {
     ),
   forca_elo: ([given, predicate]) =>
     linkStrength(strength(str(given)), link(str(predicate))),
-  forca_ajustada: ([given, adjustment]) =>
-    adjustedStrength(strength(str(given)), level(str(adjustment))),
   forca_tag_movielens: ([users]) => movielensTagStrength(num(users)),
   forca_genoma: ([relevance]) => genomeStrength(num(relevance)),
   descer: ([given]) => weaken(strength(str(given))),
@@ -150,8 +148,12 @@ describe('the Força ruler', () => {
   )
 
   test('every function gives what regua.py gives', () => {
-    const calls = rows.filter((row) => row.constant === undefined)
-    expect(calls.length).toBeGreaterThanOrEqual(7_000)
+    // The Ajuste's Força (`forca_ajustada`) left the ruler with #1300: the
+    // elo weight only scales the contribution.
+    const calls = rows.filter(
+      (row) => row.constant === undefined && !RETIRED.has(row.fn),
+    )
+    expect(calls.length).toBeGreaterThanOrEqual(6_000)
     expect(
       misses(
         calls.map((row) => ({ ...row, out: englishOut(row.out) })),

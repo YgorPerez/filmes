@@ -60,6 +60,24 @@ export const Order: Story = {
   },
 }
 
+/** The arrows move a film one step with a tap, no drag (#1298); the
+ * first row has no way up. */
+export const Steps: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      canvas.getByRole('button', { name: VOTES.rankUp('Noite de Estreia') }),
+    )
+    await expect(
+      canvas.getByRole('button', {
+        name: VOTES.rankMove('Noite de Estreia', 2, 3),
+      }),
+    ).toBeVisible()
+    const [first] = canvas.getAllByRole('button', { name: /^Subir / })
+    await expect(first).toBeDisabled()
+  },
+}
+
 /** The sheet of a film, opened from its row, with the swipe's não. */
 export const Sheet: Story = {
   play: async ({ canvasElement }) => {

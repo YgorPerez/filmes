@@ -51,7 +51,7 @@ export const ConvertedInFicha: Story = {
         ageRating: null,
         convertedRating: {
           rating: '10',
-          from: 'convertida do FSK 6 (Alemanha)',
+          from: 'convertida do Medierådet Suitable for a general audience (Dinamarca)',
         },
       }}
     />
@@ -61,6 +61,8 @@ export const ConvertedInFicha: Story = {
     await expect(
       page.getByRole('img', { name: 'Classificação indicativa: 10 anos' }),
     ).toBeVisible()
-    await expect(page.getByText('convertida do FSK 6 (Alemanha)')).toBeVisible()
+    // By its country only, never the foreign label (#1277).
+    await expect(page.getByText('classificação da Dinamarca')).toBeVisible()
+    await expect(page.queryByText(/Suitable/u)).toBeNull()
   },
 }

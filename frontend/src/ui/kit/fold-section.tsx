@@ -16,7 +16,7 @@ type FoldSectionProps = {
 }
 
 // A section card that folds (#938): its title, a line of what it holds,
-// and the drawn × that turns into a + while folded, as the FoldRow; a tap
+// and the drawn chevron, turned up while open, as the FoldRow; a tap
 // anywhere on the head folds it. For a page's sections that are set once
 // and seldom changed (the Casa's Serviços, Coleção and Estatísticas). They
 // start open (#1044): folded, each one was a hidden third tap, and the
@@ -64,8 +64,8 @@ export function FoldSection({
           </span>
           {/* Only its own fold turns it: a fold inside would match too. */}
           <Icon
-            name="plus"
-            className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
+            name="chevron"
+            className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
           />
         </summary>
         <div

@@ -10,7 +10,7 @@ import { usePostedFeedback } from './kit/posted-feedback'
 import { Screen } from './ds/screen'
 import { KitIcon as Icon } from './kit/icon'
 import { PosterCover, TapeCase } from './kit/tape-case'
-import { Alert, PlainNotice, Submit, TextField } from './person-parts'
+import { Alert, PlainNotice, Submit, ActionTextField } from './person-parts'
 import { Button } from './ds/button'
 import type { FilmMatch } from '@filmes/engine'
 import { CatalogCombobox } from './catalog-combobox'
@@ -295,6 +295,7 @@ function Card({
 }) {
   const title = QUEUE.item(item.name, item.year)
   const headingId = `fila-${item.id}`
+  const lost = item.candidates.length === 0
   return (
     <li>
       <section
@@ -323,8 +324,12 @@ function Card({
           <Suggestions item={item} first={first} />
         )}
         {/* One fold for the other ways: the Catálogo, then the link
-            (#274). */}
-        <Fold summary={QUEUE.search} open={search !== null}>
+            (#274). Without a suggestion it is the only way, so it opens
+            and asks the question (#1292). */}
+        <Fold
+          summary={lost ? QUEUE.which : QUEUE.search}
+          open={lost || search !== null}
+        >
           <FindInCatalog item={item} title={title} search={search} />
           <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
             <p className="font-display text-field-label">{QUEUE.link}</p>
@@ -356,8 +361,8 @@ function Fold({
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
         <Icon
-          name="plus"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] group-open/fold:rotate-45 motion-reduce:transition-none"
+          name="chevron"
+          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] group-open/fold:rotate-180 motion-reduce:transition-none"
         />
       </summary>
       <div className="flex flex-col gap-lg pt-md">{children}</div>
@@ -627,7 +632,7 @@ function Confirm({ id, title }: { id: string; title: string }) {
       {(busy) => (
         <>
           <div className="min-w-0 flex-1">
-            <TextField
+            <ActionTextField
               name="filme"
               label={QUEUE.film}
               hint={QUEUE.filmHint}

@@ -1,0 +1,79 @@
+import { useState } from 'react'
+import {
+  MAX_CHILD_AGE,
+  UNSEEN_SHOWN,
+  type SessionRequestForm,
+} from '#/content/session-request'
+import type { ChildPerson } from './youngest-present'
+import { ChildSelect } from './present-child'
+import { RatingElsewhere, SeenAndRating } from './seen-and-rating'
+import { SESSIONS } from './sessions.copy'
+
+// The Sessão's "Já vi?" and "Classificação" (#1294), the Galeria's block
+// in Ajustar's Filtros: "Só filmes que ninguém viu" as a choice of two
+// (`sem-ja-visto`, with the field that says the form showed it, #996),
+// and the child's rating, or, in Nova Sessão, where the Programa's chips
+// and the "por causa de" box hold the age (#1276), the line that says so.
+
+const CHILD_OPTIONS = [
+  { value: '', label: SESSIONS.form.childNone },
+  { value: '0', label: SESSIONS.form.childNoAge },
+  ...Array.from({ length: MAX_CHILD_AGE }, (_, i) => ({
+    value: String(i + 1),
+    label: SESSIONS.form.childAge(i + 1),
+  })),
+]
+
+const UNSEEN_OPTIONS = [
+  { value: 'sim', label: SESSIONS.form.unseenOnly },
+  { value: '', label: SESSIONS.form.unseenToo },
+] as const
+
+export function SessionSeenAndRating({
+  asked,
+  child,
+}: {
+  asked: Partial<SessionRequestForm>
+  /** The child's rating is here (Editar o pedido), with the Pessoas the
+   * form offers and the Presentes it starts with, for the "por causa de"
+   * box (#1212); none, it is Nova Sessão's other controls'. */
+  child?: {
+    readonly people: readonly ChildPerson[]
+    readonly attendees: readonly string[]
+  }
+}) {
+  const [unseen, setUnseen] = useState<'' | 'sim'>(
+    asked.unseen === false ? '' : 'sim',
+  )
+  const { form } = SESSIONS
+  return (
+    <>
+      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+      <SeenAndRating
+        seen={{
+          label: form.seenLabel,
+          name: 'sem-ja-visto',
+          options: UNSEEN_OPTIONS,
+          value: unseen,
+          onChange: setUnseen,
+        }}
+        rating={
+          child ? (
+            <ChildSelect
+              people={child.people}
+              selected={child.attendees}
+              options={CHILD_OPTIONS}
+              defaultValue={
+                asked.child === undefined || asked.child === false
+                  ? ''
+                  : String(asked.child)
+              }
+            />
+          ) : (
+            <RatingElsewhere>{form.ratingByChild}</RatingElsewhere>
+          )
+        }
+      />
+    </>
+  )
+}

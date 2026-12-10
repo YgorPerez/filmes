@@ -23,6 +23,7 @@ import { adjustRefused } from './request-limits'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { RequestChoices } from './request-choices'
 import { PresentChild } from './present-child'
+import { SessionSeenAndRating } from './session-seen-and-rating'
 import { youngestPresent } from './youngest-present'
 import { sessionListState, withListsOf } from './session-list-state'
 import { startingTags, tagsSummary } from './tag-chips'
@@ -30,7 +31,7 @@ import { movedSteps } from './preset-summary'
 import { SESSIONS } from './sessions.copy'
 import { SaveProgram } from './programs'
 import { AttendeeOptions, useRedoing } from './session-attendees'
-import { Alert, TextField } from './person-parts'
+import { Alert, ActionTextField } from './person-parts'
 import { buttonVariants } from './session-actions'
 import { SESSION_EDIT } from './session-edit.copy'
 
@@ -253,7 +254,7 @@ function EditSimilar({
           />
         </>
       ) : (
-        <TextField
+        <ActionTextField
           name="parecido"
           label={form.similar}
           hint={form.similarHint}
@@ -339,7 +340,7 @@ function EditFields({
         save={<SaveProgram refusal={refusal} saved={programSaved} />}
         time={<Duration maxDuration={asked.maxDuration} />}
       />
-      <TextField
+      <ActionTextField
         name="pedido"
         label={SESSION_EDIT.words}
         hint={SESSION_EDIT.wordsHint}
@@ -355,18 +356,18 @@ function EditFields({
         onChange={onData}
         show={adjustRefused(refusal)}
         similarLabels={similarLabels}
+        seenAndRating={
+          <SessionSeenAndRating
+            asked={asked}
+            child={{ people: page.people, attendees: page.attendees }}
+          />
+        }
         similar={
           <EditSimilar similar={asked.similar} films={live ? films : null} />
         }
         constraints={
           <>
-            <Constraints
-              asked={asked}
-              ours={page.ours}
-              sendHousehold
-              people={page.people}
-              attendees={page.attendees}
-            />
+            <Constraints asked={asked} ours={page.ours} sendHousehold />
             <SeriesOrder asked={asked} />
           </>
         }

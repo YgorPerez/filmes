@@ -44,14 +44,17 @@ import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
+import { CHOSEN_CURRENT } from './ds/chosen'
 import { KitIcon as Icon } from './kit/icon'
 import { childLimitOf, plainWarnings } from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SeenCheck } from './seen-check'
+import { SEEN_CHECK } from './seen-check.copy'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
+import { VOTES } from './session-votes.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import {
   SessionSurprise,
@@ -244,8 +247,7 @@ export function SessionList({
             aria-current={current ? 'page' : undefined}
             className={buttonVariants({
               variant: 'option',
-              className:
-                'aria-[current=page]:border-2 aria-[current=page]:border-fg aria-[current=page]:bg-sunken',
+              className: CHOSEN_CURRENT,
             })}
           >
             {label}
@@ -277,7 +279,8 @@ export function SessionList({
  * cannot run on this server; `notice` and `refusal` are what the form or
  * the last reply said, and `words` the acrescentar's words the reading did
  * not take, `filters` the ones it read as a list filter (#1221); `suggest`, that the Dono asked for Hoje é este from the Votos
- * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). The
+ * so far (#398), `surprise`, the film Surpreenda-me drew (#652), and
+ * `seenLeft`, how many films Quem já viu? took off the list (#1291). The
  * way back leads to Hoje, where the Sessões live (#991). */
 export function SessionScreen({
   page,
@@ -287,9 +290,11 @@ export function SessionScreen({
   filters,
   suggest = false,
   surprise = null,
+  seenLeft,
 }: {
   page: CartazPage | 'unknown' | null
   notice?: SessionNotice
+  seenLeft?: number
   refusal?: ReplyRefusal
   words?: readonly string[]
   filters?: readonly string[]
@@ -312,6 +317,7 @@ export function SessionScreen({
           filters={filters}
           suggest={suggest}
           surprise={surprise}
+          seenLeft={seenLeft}
         />
       )}
     </SessionFrame>
@@ -414,7 +420,7 @@ function SessionHead({
               href={page.voteLink}
               className={buttonVariants({ variant: 'option' })}
             >
-              {SESSIONS.session.vote}
+              {page.voted ? VOTES.revote : SESSIONS.session.vote}
             </a>
           )}
           <SessionMenu page={page} onNominated={onNominated} />
@@ -711,33 +717,46 @@ function pageWarnings(page: CartazPage): string[] {
   return plainWarnings(page.warnings, childMax).filter((w) => !strip.has(w))
 }
 
-/** What the last reply or the form left to say, as quiet lines: the
- * warnings, in one line (#1036), and the acrescentar, which is gosto only
- * after the Dono's yes. */
-function Said({ page }: { page: CartazPage }) {
+/** What the last reply or the form left to say: the warnings, one per
+ * line in one notice (#1293), and the acrescentar, which is gosto only
+ * after the Dono's yes. `noted`: "Enviar assim" redid nothing, and the
+ * acrescentar's line is the one thing said (#1293). */
+function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
   const warnings = pageWarnings(page)
   return (
     <>
-      {warnings.length > 0 && (
-        <p role="status" className="text-caption text-pretty text-fg-2">
-          <span className="font-semibold text-fg">
-            {SESSIONS.session.warnings}:
-          </span>{' '}
-          {warnings.join(' ')}
-        </p>
-      )}
-      {page.addition && (
-        <AdditionSaid
-          addition={page.addition}
-          reading={page.reading}
-          owner={owner}
-        />
-      )}
+      {warnings.length > 0 && <PageWarnings warnings={warnings} />}
+      {page.addition &&
+        (noted ? (
+          <Notice tone="ok">
+            {SESSIONS.session.additionNoted(page.addition)}
+          </Notice>
+        ) : (
+          <AdditionSaid
+            addition={page.addition}
+            reading={page.reading}
+            owner={owner}
+          />
+        ))}
       {!page.addition && page.reading && (
         <SentenceSaid reading={page.reading} owner={owner} />
       )}
     </>
+  )
+}
+
+/** The Avisos as a list, each on its own line (#1293), with no heading:
+ * each line says what it is about (#1332). */
+function PageWarnings({ warnings }: { warnings: readonly string[] }) {
+  return (
+    <Notice as="div">
+      <ul className="ml-5 list-disc text-fg-2">
+        {warnings.map((warning) => (
+          <li key={warning}>{warning}</li>
+        ))}
+      </ul>
+    </Notice>
   )
 }
 
@@ -752,6 +771,8 @@ const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   // Quem já viu? redid the list from the grid above the Cartaz (#543).
   'vistos',
   'vistos-nenhum',
+  // Her Contar came after another Dono's: who told it (#1287).
+  'ja-contada',
 ])
 
 /** A told Session opens with the tape given back (#272): the film they
@@ -795,7 +816,7 @@ function Tape({ page }: TapeProps) {
   return (
     <section
       aria-labelledby="fita-devolvida"
-      className="flex flex-col gap-lg rounded-md border-2 border-fg bg-raised p-xl"
+      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
     >
       <h2 id="fita-devolvida" className="text-control-s text-fg-2 uppercase">
         {session.returned}
@@ -1009,8 +1030,8 @@ function ClosedShelf({
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-title-s [&::-webkit-details-marker]:hidden">
         {chosen ? session.others(others) : session.shelf}
         <Icon
-          name="plus"
-          className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-45 motion-reduce:transition-none"
+          name="chevron"
+          className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-180 motion-reduce:transition-none"
         />
       </summary>
       <div className="pt-lg">{children}</div>
@@ -1045,10 +1066,38 @@ function unreadOf(
 }
 
 /** The notice of what the last post did, when it is one to say. */
-function SpokenNotice({ notice }: { notice: SessionNotice | undefined }) {
+function SpokenNotice({
+  notice,
+  page,
+  seenLeft,
+}: {
+  notice: SessionNotice | undefined
+  page: CartazPage
+  seenLeft?: number
+}) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
+  // The acrescentar's own line says what "Enviar assim" did (#1293).
+  if (notice === 'anotada' && page.addition) return null
+  // Not her post that went through: who told the Session first (#1287).
+  if (notice === 'ja-contada') return <ToldFirst page={page} />
+  // Quem já viu? says what left the list (#1291).
+  if (notice === 'vistos' && seenLeft !== undefined)
+    return <Notice tone="ok">{SEEN_CHECK.done(seenLeft, false)}</Notice>
   // The one look of a post that went through on the Cartaz (#1238).
   return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
+}
+
+/** Her Contar came after another Dono's (#1287): who told it, by the
+ * head's label, and the way to change it; the plain line when the file
+ * does not say who. */
+function ToldFirst({ page }: { page: CartazPage }) {
+  const { session } = SESSIONS
+  const teller = headPeople(page).find((p) => p.slug === page.session.opener)
+  return (
+    <Notice>
+      {teller ? session.toldBy(teller.label) : session.notices['ja-contada']}
+    </Notice>
+  )
 }
 
 type SessionBillboardProps = {
@@ -1300,6 +1349,7 @@ function SessionView({
   filters,
   suggest,
   surprise,
+  seenLeft,
 }: {
   page: CartazPage
   notice?: SessionNotice
@@ -1308,6 +1358,7 @@ function SessionView({
   filters?: readonly string[]
   suggest: boolean
   surprise: Surprise | null
+  seenLeft?: number
 }) {
   const s = page.session
   const billboard = page.billboard
@@ -1346,13 +1397,13 @@ function SessionView({
     <>
       <SessionHead page={page} onNominated={setNominated} />
       {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
-      <SpokenNotice notice={notice} />
+      <SpokenNotice notice={notice} page={page} seenLeft={seenLeft} />
       <ReplyAlerts
         refused={asking ? undefined : refused}
         rejection={rejection}
         failed={failed}
       />
-      <Said page={page} />
+      <Said page={page} noted={notice === 'anotada'} />
       {tonight && <TonightTop {...tonight} />}
       {/* Above the Cartaz (#543, #966): what she marks there redoes it. */}
       <SessionSeenCheck page={page} notice={notice} />

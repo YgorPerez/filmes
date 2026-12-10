@@ -41,6 +41,20 @@ export const hasDetails = (details: FilmDetails) =>
     ...CREW_ROLES.map((role) => details.crew[role]),
   ].some((list) => list.length > 0)
 
+// The Tag Genome's tags that name a prize or a list (`config/tag_labels.toml`):
+// on a page with "Prêmios e listas", the Ficha leaves them to it (#1297).
+const DISTINCTION_TAG = /^(oscar\b|golden palm|saturn award|criterion)/
+
+/** The Ficha técnica the page shows: without the tags that repeat its
+ * "Prêmios e listas". */
+export const fichaOf = (page: FilmPage): FilmDetails =>
+  page.awards.length + page.curatedLists.length === 0
+    ? page.details
+    : {
+        ...page.details,
+        tags: page.details.tags.filter(({ tag }) => !DISTINCTION_TAG.test(tag)),
+      }
+
 /** The sections `page` has, so no shortcut leads nowhere. */
 export const sectionsOf = (
   page: FilmPage,
@@ -49,7 +63,7 @@ export const sectionsOf = (
   const has: Record<FilmSection, boolean> = {
     watch: providers != null,
     synopsis: Boolean(page.synopsis),
-    details: hasDetails(page.details),
+    details: hasDetails(fichaOf(page)),
     why: page.viewer !== null,
   }
   return FILM_SECTIONS.filter((section) => has[section])

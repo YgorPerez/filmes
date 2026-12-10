@@ -69,5 +69,5 @@ export const imdbFile: FileWriter = (slug) =>
         text(row['directors']),
       ])
     }
-    return { ratings: rows.length, outsideCatalog, content }
+    return { ratings: rows.length, films: rows.length, outsideCatalog, content }
   })

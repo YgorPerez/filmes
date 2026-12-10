@@ -31,8 +31,8 @@ export type FilmAction =
   | { kind: 'unwant' }
 
 /** The Veto's text when the form leaves it empty, as the Cartaz's Nunca
- * mais (#400). */
-const NEVER_AGAIN = 'nunca mais'
+ * mais (#400); the Pessoa's Veto too (#1275). */
+export const NEVER_AGAIN = 'nunca mais'
 
 const RATING = /^(?:[1-9]|10)$/
 const FACT_ID = /^[a-z_]+:[\w-]+$/

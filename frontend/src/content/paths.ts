@@ -37,6 +37,10 @@ export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`
 
+/** The home with her Prateleiras drawn by the server (#1280): the
+ * browser without the script cannot take them streamed in. */
+export const SHELVES_NOW_PATH = '/?prateleiras=agora'
+
 /** The path whose tab the bar marks: another Pessoa's queue (`?de=`,
  * from her import page) is hers, under Pessoas, though its address is
  * Meu gosto's (#348). */
@@ -111,6 +115,15 @@ export const MY_DATA_ZIP = '/meus-dados.zip'
 /** The download of her Notas and Já vistos as the CSV Letterboxd imports. */
 export const letterboxdCsvPath = (person: string) =>
   `/exportar/letterboxd.csv?pessoa=${slug(person)}`
+
+/** Her current Watchlist as the CSV Letterboxd's watchlist imports
+ * (#1301). */
+export const letterboxdWatchlistCsvPath = (person: string) =>
+  `/exportar/letterboxd-watchlist.csv?pessoa=${slug(person)}`
+
+/** One of her Listas as the CSV Letterboxd's list import reads (#1301). */
+export const letterboxdListCsvPath = (list: string) =>
+  `/exportar/letterboxd-lista.csv?lista=${encodeURIComponent(list)}`
 
 /** The Estatísticas of a group of Pessoas (#623): the Sessions they were
  * all in. */

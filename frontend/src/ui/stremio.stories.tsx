@@ -78,8 +78,21 @@ export const OtherPessoa: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(/^Um add-on de Teo\./)).toBeVisible()
     await expect(canvas.queryByText(/só seu/)).toBeNull()
-    await expect(canvas.getByText(/o que Teo termina de ver/)).toBeVisible()
+    await expect(canvas.getByText(/o que Teo terminou/)).toBeVisible()
     await expect(canvas.queryByText(/Você viu/)).toBeNull()
+  },
+}
+
+/** A child's page, not connected (#1299): the ficha folded, one tap
+ * opens it. */
+export const ChildFolded: Story = {
+  args: { slug: 'luna', name: 'Luna', folded: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const region = canvas.getByRole('region', { name: 'Stremio' })
+    await expect(region.querySelector('details')).not.toHaveAttribute('open')
+    // The summary says it; the folded body says it again, hidden.
+    await expect(canvas.getAllByText('Ainda não conectado.')[0]).toBeVisible()
   },
 }
 

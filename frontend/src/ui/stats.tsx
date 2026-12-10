@@ -18,7 +18,12 @@ import { Alert } from './person-parts'
 import { CalendarSlip } from './stats-calendar'
 import { CrowdSlip } from './stats-crowd'
 import { ProgressSlip } from './stats-progress'
-import { RankingSlip } from './stats-ranking'
+import {
+  RankingSlip,
+  RankingViewProvider,
+  RankingViewSwitch,
+} from './stats-ranking'
+import { telling } from './stats-telling'
 import { hasShows } from './stats-kinds'
 import { ShowsSections } from './stats-shows'
 import { StatsKindTabs, StatsYearTabs } from './stats-tabs'
@@ -29,8 +34,8 @@ import { YOU_BACK } from './tab-landings.copy'
 // A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`:
 // the year tabs (#621), the tiles (films, hours, directors, countries), the
 // calendar, how her Notas spread and stand against IMDb's, the decades,
-// each ranking with "Mais vistos / Maior nota", the films she saw more than
-// once and the progress on the lists. A section the page does not know is
+// each ranking under the page's one "Mais vistos / Maior nota" (#1289),
+// the films she saw more than once and the progress on the lists. A section the page does not know is
 // skipped, so the engine can add one before the page shows it. Above the
 // year tabs, "Filmes / Séries / Tudo" (#629) picks what it counts, once
 // she has a Série de TV.
@@ -62,6 +67,7 @@ export function StatsScreen({
       title={STATS.title(own, name)}
       lead={STATS.lead(own, name, year)}
       back={back}
+      wide
     >
       {page !== null && (
         <PeriodTabs
@@ -141,8 +147,17 @@ export function PeriodTabs({
   )
 }
 
-/** The page under the tabs: the films, her Séries de TV, or both. */
-export function StatsBody({
+/** The page under the tabs: the films, her Séries de TV, or both, under
+ * one "Mais vistos / Maior nota" for all their rankings (#1289). */
+export function StatsBody(props: Parameters<typeof KindBody>[0]) {
+  return (
+    <RankingViewProvider>
+      <KindBody {...props} />
+    </RankingViewProvider>
+  )
+}
+
+function KindBody({
   stats,
   year,
   kind,
@@ -164,18 +179,40 @@ export function StatsBody({
     <p className="text-ink-2">{STATS.shows.empty(own, name, year)}</p>
   )
   if (kind === 'films')
-    return films ? <StatsSections stats={stats} year={year} /> : noFilms
+    return films ? (
+      <StatsSections stats={stats} year={year} switchHere />
+    ) : (
+      noFilms
+    )
   if (kind === 'shows')
-    return shows ? <ShowsSections shows={stats.shows} year={year} /> : noShows
+    return shows ? (
+      <ShowsSections shows={stats.shows} year={year} switchHere />
+    ) : (
+      noShows
+    )
   if (!films && !shows) return noFilms
+  // The one switch goes above the first ranking of the page.
+  const filmsSwitch = films && rankingsOf(stats).length > 0
   return (
     <>
       <AllTiles stats={stats} />
-      {films ? <StatsSections stats={stats} year={year} /> : noFilms}
+      {films ? (
+        <StatsSections stats={stats} year={year} switchHere={filmsSwitch} />
+      ) : (
+        noFilms
+      )}
       <h2 className="font-display text-row-title text-ink">
         {STATS.shows.title}
       </h2>
-      {shows ? <ShowsSections shows={stats.shows} year={year} /> : noShows}
+      {shows ? (
+        <ShowsSections
+          shows={stats.shows}
+          year={year}
+          switchHere={!filmsSwitch}
+        />
+      ) : (
+        noShows
+      )}
     </>
   )
 }
@@ -213,10 +250,14 @@ export type ShownStats = Omit<PersonStats, 'list' | 'progress' | 'kind'> & {
 function StatsSections({
   stats,
   year,
+  switchHere,
 }: {
   stats: ShownStats
   year: number | null
+  /** Whether the page's one switch goes above these rankings. */
+  switchHere: boolean
 }) {
+  const rankings = rankingsOf(stats)
   return (
     <>
       <Tiles totals={stats.totals} />
@@ -224,7 +265,8 @@ function StatsSections({
       <Ratings ratings={stats.ratings} />
       <CrowdSlip crowd={stats.crowd} />
       <Decades decades={stats.decades} />
-      {rankingsOf(stats).map(({ id, title, ranking }) => (
+      {switchHere && rankings.length > 0 && <RankingViewSwitch />}
+      {rankings.map(({ id, title, ranking }) => (
         <RankingSlip key={id} id={id} title={title} ranking={ranking} />
       ))}
       <MostWatched films={stats.mostWatchedFilms} />
@@ -335,7 +377,8 @@ const spoken = (ranking: StatsRanking): StatsRanking => {
   }
 }
 
-/** The rankings the copy names that the engine returned with films. */
+/** The rankings the copy names that the engine returned with films,
+ * without those where every item has one film (#1289). */
 function rankingsOf(stats: ShownStats) {
   const sections: Readonly<Record<string, unknown>> = stats
   return STATS.rankings.flatMap(({ section, part, title }) => {
@@ -344,7 +387,7 @@ function rankingsOf(stats: ShownStats) {
       part === undefined || typeof value !== 'object' || value === null
         ? value
         : (value as Readonly<Record<string, unknown>>)[part]
-    return isRanking(ranking) && ranking.mostWatched.length > 0
+    return isRanking(ranking) && telling(ranking)
       ? [
           {
             id: part === undefined ? section : `${section}-${part}`,

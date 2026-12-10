@@ -26,5 +26,6 @@ export type Link =
   | 'producer'
   | 'creator'
 
-/** How much a Pessoa's Ajuste [adjustment] lets a link weigh. */
+/** The level of an old Ajuste [adjustment], read only to fold it into
+ * the elo weight of Como o app escolhe (#1300). */
 export type Level = 'none' | 'low' | 'normal' | 'high'

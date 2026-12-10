@@ -41,12 +41,12 @@ async function openSheet(page: Page) {
   }).toPass()
 }
 
-/** A plain form's box of a value (`Incluir Drama`): the box is drawn by
- * its label. */
+/** A plain form's way of a value (`Incluir Drama`, a three-way radio,
+ * #1294): it is drawn by its label. */
 const box = (page: Page, name: string) =>
   filters(page)
     .locator('label')
-    .filter({ has: page.getByRole('checkbox', { name }) })
+    .filter({ has: page.getByRole('radio', { name }) })
 
 /** The "Não vi" of a segmented control: its radio is hidden under the
  * label, which takes the tap. */
@@ -248,7 +248,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
 
   await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
   await expect(
-    page.getByText('Mais 20 notas e o filmes já conhece o gosto'),
+    page.getByText('Faltam 20 notas para o filmes conhecer o gosto'),
   ).toBeVisible()
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
@@ -277,7 +277,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(notice(page)).toHaveText('6 filmes salvos.')
   await expect(
-    page.getByText('Mais 15 notas e o filmes já conhece o gosto'),
+    page.getByText('Faltam 15 notas para o filmes conhecer o gosto'),
   ).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)
@@ -362,7 +362,9 @@ test('the rating mode asks before a tab takes the draft away', async ({
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
   await expect(buttons.nth(1)).toContainText(/\S/)
   await expect(
-    page.getByText('Mais 20 notas e o filmes já conhece o gosto (+1 a gravar)'),
+    page.getByText(
+      'Faltam 20 notas para o filmes conhecer o gosto. 1 nota esperando o Pronto',
+    ),
   ).toBeVisible()
 
   // Leaving by a link (the footer's: the tabs hide under the action bar
@@ -574,11 +576,14 @@ test.describe('without JavaScript', () => {
     await page.goto('/galeria')
 
     await page.getByText('Filtros', { exact: true }).click()
+    // A group of more than 8 values is a fold of its own (#1294).
+    await filters(page).locator('summary', { hasText: 'Gênero' }).click()
     await box(page, 'Incluir Drama').click()
     await notSeen(filters(page)).click()
     await filters(page).getByRole('button', { name: 'Aplicar filtros' }).click()
 
-    await expect(page).toHaveURL(/\/galeria\?.*genero=Drama/)
+    // Drama's own field says "só" (#1294); the Galeria reads it as genero.
+    await expect(page).toHaveURL(/\/galeria\?.*genero(~|%7E)Drama=so/)
     await expect(page).toHaveURL(/visto=nao/)
     await farolIsOut(page)
   })
