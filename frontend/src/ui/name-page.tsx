@@ -6,7 +6,7 @@ import type {
   NameRole,
 } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
 import { PageHeader } from './ds/page-header'
@@ -70,7 +70,7 @@ function NameBody({ page }: { page: NamePage }) {
       />
       <a
         href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
-        className={buttonClass({ size: 'lg' })}
+        className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
       >
         {NAME_PAGE.newSession(page.name)}
       </a>

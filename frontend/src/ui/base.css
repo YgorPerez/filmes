@@ -177,3 +177,15 @@
   letter-spacing: var(--text-poster-title--letter-spacing);
   word-spacing: 0.12em;
 }
+
+/* One frame across the tabs (#1360): from 900px the bar, the footer and the
+ * wide pages sit in the 1040px column, so a page in the 720px one starts
+ * on its left edge instead of centring under it, and switching tabs never
+ * moves the content's left edge. Outside the layers, so it wins over
+ * `mx-auto`; the wide pages, whose parent is the window too, land where
+ * they already were. */
+@media (width >= 900px) {
+  [data-app-frame] .max-w-page.mx-auto {
+    margin-inline-start: max(0px, calc((100% - var(--container-wide)) / 2));
+  }
+}
