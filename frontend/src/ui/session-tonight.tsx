@@ -6,6 +6,7 @@ import { buttonVariants } from './session-actions'
 import { TONIGHT, type Missing } from './session-tonight.copy'
 import { WatchProvidersBlock } from './watch-providers'
 import { FilmTitle } from './kit/film-title'
+import { KitIcon } from './kit/icon'
 
 /** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
  * without who is still voting. */
@@ -50,6 +51,7 @@ export function SessionTonight({
   allYes = false,
   first = true,
   instead = null,
+  voted = true,
 }: {
   tonight: TonightFilm
   /** Who has not voted yet: the Dono who looks, and the others by name;
@@ -76,25 +78,34 @@ export function SessionTonight({
   /** What whoever cannot confirm reads in Confirmar's place; "Quem abriu
    * a Sessão confirma." by default. */
   instead?: ReactNode
+  /** Someone sent her Votos: "Sugerir" waits for the first, with nothing
+   * to suggest from before it (#1359). */
+  voted?: boolean
 }) {
   if (!tonight.confirmed && !shown)
-    return <Waiting waiting={waiting} ask={ask} />
+    return <Waiting waiting={waiting} ask={voted ? ask : null} />
   const heading = headingOf(tonight, allYes)
+  // Todos toparam is the title, the reason and Confirmar: the Ficha is
+  // on the film's card, below (#1359).
+  const ficha = allYes && !tonight.confirmed ? null : details
   return (
     <section
       aria-labelledby="hoje-e-este"
       className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
     >
-      <h2 id="hoje-e-este" className="text-caption text-fg-2">
-        {heading}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-sm">
+        <h2 id="hoje-e-este" className="text-caption text-fg-2">
+          {heading}
+        </h2>
+        {tonight.confirmed && <ConfirmedMark />}
+      </div>
       <TonightTitle
         tonight={tonight}
-        ageRating={details?.ageRating}
+        ageRating={ficha?.ageRating}
         first={first}
       />
       <WatchProvidersBlock providers={tonight.watchProviders} />
-      {details && <FilmDetails details={details} density="compact" />}
+      {ficha && <FilmDetails details={ficha} density="compact" />}
       {tonight.confirmed ? (
         <Closed feedback={feedback} />
       ) : (
@@ -107,6 +118,17 @@ export function SessionTonight({
         />
       )}
     </section>
+  )
+}
+
+/** Confirmed: more than the suggestion without its "?" (#1359), a ✓ and
+ * the word, in the chosen look (DESIGN.md, Veludo). */
+function ConfirmedMark() {
+  return (
+    <span className="inline-flex items-center gap-2xs rounded-sm border border-brand bg-brand-tint px-sm py-2xs text-caption font-bold text-fg">
+      <KitIcon name="check" className="size-[14px]" />
+      {TONIGHT.confirmedMark}
+    </span>
   )
 }
 

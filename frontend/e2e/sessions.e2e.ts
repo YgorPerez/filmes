@@ -158,7 +158,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   const id = openedId(page)
   // A new Session opens on its Cartaz, with no notice above it (#272).
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Sex, 20 nov',
+    'sex, 20 nov',
   )
   await expect(
     page.getByRole('img', { name: /até 2h10 · .*nada lento/ }),
@@ -947,7 +947,7 @@ test('the link only works for its Session while it is open', async ({
     await participant.goto(new URL(path, shared).href)
     await expect(
       participant.getByRole('heading', {
-        name: 'Sex, 20 nov',
+        name: 'sex, 20 nov',
       }),
     ).toBeVisible()
     await expect(invite(participant)).toHaveCount(0)
