@@ -214,7 +214,14 @@ function Heading({
           <span className="text-caption text-fg-2">
             <SessionDate date={page.date} />
           </span>
-          <span className="text-title-m">{names(page.attendees)}</span>
+          {/* The Dono who looks is "Você", as the Cartaz says her (#1358). */}
+          <span className="text-title-m">
+            {names(
+              page.attendees.map((a) => ({
+                name: a.owner ? form.you : a.name,
+              })),
+            )}
+          </span>
         </span>
       </div>
       <NightRequest
@@ -277,7 +284,12 @@ function FeedbackForm(props: FeedbackFormProps) {
       action={`/feedback/${encodeURIComponent(session)}/enviar`}
       aria-label={FEEDBACK.form.label}
       className="group/feedback flex flex-col gap-3xl"
-      onSubmit={onSubmit}
+      // Nothing marked, nothing to record (#1358): Enter waits too. The
+      // Catálogo search lives under "Outro filme", a choice already.
+      onSubmit={(event) => {
+        if (choice === undefined) event.preventDefault()
+        else onSubmit(event)
+      }}
     >
       <HiddenFields
         page={page}
@@ -310,7 +322,12 @@ function FeedbackForm(props: FeedbackFormProps) {
       {page.quickLinks && page.quickLinks.length > 0 && (
         <QuickLinks links={page.quickLinks} />
       )}
-      <SendBar busy={busy !== null} correcting={correcting} />
+      <SendBar
+        busy={busy !== null}
+        correcting={correcting}
+        ready={choice !== undefined}
+        alone={page.attendees.length === 1}
+      />
     </form>
   )
 }
@@ -386,19 +403,28 @@ function Reactions({
   )
 }
 
-type SendBarProps = { busy: boolean; correcting: boolean }
+type SendBarProps = {
+  busy: boolean
+  correcting: boolean
+  /** A film, another one or "não vimos nada" is marked (#1358). */
+  ready: boolean
+  alone: boolean
+}
 
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
  * records the correction (#344). With the JavaScript, the bar's button
  * only asks first (#936): it sits where the thumb rests, and recording
  * closes the Session. Before it, the button posts. While the dialog is
  * open the bar hides, so its velvet does not sit under the dialog's (The
- * One Velvet Rule, #1214). */
-function SendBar({ busy, correcting }: SendBarProps) {
+ * One Velvet Rule, #1214). With nothing marked, the button stays off
+ * and a line says why (#1358); before the JavaScript, the server's
+ * refusal does. */
+function SendBar({ busy, correcting, ready, alone }: SendBarProps) {
   const { form } = FEEDBACK
   const live = useHydrated()
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
+  const why = useId()
   const label = correcting ? form.correctSubmit : form.submit
   const [asking, setAsking] = useState(false)
   return (
@@ -407,10 +433,16 @@ function SendBar({ busy, correcting }: SendBarProps) {
         data-action-bar=""
         className={`sticky bottom-0 z-10 rounded-t-md border-x border-t border-line bg-raised px-lg pt-sm pb-bar-safe ${asking ? 'invisible' : ''}`}
       >
+        {live && !ready && (
+          <p id={why} className="pb-sm text-caption text-fg-2">
+            {form.pickFirst(alone)}
+          </p>
+        )}
         {live ? (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !ready}
+            aria-describedby={ready ? undefined : why}
             className={buttonVariants({
               variant: 'primary',
               className: 'w-full sm:w-auto',
@@ -807,7 +839,7 @@ function Reaction({
   const value = kept?.reaction ?? ''
   const hers = own ? keptRating(value) : null
   return (
-    <fieldset className="flex min-w-0 flex-col gap-sm border-dashed border-line py-lg first:pt-0 not-first:border-t">
+    <fieldset className="flex min-w-0 flex-col border-dashed border-line py-lg first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
         <span className="flex items-center gap-sm text-title-s">
           <PersonAvatar
@@ -887,15 +919,18 @@ function ReactionPills({
       {attendee.owner ? form.noRating : form.none}
     </Option>
   )
-  if (attendee.owner) return <div className="flex flex-wrap gap-sm">{none}</div>
+  // The links under the pills stack 44px apart, with no gap of their
+  // own between "não sei a nota" and "comentar" (#1358).
+  if (attendee.owner)
+    return <div className="flex flex-wrap gap-sm pt-sm pb-xs">{none}</div>
   return (
-    <div className="flex flex-col gap-sm">
-      <div className="flex flex-wrap gap-sm">{none}</div>
+    <div className="flex flex-col">
+      <div className="flex flex-wrap gap-sm pt-sm pb-xs">{none}</div>
       <details open={value.startsWith('relato:')} className="flex flex-col">
         <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
           {form.noRatingKnown}
         </summary>
-        <div className="flex flex-wrap gap-sm">
+        <div className="flex flex-wrap gap-sm pb-sm">
           {Object.entries(REPORT_CHOICES).map(([report, label]) => (
             <Option
               key={report}
