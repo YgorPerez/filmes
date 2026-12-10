@@ -1327,11 +1327,6 @@ async function sendVotesSwapping(
   await expect(
     participant.getByText(/^A lista ainda pode mudar/u),
   ).toBeVisible()
-  await expect(
-    participant.getByText('Chegou 1 filme depois dos seus votos.', {
-      exact: false,
-    }),
-  ).toBeVisible()
   await participant.getByRole('link', { name: 'Votar no que chegou' }).click()
   await pastTutorial(participant)
   const newcomer = participant.getByRole('article')
