@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-router'
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -1086,6 +1087,37 @@ describe('a Session’s page, the reading and refusals', () => {
         name: BILLBOARD.reply.sendAnyway,
       }),
     ).toBeNull()
+  })
+
+  it('the exclusion it read leaves the address and goes once she types new words (#1449)', () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/sessoes/s?erro=leitura&filtro=nada+de+anima%C3%A7%C3%A3o&tirar=anima%C3%A7%C3%A3o&feito=x',
+    )
+    render(
+      <SessionScreen
+        page={PAGE}
+        refusal="leitura"
+        filters={['nada de animação']}
+        excluded={['animação']}
+      />,
+    )
+    // A reload does not ask again nor apply the exclusion.
+    expect(window.location.search).toBe('?feito=x')
+    expect(
+      screen.getByRole('button', { name: 'Tirar animação e refazer' }),
+    ).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: /Acrescentar/ }), {
+      target: { value: 'algo leve' },
+    })
+    expect(
+      screen.queryByRole('button', { name: 'Tirar animação e refazer' }),
+    ).toBeNull()
+    expect(
+      screen.getByRole('button', { name: BILLBOARD.reply.send }),
+    ).toBeTruthy()
+    window.history.replaceState(null, '', '/')
   })
 
   it('a reading refusal with no words left is an alert', () => {

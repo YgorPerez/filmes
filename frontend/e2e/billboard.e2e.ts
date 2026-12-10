@@ -119,7 +119,7 @@ async function markEveryKind(page: Page) {
     bar.getByText(
       // The Já vi marks the Trocar too: "Só filmes que ninguém viu" is on
       // by default (#996).
-      '2 trocados, 1 já visto, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
+      '2 trocados, 1 já visto, 1 filme com estrelas, 1 comentário e 1 acréscimo ao pedido',
     ),
   ).toBeVisible()
   await expect(bar.getByRole('button', { name: 'Enviar' })).toBeInViewport()
