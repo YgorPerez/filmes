@@ -5,7 +5,7 @@ import type {
   BillboardPerson,
   BillboardPrediction,
 } from '@filmes/engine'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AgeRating } from './age-rating'
 import { ratingOrigin } from './ficha-rating'
 import { FilmDetails } from './film-details'
@@ -190,13 +190,12 @@ function PosterStamp({
   )
 }
 
-/** What sticks out of the case's corners: the price sticker, NOVO on a
- * film that came in with this version (#380) and the Aposta's stamp. */
+/** What sticks out of the case's corners: the price sticker and the
+ * Aposta's stamp. NOVO is on the title's row (#1409). */
 function CornerMarks({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
     <>
-      {film.new && <NewSticker className="absolute top-sm -right-md" />}
       {film.appPick && (
         <AppPickSeal className="absolute bottom-[17px] -right-md" />
       )}
@@ -213,6 +212,42 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
         <PriceSticker>{film.position}</PriceSticker>
       </span>
     </>
+  )
+}
+
+/** The title, after NOVO on a film that came in with this version (#380):
+ * on the title's row, not over the poster's corner, where it covered both
+ * (#1409). */
+function TitleRow({
+  film,
+  id,
+  level,
+}: {
+  film: BillboardFilm
+  id: string
+  level: Level
+}) {
+  const Title = level === 3 ? 'h3' : 'h2'
+  const kind = useTitleKind()
+  const title = (
+    // The anchor of a tape on the home (`#filme-…`): room above for the
+    // card's padding, the price sticker and a gutter (#271).
+    <FilmTitle
+      as={Title}
+      id={id}
+      title={film.title}
+      original={film.originalTitle}
+      href={titlePath(film.id, kind)}
+      before={<span className="sr-only">{film.position} </span>}
+      titleClassName="scroll-mt-24 text-title-m"
+    />
+  )
+  if (!film.new) return title
+  return (
+    <div className="flex min-w-0 items-start gap-sm">
+      <NewSticker className="mt-xs shrink-0" />
+      {title}
+    </div>
   )
 }
 
@@ -331,19 +366,9 @@ function CompactHeader({
   id: string
   level: Level
 }) {
-  const Title = level === 3 ? 'h3' : 'h2'
-  const kind = useTitleKind()
   return (
     <div className="flex min-w-0 flex-col gap-sm">
-      <FilmTitle
-        as={Title}
-        id={id}
-        title={film.title}
-        original={film.originalTitle}
-        href={titlePath(film.id, kind)}
-        before={<span className="sr-only">{film.position} </span>}
-        titleClassName="scroll-mt-24 text-title-m"
-      />
+      <TitleRow film={film} id={id} level={level} />
       {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
       <Chips film={film} />
       <OutsideRequest film={film} />
@@ -366,21 +391,9 @@ function Header({
   id: string
   level: Level
 }) {
-  const Title = level === 3 ? 'h3' : 'h2'
-  const kind = useTitleKind()
   return (
     <div className="flex min-w-0 flex-col gap-sm">
-      {/* The anchor of a tape on the home (`#filme-…`): room above for the
-       * card's padding, the price sticker and a gutter (#271). */}
-      <FilmTitle
-        as={Title}
-        id={id}
-        title={film.title}
-        original={film.originalTitle}
-        href={titlePath(film.id, kind)}
-        before={<span className="sr-only">{film.position} </span>}
-        titleClassName="scroll-mt-24 text-title-m"
-      />
+      <TitleRow film={film} id={id} level={level} />
       <Synopsis film={film} />
       {film.show && (
         // A Série de TV (#512): its seasons and its episodes' runtime.
@@ -826,6 +839,7 @@ function ClosedCard({
 }: ClosedCardProps) {
   const kind = useTitleKind()
   const [opened, setOpened] = useState(false)
+  const fold = useRef<HTMLDetailsElement>(null)
   return (
     <>
       <CompactHeader film={film} id={`filme-${film.id}`} level={level} />
@@ -835,8 +849,13 @@ function ClosedCard({
         people={people}
         marks={marks}
         onChange={onChange}
+        onMore={() => {
+          setOpened(true)
+          fold.current?.querySelector('summary')?.focus()
+        }}
       />
       <details
+        ref={fold}
         // Open by itself with a mark of its own, or the stars and
         // comments of an earlier version, kept in sight (#272).
         open={opened || hasFoldedMarks(marks) || hasNotes(film.notes)}
