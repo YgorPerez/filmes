@@ -4,7 +4,7 @@ import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { TIP_PATH } from '#/content/tip-address'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { Icon as DsIcon } from './ds/icons'
 import { HOME } from './home.copy'
 import { PostForm } from './kit/post-form'
@@ -42,7 +42,10 @@ export function Ask() {
         {ask.title}
       </h1>
       <p className="text-body-m text-pretty text-fg-2">{ask.lead}</p>
-      <a href={NEW_SESSION} className={buttonClass({ size: 'lg' })}>
+      <a
+        href={NEW_SESSION}
+        className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
+      >
         <DsIcon name="plus" size={20} />
         {HOME.request}
       </a>
@@ -50,7 +53,10 @@ export function Ask() {
           second full-width button. */}
       <a
         href={TIP_PATH}
-        className={buttonClass({ variant: 'quiet', className: 'self-center' })}
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-center min-[900px]:self-start',
+        })}
       >
         {HOME.tip}
       </a>
@@ -488,7 +494,7 @@ function RateLink({
       href={fewRatings ? RATING_MODE_PATH : RATINGS_PATH}
       className={
         lead
-          ? buttonClass({ size: 'lg' })
+          ? buttonClass({ size: 'lg', className: PAGE_ACTION })
           : buttonVariants({ variant: 'option' })
       }
     >
