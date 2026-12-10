@@ -50,6 +50,25 @@ export function MarkText({ children }: { children: ReactNode }) {
   )
 }
 
+/** The ink a part of an option takes once the option is chosen: the
+ * chip's own (`on-brand` on the velvet), never a grey that drops to about
+ * 2:1 there (#1281). `CHOSEN_PART_TEXT` for a text, `CHOSEN_PART_LINE` for
+ * a line around one (the DONO tag). */
+export const CHOSEN_PART_TEXT =
+  'group-has-checked/option:text-current group-has-checked/option:opacity-80'
+export const CHOSEN_PART_LINE = 'group-has-checked/option:border-current'
+
+/** A quieter line inside an option (the "padrão" of a choice, what a
+ * visibility means): `fg-2` while unmarked, the chip's ink at 80% once
+ * marked. */
+export function OptionHint({ children }: { children: ReactNode }) {
+  return (
+    <span className={`font-normal text-fg-2 ${CHOSEN_PART_TEXT}`}>
+      {children}
+    </span>
+  )
+}
+
 export function Option({
   type = 'checkbox',
   name,

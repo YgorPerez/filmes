@@ -3,7 +3,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { Disclosure } from '../person-parts'
-import { Option } from './option'
+import { PERSON } from '../person.copy'
+import { Option, OptionHint } from './option'
+import { OwnerTag } from './owner-tag'
 
 const meta = {
   component: Option,
@@ -109,5 +111,42 @@ export const SameWidthMarked: Story = {
     await userEvent.click(box)
     const after = pill?.getBoundingClientRect().width ?? 0
     await expect(Math.abs(after - before)).toBeLessThanOrEqual(1)
+  },
+}
+
+/** A hint and the DONO tag inside a chosen option take its ink, not the
+ * grey that reads about 2:1 on the velvet (#1281). */
+export const ChosenHintInk: Story = {
+  render: () => (
+    <div className="flex flex-col gap-sm">
+      <Option name="presentes" value="bruno" defaultChecked>
+        <span className="flex items-center gap-sm">
+          Bruno <OwnerTag />
+        </span>
+      </Option>
+      <Option
+        type="radio"
+        shape="row"
+        name="vis"
+        value="publica"
+        defaultChecked
+      >
+        <span className="flex flex-col">
+          <span>Pública</span>
+          <OptionHint>Aparece no seu Perfil.</OptionHint>
+        </span>
+      </Option>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const text of [PERSON.owner, 'Aparece no seu Perfil.']) {
+      const part = canvas.getByText(text)
+      const chip = part.closest('label')
+      if (!chip) throw new Error('no option around the hint')
+      await expect(getComputedStyle(part).color).toBe(
+        getComputedStyle(chip).color,
+      )
+    }
   },
 }
