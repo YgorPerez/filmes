@@ -200,6 +200,16 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
   })
 
+  it('the toast goes as she types in the acrescentar (#1351)', () => {
+    render(<Billboard billboard={MODEL} justSent />)
+    expect(screen.getByRole('button', { name: 'Fechar aviso' })).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: /Acrescentar/ }), {
+      target: { value: 'c' },
+    })
+    expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
+  })
+
   it('the toast that closes with the focus in it hands the focus to the Refeito line (#1286)', () => {
     render(<Billboard billboard={MODEL} justSent />)
     expect(document.activeElement?.getAttribute('role')).toBe('status')
