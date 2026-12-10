@@ -31,7 +31,7 @@ import type { SessionItem } from '#/platform/sessions'
 import { Billboard, BillboardRequest } from './billboard'
 import { BillboardKind } from './billboard-kind'
 import { titleKind } from './billboard.copy'
-import { Legend } from './billboard-top'
+import { Dropped, Legend } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -49,6 +49,7 @@ import { KitIcon as Icon } from './kit/icon'
 import {
   childLimitOf,
   isKeptLeft,
+  keptLeftLine,
   plainWarnings,
 } from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
@@ -65,6 +66,7 @@ import {
   type Surprise,
   type SurpriseLook,
 } from './session-surprise'
+import { AddedNotes } from './session-marks'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
 import { SessionFrame } from './session-frame'
@@ -672,7 +674,7 @@ function AdditionSaid({
   const { session } = SESSIONS
   const read = reading ? readingText(addition, reading, owner) : null
   return (
-    <p role="status" className="text-caption text-pretty text-fg-2">
+    <p className="text-pretty">
       {read ? read.text : session.addition(addition)}
       {(read === null || read.taste) && (
         <>
@@ -725,33 +727,53 @@ function pageWarnings(page: CartazPage): string[] {
   return plainWarnings(page.warnings, childMax).filter((w) => !strip.has(w))
 }
 
-/** What the last reply or the form left to say: the warnings, one per
- * line in one notice (#1293), and the acrescentar, which is gosto only
- * after the Dono's yes. `noted`: "Enviar assim" redid nothing, and the
- * acrescentar's line is the one thing said (#1293). */
-function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
-  const owner = page.billboard?.attendees.find((p) => p.owner)?.name
+/** The warnings of the last reply the page says, in plain words: a kept
+ * film that left goes in the redo's notice (#1407). */
+function replyWarnings(page: CartazPage) {
   const warnings = pageWarnings(page)
-  const left = warnings.filter(isKeptLeft)
-  const rest = warnings.filter((w) => !isKeptLeft(w))
+  return {
+    left: warnings.filter(isKeptLeft),
+    rest: warnings.filter((w) => !isKeptLeft(w)),
+  }
+}
+
+/** One redo, one message (#1407): the page says the redo in one notice
+ * (the kept films that left, and who and what the acrescentar brought
+ * in) whenever it has either, and the Cartaz then shows no Refeito of
+ * its own. "Enviar assim" redid nothing: its line is its own. */
+const saysRedo = (page: CartazPage, noted: boolean) =>
+  replyWarnings(page).left.length > 0 || (Boolean(page.addition) && !noted)
+
+/** What the last reply or the form left to say: the redo in one notice,
+ * the other warnings, one per line in one notice (#1293), and the
+ * acrescentar only noted. `noted`: "Enviar assim" redid nothing, and the
+ * acrescentar's line is the one thing said (#1293). */
+function Said({
+  page,
+  noted,
+  since,
+}: {
+  page: CartazPage
+  noted: boolean
+  since: number | undefined
+}) {
+  const { left, rest } = replyWarnings(page)
   return (
     <>
-      {left.length > 0 && <KeptLeft lines={left} />}
+      {saysRedo(page, noted) && (
+        <RedoSaid page={page} left={left} since={since} />
+      )}
       {rest.length > 0 && <PageWarnings warnings={rest} />}
-      {page.addition &&
-        (noted ? (
-          <Notice tone="ok">
-            {SESSIONS.session.additionNoted(page.addition)}
-          </Notice>
-        ) : (
-          <AdditionSaid
-            addition={page.addition}
-            reading={page.reading}
-            owner={owner}
-          />
-        ))}
+      {page.addition && noted && (
+        <Notice tone="ok">
+          {SESSIONS.session.additionNoted(page.addition)}
+        </Notice>
+      )}
       {!page.addition && page.reading && (
-        <SentenceSaid reading={page.reading} owner={owner} />
+        <SentenceSaid
+          reading={page.reading}
+          owner={page.billboard?.attendees.find((p) => p.owner)?.name}
+        />
       )}
     </>
   )
@@ -778,18 +800,54 @@ function PageWarnings({ warnings }: { warnings: readonly string[] }) {
   )
 }
 
-/** The kept films the redo took out (#1352): an `info` notice with its
- * heading, each film on its own line, as the engine says why. */
-function KeptLeft({ lines }: { lines: readonly string[] }) {
+/** The redo in one notice (#1352, #1407): the kept films it took out,
+ * under their heading, each as "Cais 3 · passa de 1h40" (the heading
+ * says they left); what the acrescentar did, who came in first; and the
+ * Refeito, how many left and came in, with why each left behind "por
+ * quê" (`since`: the version her reply answered, #1092). Under it, the
+ * earlier acrescentares fold behind "pedido anterior", not on the
+ * Cartaz's label: once a redo used them, they are not said again. */
+function RedoSaid({
+  page,
+  left,
+  since,
+}: {
+  page: CartazPage
+  left: readonly string[]
+  since: number | undefined
+}) {
+  const owner = page.billboard?.attendees.find((p) => p.owner)?.name
+  const earlier = (page.billboard?.request.additions ?? []).filter(
+    (words) => words !== page.addition,
+  )
   return (
-    <Notice as="div">
-      <p className="font-semibold">{SESSIONS.session.keptLeft}</p>
-      <ul className="mt-1 ml-5 list-disc text-fg-2">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-    </Notice>
+    <div className="flex flex-col items-start gap-xs">
+      <Notice as="div" className="self-stretch">
+        {left.length > 0 && (
+          <>
+            <p className="font-semibold">{SESSIONS.session.keptLeft}</p>
+            <ul className="mt-1 ml-5 list-disc text-fg-2">
+              {left.map((line) => (
+                <li key={line}>{keptLeftLine(line)}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {page.addition && (
+          <div className={left.length > 0 ? 'mt-xs' : undefined}>
+            <AdditionSaid
+              addition={page.addition}
+              reading={page.reading}
+              owner={owner}
+            />
+          </div>
+        )}
+        {page.billboard?.open && (
+          <Dropped billboard={page.billboard} since={since} />
+        )}
+      </Notice>
+      <AddedNotes added={earlier} folded />
+    </div>
   )
 }
 
@@ -1182,6 +1240,9 @@ type SessionBillboardProps = {
   unread: ReturnType<typeof unreadOf>
   /** The Votos' row, right under the list (#1359). */
   votes: ReactNode
+  /** The page said the redo in its notice: the Cartaz says no Refeito
+   * (#1407). */
+  redoSaid: boolean
 }
 
 /** The Cartaz of the Session, or why it cannot show. */
@@ -1197,6 +1258,7 @@ function SessionBillboard({
   justSent,
   since,
   votes,
+  redoSaid,
 }: SessionBillboardProps) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
@@ -1219,6 +1281,8 @@ function SessionBillboard({
         sessionLink={isConfirmed(shelf) ? null : sessionLink}
         joinCode={joinCode}
         solo={isSolo(shelf)}
+        joined={hasJoined(shelf)}
+        redoSaid={redoSaid}
         legend={false}
         justSent={justSent}
         since={since}
@@ -1237,6 +1301,17 @@ function SessionBillboard({
         }
       />
     </PredictionBreakdownLoader>
+  )
+}
+
+/** Someone besides the Dono sent Votos already: in, so the way in can be
+ * one quiet row (#1407). */
+const hasJoined = (shelf: NonNullable<CartazPage['billboard']>) => {
+  const waiting = new Set(shelf.tonight?.waiting ?? [])
+  return (
+    shelf.tonight !== undefined &&
+    shelf.tonight !== null &&
+    shelf.attendees.some((p) => !p.owner && !waiting.has(p.slug))
   )
 }
 
@@ -1446,6 +1521,10 @@ function SessionView({
     excluded,
   })
   const justSent = useJustSent(sentReplies, notice, billboard?.version)
+  const redoneSince =
+    sentReplies > 0
+      ? since
+      : (page.since ?? (notice === 'anotada' ? billboard?.version : undefined))
   // What the Indicar sheet's last film said (#935).
   const [nominated, setNominated] = useState<string | null>(null)
   const closed = !s.open
@@ -1472,7 +1551,7 @@ function SessionView({
         rejection={rejection}
         failed={failed}
       />
-      <Said page={page} noted={notice === 'anotada'} />
+      <Said page={page} noted={notice === 'anotada'} since={redoneSince} />
       {tonight && <TonightTop {...tonight} />}
       {/* Above the Cartaz (#543, #966): what she marks there redoes it. */}
       <SessionSeenCheck page={page} notice={notice} />
@@ -1497,13 +1576,9 @@ function SessionView({
           sessionLink={page.sessionLink}
           joinCode={page.joinCode}
           justSent={justSent}
+          redoSaid={saysRedo(page, notice === 'anotada')}
           votes={tonight && <TonightAfter {...tonight} />}
-          since={
-            sentReplies > 0
-              ? since
-              : (page.since ??
-                (notice === 'anotada' ? billboard?.version : undefined))
-          }
+          since={redoneSince}
         />
       </ClosedShelf>
       <LinkAnswers page={page} post={{ onSubmit, busy }} />

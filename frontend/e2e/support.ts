@@ -311,7 +311,8 @@ export async function snap(
 }
 
 /** The Link para os Presentes on a Session's Cartaz: in the dialog that
- * "Mostrar QR" (a group) or "Chamar alguém" (a Dono alone) opens (#1037).
+ * "Mostrar QR" (a group), "Chamar alguém" (a Dono alone) or "Chamar ·
+ * <código>" (a group someone joined, #1407) opens (#1037).
  * Gives its address and closes the dialog. Before the page hydrates it is
  * a link to the Link da Sessão itself (#1090), so the button is waited for
  * and the click is tried again until the dialog opens. */
@@ -319,7 +320,9 @@ export async function sessionLinkOn(page: Page): Promise<string> {
   const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
   await expect(async () => {
     await page
-      .getByRole('button', { name: /^(Mostrar QR|Chamar alguém)$/u })
+      .getByRole('button', {
+        name: /^(?:Mostrar QR|Chamar alguém)$|^Chamar, Código/u,
+      })
       .click()
     await expect(dialog).toBeVisible({ timeout: 2000 })
   }).toPass()
