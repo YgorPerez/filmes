@@ -187,6 +187,53 @@ describe('homeData, on the shelf and a failing engine', () => {
     expect(asked).toEqual([home.latest?.recommendation.map((f) => f.id)])
   })
 
+  it('asks for the reactions and the chosen cover of a counted Sessão only (#1459)', async () => {
+    const line = {
+      person: 'bruno',
+      predicted: '8,3',
+      rating: '6',
+      reaction: null,
+      comment: null,
+    }
+    const shelf = (asked: string[], covers: string[][]) => ({
+      today: async () => '2026-11-20',
+      covers: async (films: readonly string[]) => {
+        covers.push([...films])
+        return {}
+      },
+      stale: async () => [],
+      reactions: async (id: string) => {
+        asked.push(id)
+        return [line]
+      },
+    })
+    const told = {
+      ...session('2026-11-19-1', ['bruno']),
+      open: false,
+      chosen: { id: 'tt9', title: 'Maré Baixa' },
+    }
+    const asked: string[] = []
+    const covers: string[][] = []
+    const home = await homeData(
+      BRUNO,
+      fakeSource().source,
+      [told],
+      ORIGIN,
+      shelf(asked, covers),
+    )
+    expect(home.reactions).toEqual([line])
+    expect(covers).toEqual([['tt9']])
+    const open = await homeData(
+      BRUNO,
+      fakeSource().source,
+      [session('2026-11-19-1', ['bruno'])],
+      ORIGIN,
+      shelf(asked, covers),
+    )
+    expect(open.reactions).toBeUndefined()
+    expect(asked).toEqual(['2026-11-19-1'])
+  })
+
   it('shows no guide and no Sessão when the engine cannot run', async () => {
     const home = await homeData(
       BRUNO,

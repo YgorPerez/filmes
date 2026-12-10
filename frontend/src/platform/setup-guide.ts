@@ -8,9 +8,11 @@
 
 import type { DatabaseSync } from 'node:sqlite'
 import {
+  chosenReactions,
   filmCovers,
   requestToday,
   SETUP_STEPS,
+  type BillboardReaction,
   staleSessions,
   type StaleSession,
   type SetupStep,
@@ -62,6 +64,10 @@ export type HomeData = {
   /** Her open Sessões from before today, the latest first: the home asks
    * how each went (#546). */
   stale: StaleSession[]
+  /** The counted latest Sessão's chosen film: each Presente's Nota
+   * prevista beside what she gave (#1459). Absent while open, for "não
+   * vimos nada" or when the engine cannot say. */
+  reactions?: readonly BillboardReaction[]
 }
 
 /** What the home asks the engine besides the guide and the Sessions:
@@ -70,6 +76,9 @@ export interface HomeShelf {
   today(): Promise<string | null>
   covers(films: readonly string[]): Promise<Record<string, string | null>>
   stale(person: string): Promise<StaleSession[]>
+  /** The chosen film's reactions of counted Sessão `session`; null when
+   * there are none or the engine cannot say. */
+  reactions?(session: string): Promise<readonly BillboardReaction[] | null>
 }
 
 const NO_SHELF: HomeShelf = {
@@ -108,6 +117,15 @@ async function startData(
   }
 }
 
+/** The films whose covers the latest Sessão shows: its list, and the
+ * chosen film when the list does not have it (#1459). */
+const coverFilms = (s: SessionItem) => {
+  const films = s.recommendation.map((f) => f.id)
+  return s.chosen === null || films.includes(s.chosen.id)
+    ? films
+    : [...films, s.chosen.id]
+}
+
 /** What `/` shows to the logged-in Dono, from the guide and every Sessão
  * (the latest first; null when the engine could not list them). The home
  * never fails: what the engine cannot say is left out. */
@@ -133,13 +151,23 @@ export async function homeData(
   // The latest still to tell comes first (#272): it is the one waiting
   // for her, with "Contar como foi" at hand.
   const latest = mine.find((s) => s.open) ?? mine[0] ?? null
-  const [start, today, covers, stale] = await Promise.all([
+  const told = latest !== null && !latest.open && latest.chosen !== null
+  const [start, today, covers, stale, reactions] = await Promise.all([
     startData(owner, source, origin),
     shelf.today(),
-    latest ? shelf.covers(latest.recommendation.map((f) => f.id)) : {},
+    latest ? shelf.covers(coverFilms(latest)) : {},
     shelf.stale(owner.person),
+    told && shelf.reactions ? shelf.reactions(latest.id) : null,
   ])
-  return { person: owner.person, ...start, latest, today, covers, stale }
+  return {
+    person: owner.person,
+    ...start,
+    latest,
+    today,
+    covers,
+    stale,
+    ...(reactions !== null && reactions.length > 0 && { reactions }),
+  }
 }
 
 const isSetupStep = (value: unknown): value is SetupStep =>
@@ -188,6 +216,8 @@ const appShelf: HomeShelf = {
   covers: async (films) =>
     valueOf(await appEngine().run(filmCovers({ films }))) ?? {},
   stale: appStaleSessions,
+  reactions: async (session) =>
+    valueOf(await appEngine().run(chosenReactions({ session }))),
 }
 
 /** Her stale Sessões and today, for Nova Sessão (#546). */
