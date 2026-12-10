@@ -58,9 +58,39 @@ export const FormField: Story = {
   },
 }
 
-/** No Nota yet: "sem Nota" marked. */
+/** No Nota yet: "sem Nota" marked, outlined with its ✓ since it is only the
+ * default; a Nota she picks is the velvet of a choice (#1282). */
 export const Empty: Story = {
   args: { name: 'nota', none: 'sem Nota' },
+  decorators: [
+    (Story) => (
+      <form>
+        <Story />
+      </form>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const group = within(canvasElement).getByRole('group', {
+      name: RATING_SCALE.label,
+    })
+    const none = within(group).getByRole('radio', { name: 'sem Nota' })
+    const three = within(group).getByRole('radio', {
+      name: RATING_SCALE.option(3),
+    })
+    // The weight of "sem Nota", not its fill: the colours fade in, so a read
+    // right after a tap would see the old fill. Chosen is bold; the quiet
+    // default is not. (A cell's digits are bold either way.)
+    const weight = (radio: HTMLElement) =>
+      Number(getComputedStyle(radio.closest('label')!).fontWeight)
+    await expect(none).toBeChecked()
+    await expect(weight(none)).toBeLessThan(700)
+    await userEvent.click(three)
+    await expect(three).toBeChecked()
+    await userEvent.click(none)
+    await expect(none).toBeChecked()
+    await expect(three).not.toBeChecked()
+    await expect(weight(none)).toBeLessThan(700)
+  },
 }
 
 /** The group named as the screen says it, the name unseen. */

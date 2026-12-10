@@ -115,10 +115,13 @@ export function DiaryEntryForm({
                   : undefined
               }
             />
-            {/* Every toggle of the form is the same pill (#1239). */}
-            <Option name="revisao" defaultChecked={entry?.rewatched}>
-              {DIARY.rewatched}
-            </Option>
+            {/* Every toggle of the form is the same pill (#1239), as wide
+                as its words, not the column (#1282). */}
+            <div className="self-start">
+              <Option name="revisao" defaultChecked={entry?.rewatched}>
+                {DIARY.rewatched}
+              </Option>
+            </div>
             <FieldLabel label={DIARY.writeup} hint={DIARY.writeupHint}>
               <textarea
                 name="resenha"
@@ -128,9 +131,11 @@ export function DiaryEntryForm({
                 className={control}
               />
             </FieldLabel>
-            <Option name="spoiler" defaultChecked={entry?.spoiler}>
-              {DIARY.spoiler}
-            </Option>
+            <div className="self-start">
+              <Option name="spoiler" defaultChecked={entry?.spoiler}>
+                {DIARY.spoiler}
+              </Option>
+            </div>
             <fieldset
               aria-labelledby={`${ids}-who`}
               className="flex flex-wrap gap-xs"
@@ -161,9 +166,9 @@ export function DiaryEntryForm({
             <div className="flex flex-wrap items-center gap-sm">
               <Button
                 type="submit"
-                // The new entry is the page's main action; an edit keeps
-                // the orange for it (One Orange Button).
-                variant={editing ? 'secondary' : 'primary'}
+                // Saving is the form's one velvet, new entry or edit
+                // (#1282, One Velvet Rule).
+                variant="primary"
                 disabled={busy}
               >
                 <BusyLabel
