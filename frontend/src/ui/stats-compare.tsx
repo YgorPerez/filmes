@@ -233,25 +233,28 @@ function Films({
   names: readonly [string, string]
   none: string
 }) {
+  // An empty list is one line, not a card that says only that (#1455).
+  if (films.length === 0)
+    return (
+      <p id={id} className="text-meta text-ink-2">
+        {COMPARE.emptyLine(copy.title, none)}
+      </p>
+    )
   return (
     <Panel
       id={id}
       title={copy.title}
-      aside={films.length > 0 ? String(films.length) : undefined}
-      lead={films.length > 0 ? copy.lead : undefined}
+      aside={String(films.length)}
+      lead={copy.lead}
     >
-      {films.length === 0 ? (
-        <p className="text-ink-2">{none}</p>
-      ) : (
-        <div className="flex flex-col gap-sm">
-          <FilmList films={films.slice(0, PREVIEW)} names={[mine, theirs]} />
-          {films.length > PREVIEW && (
-            <ShowAll count={films.length}>
-              <FilmList films={films.slice(PREVIEW)} names={[mine, theirs]} />
-            </ShowAll>
-          )}
-        </div>
-      )}
+      <div className="flex flex-col gap-sm">
+        <FilmList films={films.slice(0, PREVIEW)} names={[mine, theirs]} />
+        {films.length > PREVIEW && (
+          <ShowAll count={films.length}>
+            <FilmList films={films.slice(PREVIEW)} names={[mine, theirs]} />
+          </ShowAll>
+        )}
+      </div>
     </Panel>
   )
 }
@@ -474,7 +477,8 @@ function Legend({ sides }: { sides: readonly [Shown, Shown] }) {
 }
 
 /** One side's bar in a row: her initial, the bar on the section's scale
- * and her share; a dash outside her most watched. */
+ * and her share; the one empty mark, a dash, for a decade without her
+ * films as for a label outside her most watched (#1455). */
 function ShareBar({
   shown,
   share,
@@ -498,10 +502,12 @@ function ShareBar({
       />
       <span className="text-right text-meta text-ink tabular-nums">
         <span className="sr-only">{capitalized(shown.name)}: </span>
-        {share === null ? (
+        {share === null || share === 0 ? (
           <>
-            <span aria-hidden="true">–</span>
-            <span className="sr-only">{COMPARE.outside}</span>
+            <span aria-hidden="true">{COMPARE.emptyMark}</span>
+            <span className="sr-only">
+              {share === null ? COMPARE.outside : COMPARE.noFilm}
+            </span>
           </>
         ) : (
           COMPARE.share(share)
