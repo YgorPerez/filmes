@@ -5,7 +5,13 @@ import type {
   PersonRefusal,
 } from '#/content/person-action'
 import { Panel } from './ds/panel'
-import { ActionForm, Alert, PlainNotice, Submit, TextField } from './person-parts'
+import {
+  ActionForm,
+  Alert,
+  PlainNotice,
+  Submit,
+  TextField,
+} from './person-parts'
 import { PERSON } from './person.copy'
 import { PERSON_NAME } from './person-name.copy'
 
