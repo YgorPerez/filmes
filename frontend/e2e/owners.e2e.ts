@@ -106,7 +106,7 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
 const ownRefine = (page: Page) =>
   page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'O que você disse' })
+    .getByRole('link', { name: 'Você disse' })
     .click()
 
 async function writeOwnTaste(page: Page, dono: Dono) {

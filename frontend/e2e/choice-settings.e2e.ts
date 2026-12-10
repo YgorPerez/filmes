@@ -1,7 +1,8 @@
 // Como o app escolhe (#1000): from Meu gosto, Bruno opens the screen, asks
 // for more votes on films and weighs the direction double; the screen comes
 // back saying so with his values picked, and "Voltar ao padrão" takes them
-// back. Works without the JavaScript too: the form is a plain POST.
+// back. Works without the JavaScript too: the form is a plain POST. With
+// it, the direction's new step opens the preview of his top 10 first.
 
 import { expect, loginAsBruno, snap, test } from './support'
 
@@ -22,7 +23,12 @@ test('Bruno changes how the app chooses, then goes back to the default', async (
     .getByRole('combobox', { name: /Votos mínimos/ })
     .selectOption('25000')
   await page.getByRole('combobox', { name: /Direção/ }).selectOption('2')
-  await page.getByRole('button', { name: 'Salvar' }).click()
+  // An elo's step opens the preview of his top 10 (#1300); its Salvar
+  // posts the whole form.
+  await page
+    .getByRole('region', { name: 'O que muda no top 10' })
+    .getByRole('button', { name: 'Salvar' })
+    .click()
 
   await expect(
     page.getByText('Salvo. A próxima lista já usa esses números.'),
