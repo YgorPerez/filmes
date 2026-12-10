@@ -40,7 +40,17 @@ import { useOrder, type Undone } from './vote-order'
 import { VoteRanking } from './vote-ranking'
 import { VoteCard } from './vote-card'
 import { draftKey, useDraft, writeDraft } from './vote-draft'
-import { placed, resting, useSwipe, useThrow, type Vote } from './vote-swipe'
+import {
+  cueOf,
+  placed,
+  resting,
+  useSwipe,
+  useThrow,
+  type Cue,
+  type Vote,
+} from './vote-swipe'
+import { SwipeTint } from './vote-cue'
+import { SIDE } from './vote-sides'
 import { BusyLabel } from './kit/busy-label'
 
 // The group swipe's deck (#182, #275, #377, #420): one film at a time
@@ -458,9 +468,13 @@ function CardStep({
     cast,
   )
   const { sheet, setSheet, quitting } = state
+  const cue = cueOf(swipe, toss)
   return (
     <>
       <DeckDialog heading={heading} said={said}>
+        {/* The whole screen takes the colour of the side the card goes
+            to (#1340). */}
+        <SwipeTint cue={cue} held={swipe.held} />
         <DeckTop
           {...deckTop({
             ...top,
@@ -478,6 +492,7 @@ function CardStep({
           heading={heading}
           swipe={swipe}
           toss={toss}
+          cue={cue}
           dim={quitting}
           open={() => !quitting && setSheet(true)}
         />
@@ -498,6 +513,8 @@ function CardStep({
         ) : (
           <DeckButtons
             cast={answer}
+            cue={cue}
+            held={swipe.held}
             busy={toss.leaving}
             quitting={quitting}
             post={{
@@ -625,11 +642,15 @@ function CardSheet({
  * as with the JavaScript. */
 function DeckButtons({
   cast,
+  cue,
+  held,
   busy,
   quitting,
   post,
 }: {
   cast: (vote: Vote) => void
+  cue: Cue | null
+  held: boolean
   busy: boolean
   quitting: boolean
   post: Post
@@ -641,6 +662,8 @@ function DeckButtons({
       <VoteButtons
         labelled
         cast={cast}
+        cue={cue}
+        held={held}
         busy={busy || quitting}
         dim={quitting}
         post={post}
@@ -659,6 +682,7 @@ function DeckStage({
   heading,
   swipe,
   toss,
+  cue,
   dim,
   open,
 }: {
@@ -668,6 +692,8 @@ function DeckStage({
   heading: RefObject<HTMLHeadingElement | null>
   swipe: ReturnType<typeof useSwipe>
   toss: ReturnType<typeof useThrow>
+  /** The answer the card shows: its stamp (#1340). */
+  cue: Cue | null
   dim: boolean
   open: () => void
 }) {
@@ -690,8 +716,8 @@ function DeckStage({
         top={{
           heading,
           open,
-          stamp: swipe.stamp,
-          near: swipe.progress,
+          stamp: cue?.vote ?? null,
+          near: cue?.near ?? 0,
           handlers: swipe.handlers,
           style: toss.style ?? {
             transform: placed(swipe.drag),
@@ -1254,36 +1280,25 @@ function AfterCards({
 }
 
 /** The round buttons under the card, in the gestures' order: ✕ não,
- * 👎 vi e não gostei, 👁 vi e gostei (an eye with a check, #1100), ♥ sim; Tinder's row, dark on the
- * case (#420). Não and sim are bigger, in the colours of their stickers;
- * the two "vi" in the case's ink, like the JÁ VI stamp they get (yellow
- * is only NOVO, DESIGN.md). */
+ * 👎 vi e não gostei, 👁 vi e gostei (an eye with a check, #1100), ♥ sim;
+ * Tinder's row, dark on the case (#420). All four the same size, 64px,
+ * each with its word under it (#1340); sim's glyph in the velvet, the
+ * others in the case's ink. The one of the side a card goes to grows and
+ * lights up in that side's colour (`SIDE`). */
 const BUTTONS = [
-  {
-    vote: 'no',
-    label: VOTES.no,
-    icon: 'close',
-    look: 'size-15 text-fg',
-  },
+  { vote: 'no', label: VOTES.no, icon: 'close', ink: 'text-fg' },
   {
     vote: 'dislike',
     label: VOTES.dislike,
     icon: 'thumbsDown',
-    look: 'size-12 text-fg',
+    ink: 'text-fg',
   },
-  {
-    vote: 'like',
-    label: VOTES.like,
-    icon: 'eyeCheck',
-    look: 'size-12 text-fg',
-  },
-  {
-    vote: 'yes',
-    label: VOTES.yes,
-    icon: 'heart',
-    look: 'size-15 text-brand-ink',
-  },
+  { vote: 'like', label: VOTES.like, icon: 'eyeCheck', ink: 'text-fg' },
+  { vote: 'yes', label: VOTES.yes, icon: 'heart', ink: 'text-brand-ink' },
 ] as const
+
+/** How much the button of the side grows at the line. */
+const BUTTON_GROW = 0.18
 
 /** The card a deck's button answers before the JavaScript, and, but on
  * the last card, the deck's address it asks for again. */
@@ -1305,12 +1320,18 @@ function AgainFields({ again }: { again: string }) {
  * flies too (`busy`). */
 function VoteButtons({
   cast,
+  cue = null,
+  held = false,
   busy = false,
   dim = false,
   labelled = false,
   post,
 }: {
   cast: (vote: Vote) => void
+  /** The answer a card on the deck goes toward: its button lights up. */
+  cue?: Cue | null
+  /** Under the finger, the button follows at once. */
+  held?: boolean
   busy?: boolean
   /** Waiting for longer than a card's flight: they look off too. */
   dim?: boolean
@@ -1320,7 +1341,7 @@ function VoteButtons({
   const live = useHydrated()
   const plain = !live && post !== undefined
   return (
-    <div className="flex items-start justify-center gap-lg">
+    <div className="mx-auto flex w-full max-w-88 items-start justify-between gap-xs">
       {BUTTONS.map((button) => (
         <button
           key={button.vote}
@@ -1336,20 +1357,57 @@ function VoteButtons({
           aria-label={labelled ? undefined : button.label}
           className="flex w-16 cursor-pointer flex-col items-center gap-xs text-caption leading-tight text-fg disabled:cursor-default"
         >
-          <span
-            className={`grid place-items-center rounded-full border border-fg/15 bg-fg/8 ${button.look} ${(live || plain) && !dim ? '' : 'opacity-60'}`}
-          >
-            <Icon
-              name={button.icon}
-              className={
-                button.look.startsWith('size-15') ? 'size-8' : 'size-6'
-              }
-            />
-          </span>
+          <ButtonFace
+            icon={button.icon}
+            ink={button.ink}
+            side={SIDE[button.vote]}
+            lit={sideOf(cue) === button.vote ? (cue?.near ?? 0) : 0}
+            held={held}
+            off={!(live || plain) || dim}
+          />
           {labelled && <span className="text-center">{button.label}</span>}
         </button>
       ))}
     </div>
+  )
+}
+
+/** The button a cue lights: Nunca mais is the não's. */
+const sideOf = (cue: Cue | null) => (cue?.vote === 'never' ? 'no' : cue?.vote)
+
+/** A button's round face: 64px, its glyph, and over it the side's colour,
+ * as strong as the card is near the line (`lit`, 0 to 1), growing with it;
+ * lit whole, the glyph takes the colour's own ink. */
+function ButtonFace({
+  icon,
+  ink,
+  side,
+  lit,
+  held,
+  off,
+}: {
+  icon: (typeof BUTTONS)[number]['icon']
+  ink: string
+  side: { fill: string; on: string }
+  lit: number
+  held: boolean
+  off: boolean
+}) {
+  return (
+    <span
+      style={{ scale: String(1 + BUTTON_GROW * lit) }}
+      className={`relative grid size-16 place-items-center rounded-full border border-fg/15 bg-fg/8 motion-reduce:scale-none! ${held ? '' : 'transition-[scale] duration-(--duration-sheet) ease-house'} ${off ? 'opacity-60' : ''}`}
+    >
+      <span
+        aria-hidden="true"
+        style={{ opacity: lit }}
+        className={`absolute inset-0 rounded-full ${side.fill}`}
+      />
+      <Icon
+        name={icon}
+        className={`relative size-8 ${lit >= 0.5 ? side.on : ink}`}
+      />
+    </span>
   )
 }
 
