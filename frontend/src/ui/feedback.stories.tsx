@@ -76,8 +76,10 @@ export const Open: Story = {
     const behind = canvas.getByRole('region', {
       name: FEEDBACK.satisfaction.title,
     })
-    await expect(behind).toHaveTextContent(/Iara.*11%.*Casa Cheia/)
-    await expect(behind.textContent).not.toMatch(/Quim:/)
+    await expect(behind).toHaveTextContent(
+      /Nas últimas noites, Iara gostou menos \(.*Casa Cheia\)/,
+    )
+    await expect(behind.textContent).not.toMatch(/Quim/)
     // The reactions show once a film is picked.
     await userEvent.click(
       canvas.getByRole('radio', { name: /O Farol de Areia/ }),
