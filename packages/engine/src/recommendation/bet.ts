@@ -21,7 +21,7 @@ import { RECENT_SWAPS_TABLE } from './signals/recent-swaps.ts'
 import { TASTE_NEIGHBORS_TABLE } from './signals/taste-neighbors.ts'
 
 export const CAUTIOUS_BET_REASON =
-  'O histórico de apostas do grupo pediu uma nota prevista mais alta.'
+  'As últimas Apostas não agradaram, então esta precisou de uma nota prevista mais alta.'
 
 export const cautiousBetLine = (filmId: string): Evidence =>
   makeEvidence({

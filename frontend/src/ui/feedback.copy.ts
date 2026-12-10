@@ -21,7 +21,7 @@ export const FEEDBACK = {
     correct: 'Corrigir o que contei',
     correctTitle: 'Corrigir o que contei',
     correctLead:
-      'O formulário vem com o que foi contado. Gravar troca o que estava gravado; no Trakt, vai só o que mudou.',
+      'Mude o que precisar e grave. No Trakt, só muda o que você mudou.',
     correctSubmit: 'Gravar a correção',
     toList: 'Ver Sessões',
     label: 'Contar como foi',

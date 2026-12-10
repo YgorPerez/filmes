@@ -441,7 +441,7 @@ export function BillboardEvidence({
  * of how many taste neighbours back it, when the version kept it; where
  * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
  * Who has none comes last, all in one line, "Iara e Teo: ninguém de gosto
- * parecido deu nota" (#1093, #1228), so a missing number is said rather than left to
+ * parecido viu ainda" (#1093, #1228), so a missing number is said rather than left to
  * guess (#326) without repeating it per Presente. */
 export function Predicted({
   ratings,

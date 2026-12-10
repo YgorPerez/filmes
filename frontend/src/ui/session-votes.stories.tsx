@@ -238,7 +238,7 @@ export const AllVoted: Story = {
       canvas.getByText(PARTICIPATION.questionsLead('Bruno')),
     ).toBeVisible()
     await expect(canvas.queryByRole('form')).toBeNull()
-    await expect(canvas.getAllByText('você: sim')).toHaveLength(
+    await expect(canvas.getAllByText('Você topou')).toHaveLength(
       AFTER.films.length,
     )
     await expect(

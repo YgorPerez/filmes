@@ -19,7 +19,7 @@ export const NOMINATE = {
   title: 'Indicar um filme',
   /** The one lead of the Indicação, on the link's page and the Cartaz's
    * sheet (#1298). */
-  lead: 'Busque pelo título. Se passar nos Vetos e no pedido, o filme entra na lista com o seu nome. Uma indicação por Sessão: a nova substitui a anterior.',
+  lead: 'Busque pelo título. Se passar nos Vetos e no pedido, o filme entra na lista com o seu nome. Você indica um filme por Sessão; o novo toma o lugar do anterior.',
   label: 'Título ou IMDb',
   submit: 'Buscar',
   nominate: 'Indicar',
