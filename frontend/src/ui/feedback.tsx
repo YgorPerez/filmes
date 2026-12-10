@@ -875,7 +875,13 @@ function ReactionPills({
 }) {
   const { form } = FEEDBACK
   const none = (
-    <Option type="radio" name={name} value="" defaultChecked={value === ''}>
+    <Option
+      type="radio"
+      name={name}
+      value=""
+      defaultChecked={value === ''}
+      quietDefault
+    >
       {attendee.owner ? form.noRating : form.none}
     </Option>
   )

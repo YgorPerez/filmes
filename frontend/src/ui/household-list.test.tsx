@@ -30,6 +30,36 @@ import {
 } from './household-list-toggle'
 import { CardWanted, SheetWanted } from './household-list-wanted'
 import { CASA_LIST, LIST_SECTION, VOLEI_LIST } from './household-list.fixture'
+import type { SearchAnswer } from './kit/film-search'
+
+const FOUND: SearchAnswer = {
+  query: 'casa',
+  found: {
+    query: 'casa',
+    people: [],
+    genres: [],
+    shows: [],
+    series: [],
+    films: [
+      {
+        id: 'tt9000602',
+        title: 'Casa Cheia',
+        year: 2021,
+        votes: 1200,
+        rating: 7.4,
+        directors: [],
+        brTitle: null,
+        originalTitle: null,
+        exact: true,
+      },
+    ],
+  },
+}
+
+vi.mock('./kit/film-search', async (actual) => ({
+  ...(await actual<typeof import('./kit/film-search')>()),
+  searchFilms: () => Promise.resolve(FOUND),
+}))
 
 afterEach(() => {
   cleanup()
@@ -322,6 +352,23 @@ describe('where the list shows', () => {
       expect(screen.getAllByText('Salvando…')).toHaveLength(2),
     )
   })
+})
+
+it('turns Pôr na lista velvet once a film is picked (#1282)', async () => {
+  const user = userEvent.setup()
+  render(
+    <HouseholdListPanel household="casa-do-bruno" section={LIST_SECTION} />,
+  )
+  const form = screen.getByRole('form', {
+    name: 'Pôr um filme em Queremos ver',
+  })
+  const add = () => within(form).getByRole('button', { name: /Pôr na lista/ })
+  expect(add().className).not.toContain('bg-brand')
+  await user.type(within(form).getByRole('combobox'), 'casa')
+  await user.click(
+    await within(form).findByRole('option', { name: /^Casa Cheia/ }),
+  )
+  expect(add().className).toContain('bg-brand')
 })
 
 it('the search says who of the Casa saw a film (#1104)', () => {

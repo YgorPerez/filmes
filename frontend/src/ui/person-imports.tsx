@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type Ref } from 'react'
+import { useId, useState, type ReactNode, type Ref } from 'react'
 import type { FilmSource, PersonImports, SourceFilms } from '@filmes/engine'
 import {
   refusedForm,
@@ -859,7 +859,8 @@ function LetterboxdGuide({
   )
 }
 
-/** The ZIP of her Letterboxd export, the guide's one orange button. */
+/** The ZIP of her Letterboxd export. Its button is the guide's one velvet
+ * once a ZIP is picked, quiet before (#1282). */
 function LetterboxdUpload({
   slug,
   refused,
@@ -868,6 +869,7 @@ function LetterboxdUpload({
   refused?: ImportRefusal
 }) {
   const { letterboxd: guide, picker } = COPY
+  const [picked, setPicked] = useState(false)
   return (
     <ImportForm
       slug={slug}
@@ -886,8 +888,14 @@ function LetterboxdUpload({
             wrongType={guide.send.wrongType}
             copy={picker}
             error={refused && COPY.refusals[refused]}
+            onPick={(file) => setPicked(file !== null)}
           />
-          <Button type="submit" className="self-start" disabled={busy}>
+          <Button
+            type="submit"
+            variant={picked ? 'primary' : 'secondary'}
+            className="self-start"
+            disabled={busy}
+          >
             <BusyLabel
               busy={busy}
               label={guide.send.submit}

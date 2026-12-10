@@ -14,3 +14,13 @@ export const CHOSEN_PRESSED =
 
 export const CHOSEN_CURRENT =
   'aria-[current=page]:border-brand aria-[current=page]:bg-brand aria-[current=page]:text-on-brand aria-[current=page]:font-bold aria-[current=page]:hover:border-brand'
+
+// A "none" option (sem nota, sem reação) or a side the form picks for her
+// is not her choice while it is only the default (#1282): checked and still
+// the input's `:default`, it keeps the ✓ but stays outlined, in ink and
+// regular weight, so the one velvet on the screen is the action. Picking it
+// again after another changes nothing the form posts, so it stays quiet; any
+// other option she marks is velvet. Goes with `CHOSEN_CHECKED`, whose
+// selectors it outweighs (two pseudo-classes against one).
+export const CHOSEN_DEFAULT =
+  'has-[:checked:default]:border-ink has-[:checked:default]:bg-surface has-[:checked:default]:text-ink has-[:checked:default]:font-normal has-[:checked:default]:hover:border-ink'
