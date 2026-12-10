@@ -171,9 +171,19 @@ export const InCollection: Story = {
   },
 }
 
+/** An Aposta nobody has a Nota prevista for: no "previsto" line, and one
+ * sentence in place of "sem fato sobre este filme" (#1349). */
 export const Bet: Story = {
   args: { film: BET!, first: false },
   render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByText(/^previsto/)).toBeNull()
+    await expect(
+      canvas.getByText('Ninguém de gosto parecido viu ainda: é uma Aposta.'),
+    ).toBeVisible()
+    await expect(canvas.queryByText(/sem fato/)).toBeNull()
+  },
 }
 
 export const Swapped: Story = {
@@ -380,14 +390,34 @@ export const WithoutSynopsis: Story = {
   },
 }
 
-/** Nobody has a Nota prevista yet: the line says so once, for all of
- * them (#1093, #1228). */
+/** Nobody has a Nota prevista yet: no "previsto" line at all (#1349). */
 export const WithoutPredictedRating: Story = {
   args: { film: { ...FILM, predictedRatings: [] } },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText(/^previsto/).textContent,
-    ).toMatch(/· Você e Iara: ninguém de gosto parecido viu ainda$/)
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByText(/^previsto/)).toBeNull()
+    await expect(canvas.queryByText(/ninguém de gosto parecido/)).toBeNull()
+  },
+}
+
+/** One of the two has a Nota prevista: the line names only her, the
+ * number in the aisle light's ink (#263, #1349). */
+export const OneOfTwoPredicted: Story = {
+  args: {
+    film: {
+      ...FILM,
+      predictedRatings: [
+        { person: 'bruno', value: 8.31, text: '8,3', raters: 4 },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const line = within(canvasElement).getByText(/^previsto/)
+    // Only the one with a prediction is named (the name's hint, how many
+    // raters, is in the DOM for the tooltip and the screen reader).
+    await expect(line.textContent).toMatch(/^previsto · Você.* 8,3$/u)
+    await expect(line.textContent).not.toContain('Iara')
+    await expect(within(line).getByText('8,3')).toHaveClass('text-mark-ink')
   },
 }
 
