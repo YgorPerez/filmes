@@ -2,8 +2,9 @@ import type { ChangeEvent, ReactNode } from 'react'
 import { CHOSEN_CHECKED, CHOSEN_DEFAULT } from '../ds/chosen'
 import { KitIcon as Icon } from './icon'
 
-// An option to mark (DESIGN.md, Opções): a 44px pill with a 1.5px `rule`
-// outline on `surface`, Archivo 14px; marked, the one chosen look
+// An option to mark (DESIGN.md, Opções): a 44px pill with a 1.5px
+// `rule-strong` outline, as the time chips and the free seat (#1353), on
+// `surface`, Archivo 14px; marked, the one chosen look
 // (`ds/chosen.ts`, #1215, #1350): the velvet outline, 2px, on the light
 // velvet, in ink and bold, with the 16px ✓
 // before the text. Here the option is a
@@ -111,7 +112,7 @@ export function Option({
   }
   return (
     <label
-      className={`group/option relative inline-flex min-h-touch cursor-pointer items-center gap-sm border-(length:--border-width-stroke) border-rule bg-surface font-display text-control text-ink select-none has-checked:border-2 ${CHOSEN_CHECKED} ${quietDefault ? CHOSEN_DEFAULT : ''} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${SHAPES[shape]}`}
+      className={`group/option relative inline-flex min-h-touch cursor-pointer items-center gap-sm border-(length:--border-width-stroke) border-rule-strong bg-surface font-display text-control text-ink select-none has-checked:border-2 ${CHOSEN_CHECKED} ${quietDefault ? CHOSEN_DEFAULT : ''} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${SHAPES[shape]}`}
     >
       {type === 'radio' ? (
         <input type="radio" {...input} />

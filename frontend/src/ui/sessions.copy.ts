@@ -247,8 +247,7 @@ export const SESSIONS = {
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
     moods: 'Clima',
-    moodsLead:
-      'Os filmes do Clima vêm primeiro; nenhum sai da lista. Só de um Clima, ou nada dele, fica em Ajustar.',
+    moodsLead: 'Puxa a lista para esse lado; não tira filme.',
     /** The card's name (#1166): the Programas (#402), the Climas and the
      * time, a group each. */
     choices: 'Programa, Clima e tempo',
@@ -339,6 +338,9 @@ export const SESSIONS = {
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',
     durationHint: 'em minutos',
+    /** Under the other maximum, said as the chips say it (#1353):
+     * "em minutos: até 1h40". */
+    durationSaid: (time: string) => `em minutos: até ${time}`,
     /** The chips' "no limit" (#1043). */
     durationAny: 'tanto faz',
     /** The minutes field under the chips, for any other time. */

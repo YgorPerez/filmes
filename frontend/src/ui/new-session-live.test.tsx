@@ -348,9 +348,9 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   )
   await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
   expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
-  // Counted on "Ajustar", named on the bar (#1166).
+  // Named on "Ajustar" (#1353) and on the bar (#1166).
   expect(screen.getByRole('button', { name: ADJUST.title }).textContent).toBe(
-    `${ADJUST.title}${ADJUST.changed(1)}`,
+    `${ADJUST.title}${ADJUST.changed(['parecidos com O Farol de Areia (2012) e Maré Baixa (2015)'])}`,
   )
   expect(
     document.querySelector('[data-action-bar] p:last-of-type')?.textContent,
