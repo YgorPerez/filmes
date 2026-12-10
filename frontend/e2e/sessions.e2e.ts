@@ -2208,7 +2208,7 @@ async function editForm(page: Page, id: string) {
     .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
-  await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
+  await expect(form.getByRole('textbox', { name: /^O pedido/u })).toHaveValue(
     'algo bom',
   )
   await expect(
@@ -2225,7 +2225,7 @@ test('the Dono edits the request from the Session page and the Session is redone
   const id = await openIdAsBruno({ ...asked, request: 'algo bom' })
   await loginAsBruno(page)
   const form = await editForm(page, id)
-  await form.getByLabel('O pedido', { exact: false }).fill('algo curto')
+  await form.getByRole('textbox', { name: /^O pedido/u }).fill('algo curto')
   // 2h30 is a chip of the Tempo: "outra" opens the minutes (#1157).
   await maxDuration(page, '120')
   // The kind is the Session's, on its step without a choice (#933).
@@ -2359,7 +2359,7 @@ test('a new Session offers to continue today’s open one, which gets a new vers
 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
-  await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
+  await expect(form.getByRole('textbox', { name: /^O pedido/u })).toHaveValue(
     'algo leve',
   )
   await expect(
