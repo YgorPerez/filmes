@@ -36,28 +36,15 @@ async function openFeedbackOfNewSession(page: Page) {
   await page.goto(`/sessoes/${encodeURIComponent(session.id)}/contar`)
 }
 
-test('Nova Sessão: two searches fill “Parecido com”', async ({
-  page,
-}, info) => {
+// Nova Sessão's steps need the JavaScript (#1480): before it, the screen
+// the page came on is all there is, so each test opens on its step.
+test('Nova Sessão: the search fills “Parecido com”', async ({ page }, info) => {
   await loginAsBruno(page)
-  await page.goto('/sessoes/nova')
-  // Without the JavaScript, who is not a chip is in a select (#1156).
-  await page
-    .getByRole('combobox', { name: /^Chamar mais alguém/ })
-    .selectOption({ label: 'Iara' })
-  await page.getByLabel('Em uma frase', { exact: false }).fill('eu e a Iara')
+  await page.goto('/sessoes/nova?passo=parecido')
   await search(page, 'farol')
   await page.getByRole('link', { name: 'Usar O Farol de Areia (2012)' }).click()
-  await search(page, 'mare baixa')
-  await page.getByRole('link', { name: 'Usar Maré Baixa (2015)' }).click()
 
-  await expect(page.locator('input[name="parecido"]')).toHaveValue(
-    'tt9000101,tt9000102',
-  )
-  await expect(page.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
-  await expect(page.getByLabel('Em uma frase', { exact: false })).toHaveValue(
-    'eu e a Iara',
-  )
+  await expect(page.locator('input[name="parecido"]')).toHaveValue('tt9000101')
   await snap(page, info, 'busca-nova-sessao')
 })
 
@@ -111,11 +98,7 @@ test('Nova Sessão: Enter in the search box searches, opening nothing', async ({
   page,
 }) => {
   await loginAsBruno(page)
-  await page.goto('/sessoes/nova')
-  // Without the JavaScript, who is not a chip is in a select (#1156).
-  await page
-    .getByRole('combobox', { name: /^Chamar mais alguém/ })
-    .selectOption({ label: 'Iara' })
+  await page.goto('/sessoes/nova?passo=parecido')
   await section(page, 'Buscar no Catálogo').getByRole('searchbox').fill('farol')
   await section(page, 'Buscar no Catálogo')
     .getByRole('searchbox')
@@ -123,7 +106,6 @@ test('Nova Sessão: Enter in the search box searches, opening nothing', async ({
 
   await expect(page).toHaveURL(/\/sessoes\/nova\?buscar=farol&nota=/)
   await expect(results(page).first()).toContainText('O Farol de Areia (2012)')
-  await expect(page.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
 })
 
 // #1038 (P1-8): before the JavaScript, the Filtros open as a plain fold and
@@ -132,14 +114,15 @@ test('the Filtros and the tags of a new Sessão are a form', async ({
   page,
 }) => {
   await loginAsBruno(page)
-  await page.goto('/sessoes/nova')
+  // The Filtros are the summary's Ajuste fino (#1480).
+  await page.goto('/sessoes/nova?passo=resumo')
 
   await page.getByText('Filtros', { exact: true }).last().click()
   // A group of more than 8 values is a fold of its own (#1294).
   await page.locator('summary', { hasText: 'Gênero' }).click()
   await box(page, 'Excluir Drama').click()
   await box(page, 'escritores').click()
-  await page.getByRole('button', { name: 'Recomendar' }).click()
+  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
 
   await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
   await expect(page.getByText('tag writers · sem Drama')).toBeVisible()

@@ -1,15 +1,12 @@
-// The Dica (#1179), over the build and the fixture: from Hoje, three taps
-// and one film comes out; "Outra" gives another. Read only: nothing is
+// The Dica (#1179), over the build and the fixture: three taps and one
+// film comes out (Hoje no longer links it, #1480); "Outra" gives another. Read only: nothing is
 // recorded. `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { expect, loginAsBruno, snap, test } from './support'
 
-test('Dica: three taps from Hoje to a film, then another', async ({
-  page,
-}, info) => {
+test('Dica: three taps to a film, then another', async ({ page }, info) => {
   await loginAsBruno(page)
-  await snap(page, info, 'hoje')
-  await page.getByRole('link', { name: 'Me dá uma dica' }).click()
+  await page.goto('/dica')
 
   await expect(page).toHaveURL(/\/dica$/)
   await expect(page.getByText('1 de 3')).toBeVisible()

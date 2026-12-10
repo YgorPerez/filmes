@@ -25,6 +25,8 @@ import { POST_FAILED } from './kit/status'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
+import { goTo } from './new-session.fixture'
+import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
 
 const { searched, GODFATHER } = vi.hoisted(() => ({
@@ -117,7 +119,7 @@ it('searches a whole IMDb id as it is typed, and Enter there sends nothing', asy
   const sent = vi.fn<(event: SubmitEvent) => void>()
   form().addEventListener('submit', sent)
 
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  await goTo(user, 'parecido')
   const box = screen.getByRole('combobox', { name: SESSIONS.form.searchLabel })
   await user.type(box, 'tt9000102')
   await screen.findByRole('option', { name: /^Maré Baixa/ })
@@ -150,7 +152,7 @@ it('shows the refusal the post came back with, keeping the form', async () => {
   const user = userEvent.setup()
 
   await user.click(screen.getByRole('checkbox', { name: /^Bruno/ }))
-  await user.click(screen.getByRole('button', { name: SESSIONS.form.submit }))
+  await user.click(screen.getByRole('button', { name: REQUEST_STEPS.now }))
 
   expect((await screen.findByRole('alert')).textContent).toContain(
     SESSIONS.refusals.presentes,
@@ -176,7 +178,7 @@ it('names the films that came by id, and searches nothing under 2 letters', asyn
     }),
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  await goTo(user, 'parecido')
   await user.type(
     screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'm',
@@ -198,7 +200,7 @@ it('says it is reading while “Ler” runs, and takes no second post', async ()
   expect(
     (
       screen.getByRole('button', {
-        name: SESSIONS.form.submit,
+        name: REQUEST_STEPS.now,
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(true)
@@ -234,7 +236,7 @@ it.each([
 it('says the search failed when the server fails it', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  await goTo(user, 'parecido')
   await user.type(
     screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'tt0000000',
@@ -264,7 +266,7 @@ it('goes to the Session the post opened, through the router', async () => {
 
   await userEvent
     .setup()
-    .click(await screen.findByRole('button', { name: SESSIONS.form.submit }))
+    .click(await screen.findByRole('button', { name: REQUEST_STEPS.now }))
 
   await waitFor(() =>
     expect(router.state.location.href).toBe(
@@ -287,7 +289,7 @@ it('keeps the id of a film it cannot name', async () => {
 it('finds a film by its Brazilian title and shows it over the original', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  await goTo(user, 'parecido')
   await user.type(
     screen.getByRole('combobox', { name: SESSIONS.form.searchLabel }),
     'poderoso chefao',
@@ -310,6 +312,8 @@ it('opens the sheet from "Ajustar", and Pronto at its foot or Esc closes it (#11
   const user = userEvent.setup()
   const sheet = () => screen.queryByRole('dialog', { name: ADJUST.title })
   expect(sheet()).toBeNull()
+  // In the summary's Ajuste fino (#1480).
+  await goTo(user, 'resumo')
   await user.click(screen.getByRole('button', { name: ADJUST.title }))
   // Full height, as the Galeria's Filtros.
   expect(sheet()?.dataset.size).toBe('full')
@@ -346,16 +350,19 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   )
   render(<NewSession options={OPTIONS} attendees={['bruno']} />)
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  await goTo(user, 'parecido')
   await user.click(
     await screen.findByRole('button', { name: /^O Farol de Areia/u }),
   )
   await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
   expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
-  // Named on "Ajustar" (#1353) and on the bar (#1166).
-  expect(screen.getByRole('button', { name: ADJUST.title }).textContent).toBe(
-    `${ADJUST.title}${ADJUST.changed(['parecidos com O Farol de Areia (2012) e Maré Baixa (2015)'])}`,
-  )
+  // Named on the summary's Parecido line (#1480) and on the bar (#1166).
+  await goTo(user, 'resumo')
+  expect(
+    screen.getByRole('button', {
+      name: /^Parecido: parecidos com O Farol de Areia \(2012\) e Maré Baixa \(2015\)/u,
+    }),
+  ).toBeTruthy()
   expect(
     document.querySelector('[data-action-bar] p:last-of-type')?.textContent,
   ).toContain('parecidos com O Farol de Areia (2012) e Maré Baixa (2015)')

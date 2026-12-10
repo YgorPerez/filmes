@@ -91,7 +91,7 @@ describe('Home', () => {
       screen
         .getAllByRole('link')
         .map((a) => a.getAttribute('href'))
-        .every((href) => href === '/sessoes/nova' || href === '/dica'),
+        .every((href) => href === '/sessoes/nova'),
     ).toBe(true)
   })
 

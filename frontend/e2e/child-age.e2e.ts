@@ -15,6 +15,7 @@ import {
   reactHydrated,
   snap,
   test,
+  toStep,
 } from './support'
 
 test('the age of a child turns the child Restrição on', async ({
@@ -40,9 +41,14 @@ test('the age of a child turns the child Restrição on', async ({
 
   await page.goto('/sessoes/nova')
   await reactHydrated(page.locator('form').first())
-  const box = page.getByRole('checkbox', { name: 'Criança de 9 anos' })
+  const box = page.getByRole('checkbox', {
+    name: 'Criança de 9 anos',
+    includeHidden: true,
+  })
   await expect(box).toHaveCount(0)
   await callPresente(page, name)
+  // The box is a Limite (#1480).
+  await toStep(page, 'limites')
   await expect(box).toBeChecked()
   await expect(page.getByText(`por causa de ${name}.`)).toBeVisible()
   await snap(page, info, 'nova-sessao-por-causa-de')
