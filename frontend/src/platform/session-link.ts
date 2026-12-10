@@ -446,13 +446,32 @@ async function screenOf(
   }
 }
 
-/** The films `person` said Vi e gostei or Vi e não gostei to (#378). */
+/** The films `person` said Vi e gostei or Vi e não gostei to (#378), and
+ * the ones a version dropped because she saw them: what she marked in Quem
+ * já viu? leaves through a redo whose `dropped` says `seen` with her name
+ * (#1354), as the Cartaz's Já vi for her. */
 const seenBy = (front: YamlMapping, person: string): Set<string> =>
-  new Set(
-    [...gesturedFilms(front)].flatMap(([film, people]) =>
+  new Set([
+    ...[...gesturedFilms(front)].flatMap(([film, people]) =>
       people.includes(person) ? [film] : [],
     ),
-  )
+    ...sessionVersions(front).flatMap((version) =>
+      droppedSeen(version, person),
+    ),
+  ])
+
+/** The films `version` dropped with the `seen` cause naming `person`. */
+function droppedSeen(version: YamlMapping, person: string): string[] {
+  const dropped = version.get('dropped')
+  if (!isSequence(dropped)) return []
+  return dropped.flatMap((drop) => {
+    if (!isMapping(drop) || drop.get('cause') !== 'seen') return []
+    const people = drop.get('people')
+    return isSequence(people) && people.some((p) => pyStrValue(p) === person)
+      ? [pyStrValue(drop.get('id') ?? null)]
+      : []
+  })
+}
 
 /** Her não and her "vi" as titles, off the screen (`title` null); a film
  * in both counts as seen. */

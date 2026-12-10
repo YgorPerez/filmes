@@ -28,11 +28,15 @@ export const VOCE = 'Você'
 
 export const SEEN_CHECK = {
   title: 'Quem já viu?',
-  lead: (self: boolean, kind: TitleKind = 'film') => {
+  /** Who marks: one Presente is "você" (`VOCE`, her own grid or the Dono
+   * alone) or her name, never "cada um" (#1354); several are "cada um". */
+  lead: (names: readonly string[], kind: TitleKind = 'film') => {
     const w = WORDS[kind]
-    return self
-      ? `Toque ${kind === 'show' ? 'nas' : 'nos'} ${w.many} que você já viu. ${w.them} da lista desta Sessão; a nota é opcional.`
-      : `Quem tem poucas notas: toque ${kind === 'show' ? 'nas' : 'nos'} ${w.many} que cada um já viu. ${w.them} da lista, e o resto fica no lugar. A nota é opcional.`
+    const tap = `Toque ${kind === 'show' ? 'nas' : 'nos'} ${w.many}`
+    const [one] = names
+    return names.length === 1 && one !== undefined
+      ? `${tap} que ${one === VOCE ? 'você' : one} já viu. ${w.them} da lista desta Sessão; a nota é opcional.`
+      : `Quem tem poucas notas: ${tap.toLowerCase()} que cada um já viu. ${w.them} da lista, e o resto fica no lugar. A nota é opcional.`
   },
   /** The Cartaz's one line over every grid (#1036): "Teo tem filmes
    * para marcar", "Teo e Iara têm séries para marcar"; the Dono who looks
@@ -78,7 +82,8 @@ export const SEEN_CHECK = {
   failed: 'Não deu para salvar. Confira as notas e tente de novo.',
   /** After Pronto: what left the list (#1226), when the post said how
    * many of the marked films were on it; on the link they are hers
-   * (`self`), on the Cartaz the Dono's marks for anyone (#1291). */
+   * (`self`, "2 filmes saíram da lista: você já viu.", #1354), on the
+   * Cartaz the Dono's marks for anyone (#1291). */
   done: (left?: number, self = true) =>
     left === undefined
       ? 'Já vistos salvos. A lista foi refeita sem eles.'
@@ -86,7 +91,5 @@ export const SEEN_CHECK = {
         ? 'Já vistos salvos. Nenhum deles estava na lista desta Sessão, que fica como estava.'
         : !self
           ? `Já vistos salvos. ${left === 1 ? '1 saiu' : `${left} saíram`} da lista.`
-          : left === 1
-            ? 'Já vistos salvos. 1 filme que você marcou saiu da lista desta Sessão.'
-            : `Já vistos salvos. ${left} filmes que você marcou saíram da lista desta Sessão.`,
+          : `${left === 1 ? '1 filme saiu' : `${left} filmes saíram`} da lista: você já viu.`,
 } as const
