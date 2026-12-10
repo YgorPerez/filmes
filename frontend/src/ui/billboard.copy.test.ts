@@ -38,7 +38,7 @@ describe('the Cartaz copy', () => {
         mood: true,
       }),
     ).toBe(
-      'estrelas em 1 filme, 2 comentários, um acréscimo ao pedido e outro Clima',
+      '1 filme com estrelas, 2 comentários, 1 acréscimo ao pedido e 1 Clima novo',
     )
   })
 })

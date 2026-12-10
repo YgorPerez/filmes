@@ -83,11 +83,11 @@ export const BarNothingMarked: Story = {
 export const BarLongSummary: Story = {
   args: {
     summary:
-      '2 trocados, 1 já visto, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
+      '2 trocados, 1 já visto, 1 filme com estrelas, 1 comentário e 1 acréscimo ao pedido',
   },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText(/e um acréscimo ao pedido$/u),
+      within(canvasElement).getByText(/e 1 acréscimo ao pedido$/u),
     ).toBeVisible()
   },
 }
@@ -194,5 +194,55 @@ export const BarExclusion: Story = {
       bar.getByRole('button', { name: 'Tirar animação e refazer' }),
     ).toHaveAttribute('value', 'filtros')
     await expect(bar.queryByRole('button', { name: 'Enviar assim' })).toBeNull()
+  },
+}
+
+/** The bar under an acrescentar it read, held here as the Cartaz holds
+ * them: the question is about the text it read. */
+function ReadThenTyped() {
+  const read = 'nada de animação'
+  const [marks, setMarks] = useState({ ...NO_MARKS, addition: read })
+  return (
+    <form>
+      <ReplyBox
+        billboard={MODEL}
+        marks={marks}
+        kept
+        onAddition={(addition) => setMarks({ ...marks, addition })}
+        onMoods={(moods) => setMarks({ ...marks, moods })}
+      />
+      <ReplyBar
+        summary=""
+        message=""
+        addition={marks.addition}
+        unread={{
+          words: [],
+          filters: [read],
+          excluded: ['animação'],
+          read,
+          onEdit: () => {},
+        }}
+      />
+    </form>
+  )
+}
+
+/** An exclusion read, then new words typed (#1449): the question was
+ * about the old text, so Enviar is back and nothing sends the exclusion. */
+export const BarExclusionRetyped: Story = {
+  render: () => <ReadThenTyped />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', { name: 'Tirar animação e refazer' }),
+    ).toBeVisible()
+    await userEvent.type(
+      canvas.getByRole('textbox', { name: /Acrescentar/u }),
+      ' e algo leve',
+    )
+    await expect(
+      canvas.queryByRole('button', { name: 'Tirar animação e refazer' }),
+    ).toBeNull()
+    await expect(canvas.getByRole('button', { name: 'Enviar' })).toBeEnabled()
   },
 }
