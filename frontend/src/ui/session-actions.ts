@@ -10,7 +10,8 @@ import { cx } from './ds/cx'
 // velvet outline on the light velvet, in bold, #1215, #1350; never only the colour, since the screen reader
 // hears "pressionado"); `commit` is the
 // decisive step of a form when the velvet is taken, the secondary in bold;
-// `link` is the quiet one. A `className` passed in replaces the classes it
+// `link` is the quiet one, with no inline padding, so its words line up
+// with the column's edge on their own row (#1462). A `className` passed in replaces the classes it
 // conflicts with.
 
 type Variant = 'primary' | 'big' | 'option' | 'commit' | 'link'
@@ -27,7 +28,7 @@ export function buttonVariants({
       : variant === 'primary'
         ? buttonClass()
         : variant === 'link'
-          ? buttonClass({ variant: 'quiet', className: 'justify-start' })
+          ? buttonClass({ variant: 'quiet', className: 'justify-start px-0' })
           : buttonClass({
               variant: 'secondary',
               className: cx(
