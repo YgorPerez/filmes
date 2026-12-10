@@ -499,7 +499,7 @@ export function FilmMarksControls({
 }) {
   const seen = new Set(marks.seen)
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg">
+    <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg">
       <div className="flex flex-wrap items-center gap-x-2xs gap-y-sm">
         <Toggle
           compact

@@ -832,7 +832,7 @@ function FilmCardView({
         />
         <CardDetails film={film} card={card} titleRef={titleRef} />
       </div>
-      <div className="border-t border-dashed border-rule pt-xl">
+      <div className="border-t border-rule pt-xl">
         <RatingScale
           value={pending ?? rated ?? null}
           hint={rated === undefined ? undefined : RATINGS.ratedNow(rated)}

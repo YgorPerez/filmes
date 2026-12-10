@@ -12,7 +12,7 @@ import { Avatar } from './kit/person'
 import { FilmTitle } from './kit/film-title'
 
 // The chosen film on a closed Cartaz (#264): below "Por que", opened by
-// the same dashed rule, one line per Presente with the Nota prevista the
+// the same rule, one line per Presente with the Nota prevista the
 // version stored beside her Reação ("Ana: previsto 8,3 · gostou", "Bruno:
 // previsto 7,1 · deu 6 de 10"). A Presente with only one of the two has that
 // one; the engine leaves out who has neither. A chosen film with no card
@@ -102,7 +102,7 @@ export function ChosenReactions({
   if (reactions.length === 0) return null
   if (bare) return <Lines reactions={reactions} people={people} />
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+    <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
       <Label className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
       </Label>

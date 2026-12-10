@@ -1,5 +1,5 @@
 import type { ChangeEvent, ReactNode } from 'react'
-import { CHOSEN_CHECKED, CHOSEN_DEFAULT } from '../ds/chosen'
+import { CHOSEN_CHECKED } from '../ds/chosen'
 import { KitIcon as Icon } from './icon'
 
 // An option to mark (DESIGN.md, Opções): a 44px pill with a 1.5px
@@ -14,8 +14,8 @@ import { KitIcon as Icon } from './icon'
 // `shape="row"` is the same option for a text too long for a pill (a
 // Regra, a film): a 10px corner, and the text wraps. With `checked`, the
 // page holds the state (the Cartaz's Clima chips) and `onChange` gets each
-// tap. With `quietDefault`, the option checked only because it is the
-// form's default (a "sem nota") stays outlined (`CHOSEN_DEFAULT`, #1282).
+// tap. The option checked as the form's default (a "sem nota") has the
+// same chosen look as any other (#1423).
 //
 // Marking never moves the row (#268): the marked pill has the same width as
 // the unmarked one. Unmarked, 22px each side inside the 1.5px outline;
@@ -80,7 +80,6 @@ export function Option({
   checked,
   onChange,
   shape = 'pill',
-  quietDefault = false,
   children,
 }: {
   type?: 'checkbox' | 'radio'
@@ -90,8 +89,6 @@ export function Option({
   checked?: boolean
   onChange?: (checked: boolean) => void
   shape?: keyof typeof SHAPES
-  /** Outlined while it is checked only as the form's default (#1282). */
-  quietDefault?: boolean
   children: ReactNode
 }) {
   // The input covers the whole option, outline included, transparent: a
@@ -112,7 +109,7 @@ export function Option({
   }
   return (
     <label
-      className={`group/option relative inline-flex min-h-touch cursor-pointer items-center gap-sm border-(length:--border-width-stroke) border-rule-strong bg-surface font-display text-control text-ink select-none has-checked:border-2 ${CHOSEN_CHECKED} ${quietDefault ? CHOSEN_DEFAULT : ''} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${SHAPES[shape]}`}
+      className={`group/option relative inline-flex min-h-touch cursor-pointer items-center gap-sm border-(length:--border-width-stroke) border-rule-strong bg-surface font-display text-control text-ink select-none has-checked:border-2 ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${SHAPES[shape]}`}
     >
       {type === 'radio' ? (
         <input type="radio" {...input} />

@@ -10,7 +10,7 @@ import { FILM_RATING_ID } from '#/content/releases-address'
 import { buttonClass } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
-import { CHOSEN_CHECKED, CHOSEN_DEFAULT } from './ds/chosen'
+import { CHOSEN_CHECKED } from './ds/chosen'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
 import { FILM_ACTIONS } from './film-actions.copy'
@@ -475,9 +475,9 @@ function StatementForm({ action, kind }: { action: string; kind: Kind }) {
 }
 
 /** For or against: a radio whose box is the whole 44px pill, the chosen
- * one in bold and with the check, never the colour alone. "a favor", the
- * side the form starts on, stays outlined until she picks (#1282), so the
- * velvet beside "Quero ver" is not one she never chose. */
+ * one in bold and with the check, never the colour alone, in the one chosen
+ * look (`ds/chosen.ts`), "a favor" too while it is only where the form
+ * starts (#1423). */
 function Side({
   value,
   defaultChecked,
@@ -489,7 +489,7 @@ function Side({
 }) {
   return (
     <label
-      className={`group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg ${CHOSEN_CHECKED} ${CHOSEN_DEFAULT} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink`}
+      className={`group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink`}
     >
       <input
         type="radio"
