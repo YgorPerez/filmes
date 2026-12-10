@@ -1357,7 +1357,7 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
  * the Programa's Climas and Restrições marked on top of what the Dono had
  * set; the Dono's own come last (#635). A Programa whose fields the form
  * still asks stays marked (#1103). Under each chip, what it marks, read
- * before the tap, on a phone too (#1166), in one cut line (#1460); the chip is the pill of a Clima
+ * before the tap, on a phone too (#1166), in one cut line, whole once marked (#1460); the chip is the pill of a Clima
  * or of the time, marked the same way. */
 function PresetChips({
   presets,
@@ -1391,13 +1391,12 @@ function PresetChips({
             <span className="text-caption font-normal">{PROGRAMS.own}</span>
           )}
         </button>
-        {/* One line under the chip (#1460): the whole of it for the
-            screen reader and on hover, cut on screen so the Programas
-            do not double the card's height. */}
+        {/* One cut line under the chip (#1460), so the Programas do not
+            double the card's height; the whole of it once the chip is
+            marked, and always for the screen reader. */}
         <p
           id={`${id}-${index}`}
-          title={presetSummary(preset.fields)}
-          className="w-full truncate px-sm text-caption text-fg-2"
+          className={`w-full px-sm text-caption text-fg-2 ${marked ? '' : 'truncate'}`}
         >
           {presetSummary(preset.fields)}
         </p>
