@@ -117,6 +117,24 @@ export const Refused: Story = {
   },
 }
 
+/** Her own Indicação in the search (#1357): its button says "Indicado
+ * por você", off, even when the check of the search does not know it. */
+export const AlreadyNominated: Story = {
+  args: { yours: 'tt9000301' },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      await page.findByRole('button', { name: 'Indicado por você' }),
+    ).toBeDisabled()
+    await expect(
+      page.queryByRole('button', { name: 'Indicar Cais 3' }),
+    ).not.toBeInTheDocument()
+    await expect(
+      page.getByRole('button', { name: 'Indicar Cais do Norte' }),
+    ).toBeEnabled()
+  },
+}
+
 export const NothingFound: Story = {
   args: {
     answer: {
