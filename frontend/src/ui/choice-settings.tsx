@@ -19,7 +19,7 @@ import { formatNumber } from './kit/format-number'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { Section, SelectField, Submit } from './person-parts'
 
 // Como o app escolhe (#1000, map #985): Meu gosto's screen where she sets
@@ -231,7 +231,7 @@ export function ChoiceSettingsScreen({
   const changed = changedCount(values, defaults)
   return (
     <Screen title={CHOICE.title} lead={CHOICE.lead} back={YOU_BACK}>
-      {done && <Notice>{CHOICE_DONE[done]}</Notice>}
+      {done && <PlainNotice>{CHOICE_DONE[done]}</PlainNotice>}
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
       <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>
       <PostForm

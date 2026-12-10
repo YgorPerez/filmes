@@ -19,7 +19,7 @@ import {
   Item,
   Items,
   Meta,
-  Notice,
+  PlainNotice,
   Submit,
   TextField,
 } from './person-parts'
@@ -71,7 +71,7 @@ export function SaveProgram({
         {save.summary}
       </summary>
       <div className="mt-sm flex flex-col gap-md rounded-field border border-rule p-xl">
-        {saved && <Notice>{save.saved}</Notice>}
+        {saved && <PlainNotice>{save.saved}</PlainNotice>}
         <p className="text-meta text-ink-2">{save.lead}</p>
         <TextField
           name="programa-nome"
@@ -169,7 +169,7 @@ function Remove({ name }: { name: string }) {
 function Answer({ answer }: { answer?: ProgramAnswer }) {
   if (answer === undefined) return null
   return PROGRAM_DONE.has(answer) ? (
-    <Notice>{PROGRAM_ANSWERS[answer]}</Notice>
+    <PlainNotice>{PROGRAM_ANSWERS[answer]}</PlainNotice>
   ) : (
     <Alert>{PROGRAM_ANSWERS[answer]}</Alert>
   )

@@ -28,7 +28,7 @@ import {
   Item,
   Items,
   Meta,
-  Notice,
+  PlainNotice,
   Section,
   Submit,
 } from './person-parts'
@@ -206,7 +206,7 @@ function PageFeedback({
     <div ref={feedback}>
       {refusal && <Alert>{COPY.refusals[refusal]}</Alert>}
       {done && (
-        <Notice>
+        <PlainNotice>
           {COPY.notices[done.notice](done)}
           {(done.changed ?? 0) > 0 && (
             <>
@@ -216,7 +216,7 @@ function PageFeedback({
               </a>
             </>
           )}
-        </Notice>
+        </PlainNotice>
       )}
     </div>
   )

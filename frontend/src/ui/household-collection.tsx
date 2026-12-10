@@ -9,7 +9,7 @@ import { buttonClass } from './ds/button-class'
 import { FoldSection } from './kit/fold-section'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { TargetField } from './film-lookup'
 import { BusyLabel } from './kit/busy-label'
 
@@ -139,7 +139,7 @@ export function HouseholdCollectionSection({
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {COLLECTION.lead}
       </p>
-      {notice && <Notice>{COLLECTION.notices[notice]}</Notice>}
+      {notice && <PlainNotice>{COLLECTION.notices[notice]}</PlainNotice>}
       {refusal && <Alert>{COLLECTION.refusals[refusal]}</Alert>}
       {films === null ? (
         <Alert>{COLLECTION.unavailable}</Alert>
