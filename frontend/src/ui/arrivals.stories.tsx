@@ -98,7 +98,7 @@ export const NothingYet: Story = {
       within(canvasElement).getByRole('link', {
         name: ARRIVALS.empty.nothing.action,
       }),
-    ).toHaveAttribute('href', '/galeria')
+    ).toHaveAttribute('href', '/explorar')
   },
 }
 

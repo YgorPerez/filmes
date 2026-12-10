@@ -1,7 +1,7 @@
 // The name page (#474), over the build and on the fixture copy: an id out
 // of the Catálogo is the name's 404. What the page shows of a director is
-// the component's (`src/ui/name-page.test.tsx`), and Explorar's search
-// opens it (`global-search.e2e.ts`). Read only.
+// the component's (`src/ui/name-page.test.tsx`), and the people row of
+// Explorar's search opens it (`global-search.e2e.ts`). Read only.
 
 import { expect, loginAsBruno, test } from './support'
 

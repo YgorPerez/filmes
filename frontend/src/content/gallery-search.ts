@@ -18,7 +18,8 @@ import {
   type ListState,
 } from './list-filter-params'
 
-export const GALLERY_PATH = '/galeria'
+/** Explorar is the Galeria (#1478): `/galeria` redirects here. */
+export const GALLERY_PATH = '/explorar'
 
 export const GALLERY_SORTS = ['votos', 'nota', 'ano', 'titulo'] as const
 export type GallerySort = (typeof GALLERY_SORTS)[number]
@@ -68,6 +69,9 @@ const LIST_KEYS = [
 export type GallerySearch = ListFields & {
   /** The Séries de TV (#531); films when absent. A page is of one kind. */
   readonly tipo?: 'serie'
+  /** The title search (#1478): the films one of whose titles has it, on
+   * top of every other filter. */
+  readonly q?: string
   readonly nota?: number
   readonly votos?: number
   /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
@@ -151,6 +155,7 @@ export type GalleryYear = (typeof GALLERY_YEARS)[number]
 /** The keys in the order a link writes them. */
 const KEYS = [
   'tipo',
+  'q',
   ...LIST_KEYS,
   'nota',
   'votos',
@@ -184,6 +189,16 @@ function votes(value: unknown) {
   return n !== undefined && Number.isInteger(n) && n > 0 ? n : undefined
 }
 
+/** The longest title search the address keeps. */
+const MAX_QUERY = 100
+
+/** The title search from the address: its text, trimmed; none when empty. */
+function titleQuery(value: unknown) {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined
+  const text = String(value).trim().slice(0, MAX_QUERY)
+  return text === '' ? undefined : text
+}
+
 const sort = (value: unknown) =>
   GALLERY_SORTS.find((s) => s === value && s !== 'votos')
 
@@ -207,6 +222,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
   )
   const read: Record<string, unknown> = {
     tipo: search.tipo === 'serie' ? 'serie' : undefined,
+    q: titleQuery(search.q),
     ...lists,
     nota: rating(search.nota),
     votos: votes(search.votos),
@@ -253,6 +269,7 @@ export function browseRequestOf(
   const lists = listFiltersOf(state)
   return {
     ...(search.tipo === 'serie' && { kind: 'show' as const }),
+    ...(search.q !== undefined && { q: search.q }),
     ...lists,
     ...(state.awards !== undefined && {
       awardStatus: asksNominees(state)
@@ -309,9 +326,16 @@ export const OTHER_FILTERS = [
 export type OtherFilter = (typeof OTHER_FILTERS)[number]
 
 /** How many filters the query turns on: each list value, and each other
- * filter; not the kind nor the order. */
+ * filter; not the kind, the title search nor the order. */
 export const filtersOn = (search: GallerySearch) =>
   Object.values(galleryListState(search)).reduce(
     (n, values) => n + Object.keys(values).length,
     0,
   ) + OTHER_FILTERS.filter((key) => search[key] !== undefined).length
+
+/** The query with only its kind and its title search: "buscar sem os
+ * filtros" (#1478). */
+export const searchOnly = (search: GallerySearch): GallerySearch => ({
+  ...(search.tipo !== undefined && { tipo: search.tipo }),
+  ...(search.q !== undefined && { q: search.q }),
+})

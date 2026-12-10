@@ -11,6 +11,7 @@ import {
   filtersOn,
   galleryHref,
   gallerySearch,
+  searchOnly,
 } from './gallery-search'
 
 describe('gallerySearch', () => {
@@ -114,9 +115,9 @@ describe('browseRequestOf', () => {
 
 describe('galleryHref', () => {
   it('writes the query back in a fixed order, the plain Galeria with none', () => {
-    expect(galleryHref({})).toBe('/galeria')
+    expect(galleryHref({})).toBe('/explorar')
     expect(galleryHref({ visto: 'nao', genero: 'Drama', nota: 7.5 })).toBe(
-      '/galeria?genero=Drama&nota=7.5&visto=nao',
+      '/explorar?genero=Drama&nota=7.5&visto=nao',
     )
   })
 })
@@ -150,7 +151,7 @@ describe('Classificação até (#1102)', () => {
     })
     expect(filtersOn({ classificacao: 'L', nota: 8 })).toBe(2)
     expect(galleryHref({ classificacao: 14, genero: 'Drama' })).toBe(
-      '/galeria?genero=Drama&classificacao=14',
+      '/explorar?genero=Drama&classificacao=14',
     )
   })
 })
@@ -180,7 +181,7 @@ describe('Clima (#557)', () => {
       sort: 'votes',
     })
     expect(galleryHref({ clima: 'pra rir', genero: 'Drama' })).toBe(
-      '/galeria?genero=Drama&clima=pra+rir',
+      '/explorar?genero=Drama&clima=pra+rir',
     )
     // Each value on is a filter on the band (#989).
     expect(filtersOn({ clima: 'assustador,pra rir' })).toBe(2)
@@ -202,7 +203,7 @@ describe('streaming services (#559)', () => {
     const search = gallerySearch({ servico: '8,337', genero: 'Drama' })
 
     expect(browseRequestOf(search, 'ygor').include?.services).toEqual([8, 337])
-    expect(galleryHref(search)).toBe('/galeria?genero=Drama&servico=8%2C337')
+    expect(galleryHref(search)).toBe('/explorar?genero=Drama&servico=8%2C337')
     expect(filtersOn(search)).toBe(3)
   })
 })
@@ -218,7 +219,7 @@ describe('Filmes / Séries (#531)', () => {
     const search = gallerySearch({ tipo: 'serie', genero: 'Drama' })
     expect(browseRequestOf(search, 'ygor').kind).toBe('show')
     expect(browseRequestOf({}, 'ygor').kind).toBeUndefined()
-    expect(galleryHref(search)).toBe('/galeria?tipo=serie&genero=Drama')
+    expect(galleryHref(search)).toBe('/explorar?tipo=serie&genero=Drama')
     expect(filtersOn(search)).toBe(1)
   })
 })
@@ -258,7 +259,7 @@ describe('the shelves (#658)', () => {
       awardStatus: 'nominated',
     })
     expect(galleryHref(nominated)).toBe(
-      '/galeria?premio=Q179808-indicado&curadoria=Q42369',
+      '/explorar?premio=Q179808-indicado&curadoria=Q42369',
     )
     expect(filtersOn(won)).toBe(2)
   })
@@ -325,7 +326,20 @@ describe('include and exclude (#989)', () => {
 
   it('writes both fields in the link, next to each other', () => {
     expect(galleryHref({ genero: 'Drama', 'sem-genero': 'Horror' })).toBe(
-      '/galeria?genero=Drama&sem-genero=Horror',
+      '/explorar?genero=Drama&sem-genero=Horror',
     )
+  })
+
+  it('keeps the title search, trimmed, apart from the filters (#1478)', () => {
+    const search = gallerySearch({ q: '  horas ', genero: 'Drama' })
+    expect(search).toEqual({ q: 'horas', genero: 'Drama' })
+    expect(gallerySearch({ q: '   ' })).toEqual({})
+    expect(galleryHref(search)).toBe('/explorar?q=horas&genero=Drama')
+    expect(filtersOn(search)).toBe(1)
+    expect(searchOnly({ ...search, tipo: 'serie' })).toEqual({
+      tipo: 'serie',
+      q: 'horas',
+    })
+    expect(browseRequestOf(search, 'bruno').q).toBe('horas')
   })
 })

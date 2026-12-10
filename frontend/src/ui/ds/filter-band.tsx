@@ -27,6 +27,7 @@ export function FilterBand({
   count,
   others = [],
   onRemoveOther,
+  button = true,
 }: {
   filters: FilterState
   /** The value's name, as the sheet shows it. */
@@ -39,10 +40,17 @@ export function FilterBand({
   /** The other filters on, after the list's values. */
   others?: ReadonlyArray<OtherChip>
   onRemoveOther?: (key: string) => void
+  /** The "Filtros" button first; without it, the screen opens the sheet
+   * its own way (Explorar's Mais filtros, #1478), and the band is only
+   * what is on, nothing when nothing is. */
+  button?: boolean
 }) {
   const on = count ?? activeCount(filters)
+  const values = activeFilters(filters)
+  if (!button && values.length === 0 && others.length === 0) return null
   return (
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-2 font-ui [scrollbar-width:none]">
+      {button && (
       <button
         type="button"
         onClick={onOpen}
@@ -57,7 +65,8 @@ export function FilterBand({
         Filtros
         {on > 0 && <span className="tabular-nums">· {on}</span>}
       </button>
-      {activeFilters(filters).map(({ group, value, state }) => {
+      )}
+      {values.map(({ group, value, state }) => {
         const label = labelOf(group, value)
         return (
           <button

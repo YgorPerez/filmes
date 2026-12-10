@@ -1,19 +1,14 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { searchFor, searchParam } from '#/content/catalog-search'
-import { SearchScreen } from '#/ui/search-results'
-import { pendingShape } from '#/ui/page-pending'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { gallerySearch } from '#/content/gallery-search'
 
-// The Catálogo search's page (#476), where Enter in Explorar's box (#987)
-// leads: every kind the text finds, with no `?q=` an empty search.
+// The Catálogo search is Explorar's box (#1478): an old `/buscar?q=` link
+// opens Explorar with its text.
 export const Route = createFileRoute('/_owner/buscar')({
-  validateSearch: (search) => ({ q: searchParam(search.q) }),
-  loaderDeps: ({ search }) => ({ q: search.q }),
-  loader: async ({ deps }) => ({ answer: await searchFor(deps.q, 'all') }),
-  component: SearchRoute,
-  pendingComponent: pendingShape('list'),
+  validateSearch: (search) => {
+    const { q } = gallerySearch({ q: search.q })
+    return q === undefined ? {} : { q }
+  },
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: '/explorar', search, statusCode: 301 })
+  },
 })
-
-function SearchRoute() {
-  const { answer } = Route.useLoaderData()
-  return <SearchScreen answer={answer} />
-}

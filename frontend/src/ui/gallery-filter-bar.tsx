@@ -21,6 +21,7 @@ import {
 } from '#/content/list-filter-params'
 import type { GalleryView } from '#/platform/gallery'
 import { Button } from './ds/button'
+import { cx } from './ds/cx'
 import { buttonClass } from './ds/button-class'
 import { Select } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
@@ -28,6 +29,7 @@ import { Icon } from './ds/icons'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
 import { GalleryOfferFilters } from './gallery-offer-filters'
+import { GalleryQuickFilters } from './gallery-quick-filters'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
@@ -74,6 +76,9 @@ type Marks = {
   /** "Já vi?", "Na minha lista" and the streaming services: the rating
    * mode has none of them. */
   readonly marks: boolean
+  /** Explorar's quick chips hold the order, the Nota mínima and Já vi
+   * (#1478): the sheet leaves them out. */
+  readonly quick?: boolean
   /** The shelves are on the page, "Os 250 de maior nota" with them: on,
    * the form carries it along. */
   readonly shelves: boolean
@@ -176,28 +181,38 @@ function Extras({
       change={set && change}
     />
   )
+  const quick = marks.quick === true && set !== undefined
+  const votes = (
+    <Select
+      label={GALLERY.votes}
+      options={choices(VOTES, GALLERY.votesOf, search.votos)}
+      {...select('votos')}
+    />
+  )
   return (
     <>
-      <Select
-        label={GALLERY.sort}
-        options={SORT_OPTIONS}
-        {...select('ordem')}
-      />
-      <div className="grid grid-cols-2 gap-3">
+      {!quick && (
         <Select
-          label={GALLERY.rating}
-          options={choices(RATINGS, GALLERY.ratingOf, search.nota)}
-          {...select('nota')}
+          label={GALLERY.sort}
+          options={SORT_OPTIONS}
+          {...select('ordem')}
         />
-        <Select
-          label={GALLERY.votes}
-          options={choices(VOTES, GALLERY.votesOf, search.votos)}
-          {...select('votos')}
-        />
-      </div>
+      )}
+      {quick ? (
+        votes
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <Select
+            label={GALLERY.rating}
+            options={choices(RATINGS, GALLERY.ratingOf, search.nota)}
+            {...select('nota')}
+          />
+          {votes}
+        </div>
+      )}
       <SeenAndRating
         seen={
-          marks.marks
+          marks.marks && !quick
             ? {
                 label: GALLERY.seen,
                 name: set ? undefined : 'visto',
@@ -249,6 +264,7 @@ function PlainFilters({
   keep,
   marks,
   cleared,
+  summary,
 }: {
   groups: ReturnType<typeof listGroups>
   search: GallerySearch
@@ -256,6 +272,8 @@ function PlainFilters({
   keep: Readonly<Record<string, string>>
   marks: Marks
   cleared: string
+  /** The disclosure's words: Explorar's "Mais filtros" (#1478). */
+  summary?: string
 }) {
   const on = filtersOn(search)
   return (
@@ -267,7 +285,7 @@ function PlainFilters({
         })}
       >
         <Icon name="filter" size={18} />
-        {LIST_FILTERS.summary(on)}
+        {summary ?? LIST_FILTERS.summary(on)}
       </summary>
       <form
         role="search"
@@ -343,6 +361,52 @@ const otherChips = (
     }
   })
 
+/** The list groups Explorar's quick chips hold (#1478). */
+const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
+
+/** How many filters are on that the quick chips do not show: Mais
+ * filtros' count. */
+function moreOn(search: GallerySearch): number {
+  const state = galleryListState(search)
+  const quick =
+    QUICK_GROUPS.reduce(
+      (n, group) =>
+        n + Object.keys(state[group as keyof ListState] ?? {}).length,
+      0,
+    ) +
+    (search.nota === undefined ? 0 : 1) +
+    (search.visto === undefined ? 0 : 1)
+  return filtersOn(search) - quick
+}
+
+/** Explorar's row of chips: it wraps, so a chip's menu is never clipped
+ * by a row that scrolls. */
+const QuickRow = ({ children }: { children: ReactNode }) => (
+  <div className="relative flex flex-wrap items-start gap-2 py-2">
+    {children}
+  </div>
+)
+
+/** "Mais filtros": the sheet with everything the chips do not hold. */
+function MoreFilters({ on, onOpen }: { on: number; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cx(
+        'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
+        on > 0
+          ? 'border-brand-ink bg-brand-tint text-brand-ink'
+          : 'border-line-strong bg-raised text-fg hover:border-fg',
+      )}
+    >
+      <Icon name="filter" size={18} />
+      {GALLERY.moreFilters}
+      {on > 0 && <span className="tabular-nums">· {on}</span>}
+    </button>
+  )
+}
+
 export type GalleryFilterBarProps = {
   options: GalleryView['options']
   search: GallerySearch
@@ -361,6 +425,9 @@ export type GalleryFilterBarProps = {
    * module's function, so the count is not asked again each render. */
   countOf?: (draft: GallerySearch) => GallerySearch
   noun?: { one: string; many: string; none?: string }
+  /** Explorar's bar (#1478): the five quick chips and Mais filtros, which
+   * opens the sheet in the middle with everything else. */
+  quick?: boolean
 }
 
 export function GalleryFilterBar({
@@ -374,17 +441,27 @@ export function GalleryFilterBar({
   shelves = false,
   countOf = asItIs,
   noun,
+  quick = false,
 }: GalleryFilterBarProps): ReactNode {
   const live = useHydrated() && onSearch !== undefined
   const { learned, learn } = useLearned(galleryListState(search))
   const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
-  const groupsOf = (state: ListState) =>
+  const namedOf = (state: ListState) =>
     listGroups(options, state, learned, only).map((group) =>
       group.id === 'services'
         ? { ...group, hint: GALLERY.servicesHint }
         : group,
     )
-  const flags: Marks = { marks, shelves, topRated: options.topRated.size }
+  const groupsOf = quick
+    ? (state: ListState) =>
+        namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id))
+    : namedOf
+  const flags: Marks = {
+    marks,
+    quick,
+    shelves,
+    topRated: options.topRated.size,
+  }
   const count = useCallback(
     (draft: GallerySearch) =>
       readGalleryCount({
@@ -393,21 +470,50 @@ export function GalleryFilterBar({
     [person, countOf],
   )
   const kept = new URLSearchParams(keep).toString()
-  if (!live)
-    return (
+  if (!live) {
+    // The plain form sends every filter, the quick ones too: a GET form
+    // replaces the whole query.
+    const plain = (
       <PlainFilters
-        groups={groupsOf(galleryListState(search))}
+        groups={namedOf(galleryListState(search))}
         search={search}
         path={path}
         keep={keep}
-        marks={flags}
+        marks={{ ...flags, quick: false }}
         cleared={kept === '' ? path : `${path}?${kept}`}
+        summary={quick ? GALLERY.moreFilters : undefined}
       />
     )
+    if (!quick) return plain
+    return (
+      <QuickRow>
+        <GalleryQuickFilters options={options} search={search} />
+        {plain}
+      </QuickRow>
+    )
+  }
   return (
     <ListFilterControls
       applied={search}
       groups={groupsOf}
+      named={namedOf}
+      opener={
+        quick
+          ? (open) => (
+              <QuickRow>
+                <GalleryQuickFilters
+                  options={options}
+                  search={search}
+                  go={onSearch}
+                />
+                <MoreFilters on={moreOn(search)} onOpen={open} />
+              </QuickRow>
+            )
+          : undefined
+      }
+      sheet={
+        quick ? { title: GALLERY.moreFilters, size: 'center' } : undefined
+      }
       listOf={galleryListState}
       withList={withListState}
       count={count}

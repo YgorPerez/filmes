@@ -24,10 +24,10 @@ export const Plain: Story = {
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
     ).toEqual([
-      ['Palma de Ouro', '/galeria?premio=Q179808'],
-      ['Criterion', '/galeria?curadoria=Q1204187'],
-      ['Oscar de melhor filme', '/galeria?premio=Q102427'],
-      ['Os 250 de maior nota', '/galeria?maior_nota=sim&ordem=nota'],
+      ['Palma de Ouro', '/explorar?premio=Q179808'],
+      ['Criterion', '/explorar?curadoria=Q1204187'],
+      ['Oscar de melhor filme', '/explorar?premio=Q102427'],
+      ['Os 250 de maior nota', '/explorar?maior_nota=sim&ordem=nota'],
     ])
   },
 }

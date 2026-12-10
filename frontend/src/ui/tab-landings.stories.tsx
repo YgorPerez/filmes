@@ -1,4 +1,4 @@
-// The tab landings (#987): what lives under Explorar, Amigos and Você, and
+// The tab landings (#987): what lives under Amigos and Você, and
 // the end of Hoje. Every row is one tap to its screen.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
@@ -7,7 +7,6 @@ import { FEED_ITEMS } from './feed.fixture'
 import { FEED } from './follow.copy'
 import { ProfileSearch } from './profile-search'
 import {
-  ExploreLanding,
   FriendsLanding,
   TodayMore,
   YouLanding,
@@ -75,59 +74,6 @@ export const YouAdmin: Story = {
     await expect(
       within(canvasElement).getByRole('link', { name: /^Operações/ }),
     ).toHaveTextContent('envio falhando')
-  },
-}
-
-export const Explore: Story = {
-  render: () => (
-    <ExploreLanding
-      search={
-        <input
-          type="search"
-          aria-label="Buscar filmes, séries e pessoas"
-          className="min-h-12 w-full rounded-md bg-sunken px-3.5"
-        />
-      }
-      arrivals
-    />
-  ),
-  play: async ({ canvasElement }) => {
-    const page = within(canvasElement)
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Explorar' }),
-    ).toBeVisible()
-    await expect(page.getAllByRole('main')).toHaveLength(1)
-    await expect(page.getByRole('link', { name: /^Galeria/ })).toHaveAttribute(
-      'href',
-      '/galeria',
-    )
-    await expect(page.getByRole('link', { name: /^Chegou/ })).toHaveAttribute(
-      'href',
-      '/chegou',
-    )
-    // The search box is the way to Buscar, not a row too (#1419).
-    await expect(page.queryByRole('link', { name: /^Buscar/ })).toBeNull()
-  },
-}
-
-/** Without a Casa that has Serviços, Chegou has nothing to say (#1419). */
-export const ExploreWithoutServices: Story = {
-  render: () => (
-    <ExploreLanding
-      search={
-        <input
-          type="search"
-          aria-label="Buscar filmes, séries e pessoas"
-          className="min-h-12 w-full rounded-md bg-sunken px-3.5"
-        />
-      }
-      arrivals={false}
-    />
-  ),
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).queryByRole('link', { name: /^Chegou/ }),
-    ).toBeNull()
   },
 }
 
