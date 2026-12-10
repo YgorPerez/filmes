@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { createFileRoute, useRouterState } from '@tanstack/react-router'
-import { within } from '#/content/form-fields'
+import { countParam, within } from '#/content/form-fields'
 import { guestImportPath, guestJoinSearch } from '#/content/guest-link'
 import { readLinkSeenCheck } from '#/content/session-link'
 import type { SessionLinkSearch } from '#/content/session-link-address'
@@ -18,13 +18,6 @@ import { LinkFilms } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
 
-/** A count from the address, or nothing when it is not one. */
-const leftCount = (value: unknown): number | undefined => {
-  const n =
-    typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value
-  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined
-}
-
 export const Route = createFileRoute('/participar/')({
   // `vistos`: what her Quem já viu? post did (#543), and `saiu`, how many
   // of her films left the list (#1226); `indicado`, the film
@@ -32,7 +25,7 @@ export const Route = createFileRoute('/participar/')({
   validateSearch: (search: Record<string, unknown>) => ({
     ...guestJoinSearch(search),
     vistos: isSeenAnswer(search.vistos) ? search.vistos : undefined,
-    saiu: leftCount(search.saiu),
+    saiu: countParam(search.saiu),
     indicado:
       typeof search.indicado === 'string' && /^tt\d+$/u.test(search.indicado)
         ? search.indicado
