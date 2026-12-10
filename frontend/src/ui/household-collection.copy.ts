@@ -8,9 +8,14 @@ export const COLLECTION = {
   title: 'Coleção',
   lead: 'Os filmes que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
   empty: 'A Casa ainda não tem nenhum filme na Coleção.',
-  /** The folded section's line (#938). */
+  /** The folded section's line (#938); empty, what goes there, not one
+   * more "nenhum" on the page (#1239). */
   count: (films: number) =>
-    films === 0 ? 'nenhum filme' : films === 1 ? '1 filme' : `${films} filmes`,
+    films === 0
+      ? 'os filmes em disco ou arquivo'
+      : films === 1
+        ? '1 filme'
+        : `${films} filmes`,
   /** The Coleção could not be read: the page says so, without the forms. */
   unavailable:
     'Não deu para abrir a Coleção agora. Tente de novo daqui a pouco.',

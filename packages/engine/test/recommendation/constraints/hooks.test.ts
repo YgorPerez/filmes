@@ -66,7 +66,7 @@ test('the Restrições asked come in the modules order, and the Session stores a
     'até 1h30',
     'idioma original: pt',
     'parecidos com tt1',
-    'nada repetido',
+    'ninguém viu',
     'nada lento',
     'nada triste',
     'série na ordem: só se viram o anterior',

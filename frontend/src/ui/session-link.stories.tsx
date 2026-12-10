@@ -50,7 +50,7 @@ const beforeAnyVoto = async (canvasElement: HTMLElement) => {
   const list = screen.getByRole('list', { name: PARTICIPATION.films })
   await expect(list.querySelectorAll('li')).toHaveLength(3)
   await expect(screen.getByText(PARTICIPATION.lead(3))).toBeTruthy()
-  await expect(screen.getAllByText('IMDb 7,6')).toHaveLength(3)
+  await expect(screen.getAllByText('7,6 IMDb')).toHaveLength(3)
   await expect(
     linkOf(canvasElement, PARTICIPATION.vote).getAttribute('href'),
   ).toBe(VOTE.deck)
@@ -184,6 +184,29 @@ export const AfterVoting: Story = {
     await expect(canvas.getByText(PARTICIPATION.voted)).toBeVisible()
     await expect(canvas.getByText(PARTICIPATION.arrivedLead(1))).toBeVisible()
     await afterHerVotos(canvasElement)
+  },
+}
+
+/** A child looks (#1222): the lead says what to do in her words, and each
+ * row has the ClassInd badge for the parent beside her. The label leaves
+ * her own age off (the platform takes it out). */
+export const ChildLooks: Story = {
+  args: {
+    view: {
+      ...VIEW,
+      selected: { ...PEOPLE[1]!, child: true },
+      shelf: ['leve'],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(PARTICIPATION.childLead(VIEW.films.length)),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('img', { name: 'Classificação indicativa: 14 anos' }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('img', { name: 'Livre' })).toBeVisible()
   },
 }
 
@@ -336,8 +359,9 @@ export const Deleted: Story = {
   render: () => <LinkUnavailable closed="deleted" />,
 }
 
-/** A poster that does not load: the tape falls back to the title, and the
- * small one to its initial. */
+/** A poster that does not load: the tape falls back to the title, the
+ * small one too, set smaller, never a lone letter that reads as a number
+ * beside the rank (#1225). */
 export const PosterFails: Story = {
   render: () => (
     <div className="flex items-start gap-lg">
@@ -351,14 +375,15 @@ export const PosterFails: Story = {
         poster="/nao-existe.jpg"
         title="As Horas Lentas"
         sizes="64px"
-        small
         className="w-[64px]"
       />
     </div>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByText('As Horas Lentas')).toBeVisible()
-    await expect(await canvas.findByText('A')).toBeVisible()
+    const titles = await canvas.findAllByText('As Horas Lentas')
+    await expect(titles).toHaveLength(2)
+    for (const title of titles) await expect(title).toBeVisible()
+    await expect(canvas.queryByText('A')).toBeNull()
   },
 }

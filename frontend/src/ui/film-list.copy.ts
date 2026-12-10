@@ -24,7 +24,7 @@ export const FILM_LIST = {
 
 export const MY_LISTS_COPY = {
   title: 'Suas Listas',
-  lead: 'Filmes em ordem ou não, com uma nota sua em cada um. Uma Lista pública aparece no seu Perfil; a privada só você vê.',
+  lead: 'Filmes em ordem ou não, com um comentário seu em cada um. Uma Lista pública aparece no seu Perfil; a privada só você vê.',
   empty: 'Você ainda não tem nenhuma Lista.',
   emptyHint: 'Crie uma acima com um título.',
   create: {
@@ -71,11 +71,12 @@ export const LIST_EDITOR = {
     title: 'Filmes',
     lead: 'Arraste pela alça ou use as setas para mudar a ordem.',
     empty: 'Nenhum filme ainda. Busque um abaixo para pôr na Lista.',
-    note: (title: string) => `Nota sobre ${title}`,
+    note: (title: string) => `Comentário sobre ${title}`,
     noteHint: 'Opcional.',
-    /** An empty note, folded (#1044). */
-    addNote: '+ nota',
-    addNoteLabel: (title: string) => `Escrever uma nota sobre ${title}`,
+    /** An empty note, folded (#1044); "comentário", since a Nota is the
+     * 1-to-10 (#1239). */
+    addNote: '+ comentário',
+    addNoteLabel: (title: string) => `Escrever um comentário sobre ${title}`,
     up: (title: string) => `Subir ${title}`,
     down: (title: string) => `Descer ${title}`,
     remove: (title: string) => `Tirar ${title}`,

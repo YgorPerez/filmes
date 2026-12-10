@@ -14,6 +14,7 @@ import {
   newSinceVote,
   pairwiseQuestions,
   readPeople,
+  childAges,
   readSession,
   requestLabelParts,
   sessionGuests,
@@ -43,15 +44,21 @@ import { fromThisSite } from './same-site'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
- * Cartaz's; `owner` marks who opened the Session, `guest` one who joined
- * by the link (#399), who may bring her own Letterboxd or Trakt. */
+ * Cartaz's; `owner` marks who opened the Session, `dono` any Dono among
+ * them (she decides herself whether her answers become taste, #1214),
+ * `guest` one who joined by the link (#399), who may bring her own
+ * Letterboxd or Trakt. */
 export type LinkPerson = {
   person: string
   name: string
   initial: string
   color: number
   owner: boolean
+  dono?: boolean
   guest?: boolean
+  /** A child (her birth year, #1116): the link speaks to her as one
+   * (#1222). */
+  child?: true
 }
 
 /** A film of the current screen, with its public card (null when the
@@ -512,6 +519,10 @@ async function questionsLeft(
  * IMDb floor, which holds for every Recomendação. */
 const shelfOf = (front: YamlMapping): string[] => requestLabelParts(front, null)
 
+/** The child Restrição's part of the label ("com criança de 9 anos"):
+ * not said to the child herself, who reads the link (#1222). */
+const CHILD_PART = /^(com criança|sem limite de idade)/u
+
 /** Revalidate the capability and current Presentes before returning any data.
  * The anonymous view receives an explicit projection of the Session.
  * `viewer` is the logged-in Dono's Pessoa, or null: the opener is chosen
@@ -528,9 +539,14 @@ export async function resolveSessionLink(
   const { presente } = search
   const front = await openSession(engine, sessao)
   if (!front) return null
-  const people = await engine.run(readPeople)
+  const [people, ages] = await Promise.all([
+    engine.run(readPeople),
+    engine.run(childAges),
+  ])
   if (people.exitCode !== 0) return null
+  const children = new Set(ages.exitCode === 0 ? Object.keys(ages.output) : [])
   const names = new Map(people.output.map((p) => [p.slug, p.name]))
+  const donos = new Set(people.output.filter((p) => p.owner).map((p) => p.slug))
   const owner = text(yamlToJson(front.get('owner') ?? null))
   const guests = new Set(sessionGuests(front))
   const attendees: LinkPerson[] = billboardPeople(
@@ -543,7 +559,9 @@ export async function resolveSessionLink(
     initial,
     color,
     owner: opened,
+    ...(donos.has(slug) && { dono: true }),
     ...(guests.has(slug) && { guest: true }),
+    ...(children.has(slug) && { child: true as const }),
   }))
   const selected =
     attendees.find(
@@ -556,7 +574,9 @@ export async function resolveSessionLink(
     owner: owner === null ? null : (names.get(owner) ?? null),
     attendees,
     selected,
-    shelf: shelfOf(front),
+    shelf: shelfOf(front).filter(
+      (part) => !(selected?.child && CHILD_PART.test(part)),
+    ),
     ...(selected
       ? {
           ...(await screenOf(

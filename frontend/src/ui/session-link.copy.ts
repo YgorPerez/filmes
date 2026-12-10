@@ -54,6 +54,11 @@ export const PARTICIPATION = {
       : n === 1
         ? 'O filme recomendado pra noite.'
         : `Os ${n} filmes recomendados pra noite, do primeiro ao último da ordem.`,
+  /** To a child (#1222): what to do, in her words, no "ordem". */
+  childLead: (n: number) =>
+    n === 1
+      ? 'O filme de hoje. Toque em Votar e diga se quer ver.'
+      : `Os ${n} filmes de hoje. Toque em Votar e diga quais você quer ver.`,
   empty: 'A Sessão ainda não tem filmes.',
   vote: 'Votar nos filmes',
   /** Films that came in after her Votos: an extra she may skip, never a
@@ -67,8 +72,11 @@ export const PARTICIPATION = {
   /** Every film she was asked about has her Voto: she is done (#939). */
   voted: 'Seus votos foram enviados. Não precisa fazer mais nada.',
   questionsTitle: 'Quer ajudar a acertar da próxima?',
-  questionsLead: (owner: string | null) =>
-    `Umas perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
+  /** A Dona decides for herself: no one else to name (#1214). */
+  questionsLead: (owner: string | null, dona = false) =>
+    dona
+      ? 'Umas perguntas rápidas sobre filmes que você já viu.'
+      : `Umas perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} vê as respostas e decide se viram gosto.`,
   mine: (vote: 'yes' | 'no') => (vote === 'yes' ? 'você: sim' : 'você: não'),
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */

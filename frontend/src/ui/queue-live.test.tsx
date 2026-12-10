@@ -151,8 +151,10 @@ it('says it is asking TMDB while that runs, and takes no second post', async () 
 
   await userEvent.setup().click(reprocess.getByRole('button'))
 
-  const asking = reprocess.getByRole('button') as HTMLButtonElement
-  expect(asking.textContent).toBe(QUEUE.busy.reprocess)
+  // The waiting words are the button's name (#1237), not its visible text.
+  const asking = reprocess.getByRole('button', {
+    name: QUEUE.busy.reprocess,
+  }) as HTMLButtonElement
   expect(asking.disabled).toBe(true)
   asking.form?.requestSubmit()
   expect(answered).toHaveBeenCalledOnce()

@@ -30,11 +30,9 @@ describe('the home copy', () => {
     )
   })
 
-  it('writes the request to ask again and the Notas done', () => {
+  it('writes the request to ask again', () => {
     expect(againWhat(['Você', 'Teo'], ['até 2h', 'leve'])).toBe(
       'Você e Teo, até 2h, leve',
     )
-    expect(HOME.guide.doneRatings(1)).toBe('feito, 1 nota')
-    expect(HOME.guide.doneRatings(12)).toBe('feito, 12 notas')
   })
 })

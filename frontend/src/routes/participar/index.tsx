@@ -8,7 +8,7 @@ import { nominatePath } from '#/content/nominate-address'
 import { pairwisePath } from '#/content/pairwise-address'
 import { votePath } from '#/content/session-votes-address'
 import { GuestTasteInvite } from '#/ui/guest-link'
-import { Notice } from '#/ui/kit/status'
+import { Notice } from '#/ui/ds/notice'
 import { NominateInvite } from '#/ui/nominate'
 import { NOMINATE } from '#/ui/nominate.copy'
 import { LinkSeenCheck } from '#/ui/seen-check'
@@ -18,12 +18,21 @@ import { LinkFilms } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
 
+/** A count from the address, or nothing when it is not one. */
+const leftCount = (value: unknown): number | undefined => {
+  const n =
+    typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined
+}
+
 export const Route = createFileRoute('/participar/')({
-  // `vistos`: what her Quem já viu? post did (#543); `indicado`, the film
+  // `vistos`: what her Quem já viu? post did (#543), and `saiu`, how many
+  // of her films left the list (#1226); `indicado`, the film
   // her Indicação just put in (#935).
   validateSearch: (search: Record<string, unknown>) => ({
     ...guestJoinSearch(search),
     vistos: isSeenAnswer(search.vistos) ? search.vistos : undefined,
+    saiu: leftCount(search.saiu),
     indicado:
       typeof search.indicado === 'string' && /^tt\d+$/u.test(search.indicado)
         ? search.indicado
@@ -88,7 +97,7 @@ function SessionLinkFilms() {
   const nominated = participation.films.find((f) => f.id === search.indicado)
   return (
     <>
-      {nominated && <Notice>{NOMINATE.done(nominated.title)}</Notice>}
+      {nominated && <Notice tone="ok">{NOMINATE.done(nominated.title)}</Notice>}
       <LinkFilms
         view={participation}
         vote={{
@@ -105,6 +114,7 @@ function SessionLinkFilms() {
             person={seenCheck ?? null}
             link={{ sessao: participation.session, chave: search.chave }}
             answered={search.vistos}
+            left={search.saiu}
           />
         }
       />

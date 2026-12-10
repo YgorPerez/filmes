@@ -122,6 +122,48 @@ test('the Cartaz says what ran out and what came in', async () => {
   )
 })
 
+test('the Cartaz marks each film that came in from outside the request', async () => {
+  const fixture = useFixture()
+  const out = await recommend(fixture, {
+    attendees: ['dono'],
+    similar: [ESCREVER_CARTAS],
+    since: 2023,
+    count: 10,
+  })
+  const cartaz = await fixture.ok(billboard({ session: out.session.id }))
+  const marks = new Map(
+    cartaz.billboard.films.map((film) => [film.id, film.outsideRequest]),
+  )
+  const similar = (film: (typeof out.films)[number]) =>
+    film.filmLines.some((line) => line.text.startsWith('parecido com'))
+  const expected = out.films.map((film) => {
+    const parts = [
+      ...(similar(film) ? [] : ['não é parecido com Escrever Cartas']),
+      ...((film.year ?? 0) < 2023 ? [`de ${film.year}`] : []),
+    ]
+    return parts.length === 2 ? `${parts[0]} e é ${parts[1]}` : parts[0]
+  })
+
+  expect(out.films.map((film) => marks.get(film.id))).toEqual(expected)
+})
+
+test('a film inside the year range has no mark, and one from before it says its year', async () => {
+  const fixture = useFixture()
+  const out = await recommend(fixture, {
+    attendees: ['dono'],
+    since: 2024,
+    count: 3,
+  })
+  const cartaz = await fixture.ok(billboard({ session: out.session.id }))
+
+  expect(cartaz.billboard.films.map((film) => film.outsideRequest)).toEqual(
+    out.films.map((film) =>
+      (film.year ?? 0) < 2024 ? `de ${film.year}` : undefined,
+    ),
+  )
+  expect(cartaz.billboard.films[0]?.outsideRequest).toBeUndefined()
+})
+
 test.each([
   { range: { until: 2005 }, count: 10, text: 'de depois de 2005' },
   {

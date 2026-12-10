@@ -115,3 +115,20 @@ export const OtherDono: Story = {
     search: { pessoa: 'vera' },
   },
 }
+
+/** A Pessoa with no birth year (#1222): a quiet fold asks if she is a
+ * child, with her page's year field, which comes back here at her age. */
+export const AsksAge: Story = {
+  args: { view: { ...ALEX, askAge: true } },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByText('Alex é criança?'))
+    const form = page.getByRole('form', { name: 'Idade' })
+    await expect(
+      within(form).getByLabelText(/^Ano em que nasceu/),
+    ).toBeVisible()
+    await expect(
+      form.querySelector('input[name="voltar"]')?.getAttribute('value'),
+    ).toBe('avaliar')
+  },
+}

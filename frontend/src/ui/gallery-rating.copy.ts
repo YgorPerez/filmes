@@ -51,4 +51,11 @@ export const GALLERY_RATING = {
   unavailable: 'Não deu para abrir os filmes agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',
   empty: 'Nenhum filme a avaliar com esses filtros.',
+  /** A Pessoa with no birth year (#1222): a quiet fold, an adult guest
+   * leaves it shut. */
+  ageAsk: {
+    summary: (name: string) => `${name} é criança?`,
+    lead: (name: string) =>
+      `Diga o ano em que ${name} nasceu, e os filmes daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
+  },
 } as const

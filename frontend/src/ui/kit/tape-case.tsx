@@ -6,8 +6,8 @@ import { TmdbImage, type ImageLoad } from './tmdb-image'
 // Without a poster, the title sits at the top, condensed, the way a
 // cinema's board writes a title it has no art for, in a size and margin
 // that shrink with the cover (`cover-title`), so a long word wraps whole
-// and never runs off the edge (#1105); a narrow cover shows only the
-// title's initial (`FilmCover`'s `small`). The cover is a size container:
+// and never runs off the edge (#1105), down to a narrow row's tape, never
+// a lone initial (#1225). The cover is a size container:
 // the width comes from `className` or the parent, never from the title.
 
 export function TapeCase({

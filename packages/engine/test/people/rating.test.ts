@@ -216,6 +216,8 @@ describe("the Galeria's rating mode (#569)", () => {
       owner: false,
       rated: 0,
       needed: 20,
+      birthYear: null,
+      childAge: null,
     })
     await fixture.ok(
       personRate({

@@ -290,10 +290,15 @@ test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
   ).toBeVisible()
   await expect(
     section(page, 'Notas').getByRole('table', {
-      name: /Notas de Bruno e de Quim/,
+      name: /Você e Quim: a parte das Notas/,
     }),
   ).toBeAttached()
   await expect(section(page, 'Adorados em comum')).toContainText('Ponte Aérea')
+  // Both on one list, the viewer as "Você", no slug (#1233).
+  await expect(
+    section(page, 'Gêneros').getByRole('list', { name: 'Gêneros dos dois' }),
+  ).toContainText('Você:')
+  await expect(page.getByRole('main')).not.toContainText('bruno')
   await snap(page, info, 'comparar')
   const same = await page.goto('/pessoas/bruno/comparar/bruno')
   expect(same?.status()).toBe(404)

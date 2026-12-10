@@ -44,7 +44,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
     chosen
       .getByRole('listitem')
       .filter({ has: page.locator(`a[href="/sessoes/${opened.session.id}"]`) }),
-  ).toContainText('Bruno 8 de 10 · Rosa 6 de 10')
+  ).toContainText('Você 8 de 10 · Rosa 6 de 10')
   await expect(
     page.getByRole('region', { name: 'Compatibilidade' }).getByRole('table'),
   ).toBeVisible()

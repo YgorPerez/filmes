@@ -133,9 +133,15 @@ export function FilterFields({
               )}
               <ul>{first.map(row)}</ul>
               {rest.length > 0 && (
-                <details>
-                  <summary className="flex min-h-11 cursor-pointer items-center text-control-s text-brand-ink">
+                <details className="group/all">
+                  {/* The drawn chevron, not the browser's triangle (#1238). */}
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-control-s text-brand-ink [&::-webkit-details-marker]:hidden">
                     {FILTER_SHEET.showAll(group.options.length)}
+                    <Icon
+                      name="chevronDown"
+                      size={18}
+                      className="shrink-0 group-open/all:rotate-180"
+                    />
                   </summary>
                   <ul>{rest.map(row)}</ul>
                 </details>

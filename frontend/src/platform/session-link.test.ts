@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import {
   billboardModel,
+  childBirthYearSet,
   castVotes,
   confirmTonight,
   makeEngine,
@@ -79,8 +80,8 @@ const withLink =
     }
   }
 
-const BRUNO = { person: 'bruno', name: 'Bruno', initial: 'B', color: 1 }
-const QUIM = { person: 'quim', name: 'Quim', initial: 'Q', color: 2 }
+const BRUNO = { person: 'bruno', name: 'Bruno', initial: 'B', color: 6 }
+const QUIM = { person: 'quim', name: 'Quim', initial: 'Q', color: 4 }
 
 test(
   'every Dono among the Presentes gets the link, not only the opener (#1076)',
@@ -112,8 +113,8 @@ test(
       date: '2026-11-20',
       owner: 'Bruno',
       attendees: [
-        { ...BRUNO, owner: true },
-        { person: 'iara', name: 'Iara', initial: 'I', color: 2, owner: false },
+        { ...BRUNO, owner: true, dono: true },
+        { person: 'iara', name: 'Iara', initial: 'I', color: 5, owner: false },
       ],
       selected: null,
       shelf: [],
@@ -341,6 +342,30 @@ test('the link labels the request with the Cartaz’s words (#939)', async () =>
     const cartaz = await fixture.ok(billboardModel({ session }), {}, AS)
     expect(link?.shelf).toEqual(askedParts(cartaz.request))
     expect(link?.shelf).toEqual(['até 2h', 'nada triste'])
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('the link speaks to a child as one and leaves her age off the label (#1222)', async () => {
+  const fixture = useFixture()
+  // Fixture Hoje 2026-11-20: Teo, born in 2016, turned 9.
+  await fixture.ok(childBirthYearSet({ person: 'teo', birthYear: 2016 }))
+  const { engine, session, read } = await openWithLink(
+    fixture,
+    ['dono', 'teo'],
+    3,
+    { noSad: true },
+  )
+  try {
+    const cartaz = await fixture.ok(billboardModel({ session }), {}, AS)
+    expect(askedParts(cartaz.request)).toContain('com criança de 9 anos')
+    const link = await read({ presente: 'teo' })
+    expect(link?.selected?.child).toBe(true)
+    expect(link?.shelf).toEqual(['nada triste'])
+    expect(
+      link?.attendees.find((p) => p.person === 'bruno')?.child,
+    ).toBeUndefined()
   } finally {
     await engine.dispose()
   }

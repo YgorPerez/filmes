@@ -12,6 +12,7 @@ import { FilmCover } from './session-marks'
 import { KitIcon as Icon } from './kit/icon'
 import type { ChosenFilm } from './film-lookup'
 import { SEED_GRID } from './seed-grid.copy'
+import { PosterCardSkeleton } from './ds/poster-card'
 
 // The Grade de sementes (#499, map #455): "filmes como o de hoje", poster
 // tiles the engine proposes for the Presentes checked (`seedGrid`). A tap
@@ -308,7 +309,9 @@ function Tile({
   )
 }
 
-/** The grid's state as the Dono reads it, before the tiles. */
+/** The grid's state as the Dono reads it, before the tiles: why there is
+ * none yet, or the row of covers while they come (#1237), with the
+ * waiting words only for the screen reader. */
 function Waiting({
   state,
   kind,
@@ -317,16 +320,27 @@ function Waiting({
   kind: Kind
 }) {
   const shows = kind === 'show'
+  if (state === 'noAttendees')
+    return (
+      <p className="text-caption text-fg-2">
+        {shows ? SEED_GRID.showNoAttendees : SEED_GRID.noAttendees}
+      </p>
+    )
   return (
-    <p className="text-caption text-fg-2">
-      {state === 'noAttendees'
-        ? shows
-          ? SEED_GRID.showNoAttendees
-          : SEED_GRID.noAttendees
-        : shows
-          ? SEED_GRID.showLoading
-          : SEED_GRID.loading}
-    </p>
+    <div
+      aria-busy="true"
+      className="-mx-1 flex gap-md overflow-hidden px-1 py-1.5"
+    >
+      <p role="status" className="sr-only">
+        {shows ? SEED_GRID.showLoading : SEED_GRID.loading}
+      </p>
+      {Array.from({ length: 4 }, (_, i) => (
+        <PosterCardSkeleton
+          key={i}
+          className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col"
+        />
+      ))}
+    </div>
   )
 }
 

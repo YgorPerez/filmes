@@ -2,7 +2,8 @@
 // logged-in Dono, each film with its cover (`filmCovers`). A Dono with
 // fewer Notas than `[rating_percentile] min_ratings` gets none: her
 // Recomendação still reads her on the population's scale, and the home
-// leaves the rows out. Server only.
+// leaves the rows out. Each film carries her Nota prevista, when the
+// taste neighbours give one (#1228). Server only.
 
 import {
   fewRatings,
@@ -21,6 +22,8 @@ export type ShelfFilm = {
   readonly year: number | null
   /** The TMDB poster, or null: the tape shows the title instead. */
   readonly poster: string | null
+  /** Her Nota prevista, 1 to 10, or null when none. */
+  readonly predicted: number | null
 }
 
 /** One row of the home. */
@@ -63,6 +66,7 @@ export async function homeShelves(
         title: f.title,
         year: f.year,
         poster: covers[f.id] ?? null,
+        predicted: f.predictedRating?.[out.person]?.value ?? null,
       })),
     })),
   }

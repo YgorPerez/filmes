@@ -163,6 +163,52 @@ describe('replyAction refusing', () => {
   })
 })
 
+describe('replyAction with an acrescentar it does not apply', () => {
+  const withAddition = (addition: string) => {
+    const body = new FormData()
+    body.append('texto', MARKED)
+    body.append('acrescentar', addition)
+    return new Request(`${ORIGIN}/sessoes/${ID}/responder`, {
+      method: 'POST',
+      body,
+      headers: { origin: ORIGIN },
+    })
+  }
+
+  it('asks first, with the words it did not take and the list filters apart (#1221)', async () => {
+    const { billboards, answered } = fake()
+    billboards.unread = async () => ({
+      words: ['xpto'],
+      filters: ['nada de animação'],
+    })
+    const location = new URL(
+      (
+        await act(withAddition('nada de animação, xpto'), billboards)
+      ).headers.get('Location') ?? '',
+      ORIGIN,
+    )
+    expect(location.pathname).toBe(`/sessoes/${ID}`)
+    expect(location.searchParams.get('erro')).toBe('leitura')
+    expect(location.searchParams.getAll('palavra')).toEqual(['xpto'])
+    expect(location.searchParams.getAll('filtro')).toEqual(['nada de animação'])
+    expect(answered).not.toHaveBeenCalled()
+  })
+
+  it('tells a list filter apart from the words the reading did not take (#1221)', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    try {
+      const unread = await billboardsFromEngine(engine).unread?.(
+        'nada de animação e xpto',
+        'bruno',
+      )
+      expect(unread).toEqual({ words: ['xpto'], filters: ['nada de animação'] })
+    } finally {
+      await engine.dispose()
+    }
+  })
+})
+
 describe('cartazPage', () => {
   it('has the Session, its Cartaz, the note’s reading, and the note’s and the sources’ warnings once', async () => {
     const notes = new Notes()

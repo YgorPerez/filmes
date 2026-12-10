@@ -17,21 +17,35 @@ const NO_TMDB = 'os filmes saem sem capa, sem título em português e sem sinops
  * engine's words for the log, jargon on the page (#1094). */
 const CHILD_COST = '; filmes sem classificação local saem da Sessão com criança'
 
-/** The child's rule as the parent reads it: "Só entram filmes com
- * classificação conhecida até L." */
-const childRule = (maxRating: string | undefined) =>
-  maxRating === undefined
-    ? 'Só entram filmes com classificação conhecida.'
-    : `Só entram filmes com classificação conhecida até ${maxRating}.`
+/** The `child` Restrição as the Cartaz knows it: the highest rating it
+ * lets in, on the engine's scale (L, 6, 10...), and the age it reads. */
+export type ChildLimit = { readonly maxRating?: string; readonly age?: number }
+
+/** The child's rule as the parent reads it (#1212), in ClassInd's steps
+ * and with the age, so it agrees with the cards' badges: "Criança de 13
+ * anos: só entram filmes com classificação conhecida até 12." ClassInd has
+ * no 6: the engine's 6 (ages 6 to 9) lets in the free films and the
+ * foreign ratings of 6, which the badge rounds up to 10. */
+const childRule = ({ maxRating, age }: ChildLimit = {}) => {
+  const who = age === undefined || age === 0 ? '' : `Criança de ${age} anos: `
+  const only = who === '' ? 'Só entram' : 'só entram'
+  if (maxRating === undefined)
+    return `${who}${only} filmes com classificação conhecida.`
+  if (maxRating === 'L')
+    return `${who}${only} filmes livres, com classificação conhecida.`
+  if (maxRating === '6')
+    return `${who}${only} filmes livres ou de 6 anos em outro país (o selo mostra 10), com classificação conhecida.`
+  return `${who}${only} filmes com classificação conhecida até ${maxRating}.`
+}
 
 /** Whether a warning is about the server's setup, not the night. */
 export const isSetupWarning = (warning: string) =>
   NO_KEY.test(warning) || /\(FILMES_\w+\)/u.test(warning)
 
-/** The warning without the environment's words. `childMax` is the
- * highest rating the `child` Restrição lets in. */
-function plainWarning(warning: string, childMax?: string): string {
-  if (warning.endsWith(CHILD_COST)) return childRule(childMax)
+/** The warning without the environment's words. `child` is the `child`
+ * Restrição's limit. */
+function plainWarning(warning: string, child?: ChildLimit): string {
+  if (warning.endsWith(CHILD_COST)) return childRule(child)
   const noKey = NO_KEY.exec(warning)
   if (noKey) {
     const cost = noKey[1]!.trim()
@@ -44,5 +58,16 @@ function plainWarning(warning: string, childMax?: string): string {
 /** The warnings in plain words, each once, in their order. */
 export const plainWarnings = (
   warnings: readonly string[],
-  childMax?: string,
-) => [...new Set(warnings.map((w) => plainWarning(w, childMax)))]
+  child?: ChildLimit,
+) => [...new Set(warnings.map((w) => plainWarning(w, child)))]
+
+/** The billboard request's child limit, for `plainWarnings`. */
+export const childLimitOf = (request?: {
+  readonly childMaxRating?: string
+  readonly childAge?: number
+}): ChildLimit => ({
+  ...(request?.childMaxRating !== undefined && {
+    maxRating: request.childMaxRating,
+  }),
+  ...(request?.childAge !== undefined && { age: request.childAge }),
+})

@@ -659,9 +659,9 @@ describe('the push', () => {
       within(area).getByText('Bruno deu nota a Fronteira (2008)').tagName,
     ).toBe('CODE')
     expect(within(area).getByText('git push exited with 128')).toBeTruthy()
-    // While it fails, the retry is the page's orange button, not Consultar.
+    // While it fails, the retry is the page's velvet button, not Consultar.
     expect(
-      [...document.querySelectorAll('button.bg-sticker-orange')].map(
+      [...document.querySelectorAll('button.bg-brand')].map(
         (b) => b.textContent,
       ),
     ).toEqual(['Tentar enviar agora'])

@@ -12,6 +12,7 @@ import {
   personRename,
   grantAccess,
   peopleCounts,
+  childAges,
   personAdjust,
   personCompatibility,
   personDelete,
@@ -75,6 +76,7 @@ import {
   type TypedPerson,
 } from '#/content/person-create'
 import type { CatalogScope } from '#/content/catalog-search'
+import { ratingModeFor } from '#/content/gallery-rating'
 import { personPath } from '#/content/paths'
 import { adjustmentPreview } from './adjustment-preview'
 import { catalogSearch, tagSearch } from './catalog-search'
@@ -94,6 +96,8 @@ export type PersonEntry = {
   owner: boolean
   ratings: number | null
   vetoes: number
+  /** A child's age (#1116), on her row (#1222); absent for anyone else. */
+  childAge?: number
 }
 
 /** A tag group a Veto or an open question can name. */
@@ -193,8 +197,10 @@ const asViewer = (viewer: string | undefined) =>
 
 export function peopleFromEngine(engine: Engine): People {
   return {
-    list: (viewer) =>
-      chain(engine.run(readVisiblePeople, asViewer(viewer)), (people) =>
+    list: async (viewer) => {
+      const ages = await engine.run(childAges)
+      const childAge = ages.exitCode === 0 ? ages.output : {}
+      return chain(engine.run(readVisiblePeople, asViewer(viewer)), (people) =>
         map(engine.run(peopleCounts, asViewer(viewer)), (counts) =>
           people.map(({ slug, name, aliases, owner }, i) => ({
             person: slug,
@@ -203,9 +209,11 @@ export function peopleFromEngine(engine: Engine): People {
             owner,
             ratings: counts[i]?.ratings ?? null,
             vetoes: counts[i]?.vetoes ?? 0,
+            ...(childAge[slug] !== undefined && { childAge: childAge[slug] }),
           })),
         ),
-      ),
+      )
+    },
     view: (person) =>
       engine.run(
         personView(person, { predictionError: true, tasteAnalysis: true }),
@@ -634,11 +642,22 @@ export async function personAction(
   }
   const done = outcome.output
   if (done === 'removida') return seeOther('/pessoas?feito=removida')
+  // Her birth year from Avaliar pela Galeria (#1222): back there, at her
+  // age's "Classificação até".
+  if (form.get('voltar') === 'avaliar')
+    return seeOther(await ratingAt(people, person))
   return seeOther(
     typeof done === 'string'
       ? back({ feito: done })
       : back({ feito: done.notice, item: done.item }),
   )
+}
+
+/** Avaliar pela Galeria for her, at her age when she is a child. */
+async function ratingAt(people: People, person: string): Promise<string> {
+  const progress = await people.progress(person)
+  const age = progress.exitCode === 0 ? progress.output.childAge : null
+  return ratingModeFor(person, age ?? undefined)
 }
 
 /** Her page's address after a form (#273): the query says what happened
@@ -696,9 +715,10 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: taking an imported film off the Lista do filmes (#564).
   imported_watchlist: 'indisponivel',
   nomination_refused: 'indisponivel',
-  // Not met on create: a child's birth year (#1116).
-  owner_child: 'indisponivel',
-  birth_year: 'indisponivel',
+  // A child's birth year on create (#1222); a Dono's never reaches the
+  // engine, the form drops it.
+  owner_child: 'nascimento',
+  birth_year: 'nascimento',
   // Not met on create: more than 4 Favoritos (#660).
   too_many_favorites: 'indisponivel',
   // Not met on create: managing a Casa (#485).

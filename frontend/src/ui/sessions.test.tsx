@@ -325,7 +325,13 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     expect(await navigator.clipboard.readText()).toBe(
       `Vem escolher o filme de hoje: ${sessionLink}`,
     )
-    expect(screen.getByText('Copiado').getAttribute('role')).toBe('status')
+    expect(
+      screen.getByText('Copiado', { selector: '[role=status]' }),
+    ).toBeTruthy()
+    // The word takes the button's place, not a line under it (#1238).
+    expect(
+      screen.getByRole('button', { name: 'Compartilhar' }).textContent,
+    ).toContain('Copiado')
   })
 
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
@@ -963,6 +969,27 @@ describe('a Session’s page, the reading and refusals', () => {
     } finally {
       Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     }
+  })
+
+  it('a list filter in the acrescentar leads to Editar o pedido filled with it, not to Não entendi (#1221)', () => {
+    render(
+      <SessionScreen
+        page={PAGE}
+        refusal="leitura"
+        filters={['nada de animação']}
+      />,
+    )
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain(
+      BILLBOARD.reply.unreadFilters(['nada de animação']),
+    )
+    expect(alert.textContent).not.toContain('Não entendi')
+    const edit = within(alert).getByRole('link', {
+      name: BILLBOARD.reply.editRequest,
+    })
+    const href = new URL(edit.getAttribute('href') ?? '', 'http://x')
+    expect(href.pathname).toBe(`/sessoes/${PAGE.session.id}/pedido`)
+    expect(href.searchParams.getAll('filtro')).toEqual(['nada de animação'])
   })
 
   it('a reading refusal with no words left is an alert', () => {

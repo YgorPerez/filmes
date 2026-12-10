@@ -1,6 +1,7 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import { REMOVED } from './billboard-removed.copy'
 import { buttonVariants } from './session-actions'
+import { KitIcon as Icon } from './kit/icon'
 
 // What a tag Restrição took out of the top (#538), on an open Cartaz: a
 // folded strip per Restrição ("3 tirados por nada triste: 50/50
@@ -30,12 +31,17 @@ export function RemovedStrip({ billboard, bringBack, onChange }: Props) {
       {billboard.removed.map((group) => (
         <details
           key={group.constraint}
-          className="rounded-md border border-line bg-raised px-md py-sm text-caption text-fg"
+          className="group/removed rounded-md border border-line bg-raised px-md py-xs text-caption text-fg"
         >
-          <summary className="cursor-pointer text-pretty">
+          {/* The Cartaz's fold: 44px, the drawn +, a × open (#1238). */}
+          <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-pretty [&::-webkit-details-marker]:hidden">
             {REMOVED.line(group.text, group.films)}
+            <Icon
+              name="plus"
+              className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open/removed:rotate-45 motion-reduce:transition-none"
+            />
           </summary>
-          <ul className="mt-sm flex flex-col gap-xs">
+          <ul className="mt-xs flex flex-col gap-xs">
             {group.films.map((film) => {
               const on = back.has(film.id)
               return (
@@ -62,7 +68,7 @@ export function RemovedStrip({ billboard, bringBack, onChange }: Props) {
               )
             })}
           </ul>
-          <p className="mt-sm text-fg-2">{REMOVED.hint}</p>
+          <p className="mt-sm mb-xs text-fg-2">{REMOVED.hint}</p>
         </details>
       ))}
     </div>

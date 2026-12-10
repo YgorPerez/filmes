@@ -42,6 +42,28 @@ test('a film counts for its own genome tags, by the pt-BR label', async () => {
   expect(themes.tags.mostWatched[0]?.key).toBe('family')
 })
 
+test('two tags of one pt-BR label are one theme, each film once (#1239)', async () => {
+  const fixture = useFixture()
+  await olgaSaw(fixture, FAMILY_FILMS)
+  const file = join(fixture.config, 'tag_labels.toml')
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace(
+      '[writers]\nlabel = "escritores"\n',
+      '[writers]\nlabel = "família"\n',
+    ),
+  )
+
+  const { themes } = await fixture.ok(
+    personStats({ person: 'olga', period: 'all' }),
+  )
+
+  expect(counts(themes.tags.mostWatched)).toEqual([
+    ['família', 4],
+    ['agridoce', 3],
+  ])
+})
+
 test('a tag that is not one of the film’s own does not count for it', async () => {
   const fixture = useFixture()
   await olgaSaw(fixture, FAMILY_FILMS)

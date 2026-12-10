@@ -56,12 +56,17 @@ export const OnTheLink: Story = {
     await userEvent.click(
       canvas.getByRole('checkbox', { name: /O Farol de Areia/u }),
     )
+    // The shared Escala de nota, under the grid (#1226).
     await expect(
-      canvas.getByRole('combobox', {
+      canvas.getByRole('group', {
         name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
       }),
     ).toBeVisible()
+    // "1 marcado · Pronto" stuck to the screen's foot.
     await expect(canvas.getByText(SEEN_CHECK.marked(1))).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: SEEN_CHECK.send }),
+    ).toBeVisible()
   },
 }
 
@@ -76,11 +81,12 @@ export const LinkAnswered: Story = {
       person={TEO}
       link={{ sessao: '2026-11-20-teo', chave: 'k'.repeat(43) }}
       answered="feito"
+      left={2}
     />
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
-      SEEN_CHECK.done,
+      SEEN_CHECK.done(2),
     )
   },
 }

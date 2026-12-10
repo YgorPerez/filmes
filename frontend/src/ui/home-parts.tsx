@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { importsPath, RATINGS_PATH } from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
@@ -19,6 +19,7 @@ import {
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { TmdbImage } from './kit/tmdb-image'
+import { BusyLabel } from './kit/busy-label'
 
 // The home's parts in the Sala de cinema (DESIGN.md, #991): the question
 // and the screen's one velvet button, "Pedir filme"; the latest Sessão as
@@ -28,7 +29,8 @@ import { TmdbImage } from './kit/tmdb-image'
 // --- the request ---------------------------------------------------------------
 
 /** The page's title, what a request gives back, and "Pedir filme", the
- * one velvet button, full width under the thumb. */
+ * one velvet button, full width under the thumb, with the tip a quiet link
+ * under it. */
 export function Ask() {
   const { ask } = HOME
   return (
@@ -44,9 +46,11 @@ export function Ask() {
         <DsIcon name="plus" size={20} />
         {HOME.request}
       </a>
+      {/* One start on the page (#1239): the tip is a way beside it, not a
+          second full-width button. */}
       <a
         href={TIP_PATH}
-        className={buttonClass({ variant: 'secondary', size: 'lg' })}
+        className={buttonClass({ variant: 'quiet', className: 'self-center' })}
       >
         {HOME.tip}
       </a>
@@ -311,7 +315,11 @@ function Skip({ step }: { step: GuideStep['step'] }) {
             disabled={skipping}
             className={buttonVariants({ variant: 'link', className: 'px-sm' })}
           >
-            {skipping ? guide.skipping : guide.skip}
+            <BusyLabel
+              busy={skipping}
+              label={guide.skip}
+              pending={guide.skipping}
+            />
           </button>
         </>
       )}
@@ -360,9 +368,37 @@ export function CopyAddress({
         className={buttonVariants({ variant: 'option', className: 'shrink-0' })}
       >
         <Icon name={state === 'copied' ? 'check' : 'copy'} className="size-4" />
-        {state === 'copied' ? HOME.guide.copied : label}
+        {/* Both words in one cell, as wide as the wider, so "Copiado" does
+            not move the row (#1238). */}
+        <span className="grid">
+          <span
+            aria-hidden={state === 'copied'}
+            className={
+              state === 'copied'
+                ? 'invisible [grid-area:1/1]'
+                : '[grid-area:1/1]'
+            }
+          >
+            {label}
+          </span>
+          <span
+            aria-hidden={state !== 'copied'}
+            className={
+              state === 'copied'
+                ? '[grid-area:1/1]'
+                : 'invisible [grid-area:1/1]'
+            }
+          >
+            {HOME.guide.copied}
+          </span>
+        </span>
       </button>
-      <span role="status" className="basis-full text-caption empty:hidden">
+      {/* Where to paste goes to the screen reader; the button already says
+          Copiado. Only the refusal takes a line (#1238). */}
+      <span
+        role="status"
+        className={state === 'failed' ? 'basis-full text-caption' : 'sr-only'}
+      >
         {state === 'copied'
           ? pasted
           : state === 'failed'
@@ -500,8 +536,6 @@ type StepProps = {
   needed: number
   /** Below the ruler's minimum: the rating mode (#571). */
   fewRatings: boolean
-  /** The first pending step: it shows its whole content. */
-  first: boolean
   /** The home's first visit: Meu gosto holds its one call (#1109). */
   lead: boolean
 }
@@ -542,10 +576,7 @@ function StepContent({
   )
 }
 
-/** A pending step: its line, always, then its content. The connector
- * keeps its content folded under "Ver como conectar" behind another pending
- * step, so the guide stays short for a Dono who does not use Claude, and the
- * address is never copied blind. */
+/** A pending step: its line, then its content. */
 function Pending({
   step,
   n,
@@ -554,7 +585,6 @@ function Pending({
   ratings,
   needed,
   fewRatings,
-  first,
   lead,
 }: StepProps) {
   const { guide } = HOME
@@ -566,79 +596,17 @@ function Pending({
         <span className="sr-only">, {guide.state.pending}</span>
       </h3>
       <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
-      {step.step === 'taste' || first ? (
-        <StepContent
-          step={step}
-          person={person}
-          mcpUrl={mcpUrl}
-          ratings={ratings}
-          needed={needed}
-          fewRatings={fewRatings}
-          lead={lead}
-          skip
-        />
-      ) : (
-        <FoldedConnector mcpUrl={mcpUrl} />
-      )}
+      <StepContent
+        step={step}
+        person={person}
+        mcpUrl={mcpUrl}
+        ratings={ratings}
+        needed={needed}
+        fewRatings={fewRatings}
+        lead={lead}
+        skip
+      />
     </StepFrame>
-  )
-}
-
-/** The connector folded: "Ver como conectar" with "Pular" beside it;
- * open, the address and how to add it, then Copiar endereço, Pular and
- * "Fechar" at the end, where the reading stops. */
-function FoldedConnector({ mcpUrl }: { mcpUrl: string | null }) {
-  const { guide } = HOME
-  const [open, setOpen] = useState(false)
-  // Focus follows the toggle: to what opened, and back to the button that
-  // opens it again; not on the first render.
-  const toggled = useRef(false)
-  const body = useRef<HTMLDivElement>(null)
-  const opener = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!toggled.current) return
-    ;(open ? body : opener).current?.focus()
-  }, [open])
-  const toggle = (next: boolean) => {
-    toggled.current = true
-    setOpen(next)
-  }
-  const id = 'como-conectar'
-  return open ? (
-    <div
-      id={id}
-      ref={body}
-      tabIndex={-1}
-      className="flex flex-col gap-sm outline-none"
-    >
-      {mcpUrl && <ConnectorBody url={mcpUrl} />}
-      <div className="flex flex-wrap items-center gap-xs">
-        {mcpUrl && <CopyAddress url={mcpUrl} label={guide.copyAddress} />}
-        <Skip step="connector" />
-        <button
-          type="button"
-          aria-expanded="true"
-          aria-controls={id}
-          onClick={() => toggle(false)}
-          className={buttonVariants({ variant: 'link', className: 'px-sm' })}
-        >
-          {guide.close}
-        </button>
-      </div>
-    </div>
-  ) : (
-    <div className="flex flex-wrap items-center gap-xs">
-      <button
-        type="button"
-        ref={opener}
-        aria-expanded="false"
-        onClick={() => toggle(true)}
-        className={buttonVariants({ variant: 'option' })}
-      >
-        {guide.howToConnect}
-      </button>
-      <Skip step="connector" />
-    </div>
   )
 }
 
@@ -688,33 +656,6 @@ function Skipped({
   )
 }
 
-/** A done step: its name and what it holds; Meu gosto below the ruler's
- * minimum, the way to the rating mode too (#571). */
-function Done({
-  step,
-  n,
-  ratings,
-  fewRatings,
-}: Pick<StepProps, 'step' | 'n' | 'ratings' | 'fewRatings'>) {
-  const { guide } = HOME
-  const taste = step.step === 'taste'
-  return (
-    <StepFrame state="done" n={n}>
-      <h3 className="flex min-h-7 flex-wrap items-center gap-x-sm text-title-s">
-        {guide.steps[step.step].name}
-        <span className="text-caption font-normal text-fg-2">
-          {taste ? guide.doneRatings(ratings) : guide.state.done}
-        </span>
-      </h3>
-      {taste && fewRatings && (
-        <div className="flex">
-          <RateLink fewRatings />
-        </div>
-      )}
-    </StepFrame>
-  )
-}
-
 function StepFrame({
   state,
   n,
@@ -733,25 +674,17 @@ function StepFrame({
 }
 
 function Step(props: StepProps) {
-  const state = stateOf(props.step)
-  return state === 'done' ? (
-    <Done {...props} />
-  ) : state === 'skipped' ? (
-    <Skipped {...props} />
-  ) : (
-    <Pending {...props} />
-  )
+  return isSkipped(props.step) ? <Skipped {...props} /> : <Pending {...props} />
 }
 
-/** The setup guide while a step is pending: what Meu gosto buys her while
- * it is pending (none when only the connector is left), then its two steps
- * in order, done ones included, so she sees where she stands. */
+/** The setup guide, the whole home before her first Nota (#1109): what
+ * Meu gosto buys her, her name (#926), then the step, with its one call.
+ * From her first Nota the home has no guide (#1223). */
 export function Guide({
   setup,
   person,
   mcpUrl,
   name,
-  first = false,
 }: {
   setup: SetupView
   person: string
@@ -759,12 +692,7 @@ export function Guide({
   /** Her name, asked first (#926): the one Google gave, to keep or
    * change; with what the last post of it did. */
   name?: ReactNode
-  /** Before her first Nota: the guide is the whole home (#1109). */
-  first?: boolean
 }) {
-  const tastePending = homeSteps(setup).some(
-    (s) => s.step === 'taste' && stateOf(s) === 'pending',
-  )
   return (
     <section
       aria-labelledby="guia"
@@ -774,21 +702,19 @@ export function Guide({
         <h2 id="guia" className="text-title-m">
           {HOME.guide.title}
         </h2>
-        {tastePending && (
-          <p className="text-body-m text-pretty text-fg-2">
-            {first ? HOME.guide.firstPayoff : HOME.guide.payoff}
-          </p>
-        )}
+        <p className="text-body-m text-pretty text-fg-2">
+          {HOME.guide.firstPayoff}
+        </p>
       </div>
       {name}
-      <StepList setup={setup} person={person} mcpUrl={mcpUrl} lead={first} />
+      <StepList setup={setup} person={person} mcpUrl={mcpUrl} lead />
     </section>
   )
 }
 
-/** The guide's steps, numbered in order: those the home shows (the
- * connector waits for her Notas, #1109), or, for Meu gosto, only the
- * skipped ones (`skippedOnly`), each with its "Retomar". */
+/** The guide's steps, numbered in order: those still pending of the ones
+ * the home shows (the connector waits for her Notas, #1109), or, for Meu
+ * gosto, only the skipped ones (`skippedOnly`), each with its "Retomar". */
 export function StepList({
   setup,
   person,
@@ -803,9 +729,9 @@ export function StepList({
   /** The home's first visit (#1109). */
   lead?: boolean
 }) {
-  const all = skippedOnly ? guideSteps(setup) : homeSteps(setup)
-  const first = all.find((s) => stateOf(s) === 'pending')
-  const steps = skippedOnly ? all.filter(isSkipped) : all
+  const steps = skippedOnly
+    ? guideSteps(setup).filter(isSkipped)
+    : homeSteps(setup).filter((s) => stateOf(s) === 'pending')
   return (
     <ol className="flex flex-col">
       {steps.map((step, i) => (
@@ -818,7 +744,6 @@ export function StepList({
           ratings={setup.ratings}
           needed={setup.needed}
           fewRatings={setup.fewRatings}
-          first={step === first}
           lead={lead}
         />
       ))}

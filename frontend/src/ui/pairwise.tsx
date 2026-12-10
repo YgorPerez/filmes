@@ -3,10 +3,12 @@ import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './session-actions'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert } from './kit/status'
+import { Notice } from './ds/notice'
 import { GROUP_PICK } from './group-pick.copy'
 import { PAIRWISE } from './pairwise.copy'
 import { FilmCover } from './session-marks'
+import { BusyLabel } from './kit/busy-label'
 
 /** The link's address, carried by the answer's form. */
 export type PairwiseLink = { session: string; token: string; person: string }
@@ -67,6 +69,7 @@ export function PairwiseQuestion(props: PairwiseProps) {
       failed={props.failed}
       back={props.back}
       owner={props.owner}
+      dona={props.dona}
     />
   ) : (
     <PairQuestion {...props} />
@@ -81,6 +84,9 @@ type PairwiseProps = {
   /** Who opened the Session: she decides whether the answers become
    * taste. */
   owner?: string | null
+  /** She is a Dona: she decides herself whether her answers become taste,
+   * so the page names no one else (#1214). */
+  dona?: boolean
   /** Her Escolha de grupo was just kept (#1099). */
   kept?: boolean
 }
@@ -89,12 +95,14 @@ type PairwiseProps = {
 function PairsDone({
   done,
   owner,
+  dona,
   back,
   heading,
   kept,
 }: {
   done: boolean
   owner: string | null
+  dona: boolean
   back: string
   heading: RefObject<HTMLHeadingElement | null>
   kept: boolean
@@ -109,9 +117,9 @@ function PairsDone({
       >
         {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
       </h1>
-      {kept && <Notice>{GROUP_PICK.kept}</Notice>}
+      {kept && <Notice tone="ok">{GROUP_PICK.kept}</Notice>}
       <p role="status" className="max-w-[60ch] text-pretty text-fg-2">
-        {done ? PAIRWISE.done(owner) : PAIRWISE.none}
+        {done ? PAIRWISE.done(owner, dona) : PAIRWISE.none}
       </p>
       <a href={back} className={buttonVariants({ className: 'self-start' })}>
         {PAIRWISE.back}
@@ -147,7 +155,13 @@ function PairFields({
         >
           {PAIRWISE.progress(page.answered + 1, page.total)}
         </p>
-        <p>{busy ? PAIRWISE.saving : PAIRWISE.canStop}</p>
+        <p>
+          <BusyLabel
+            busy={busy}
+            label={PAIRWISE.canStop}
+            pending={PAIRWISE.saving}
+          />
+        </p>
       </div>
       <input type="hidden" name="sessao" value={link.session} />
       <input type="hidden" name="chave" value={link.token} />
@@ -201,6 +215,7 @@ function PairQuestion({
   failed = false,
   back,
   owner = null,
+  dona = false,
   kept = false,
 }: PairwiseProps) {
   const pair = page?.pair ?? null
@@ -210,6 +225,7 @@ function PairQuestion({
       <PairsDone
         done={page.answered > 0}
         owner={owner}
+        dona={dona}
         back={back}
         heading={thanks}
         kept={kept}
@@ -228,9 +244,9 @@ function PairQuestion({
       ) : (
         <>
           <p className="max-w-[60ch] text-pretty text-fg-2">
-            {PAIRWISE.lead(owner)}
+            {PAIRWISE.lead(owner, dona)}
           </p>
-          {kept && <Notice>{GROUP_PICK.kept}</Notice>}
+          {kept && <Notice tone="ok">{GROUP_PICK.kept}</Notice>}
           {failed && <Alert>{PAIRWISE.failed}</Alert>}
           {/* One form per pair (#1037): the next pair never inherits the
               last one's post. */}

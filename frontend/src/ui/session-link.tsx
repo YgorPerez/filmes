@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { sessionDay, weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
+import { AgeRating } from './age-rating'
+import { fichaRating } from './ficha-rating'
 import { Chip } from './kit/chip'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
@@ -14,6 +16,7 @@ import { PARTICIPATION } from './session-link.copy'
 import { sessionPath } from '#/content/session-paths'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
+import { TONIGHT } from './session-tonight.copy'
 import { VOTES } from './session-votes.copy'
 
 // The Presente's side of the Link da Sessão (#180, #275): the first screen
@@ -28,17 +31,21 @@ type Film = SessionLinkView['films'][number]
 function FilmFacts({ film }: { film: Film }) {
   const { card } = film
   if (!card) return null
+  const rating = fichaRating(card.details)
   const chips = [
     ...(card.year ? [String(card.year)] : []),
     ...(card.duration ? [card.duration] : []),
     ...card.genres.slice(0, 2),
   ]
   return (
-    <p className="flex flex-wrap gap-xs">
+    <p className="flex flex-wrap items-center gap-xs">
       {chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
-      {card.imdbRating && <Chip>{`IMDb ${card.imdbRating}`}</Chip>}
+      {card.imdbRating && <Chip>{VOTES.imdb(card.imdbRating)}</Chip>}
+      {/* The ClassInd badge, else another country's converted (#1222):
+          a parent on the link sees the age without opening the film. */}
+      {rating && <AgeRating rating={rating} />}
     </p>
   )
 }
@@ -290,7 +297,6 @@ function LinkFilmRow({
           title={film.title}
           sizes="64px"
           load={first ? 'priority' : 'lazy'}
-          small
           className="w-full"
         />
       </div>
@@ -333,6 +339,22 @@ function LinkFilmRow({
 const linkConfirm = (view: SessionLinkView) =>
   view.selected?.owner ? { action: `${sessionPath(view.session)}/hoje` } : null
 
+/** What the link says in Confirmar's place: a Dona who did not open the
+ * Session confirms on the Cartaz; anyone else reads the opener's name
+ * (#1238). */
+function Instead({ view }: { view: SessionLinkView }) {
+  if (view.selected?.dono)
+    return (
+      <a
+        href={sessionPath(view.session)}
+        className={buttonVariants({ variant: 'option' })}
+      >
+        {TONIGHT.confirmOnCartaz}
+      </a>
+    )
+  return <p className="text-fg-2">{TONIGHT.ownerConfirms(view.owner)}</p>
+}
+
 /** Todos toparam (#647) and Hoje é este on the link: one card when they
  * name the same film (#1036). */
 function LinkTonight({ view }: { view: SessionLinkView }) {
@@ -347,6 +369,7 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
           film={film.id}
           title={film.title}
           confirm={linkConfirm(view)}
+          instead={<Instead view={view} />}
         />
       )}
       {tonight && (
@@ -356,6 +379,7 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
           allYes={same}
           first={view.films[0]?.id === tonight.film}
           confirm={same ? linkConfirm(view) : null}
+          instead={<Instead view={view} />}
         />
       )}
     </>
@@ -387,7 +411,7 @@ export function LinkFilms({
   return (
     <section
       aria-labelledby="filmes-da-sessao"
-      className="flex flex-col gap-lg"
+      className="group/link flex flex-col gap-lg"
     >
       <LinkFilmsHead view={view} />
       <LinkTonight view={view} />
@@ -414,7 +438,11 @@ export function LinkFilms({
         </>
       )}
       {!done && view.questions > 0 && (
-        <QuestionsInvite owner={view.owner} href={questions} />
+        <QuestionsInvite
+          owner={view.owner}
+          dona={view.selected?.dono === true}
+          href={questions}
+        />
       )}
     </section>
   )
@@ -436,7 +464,9 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
         </h1>
         {view.films.length > 0 && (
           <p className="max-w-[60ch] text-pretty text-fg-2">
-            {PARTICIPATION.lead(view.films.length, view.nominated)}
+            {view.selected?.child
+              ? PARTICIPATION.childLead(view.films.length)
+              : PARTICIPATION.lead(view.films.length, view.nominated)}
           </p>
         )}
       </div>
@@ -471,6 +501,7 @@ function VoteCall({
       {unvoted > 0 && <ArrivedLater unvoted={unvoted} deck={vote.deck} />}
       <VotedActions
         owner={view.owner}
+        dona={view.selected?.dono === true}
         questions={view.questions > 0 ? questions : null}
         revote={vote.revote}
       />
@@ -507,11 +538,12 @@ export function ArrivedLater({
 function VoteInvite({ deck }: { deck: string }) {
   // The button sticks to the screen's foot while the list scrolls by: on
   // a phone, five films push it out of sight (round 3 of #420). It is the
-  // section's own child, so it sticks over the whole list.
+  // section's own child, so it sticks over the whole list. While her Quem
+  // já viu? is open, its own "Pronto" bar holds the foot (#1226).
   return (
     <>
       <VoteRule consequence />
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe">
+      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe group-has-[details[open]_[data-seen-bar]]/link:static">
         <a href={deck} className={buttonVariants()}>
           {PARTICIPATION.vote}
         </a>
@@ -521,14 +553,18 @@ function VoteInvite({ deck }: { deck: string }) {
 }
 
 /** With every film voted, on the film list and on the deck's page alike
- * (pass 5 F2): the Perguntas par a par as the orange button, when some are
- * left, with who sees the answers, then Mudar votos. */
+ * (pass 5 F2): Mudar votos, then the Perguntas par a par as a quiet link,
+ * when some are left, with who sees the answers. She is done, so no velvet
+ * calls her to more (The One Velvet Rule, #1214). */
 export function VotedActions({
   owner,
+  dona = false,
   questions,
   revote,
 }: {
   owner: string | null
+  /** She is a Dona: she decides herself whether her answers become taste. */
+  dona?: boolean
   /** The Perguntas par a par's address, when some are left for her. */
   questions: string | null
   /** The deck over every film. */
@@ -537,18 +573,24 @@ export function VotedActions({
   return (
     <div className="flex flex-col gap-sm">
       <div className="flex flex-wrap items-center gap-md">
-        {questions && (
-          <a href={questions} className={buttonVariants()}>
-            {VOTES.questions}
-          </a>
-        )}
         <a href={revote} className={buttonVariants({ variant: 'option' })}>
           {VOTES.revote}
         </a>
+        {questions && (
+          <a
+            href={questions}
+            className={buttonVariants({
+              variant: 'link',
+              className: 'min-h-touch',
+            })}
+          >
+            {VOTES.questions}
+          </a>
+        )}
       </div>
       {questions && (
         <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
-          {PARTICIPATION.questionsLead(owner)}
+          {PARTICIPATION.questionsLead(owner, dona)}
         </p>
       )}
     </div>
@@ -558,16 +600,18 @@ export function VotedActions({
 /** The quiet way to the Perguntas par a par, after the films. */
 function QuestionsInvite({
   owner,
+  dona,
   href,
 }: {
   owner: string | null
+  dona: boolean
   href: string
 }) {
   return (
     <aside className="flex flex-col gap-xs rounded-md border border-dashed border-line p-lg">
       <h2 className="text-title-s">{PARTICIPATION.questionsTitle}</h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">
-        {PARTICIPATION.questionsLead(owner)}
+        {PARTICIPATION.questionsLead(owner, dona)}
       </p>
       <a href={href} className={buttonVariants({ variant: 'link' })}>
         {VOTES.questions}

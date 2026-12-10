@@ -202,7 +202,7 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   ).toBeInViewport()
   await snap(page, info, 'sessoes-nova-filtros')
   await closeAdjust(page)
-  await expect(nightLine(page)).toContainText('filtro')
+  await expect(nightLine(page)).toContainText('sem Anos 70')
   await expect(adjustButton(page)).toContainText(/· \d+$/u)
   await ask(page)
 

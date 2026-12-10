@@ -10,6 +10,7 @@ import { titlePath } from '#/content/paths'
 import type { ShowDone } from '#/content/show-progress'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
 import { AgeRating } from './age-rating'
+import { fichaRating } from './ficha-rating'
 import { EvidenceKey, EvidenceLine } from './ds/evidence-line'
 import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
@@ -117,7 +118,7 @@ export function FilmView({
   visitor = false,
 }: FilmViewProps) {
   const { viewer } = page
-  const { ageRating } = page.details
+  const ageRating = fichaRating(page.details)
   return (
     <article className="flex flex-col gap-8 font-ui text-fg">
       <FilmHeader

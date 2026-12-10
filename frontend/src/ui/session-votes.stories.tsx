@@ -193,8 +193,8 @@ export const Sent: Story = {
     await expect(canvas.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
     await expect(linkTexts(canvasElement)).toEqual([
       'Votar no que chegou',
-      VOTES.questions,
       VOTES.revote,
+      VOTES.questions,
     ])
     await expect(
       canvas.getByRole('link', { name: 'Votar no que chegou' }),
@@ -228,11 +228,11 @@ export const AllVoted: Story = {
     await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(
       VOTES.voted,
     )
-    // The same order as the film list (pass 5 F2): the Perguntas, then
-    // Mudar votos, and who sees the answers.
+    // The same order as the film list (pass 5 F2): Mudar votos, then the
+    // Perguntas as a quiet link (#1214), and who sees the answers.
     await expect(linkTexts(canvasElement)).toEqual([
-      VOTES.questions,
       VOTES.revote,
+      VOTES.questions,
     ])
     await expect(
       canvas.getByText(PARTICIPATION.questionsLead('Bruno')),

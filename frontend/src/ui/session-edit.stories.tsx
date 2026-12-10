@@ -74,6 +74,28 @@ export const Filled: Story = {
 
 export const Refused: Story = { args: { refusal: 'duracao' } }
 
+/** From the Cartaz's acrescentar with a list filter (#1221): the form
+ * comes with it, says so, and the save bar counts it as this edit's. */
+export const FilledFromCartaz: Story = {
+  args: {
+    page: {
+      ...meta.args.page,
+      fields: {
+        ...meta.args.page.fields,
+        filters: { exclude: { genres: ['Animation'] } },
+      },
+      filled: { words: ['nada de animação'], before: {} },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByText(/“nada de animação”, do Cartaz, já está nos Filtros/u),
+    ).toBeVisible()
+    await expect(page.getByText(/^Entra: \+ 1 filtro\./u)).toBeVisible()
+  },
+}
+
 export const Told: Story = {
   args: { page: 'closed' },
   play: async ({ canvasElement }) => {
@@ -118,3 +140,44 @@ export const OnlyOursFromHousehold: Story = {
 }
 /** "Salvar como Programa" went through (#635). */
 export const ProgramSaved: Story = { args: { programSaved: true } }
+
+/** A child among the Presentes (#1116): one "Criança" on the page, the
+ * box with her birth year, and in Ajustar another age in place of hers
+ * (#1212). */
+export const WithChild: Story = {
+  args: {
+    page: {
+      id: '2026-11-20-luna',
+      fields: { moods: [], child: 8 },
+      attendees: ['bruno', 'luna'],
+      people: [
+        { person: 'bruno', name: 'Bruno', owner: true },
+        {
+          person: 'luna',
+          name: 'Luna',
+          owner: false,
+          childAge: 8,
+          childBirthYear: 2017,
+        },
+      ],
+      moods: ['leve', 'tenso'],
+      noMoods: ['leve', 'tenso'],
+      ours: TO_PICK,
+      ...PANEL,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('checkbox', { name: 'Criança de 8 anos' }),
+    ).toBeChecked()
+    await expect(page.getByText(/^Nasceu em 2017: conta 8 anos/)).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: /^Ajustar/ }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Ajustar' }),
+    )
+    await expect(
+      sheet.getByRole('combobox', { name: /Outra idade/ }),
+    ).toHaveValue('')
+  },
+}

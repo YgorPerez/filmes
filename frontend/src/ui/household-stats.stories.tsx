@@ -25,7 +25,9 @@ export const Stats: Story = {
     const chosen = within(
       section.getByRole('region', { name: 'Filmes escolhidos' }),
     )
-    await expect(chosen.getByText('Quermesse')).toBeVisible()
+    await expect(
+      chosen.getByText('Quermesse', { ignore: '[aria-hidden="true"]' }),
+    ).toBeVisible()
     await expect(
       section.getByRole('region', { name: 'Satisfação' }),
     ).toBeVisible()

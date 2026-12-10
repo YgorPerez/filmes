@@ -228,7 +228,10 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       },
     })
     expect(adjustCount()).toBe(5)
-    expect(night()).toContain(copy.night.filters(3))
+    // The bar names each filter as the sheet does (#1239).
+    expect(night()).toEqual(
+      expect.arrayContaining(['Drama', 'sem Terror', 'Anos 90']),
+    )
   })
 
   it('keeps only a tag’s films, or turns one away', async () => {
@@ -718,7 +721,7 @@ describe('“Ajustar” (#1157)', () => {
     await user.click(sheet().getByRole('button', { name: ADJUST.done }))
     expect(open()).toBeNull()
     expect(adjustCount()).toBe(1)
-    expect(night()).toContain(copy.night.filters(1))
+    expect(night()).toContain('Drama')
   })
 
   it('counts séries for a Sessão of séries, and says no number when the count fails', async () => {

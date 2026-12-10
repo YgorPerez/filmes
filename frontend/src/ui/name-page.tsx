@@ -3,7 +3,7 @@ import type {
   NameFilm,
   NamePage,
   NamePageViewer,
-  NameRoleFilms,
+  NameRole,
 } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { buttonClass } from './ds/button-class'
@@ -16,10 +16,10 @@ import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's
-// films, one section per role, newest first or, by the switch, the most
-// voted first. Each film links to its page (`/filme/<id>`) and carries the
-// Dono's Nota or Já visto. Her Ajuste on the name's roles and what she said
-// of the name show above, read only. "Nova Sessão com <nome>" opens the
+// films, newest first or, by the switch, the most voted first: one list,
+// each film once with its roles (#1232). Each film links to its page (`/filme/<id>`) and carries the
+// Dono's Nota or Já visto. What she said of the name shows above, and her
+// Ajuste on its roles, which holds for every name, says so. "Nova Sessão com <nome>" opens the
 // new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
 // the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the
 // design system in #992: the Sessão is the screen's one red button, the
@@ -73,7 +73,7 @@ function NameBody({ page }: { page: NamePage }) {
       >
         {NAME_PAGE.newSession(page.name)}
       </a>
-      {page.viewer && <ViewerPart viewer={page.viewer} />}
+      {page.viewer && <ViewerPart viewer={page.viewer} name={page.name} />}
       <Segmented
         label={NAME_PAGE.order}
         value={order}
@@ -83,73 +83,145 @@ function NameBody({ page }: { page: NamePage }) {
           { value: 'votes', label: NAME_PAGE.byVotes },
         ]}
       />
-      {page.roles.map((role) => (
-        <RoleSection key={role.role} role={role} byVotes={order === 'votes'} />
-      ))}
+      <FilmsSection
+        films={filmsOf(page)}
+        withRoles={page.roles.length > 1}
+        byVotes={order === 'votes'}
+      />
     </>
   )
 }
 
-/** Her Ajuste on the name's roles and her Declarados on it, if any. */
-function ViewerPart({ viewer }: { viewer: NamePageViewer }) {
-  const lines = [
-    ...viewer.adjustments.map((a) =>
-      NAME_PAGE.adjustment(NAME_PAGE.roles[a.role], NAME_PAGE.levels[a.level]),
-    ),
-    ...viewer.statements.map((s) => NAME_PAGE.statement(s.text)),
-  ]
-  if (lines.length === 0) return null
+/** Her Declarados on the name, and her Ajuste on its roles, said as what
+ * it is: one setting per role, for every name. */
+function ViewerPart({
+  viewer,
+  name,
+}: {
+  viewer: NamePageViewer
+  name: string
+}) {
+  if (viewer.statements.length === 0 && viewer.adjustments.length === 0)
+    return null
   return (
-    <section className="rounded-md border border-line bg-raised px-4 py-3">
+    <section
+      aria-label={NAME_PAGE.you}
+      className="flex flex-col gap-1 rounded-md border border-line bg-raised px-4 py-3"
+    >
       <h2 className="text-overline text-fg-2 uppercase">{NAME_PAGE.you}</h2>
-      <ul aria-label={NAME_PAGE.you} className="mt-1 flex flex-col gap-1">
-        {lines.map((line) => (
-          <li key={line} className="text-body-m">
-            {line}
-          </li>
-        ))}
-      </ul>
+      {viewer.statements.length > 0 && (
+        <ul aria-label={NAME_PAGE.you} className="flex flex-col gap-1">
+          {viewer.statements.map((s) => (
+            <li key={`${s.date} ${s.text}`} className="text-body-m">
+              {NAME_PAGE.statement(s.text)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {viewer.adjustments.length > 0 && (
+        <p className="text-body-m text-fg-2">
+          {NAME_PAGE.adjustments(
+            name,
+            viewer.adjustments.map((a) =>
+              NAME_PAGE.adjustment(
+                NAME_PAGE.roles[a.role],
+                NAME_PAGE.levels[a.level],
+              ),
+            ),
+          )}{' '}
+          <a
+            href="/meu-gosto?aba=afinar"
+            className="text-brand-ink underline underline-offset-2"
+          >
+            {NAME_PAGE.changeAdjustments}
+          </a>
+        </p>
+      )}
     </section>
   )
 }
 
-/** The films most voted first; the engine's order (newest first) ties. */
-const sorted = (films: readonly NameFilm[], byVotes: boolean) =>
-  byVotes ? films.toSorted((a, b) => b.votes - a.votes) : films
+/** A film of the name with every role she has on it. */
+interface FilmRoles {
+  readonly film: NameFilm
+  readonly roles: ReadonlyArray<{ role: NameRole; billing: number | null }>
+}
 
-function RoleSection({
-  role,
+/** The newest first, films without a year last; the most voted, then the
+ * id, tie: the engine's order of each role, over all of them. */
+const newestFirst = (a: NameFilm, b: NameFilm) =>
+  (a.year === null ? 1 : 0) - (b.year === null ? 1 : 0) ||
+  (b.year ?? 0) - (a.year ?? 0) ||
+  b.votes - a.votes ||
+  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+/** Each film once, with its roles in the page's order (#1232). */
+function filmsOf(page: NamePage): FilmRoles[] {
+  const byId = new Map<string, FilmRoles>()
+  for (const { role, films } of page.roles)
+    for (const film of films) {
+      const roles = byId.get(film.id)?.roles ?? []
+      byId.set(film.id, {
+        film,
+        roles: [...roles, { role, billing: film.billing }],
+      })
+    }
+  return [...byId.values()].toSorted((a, b) => newestFirst(a.film, b.film))
+}
+
+function FilmsSection({
+  films,
+  withRoles,
   byVotes,
 }: {
-  role: NameRoleFilms
+  films: readonly FilmRoles[]
+  withRoles: boolean
   byVotes: boolean
 }) {
-  const label = NAME_PAGE.roles[role.role]
+  const shown = byVotes
+    ? films.toSorted((a, b) => b.film.votes - a.film.votes)
+    : films
   return (
-    <section aria-label={label} className="flex flex-col gap-2">
+    <section aria-label={NAME_PAGE.films} className="flex flex-col gap-2">
       <div className="flex items-baseline gap-2 px-1">
-        <h2 className="text-title-m">{label}</h2>
+        <h2 className="text-title-m">{NAME_PAGE.films}</h2>
         <span className="text-caption text-fg-2 tabular-nums">
-          {NAME_PAGE.count(role.films.length)}
+          {NAME_PAGE.count(films.length)}
         </span>
       </div>
       <ul className="overflow-hidden rounded-md border border-line bg-raised">
-        {sorted(role.films, byVotes).map((film) => (
-          <FilmRow key={film.id} film={film} />
+        {shown.map((entry) => (
+          <FilmRow key={entry.film.id} entry={entry} withRoles={withRoles} />
         ))}
       </ul>
     </section>
   )
 }
 
+/** "Direção, roteiro e 3º no elenco". */
+const rolesText = (roles: FilmRoles['roles']) =>
+  NAME_PAGE.rolesLine(
+    roles.map(({ role, billing }) =>
+      billing === null
+        ? NAME_PAGE.roles[role].toLowerCase()
+        : NAME_PAGE.billing(billing),
+    ),
+  )
+
 /** A row the whole width: the title links to the film's page, the
- * original under it, then the year, the IMDb, the billing and the Dono's
- * mark. */
-function FilmRow({ film }: { film: NameFilm }) {
+ * original under it, then her roles on it (when she has more than one on
+ * the page), the year, the IMDb, the billing and the Dono's mark. */
+function FilmRow({
+  entry: { film, roles },
+  withRoles,
+}: {
+  entry: FilmRoles
+  withRoles: boolean
+}) {
   const details = [
     ...(film.year ? [String(film.year)] : []),
     BILLBOARD.card.imdb(film.imdbRatingText, film.votesText),
-    ...(film.billing ? [NAME_PAGE.billing(film.billing)] : []),
+    ...(!withRoles && film.billing ? [NAME_PAGE.billing(film.billing)] : []),
     ...markOf(film.viewer),
   ]
   return (
@@ -164,6 +236,11 @@ function FilmRow({ film }: { film: NameFilm }) {
         {film.originalTitle && (
           <span className="text-caption text-fg-2 italic">
             {film.originalTitle}
+          </span>
+        )}
+        {withRoles && (
+          <span className="mt-0.5 text-caption text-fg">
+            {rolesText(roles)}
           </span>
         )}
         <span className="mt-0.5 text-caption text-fg-2 tabular-nums">

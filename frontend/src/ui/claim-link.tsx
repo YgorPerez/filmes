@@ -15,7 +15,7 @@ import { PageHead } from './kit/page-head'
 import { RowArrow } from './kit/row-arrow'
 import { SiteFooter } from './kit/site-footer'
 import { Slip } from './kit/slip'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { ShadcnButton as Button } from './shadcn/button'
 
 // The Link de reivindicação (#521). The keeper's page, under the Pessoa's:
@@ -53,7 +53,7 @@ export function ClaimKeeper({
         lead={CLAIM_KEEPER.lead(name)}
       />
       {refusal && <Alert>{CLAIM_KEEPER.refusals[refusal]}</Alert>}
-      {notice && <Notice>{CLAIM_KEEPER.notices[notice]}</Notice>}
+      {notice && <PlainNotice>{CLAIM_KEEPER.notices[notice]}</PlainNotice>}
       {page === null ? (
         <Alert>{CLAIM_KEEPER.unavailable}</Alert>
       ) : page.state.claimable ? (
@@ -124,7 +124,7 @@ export function ClaimLanding({
       <main className="mx-auto w-full max-w-[464px] px-2xl pt-14 pb-3xl sm:pt-24">
         <section
           aria-labelledby="reivindicar"
-          className="flex flex-col gap-2xl rounded-panel bg-card-stock p-2xl text-card-stock-ink sm:p-3xl"
+          className="flex flex-col gap-2xl rounded-panel border border-rule bg-surface p-2xl text-ink sm:p-3xl"
         >
           <LandingBody chave={chave} link={link} refusal={refusal} />
         </section>

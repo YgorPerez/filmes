@@ -162,8 +162,8 @@ describe('the Cartaz model', () => {
     expect(
       model.attendees.map((p) => [p.slug, p.label, p.initial, p.color]),
     ).toEqual([
-      ['bruno', 'Você', 'B', 1],
-      ['iara', 'Iara', 'I', 2],
+      ['bruno', 'Você', 'B', 6],
+      ['iara', 'Iara', 'I', 5],
     ])
   })
 
@@ -183,7 +183,7 @@ describe('the Cartaz model', () => {
       const film = session.films[i]!
       expect(card.withoutFact).toEqual(film.coverage.withoutFact)
       expect(card.coverage).toBe(
-        `Fato sobre ${film.coverage.withFact} de ${film.coverage.attendees}`,
+        `${film.coverage.withFact} de ${film.coverage.attendees} com motivo`,
       )
       for (const [person, evidence] of Object.entries(film.evidence)) {
         const strongest = evidence.find((e) => e.kind !== 'guess')
@@ -842,11 +842,29 @@ describe('the Cartaz model', () => {
       'ana',
     )
 
-    expect(people.map((p) => [p.initial, p.label, p.color])).toEqual([
-      ['Lé', 'Léo', 1],
-      ['Lo', 'Lopo', 2],
-      ['A', 'Você', 3],
+    expect(people.map((p) => [p.initial, p.label])).toEqual([
+      ['Lé', 'Léo'],
+      ['Lo', 'Lopo'],
+      ['A', 'Você'],
     ])
+  })
+
+  test("a Presente's colour is her slug's, whatever the order (#1224)", () => {
+    const colorsOf = (attendees: string[]) =>
+      new Map(
+        billboardPeople(attendees, new Map(), null).map((p) => [
+          p.slug,
+          p.color,
+        ]),
+      )
+    const group = ['bruno', 'iara', 'quim', 'teo', 'ana', 'vera']
+    const forward = colorsOf(group)
+    expect(colorsOf(group.toReversed())).toEqual(forward)
+    expect(new Set(forward.values()).size).toBe(group.length)
+    expect([...forward.values()].every((c) => c >= 1 && c <= 6)).toBe(true)
+    expect(colorsOf(['iara', 'bruno']).get('bruno')).toBe(
+      colorsOf(['bruno', 'iara']).get('bruno'),
+    )
   })
 })
 
@@ -1264,6 +1282,43 @@ describe('the Cartaz model, a relayed Feedback (#277)', () => {
     expect(sources.some((s) => s.endsWith(', repassado por você'))).toBe(true)
     expect(sources.some((s) => s.endsWith('repassado pelo Dono'))).toBe(false)
   })
+
+  test('another Dono reads it with the name of the Dono who relayed it (#1219)', async () => {
+    const fixture = useFixture()
+    const first = await recommend(fixture, { attendees: ['dono', 'iara'] })
+    await fixture.ok(
+      recordFeedback({
+        session: first.session.id,
+        film: first.films[0]!.id,
+        ratings: ['dono=4', 'iara=5'],
+      }),
+    )
+    const next = await fixture.ok(
+      recommendSession({
+        attendees: ['vera', 'iara'],
+        count: 50,
+        unseen: false,
+      }),
+      {},
+      { owner: 'vera' },
+    )
+    const out = await fixture.ok(
+      billboard({ session: next.session.id }),
+      {},
+      { owner: 'vera' },
+    )
+
+    const relayed = out.billboard.films.flatMap((f) =>
+      f.lines.flatMap((l) =>
+        l.source?.includes('repassado') ? [l.source] : [],
+      ),
+    )
+    expect(relayed.length).toBeGreaterThan(0)
+    for (const source of relayed) {
+      expect(source).not.toMatch(/repassado (pelo Dono|por você)$/u)
+      expect(source).toMatch(/, repassado por \S/u)
+    }
+  })
 })
 
 describe('the Cartaz model, a line two Presentes share (#351)', () => {
@@ -1370,7 +1425,7 @@ describe('the Cartaz model for some Presentes only (#377)', () => {
       expect(card.lines.flatMap((l) => l.people)).not.toContain('bruno')
       expect(card.withoutFact).not.toContain('bruno')
       expect(card.seen).not.toContain('bruno')
-      expect(card.coverage).toMatch(/ de 1$/u)
+      expect(card.coverage).toMatch(/ de 1 com motivo$/u)
     }
     const mine = bruno.films.find((f) => f.id === film.id)!
     expect(mine.predictedRatings).toEqual(film.predictedRatings)
@@ -1433,7 +1488,7 @@ describe('the Cartaz model for some Presentes only (#377)', () => {
     expect(iara.films[0]!.lines.map((l) => [l.people, l.text])).toEqual([
       [['iara'], 'está na lista do Letterboxd'],
     ])
-    expect(iara.films[0]!.coverage).toBe('Fato sobre 1 de 1')
+    expect(iara.films[0]!.coverage).toBe('1 de 1 com motivo')
   })
 })
 
@@ -1451,6 +1506,7 @@ describe('a Session with a child (#1094)', () => {
     )
 
     expect(model.request.childMaxRating).toBe('6')
+    expect(model.request.childAge).toBe(7)
     expect(model.films.length).toBeGreaterThan(0)
     for (const card of model.films) expect(card.childRating).toBeDefined()
     const said = new Set(
@@ -1458,7 +1514,7 @@ describe('a Session with a child (#1094)', () => {
         (card) => `${card.childRating?.rating} · ${card.childRating?.from}`,
       ),
     )
-    expect([...said]).toEqual(['10 · convertida do Medierådet 7'])
+    expect([...said]).toEqual(['10 · convertida do Medierådet 7 (Dinamarca)'])
   })
 
   test('a rating from ClassInd says so; one converted names its system', async () => {

@@ -69,7 +69,9 @@ export const WithoutShareSheet: Story = {
       `Vem escolher o filme de hoje: ${URL_}`,
     )
     await expect(
-      await within(canvasElement).findByText('Copiado'),
+      await within(canvasElement).findByText('Copiado', {
+        selector: 'button span',
+      }),
     ).toBeVisible()
   },
 }

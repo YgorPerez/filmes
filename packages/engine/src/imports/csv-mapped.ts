@@ -19,6 +19,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { TMDB_ATTRIBUTION, type Tmdb } from '../sources/Tmdb.ts'
+import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
 import { attempt } from './attempt.ts'
 import { filmsByTitle, titledKey } from './catalog-title.ts'
 import {
@@ -57,7 +58,10 @@ export interface PreviewRow extends CsvMappedRow {
   /** The Catálogo's film; null when it waits for the queue or is outside. */
   readonly film: {
     readonly id: string
+    /** The Brazilian title, else the original. */
     readonly title: string
+    /** The original title when it differs from `title`. */
+    readonly originalTitle: string | null
     readonly year: number | null
   } | null
   /** `queued`: no film yet by its title; Wikidata, TMDB or the Dono may
@@ -115,13 +119,18 @@ export interface CsvImportInput {
   readonly dryRun?: boolean | undefined
 }
 
+/** The film by the display rule of `catalog/title.ts`: the Brazilian
+ * title, and the original when it differs. */
 const filmOf = (db: Connection, id: string) =>
   Effect.map(
-    db.get('SELECT id, titulo, ano FROM filmes WHERE id = ?', id),
+    db.get(
+      `SELECT f.id, f.ano, ${titleColumnsSql('f')} FROM filmes f WHERE f.id = ?`,
+      id,
+    ),
     (row) =>
       row && {
         id: String(row.id),
-        title: String(row.titulo),
+        ...titlesOfRow(row),
         year: row.ano === null ? null : Number(row.ano),
       },
   )

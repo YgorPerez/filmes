@@ -267,7 +267,7 @@ async function notesSlip(canvasElement: HTMLElement) {
       href,
     )
   await expect(
-    notes.queryByText(PERSON.notes.movielens(false, 1, 'Iara')),
+    notes.queryByText(PERSON.notes.movielens(false, 'Iara')),
   ).toBeNull()
   for (const name of [PERSON.notes.rate, PERSON.notes.diary])
     await expect(notes.queryByRole('link', { name })).toBeNull()
@@ -384,7 +384,7 @@ export const WhatHerPageHolds: Story = {
     await openQuestions(canvasElement)
     await notesSlip(canvasElement)
     const notes = within(region(canvasElement, PERSON.notes.title))
-    await userEvent.click(notes.getByText(PERSON.notes.list(1)))
+    await userEvent.click(notes.getByText(PERSON.notes.list))
     await expect(notes.getByText(/Fronteira/)).toBeVisible()
     await layout(canvasElement)
     await statedSlip(canvasElement)
@@ -500,6 +500,34 @@ export const AnotherPersonWithoutHistory: Story = {
         name: PERSON.summary.steps.import('Iara'),
       }),
     ).not.toBeInTheDocument()
+  },
+}
+
+/** A child of 8 with nothing yet (#1222): her age by her name, and the
+ * next step rates what she saw from the films of her age. */
+export const AnotherPersonChild: Story = {
+  args: {
+    page: {
+      ...IARA,
+      vetoes: [],
+      openQuestions: [],
+      ratings: [],
+      ratingMode: true,
+      imported: false,
+      birthYear: 2017,
+      childAge: 8,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(PERSON.summary.child(8), { exact: false }),
+    ).toBeVisible()
+    await expect(
+      canvas.getAllByRole('link', {
+        name: PERSON.summary.steps.rate('Iara'),
+      })[0],
+    ).toHaveAttribute('href', '/galeria/avaliar?classificacao=L&pessoa=iara')
   },
 }
 
@@ -668,7 +696,7 @@ export const AdminGrantsAccess: Story = {
     // An admin is told where the CSVs go.
     await expect(
       within(region(canvasElement, PERSON.notes.title)).getByText(
-        PERSON.notes.movielens(false, 1, 'Iara'),
+        PERSON.notes.movielens(false, 'Iara'),
       ),
     ).toBeVisible()
   },

@@ -27,6 +27,8 @@ export const TWO: GroupStatsPage = {
   ],
   covers: {},
   reviewYears: [2026, 2025],
+  /** Teo was at a Session of the two and reacted (#1233). */
+  names: { bruno: 'Bruno', iara: 'Iara', teo: 'Teo' },
   stats: {
     ...NONE,
     people: ['bruno', 'iara'],
@@ -42,6 +44,7 @@ export const TWO: GroupStatsPage = {
         reactions: [
           { person: 'bruno', rating: 8, reaction: null },
           { person: 'iara', rating: null, reaction: 'liked' },
+          { person: 'teo', rating: 6, reaction: null },
         ],
         pickedBy: ['iara'],
       },
@@ -129,6 +132,7 @@ export const FOUR: GroupStatsPage = {
     { slug: 'teo', name: 'Teo' },
     { slug: 'rosa', name: 'Rosa' },
   ],
+  names: { bruno: 'Bruno', iara: 'Iara', teo: 'Teo', rosa: 'Rosa' },
   covers: {},
   reviewYears: [],
   stats: {
@@ -183,6 +187,7 @@ export const FOUR: GroupStatsPage = {
 
 export const NO_FEEDBACK: GroupStatsPage = {
   people: TWO.people,
+  names: { bruno: 'Bruno', iara: 'Iara' },
   covers: {},
   reviewYears: [],
   stats: {
@@ -209,6 +214,7 @@ export const NO_FEEDBACK: GroupStatsPage = {
 
 export const NEVER: GroupStatsPage = {
   people: TWO.people,
+  names: { bruno: 'Bruno', iara: 'Iara' },
   covers: {},
   reviewYears: [],
   stats: { ...NONE, people: ['bruno', 'iara'] },

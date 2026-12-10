@@ -10,8 +10,9 @@ import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
-import { NotaScale } from './ds/nota-scale'
+import { CHOSEN_CHECKED } from './ds/chosen'
 import { PostForm } from './kit/post-form'
+import { RatingScale } from './rating-scale'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { shortDate } from './dates'
 
@@ -179,20 +180,16 @@ function LeadAction({
   )
 }
 
-/** The one-tap actions under the first one, by what she already did. */
+/** Whether she already said she saw it and would see it again. */
+const rewatched = (viewer: FilmPageViewer) =>
+  viewer.statements.some((s) => s.text === REWATCH_STATEMENT)
+
+/** The one-tap actions under the first one, by what she already did. The
+ * ways to say she saw it are not here but under the Nota, together
+ * (#1239). */
 function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
   const lead = leadOf(viewer)
-  const rewatch = viewer.statements.some((s) => s.text === REWATCH_STATEMENT)
   return [
-    ...(rewatch
-      ? []
-      : [
-          {
-            key: 'rewatch',
-            kind: 'reveria',
-            label: FILM_ACTIONS.rewatch,
-          } as const,
-        ]),
     ...(lead === 'diary'
       ? []
       : [
@@ -258,7 +255,7 @@ function RatingForm({
         <>
           <input type="hidden" name="acao" value="nota" />
           {rating && <input type="hidden" name="substitui" value={rating.id} />}
-          <NotaScale
+          <RatingScale
             label={
               rating
                 ? FILM_ACTIONS.ratingNow(rating.text, shortDate(rating.date))
@@ -275,21 +272,32 @@ function RatingForm({
   )
 }
 
-/** Já vi with no Nota, as the Nota's last answer (#1043): one way to say
- * she saw it, beside the scale, never a button of its own above. */
-function SeenWithoutRating({ action }: { action: string }) {
+/** One more answer to the Nota, a quiet button under the scale: Já vi
+ * with no Nota (#1043) and Já vi, mas reveria (#1239), the ways to say
+ * she saw it in one place, never buttons of their own above. */
+function SeenAnswer({
+  action,
+  kind,
+  label,
+  icon,
+}: {
+  action: string
+  kind: 'visto' | 'reveria'
+  label: string
+  icon?: IconName
+}) {
   return (
     <PostForm action={action} className="flex">
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="visto" />
+          <input type="hidden" name="acao" value={kind} />
           <button
             type="submit"
             disabled={busy}
             className={buttonClass({ variant: 'quiet', className: 'px-0' })}
           >
-            <Icon name="eye" size={20} className="shrink-0" />
-            {FILM_ACTIONS.seen}
+            {icon && <Icon name={icon} size={20} className="shrink-0" />}
+            {label}
           </button>
         </>
       )}
@@ -334,7 +342,23 @@ export function FilmActions({
       {status}
       <div className="flex flex-col gap-1 pt-2">
         <RatingForm action={action} rating={viewer.rating} />
-        {!viewer.seen && <SeenWithoutRating action={action} />}
+        <div className="flex flex-wrap gap-x-5">
+          {!viewer.seen && (
+            <SeenAnswer
+              action={action}
+              kind="visto"
+              label={FILM_ACTIONS.seen}
+              icon="eye"
+            />
+          )}
+          {!rewatched(viewer) && (
+            <SeenAnswer
+              action={action}
+              kind="reveria"
+              label={FILM_ACTIONS.rewatch}
+            />
+          )}
+        </div>
       </div>
     </section>
   )
@@ -447,7 +471,9 @@ function Side({
   children: string
 }) {
   return (
-    <label className="group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg has-checked:border-fg has-checked:bg-lifted has-checked:font-bold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink">
+    <label
+      className={`group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink`}
+    >
       <input
         type="radio"
         name="lado"

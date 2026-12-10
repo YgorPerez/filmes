@@ -50,7 +50,6 @@ function GroupCard({
             poster={film.poster}
             title={film.title}
             sizes="(min-width: 560px) 80px, 15vw"
-            small
             className="w-full"
           />
         ))}
@@ -161,12 +160,15 @@ export function GroupPickQuestion({
   failed = false,
   back,
   owner = null,
+  dona = false,
 }: {
   groups: NonNullable<PairwisePage['groups']>
   link: PairwiseLink
   failed?: boolean
   back: string
   owner?: string | null
+  /** She is a Dona: no one else decides on her answer (#1214). */
+  dona?: boolean
 }) {
   // A group marked before the page hydrates counts too (#984).
   const boxes = useRef<HTMLFieldSetElement>(null)
@@ -181,7 +183,7 @@ export function GroupPickQuestion({
         {GROUP_PICK.title}
       </h1>
       <p className="max-w-[60ch] text-pretty text-fg-2">
-        {GROUP_PICK.lead(owner, max)}
+        {GROUP_PICK.lead(owner, max, dona)}
       </p>
       {failed && <Alert>{GROUP_PICK.failed(max)}</Alert>}
       <PostForm

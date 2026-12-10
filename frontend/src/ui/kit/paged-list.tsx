@@ -115,8 +115,8 @@ export function PagedList<T>({
 }
 
 /** The design system's foot (#993) for a `PagedList` of rows: the same
- * button, failure and retry, with no poster skeletons, since the rows are
- * not cards. */
+ * button, failure and retry, with row skeletons, since the rows are not
+ * cards (#1237). */
 export function LoadMoreFoot({
   more,
   words,
@@ -132,7 +132,8 @@ export function LoadMoreFoot({
       failed={more.failed}
       words={words}
       onMore={onMore}
-      skeletons={0}
+      skeletons={2}
+      shape="rows"
     />
   )
 }

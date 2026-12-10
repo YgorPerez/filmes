@@ -288,10 +288,12 @@ export const Tonight: Story = {
   },
 }
 
-/** Gravar asks first (#936): the button sits where the thumb rests. */
+/** Gravar asks first (#936): the button sits where the thumb rests. While
+ * the dialog asks, the bar hides: one velvet on screen (#1214). */
 export const ConfirmClose: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    const bar = canvasElement.querySelector('[data-action-bar]')
     await userEvent.click(
       canvas.getByRole('radio', { name: /O Farol de Areia/ }),
     )
@@ -301,12 +303,14 @@ export const ConfirmClose: Story = {
     await expect(
       canvas.getByRole('dialog', { name: FEEDBACK.form.confirm }),
     ).toBeVisible()
+    await expect(bar).not.toBeVisible()
     await userEvent.click(
       canvas.getByRole('button', { name: FEEDBACK.form.confirmBack }),
     )
     await expect(
       canvas.queryByRole('dialog', { name: FEEDBACK.form.confirm }),
     ).toBeNull()
+    await expect(bar).toBeVisible()
   },
 }
 

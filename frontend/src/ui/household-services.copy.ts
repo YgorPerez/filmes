@@ -13,6 +13,8 @@ export const SERVICES = {
   offline:
     'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr.',
   none: 'A Casa ainda não tem nenhum serviço.',
+  /** The folded section's line with none (#1239): what to do there. */
+  pick: 'escolha os streamings da Casa',
   /** A Serviço of the Casa that TMDB's list does not give now. */
   unknownName: (id: number) => `Serviço ${id}`,
   /** The way to the Chegou page (#1176). */

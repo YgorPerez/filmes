@@ -10,7 +10,7 @@ import {
   Item,
   Items,
   Meta as ItemMeta,
-  Notice,
+  PlainNotice,
   RemoveForm,
   Section,
   Submit,
@@ -159,7 +159,7 @@ export const EmptySection: Story = {
 export const Status: Story = {
   render: () => (
     <div className="flex flex-col gap-xl">
-      <Notice>Salvo.</Notice>
+      <PlainNotice>Salvo.</PlainNotice>
       <Alert>Esse ID não está no Catálogo.</Alert>
     </div>
   ),

@@ -40,7 +40,6 @@ function Marks() {
           poster={null}
           title="Maré Baixa"
           sizes="40px"
-          small
           className="w-10"
         />
         <TapeCase cover={<span>Vento Norte</span>} className="w-24" />

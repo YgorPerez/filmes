@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import {
   GUEST_JOIN_ACTION,
   type GuestImportNotice,
@@ -11,8 +11,10 @@ import { KitIcon as Icon } from './kit/icon'
 import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert } from './kit/status'
+import { Notice } from './ds/notice'
 import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
+import { BusyLabel } from './kit/busy-label'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that
@@ -53,8 +55,19 @@ function NameField({
   )
 }
 
+/** The name field empty (spaces only too): the server's own `nome`, said
+ * on the page before the post, focused (#1236). */
+const emptyName = (form: HTMLFormElement): boolean => {
+  const name = form.elements.namedItem('nome')
+  if (!(name instanceof HTMLInputElement) || name.value.trim() !== '')
+    return false
+  name.focus()
+  return true
+}
+
 /** "Não estou na lista", folded under the names: her name, and she joins
- * the night. Open when the server refused the name it got. */
+ * the night. Open when the server refused the name it got. No browser
+ * bubble: an empty name is told in Portuguese under the field. */
 export function GuestJoin({
   session,
   token,
@@ -70,6 +83,8 @@ export function GuestJoin({
   /** For `presente`: the Presente whose name she typed (#1099). */
   present?: string
 }) {
+  const [empty, setEmpty] = useState(false)
+  const shown = empty ? 'nome' : refusal
   return (
     <details
       open={refusal !== undefined}
@@ -85,13 +100,18 @@ export function GuestJoin({
       <PostForm
         action={GUEST_JOIN_ACTION}
         label={GUEST_JOIN.open}
+        check={(form) => {
+          const missing = emptyName(form)
+          setEmpty(missing)
+          return !missing
+        }}
         className="flex flex-col gap-md pt-md"
       >
         {(busy) => (
           <>
             <input type="hidden" name="sessao" value={session} />
             <input type="hidden" name="chave" value={token} />
-            <NameField refusal={refusal} present={present} />
+            <NameField refusal={shown} present={present} />
             <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
             </p>
@@ -100,7 +120,11 @@ export function GuestJoin({
               disabled={busy}
               className={buttonVariants({ className: 'self-start' })}
             >
-              {busy ? GUEST_JOIN.joining : GUEST_JOIN.join}
+              <BusyLabel
+                busy={busy}
+                label={GUEST_JOIN.join}
+                pending={GUEST_JOIN.joining}
+              />
             </button>
           </>
         )}
@@ -172,7 +196,11 @@ function ProfileForm({
               className: 'self-start',
             })}
           >
-            {busy ? GUEST_IMPORT.sending : copy.send}
+            <BusyLabel
+              busy={busy}
+              label={copy.send}
+              pending={GUEST_IMPORT.sending}
+            />
           </button>
         </>
       )}
@@ -211,7 +239,11 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
               className: 'self-start',
             })}
           >
-            {busy ? GUEST_IMPORT.sending : file.send}
+            <BusyLabel
+              busy={busy}
+              label={file.send}
+              pending={GUEST_IMPORT.sending}
+            />
           </button>
         </>
       )}
@@ -228,7 +260,7 @@ type ImportDoneProps = {
 /** What the last post brought. */
 function ImportDone({ done }: { done: ImportDoneProps }) {
   return (
-    <Notice>
+    <Notice tone="ok">
       {done.notice === 'repetido'
         ? GUEST_IMPORT.repeated
         : GUEST_IMPORT.done(done.ratings, done.seen)}

@@ -52,7 +52,7 @@ export const Unrated: Story = {
       canvas.getByRole('heading', { name: 'Como foi O Farol de Areia, Teo?' }),
     ).toBeVisible()
     await expect(
-      canvas.getAllByRole('button', { name: /de 10$/u }),
+      canvas.getAllByRole('button', { name: /^Nota \d+$/u }),
     ).toHaveLength(10)
     await expect(
       canvas.getByRole('button', { name: QUICK_REACTION.notSeen }),
@@ -84,6 +84,12 @@ export const Expired: Story = {
         name: QUICK_REACTION.expired,
       }),
     ).toBeVisible()
+    // Not a dead end (#1239): the way to the home.
+    await expect(
+      within(canvasElement).getByRole('link', {
+        name: QUICK_REACTION.expiredHome,
+      }),
+    ).toHaveAttribute('href', '/')
   },
 }
 

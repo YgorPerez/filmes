@@ -89,7 +89,7 @@ export const FILM_PAGE = {
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {
-    title: 'Esse filme não está na prateleira',
+    title: 'Não achamos este filme',
     lead: 'Ele não está no Catálogo, ou o endereço veio cortado.',
     home: 'Ir para o início',
   },
