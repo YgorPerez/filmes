@@ -203,15 +203,16 @@ export const SwappedByStars: Story = {
   },
 }
 
-/** The Dono's Nunca mais turned the Trocar on, and the line under the
- * buttons says why (#400). */
+/** The Dono's Nunca mais, the first item of the card's ⋯ (#1409), turned
+ * the Trocar on, and the line under the buttons says why (#400). */
 export const NeverAgain: Story = {
   args: { marks: { ...NO_MARKS, swap: true, swapWhy: 'never', never: true } },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByLabelText(/^Mais opções para /u))
     await expect(
-      canvas.getByRole('button', { name: 'Nunca mais' }),
+      canvas.getByRole('button', { name: /^Nunca mais/u }),
     ).toHaveAttribute('aria-pressed', 'true')
     await expect(canvas.getByText(/^Trocar marcado: nunca mais/u)).toBeVisible()
   },
@@ -594,26 +595,52 @@ export const SeenBeforeByTwo: Story = {
   },
 }
 
-/** Four Presentes: the Já vi row keeps the shape of three, the label,
- * Todos, then the names (#272). On a phone the group takes the line under
- * Trocar; no name is clipped and nothing scrolls sideways (#1218). */
+/** Four Presentes: the card's actions stay in one row, Trocar, "Já vi ▾"
+ * and the ⋯ (#1409), inside the card on a phone; "Já vi ▾" opens the
+ * sheet with Todos first, then each name (#272). */
 export const FourPresentes: Story = {
   args: { people: [BRUNO!, IARA!, ...MORE.slice(2)] },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const all = canvas.getByRole('button', { name: 'Todos' })
-    const you = canvas.getByRole('button', { name: 'Você' })
-    const a = all.getBoundingClientRect()
-    const b = you.getBoundingClientRect()
-    await expect(a.top).toBe(b.top)
-    await expect(a.left).toBeLessThan(b.left)
+    const row = [
+      canvas.getByRole('button', { name: 'Trocar' }),
+      canvas.getByRole('button', { name: 'Já vi' }),
+      canvas.getByLabelText(/^Mais opções para /u),
+    ].map((el) => el.getBoundingClientRect())
     const card = canvasElement.querySelector('article')!.getBoundingClientRect()
-    for (const name of ['Trocar', 'Todos', 'Você', 'Iara', 'Quim', 'Teo']) {
-      const box = canvas.getByRole('button', { name }).getBoundingClientRect()
+    for (const box of row) {
+      await expect(Math.abs(box.top - row[0]!.top)).toBeLessThan(4)
       await expect(box.left).toBeGreaterThanOrEqual(card.left)
       await expect(box.right).toBeLessThanOrEqual(card.right)
     }
+    await userEvent.click(canvas.getByRole('button', { name: 'Já vi' }))
+    const sheet = within(canvas.getByRole('dialog'))
+    const names = sheet.getAllByRole('button', { pressed: false })
+    await expect(names.map((b) => b.textContent)).toEqual([
+      'Todos',
+      'Você',
+      'Iara',
+      'Quim',
+      'Teo',
+    ])
+  },
+}
+
+/** A film that came in with this version: NOVO on the title's row, before
+ * the title, clear of the poster (#1409). */
+export const NewOnTitle: Story = {
+  args: { film: { ...FILM, new: true } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const sticker = canvas.getByText('novo').getBoundingClientRect()
+    const title = canvas.getByRole('heading').getBoundingClientRect()
+    const poster = canvasElement
+      .querySelector('article > div')!
+      .getBoundingClientRect()
+    await expect(sticker.left).toBeGreaterThanOrEqual(poster.right)
+    await expect(sticker.right).toBeLessThanOrEqual(title.left)
   },
 }
 
