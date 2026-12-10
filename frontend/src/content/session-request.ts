@@ -566,6 +566,21 @@ function loose<A>(value: () => A): A | undefined {
 /** The form as the Dono left it, for "Ler" to fill on top: every field she
  * set, refusing nothing; a number that would be refused is left out, and
  * sending the form says why. */
+/** The age a child Programa starts on (#1276): the one the Dono already
+ * picked on its chips, else the "por causa de" box's (the youngest child
+ * marked), else the Programa's own (`fallback`). One age, so the chips,
+ * the box and the Cartaz agree. */
+export function presetChildAge(form: FormData, fallback: number): number {
+  const picked = loose(() =>
+    integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
+  )
+  if (picked !== undefined) return picked
+  const box = form.has(PRESENT_CHILD_SHOWN)
+    ? loose(() => integer(form, PRESENT_CHILD, [0, MAX_CHILD_AGE], 'crianca'))
+    : undefined
+  return box ?? fallback
+}
+
 export function draftOf(form: FormData): Partial<SessionRequestForm> {
   return present({
     attendees: all(form, 'presentes'),

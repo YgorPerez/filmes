@@ -140,7 +140,6 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await snap(page, info, 'sessoes-nova')
   await openAdjust(page)
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  await page.getByLabel('Criança').selectOption('7')
   await page.getByRole('checkbox', { name: 'Nada lento' }).check()
   await snap(page, info, 'sessoes-nova-ajustar')
   await ask(page)
@@ -155,7 +154,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
     'Sex, 20 nov',
   )
   await expect(
-    page.getByRole('img', { name: /até 2h10 · .*com criança de 7 anos/ }),
+    page.getByRole('img', { name: /até 2h10 · .*nada lento/ }),
   ).toBeVisible()
   const films = page.getByRole('article')
   await expect(films.first()).toBeVisible()
@@ -169,7 +168,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
     attendees: ['bruno', 'iara'],
     request: 'eu e a Iara',
     moods: ['leve'],
-    constraints: ['até 2h10', 'com criança de 7 anos', 'nada lento'],
+    constraints: ['até 2h10', 'nada lento'],
   })
 
   await findInList(page, info, id)
@@ -284,6 +283,13 @@ test('“Nova Sessão com” a director opens a Session of her films only (#650)
   for (const film of films) expect(hers).toContain(film.id)
 })
 
+/** The chip of `age` in "Idade da criança mais nova", the one child
+ * control once the request says an age (#1276). */
+const childAge = (page: Page, age: string) =>
+  page
+    .getByRole('radiogroup', { name: 'Idade da criança mais nova' })
+    .getByRole('radio', { name: age })
+
 test('“Ler” fills the form from one sentence and says what it left out', async ({
   page,
 }, info) => {
@@ -323,7 +329,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
     '120',
   )
-  await expect(page.getByLabel('Criança')).toHaveValue('7')
+  await expect(childAge(page, '7')).toBeChecked()
   const said = notice(page)
   await expect(said).toContainText('Entendi: você, Iara')
   await expect(said).toContainText('Deixei “pipoca” de fora')
@@ -339,7 +345,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   await snap(page, info, 'sessoes-nova-parecido')
   await expect(mood(page, 'pra rir')).toBeChecked()
-  await expect(page.getByLabel('Criança')).toHaveValue('7')
+  await expect(childAge(page, '7')).toBeChecked()
 })
 
 /** Types `sentence` in Nova Sessão and taps Recomendar without "Ler"
