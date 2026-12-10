@@ -152,7 +152,7 @@ export function FriendsLanding({ handle }: { handle: string }) {
 /** Você: her name and e-mail, her taste, her record, her account and
  * devices (with "Instalar o app" on a phone's browser, #1302), Operações
  * for an admin, and Sair. Each place once (#1230): what
- * lives in Meu gosto (Ajustes, Programas, Como o app escolhe, the queue,
+ * lives in Meu gosto (Programas, Como o app escolhe, the queue,
  * the Trakt, in her Notas and Importar) is reached from there, not from a row of its own. */
 export function YouLanding({
   name,

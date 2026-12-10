@@ -25,12 +25,12 @@
 // link, a Candidate with no IMDb genre in common with the seed (with any of
 // the high seeds, for the node) is weak at most (`genreStrength`, #535).
 //
-// The Pessoa's Ajuste [adjustment] to a link comes last: `none` removes the
-// link's Evidence, `low` drops one level, and the level multiplies the
-// weight (`[adjustment.level]`). A Declarado about the entity itself does
-// not go through here (`stated.ts`) and takes no Ajuste.
-//
-// The links and their weights are `[path.weight]`, in file order.
+// The links and their weights are `[path.weight]`, in file order. Each
+// Pessoa's own elo weights of Como o app escolhe (#1300) take their place
+// for her Evidências only: Não conta (0) removes the link's Evidence, and
+// any other weight only scales the contribution, never the Força. A
+// Declarado about the entity itself does not go through here (`stated.ts`)
+// and takes no elo weight.
 
 import { Effect } from 'effect'
 import {
@@ -45,7 +45,6 @@ import {
 } from '../../evidence/Evidence.ts'
 import { seedDecay } from '../../evidence/decay.ts'
 import {
-  adjustedStrength,
   castStrength,
   genreStrength,
   HIGH_RATING,
@@ -57,7 +56,7 @@ import {
   type RatingScale,
   type SeedKind,
 } from '../../evidence/ruler.ts'
-import type { Level, Link, Strength } from '../../evidence/strength.ts'
+import type { Link, Strength } from '../../evidence/strength.ts'
 import {
   filmText,
   listText,
@@ -68,12 +67,7 @@ import {
 import { engineError } from '../../runtime/EngineError.ts'
 import { num, numOrNull, text, textOrNull } from '../../sqlite/row.ts'
 import type { Row } from '../../sqlite/Sqlite.ts'
-import {
-  kindOf,
-  levelOf,
-  LINK_PREDICATE,
-  linkOf,
-} from '../../sqlite/vocabulary.ts'
+import { kindOf, LINK_PREDICATE } from '../../sqlite/vocabulary.ts'
 import { candidatesJson, scaleOf, type Round, type Signal } from './Signal.ts'
 import { displayTitleSql } from '../../catalog/title.ts'
 
@@ -208,31 +202,12 @@ const highRatings = (high: ReadonlyArray<Row>): string => {
     : `${start}: ${listText(films)}`
 }
 
-/** The Pessoa's Ajuste to each link. */
-const readAdjustments = (round: Round, person: string) =>
-  Effect.gen(function* () {
-    const adjustments = new Map<string, Level>()
-    for (const row of yield* round.db.all(
-      'SELECT elo, nivel FROM ajustes WHERE pessoa = ?',
-      person,
-    ))
-      adjustments.set(
-        linkOf(text(row, 'elo')) ?? text(row, 'elo'),
-        levelOf(text(row, 'nivel')),
-      )
-    const override = round.adjustment
-    if (override?.person === person)
-      adjustments.set(override.link, override.level)
-    return adjustments
-  })
-
 /** One link, as the Evidence of its edges reads it. */
 interface LinkPath {
   readonly round: Round
   readonly person: string
   readonly scale: RatingScale
   readonly link: Link
-  readonly level: Level
   readonly weight: number
   readonly wording: (typeof WORDING)[Link]
   /** The entity's label as the line says it: a genre in Portuguese, or
@@ -377,8 +352,7 @@ const linkEvidence = (
       const credited = numOrNull(row, 'principal')
       const principal = credited === null ? null : credited !== 0
       const adjust = (strength: Strength): Strength =>
-        adjustedStrength(castStrength(strength, principal), path.level) ??
-        strength
+        castStrength(strength, principal)
       edgeEvidence(
         path,
         {
@@ -403,7 +377,7 @@ export const content: Signal = {
       const scale = scaleOf(round, person)
       const out: Evidence[] = []
       const seeds = new Map<string, Evidence>()
-      const adjustments = yield* readAdjustments(round, person)
+      const own = round.linkWeights?.get(person)
 
       for (const [link, linkWeight] of Object.entries(weights.path.weight)) {
         if (!isLink(link)) {
@@ -412,16 +386,15 @@ export const content: Signal = {
             `[path.weight] ${link}: o caminho de conteúdo não sabe redigir esse predicado`,
           )
         }
-        const level = adjustments.get(link) ?? 'normal'
-        if (level === 'none') continue
+        const weight = own?.[link] ?? linkWeight
+        if (weight === 0) continue
         yield* linkEvidence(
           {
             round,
             person,
             scale,
             link,
-            level,
-            weight: linkWeight * weights.adjustment.level[level],
+            weight,
             wording: WORDING[link],
             entityLabel:
               link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,

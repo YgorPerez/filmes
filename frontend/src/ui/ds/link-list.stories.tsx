@@ -12,7 +12,7 @@ const meta = {
       {
         href: '#gosto',
         label: 'Meu gosto',
-        hint: 'Vetos, Ajustes e o que você declarou',
+        hint: 'Vetos e o que você declarou',
       },
       {
         href: '#notas',

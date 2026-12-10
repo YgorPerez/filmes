@@ -1,10 +1,14 @@
 // Como o app escolhe (#1000): the screen at the default, with her changes,
-// after a save, refused, without the engine, and Meu gosto's link to it.
+// after a save, refused, without the engine, an elo's preview (#1300),
+// for another Pessoa, and Meu gosto's link to it.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { ChoiceSettingsLink, ChoiceSettingsScreen } from './choice-settings'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './choice-settings.copy'
 import { AT_DEFAULT, CHANGED } from './choice-settings.fixture'
+import { LinkWeightPreviewer } from './link-weight-preview'
+import { LINK_WEIGHT_PREVIEW } from './link-weight-preview.copy'
+import { CAST_NONE } from './link-weight-preview.fixture'
 
 const meta = {
   component: ChoiceSettingsScreen,
@@ -129,6 +133,62 @@ export const Unavailable: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(CHOICE.unavailable)).toBeVisible()
     await expect(canvas.queryByRole('form')).toBeNull()
+  },
+}
+
+const previewer = fn(async () => CAST_NONE)
+
+/** Changing an elo's step opens her top 10 now and with it; Cancelar puts
+ * the saved step back (#544, #1300). */
+export const PreviewsAnElo: Story = {
+  decorators: [
+    (Story) => (
+      <LinkWeightPreviewer.Provider value={previewer}>
+        <Story />
+      </LinkWeightPreviewer.Provider>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const cast = canvas.getByRole<HTMLSelectElement>('combobox', {
+      name: /Elenco/,
+    })
+    await userEvent.selectOptions(cast, '0')
+    await expect(previewer).toHaveBeenCalledWith('cast', 0)
+    await expect(
+      await canvas.findByRole('heading', { name: 'Com Não conta' }),
+    ).toBeVisible()
+    await expect(canvas.getByText(/Voo Noturno/u)).toHaveTextContent('sai')
+    await userEvent.click(
+      canvas.getByRole('button', { name: LINK_WEIGHT_PREVIEW.cancel }),
+    )
+    await expect(cast.value).toBe('0.5')
+    await expect(
+      canvas.queryByRole('heading', { name: LINK_WEIGHT_PREVIEW.now }),
+    ).toBeNull()
+  },
+}
+
+/** A Dono sets them for a Pessoa she keeps: her name on top, the way back
+ * to her page, and the Pessoa in the post. */
+export const ForAnotherPessoa: Story = {
+  args: { settings: CHANGED, other: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: CHOICE.titleOf('Iara') }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('link', { name: /Iara/ })).toHaveAttribute(
+      'href',
+      '/pessoas/iara',
+    )
+    await expect(fieldsOf(canvasElement, CHOICE.titleOf('Iara'))).toMatchObject(
+      { pessoa: 'iara' },
+    )
+    await expect(fieldsOf(canvasElement, CHOICE.reset)).toEqual({
+      acao: 'padrao',
+      pessoa: 'iara',
+    })
   },
 }
 

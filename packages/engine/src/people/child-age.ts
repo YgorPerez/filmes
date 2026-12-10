@@ -64,7 +64,7 @@ export interface ChildBirthYearResult {
 }
 
 /** Sets the year a child was born, or takes it out: anyone who sees her
- * (#516), as her Ajustes; never on a Dono. The year gives an age of 0 to
+ * (#516), as her Como o app escolhe; never on a Dono. The year gives an age of 0 to
  * 17 today. */
 export const childBirthYearSet = (
   input: ChildBirthYearSetInput,

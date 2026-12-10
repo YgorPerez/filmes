@@ -517,12 +517,15 @@ export function SelectField({
   hint,
   options,
   defaultValue,
+  onChange,
 }: {
   name: string
   label: string
   hint?: string
   options: readonly { value: string; label: string }[]
   defaultValue?: string
+  /** A step was picked: the select itself (the elo's preview, #1300). */
+  onChange?: (select: HTMLSelectElement) => void
 }) {
   const { error, aria } = useFieldProblem(name)
   return (
@@ -531,6 +534,7 @@ export function SelectField({
         {...aria}
         name={name}
         defaultValue={defaultValue}
+        onChange={(event) => onChange?.(event.currentTarget)}
         className={control}
       >
         {options.map(({ value, label: text }) => (

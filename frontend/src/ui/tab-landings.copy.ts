@@ -47,7 +47,7 @@ export const TAB_LANDINGS = {
     taste: 'Seu gosto',
     myTaste: {
       label: 'Meu gosto',
-      hint: 'Notas, Vetos, Ajustes, Programas e Já vistos',
+      hint: 'Notas, Vetos, Programas e Já vistos',
     },
     ratings: { label: 'Notas', hint: 'Dar nota aos filmes que você viu' },
     imports: { label: 'Importar', hint: 'Letterboxd, Trakt, IMDb e outros' },

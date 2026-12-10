@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
-  personAdjust,
+  choiceSettingsSet,
   personCreate,
   personReport,
   personState,
@@ -113,14 +113,14 @@ describe('the whole output, as recorded', () => {
 describe('the whole output, as recorded', () => {
   test('Ajustes, a Declarado on an entity and a Relato on a film', async () => {
     const fixture = useFixture()
+    // The old Ajustes, now Bruno's elo weights (#1300): cast at half,
+    // writer at 1.5 times, director at Não conta. Half no longer lowers
+    // the Força, which is what this recording changed.
     await fixture.ok(
-      personAdjust({ person: 'bruno', link: 'cast', level: 'low' }),
-    )
-    await fixture.ok(
-      personAdjust({ person: 'bruno', link: 'writer', level: 'high' }),
-    )
-    await fixture.ok(
-      personAdjust({ person: 'bruno', link: 'director', level: 'none' }),
+      choiceSettingsSet({
+        person: 'bruno',
+        settings: { links: { cast: 0.25, writer: 1.2, director: 0 } },
+      }),
     )
     await fixture.ok(
       personState({

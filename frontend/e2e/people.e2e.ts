@@ -56,7 +56,7 @@ async function target(
   await form.getByRole('option', { name: pick }).first().click()
 }
 
-/** Opens the fold of the Ajustes, Declarados and Relatos on another
+/** Opens the fold of the Declarados and Relatos on another
  * Pessoa's page (#1044: the line names them, without "Afinar:"). */
 const refine = (page: Page) => page.locator('#afinar > summary').click()
 
@@ -94,20 +94,6 @@ async function addTwoVetoes(page: Page) {
   await form.getByText('lento', { exact: true }).click()
   await form.getByRole('button', { name: 'Salvar' }).click()
   await expect(section(page, 'Vetos')).toContainText('“nada lento”')
-}
-
-async function castAdjustmentToNothing(page: Page) {
-  // The cast Ajuste down to nothing: a tap shows what it does to her top
-  // 10 first (#544), "Salvar" saves it, "gravado" beside it.
-  await refine(page)
-  const cast = () => page.getByRole('group', { name: /^Ajuste de elenco/ })
-  await cast().getByText('Não conta', { exact: true }).click()
-  const preview = page
-    .locator('#ajuste-cast')
-    .getByRole('region', { name: 'O que muda no top 10' })
-  await preview.getByRole('button', { name: 'Salvar' }).click()
-  await expect(cast().getByRole('status')).toHaveText('Ajuste salvo')
-  await expect(cast().getByRole('radio', { name: 'Não conta' })).toBeChecked()
 }
 
 async function addStatedReportAndSeen(page: Page, info: TestInfo) {
@@ -157,9 +143,6 @@ async function engineReadsItBack(slug: string) {
   // The engine reads it all back from her file.
   const view = await engineView(slug)
   expect(view.vetoes.map((v) => v.target)).toEqual(['slow'])
-  expect(view.adjustments.map((a) => [a.link, a.level])).toEqual([
-    ['cast', 'none'],
-  ])
   expect(view.stated.map((s) => [s.text, s.reaction, s.target])).toEqual([
     ['adoro os filmes dela', 'love', 'Q9000018'],
   ])
@@ -188,7 +171,9 @@ test('the Dono reads and changes a Pessoa’s taste', async ({ page }, info) => 
   await markPage(page)
 
   await addTwoVetoes(page)
-  await castAdjustmentToNothing(page)
+  // Afinar holds the Declarados and Relatos (the elo weights went to Como
+  // o app escolhe, #1300).
+  await refine(page)
   await addStatedReportAndSeen(page, info)
   await editSeen(page, info)
 

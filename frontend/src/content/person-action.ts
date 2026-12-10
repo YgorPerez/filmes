@@ -13,7 +13,6 @@ const PERSON_ACTIONS = [
   'relatar',
   'visto',
   'vetar',
-  'ajustar',
   'pular',
   'responder',
   'remover',
@@ -35,16 +34,6 @@ const PERSON_ACTIONS = [
 ] as const
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
-type Link =
-  | 'director'
-  | 'writer'
-  | 'cast'
-  | 'series'
-  | 'genre'
-  | 'cinematography'
-  | 'producer'
-  | 'creator'
-type Level = 'none' | 'low' | 'normal' | 'high'
 
 /** A Declarado or a Relato as the form says it. */
 type Statement = {
@@ -59,7 +48,6 @@ export type PersonAction =
   | ({ kind: 'report' } & Statement)
   | { kind: 'seen'; film: string; rating?: string; source?: string }
   | { kind: 'veto'; text: string; target: string; group: boolean }
-  | { kind: 'adjust'; link: Link; level: Level }
   | { kind: 'skip'; text: string; subject?: string }
   | { kind: 'answer'; question: string; text: string; reaction?: Reaction }
   | {
@@ -81,17 +69,6 @@ export type PersonAction =
   | { kind: 'unwant'; film: string }
 
 const REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
-export const LINKS = [
-  'director',
-  'writer',
-  'cast',
-  'series',
-  'genre',
-  'cinematography',
-  'producer',
-  'creator',
-] as const
-export const LEVELS = ['none', 'low', 'normal', 'high'] as const
 const REMOVABLE = ['stated', 'report', 'veto', 'seen'] as const
 // A Nota as the forms give it: 1 to 10 with "/10" (#268), or the engine's
 // own 0,5 to 5.
@@ -162,12 +139,6 @@ const veto: Reader = (form) => {
     return { kind: 'veto', text, target: group, group: true }
   if (!target || !ID.test(target)) return null
   return { kind: 'veto', text, target, group: false }
-}
-
-const adjust: Reader = (form) => {
-  const link = oneOf(LINKS, field(form, 'elo'))
-  const level = oneOf(LEVELS, field(form, 'nivel'))
-  return link && level ? { kind: 'adjust', link, level } : null
 }
 
 const skip: Reader = (form) => {
@@ -276,7 +247,6 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
   relatar: statement('report'),
   visto: seen,
   vetar: veto,
-  ajustar: adjust,
   pular: skip,
   responder: answer,
   remover: remove,
@@ -424,7 +394,6 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
   relatar: 'relatos',
   visto: 'vistos',
   vetar: 'vetos',
-  ajustar: 'ajustes',
   pular: 'perguntas',
   responder: 'perguntas',
   remover: 'vetos',
@@ -439,26 +408,18 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
 }
 
 /** Where on her page the form's answer goes (#273): the id of the ficha
- * that posted, or of the Ajuste's row (`ajuste-<elo>`), so the page comes
- * back there (`#<spot>`) and says what happened inside it. Undefined for
- * a form that is not one of the page's. */
+ * that posted, so the page comes back there (`#<spot>`) and says what
+ * happened inside it. Undefined for a form that is not one of the
+ * page's. */
 export function spotOf(form: FormData): string | undefined {
   const kind = oneOf(PERSON_ACTIONS, field(form, 'acao'))
   if (!kind) return undefined
-  if (kind === 'ajustar') {
-    const link = oneOf(LINKS, field(form, 'elo'))
-    return link ? `ajuste-${link}` : 'ajustes'
-  }
   if (kind === 'remover' || kind === 'editar') {
     const what = oneOf(REMOVABLE, field(form, 'tipo'))
     return what ? REMOVED_IN[what] : SPOTS[kind]
   }
   return SPOTS[kind]
 }
-
-/** The ficha a spot is in: an Ajuste's row is in Ajustes. */
-export const sectionOfSpot = (spot: string) =>
-  spot.startsWith('ajuste-') ? 'ajustes' : spot
 
 const PROBLEM_KINDS = [
   'required',
@@ -491,7 +452,6 @@ const PERSON_NOTICES = [
   'gravado',
   // It was there already: nothing changed.
   'igual',
-  'ajustado',
   'removido',
   // Corrected in place (#330).
   'editado',

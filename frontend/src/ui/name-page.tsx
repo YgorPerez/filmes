@@ -12,6 +12,7 @@ import { Icon } from './ds/icons'
 import { PageHeader } from './ds/page-header'
 import { Segmented } from './ds/segmented'
 import { NAME_PAGE } from './name-page.copy'
+import { CHOICE_PATH } from '#/content/choice-settings'
 import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
@@ -19,7 +20,7 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // films, newest first or, by the switch, the most voted first: one list,
 // each film once with its roles (#1232). Each film links to its page (`/filme/<id>`) and carries the
 // Dono's Nota or Já visto. What she said of the name shows above, and her
-// Ajuste on its roles, which holds for every name, says so. "Nova Sessão com <nome>" opens the
+// elo weight on its roles (#1300), which holds for every name, says so. "Nova Sessão com <nome>" opens the
 // new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
 // the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the
 // design system in #992: the Sessão is the screen's one red button, the
@@ -92,7 +93,7 @@ function NameBody({ page }: { page: NamePage }) {
   )
 }
 
-/** Her Declarados on the name, and her Ajuste on its roles, said as what
+/** Her Declarados on the name, and her elo weights on its roles (#1300), said as what
  * it is: one setting per role, for every name. */
 function ViewerPart({
   viewer,
@@ -101,8 +102,7 @@ function ViewerPart({
   viewer: NamePageViewer
   name: string
 }) {
-  if (viewer.statements.length === 0 && viewer.adjustments.length === 0)
-    return null
+  if (viewer.statements.length === 0 && viewer.links.length === 0) return null
   return (
     <section
       aria-label={NAME_PAGE.you}
@@ -118,22 +118,22 @@ function ViewerPart({
           ))}
         </ul>
       )}
-      {viewer.adjustments.length > 0 && (
+      {viewer.links.length > 0 && (
         <p className="text-body-m text-fg-2">
-          {NAME_PAGE.adjustments(
+          {NAME_PAGE.links(
             name,
-            viewer.adjustments.map((a) =>
-              NAME_PAGE.adjustment(
-                NAME_PAGE.roles[a.role],
-                NAME_PAGE.levels[a.level],
+            viewer.links.map((l) =>
+              NAME_PAGE.link(
+                NAME_PAGE.roles[l.role],
+                NAME_PAGE.weight(l.factor),
               ),
             ),
           )}{' '}
           <a
-            href="/meu-gosto?aba=afinar"
+            href={CHOICE_PATH}
             className="text-brand-ink underline underline-offset-2"
           >
-            {NAME_PAGE.changeAdjustments}
+            {NAME_PAGE.changeLinks}
           </a>
         </p>
       )}

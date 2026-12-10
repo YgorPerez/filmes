@@ -59,7 +59,7 @@ export const MY_DATA_RESTORE = {
     stated: count('Declarado', 'Declarados'),
     watchlist: count('filme da sua lista', 'filmes da sua lista'),
     vetoes: count('Veto', 'Vetos'),
-    adjustments: count('Ajuste', 'Ajustes'),
+    links: count('peso de ligação', 'pesos de ligação'),
     groupPicks: count('Escolha de grupo', 'Escolhas de grupo'),
     programs: count('Programa', 'Programas'),
     episodes: count('episódio visto', 'episódios vistos'),

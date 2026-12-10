@@ -91,11 +91,10 @@ test('the Dono marks three films Teo has seen and the next version has none of t
   await markAndSend(grid, opened.films)
 
   await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${session}\\?feito=vistos$`),
+    new RegExp(`/sessoes/${session}\\?feito=vistos(&saiu=\\d+)?$`),
   )
-  await expect(
-    page.getByText('Já vistos salvos. A lista foi refeita sem eles.'),
-  ).toBeVisible()
+  // What Pronto removed is said since #1291.
+  await expect(page.getByText(/^Já vistos salvos\./u)).toBeVisible()
   await expect(grid).toHaveCount(0)
   await expectGone(
     session,

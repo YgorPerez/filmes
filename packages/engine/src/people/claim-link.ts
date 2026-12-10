@@ -251,6 +251,7 @@ const isEmpty = (person: Person) =>
       person.imports.length > 0 ||
       person.vetoes.length > 0 ||
       person.adjustments.length > 0 ||
+      person.settings !== undefined ||
       person.openQuestions.length > 0
     )
       return false

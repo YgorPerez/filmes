@@ -8,12 +8,16 @@ describe('Meu gosto’s tabs (#926)', () => {
     expect(myTasteTab({ aba: 'outra' })).toBe('gosto')
   })
 
+  it('an old Ajustes link lands on O que você disse (#1300)', () => {
+    expect(myTasteTab({ aba: 'afinar' })).toBe('disse')
+  })
+
   it('comes back to the tab of the form that posted', () => {
-    expect(myTasteTab({ em: 'vetos', feito: 'gravado' })).toBe('gosto')
-    expect(myTasteTab({ em: 'ajuste-cast' })).toBe('afinar')
-    expect(myTasteTab({ em: 'declarados', feito: 'gravado' })).toBe('afinar')
-    expect(myTasteTab({ editar: 'declarados:abc123' })).toBe('afinar')
-    expect(myTasteTab({ editar: 'vetos:abc123' })).toBe('gosto')
+    expect(myTasteTab({ em: 'vetos', feito: 'gravado' })).toBe('disse')
+    expect(myTasteTab({ em: 'declarados', feito: 'gravado' })).toBe('disse')
+    expect(myTasteTab({ editar: 'declarados:abc123' })).toBe('disse')
+    expect(myTasteTab({ editar: 'vetos:abc123' })).toBe('disse')
+    expect(myTasteTab({ em: 'vistos', feito: 'gravado' })).toBe('gosto')
     expect(myTasteTab({ em: 'nome', erro: 'nome-usado' })).toBe('conta')
     expect(myTasteTab({ em: 'cuidam' })).toBe('conta')
     expect(myTasteTab({ perfil: 'fechado' })).toBe('conta')
