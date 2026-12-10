@@ -7,6 +7,7 @@ import { BarList } from './kit/bar-list'
 import { ChartTable } from './kit/chart-table'
 import { FilmCover } from './kit/film-cover'
 import { LineChart } from './kit/line-chart'
+import { Icon } from './ds/icons'
 import { Screen } from './ds/screen'
 import { Avatar } from './kit/person'
 import { Panel } from './ds/panel'
@@ -384,8 +385,8 @@ function Compatibility({
   )
 }
 
-/** The links to the Retrospectivas on offer (#625), the latest first;
- * nothing without one. On the group's page and the Casa's. */
+/** The links to the Retrospectivas on offer (#625), the latest first,
+ * each in the link's colour with its chevron (#1455); nothing without one. On the group's page and the Casa's. */
 export function ReviewYears({
   years,
   pathOf,
@@ -400,8 +401,12 @@ export function ReviewYears({
       <ul className="flex flex-wrap gap-x-md gap-y-xs">
         {years.map((year) => (
           <li key={year}>
-            <a href={pathOf(year)} className="text-meta text-ink">
+            <a
+              href={pathOf(year)}
+              className="inline-flex min-h-11 items-center gap-1 text-control-s text-brand-ink underline-offset-4 hover:underline"
+            >
               {copy.year(year)}
+              <Icon name="chevronRight" size={18} className="shrink-0" />
             </a>
           </li>
         ))}
