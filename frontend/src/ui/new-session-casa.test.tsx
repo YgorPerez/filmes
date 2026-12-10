@@ -37,7 +37,7 @@ describe('the bar by Recomendar (#272)', () => {
       .getAllByText(/nada lento/u)
       .find((el) => el.closest('[data-action-bar]')) as HTMLElement
     expect(bar.textContent).toBe(
-      'Iara · leve · até 2h · parecidos com tt9001904 · nada lento · nada violento · nada triste · com criança de 7 anos · entre 1990 e 1999 · idioma original: pt · sem “aranha” · lista de 3 · pelo gosto de uma Pessoa',
+      'Para Iara · leve · até 2h · parecidos com tt9001904 · nada lento · nada violento · nada triste · com criança de 7 anos · entre 1990 e 1999 · idioma original: pt · sem “aranha” · lista de 3 · pelo gosto de uma Pessoa',
     )
     const user = userEvent.setup({ delay: null })
     await onSheet(user, [

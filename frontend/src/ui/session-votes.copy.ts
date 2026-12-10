@@ -108,8 +108,8 @@ export const VOTES = {
   rankTitle: 'Qual você quer mais?',
   rankHint: {
     touch:
-      'Arraste pela alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
-    keys: 'Arraste pela alça ou use ↑ ↓ nela: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
+      'Toque nas setas ou arraste pela alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
+    keys: 'Use as setas, ou ↑ ↓ na alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
     /** Before the JavaScript, when nothing drags (#1238). */
     plain:
       'O primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
@@ -121,6 +121,9 @@ export const VOTES = {
   /** The handle's name, with where the film is now. */
   rankMove: (title: string, n: number, total: number) =>
     `Mover ${title}, ${n}º de ${total}`,
+  /** The step buttons beside the handle (#1298). */
+  rankUp: (title: string) => `Subir ${title}`,
+  rankDown: (title: string) => `Descer ${title}`,
   /** What a screen reader hears after a move. */
   rankMoved: (title: string, n: number, total: number) =>
     `${title}: ${n}º de ${total}`,

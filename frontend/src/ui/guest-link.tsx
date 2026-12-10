@@ -88,7 +88,7 @@ export function GuestJoin({
   return (
     <details
       open={refusal !== undefined}
-      className="group rounded-md border border-dashed border-line p-lg"
+      className="group rounded-md border border-line bg-raised p-lg"
     >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {GUEST_JOIN.open}
@@ -144,7 +144,7 @@ export function GuestTasteInvite({
   lead?: string
 }) {
   return (
-    <aside className="flex flex-col gap-xs rounded-md border border-dashed border-line p-lg">
+    <aside className="flex flex-col gap-xs rounded-md border border-line bg-raised p-lg">
       <h2 className="text-title-s">{GUEST_IMPORT.title}</h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>
       <a href={href} className={buttonVariants({ variant: 'link' })}>

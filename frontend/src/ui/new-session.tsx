@@ -309,8 +309,8 @@ const ruleChoice = (rule: Asked['rule']) =>
     (choice) => RULE_CHOICES[choice] === (rule ?? 'default'),
   )
 
-/** The night the form asks for so far: who ("você", "vocês dois"), then
- * the request. It is the one summary of the request (#1166): the "Ajustar"
+/** The night the form asks for so far: who ("Só você", "Para vocês
+ * dois"), then the request. It is the one summary of the request (#1166): the "Ajustar"
  * button only counts. */
 function nightOf(
   data: FormData,
@@ -325,7 +325,9 @@ function nightOf(
       : people.length === 1
         ? one?.owner
           ? SESSIONS.form.alone
-          : (one?.name ?? null)
+          : one
+            ? SESSIONS.form.forOne(one.name)
+            : null
         : SESSIONS.form.together(people.length)
   // The filters named as the sheet names them (#1239), not "+ 2 filtros".
   const label = options.lists
@@ -606,8 +608,8 @@ function useRequestForm({
 
 type RequestForm = ReturnType<typeof useRequestForm>['state']
 
-/** The request's card (#1157): the Programas, the Climas with "Salvar como
- * Programa", the child's age a Programa asks, and the time. */
+/** The request's card (#1157): the Programas, the Climas, the child's age
+ * a Programa asks, the time and "Salvar como Programa". */
 function Choices({
   options,
   state,

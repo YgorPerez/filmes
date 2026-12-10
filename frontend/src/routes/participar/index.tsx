@@ -130,7 +130,14 @@ function Invites({
   person,
   guest,
 }: {
-  participation: { session: string; tonight?: { confirmed: boolean } | null }
+  participation: {
+    session: string
+    tonight?: { confirmed: boolean } | null
+    films: ReadonlyArray<{
+      title: string
+      nomination?: { yours: boolean }
+    }>
+  }
   chave: string
   person: string
   guest?: boolean
@@ -140,6 +147,7 @@ function Invites({
       {!participation.tonight?.confirmed && (
         <NominateInvite
           href={nominatePath(participation.session, chave, person)}
+          yours={participation.films.find((f) => f.nomination?.yours)?.title}
         />
       )}
       {guest && (

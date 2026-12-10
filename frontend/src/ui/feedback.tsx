@@ -118,10 +118,6 @@ export function FeedbackScreen({
             editAttendees={editAttendees}
             nothing={nothing}
           />
-          {/* In a correction too, for whoever has no reaction yet (#936). */}
-          {page.quickLinks && page.quickLinks.length > 0 && (
-            <QuickLinks links={page.quickLinks} />
-          )}
         </>
       )}
     </SessionFrame>
@@ -308,6 +304,12 @@ function FeedbackForm(props: FeedbackFormProps) {
       <Reactions page={page} draft={draft} none={choice === 'nada'} />
 
       {page.attendees.length > 1 && <Satisfaction page={page} />}
+      {/* In a correction too, for whoever has no reaction yet (#936).
+          Before the bar, which ends the page: a heading after it sat
+          under the stuck bar (#1298). */}
+      {page.quickLinks && page.quickLinks.length > 0 && (
+        <QuickLinks links={page.quickLinks} />
+      )}
       <SendBar busy={busy !== null} correcting={correcting} />
     </form>
   )

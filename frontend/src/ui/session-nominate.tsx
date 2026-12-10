@@ -116,9 +116,7 @@ export function NominateSheet({
             {NOMINATE.close}
           </button>
         </div>
-        <p className="max-w-[60ch] text-pretty text-fg-2">
-          {NOMINATE.sheetLead}
-        </p>
+        <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
         <label className="flex flex-col gap-xs">
           <span className="text-control-s">{NOMINATE.label}</span>
           <input
