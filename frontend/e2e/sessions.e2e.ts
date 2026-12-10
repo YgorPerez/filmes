@@ -1119,9 +1119,7 @@ async function brunoRecordsAnswers(
     post.resolve()
   }
   await expect(page).toHaveURL(/\?feito=perguntas-gravadas$/)
-  await expect(page.getByRole('status').first()).toContainText(
-    'Respostas salvas',
-  )
+  await expect(notice(page).first()).toContainText('Respostas salvas')
   await expect(page.getByRole('form', { name })).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute(
     'data-perguntas',

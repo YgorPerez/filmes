@@ -36,7 +36,6 @@ import { ReplyBar, ReplyBox, type Unread } from './billboard-reply'
 import { askedParts, repeatsLabel } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { SetupStrip, ShortfallStrip } from './billboard-shortfall'
-import { SessionQr } from './session-qr'
 import { Dropped, Legend, RedoneToast } from './billboard-top'
 import { focusInToast } from './toast-focus'
 import {
@@ -82,15 +81,6 @@ type Props = {
   /** False when the page put the shelf label above already: the closed
    * Session opens with it, over the tape given back (#346). */
   request?: boolean
-  /** The Link da Sessão, issued to the Dono of an open Session: "Mostrar
-   * QR" opens it as a QR code, full screen (#396). */
-  sessionLink?: string | null
-  /** The code typed on `/participar` instead of the link (#646), shown
-   * with the QR. */
-  joinCode?: string | null
-  /** Only the Dono is in the Session: the way in is one quiet "Chamar
-   * alguém" instead of the group's QR, Compartilhar and code (#1037). */
-  solo?: boolean
   /** False when the page put the "?" of the Forças beside its title
    * (#934). */
   legend?: boolean
@@ -103,9 +93,6 @@ type Props = {
   since?: number
   /** The page said the redo in its own notice: no Refeito here (#1407). */
   redoSaid?: boolean
-  /** Someone besides the Dono is in already: the way in is one row,
-   * "Chamar · QH63Z6" (#1407). */
-  joined?: boolean
 }
 
 /** Another tab changed the storage. */
@@ -191,29 +178,6 @@ const submitOf =
     setMessage(BILLBOARD.reply.nothing)
   }
 
-/** The "Mostrar QR" dialog's node, while the Session is open and the Dono
- * has its link (#396). */
-function useQrDialog(
-  billboard: BillboardModel,
-  url: string | null | undefined,
-  code: string | null | undefined,
-  { solo, joined }: { solo: boolean; joined: boolean },
-): ReactNode {
-  const [open, setOpen] = useState(false)
-  if (!url || !billboard.open) return null
-  return (
-    <SessionQr
-      url={url}
-      code={code ?? null}
-      solo={solo}
-      joined={joined}
-      open={open}
-      onOpen={() => setOpen(true)}
-      onClose={() => setOpen(false)}
-    />
-  )
-}
-
 function barMarks(billboard: BillboardModel, marks: Marks) {
   return {
     summary: BILLBOARD.reply.summary(
@@ -239,22 +203,13 @@ function usePanelFold(marks: Marks) {
   }
 }
 
-/** The marks, the text they make and its sending, and the QR. */
-function useBillboard({
-  billboard,
-  sent = false,
-  post,
-  sessionLink,
-  joinCode,
-  solo = false,
-  joined = false,
-}: Props) {
+/** The marks, the text they make and its sending. */
+function useBillboard({ billboard, sent = false, post }: Props) {
   const { message, setMessage, marks, change, canKeep } = useReplyMarks(
     billboard,
     sent,
   )
   const text = replyText(billboard, marks)
-  const qr = useQrDialog(billboard, sessionLink, joinCode, { solo, joined })
   const panel = usePanelFold(marks)
   return {
     panel,
@@ -263,7 +218,6 @@ function useBillboard({
     change,
     canKeep,
     text,
-    qr,
     submit: submitOf(text, post, setMessage),
   }
 }
@@ -324,7 +278,7 @@ function BillboardBody({
   reply,
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
-  const { marks, qr } = reply
+  const { marks } = reply
   const redone = useRedone(billboard, justSent && !redoSaid, since, {
     busy: post?.busy,
     addition: marks.addition,
@@ -368,7 +322,6 @@ function BillboardBody({
             panel={reply.panel}
           />
         }
-        qr={qr}
         panel={panelLine}
         after={after}
         request={request}
@@ -483,7 +436,6 @@ function PageTop({
   shelf,
   after,
   request,
-  qr,
   panel,
   legend,
   redone,
@@ -496,7 +448,6 @@ function PageTop({
   after: ReactNode
   request: boolean
   legend: boolean
-  qr: ReactNode
   /** The Painel's line, while a step is off its default (#495). */
   panel: ReactNode
 }) {
@@ -519,9 +470,6 @@ function PageTop({
             )}
           </div>
         )}
-        {/* The way in, a line of its own: the code and Compartilhar do
-            not fit beside the request on a phone (#1037). */}
-        {qr}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
           <Dropped
