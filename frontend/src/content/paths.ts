@@ -37,6 +37,10 @@ export const MY_TASTE = '/meu-gosto'
 export const RATINGS_PATH = `${MY_TASTE}/notas`
 export const QUEUE_PATH = `${MY_TASTE}/fila`
 
+/** The home with her Prateleiras drawn by the server (#1280): the
+ * browser without the script cannot take them streamed in. */
+export const SHELVES_NOW_PATH = '/?prateleiras=agora'
+
 /** The path whose tab the bar marks: another Pessoa's queue (`?de=`,
  * from her import page) is hers, under Pessoas, though its address is
  * Meu gosto's (#348). */
