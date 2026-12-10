@@ -78,7 +78,7 @@ export const OtherPessoa: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(/^Um add-on de Teo\./)).toBeVisible()
     await expect(canvas.queryByText(/só seu/)).toBeNull()
-    await expect(canvas.getByText(/o que Teo termina de ver/)).toBeVisible()
+    await expect(canvas.getByText(/o que Teo terminou/)).toBeVisible()
     await expect(canvas.queryByText(/Você viu/)).toBeNull()
   },
 }
