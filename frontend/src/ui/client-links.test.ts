@@ -17,7 +17,7 @@ function link(href: string, attributes: Record<string, string> = {}) {
 
 describe('routerHref', () => {
   it('opens the app pages through the router, with the query and the part', () => {
-    expect(routerHref(link('/galeria'), router, here)).toBe('/galeria')
+    expect(routerHref(link('/explorar'), router, here)).toBe('/explorar')
     expect(routerHref(link('/filme/tt9000101?feito=nota'), router, here)).toBe(
       '/filme/tt9000101?feito=nota',
     )
@@ -42,13 +42,13 @@ describe('routerHref', () => {
     ])
       expect(routerHref(link(href), router, here)).toBeNull()
     expect(
-      routerHref(link('/galeria', { target: '_blank' }), router, here),
+      routerHref(link('/explorar', { target: '_blank' }), router, here),
     ).toBeNull()
     expect(
-      routerHref(link('/galeria', { download: '' }), router, here),
+      routerHref(link('/explorar', { download: '' }), router, here),
     ).toBeNull()
     expect(
-      routerHref(link('/galeria', { 'data-reload': '' }), router, here),
+      routerHref(link('/explorar', { 'data-reload': '' }), router, here),
     ).toBeNull()
   })
 

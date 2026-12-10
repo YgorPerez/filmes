@@ -60,8 +60,6 @@ export const CATALOG_SEARCH = {
     creator: 'criação',
   } satisfies Record<Link, string>,
   films,
-  /** What a found show's row says first. */
-  show: 'série',
   /** "2 temporadas"; nothing for a show with no numbered season. */
   seasons: (n: number) =>
     n === 0 ? null : n === 1 ? '1 temporada' : `${n} temporadas`,

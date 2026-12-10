@@ -57,7 +57,7 @@ describe('oferta', () => {
     const search = gallerySearch({ servico: '8', oferta: 'assinatura,aluguel' })
 
     expect(galleryHref(search)).toBe(
-      '/galeria?servico=8&oferta=assinatura%2Caluguel',
+      '/explorar?servico=8&oferta=assinatura%2Caluguel',
     )
     expect(browseRequestOf(search, 'bruno').offerTypes).toEqual([
       'subscription',
@@ -82,7 +82,7 @@ describe('ano', () => {
     )
     expect(browseRequestOf({}, 'bruno').releaseYear).toBeUndefined()
     expect(galleryHref({ ano: 'passado', ordem: 'nota' })).toBe(
-      '/galeria?ano=passado&ordem=nota',
+      '/explorar?ano=passado&ordem=nota',
     )
     expect(filtersOn({ ano: 'este' })).toBe(1)
   })

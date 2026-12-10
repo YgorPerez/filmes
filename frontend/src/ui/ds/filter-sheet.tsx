@@ -335,6 +335,13 @@ type FilterSheetProps = {
   /** The sheet fills a form (Nova Sessão), where nothing is shown yet:
    * the button says "Usar filtros". */
   use?: boolean
+  /** The sheet's title: "Filtros", or Explorar's "Mais filtros". */
+  title?: string
+  /** `full` by default; Explorar's sits in the middle (#1478). */
+  size?: 'full' | 'center'
+  /** An uncounted filter is on that the sheet does not show (Explorar's
+   * Onde assistir chip): the count is "até". */
+  upTo?: boolean
 }
 
 export function FilterSheet({
@@ -349,17 +356,22 @@ export function FilterSheet({
   onFound,
   extra,
   use = false,
+  title = FILTER_SHEET.title,
+  size = 'full',
+  upTo: hidden = false,
 }: FilterSheetProps) {
   const none = activeCount(filters) === 0
-  const upTo = groups.some(
-    (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
-  )
+  const upTo =
+    hidden ||
+    groups.some(
+      (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
+    )
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={FILTER_SHEET.title}
-      size="full"
+      title={title}
+      size={size}
       // Nothing to clear, no Limpar tudo: disabled, it read as a pink
       // link (#1035).
       action={

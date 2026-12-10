@@ -31,7 +31,7 @@ test('a Dono opens a show she is watching and marks up to an episode', async ({
   )
   await loginAs(page, email)
 
-  await page.goto('/galeria?tipo=serie')
+  await page.goto('/explorar?tipo=serie')
   // #990: the poster opens the show in a sheet over the Galeria, with
   // its seasons; the sheet links the page.
   await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()

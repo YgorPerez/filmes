@@ -133,7 +133,7 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
     '/',
     '/sessoes',
     '/sessoes/nova',
-    '/galeria',
+    '/lancamentos',
     '/filme/tt9000101',
     '/meu-gosto',
   ]) {
@@ -164,7 +164,7 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
     '/explorar',
     '/amigos',
     '/voce',
-    '/galeria',
+    '/lancamentos',
     '/diario',
     '/listas',
     '/sessoes/nova',
