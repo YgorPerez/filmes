@@ -1,7 +1,7 @@
 import type { StatsCalendar } from '@filmes/engine'
 import { CalendarHeat } from './kit/calendar-heat'
 import { Columns } from './kit/columns'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { monthName, STATS } from './stats.copy'
 
@@ -56,7 +56,7 @@ export function CalendarSlip({
   const { streak, repeats, released } = calendar
   if (streak === null) return null
   return (
-    <Slip id="calendario" title={copy.title}>
+    <Panel id="calendario" title={copy.title}>
       <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
         <StatTile value={streak.weeks} label={copy.streak(streak.weeks)} />
         <StatTile
@@ -129,6 +129,6 @@ export function CalendarSlip({
           value,
         }))}
       />
-    </Slip>
+    </Panel>
   )
 }

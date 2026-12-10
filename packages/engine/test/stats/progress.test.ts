@@ -112,7 +112,8 @@ test('the highest IMDb ratings of the Catalog, with the minimum votes', async ()
 test('Séries de filmes: complete, and almost complete with one missing', async () => {
   const fixture = useFixture()
   // Cais, Cais 2 and Cais 3 of the four of the Trilogia do Cais; both
-  // films of the Díptico dos Lados; Estelar of a franchise, which is no
+  // films of a diptych Wikidata names only in English, so by its first film;
+  // Estelar of a franchise, which is no
   // Série de filmes.
   await olgaSaw(
     fixture,
@@ -128,7 +129,7 @@ test('Séries de filmes: complete, and almost complete with one missing', async 
   )
 
   expect(progress.series.complete).toEqual([
-    { key: 'Q9016503', label: 'Díptico dos Lados', seen: 2, total: 2 },
+    { key: 'Q9016503', label: 'Lado A e sequências', seen: 2, total: 2 },
   ])
   expect(progress.series.almostComplete).toEqual([
     {
