@@ -5,6 +5,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { GuestImport, GuestJoin, GuestTasteInvite } from './guest-link'
 import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
+import { GuestMoreSources } from './guest-more-sources'
+import { SagaPicker } from './saga-picker'
+import { SAGA_PICKER } from './saga-picker.copy'
 import { LinkFilms, LinkPicker } from './session-link'
 import { VIEW } from './session-link.fixture'
 
@@ -120,21 +123,105 @@ export const TasteInvite: Story = {
   render: () => <GuestTasteInvite href="/participar/importar" />,
 }
 
-/** A guest's film list, with the invite after it. */
+/** A guest's film list who skipped her taste step: the invite comes
+ * before "Responder perguntas" (#1490). */
 export const GuestFilms: Story = {
   render: () => (
-    <div className="flex flex-col gap-xl">
-      <LinkFilms
-        view={VIEW}
-        vote={{ deck: '/participar/votar', revote: '/participar/votar' }}
-        questions="/participar/perguntas"
-      />
-      <GuestTasteInvite href="/participar/importar" />
-    </div>
+    <LinkFilms
+      view={VIEW}
+      vote={{ deck: '/participar/votar', revote: '/participar/votar' }}
+      questions="/participar/perguntas"
+      invites={{ nominate: null, taste: '/participar/importar' }}
+    />
   ),
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const taste = canvas.getByRole('link', { name: GUEST_IMPORT.invite })
+    await expect(taste).toBeVisible()
+    const questions = canvas.getByRole('link', { name: /Responder perguntas/u })
     await expect(
-      within(canvasElement).getByRole('link', { name: GUEST_IMPORT.invite }),
+      taste.compareDocumentPosition(questions) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  },
+}
+
+const SAGA_ACTION =
+  '/participar/sagas?sessao=s&chave=k&presente=marina&inicio=1'
+
+/** Right after "Não estou na lista" (#1490): Letterboxd and Trakt, every
+ * other source folded, "Já vi a saga inteira" and Pular. */
+export const Start: Story = {
+  args: {
+    skip: '/participar/perguntas?sessao=s&chave=k&presente=marina',
+    more: (
+      <GuestMoreSources
+        more={{
+          file: `${ACTION}&de=outro`,
+          csv: `${ACTION}&de=csv`,
+          person: 'marina',
+          preview: async () => ({ ok: false, message: 'Sem prévia aqui.' }),
+        }}
+      />
+    ),
+    sagas: (
+      <SagaPicker
+        sagas={[
+          { id: 'Q1', label: 'Trilogia da Fronteira', films: 3, poster: null },
+          { id: 'Q2', label: 'Trilogia do Cais', films: 4, poster: null },
+        ]}
+        readers={{ search: async () => [], films: async () => null }}
+        action={SAGA_ACTION}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(GUEST_IMPORT.startLead)).toBeVisible()
+    await userEvent.click(canvas.getByText(GUEST_IMPORT.more.title))
+    await expect(
+      canvas.getByRole('button', { name: GUEST_IMPORT.more.file.send }),
+    ).toBeVisible()
+    const other = canvasElement.querySelector<HTMLFormElement>(
+      `form[action="${ACTION}&de=outro"]`,
+    )!
+    await expect(new FormData(other).get('acao')).toBe('arquivo')
+    await expect(
+      canvas.getByRole('heading', { name: SAGA_PICKER.title }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: GUEST_IMPORT.skip }),
+    ).toHaveAttribute(
+      'href',
+      '/participar/perguntas?sessao=s&chave=k&presente=marina',
+    )
+    await expect(
+      canvas.queryByRole('link', { name: GUEST_IMPORT.back }),
+    ).toBeNull()
+  },
+}
+
+/** A file of another site that is none of them: told under its form,
+ * the fold open. */
+export const StartRefusedOtherFile: Story = {
+  args: {
+    skip: '/participar?sessao=s&chave=k&presente=marina',
+    more: (
+      <GuestMoreSources
+        more={{
+          file: `${ACTION}&de=outro`,
+          csv: `${ACTION}&de=csv`,
+          person: 'marina',
+          preview: async () => ({ ok: false, message: 'Sem prévia aqui.' }),
+          from: 'outro',
+        }}
+        refusal="origem"
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(GUEST_IMPORT.more.refusals.origem),
     ).toBeVisible()
   },
 }

@@ -18,7 +18,9 @@ import { BusyLabel } from './kit/busy-label'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that
-// brings it. Plain forms: they work before the JavaScript.
+// brings it, which is also her first step once she joined (#1490). Plain
+// forms: they work before the JavaScript, but the mapped CSV and the
+// Sagas, which need it.
 
 /** Why the server refused her last name: a Presente's says whose. */
 const refusalText = (refusal: JoinRefusal, present?: string) =>
@@ -306,14 +308,22 @@ const PLACE: Record<GuestImportRefusal, 'rss' | 'trakt' | 'file' | 'page'> = {
 
 /** Trakt and the ZIP, folded under the Letterboxd profile; open when the
  * refusal belongs to one of them (#1295). */
-function OtherWays({ open, children }: { open: boolean; children: ReactNode }) {
+export function OtherWays({
+  open,
+  summary = GUEST_IMPORT.otherWays,
+  children,
+}: {
+  open: boolean
+  summary?: string
+  children: ReactNode
+}) {
   return (
     <details
       open={open}
       className="group rounded-md border border-line bg-raised p-lg"
     >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
-        {GUEST_IMPORT.otherWays}
+        {summary}
         <Icon
           name="chevron"
           className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
@@ -325,24 +335,29 @@ function OtherWays({ open, children }: { open: boolean; children: ReactNode }) {
 }
 
 /** The guest's forms, each with the refusal that belongs to it: her
- * Letterboxd profile first, the one recommended path, and Trakt and the
- * ZIP folded (#1295). */
+ * Letterboxd profile first, the one recommended path, Trakt and the ZIP
+ * folded (#1295), and on the link every other source folded under them
+ * (#1490). */
 function ImportForms({
   action,
   refusal,
   done,
   afterNight,
+  more,
+  lead,
 }: {
   action: string
   refusal?: GuestImportRefusal
   done?: ImportDoneProps
   afterNight: boolean
+  more?: ReactNode
+  lead: string
 }) {
   const place = refusal && PLACE[refusal]
   const said = refusal && GUEST_IMPORT.refusals[refusal]
   return (
     <>
-      <p className="max-w-[60ch] text-pretty text-fg-2">{GUEST_IMPORT.lead}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>
       {done && <ImportDone done={done} afterNight={afterNight} />}
       {place === 'page' && <Alert>{said}</Alert>}
       <ProfileForm
@@ -364,6 +379,7 @@ function ImportForms({
           refused={place === 'file' ? said : undefined}
         />
       </OtherWays>
+      {more}
     </>
   )
 }
@@ -380,6 +396,9 @@ export function GuestImport({
   refusal,
   done,
   afterNight = false,
+  more,
+  sagas,
+  skip,
 }: {
   guest: boolean
   /** Where the forms post: the link rides in the address. */
@@ -390,6 +409,14 @@ export function GuestImport({
   done?: ImportDoneProps
   /** From Como foi: the back link is her Nota, and no list is redone. */
   afterNight?: boolean
+  /** On the link (#1490): every other source, folded
+   * (`GuestMoreSources`), with the refusal that belongs to it. */
+  more?: ReactNode
+  /** On the link (#1490): "Já vi a saga inteira", under the sources. */
+  sagas?: ReactNode
+  /** Right after "Não estou na lista" (#1490): where Pular goes, in
+   * place of the way back. */
+  skip?: string
 }) {
   return (
     <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
@@ -404,15 +431,27 @@ export function GuestImport({
           {GUEST_IMPORT.notGuest}
         </p>
       ) : (
-        <ImportForms
-          action={action}
-          refusal={refusal}
-          done={done}
-          afterNight={afterNight}
-        />
+        <>
+          <ImportForms
+            action={action}
+            refusal={refusal}
+            done={done}
+            afterNight={afterNight}
+            more={more}
+            lead={skip ? GUEST_IMPORT.startLead : GUEST_IMPORT.lead}
+          />
+          {sagas}
+        </>
       )}
-      <a href={back} className={buttonVariants({ variant: 'link' })}>
-        {afterNight ? GUEST_IMPORT.afterNight.back : GUEST_IMPORT.back}
+      <a
+        href={skip ?? back}
+        className={buttonVariants({ variant: 'link', className: 'self-start' })}
+      >
+        {skip
+          ? GUEST_IMPORT.skip
+          : afterNight
+            ? GUEST_IMPORT.afterNight.back
+            : GUEST_IMPORT.back}
       </a>
     </section>
   )
