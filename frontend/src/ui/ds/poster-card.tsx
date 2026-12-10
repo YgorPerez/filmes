@@ -12,7 +12,10 @@ import { Skeleton, SkeletonText } from './skeleton'
 // lose (Escolha do app, Novo). The whole card is one link; a film the
 // app has no page for (a release out of the Catálogo) is the same card
 // with no link. `facts` replaces the year and the length when the line
-// says something else (a release's date).
+// says something else (a release's date). The card is `relative`: its
+// screen reader's line is absolute, and on a shelf that scrolls sideways
+// (`shelf-row.tsx`) a containing block outside the row let it escape the
+// row's clip and widen the page past a phone's screen (#1279).
 
 export type PosterCardFilm = {
   title: string
@@ -47,7 +50,7 @@ export function PosterCard({
     <Box
       href={href}
       className={cx(
-        'group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink',
+        'group relative block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink',
         className,
       )}
     >
