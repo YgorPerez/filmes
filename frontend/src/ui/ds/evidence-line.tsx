@@ -5,9 +5,10 @@ import { cx } from './cx'
 // film. The Força is the app's reading, so its three dots are the aisle
 // light (The Two Lights Rule), filled one to three, and the screen reader
 // hears it in words ("Força forte"). A line that weighs against the film
-// says so first, in words, and its dots and text go grey (#1086): three
-// amber dots read as strong in favour, whatever the words said after. Its source, smaller, under it,
-// named as one ("Fonte: Wikidata"). `EvidenceKey` reads the dots once,
+// says so in words, "pesa contra" after its text (`AgainstMark`, one form
+// on every screen, #1348), and its dots and text go grey (#1086): three
+// amber dots read as strong in favour, whatever the words said. Its
+// source, smaller, under it, named as one ("Fonte: Wikidata"). `EvidenceKey` reads the dots once,
 // above the lines (#1034). A film's title in the line is in italics, apart
 // from the scores around it (#1088). `StrengthMark` is the same dots alone,
 // the one Força mark of the app: the Cartaz's lines and its key, and the
@@ -71,10 +72,11 @@ export function StrengthMark({
 
 /** Where a film's title starts in the engine's wording: after a Nota
  * ("deu 9 de 10 a"), a share's base ("deram 8 ou mais a"), a stated love
- * or hate, the list of high Notas, or the film before it in that list. It
- * ends before its year. */
+ * or hate, the list of high Notas ("nota alta: A", "nota alta, entre eles
+ * A", #1348), or the film before it in that list. It ends before its
+ * year. */
 const FILM_TITLE =
-  /(?<=\d a |ou mais a |\bamam? |\bodeiam? |nota alta: |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
+  /(?<=\d a |ou mais a |\bamam? |\bodeiam? |nota alta: |entre eles |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
 
 /** An Evidência line's text with each film's title in italics (#1088):
  * "deu 8,5 de 10 a 50% (2011)" read "50%" as a score. */
@@ -92,6 +94,17 @@ export function EvidenceText({ text }: { text: string }) {
   }
   parts.push(text.slice(at))
   return <>{parts}</>
+}
+
+/** "pesa contra", the mark of a line against the film (#272): one form,
+ * after the text it qualifies, on the Cartaz, the film page and the key
+ * (#1348). Lower case, in its outline, never a chip in capitals. */
+export function AgainstMark() {
+  return (
+    <span className="inline-block rounded-full border border-line px-1.5 align-[1px] text-control-s whitespace-nowrap text-fg-2">
+      pesa contra
+    </span>
+  )
 }
 
 export function EvidenceLine({
@@ -119,15 +132,16 @@ export function EvidenceLine({
         <StrengthMark strength={strength} against={against} />
       </span>
       <span className="min-w-0 text-pretty">
-        {against && (
-          <span className="mr-1.5 inline-block rounded-xs border border-line-strong bg-sunken px-1.5 align-[0.1em] text-caption text-fg">
-            pesa contra
-          </span>
-        )}
         {typeof children === 'string' ? (
           <EvidenceText text={children} />
         ) : (
           children
+        )}
+        {against && (
+          <>
+            {' '}
+            <AgainstMark />
+          </>
         )}
         {source && (
           <span className="block text-caption text-fg-2">Fonte: {source}</span>

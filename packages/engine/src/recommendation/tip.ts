@@ -25,6 +25,7 @@ import { readConstraints } from './constraints/index.ts'
 import type { ConstraintRequest } from './constraints/index.ts'
 import { resolveMoods } from './moods.ts'
 import { filmReason, type FilmReason } from './reason.ts'
+import { soloReasonTitle } from './reason-title.ts'
 import { rank, type RecommendedFilm } from './recommend.ts'
 
 /** How many of the first positions the draw is among. */
@@ -56,6 +57,10 @@ export interface Tip {
   readonly film: RecommendedFilm | null
   /** The film's Motivo, or null when no line of hers reads as one. */
   readonly reason: FilmReason | null
+  /** The Motivo as its title says it to her (#1348): "Porque você gosta
+   * de X" only when her line for it lets it, else the link alone
+   * ("Dirigido por X"); null with no Motivo. */
+  readonly reasonTitle: string | null
   /** How many films "Outra" may still draw after this one. */
   readonly left: number
   readonly warnings: ReadonlyArray<string>
@@ -161,11 +166,22 @@ export const tip = (request: TipRequest): TipEffect<Tip> =>
     const films = (yield* pool(request, slug)).filter((f) => !drawn.has(f.id))
     const seed = [slug, run.today, ...[...drawn].sort()].join('\u0000')
     const film = films.length === 0 ? null : pick(films, uniform(seed))
+    const reason = film === null ? null : filmReason(film.evidence)
     return {
       person: slug,
       date: run.today,
       film,
-      reason: film === null ? null : filmReason(film.evidence),
+      reason,
+      reasonTitle:
+        reason === null || film === null
+          ? null
+          : soloReasonTitle(
+              reason,
+              (film.evidence[slug] ?? []).map((line) => ({
+                ...line,
+                against: line.contribution < 0,
+              })),
+            ),
       left: Math.max(films.length - 1, 0),
       warnings: [...new Set(yield* run.warnings)],
     }

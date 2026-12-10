@@ -184,6 +184,51 @@ export const EvidenceWording: Story = {
   },
 }
 
+/** A section whose only line for its Presente weighs against the film
+ * (#1348): the engine names the link alone, never "gosta de", and the line
+ * says "pesa contra" after its text, as the film page does; her own
+ * import is "seu Letterboxd". */
+export const AgainstOnlySection: Story = {
+  args: {
+    billboard: {
+      ...LOCAL,
+      sections: LOCAL.sections.map((section, i) =>
+        i === 0 ? { ...section, title: 'Dirigido por Helena Prado' } : section,
+      ),
+      films: LOCAL.films.map((film, i) =>
+        i === 0
+          ? {
+              ...film,
+              lines: [
+                {
+                  people: ['bruno'],
+                  strength: 'moderate' as const,
+                  text: 'deu 3 de 10 a Cais (2010), também de Helena Prado',
+                  source: 'seu Letterboxd',
+                  against: true,
+                },
+              ],
+            }
+          : film,
+      ),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const section = canvas.getByRole('region', {
+      name: 'Dirigido por Helena Prado',
+    })
+    const line = within(section).getByText('Cais', {
+      selector: 'cite',
+    }).parentElement!
+    await expect(line).toHaveTextContent(
+      /deu 3 de 10 a Cais \(2010\), também de Helena Prado pesa contra/u,
+    )
+    await expect(within(section).getByText('seu Letterboxd')).toBeVisible()
+    await expect(canvas.queryByText(/gosta de Helena Prado/u)).toBeNull()
+  },
+}
+
 /** A step off the default: its line on top, which opens the Painel's
  * fold above Enviar (#495). With every step at the default, `Page` has no
  * line. */
