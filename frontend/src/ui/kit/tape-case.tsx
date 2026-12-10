@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { coverWordStyle } from '../ds/cover-title'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 
 // A film's cover in the Sala de cinema (#1035): the 2:3 poster on the
@@ -58,7 +59,15 @@ export function PosterCover({
   load?: ImageLoad
 }) {
   const [failed, setFailed] = useState<string | null>(null)
-  const spine = fallback ?? <span aria-hidden="true">{title}</span>
+  const spine = fallback ?? (
+    <span
+      aria-hidden="true"
+      className="cover-fit line-clamp-3"
+      style={coverWordStyle(title)}
+    >
+      {title}
+    </span>
+  )
   if (src === null || failed === src) return spine
   // The title under the poster: while it loads, or broken before the
   // error is heard, the cover says the title, never a blank (#968).
