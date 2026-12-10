@@ -24,7 +24,13 @@ export function ExploreTabs({
     { view: 'catalog', href: GALLERY_PATH, label: EXPLORE_TABS.catalog },
     { view: 'releases', href: RELEASES_PATH, label: EXPLORE_TABS.releases },
     ...(arrivals || current === 'arrivals'
-      ? [{ view: 'arrivals', href: ARRIVALS_PATH, label: EXPLORE_TABS.arrivals }]
+      ? [
+          {
+            view: 'arrivals',
+            href: ARRIVALS_PATH,
+            label: EXPLORE_TABS.arrivals,
+          },
+        ]
       : []),
   ] as const
   return (

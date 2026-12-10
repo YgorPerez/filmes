@@ -512,7 +512,14 @@ export function GalleryFilterBar({
           : undefined
       }
       sheet={
-        quick ? { title: GALLERY.moreFilters, size: 'center' } : undefined
+        quick
+          ? {
+              title: GALLERY.moreFilters,
+              size: 'center',
+              upTo: (draft) =>
+                Object.keys(galleryListState(draft).services ?? {}).length > 0,
+            }
+          : undefined
       }
       listOf={galleryListState}
       withList={withListState}

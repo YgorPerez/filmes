@@ -150,7 +150,12 @@ type ListFilterProps<T> = {
    * (Explorar's quick chips hold the rest, #1478); `groups` when absent. */
   named?: (state: ListState) => readonly FilterGroup[]
   /** The sheet's title and size: Explorar's sits in the middle. */
-  sheet?: { title: string; size: 'full' | 'center' }
+  sheet?: {
+    title: string
+    size: 'full' | 'center'
+    /** An uncounted filter of the draft is on outside the sheet. */
+    upTo?: (draft: T) => boolean
+  }
 }
 
 /** What the toast says of the first value of `list` that `next` no longer
@@ -250,6 +255,7 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
         extra={extra?.(sheet.draft, sheet.setDraft)}
         title={props.sheet?.title}
         size={props.sheet?.size}
+        upTo={props.sheet?.upTo?.(sheet.draft)}
       />
       <ToastRegion>
         {removed && (

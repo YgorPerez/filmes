@@ -115,7 +115,9 @@ export const FiltersOpen: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText('Gênero: Drama')).toBeVisible()
-    await expect(page.getByText('Não vi', { selector: 'summary span' })).toBeVisible()
+    await expect(
+      page.getByText('Não vi', { selector: 'summary span' }),
+    ).toBeVisible()
     await userEvent.click(page.getByText('Mais filtros'))
     const form = page.getByRole('search', { name: 'Filtros' })
     await expect(form).toBeVisible()

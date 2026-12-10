@@ -354,12 +354,11 @@ describe('Filmes / Séries (#531)', () => {
         .getAttribute('aria-current'),
     ).toBe('page')
     // The band's word for the sheet's button is the page's kind.
-    await userEvent.click(
-      screen.getByRole('button', { name: /^Mais filtros/ }),
-    )
+    await userEvent.click(screen.getByRole('button', { name: /^Mais filtros/ }))
     expect(
-      screen.getByRole('dialog', { name: 'Mais filtros' }).querySelector('footer')
-        ?.textContent,
+      screen
+        .getByRole('dialog', { name: 'Mais filtros' })
+        .querySelector('footer')?.textContent,
     ).toMatch(/séries|Contando/)
     await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
     await userEvent.click(within(kinds()).getByRole('link', { name: 'Filmes' }))
@@ -437,9 +436,7 @@ describe('Explorar (#1478)', () => {
 
   it('opens a quick chip’s menu of links and the order beside the count', async () => {
     const onSearch = vi.fn<(next: GallerySearch, replace?: boolean) => void>()
-    render(
-      <GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />,
-    )
+    render(<GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />)
     const genres = screen.getByRole('list', { name: 'Gênero' })
     const comedy = within(genres).getByRole('link', { name: 'Comédia' })
     expect(comedy.getAttribute('href')).toBe('/explorar?genero=Comedy')
