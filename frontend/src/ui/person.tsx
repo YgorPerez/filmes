@@ -895,7 +895,7 @@ function notesApart(page: PersonPage, own: boolean) {
   const scale = page.progress?.rated
   if (page.ratings === null || scale === undefined) return undefined
   if (page.ratings.length - scale <= 0) return undefined
-  return PERSON.notes.apart(page.ratings.length, scale, own)
+  return PERSON.notes.apart(page.ratings.length, scale, own ? null : page.name)
 }
 
 /** What her Notas say before the list: no database, none yet, and how far

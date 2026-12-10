@@ -12,7 +12,7 @@ import { IARA, OWN, WITH_HISTORY } from './person.fixture'
 /** The setup guide's steps, in its order (`SETUP_STEPS`). */
 const STEPS: readonly SetupStep[] = ['taste', 'import', 'connector']
 
-const PREDICTION_ERROR = /a gente errou por 1,2 ponto, em média/
+const PREDICTION_ERROR = /a previsão errou 1,2 ponto em média/
 
 const meta = {
   component: PersonScreen,
@@ -625,7 +625,7 @@ export const Empty: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.queryByText(/a gente errou/)).not.toBeInTheDocument()
+    await expect(canvas.queryByText(/a previsão errou/)).not.toBeInTheDocument()
     for (const empty of [
       PERSON.vetoes.empty,
       PERSON.stated.empty,
