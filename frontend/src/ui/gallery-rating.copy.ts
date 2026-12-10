@@ -22,6 +22,9 @@ export const GALLERY_RATING = {
   strip: (title: string) => `Nota de ${title}`,
   ratingOf: (n: number) => `Nota ${n}`,
   seen: 'Vi, sem nota',
+  /** A cover's own form, without the script, when the Dono rates for
+   * another Pessoa (#1280). */
+  plain: { choose: 'Escolha', save: 'Gravar' },
   notSeen: 'Não vi',
   rewatch: 'Já vi, mas reveria',
   close: 'Fechar',
