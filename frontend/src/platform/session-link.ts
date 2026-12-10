@@ -33,7 +33,6 @@ import {
   type YamlMapping,
 } from '@filmes/engine'
 import { field } from '#/content/form-fields'
-import { guestImportPath } from '#/content/guest-link'
 import {
   sessionLinkPath,
   sessionLinkSearch,
@@ -259,17 +258,6 @@ export function signedSessionLinkPath(
 ): string | null {
   const key = signingKey(database, false)
   return key ? sessionLinkPath(session, sign(session, key), person) : null
-}
-
-/** The path of a guest's Trazer gosto page in `session`, signed: for
- * Como foi, which already checked who she is (#1295). Null without a key. */
-export function signedGuestImportPath(
-  session: string,
-  person: string,
-  database: string,
-): string | null {
-  const key = signingKey(database, false)
-  return key ? guestImportPath(session, sign(session, key), person) : null
 }
 
 /** The shareable address of an open Session, issued to the Dono who

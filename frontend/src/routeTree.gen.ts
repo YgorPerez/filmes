@@ -145,6 +145,8 @@ import { Route as UHandleListaIdRouteImport } from './routes/u/$handle/lista/$id
 import { Route as OwnerCasasCasaRetrospectivaAnoRouteImport } from './routes/_owner/casas/$casa/retrospectiva/$ano'
 import { Route as OwnerPessoasPessoaCompararOutraRouteImport } from './routes/_owner/pessoas/$pessoa/comparar/$outra'
 import { Route as OwnerPessoasPessoaRetrospectivaAnoRouteImport } from './routes/_owner/pessoas/$pessoa/retrospectiva/$ano'
+import { Route as ComoFoiSessaoPessoaGostoIndexRouteImport } from './routes/como-foi/$sessao/$pessoa/gosto/index'
+import { Route as ComoFoiSessaoPessoaGostoEnviarRouteImport } from './routes/como-foi/$sessao/$pessoa/gosto/enviar'
 import { Route as UHandleRetrospectivaAnoIndexRouteImport } from './routes/u/$handle/retrospectiva/$ano/index'
 import { Route as UHandleRetrospectivaAnoImagemDotpngRouteImport } from './routes/u/$handle/retrospectiva/$ano/imagem[.]png'
 
@@ -851,6 +853,18 @@ const OwnerPessoasPessoaRetrospectivaAnoRoute =
     path: '/pessoas/$pessoa/retrospectiva/$ano',
     getParentRoute: () => OwnerRoute,
   } as any)
+const ComoFoiSessaoPessoaGostoIndexRoute =
+  ComoFoiSessaoPessoaGostoIndexRouteImport.update({
+    id: '/como-foi/$sessao/$pessoa/gosto/',
+    path: '/como-foi/$sessao/$pessoa/gosto/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ComoFoiSessaoPessoaGostoEnviarRoute =
+  ComoFoiSessaoPessoaGostoEnviarRouteImport.update({
+    id: '/como-foi/$sessao/$pessoa/gosto/enviar',
+    path: '/como-foi/$sessao/$pessoa/gosto/enviar',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const UHandleRetrospectivaAnoIndexRoute =
   UHandleRetrospectivaAnoIndexRouteImport.update({
     id: '/u/$handle/retrospectiva/$ano/',
@@ -1000,7 +1014,9 @@ export interface FileRoutesByFullPath {
   '/casas/$casa/retrospectiva/$ano': typeof OwnerCasasCasaRetrospectivaAnoRoute
   '/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
   '/pessoas/$pessoa/retrospectiva/$ano': typeof OwnerPessoasPessoaRetrospectivaAnoRoute
+  '/como-foi/$sessao/$pessoa/gosto/enviar': typeof ComoFoiSessaoPessoaGostoEnviarRoute
   '/u/$handle/retrospectiva/$ano/imagem.png': typeof UHandleRetrospectivaAnoImagemDotpngRoute
+  '/como-foi/$sessao/$pessoa/gosto/': typeof ComoFoiSessaoPessoaGostoIndexRoute
   '/u/$handle/retrospectiva/$ano/': typeof UHandleRetrospectivaAnoIndexRoute
 }
 export interface FileRoutesByTo {
@@ -1138,7 +1154,9 @@ export interface FileRoutesByTo {
   '/casas/$casa/retrospectiva/$ano': typeof OwnerCasasCasaRetrospectivaAnoRoute
   '/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
   '/pessoas/$pessoa/retrospectiva/$ano': typeof OwnerPessoasPessoaRetrospectivaAnoRoute
+  '/como-foi/$sessao/$pessoa/gosto/enviar': typeof ComoFoiSessaoPessoaGostoEnviarRoute
   '/u/$handle/retrospectiva/$ano/imagem.png': typeof UHandleRetrospectivaAnoImagemDotpngRoute
+  '/como-foi/$sessao/$pessoa/gosto': typeof ComoFoiSessaoPessoaGostoIndexRoute
   '/u/$handle/retrospectiva/$ano': typeof UHandleRetrospectivaAnoIndexRoute
 }
 export interface FileRoutesById {
@@ -1279,7 +1297,9 @@ export interface FileRoutesById {
   '/_owner/casas/$casa/retrospectiva/$ano': typeof OwnerCasasCasaRetrospectivaAnoRoute
   '/_owner/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
   '/_owner/pessoas/$pessoa/retrospectiva/$ano': typeof OwnerPessoasPessoaRetrospectivaAnoRoute
+  '/como-foi/$sessao/$pessoa/gosto/enviar': typeof ComoFoiSessaoPessoaGostoEnviarRoute
   '/u/$handle/retrospectiva/$ano/imagem.png': typeof UHandleRetrospectivaAnoImagemDotpngRoute
+  '/como-foi/$sessao/$pessoa/gosto/': typeof ComoFoiSessaoPessoaGostoIndexRoute
   '/u/$handle/retrospectiva/$ano/': typeof UHandleRetrospectivaAnoIndexRoute
 }
 export interface FileRouteTypes {
@@ -1420,7 +1440,9 @@ export interface FileRouteTypes {
     | '/casas/$casa/retrospectiva/$ano'
     | '/pessoas/$pessoa/comparar/$outra'
     | '/pessoas/$pessoa/retrospectiva/$ano'
+    | '/como-foi/$sessao/$pessoa/gosto/enviar'
     | '/u/$handle/retrospectiva/$ano/imagem.png'
+    | '/como-foi/$sessao/$pessoa/gosto/'
     | '/u/$handle/retrospectiva/$ano/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -1558,7 +1580,9 @@ export interface FileRouteTypes {
     | '/casas/$casa/retrospectiva/$ano'
     | '/pessoas/$pessoa/comparar/$outra'
     | '/pessoas/$pessoa/retrospectiva/$ano'
+    | '/como-foi/$sessao/$pessoa/gosto/enviar'
     | '/u/$handle/retrospectiva/$ano/imagem.png'
+    | '/como-foi/$sessao/$pessoa/gosto'
     | '/u/$handle/retrospectiva/$ano'
   id:
     | '__root__'
@@ -1698,7 +1722,9 @@ export interface FileRouteTypes {
     | '/_owner/casas/$casa/retrospectiva/$ano'
     | '/_owner/pessoas/$pessoa/comparar/$outra'
     | '/_owner/pessoas/$pessoa/retrospectiva/$ano'
+    | '/como-foi/$sessao/$pessoa/gosto/enviar'
     | '/u/$handle/retrospectiva/$ano/imagem.png'
+    | '/como-foi/$sessao/$pessoa/gosto/'
     | '/u/$handle/retrospectiva/$ano/'
   fileRoutesById: FileRoutesById
 }
@@ -1782,7 +1808,9 @@ export interface RootRouteChildren {
   UHandleDiarioIdRoute: typeof UHandleDiarioIdRoute
   UHandleListaIdRoute: typeof UHandleListaIdRoute
   ComoFoiSessaoPessoaIndexRoute: typeof ComoFoiSessaoPessoaIndexRoute
+  ComoFoiSessaoPessoaGostoEnviarRoute: typeof ComoFoiSessaoPessoaGostoEnviarRoute
   UHandleRetrospectivaAnoImagemDotpngRoute: typeof UHandleRetrospectivaAnoImagemDotpngRoute
+  ComoFoiSessaoPessoaGostoIndexRoute: typeof ComoFoiSessaoPessoaGostoIndexRoute
   UHandleRetrospectivaAnoIndexRoute: typeof UHandleRetrospectivaAnoIndexRoute
 }
 
@@ -2740,6 +2768,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerPessoasPessoaRetrospectivaAnoRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/como-foi/$sessao/$pessoa/gosto/': {
+      id: '/como-foi/$sessao/$pessoa/gosto/'
+      path: '/como-foi/$sessao/$pessoa/gosto'
+      fullPath: '/como-foi/$sessao/$pessoa/gosto/'
+      preLoaderRoute: typeof ComoFoiSessaoPessoaGostoIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/como-foi/$sessao/$pessoa/gosto/enviar': {
+      id: '/como-foi/$sessao/$pessoa/gosto/enviar'
+      path: '/como-foi/$sessao/$pessoa/gosto/enviar'
+      fullPath: '/como-foi/$sessao/$pessoa/gosto/enviar'
+      preLoaderRoute: typeof ComoFoiSessaoPessoaGostoEnviarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/u/$handle/retrospectiva/$ano/': {
       id: '/u/$handle/retrospectiva/$ano/'
       path: '/u/$handle/retrospectiva/$ano'
@@ -2972,8 +3014,10 @@ const rootRouteChildren: RootRouteChildren = {
   UHandleDiarioIdRoute: UHandleDiarioIdRoute,
   UHandleListaIdRoute: UHandleListaIdRoute,
   ComoFoiSessaoPessoaIndexRoute: ComoFoiSessaoPessoaIndexRoute,
+  ComoFoiSessaoPessoaGostoEnviarRoute: ComoFoiSessaoPessoaGostoEnviarRoute,
   UHandleRetrospectivaAnoImagemDotpngRoute:
     UHandleRetrospectivaAnoImagemDotpngRoute,
+  ComoFoiSessaoPessoaGostoIndexRoute: ComoFoiSessaoPessoaGostoIndexRoute,
   UHandleRetrospectivaAnoIndexRoute: UHandleRetrospectivaAnoIndexRoute,
 }
 export const routeTree = rootRouteImport

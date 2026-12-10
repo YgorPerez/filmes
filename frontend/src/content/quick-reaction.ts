@@ -30,3 +30,23 @@ export const readQuickReaction = createServerFn({ method: 'GET' })
       setResponseStatus(410)
     return view
   })
+
+/** Whether Como foi's Trazer gosto opens for her (`quickReactionTaste`,
+ * #1356): a guest of the Session; a refused key is gone, 410. */
+export const readQuickReactionTaste = createServerFn({ method: 'GET' })
+  .validator((data: { session: string; person: string; chave?: string }) => ({
+    session: String(data.session),
+    person: String(data.person),
+    chave: typeof data.chave === 'string' ? data.chave : '',
+  }))
+  .handler(async ({ data }) => {
+    setResponseHeaders(new Headers(sessionLinkHeaders))
+    const { appQuickReactionTaste } = await import('#/platform/quick-reaction')
+    const taste = await appQuickReactionTaste(data)
+    if (
+      taste === 'expired' &&
+      new URL(getRequest().url).pathname.startsWith('/como-foi/')
+    )
+      setResponseStatus(410)
+    return taste
+  })

@@ -8,7 +8,8 @@
 //   profile name or by the exported ZIP, with no Dono's yes. Only a guest
 //   of the open Session, still a Presente, imports, signed by the
 //   Session's Dono (`guestImportAuthor`); the Session is then redone with
-//   her taste (`redoForGuest`).
+//   her taste (`redoForGuest`). Como foi posts the same forms after the
+//   night (`importForGuest`, #1356).
 //
 // Each post revalidates the link (`resolveSessionLink`) with what the
 // request carries and takes the Session from it, never from the form, and
@@ -172,8 +173,8 @@ async function guestLink(request: Request, engine: Engine, database: string) {
     : (sessionLinkHome(search) ?? '/participar')
 }
 
-/** Her import, signed by the Session's Dono, and the Session redone when
- * it brought Fatos; null when she is no guest of the open Session. */
+/** Her import, signed by the Session's Dono, and the open Session redone
+ * when it brought Fatos; null when she is no guest of the Session. */
 async function importAsGuest(
   engine: Engine,
   session: string,
@@ -193,6 +194,35 @@ async function importAsGuest(
   return done
 }
 
+/** A checked guest's post, from the link or from Como foi (#1356): her
+ * Letterboxd or Trakt, back to `page` with what happened; to `gone` when
+ * the engine no longer takes her as the Session's guest. */
+export async function importForGuest(
+  request: Request,
+  engine: Engine,
+  where: { session: string; guest: string; page: string; gone: string },
+): Promise<Response> {
+  const back = (fields: Record<string, string | number>) =>
+    seeOther(
+      `${where.page}&${new URLSearchParams(
+        Object.entries(fields).map(([k, v]) => [k, String(v)]),
+      )}`,
+    )
+  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES)
+    return back({ erro: 'grande' })
+  const run = await guestRun(await request.formData())
+  if (typeof run === 'string') return back({ erro: run })
+  const done = await importAsGuest(engine, where.session, where.guest, run)
+  if (done === null) return seeOther(where.gone)
+  if (done.exitCode !== 0) return back({ erro: importRefusal(done) })
+  const { notice, ratings = 0, seen = 0 } = done.output
+  return back({
+    feito: NOTICES[notice] ?? 'novo',
+    notas: ratings,
+    vistos: seen,
+  })
+}
+
 /** `POST /participar/importar/enviar?sessao=…&chave=…&presente=…`: her
  * Letterboxd or Trakt, then the Session redone with it; back to the
  * import page with what happened. Only a guest of the open Session. */
@@ -206,25 +236,11 @@ export async function guestImportAction(
   const link = await guestLink(request, engine, database)
   if (typeof link === 'string') return seeOther(link)
   const { session, token, guest } = link
-  const page = guestImportPath(session, token, guest)
-  const back = (fields: Record<string, string | number>) =>
-    seeOther(
-      `${page}&${new URLSearchParams(
-        Object.entries(fields).map(([k, v]) => [k, String(v)]),
-      )}`,
-    )
-  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES)
-    return back({ erro: 'grande' })
-  const run = await guestRun(await request.formData())
-  if (typeof run === 'string') return back({ erro: run })
-  const done = await importAsGuest(engine, session, guest, run)
-  if (done === null) return seeOther(sessionLinkPath(session, token, guest))
-  if (done.exitCode !== 0) return back({ erro: importRefusal(done) })
-  const { notice, ratings = 0, seen = 0 } = done.output
-  return back({
-    feito: NOTICES[notice] ?? 'novo',
-    notas: ratings,
-    vistos: seen,
+  return importForGuest(request, engine, {
+    session,
+    guest,
+    page: guestImportPath(session, token, guest),
+    gone: sessionLinkPath(session, token, guest),
   })
 }
 
