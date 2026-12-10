@@ -59,7 +59,7 @@ function useTagSearch(
  * `ds/chosen.ts`, always on (#1283). */
 function Chosen({ chip, chips }: { chip: TagChip; chips: TagChips }) {
   return (
-    <li className="inline-flex max-w-full items-center gap-sm rounded-pill border-(length:--border-width-stroke) border-brand bg-brand py-xs pl-lg font-bold text-on-brand">
+    <li className="inline-flex max-w-full items-center gap-sm rounded-pill border-(length:--border-width-stroke) border-brand bg-brand-tint py-xs pl-lg font-bold text-fg">
       <span className="min-w-0 [overflow-wrap:anywhere]">{chip.label}</span>
       <button
         type="button"

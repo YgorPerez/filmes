@@ -22,7 +22,7 @@ const FOLD_AFTER = 8
 /** The look of the seat, by the radio that is on inside it. */
 const SEAT = cx(
   'inline-flex min-h-11 items-stretch overflow-hidden rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) border-line-strong bg-raised font-ui text-control-s text-fg',
-  'has-[input[value=so]:checked]:border-brand has-[input[value=so]:checked]:bg-brand has-[input[value=so]:checked]:text-on-brand',
+  'has-[input[value=so]:checked]:border-brand has-[input[value=so]:checked]:bg-brand-tint has-[input[value=so]:checked]:text-fg',
   'has-[input[value=sem]:checked]:border-excluded has-[input[value=sem]:checked]:bg-excluded has-[input[value=sem]:checked]:text-on-excluded',
 )
 

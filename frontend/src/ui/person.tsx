@@ -721,14 +721,24 @@ function Summary({ slug, page }: { slug: string; page: PersonPage }) {
   )
 }
 
-/** The page's one next step (#273): its label, and the orange button. */
-function NextStep({ step, href }: { step: string; href: string }) {
+/** The page's one next step (#273): its label, and its button. On another
+ * Pessoa's page it is the screen's velvet; in Meu gosto's glance, a ficha
+ * among the page's own, it is the secondary (#1350). */
+function NextStep({
+  step,
+  href,
+  variant = 'primary',
+}: {
+  step: string
+  href: string
+  variant?: 'primary' | 'secondary'
+}) {
   return (
     <div className="mt-sm flex flex-col items-start gap-xs">
       <span className="font-display text-label text-ink-2 uppercase">
         {PERSON.summary.next}
       </span>
-      <a href={href} className={buttonClass()}>
+      <a href={href} className={buttonClass({ variant })}>
         {step}
       </a>
     </div>
@@ -1093,7 +1103,7 @@ function Glance({
           ? glance.nothingSaid
           : `${glance.said}: ${said.join(' · ')}`}
       </p>
-      <NextStep step={step} href={href} />
+      <NextStep step={step} href={href} variant="secondary" />
     </Panel>
   )
 }

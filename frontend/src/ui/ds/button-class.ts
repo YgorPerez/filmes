@@ -10,7 +10,10 @@ const BASE =
   'inline-flex cursor-pointer select-none items-center justify-center gap-2 font-ui no-underline transition-[border-color,transform] duration-(--duration-state) ease-(--ease-house) active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'rounded-md bg-brand text-on-brand hover:brightness-110',
+  // Disabled, the velvet goes: a faded velvet read as a light velvet, the
+  // chosen look, so the action that cannot run yet is neutral (#1350).
+  primary:
+    'rounded-md bg-brand text-on-brand hover:brightness-110 disabled:bg-sunken disabled:text-fg-2 disabled:hover:brightness-100',
   secondary:
     'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg',
   quiet: 'rounded-sm px-2 text-brand-ink underline-offset-4 hover:underline',
