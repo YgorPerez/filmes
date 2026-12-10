@@ -225,7 +225,9 @@ describe('GalleryRatingScreen: answers and refusals', () => {
         search={{ pessoa: 'teo', feito: 0, vistos: 1 }}
       />,
     )
-    expect(screen.getByRole('status').textContent).toBe('1 filme visto sem nota salvo.')
+    expect(screen.getByRole('status').textContent).toBe(
+      '1 filme visto sem nota salvo.',
+    )
 
     rerender(
       <GalleryRatingScreen
