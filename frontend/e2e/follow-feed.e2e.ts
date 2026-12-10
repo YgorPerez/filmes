@@ -12,7 +12,6 @@ import {
   expect,
   loginAs,
   notice,
-  openVia,
   snap,
   tab,
   test,
@@ -103,9 +102,9 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   )
   await snap(page, info, 'seguidores')
 
-  // The Feed is under Amigos (#987).
-  await openVia(page, 'Amigos', 'Feed')
-  await expect(page).toHaveURL(/\/feed$/)
+  // The Feed is on Amigos itself (#1456).
+  await tab(page, 'Amigos').click()
+  await expect(page).toHaveURL(/\/amigos$/)
   await expect(tab(page, 'Amigos')).toHaveAttribute('aria-current', 'page')
   await expect(
     page.getByRole('link', { name: `${writer.name} viu` }),

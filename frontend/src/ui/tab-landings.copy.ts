@@ -27,28 +27,23 @@ export const TAB_LANDINGS = {
   },
   friends: {
     title: 'Amigos',
-    follow: 'Quem você segue',
-    feed: { label: 'Feed', hint: 'O que seus amigos viram e listaram' },
-    findPeople: { label: 'Encontrar pessoas', button: 'Buscar' },
-    following: { label: 'Seguindo', hint: 'Quem você segue' },
-    followers: { label: 'Seguidores', hint: 'Quem segue você' },
-    watchWith: 'Quem vê com você',
-    people: {
-      label: 'Pessoas',
-      hint: 'Convidados, crianças e quem você cuida',
-    },
-    safety: 'Privacidade',
-    blocked: { label: 'Bloqueados', hint: 'Quem não vê nada seu' },
+    /** The row of Amigos' other places, over the Feed (#1456). */
+    places: 'Mais em Amigos',
+    feed: 'Feed',
+    following: 'Seguindo',
+    followers: 'Seguidores',
+    people: 'Pessoas',
+    blocked: 'Bloqueados',
   },
   you: {
     signedInAs: 'Entrou com',
     taste: 'Seu gosto',
+    /** The one door to her Notas, imports, Vetos and Programas (#1456):
+     * Meu gosto holds Dar notas and Importar. */
     myTaste: {
       label: 'Meu gosto',
-      hint: 'Notas, Vetos, Programas e Já vistos',
+      hint: 'Notas, Importar, Vetos, Programas',
     },
-    ratings: { label: 'Notas', hint: 'Dar nota aos filmes que você viu' },
-    imports: { label: 'Importar', hint: 'Letterboxd, Trakt, IMDb e outros' },
     record: 'Seu registro',
     diary: { label: 'Diário', hint: 'Os filmes que você viu, dia a dia' },
     lists: { label: 'Listas', hint: 'Suas listas de filmes' },
