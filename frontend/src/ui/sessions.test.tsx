@@ -741,7 +741,7 @@ describe('a Session’s page, an acrescentar all understood', () => {
 })
 
 describe('a Session’s page, an acrescentar only noted and a told Session', () => {
-  it('says an acrescentar with nothing understood was only noted', () => {
+  it('says in one line that Enviar assim only noted the acrescentar', () => {
     render(
       <SessionScreen
         page={{
@@ -756,11 +756,13 @@ describe('a Session’s page, an acrescentar only noted and a told Session', () 
         notice="anotada"
       />,
     )
-    const [, addition] = screen.getAllByRole('status')
+    // One line, only what happened (#1293): no word on stars nobody gave.
+    const [addition, ...rest] = screen.getAllByRole('status')
     expect(addition!.textContent).toBe(
-      'Você acrescentou “a Iara odeia terror”. ' +
-        'Deixei “Iara odeia terror” só como anotação. ' +
-        'Para guardar um gosto, vá à página da Pessoa.',
+      '“a Iara odeia terror” ficou como anotação; a lista não mudou.',
+    )
+    expect(rest.map((status) => status.textContent)).not.toContainEqual(
+      SESSIONS.session.notices.anotada,
     )
   })
 
