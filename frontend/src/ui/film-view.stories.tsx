@@ -126,8 +126,9 @@ export const DetailsThreeNamesPhone: Story = {
   },
 }
 
-/** A film with only another country's rating (#1369): the header says the
- * age and the country in words, not ClassInd's seal. */
+/** A film with only another country's rating (#1369): the header and the
+ * Ficha say the age and the country in words, not ClassInd's seal
+ * (#1422). */
 export const ViewForeignRating: Story = {
   render: () => (
     <FilmView
@@ -150,6 +151,11 @@ export const ViewForeignRating: Story = {
     const header = within(canvasElement.querySelector('header')!)
     await expect(header.getByText('12 (Alemanha)')).toBeVisible()
     await expect(header.queryByRole('img')).toBeNull()
+    const ficha = within(canvasElement.querySelector('#ficha')!)
+    await expect(ficha.getByText('12 (Alemanha)')).toBeVisible()
+    await expect(
+      ficha.queryByRole('img', { name: /Classificação/u }),
+    ).toBeNull()
   },
 }
 

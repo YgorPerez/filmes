@@ -111,7 +111,7 @@ describe('design system pieces', () => {
     )
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Amélie')
     expect(screen.getByText('IMDb · 800 mil votos')).toBeTruthy()
-    expect(screen.getByText('pra você')).toBeTruthy()
+    expect(screen.getByText('previsto')).toBeTruthy()
     cleanup()
     render(<FilmHeader film={{ title: 'Amélie', facts: '2001', imdb: 8.3 }} />)
     expect(screen.getByText('IMDb')).toBeTruthy()

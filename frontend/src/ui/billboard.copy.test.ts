@@ -12,6 +12,20 @@ describe('the Cartaz copy', () => {
     expect(BILLBOARD.redone(0, 0)).toBe('Refeito: mesma lista.')
   })
 
+  it('counts the marks in her words (#1409)', () => {
+    expect(
+      reply.summary({
+        swap: 2,
+        never: 1,
+        seen: 1,
+        stars: 0,
+        comments: 0,
+        addition: false,
+        mood: false,
+      }),
+    ).toBe('2 trocados, 1 nunca mais e 1 já visto')
+  })
+
   it('says the marks in a sentence, the Clima too', () => {
     expect(
       reply.summary({

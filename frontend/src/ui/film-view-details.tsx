@@ -1,6 +1,6 @@
 import type { CastMember, DetailEntity, FilmDetails } from '@filmes/engine'
 import { useId, type ReactNode } from 'react'
-import { FichaAgeRating } from './age-rating'
+import { FactsAgeRating } from './age-rating'
 import { fichaRating } from './ficha-rating'
 import { FILM_DETAILS } from './film-details.copy'
 import {
@@ -31,9 +31,11 @@ interface Row {
   readonly content: ReactNode
 }
 
-// A name in a line of text, its hit area 44px tall.
+// A name in a line of text: its hit area 44px tall but invisible
+// (`tap-target`), so names that wrap sit at the text's own line height,
+// not 44px apart (#1422).
 const PERSON_LINK =
-  'inline-flex min-h-11 items-center text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+  'tap-target text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
 const personHref = (id: string) => `/nome/${encodeURIComponent(id)}`
 
@@ -89,7 +91,7 @@ function rowsOf(details: FilmDetails): Row[] {
       ? [
           {
             label: FILM_DETAILS.ageRating,
-            content: <FichaAgeRating details={details} />,
+            content: <FactsAgeRating details={details} />,
           },
         ]
       : []),

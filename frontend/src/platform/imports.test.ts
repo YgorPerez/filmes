@@ -464,6 +464,19 @@ describe('importAction', () => {
     )
   })
 
+  it('brings “Enviar tudo ao Trakt” back to Levar daqui (#1421)', async () => {
+    const { imports, calls } = fakeImports()
+    const response = await importAction(
+      post('/importar/bruno/acao?de=trakt', { acao: 'trakt-enviar' }),
+      'bruno',
+      BRUNO,
+      imports,
+      ORIGIN,
+    )
+    expect(response.headers.get('Location')).toMatch(/^\/meu-gosto\/levar\?/)
+    expect(calls).toMatchObject([{ action: { kind: 'trakt-send' } }])
+  })
+
   it('takes the RSS without the consent box on the Dono’s own page', async () => {
     const { imports, calls } = fakeImports()
     const response = await importAction(

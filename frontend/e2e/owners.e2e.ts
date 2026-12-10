@@ -142,10 +142,19 @@ for (const dono of DONOS)
     const id = await openSessionWithLara(page, dono)
 
     // On the Cartaz she is "Você".
-    // In the Já vi group: the Fato popover can name Lara too.
+    // In the Já vi sheet (#1409): the Fato popover can name Lara too.
+    await page
+      .getByRole('article')
+      .first()
+      .getByRole('button', { name: 'Já vi' })
+      .click()
     const first = page.getByRole('group', { name: 'Já vi o filme 1' })
     await expect(first.getByRole('button', { name: 'Você' })).toBeVisible()
     await expect(first.getByRole('button', { name: 'Lara' })).toBeVisible()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Fechar' })
+      .click()
     await snap(page, info, `donos-cartaz-${dono.slug}`)
     await feedbackSpeakingForHerself(page, dono, id)
     await writeOwnTaste(page, dono)

@@ -197,8 +197,20 @@ export const PERSON_IMPORTS = {
     own ? 'Importar e exportar' : `Importar e exportar: ${name}`,
   lead: (name: string, own: boolean) =>
     own
-      ? 'Traga o que você já viu e as Notas que deu em outro app, ou leve daqui para ele. Cada app tem os dois caminhos.'
-      : `Traga o que ${name} já viu e as Notas que deu em outro app, ou leve daqui para ele. Cada app tem os dois caminhos.`,
+      ? 'Traga o que você já viu e as Notas que deu em outro app.'
+      : `Traga o que ${name} já viu e as Notas que deu em outro app.`,
+  /** One row per source, each opening its own steps (#1421). */
+  sources: {
+    title: (name: string, own: boolean) =>
+      own ? 'De onde vêm as suas notas?' : `De onde vêm as notas de ${name}?`,
+    letterboxd: 'Letterboxd',
+    trakt: 'Trakt',
+    other: 'Outro site ou planilha',
+    /** Right after an import, the sources folded under it. */
+    more: 'Importar mais',
+    /** Levar daqui, linked once at the foot. */
+    toExport: 'Levar daqui para outro app',
+  },
   unknown: 'Nenhuma Pessoa com esse nome.',
   unavailable: UNAVAILABLE,
   /** After a notice of a replaced Nota: where to change it back. */
@@ -346,9 +358,6 @@ export const PERSON_IMPORTS = {
       traktLabel: 'Ler agora o Trakt',
       rssLabel: (user: string) => `Ler agora o perfil ${user} do Letterboxd`,
     },
-    /** Over the source cards, which stay open after the first import
-     * (#932). */
-    again: 'Importar de novo, de outro site ou levar daqui',
   },
   files: {
     title: 'Arquivos e perfis',
