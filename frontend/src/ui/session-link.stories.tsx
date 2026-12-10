@@ -65,13 +65,10 @@ const beforeAnyVoto = async (canvasElement: HTMLElement) => {
   ).toBeTruthy()
   await expect(screen.queryByText(/^Saiu da noite/u)).toBeNull()
   await expect(screen.queryByText(PARTICIPATION.arrived)).toBeNull()
-  const rule = screen.getByText(
-    (_, el) => el?.tagName === 'P' && el.textContent === VOTES.ruleText,
-  )
-  const no = within(rule).getByText(VOTES.rule.no)
-  await expect(no.className).toContain('font-bold')
-  await expect(no.className).not.toContain('border')
-  await expect(no.querySelector('.bg-brand-tint')).not.toBeNull()
+  // No legend over the films: the tutorial and the buttons say it (#1413).
+  await expect(
+    screen.queryByText(VOTES.rule.noDoes, { exact: false }),
+  ).toBeNull()
 }
 
 /** After her Votos the newcomer is no new to-do: not the orange button,
@@ -84,6 +81,7 @@ const afterHerVotos = async (canvasElement: HTMLElement) => {
   await expect(screen.getAllByText(PARTICIPATION.mine('yes'))).toHaveLength(2)
   await expect(screen.queryByText('Novo')).toBeNull()
   await expect(screen.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
+  await expect(screen.getByText(PARTICIPATION.arrivedLead(1))).toBeTruthy()
   await expect(
     screen.getByText(PARTICIPATION.leftNo(['Sal e Ferrugem'])),
   ).toBeTruthy()
@@ -196,6 +194,32 @@ export const AfterVoting: Story = {
     await expect(canvas.getByText(VOTES.after)).toBeVisible()
     await expect(canvas.getByText(PARTICIPATION.optional)).toBeVisible()
     await afterHerVotos(canvasElement)
+  },
+}
+
+/** After her Votos, Quem já viu? is a row of "Se quiser", after the
+ * films that came in later, not a card over the list (#1413). */
+export const SeenRowAfterVoting: Story = {
+  args: {
+    view: VOTED,
+    seenRow: (
+      <details>
+        <summary className="flex min-h-14 items-center px-4">
+          Marcar o que já vi (29 filmes)
+        </summary>
+      </details>
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const section = within(canvasElement)
+      .getByText(PARTICIPATION.optional)
+      .closest('section')
+    if (!section) throw new Error('no "Se quiser"')
+    const rows = within(section)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent ?? '')
+    await expect(rows[0]).toContain(PARTICIPATION.voteNew(1))
+    await expect(rows[1]).toContain('Marcar o que já vi (29 filmes)')
   },
 }
 

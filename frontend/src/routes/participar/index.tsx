@@ -1,3 +1,4 @@
+import type { SeenCheckPerson } from '@filmes/engine'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { createFileRoute, useRouterState } from '@tanstack/react-router'
 import { countParam, within } from '#/content/form-fields'
@@ -97,6 +98,7 @@ function SessionLinkFilms() {
   )
   // Once she voted, the invitations are rows of the "Se quiser" (#1355).
   const voted = hasVoted(participation.films)
+  const seenLink = { sessao: participation.session, chave: search.chave }
   return (
     <>
       {nominated && <Notice tone="ok">{NOMINATE.done(nominated.title)}</Notice>}
@@ -112,19 +114,39 @@ function SessionLinkFilms() {
           search.chave,
           selected.person,
         )}
-        seenCheck={
-          <LinkSeenCheck
-            person={seenCheck ?? null}
-            link={{ sessao: participation.session, chave: search.chave }}
-            answered={search.vistos}
-            left={search.saiu}
-          />
-        }
+        {...seenSlots(voted, seenCheck, {
+          link: seenLink,
+          answered: search.vistos,
+          left: search.saiu,
+        })}
       />
       {remind && <PushOffer link={remind} />}
       {!voted && <Invites invites={invites} />}
     </>
   )
+}
+
+/** Her Quem já viu?: a card over the films before her Votos, then a row
+ * of "Se quiser" (#1413); what Pronto did stays above the list. */
+function seenSlots(
+  voted: boolean,
+  person: SeenCheckPerson | null | undefined,
+  props: {
+    link: { sessao: string; chave: string }
+    answered: 'feito' | 'erro' | undefined
+    left: number | undefined
+  },
+) {
+  const asRow = voted && props.answered !== 'feito'
+  return {
+    seenCheck: asRow ? null : (
+      <LinkSeenCheck person={person ?? null} {...props} />
+    ),
+    seenRow:
+      asRow && person && person.films.length > 0 ? (
+        <LinkSeenCheck person={person} {...props} row />
+      ) : null,
+  }
 }
 
 /** What a Presente of the link may add: a film (#506), until Hoje é
