@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { SLOW_ENGINE_TESTS } from './affected.ts'
 import { envWithoutHookGit } from './git-env.ts'
-import { chooseTarget, verifyPush } from './verify-push.ts'
+import { chooseTarget, corporateCommits, verifyPush } from './verify-push.ts'
 
 const temporaries: string[] = []
 afterEach(() => {
@@ -83,6 +83,16 @@ describe('chooseTarget', () => {
       ]),
     ).toBe('origin/spec/23-mvp')
     expect(chooseTarget([])).toBeNull()
+  })
+})
+
+describe('corporateCommits', () => {
+  it('names the commits whose author or committer e-mail is at infotera.com.br', () => {
+    expect(
+      corporateCommits(
+        'a1 me@users.noreply.github.com me@users.noreply.github.com\nb2 ygor@infotera.com.br noreply@github.com\nc3 x@y.z Servidor.Azul@Infotera.com.br\n',
+      ),
+    ).toEqual(['b2', 'c3'])
   })
 })
 
@@ -313,5 +323,38 @@ describe('verifyPush', () => {
       }).refused,
     ).toBe(true)
     expect(said.join('\n')).toMatch(/is not an ancestor/)
+  })
+
+  it('a new commit with an @infotera.com.br e-mail refuses the push; one the remote already has does not', () => {
+    const { clone, commit } = repositories()
+    git(clone, 'config', 'user.email', 'someone@infotera.com.br')
+    const sha = commit('docs/note.md')
+    const { run } = fakeRun()
+    const said: string[] = []
+    expect(
+      verifyPush({
+        root: clone,
+        remote: 'origin',
+        input: line('refs/heads/ticket/10-y', sha),
+        run,
+        say: (t) => said.push(t),
+        env: {},
+      }).refused,
+    ).toBe(true)
+    expect(said.join('\n')).toMatch(/infotera\.com\.br e-mail/)
+
+    git(clone, 'push', '-q', '--no-verify', 'origin', 'HEAD:ticket/10-y')
+    git(clone, 'config', 'user.email', 'test@local')
+    const next = commit('docs/other.md')
+    expect(
+      verifyPush({
+        root: clone,
+        remote: 'origin',
+        input: line('refs/heads/ticket/10-y', next, sha),
+        run,
+        say: () => {},
+        env: {},
+      }).refused,
+    ).toBe(false)
   })
 })

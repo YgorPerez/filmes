@@ -13,6 +13,9 @@
 //   target; on later ones, since what the remote already had. The full suite
 //   belongs to the PR's CI.
 // - `master` only moves forward.
+// - A commit the remote does not have yet, with an author or committer e-mail
+//   at `infotera.com.br`, refuses the push: GitHub credits it to the work
+//   account, and this repository's commits go as YgorPerez (#1501).
 // - `SKIP_TESTS="<reason>" git push ...` skips the tests, not the audit. The
 //   reason goes to `<git-common-dir>/push-skip-tests.log`.
 //
@@ -29,6 +32,22 @@ import { planForDiff } from './affected.ts'
 import { envWithoutHookGit } from './git-env.ts'
 
 const MAIN = 'refs/heads/master'
+const CORPORATE = /@infotera\.com\.br$/i
+
+/** The commits whose author or committer e-mail is a corporate one, from
+ * `git log --format='%h %ae %ce'` lines. */
+export function corporateCommits(log: string): string[] {
+  return log
+    .split('\n')
+    .filter(Boolean)
+    .filter((l) =>
+      l
+        .split(' ')
+        .slice(1)
+        .some((e) => CORPORATE.test(e)),
+    )
+    .map((l) => l.split(' ')[0] as string)
+}
 const ZERO = /^0+$/
 
 /** The remote branch the commit is closest to: the one with the fewest
@@ -130,6 +149,18 @@ export function verifyPush({
     }
     const targetSha = line('rev-parse', target)
     say(`${ref} ← ${sha.slice(0, 7)}: target ${target}`)
+
+    const corporate = corporateCommits(
+      line('log', '--format=%h %ae %ce', sha, '--not', `--remotes=${remote}`),
+    )
+    if (corporate.length > 0) {
+      say(
+        `${ref}: ${corporate.join(', ')} carry an @infotera.com.br e-mail, which GitHub credits to the work account. ` +
+          'Set the YgorPerez identity for this clone (`git config user.email 54226652+YgorPerez@users.noreply.github.com`, or an includeIf for the YgorPerez remotes in ~/.gitconfig) ' +
+          `and rewrite them: \`git rebase --exec 'git commit --amend --no-edit --reset-author' ${target}\`.`,
+      )
+      refused = true
+    }
 
     if (
       run(
