@@ -42,6 +42,7 @@ import {
   ownName,
   ownOwner,
   ownPerson,
+  pastTutorial,
   pickOther,
   recommendNew,
   roomForOpenSessions,
@@ -1172,12 +1173,36 @@ test(
 async function firstYes(page: Page, total: number) {
   const first = page.getByText(`Filme 1 de ${total}`)
   const yes = page.getByRole('button', { name: 'Sim', exact: true })
+  await pastTutorial(page)
   await expect(first).toBeVisible()
   await expect(async () => {
     if (await first.isVisible()) await yes.click()
     await expect(first).toBeHidden({ timeout: 1000 })
   }).toPass()
   if (total > 1) await expect(yes).toHaveAttribute('type', 'button')
+}
+
+/** Her first swipe opens on the tutorial (#1341): the example card plays
+ * each move, Próximo goes on, and Pular closes it for good; a reload does
+ * not bring it back, and "?" opens it again. */
+async function firstTutorial(participant: Page, info: TestInfo) {
+  const tutorial = (step: string) =>
+    participant.getByRole('heading', { name: step, exact: true })
+  await expect(tutorial('Sim')).toBeVisible()
+  await snap(participant, info, 'sessao-votar-tutorial')
+  await participant.getByRole('button', { name: 'Próximo' }).click()
+  await expect(tutorial('Não')).toBeVisible()
+  // Pular keeps it in her file, by the link's only POST here.
+  const kept = participant.waitForResponse(
+    (response) => response.request().method() === 'POST',
+  )
+  expect(await pastTutorial(participant)).toBe(true)
+  await kept
+  await participant.reload()
+  expect(await pastTutorial(participant)).toBe(false)
+  await participant.getByRole('button', { name: 'Como votar' }).click()
+  await expect(tutorial('Sim')).toBeVisible()
+  await participant.getByRole('button', { name: 'Pular', exact: true }).click()
 }
 
 /** The title the Link's deck shows: with no Título brasileiro, the TMDB's
@@ -1200,6 +1225,7 @@ async function voteYesNoYes(
   const [first, second, third] = titles.map(deckTitle)
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await firstTutorial(participant, info)
   await expect(participant.getByRole('heading', { name: first })).toBeVisible()
   await snap(participant, info, 'sessao-votar')
 
@@ -1301,6 +1327,7 @@ async function sendVotesSwapping(
     }),
   ).toBeVisible()
   await participant.getByRole('link', { name: 'Votar no que chegou' }).click()
+  await pastTutorial(participant)
   const newcomer = participant.getByRole('article')
   await expect(newcomer).toHaveCount(1)
   await expect(newcomer).not.toContainText(deckTitle(second) ?? '')
@@ -1402,6 +1429,7 @@ test(
       await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
       const total = opened.films.length
       if (position > 0) await firstYes(participant, total)
+      else await pastTutorial(participant)
       for (let n = 2; n <= position; n++) {
         await expect(
           participant.getByText(`Filme ${n} de ${total}`, { exact: true }),
@@ -1591,6 +1619,7 @@ async function swipeTwoSeen(
   [first, second, third]: readonly string[],
 ) {
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await pastTutorial(participant)
   const card = (title?: string) =>
     participant.getByRole('heading', { name: title })
   await expect(card(first)).toBeVisible()
