@@ -37,6 +37,7 @@ import type { ListFilterField, ListFilters } from '@filmes/engine'
 import { all, field, oneOf, within } from './form-fields'
 import {
   SESSION_PARAMS,
+  TRI,
   fieldsOf,
   listFiltersOf,
   listStateOf,
@@ -248,10 +249,22 @@ function filtersOf(state: ListState): ListFilters | undefined {
   return Object.keys(filters).length > 0 ? filters : undefined
 }
 
+/** The start of a Clima's seat in the Padrões' and a Programa's form
+ * before the script (#1294): `climas~leve` is `so`, the Session starts
+ * with it, or `sem`, Nada de. */
+export const MOOD_SEAT = 'climas~'
+
+/** The Climas of the seats on one side. */
+const moodSeats = (form: FormData, side: 'include' | 'exclude') =>
+  [...form.entries()]
+    .filter(([key, value]) => key.startsWith(MOOD_SEAT) && value === TRI[side])
+    .map(([key]) => key.slice(MOOD_SEAT.length))
+
 /** The Climas asked for: the "Só de" ones pull the order too (#444). */
 const moodsOf = (form: FormData): string[] => [
   ...new Set([
     ...all(form, 'climas'),
+    ...moodSeats(form, 'include'),
     ...(sideOf(sheetOf(form), 'moods', 'include') ?? []),
   ]),
 ]
@@ -390,12 +403,21 @@ function withPeople(form: FormData) {
   return sideOf(sheetOf(form), 'people', 'include')
 }
 
+/** `values` with the seats', undefined when none. */
+const withSeats = (values: string[] | undefined, seats: string[]) => {
+  const merged = [...new Set([...(values ?? []), ...seats])]
+  return merged.length > 0 ? merged : undefined
+}
+
 /** The sheet's Restrições but Com fulano: Só de and Nada de a Clima, Só
  * de a tag, and the list filters. */
 function sheetFields(form: FormData) {
   const state = sheetOf(form)
   return {
-    noMoods: sideOf(state, 'moods', 'exclude'),
+    noMoods: withSeats(
+      sideOf(state, 'moods', 'exclude'),
+      moodSeats(form, 'exclude'),
+    ),
     onlyMoods: sideOf(state, 'moods', 'include'),
     filters: filtersOf(state),
   }

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { HouseholdDefaults } from '#/content/household-defaults'
-import { MAX_CHILD_AGE } from '#/content/session-request'
+import { MAX_CHILD_AGE, MOOD_SEAT } from '#/content/session-request'
 import type { DefaultsChoices } from '#/platform/household-defaults'
 import { DjPanel, PanelButton, usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
@@ -87,7 +87,7 @@ function MoodChips({
       <FilterFields
         groups={[{ id: MOODS, title: copy.moods, options }]}
         filters={state}
-        nameOf={moodField}
+        nameOf={() => MOOD_SEAT}
       />
     )
   const tap = (mood: string) => {

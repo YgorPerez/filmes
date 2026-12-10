@@ -120,6 +120,8 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
     // The section says what it is (#1158): there is no button to say it.
     ADJUST.title,
     DJ_PANEL.title,
+    // "Já viram?" and the rating are the Filtros' (#1294).
+    ADJUST.filters,
     SESSIONS.form.searchFold,
     SESSIONS.form.constraints,
     SESSIONS.form.rule,
@@ -128,7 +130,7 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
   expect(doc.body.textContent).not.toContain(DJ_PANEL.done)
 })
 
-it('has the list filters as boxes to check, a person asked among them, before the JavaScript (#1157)', () => {
+it('has the list filters as three-way seats, a person asked among them, before the JavaScript (#1157, #1294)', () => {
   const doc = page(
     renderToString(
       <NewSession
@@ -141,17 +143,21 @@ it('has the list filters as boxes to check, a person asked among them, before th
     ),
   )
   const adjust = doc.getElementById('ajustar')
-  const boxes = (name: string) =>
+  const seat = (name: string) =>
     [
       ...(adjust?.querySelectorAll<HTMLInputElement>(
-        `input[type="checkbox"][name="${name}"]`,
+        `input[type="radio"][name="${name}"]`,
       ) ?? []),
-    ].map((box) => [box.value, box.checked])
-  expect(boxes('genero')).toContainEqual(['Drama', false])
-  expect(boxes('sem-genero')).toContainEqual(['Drama', false])
-  // Who the link asked for is a box too, checked.
-  expect(boxes('com')).toEqual([['Q9000001', true]])
-  // The boxes post the filters: no hidden field repeats them.
+    ].map((way) => [way.value, way.checked])
+  // A value never touched has no way on: it sends nothing.
+  expect(seat('genero~Drama')).toEqual([
+    ['', false],
+    ['so', false],
+    ['sem', false],
+  ])
+  // Who the link asked for is a seat too, on "só".
+  expect(seat('com~Q9000001')).toContainEqual(['so', true])
+  // The seats post the filters: no hidden field repeats them.
   expect(adjust?.querySelector('input[type="hidden"][name="com"]')).toBeNull()
 })
 

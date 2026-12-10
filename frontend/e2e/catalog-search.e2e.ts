@@ -135,6 +135,8 @@ test('the Filtros and the tags of a new Sessão are a form', async ({
   await page.goto('/sessoes/nova')
 
   await page.getByText('Filtros', { exact: true }).last().click()
+  // A group of more than 8 values is a fold of its own (#1294).
+  await page.locator('summary', { hasText: 'Gênero' }).click()
   await box(page, 'Excluir Drama').click()
   await box(page, 'escritores').click()
   await page.getByRole('button', { name: 'Recomendar' }).click()
@@ -143,8 +145,11 @@ test('the Filtros and the tags of a new Sessão are a form', async ({
   await expect(page.getByText('tag writers · sem Drama')).toBeVisible()
 })
 
-/** A plain form's box (`Excluir Drama`): the box is drawn by its label. */
+/** A plain form's box or way (`Excluir Drama`, a three-way radio since
+ * #1294): it is drawn by its label. */
 const box = (page: Page, name: string) =>
-  page
-    .locator('label')
-    .filter({ has: page.getByRole('checkbox', { name, exact: true }) })
+  page.locator('label').filter({
+    has: page
+      .getByRole('checkbox', { name, exact: true })
+      .or(page.getByRole('radio', { name, exact: true })),
+  })

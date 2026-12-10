@@ -11,6 +11,7 @@ import {
   SESSION_PARAMS,
   listFieldsOf,
   listQueryOf,
+  triName,
   type ListOptions,
   type ListState,
 } from '#/content/list-filter-params'
@@ -59,8 +60,8 @@ const paramNames = Object.values(SESSION_PARAMS).flatMap((p) => [
   p.exclude,
 ])
 
-const nameOf = (group: string, side: 'include' | 'exclude') =>
-  SESSION_PARAMS[group as keyof typeof SESSION_PARAMS][side]
+const nameOf = (group: string) =>
+  triName(SESSION_PARAMS, group as keyof typeof SESSION_PARAMS)
 
 /** The list filters as the form posts them. */
 const Hidden = ({ state }: { state: ListState }) =>
@@ -327,6 +328,9 @@ export type AdjustProps = {
   similarLabels?: readonly string[]
   /** The Restrições, the Regra and the Série na ordem. */
   constraints: ReactNode
+  /** "Já vi?" and "Classificação", the Galeria's block, at the head of
+   * the Filtros (#1294). */
+  seenAndRating?: ReactNode
   /** Something in the sheet asks to be seen (a refusal about one of its
    * fields, a search the page came back with): it opens. */
   show?: boolean
@@ -344,6 +348,7 @@ function sheetGroups(
           ...group,
           title: LIST_FILTERS.sessionMoods,
           hint: LIST_FILTERS.sessionMoodsHint(picked),
+          stateLabel: LIST_FILTERS.sessionMoodOf,
         }
       : group.id === 'people'
         ? { ...group, title: ADJUST.people }
@@ -451,13 +456,13 @@ const uncountedOn = (groups: readonly FilterGroup[], state: ListState) =>
 
 /** The sections the jump row names: the filters and the people only
  * with a group of theirs. */
-function jumpsOf(groups: SheetGroups) {
+function jumpsOf(groups: SheetGroups, filters: boolean) {
   const jumps = new Set<(typeof JUMPS)[number]>([
     'panel',
     'similar',
     'constraints',
   ])
-  if (groups.lists.length > 0) jumps.add('filters')
+  if (filters || groups.lists.length > 0) jumps.add('filters')
   if (groups.people.length > 0) jumps.add('people')
   return jumps
 }
@@ -573,13 +578,14 @@ function Sections({
         panel={adjust.panel}
         live={live}
       />
-      {groups.lists.length > 0 && (
+      {(groups.lists.length > 0 || adjust.seenAndRating) && (
         <AdjustSection
           id={ADJUST_IDS.filters}
           title={ADJUST.filters}
           lead={live ? FILTER_SHEET.hint : undefined}
         >
-          {live ? (
+          {adjust.seenAndRating}
+          {groups.lists.length === 0 ? null : live ? (
             <>
               <div className="flex flex-col">
                 <GroupSections groups={groups.lists} sheet={sheet} />
@@ -654,7 +660,7 @@ export function Adjust(props: AdjustProps) {
         size="full"
         footer={<Foot onClose={close} />}
       >
-        <Jumps shown={jumpsOf(groups)} />
+        <Jumps shown={jumpsOf(groups, props.seenAndRating !== undefined)} />
         {body}
       </Sheet>
     </div>
