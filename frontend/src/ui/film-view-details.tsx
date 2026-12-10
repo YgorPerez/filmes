@@ -49,6 +49,8 @@ const names = (list: ReadonlyArray<{ readonly name: string }>) =>
 
 // The comma rides on the name before it, never at the start of a line
 // (#1297): the name and its comma don't break apart, the space after does.
+// The row lays this out inline (#1369): as flex items, the spaces between
+// the names collapsed ("A,B") and each name took its own line.
 function People({ list }: { list: ReadonlyArray<DetailEntity> }) {
   return list.map((person, index) => (
     <span key={person.id || person.name}>
@@ -206,9 +208,7 @@ export function FilmViewDetails({ details }: { details: FilmDetails }) {
               className="col-span-2 grid grid-cols-subgrid items-center border-b border-line py-1.5 last:border-b-0"
             >
               <dt className="text-caption text-fg-2">{label}</dt>
-              <dd className="flex min-h-8 min-w-0 flex-wrap items-center break-words">
-                {content}
-              </dd>
+              <dd className="min-w-0 py-1 break-words">{content}</dd>
             </div>
           ))}
         </dl>
