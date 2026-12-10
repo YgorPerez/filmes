@@ -1519,9 +1519,11 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     await field.fill(vetoed.id)
     await field.press('Enter')
     await expect(
-      participant.getByText(`Não entra: ${guest.name} vetou este filme`),
+      participant.getByText(`${guest.name} vetou este filme`),
     ).toBeVisible()
-    await expect(nominate).toBeDisabled()
+    await expect(
+      participant.getByRole('button', { name: / não entra$/ }),
+    ).toBeDisabled()
     await snap(participant, info, 'indicar-recusa')
     await field.fill(film.id)
     await field.press('Enter')

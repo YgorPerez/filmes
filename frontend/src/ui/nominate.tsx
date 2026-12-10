@@ -101,10 +101,10 @@ function NominateForm({
       <button
         type="submit"
         disabled={wontEnter}
-        aria-label={NOMINATE.nominateFilm(foundTitle(film).title)}
+        aria-label={NOMINATE.buttonName(foundTitle(film).title, wontEnter)}
         className={buttonVariants({ variant: 'commit' })}
       >
-        {NOMINATE.nominate}
+        {NOMINATE.buttonLabel(wontEnter)}
       </button>
     </form>
   )
