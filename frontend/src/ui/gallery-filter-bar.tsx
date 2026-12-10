@@ -16,6 +16,7 @@ import { readGalleryCount } from '#/content/gallery'
 import {
   GALLERY_PARAMS,
   LIST_GROUPS,
+  triName,
   type ListState,
 } from '#/content/list-filter-params'
 import type { GalleryView } from '#/platform/gallery'
@@ -24,13 +25,13 @@ import { buttonClass } from './ds/button-class'
 import { Select } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
 import { Icon } from './ds/icons'
-import { Segmented } from './ds/segmented'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
 import { GalleryOfferFilters } from './gallery-offer-filters'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
+import { SeenAndRating } from './seen-and-rating'
 import {
   ListFilterControls,
   useLearned,
@@ -45,7 +46,7 @@ import {
 // 250 de maior nota). Applying goes to the Galeria of the new query
 // (`onSearch`), back on the first page. Before the script runs, or with
 // none, "Filtros" is a native disclosure with a GET form to `path`: each
-// value two checkboxes, include and exclude, the address's two fields.
+// value a three-way radio (#1294), read over the address's two fields.
 
 const RATINGS = [6, 7, 7.5, 8, 8.5]
 const VOTES = [1000, 10000, 100000, 500000]
@@ -194,22 +195,27 @@ function Extras({
           {...select('votos')}
         />
       </div>
-      <Select
-        label={GALLERY.ageRating}
-        hint={GALLERY.ageRatingHint}
-        options={AGE_RATING_OPTIONS}
-        {...select('classificacao')}
+      <SeenAndRating
+        seen={
+          marks.marks
+            ? {
+                label: GALLERY.seen,
+                name: set ? undefined : 'visto',
+                options: SEEN_OPTIONS,
+                value: search.visto ?? '',
+                onChange: (value) => change({ visto: value }),
+              }
+            : undefined
+        }
+        rating={
+          <Select
+            label={GALLERY.ageRating}
+            hint={GALLERY.ageRatingHint}
+            options={AGE_RATING_OPTIONS}
+            {...select('classificacao')}
+          />
+        }
       />
-      {marks.marks && (
-        <Segmented
-          label={GALLERY.seen}
-          showLabel
-          name={set ? undefined : 'visto'}
-          options={SEEN_OPTIONS}
-          value={search.visto ?? ''}
-          onChange={(value) => change({ visto: value })}
-        />
-      )}
       <div className="flex flex-wrap gap-2">
         {marks.marks && toggle('lista', GALLERY.watchlist)}
         {marks.shelves && !set
@@ -270,8 +276,8 @@ function PlainFilters({
         <FilterFields
           groups={groups}
           filters={galleryListState(search)}
-          nameOf={(group, side) =>
-            GALLERY_PARAMS[group as keyof typeof GALLERY_PARAMS][side]
+          nameOf={(group) =>
+            triName(GALLERY_PARAMS, group as keyof typeof GALLERY_PARAMS)
           }
         />
         <div className="flex flex-wrap items-center gap-3">

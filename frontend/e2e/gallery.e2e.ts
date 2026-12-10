@@ -41,12 +41,12 @@ async function openSheet(page: Page) {
   }).toPass()
 }
 
-/** A plain form's box of a value (`Incluir Drama`): the box is drawn by
- * its label. */
+/** A plain form's way of a value (`Incluir Drama`, a three-way radio,
+ * #1294): it is drawn by its label. */
 const box = (page: Page, name: string) =>
   filters(page)
     .locator('label')
-    .filter({ has: page.getByRole('checkbox', { name }) })
+    .filter({ has: page.getByRole('radio', { name }) })
 
 /** The "Não vi" of a segmented control: its radio is hidden under the
  * label, which takes the tap. */
@@ -574,11 +574,14 @@ test.describe('without JavaScript', () => {
     await page.goto('/galeria')
 
     await page.getByText('Filtros', { exact: true }).click()
+    // A group of more than 8 values is a fold of its own (#1294).
+    await filters(page).locator('summary', { hasText: 'Gênero' }).click()
     await box(page, 'Incluir Drama').click()
     await notSeen(filters(page)).click()
     await filters(page).getByRole('button', { name: 'Aplicar filtros' }).click()
 
-    await expect(page).toHaveURL(/\/galeria\?.*genero=Drama/)
+    // Drama's own field says "só" (#1294); the Galeria reads it as genero.
+    await expect(page).toHaveURL(/\/galeria\?.*genero(~|%7E)Drama=so/)
     await expect(page).toHaveURL(/visto=nao/)
     await farolIsOut(page)
   })

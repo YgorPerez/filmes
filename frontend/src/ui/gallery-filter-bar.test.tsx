@@ -40,7 +40,7 @@ it('without the script, is a GET form to the Galeria with the address checked', 
   plain({ genero: 'Comedy', 'sem-genero': 'Horror', visto: 'nao' })
   const form = screen.getByRole('search', { name: 'Filtros', hidden: true })
   const box = (name: string) =>
-    within(form).getByRole('checkbox', { name, hidden: true })
+    within(form).getByRole('radio', { name, hidden: true })
 
   expect(form.getAttribute('action')).toBe('/galeria')
   expect(form.getAttribute('method')).toBe('get')
@@ -48,10 +48,12 @@ it('without the script, is a GET form to the Galeria with the address checked', 
   expect(box('Excluir Terror')).toHaveProperty('checked', true)
   expect(box('Excluir Drama')).toHaveProperty('checked', false)
   expect(screen.getByText('Filtros · 3', { selector: 'summary' })).toBeTruthy()
-  // Include and exclude are the address's two fields.
+  // Each value on is its own three-way field; one never touched sends
+  // nothing (#1294).
   const sent = new FormData(form as HTMLFormElement)
-  expect(sent.getAll('genero')).toEqual(['Comedy'])
-  expect(sent.getAll('sem-genero')).toEqual(['Horror'])
+  expect(sent.get('genero~Comedy')).toBe('so')
+  expect(sent.get('genero~Horror')).toBe('sem')
+  expect(sent.has('genero~Drama')).toBe(false)
   expect(sent.get('visto')).toBe('nao')
 })
 
@@ -131,13 +133,13 @@ it('says each language in lower case without "língua", and no tag another group
   )
   const form = screen.getByRole('search', { name: 'Filtros', hidden: true })
   const box = (name: string) =>
-    within(form).queryByRole('checkbox', { name, hidden: true })
+    within(form).queryByRole('radio', { name, hidden: true })
   expect(box('Incluir hindi')).toBeTruthy()
   expect(box('Incluir tâmil')).toBeTruthy()
   expect(box('Incluir língua hindi')).toBeNull()
   // "drama" is the genre's: the tags leave it to the genres.
   expect(
-    within(form).getAllByRole('checkbox', {
+    within(form).getAllByRole('radio', {
       name: /^Incluir drama$/iu,
       hidden: true,
     }),

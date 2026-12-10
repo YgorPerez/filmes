@@ -40,10 +40,14 @@ export const FILTER_SHEET = {
 
 /** The filters as a plain form, before the script runs (#989). */
 export const FILTER_FIELDS = {
-  hint: 'Marque o que incluir e o que excluir.',
-  include: 'incluir',
-  exclude: 'excluir',
-  /** The checkbox's name for the screen reader: "Incluir Drama". */
+  hint: '✓ inclui, ⊘ exclui. Toque no nome para voltar a tanto faz.',
+  /** Each way's name for the screen reader: "Incluir Drama". */
   includeOf: (label: string) => `Incluir ${label}`,
   excludeOf: (label: string) => `Excluir ${label}`,
+  anyOf: (label: string) => `Tanto faz ${label}`,
+  /** Beside a folded group's title: how many values, and how many on. */
+  folded: (n: number, on: number) =>
+    on === 0
+      ? `${number(n)} opções`
+      : `${number(n)} opções · ${on === 1 ? '1 marcada' : `${number(on)} marcadas`}`,
 }

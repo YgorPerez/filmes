@@ -23,6 +23,7 @@ import { adjustRefused } from './request-limits'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { RequestChoices } from './request-choices'
 import { PresentChild } from './present-child'
+import { SessionSeenAndRating } from './session-seen-and-rating'
 import { youngestPresent } from './youngest-present'
 import { sessionListState, withListsOf } from './session-list-state'
 import { startingTags, tagsSummary } from './tag-chips'
@@ -355,18 +356,18 @@ function EditFields({
         onChange={onData}
         show={adjustRefused(refusal)}
         similarLabels={similarLabels}
+        seenAndRating={
+          <SessionSeenAndRating
+            asked={asked}
+            child={{ people: page.people, attendees: page.attendees }}
+          />
+        }
         similar={
           <EditSimilar similar={asked.similar} films={live ? films : null} />
         }
         constraints={
           <>
-            <Constraints
-              asked={asked}
-              ours={page.ours}
-              sendHousehold
-              people={page.people}
-              attendees={page.attendees}
-            />
+            <Constraints asked={asked} ours={page.ours} sendHousehold />
             <SeriesOrder asked={asked} />
           </>
         }
