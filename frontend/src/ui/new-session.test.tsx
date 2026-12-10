@@ -209,7 +209,7 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       ['Terror', 2],
       ['tenso', 1],
       ['pra rir', 2],
-      ['Anos 90', 1],
+      ['Anos 1990', 1],
     ])
 
     expect(posted(form)).toEqual({
@@ -228,7 +228,7 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
     expect(adjustCount()).toBe(5)
     // The bar names each filter as the sheet does (#1239).
     expect(night()).toEqual(
-      expect.arrayContaining(['Drama', 'sem Terror', 'Anos 90']),
+      expect.arrayContaining(['Drama', 'sem Terror', 'Anos 1990']),
     )
   })
 

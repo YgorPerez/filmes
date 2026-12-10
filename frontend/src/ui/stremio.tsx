@@ -13,6 +13,7 @@ import { buttonClass } from './ds/button-class'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { useFetchForm } from './kit/fetch-form'
+import { FoldSection } from './kit/fold-section'
 import { Panel } from './ds/panel'
 import { Alert, PlainNotice } from './kit/status'
 import { STREMIO, STREMIO_ANSWERS, STREMIO_DONE } from './stremio.copy'
@@ -250,6 +251,9 @@ type StremioSectionProps = {
   name?: string
   panel: StremioPanel | null
   answer?: StremioAnswer
+  /** A child's page (#1299): the ficha folded while not connected, since
+   * the add-on is seldom hers to set up. */
+  folded?: boolean
 }
 
 /** Her own ficha's controls: whether she is connected, the link right
@@ -323,8 +327,26 @@ export function StremioSection({
   name,
   panel,
   answer,
+  folded = false,
 }: StremioSectionProps) {
   if (panel === null) return null
+  if (folded && !panel.connected && answer === undefined)
+    return (
+      <FoldSection
+        id="stremio"
+        title={STREMIO.title}
+        summary={STREMIO.disconnected}
+        open={false}
+      >
+        <StremioBody
+          slug={slug}
+          name={name}
+          panel={panel}
+          answer={answer}
+          lead={name === undefined ? STREMIO.lead : STREMIO.of.lead(name)}
+        />
+      </FoldSection>
+    )
   return (
     // The stub of every slip of Meu gosto (#926); its id is the page's
     // `#stremio`.
@@ -333,6 +355,26 @@ export function StremioSection({
       title={STREMIO.title}
       lead={name === undefined ? STREMIO.lead : STREMIO.of.lead(name)}
     >
+      <StremioBody slug={slug} name={name} panel={panel} answer={answer} />
+    </Panel>
+  )
+}
+
+/** What the ficha holds under its title, open or folded. */
+function StremioBody({
+  slug,
+  name,
+  panel,
+  answer,
+  lead,
+}: Omit<StremioSectionProps, 'panel' | 'folded'> & {
+  panel: StremioPanel
+  /** In the fold, which has no lead of its own. */
+  lead?: string
+}) {
+  return (
+    <>
+      {lead !== undefined && <p className="text-ink-2">{lead}</p>}
       <Answer answer={answer} />
       {panel.editable ? (
         <StremioControls
@@ -344,6 +386,6 @@ export function StremioSection({
       ) : (
         <p className="text-ink-2">{STREMIO.otherOwner}</p>
       )}
-    </Panel>
+    </>
   )
 }

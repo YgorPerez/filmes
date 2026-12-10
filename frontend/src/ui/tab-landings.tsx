@@ -61,7 +61,6 @@ export function TodayMore({
           title={today.title}
           items={[
             { href: '/sessoes', ...today.sessions },
-            { href: '/sessoes/nova', ...today.newSession },
             ...(toTell === null ? [] : [{ href: toTell, ...today.toTell }]),
           ]}
         />

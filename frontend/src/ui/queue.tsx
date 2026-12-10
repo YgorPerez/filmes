@@ -361,8 +361,8 @@ function Fold({
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
         <Icon
-          name="plus"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] group-open/fold:rotate-45 motion-reduce:transition-none"
+          name="chevron"
+          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] group-open/fold:rotate-180 motion-reduce:transition-none"
         />
       </summary>
       <div className="flex flex-col gap-lg pt-md">{children}</div>
