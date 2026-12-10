@@ -102,8 +102,7 @@ export const SESSIONS = {
       aberta: 'Sessão aberta.',
       regerada:
         'Recomendação refeita. No topo do Cartaz, o que saiu e quantos entraram.',
-      anotada:
-        'Estrelas e comentários ficaram na Sessão. Eles não mexem no gosto de ninguém.',
+      anotada: 'Resposta salva na Sessão. A lista não mudou.',
       'perguntas-gravadas':
         'Respostas salvas. O escolhido de cada par ganhou uma Nota fraca e o outro ficou como Já visto.',
       'perguntas-descartadas': 'Respostas descartadas.',
@@ -139,6 +138,10 @@ export const SESSIONS = {
     addition: (text: string) =>
       `Anotei “${text}” nesta Sessão. Para guardar um gosto,`,
     additionLink: 'vá à página da Pessoa.',
+    /** "Enviar assim" kept the acrescentar and redid nothing (#1293): only
+     * what happened. */
+    additionNoted: (text: string) =>
+      `${quoted(text)} ficou como anotação; a lista não mudou.`,
     /** The acrescentar as the Leitura do pedido read it (#200). */
     additionRead: (text: string) => `Você acrescentou “${text}”.`,
     additionAdded: (labels: readonly string[]) =>

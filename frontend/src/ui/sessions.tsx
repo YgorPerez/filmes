@@ -711,33 +711,52 @@ function pageWarnings(page: CartazPage): string[] {
   return plainWarnings(page.warnings, childMax).filter((w) => !strip.has(w))
 }
 
-/** What the last reply or the form left to say, as quiet lines: the
- * warnings, in one line (#1036), and the acrescentar, which is gosto only
- * after the Dono's yes. */
-function Said({ page }: { page: CartazPage }) {
+/** What the last reply or the form left to say: the warnings, one per
+ * line in one notice (#1293), and the acrescentar, which is gosto only
+ * after the Dono's yes. `noted`: "Enviar assim" redid nothing, and the
+ * acrescentar's line is the one thing said (#1293). */
+function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
   const warnings = pageWarnings(page)
   return (
     <>
-      {warnings.length > 0 && (
-        <p role="status" className="text-caption text-pretty text-fg-2">
-          <span className="font-semibold text-fg">
-            {SESSIONS.session.warnings}:
-          </span>{' '}
-          {warnings.join(' ')}
-        </p>
-      )}
-      {page.addition && (
-        <AdditionSaid
-          addition={page.addition}
-          reading={page.reading}
-          owner={owner}
-        />
-      )}
+      {warnings.length > 0 && <PageWarnings warnings={warnings} />}
+      {page.addition &&
+        (noted ? (
+          <Notice tone="ok">
+            {SESSIONS.session.additionNoted(page.addition)}
+          </Notice>
+        ) : (
+          <AdditionSaid
+            addition={page.addition}
+            reading={page.reading}
+            owner={owner}
+          />
+        ))}
       {!page.addition && page.reading && (
         <SentenceSaid reading={page.reading} owner={owner} />
       )}
     </>
+  )
+}
+
+/** The Avisos as a list, each on its own line (#1293). */
+function PageWarnings({ warnings }: { warnings: readonly string[] }) {
+  return (
+    <Notice>
+      <span className="block font-semibold">{SESSIONS.session.warnings}</span>
+      <span role="list" className="mt-1 block">
+        {warnings.map((warning) => (
+          <span
+            key={warning}
+            role="listitem"
+            className="ml-5 list-item list-disc text-fg-2"
+          >
+            {warning}
+          </span>
+        ))}
+      </span>
+    </Notice>
   )
 }
 
@@ -1055,6 +1074,8 @@ function SpokenNotice({
   page: CartazPage
 }) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
+  // The acrescentar's own line says what "Enviar assim" did (#1293).
+  if (notice === 'anotada' && page.addition) return null
   // Not her post that went through: who told the Session first (#1287).
   if (notice === 'ja-contada') return <ToldFirst page={page} />
   // The one look of a post that went through on the Cartaz (#1238).
@@ -1375,7 +1396,7 @@ function SessionView({
         rejection={rejection}
         failed={failed}
       />
-      <Said page={page} />
+      <Said page={page} noted={notice === 'anotada'} />
       {tonight && <TonightTop {...tonight} />}
       {/* Above the Cartaz (#543, #966): what she marks there redoes it. */}
       <SessionSeenCheck page={page} notice={notice} />

@@ -428,7 +428,7 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
   expect(imdb).toMatch(/^tt\d+$/)
   await snap(page, info, 'cartaz-escuro')
 
-  await send(page, id, 'anotada', 'Estrelas e comentários')
+  await send(page, id, 'anotada', 'A lista não mudou')
   await expect(page.getByText('Saiu da prateleira:')).toHaveCount(0)
   // The stars it was given fill its controls, never a second row (#272).
   await expect(
