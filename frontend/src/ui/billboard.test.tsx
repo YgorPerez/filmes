@@ -87,7 +87,7 @@ describe('the Recomendação warnings', () => {
     const lines = within(screen.getByRole('status')).getAllByText(/./)
     expect(lines.map((line) => line.textContent)).toEqual([
       lifted,
-      'Sem capas e sinopses por enquanto.',
+      'Capas e sinopses voltam daqui a pouco.',
     ])
   })
 

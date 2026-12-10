@@ -2,7 +2,8 @@ import type { FeedbackRefusal } from '#/content/feedback-form'
 import { ratingText } from './ds/nota'
 
 export const FEEDBACK = {
-  back: 'Voltar',
+  /** The way back names where it goes (#1358): the Sessão. */
+  back: 'Sessão',
   unavailable: 'Não deu para abrir a Sessão. O erro ficou registrado.',
 
   form: {
@@ -65,6 +66,11 @@ export const FEEDBACK = {
     openComment: 'comentar',
     submit: 'Gravar e fechar a Sessão',
     submitting: 'Salvando…',
+    /** Under Gravar while no film is marked (#1358): it stays off. */
+    pickFirst: (alone: boolean) =>
+      alone
+        ? 'Escolha o que você viu, ou “Não vi nada”, para gravar.'
+        : 'Escolha o que vocês viram, ou “Não vimos nada”, para gravar.',
     /** The bar's button asks before it records (#936). */
     confirm: 'Gravar e fechar a Sessão?',
     confirmLead:

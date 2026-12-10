@@ -603,9 +603,15 @@ describe('a Session’s page, its warnings (#1036)', () => {
       />,
     )
     expect(
-      screen.getAllByText(/Sem capas e sinopses por enquanto/u),
+      screen.getAllByText(/Capas e sinopses voltam daqui a pouco/u),
     ).toHaveLength(1)
     expect(screen.queryByText(/FILMES_/u)).toBeNull()
+  })
+
+  it('says one warning as a line, not a one-item list (#1358)', () => {
+    render(<SessionScreen page={{ ...PAGE, warnings: [noKey] }} />)
+    const line = screen.getByText('Capas e sinopses voltam daqui a pouco.')
+    expect(line.closest('ul')).toBeNull()
   })
 
   it('lists the kept films that left under their own heading (#1352)', () => {
@@ -874,6 +880,29 @@ describe('a Session’s page, a told Session', () => {
       ).toBeTruthy()
     }
     expect(screen.getAllByRole('img', { name: /^Vocês dois/ })).toHaveLength(1)
+  })
+
+  it('right after Contar, says the film told and that each Nota went in (#1358)', () => {
+    render(
+      <SessionScreen
+        notice="contada"
+        page={{
+          ...PAGE,
+          session: {
+            ...CLOSED,
+            attendees: [
+              { person: 'bruno', name: 'Bruno', owner: true },
+              { person: 'quim', name: 'Quim', owner: false },
+            ],
+            chosen: { id: 'tt9000104', title: 'As Horas Lentas' },
+          },
+          billboard: TOLD,
+        }}
+      />,
+    )
+    expect(
+      screen.getByText('Gravado: As Horas Lentas, com a nota de cada um.'),
+    ).toBeTruthy()
   })
 
   it('a told Session with its Reações: each one on the tape, the rest of the shelf folded', () => {

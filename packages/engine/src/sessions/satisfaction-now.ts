@@ -24,9 +24,9 @@ export interface PersonSatisfactionNow {
   /** Rounded to 4 places, as the Recomendação's `satisfaction`; null with
    * no reaction in her recent shared Sessions. */
   readonly satisfaction: number | null
-  /** "<nome>: 11% nas últimas Sessões (deu 2 de 10 a <filme>); Iara,
-   * 100%", with "Você" for the Dono who looks (#346); null when she is
-   * behind nobody. */
+  /** "Nas últimas noites, <nome> gostou menos (deu 2 de 10 a <filme>).
+   * A escolha puxa para o lado de <nome>.", with "você" for the Dono who
+   * looks (#346, #1358); null when she is behind nobody. */
   readonly line: string | null
 }
 

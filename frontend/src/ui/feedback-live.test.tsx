@@ -180,6 +180,23 @@ it('asks before it records: a tap on the bar alone posts nothing (#936)', async 
   expect(answered).toHaveBeenCalledOnce()
 })
 
+it('keeps Gravar off, with a line saying why, until a film is marked (#1358)', async () => {
+  const answered = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+  vi.stubGlobal('fetch', answered)
+  render(<FeedbackScreen session={PAGE.id} page={PAGE} />)
+  const user = userEvent.setup()
+
+  expect((submit() as HTMLButtonElement).disabled).toBe(true)
+  expect(submit().getAttribute('aria-describedby')).toBeTruthy()
+  expect(screen.getByText(FEEDBACK.form.pickFirst(false))).toBeTruthy()
+  form().requestSubmit()
+  expect(answered).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole('radio', { name: /O Farol de Areia/ }))
+  expect((submit() as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.queryByText(FEEDBACK.form.pickFirst(false))).toBeNull()
+})
+
 it('goes to the Sessão the post closed, through the router', async () => {
   vi.stubGlobal(
     'fetch',
