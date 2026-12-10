@@ -7,6 +7,7 @@ import { Icon } from './ds/icons'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { buttonVariants } from './kit/button-variants'
+import { useBack } from './came-from'
 import { FILM_LIST } from './film-list.copy'
 import { SocialPage } from './social-page'
 import { filmPath } from '#/content/releases-address'
@@ -44,14 +45,16 @@ export function FilmListScreen({
   /** `<Reactions>` of a public Lista. */
   reactions?: ReactNode
 }) {
+  // Where she came from (the Feed, a Perfil), else the dona's Perfil.
+  const back = useBack({
+    href: `/u/${encodeURIComponent(list.owner)}#listas`,
+    label: FILM_LIST.back(viewer === 'owner' ? null : name),
+  })
   return (
     <SocialPage
       title={list.title}
       lead={list.description ?? undefined}
-      back={{
-        href: `/u/${encodeURIComponent(list.owner)}#listas`,
-        label: `${FILM_LIST.by} ${name}`,
-      }}
+      back={back}
     >
       <div className="flex flex-col gap-3">
         <ListMeta list={list} />
