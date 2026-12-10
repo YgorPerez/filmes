@@ -161,7 +161,9 @@ export const NotHere: Story = {
     await expect(
       await canvas.findByRole('heading', { name: PHONE_SWIPE.match.alone }),
     ).toBeVisible()
-    await expect(canvas.getByText('Pequenos Milagres')).toBeVisible()
+    await expect(
+      canvas.getByText('Pequenos Milagres', { selector: 'p' }),
+    ).toBeVisible()
   },
 }
 
