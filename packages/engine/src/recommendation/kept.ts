@@ -428,22 +428,37 @@ export const droppedFilms = (
     return list
   })
 
-const KEPT_LEFT = ' saiu mesmo mantido: '
+const KEPT_LEFT = ' saiu: '
 
 /** A kept film that left: the Session says it in `dropped`. The older
- * wording (", apesar de mantido: ") still counts. */
+ * wordings (" saiu mesmo mantido: ", ", apesar de mantido: ") still
+ * count. */
 export const isKeptWarning = (warning: string): boolean =>
-  warning.includes(KEPT_LEFT) || warning.includes(', apesar de mantido: ')
+  warning.includes(KEPT_LEFT) ||
+  warning.includes(' saiu mesmo mantido: ') ||
+  warning.includes(', apesar de mantido: ')
 
-/** The warning of a kept film that left (`aviso`). */
+/** Why the film left, said of the film (#1352): the duration's "até 1h40"
+ * is "passa de 1h40", the minimum's "pelo menos 1h30" "tem menos de 1h30". */
+const leftBecause = (cause: RemovalCause): string | null => {
+  if (cause.cause === 'veto') return `Veto de ${cause.person} (${cause.text})`
+  if (cause.cause === 'constraint' && cause.label !== null) {
+    if (cause.constraint === 'duration')
+      return cause.label.replace(/^até /u, 'passa de ')
+    if (cause.constraint === 'min_duration')
+      return cause.label.replace(/^pelo menos /u, 'tem menos de ')
+  }
+  return cause.label
+}
+
+/** The warning of a kept film that left (`aviso`): "Cais 3 saiu: passa
+ * de 1h40." (#1352: only what happened; it was "saiu mesmo mantido"). */
 export const keptWarning = (
   regenerate: Regenerate,
   filmId: string,
   cause: RemovalCause,
 ): string => {
-  const why =
-    cause.cause === 'veto'
-      ? `Veto de ${cause.person} (${cause.text})`
-      : cause.label
-  return `${titleOf(regenerate, filmId)}${KEPT_LEFT}${why}`
+  const why = leftBecause(cause)
+  const title = titleOf(regenerate, filmId)
+  return why === null ? `${title} saiu.` : `${title}${KEPT_LEFT}${why}.`
 }

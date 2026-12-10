@@ -241,13 +241,13 @@ export const BILLBOARD = {
       `Não entendi ${quoted(words)}. Se enviar assim, fica só como anotação.`,
     /** The acrescentar's list filters (#1073): it does not apply them, Editar
      * o pedido does, filled with them (#1221). The words it did not take
-     * follow. */
+     * follow. Only what is true, and where to change it (#1352). */
     unreadFilters: (
       filters: readonly string[],
       words: readonly string[] = [],
     ) =>
       [
-        `Entendi ${quoted(filters)}, mas filtro só vale no pedido.`,
+        `${quoted(filters)} ${filters.length === 1 ? 'é um filtro' : 'são filtros'}: mude em Editar o pedido.`,
         words.length > 0 && `Não entendi ${quoted(words)}.`,
         'Se enviar assim, fica só como anotação.',
       ]

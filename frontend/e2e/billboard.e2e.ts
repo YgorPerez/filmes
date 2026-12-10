@@ -362,10 +362,10 @@ test(
       page.getByRole('status').filter({ hasText: redone }),
     ).toBeVisible()
     // The request as it is now: the last acrescentar, the earlier folded.
-    await expect(page.getByText('+ nada longo')).toBeVisible()
-    await expect(page.getByText('+ nada de terror')).toBeHidden()
+    await expect(page.getByText('anotação: “nada longo”')).toBeVisible()
+    await expect(page.getByText('anotação: “nada de terror”')).toBeHidden()
     await page.getByText('pedido anterior').click()
-    await expect(page.getByText('+ nada de terror')).toBeVisible()
+    await expect(page.getByText('anotação: “nada de terror”')).toBeVisible()
     await snap(page, info, 'cartaz-refeito-duas-respostas')
 
     // Back later, with no send of hers: nothing says Refeito.

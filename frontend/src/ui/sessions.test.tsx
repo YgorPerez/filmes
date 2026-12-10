@@ -607,6 +607,17 @@ describe('a Session’s page, its warnings (#1036)', () => {
     ).toHaveLength(1)
     expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
+
+  it('lists the kept films that left under their own heading (#1352)', () => {
+    const left = 'Cais 3 saiu: passa de 1h40.'
+    const other = 'só 2 passaram nas Restrições'
+    render(<SessionScreen page={{ ...PAGE, warnings: [left, other] }} />)
+    const item = screen.getByText(left)
+    const notice = item.closest('[role="status"]') as HTMLElement
+    expect(within(notice).getByText(SESSIONS.session.keptLeft)).toBeTruthy()
+    expect(within(notice).queryByText(other)).toBeNull()
+    expect(screen.getByText(other)).toBeTruthy()
+  })
 })
 
 describe('a Session’s page, Quem já viu? (#543, #966)', () => {
