@@ -37,8 +37,11 @@ export const NOMINATE = {
   failed: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
   back: 'Voltar para a lista',
   year: (year: number | null) => (year === null ? '' : ` (${year})`),
-  /** The film's line: "indicado por Iara", "indicado por você" (#935). */
-  by: (names: readonly string[]) => `indicado por ${andNames(names)}`,
+  /** The film's line: "indicado por Iara", "indicado por você" (#935);
+   * with the Climas the film is not, the Cartaz's "indicado por Iara, mas
+   * não é leve" (#937). */
+  by: (names: readonly string[], notMoods?: string) =>
+    `indicado por ${andNames(names)}${notMoods ? `, mas não é ${notMoods}` : ''}`,
   /** After her Indicação went in (#935). */
   done: (title: string) => `Pronto: ${title} está na lista, indicado por você.`,
   searching: 'Buscando…',
