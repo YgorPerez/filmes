@@ -44,15 +44,24 @@ const OTHER_UPLOAD = 'De outro site'
 const PROFILE = 'Perfil do Letterboxd'
 const RESULTS = 'O que já entrou'
 
-/** Once something came in, the forms stay open under "Importar de novo"
- * (#932); this opens them, should a fold come back. */
-async function openForms(page: Page) {
-  const again = page.getByText('Importar de novo, de outro site ou levar daqui')
-  if ((await again.count()) === 0) return
-  const open = await again.evaluate(
-    (summary) => (summary.parentElement as HTMLDetailsElement).open,
+/** Opens a fold by its summary, unless it is open or not there. */
+async function openFold(summary: Locator) {
+  if ((await summary.count()) === 0) return
+  const open = await summary.evaluate(
+    (element) => (element.parentElement as HTMLDetailsElement).open,
   )
-  if (!open) await again.click()
+  if (!open) await summary.click()
+}
+
+type Source = 'Letterboxd' | 'Trakt' | 'Outro site ou planilha'
+
+/** Opens the row of a source (#1421): right after an import the rows wait
+ * under "Importar mais", and each row opens its own steps. */
+async function openSource(page: Page, source: Source) {
+  await openFold(page.locator('summary').filter({ hasText: /^Importar mais$/ }))
+  await openFold(
+    page.locator('summary').filter({ hasText: new RegExp(`^${source}$`) }),
+  )
 }
 
 /** Sends a file through the guided Letterboxd upload, or the other sites'
@@ -64,7 +73,10 @@ async function upload(
   mimeType = 'application/zip',
   to: 'letterboxd' | 'outro' = 'letterboxd',
 ) {
-  await openForms(page)
+  await openSource(
+    page,
+    to === 'letterboxd' ? 'Letterboxd' : 'Outro site ou planilha',
+  )
   const form = page.getByRole('form', {
     name: to === 'letterboxd' ? LETTERBOXD_UPLOAD : OTHER_UPLOAD,
   })
@@ -83,7 +95,7 @@ async function upload(
 
 /** The profile's form, open. */
 async function profile(page: Page) {
-  await openForms(page)
+  await openSource(page, 'Letterboxd')
   return page.getByRole('form', { name: PROFILE })
 }
 
@@ -115,12 +127,13 @@ async function openOlgaImports(page: Page, info: TestInfo) {
   // her yes.
   await expect(section(page, 'Arquivos e perfis')).toHaveCount(0)
   await expect(section(page, RESULTS)).toHaveCount(0)
+  // Its row opens the Letterboxd steps (#1421).
+  await expect((await profile(page)).getByRole('checkbox')).toHaveCount(1)
   await expect(
     section(page, 'Do Letterboxd').getByRole('link', {
       name: 'Abrir letterboxd.com/settings/data',
     }),
   ).toHaveAttribute('href', 'https://letterboxd.com/settings/data/')
-  await expect((await profile(page)).getByRole('checkbox')).toHaveCount(1)
   await snap(page, info, 'importar-pessoa-vazia')
 }
 
@@ -152,7 +165,7 @@ async function confirmInQueue(page: Page, info: TestInfo, letterboxd: Locator) {
   await expect(wind).toContainText('Nordwind')
   await expect(lost).toContainText('Conta no gosto de Olga')
   // The Nota Olga's file gave Vento Norte, 3.5 of 5 (#932).
-  await expect(wind).toContainText('Nota 7 no Letterboxd')
+  await expect(wind).toContainText('Olga deu 7 · do Letterboxd')
   await snap(page, info, 'fila')
 
   // Something that is not a film: the queue says why, and nothing changes.
@@ -284,15 +297,10 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   await expect(section(page, RESULTS)).toContainText(
     'Trakt: 2 Notas, nenhum Já visto sem Nota e nenhum filme na watchlist',
   )
-  // The other sites stay in sight, each file field named (#932).
+  // Right after the import, the sources wait under "Importar mais"
+  // (#1421), each file field named (#932).
   await expect(
-    section(page, 'Importar de novo, de outro site ou levar daqui').getByRole(
-      'heading',
-      {
-        name: 'De outro site',
-        exact: true,
-      },
-    ),
+    page.locator('summary').filter({ hasText: /^Importar mais$/ }),
   ).toBeVisible()
   await expect(
     page.getByLabel('ZIP do Letterboxd', { exact: true }),
@@ -367,6 +375,7 @@ test('the Dono maps another CSV, sees its preview and imports it', async ({
   await loginAsBruno(page)
   await page.goto('/importar/celia')
 
+  await openSource(page, 'Outro site ou planilha')
   const form = page.getByRole('form', { name: 'Outro CSV' })
   const file = {
     name: 'planilha.csv',
