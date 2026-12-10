@@ -118,7 +118,9 @@ const noFold = async (canvasElement: HTMLElement) => {
 /** Marks a line against the film apart from one in favour (#1086). */
 const lineAgainst = async (canvasElement: HTMLElement) => {
   const against = canvasElement.querySelector('li[data-against]')
-  await expect(against?.textContent).toMatch(/^pesa contradeu 5 de 10 a Tenet/u)
+  await expect(against?.textContent).toMatch(
+    /^deu 5 de 10 a Tenet.*pesa contra/u,
+  )
   await expect(canvasElement.querySelectorAll('li[data-against]')).toHaveLength(
     1,
   )

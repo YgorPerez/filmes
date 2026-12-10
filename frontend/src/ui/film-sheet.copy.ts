@@ -5,4 +5,6 @@ export const SHEET = {
   why: 'Por que',
   /** Over the lines when they are hers alone. */
   whyYou: 'Por que pode ser para você',
+  /** Over a line that weighs against the film (#930, #1348). */
+  whyNeutral: 'O que o filmes sabe',
 } as const

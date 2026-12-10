@@ -1,7 +1,5 @@
 // The Dica's words (#1179), in PT-BR.
 
-import type { TipFilm } from '#/platform/tip'
-
 export const TIP = {
   title: 'Me dá uma dica',
   lead: 'Três toques e sai um filme para você. Nada fica gravado.',
@@ -33,13 +31,3 @@ export const TIP = {
   },
   failed: 'Não deu para escolher um filme agora. Tente de novo daqui a pouco.',
 } as const
-
-/** The Motivo in words, for her alone. */
-export function reasonText(reason: TipFilm['reason']): string | null {
-  if (reason === null) return null
-  if (reason.kind === 'taste') return 'Gente de gosto parecido com o seu gostou'
-  if (reason.name === undefined) return null
-  return reason.kind === 'film'
-    ? `Porque você gostou de ${reason.name}`
-    : `Porque você gosta de ${reason.name}`
-}

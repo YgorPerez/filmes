@@ -373,6 +373,9 @@ describe('the Cartaz by Motivo, who liked it (#272)', () => {
   })
 })
 
+/** A line of `withLines` ending in it weighs against the film. */
+const AGAINST = ' · Sentido: contra'
+
 /** The first film's Motivo is `reason`, and Bruno's `lines` come first
  * in its body, of Força `strength`; `at` is another film's Motivo and
  * lines, the same way. */
@@ -400,10 +403,12 @@ const withLines = async (
         all.splice(
           at + 2,
           0,
-          ...texts.map(
-            (text) =>
-              `     - Evidência: ${text} · Fonte: Letterboxd do Bruno, 2025-01-01 · Força: ${strength} · Tipo: nota`,
-          ),
+          ...texts.map((text) => {
+            const [said, against] = text.endsWith(AGAINST)
+              ? [text.slice(0, -AGAINST.length), AGAINST]
+              : [text, '']
+            return `     - Evidência: ${said} · Fonte: Letterboxd do Bruno, 2025-01-01 · Força: ${strength} · Tipo: nota${against}`
+          }),
         )
       }
       yield* writeSession(id, frontmatter, all.join('\n'))
@@ -597,5 +602,49 @@ describe('the Cartaz by Motivo, a title that follows the line it shows (#1220)',
     expect(model.films[0]?.lines[0]?.text).toBe(
       line.replace('filme policial', 'crime'),
     )
+  })
+})
+
+describe('the Cartaz by Motivo, a title from the lines its cards show (#1348)', () => {
+  test('her only shown line weighs against the film: the title names the link alone', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    await withLines(
+      fixture,
+      session,
+      '{kind: entity, name: Wes Anderson, people: [bruno]}',
+      [
+        `já viu${AGAINST}`,
+        'deu 9 de 10 a Rushmore (1998), também de Wes Anderson',
+      ],
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.sections[0]?.title).toBe('Dirigido por Wes Anderson')
+    expect(model.films[0]?.lines[0]?.against).toBe(true)
+  })
+
+  test('her shown line is a weak Nota below 8: the title names the film alone', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono'] })
+    await withLines(
+      fixture,
+      session,
+      '{kind: film, name: Fronteira (2008), people: [bruno]}',
+      [
+        'deu 6 de 10 a Fronteira (2008); das 500 pessoas que deram 8 ou mais a ele, 40% deram 8 ou mais a este',
+        'disse que ama Fronteira (2008); das 500 pessoas que deram 8 ou mais a ele, 40% fizeram o mesmo com este',
+      ],
+      'fraca',
+    )
+
+    const model = await fixture.ok(
+      billboardModel({ session: session.session.id }),
+    )
+
+    expect(model.sections[0]?.title).toBe('Parecidos com Fronteira (2008)')
   })
 })

@@ -32,6 +32,14 @@ describe('EvidenceText', () => {
     ).toEqual(['O Farol de Areia', 'Maré Baixa', 'Cidade de Vidro'])
   })
 
+  it('sets the first of a long list apart too (#1348)', () => {
+    expect(
+      titles(
+        'do gênero drama, como 12 filmes a que deu nota alta, entre eles Fronteira (2008), Maré Baixa (2015) e Cais (2010)',
+      ),
+    ).toEqual(['Fronteira', 'Maré Baixa', 'Cais'])
+  })
+
   it('keeps the whole text, and a line with no film as it is', () => {
     const { container } = render(
       <EvidenceText text="deu 8,5 de 10 a 50% (2011), também com Anjelica Huston" />,
