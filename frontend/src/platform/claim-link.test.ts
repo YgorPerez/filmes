@@ -122,7 +122,7 @@ test('a keeper makes the link, a new account opens it and becomes Teo', async ()
   })
 
   const back = await claim(chave)
-  expect(back.headers.get('location')).toBe('/meu-gosto')
+  expect(back.headers.get('location')).toBe('/meu-gosto?reivindicada=1')
   const session = back.headers.get('set-cookie')!.split(';')[0]!
   const owner = await auth.current(
     new Request(`${ORIGIN}/`, { headers: { cookie: session } }),

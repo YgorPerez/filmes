@@ -32,8 +32,12 @@ test('a keeper makes the link and a new e-mail claims the Pessoa', async ({
   await claimer.getByRole('link', { name: 'Entrar com Google' }).click()
   await claimer.getByLabel('E-mail').fill(`${tag}@example.org`)
   await claimer.getByRole('button', { name: 'Continuar' }).click()
-  await expect(claimer).toHaveURL(/\/meu-gosto$/)
+  await expect(claimer).toHaveURL(/\/meu-gosto\?reivindicada=1$/)
   await expect(claimer.getByText(`Nas Sessões, você é ${name}.`)).toBeVisible()
+  // Right after the claim, the way to bring her Letterboxd or Trakt (#1295).
+  await expect(
+    claimer.getByRole('link', { name: 'Trazer meu Letterboxd ou Trakt' }),
+  ).toHaveAttribute('href', '/meu-gosto/importar')
 
   // The link is spent: opened again, it says so.
   await claimer.goto(address)
