@@ -267,7 +267,7 @@ async function notesSlip(canvasElement: HTMLElement) {
     await expect(notes.queryByRole('link', { name })).toBeNull()
   // On the 1 to 10 scale she gives them on.
   await expect(region(canvasElement, PERSON.notes.title).textContent).toContain(
-    'nota 8 · 30 ago 2025 · Letterboxd (4★)',
+    'nota 8 de 10 · 30 ago 2025 · Letterboxd (4★)',
   )
 }
 
