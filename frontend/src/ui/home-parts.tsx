@@ -30,8 +30,9 @@ import { BusyLabel } from './kit/busy-label'
 
 /** The page's title, what a request gives back, and "Pedir filme", the
  * one velvet button, full width under the thumb, with the tip a quiet link
- * under it. */
-export function Ask() {
+ * under it. With tonight's Sessão above (#1417), the velvet is its way
+ * back, and this one is an outline "Pedir outra lista". */
+export function Ask({ another = false }: { another?: boolean }) {
   const { ask } = HOME
   return (
     <section aria-labelledby="pedir" className="flex flex-col gap-4">
@@ -44,10 +45,14 @@ export function Ask() {
       <p className="text-body-m text-pretty text-fg-2">{ask.lead}</p>
       <a
         href={NEW_SESSION}
-        className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
+        className={buttonClass({
+          variant: another ? 'secondary' : 'primary',
+          size: 'lg',
+          className: PAGE_ACTION,
+        })}
       >
         <DsIcon name="plus" size={20} />
-        {HOME.request}
+        {another ? HOME.requestAnother : HOME.request}
       </a>
       {/* One start on the page (#1239): the tip is a way beside it, not a
           second full-width button. */}
@@ -79,8 +84,6 @@ export function NoSession() {
   )
 }
 
-// --- the latest Sessão -----------------------------------------------------------
-
 /** Who was there, the Dono first and as "Você". */
 const attendeesOf = (s: LatestSession, person: string) => {
   const others = s.attendees.filter((a) => a.person !== person)
@@ -89,6 +92,66 @@ const attendeesOf = (s: LatestSession, person: string) => {
     ? [HOME.latest.you, ...names]
     : names
 }
+
+// --- tonight's Sessão -----------------------------------------------------------
+
+/** How many of tonight's titles the card names. */
+const TONIGHT_TITLES = 3
+
+/** Tonight's open Sessão she is in (#1417), first on the page: the day,
+ * who is in it, its first titles and the way back, the screen's one
+ * velvet button. A Dono who opened it an hour ago comes back to it, not
+ * to a second request. */
+export function TonightSession({
+  session: s,
+  person,
+  today,
+}: {
+  session: LatestSession
+  person: string
+  today: string
+}) {
+  const { latest } = HOME
+  const titles = s.recommendation.slice(0, TONIGHT_TITLES)
+  return (
+    <section
+      aria-labelledby="sessao-de-hoje"
+      className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4"
+    >
+      <div className="flex flex-col">
+        <h2 id="sessao-de-hoje" className="text-title-m">
+          {latest.tonight}
+        </h2>
+        <span className="text-caption text-fg-2">
+          {latest.when(s.date, today, attendeesOf(s, person))}
+        </span>
+      </div>
+      {titles.length > 0 && (
+        <ol
+          aria-label={latest.films}
+          className="flex flex-col gap-1 text-body-m"
+        >
+          {titles.map((film, i) => (
+            <li key={film.id} className="flex min-w-0 gap-2">
+              <span className="w-4 shrink-0 text-fg-2 tabular-nums">
+                {i + 1}
+              </span>
+              <span className="min-w-0 truncate">{film.title}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <a
+        href={sessionPath(s.id)}
+        className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
+      >
+        {latest.back}
+      </a>
+    </section>
+  )
+}
+
+// --- the latest Sessão -----------------------------------------------------------
 
 /** The film's cover slot, the same size in every row so the titles line
  * up: the poster, or the sunken tone when there is none or it fails to
