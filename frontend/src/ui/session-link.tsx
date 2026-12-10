@@ -2,8 +2,7 @@ import type { ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { sessionDay, weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
-import { AgeRating } from './age-rating'
-import { fichaRating } from './ficha-rating'
+import { FactsAgeRating } from './age-rating'
 import { Chip } from './kit/chip'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
@@ -32,7 +31,6 @@ type Film = SessionLinkView['films'][number]
 function FilmFacts({ film }: { film: Film }) {
   const { card } = film
   if (!card) return null
-  const rating = fichaRating(card.details)
   const chips = [
     ...(card.year ? [String(card.year)] : []),
     ...(card.duration ? [card.duration] : []),
@@ -46,9 +44,10 @@ function FilmFacts({ film }: { film: Film }) {
       {card.imdbRating && (
         <Chip>{PARTICIPATION.imdb(card.imdbRating, card.votesText)}</Chip>
       )}
-      {/* The ClassInd badge, else another country's converted (#1222):
-          a parent on the link sees the age without opening the film. */}
-      {rating && <AgeRating rating={rating} />}
+      {/* The ClassInd badge, else another country's converted in words
+          (#1222, #1369): a parent on the link sees the age without
+          opening the film. */}
+      <FactsAgeRating details={card.details} />
     </p>
   )
 }

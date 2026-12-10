@@ -25,3 +25,11 @@ export const FILM_DETAILS = {
 /** What a screen reader says of the ClassInd badge. */
 export const ageRatingLabel = (rating: ClassIndRating) =>
   rating === 'L' ? 'Livre' : `Classificação indicativa: ${rating} anos`
+
+/** Another country's rating beside the facts (#1369): the age and the
+ * country in words, "12 (Alemanha)", never ClassInd's coloured seal. */
+export const foreignRating = (rating: ClassIndRating, country: string | null) =>
+  `${rating === 'L' ? 'Livre' : rating} (${country ?? 'outro país'})`
+
+/** What a screen reader says before it. */
+export const foreignRatingPrefix = 'Classificação de outro país: '
