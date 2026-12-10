@@ -23,13 +23,18 @@ async function recommendWithSwipe(page: Page, count: string) {
   await openAdjust(page)
   await page.getByLabel('Quantos filmes', { exact: false }).fill(count)
   await recommendNew(page, { swipe: true })
-  await expect(page).toHaveURL(/\?feito=aberta$/u)
+  await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
   await expect(phoneSwipe(page)).toBeVisible()
   await pastTutorial(page)
 }
 
+/** Her answer on the card, once its buttons are on (they are off while
+ * a card leaves). */
+const answerButton = (page: Page, name: 'Sim' | 'Não') =>
+  phoneSwipe(page).getByRole('button', { name, exact: true, disabled: false })
+
 const vote = (page: Page, name: 'Sim' | 'Não') =>
-  phoneSwipe(page).getByRole('button', { name, exact: true }).click()
+  answerButton(page, name).click()
 
 test('two Presentes pass the phone until a match', async ({ page }) => {
   const guest = await ownPerson('Sofá')
@@ -42,8 +47,12 @@ test('two Presentes pass the phone until a match', async ({ page }) => {
   const handOff = page.getByRole('heading', {
     name: `Passe o celular para ${guest.name}`,
   })
-  for (let left = 0; left < 5 && !(await handOff.isVisible()); left++)
-    await vote(page, 'Não')
+  const no = answerButton(page, 'Não')
+  for (let left = 0; left < 5; left++) {
+    await expect(handOff.or(no)).toBeVisible()
+    if (await handOff.isVisible()) break
+    await no.click()
+  }
   await expect(handOff).toBeVisible()
   await expect(
     page.getByRole('button', { name: `${guest.name} não está aqui` }),
