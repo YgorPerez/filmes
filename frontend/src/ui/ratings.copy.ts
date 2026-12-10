@@ -1,4 +1,5 @@
 import type { RatingRefusal } from '#/content/rating-form'
+import { ratingText } from './ds/nota'
 
 const notas = (n: number) => (n === 1 ? '1 Nota' : `${n} Notas`)
 
@@ -77,9 +78,10 @@ export const RATINGS = {
   pick: 'Dar nota',
   pickLabel: (title: string) => `Dar nota a ${title}`,
   /** A film she already gave a Nota (#274). */
-  yourRating: (rating: number) => `sua nota ${rating}`,
+  yourRating: (rating: number) => `sua nota ${ratingText(rating)}`,
   /** A film found with a Nota in the draft (#923). */
-  pendingRating: (rating: number) => `nota ${rating}, ainda não salva`,
+  pendingRating: (rating: number) =>
+    `nota ${ratingText(rating)}, ainda não salva`,
   change: 'Mudar',
   changeLabel: (title: string) => `Mudar a Nota de ${title}`,
   ratedNow: (rating: number) =>

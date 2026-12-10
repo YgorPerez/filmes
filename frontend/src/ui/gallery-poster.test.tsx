@@ -75,13 +75,15 @@ it('stamps the films she has seen, with the Nota', () => {
     />,
   )
 
-  expect(within(item('O Farol de Areia')).getByText('Já vi · 10')).toBeTruthy()
+  expect(
+    within(item('O Farol de Areia')).getByText('Já vi · 10 de 10'),
+  ).toBeTruthy()
   expect(
     within(item('Sal & Ferrugem')).getByText('Já vi', { selector: 'span' }),
   ).toBeTruthy()
   expect(within(item('As Horas Lentas')).queryByText(/^Já vi ·/)).toBeNull()
   expect(seenButton('O Farol de Areia').getAttribute('aria-label')).toBe(
-    'Já vi O Farol de Areia: nota 10',
+    'Já vi O Farol de Areia: nota 10 de 10',
   )
 })
 
@@ -103,7 +105,9 @@ it('rates a film with one tap on the strip, stamps it, and Desfazer takes it bac
     ],
   ])
   expect(screen.queryByRole('group', { name: /^Nota de / })).toBeNull()
-  expect(within(item('As Horas Lentas')).getByText('Já vi · 8')).toBeTruthy()
+  expect(
+    within(item('As Horas Lentas')).getByText('Já vi · 8 de 10'),
+  ).toBeTruthy()
 
   await userEvent.click(
     within(item('As Horas Lentas')).getByRole('button', { name: 'Desfazer' }),

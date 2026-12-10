@@ -1,4 +1,5 @@
 // The words of a Pessoa's Estatísticas page (#620, map #586).
+import { ratingText } from './ds/nota'
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -107,7 +108,7 @@ export const STATS = {
     /** Her Notas of the films seen, the Séries de TV apart (#629): says
      * so, since Meu gosto counts every Nota (#923). */
     lead: (n: number, mean: number, shows = 0) =>
-      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${oneDecimal(mean).toLocaleString('pt-BR')} de 10.${showsApart(shows)}`,
+      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${ratingText(oneDecimal(mean))}.${showsApart(shows)}`,
     none: (shows = 0) => `Nenhuma Nota nos filmes vistos.${showsApart(shows)}`,
   },
   decades: {

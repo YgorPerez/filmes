@@ -1,6 +1,7 @@
 // The words of a group's Estatísticas page (#623, map #586).
 
 import type { ReportLevel } from '@filmes/engine'
+import { ratingText } from './ds/nota'
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -57,7 +58,7 @@ export const GROUP_STATS = {
     pickedBy: (names: readonly string[]) => `puxou: ${together(names)}`,
     reaction: (rating: number | null, reaction: ReportLevel | null) =>
       rating !== null
-        ? `${count(rating)} de 10`
+        ? ratingText(rating)
         : reaction === null
           ? 'sem reação'
           : { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' }[

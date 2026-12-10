@@ -1,6 +1,7 @@
 import { SPOILER } from './kit/spoiler-fold.copy'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
 import { weekdayDate } from './dates'
+import { ratingText } from './ds/nota'
 
 const entries = (n: number) => (n === 1 ? '1 entrada' : `${n} entradas`)
 
@@ -92,7 +93,7 @@ export const DIARY = {
   editing: (title: string) => `Editar ${title}`,
   seenOn: (date: string) => `visto em ${date}`,
   forgotten: 'dia não lembrado',
-  rated: (n: number) => `nota ${n}`,
+  rated: ratingText,
   rewatch: 'revisão',
   privateTag: 'só você',
   showSpoiler: SPOILER.show,

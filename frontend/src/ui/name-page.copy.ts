@@ -1,6 +1,7 @@
 import type { NameRole } from '@filmes/engine'
 
 // The words of the name page (#474).
+import { ratingText } from './ds/nota'
 export const NAME_PAGE = {
   roles: {
     director: 'Direção',
@@ -27,7 +28,7 @@ export const NAME_PAGE = {
         : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
     return line.charAt(0).toUpperCase() + line.slice(1)
   },
-  rated: (value: number) => `sua nota: ${value} de 10`,
+  rated: (value: number) => `sua nota: ${ratingText(value)}`,
   seen: 'você já viu',
   you: 'Você e este nome',
   /** Her elo weight, as a multiple of the default, in the steps' words of

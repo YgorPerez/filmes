@@ -2,6 +2,7 @@
 // lists of who follows a Perfil and whom it follows, and `/feed`.
 
 import { SPOILER } from './kit/spoiler-fold.copy'
+import { ratingText } from './ds/nota'
 
 /** "1 pessoa", "3 pessoas". */
 const people = (n: number) =>
@@ -72,8 +73,8 @@ export const FEED = {
   forgot: 'não lembra quando',
   newList: (name: string) => `${name} criou uma Lista`,
   changedList: (name: string) => `${name} mudou uma Lista`,
-  rating: (n: number) => `${n}/10`,
-  ratingLabel: (n: number) => `nota ${n} de 10`,
+  rating: ratingText,
+  ratingLabel: (n: number) => `nota ${ratingText(n)}`,
   spoiler: SPOILER.show,
   films: (n: number) =>
     `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,

@@ -1,5 +1,7 @@
 // The Galeria's rating mode's words (#569).
 
+import { ratingText } from './ds/nota'
+
 const notes = (n: number) => (n === 1 ? '1 nota' : `${n} notas`)
 
 /** "seu" when the Dono rates for herself; for another Pessoa, a neutral
@@ -32,7 +34,7 @@ export const GALLERY_RATING = {
   /** The mark on a poster with something in the draft, as the Galeria
    * writes a Já vi (#1035). */
   marked: (value: number | 'seen') =>
-    value === 'seen' ? 'Já vi' : `Já vi · ${value}`,
+    value === 'seen' ? 'Já vi' : `Já vi · ${ratingText(value)}`,
   /** What waits for Pronto: not written yet (#968). */
   pending: (ratings: number, seen: number) =>
     seen === 0

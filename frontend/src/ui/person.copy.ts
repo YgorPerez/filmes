@@ -5,6 +5,7 @@ import {
   type PersonRefusal,
 } from '#/content/person-action'
 import { PEOPLE } from './people.copy'
+import { ratingFromFive } from './ds/nota'
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
 type Strength = 'strong' | 'moderate' | 'weak' | 'guess'
@@ -461,9 +462,9 @@ export const PERSON = {
   /** An engine label in plain words: "tag: chuva" is the tag “chuva”. */
   plainLabel: (label: string) => label.replace(/^tag: (.+)$/, 'a tag “$1”'),
   /** A Nota on the 1 to 10 scale she gives it on (the rating screen, the
-   * Cartaz's Já vi): the engine keeps it from 0,5 to 5, so 4.5 is "nota 9"
+   * Cartaz's Já vi): the engine keeps it from 0,5 to 5, so 4.5 is "nota 9 de 10"
    * (#268). */
-  ratingText: (rating: number) => `nota ${tenScale(rating)}`,
+  ratingText: (rating: number) => `nota ${ratingFromFive(rating)}`,
   sourceText,
   /** Where a Nota came from, by its service on the page of the Pessoa
    * (`name`), with the stars it had there when the source rates on 5:
@@ -512,10 +513,6 @@ export const PERSON = {
  * chat, is not one to show. */
 const namesOnly = (aliases: readonly string[]) =>
   aliases.filter((alias) => alias.trim().toLowerCase() !== 'eu')
-
-/** The Nota of 0,5 to 5 the engine keeps, on the scale of 1 to 10. */
-const tenScale = (rating: number) =>
-  String(Math.round(rating * 20) / 10).replace('.', ',')
 
 /** "Vetos, Declarados e Relatos". */
 const listed = (titles: readonly string[]) =>
