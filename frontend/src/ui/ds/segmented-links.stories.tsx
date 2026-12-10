@@ -57,7 +57,7 @@ export const Scrolling: Story = {
     scroll: true,
     options: [
       { href: '#gosto', label: 'Gosto', current: true },
-      { href: '#disse', label: 'O que você disse', current: false },
+      { href: '#disse', label: 'Você disse', current: false },
       { href: '#dados', label: 'Dados e apps', current: false },
       { href: '#avisos', label: 'Avisos', current: false },
       { href: '#conta', label: 'Conta', current: false },

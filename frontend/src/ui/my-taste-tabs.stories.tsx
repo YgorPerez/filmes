@@ -40,7 +40,7 @@ export const Said: Story = {
   args: { current: 'disse' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const said = canvas.getByRole('link', { name: 'O que você disse' })
+    const said = canvas.getByRole('link', { name: 'Você disse' })
     await expect(said).toHaveAttribute('aria-current', 'page')
     await expect(said).toHaveAttribute('href', '/meu-gosto?aba=disse')
     await expect(canvas.queryByRole('link', { name: 'Ajustes' })).toBeNull()

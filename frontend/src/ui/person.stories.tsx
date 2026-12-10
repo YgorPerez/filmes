@@ -650,7 +650,7 @@ export const MyTasteSaid: Story = {
       canvas.getByRole('link', { name: PERSON.choice.link }),
     ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
     await expect(
-      canvas.getByRole('link', { name: 'O que você disse' }),
+      canvas.getByRole('link', { name: 'Você disse' }),
     ).toHaveAttribute('aria-current', 'page')
   },
 }
