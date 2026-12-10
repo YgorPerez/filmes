@@ -58,9 +58,31 @@ export const FormField: Story = {
   },
 }
 
-/** No Nota yet: "sem Nota" marked. */
+/** No Nota yet: "sem Nota" marked, outlined with its ✓ since it is only the
+ * default; a Nota she picks is the velvet of a choice (#1282). */
 export const Empty: Story = {
   args: { name: 'nota', none: 'sem Nota' },
+  play: async ({ canvasElement }) => {
+    const group = within(canvasElement).getByRole('group', {
+      name: RATING_SCALE.label,
+    })
+    const none = within(group).getByRole('radio', { name: 'sem Nota' })
+    const three = within(group).getByRole('radio', {
+      name: RATING_SCALE.option(3),
+    })
+    const fill = (radio: HTMLElement) =>
+      getComputedStyle(radio.closest('label')!).backgroundColor
+    await expect(none).toBeChecked()
+    const unmarked = fill(three)
+    await expect(fill(none)).toBe(unmarked)
+    await userEvent.click(three)
+    const velvet = fill(three)
+    await expect(velvet).not.toBe(unmarked)
+    await expect(fill(none)).toBe(unmarked)
+    await userEvent.click(none)
+    await expect(fill(three)).toBe(unmarked)
+    await expect(fill(none)).toBe(unmarked)
+  },
 }
 
 /** The group named as the screen says it, the name unseen. */

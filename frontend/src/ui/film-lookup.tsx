@@ -375,6 +375,9 @@ type TargetFieldProps = {
   /** What each film found says after its meta, asked as it comes up:
    * "vocês viram em 8 dez" on the Casa's Queremos ver (#1104). */
   describe?: Describe
+  /** Each pick of the search, or null when she lets it go: the form's
+   * submit turns velvet once there is a film (#1282). */
+  onPick?: (target: Target | null) => void
 }
 
 /** Film id → the line its result row says. */
@@ -411,6 +414,7 @@ export function TargetField({
   initial = null,
   initialGroup,
   describe,
+  onPick,
 }: TargetFieldProps) {
   const live = useHydrated()
   const film = name === 'filme'
@@ -433,6 +437,7 @@ export function TargetField({
           describe={describe}
           onPick={(target) => {
             setPicked(target)
+            onPick?.(target)
             if (target !== null) setGroup('')
           }}
         />
