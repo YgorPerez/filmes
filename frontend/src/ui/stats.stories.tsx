@@ -156,18 +156,10 @@ const calendarOfAYear = async (canvasElement: HTMLElement) => {
   ])
   await expect(table('Filmes por mês')[0]?.textContent).toBe('jan.14')
   await expect(table('Filmes por mês')).toHaveLength(12)
-  // Every ISO week of 2025, the empty ones too.
-  const weeks = [...table('Filmes por semana')].map((r) => r.textContent)
-  await expect(weeks).toHaveLength(52)
-  await expect(weeks.slice(0, 7)).toEqual([
-    '15',
-    '24',
-    '35',
-    '40',
-    '50',
-    '63',
-    '70',
-  ])
+  // No chart per week (#1428): the day heat says it.
+  await expect(
+    within(calendar).queryByRole('table', { name: 'Filmes por semana' }),
+  ).toBeNull()
   await expect(
     [...table('Filmes por dia da semana')].map((r) => r.textContent),
   ).toEqual(['seg.3', 'ter.2', 'qua.4', 'qui.1', 'sex.2', 'sáb.3', 'dom.2'])
@@ -204,7 +196,7 @@ const againstImdb = async (canvasElement: HTMLElement) => {
   const crowd = region('Contra o IMDb')
   await expect(
     within(crowd).getByText(
-      'Em 280 filmes com Nota e nota do IMDb, a Nota fica em média +0,4 da do IMDb, e 58% delas acima.',
+      'Bruno dá em média 0,4 a mais que o IMDb; em 58% dos filmes, a nota de Bruno é maior.',
     ),
   ).toBeTruthy()
   const rows = (name: string) =>

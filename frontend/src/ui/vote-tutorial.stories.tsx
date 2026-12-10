@@ -31,14 +31,18 @@ type Story = StoryObj<typeof meta>
 
 const { tutorial } = VOTES
 
-/** The first step: the card plays Sim, SIM on green. */
+/** The first step: the card plays Sim, SIM on the dimmed green; dots,
+ * read "Dica 1 de 5", say the step, never like the deck's film count. */
 export const Yes: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByRole('heading', { name: tutorial.yes.title }),
     ).toBeVisible()
-    await expect(canvas.getByText(VOTES.tutorial.of(1, 5))).toBeVisible()
+    await expect(canvas.getByText(VOTES.tutorial.of(1, 5))).toBeInTheDocument()
+    await expect(
+      canvasElement.querySelector('[data-example-card]'),
+    ).toBeVisible()
   },
 }
 

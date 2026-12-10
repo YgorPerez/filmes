@@ -3,7 +3,7 @@ import type { ShowDone } from '#/content/show-progress'
 import type { HomeData } from '#/platform/setup-guide'
 import type { ShowsView } from '#/platform/show-progress'
 import type { HomeShelves } from '#/platform/shelves'
-import { Ask, Guide, Latest, NoSession } from './home-parts'
+import { Ask, Guide, Latest, NoSession, TonightSession } from './home-parts'
 import { InstallInvite } from './install-invite'
 import { hasNotas, isFirstVisit } from './setup-steps'
 import { Shelves, ShelvesLoading, type ShelvesGoal } from './shelves'
@@ -15,7 +15,9 @@ import { TodayMore } from './tab-landings'
 // question and "Pedir filme", her Prateleiras under it (#654), the latest
 // Sessão she was in with its pending Feedback (or, with none, where it will
 // show) and her shows in progress (Continuar assistindo, #520). Before
-// all, "Como foi?" for each open Sessão from before today (#546). It ends
+// all, "Como foi?" for each open Sessão from before today (#546); then,
+// when she is in tonight's open Sessão, its card with the way back, above
+// the question, and no latest Sessão further down (#1417). It ends
 // with the list of what lives under Hoje (`TodayMore`, #987).
 //
 // Before her first Nota, and before any Sessão, the home is the setup
@@ -96,6 +98,16 @@ function FirstVisit({
   )
 }
 
+/** Tonight's open Sessão when she is among its Presentes (#1417). */
+const tonightOf = ({ latest: s, person, today }: HomeData) =>
+  s !== null &&
+  s.open &&
+  today !== null &&
+  s.date === today &&
+  s.attendees.some((a) => a.person === person)
+    ? { session: s, today }
+    : null
+
 /** Her last Sessão; with none, where it will show. */
 function LatestOrNone({ home }: { home: HomeData }) {
   const latest = home.latest
@@ -153,11 +165,19 @@ export function Home({
       />
     )
   const told = setup === null || hasNotas(setup)
+  const tonight = tonightOf(home)
   return (
     <>
       <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
         <StaleSessions sessions={home.stale} today={home.today} back="/" />
-        <Ask />
+        {tonight && (
+          <TonightSession
+            session={tonight.session}
+            person={home.person}
+            today={tonight.today}
+          />
+        )}
+        <Ask another={tonight !== null} />
         {reminder}
         {shelves && (
           <HomeShelvesRows
@@ -166,7 +186,8 @@ export function Home({
             few={setup?.fewRatings ?? false}
           />
         )}
-        <LatestOrNone home={home} />
+        {/* Tonight's card above already shows it (#1417). */}
+        {!tonight && <LatestOrNone home={home} />}
         {showRow}
         <InstallInvite />
       </main>

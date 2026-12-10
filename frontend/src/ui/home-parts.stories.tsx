@@ -11,6 +11,7 @@ import {
   Latest,
   NoSession,
   StepList,
+  TonightSession,
 } from './home-parts'
 
 const meta = { component: Ask } satisfies Meta<typeof Ask>
@@ -64,6 +65,35 @@ export const LatestSessionTonight: Story = {
     await expect(
       card.queryByRole('link', { name: 'Contar como foi' }),
     ).toBeNull()
+  },
+}
+
+/** Tonight's open Sessão, first on the home (#1417): who, the first 3
+ * titles and the way back as the one velvet button. */
+export const TonightSessionCard: Story = {
+  render: () => (
+    <TonightSession
+      session={{
+        ...LATEST,
+        recommendation: [
+          ...LATEST.recommendation,
+          { position: 3, id: 'tt3', title: 'Cais 2' },
+          { position: 4, id: 'tt4', title: 'Quermesse' },
+        ],
+      }}
+      person="bruno"
+      today="2026-11-21"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement)
+    await expect(card.getByText(/^Hoje · Você e Teo$/)).toBeVisible()
+    await expect(
+      card.getAllByRole('listitem').map((li) => li.textContent),
+    ).toEqual(['1O Farol de Areia', '2Maré Baixa', '3Cais 2'])
+    await expect(
+      card.getByRole('link', { name: 'Voltar para a Sessão' }),
+    ).toHaveAttribute('href', '/sessoes/2026-11-21-1')
   },
 }
 

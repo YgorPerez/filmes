@@ -76,8 +76,9 @@ describe('HouseholdListPanel', () => {
     )
     const items = screen.getAllByRole('listitem')
     expect(items.map((li) => li.textContent)).toEqual([
-      'Piada Pronta (2019)Teo pôs em 20 nov 2026Tirar',
-      'Jardim Suspenso (2017)Bruno pôs em 2 nov 2026Tirar',
+      // The row's quiet Tirar, then its confirmation (#1428).
+      'Piada Pronta (2019)Teo pôs em 20 nov 2026Tirar Piada ProntaTirar Piada Pronta da lista',
+      'Jardim Suspenso (2017)Bruno pôs em 2 nov 2026Tirar Jardim SuspensoTirar Jardim Suspenso da lista',
     ])
     const form = screen.getByRole('form', {
       name: 'Tirar Piada Pronta da lista',

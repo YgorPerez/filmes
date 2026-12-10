@@ -36,9 +36,12 @@ const chosenAndPulled = async (canvasElement: HTMLElement) => {
     'Iara2',
   ])
   await expect(
-    region('Mais trocados').getByText(/As Horas Lentas \(por Iara\)/, {
+    region('Mais trocados').getByText('As Horas Lentas', {
       ignore: '[aria-hidden="true"]',
     }),
+  ).toBeTruthy()
+  await expect(
+    region('Mais trocados').getAllByText('trocado por Iara')[0],
   ).toBeTruthy()
   await expect(region('Climas pedidos').getByText('leve')).toBeTruthy()
   await expect(region('Restrições pedidas').getByText('até 2h')).toBeTruthy()
@@ -109,12 +112,15 @@ const nameAndTiles = async (canvasElement: HTMLElement) => {
     ['4', 'Sessões'],
     ['3', 'contadas'],
     ['3', 'filmes escolhidos'],
-    ['1,8', 'listas por Sessão, em média'],
   ])
     await expect(
       screen.getByText(label, { selector: 'span' }).previousSibling
         ?.textContent,
     ).toBe(value)
+  // 1,8 lists a Sessão, in words (#1428).
+  await expect(
+    screen.getByText('Cada Sessão precisou, em média, de 1 refazer.'),
+  ).toBeTruthy()
 }
 
 /** Links the group’s Retrospectivas on offer (#625). */

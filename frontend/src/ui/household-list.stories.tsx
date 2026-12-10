@@ -2,7 +2,7 @@
 // see, each with who put it there and Tirar, and the Catálogo search that
 // puts more, the same as the Coleção's (#938).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { HouseholdListPanel } from './household-list'
 import { WANTED_COPY } from './household-list.copy'
 import { LIST_SECTION } from './household-list.fixture'
@@ -20,6 +20,8 @@ export const Films: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Teo pôs em 20 nov 2026')).toBeVisible()
+    // The row's Tirar is quiet; the confirmation under it removes (#1428).
+    await userEvent.click(canvas.getAllByText('Tirar')[0] as HTMLElement)
     const remove = canvas.getByRole('button', {
       name: WANTED_COPY.removeLabel('Piada Pronta'),
     })

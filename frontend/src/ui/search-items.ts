@@ -51,7 +51,7 @@ export function foundTitle(film: FilmMatch): {
   return { title, original: fold(original) === fold(title) ? null : original }
 }
 
-/** "Lia Couto · 12.345 votos": what a found film's row says under the
+/** "Lia Couto · 12 mil votos": what a found film's row says under the
  * title, the same in every Catálogo search (#924). */
 const filmMeta = (film: FilmMatch) =>
   [film.directors.join(', '), CATALOG_SEARCH.votes(film.votes)]
@@ -69,7 +69,7 @@ export function filmItem(film: FilmMatch): SearchItem {
   }
 }
 
-/** "série · 5 temporadas · 2.345 votos": a found show's row, to its page
+/** "série · 5 temporadas · 2 mil votos": a found show's row, to its page
  * (`/serie/<id>`, #529), with its small cover as a film's. */
 export function showItem(show: ShowMatch): SearchItem {
   return {

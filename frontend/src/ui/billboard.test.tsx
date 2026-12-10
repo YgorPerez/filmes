@@ -370,7 +370,7 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     expect(within(shared!).getByLabelText('Força moderada').dataset.level).toBe(
       '2',
     )
-    expect(card(1).getByText('motivo para os 2')).toBeTruthy()
+    expect(card(1).getByText('motivo para 2 de 2')).toBeTruthy()
     const [strong, without] = why(2).getAllByRole('listitem')
     expect(strong!.textContent).toBe('Você: deu 10 de 10 a Maré Baixa')
     expect(within(strong!).getByLabelText('Força forte').dataset.level).toBe(
@@ -1056,16 +1056,9 @@ describe('Enviar', () => {
     ).toBeTruthy()
   })
 
-  it('"motivo para" says what it counts and what the dots say (#1093)', () => {
+  it('"motivo para" is plain text, never a button (#1405)', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
-    const hint = card(1).getByRole('button', { name: /^motivo para os 2: / })
-    const popover = document.getElementById(
-      hint.getAttribute('popovertarget')!,
-    )!
-    expect(popover.textContent).toContain(
-      'quantos Presentes já disseram ou avaliaram algo',
-    )
-    expect(popover.textContent).toContain('três, forte')
+    expect(card(1).getByText('motivo para 2 de 2').closest('button')).toBeNull()
   })
 
   it('a poster that failed before the page came alive gives way to the title', () => {

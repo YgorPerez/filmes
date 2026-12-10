@@ -190,7 +190,8 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
   const sheet = await openAdjust(page)
-  // One scroll, a title per section, and the count over Pronto at the foot.
+  // One scroll, a title per section, and the count on the foot's button
+  // (#1424).
   const titles = await sheet.getByRole('heading').allTextContents()
   const sections = [
     'Painel',
@@ -203,9 +204,8 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   await sheet.getByRole('button', { name: /^leve/ }).click()
   await sheet.getByRole('button', { name: /^Anos 1970/ }).click()
   await sheet.getByRole('button', { name: /^Anos 1970/ }).click()
-  await expect(sheet.getByText(/^\d+ filmes?/u)).toBeVisible()
   await expect(
-    sheet.getByRole('button', { name: 'Pronto', exact: true }),
+    sheet.getByRole('button', { name: /^Usar filtros · \d+ filmes?$/u }),
   ).toBeInViewport()
   await snap(page, info, 'sessoes-nova-filtros')
   await closeAdjust(page)
@@ -339,7 +339,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   ).toBeChecked()
   await expect(nightLine(page)).toContainText('nada lento')
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
-    '120',
+    '2h',
   )
   await expect(childAge(page, '7')).toBeChecked()
   const said = notice(page)
@@ -439,7 +439,7 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await expect(page.getByText('leve · até 1h40', { exact: true })).toBeVisible()
   await expect(mood(page, 'leve')).toBeChecked()
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
-    '100',
+    '1h40',
   )
 
   // Meu gosto lists it, and takes it out.
@@ -1519,9 +1519,11 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     await field.fill(vetoed.id)
     await field.press('Enter')
     await expect(
-      participant.getByText(`Não entra: ${guest.name} vetou este filme`),
+      participant.getByText(`${guest.name} vetou este filme`),
     ).toBeVisible()
-    await expect(nominate).toBeDisabled()
+    await expect(
+      participant.getByRole('button', { name: / não entra$/ }),
+    ).toBeDisabled()
     await snap(participant, info, 'indicar-recusa')
     await field.fill(film.id)
     await field.press('Enter')
@@ -2174,7 +2176,7 @@ async function editForm(page: Page, id: string) {
     'algo bom',
   )
   await expect(form.getByLabel('Duração máxima', { exact: false })).toHaveValue(
-    '150',
+    '2h30',
   )
   return form
 }
