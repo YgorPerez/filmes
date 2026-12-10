@@ -41,8 +41,19 @@ export const ADJUST = {
   people: 'Com um diretor ou ator?',
   counting: 'Contando…',
   /** Under the genres, when the filters take out a genre a Clima of the
-   * night stands on (#1424). */
-  tooFew: (mood: string, genre: string, show: boolean) =>
-    `Você pediu ${mood}: tirar ${genre} deixa ${show ? 'poucas séries' : 'poucos filmes'}.`,
+   * night stands on and leave few (#1424): the count the foot says
+   * (#1451). */
+  tooFew: (mood: string, genre: string, n: number, show: boolean) => {
+    const noun = show
+      ? { one: 'série', many: 'séries', none: 'nenhuma série' }
+      : { one: 'filme', many: 'filmes', none: 'nenhum filme' }
+    const left =
+      n === 0
+        ? `não sobra ${noun.none}`
+        : n === 1
+          ? `sobra só 1 ${noun.one}`
+          : `sobram só ${number(n)} ${noun.many}`
+    return `Você pediu ${mood}: sem ${genre}, ${left}.`
+  },
   done: 'Pronto',
 } as const
