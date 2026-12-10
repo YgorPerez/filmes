@@ -93,16 +93,13 @@ function MoodChips({
   // them (#277); open once the Dono changed the Clima. Inside the reply's
   // card it is a fold under a rule, never a card of its own (#272).
   return (
-    <details
-      open={marks.moods !== null}
-      className="group/moods border-t border-line"
-    >
-      {/* The kit's fold (#272): the drawn +, a × while open. */}
+    <details open={marks.moods !== null} className="border-t border-line">
+      {/* The kit's fold (#272): the chevron, turned up open (#1359). */}
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-s select-none [&::-webkit-details-marker]:hidden">
         {reply.moodsOpen}
         <Icon
-          name="plus"
-          className="size-[18px] text-fg-2 transition-[rotate] group-open/moods:rotate-45 motion-reduce:transition-none"
+          name="chevron"
+          className="size-[18px] text-fg-2 transition-[rotate] [details[open]>summary>&]:rotate-180 motion-reduce:transition-none"
         />
       </summary>
       <fieldset className="flex flex-col gap-xs pb-xs">
@@ -158,10 +155,7 @@ export function ReplyBox({
     >
       {/* Visible, at the step of a page's titles: it sits among the film
           titles, and must not read below them (#277). */}
-      <h2
-        id="responder"
-        className="scroll-mt-24 text-display font-stretch-condensed"
-      >
+      <h2 id="responder" className="scroll-mt-24 font-display text-title">
         {reply.title}
       </h2>
       <label className="flex flex-col gap-xs">

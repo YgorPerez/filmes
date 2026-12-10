@@ -18,10 +18,11 @@ export const PARTICIPATION = {
       : 'Escolha o filme da noite',
     description: `Escolha o filme com ${listed(names)}. Sem login: é só tocar no seu nome.`,
   }),
-  invited: (owner: string | null, day: string) =>
+  /** Before the day, which the screen sets on one line (#1359). */
+  invited: (owner: string | null) =>
     owner
-      ? `${owner} chamou você pra escolher o filme · ${day}`
-      : `Escolha o filme da noite · ${day}`,
+      ? `${owner} chamou você pra escolher o filme · `
+      : 'Escolha o filme da noite · ',
   pick: 'Quem é você?',
   opened: 'abriu a Sessão',
   noLogin: 'Não precisa de conta. Toque no seu nome para votar.',

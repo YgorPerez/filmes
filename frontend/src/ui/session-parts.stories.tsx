@@ -51,7 +51,7 @@ type Story = StoryObj<typeof meta>
 export const WithItems: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Sex, 20 nov')).toBeVisible()
+    await expect(canvas.getByText('sex, 20 nov')).toBeVisible()
     // Her colour is her slug's, not her place in the list (#1224).
     const classOf = (testId: string, initial: string) =>
       within(canvas.getByTestId(testId)).getByText(initial).className

@@ -94,7 +94,7 @@ const rowsOfTheList = async (rows: HTMLElement[]) => {
     within(closed!).getByRole('link', { name: /Quim/ }),
   ).toHaveAttribute('href', '/sessoes/2026-11-19-quim')
   await expect(closed).toHaveTextContent('Viram Pequenos Milagres')
-  await expect(closed).toHaveTextContent('Qui, 19 nov')
+  await expect(closed).toHaveTextContent('qui, 19 nov')
   await expect(
     within(closed!).queryByRole('link', { name: 'Contar como foi' }),
   ).toBeNull()
@@ -247,7 +247,7 @@ export const Session: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Sex, 20 nov',
+      'sex, 20 nov',
     )
     // A new Session needs no notice: the Cartaz is it (#272).
     await expect(page.queryByRole('status')).toBeNull()
