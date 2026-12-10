@@ -4,6 +4,7 @@ import type { HomeData } from '#/platform/setup-guide'
 import type { ShowsView } from '#/platform/show-progress'
 import type { HomeShelves } from '#/platform/shelves'
 import { Ask, Guide, Latest, NoSession } from './home-parts'
+import { InstallInvite } from './install-invite'
 import { hasNotas, isFirstVisit } from './setup-steps'
 import { Shelves, ShelvesLoading, type ShelvesGoal } from './shelves'
 import { ShowProgress } from './show-progress'
@@ -21,7 +22,8 @@ import { TodayMore } from './tab-landings'
 // guide alone, with one call to action; the rest and "Para contar" wait
 // for her Notas (#1109). What she already has still shows under it: "Como
 // foi?" above, her Perguntas do Stremio and Continuar assistindo below
-// (#1128). From her first Nota or Sessão the home has no guide: the
+// (#1128). At the end, once, the invite to install the app on a phone's
+// browser (#1302). From her first Nota or Sessão the home has no guide: the
 // shelves' line says how many Notas are left, and the connector and the
 // skipped steps wait in Meu gosto (#1223; before, the guide came back
 // with the connector, and the home had five calls).
@@ -139,6 +141,7 @@ export function Home({
         )}
         <LatestOrNone home={home} />
         {showRow}
+        <InstallInvite />
       </main>
       {toTell !== undefined && <TodayMore toTell={told ? toTell : null} />}
     </>
