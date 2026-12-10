@@ -1,6 +1,12 @@
 // The Prateleiras the stories show (#654): the fixture's films, some with
-// a poster and some with the title on the tape.
-import type { HomeShelves, ShelfFilm } from '#/platform/shelves'
+// a poster and some with the title on the tape. Para você keeps 60 films:
+// `loadShelf` gives the ones past its first page, 12 at a time (#1479).
+import type {
+  HomeShelves,
+  ShelfFilm,
+  ShelfPageView,
+  ShelfView,
+} from '#/platform/shelves'
 import farol from './fixture-posters/tt9000101.svg?url'
 import milagres from './fixture-posters/tt9000601.svg?url'
 import deserto from './fixture-posters/tt9000701.svg?url'
@@ -27,10 +33,18 @@ const FOR_YOU = [
 export const SHELVES_DATA: HomeShelves = {
   hidden: false,
   shelves: [
-    { key: 'for_you', title: 'Para você', films: FOR_YOU },
+    {
+      key: 'for_you',
+      title: 'Para você',
+      slug: 'para-voce',
+      total: 60,
+      films: FOR_YOU,
+    },
     {
       key: 'mood',
       title: 'Leve',
+      slug: 'leve',
+      total: 3,
       films: [
         film('tt9000501', 'Barulho', 2013),
         FOR_YOU[0]!,
@@ -42,6 +56,8 @@ export const SHELVES_DATA: HomeShelves = {
       // "Para você" opens on, and the page moves them to the end (#1228).
       key: 'watchlist',
       title: 'Da sua lista',
+      slug: 'da-sua-lista',
+      total: 4,
       films: [
         FOR_YOU[0]!,
         FOR_YOU[1]!,
@@ -52,7 +68,38 @@ export const SHELVES_DATA: HomeShelves = {
     {
       key: 'bet',
       title: 'Aposta',
+      slug: 'aposta',
+      total: 1,
       films: [film('tt9000302', 'Vento Norte', 2020)],
     },
   ],
 }
+
+/** Para você's films past the ones on the home: made-up titles. */
+const MORE = Array.from({ length: 60 - FOR_YOU.length }, (_, i) =>
+  film(`tt95${String(i).padStart(5, '0')}`, `Filme ${i + 9}`, 2000 + (i % 24)),
+)
+
+/** Every film of Para você, in its order. */
+export const FOR_YOU_ALL: ReadonlyArray<ShelfFilm> = [...FOR_YOU, ...MORE]
+
+/** A page of Para você from `cursor`, as the engine serves it. */
+export const shelfPageOf = (
+  cursor: number,
+  size: number,
+  shelf: ShelfView = SHELVES_DATA.shelves[0]!,
+): ShelfPageView => {
+  const end = cursor + size
+  return {
+    key: shelf.key,
+    title: shelf.title,
+    slug: shelf.slug,
+    total: FOR_YOU_ALL.length,
+    films: FOR_YOU_ALL.slice(cursor, end),
+    next: end < FOR_YOU_ALL.length ? end : null,
+  }
+}
+
+/** The home's loader in the stories: Para você's pages, 12 at a time. */
+export const loadShelf = (slug: string, cursor: number) =>
+  Promise.resolve(slug === 'para-voce' ? shelfPageOf(cursor, 12) : null)
