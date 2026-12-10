@@ -215,8 +215,10 @@ const byWikidata = (
 const NO_YEAR = 'o export não traz o ano do filme'
 const MINISERIES =
   'minissérie (no TMDB, a série com esse título tem mais votos que qualquer filme)'
+/** Said to the Dono in the Fila: what she does, not which source failed
+ * (#1292). */
 const NOT_ASKED =
-  'o Wikidata não deu um ID do IMDb, e o TMDB ainda não respondeu: Procurar de novo, no fim da fila, pergunta outra vez'
+  'Não achamos este filme sozinhos. Busque o título ou cole o link do IMDb.'
 
 /** Resolves offline: the Dono, the TMDB id, Wikidata, what TMDB already
  * answered, the queue (`resolver`). */
