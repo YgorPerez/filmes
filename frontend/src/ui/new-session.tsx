@@ -741,11 +741,8 @@ function NewSessionForm(props: NewSessionFormProps) {
         busy={post.busy}
         child={!state.childChips}
       />
-      <Choices
-        options={options}
-        state={state}
-        programSaved={props.programSaved}
-      />
+      {/* The sentence right under who watches (#1460): "Ler" fills the
+          chips below it, so they come after it. */}
       <Sentence
         text={asked.request}
         reading={draft?.reading ?? null}
@@ -753,6 +750,11 @@ function NewSessionForm(props: NewSessionFormProps) {
         onPick={live ? films.take : undefined}
         busy={post.busy}
         owner={options.people.find((p) => p.owner)?.name}
+      />
+      <Choices
+        options={options}
+        state={state}
+        programSaved={props.programSaved}
       />
       <RequestAdjust form={props} state={state} />
       <RecommendBar
@@ -1355,7 +1357,7 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
  * the Programa's Climas and Restrições marked on top of what the Dono had
  * set; the Dono's own come last (#635). A Programa whose fields the form
  * still asks stays marked (#1103). Under each chip, what it marks, read
- * before the tap, on a phone too (#1166); the chip is the pill of a Clima
+ * before the tap, on a phone too (#1166), in one cut line, whole once marked (#1460); the chip is the pill of a Clima
  * or of the time, marked the same way. */
 function PresetChips({
   presets,
@@ -1389,7 +1391,13 @@ function PresetChips({
             <span className="text-caption font-normal">{PROGRAMS.own}</span>
           )}
         </button>
-        <p id={`${id}-${index}`} className="px-sm text-caption text-fg-2">
+        {/* One cut line under the chip (#1460), so the Programas do not
+            double the card's height; the whole of it once the chip is
+            marked, and always for the screen reader. */}
+        <p
+          id={`${id}-${index}`}
+          className={`w-full px-sm text-caption text-fg-2 ${marked ? '' : 'truncate'}`}
+        >
           {presetSummary(preset.fields)}
         </p>
       </div>
