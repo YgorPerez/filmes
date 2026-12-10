@@ -17,6 +17,7 @@ import {
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
   readSessionContext,
+  PRESENT_CHILD_SHOWN,
   UNSEEN_SHOWN,
   type SessionRequestForm,
   type SessionRequestRefusal,
@@ -62,7 +63,11 @@ import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
 import { ChildSelect, PresentChild } from './present-child'
-import type { ChildPerson } from './youngest-present'
+import {
+  type ChildPerson,
+  type YoungestChild,
+  youngestPresent,
+} from './youngest-present'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
@@ -585,10 +590,18 @@ function useRequestForm({
     startingTags(asked, options.popularTags),
   )
   const childUp = childAsked(options.presets, asked)
+  // The one child control (#1276): the chips while a child Programa
+  // holds or the request already says an age (Ler, a Casa); else the
+  // "por causa de" box.
+  const childChips = childUp !== null || typeof asked.child === 'number'
   const similarLabels = films.chosen.map((film) => film.label ?? film.id)
   const state = { asked, live, post, films, heard, today, choice, grid, panel }
   // The refs apart: the alert's and the form's.
-  return { state: { ...state, childUp, similarLabels }, alert, start }
+  return {
+    state: { ...state, childUp, childChips, similarLabels },
+    alert,
+    start,
+  }
 }
 
 type RequestForm = ReturnType<typeof useRequestForm>['state']
@@ -604,7 +617,7 @@ function Choices({
   state: RequestForm
   programSaved: boolean | undefined
 }) {
-  const { asked, childUp, post } = state
+  const { asked, childUp, childChips, post } = state
   const { fields } = state.heard
   return (
     <RequestChoices
@@ -630,8 +643,12 @@ function Choices({
         />
       }
     >
-      {childUp && (
-        <ChildAge age={typeof fields.child === 'number' ? fields.child : 0} />
+      {childChips && (
+        <ChildAge
+          age={typeof fields.child === 'number' ? fields.child : 0}
+          youngest={youngestPresent(options.people, asked.attendees ?? [])}
+          optional={childUp === null}
+        />
       )}
     </RequestChoices>
   )
@@ -674,12 +691,12 @@ function RequestAdjust({
       }
       constraints={
         <>
+          {/* The child's age is the Programa's chips or the "por causa
+              de" box, never a third control here (#1276). */}
           <Constraints
             asked={asked}
             ours={oursOf(options, asked)}
-            child={state.childUp === null}
-            people={options.people}
-            attendees={asked.attendees ?? []}
+            child={false}
           />
           <Rule options={options} asked={asked} />
           <SeriesOrder asked={asked} />
@@ -722,7 +739,7 @@ function NewSessionForm(props: NewSessionFormProps) {
         asked={asked}
         added={props.added ?? {}}
         busy={post.busy}
-        child={state.childUp === null}
+        child={!state.childChips}
       />
       <Choices
         options={options}
@@ -1285,19 +1302,46 @@ const childAsked = (presets: readonly SessionPreset[], asked: Asked) =>
   ) ?? null
 
 /** "Idade da criança mais nova" as chips, under a child Programa (#1103):
- * L, 10 and 12, and the age the form had if it is another. */
-function ChildAge({ age }: { age: number }) {
+ * L, 10 and 12, and the age the form had if it is another, in order. It
+ * is the one child control while the Programa is up or the request says
+ * an age (#1276): it starts on the youngest child marked, and says so;
+ * with no Programa, "sem criança" takes the age off. */
+function ChildAge({
+  age,
+  youngest,
+  optional,
+}: {
+  age: number
+  youngest: YoungestChild | null
+  /** No Programa holds the age: a chip takes it off. */
+  optional: boolean
+}) {
   const { form } = SESSIONS
   const ages = form.youngestAges.some((a) => a.value === age)
     ? form.youngestAges
-    : [...form.youngestAges, { value: age, label: String(age) }]
+    : [...form.youngestAges, { value: age, label: String(age) }].toSorted(
+        (a, b) => a.value - b.value,
+      )
   return (
     <fieldset className="flex flex-col gap-sm">
       <legend className="font-display text-control text-ink">
         {form.youngestAge}
       </legend>
-      <p className="text-caption text-fg-2">{form.youngestAgeLead}</p>
+      <p className="text-caption text-fg-2">
+        {youngest !== null && youngest.age === age
+          ? form.youngestAgeOf(youngest.name, age)
+          : form.youngestAgeLead}
+      </p>
       <div className={pills} role="radiogroup" aria-label={form.youngestAge}>
+        {optional && (
+          <>
+            {/* Unchecked, the age is off tonight, as the box's (#1116). */}
+            <input type="hidden" name={PRESENT_CHILD_SHOWN} value="sim" />
+            <Option type="radio" name="crianca" value="">
+              {form.childNone}
+            </Option>
+          </>
+        )}
         {ages.map(({ value, label }) => (
           <Option
             key={value}

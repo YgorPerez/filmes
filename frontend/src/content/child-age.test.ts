@@ -10,6 +10,7 @@ import {
   parseSessionRequest,
   PRESENT_CHILD,
   PRESENT_CHILD_SHOWN,
+  presetChildAge,
 } from './session-request'
 
 const form = (fields: ReadonlyArray<readonly [string, string]>) => {
@@ -72,6 +73,22 @@ describe('the "por causa de" box', () => {
     expect(
       draftOf(form([shown, [PRESENT_CHILD, '9'], ['crianca', '12']])).child,
     ).toBe(12)
+  })
+})
+
+describe('a child Programa’s age (#1276)', () => {
+  const shown = [PRESENT_CHILD_SHOWN, 'sim'] as const
+  it('starts on the box’s age, not the Programa’s L', () => {
+    expect(presetChildAge(form([shown, [PRESENT_CHILD, '9']]), 0)).toBe(9)
+  })
+  it('keeps an age the Dono picked on the chips', () => {
+    expect(
+      presetChildAge(form([shown, [PRESENT_CHILD, '9'], ['crianca', '12']]), 0),
+    ).toBe(12)
+  })
+  it('is the Programa’s with no child marked, or the box off', () => {
+    expect(presetChildAge(form([]), 0)).toBe(0)
+    expect(presetChildAge(form([shown]), 0)).toBe(0)
   })
 })
 

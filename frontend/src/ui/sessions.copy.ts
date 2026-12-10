@@ -347,6 +347,11 @@ export const SESSIONS = {
     youngestAge: 'Idade da criança mais nova',
     youngestAgeLead:
       'L deixa só os filmes livres; 10 e 12, até essa classificação.',
+    /** The lead when the chips start on a marked child's age (#1276). */
+    youngestAgeOf: (name: string, age: number) =>
+      age === 0
+        ? `A de ${name}: só filmes livres. L, 10 e 12 trocam a classificação.`
+        : `${age} anos, a idade de ${name}. L, 10 e 12 trocam a classificação.`,
     /** The chips' ages: "L" is 0, a child with no age (only "livre"). */
     youngestAges: [
       { value: 0, label: 'L' },
