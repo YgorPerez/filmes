@@ -6,22 +6,27 @@ import {
   type ReactNode,
 } from 'react'
 import { useHydrated } from '@tanstack/react-router'
+import { ratingField } from '#/content/rating-form'
 import {
   RATING_MODE_PATH,
   RATING_MODE_SEND,
   ratingModeHref,
+  seenField,
   unseenSearch,
   type RatingModeSearch,
 } from '#/content/gallery-rating'
 import type { GallerySearch } from '#/content/gallery-search'
+import { filmRatingPath } from '#/content/releases-address'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Button } from './ds/button'
+import { Select } from './ds/field'
 import { EmptyState } from './ds/empty-state'
 import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
@@ -63,7 +68,9 @@ import { RatingStrip } from './rating-strip'
 // Notas says apart the ones not written yet. The grid grows as it scrolls,
 // as the Galeria's (#894). Redrawn on the design system in #992: the way
 // back to Explorar above the title (the foot hides the tabs on the
-// phone), whose Notas and how many, then the grid of posters.
+// phone), whose Notas and how many, then the grid of posters. Without
+// the script, each cover is a link to the film page's Nota scale, or,
+// for another Pessoa, opens a form that writes hers (#1280).
 
 type Film = GalleryView['films'][number]
 
@@ -115,50 +122,151 @@ function useHidden(person: string) {
   return [new Set(parseHidden(text)), hide] as const
 }
 
+/** What a cover shows: the poster, her mark on it, title and year. */
+function PosterFace({
+  film,
+  mark,
+  open,
+}: {
+  film: Film
+  mark?: number | 'seen'
+  open: boolean
+}) {
+  return (
+    <>
+      <span className="relative block">
+        <PosterImage
+          src={film.poster}
+          title={film.title}
+          sizes={GALLERY_SIZES}
+          className={cx(
+            'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
+            open && 'outline-2 outline-offset-2 outline-brand-ink',
+          )}
+        />
+        {mark !== undefined && (
+          <SeenSeal>{GALLERY_RATING.marked(mark)}</SeenSeal>
+        )}
+      </span>
+      <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
+        {film.title}
+      </span>
+      <span className="mt-0.5 text-caption text-fg-2 tabular-nums">
+        {film.year}
+      </span>
+    </>
+  )
+}
+
+const POSTER_TAP =
+  'group flex cursor-pointer flex-col rounded-md text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink'
+
+const NOTA_OPTIONS = [
+  { value: '', label: GALLERY_RATING.plain.choose },
+  ...Array.from({ length: 10 }, (_, i) => ({
+    value: String(i + 1),
+    label: String(i + 1),
+  })),
+]
+
+/** Without the script, for another Pessoa (#1280): the cover opens her own
+ * small forms, posting to Pronto's address with her `pessoa`, a Nota or
+ * "Vi, sem nota". The film page's scale would write the Dono's. */
+function PlainRate({
+  film,
+  action,
+  name,
+}: {
+  film: Film
+  action: string
+  name: string
+}) {
+  return (
+    <details className="group/plain flex min-w-0 flex-col">
+      <summary
+        aria-label={name}
+        className={cx(
+          POSTER_TAP,
+          'list-none [&::-webkit-details-marker]:hidden',
+        )}
+      >
+        <PosterFace film={film} open={false} />
+      </summary>
+      <form method="post" action={action} className="mt-2 flex flex-col gap-2">
+        <Select
+          name={ratingField(film.id)}
+          label={GALLERY_RATING.strip(film.title)}
+          options={NOTA_OPTIONS}
+          required
+        />
+        <button
+          type="submit"
+          className={buttonClass({ variant: 'secondary', className: 'px-2' })}
+        >
+          {GALLERY_RATING.plain.save}
+        </button>
+      </form>
+      <form method="post" action={action} className="mt-1 flex">
+        <button
+          type="submit"
+          name={seenField(film.id)}
+          value="sim"
+          className={buttonClass({ variant: 'quiet', className: 'px-0' })}
+        >
+          {GALLERY_RATING.seen}
+        </button>
+      </form>
+    </details>
+  )
+}
+
+/** A cover: a tap opens the strip. Until the script runs (and without
+ * it) the strip cannot open: for herself, the cover is a link to the film
+ * page's Nota scale; for another Pessoa (`rateFor`, Pronto's address), it
+ * opens her own forms (#1280). */
 function Poster({
   film,
   mark,
   open,
   onOpen,
+  rateFor,
 }: {
   film: Film
   mark?: number | 'seen'
   open: boolean
   onOpen: () => void
+  rateFor: string | null
 }) {
+  const live = useHydrated()
   const name = GALLERY.poster(film.title, film.year)
+  if (!live && rateFor !== null)
+    return <PlainRate film={film} action={rateFor} name={name} />
+  const face = <PosterFace film={film} mark={mark} open={open} />
   return (
     <div className="flex min-w-0 flex-col">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={
-          mark === undefined ? name : `${name}, ${GALLERY_RATING.marked(mark)}`
-        }
-        onClick={onOpen}
-        className="group flex cursor-pointer flex-col rounded-md text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-      >
-        <span className="relative block">
-          <PosterImage
-            src={film.poster}
-            title={film.title}
-            sizes={GALLERY_SIZES}
-            className={cx(
-              'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
-              open && 'outline-2 outline-offset-2 outline-brand-ink',
-            )}
-          />
-          {mark !== undefined && (
-            <SeenSeal>{GALLERY_RATING.marked(mark)}</SeenSeal>
-          )}
-        </span>
-        <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
-          {film.title}
-        </span>
-        <span className="mt-0.5 text-caption text-fg-2 tabular-nums">
-          {film.year}
-        </span>
-      </button>
+      {live ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={
+            mark === undefined
+              ? name
+              : `${name}, ${GALLERY_RATING.marked(mark)}`
+          }
+          onClick={onOpen}
+          className={POSTER_TAP}
+        >
+          {face}
+        </button>
+      ) : (
+        <a
+          href={filmRatingPath(film.id)}
+          aria-label={name}
+          className={POSTER_TAP}
+        >
+          {face}
+        </a>
+      )}
     </div>
   )
 }
@@ -273,12 +381,15 @@ function Grid({
   open,
   onOpen,
   onEnd,
+  rateFor,
 }: {
   films: readonly Film[]
   draft: PendingDraft
   open: Film | null
   onOpen: (film: Film) => void
   onEnd?: () => void
+  /** Pronto's address when the Dono rates for another Pessoa. */
+  rateFor: string | null
 }) {
   return (
     <VirtualGrid
@@ -295,6 +406,7 @@ function Grid({
           mark={draft[film.id]}
           open={open?.id === film.id}
           onOpen={() => onOpen(film)}
+          rateFor={rateFor}
         />
       )}
     />
@@ -436,11 +548,13 @@ function Films({
   state,
   more,
   hasMore,
+  rateFor,
 }: {
   films: readonly Film[]
   state: ReturnType<typeof useDraft>
   more?: MorePages
   hasMore: boolean
+  rateFor: string | null
 }) {
   // The films "Não vi" took out live in this browser: until the script
   // reads them, a browser that runs it keeps the grid unseen, so a hidden
@@ -463,6 +577,7 @@ function Films({
           open={state.open}
           onOpen={state.setOpen}
           onEnd={more && !more.failed ? more.more : undefined}
+          rateFor={rateFor}
         />
       )}
       {hasMore && more && (
@@ -525,6 +640,7 @@ function RatingPage({
   )
   const [hidden, hide] = useHidden(view.person)
   const { keep, filters } = queryOf(search)
+  const action = ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)
   const go =
     onSearch &&
     ((next: GallerySearch) => {
@@ -555,13 +671,10 @@ function RatingPage({
           state={state}
           more={more}
           hasMore={gallery.more}
+          rateFor={view.self ? null : action}
         />
       </div>
-      <Foot
-        state={state}
-        action={ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)}
-        hide={hide}
-      />
+      <Foot state={state} action={action} hide={hide} />
     </Column>
   )
 }

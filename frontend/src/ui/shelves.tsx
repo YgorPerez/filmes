@@ -1,4 +1,4 @@
-import { RATINGS_PATH } from '#/content/paths'
+import { RATINGS_PATH, SHELVES_NOW_PATH } from '#/content/paths'
 import { filmPath } from '#/content/releases-address'
 import type { HomeShelves, ShelfView } from '#/platform/shelves'
 import { buttonClass } from './ds/button-class'
@@ -101,15 +101,32 @@ export function Shelves({
 }
 
 /** While the engine ranks them: the shelves' shape, and a line for the
- * screen reader. */
+ * screen reader. Without the script the rows never stream in (#1280): no
+ * shape then, but the way to the home with them drawn by the server. */
 export function ShelvesLoading() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-8 font-ui">
-      <p role="status" className="sr-only">
-        {SHELVES.loading}
-      </p>
-      <ShelfRowSkeleton />
-      <ShelfRowSkeleton />
-    </div>
+    <>
+      <div
+        aria-busy="true"
+        className="hidden flex-col gap-8 font-ui scripting:flex"
+      >
+        <p role="status" className="sr-only">
+          {SHELVES.loading}
+        </p>
+        <ShelfRowSkeleton />
+        <ShelfRowSkeleton />
+      </div>
+      <noscript>
+        <p className="flex flex-col items-start gap-3 font-ui text-body-m text-fg-2">
+          {SHELVES.noScript}
+          <a
+            href={SHELVES_NOW_PATH}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {SHELVES.noScriptLink}
+          </a>
+        </p>
+      </noscript>
+    </>
   )
 }
