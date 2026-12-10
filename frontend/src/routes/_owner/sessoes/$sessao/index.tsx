@@ -2,8 +2,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
   notFound,
+  useHydrated,
+  useRouter,
   useRouterState,
 } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import {
   isNoteToken,
   isReplyRefusal,
@@ -28,6 +31,10 @@ import {
 } from '#/ui/session-queries'
 import type { Surprise } from '#/ui/session-surprise'
 import { pendingShape } from '#/ui/page-pending'
+import { phoneVotesPath, readPhoneDeck } from '#/content/phone-swipe'
+import { forgetPhoneAsk, phoneAsked } from '#/ui/phone-ask'
+import { PhoneLoading, PhoneSwipe } from '#/ui/phone-swipe'
+import type { TurnPost } from '#/ui/phone-turns'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
 
@@ -218,6 +225,9 @@ function SessionRoute() {
           : null
       }
     >
+      {page && page !== 'unknown' && (
+        <PhoneSwipeOver session={sessao} page={page} />
+      )}
       <SessionScreen
         page={page}
         notice={search.feito}
@@ -230,5 +240,77 @@ function SessionRoute() {
         surprise={surprise}
       />
     </CardWanted.Provider>
+  )
+}
+
+/** The same-phone swipe's first deck of `session` (#1482), never kept
+ * for another time; each next batch is read apart. */
+const phoneDeckQuery = (session: string) => ({
+  queryKey: ['sessao', 'celular', session],
+  queryFn: () => readPhoneDeck({ data: session }),
+  staleTime: Infinity,
+  gcTime: 0,
+})
+
+/** One turn's answers to `/sessoes/<id>/escolher`, as the link's deck
+ * posts them; false when they were not kept. */
+async function sendTurn(
+  session: string,
+  post: TurnPost & { rewatch: string[] },
+): Promise<boolean> {
+  const form = new FormData()
+  form.set('presente', post.person)
+  const fields = [
+    ['sim', post.yes],
+    ['nao', post.no],
+    ['gostei', post.like],
+    ['naogostei', post.dislike],
+    ['nuncamais', post.never],
+    ['reveria', post.rewatch],
+  ] as const
+  for (const [name, films] of fields)
+    for (const film of films) form.append(name, film)
+  const sent = await fetch(phoneVotesPath(session), {
+    method: 'POST',
+    body: form,
+  }).catch(() => null)
+  return sent?.ok ?? false
+}
+
+/** Recomendar's swipe over the new Cartaz (#1482): only right after Nova
+ * Sessão opened it (`phoneAsked`), for a Dono among its Presentes, while
+ * tonight's film is not confirmed. Leaving it reads the Cartaz again,
+ * which the turns' Votos may have redone. */
+function PhoneSwipeOver({
+  session,
+  page,
+}: {
+  session: string
+  page: NonNullable<Exclude<SessionPageData, 'unknown'>>
+}) {
+  const [on, setOn] = useState(() => phoneAsked(session))
+  const live = useHydrated()
+  const router = useRouter()
+  const asked =
+    on && live && !!page.voteLink && !page.billboard?.tonight?.confirmed
+  const deck = useQuery({ ...phoneDeckQuery(session), enabled: asked })
+  useEffect(() => {
+    if (on) forgetPhoneAsk()
+  }, [on])
+  const close = () => {
+    setOn(false)
+    void router.invalidate()
+  }
+  // Nothing to swipe after all (`null`): the Cartaz alone.
+  if (!asked || deck.data === null || deck.isError) return null
+  if (!deck.data) return <PhoneLoading close={close} />
+  return (
+    <PhoneSwipe
+      deck={deck.data}
+      session={session}
+      send={(post) => sendTurn(session, post)}
+      more={() => readPhoneDeck({ data: session })}
+      close={close}
+    />
   )
 }
