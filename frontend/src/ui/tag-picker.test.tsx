@@ -9,6 +9,7 @@ import { parseSessionRequest } from '#/content/session-request'
 import { ADJUST } from './adjust.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { NewSession } from './new-session'
+import { goTo } from './new-session.fixture'
 import { SESSIONS } from './sessions.copy'
 import { TAG_PICKER } from './tag-picker.copy'
 import { POPULAR_TAGS } from './tag-picker.fixture'
@@ -57,6 +58,8 @@ const field = () => screen.getByRole('searchbox', { name: TAG_PICKER.label })
 it('adds a tag the search finds, by its pt-BR label, and it pulls', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
+  // In the summary's Ajuste fino (#1480).
+  await goTo(user, 'resumo')
   await user.click(screen.getByRole('button', { name: ADJUST.title }))
   await user.type(field(), 'loop{Enter}')
   const result = await screen.findByRole('button', {
