@@ -37,7 +37,7 @@ import { askedParts } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
 import { SessionQr } from './session-qr'
-import { Dropped, Legend, RedoneToast } from './billboard-top'
+import { Dropped, focusInToast, Legend, RedoneToast } from './billboard-top'
 import {
   BillboardPanel,
   BillboardPanelSummary,
@@ -411,13 +411,13 @@ function useRedone(
 ) {
   const [state, setState] = useState<{
     version: number
-    toast: 'shown' | 'closed' | 'why'
+    toast: 'shown' | 'closed' | 'why' | 'focus'
   }>({ version: billboard.version, toast: 'shown' })
   const toast = state.version === billboard.version ? state.toast : 'shown'
-  const set = (next: 'closed' | 'why') =>
+  const set = (next: 'closed' | 'why' | 'focus') =>
     setState({ version: billboard.version, toast: next })
   // Her next send closes it: what it said is about the list she answers.
-  if (busy && toast === 'shown') set('closed')
+  if (busy && toast === 'shown') set(focusInToast() ? 'focus' : 'closed')
   const scripted = useSyncExternalStore(
     noStore,
     () => true,
@@ -430,11 +430,14 @@ function useRedone(
         key={billboard.version}
         billboard={billboard}
         since={since}
-        onClose={() => set('closed')}
+        onClose={(focused) => set(focused ? 'focus' : 'closed')}
         onWhy={() => set('why')}
       />
     ) : null,
-    line: justSent && !shown ? { since, why: toast === 'why' } : null,
+    line:
+      justSent && !shown
+        ? { since, why: toast === 'why', focus: toast === 'focus' }
+        : null,
   }
 }
 
@@ -453,7 +456,7 @@ function PageTop({
   billboard: BillboardModel
   /** Right after her own Enviar, what changed since the version she
    * answered (#1092); null otherwise: the line does not stay. */
-  redone: { since?: number; why: boolean } | null
+  redone: { since?: number; why: boolean; focus: boolean } | null
   shelf: ReactNode
   after: ReactNode
   request: boolean
@@ -488,6 +491,7 @@ function PageTop({
             billboard={billboard}
             since={redone.since}
             why={redone.why}
+            focus={redone.focus}
           />
         )}
       </div>

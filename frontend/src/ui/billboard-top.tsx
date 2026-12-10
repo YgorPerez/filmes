@@ -77,27 +77,40 @@ export function Legend({
  * one line ("Refeito: 2 saíram, 2 novos."), with why each film left
  * behind "por quê", the title in the clerk's hand. Nothing on a first
  * version. `why`: the toast's "por quê" brought her here (#1217), so the
- * fold comes open, in view, with the focus on it. */
+ * fold comes open, in view, with the focus on it. `focus`: the toast
+ * closed with the focus in it (#1286), so the focus comes to the line,
+ * where the toast's words still are, never lost to the page. */
 export function Dropped({
   billboard,
   since,
   why = false,
+  focus = false,
 }: {
   billboard: BillboardModel
   since?: number
   why?: boolean
+  focus?: boolean
 }) {
   const { left, dropped, arrived } = redoneSince(billboard, since)
-  const fold = useRef<HTMLElement>(null)
+  const fold = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    if (!why) return
-    fold.current?.scrollIntoView({ block: 'center' })
-    fold.current?.focus({ preventScroll: true })
-  }, [why])
+    if (why) fold.current?.scrollIntoView({ block: 'center' })
+    if (why || focus) fold.current?.focus({ preventScroll: true })
+  }, [why, focus])
   if (left === 0 && arrived === 0) return null
   const line = BILLBOARD.redone(left, arrived)
   if (dropped.length === 0)
-    return <p className="text-caption text-fg-2">{line}</p>
+    return (
+      <p
+        ref={(p) => {
+          fold.current = p
+        }}
+        tabIndex={-1}
+        className="text-caption text-fg-2 outline-none"
+      >
+        {line}
+      </p>
+    )
   return (
     <details open={why || undefined} className="text-caption text-fg-2">
       <summary
@@ -139,7 +152,8 @@ export function RedoneToast({
 }: {
   billboard: BillboardModel
   since?: number
-  onClose: () => void
+  /** `focused`: the focus was in the toast as it closed (#1286). */
+  onClose: (focused: boolean) => void
   onWhy: () => void
 }) {
   const { left, dropped, arrived } = redoneSince(billboard, since)
@@ -150,9 +164,13 @@ export function RedoneToast({
         message={BILLBOARD.redone(left, arrived)}
         action={dropped.length > 0 ? BILLBOARD.redoneWhy : undefined}
         onAction={onWhy}
-        onClose={onClose}
+        onClose={() => onClose(focusInToast())}
         closeAfter={REDONE_MS}
       />
     </ToastRegion>
   )
 }
+
+/** Whether the focus is in a toast's region, the region itself included. */
+export const focusInToast = () =>
+  document.activeElement?.closest('.ds-toast-region') != null
