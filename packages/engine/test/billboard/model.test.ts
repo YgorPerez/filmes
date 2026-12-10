@@ -857,7 +857,7 @@ describe('the Cartaz model', () => {
     ])
   })
 
-  test("a Presente's colour is her slug's, whatever the order (#1224)", () => {
+  test("a Presente's colour is her slug's, the same in every group that holds her (#1224, #1371)", () => {
     const colorsOf = (attendees: string[]) =>
       new Map(
         billboardPeople(attendees, new Map(), null).map((p) => [
@@ -868,11 +868,16 @@ describe('the Cartaz model', () => {
     const group = ['bruno', 'iara', 'quim', 'teo', 'ana', 'vera']
     const forward = colorsOf(group)
     expect(colorsOf(group.toReversed())).toEqual(forward)
-    expect(new Set(forward.values()).size).toBe(group.length)
     expect([...forward.values()].every((c) => c >= 1 && c <= 6)).toBe(true)
-    expect(colorsOf(['iara', 'bruno']).get('bruno')).toBe(
-      colorsOf(['bruno', 'iara']).get('bruno'),
-    )
+    // The couple alone, as a Casa, and with others whose colours collide
+    // with each other: everyone keeps the colour the big group gave her.
+    for (const other of [
+      ['iara', 'bruno'],
+      ['vera', 'bruno', 'ana', 'quim', 'iara'],
+      ['ana', 'teo'],
+    ])
+      for (const [slug, color] of colorsOf(other))
+        expect(color).toBe(forward.get(slug))
   })
 })
 
