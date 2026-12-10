@@ -75,6 +75,7 @@ export {
   OFFER_TYPES,
   type OfferType,
 } from './catalog/browse-streaming.ts'
+export { type BrowsePerson } from './catalog/browse-people.ts'
 export {
   LIST_FILTER_FIELDS,
   listFiltersLabel,
