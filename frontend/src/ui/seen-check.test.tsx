@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { LinkSeenCheck, SeenCheck } from './seen-check'
 import { SEEN_CHECK, VOCE } from './seen-check.copy'
-import { IARA, TEO } from './seen-check.fixture'
+import { IARA, ROSA, TEO } from './seen-check.fixture'
 
 afterEach(cleanup)
 
@@ -156,4 +156,37 @@ it('on a Cartaz with one Presente to ask, names her, never “cada um” (#1354)
   expect(screen.getByText(/^Toque nos filmes que Teo já viu\./u)).toBeTruthy()
   rerender(<SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" />)
   expect(screen.getByText(/que cada um já viu/u)).toBeTruthy()
+})
+
+it('folds two films of a saga into one cover that posts the whole saga, unchecked ones out (#1491)', async () => {
+  const user = userEvent.setup()
+  render(<SeenCheck people={[ROSA]} action="/sessoes/s/vistos" />)
+  const form = screen.getByRole<HTMLFormElement>('form', {
+    name: SEEN_CHECK.legend('Rosa'),
+  })
+  // Two films and one saga cover in place of Cais and Cais 4.
+  expect(within(form).queryByRole('checkbox', { name: /^Cais/u })).toBeNull()
+  const cover = within(form).getByRole('checkbox', {
+    name: SEEN_CHECK.saga('Trilogia do Cais', 4),
+  })
+  expect(within(form).getAllByRole('checkbox')).toHaveLength(3)
+  await user.click(cover)
+  // The whole saga, checked; Cais 2, already seen, is not posted.
+  const posted = () => new FormData(form).getAll('filme')
+  expect(posted()).toEqual(['tt9016501', 'tt9016503', 'tt9016504'])
+  expect(within(form).getByText(SEEN_CHECK.marked(3))).toBeTruthy()
+  expect(
+    within(form).getByRole('checkbox', { name: /Cais 2/u }),
+  ).toHaveProperty('disabled', true)
+  await user.click(within(form).getByRole('checkbox', { name: /Cais 3/u }))
+  expect(posted()).toEqual(['tt9016501', 'tt9016504'])
+  expect(
+    within(form).getByRole('link', { name: SEEN_CHECK.sagaTile(2, 3) }),
+  ).toBeTruthy()
+  await user.click(
+    within(form).getByRole('checkbox', { name: /O Farol de Areia/u }),
+  )
+  expect(posted()).toEqual(['tt9000101', 'tt9016501', 'tt9016504'])
+  await user.click(cover)
+  expect(posted()).toEqual(['tt9000101'])
 })

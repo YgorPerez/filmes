@@ -67,7 +67,23 @@ async function seenCheckOfLink(
       .filter((f) => f.mine !== null || f.nomination?.yours)
       .map((f) => f.id),
   )
-  return { ...own, films: own.films.filter((f) => !answered.has(f.id)) }
+  return withoutFilms(own, answered)
+}
+
+/** `person` without the films of `answered`: a saga cover keeps the films
+ * of it still in her grid, and needs 2 of them (#1491). */
+function withoutFilms(
+  person: SeenCheckPerson,
+  answered: ReadonlySet<string>,
+): SeenCheckPerson {
+  return {
+    ...person,
+    films: person.films.filter((f) => !answered.has(f.id)),
+    sagas: person.sagas.flatMap((saga) => {
+      const listed = saga.listed.filter((id) => !answered.has(id))
+      return listed.length < 2 ? [] : [{ ...saga, listed }]
+    }),
+  }
 }
 
 const field = (form: FormData, name: string) => {
