@@ -96,6 +96,12 @@ const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
     { acao: 'vetar', texto: 'nada bobo', alvo: '', grupo: 'silly_comedy' },
     { kind: 'veto', text: 'nada bobo', target: 'silly_comedy', group: true },
   ],
+  // Without the phrase, the Veto says "nunca mais", as on the film's page
+  // (#1275).
+  [
+    { acao: 'vetar', texto: '', alvo: 'Q9001801' },
+    { kind: 'veto', text: 'nunca mais', target: 'Q9001801', group: false },
+  ],
   [
     { acao: 'ajustar', elo: 'cast', nivel: 'none' },
     { kind: 'adjust', link: 'cast', level: 'none' },
@@ -203,7 +209,6 @@ describe('parseAction', () => {
     { acao: 'visto', filme: 'Q9001801' },
     { acao: 'visto', filme: 'tt1', nota: '7' },
     { acao: 'vetar', texto: 'x', alvo: '' },
-    { acao: 'vetar', texto: '', alvo: 'Q1' },
     { acao: 'vetar', texto: 'x', alvo: 'Q1', grupo: 'slow' },
     { acao: 'ajustar', elo: 'cast', nivel: 'muito' },
     { acao: 'pular' },
