@@ -295,6 +295,7 @@ function Card({
 }) {
   const title = QUEUE.item(item.name, item.year)
   const headingId = `fila-${item.id}`
+  const lost = item.candidates.length === 0
   return (
     <li>
       <section
@@ -323,8 +324,12 @@ function Card({
           <Suggestions item={item} first={first} />
         )}
         {/* One fold for the other ways: the Catálogo, then the link
-            (#274). */}
-        <Fold summary={QUEUE.search} open={search !== null}>
+            (#274). Without a suggestion it is the only way, so it opens
+            and asks the question (#1292). */}
+        <Fold
+          summary={lost ? QUEUE.which : QUEUE.search}
+          open={lost || search !== null}
+        >
           <FindInCatalog item={item} title={title} search={search} />
           <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
             <p className="font-display text-field-label">{QUEUE.link}</p>
