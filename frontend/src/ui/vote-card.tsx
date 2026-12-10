@@ -144,12 +144,11 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
       load={top ? 'priority' : 'eager'}
       fallback={
         // A long word wraps whole inside the card, never cut at its edge
-        // (#1105).
-        <span
-          aria-hidden="true"
-          className="mb-[40%] max-w-full min-w-0 px-2xl text-display font-stretch-condensed text-balance text-fg-2"
-        >
-          {film.title}
+        // (#1105) nor broken inside (#1426): the type follows the card.
+        <span aria-hidden="true" className="@container mb-[40%] w-full">
+          <span className="card-title block px-2xl font-stretch-condensed text-balance text-fg-2">
+            {film.title}
+          </span>
         </span>
       }
     />

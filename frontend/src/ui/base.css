@@ -183,6 +183,17 @@
   word-spacing: 0.12em;
 }
 
+/* The title written on a poster-less vote card: display type on a phone's
+ * card, down to the title size on a small phone's, so its longest word
+ * fits whole between the margins and never breaks inside (#1426). Sized
+ * by the card (the nearest `@container`). */
+@utility card-title {
+  font-size: clamp(var(--text-title-l), 9cqi, var(--text-display));
+  line-height: var(--text-display--line-height);
+  font-weight: var(--text-display--font-weight);
+  letter-spacing: var(--text-display--letter-spacing);
+}
+
 /* One frame across the tabs (#1360): from 900px the bar, the footer and the
  * wide pages sit in the 1040px column, so a page in the 720px one starts
  * on its left edge instead of centring under it, and switching tabs never
