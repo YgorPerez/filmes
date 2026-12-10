@@ -27,7 +27,7 @@ import { FilmSheet } from './film-sheet'
 import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
 import { REWATCH } from './billboard-rewatch.copy'
-import { ArrivedLater, LinkFilmList, VotedActions } from './session-link'
+import { LinkFilmList, VotedOptions } from './session-link'
 import { VOTES } from './session-votes.copy'
 import { NeverAgainButton } from './never-again'
 import { NEVER_AGAIN } from './never-again.copy'
@@ -1732,15 +1732,12 @@ function VoteResults({
   const unvoted = deck.films.filter((f) => !f.mine).length
   return (
     <div className="flex flex-col gap-lg">
+      {/* Under "Votos enviados", the same status the link's list opens
+          with on her return (#1355). */}
+      <p className="text-fg-2">{VOTES.after}</p>
       <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
         {VOTES.lineup}
       </h2>
-      {sent && <p className="text-fg-2">{VOTES.after}</p>}
-      {/* Films that came in after her Votos: an extra she may skip
-          (#939), before the list, in sight on a phone. */}
-      {unvoted > 0 && unvoted < deck.films.length && (
-        <ArrivedLater unvoted={unvoted} deck={links.deck} />
-      )}
       <LinkFilmList
         films={deck.films}
         left={deck.left}
@@ -1750,11 +1747,13 @@ function VoteResults({
         <p className="text-caption text-fg-2">{VOTES.stale(deck.stale)}</p>
       )}
       {deck.films.length > 0 && (
-        <VotedActions
+        <VotedOptions
           owner={owner}
           dona={dona}
-          questions={links.questions}
-          revote={links.revote}
+          // Films that came in after her Votos: an extra she may skip
+          // (#939), one row of the "Se quiser" (#1355).
+          unvoted={unvoted < deck.films.length ? unvoted : 0}
+          links={links}
         />
       )}
     </div>
@@ -1821,13 +1820,13 @@ function screenOf(
 function screenTitle(
   screen: ReturnType<typeof screenOf>,
   deck: VoteDeck | null,
-  sent: boolean,
   erro: VoteRefusal | undefined,
 ) {
   if (screen === 'stuck' && (erro === 'falha' || erro === 'regerar'))
     return VOTES.stuck[erro]
   if (screen === 'vote' || !deck) return VOTES.title
-  return sent ? VOTES.sent : VOTES.voted
+  // One heading once her Votos are in, just sent or not (#1355).
+  return VOTES.sent
 }
 
 /** The way back to the link's film list, when there is a link. */
@@ -1964,7 +1963,7 @@ export function VoteScreen({
         id="votar"
         className="text-display font-stretch-condensed text-balance"
       >
-        {stepTitle(step) ?? screenTitle(screen, deck, sent, erro)}
+        {stepTitle(step) ?? screenTitle(screen, deck, erro)}
       </h1>
       {status}
     </>

@@ -97,7 +97,9 @@ const afterHerVotos = async (canvasElement: HTMLElement) => {
 const everyFilmVoted = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   await expect(screen.getAllByText(PARTICIPATION.mine('yes'))).toHaveLength(3)
-  await expect(screen.getByText(PARTICIPATION.voted)).toBeTruthy()
+  await expect(
+    screen.getByRole('heading', { level: 1, name: VOTES.sent }),
+  ).toBeTruthy()
   await expect(linkOf(canvasElement, VOTES.revote).getAttribute('href')).toBe(
     VOTE.revote,
   )
@@ -178,11 +180,21 @@ export const Films: Story = {
 /** After her Votos: she is done; the film that came in later is an
  * optional extra, not the orange button (#939). */
 export const AfterVoting: Story = {
-  args: { view: VOTED },
+  args: {
+    view: VOTED,
+    invites: {
+      nominate: { href: '/participar/indicar?sessao=s&chave=k&presente=iara' },
+      taste: '/participar/importar?sessao=s&chave=k&presente=iara',
+    },
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(PARTICIPATION.voted)).toBeVisible()
-    await expect(canvas.getByText(PARTICIPATION.arrivedLead(1))).toBeVisible()
+    // One status, as on the deck's page after sending (#1355).
+    await expect(
+      canvas.getByRole('heading', { level: 1, name: VOTES.sent }),
+    ).toBeVisible()
+    await expect(canvas.getByText(VOTES.after)).toBeVisible()
+    await expect(canvas.getByText(PARTICIPATION.optional)).toBeVisible()
     await afterHerVotos(canvasElement)
   },
 }
@@ -238,7 +250,9 @@ export const Nominated: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('indicado por você')).toBeVisible()
     await expect(canvas.queryByText(PARTICIPATION.arrived)).toBeNull()
-    await expect(canvas.queryByText(PARTICIPATION.arrivedLead(1))).toBeNull()
+    await expect(
+      canvas.queryByRole('link', { name: PARTICIPATION.voteNew(1) }),
+    ).toBeNull()
   },
 }
 
