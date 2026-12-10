@@ -602,7 +602,9 @@ describe('a Session’s page, its warnings (#1036)', () => {
         }}
       />,
     )
-    expect(screen.getAllByText(/Sem capas e sinopses agora/u)).toHaveLength(1)
+    expect(
+      screen.getAllByText(/Sem capas e sinopses por enquanto/u),
+    ).toHaveLength(1)
     expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 })

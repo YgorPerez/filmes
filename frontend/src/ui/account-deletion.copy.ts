@@ -21,7 +21,7 @@ export const ACCOUNT_DELETION = {
   backupsLabel: 'Cópias de segurança:',
   backups: (date: string) =>
     ` ficam até ${date}. Só servem para pôr o site de volta se ele quebrar, e aí sua conta é apagada de novo antes de o site voltar.`,
-  externalLabel: 'Cópia no GitHub:',
+  externalLabel: 'Cópia fora do site:',
   external: ' apagada na madrugada seguinte.',
   notOursTitle: 'O que não depende de nós:',
   trakt:

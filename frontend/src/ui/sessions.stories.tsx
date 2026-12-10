@@ -334,8 +334,7 @@ export const SessionAfterReply: Story = {
     // Cartaz's own line, which its "por quê" opens.
     await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
     const [warnings, addition] = page.getAllByRole('status')
-    // The Avisos as a list, one per line (#1293).
-    await expect(warnings).toHaveTextContent(SESSIONS.session.warnings)
+    // The Avisos as a list, one per line (#1293), with no heading (#1332).
     await expect(
       within(warnings!)
         .getAllByRole('listitem')

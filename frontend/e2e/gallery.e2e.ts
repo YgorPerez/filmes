@@ -248,7 +248,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
 
   await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
   await expect(
-    page.getByText('Mais 20 notas e o filmes já conhece o gosto'),
+    page.getByText('Faltam 20 notas para o filmes conhecer o gosto'),
   ).toBeVisible()
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
@@ -277,7 +277,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(notice(page)).toHaveText('6 filmes salvos.')
   await expect(
-    page.getByText('Mais 15 notas e o filmes já conhece o gosto'),
+    page.getByText('Faltam 15 notas para o filmes conhecer o gosto'),
   ).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)
@@ -362,7 +362,9 @@ test('the rating mode asks before a tab takes the draft away', async ({
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
   await expect(buttons.nth(1)).toContainText(/\S/)
   await expect(
-    page.getByText('Mais 20 notas e o filmes já conhece o gosto (+1 a gravar)'),
+    page.getByText(
+      'Faltam 20 notas para o filmes conhecer o gosto. 1 nota esperando o Pronto',
+    ),
   ).toBeVisible()
 
   // Leaving by a link (the footer's: the tabs hide under the action bar

@@ -87,7 +87,7 @@ describe('the Recomendação warnings', () => {
     const lines = within(screen.getByRole('status')).getAllByText(/./)
     expect(lines.map((line) => line.textContent)).toEqual([
       lifted,
-      'Sem capas e sinopses agora.',
+      'Sem capas e sinopses por enquanto.',
     ])
   })
 
@@ -401,10 +401,10 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
   it('the Presentes without a Nota prevista are said once, last, also when nobody has one (#1093, #1228)', () => {
     render(<Billboard billboard={MODEL} />)
     expect(visibleText(card(1).getByText(/^previsto/))).toBe(
-      'previsto · Você 8,3 · Iara: ninguém de gosto parecido deu nota',
+      'previsto · Você 8,3 · Iara: ninguém de gosto parecido viu ainda',
     )
     expect(visibleText(card(2).getByText(/^previsto/))).toBe(
-      'previsto · Você e Iara: ninguém de gosto parecido deu nota',
+      'previsto · Você e Iara: ninguém de gosto parecido viu ainda',
     )
   })
 
@@ -417,7 +417,7 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     render(<Billboard billboard={{ ...MODEL, films: [film] }} />)
     const line = card(1).getByText(/^previsto/)
     expect(line.textContent).toBe(
-      'previsto · Você 8,3 · Iara: ninguém de gosto parecido deu nota',
+      'previsto · Você 8,3 · Iara: ninguém de gosto parecido viu ainda',
     )
     expect(within(line).queryByRole('button')).toBeNull()
   })

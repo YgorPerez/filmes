@@ -746,12 +746,12 @@ function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
   )
 }
 
-/** The Avisos as a list, each on its own line (#1293). */
+/** The Avisos as a list, each on its own line (#1293), with no heading:
+ * each line says what it is about (#1332). */
 function PageWarnings({ warnings }: { warnings: readonly string[] }) {
   return (
     <Notice>
-      <span className="block font-semibold">{SESSIONS.session.warnings}</span>
-      <span role="list" className="mt-1 block">
+      <span role="list" className="block">
         {warnings.map((warning) => (
           <span
             key={warning}
