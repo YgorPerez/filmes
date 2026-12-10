@@ -70,14 +70,9 @@ export const BILLBOARD = {
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
-  /** What "motivo para 1 dos 2" counts, in the key and the card's hint
-   * (#1093). */
-  coverageLegend: (kind: TitleKind = 'film', each = false) =>
-    `"motivo para 1 dos 2": quantos Presentes já disseram ou avaliaram algo (uma Nota, um Declarado) que leva a ${each ? `cada ${NOUN[kind].one}` : NOUN[kind].this}.`,
-  coverageLabel: (coverage: string, hint: string) => `${coverage}: ${hint}`,
-  /** The dots in words, in the same hint. */
-  dotsLegend:
-    'Os pontos antes de cada motivo dizem a Força: três, forte; dois, moderada; um, fraca.',
+  /** What "motivo para 1 de 2" counts, in the key (#1093, #1405). */
+  coverageLegend: (kind: TitleKind = 'film') =>
+    `"motivo para 1 de 2": quantos Presentes têm um motivo a favor de cada ${NOUN[kind].one}; o que pesa contra não conta.`,
   /** The mark of an Evidência against the film (#272), and its key. */
   against: 'pesa contra',
   againstLegend: (kind: TitleKind = 'film') =>
@@ -129,10 +124,14 @@ export const BILLBOARD = {
      * in place of the line of who has no Fato. */
     betNone: 'Ninguém de gosto parecido viu ainda: é uma Aposta.',
     why: 'Por que cada um vai gostar',
+    /** The same, with one Presente (#1405). */
+    whyAlone: 'Por que você vai gostar',
+    /** How many Presentes the card's lines give a reason (#1405): "motivo
+     * para 2 de 3". */
+    reasons: (n: number, of: number) =>
+      n === 0 ? `motivo para nenhum dos ${of}` : `motivo para ${n} de ${of}`,
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
-    /** The other reasons, in a card's fold (#934). */
-    whyMore: 'Outras razões',
     withoutFact: (names: string, kind: TitleKind = 'film') =>
       `${names}: sem fato sobre ${NOUN[kind].this}`,
     /** What the Dono gave it in this Session (#272). */

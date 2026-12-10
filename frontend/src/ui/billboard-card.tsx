@@ -448,11 +448,14 @@ export function Predicted({
   ratings,
   people,
   film,
+  invite = true,
 }: {
   ratings: readonly BillboardPrediction[]
   people: readonly BillboardPerson[]
   /** The film's id, for the breakdown. */
   film?: string
+  /** Says "Toque no nome.": on the Cartaz, its first card only (#1405). */
+  invite?: boolean
 }) {
   const { card } = BILLBOARD
   const load = usePredictionBreakdownLoader()
@@ -473,6 +476,7 @@ export function Predicted({
         }))}
         film={film}
         load={load}
+        invite={invite}
       />
     )
   return (
@@ -499,10 +503,6 @@ export function Predicted({
   )
 }
 
-/** How many of a film's own lines the closed card shows (#934): the
- * others are in the fold. */
-const REASON_LINES = 2
-
 /** Whether a film has any reason of its own to show. */
 const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
   film.lines.length > 0 ||
@@ -513,66 +513,66 @@ const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
 const lineKeyOf = (line: BillboardLine) =>
   `${line.people.join(' ')}:${line.text}`
 
-/** "motivo para 1 dos 2", with what it counts and what the dots say in its
- * hint (#1093): the key in the page's head is far from the card. */
-function CoverageHint({ coverage }: { coverage: string }) {
-  const kind = useTitleKind()
-  if (!coverage) return null
-  const hint = `${BILLBOARD.coverageLegend(kind)} ${BILLBOARD.dotsLegend}`
-  return (
-    <Hint label={BILLBOARD.coverageLabel(coverage, hint)} hint={hint}>
-      {coverage}
-    </Hint>
+/** "motivo para 2 de 3" (#1405): the Presentes with a line that does not
+ * weigh against, on the card or said once above it under the section's
+ * title. A Presente alone has no count. */
+function reasonCount(
+  lines: readonly BillboardLine[],
+  people: readonly BillboardPerson[],
+): string | null {
+  if (people.length < 2) return null
+  const reasons = new Set(
+    lines.filter((line) => !line.against).flatMap((line) => line.people),
   )
+  const n = people.filter((p) => reasons.has(p.slug)).length
+  return BILLBOARD.card.reasons(n, people.length)
 }
 
 type WhyProps = {
   film: BillboardFilm
   people: readonly BillboardPerson[]
   open: boolean
-  part?: 'all' | 'head' | 'rest'
+  /** The lines its section says once above the cards (#272). */
+  shared?: readonly BillboardLine[]
+  /** The first card of the Cartaz, which says the names open the Nota
+   * prevista's reckoning (#1405). */
+  first?: boolean
 }
 
-/** "Por que cada um vai gostar": its label is a label, never a heading,
- * so five cards do not make five equal headings (#277). A card with no
- * reason of its own (no line, no Nota prevista, no cautious Aposta) has no
- * block: its section's title says it (#272). `part` is the whole of it,
- * the closed card's head of it (the label, the Nota prevista, the
- * cautious Aposta, the first lines and who has no Fato) or the other
- * lines, for the fold (#934). */
-function Why({ film, people, open, part = 'all' }: WhyProps) {
+/** "Por que cada um vai gostar", "Por que você vai gostar" with one
+ * Presente: its label is a label, never a heading, so five cards do not
+ * make five equal headings (#277). One row per Presente (#1405): the line
+ * that is hers (the engine gives each Presente one, the section's Motivo
+ * first, else her strongest), else "sem fato". A card with no reason of
+ * its own (no line, no Nota prevista, no cautious Aposta) has no block:
+ * its section's title says it (#272). */
+function Why({ film, people, open, shared = [], first = false }: WhyProps) {
   const { card } = BILLBOARD
   const kind = useTitleKind()
   const known = byslug(people)
   const without = film.withoutFact.flatMap((slug) => known.get(slug) ?? [])
   if (!hasReason(film, without)) return null
-  const head = part !== 'rest'
-  const lines = linesOf(film.lines, part)
-  const showWithout = part !== 'rest' && without.length > 0
   // An Aposta nobody has a Nota prevista for says so in one sentence
   // (#1349), not "sem fato sobre este filme" after the line of who has none.
   const betNone = film.bet && film.predictedRatings.length === 0
-  if (part === 'rest' && lines.length === 0) return null
+  const label = people.length === 1 ? card.whyAlone : card.why
   return (
-    <div
-      className={
-        part === 'rest'
-          ? 'flex flex-col gap-sm'
-          : 'col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2'
-      }
-    >
-      {head && <WhyHead film={film} people={people} open={open} />}
-      <ul
-        aria-label={part === 'rest' ? card.whyMore : card.why}
-        className="flex flex-col gap-2.25"
-      >
-        {head && film.cautiousBetReason && (
+    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+      <WhyHead
+        film={film}
+        people={people}
+        label={open ? label : card.whyClosed}
+        count={reasonCount([...shared, ...film.lines], people)}
+        first={first}
+      />
+      <ul aria-label={label} className="flex flex-col gap-2.25">
+        {film.cautiousBetReason && (
           <li className="text-body-m text-fg-2">{film.cautiousBetReason}</li>
         )}
-        {lines.map((line) => (
+        {film.lines.map((line) => (
           <BillboardEvidence key={lineKeyOf(line)} line={line} people={known} />
         ))}
-        {showWithout && (
+        {without.length > 0 && (
           <li className="text-body-m text-fg-2">
             {betNone ? card.betNone : card.withoutFact(namesOf(without), kind)}
           </li>
@@ -582,34 +582,37 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
   )
 }
 
-/** The part of the film's lines `part` shows. */
-function linesOf<T>(lines: readonly T[], part: WhyProps['part']) {
-  if (part === 'head') return lines.slice(0, REASON_LINES)
-  if (part === 'rest') return lines.slice(REASON_LINES)
-  return lines
-}
-
-/** The head of "Por que": its label, the coverage and the Nota prevista. */
+/** The head of "Por que": its label, the count and the Nota prevista. */
 function WhyHead({
   film,
   people,
-  open,
-}: Pick<WhyProps, 'film' | 'people' | 'open'>) {
-  const { card } = BILLBOARD
+  label,
+  count,
+  first,
+}: {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  label: string
+  count: string | null
+  first: boolean
+}) {
   return (
     <>
-      {/* "motivo para 1 dos 2" stays whole: on a narrow card it goes
+      {/* "motivo para 1 de 2" stays whole: on a narrow card it goes
           under the title rather than breaking in two (#1060). */}
       <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
-        <span>{open ? card.why : card.whyClosed}</span>
-        <span className="font-medium tracking-normal whitespace-nowrap normal-case">
-          <CoverageHint coverage={film.coverage} />
-        </span>
+        <span>{label}</span>
+        {count !== null && (
+          <span className="font-medium tracking-normal whitespace-nowrap normal-case">
+            {count}
+          </span>
+        )}
       </p>
       <Predicted
         ratings={film.predictedRatings}
         people={people}
         film={film.id}
+        invite={first}
       />
     </>
   )
@@ -687,6 +690,7 @@ export function BillboardCard({
   film,
   people,
   first,
+  shared = [],
   level = 2,
   marks,
   onChange,
@@ -694,6 +698,9 @@ export function BillboardCard({
   film: BillboardFilm
   people: readonly BillboardPerson[]
   first: boolean
+  /** The lines its section says once above the cards, which count in
+   * "motivo para 2 de 3" (#1405). */
+  shared?: readonly BillboardLine[]
   level?: Level
   marks?: FilmMarks
   onChange?: (marks: FilmMarks) => void
@@ -716,12 +723,21 @@ export function BillboardCard({
         <ClosedCard
           film={film}
           people={people}
+          shared={shared}
+          first={first}
           level={level}
           marks={marks}
           onChange={onChange}
         />
       ) : (
-        <OpenCard film={film} people={people} level={level} marks={marks} />
+        <OpenCard
+          film={film}
+          people={people}
+          shared={shared}
+          first={first}
+          level={level}
+          marks={marks}
+        />
       )}
     </article>
   )
@@ -732,11 +748,15 @@ export function BillboardCard({
 function OpenCard({
   film,
   people,
+  shared,
+  first,
   level,
   marks,
 }: {
   film: BillboardFilm
   people: readonly BillboardPerson[]
+  shared: readonly BillboardLine[]
+  first: boolean
   level: Level
   marks: FilmMarks | undefined
 }) {
@@ -744,7 +764,13 @@ function OpenCard({
     <>
       <Header film={film} id={`filme-${film.id}`} level={level} />
       <Extras film={film} />
-      <Why film={film} people={people} open={marks !== undefined} />
+      <Why
+        film={film}
+        people={people}
+        open={marks !== undefined}
+        shared={shared}
+        first={first}
+      />
       {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
       {film.reactions && (
         <ChosenReactions
@@ -780,6 +806,8 @@ function Extras({ film }: { film: BillboardFilm }) {
 type ClosedCardProps = {
   film: BillboardFilm
   people: readonly BillboardPerson[]
+  shared: readonly BillboardLine[]
+  first: boolean
   level: Level
   marks: FilmMarks
   onChange: (marks: FilmMarks) => void
@@ -787,13 +815,21 @@ type ClosedCardProps = {
 
 /** The closed card of a Session that takes a reply (#934): the head, the
  * reason, Trocar and Já vi, and the fold with the rest. */
-function ClosedCard({ film, people, level, marks, onChange }: ClosedCardProps) {
+function ClosedCard({
+  film,
+  people,
+  shared,
+  first,
+  level,
+  marks,
+  onChange,
+}: ClosedCardProps) {
   const kind = useTitleKind()
   const [opened, setOpened] = useState(false)
   return (
     <>
       <CompactHeader film={film} id={`filme-${film.id}`} level={level} />
-      <Why film={film} people={people} open part="head" />
+      <Why film={film} people={people} open shared={shared} first={first} />
       <FilmMarksControls
         film={film}
         people={people}
@@ -825,7 +861,6 @@ function ClosedCard({ film, people, level, marks, onChange }: ClosedCardProps) {
           {film.watchProviders && (
             <WatchProvidersBlock providers={film.watchProviders} />
           )}
-          <Why film={film} people={people} open part="rest" />
           {film.notes && <Notes notes={film.notes} marking />}
           <FoldedMarksControls
             film={film}

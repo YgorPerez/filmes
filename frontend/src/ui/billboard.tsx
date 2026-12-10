@@ -644,12 +644,13 @@ type CardsProps = {
  * sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
-  const card = (film: Film) => (
+  const card = (film: Film, shared: readonly BillboardLine[] = []) => (
     <BillboardCard
       key={film.id}
       film={film}
       people={billboard.attendees}
-      first={film === billboard.films[0]}
+      first={film.id === billboard.films[0]?.id}
+      shared={shared}
       level={grouped ? 3 : 2}
       marks={replying ? marksOf(marks, film.id) : undefined}
       onChange={
@@ -657,7 +658,7 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
       }
     />
   )
-  if (!grouped) return <>{billboard.films.map(card)}</>
+  if (!grouped) return <>{billboard.films.map((film) => card(film))}</>
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
   // Each Motivo's reason: the lines for it its sections share, so a
   // section that comes back ("Também ...") finds the one said above (#346).
@@ -684,6 +685,7 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
                   // Said under this section's title already: not again.
                   reason.length > 0 ? [] : (reasons.get(section.title) ?? []),
                 ),
+                shared,
               ),
             )}
           </Section>
