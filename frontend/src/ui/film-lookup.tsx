@@ -27,7 +27,7 @@ import {
   Meta,
   Section,
   Submit,
-  TextField,
+  ActionTextField,
   useFieldProblem,
 } from './person-parts'
 
@@ -442,7 +442,7 @@ export function TargetField({
           }}
         />
       ) : (
-        <TextField
+        <ActionTextField
           name={name}
           label={label}
           hint={film ? PERSON.filmHint : PERSON.idHint}

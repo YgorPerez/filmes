@@ -698,7 +698,7 @@ export const createPerson = (
 
 /** Her old Ajustes folded into `settings:` (#1300): the file a save
  * writes keeps no `adjustments:`. */
-export const migratedPerson = (person: Person, weights: Weights): Person => {
+const migratedPerson = (person: Person, weights: Weights): Person => {
   if (person.adjustments.length === 0) return person
   const defaults = defaultValues(weights)
   const settings = foldAdjustments(

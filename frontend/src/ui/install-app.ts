@@ -45,7 +45,7 @@ const isApple = ({ userAgent, maxTouchPoints }: BrowserTraits) =>
   APPLE.test(userAgent) || (MAC.test(userAgent) && maxTouchPoints > 1)
 
 /** Whether the page is open inside another app's browser. */
-export const isInAppBrowser = (userAgent: string) => IN_APP.test(userAgent)
+const isInAppBrowser = (userAgent: string) => IN_APP.test(userAgent)
 
 export function installPath(browser: BrowserTraits): InstallPath {
   if (browser.standalone) return 'none'

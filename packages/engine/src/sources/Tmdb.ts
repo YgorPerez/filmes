@@ -70,7 +70,7 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
-import { field, list, text, truthy } from './json.ts'
+import { field, list, jsonText, truthy } from './json.ts'
 import {
   getJson,
   makeObtain,
@@ -226,7 +226,7 @@ const imdbIdWith =
   }
 
 const imdbIdOf = (answer: CachedAnswer | undefined) => {
-  const imdb = text(field(answer?.body, 'imdb_id'))
+  const imdb = jsonText(field(answer?.body, 'imdb_id'))
   return TCONST.test(imdb) ? imdb : undefined
 }
 
@@ -254,17 +254,17 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
   return {
     directors: list(field(field(body, 'credits'), 'crew'))
       .filter((person) => field(person, 'job') === 'Director')
-      .map((person) => text(field(person, 'name')))
+      .map((person) => jsonText(field(person, 'name')))
       .filter((name) => name !== ''),
     runtime: truthy(minutes) ? Number(minutes) : null,
     countries: list(field(body, 'production_countries'))
-      .map((country) => text(field(country, 'iso_3166_1')))
+      .map((country) => jsonText(field(country, 'iso_3166_1')))
       .filter((code) => /^[A-Z]{2}$/.test(code)),
     language:
       typeof language === 'string' && /^[a-z]{2}$/.test(language)
         ? language
         : null,
-    overviewPt: pyStrip(text(field(body, 'overview'))) || null,
+    overviewPt: pyStrip(jsonText(field(body, 'overview'))) || null,
   }
 }
 
@@ -305,10 +305,12 @@ const trailerOf = (answer: CachedAnswer | undefined): string | null => {
       field(video, 'site') === 'YouTube' &&
       field(video, 'type') === 'Trailer' &&
       field(video, 'official') === true &&
-      YOUTUBE_KEY.test(text(field(video, 'key'))),
+      YOUTUBE_KEY.test(jsonText(field(video, 'key'))),
   )
   const chosen = trailers.find(isPtBr) ?? trailers.find(isEnglish)
-  return chosen === undefined ? null : `${YOUTUBE}${text(field(chosen, 'key'))}`
+  return chosen === undefined
+    ? null
+    : `${YOUTUBE}${jsonText(field(chosen, 'key'))}`
 }
 
 /** The titles of a film in TMDB's pt-BR lookup. */
@@ -325,7 +327,7 @@ export interface Synopsis {
 }
 
 const overviewOf = (body: unknown) =>
-  pyStrip(text(field(body, 'overview'))) || null
+  pyStrip(jsonText(field(body, 'overview'))) || null
 
 /** A TMDB `poster_path` as its URL at w185; `null` with none. */
 export const posterUrl = (path: unknown): string | null =>
@@ -334,9 +336,12 @@ export const posterUrl = (path: unknown): string | null =>
  * `null` with no film or no title. */
 const titlesOf = (answer: CachedAnswer | undefined): FoundTitles | null => {
   const [film] = list(field(answer?.body, 'movie_results'))
-  const title = pyStrip(text(field(film, 'title')))
+  const title = pyStrip(jsonText(field(film, 'title')))
   if (title === '') return null
-  return { title, originalTitle: pyStrip(text(field(film, 'original_title'))) }
+  return {
+    title,
+    originalTitle: pyStrip(jsonText(field(film, 'original_title'))),
+  }
 }
 
 const cardOf = (answer: CachedAnswer | undefined): Card => {
@@ -369,7 +374,7 @@ const contentRatingOf = (
   const ratings = list(field(answer?.body, 'results'))
   for (const country of ['BR', 'US'] as const) {
     const rated = ratings.find((r) => field(r, 'iso_3166_1') === country)
-    const label = pyStrip(text(field(rated, 'rating')))
+    const label = pyStrip(jsonText(field(rated, 'rating')))
     if (label !== '')
       return { country, label, date: answer?.fetchedOn ?? '', factId }
   }
@@ -407,14 +412,14 @@ const orNull = (value: unknown) => (truthy(value) ? String(value) : null)
 
 const castOf = (body: unknown): ReadonlyArray<ExtrasCastMember> =>
   list(field(field(body, 'credits'), 'cast'))
-    .filter((person) => text(field(person, 'name')) !== '')
+    .filter((person) => jsonText(field(person, 'name')) !== '')
     .toSorted((a, b) => Number(field(a, 'order')) - Number(field(b, 'order')))
     .slice(0, EXTRAS_CAST)
     .map((person) => {
       const photo = orNull(field(person, 'profile_path'))
       return {
         tmdbId: Number(field(person, 'id')),
-        name: text(field(person, 'name')),
+        name: jsonText(field(person, 'name')),
         character: orNull(field(person, 'character')),
         photo: photo === null ? null : `${IMAGES}${photo}`,
       }
@@ -427,7 +432,7 @@ const certificationOf = (body: unknown): ClassIndRating | null => {
   for (const type of RELEASE_TYPES)
     for (const release of releases) {
       if (field(release, 'type') !== type) continue
-      const label = text(field(release, 'certification'))
+      const label = jsonText(field(release, 'certification'))
       const badge = label === '' ? null : classIndBadge(label)
       if (badge !== null) return badge
     }
@@ -464,7 +469,7 @@ const extrasOf = (answer: CachedAnswer | undefined): Extras | null => {
       field(field(body, 'alternative_titles'), 'titles'),
     )
       .filter(isBr)
-      .map((title) => text(field(title, 'title')))
+      .map((title) => jsonText(field(title, 'title')))
       .filter((title) => title !== ''),
   }
 }

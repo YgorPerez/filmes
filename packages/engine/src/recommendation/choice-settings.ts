@@ -281,9 +281,8 @@ export const encodeSettings = (settings: ChoiceSettings): YamlMapping =>
   )
 
 /** What the old Ajuste's level does to the elo's weight (#1300). */
-export const LEGACY_LEVEL_FACTOR: Readonly<
-  Record<Exclude<Level, 'normal'>, number>
-> = { none: 0, low: 0.5, high: 1.5 }
+const LEGACY_LEVEL_FACTOR: Readonly<Record<Exclude<Level, 'normal'>, number>> =
+  { none: 0, low: 0.5, high: 1.5 }
 
 /** An old Ajuste, as her file may still keep it. */
 export interface LegacyAdjustment {

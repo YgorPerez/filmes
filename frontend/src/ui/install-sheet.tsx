@@ -161,7 +161,7 @@ function OpenInBrowser({ path, href }: { path: StepsPath; href: string }) {
 }
 
 /** What the sheet holds for a path: the way out first, then the steps. */
-export function InstallSteps({
+function InstallSteps({
   path,
   href,
 }: {

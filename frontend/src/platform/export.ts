@@ -39,7 +39,7 @@ export const csvFileName = (person: string, format: ExportFormat) =>
   `filmes-${person.replace(/[^\w-]/g, '_')}-${format}.csv`
 
 /** A Lista's file name: its title, made safe, and its id. */
-export const listFileName = (title: string, id: string) => {
+const listFileName = (title: string, id: string) => {
   const name = title
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -103,7 +103,7 @@ const attachment = (content: string, name: string) =>
  * Letterboxd's list CSV (#1301), as the logged-in Dono may see it. A Lista
  * she may not see goes back to her Listas; any other failure, to her
  * Importar e exportar page, which says the file did not come. */
-export async function listCsvDownload(
+async function listCsvDownload(
   request: Request,
   owner: Owner | null,
   exporter: Exporter,
