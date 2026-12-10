@@ -33,8 +33,12 @@ it("posts each Presente's marks with her slug, and a Nota only once marked", asy
   expect(farol.getAttribute('name')).toBe('filme')
   expect(within(form).getByRole('checkbox', { name: 'Sem Ano' })).toBeTruthy()
   expect(within(form).queryByRole('radio')).toBeNull()
+  // Nothing marked, nothing to send (#1425).
+  const send = within(form).getByRole('button', { name: SEEN_CHECK.send })
+  expect(send).toHaveProperty('disabled', true)
 
   await user.click(farol)
+  expect(send).toHaveProperty('disabled', false)
   // The shared Escala de nota under the grid, "Sem nota" chosen (#1226).
   const scale = within(form).getByRole('group', {
     name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
@@ -101,7 +105,7 @@ it('on the link, after Pronto, says the marks were kept instead of the grid', ()
     <LinkSeenCheck person={TEO} link={link} answered="feito" left={2} />,
   )
   expect(screen.getByRole('status').textContent).toBe(SEEN_CHECK.done(2))
-  expect(SEEN_CHECK.done(2)).toBe('2 filmes saíram da lista: você já viu.')
+  expect(SEEN_CHECK.done(2)).toBe('2 filmes saíram: você já viu.')
   // The Cartaz's Pronto says it too, for anyone's marks (#1291).
   expect(SEEN_CHECK.done(2, false)).toBe('Já vistos salvos. 2 saíram da lista.')
   expect(screen.queryByRole('form')).toBeNull()
