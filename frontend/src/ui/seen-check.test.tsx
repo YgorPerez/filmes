@@ -48,7 +48,9 @@ it("posts each Presente's marks with her slug, and a Nota only once marked", asy
     name: SEEN_CHECK.tileRating(undefined),
   })
   expect(
-    form.querySelector(toRating.getAttribute('href')!)?.contains(scale),
+    document
+      .getElementById(toRating.getAttribute('href')!.slice(1))
+      ?.contains(scale),
   ).toBe(true)
   await user.click(within(scale).getByRole('radio', { name: 'Nota 8' }))
   expect(toRating.textContent).toBe(SEEN_CHECK.tileRating('8'))

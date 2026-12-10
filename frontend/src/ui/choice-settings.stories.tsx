@@ -6,7 +6,7 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 import { ChoiceSettingsLink, ChoiceSettingsScreen } from './choice-settings'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './choice-settings.copy'
 import { AT_DEFAULT, CHANGED } from './choice-settings.fixture'
-import { LinkWeightPreviewer } from './link-weight-preview'
+import { LinkWeightPreviewer } from './link-weight-previewer'
 import { LINK_WEIGHT_PREVIEW } from './link-weight-preview.copy'
 import { CAST_NONE } from './link-weight-preview.fixture'
 

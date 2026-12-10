@@ -22,8 +22,8 @@ import {
   RankingSlip,
   RankingViewProvider,
   RankingViewSwitch,
-  telling,
 } from './stats-ranking'
+import { telling } from './stats-telling'
 import { hasShows } from './stats-kinds'
 import { ShowsSections } from './stats-shows'
 import { StatsKindTabs, StatsYearTabs } from './stats-tabs'
