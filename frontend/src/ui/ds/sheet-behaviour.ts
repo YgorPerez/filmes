@@ -6,7 +6,7 @@ import { useEffect, useRef, type PointerEvent, type RefObject } from 'react'
 
 /** Opens the dialog as a modal while `open`, and closes it after. The
  * focus goes into it (to `first` when given) and, once it closes or goes
- * away, back to what had it before. */
+ * away, back to what had it before, unless the closing put it elsewhere. */
 export function useModal(
   ref: RefObject<HTMLDialogElement | null>,
   open: boolean,
@@ -33,7 +33,11 @@ export function useModal(
         if (typeof dialog.close === 'function') dialog.close()
         else dialog.open = false
       }
-      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      // Unless whoever closed it already put the focus somewhere (the
+      // swipe's card title).
+      const now = document.activeElement
+      const lost = now === null || now === document.body || dialog.contains(now)
+      if (lost && opener?.isConnected) opener.focus({ preventScroll: true })
     }
   }, [ref, open, first])
 }

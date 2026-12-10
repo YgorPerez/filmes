@@ -107,7 +107,12 @@ export function Sheet({
           action={panel.action}
           drag={drag}
         />
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+        {/* Focusable, so a keyboard scrolls it even when nothing in it
+            takes the focus. */}
+        <div
+          tabIndex={0}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+        >
           {description !== undefined && (
             <p
               id={describing}
