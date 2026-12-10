@@ -83,7 +83,7 @@ test('Bruno wants a film from its page, rates it in one tap, and Meu gosto → N
   // with a new Sessão like it.
   const you = page.getByRole('region', { name: 'Você e este filme' })
   await you.getByRole('button', { name: 'Quero ver' }).click()
-  await expect(page.getByRole('status')).toHaveText('Na sua lista para ver.')
+  await expect(you.getByRole('status')).toHaveText('Na sua lista para ver.')
   await expect(
     you.getByRole('link', { name: 'Nova Sessão parecida com este' }).first(),
   ).toBeVisible()
@@ -93,7 +93,7 @@ test('Bruno wants a film from its page, rates it in one tap, and Meu gosto → N
   })
   await actions.getByRole('button', { name: 'Nota 7', exact: true }).click()
 
-  await expect(page.getByRole('status')).toHaveText('Nota salva.')
+  await expect(you.getByRole('status')).toHaveText('Nota salva.')
   await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
   await expect(
     actions.getByRole('button', { name: 'Nota 7', exact: true }),

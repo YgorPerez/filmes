@@ -2,7 +2,7 @@
 // what went through, and the alert of a post that got no answer.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { Alert, Notice, POST_FAILED, PostFailed } from './status'
+import { Alert, PlainNotice, POST_FAILED, PostFailed } from './status'
 
 const meta = {
   component: Alert,
@@ -22,7 +22,7 @@ export const Boxed: Story = {
 export const Strip: Story = { args: { strip: true } }
 
 export const NoticeOfSuccess: Story = {
-  render: () => <Notice>Nota salva.</Notice>,
+  render: () => <PlainNotice>Nota salva.</PlainNotice>,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toBeVisible()
   },

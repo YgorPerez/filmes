@@ -10,7 +10,7 @@ import { usePostedFeedback } from './kit/posted-feedback'
 import { Screen } from './ds/screen'
 import { KitIcon as Icon } from './kit/icon'
 import { PosterCover, TapeCase } from './kit/tape-case'
-import { Alert, Notice, Submit, TextField } from './person-parts'
+import { Alert, PlainNotice, Submit, TextField } from './person-parts'
 import { Button } from './ds/button'
 import type { FilmMatch } from '@filmes/engine'
 import { CatalogCombobox } from './catalog-combobox'
@@ -211,9 +211,9 @@ function Done({ done }: { done: QueueDoneView }) {
     (done.notice === 'confirmado' || done.notice === 'descartado')
   return (
     <div className="flex flex-col gap-xs">
-      <Notice>
+      <PlainNotice>
         {QUEUE.notices[done.notice](done.title, done.resolved, done.left)}
-      </Notice>
+      </PlainNotice>
       {undoable && (
         <QueueForm action="reabrir" id={done.item} className="self-start">
           {(busy) => (

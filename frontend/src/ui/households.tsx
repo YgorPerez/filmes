@@ -14,7 +14,7 @@ import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { RowArrow } from './kit/row-arrow'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
 
 // The Casas (#487): the list of the Dono's (`/casas`) and the new-Casa form
@@ -59,7 +59,7 @@ export function HouseholdList({
 }) {
   return (
     <Screen title={HOUSEHOLDS.title} lead={HOUSEHOLDS.lead} back={YOU_BACK}>
-      {deleted && <Notice>{HOUSEHOLDS.deleted}</Notice>}
+      {deleted && <PlainNotice>{HOUSEHOLDS.deleted}</PlainNotice>}
       {gone && <Alert>{HOUSEHOLDS.gone}</Alert>}
       {households === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>

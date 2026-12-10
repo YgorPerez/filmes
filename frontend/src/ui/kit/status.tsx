@@ -30,7 +30,7 @@ export function Alert({
   )
 }
 
-export function Notice({ children }: { children: ReactNode }) {
+export function PlainNotice({ children }: { children: ReactNode }) {
   return (
     <p
       role="status"

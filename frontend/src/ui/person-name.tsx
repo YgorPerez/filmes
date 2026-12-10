@@ -5,7 +5,7 @@ import type {
   PersonRefusal,
 } from '#/content/person-action'
 import { Panel } from './ds/panel'
-import { ActionForm, Alert, Notice, Submit, TextField } from './person-parts'
+import { ActionForm, Alert, PlainNotice, Submit, TextField } from './person-parts'
 import { PERSON } from './person.copy'
 import { PERSON_NAME } from './person-name.copy'
 
@@ -88,11 +88,11 @@ export function GuideName({
         <Alert>{PERSON.refusals(name)[refusal]}</Alert>
       )}
       {!refusal && notice && (
-        <Notice>
+        <PlainNotice>
           {notice === 'gravado'
             ? PERSON_NAME.saved
             : PERSON.notices(name)[notice]}
-        </Notice>
+        </PlainNotice>
       )}
       <NameForm slug={slug} name={name} back="inicio" problem={problem} />
     </div>

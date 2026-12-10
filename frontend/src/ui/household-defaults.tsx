@@ -6,7 +6,7 @@ import { householdDefaultsPath } from '#/content/household-defaults'
 import type { DefaultsChoices } from '#/platform/household-defaults'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { FoldRow } from './kit/fold-row'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './preset-summary'
 
@@ -47,7 +47,7 @@ export function HouseholdDefaultsSection({
         </h2>
         <p className="text-meta text-ink-2">{copy.lead}</p>
       </div>
-      {saved && <Notice>{copy.saved}</Notice>}
+      {saved && <PlainNotice>{copy.saved}</PlainNotice>}
       {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
       <p className="font-medium text-pretty">{summary || copy.none}</p>
       {choices === null ? (
