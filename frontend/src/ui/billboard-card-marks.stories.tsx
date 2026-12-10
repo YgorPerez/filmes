@@ -1,6 +1,7 @@
-// The marks under a film: on the closed card, Trocar and Já vi per
-// Presente with a Nota and what each thought; in the card's fold (#934),
-// Nunca mais, the stars and the comment.
+// The marks under a film: on the closed card, one row (#1409), Trocar,
+// "Já vi ▾" (a sheet with Todos and each Presente) and the ⋯ with Nunca
+// mais, then a Nota and what each one who saw it thought; in the card's
+// fold (#934), the stars, the reveria and the comment.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
@@ -33,6 +34,7 @@ const meta = {
     people: MODEL.attendees,
     marks: NO_MARKS,
     onChange: () => undefined,
+    onMore: () => undefined,
   },
   render: (args) => <Held {...args} />,
 } satisfies Meta<typeof FilmMarksControls>
@@ -50,7 +52,40 @@ export const Unmarked: Story = {
   },
 }
 
-/** The fold's marks (#934): Nunca mais, the stars, Já vi, mas reveria and
+/** "Já vi ▾" opens the sheet (#1409): Todos first, then each Presente;
+ * its face counts who is marked once it closes. */
+export const SeenSheet: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Já vi' }))
+    const sheet = within(canvasElement.ownerDocument.body).getByRole('dialog')
+    const choices = within(sheet).getAllByRole('button', { pressed: false })
+    await expect(choices[0]).toHaveAccessibleName('Todos')
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Todos' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Fechar' }))
+    await expect(
+      canvas.getByRole('button', {
+        name: `Já vi · ${MODEL.attendees.length}`,
+      }),
+    ).toBeVisible()
+  },
+}
+
+/** Nunca mais is the first item of the ⋯ (#1409). */
+export const NeverAgainInMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const menu = canvas.getByLabelText(/^Mais opções para /)
+    await userEvent.click(menu)
+    await userEvent.click(canvas.getByRole('button', { name: /^Nunca mais/ }))
+    await userEvent.click(menu)
+    await expect(
+      canvas.getByRole('button', { name: /^Nunca mais/ }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+/** The fold's marks (#934): the stars, Já vi, mas reveria and
  * Comentar. */
 function HeldFolded(props: Parameters<typeof FoldedMarksControls>[0]) {
   const [marks, setMarks] = useState(props.marks)
