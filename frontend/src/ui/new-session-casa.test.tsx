@@ -152,12 +152,8 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
   })
 
   it('says a child with no age, and names an included genre (#1040, #1239)', async () => {
-    const { user } = show()
-    await openAdjust(user)
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: copy.child }),
-      copy.childNoAge,
-    )
+    showDraft({ fields: { attendees: ['bruno'], child: 0 }, reading: null })
+    const user = userEvent.setup({ delay: null })
     await onSheet(user, [['Drama', 1]])
     expect(screen.getByText(`${copy.alone} · com criança · Drama`)).toBeTruthy()
   })
