@@ -153,7 +153,9 @@ export const FromTheCartaz: Story = {
     // A Trocado had 2 stars: they are said, and choose nothing (#936).
     await expect(canvas.getByText(FEEDBACK.form.stars(4))).toBeVisible()
     await expect(posted(canvasElement)).toEqual({ refused: 'filme' })
-    await expect(canvas.getByText(FEEDBACK.form.earlier)).toBeVisible()
+    // Folded: no film of theirs is marked (#1452).
+    await expect(canvas.getByText(FEEDBACK.form.earlierFolded(1))).toBeVisible()
+    await expect(canvas.getByText('Sessão Maldita')).not.toBeVisible()
     await expect(canvas.getByText('anotação: “chegou a Rosa”')).toBeVisible()
   },
 }
@@ -397,6 +399,31 @@ export const TheirOwn: Story = {
     ).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: FEEDBACK.form.submit }),
+    ).toBeVisible()
+  },
+}
+
+/** Another film over a Feedback Como foi wrote (#1452): her Nota goes
+ * with it, and the bar says so before the Dono records. */
+export const TheirOwnAnotherFilm: Story = {
+  args: {
+    page: { ...PAGE, theirOwn: ['iara'], partialFilm: 'tt9000601' },
+    film: 'tt9000101',
+    draft: { iara: { reaction: 'nota:7' } },
+  },
+  play: async ({ canvasElement }) => {
+    // In the bar, above its button; the closed sheet holds it too.
+    const bar = canvasElement.querySelector<HTMLElement>('[data-action-bar]')
+    if (!bar) throw new Error('no action bar')
+    await expect(
+      within(bar).getByText(
+        FEEDBACK.form.dropsTheirOwn(
+          'Iara',
+          7,
+          'Pequenos Milagres',
+          'O Farol de Areia',
+        ),
+      ),
     ).toBeVisible()
   },
 }

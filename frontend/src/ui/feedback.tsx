@@ -45,6 +45,7 @@ import { FilmTitle } from './kit/film-title'
 import { KitIcon as Icon } from './kit/icon'
 import { BusyLabel } from './kit/busy-label'
 import { Sheet } from './ds/sheet'
+import { Notice } from './ds/notice'
 
 type FeedbackScreenProps = {
   session: string
@@ -328,6 +329,7 @@ function FeedbackForm(props: FeedbackFormProps) {
         correcting={correcting}
         ready={choice !== undefined}
         alone={page.attendees.length === 1}
+        drops={droppedNotes(page, draft, choice)}
       />
     </form>
   )
@@ -410,6 +412,49 @@ type SendBarProps = {
   /** A film, another one or "não vimos nada" is marked (#1358). */
   ready: boolean
   alone: boolean
+  /** The Como foi Notas recording this choice drops (#1452). */
+  drops: readonly string[]
+}
+
+/** Over a Feedback only Como foi wrote (#1074), with another film or
+ * "não vimos nada" chosen, only the form counts: each Presente's own Nota
+ * there goes, said before it does (#1452). */
+function droppedNotes(
+  page: FeedbackPage,
+  draft: FeedbackDraft | null,
+  choice: string | undefined,
+): string[] {
+  const { form } = FEEDBACK
+  const film = page.partialFilm
+  if (film === undefined || choice === undefined || choice === film) return []
+  const shelf = shelfOf(page)
+  const title = (id: string) => shelf.find((item) => item.id === id)?.title
+  const chosen =
+    choice === 'nada'
+      ? `“${form.nothing(page.attendees.length === 1)}”`
+      : ((choice === 'outro' ? undefined : title(choice)) ?? form.anotherFilm)
+  const theirOwn = new Set(page.theirOwn)
+  return page.attendees.flatMap((attendee) => {
+    const rating = theirOwn.has(attendee.person)
+      ? keptRating(draft?.[attendee.person]?.reaction ?? '')
+      : null
+    if (rating === null) return []
+    const name = attendee.owner ? form.you : attendee.name
+    return [form.dropsTheirOwn(name, rating, title(film) ?? null, chosen)]
+  })
+}
+
+/** The Notas a choice drops, as a notice: above the bar's button and
+ * again in the question before recording (#1452). */
+function DropsNotice({ drops }: { drops: readonly string[] }) {
+  if (drops.length === 0) return null
+  return (
+    <Notice as="div">
+      {drops.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </Notice>
+  )
 }
 
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
@@ -422,7 +467,7 @@ type SendBarProps = {
  * One Velvet Rule, #1214). With nothing marked, the button stays off
  * and a line says why (#1358); before the JavaScript, the server's
  * refusal does. */
-function SendBar({ busy, correcting, ready, alone }: SendBarProps) {
+function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
   const { form } = FEEDBACK
   const live = useHydrated()
   const why = useId()
@@ -438,6 +483,11 @@ function SendBar({ busy, correcting, ready, alone }: SendBarProps) {
           <p id={why} className="pb-sm text-caption text-fg-2">
             {form.pickFirst(alone)}
           </p>
+        )}
+        {drops.length > 0 && (
+          <div className="pb-sm">
+            <DropsNotice drops={drops} />
+          </div>
         )}
         {live ? (
           <button
@@ -475,7 +525,7 @@ function SendBar({ busy, correcting, ready, alone }: SendBarProps) {
             />
           }
         >
-          {null}
+          <DropsNotice drops={drops} />
         </Sheet>
       )}
     </>
@@ -649,7 +699,7 @@ function FilmChoice({
         <ShelfOptions
           page={page}
           radio={radio}
-          folded={foldsEarlier(page, choice)}
+          open={opensEarlier(page, choice)}
         />
         <Option {...radio('outro')}>
           {page.kind === 'show' ? FEEDBACK.show.other : form.other}
@@ -730,25 +780,25 @@ function OtherFilm({
   )
 }
 
-/** The earlier versions' films fold when the film they confirmed for
- * tonight is marked and is not one of them (#1036): the reactions come
- * right after the list. */
-const foldsEarlier = (page: FeedbackPage, choice: string | undefined) =>
-  page.tonight !== undefined &&
-  choice === page.tonight &&
-  page.earlier.every((item) => item.id !== choice)
+/** The earlier versions' films start folded, unless the film marked is
+ * one of them (#1036, #1452): open, a dozen of them sat under the stuck
+ * bar, and the reactions came far below the list. */
+const opensEarlier = (page: FeedbackPage, choice: string | undefined) =>
+  page.earlier.some((item) => item.id === choice)
 
 /** The films of the Cartaz, numbered, then the ones of earlier
- * versions, folded under their line when `folded`. */
+ * versions, folded under their line unless `open` when the form
+ * opened: marking one inside keeps the fold as it is, and the focus. */
 function ShelfOptions({
   page,
   radio,
-  folded,
+  open,
 }: {
   page: FeedbackPage
   radio: (value: string) => Omit<ComponentProps<typeof Option>, 'children'>
-  folded: boolean
+  open: boolean
 }) {
+  const [startsOpen] = useState(open)
   const earlier = page.earlier.map((item) => (
     <Option key={item.id} {...radio(item.id)}>
       <span className="flex items-center gap-md">
@@ -768,26 +818,18 @@ function ShelfOptions({
           </span>
         </Option>
       ))}
-      {page.earlier.length > 0 &&
-        (folded ? (
-          <details className="group/earlier flex flex-col">
-            <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-caption font-semibold text-fg-2 [&::-webkit-details-marker]:hidden">
-              {FEEDBACK.form.earlierFolded(page.earlier.length)}
-              <Icon
-                name="chevron"
-                className="size-[18px] transition-[rotate] group-open/earlier:rotate-180 motion-reduce:transition-none"
-              />
-            </summary>
-            <div className="flex flex-col gap-sm pt-sm">{earlier}</div>
-          </details>
-        ) : (
-          <>
-            <p className="pt-sm text-caption font-semibold text-fg-2">
-              {FEEDBACK.form.earlier}
-            </p>
-            {earlier}
-          </>
-        ))}
+      {page.earlier.length > 0 && (
+        <details open={startsOpen} className="group/earlier flex flex-col">
+          <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-caption font-semibold text-fg-2 [&::-webkit-details-marker]:hidden">
+            {FEEDBACK.form.earlierFolded(page.earlier.length)}
+            <Icon
+              name="chevron"
+              className="size-[18px] transition-[rotate] group-open/earlier:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <div className="flex flex-col gap-sm pt-sm">{earlier}</div>
+        </details>
+      )}
     </>
   )
 }

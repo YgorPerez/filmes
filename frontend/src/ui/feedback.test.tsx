@@ -134,7 +134,10 @@ describe('FeedbackScreen, what the Cartaz knows (#272)', () => {
     expect(
       (screen.getByLabelText(/O Farol de Areia/) as HTMLInputElement).checked,
     ).toBe(false)
-    expect(screen.getByText(FEEDBACK.form.earlier)).toBeTruthy()
+    // Folded, as no film of theirs is marked (#1452).
+    const fold = screen.getByText(FEEDBACK.form.earlierFolded(1))
+    expect(fold.closest('details')?.open).toBe(false)
+    await user.click(fold)
     await user.click(screen.getByLabelText(/Sessão Maldita/))
     expect(posted(form)).toEqual({ ok: { film: 'tt9001106', reactions: [] } })
   })
@@ -385,5 +388,44 @@ it('over a Feedback Como foi wrote, shows her Nota as hers and keeps it (#1074)'
         { person: 'iara', kind: 'rating', rating: '4', comment: 'amou' },
       ],
     },
+  })
+})
+
+describe('FeedbackScreen, another film over a Como foi Nota (#1452)', () => {
+  const partial = {
+    ...PAGE,
+    theirOwn: ['iara'],
+    partialFilm: 'tt9000601',
+    earlier: [{ id: 'tt9001106', title: 'Sessão Maldita' }],
+  }
+
+  it('says the Nota goes before recording another film, and again in the question', async () => {
+    render(
+      <FeedbackScreen
+        session={PAGE.id}
+        page={partial}
+        film="tt9000601"
+        draft={{ iara: { reaction: 'nota:7' } }}
+      />,
+    )
+    const user = userEvent.setup()
+    const drops = FEEDBACK.form.dropsTheirOwn(
+      'Iara',
+      7,
+      'Pequenos Milagres',
+      'O Farol de Areia',
+    )
+    expect(screen.queryByText(drops)).toBeNull()
+    await user.click(screen.getByLabelText(/O Farol de Areia/))
+    // Above the bar's button, and in the question it opens.
+    expect(screen.getAllByText(drops).length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: FEEDBACK.form.submit }))
+    expect(within(screen.getByRole('dialog')).getByText(drops)).toBeTruthy()
+  })
+
+  it('opens the earlier films when the film marked is one of them', () => {
+    render(<FeedbackScreen session={PAGE.id} page={partial} film="tt9001106" />)
+    const fold = screen.getByText(FEEDBACK.form.earlierFolded(1))
+    expect(fold.closest('details')?.open).toBe(true)
   })
 })
