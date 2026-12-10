@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
 import { ARRIVALS_PATH } from '#/content/arrivals'
+import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { galleryHref } from '#/content/gallery-search'
 import { buttonClass } from './ds/button-class'
@@ -70,12 +71,17 @@ export function TodayMore({
 }
 
 /** Explorar: the Catálogo search, the places to browse, and the
- * Galeria's editorial shelves, each one tap from here (#992). */
+ * Galeria's editorial shelves, each one tap from here (#992). The search
+ * box is the way to Buscar, not a row too; Chegou only for a Dono with a
+ * Casa that has Serviços (#1419). */
 export function ExploreLanding({
   search,
+  arrivals,
 }: {
   /** The Catálogo search box (`global-search.tsx`). */
   search: ReactNode
+  /** Whether one of her Casas has Serviços: Chegou has something to say. */
+  arrivals: boolean
 }) {
   return (
     <Landing title={explore.title}>
@@ -85,9 +91,8 @@ export function ExploreLanding({
         items={[
           { href: '/galeria', ...explore.gallery, preload: true },
           { href: RELEASES_PATH, ...explore.releases },
-          { href: ARRIVALS_PATH, ...explore.arrivals },
+          ...(arrivals ? [{ href: ARRIVALS_PATH, ...explore.arrivals }] : []),
           { href: '/galeria/avaliar', ...explore.rate },
-          { href: '/buscar', ...explore.search },
         ]}
       />
       <LinkList
@@ -148,11 +153,13 @@ export function FriendsLanding({ handle }: { handle: string }) {
   )
 }
 
-/** Você: her name and e-mail, her taste, her record, her account and
- * devices (with "Instalar o app" on a phone's browser, #1302), Operações
- * for an admin, and Sair. Each place once (#1230): what
- * lives in Meu gosto (Programas, Como o app escolhe, the queue,
- * the Trakt, in her Notas and Importar) is reached from there, not from a row of its own. */
+/** Você, the one menu of her own places (#1419): her name and e-mail,
+ * her taste, her record, her account and devices (with "Instalar o app"
+ * on a phone's browser, #1302), Operações for an admin, and Sair. Each
+ * place once (#1230): what lives in Meu gosto (Programas, Como o app
+ * escolhe, the queue, the Trakt) is reached from there, and Meu gosto
+ * has no row of Você's (its Diário, Importar, Estatísticas, Dados and
+ * Conta are here only). */
 export function YouLanding({
   name,
   email,
@@ -209,9 +216,9 @@ export function YouLanding({
 
 /** Her account and devices, and Operações for an admin. */
 const settingsLinks = (admin: boolean, pushFailing: boolean) => [
-  { href: '/meu-gosto?aba=dados', ...you.data },
-  { href: '/meu-gosto?aba=conta#avisos', ...you.notifications },
-  { href: '/meu-gosto?aba=conta', ...you.account },
+  { href: MY_DATA_PAGE, ...you.data },
+  { href: `${ACCOUNT_PAGE}#avisos`, ...you.notifications },
+  { href: ACCOUNT_PAGE, ...you.account },
   ...(admin
     ? [
         {

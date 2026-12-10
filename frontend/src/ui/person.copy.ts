@@ -8,7 +8,6 @@ import { PEOPLE } from './people.copy'
 import { ratingFromFive } from './ds/nota'
 
 type Reaction = 'love' | 'like' | 'dislike' | 'hate'
-type Strength = 'strong' | 'moderate' | 'weak' | 'guess'
 
 /** "do gênero Drama e da direção de Helena Prado": what the Notas say she
  * likes, each part with its label (#274). */
@@ -29,6 +28,9 @@ export const PERSON = {
   seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
   back: 'Pessoas',
   myTaste: 'Meu gosto',
+  /** The pages Você's Dados and Conta open (#1419), named as the rows. */
+  myDataPage: 'Dados',
+  accountPage: 'Conta',
   /** Meu gosto's line under the h1: the name the Sessões give her. */
   ownName: (name: string, aliases: readonly string[]) => {
     const others = namesOnly(aliases)
@@ -209,6 +211,8 @@ export const PERSON = {
     noDatabase: 'As Notas aparecem depois que o banco for reconstruído.',
   },
   contents: 'Nesta página',
+  /** Gosto's chip for what she said of her taste: the tab (#1419). */
+  said: 'O que você disse',
   owner: 'Dono',
   aliases: (aliases: readonly string[]) =>
     namesOnly(aliases).length === 0
@@ -440,12 +444,6 @@ export const PERSON = {
     dislike: 'não gosta de',
     hate: 'odeia',
   } satisfies Record<Reaction, string>,
-  strengths: {
-    strong: 'forte',
-    moderate: 'moderada',
-    weak: 'fraca',
-    guess: 'palpite',
-  } satisfies Record<Strength, string>,
   /** A Declarado with no reaction, as the page says it. */
   about: 'sobre',
   /** A Declarado's text: a Letterboxd tag in words, the rest in quotes. */

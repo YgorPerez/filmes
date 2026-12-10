@@ -478,7 +478,7 @@ test(
     await expect(page.getByRole('link', { name: /Trakt/u })).toHaveCount(1)
     await snap(page, info, 'you-390')
 
-    await page.goto('/meu-gosto?aba=conta')
+    await page.goto('/meu-gosto/conta')
     const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
     await expect(tabs.getByRole('link', { name: 'Conta' })).toBeInViewport({
       ratio: 1,

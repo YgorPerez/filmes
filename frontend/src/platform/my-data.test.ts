@@ -72,7 +72,7 @@ describe('myDataDownload', () => {
     ]) {
       expect(response.status).toBe(303)
       expect(response.headers.get('Location')).toBe(
-        '/meu-gosto?erro=meus-dados',
+        '/meu-gosto/dados?erro=meus-dados',
       )
     }
     expect(none.asked).toEqual([])
