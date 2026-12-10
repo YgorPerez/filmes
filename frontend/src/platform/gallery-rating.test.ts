@@ -137,7 +137,7 @@ describe('Pronto in the rating mode', () => {
 
     expect(response.status).toBe(303)
     expect(response.headers.get('Location')).toBe(
-      '/galeria/avaliar?genero=Drama&pessoa=teo&feito=3',
+      '/galeria/avaliar?genero=Drama&pessoa=teo&feito=2&vistos=1',
     )
     expect(git('log', '--format=%an|%s').trim().split('\n')).toEqual([
       'Bruno|pessoa notas teo: 3',

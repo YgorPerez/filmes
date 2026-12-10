@@ -139,10 +139,10 @@ describe('the Pessoa copy', () => {
   it('words the Notas section for her and for another Pessoa', () => {
     const { notes, questions, access } = PERSON
     expect(notes.predictionError(1.24, 1200, null)).toBe(
-      'Nos 1.200 filmes que você avaliou, a gente errou por 1,2 ponto, em média.',
+      'Nas 1.200 notas que deu para testar, a previsão errou 1,2 ponto em média.',
     )
     expect(notes.predictionError(2.06, 30, 'Iara')).toBe(
-      'Nos 30 filmes que Iara avaliou, a gente errou por 2,1 pontos, em média.',
+      'Nas 30 notas de Iara que deu para testar, a previsão errou 2,1 pontos em média.',
     )
     expect(notes.empty(true, 'Iara')).toMatch(/você já viu/)
     expect(notes.empty(false, 'Iara')).toMatch(/histórico de Iara/)
