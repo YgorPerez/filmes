@@ -1,7 +1,14 @@
 // The name page (#474): what `/nome/<id>` shows, from the engine's
-// `namePage`, with the logged-in Dono's marks on each film.
+// `namePage`, with the logged-in Dono's marks on each film, and the
+// posters of the films its shelves show (#1368).
 
-import { namePage, type Engine, type NamePage } from '@filmes/engine'
+import {
+  filmCovers,
+  namePage,
+  type Engine,
+  type NamePage,
+} from '@filmes/engine'
+import { shelfFilmIds } from '#/content/name-shelves'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 
@@ -19,6 +26,26 @@ export async function namePageFor(
   return null
 }
 
+/** What the screen gets: the page, or null, and the shelves' posters by
+ * film id (none where TMDB has none). */
+export interface NameRead {
+  readonly page: NamePage | null
+  readonly covers: Readonly<Record<string, string | null>>
+}
+
+/** The page and its shelves' posters; `unknown` as `namePageFor`. */
+export async function nameReadFor(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+): Promise<NameRead | 'unknown'> {
+  const page = await namePageFor(run, id, viewer)
+  if (page === 'unknown') return page
+  if (page === null) return { page, covers: {} }
+  const covers = await run(filmCovers({ films: shelfFilmIds(page) }))
+  return { page, covers: covers.exitCode === 0 ? covers.output : {} }
+}
+
 /** The page for the app: the process's engine, the logged-in Dono. */
 export const appNamePage = (id: string, owner: Owner) =>
-  namePageFor(appEngine().run, id, owner.person)
+  nameReadFor(appEngine().run, id, owner.person)

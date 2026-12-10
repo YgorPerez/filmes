@@ -24,4 +24,7 @@ export const SHOW_SEASONS = {
    * show. */
   markLabel: (code: string | null, show: string) =>
     `Marcar até ${code ?? 'este episódio'} de ${show}`,
+  /** The ⋯ of an episode after the next (#1368). */
+  menuLabel: (code: string | null, show: string) =>
+    `Mais sobre ${code ?? 'este episódio'} de ${show}`,
 } as const

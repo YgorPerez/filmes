@@ -7,9 +7,9 @@ import { pendingShape } from '#/ui/page-pending'
 // out of the Catálogo is a 404.
 export const Route = createFileRoute('/_owner/nome/$id')({
   loader: async ({ params }) => {
-    const page = await readNamePage({ data: params.id })
-    if (page === 'unknown') throw notFound()
-    return { page }
+    const read = await readNamePage({ data: params.id })
+    if (read === 'unknown') throw notFound()
+    return read
   },
   notFoundComponent: UnknownName,
   component: NameRoute,
@@ -17,6 +17,6 @@ export const Route = createFileRoute('/_owner/nome/$id')({
 })
 
 function NameRoute() {
-  const { page } = Route.useLoaderData()
-  return <NameScreen page={page} />
+  const { page, covers } = Route.useLoaderData()
+  return <NameScreen page={page} covers={covers} />
 }

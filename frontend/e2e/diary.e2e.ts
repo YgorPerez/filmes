@@ -59,6 +59,8 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   await expect(row).toContainText('A última meia hora, no farol.')
   await snap(page, info, 'diario-lista')
 
+  // Editar waits behind the row's ⋯ (#1368).
+  await row.getByLabel('Mais sobre a entrada de O Farol de Areia').click()
   await row
     .getByRole('link', { name: 'Editar a entrada de O Farol de Areia' })
     .click()
@@ -79,6 +81,8 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   await expect(row.getByText('A última meia hora, no farol.')).toBeVisible()
   await snap(page, info, 'diario-spoiler')
 
+  // Editar waits behind the row's ⋯ (#1368).
+  await row.getByLabel('Mais sobre a entrada de O Farol de Areia').click()
   await row
     .getByRole('link', { name: 'Editar a entrada de O Farol de Areia' })
     .click()

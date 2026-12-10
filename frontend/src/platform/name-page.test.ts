@@ -1,9 +1,9 @@
 // The name page (#474) on the real engine fixture: the logged-in Dono's
-// own part, and an id out of the Catálogo.
+// own part, and an id out of the Catálogo; the shelves' posters (#1368).
 import { makeEngine } from '@filmes/engine'
 import { expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { namePageFor } from './name-page'
+import { namePageFor, nameReadFor } from './name-page'
 
 const withEngine = async <A>(
   vars: Record<string, string | undefined>,
@@ -47,4 +47,21 @@ it('an engine that cannot run is null, and the error is logged', async () => {
   } finally {
     log.mockRestore()
   }
+})
+
+it('asks the poster of each film its shelves show, and none for an unknown id (#1368)', async () => {
+  const fixture = useFixture()
+  await withEngine(fixture.vars, async (run) => {
+    const read = await nameReadFor(run, 'Q9000001', 'bruno')
+    const unknown = await nameReadFor(run, 'Q0000000', 'bruno')
+
+    expect(unknown).toBe('unknown')
+    if (read === 'unknown' || read.page === null) throw new Error('no page')
+    const shown = new Set(
+      read.page.roles.flatMap((role) =>
+        role.films.slice(0, 6).map((f) => f.id),
+      ),
+    )
+    expect(new Set(Object.keys(read.covers))).toEqual(shown)
+  })
 })

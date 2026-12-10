@@ -87,6 +87,8 @@ export const DIARY = {
   /** Each entry of the list. */
   edit: 'Editar',
   editLabel: (title: string) => `Editar a entrada de ${title}`,
+  /** The row's ⋯ (#1368): Editar and the entry's page wait there. */
+  menuLabel: (title: string) => `Mais sobre a entrada de ${title}`,
   /** The public entry's page, with its Curtidas and comments (#602). */
   open: 'Curtidas e comentários',
   openLabel: (title: string) => `Curtidas e comentários de ${title}`,

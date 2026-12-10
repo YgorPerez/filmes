@@ -5,17 +5,20 @@ import { filmPath } from '#/content/releases-address'
 import { DIARY } from './diary.copy'
 import { DiaryEntryForm, type DiaryEntryValues } from './diary-entry-form'
 import { shortDate } from './dates'
-import { buttonClass } from './ds/button-class'
+import { MENU_ROW } from './ds/menu-row'
 import type { MorePages } from './kit/more-button'
 import { PagedList } from './kit/paged-list'
 import { ITEM_ROW, ItemBody, Meta } from './person-parts'
 import { SpoilerFold } from './kit/spoiler-fold'
+import { RowMenu } from './kit/row-menu'
 
 // Her Diário (#593): the entries, newest first, each with its day, its
 // Nota, whether it was a Revisão and whether only she sees it, then the
 // Resenha, folded behind "Mostrar spoiler" when it has one. The title opens
-// the film's page (#1039). Editar opens
-// the entry's form in its place. The list grows as it scrolls (#895): the
+// the film's page (#1039) and stretches over the row, so the row is the
+// link (#1368); Editar, and "Curtidas e comentários" of a public entry,
+// wait behind the row's ⋯ (`RowMenu`), never two buttons on every row.
+// Editar opens the entry's form in its place. The list grows as it scrolls (#895): the
 // next page comes as its end nears the screen, "Mais entradas" asks for it
 // by hand, and Editar keeps the pages read (`onEdit`).
 
@@ -61,7 +64,7 @@ export function DiaryList({
       keyOf={(entry) => entry.id}
       itemId={entryId}
       label={DIARY.listTitle}
-      itemClassName={ITEM_ROW}
+      itemClassName={`${ITEM_ROW} relative`}
       estimateRow={ENTRY_ROW}
       more={more}
       hasMore={entries.length < total}
@@ -99,30 +102,30 @@ function Entry({
   return (
     <ItemBody
       actions={
-        <>
-          {handle !== undefined && entry.visibility === 'public' && (
-            <a
-              href={diaryEntryPath(handle, entry.id)}
-              aria-label={DIARY.openLabel(entry.title)}
-              className={buttonClass({ variant: 'secondary' })}
-            >
-              {DIARY.open}
-            </a>
-          )}
+        <RowMenu label={DIARY.menuLabel(entry.title)}>
           <a
             href={diaryHref({ editing: entry.id })}
             onClick={edit}
             aria-label={DIARY.editLabel(entry.title)}
-            className={buttonClass({ variant: 'secondary' })}
+            className={MENU_ROW}
           >
             {DIARY.edit}
           </a>
-        </>
+          {handle !== undefined && entry.visibility === 'public' && (
+            <a
+              href={diaryEntryPath(handle, entry.id)}
+              aria-label={DIARY.openLabel(entry.title)}
+              className={MENU_ROW}
+            >
+              {DIARY.open}
+            </a>
+          )}
+        </RowMenu>
       }
     >
       <a
         href={filmPath(entry.film)}
-        className="self-start font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+        className="self-start font-semibold text-fg underline decoration-line-strong underline-offset-4 after:absolute after:inset-0 hover:decoration-fg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
       >
         {entry.title}
       </a>
@@ -145,13 +148,16 @@ function Entry({
 
 /** The Resenha; with a Spoiler, behind "Mostrar spoiler". */
 function Writeup({ text, spoiler }: { text: string; spoiler: boolean }) {
+  // Over the title's stretched link: the Resenha selects, the fold opens.
   const body = (
-    <p className="max-w-[60ch] pt-xs text-pretty whitespace-pre-line">{text}</p>
+    <p className="relative z-10 max-w-[60ch] pt-xs text-pretty whitespace-pre-line">
+      {text}
+    </p>
   )
   if (!spoiler) return body
   return (
     <SpoilerFold
-      className="pt-xs"
+      className="relative z-10 pt-xs"
       summaryClassName="flex min-h-touch list-none items-center text-link text-ink-2 underline underline-offset-3 [&::-webkit-details-marker]:hidden"
     >
       {body}

@@ -210,7 +210,13 @@ function Extras({
         rating={
           <Select
             label={GALLERY.ageRating}
-            hint={GALLERY.ageRatingHint}
+            hint={
+              // Only a ceiling leaves films out (#1368): "Todos" has no
+              // line to say.
+              search.classificacao === undefined
+                ? undefined
+                : GALLERY.ageRatingHint
+            }
             options={AGE_RATING_OPTIONS}
             {...select('classificacao')}
           />
