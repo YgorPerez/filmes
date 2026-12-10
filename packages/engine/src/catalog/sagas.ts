@@ -53,6 +53,7 @@ export interface Sagas {
 interface KnownSaga extends Saga {
   readonly votes: number
   readonly key: string
+  readonly filmIds: ReadonlyArray<string>
 }
 
 /** Each saga with its films in the Catálogo (any kind of title, as the
@@ -96,6 +97,7 @@ const allSagas = (db: Connection) =>
           covers: films.slice(0, COVERS).map((r) => text(r, 'id')),
           votes: films.reduce((sum, r) => sum + num(r, 'votos'), 0),
           key: searchKey(label),
+          filmIds: films.map((r) => text(r, 'id')),
         }
         return [saga]
       })
@@ -115,8 +117,12 @@ const rankOf = (key: string, query: string): number | null =>
           ? 3
           : null
 
-const publicSaga = ({ votes: _votes, key: _key, ...saga }: KnownSaga): Saga =>
-  saga
+const publicSaga = ({
+  votes: _votes,
+  key: _key,
+  filmIds: _filmIds,
+  ...saga
+}: KnownSaga): Saga => saga
 
 /** The sagas of `known` for the request, best first. */
 const pick = (
@@ -267,3 +273,26 @@ export const sagaLabel = (
       )
     return saga.label
   })
+
+/** Each of `films` with the sagas (of 2 or more films) it is in, by id:
+ * the Quem já viu? grid groups them (#1491). */
+export const sagasOfFilms = (
+  films: ReadonlyArray<string>,
+): Effect.Effect<
+  ReadonlyMap<string, ReadonlyArray<string>>,
+  EngineError | SqliteError,
+  Sqlite
+> =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) =>
+      Effect.map(allSagas(db), (known) => {
+        const wanted = new Set(films)
+        const of = new Map<string, string[]>()
+        for (const saga of known)
+          for (const film of saga.filmIds)
+            if (wanted.has(film))
+              of.set(film, [...(of.get(film) ?? []), saga.id])
+        return of
+      }),
+    ),
+  )
