@@ -232,11 +232,12 @@ export async function openAdjust(page: Page) {
   return sheet
 }
 
-/** Closes "Ajustar" by Pronto, when it is open. */
+/** Closes "Ajustar" by its foot's button ("Usar filtros · 9 filmes",
+ * #1424), when it is open. */
 export async function closeAdjust(page: Page) {
   const sheet = page.getByRole('dialog', { name: 'Ajustar' })
   if (!(await sheet.isVisible())) return
-  await sheet.getByRole('button', { name: 'Pronto', exact: true }).click()
+  await sheet.locator('footer').getByRole('button').click()
   await expect(sheet).toBeHidden()
 }
 

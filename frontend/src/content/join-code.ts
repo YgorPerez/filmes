@@ -18,11 +18,28 @@ export type JoinCodeRefusal = (typeof JOIN_CODE_REFUSALS)[number]
 
 const isJoinCodeRefusal = within(JOIN_CODE_REFUSALS)
 
-/** The refusal `/participar` shows under the field, if any. */
-export const joinCodeSearch = (search: Record<string, unknown>) => ({
-  codigo: isJoinCodeRefusal(search.codigo) ? search.codigo : undefined,
-})
+/** The longest wait, in seconds: a minute (#646). */
+const MAX_WAIT = 60
 
-/** Back to the field, saying why. */
-export const joinCodeRefusedPath = (refusal: JoinCodeRefusal): string =>
-  `${JOIN_PATH}?codigo=${refusal}`
+/** The seconds of a wait in the address, from 1 to a minute. */
+const waitSeconds = (value: unknown): number | undefined => {
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 && n <= MAX_WAIT ? n : undefined
+}
+
+/** The refusal `/participar` shows under the field, if any, and with
+ * `espera` how many seconds the field stays off (`segundos`, #1425). */
+export const joinCodeSearch = (search: Record<string, unknown>) => {
+  const codigo = isJoinCodeRefusal(search.codigo) ? search.codigo : undefined
+  return {
+    codigo,
+    segundos: codigo === 'espera' ? waitSeconds(search.segundos) : undefined,
+  }
+}
+
+/** Back to the field, saying why; a wait says how long. */
+export const joinCodeRefusedPath = (
+  refusal: JoinCodeRefusal,
+  seconds?: number,
+): string =>
+  `${JOIN_PATH}?codigo=${refusal}${seconds === undefined ? '' : `&segundos=${seconds}`}`

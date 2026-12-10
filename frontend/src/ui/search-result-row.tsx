@@ -17,12 +17,16 @@ export function SearchResultRow({
   item,
   poster = null,
   aside,
+  below,
 }: {
   item: SearchItem
   /** A film's poster, once known; without it, the title written on the tape. */
   poster?: string | null
   /** What the row says after the meta: her Nota, "Na lista". */
   aside?: ReactNode
+  /** A line of its own under the meta, in the text's colour: why an
+   * Indicação would not enter (#1425). */
+  below?: ReactNode
 }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-md">
@@ -49,6 +53,7 @@ export function SearchResultRow({
             {aside}
           </span>
         )}
+        {below && <span className="text-meta text-fg">{below}</span>}
       </span>
     </span>
   )
