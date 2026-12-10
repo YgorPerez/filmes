@@ -70,7 +70,7 @@ import {
   Alert,
   PostFailed,
   Item,
-  Notice,
+  PlainNotice,
   SelectField,
   Submit,
   TextField,
@@ -195,13 +195,13 @@ function ReadingSaid({
   const lines = readingLines(reading, others, owner)
   return (
     <>
-      <Notice>
+      <PlainNotice>
         {lines.map((line) => (
           <span key={line} className="block">
             {line}
           </span>
         ))}
-      </Notice>
+      </PlainNotice>
       {missing.map((a) => (
         <p key={a.words} className="text-caption">
           {said.missing(a.words)}{' '}

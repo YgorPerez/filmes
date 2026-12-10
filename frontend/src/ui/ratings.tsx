@@ -16,7 +16,7 @@ import { usePostedFeedback } from './kit/posted-feedback'
 import { Chip } from './kit/chip'
 import { Screen } from './ds/screen'
 import { PosterCover, TapeCase } from './kit/tape-case'
-import { Alert, Meta, Notice, PostFailed } from './person-parts'
+import { Alert, Meta, PlainNotice, PostFailed } from './person-parts'
 import {
   lastTaken,
   loadDraft,
@@ -539,7 +539,7 @@ function WrittenNote({
 }) {
   return (
     <section className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
-      <Notice>{RATINGS.written(written)}</Notice>
+      <PlainNotice>{RATINGS.written(written)}</PlainNotice>
       {count >= goal && (
         <p className="font-hand text-hand-large leading-tight text-ink">
           {RATINGS.writtenNext}

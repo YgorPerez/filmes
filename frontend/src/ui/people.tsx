@@ -17,7 +17,7 @@ import {
   Alert,
   Disclosure,
   Meta,
-  Notice,
+  PlainNotice,
   PostFailed,
   Submit,
   TextField,
@@ -142,7 +142,7 @@ export function PeopleList({
         {PEOPLE.households}
       </a>
       {gone && <Alert>{PEOPLE.gone[gone]}</Alert>}
-      {removed && <Notice>{PEOPLE.removed}</Notice>}
+      {removed && <PlainNotice>{PEOPLE.removed}</PlainNotice>}
       {!people ? (
         <Alert>{PEOPLE.unavailable}</Alert>
       ) : people.length === 0 ? (

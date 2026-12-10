@@ -3,7 +3,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { GuideName, NameForm, NameSlip } from './person-name'
-import { Notice } from './person-parts'
+import { PlainNotice } from './person-parts'
 
 const meta = {
   component: NameSlip,
@@ -35,7 +35,7 @@ export const Prefilled: Story = {
 }
 
 export const Saved: Story = {
-  args: { name: 'Ana Souza', status: <Notice>Nome salvo.</Notice> },
+  args: { name: 'Ana Souza', status: <PlainNotice>Nome salvo.</PlainNotice> },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Nome salvo.')).toBeVisible()

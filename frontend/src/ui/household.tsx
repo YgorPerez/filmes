@@ -24,7 +24,7 @@ import { FoldRow } from './kit/fold-row'
 import { OwnerTag } from './kit/owner-tag'
 import { Avatar } from './kit/person'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
 
 // A Casa's page (#487, `/casas/<slug>`): its name, who is in it, and, at the
@@ -411,7 +411,7 @@ function HouseholdHead({
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
     <>
-      {notice && <Notice>{HOUSEHOLDS.notices[notice]}</Notice>}
+      {notice && <PlainNotice>{HOUSEHOLDS.notices[notice]}</PlainNotice>}
       {refusal && !nameRefused && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
     </>
   )
