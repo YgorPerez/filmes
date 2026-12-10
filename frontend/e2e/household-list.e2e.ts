@@ -89,11 +89,12 @@ test('a new Casa says no Session left it yet, and the search says who saw a film
   await loginAsBruno(page)
   await page.goto(`/casas/${casa.household}`)
 
-  const stats = page.locator('#estatisticas')
+  // No Session yet: no Estatísticas, Sessões da Casa says it (#1461).
   await expect(
-    stats.getByText(/^Nenhuma Sessão saiu desta Casa ainda/),
-  ).toBeVisible()
-  await expect(stats.getByText(/Não deu para carregar/)).toHaveCount(0)
+    page.getByText(/^Nenhuma Sessão saiu desta Casa ainda/),
+  ).toHaveCount(1)
+  await expect(page.locator('#estatisticas')).toHaveCount(0)
+  await expect(page.getByText(/Não deu para carregar/)).toHaveCount(0)
 
   const list = page.getByRole('region', { name: 'Queremos ver' })
   const field = list.getByRole('combobox', { name: 'Filme para Queremos ver' })
