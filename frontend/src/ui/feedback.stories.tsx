@@ -290,8 +290,9 @@ export const Tonight: Story = {
   },
 }
 
-/** Gravar asks first (#936): the button sits where the thumb rests. While
- * the dialog asks, the bar hides: one velvet on screen (#1214). */
+/** Gravar asks first (#936), in the design system's sheet (#1423): the
+ * button sits where the thumb rests. While the sheet asks, the bar hides:
+ * one velvet on screen (#1214). */
 export const ConfirmClose: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -309,11 +310,13 @@ export const ConfirmClose: Story = {
     await userEvent.click(
       canvas.getByRole('button', { name: FEEDBACK.form.confirmBack }),
     )
-    await expect(
-      canvas.queryByRole('dialog', { name: FEEDBACK.form.confirm }),
-    ).toBeNull()
-    // The bar comes back on the dialog's close event, a render after it
-    // leaves the tree.
+    // The sheet closes once React renders it closed, after the click.
+    await waitFor(() =>
+      expect(
+        canvas.queryByRole('dialog', { name: FEEDBACK.form.confirm }),
+      ).toBeNull(),
+    )
+    // The bar comes back as the sheet closes.
     await waitFor(() => expect(bar).toBeVisible())
   },
 }
