@@ -5,7 +5,7 @@ import type {
   FilmDetails as Details,
 } from '@filmes/engine'
 import { useId, type ReactNode } from 'react'
-import { FichaAgeRating } from './age-rating'
+import { FactsAgeRating } from './age-rating'
 import { fichaRating } from './ficha-rating'
 import { FILM_DETAILS } from './film-details.copy'
 import { FoldRow } from './kit/fold-row'
@@ -126,7 +126,7 @@ function rowsOf(details: Details, density: Density): Row[] {
       ? [
           {
             label: FILM_DETAILS.ageRating,
-            content: <FichaAgeRating details={details} />,
+            content: <FactsAgeRating details={details} />,
           },
         ]
       : []),
