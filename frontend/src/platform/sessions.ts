@@ -358,7 +358,7 @@ export function sessionsFromEngine(
           browse.exitCode === 0
             ? listOptionsOf(
                 browse.output,
-                moodChoices(moods.output).noMoods,
+                moodChoices(moods.output),
                 popular.output.tags,
               )
             : null,
