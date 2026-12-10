@@ -182,6 +182,28 @@ const TVTIME_ONLY: PersonImportsView = {
   films: { ...FILMS, tvtime: TVTIME_FILMS },
 }
 
+/** Quim with only another CSV: 5 titles found, 2 waiting (#1363). */
+const CSV_WAITING: PersonImportsView = {
+  ...EMPTY,
+  imports: [
+    {
+      kind: 'csv',
+      file: 'imports/quim/csv-e1.json',
+      date: '2026-11-23',
+      original: 'minhas_notas_do_letterboxd-2024.csv',
+    },
+  ],
+  letterboxd: {
+    ...EMPTY.letterboxd,
+    films: 7,
+    resolved: { wikidata: 5, tmdb: 0, manual: 0 },
+    queued: 2,
+    queue: [LOST, ...QUIM.letterboxd.queue],
+  },
+  csv: { ratings: 5, seen: 0, stated: 0, watchlist: 0 },
+  films: { ...FILMS, csv: { rated: 5, seen: 0, watchlist: 0 } },
+}
+
 const meta = {
   component: PersonImportsScreen,
   args: { slug: 'quim', page: QUIM },
@@ -309,8 +331,36 @@ export const WithTvTime: Story = {
       canvas.getByText(PERSON_IMPORTS.results.site('TV Time', TVTIME_FILMS)),
     ).toBeVisible()
     await expect(
-      canvas.getByText(PERSON_IMPORTS.results.queued(2, 'both')),
+      canvas.getByText(
+        '10 filmes entraram e 1 ficou de fora. 2 filmes a gente não achou sozinho: diga qual é.',
+      ),
     ).toBeVisible()
+  },
+}
+
+/** Another CSV whose titles came in, two of them waiting (#1363): one
+ * sentence with only the counts there are, no "0", and the way to the
+ * queue as the one next step. */
+export const CsvTitlesWaiting: Story = {
+  args: {
+    page: CSV_WAITING,
+    done: { notice: 'csv', facts: 5, ratings: 5, seen: 0 },
+  },
+  play: async ({ canvasElement }) => {
+    const results = within(
+      within(canvasElement).getByRole('region', {
+        name: PERSON_IMPORTS.results.title,
+      }),
+    )
+    await expect(
+      results.getByText(
+        '5 filmes entraram. 2 filmes a gente não achou sozinho: diga qual é.',
+      ),
+    ).toBeVisible()
+    await expect(
+      results.getByRole('link', { name: PERSON_IMPORTS.results.toQueue }),
+    ).toHaveAttribute('href', '/meu-gosto/fila?de=quim')
+    await expect(results.queryByText(/\b0\b/)).toBeNull()
   },
 }
 
