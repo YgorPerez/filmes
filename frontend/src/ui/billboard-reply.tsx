@@ -153,8 +153,8 @@ export function ReplyBox({
       aria-labelledby="responder"
       className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
     >
-      {/* Visible, at the step of a page's titles: it sits among the film
-          titles, and must not read below them (#277). */}
+      {/* Visible, at a card's title step (#1359): at the page's display
+          size it outweighed the films above it (#277). */}
       <h2 id="responder" className="scroll-mt-24 font-display text-title">
         {reply.title}
       </h2>
