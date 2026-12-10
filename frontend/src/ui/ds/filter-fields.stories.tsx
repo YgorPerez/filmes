@@ -47,10 +47,12 @@ export const WithFilters: Story = {
     await expect(
       page.getByRole('radio', { name: 'Excluir Terror' }),
     ).toBeChecked()
-    await userEvent.click(page.getByText('Terror'))
-    await expect(
-      page.getByRole('radio', { name: 'Tanto faz Terror' }),
-    ).toBeChecked()
+    // The name is the way back to "tanto faz": its label takes the tap.
+    const any = page.getByRole('radio', { name: 'Tanto faz Terror' })
+    const label = any.closest('label')
+    if (label === null) throw new Error('no label')
+    await userEvent.click(label)
+    await expect(any).toBeChecked()
   },
 }
 
