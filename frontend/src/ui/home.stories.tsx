@@ -152,6 +152,17 @@ export const WithShelves: Story = {
   },
 }
 
+/** The shelves the server waited for (`?prateleiras=agora`, the no-JS
+ * link of #1280): drawn at once, with no skeleton first. */
+export const ShelvesFromTheServer: Story = {
+  args: { shelves: SHELVES_DATA },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('region', { name: 'Para você' }),
+    ).toBeVisible()
+  },
+}
+
 export const ShelvesLoading: Story = {
   args: { shelves: new Promise(() => {}) },
   play: async ({ canvasElement }) => {

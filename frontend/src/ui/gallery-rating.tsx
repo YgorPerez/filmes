@@ -14,6 +14,7 @@ import {
   type RatingModeSearch,
 } from '#/content/gallery-rating'
 import type { GallerySearch } from '#/content/gallery-search'
+import { filmRatingPath } from '#/content/releases-address'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { openStorage } from './billboard-marks'
@@ -63,7 +64,8 @@ import { RatingStrip } from './rating-strip'
 // Notas says apart the ones not written yet. The grid grows as it scrolls,
 // as the Galeria's (#894). Redrawn on the design system in #992: the way
 // back to Explorar above the title (the foot hides the tabs on the
-// phone), whose Notas and how many, then the grid of posters.
+// phone), whose Notas and how many, then the grid of posters. Without
+// the script, each cover is a link to the film page's Nota scale (#1280).
 
 type Film = GalleryView['films'][number]
 
@@ -115,6 +117,48 @@ function useHidden(person: string) {
   return [new Set(parseHidden(text)), hide] as const
 }
 
+/** What a cover shows: the poster, her mark on it, title and year. */
+function PosterFace({
+  film,
+  mark,
+  open,
+}: {
+  film: Film
+  mark?: number | 'seen'
+  open: boolean
+}) {
+  return (
+    <>
+      <span className="relative block">
+        <PosterImage
+          src={film.poster}
+          title={film.title}
+          sizes={GALLERY_SIZES}
+          className={cx(
+            'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
+            open && 'outline-2 outline-offset-2 outline-brand-ink',
+          )}
+        />
+        {mark !== undefined && (
+          <SeenSeal>{GALLERY_RATING.marked(mark)}</SeenSeal>
+        )}
+      </span>
+      <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
+        {film.title}
+      </span>
+      <span className="mt-0.5 text-caption text-fg-2 tabular-nums">
+        {film.year}
+      </span>
+    </>
+  )
+}
+
+const POSTER_TAP =
+  'group flex cursor-pointer flex-col rounded-md text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink'
+
+/** A cover: a tap opens the strip. Until the script runs (and without
+ * it) the strip cannot open, so the cover is a link to the film page's
+ * Nota scale (#1280). */
 function Poster({
   film,
   mark,
@@ -126,39 +170,34 @@ function Poster({
   open: boolean
   onOpen: () => void
 }) {
+  const live = useHydrated()
   const name = GALLERY.poster(film.title, film.year)
+  const face = <PosterFace film={film} mark={mark} open={open} />
   return (
     <div className="flex min-w-0 flex-col">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={
-          mark === undefined ? name : `${name}, ${GALLERY_RATING.marked(mark)}`
-        }
-        onClick={onOpen}
-        className="group flex cursor-pointer flex-col rounded-md text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-      >
-        <span className="relative block">
-          <PosterImage
-            src={film.poster}
-            title={film.title}
-            sizes={GALLERY_SIZES}
-            className={cx(
-              'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
-              open && 'outline-2 outline-offset-2 outline-brand-ink',
-            )}
-          />
-          {mark !== undefined && (
-            <SeenSeal>{GALLERY_RATING.marked(mark)}</SeenSeal>
-          )}
-        </span>
-        <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
-          {film.title}
-        </span>
-        <span className="mt-0.5 text-caption text-fg-2 tabular-nums">
-          {film.year}
-        </span>
-      </button>
+      {live ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={
+            mark === undefined
+              ? name
+              : `${name}, ${GALLERY_RATING.marked(mark)}`
+          }
+          onClick={onOpen}
+          className={POSTER_TAP}
+        >
+          {face}
+        </button>
+      ) : (
+        <a
+          href={filmRatingPath(film.id)}
+          aria-label={name}
+          className={POSTER_TAP}
+        >
+          {face}
+        </a>
+      )}
     </div>
   )
 }

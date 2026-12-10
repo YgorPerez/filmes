@@ -6,6 +6,7 @@ import {
   type FilmNotice,
   type FilmRefusal,
 } from '#/content/film-action'
+import { FILM_RATING_ID } from '#/content/releases-address'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { TextArea, TextField } from './ds/field'
@@ -340,7 +341,7 @@ export function FilmActions({
         </div>
       )}
       {status}
-      <div className="flex flex-col gap-1 pt-2">
+      <div id={FILM_RATING_ID} className="flex scroll-mt-4 flex-col gap-1 pt-2">
         <RatingForm action={action} rating={viewer.rating} />
         <div className="flex flex-wrap gap-x-5">
           {!viewer.seen && (
