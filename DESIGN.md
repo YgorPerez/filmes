@@ -202,7 +202,7 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 ### Secondary
 
 - **Luz do corredor** (mark; dark-mark): o que o app pensa do filme. O selo "Escolha do app", "novo". Texto em on-mark.
-- **Luz como texto** (mark-ink): a nota prevista ("8,9 pra você") e a estrela dela. Nunca em botão nem em link.
+- **Luz como texto** (mark-ink): a nota prevista ("8,9 pra você", "previsto 8,9"), sem estrela, que a faria ler como nota. Nunca em botão nem em link.
 
 ### Neutral
 
@@ -328,7 +328,7 @@ Um `radiogroup`. Trilho sunken; o escolhido erguido (lifted) e em negrito. Para 
 
 ### Pôster e card do filme: `poster.tsx`, `poster-card.tsx`
 
-A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink com a estrela ("previsto para você" para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
+A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink, escrita "previsto 8,9", sem estrela ("para você" a mais para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
 
 ### Cabeçalho da tela: `page-header.tsx`
 
@@ -384,7 +384,7 @@ O que a tela diz depois de um envio ou sobre ela mesma ("Você segue Ana.", "Est
 
 ### Aviso: `toast.tsx`
 
-Um por vez, acima da barra de abas, em `role="status"`. Uma frase, uma ação quando há ("Desfazer") e Fechar, os dois de 44px. Não fecha sozinho: quem chama decide quando ele sai.
+Um por vez, acima da barra de abas, ou da barra de ação da tela, nunca sobre ela, em `role="status"`. Uma frase, uma ação quando há ("Desfazer") e Fechar, os dois de 44px. O `neutral` é a barra invertida; o `ok` (o Refeito do Cartaz) tem a cara do aviso `ok` da página: raised, fio de 1px e o certo. Não fecha sozinho: quem chama decide quando ele sai.
 
 ### Estado vazio: `empty-state.tsx`
 

@@ -171,14 +171,6 @@ const RESOLVED: Record<Resolved, string> = {
   netflix: 'Netflix',
 }
 
-const QUEUED_FROM: Record<Resolved, string> = {
-  letterboxd: 'do Letterboxd',
-  tvtime: 'do TV Time',
-  both: 'do Letterboxd e do TV Time',
-  csv: 'do CSV',
-  netflix: 'da Netflix',
-}
-
 const UNAVAILABLE = 'Não deu para abrir os imports. O erro ficou registrado.'
 
 const KINDS: Record<string, string> = {
@@ -294,9 +286,34 @@ export const PERSON_IMPORTS = {
      * TV Time backup's, which go through the same one. */
     letterboxd: (films: number, from: Resolved = 'letterboxd') =>
       `${RESOLVED[from]}: ${count(films, 'filme', 'filmes')}`,
-    found: 'achados',
-    outside: 'deixados de fora',
-    waiting: 'esperam você',
+    /** What the resolution did, in one sentence, only the counts there
+     * are (#1363: "0 achados" read as "nothing found"): "6 filmes
+     * entraram e 1 ficou de fora. 1 filme a gente não achou sozinho: diga
+     * qual é." Never all zero: the line shows once a film came. */
+    summary: ({
+      found,
+      outside,
+      queued,
+    }: {
+      found: number
+      outside: number
+      queued: number
+    }) => {
+      const went = [
+        found > 0 &&
+          (found === 1 ? '1 filme entrou' : `${found} filmes entraram`),
+        outside > 0 &&
+          (found > 0
+            ? `${outside} ${outside === 1 ? 'ficou' : 'ficaram'} de fora`
+            : count(outside, 'filme ficou de fora', 'filmes ficaram de fora')),
+      ].filter((part) => part !== false)
+      const sentences = [
+        went.length > 0 && andList(went),
+        queued > 0 &&
+          `${count(queued, 'filme', 'filmes')} a gente não achou sozinho: diga qual é`,
+      ].filter((part) => part !== false)
+      return `${sentences.join('. ')}.`
+    },
     seeOutside: (n: number) =>
       n === 1 ? 'Ver o filme deixado de fora' : `Ver os ${n} deixados de fora`,
     /** What another site gave in all, by film, in the words of its
@@ -317,13 +334,8 @@ export const PERSON_IMPORTS = {
      * also here once something came in. */
     traktOff: 'Trakt não conectado',
     traktConnect: 'Conectar o Trakt',
-    queued: (n: number, from: Resolved = 'letterboxd') =>
-      n === 1
-        ? `1 filme ${QUEUED_FROM[from]} espera você confirmar qual é`
-        : `${n} filmes ${QUEUED_FROM[from]} esperam você confirmar qual é`,
-    queuedLead:
-      'O filmes não achou estes sozinho no Catálogo. Até você confirmar, as Notas deles não contam.',
-    toQueue: 'Resolver agora',
+    queuedLead: 'Até você dizer qual é, as Notas deles não contam.',
+    toQueue: 'Dizer qual é',
     /** The sources kept in sync, and when they were read (#274). Each
      * profile row reads it again with the same verb, "Ler agora". */
     sync: {

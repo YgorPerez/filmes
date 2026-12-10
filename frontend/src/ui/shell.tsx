@@ -138,7 +138,10 @@ export function AppShell({
       </div>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
-      <div className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0">
+      <div
+        data-app-frame=""
+        className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"
+      >
         <SkipTarget>{children}</SkipTarget>
         <SiteFooter width="wide" current={path === CREDITS_PATH} />
       </div>

@@ -55,19 +55,55 @@ it('before her Votos, her own Indicação alone does not count as voted (#967)',
   expect(link(PARTICIPATION.vote).getAttribute('href')).toBe('/votar')
 })
 
-it('with every film voted, no velvet calls her to more: Mudar votos, then the Perguntas as a quiet link (#1214)', () => {
+it('with every film voted, one status and the "Se quiser" rows of one weight, then Mudar votos (#1355)', () => {
   const films = VOTED.films.map((f) => ({ ...f, mine: 'yes' as const }))
+  render(
+    <LinkFilms
+      view={{ ...VOTED, films }}
+      vote={VOTE}
+      questions="/perguntas"
+      invites={{ nominate: { href: '/indicar' }, taste: '/importar' }}
+    />,
+  )
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(VOTES.sent)
+  expect(screen.getByText(VOTES.after)).toBeTruthy()
+  const links = screen.getAllByRole('link')
+  expect(
+    links.map((a) => a.getAttribute('aria-label') ?? a.textContent),
+  ).toEqual([
+    VOTES.questions,
+    'Indicar um filme',
+    'Trazer meu Letterboxd ou Trakt',
+    VOTES.revote,
+  ])
+  // No row is a button: none outranks the others.
+  const rows = links.slice(0, 3)
+  for (const row of rows) {
+    expect(row.className).not.toContain(buttonVariants({ variant: 'option' }))
+    expect(row.className).not.toContain(buttonVariants())
+  }
+  expect(link(VOTES.revote).className).toBe(
+    buttonVariants({ variant: 'link', className: 'min-h-touch self-start' }),
+  )
+  expect(screen.getByText(PARTICIPATION.questionsLead('Bruno'))).toBeTruthy()
+})
+
+it('a film that came in after her Votos is one row, said once (#1355)', () => {
+  render(<LinkFilms view={VOTED} vote={VOTE} questions="/perguntas" />)
+  expect(link(PARTICIPATION.voteNew(1)).getAttribute('href')).toBe('/votar')
+  expect(screen.getAllByText(/chegou|chegaram/u)).toHaveLength(2)
+})
+
+it('the nominated row says the Climas it is not, as the Cartaz does (#937)', () => {
+  const films = VOTED.films.map((f, i) =>
+    i === 0
+      ? { ...f, nomination: { by: ['Iara'], yours: false, notMoods: 'leve' } }
+      : f,
+  )
   render(
     <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
   )
-  expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual([
-    VOTES.revote,
-    VOTES.questions,
-  ])
-  expect(screen.getByRole('link', { name: VOTES.questions }).className).toBe(
-    buttonVariants({ variant: 'link', className: 'min-h-touch' }),
-  )
-  expect(screen.getByText(PARTICIPATION.questionsLead('Bruno'))).toBeTruthy()
+  expect(screen.getByText('indicado por Iara, mas não é leve')).toBeTruthy()
 })
 
 it('tells a Dona no one else decides on her answers (#1214)', () => {
@@ -83,7 +119,7 @@ it('tells a Dona no one else decides on her answers (#1214)', () => {
   expect(
     screen.getByText(PARTICIPATION.questionsLead('Bruno', true)),
   ).toBeTruthy()
-  expect(screen.queryByText(/decide se viram gosto/u)).toBeNull()
+  expect(screen.queryByText(/decide se elas entram/u)).toBeNull()
 })
 
 it('counts the list shown, says when an Indicação added one and labels the request as the Cartaz does (#939)', () => {
@@ -269,7 +305,7 @@ it('seals the film the app would have put first, and says why (#1001)', () => {
     <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
   )
   const rows = within(
-    screen.getByRole('list', { name: PARTICIPATION.films }),
+    screen.getByRole('list', { name: VOTES.lineup }),
   ).getAllByRole('listitem')
   expect(within(rows[1]!).getByText(APP_PICK.seal)).toBeTruthy()
   expect(within(rows[1]!).getByText(APP_PICK.hint)).toBeTruthy()

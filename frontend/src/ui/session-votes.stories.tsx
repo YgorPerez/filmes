@@ -22,7 +22,7 @@ const QUESTIONS = '/participar/perguntas?sessao=2026-11-20-iara&chave=k'
 const linkTexts = (canvasElement: HTMLElement) =>
   within(canvasElement)
     .getAllByRole('link')
-    .map((a) => a.textContent)
+    .map((a) => a.getAttribute('aria-label') ?? a.textContent)
 
 const meta = {
   component: VoteScreen,
@@ -239,8 +239,8 @@ export const Sent: Story = {
     await expect(canvas.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
     await expect(linkTexts(canvasElement)).toEqual([
       'Votar no que chegou',
-      VOTES.revote,
       VOTES.questions,
+      VOTES.revote,
     ])
     await expect(
       canvas.getByRole('link', { name: 'Votar no que chegou' }),
@@ -272,13 +272,13 @@ export const AllVoted: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(
-      VOTES.voted,
+      VOTES.sent,
     )
-    // The same order as the film list (pass 5 F2): Mudar votos, then the
-    // Perguntas as a quiet link (#1214), and who sees the answers.
+    // The same order as the film list: the "Se quiser" rows, then Mudar
+    // votos as a quiet link (#1355), and who sees the answers.
     await expect(linkTexts(canvasElement)).toEqual([
-      VOTES.revote,
       VOTES.questions,
+      VOTES.revote,
     ])
     await expect(
       canvas.getByText(PARTICIPATION.questionsLead('Bruno')),

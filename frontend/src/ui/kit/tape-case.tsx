@@ -27,6 +27,7 @@ export function TapeCase({
       className={`@container relative flex shrink-0 flex-col self-start ${className}`}
     >
       <div
+        lang="pt-BR"
         className={`relative flex aspect-[2/3] flex-col justify-start overflow-hidden rounded-md bg-sunken font-ui text-fg font-stretch-condensed break-words hyphens-auto ${small ? 'p-1 text-overline' : 'cover-title'}`}
       >
         {cover}

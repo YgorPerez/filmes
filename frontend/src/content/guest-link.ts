@@ -93,11 +93,17 @@ const count = (value: unknown) => {
   return Number.isInteger(n) && n >= 0 ? n : undefined
 }
 
-/** The import page's search: the link's, and what the last post did. */
-export const guestImportSearch = (search: Record<string, unknown>) => ({
-  ...sessionLinkSearch(search),
+/** What the last post did, as an import page's search says it: on the
+ * link's page and on Como foi's (#1356). */
+export const guestImportResult = (search: Record<string, unknown>) => ({
   erro: isGuestImportRefusal(search.erro) ? search.erro : undefined,
   feito: isGuestImportNotice(search.feito) ? search.feito : undefined,
   notas: count(search.notas),
   vistos: count(search.vistos),
+})
+
+/** The import page's search: the link's, and what the last post did. */
+export const guestImportSearch = (search: Record<string, unknown>) => ({
+  ...sessionLinkSearch(search),
+  ...guestImportResult(search),
 })

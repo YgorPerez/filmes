@@ -93,7 +93,7 @@ test('the switch stores her browser’s subscription and takes it out', async ({
     )
 
   await loginAs(page, email)
-  await page.goto('/meu-gosto?aba=avisos')
+  await page.goto('/meu-gosto?aba=conta')
   const avisos = section(page, 'Avisos neste aparelho')
   const toggle = avisos.getByRole('switch', {
     name: 'Receber avisos neste aparelho',
@@ -340,10 +340,10 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     expect(await stored(person)).toEqual([endpoint])
     await snap(participant, info, 'link-lembrete-ligado', offer)
 
-    // Once hers, the film list asks no more.
+    // Once hers, the film list asks no more; her Votos are in (#1355).
     await participant.goto(`${link.pathname}${link.search}&presente=${person}`)
     await expect(
-      participant.getByRole('heading', { name: 'Filmes da Sessão' }),
+      participant.getByRole('heading', { name: 'Votos enviados' }),
     ).toBeVisible()
     await expect(offer).toHaveCount(0)
 

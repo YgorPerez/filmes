@@ -285,6 +285,10 @@ interface PairRow {
 /** The most rows a ranking shows, its biggest shares first. */
 const MOST_ROWS = 10
 
+/** A decade under this share of both one's films is left out (#1362): a
+ * row of 0–1% says nothing. */
+const MIN_DECADE_SHARE = 0.02
+
 /** Her films' share that `films` is, 0 to 1. */
 const shareOf = (side: CompareSide, films: number) =>
   side.films > 0 ? films / side.films : 0
@@ -304,8 +308,9 @@ const rankedShare = (
 
 /** Both sides' rows of a section, on the same scale (#1233): the share of
  * each one's films, so a Pessoa with fifty times the films does not drown
- * the other. Decades oldest first; genres and directors by the bigger
- * share of the two. */
+ * the other. Decades oldest first, without those under 2% of both;
+ * genres and directors by the bigger share of the two, then the sum of
+ * both, then the name (#1362). */
 const rowsOf = (
   sides: readonly [CompareSide, CompareSide],
   part: Part,
@@ -314,10 +319,12 @@ const rowsOf = (
     const decades = [
       ...new Set(sides.flatMap((s) => s.decades.map((d) => d.decade))),
     ].sort((x, y) => x - y)
-    return decades.map((decade) => ({
-      label: String(decade),
-      shares: [decadeShare(sides[0], decade), decadeShare(sides[1], decade)],
-    }))
+    return decades
+      .map((decade): PairRow => ({
+        label: String(decade),
+        shares: [decadeShare(sides[0], decade), decadeShare(sides[1], decade)],
+      }))
+      .filter((row) => row.shares.some((v) => (v ?? 0) >= MIN_DECADE_SHARE))
   }
   const labels = [
     ...new Set(sides.flatMap((s) => s[part].mostWatched.map((m) => m.label))),
@@ -330,7 +337,16 @@ const rowsOf = (
     ],
   }))
   const top = (row: PairRow) => Math.max(...row.shares.map((v) => v ?? 0))
-  return rows.sort((x, y) => top(y) - top(x)).slice(0, MOST_ROWS)
+  const sum = (row: PairRow) =>
+    row.shares.reduce<number>((a, v) => a + (v ?? 0), 0)
+  return rows
+    .sort(
+      (x, y) =>
+        top(y) - top(x) ||
+        sum(y) - sum(x) ||
+        x.label.localeCompare(y.label, 'pt-BR'),
+    )
+    .slice(0, MOST_ROWS)
 }
 
 /** A section with both on one list and one scale: a row per genre,

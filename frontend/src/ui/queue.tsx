@@ -10,7 +10,9 @@ import { usePostedFeedback } from './kit/posted-feedback'
 import { Screen } from './ds/screen'
 import { KitIcon as Icon } from './kit/icon'
 import { PosterCover, TapeCase } from './kit/tape-case'
-import { Alert, PlainNotice, Submit, ActionTextField } from './person-parts'
+import { Alert, Submit, ActionTextField } from './person-parts'
+import { Notice } from './ds/notice'
+import { Breakable } from './kit/breakable'
 import { Button } from './ds/button'
 import type { FilmMatch } from '@filmes/engine'
 import { CatalogCombobox } from './catalog-combobox'
@@ -211,9 +213,11 @@ function Done({ done }: { done: QueueDoneView }) {
     (done.notice === 'confirmado' || done.notice === 'descartado')
   return (
     <div className="flex flex-col gap-xs">
-      <PlainNotice>
+      {/* What went through says it with the check (#1363); "já estava
+          decidido assim" is a plain fact. */}
+      <Notice tone={done.notice === 'igual' ? 'info' : 'ok'}>
         {QUEUE.notices[done.notice](done.title, done.resolved, done.left)}
-      </PlainNotice>
+      </Notice>
       {undoable && (
         <QueueForm action="reabrir" id={done.item} className="self-start">
           {(busy) => (
@@ -263,15 +267,19 @@ function Ratings({
     <ul className="flex flex-col font-display text-row-title">
       {item.ratings.map(({ person, rating, source }) => (
         <li key={person}>
-          {QUEUE.rating(
-            rating,
-            source,
-            one
-              ? null
-              : person === viewer
-                ? QUEUE.you
-                : (names[person] ?? person),
-          )}
+          {/* The source may be a file name: it breaks at its
+              separators only (#1363). */}
+          <Breakable
+            text={QUEUE.rating(
+              rating,
+              source,
+              one
+                ? null
+                : person === viewer
+                  ? QUEUE.you
+                  : (names[person] ?? person),
+            )}
+          />
         </li>
       ))}
     </ul>

@@ -89,7 +89,6 @@ export const GROUP_STATS = {
     lead: 'Depois de cada Sessão contada, quanto cada um gostou das últimas Sessões em grupo, de 0 a 100%. Quem fica atrás pesa mais na próxima escolha.',
     caption: 'Satisfação de cada um depois de cada Sessão contada',
     head: 'Sessão',
-    none: 'Ainda sem Sessão contada com reação.',
   },
   bets: {
     title: 'Apostas',

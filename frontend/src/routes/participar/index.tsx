@@ -14,7 +14,7 @@ import { NOMINATE } from '#/ui/nominate.copy'
 import { LinkSeenCheck } from '#/ui/seen-check'
 import { reminderLink } from '#/ui/push-client'
 import { PushOffer } from '#/ui/push-offer'
-import { LinkFilms } from '#/ui/session-link'
+import { hasVoted, LinkFilms, type LinkInvites } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
 
@@ -88,6 +88,14 @@ function SessionLinkFilms() {
   // Once her Votos are in, or Hoje é este is out (#583).
   const remind = reminderLink(participation, search.chave)
   const nominated = participation.films.find((f) => f.id === search.indicado)
+  const invites = invitesOf(
+    participation,
+    search.chave,
+    selected.person,
+    selected.guest,
+  )
+  // Once she voted, the invitations are rows of the "Se quiser" (#1355).
+  const voted = hasVoted(participation.films)
   return (
     <>
       {nominated && <Notice tone="ok">{NOMINATE.done(nominated.title)}</Notice>}
@@ -97,6 +105,7 @@ function SessionLinkFilms() {
           deck: votePath('votar', search),
           revote: votePath('votar', search, { mudar: true }),
         }}
+        invites={invites}
         questions={pairwisePath(
           participation.session,
           search.chave,
@@ -112,24 +121,14 @@ function SessionLinkFilms() {
         }
       />
       {remind && <PushOffer link={remind} />}
-      <Invites
-        participation={participation}
-        chave={search.chave}
-        person={selected.person}
-        guest={selected.guest}
-      />
+      {!voted && <Invites invites={invites} />}
     </>
   )
 }
 
 /** What a Presente of the link may add: a film (#506), until Hoje é
  * este, and, as a guest, her own Letterboxd or Trakt (#399). */
-function Invites({
-  participation,
-  chave,
-  person,
-  guest,
-}: {
+function invitesOf(
   participation: {
     session: string
     tonight?: { confirmed: boolean } | null
@@ -137,24 +136,34 @@ function Invites({
       title: string
       nomination?: { yours: boolean }
     }>
+  },
+  chave: string,
+  person: string,
+  guest?: boolean,
+): LinkInvites {
+  const yours = participation.films.find((f) => f.nomination?.yours)?.title
+  return {
+    nominate: participation.tonight?.confirmed
+      ? null
+      : {
+          href: nominatePath(participation.session, chave, person),
+          ...(yours !== undefined && { yours }),
+        },
+    taste: guest ? guestImportPath(participation.session, chave, person) : null,
   }
-  chave: string
-  person: string
-  guest?: boolean
-}) {
+}
+
+/** The invitations before her Votos, after the call to vote. */
+function Invites({ invites }: { invites: LinkInvites }) {
   return (
     <>
-      {!participation.tonight?.confirmed && (
+      {invites.nominate && (
         <NominateInvite
-          href={nominatePath(participation.session, chave, person)}
-          yours={participation.films.find((f) => f.nomination?.yours)?.title}
+          href={invites.nominate.href}
+          yours={invites.nominate.yours}
         />
       )}
-      {guest && (
-        <GuestTasteInvite
-          href={guestImportPath(participation.session, chave, person)}
-        />
-      )}
+      {invites.taste && <GuestTasteInvite href={invites.taste} />}
     </>
   )
 }

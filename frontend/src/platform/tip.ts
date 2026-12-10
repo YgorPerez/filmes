@@ -12,7 +12,6 @@ import {
   tip,
   watchProviders,
   type Engine,
-  type FilmReason,
   type Tip,
   type WatchProviders,
 } from '@filmes/engine'
@@ -37,8 +36,8 @@ export type TipFilm = {
   year: number | null
   kind: 'film' | 'show'
   poster: string | null
-  /** The Motivo, without wording: the page words it. */
-  reason: Pick<FilmReason, 'kind' | 'name'> | null
+  /** The Motivo as its title says it to her (#1348), or null. */
+  reason: string | null
   /** The first "Por que" lines of hers. */
   lines: string[]
   /** Her Nota prevista, 1 to 10. */
@@ -124,10 +123,7 @@ async function filmOf(
     year: film.year,
     kind,
     poster: (valueOf(covers) ?? {})[film.id] ?? null,
-    reason:
-      out.reason === null
-        ? null
-        : { kind: out.reason.kind, name: out.reason.name },
+    reason: out.reasonTitle,
     lines: (film.evidence[out.person] ?? [])
       .filter((line) => line.contribution > 0)
       .slice(0, LINES)
