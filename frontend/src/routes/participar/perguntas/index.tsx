@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readPairwise } from '#/content/session-link'
 import { pairwiseSearch } from '#/content/pairwise-address'
-import { PairwiseQuestion } from '#/ui/pairwise'
+import { PairwiseQuestion, PairwiseSkeleton } from '#/ui/pairwise'
 
 // The Perguntas par a par of the Link da Sessão (#181). The parent
 // (`participar.tsx`) checked the link and shows this only once a Presente
@@ -14,6 +14,9 @@ export const Route = createFileRoute('/participar/perguntas/')({
     presente,
   }),
   loader: ({ deps }) => readPairwise({ data: deps }),
+  // The pair is a Recomendação of its own: its shape while it comes
+  // (#1413), never a blank page.
+  pendingComponent: PairwiseSkeleton,
   component: PairwiseRoute,
 })
 

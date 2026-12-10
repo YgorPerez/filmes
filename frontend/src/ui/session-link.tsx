@@ -3,11 +3,10 @@ import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { hasVoted } from './link-votes'
 import { weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
-import { FactsAgeRating } from './age-rating'
+import { ChipAgeRating } from './age-rating'
 import { Chip } from './kit/chip'
 import { Icon as DsIcon } from './ds/icons'
 import { GUEST_IMPORT } from './guest-link.copy'
-import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './session-marks'
 import { SessionDate } from './session-parts'
@@ -49,9 +48,9 @@ function FilmFacts({ film }: { film: Film }) {
         <Chip>{PARTICIPATION.imdb(card.imdbRating, card.votesText)}</Chip>
       )}
       {/* The ClassInd badge, else another country's converted in words
-          (#1222, #1369): a parent on the link sees the age without
-          opening the film. */}
-      <FactsAgeRating details={card.details} />
+          (#1222, #1369), both of the chips' size (#1413): a parent on
+          the link sees the age without opening the film. */}
+      <ChipAgeRating details={card.details} />
     </p>
   )
 }
@@ -185,75 +184,10 @@ export function LinkHeader({
   )
 }
 
-/** The legend, one line (#1100): Sim, Não, ou Já vi (gostei / não
- * gostei), each word in bold after a filled dot of its button's colour and
- * glyph: the heart only for Sim, the eye with a check for Vi e gostei, so
- * no one reads it as a like. The dot is a shape the buttons never take: an
- * outlined pill here read as a button to tap (pass 4 F2). Where there is
- * room (`consequence`), what a não does follows on its own line. */
-function VoteRule({ consequence = false }: { consequence?: boolean }) {
-  const { rule } = VOTES
-  return (
-    <>
-      <p className="max-w-[60ch] text-pretty">
-        <RuleTerm icon="heart" look={RULE_LOOK.yes} word={rule.yes} />,{' '}
-        <RuleTerm icon="close" look={RULE_LOOK.no} word={rule.no} />, {rule.or}{' '}
-        <span className="font-bold whitespace-nowrap">{rule.seen}</span>{' '}
-        <span className="whitespace-nowrap">
-          (
-          <RuleTerm icon="eyeCheck" look={RULE_LOOK.seen} word={rule.like} />
-        </span>{' '}
-        /{' '}
-        <span className="whitespace-nowrap">
-          <RuleTerm
-            icon="thumbsDown"
-            look={RULE_LOOK.seen}
-            word={rule.dislike}
-          />
-          )
-        </span>
-      </p>
-      {consequence && <p className="text-fg-2">{rule.noDoes}</p>}
-    </>
-  )
-}
-
-/** The dots' fills: não in the brand's ink with a rim (on the light page
- * the tint alone was a pink dot on pink, #1037), sim the brand itself (the
- * sunken dot left the heart pale on pale, #1100), and the "vi" as the JÁ
- * VI stamp: yellow is only NOVO (DESIGN.md). */
-const RULE_LOOK = {
-  no: 'border border-brand bg-brand-tint text-brand-ink',
-  yes: 'bg-brand text-on-brand',
-  seen: 'border border-fg bg-raised text-fg',
-} as const
-
-function RuleTerm({
-  icon,
-  look,
-  word,
-}: {
-  icon: 'heart' | 'close' | 'eyeCheck' | 'thumbsDown'
-  look: string
-  word: string
-}) {
-  return (
-    <span className="inline-flex items-baseline gap-1 font-bold whitespace-nowrap">
-      <span
-        aria-hidden="true"
-        className={`inline-flex size-[18px] shrink-0 items-center justify-center self-center rounded-full ${look}`}
-      >
-        <Icon name={icon} className="size-[12px]" />
-      </span>
-      {word}
-    </span>
-  )
-}
-
-/** One row of the night's list. `arrived` marks a film she has not voted
- * on while she voted the rest: it came in after her Votos. */
 /** The Sessão's films, one row each, and the Presentes who left (`left`).
- * `arrived`: some film already has her vote. */
+ * `arrived`: some film already has her vote, so a film without one came
+ * in after her Votos: one quiet line above the list says so, and each
+ * such row a "novo" in `fg-2` (#1413). */
 export function LinkFilmList({
   films,
   left,
@@ -263,8 +197,14 @@ export function LinkFilmList({
   arrived: boolean
   labelledBy?: string
 }) {
+  const late = arrived ? awaitingVote(films) : 0
   return (
     <>
+      {late > 0 && (
+        <p className="max-w-[60ch] text-pretty text-fg-2">
+          {PARTICIPATION.arrivedLead(late)}
+        </p>
+      )}
       <ol
         aria-labelledby={labelledBy}
         className="rounded-md border border-line bg-raised px-md"
@@ -336,9 +276,7 @@ function LinkFilmRow({
           // it (#935).
           arrived &&
           !film.nomination?.yours && (
-            <p className="text-caption font-bold text-fg">
-              {PARTICIPATION.arrived}
-            </p>
+            <p className="text-caption text-fg-2">{PARTICIPATION.arrived}</p>
           )
         )}
       </div>
@@ -415,6 +353,7 @@ export function LinkFilms({
   vote,
   questions,
   seenCheck,
+  seenRow = null,
   invites = { nominate: null, taste: null },
 }: {
   view: SessionLinkView
@@ -425,6 +364,9 @@ export function LinkFilms({
   /** Quem já viu?, folded above the films (#543, #967): what she marks
    * there leaves the list before she votes. */
   seenCheck?: ReactNode
+  /** Once she voted, Quem já viu? as a row of "Se quiser" (#1413); null
+   * when she has nothing to mark. */
+  seenRow?: ReactNode
   /** Shown in the "Se quiser" rows once she voted. */
   invites?: LinkInvites
 }) {
@@ -461,6 +403,7 @@ export function LinkFilms({
               owner={view.owner}
               dona={view.selected?.dono === true}
               unvoted={open ? awaitingVote(films) : 0}
+              seen={seenRow}
               links={{
                 deck: vote.deck,
                 revote: open ? vote.revote : null,
@@ -531,14 +474,11 @@ function VoteInvite({ deck }: { deck: string }) {
   // section's own child, so it sticks over the whole list. While her Quem
   // já viu? is open, its own "Pronto" bar holds the foot (#1226).
   return (
-    <>
-      <VoteRule consequence />
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe group-has-[details[open]_[data-seen-bar]]/link:static">
-        <a href={deck} className={buttonVariants()}>
-          {PARTICIPATION.vote}
-        </a>
-      </div>
-    </>
+    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe group-has-[details[open]_[data-seen-bar]]/link:static">
+      <a href={deck} className={buttonVariants()}>
+        {PARTICIPATION.vote}
+      </a>
+    </div>
   )
 }
 
@@ -551,6 +491,7 @@ export function VotedOptions({
   owner,
   dona = false,
   unvoted,
+  seen = null,
   links,
 }: {
   owner: string | null
@@ -558,6 +499,8 @@ export function VotedOptions({
   dona?: boolean
   /** Films that came in after her Votos, still without one. */
   unvoted: number
+  /** Her Quem já viu? as a row that opens in place (#1413). */
+  seen?: ReactNode
   links: {
     /** The deck over the films she has not voted on. */
     deck: string
@@ -593,7 +536,9 @@ export function VotedOptions({
   ]
   return (
     <div className="flex flex-col gap-sm">
-      {items.length > 0 && <OptionRows items={items} />}
+      {(items.length > 0 || seen) && (
+        <OptionRows items={items} seen={seen} after={unvoted > 0 ? 1 : 0} />
+      )}
       {links.revote && (
         <a
           href={links.revote}
@@ -615,21 +560,32 @@ type OptionItem = { href: string; label: string; hint?: string }
  * one whole-width link each, of one weight, the hint under the label. The
  * link is named by its label and described by its hint, so "Responder
  * perguntas" stays its name. */
-function OptionRows({ items }: { items: readonly OptionItem[] }) {
+function OptionRows({
+  items,
+  seen,
+  after,
+}: {
+  items: readonly OptionItem[]
+  /** Quem já viu?'s row, after the first `after` items. */
+  seen: ReactNode
+  after: number
+}) {
+  const rows = items.map((item) => (
+    <li key={item.href} className="not-first:border-t not-first:border-line">
+      <OptionRow item={item} />
+    </li>
+  ))
   return (
     <section className="flex flex-col gap-xs">
       <h2 className="px-1 text-overline text-fg-2 uppercase">
         {PARTICIPATION.optional}
       </h2>
       <ul className="overflow-hidden rounded-md border border-line bg-raised">
-        {items.map((item) => (
-          <li
-            key={item.href}
-            className="not-first:border-t not-first:border-line"
-          >
-            <OptionRow item={item} />
-          </li>
-        ))}
+        {rows.slice(0, after)}
+        {seen && (
+          <li className="not-first:border-t not-first:border-line">{seen}</li>
+        )}
+        {rows.slice(after)}
       </ul>
     </section>
   )

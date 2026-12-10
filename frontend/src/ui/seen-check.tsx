@@ -132,6 +132,8 @@ function PersonGrid({
   named,
   open,
   kind,
+  row = false,
+  failed = false,
 }: {
   person: SeenCheckPerson
   action: string
@@ -141,14 +143,29 @@ function PersonGrid({
   named: boolean
   open: boolean
   kind: TitleKind
+  /** A row of the link's "Se quiser", once her Votos are in (#1413). */
+  row?: boolean
+  /** The row's last Pronto failed. */
+  failed?: boolean
 }) {
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const [ratings, setRatings] = useState<Readonly<Record<string, string>>>({})
   const count = person.films.length
   return (
-    <details open={open} className="group border-t border-line">
-      <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-bold text-fg">
-        {named ? (
+    <details
+      open={open}
+      className={row ? 'group' : 'group border-t border-line'}
+    >
+      <summary
+        className={
+          row
+            ? 'flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
+            : 'flex min-h-touch cursor-pointer items-center gap-sm font-bold text-fg'
+        }
+      >
+        {row ? (
+          <RowSummary count={count} kind={kind} />
+        ) : named ? (
           SEEN_CHECK.summary(person.name, count, kind)
         ) : (
           // The link's line says what a tap does, open or folded (#1291).
@@ -162,12 +179,18 @@ function PersonGrid({
           </>
         )}
       </summary>
+      {failed && (
+        <div className="px-xl max-[480px]:px-lg">
+          <Alert>{SEEN_CHECK.failed}</Alert>
+        </div>
+      )}
       <PersonForm
         person={person}
         action={action}
         fields={fields}
         kind={kind}
         dense={!named}
+        row={row}
         marked={marked}
         ratings={ratings}
         onRate={(id, rating) => setRatings((was) => ({ ...was, [id]: rating }))}
@@ -194,6 +217,28 @@ type PersonFormProps = {
   onRate: (id: string, rating: string) => void
   onToggle: (id: string, checked: boolean) => void
   kind: TitleKind
+  row?: boolean
+}
+
+/** "Marcar o que já vi (29 filmes)" over what a tap there does: the row
+ * of "Se quiser" that opens her grid (#1413). */
+function RowSummary({ count, kind }: { count: number; kind: TitleKind }) {
+  return (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-title-s">
+          {SEEN_CHECK.markOwn(count, kind)}
+        </span>
+        <span className="mt-0.5 block text-caption text-pretty text-fg-2">
+          {SEEN_CHECK.lead([VOCE], kind)}
+        </span>
+      </span>
+      <Icon
+        name="plus"
+        className="size-[18px] shrink-0 text-fg-2 transition-transform group-open:rotate-45 motion-reduce:transition-none"
+      />
+    </>
+  )
 }
 
 /** "N marcados · Pronto", stuck to the screen's foot while the grid
@@ -247,12 +292,13 @@ function PersonForm({
   onToggle,
   kind,
   dense,
+  row = false,
 }: PersonFormProps) {
   return (
     <PostForm
       action={action}
       label={SEEN_CHECK.legend(person.name, kind)}
-      className="flex flex-col gap-md pt-sm pb-xs"
+      className={`flex flex-col gap-md pt-sm pb-xs ${row ? 'px-xl max-[480px]:px-lg' : ''}`}
     >
       {(busy) => (
         <>
@@ -439,15 +485,32 @@ export function LinkSeenCheck({
   link,
   answered,
   left,
+  row = false,
 }: {
   person: SeenCheckPerson | null
   link: { sessao: string; chave: string }
   answered?: 'feito' | 'erro'
   /** How many films she marked were on the list and left it (#1226). */
   left?: number
+  /** Once her Votos are in: a row of "Se quiser", not a card over the
+   * films (#1413). */
+  row?: boolean
 }) {
   if (answered === 'feito')
     return <Notice tone="ok">{SEEN_CHECK.done(left)}</Notice>
+  if (row)
+    return person && person.films.length > 0 ? (
+      <PersonGrid
+        person={person}
+        action="/participar/vistos"
+        fields={link}
+        named={false}
+        open={answered === 'erro'}
+        failed={answered === 'erro'}
+        kind="film"
+        row
+      />
+    ) : null
   return (
     <SeenCheck
       people={person ? [person] : []}
