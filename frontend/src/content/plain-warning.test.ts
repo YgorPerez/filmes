@@ -21,7 +21,7 @@ it('says the limit in ClassInd steps, with the age', () => {
 it('never writes a 6, which ClassInd does not have', () => {
   const [line] = rule('6', 8)
   expect(line).toBe(
-    'Criança de 8 anos: só entram filmes livres ou de 6 anos em outro país (o selo mostra 10), com classificação conhecida.',
+    'Criança de 8 anos: só entram filmes livres ou que outro país libera a partir de 6 anos, com classificação conhecida.',
   )
   expect(line).not.toMatch(/até 6/u)
 })
