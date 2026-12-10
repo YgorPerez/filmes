@@ -18,8 +18,9 @@ export const NOMINATE = {
   inviteAgain: 'Trocar a indicação',
   title: 'Indicar um filme',
   /** The one lead of the Indicação, on the link's page and the Cartaz's
-   * sheet (#1298). */
-  lead: 'Busque o título. Se ninguém vetou e ele cabe no pedido, entra na lista com o seu nome. Você indica um filme por Sessão; o novo toma o lugar do anterior.',
+   * sheet (#1298), in one line (#1458): a film that would not enter says
+   * why on its row, and the invitation says that a new one replaces hers. */
+  lead: 'O filme entra na lista com o seu nome.',
   /** In her words, not the app's (#1357). */
   label: 'Título do filme',
   submit: 'Buscar',
