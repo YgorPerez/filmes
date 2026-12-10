@@ -1,20 +1,15 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { readTip } from '#/content/tip'
-import { tipSearch } from '#/content/tip-address'
-import { TipScreen } from '#/ui/tip'
-import { pendingShape } from '#/ui/page-pending'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-// The Dica (#1179): three taps in the address (`tipo`, `clima`, `onde`)
-// and one film for the logged-in Dono; `fora` carries the films "Outra"
-// already gave. Nothing is recorded.
+// The Dica (#1179) has no page of its own any more (#1481, map #1209):
+// Pedir filme and its same-phone swipe took its place. An old link opens
+// Nova Sessão, a Dica of Séries de TV with "Série" already chosen. The
+// engine's `tip` and the MCP's stay.
 export const Route = createFileRoute('/_owner/dica')({
-  validateSearch: tipSearch,
-  loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => readTip({ data: deps }),
-  component: TipRoute,
-  pendingComponent: pendingShape('list'),
+  beforeLoad: ({ search }) => {
+    const shows = (search as Record<string, unknown>).tipo === 'serie'
+    throw redirect({
+      href: shows ? '/sessoes/nova?tipo=serie' : '/sessoes/nova',
+      statusCode: 301,
+    })
+  },
 })
-
-function TipRoute() {
-  return <TipScreen page={Route.useLoaderData()} />
-}
