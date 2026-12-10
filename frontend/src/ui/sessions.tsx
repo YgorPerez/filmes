@@ -752,6 +752,8 @@ const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   // Quem já viu? redid the list from the grid above the Cartaz (#543).
   'vistos',
   'vistos-nenhum',
+  // Her Contar came after another Dono's: who told it (#1287).
+  'ja-contada',
 ])
 
 /** A told Session opens with the tape given back (#272): the film they
@@ -1045,10 +1047,31 @@ function unreadOf(
 }
 
 /** The notice of what the last post did, when it is one to say. */
-function SpokenNotice({ notice }: { notice: SessionNotice | undefined }) {
+function SpokenNotice({
+  notice,
+  page,
+}: {
+  notice: SessionNotice | undefined
+  page: CartazPage
+}) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
+  // Not her post that went through: who told the Session first (#1287).
+  if (notice === 'ja-contada') return <ToldFirst page={page} />
   // The one look of a post that went through on the Cartaz (#1238).
   return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
+}
+
+/** Her Contar came after another Dono's (#1287): who told it, by the
+ * head's label, and the way to change it; the plain line when the file
+ * does not say who. */
+function ToldFirst({ page }: { page: CartazPage }) {
+  const { session } = SESSIONS
+  const teller = headPeople(page).find((p) => p.slug === page.session.opener)
+  return (
+    <Notice>
+      {teller ? session.toldBy(teller.label) : session.notices['ja-contada']}
+    </Notice>
+  )
 }
 
 type SessionBillboardProps = {
@@ -1346,7 +1369,7 @@ function SessionView({
     <>
       <SessionHead page={page} onNominated={setNominated} />
       {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
-      <SpokenNotice notice={notice} />
+      <SpokenNotice notice={notice} page={page} />
       <ReplyAlerts
         refused={asking ? undefined : refused}
         rejection={rejection}
