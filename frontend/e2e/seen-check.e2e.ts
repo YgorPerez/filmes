@@ -5,7 +5,7 @@
 // version has none of them. `E2E_SCREENSHOTS=<folder>` saves the grid
 // before and the Cartaz after.
 
-import { billboardModel, recommendSession } from '@filmes/engine'
+import { billboardModel, recommendSession, sagaFilms } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
 import {
   engineRun,
@@ -140,4 +140,32 @@ test('Quim marks three films on the Session link and the next version has none o
   } finally {
     await guest.close()
   }
+})
+
+test('the Dono marks the Trilogia do Cais for Rosa by its one cover, and she has seen it all (#1491)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const opened = await openWith('rosa')
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  const grid = page.getByRole('form', { name: 'Filmes que Rosa já viu' })
+  await page.getByText(/^Você e Rosa têm filmes para marcar$/u).click()
+  await unfold(page, /^Rosa: \d+ filmes para marcar$/u, grid)
+  const cover = grid.getByRole('checkbox', {
+    name: 'Saga Trilogia do Cais: 4 filmes',
+  })
+  await expect(async () => {
+    if (!(await cover.isChecked())) await cover.click()
+    await expect(grid.getByText(/^Trilogia do Cais: desmarque/u)).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+  await snap(page, info, 'quem-ja-viu-saga')
+  await grid.getByRole('button', { name: 'Pronto' }).click()
+  await expect(page.getByText(/^Já vistos salvos\./u)).toBeVisible()
+  const saga = await engineRun((engine) =>
+    engine.run(sagaFilms({ saga: 'Q9016501', person: 'rosa' })),
+  )
+  expect(saga.films.every((f) => f.seen)).toBe(true)
 })
