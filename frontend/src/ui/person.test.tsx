@@ -1003,15 +1003,14 @@ describe('Meu gosto in the second person', () => {
     const contents = within(
       screen.getByRole('navigation', { name: PERSON.contents }),
     )
+    // The Vetos, Declarados and Relatos are one chip, the tab O que você
+    // disse they are in (#1300, #1419).
     expect(contents.getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'Vetos 1',
-      'Declarados 2',
-      'Relatos 1',
+      'O que você disse 4',
     ])
-    // The Vetos, Declarados and Relatos are on O que você disse (#1300).
-    expect(
-      contents.getByRole('link', { name: 'Vetos 1' }).getAttribute('href'),
-    ).toBe('/meu-gosto?aba=disse#vetos')
+    expect(contents.getByRole('link').getAttribute('href')).toBe(
+      '/meu-gosto?aba=disse',
+    )
   })
 })
 

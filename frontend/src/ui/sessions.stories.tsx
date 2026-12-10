@@ -99,7 +99,7 @@ const rowsOfTheList = async (rows: HTMLElement[]) => {
     within(closed!).queryByRole('link', { name: 'Contar como foi' }),
   ).toBeNull()
   await expect(
-    within(open!).getByRole('link', { name: /Bruno, Iara/ }),
+    within(open!).getByRole('link', { name: /Você e Iara/ }),
   ).toHaveAttribute('href', '/sessoes/2026-11-20-iara')
   // The words, then what she added; not the Climas again (#272).
   await expect(open).toHaveTextContent('eu e a Iara + chegou a Rosa')
@@ -330,16 +330,18 @@ export const SessionAfterReply: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    // The redo is said once (#1217): in the toast (#934), not again in the
-    // Cartaz's own line, which its "por quê" opens.
+    // One redo, one message (#1407): the notice says who came in, then
+    // the Refeito, and neither the toast nor the Cartaz's line says it
+    // again.
+    const [addition, warnings] = page.getAllByRole('status')
     await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
-    const [warnings, addition] = page.getAllByRole('status')
+    await expect(within(addition!).getByText(/^Refeito:/)).toBeVisible()
     // One Aviso alone is a line, not a one-item list (#1358), with no
     // heading (#1332).
     await expect(within(warnings!).queryAllByRole('listitem')).toHaveLength(0)
     await expect(warnings!.textContent).toBe('só 2 passaram nas Restrições')
     // The reading as a sentence (#272).
-    await expect(addition!.textContent).toBe(
+    await expect(addition!.textContent).toContain(
       'Iara entrou na Sessão. O pedido agora é até 1h50. ' +
         'Deixei “Zeca” só como anotação. ' +
         '“Reprise” pode ser Reprise (2011) ou Reprise (2004). Diga qual na próxima vez. ' +

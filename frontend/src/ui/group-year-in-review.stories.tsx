@@ -63,10 +63,12 @@ const satisfactionBetsAndSwapped = async (canvasElement: HTMLElement) => {
     within(region('Apostas')).getByText('50% · 1 acerto, 1 fracasso'),
   ).toBeTruthy()
   await expect(
-    within(region('Mais trocados')).getByText('Maré Baixa (por Iara)', {
-      exact: false,
+    within(region('Mais trocados')).getByText('Maré Baixa', {
       ignore: '[aria-hidden="true"]',
     }),
+  ).toBeTruthy()
+  await expect(
+    within(region('Mais trocados')).getAllByText('trocado por Iara')[0],
   ).toBeTruthy()
 }
 

@@ -194,7 +194,7 @@ function SheetWhy({
   )
     return null
   return (
-    <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
+    <div className="flex flex-col gap-sm border-t border-rule pt-lg">
       <p className="text-overline text-fg-2">
         {whyTitle(people.length, sheet.lines)}
       </p>

@@ -63,6 +63,11 @@ export const personPath = (person: string, self: boolean) =>
 export const importsPath = (person: string, self: boolean) =>
   `${personPath(person, self)}/importar`
 
+/** Levar daqui (#1421): her files for other apps and the send to her
+ * Trakt, apart from the import, under her page. */
+export const exportPath = (person: string, self: boolean) =>
+  `${personPath(person, self)}/levar`
+
 /** Her Estatísticas (#620), the Dono's own too; with a year, its tab
  * (#621). */
 export const statsPath = (

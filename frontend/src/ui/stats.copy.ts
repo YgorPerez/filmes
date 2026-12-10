@@ -184,17 +184,27 @@ export const STATS = {
     monthsHead: ['Mês', 'Filmes'] as const,
     years: 'Filmes por ano',
     yearsHead: ['Ano', 'Filmes'] as const,
-    weeks: 'Filmes por semana',
-    weeksHead: ['Semana', 'Filmes'] as const,
     weekdays: 'Filmes por dia da semana',
     weekdaysHead: ['Dia', 'Filmes'] as const,
     weekdayNames: ['seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.', 'dom.'],
   },
   crowd: {
     title: 'Contra o IMDb',
-    /** A mean that rounds to 0 is "igual" (#1044), not "+0". */
-    lead: (n: number, mean: number, shareAbove: number) =>
-      `Em ${films(n)} com Nota e nota do IMDb, a Nota ${oneDecimal(mean) === 0 ? 'fica igual à do IMDb, em média' : `fica em média ${signed(mean)} da do IMDb`}, e ${Math.round(shareAbove * 100)}% delas acima.`,
+    /** In the person's words (#1428): how much more or less she gives
+     * than the IMDb, then how often hers is the higher. A mean that rounds
+     * to 0 is the same Nota (#1044). `who` null is the one looking. */
+    lead: (who: string | null, mean: number, shareAbove: number) => {
+      const gap = oneDecimal(mean)
+      const amount = Math.abs(gap).toLocaleString('pt-BR')
+      const gives =
+        gap === 0
+          ? 'a mesma nota que o IMDb'
+          : `${amount} a ${gap > 0 ? 'mais' : 'menos'} que o IMDb`
+      const share = `${Math.round(shareAbove * 100)}%`
+      return who === null
+        ? `Você dá em média ${gives}; em ${share} dos filmes, a sua nota é maior.`
+        : `${who} dá em média ${gives}; em ${share} dos filmes, a nota de ${who} é maior.`
+    },
     above: 'Mais acima do IMDb',
     below: 'Mais abaixo do IMDb',
     row: (rating: number, imdb: number, difference: number) =>

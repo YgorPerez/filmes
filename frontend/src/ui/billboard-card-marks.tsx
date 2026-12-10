@@ -1,5 +1,12 @@
 import type { BillboardFilm, BillboardPerson } from '@filmes/engine'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
@@ -10,21 +17,23 @@ import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
-import { NeverAgainToggle } from './never-again'
+import { RowMenu } from './kit/row-menu'
+import { KitIcon } from './kit/icon'
+import { MENU_ROW } from './ds/menu-row'
+import { Sheet } from './ds/sheet'
 import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './never-again.copy'
 
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
-// Estrelas). On the closed card (#934): Trocar, "Todos" and Já vi per
-// Presente, each Já vi opening her note (the 1 to 10 scale and what she
-// thought) on the blue card stock. In the card's fold: Nunca mais and the
-// stars; Já vi, mas reveria per Presente (`billboard-rewatch.tsx`, #401);
-// last Comentar, whose field opens in its place, so a card carries no
-// empty field. A Trocar that came on by
-// itself (a Já vi with "Só filmes que ninguém viu", or 1 to 3 stars:
-// `withSwap` in `billboard-marks.ts`) says why under the buttons (#326).
-// In the fold, her Nunca mais (#400, `never-again.tsx`), which turns the
-// Trocar on and says so the same way.
+// Estrelas). On the closed card, one row (#934, #1409): Trocar, "Já vi ▾"
+// (her own Já vi when she is alone; else a sheet with Todos and each
+// Presente) and the ⋯, whose first item is her Nunca mais (#400). Each
+// Já vi opens her note (the 1 to 10 scale and what she thought) under the
+// row. In the card's fold: the stars; Já vi, mas reveria per Presente
+// (`billboard-rewatch.tsx`, #401); last Comentar, whose field opens in its
+// place, so a card carries no empty field. A Trocar that came on by itself
+// (a Já vi with "Só filmes que ninguém viu", 1 to 3 stars or a Nunca mais:
+// `withSwap` in `billboard-marks.ts`) says why under the row (#326).
 
 /** An option that stays pressed, with the ✓ before the word, the same
  * width pressed or not (`kit/option.tsx`): pressing never wraps the row. */
@@ -223,8 +232,8 @@ function SwapWhy({
   return why && <p className="text-caption text-fg-2">{why}</p>
 }
 
-/** Her Nunca mais (#400), with what it records, and the stars, in the
- * card's fold (#934). */
+/** The stars, in the card's fold (#934); Nunca mais is in the ⋯
+ * (#1409). */
 function MoreRow({
   film,
   marks,
@@ -235,23 +244,11 @@ function MoreRow({
   onChange: (marks: FilmMarks) => void
 }) {
   return (
-    <div className="flex flex-col gap-md">
-      {/* What Nunca mais records is said before the tap (#1043). */}
-      <div className="flex flex-col items-start gap-2xs">
-        <NeverAgainToggle
-          pressed={marks.never}
-          onChange={(never) => onChange({ ...marks, never })}
-        />
-        {!marks.never && (
-          <p className="text-caption text-fg-2">{NEVER_AGAIN.before}</p>
-        )}
-      </div>
-      <Stars
-        stars={marks.stars}
-        before={film.notes?.stars ?? 0}
-        onChange={(stars) => onChange({ ...marks, stars })}
-      />
-    </div>
+    <Stars
+      stars={marks.stars}
+      before={film.notes?.stars ?? 0}
+      onChange={(stars) => onChange({ ...marks, stars })}
+    />
   )
 }
 
@@ -262,17 +259,21 @@ type MarksProps = {
   onChange: (marks: FilmMarks) => void
 }
 
-/** The Já vi of each Presente, with Todos. Many Presentes make a long row
- * of Já vi: it opens from one option, and stays open once someone is
- * marked (#277). Alone, her one option says the verb, "Já vi", not her
- * name after a label (#1218). */
-function SeenGroup({ film, people, marks, onChange }: MarksProps) {
+/** Whether the page runs its script: before it hydrates (and with no
+ * JavaScript) the Já vi picker is a `<details>` (#1409). */
+const noStore = () => () => {}
+const useScripted = () =>
+  useSyncExternalStore(
+    noStore,
+    () => true,
+    () => false,
+  )
+
+/** Todos, then each Presente, in the Já vi sheet (#1409). */
+function SeenChoices({ film, people, marks, onChange }: MarksProps) {
   const { marks: copy } = BILLBOARD
   const kind = useTitleKind()
   const seen = new Set(marks.seen)
-  const [unfolded, setUnfolded] = useState(false)
-  const folded = people.length > copy.seenFolded && !unfolded && seen.size === 0
-  const alone = people.length === 1 ? people[0] : undefined
   const mark = (slug: string, on: boolean) => {
     const next = new Set(seen)
     if (on) next.add(slug)
@@ -287,45 +288,153 @@ function SeenGroup({ film, people, marks, onChange }: MarksProps) {
     <div
       role="group"
       aria-label={copy.seenGroup(film.position, kind)}
-      className="flex flex-wrap items-center gap-x-2xs gap-y-sm"
+      className="flex flex-wrap items-center gap-sm"
     >
-      {/* The label, Todos, then each name (#272); names that don't fit
-       * wrap under it, none clipped (#1218). */}
-      {alone ? (
+      <SeenEveryone people={people} marks={marks} onChange={onChange} />
+      {people.map((p) => (
         <Toggle
+          key={p.slug}
           compact
-          pressed={seen.has(alone.slug)}
-          onChange={(on) => mark(alone.slug, on)}
+          pressed={seen.has(p.slug)}
+          onChange={(on) => mark(p.slug, on)}
         >
-          {copy.seen}
+          {p.label}
         </Toggle>
-      ) : folded ? (
+      ))}
+    </div>
+  )
+}
+
+/** The look of "Já vi ▾": an option, chosen once someone is marked. */
+const SEEN_OPENER = buttonVariants({
+  variant: 'option',
+  className:
+    'gap-xs px-xl data-chosen:border-brand data-chosen:bg-brand-tint data-chosen:font-bold data-chosen:text-fg [&::-webkit-details-marker]:hidden',
+})
+
+/** "Já vi ▾" (#1409): her own Já vi alone; with more Presentes, one
+ * option that opens the sheet with Todos first and then each Presente, so
+ * the card's actions stay in one row. Its face says how many are marked.
+ * Without the JavaScript, a `<details>` with the same options. */
+function SeenGroup(props: MarksProps) {
+  const { film, people, marks, onChange } = props
+  const { marks: copy } = BILLBOARD
+  const scripted = useScripted()
+  const [open, setOpen] = useState(false)
+  const alone = people.length === 1 ? people[0] : undefined
+  if (alone) {
+    const on = marks.seen.includes(alone.slug)
+    return (
+      <Toggle
+        compact
+        pressed={on}
+        onChange={(pressed) =>
+          onChange({
+            ...marks,
+            seen: pressed ? [alone.slug] : [],
+            rewatch: pressed ? [] : marks.rewatch,
+          })
+        }
+      >
+        {copy.seen}
+      </Toggle>
+    )
+  }
+  const n = marks.seen.length
+  const face = (
+    <>
+      {n > 0 && <CartazIcon name="check" className="size-3.5 shrink-0" />}
+      <span>{copy.seenCount(n)}</span>
+      <KitIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
+    </>
+  )
+  if (!scripted)
+    return (
+      <details>
+        <summary data-chosen={n > 0 || undefined} className={SEEN_OPENER}>
+          {face}
+        </summary>
+        <div className="pt-sm">
+          <SeenChoices {...props} />
+        </div>
+      </details>
+    )
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-chosen={n > 0 || undefined}
+        onClick={() => setOpen(true)}
+        className={SEEN_OPENER}
+      >
+        {face}
+      </button>
+      {open && (
+        <Sheet
+          open
+          onClose={() => setOpen(false)}
+          title={copy.seenSheet(film.title)}
+        >
+          <SeenChoices
+            film={film}
+            people={people}
+            marks={marks}
+            onChange={onChange}
+          />
+        </Sheet>
+      )}
+    </>
+  )
+}
+
+/** The card's ⋯ (#1409): Nunca mais first, with what it records, then
+ * the way to the stars and the comment, in the card's fold. */
+function MoreMenu({
+  film,
+  marks,
+  onChange,
+  onMore,
+}: Omit<MarksProps, 'people'> & { onMore: () => void }) {
+  const { marks: copy } = BILLBOARD
+  const close = (target: HTMLElement) => {
+    const menu = target.closest('details')
+    if (menu) menu.open = false
+  }
+  return (
+    <div className="ml-auto">
+      <RowMenu label={copy.moreMenu(film.title)}>
         <button
           type="button"
-          aria-expanded={false}
-          onClick={() => setUnfolded(true)}
-          className={buttonVariants({ variant: 'option' })}
+          aria-pressed={marks.never}
+          onClick={(e) => {
+            onChange({ ...marks, never: !marks.never })
+            close(e.currentTarget)
+          }}
+          className={`${MENU_ROW} flex-col items-start gap-2xs`}
         >
-          {copy.seenMore}
+          <span
+            className={`inline-flex items-center gap-xs ${marks.never ? 'font-bold' : ''}`}
+          >
+            {marks.never && <CartazIcon name="check" className="size-4" />}
+            {NEVER_AGAIN.label}
+          </span>
+          <span className="text-caption text-fg-2">
+            {marks.never ? copy.neverUndo : NEVER_AGAIN.before}
+          </span>
         </button>
-      ) : (
-        <>
-          <span className={`${label} mx-2xs`}>{copy.seen}</span>
-          {people.length > 1 && (
-            <SeenEveryone people={people} marks={marks} onChange={onChange} />
-          )}
-          {people.map((p) => (
-            <Toggle
-              key={p.slug}
-              compact
-              pressed={seen.has(p.slug)}
-              onChange={(on) => mark(p.slug, on)}
-            >
-              {p.label}
-            </Toggle>
-          ))}
-        </>
-      )}
+        <button
+          type="button"
+          onClick={(e) => {
+            close(e.currentTarget)
+            onMore()
+          }}
+          className={MENU_ROW}
+        >
+          {copy.starsOrComment}
+        </button>
+      </RowMenu>
     </div>
   )
 }
@@ -375,20 +484,22 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
   )
 }
 
-/** The marks a closed card shows (#934): Trocar, the reason of a Trocar
- * the Cartaz turned on, then Já vi per Presente with each one's note. */
+/** The marks a closed card shows (#934), in one row (#1409): Trocar,
+ * Já vi ▾ and the ⋯ with Nunca mais; under it the reason of a Trocar the
+ * Cartaz turned on, then each one's note. */
 export function FilmMarksControls({
   film,
   people,
   marks,
   onChange,
-}: MarksProps) {
+  onMore,
+}: MarksProps & {
+  /** Opens the card's fold, from the ⋯. */
+  onMore: () => void
+}) {
   const seen = new Set(marks.seen)
-  // Trocar, then the Já vi group beside it while it fits; a group that
-  // doesn't fit takes the next line, and its names wrap there. The row
-  // used to scroll sideways and clip names on a phone (#1093, #1218).
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg">
+    <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg">
       <div className="flex flex-wrap items-center gap-x-2xs gap-y-sm">
         <Toggle
           compact
@@ -402,6 +513,12 @@ export function FilmMarksControls({
           people={people}
           marks={marks}
           onChange={onChange}
+        />
+        <MoreMenu
+          film={film}
+          marks={marks}
+          onChange={onChange}
+          onMore={onMore}
         />
       </div>
       <SwapWhy marks={marks} people={people} />
@@ -421,7 +538,7 @@ export function FilmMarksControls({
   )
 }
 
-/** The marks in the card's fold (#934): Nunca mais and the stars, Já vi,
+/** The marks in the card's fold (#934): the stars, Já vi,
  * mas reveria per Presente (#401) and last Comentar, whose field opens in
  * its place. */
 export function FoldedMarksControls({

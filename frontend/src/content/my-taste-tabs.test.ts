@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { myTastePath, myTasteTab, myTasteTabParam } from './my-taste-tabs'
+import {
+  movedPart,
+  myTastePath,
+  myTasteTab,
+  myTasteTabParam,
+} from './my-taste-tabs'
 
 describe('Meu gosto’s tabs (#926)', () => {
   it('opens on Gosto, or the tab the query names', () => {
@@ -35,10 +40,23 @@ describe('Meu gosto’s tabs (#926)', () => {
     expect(myTasteTab({ programa: 'salvo' })).toBe('gosto')
   })
 
-  it('gives each tab its address', () => {
+  it('gives each part its address: Dados and Conta are pages (#1419)', () => {
     expect(myTastePath('gosto')).toBe('/meu-gosto')
-    expect(myTastePath('dados', 'conector')).toBe(
-      '/meu-gosto?aba=dados#conector',
+    expect(myTastePath('disse')).toBe('/meu-gosto?aba=disse')
+    expect(myTastePath('dados', 'conector')).toBe('/meu-gosto/dados#conector')
+    expect(myTastePath('conta', 'perfil')).toBe('/meu-gosto/conta#perfil')
+  })
+
+  it('sends an old tab link or a form’s answer on to its page (#1419)', () => {
+    expect(movedPart('?aba=dados')).toBe('/meu-gosto/dados')
+    expect(movedPart('?aba=conta')).toBe('/meu-gosto/conta')
+    expect(movedPart('?aba=avisos')).toBe('/meu-gosto/conta')
+    expect(movedPart('?feito=gravado&em=nome')).toBe(
+      '/meu-gosto/conta?feito=gravado&em=nome',
     )
+    expect(movedPart('?restauro=feito')).toBe('/meu-gosto/dados?restauro=feito')
+    expect(movedPart('')).toBeNull()
+    expect(movedPart('?aba=disse')).toBeNull()
+    expect(movedPart('?em=vistos&feito=gravado')).toBeNull()
   })
 })

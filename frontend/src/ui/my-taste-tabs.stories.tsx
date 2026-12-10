@@ -1,4 +1,5 @@
-// Meu gosto's tabs (#926): Gosto open, and Conta open.
+// Meu gosto's tabs (#926): Gosto open, and O que você disse open. Dados
+// and Conta are pages of their own, not tabs (#1419).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { MyTasteTabs } from './my-taste-tabs'
@@ -23,17 +24,6 @@ export const Taste: Story = {
   },
 }
 
-export const Account: Story = {
-  args: { current: 'conta' },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByRole('link', { name: 'Conta' })).toHaveAttribute(
-      'href',
-      '/meu-gosto?aba=conta',
-    )
-  },
-}
-
 /** O que você disse (#1300): the Vetos, Declarados and Relatos, where the
  * Ajustes tab was. */
 export const Said: Story = {
@@ -44,5 +34,6 @@ export const Said: Story = {
     await expect(said).toHaveAttribute('aria-current', 'page')
     await expect(said).toHaveAttribute('href', '/meu-gosto?aba=disse')
     await expect(canvas.queryByRole('link', { name: 'Ajustes' })).toBeNull()
+    await expect(canvas.queryByRole('link', { name: 'Conta' })).toBeNull()
   },
 }

@@ -44,7 +44,7 @@ export function Poster({
         // The title beside the poster already names the film: the reader
         // hears it once.
         <div aria-hidden="true" className="@container size-full">
-          <span className="cover-title line-clamp-4 break-words hyphens-auto text-fg font-stretch-condensed">
+          <span className="cover-title line-clamp-4 text-fg font-stretch-condensed">
             {title}
           </span>
         </div>

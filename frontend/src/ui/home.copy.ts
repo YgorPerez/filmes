@@ -58,6 +58,8 @@ const together = (names: readonly string[]) =>
 
 export const HOME = {
   request: 'Pedir filme',
+  /** With tonight's Sessão on the page (#1417). */
+  requestAnother: 'Pedir outra lista',
   tip: 'Me dá uma dica',
   ask: {
     title: 'O que vai ser hoje?',

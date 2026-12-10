@@ -51,6 +51,9 @@ export const SEEN_CHECK = {
   /** The folded grid's line, on the Session's page and on the link. */
   summary: (name: string, count: number, kind: TitleKind = 'film') =>
     `${name}: ${count === 1 ? `1 ${WORDS[kind].one}` : `${count} ${WORDS[kind].many}`} para marcar`,
+  /** Her grid as a row of the link's "Se quiser" (#1413). */
+  markOwn: (count: number, kind: TitleKind = 'film') =>
+    `Marcar o que já vi (${count === 1 ? `1 ${WORDS[kind].one}` : `${count} ${WORDS[kind].many}`})`,
   showOwn: (count: number, kind: TitleKind = 'film') =>
     count === 1
       ? WORDS[kind].showOne
@@ -82,7 +85,7 @@ export const SEEN_CHECK = {
   failed: 'Não deu para salvar. Confira as notas e tente de novo.',
   /** After Pronto: what left the list (#1226), when the post said how
    * many of the marked films were on it; on the link they are hers
-   * (`self`, "2 filmes saíram da lista: você já viu.", #1354), on the
+   * (`self`, "2 filmes saíram: você já viu.", #1354, #1425), on the
    * Cartaz the Dono's marks for anyone (#1291). */
   done: (left?: number, self = true) =>
     left === undefined
@@ -91,5 +94,5 @@ export const SEEN_CHECK = {
         ? 'Já vistos salvos. Nenhum deles estava na lista desta Sessão, que fica como estava.'
         : !self
           ? `Já vistos salvos. ${left === 1 ? '1 saiu' : `${left} saíram`} da lista.`
-          : `${left === 1 ? '1 filme saiu' : `${left} filmes saíram`} da lista: você já viu.`,
+          : `${left === 1 ? '1 filme saiu' : `${left} filmes saíram`}: você já viu.`,
 } as const

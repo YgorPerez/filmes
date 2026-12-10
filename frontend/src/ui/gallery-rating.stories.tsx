@@ -97,11 +97,13 @@ export const TwelvePending: Story = {
 export const AfterPronto: Story = {
   args: {
     view: { ...ALEX, rated: 6 },
-    search: { pessoa: 'alex', feito: 7 },
+    search: { pessoa: 'alex', feito: 7, vistos: 1 },
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('status')).toHaveTextContent('7 filmes salvos.')
+    await expect(page.getByRole('status')).toHaveTextContent(
+      '7 notas salvas e 1 filme visto sem nota.',
+    )
     await expect(
       page.getByText('Mais 14 notas e a gente começa a acertar'),
     ).toBeVisible()

@@ -33,9 +33,9 @@ import {
 } from './billboard-marks'
 import { AskRequest } from './billboard-ask'
 import { ReplyBar, ReplyBox, type Unread } from './billboard-reply'
-import { askedParts } from './billboard-request'
+import { askedParts, repeatsLabel } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
-import { ShortfallStrip } from './billboard-shortfall'
+import { SetupStrip, ShortfallStrip } from './billboard-shortfall'
 import { SessionQr } from './session-qr'
 import { Dropped, Legend, RedoneToast } from './billboard-top'
 import { focusInToast } from './toast-focus'
@@ -101,6 +101,11 @@ type Props = {
   /** The version her reply answered: what changed counts from it
    * (#1092). */
   since?: number
+  /** The page said the redo in its own notice: no Refeito here (#1407). */
+  redoSaid?: boolean
+  /** Someone besides the Dono is in already: the way in is one row,
+   * "Chamar · QH63Z6" (#1407). */
+  joined?: boolean
 }
 
 /** Another tab changed the storage. */
@@ -142,13 +147,24 @@ function useMarks(
   return { marks, change, canKeep }
 }
 
-/** The shelf label of the night and the Dono's note. */
-export function BillboardRequest({ billboard }: { billboard: BillboardModel }) {
+/** The shelf label of the night, with the Painel on its line (`after`),
+ * and the Dono's note, unless it only says the label again (#1407). What
+ * she added since is no longer on it: the redo that used it said it
+ * (#1407). */
+export function BillboardRequest({
+  billboard,
+  after,
+}: {
+  billboard: BillboardModel
+  after?: ReactNode
+}) {
+  const items = [billboard.request.who, ...askedParts(billboard.request)]
+  const speech = billboard.request.speech
   return (
     <ShelfLabel
-      items={[billboard.request.who, ...askedParts(billboard.request)]}
-      note={billboard.request.speech}
-      added={billboard.request.additions}
+      items={items}
+      note={speech && !repeatsLabel(speech, items) ? speech : null}
+      after={after}
     />
   )
 }
@@ -181,7 +197,7 @@ function useQrDialog(
   billboard: BillboardModel,
   url: string | null | undefined,
   code: string | null | undefined,
-  solo: boolean,
+  { solo, joined }: { solo: boolean; joined: boolean },
 ): ReactNode {
   const [open, setOpen] = useState(false)
   if (!url || !billboard.open) return null
@@ -190,6 +206,7 @@ function useQrDialog(
       url={url}
       code={code ?? null}
       solo={solo}
+      joined={joined}
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
@@ -230,13 +247,14 @@ function useBillboard({
   sessionLink,
   joinCode,
   solo = false,
+  joined = false,
 }: Props) {
   const { message, setMessage, marks, change, canKeep } = useReplyMarks(
     billboard,
     sent,
   )
   const text = replyText(billboard, marks)
-  const qr = useQrDialog(billboard, sessionLink, joinCode, solo)
+  const qr = useQrDialog(billboard, sessionLink, joinCode, { solo, joined })
   const panel = usePanelFold(marks)
   return {
     panel,
@@ -302,11 +320,12 @@ function BillboardBody({
   legend = true,
   justSent = false,
   since,
+  redoSaid = false,
   reply,
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
   const { marks, qr } = reply
-  const redone = useRedone(billboard, justSent, since, {
+  const redone = useRedone(billboard, justSent && !redoSaid, since, {
     busy: post?.busy,
     addition: marks.addition,
   })
@@ -317,7 +336,7 @@ function BillboardBody({
       onOpen={reply.panel.show}
     />
   )
-  // What was marked, in a sentence ("1 Trocar e 1 Já vi"); the Clima
+  // What was marked, in a sentence ("1 trocado e 1 já visto"); the Clima
   // apart, in bold.
   const bar = replying && (
     <ReplyBar
@@ -479,10 +498,13 @@ function PageTop({
       {/* Nothing above the list (a told Session, no Painel, no Falta)
           leaves no empty band between two of the page's gaps (#1238). */}
       <div className="flex flex-col gap-xs empty:hidden">
-        {/* One row (#934): the films come first on a phone's screen. */}
+        {/* One row (#934): the films come first on a phone's screen. The
+            Painel is the label's last fact, on its line (#1407). */}
         {(request || legend) && (
           <div className="flex items-start justify-between gap-md">
-            {request && <BillboardRequest billboard={billboard} />}
+            {request && (
+              <BillboardRequest billboard={billboard} after={panel} />
+            )}
             {legend && (
               <div className="flex shrink-0 items-center gap-sm">
                 <Legend />
@@ -493,7 +515,6 @@ function PageTop({
         {/* The way in, a line of its own: the code and Compartilhar do
             not fit beside the request on a phone (#1037). */}
         {qr}
-        {panel}
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
           <Dropped
@@ -506,6 +527,8 @@ function PageTop({
       </div>
       {shelf}
       {after}
+      {/* The server's setup is no fact of the night: at the foot (#1407). */}
+      <SetupStrip billboard={billboard} />
     </>
   )
 }
@@ -644,12 +667,13 @@ type CardsProps = {
  * sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
-  const card = (film: Film) => (
+  const card = (film: Film, shared: readonly BillboardLine[] = []) => (
     <BillboardCard
       key={film.id}
       film={film}
       people={billboard.attendees}
-      first={film === billboard.films[0]}
+      first={film.id === billboard.films[0]?.id}
+      shared={shared}
       level={grouped ? 3 : 2}
       marks={replying ? marksOf(marks, film.id) : undefined}
       onChange={
@@ -657,7 +681,7 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
       }
     />
   )
-  if (!grouped) return <>{billboard.films.map(card)}</>
+  if (!grouped) return <>{billboard.films.map((film) => card(film))}</>
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
   // Each Motivo's reason: the lines for it its sections share, so a
   // section that comes back ("Também ...") finds the one said above (#346).
@@ -684,6 +708,7 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
                   // Said under this section's title already: not again.
                   reason.length > 0 ? [] : (reasons.get(section.title) ?? []),
                 ),
+                shared,
               ),
             )}
           </Section>

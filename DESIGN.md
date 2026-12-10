@@ -182,7 +182,7 @@ Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e a f
 
 **Key Characteristics:**
 
-- Um vermelho e um âmbar, cada um com um papel. Nenhuma outra cor de destaque.
+- Um vermelho e um âmbar, cada um com um papel. Nenhuma outra cor de destaque, fora a única exceção: os quatro lados do swipe.
 - Archivo (variável no peso e na largura) para tudo: a largura estreita faz os títulos, a normal o que se lê.
 - Filtros de três estados, desenhados como poltronas: incluir, excluir, nada.
 - Chapado: profundidade por tom e por fio de 1px, nunca por sombra.
@@ -220,9 +220,12 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 
 Só o swipe do Link da Sessão as usa (#1340): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
 
+São a única exceção sancionada à paleta (#1340, #1415): verde, vermelho, azul e âmbar valem só aqui, porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O tutorial do swipe usa as mesmas: a cor do lado, baixada pela luz baixa (scrim), com o cartão de exemplo por cima, que vai até o lado e volta; os passos são pontos ("Dica 1 de 5" para o leitor de tela), e Próximo e Começar são de tinta (fg, texto canvas) sobre a cor, nunca de veludo.
+
 ### Named Rules
 
 - **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu.
+- **The Swipe Exception.** Os quatro lados do swipe (swipe-no, swipe-yes, swipe-like, swipe-dislike) são as únicas cores fora dos neutros, do veludo, da luz do corredor e de erro/ok, e só no swipe e no tutorial dele.
 - **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto; o escolhido é contorno de veludo sobre o veludo claro, nunca cheio, e o botão desligado é neutro (sunken, texto fg-2), nunca um veludo apagado (#1350).
 
 ## Typography

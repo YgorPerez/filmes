@@ -145,8 +145,14 @@ it('brings the notice into view again when a second import says the same', async
   await user.type(field, 'bruno')
   await user.click(rss.getByRole('button', { name: COPY.rss.submit }))
   await waitFor(() => expect(scrolled).toHaveBeenCalledOnce())
-  await user.type(field, 'bruno')
-  await user.click(rss.getByRole('button', { name: COPY.rss.submit }))
+  // After the import the sources fold under "Importar mais" (#1421): the
+  // form is drawn again there.
+  const again = await rssForm()
+  await user.type(
+    again.getByLabelText(COPY.rss.user, { exact: false }),
+    'bruno',
+  )
+  await user.click(again.getByRole('button', { name: COPY.rss.submit }))
 
   await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2))
 })

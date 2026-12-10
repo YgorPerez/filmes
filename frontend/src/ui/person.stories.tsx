@@ -1,160 +1,18 @@
 // A Pessoa's page and Meu gosto: her Notas, her start, her taste and its forms.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { ComponentProps } from 'react'
 import type { SetupStep } from '@filmes/engine'
 import { expect, userEvent, within } from 'storybook/test'
 import { parseAction } from '#/content/person-action'
 import { PersonScreen } from './person'
-
-// The screen's own props: the story leaves the server module alone.
-type PersonPage = Exclude<
-  ComponentProps<typeof PersonScreen>['page'],
-  'unknown' | null
->
 import { PERSON } from './person.copy'
 import { TASTE_ANALYSIS } from './person-taste-analysis.copy'
 import { ANALYSIS } from './person-taste-analysis.fixture'
-
-const IARA: PersonPage = {
-  person: 'iara',
-  name: 'Iara',
-  aliases: ['ia'],
-  owner: false,
-  viewer: { person: 'bruno', name: 'Bruno', admin: false },
-  vetoes: [
-    {
-      text: 'nunca vê terror',
-      target: 'Q9001801',
-      label: 'Terror',
-      date: '2026-11-19',
-      factId: 'vetos:1',
-    },
-  ],
-  stated: [
-    {
-      text: 'adoro os filmes dela',
-      source: 'questionário',
-      date: '2026-11-17',
-      specific: true,
-      reaction: 'love',
-      target: 'Q9000018',
-      label: 'Sofia Rangel',
-      kind: 'stated',
-      strength: 'strong',
-      rating: null,
-      factId: 'declarados:1',
-    },
-    {
-      text: 'Ótimo',
-      source: 'Letterboxd da Iara',
-      date: '2025-01-01',
-      specific: true,
-      reaction: null,
-      target: 'tt9000101',
-      label: 'O Farol de Areia',
-      kind: 'stated',
-      strength: 'moderate',
-      rating: null,
-      factId: 'letterboxd:1',
-    },
-  ],
-  reports: [
-    {
-      text: 'odeia filme lento',
-      source: 'descrição do Dono',
-      date: '2026-11-16',
-      specific: false,
-      reaction: null,
-      target: null,
-      label: null,
-      kind: 'report',
-      strength: 'weak',
-      rating: null,
-      factId: 'relatos:1',
-    },
-  ],
-  seen: [
-    {
-      film: 'tt9000602',
-      title: 'Casa Cheia',
-      rating: 4.5,
-      date: '2026-11-15',
-      source: 'conversa com o Dono',
-      factId: 'vistos:1',
-    },
-  ],
-  favorites: [],
-  openQuestions: [
-    {
-      text: 'a Iara curte terror?',
-      subject: 'Q9001801',
-      label: 'Terror',
-      date: '2026-11-14',
-      skips: 1,
-      factId: 'perguntas_abertas:1',
-    },
-    {
-      text: 'curte comédia boba?',
-      subject: 'silly_comedy',
-      label: 'comédia boba',
-      date: '2026-11-14',
-      skips: 1,
-      factId: 'perguntas_abertas:2',
-    },
-  ],
-  ratings: [
-    {
-      filmId: 'tt9000401',
-      title: 'Fronteira',
-      originalTitle: null,
-      rating: 4,
-      date: '2025-08-30',
-      source: 'Letterboxd da Iara',
-      kind: 'rating',
-      factId: 'notas:1',
-    },
-  ],
-  tagGroups: [
-    { key: 'silly_comedy', label: 'comédia boba' },
-    { key: 'slow', label: 'lento' },
-  ],
-  sessions: { total: 0, recent: [], satisfaction: null },
-  imported: false,
-  compatibility: null,
-  likes: {
-    person: 'iara',
-    liked: 3,
-    genres: ['Drama', 'Crime'],
-    directors: ['Rui Tavares'],
-  },
-}
+import { IARA, OWN, WITH_HISTORY } from './person.fixture'
 
 /** The setup guide's steps, in its order (`SETUP_STEPS`). */
 const STEPS: readonly SetupStep[] = ['taste', 'import', 'connector']
 
-const WITH_HISTORY: PersonPage = {
-  ...IARA,
-  predictionError: { meanAbsoluteError: 1.2, films: 30 },
-  ratings: Array.from({ length: 30 }, (_, i) => ({
-    filmId: `tt90004${String(i + 1).padStart(2, '0')}`,
-    title: i === 0 ? 'Fronteira' : `Filme ${i + 1}`,
-    originalTitle: null,
-    rating: 3 + (i % 5) / 2,
-    date: '2025-08-30',
-    source: 'Letterboxd da Iara',
-    kind: 'rating',
-    factId: `notas:${i + 1}`,
-  })),
-}
-
-const OWN: PersonPage = {
-  ...WITH_HISTORY,
-  person: 'bruno',
-  name: 'Bruno',
-  owner: true,
-}
-
-const PREDICTION_ERROR = /a gente errou por 1,2 ponto, em média/
+const PREDICTION_ERROR = /a previsão errou 1,2 ponto em média/
 
 const meta = {
   component: PersonScreen,
@@ -263,8 +121,9 @@ async function notesSlip(canvasElement: HTMLElement) {
       href,
     )
   await expect(notes.queryByRole('link', { name: /CSV/ })).toBeNull()
-  for (const name of [PERSON.notes.rate, PERSON.notes.diary])
-    await expect(notes.queryByRole('link', { name })).toBeNull()
+  await expect(
+    notes.queryByRole('link', { name: PERSON.notes.rate }),
+  ).toBeNull()
   // On the 1 to 10 scale she gives them on.
   await expect(region(canvasElement, PERSON.notes.title).textContent).toContain(
     'nota 8 de 10 · 30 ago 2025 · Letterboxd (4★)',
@@ -313,6 +172,8 @@ async function statedSlip(canvasElement: HTMLElement) {
   await expect(
     row.getByRole('img', { name: 'Força forte' }),
   ).toBeInTheDocument()
+  // The Força in words is for the screen reader only (#1419).
+  await expect(row.queryByText(/Força/)).toBeNull()
   const film = stated.getByRole('link', { name: 'O Farol de Areia' })
   await expect(film).toHaveAttribute('href', '/filme/tt9000101')
   await expect(film).not.toHaveAttribute('target')
@@ -561,17 +422,14 @@ export const MyTaste: Story = {
     await expect(
       canvas.getByRole('heading', { level: 1, name: PERSON.myTaste }),
     ).toBeVisible()
-    // Her Notas, with Dar notas, the Diário and Importar e exportar.
+    // Her Notas keep only Dar notas: the Diário, the import and the
+    // Estatísticas are Você's rows (#1419).
     const notes = within(region(canvasElement, PERSON.notes.title))
-    for (const [name, href] of [
-      [PERSON.notes.rate, '/meu-gosto/notas'],
-      [PERSON.notes.diary, '/diario'],
-      [PERSON.notes.import, '/meu-gosto/importar'],
-    ] as const)
-      await expect(notes.getByRole('link', { name })).toHaveAttribute(
-        'href',
-        href,
-      )
+    await expect(
+      notes.getByRole('link', { name: PERSON.notes.rate }),
+    ).toHaveAttribute('href', '/meu-gosto/notas')
+    for (const name of [PERSON.notes.import, PERSON.notes.stats])
+      await expect(notes.queryByRole('link', { name })).toBeNull()
     // No way back to Pessoas, and no Tirar Pessoa: Meu gosto is her own.
     await expect(canvas.queryByRole('link', { name: PERSON.back })).toBeNull()
     await expect(
@@ -655,12 +513,32 @@ export const MyTasteSaid: Story = {
   },
 }
 
+/** Dados, a page of its own reached from Você (#1419): its own title,
+ * no tabs of Meu gosto. */
 export const MyTasteData: Story = {
   args: { ...MyTaste.args, tab: 'dados' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { level: 1, name: PERSON.myDataPage }),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('navigation', { name: 'Partes de Meu gosto' }),
+    ).toBeNull()
+  },
 }
 
+/** Conta, a page of its own reached from Você (#1419). */
 export const MyTasteAccount: Story = {
   args: { ...MyTaste.args, tab: 'conta' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', {
+        level: 1,
+        name: PERSON.accountPage,
+      }),
+    ).toBeVisible()
+  },
 }
 
 export const MyTasteWithTrakt: Story = {
@@ -747,7 +625,7 @@ export const Empty: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.queryByText(/a gente errou/)).not.toBeInTheDocument()
+    await expect(canvas.queryByText(/a previsão errou/)).not.toBeInTheDocument()
     for (const empty of [
       PERSON.vetoes.empty,
       PERSON.stated.empty,

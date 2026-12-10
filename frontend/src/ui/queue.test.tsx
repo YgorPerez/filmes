@@ -111,7 +111,7 @@ describe('QueueScreen', () => {
     expect(within(lost).queryByText(QUEUE.candidates)).toBeNull()
     const wind = card('Vento Norte (2020)')
     // The Nota her file gave it (#932).
-    expect(within(wind).getByText('Nota 7 no Letterboxd')).toBeTruthy()
+    expect(within(wind).getByText('Quim deu 7 · do Letterboxd')).toBeTruthy()
     expect(within(wind).getByText(QUEUE.candidates)).toBeTruthy()
     expect(within(wind).getByText('Nordwind')).toBeTruthy()
     // The twins told apart: a poster and a synopsis.
@@ -480,5 +480,21 @@ describe('QueueScreen, each Pessoa’s Nota', () => {
     expect(lost.textContent).toContain(QUEUE.rating(7, 'Letterboxd', 'Quim'))
     expect(lost.textContent).toContain(QUEUE.rating(9, 'Trakt', QUEUE.you))
     expect(lost.textContent).toContain(QUEUE.rating(4, 'Trakt', 'rui'))
+  })
+
+  it('says a CSV’s Nota came from the planilha, its file apart (#1421)', () => {
+    const item = {
+      ...QUEUE_PAGE.items[0]!,
+      ratings: [
+        { person: 'quim', rating: 6, source: 'CSV filmes-capture-01.csv' },
+      ],
+      people: ['quim'],
+    }
+    render(
+      <QueueScreen queue={{ ...QUEUE_PAGE, items: [item] }} viewer="quim" />,
+    )
+    const lost = within(card('Filme Perdido (2001)'))
+    expect(lost.getByText('Você deu 6 · da planilha')).toBeTruthy()
+    expect(lost.getByText('filmes-capture-01.csv')).toBeTruthy()
   })
 })

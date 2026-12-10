@@ -45,7 +45,7 @@ export const FEEDBACK = {
     reactionsLead: (alone: boolean) =>
       alone
         ? 'A nota vai de 1 a 10, como a do Já vi. Sem reação, o filme fica só como Já visto.'
-        : 'A nota vai de 1 a 10, como a do Já vi. Para os outros, basta dizer se gostou. Sem reação, o filme fica só como Já visto.',
+        : 'A nota vai de 1 a 10, como a do Já vi. Para os outros, a nota ou só se gostou. Sem reação, o filme fica só como Já visto.',
     /** The Dono who looks, in her row, as the Cartaz says her (#346). */
     you: 'Você',
     ownRatingLabel: 'Sua nota, de 1 a 10',
@@ -98,7 +98,7 @@ export const FEEDBACK = {
     reactionsLead: (alone: boolean) =>
       alone
         ? 'A nota, de 1 a 10, vai para o último episódio. Sem reação, os episódios ficam só como vistos.'
-        : 'A nota, de 1 a 10, vai para o último episódio. Para os outros, basta dizer se gostou. Sem reação, os episódios ficam só como vistos.',
+        : 'A nota, de 1 a 10, vai para o último episódio. Para os outros, a nota ou só se gostou. Sem reação, os episódios ficam só como vistos.',
     refusals: {
       filme:
         'Escolha a série que vocês viram, outra série ou “não vimos nada”.',

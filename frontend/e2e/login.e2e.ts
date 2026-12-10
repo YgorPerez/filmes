@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { youTab } from './support'
+import { openVia, youTab } from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
@@ -103,17 +103,17 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
     page.getByRole('heading', { name: 'Meu gosto', level: 1 }),
   ).toBeVisible()
   await expect(page.getByText(`Seu nome nas Sessões: ${full}`)).toBeVisible()
-  // And she changes it again in Conta.
-  await page
-    .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Conta' })
-    .click()
+  // And she changes it again in Conta, Você's row (#1419).
+  await openVia(page, 'Você', 'Conta')
   const mine = page.getByRole('region', { name: 'Seu nome' })
   await mine
     .getByRole('textbox', { name: 'Nome' })
     .fill(`Nina S. ${info.project.name}`)
   await mine.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(mine.getByText('Nome salvo.')).toBeVisible()
+  // Meu gosto's header says the name the Sessões give her; Conta has
+  // its own title (#1419).
+  await page.goto('/meu-gosto')
   await expect(
     page.getByText(`Seu nome nas Sessões: Nina S. ${info.project.name}`),
   ).toBeVisible()

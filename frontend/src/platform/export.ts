@@ -14,7 +14,7 @@ import {
   type FilmListExport,
   type Outcome,
 } from '@filmes/engine'
-import { importsPath } from '#/content/paths'
+import { exportPath } from '#/content/paths'
 import { currentOwner } from './auth'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
@@ -102,7 +102,7 @@ const attachment = (content: string, name: string) =>
 /** `GET /exportar/letterboxd-lista.csv?lista=<id>`: one of her Listas in
  * Letterboxd's list CSV (#1301), as the logged-in Dono may see it. A Lista
  * she may not see goes back to her Listas; any other failure, to her
- * Importar e exportar page, which says the file did not come. */
+ * Levar daqui page (#1421), which says the file did not come. */
 async function listCsvDownload(
   request: Request,
   owner: Owner | null,
@@ -119,7 +119,7 @@ async function listCsvDownload(
   if (file.exitCode !== 0) {
     if (file.output.error.code === 'not_found') return back('/listas')
     logEngineError(file)
-    return back(`${importsPath(owner.person, true)}?erro=exportar`)
+    return back(`${exportPath(owner.person, true)}?erro=exportar`)
   }
   return attachment(
     file.output.content,

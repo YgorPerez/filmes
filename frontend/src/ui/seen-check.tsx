@@ -63,7 +63,7 @@ function FilmToggle({
         </span>
         {/* Two lines at most (#934), broken between syllables, never
          * mid-syllable (#1291): a long title never spills past its poster. */}
-        <span className="line-clamp-2 min-w-0 text-caption break-words hyphens-auto text-fg-2 group-has-checked/tile:text-fg">
+        <span className="line-clamp-2 min-w-0 text-caption text-fg-2 group-has-checked/tile:text-fg">
           {SEEN_CHECK.film(film.title, film.year)}
         </span>
       </label>
@@ -132,6 +132,8 @@ function PersonGrid({
   named,
   open,
   kind,
+  row = false,
+  failed = false,
 }: {
   person: SeenCheckPerson
   action: string
@@ -141,14 +143,33 @@ function PersonGrid({
   named: boolean
   open: boolean
   kind: TitleKind
+  /** A row of the link's "Se quiser", once her Votos are in (#1413). */
+  row?: boolean
+  /** The row's last Pronto failed. */
+  failed?: boolean
 }) {
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const [ratings, setRatings] = useState<Readonly<Record<string, string>>>({})
   const count = person.films.length
   return (
-    <details open={open} className="group border-t border-line">
-      <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-bold text-fg">
-        {named ? (
+    <details
+      open={open}
+      className={row ? 'group' : 'group border-t border-line'}
+    >
+      <summary
+        className={
+          row
+            ? 'flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
+            : named
+              ? 'flex min-h-touch cursor-pointer list-none items-center gap-sm font-bold text-fg [&::-webkit-details-marker]:hidden'
+              : // The link's own line is a link that folds (#1425), not a
+                // heading: body weight, underlined, with the chevron.
+                'flex min-h-touch cursor-pointer list-none items-center gap-xs self-start text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden'
+        }
+      >
+        {row ? (
+          <RowSummary count={count} kind={kind} />
+        ) : named ? (
           SEEN_CHECK.summary(person.name, count, kind)
         ) : (
           // The link's line says what a tap does, open or folded (#1291).
@@ -159,15 +180,31 @@ function PersonGrid({
             <span className="hidden group-open:inline">
               {SEEN_CHECK.hideOwn(count, kind)}
             </span>
+            <Icon
+              name="chevron"
+              className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+            />
           </>
         )}
+        {!row && named && (
+          <Icon
+            name="chevron"
+            className="ml-auto size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+          />
+        )}
       </summary>
+      {failed && (
+        <div className="px-xl max-[480px]:px-lg">
+          <Alert>{SEEN_CHECK.failed}</Alert>
+        </div>
+      )}
       <PersonForm
         person={person}
         action={action}
         fields={fields}
         kind={kind}
         dense={!named}
+        row={row}
         marked={marked}
         ratings={ratings}
         onRate={(id, rating) => setRatings((was) => ({ ...was, [id]: rating }))}
@@ -194,6 +231,28 @@ type PersonFormProps = {
   onRate: (id: string, rating: string) => void
   onToggle: (id: string, checked: boolean) => void
   kind: TitleKind
+  row?: boolean
+}
+
+/** "Marcar o que já vi (29 filmes)" over what a tap there does: the row
+ * of "Se quiser" that opens her grid (#1413). */
+function RowSummary({ count, kind }: { count: number; kind: TitleKind }) {
+  return (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-title-s">
+          {SEEN_CHECK.markOwn(count, kind)}
+        </span>
+        <span className="mt-0.5 block text-caption text-pretty text-fg-2">
+          {SEEN_CHECK.lead([VOCE], kind)}
+        </span>
+      </span>
+      <Icon
+        name="chevron"
+        className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+      />
+    </>
+  )
 }
 
 /** "N marcados · Pronto", stuck to the screen's foot while the grid
@@ -229,7 +288,13 @@ function SendBar({
           pending={SEEN_CHECK.sending}
         />
       </span>
-      <button type="submit" disabled={busy} className={buttonVariants()}>
+      {/* Off until a film is marked (#1425): at "Nenhum marcado" there is
+          nothing to send, and the velvet fill is for the one action. */}
+      <button
+        type="submit"
+        disabled={busy || marked === 0}
+        className={buttonVariants()}
+      >
         {SEEN_CHECK.send}
       </button>
     </div>
@@ -247,12 +312,13 @@ function PersonForm({
   onToggle,
   kind,
   dense,
+  row = false,
 }: PersonFormProps) {
   return (
     <PostForm
       action={action}
       label={SEEN_CHECK.legend(person.name, kind)}
-      className="flex flex-col gap-md pt-sm pb-xs"
+      className={`flex flex-col gap-md pt-sm pb-xs ${row ? 'px-xl max-[480px]:px-lg' : ''}`}
     >
       {(busy) => (
         <>
@@ -412,8 +478,8 @@ function FoldedSeenCheck({
             </span>
           </span>
           <Icon
-            name="plus"
-            className="size-[18px] shrink-0 text-fg-2 transition-transform group-open/seen:rotate-45 motion-reduce:transition-none"
+            name="chevron"
+            className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open/seen:rotate-180 motion-reduce:transition-none"
           />
         </summary>
         <div className="flex flex-col gap-lg pb-lg">
@@ -439,15 +505,32 @@ export function LinkSeenCheck({
   link,
   answered,
   left,
+  row = false,
 }: {
   person: SeenCheckPerson | null
   link: { sessao: string; chave: string }
   answered?: 'feito' | 'erro'
   /** How many films she marked were on the list and left it (#1226). */
   left?: number
+  /** Once her Votos are in: a row of "Se quiser", not a card over the
+   * films (#1413). */
+  row?: boolean
 }) {
   if (answered === 'feito')
     return <Notice tone="ok">{SEEN_CHECK.done(left)}</Notice>
+  if (row)
+    return person && person.films.length > 0 ? (
+      <PersonGrid
+        person={person}
+        action="/participar/vistos"
+        fields={link}
+        named={false}
+        open={answered === 'erro'}
+        failed={answered === 'erro'}
+        kind="film"
+        row
+      />
+    ) : null
   return (
     <SeenCheck
       people={person ? [person] : []}

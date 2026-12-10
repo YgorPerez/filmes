@@ -12,6 +12,6 @@ export const JOIN_CODE = {
   refusals: {
     contada: 'Esta Sessão já foi contada: o código não vale mais.',
     inexistente: 'Esse código não existe. Confira as letras no Cartaz.',
-    espera: 'Muitos códigos errados. Espere um minuto e tente de novo.',
+    espera: 'Muitas tentativas. Espere um minuto e tente de novo.',
   } satisfies Record<JoinCodeRefusal, string>,
 } as const

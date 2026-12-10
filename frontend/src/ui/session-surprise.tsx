@@ -73,6 +73,20 @@ type DrawnProps = {
   look: SurpriseLook | null
   confirm: Confirm
   heading: string
+  /** In the sheet, whose header row says "Surpresa" next to the X
+   * (#1423): no heading of its own. */
+  inSheet: boolean
+}
+
+/** "Surpresa" over the draw on the page, before the JavaScript; in the
+ * sheet, its header says it. */
+function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
+  if (hidden) return null
+  return (
+    <h2 id={id} className="text-caption text-fg-2">
+      {SURPRISE.heading}
+    </h2>
+  )
 }
 
 /** The draw itself: the poster, the title, its Motivo, how the draw
@@ -84,14 +98,13 @@ function Drawn({
   look,
   confirm,
   heading,
+  inSheet,
 }: DrawnProps) {
   const ask = `${page}?surpresa=sim`
   if (drawing && draw === null)
     return (
       <>
-        <h2 id={heading} className="text-caption text-fg-2">
-          {SURPRISE.heading}
-        </h2>
+        <DrawnHeading id={heading} hidden={inSheet} />
         <DrawingSkeleton />
         <p>
           <InPlace href={page} className="underline">
@@ -102,9 +115,7 @@ function Drawn({
     )
   return (
     <>
-      <h2 id={heading} className="text-caption text-fg-2">
-        {SURPRISE.heading}
-      </h2>
+      <DrawnHeading id={heading} hidden={inSheet} />
       {draw === null ? (
         <p className="text-fg-2">{SURPRISE.done}</p>
       ) : (
@@ -158,16 +169,15 @@ function Drawn({
 }
 
 /** The drawn film in a sheet over the Cartaz once the JavaScript is in
- * (#935), the design system's (#1342): Esc, Fechar, a tap outside and a
- * drag down are "Deixa pra lá". */
+ * (#935), the design system's (#1342), "Surpresa" in its header row next
+ * to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa
+ * pra lá". */
 function SurpriseSheet({
   page,
   children,
-  heading,
 }: {
   page: string
   children: ReactNode
-  heading: string
 }) {
   const router = useRouter({ warn: false })
   const dropped = useRef(false)
@@ -177,7 +187,7 @@ function SurpriseSheet({
     void router.navigate({ href: page, resetScroll: false })
   }
   return (
-    <Sheet open onClose={drop} labelledBy={heading}>
+    <Sheet open onClose={drop} title={SURPRISE.heading}>
       <section className="flex flex-col gap-md">{children}</section>
     </Sheet>
   )
@@ -223,14 +233,10 @@ export function SessionSurprise({
       look={look}
       confirm={confirm}
       heading={heading}
+      inSheet={hydrated}
     />
   )
-  if (hydrated)
-    return (
-      <SurpriseSheet page={page} heading={heading}>
-        {drawn}
-      </SurpriseSheet>
-    )
+  if (hydrated) return <SurpriseSheet page={page}>{drawn}</SurpriseSheet>
   return (
     <section
       aria-labelledby={heading}

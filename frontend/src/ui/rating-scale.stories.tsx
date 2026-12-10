@@ -58,8 +58,8 @@ export const FormField: Story = {
   },
 }
 
-/** No Nota yet: "sem Nota" marked, outlined with its ✓ since it is only the
- * default; a Nota she picks is the velvet of a choice (#1282). */
+/** No Nota yet: "sem Nota" marked with the one chosen look, the velvet
+ * outline on the light velvet and its ✓, like a Nota she picks (#1423). */
 export const Empty: Story = {
   args: { name: 'nota', none: 'sem Nota' },
   decorators: [
@@ -78,18 +78,18 @@ export const Empty: Story = {
       name: RATING_SCALE.option(3),
     })
     // The weight of "sem Nota", not its fill: the colours fade in, so a read
-    // right after a tap would see the old fill. Chosen is bold; the quiet
-    // default is not. (A cell's digits are bold either way.)
+    // right after a tap would see the old fill. Chosen is bold, the default
+    // too. (A cell's digits are bold either way.)
     const weight = (radio: HTMLElement) =>
       Number(getComputedStyle(radio.closest('label')!).fontWeight)
     await expect(none).toBeChecked()
-    await expect(weight(none)).toBeLessThan(700)
+    await expect(weight(none)).toBe(700)
     await userEvent.click(three)
     await expect(three).toBeChecked()
     await userEvent.click(none)
     await expect(none).toBeChecked()
     await expect(three).not.toBeChecked()
-    await expect(weight(none)).toBeLessThan(700)
+    await expect(weight(none)).toBe(700)
   },
 }
 

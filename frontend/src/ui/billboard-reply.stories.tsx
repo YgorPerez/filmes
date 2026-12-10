@@ -28,7 +28,7 @@ function Box({ kept }: { kept: boolean | null }) {
 const meta = {
   component: ReplyBar,
   args: {
-    summary: '1 Trocar e 1 Já vi',
+    summary: '1 trocado e 1 já visto',
     message: '',
   },
 } satisfies Meta<typeof ReplyBar>
@@ -83,7 +83,7 @@ export const BarNothingMarked: Story = {
 export const BarLongSummary: Story = {
   args: {
     summary:
-      '2 Trocar, 1 Já vi, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
+      '2 trocados, 1 já visto, estrelas em 1 filme, 1 comentário e um acréscimo ao pedido',
   },
   play: async ({ canvasElement }) => {
     await expect(
@@ -139,7 +139,7 @@ export const BarSending: Story = {
 
 /** Another Clima, in bold, since it redoes the whole list. */
 export const BarWithClima: Story = {
-  args: { summary: '1 Trocar', moods: ['leve', 'pra rir'] },
+  args: { summary: '1 trocado', moods: ['leve', 'pra rir'] },
 }
 
 /** An acrescentar the reading did not take: send it as it is, or fix it
@@ -171,5 +171,28 @@ export const BarListFilter: Story = {
       'href',
       '/sessoes/s/pedido?filtro=nada+de+anima%C3%A7%C3%A3o',
     )
+  },
+}
+
+/** An exclusion understood, and nothing else left unread (#1411): one
+ * tap applies it, and Enviar assim is gone. */
+export const BarExclusion: Story = {
+  args: {
+    unread: {
+      words: [],
+      filters: ['nada de animação'],
+      excluded: ['animação'],
+      onEdit: () => {},
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const bar = within(canvasElement)
+    await expect(bar.getByRole('alert')).toHaveTextContent(
+      'Entendi “nada de animação”.',
+    )
+    await expect(
+      bar.getByRole('button', { name: 'Tirar animação e refazer' }),
+    ).toHaveAttribute('value', 'filtros')
+    await expect(bar.queryByRole('button', { name: 'Enviar assim' })).toBeNull()
   },
 }

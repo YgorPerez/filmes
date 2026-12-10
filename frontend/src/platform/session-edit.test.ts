@@ -310,7 +310,10 @@ describe('sessionEditPage, when the engine fails', () => {
   })
   const stub = (over: Partial<SessionEdits>): SessionEdits => ({
     draft,
-    moods: async () => ({ exitCode: 0, output: { moods: [], noMoods: [] } }),
+    moods: async () => ({
+      exitCode: 0,
+      output: { moods: [], noMoods: [], moodGenres: {} },
+    }),
     people: async () => ({ exitCode: 0, output: [] }),
     ours: async () => ({ household: null, offered: null }),
     panel: async () => ({

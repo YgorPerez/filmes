@@ -1,6 +1,7 @@
 // Continuar assistindo (#520) over the build, on the fixture copy: a Dono
 // with Vila Serena watched up to T1E2 sees T2E1 next on the home, "Vi"
-// advances it, and her page has the same list, with the undo. The two
+// advances it, and the undo takes it back. Meu gosto has no list of its
+// own (#1419). The two
 // projects run at once on the same copy, so each one has its own Dono.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen there.
 
@@ -19,7 +20,7 @@ import {
 
 const VILA = 'tt9050701'
 
-// Meu gosto has the push setting's own status too.
+// The home has other notices too.
 const showNotice = (page: Page) =>
   notice(page).filter({ hasText: 'Vila Serena' })
 
@@ -53,24 +54,10 @@ test('a Dono halfway through a show marks the next episode', async ({
   await expect(list.getByText('T2E2 a seguir')).toBeVisible()
   await expect(list.getByText('O Farol', { exact: true })).toBeVisible()
 
-  await page.goto('/meu-gosto')
-  const mine = section(page, 'Continuar assistindo')
-  await expect(mine.getByText('T2E2 a seguir')).toBeVisible()
-  await mine.getByText('Marcar episódios').click()
-  await mine
-    .getByRole('form', { name: 'Marcar episódios de Vila Serena' })
-    .getByLabel('Último episódio visto')
-    .selectOption({ label: 'T3E1 · Despedida' })
-  await mine.getByRole('button', { name: 'Marcar até aqui' }).click()
-  await expect(showNotice(page)).toContainText(
-    'Vila Serena: 2 episódios marcados.',
-  )
-  await expect(mine.getByText('Terminou em T3E1')).toBeVisible()
-  await snap(page, info, 'continuar-assistindo-pessoa', mine)
-
-  await mine.getByRole('button', { name: /^Desfazer/ }).click()
+  // Meu gosto has no list of its own (#1419): the home's undoes too.
+  await list.getByRole('button', { name: /^Desfazer/ }).click()
   await expect(showNotice(page)).toContainText('Vila Serena: desfeito.')
-  await expect(mine.getByText('T2E2 a seguir')).toBeVisible()
+  await expect(list.getByText('T2E1 a seguir')).toBeVisible()
 })
 
 test('a new account that marks an episode keeps Continuar assistindo under the guide (#1128)', async ({

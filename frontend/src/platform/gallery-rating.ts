@@ -106,9 +106,21 @@ export async function ratingModePage(
   }
 }
 
+/** What Pronto saved, as the bar counted it before (#1420): the Notas
+ * (a film given one and "Vi, sem nota" too keeps the Nota), and apart the
+ * films seen without one. */
+const writtenAnswer = (draft: {
+  ratings: readonly { film: string }[]
+  seen: readonly string[]
+}): Pick<RatingModeSearch, 'feito' | 'vistos'> => {
+  const rated = new Set(draft.ratings.map(({ film }) => film))
+  const seen = new Set(draft.seen.filter((film) => !rated.has(film))).size
+  return { feito: rated.size, ...(seen > 0 && { vistos: seen }) }
+}
+
 /** `POST /galeria/avaliar/enviar?<the page's query>`: writes the draft to
  * the Pessoa of `pessoa`, signed by the logged-in Dono, and goes back to
- * the page saying how many (`feito`) or why not (`erro`). */
+ * the page saying how many (`feito`, `vistos`) or why not (`erro`). */
 export async function rateModeAction(
   request: Request,
   owner: Viewer | null,
@@ -120,7 +132,7 @@ export async function rateModeAction(
   const search = ratingModeSearch(
     Object.fromEntries(new URL(request.url).searchParams),
   )
-  const back = (answer: Pick<RatingModeSearch, 'feito' | 'erro'>) =>
+  const back = (answer: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>) =>
     seeOther(ratingModeHref({ ...search, ...answer }, RATING_MODE_PATH))
   const draft = parseRatingMode(await request.formData())
   if (draft === null) return back({ erro: 'pedido' })
@@ -134,7 +146,7 @@ export async function rateModeAction(
     }),
     { owner: poster.person },
   )
-  if (outcome.exitCode === 0) return back({ feito: outcome.output.added })
+  if (outcome.exitCode === 0) return back(writtenAnswer(draft))
   if (outcome.output.error.code === 'unknown_target')
     return back({ erro: 'alvo' })
   logEngineError(outcome)

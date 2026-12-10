@@ -10,10 +10,12 @@ import { QrDialog } from './session-qr-dialog'
 function Owned({
   url,
   code,
+  joined,
   open,
 }: {
   url: string
   code?: string | null
+  joined?: boolean
   open: boolean
 }) {
   const [shown, setShown] = useState(open)
@@ -21,6 +23,7 @@ function Owned({
     <SessionQr
       url={url}
       code={code ?? null}
+      joined={joined}
       open={shown}
       onOpen={() => setShown(true)}
       onClose={() => setShown(false)}
@@ -37,7 +40,9 @@ const meta = {
     onOpen: fn(),
     onClose: fn(),
   },
-  render: ({ url, code, open }) => <Owned url={url} code={code} open={open} />,
+  render: ({ url, code, joined, open }) => (
+    <Owned url={url} code={code} joined={joined} open={open} />
+  ),
 } satisfies Meta<typeof SessionQr>
 
 export default meta
@@ -115,5 +120,22 @@ export const Dialog: Story = {
         name: 'Entrem pelo celular',
       }),
     ).toBeVisible()
+  },
+}
+
+/** Someone besides the Dono is in already (#1407): the way in is one
+ * quiet row, "Chamar · K7P3XM", that opens the same dialog. */
+export const Joined: Story = {
+  args: { joined: true, code: 'K7P3XM' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', {
+        name: 'Chamar, Código da Sessão: K 7 P 3 X M',
+      }),
+    ).toHaveTextContent('Chamar · K7P3XM')
+    await expect(
+      canvas.queryByRole('button', { name: 'Mostrar QR' }),
+    ).toBeNull()
   },
 }

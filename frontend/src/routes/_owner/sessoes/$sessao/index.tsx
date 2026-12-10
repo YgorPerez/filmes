@@ -43,6 +43,8 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     palavra: wordsParam(search.palavra),
     // The ones it read as a list filter, for Editar o pedido (#1221).
     filtro: wordsParam(search.filtro),
+    // What those filters take out, when they only exclude (#1411).
+    tirar: wordsParam(search.tirar),
     editar: search.editar === 'presentes' ? ('presentes' as const) : undefined,
     // Hoje é este from the Votos so far (#398).
     sugestao: search.sugestao === 'sim' ? ('sim' as const) : undefined,
@@ -182,18 +184,7 @@ function useSurprise(
 }
 
 function SessionRoute() {
-  const {
-    feito,
-    saiu,
-    erro,
-    palavra,
-    filtro,
-    erroPresentes,
-    sugestao,
-    nota,
-    surpresa,
-    desde,
-  } = Route.useSearch()
+  const search = Route.useSearch()
   const {
     page: loaded,
     editing,
@@ -203,12 +194,12 @@ function SessionRoute() {
   } = Route.useLoaderData()
   const { sessao } = Route.useParams()
   const page = withSince(
-    useSeenCheck(useNoted(loaded, nota), sessao, seenCheck),
-    desde,
+    useSeenCheck(useNoted(loaded, search.nota), sessao, seenCheck),
+    search.desde,
   )
   const surprise = useSurprise(
     sessao,
-    surpresa,
+    search.surpresa,
     page !== null && page !== 'unknown' && page.session.open,
   )
   if (page && page !== 'unknown' && editing)
@@ -216,7 +207,7 @@ function SessionRoute() {
       <SessionAttendees
         session={page.session}
         people={people}
-        refusal={erroPresentes}
+        refusal={search.erroPresentes}
       />
     )
   return (
@@ -229,12 +220,13 @@ function SessionRoute() {
     >
       <SessionScreen
         page={page}
-        notice={feito}
-        seenLeft={saiu}
-        refusal={erro}
-        words={palavra}
-        filters={filtro}
-        suggest={sugestao === 'sim'}
+        notice={search.feito}
+        seenLeft={search.saiu}
+        refusal={search.erro}
+        words={search.palavra}
+        filters={search.filtro}
+        excluded={search.tirar}
+        suggest={search.sugestao === 'sim'}
         surprise={surprise}
       />
     </CardWanted.Provider>

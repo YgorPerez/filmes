@@ -79,9 +79,12 @@ import { Route as OwnerListasIndexRouteImport } from './routes/_owner/listas/ind
 import { Route as OwnerListasIdRouteImport } from './routes/_owner/listas/$id'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
 import { Route as OwnerMeuGostoComoEscolheRouteImport } from './routes/_owner/meu-gosto/como-escolhe'
+import { Route as OwnerMeuGostoContaRouteImport } from './routes/_owner/meu-gosto/conta'
+import { Route as OwnerMeuGostoDadosRouteImport } from './routes/_owner/meu-gosto/dados'
 import { Route as OwnerMeuGostoExcluirContaRouteImport } from './routes/_owner/meu-gosto/excluir-conta'
 import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto/fila'
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
+import { Route as OwnerMeuGostoLevarRouteImport } from './routes/_owner/meu-gosto/levar'
 import { Route as OwnerMeuGostoNotasRouteImport } from './routes/_owner/meu-gosto/notas'
 import { Route as OwnerNomeIdRouteImport } from './routes/_owner/nome/$id'
 import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/index'
@@ -134,6 +137,7 @@ import { Route as OwnerPessoasPessoaIndexRouteImport } from './routes/_owner/pes
 import { Route as OwnerPessoasPessoaEntregarRouteImport } from './routes/_owner/pessoas/$pessoa/entregar'
 import { Route as OwnerPessoasPessoaEstatisticasRouteImport } from './routes/_owner/pessoas/$pessoa/estatisticas'
 import { Route as OwnerPessoasPessoaImportarRouteImport } from './routes/_owner/pessoas/$pessoa/importar'
+import { Route as OwnerPessoasPessoaLevarRouteImport } from './routes/_owner/pessoas/$pessoa/levar'
 import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/sessoes/$sessao/index'
 import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/sessoes/$sessao/contar'
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
@@ -503,6 +507,16 @@ const OwnerMeuGostoComoEscolheRoute =
     path: '/meu-gosto/como-escolhe',
     getParentRoute: () => OwnerRoute,
   } as any)
+const OwnerMeuGostoContaRoute = OwnerMeuGostoContaRouteImport.update({
+  id: '/meu-gosto/conta',
+  path: '/meu-gosto/conta',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerMeuGostoDadosRoute = OwnerMeuGostoDadosRouteImport.update({
+  id: '/meu-gosto/dados',
+  path: '/meu-gosto/dados',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerMeuGostoExcluirContaRoute =
   OwnerMeuGostoExcluirContaRouteImport.update({
     id: '/meu-gosto/excluir-conta',
@@ -517,6 +531,11 @@ const OwnerMeuGostoFilaRoute = OwnerMeuGostoFilaRouteImport.update({
 const OwnerMeuGostoImportarRoute = OwnerMeuGostoImportarRouteImport.update({
   id: '/meu-gosto/importar',
   path: '/meu-gosto/importar',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerMeuGostoLevarRoute = OwnerMeuGostoLevarRouteImport.update({
+  id: '/meu-gosto/levar',
+  path: '/meu-gosto/levar',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerMeuGostoNotasRoute = OwnerMeuGostoNotasRouteImport.update({
@@ -790,6 +809,11 @@ const OwnerPessoasPessoaImportarRoute =
     path: '/pessoas/$pessoa/importar',
     getParentRoute: () => OwnerRoute,
   } as any)
+const OwnerPessoasPessoaLevarRoute = OwnerPessoasPessoaLevarRouteImport.update({
+  id: '/pessoas/$pessoa/levar',
+  path: '/pessoas/$pessoa/levar',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerSessoesSessaoIndexRoute = OwnerSessoesSessaoIndexRouteImport.update({
   id: '/sessoes/$sessao/',
   path: '/sessoes/$sessao/',
@@ -941,9 +965,12 @@ export interface FileRoutesByFullPath {
   '/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/listas/$id': typeof OwnerListasIdRoute
   '/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
+  '/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
+  '/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
   '/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
+  '/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/nome/$id': typeof OwnerNomeIdRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
@@ -1001,6 +1028,7 @@ export interface FileRoutesByFullPath {
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
+  '/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
@@ -1081,9 +1109,12 @@ export interface FileRoutesByTo {
   '/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/listas/$id': typeof OwnerListasIdRoute
   '/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
+  '/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
+  '/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
   '/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
+  '/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/nome/$id': typeof OwnerNomeIdRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
@@ -1141,6 +1172,7 @@ export interface FileRoutesByTo {
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
+  '/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
@@ -1224,9 +1256,12 @@ export interface FileRoutesById {
   '/_owner/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/_owner/listas/$id': typeof OwnerListasIdRoute
   '/_owner/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
+  '/_owner/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
+  '/_owner/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
   '/_owner/meu-gosto/excluir-conta': typeof OwnerMeuGostoExcluirContaRoute
   '/_owner/meu-gosto/fila': typeof OwnerMeuGostoFilaRoute
   '/_owner/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
+  '/_owner/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/_owner/nome/$id': typeof OwnerNomeIdRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
@@ -1284,6 +1319,7 @@ export interface FileRoutesById {
   '/_owner/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/_owner/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/_owner/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
+  '/_owner/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/_owner/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/_owner/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
@@ -1367,9 +1403,12 @@ export interface FileRouteTypes {
     | '/galeria/avaliar'
     | '/listas/$id'
     | '/meu-gosto/como-escolhe'
+    | '/meu-gosto/conta'
+    | '/meu-gosto/dados'
     | '/meu-gosto/excluir-conta'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
+    | '/meu-gosto/levar'
     | '/meu-gosto/notas'
     | '/nome/$id'
     | '/sessoes/nova'
@@ -1427,6 +1466,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
+    | '/pessoas/$pessoa/levar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
@@ -1507,9 +1547,12 @@ export interface FileRouteTypes {
     | '/galeria/avaliar'
     | '/listas/$id'
     | '/meu-gosto/como-escolhe'
+    | '/meu-gosto/conta'
+    | '/meu-gosto/dados'
     | '/meu-gosto/excluir-conta'
     | '/meu-gosto/fila'
     | '/meu-gosto/importar'
+    | '/meu-gosto/levar'
     | '/meu-gosto/notas'
     | '/nome/$id'
     | '/sessoes/nova'
@@ -1567,6 +1610,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
+    | '/pessoas/$pessoa/levar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
@@ -1649,9 +1693,12 @@ export interface FileRouteTypes {
     | '/_owner/galeria/avaliar'
     | '/_owner/listas/$id'
     | '/_owner/meu-gosto/como-escolhe'
+    | '/_owner/meu-gosto/conta'
+    | '/_owner/meu-gosto/dados'
     | '/_owner/meu-gosto/excluir-conta'
     | '/_owner/meu-gosto/fila'
     | '/_owner/meu-gosto/importar'
+    | '/_owner/meu-gosto/levar'
     | '/_owner/meu-gosto/notas'
     | '/_owner/nome/$id'
     | '/_owner/sessoes/nova'
@@ -1709,6 +1756,7 @@ export interface FileRouteTypes {
     | '/_owner/pessoas/$pessoa/entregar'
     | '/_owner/pessoas/$pessoa/estatisticas'
     | '/_owner/pessoas/$pessoa/importar'
+    | '/_owner/pessoas/$pessoa/levar'
     | '/_owner/sessoes/$sessao/contar'
     | '/_owner/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
@@ -2306,6 +2354,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerMeuGostoComoEscolheRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/meu-gosto/conta': {
+      id: '/_owner/meu-gosto/conta'
+      path: '/meu-gosto/conta'
+      fullPath: '/meu-gosto/conta'
+      preLoaderRoute: typeof OwnerMeuGostoContaRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/meu-gosto/dados': {
+      id: '/_owner/meu-gosto/dados'
+      path: '/meu-gosto/dados'
+      fullPath: '/meu-gosto/dados'
+      preLoaderRoute: typeof OwnerMeuGostoDadosRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/meu-gosto/excluir-conta': {
       id: '/_owner/meu-gosto/excluir-conta'
       path: '/meu-gosto/excluir-conta'
@@ -2325,6 +2387,13 @@ declare module '@tanstack/react-router' {
       path: '/meu-gosto/importar'
       fullPath: '/meu-gosto/importar'
       preLoaderRoute: typeof OwnerMeuGostoImportarRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/meu-gosto/levar': {
+      id: '/_owner/meu-gosto/levar'
+      path: '/meu-gosto/levar'
+      fullPath: '/meu-gosto/levar'
+      preLoaderRoute: typeof OwnerMeuGostoLevarRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/meu-gosto/notas': {
@@ -2691,6 +2760,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerPessoasPessoaImportarRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/pessoas/$pessoa/levar': {
+      id: '/_owner/pessoas/$pessoa/levar'
+      path: '/pessoas/$pessoa/levar'
+      fullPath: '/pessoas/$pessoa/levar'
+      preLoaderRoute: typeof OwnerPessoasPessoaLevarRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/sessoes/$sessao/': {
       id: '/_owner/sessoes/$sessao/'
       path: '/sessoes/$sessao'
@@ -2815,9 +2891,12 @@ interface OwnerRouteChildren {
   OwnerGaleriaAvaliarRoute: typeof OwnerGaleriaAvaliarRoute
   OwnerListasIdRoute: typeof OwnerListasIdRoute
   OwnerMeuGostoComoEscolheRoute: typeof OwnerMeuGostoComoEscolheRoute
+  OwnerMeuGostoContaRoute: typeof OwnerMeuGostoContaRoute
+  OwnerMeuGostoDadosRoute: typeof OwnerMeuGostoDadosRoute
   OwnerMeuGostoExcluirContaRoute: typeof OwnerMeuGostoExcluirContaRoute
   OwnerMeuGostoFilaRoute: typeof OwnerMeuGostoFilaRoute
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
+  OwnerMeuGostoLevarRoute: typeof OwnerMeuGostoLevarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
   OwnerNomeIdRoute: typeof OwnerNomeIdRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
@@ -2834,6 +2913,7 @@ interface OwnerRouteChildren {
   OwnerPessoasPessoaEntregarRoute: typeof OwnerPessoasPessoaEntregarRoute
   OwnerPessoasPessoaEstatisticasRoute: typeof OwnerPessoasPessoaEstatisticasRoute
   OwnerPessoasPessoaImportarRoute: typeof OwnerPessoasPessoaImportarRoute
+  OwnerPessoasPessoaLevarRoute: typeof OwnerPessoasPessoaLevarRoute
   OwnerSessoesSessaoContarRoute: typeof OwnerSessoesSessaoContarRoute
   OwnerSessoesSessaoPedidoRoute: typeof OwnerSessoesSessaoPedidoRoute
   OwnerCasasCasaIndexRoute: typeof OwnerCasasCasaIndexRoute
@@ -2860,9 +2940,12 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerGaleriaAvaliarRoute: OwnerGaleriaAvaliarRoute,
   OwnerListasIdRoute: OwnerListasIdRoute,
   OwnerMeuGostoComoEscolheRoute: OwnerMeuGostoComoEscolheRoute,
+  OwnerMeuGostoContaRoute: OwnerMeuGostoContaRoute,
+  OwnerMeuGostoDadosRoute: OwnerMeuGostoDadosRoute,
   OwnerMeuGostoExcluirContaRoute: OwnerMeuGostoExcluirContaRoute,
   OwnerMeuGostoFilaRoute: OwnerMeuGostoFilaRoute,
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
+  OwnerMeuGostoLevarRoute: OwnerMeuGostoLevarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
   OwnerNomeIdRoute: OwnerNomeIdRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
@@ -2880,6 +2963,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerPessoasPessoaEntregarRoute: OwnerPessoasPessoaEntregarRoute,
   OwnerPessoasPessoaEstatisticasRoute: OwnerPessoasPessoaEstatisticasRoute,
   OwnerPessoasPessoaImportarRoute: OwnerPessoasPessoaImportarRoute,
+  OwnerPessoasPessoaLevarRoute: OwnerPessoasPessoaLevarRoute,
   OwnerSessoesSessaoContarRoute: OwnerSessoesSessaoContarRoute,
   OwnerSessoesSessaoPedidoRoute: OwnerSessoesSessaoPedidoRoute,
   OwnerCasasCasaIndexRoute: OwnerCasasCasaIndexRoute,

@@ -1,5 +1,9 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
-import { childLimitOf, plainWarnings } from '#/content/plain-warning'
+import {
+  childLimitOf,
+  isSetupWarning,
+  plainWarnings,
+} from '#/content/plain-warning'
 import { Notice } from './ds/notice'
 import { BILLBOARD } from './billboard.copy'
 
@@ -16,10 +20,7 @@ import { BILLBOARD } from './billboard.copy'
  * says what was asked, and the list does not match it. When a card came
  * in from outside the request, it says the cards are marked. */
 export function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
-  const warnings = plainWarnings(
-    billboard.warnings ?? [],
-    childLimitOf(billboard.request),
-  )
+  const warnings = warningsOf(billboard, false)
   if (!billboard.open || (!billboard.shortfall && warnings.length === 0))
     return null
   const marked = billboard.films.some((film) => film.outsideRequest)
@@ -31,15 +32,35 @@ export function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
           {marked && ` ${BILLBOARD.shortfallMarked}`}
         </Notice>
       )}
-      {warnings.length > 0 && (
-        <Notice>
-          {warnings.map((warning) => (
-            <span key={warning} className="block">
-              {warning}
-            </span>
-          ))}
-        </Notice>
-      )}
+      {warnings.length > 0 && <Warnings warnings={warnings} />}
     </div>
+  )
+}
+
+/** The warnings about the server's setup (a source with no key, one that
+ * did not answer), at the Cartaz's foot (#1407): they are no fact of the
+ * night, and on top they pushed the films down. */
+export function SetupStrip({ billboard }: { billboard: BillboardModel }) {
+  const warnings = warningsOf(billboard, true)
+  if (!billboard.open || warnings.length === 0) return null
+  return <Warnings warnings={warnings} />
+}
+
+/** The version's warnings in plain words: the setup's or the night's. */
+const warningsOf = (billboard: BillboardModel, setup: boolean) =>
+  plainWarnings(
+    (billboard.warnings ?? []).filter((w) => isSetupWarning(w) === setup),
+    childLimitOf(billboard.request),
+  )
+
+function Warnings({ warnings }: { warnings: readonly string[] }) {
+  return (
+    <Notice>
+      {warnings.map((warning) => (
+        <span key={warning} className="block">
+          {warning}
+        </span>
+      ))}
+    </Notice>
   )
 }

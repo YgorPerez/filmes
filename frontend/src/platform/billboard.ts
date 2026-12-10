@@ -17,7 +17,10 @@
 // films, the Regra and "de" are not read from it. An acrescentar with
 // nothing understood redoes nothing by itself. A list filter it reads
 // ("nada de animação", #1073) is not applied either: the page says so and
-// leads to Editar o pedido filled with it (#1221).
+// leads to Editar o pedido filled with it (#1221). An exclusion that is
+// the only thing left unread applies in one tap, "Tirar animação e
+// refazer" (`confirmar=filtros`, #1411): the reading then takes the list
+// filters too, and the redo merges them as the filter sheet does.
 // It is never read for taste: gosto permanente is written only after the
 // Dono's yes, and on the web that yes is hers on the Pessoa's page. The
 // page says so. Server only.
@@ -80,11 +83,13 @@ export interface Billboards {
     id: string,
     text: string,
     owner: string,
+    options?: { readonly filters?: boolean },
   ): Promise<Outcome<ReplyDone> & { stage?: 'answer' | 'redo' }>
   /** The runs of words of an acrescentar the Leitura do pedido does not
    * take (#272), read before anything is recorded; none when the engine
    * cannot read it here. `filters`: the ones it read as a list filter
-   * ("nada de animação"), which only Editar o pedido applies (#1221). */
+   * ("nada de animação"), which only Editar o pedido applies (#1221), or
+   * the reply's own button, for an exclusion (#1411). */
   unread?(addition: string, owner: string): Promise<UnreadAddition>
 }
 
@@ -93,6 +98,23 @@ export interface Billboards {
 export type UnreadAddition = {
   readonly words: readonly string[]
   readonly filters: readonly string[]
+  /** What the list filters take out, as the Cartaz names it ("animação"),
+   * when every one of them only excludes (#1411); empty otherwise. */
+  readonly excluded: readonly string[]
+}
+
+/** What an understood list filter takes out ("sem Animação" is
+ * "animação"), or null when it also includes or is "só de uma tag". */
+const excludedOf = (item: {
+  readonly label: string
+  readonly request: { readonly filters?: { readonly include?: unknown } }
+}): string[] | null => {
+  const { filters } = item.request
+  if (!filters || filters.include || !item.label.startsWith('sem ')) return null
+  return item.label
+    .slice('sem '.length)
+    .split(', ')
+    .map((name) => name.charAt(0).toLocaleLowerCase('pt-BR') + name.slice(1))
 }
 
 /** The reading of an acrescentar asks for the list filters too, only to
@@ -128,17 +150,20 @@ export function billboardsFromEngine(
       )
       if (read.exitCode !== 0) {
         logEngineError(read)
-        return { words: [], filters: [] }
+        return { words: [], filters: [], excluded: [] }
       }
       const { notUnderstood, understood } = read.output
+      const filters = understood.filter((item) => item.field === 'filters')
+      const excluded = filters.map(excludedOf)
       return {
         words: notUnderstood,
-        filters: understood
-          .filter((item) => item.field === 'filters')
-          .map((item) => item.words),
+        filters: filters.map((item) => item.words),
+        excluded: excluded.every((names) => names !== null)
+          ? [...new Set(excluded.flat())]
+          : [],
       }
     },
-    async answer(id, text, owner) {
+    async answer(id, text, owner, options = {}) {
       // Each engine call in a function of its own, so `Server-Timing`
       // names it (#1084): `replyMarks`, `replyAddition`, `redoRequest`,
       // `redoList`.
@@ -149,8 +174,10 @@ export function billboardsFromEngine(
       const { keep, moods, panel, dropped, warnings, addition, comments } =
         reply.output
       const { bringBack } = reply.output
+      // "Tirar animação e refazer" applies the list filters too (#1411).
+      const fields = options.filters ? UNREAD_FIELDS : ADDITION_FIELDS
       const replyAddition = (words: string) =>
-        run(readRequest({ text: words, fields: ADDITION_FIELDS }), { owner })
+        run(readRequest({ text: words, fields }), { owner })
       const read = addition === null ? null : await replyAddition(addition)
       if (read !== null && read.exitCode !== 0) logEngineError(read)
       const reading = read?.exitCode === 0 ? read.output : null
@@ -288,6 +315,24 @@ const repliedVersion = (text: string): number | null => {
   return version === undefined ? null : Number(version)
 }
 
+/** The page's query that asks about the acrescentar's words the reading
+ * does not take (`erro=leitura`), or null when there is none to ask. */
+async function unreadQuery(
+  addition: FormDataEntryValue | null,
+  owner: string,
+  billboards: Billboards,
+): Promise<string | null> {
+  if (typeof addition !== 'string' || addition.trim() === '') return null
+  if (!billboards.unread) return null
+  const { words, filters, excluded } = await billboards.unread(addition, owner)
+  if (words.length === 0 && filters.length === 0) return null
+  const query = new URLSearchParams({ erro: 'leitura' })
+  for (const word of words) query.append('palavra', word)
+  for (const filter of filters) query.append('filtro', filter)
+  for (const name of excluded) query.append('tirar', name)
+  return query.toString()
+}
+
 /** `POST /sessoes/<id>/responder`: records the Cartaz's text and, when it
  * asks, redoes the Recomendação; back to the Session's page with what
  * happened (`?feito=`, `?nota=`) or why not (`?erro=`). Only a Dono, and
@@ -309,27 +354,22 @@ export async function replyAction(
   if (typeof text !== 'string' || !text.trim().includes('\n'))
     return seeOther(`${page}?erro=nada`)
   // An acrescentar with words the reading does not take stops here, before
-  // anything is recorded, until the Dono sends it as it is (#272).
+  // anything is recorded, until the Dono sends it as it is (#272) or
+  // applies the exclusion it read (`filtros`, #1411).
   const addition = form.get('acrescentar')
-  if (
-    typeof addition === 'string' &&
-    addition.trim() !== '' &&
-    form.get('confirmar') !== 'sim' &&
-    billboards.unread
-  ) {
-    const { words, filters } = await billboards.unread(addition, poster.person)
-    if (words.length > 0 || filters.length > 0) {
-      const query = new URLSearchParams({ erro: 'leitura' })
-      for (const word of words) query.append('palavra', word)
-      for (const filter of filters) query.append('filtro', filter)
-      return seeOther(`${page}?${query.toString()}`)
-    }
-  }
+  const confirmed = form.get('confirmar')
+  const asked = await unreadQuery(
+    confirmed === 'sim' || confirmed === 'filtros' ? null : addition,
+    poster.person,
+    billboards,
+  )
+  if (asked !== null) return seeOther(`${page}?${asked}`)
   // A form sends its line breaks as CRLF.
   const done = await billboards.answer(
     id,
     text.replaceAll('\r\n', '\n'),
     poster.person,
+    { filters: confirmed === 'filtros' },
   )
   if (done.exitCode !== 0)
     return seeOther(`${page}?erro=${refusalOf(done, done.stage)}`)

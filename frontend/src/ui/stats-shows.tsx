@@ -50,22 +50,7 @@ export function ShowsSections({
           />
         </Panel>
       )}
-      {shows.finished.length > 0 && (
-        <Panel id="series-terminadas" title={copy.finished}>
-          <ul className="flex flex-col gap-sm">
-            {shows.finished.map((show) => (
-              <li key={show.showId} className="flex flex-col gap-2xs">
-                <span className="text-body text-ink">
-                  {show.title ?? show.showId}
-                </span>
-                <span className="text-meta text-ink-2 tabular-nums">
-                  {copy.finishedOn(show.date)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
+      <Finished shows={shows} />
       {switchHere && (creators || genres) && <RankingViewSwitch />}
       {creators && (
         <RankingSlip
@@ -84,6 +69,28 @@ export function ShowsSections({
         />
       )}
     </>
+  )
+}
+
+/** The séries she finished, each with its day. */
+function Finished({ shows }: { shows: ShowsSectionsProps['shows'] }) {
+  const copy = STATS.shows
+  if (shows.finished.length === 0) return null
+  return (
+    <Panel id="series-terminadas" title={copy.finished}>
+      <ul className="flex flex-col gap-sm">
+        {shows.finished.map((show) => (
+          <li key={show.showId} className="flex flex-col gap-2xs">
+            <span className="text-body text-ink">
+              {show.title ?? show.showId}
+            </span>
+            <span className="text-meta text-ink-2 tabular-nums">
+              {copy.finishedOn(show.date)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   )
 }
 

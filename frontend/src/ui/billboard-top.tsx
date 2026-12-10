@@ -58,7 +58,7 @@ export function Legend({
         <p>
           <AgainstMark /> {BILLBOARD.againstLegend(kind)}
         </p>
-        <p>{BILLBOARD.coverageLegend(kind, true)}</p>
+        <p>{BILLBOARD.coverageLegend(kind)}</p>
       </div>
     </details>
   )
