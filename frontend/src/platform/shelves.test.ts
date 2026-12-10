@@ -8,7 +8,7 @@ import { expect, test } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture'
 import { weightsWith } from '../../../packages/engine/test/recommendation/support'
 import { RECORDED } from '../../../packages/engine/test/sources/support'
-import { homeShelves } from './shelves'
+import { homeShelves, shelfPageView } from './shelves'
 
 const withEngine =
   (
@@ -71,5 +71,32 @@ test(
       hidden: false,
       shelves: [],
     })
+  }, 5),
+)
+
+test(
+  "a shelf's page goes on from the home's row, and an unknown shelf is 'unknown'",
+  withEngine(async (engine) => {
+    const home = await homeShelves(engine, 'bruno')
+    const forYou = home.shelves[0]!
+    expect(forYou.slug).toBe('para-voce')
+    expect(forYou.total).toBeGreaterThan(forYou.films.length)
+
+    const next = await shelfPageView(engine, 'bruno', {
+      slug: 'para-voce',
+      cursor: forYou.films.length,
+      size: 12,
+    })
+    if (next === null || next === 'unknown') throw new Error('no page')
+    const shown = new Set(forYou.films.map((f) => f.id))
+    expect(next.films.length).toBeGreaterThan(0)
+    expect(next.films.filter((f) => shown.has(f.id))).toEqual([])
+    expect(
+      await shelfPageView(engine, 'bruno', {
+        slug: 'nenhuma',
+        cursor: 0,
+        size: 12,
+      }),
+    ).toBe('unknown')
   }, 5),
 )

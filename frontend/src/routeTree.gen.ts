@@ -88,6 +88,7 @@ import { Route as OwnerMeuGostoLevarRouteImport } from './routes/_owner/meu-gost
 import { Route as OwnerMeuGostoNotasRouteImport } from './routes/_owner/meu-gosto/notas'
 import { Route as OwnerNomeIdRouteImport } from './routes/_owner/nome/$id'
 import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/index'
+import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/prateleiras/$nome'
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as CasasCasaAcaoRouteImport } from './routes/casas/$casa/acao'
@@ -553,6 +554,11 @@ const OwnerPessoasIndexRoute = OwnerPessoasIndexRouteImport.update({
   path: '/pessoas/',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerPrateleirasNomeRoute = OwnerPrateleirasNomeRouteImport.update({
+  id: '/prateleiras/$nome',
+  path: '/prateleiras/$nome',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerSessoesIndexRoute = OwnerSessoesIndexRouteImport.update({
   id: '/sessoes/',
   path: '/sessoes/',
@@ -973,6 +979,7 @@ export interface FileRoutesByFullPath {
   '/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/nome/$id': typeof OwnerNomeIdRoute
+  '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/colecao': typeof CasasCasaColecaoRoute
@@ -1117,6 +1124,7 @@ export interface FileRoutesByTo {
   '/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/nome/$id': typeof OwnerNomeIdRoute
+  '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/colecao': typeof CasasCasaColecaoRoute
@@ -1264,6 +1272,7 @@ export interface FileRoutesById {
   '/_owner/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/_owner/nome/$id': typeof OwnerNomeIdRoute
+  '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
   '/casas/$casa/colecao': typeof CasasCasaColecaoRoute
@@ -1411,6 +1420,7 @@ export interface FileRouteTypes {
     | '/meu-gosto/levar'
     | '/meu-gosto/notas'
     | '/nome/$id'
+    | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/colecao'
@@ -1555,6 +1565,7 @@ export interface FileRouteTypes {
     | '/meu-gosto/levar'
     | '/meu-gosto/notas'
     | '/nome/$id'
+    | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/colecao'
@@ -1701,6 +1712,7 @@ export interface FileRouteTypes {
     | '/_owner/meu-gosto/levar'
     | '/_owner/meu-gosto/notas'
     | '/_owner/nome/$id'
+    | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
     | '/casas/$casa/acao'
     | '/casas/$casa/colecao'
@@ -2417,6 +2429,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerPessoasIndexRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/prateleiras/$nome': {
+      id: '/_owner/prateleiras/$nome'
+      path: '/prateleiras/$nome'
+      fullPath: '/prateleiras/$nome'
+      preLoaderRoute: typeof OwnerPrateleirasNomeRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/sessoes/': {
       id: '/_owner/sessoes/'
       path: '/sessoes'
@@ -2899,6 +2918,7 @@ interface OwnerRouteChildren {
   OwnerMeuGostoLevarRoute: typeof OwnerMeuGostoLevarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
   OwnerNomeIdRoute: typeof OwnerNomeIdRoute
+  OwnerPrateleirasNomeRoute: typeof OwnerPrateleirasNomeRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
   OwnerAmigosIndexRoute: typeof OwnerAmigosIndexRoute
   OwnerCasasIndexRoute: typeof OwnerCasasIndexRoute
@@ -2948,6 +2968,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerMeuGostoLevarRoute: OwnerMeuGostoLevarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
   OwnerNomeIdRoute: OwnerNomeIdRoute,
+  OwnerPrateleirasNomeRoute: OwnerPrateleirasNomeRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
   OwnerAmigosIndexRoute: OwnerAmigosIndexRoute,
   OwnerCasasIndexRoute: OwnerCasasIndexRoute,

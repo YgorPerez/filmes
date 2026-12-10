@@ -28,8 +28,12 @@ export default defineTool({
   run: ({ person }) =>
     Effect.map(shelves({ person: person ?? 'dono' }), (out) => ({
       ...out,
+      // The shelf's page and count (#1479) are the app's: the tool keeps
+      // its shape.
       shelves: out.shelves.map((shelf) => ({
-        ...shelf,
+        key: shelf.key,
+        title: shelf.title,
+        ...(shelf.mood === undefined ? {} : { mood: shelf.mood }),
         films: shelf.films.map((film) => ({
           id: film.id,
           title: film.title,
