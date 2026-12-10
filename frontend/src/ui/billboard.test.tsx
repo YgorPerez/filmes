@@ -366,7 +366,11 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     expect(within(strong!).getByLabelText('Força forte').dataset.level).toBe(
       '3',
     )
-    expect(without!.textContent).toBe('Iara: sem fato sobre este filme')
+    // An Aposta nobody has a Nota prevista for says it in one sentence
+    // (#1349).
+    expect(without!.textContent).toBe(
+      'Ninguém de gosto parecido viu ainda: é uma Aposta.',
+    )
     expect(within(without!).queryByLabelText(/Força/)).toBeNull()
   })
 
@@ -402,14 +406,15 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     ).toBeTruthy()
   })
 
-  it('the Presentes without a Nota prevista are said once, last, also when nobody has one (#1093, #1228)', () => {
+  it('a Presente without a Nota prevista is left out, and with nobody to name there is no line (#263, #1349)', () => {
     render(<Billboard billboard={MODEL} />)
     expect(visibleText(card(1).getByText(/^previsto/))).toBe(
-      'previsto · Você 8,3 · Iara: ninguém de gosto parecido viu ainda',
+      'previsto · Você 8,3',
     )
-    expect(visibleText(card(2).getByText(/^previsto/))).toBe(
-      'previsto · Você e Iara: ninguém de gosto parecido viu ainda',
-    )
+    expect(card(2).queryByText(/^previsto/)).toBeNull()
+    expect(
+      screen.queryByText(/ninguém de gosto parecido viu ainda$/),
+    ).toBeNull()
   })
 
   it('a Nota prevista stored without its neighbours, with no hint', () => {
@@ -420,9 +425,7 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     }
     render(<Billboard billboard={{ ...MODEL, films: [film] }} />)
     const line = card(1).getByText(/^previsto/)
-    expect(line.textContent).toBe(
-      'previsto · Você 8,3 · Iara: ninguém de gosto parecido viu ainda',
-    )
+    expect(line.textContent).toBe('previsto · Você 8,3')
     expect(within(line).queryByRole('button')).toBeNull()
   })
 })

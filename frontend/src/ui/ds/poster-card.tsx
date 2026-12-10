@@ -1,5 +1,4 @@
 import { cx } from './cx'
-import { Icon } from './icons'
 import { Poster } from './poster'
 import { formatNota } from './nota'
 import { Skeleton, SkeletonText } from './skeleton'
@@ -7,8 +6,9 @@ import { Skeleton, SkeletonText } from './skeleton'
 // The film's poster card (#986): the unit of every grid (Explorar, the
 // Prateleiras, a Lista). The poster, then the title in two lines at most,
 // then one line of facts: the year, the length and, when the app has one
-// for whoever looks, her Nota prevista in the aisle light's ink, with the
-// star. A seal over the poster's corner says one thing the card must not
+// for whoever looks, her Nota prevista in the aisle light's ink, written
+// "previsto 9,7": no star, which read as a rating next to a film the IMDb
+// rates lower (#1349). A seal over the poster's corner says one thing the card must not
 // lose (Escolha do app, Novo). The whole card is one link; a film the
 // app has no page for (a release out of the Catálogo) is the same card
 // with no link. `facts` replaces the year and the length when the line
@@ -74,10 +74,9 @@ export function PosterCard({
       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-fg-2 tabular-nums">
         {facts && <span>{facts}</span>}
         {film.predicted != null && (
-          <span className="inline-flex items-center gap-0.5 font-semibold text-mark-ink">
-            <Icon name="star" size={12} filled />
-            {formatNota(film.predicted)}
-            <span className="sr-only"> previsto para você</span>
+          <span className="font-semibold text-mark-ink">
+            previsto {formatNota(film.predicted)}
+            <span className="sr-only"> para você</span>
           </span>
         )}
       </p>
