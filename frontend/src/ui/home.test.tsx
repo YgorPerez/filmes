@@ -226,6 +226,49 @@ describe('Home, the latest Sessão, its date and what comes next', () => {
     expect(card().textContent).not.toContain('Falta contar como foi')
     expect(card().querySelector('a[href$="/contar"]')).toBeNull()
   })
+
+  it('shows how a counted Sessão went, each Presente’s line, in the card of tonight’s (#1459)', () => {
+    show({
+      latest: {
+        ...SESSION,
+        open: false,
+        chosen: { id: 'tt2', title: 'Maré Baixa' },
+      },
+      reactions: [
+        {
+          person: 'bruno',
+          predicted: '8,3',
+          rating: '6',
+          reaction: null,
+          comment: null,
+        },
+        {
+          person: 'teo',
+          predicted: '7,1',
+          rating: null,
+          reaction: 'liked',
+          comment: null,
+        },
+      ],
+    })
+    const lines = within(card()).getByRole('list', {
+      name: 'O que cada um achou',
+    })
+    expect(
+      within(lines)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'Você: previsto 8,3 · deu 6 de 10',
+      'Teo: previsto 7,1 · gostou',
+    ])
+    expect(
+      within(card()).getByRole('link', { name: 'Ver a Sessão' }),
+    ).toHaveProperty('pathname', `/sessoes/${SESSION.id}`)
+    expect(
+      within(card()).queryByRole('list', { name: 'Filmes da Sessão' }),
+    ).toBeNull()
+  })
 })
 
 // Home, the setup guide:

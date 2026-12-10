@@ -119,6 +119,7 @@ function LatestOrNone({ home }: { home: HomeData }) {
       today={home.today}
       covers={home.covers}
       asked={home.stale.some((s) => s.id === latest.id)}
+      reactions={home.reactions}
     />
   )
 }
