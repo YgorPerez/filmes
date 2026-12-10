@@ -134,7 +134,10 @@ function Card({ item }: { item: FeedCard }) {
           <When item={item} />
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
-          <a href={href} className="text-fg underline-offset-3 hover:underline">
+          <a
+            href={href}
+            className="tap-target text-fg underline-offset-3 hover:underline"
+          >
             {title}
           </a>
         </h2>
