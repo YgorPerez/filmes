@@ -7,6 +7,7 @@ import type {
 } from '@filmes/engine'
 import { useState } from 'react'
 import { AgeRating } from './age-rating'
+import { ratingOrigin } from './ficha-rating'
 import { FilmDetails } from './film-details'
 import { hasFoldedMarks, type FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
@@ -230,7 +231,7 @@ function Chips({ film }: { film: BillboardFilm }) {
         <span className="inline-flex items-center gap-xs">
           <AgeRating rating={film.childRating.rating} />
           <span className="text-caption text-fg-2">
-            {film.childRating.from}
+            {ratingOrigin(film.childRating.from)}
           </span>
         </span>
       ) : (

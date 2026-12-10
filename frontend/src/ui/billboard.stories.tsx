@@ -360,7 +360,10 @@ export const WithChild: Story = {
         childRating:
           index === 0
             ? { rating: 'L' as const, from: 'ClassInd' }
-            : { rating: '10' as const, from: 'convertida do FSK 6' },
+            : {
+                rating: '10' as const,
+                from: 'convertida do FSK 6 (Alemanha)',
+              },
       })),
     },
   },
@@ -368,10 +371,12 @@ export const WithChild: Story = {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByText(
-        'Criança de 8 anos: só entram filmes livres ou de 6 anos em outro país (o selo mostra 10), com classificação conhecida.',
+        'Criança de 8 anos: só entram filmes livres ou que outro país libera a partir de 6 anos, com classificação conhecida.',
       ),
     ).toBeVisible()
-    await expect(canvas.getByText('convertida do FSK 6')).toBeVisible()
+    await expect(
+      canvas.getAllByText('classificação da Alemanha')[0],
+    ).toBeVisible()
     await expect(canvas.getByText('ClassInd')).toBeVisible()
   },
 }

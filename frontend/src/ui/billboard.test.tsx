@@ -257,7 +257,10 @@ describe('the Cartaz shows, the header and the trailer', () => {
             { ...horas!, childRating: { rating: 'L', from: 'ClassInd' } },
             {
               ...sal!,
-              childRating: { rating: '10', from: 'convertida do FSK 6' },
+              childRating: {
+                rating: '10',
+                from: 'convertida do FSK 6 (Alemanha)',
+              },
             },
           ],
         }}
@@ -269,7 +272,8 @@ describe('the Cartaz shows, the header and the trailer', () => {
     expect(
       card(2).getByRole('img', { name: 'Classificação indicativa: 10 anos' }),
     ).toBeTruthy()
-    expect(card(2).getByText('convertida do FSK 6')).toBeTruthy()
+    // The foreign rating by its country only (#1277).
+    expect(card(2).getByText('classificação da Alemanha')).toBeTruthy()
   })
 
   it('a synopsis in English says so to the screen reader; one in Portuguese takes the page language', () => {
