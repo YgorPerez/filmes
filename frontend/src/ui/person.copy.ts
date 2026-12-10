@@ -152,16 +152,18 @@ export const PERSON = {
     /** A Pessoa she keeps, below the ruler's minimum (#571). */
     ratingMode: (name: string) => `Avaliar o que ${name} já viu`,
     /** How far the Nota prevista misses, said as a person would (#1364):
-     * `name` null on Meu gosto, where it speaks to her. */
+     * `name` null on Meu gosto, where it speaks to her. `films` are the
+     * Notas her taste neighbours, chosen without each one, could predict:
+     * fewer than her count when no neighbour rated a film (#1420). */
     predictionError: (error: number, films: number, name: string | null) => {
       const rounded = Math.round(error * 10) / 10
       const points = rounded < 2 ? 'ponto' : 'pontos'
-      const who = name === null ? 'você avaliou' : `${name} avaliou`
+      const whose = name === null ? '' : ` de ${name}`
       const these =
         films === 1
-          ? 'No 1 filme'
-          : `Nos ${films.toLocaleString('pt-BR')} filmes`
-      return `${these} que ${who}, a gente errou por ${rounded.toLocaleString('pt-BR')} ${points}, em média.`
+          ? `Na 1 nota${whose}`
+          : `Nas ${films.toLocaleString('pt-BR')} notas${whose}`
+      return `${these} que deu para testar, a previsão errou ${rounded.toLocaleString('pt-BR')} ${points} em média.`
     },
     rate: 'Dar notas',
     /** Her Diário (#593), beside Dar notas. */
@@ -194,15 +196,19 @@ export const PERSON = {
     list: 'Ver as Notas, uma a uma',
     /** Her Notas in force beyond her scale's (#1044): the ones she said in
      * a conversation, that a Dono told or that the pairwise questions
-     * asked, which the list shows and the count leaves out. */
-    apart: (all: number, scale: number, own: boolean) => {
+     * asked, which the list shows and the count leaves out. `name` null
+     * on Meu gosto; elsewhere her name, never a pronoun the app can't
+     * know (#1420). */
+    apart: (all: number, scale: number, name: string | null) => {
       const rest = all - scale
       const notes = `${scale.toLocaleString('pt-BR')} ${scale === 1 ? 'nota' : 'notas'}`
       const others =
         rest === 1
           ? 'Outra veio de conversas e perguntas e não entra'
           : `Outras ${rest.toLocaleString('pt-BR')} vieram de conversas e perguntas e não entram`
-      return `${notes} ${own ? (scale === 1 ? 'sua' : 'suas') : 'dela'}. ${others} ${own ? 'na sua escala' : 'na escala dela'}.`
+      return name === null
+        ? `${notes} ${scale === 1 ? 'sua' : 'suas'}. ${others} na sua escala.`
+        : `${notes} de ${name}. ${others} na escala.`
     },
     empty: (own: boolean, name: string) =>
       own

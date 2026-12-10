@@ -43,7 +43,18 @@ export const GALLERY_RATING = {
         : `${notes(ratings)} a gravar`
       : `${notes(ratings)} · ${seen} ${seen === 1 ? 'vista' : 'vistas'} sem nota, a gravar`,
   done: 'Pronto',
-  written: (n: number) => (n === 1 ? '1 filme salvo.' : `${n} filmes salvos.`),
+  /** What Pronto saved, counted as the bar counts it (#1420): the Notas,
+   * and apart the films seen without one. */
+  written: (ratings: number, seen = 0) => {
+    const saved =
+      ratings === 0
+        ? ''
+        : `${notes(ratings)} ${ratings === 1 ? 'salva' : 'salvas'}`
+    const seenText = `${seen === 1 ? '1 filme visto' : `${seen} filmes vistos`} sem nota`
+    if (seen === 0) return `${saved}.`
+    if (ratings === 0) return `${seenText} ${seen === 1 ? 'salvo' : 'salvos'}.`
+    return `${saved} e ${seenText}.`
+  },
   leave:
     'As notas ainda não foram salvas. Só o Pronto salva. Sair mesmo assim?',
   refusals: {
