@@ -178,6 +178,32 @@ it('on the night it was made, is the Sessão de hoje, with only the way back to 
   ).toBeNull()
 })
 
+it('puts tonight’s Sessão above the question, with "Pedir outra lista" as an outline (#1417)', () => {
+  const { container } = show({ latest: SESSION, today: '2026-11-21' })
+  const html = container.innerHTML
+  expect(html.indexOf('Sessão de hoje')).toBeLessThan(
+    html.indexOf('O que vai ser hoje?'),
+  )
+  expect(screen.queryByRole('link', { name: 'Pedir filme' })).toBeNull()
+  expect(link('Pedir outra lista').className).not.toContain('bg-brand')
+  expect(link('Voltar para a Sessão').className).toContain('bg-brand')
+  expect(screen.queryByRole('region', { name: 'Última Sessão' })).toBeNull()
+  expect(screen.queryByRole('link', { name: /Refazer com/ })).toBeNull()
+})
+
+it('keeps the latest Sessão below when she is not among tonight’s Presentes', () => {
+  show({
+    latest: {
+      ...SESSION,
+      attendees: [{ person: 'lia', name: 'Lia', owner: false }],
+    },
+    today: '2026-11-21',
+  })
+  expect(href('Pedir filme')).toBe('/sessoes/nova')
+  expect(screen.getByRole('region', { name: 'Sessão de hoje' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Pedir outra lista' })).toBeNull()
+})
+
 describe('Home, the latest Sessão, its date and what comes next', () => {
   it.each([
     ['2026-11-22', 'Ontem'],
