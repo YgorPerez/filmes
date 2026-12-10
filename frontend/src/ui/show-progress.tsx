@@ -11,6 +11,7 @@ import { KitIcon as Icon } from './kit/icon'
 import { PostForm } from './kit/post-form'
 import { Slip } from './kit/slip'
 import { Alert } from './kit/status'
+import { Notice } from './ds/notice'
 import { SHOW_PROGRESS } from './show-progress.copy'
 import { personTarget, type ShowFormTarget } from './show-form-target'
 import { BusyLabel } from './kit/busy-label'
@@ -229,37 +230,40 @@ export function ShowDoneStatus({
   if (done.kind === 'refused')
     return <Alert>{SHOW_PROGRESS.refused(title)}</Alert>
   return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center justify-between gap-sm rounded-md border border-line bg-sunken px-3 py-2xs"
-    >
-      <span>
-        {done.kind === 'undone'
-          ? SHOW_PROGRESS.undone(title)
-          : SHOW_PROGRESS.marked(title, done.episodes.length)}
-      </span>
-      {done.kind === 'marked' && done.episodes.length > 0 && (
-        <PostForm action={target.action}>
-          {(busy) => (
-            <>
-              <ShowFormFields target={target} show={done.show} />
-              <input type="hidden" name="acao" value="desfazer" />
-              {done.episodes.map((e) => (
-                <input key={e} type="hidden" name="episodio" value={e} />
-              ))}
-              <button
-                type="submit"
-                disabled={busy}
-                aria-label={SHOW_PROGRESS.undoLabel(title)}
-                className={buttonVariants({ variant: 'link' })}
-              >
-                {SHOW_PROGRESS.undo}
-              </button>
-            </>
-          )}
-        </PostForm>
-      )}
-    </div>
+    // A success, so the ds Notice `ok` with its check, not a grey box (#1366).
+    <Notice tone="ok" as="div">
+      <div className="flex flex-wrap items-center gap-x-sm">
+        <span>
+          {done.kind === 'undone'
+            ? SHOW_PROGRESS.undone(title)
+            : SHOW_PROGRESS.marked(title, done.episodes.length)}
+        </span>
+        {done.kind === 'marked' && done.episodes.length > 0 && (
+          <PostForm action={target.action}>
+            {(busy) => (
+              <>
+                <ShowFormFields target={target} show={done.show} />
+                <input type="hidden" name="acao" value="desfazer" />
+                {done.episodes.map((e) => (
+                  <input key={e} type="hidden" name="episodio" value={e} />
+                ))}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  aria-label={SHOW_PROGRESS.undoLabel(title)}
+                  className={buttonVariants({
+                    variant: 'link',
+                    className: '-ml-2',
+                  })}
+                >
+                  {SHOW_PROGRESS.undo}
+                </button>
+              </>
+            )}
+          </PostForm>
+        )}
+      </div>
+    </Notice>
   )
 }
 
