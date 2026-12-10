@@ -152,7 +152,7 @@ export const FromTheCartaz: Story = {
     await expect(canvas.getByText(FEEDBACK.form.stars(4))).toBeVisible()
     await expect(posted(canvasElement)).toEqual({ refused: 'filme' })
     await expect(canvas.getByText(FEEDBACK.form.earlier)).toBeVisible()
-    await expect(canvas.getByText('+ chegou a Rosa')).toBeVisible()
+    await expect(canvas.getByText('anotação: “chegou a Rosa”')).toBeVisible()
   },
 }
 

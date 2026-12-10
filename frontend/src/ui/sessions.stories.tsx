@@ -342,7 +342,7 @@ export const SessionAfterReply: Story = {
     ).toEqual(['só 2 passaram nas Restrições'])
     // The reading as a sentence (#272).
     await expect(addition!.textContent).toBe(
-      'Iara entrou na Sessão. Acrescentei ao pedido até 1h50. ' +
+      'Iara entrou na Sessão. O pedido agora é até 1h50. ' +
         'Deixei “Zeca” só como anotação. ' +
         '“Reprise” pode ser Reprise (2011) ou Reprise (2004). Diga qual na próxima vez. ' +
         '“Amélie” não está no Catálogo. ' +

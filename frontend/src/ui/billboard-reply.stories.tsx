@@ -162,7 +162,7 @@ export const BarListFilter: Story = {
   play: async ({ canvasElement }) => {
     const bar = within(canvasElement)
     await expect(bar.getByRole('alert')).toHaveTextContent(
-      'Entendi “nada de animação”, mas filtro só vale no pedido.',
+      '“nada de animação” é um filtro: mude em Editar o pedido.',
     )
     await expect(bar.queryByText(/Não entendi/u)).toBeNull()
     await expect(

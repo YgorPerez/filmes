@@ -251,9 +251,7 @@ describe('in a Session', () => {
       label: 'Teo não viu Cais 2',
       unseen: [{ people: ['teo'], films: ['Cais 2'] }],
     })
-    expect(withTeo.warnings).toContain(
-      'Cais 3 saiu mesmo mantido: Teo não viu Cais 2',
-    )
+    expect(withTeo.warnings).toContain('Cais 3 saiu: Teo não viu Cais 2.')
     const model = await fixture.ok(billboardModel({ session: id }))
     expect(
       model.dropped

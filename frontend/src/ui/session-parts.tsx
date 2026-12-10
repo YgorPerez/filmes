@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
-import { HandNote, ShelfLabel } from './session-marks'
+import { AddedNotes, HandNote, ShelfLabel } from './session-marks'
 import { buttonVariants } from './session-actions'
 import { sessionDay } from './dates'
 
@@ -90,9 +90,7 @@ export function NightRequest({
   return (
     <div className="flex flex-col items-start gap-xs">
       {note && <HandNote>{note}</HandNote>}
-      {added.map((words) => (
-        <HandNote key={words} tilt="right">{`+ ${words}`}</HandNote>
-      ))}
+      <AddedNotes added={added} />
     </div>
   )
 }
