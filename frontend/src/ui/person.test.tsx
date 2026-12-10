@@ -818,7 +818,7 @@ describe('Meu gosto, her Notas list (#274)', () => {
         name: PERSON.removeLabel(PERSON.notes.removeWhat('Casa Cheia')),
       }),
     ).toBeTruthy()
-    expect(notes.textContent).toContain('nota 8 · 30 ago 2025 · Trakt')
+    expect(notes.textContent).toContain('nota 8 de 10 · 30 ago 2025 · Trakt')
     expect(notes.textContent).toContain('Dar notas')
   })
 })
