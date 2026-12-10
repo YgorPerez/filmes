@@ -17,9 +17,15 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const WithOthers: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('link', { name: 'Quim' })).toBeVisible()
+    await expect(canvas.getByText('Barulho (2013)')).not.toBeVisible()
+    const quim = within(
+      canvas.getByRole('link', { name: 'Quim' }).closest('li')!,
+    )
+    // Her films are folded under her line (#1364).
+    await userEvent.click(quim.getByText(COMPATIBILITY.films))
     await expect(canvas.getByText('Barulho (2013)')).toBeVisible()
     // Her own page speaks to her: "você", not her name (#972).
     await expect(canvas.getByText(COMPATIBILITY.lead(null))).toBeVisible()
@@ -36,7 +42,7 @@ const films = (heading: HTMLElement) =>
 /** Another Dono looks: each Pessoa, her agreement and the films. */
 export const SeenByAnother: Story = {
   args: { viewer: 'iara' },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const section = within(
       within(canvasElement).getByRole('region', { name: COMPATIBILITY.title }),
     )
@@ -62,6 +68,8 @@ export const SeenByAnother: Story = {
     await expect(
       quim.getByRole('link', { name: 'Comparar com Quim' }),
     ).toHaveAttribute('href', '/pessoas/bruno/comparar/quim')
+    // Her films are folded under her line (#1364).
+    await userEvent.click(quim.getByText(COMPATIBILITY.films))
     await expect(
       films(quim.getByRole('heading', { name: COMPATIBILITY.agree })),
     ).toEqual([

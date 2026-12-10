@@ -1,6 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { makeEngine, readSession, recommendSession } from '@filmes/engine'
+import {
+  confirmTonight,
+  makeEngine,
+  readSession,
+  recommendSession,
+  sessionTonight,
+} from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import {
   ROOT,
@@ -10,10 +16,20 @@ import {
 import { zipOf } from '../../../packages/engine/test/imports/zip'
 import { guestImportPostPath as importPath } from '#/content/guest-link'
 import {
+  quickReactionTastePath,
+  quickReactionTastePostPath,
+} from '#/content/quick-reaction-address'
+import {
   sessionLinkPath,
   sessionLinkSearch,
 } from '#/content/session-link-address'
 import { guestImportAction, guestJoinAction } from './guest-link'
+import {
+  quickReactionAction,
+  quickReactionImportAction,
+  quickReactionLink,
+  quickReactionPage,
+} from './quick-reaction'
 import { issueSessionLink, resolveSessionLink } from './session-link'
 
 const ORIGIN = 'https://cinema.example'
@@ -191,5 +207,72 @@ test(
     expect((front.get('versions') as unknown[]).length).toBe(2)
     const again = await send('olga', upload(olgaZip(), OLGA_ZIP))
     expect(again.searchParams.get('feito')).toBe('repetido')
+  }),
+)
+
+/** Bruno confirms tonight's film and Olga gives it her Nota on Como foi:
+ * that counts the night. Her Como foi key. */
+async function ratedAfterTheNight({
+  fixture,
+  engine,
+  database,
+  session,
+}: Setup) {
+  const suggested = await fixture.ok(sessionTonight(session))
+  await fixture.ok(
+    confirmTonight({ session, film: suggested!.film }),
+    {},
+    { owner: 'bruno' },
+  )
+  const url = await quickReactionLink(session, 'olga', engine, database, ORIGIN)
+  const chave = new URL(url!).searchParams.get('chave')!
+  const body = new URLSearchParams({ chave, nota: '8' })
+  await quickReactionAction(
+    post(`/como-foi/${session}/olga/enviar`, body),
+    session,
+    'olga',
+    engine,
+    database,
+    ORIGIN,
+  )
+  return chave
+}
+
+test(
+  'after the night, Como foi brings her Letterboxd and redoes nothing (#1356)',
+  asGuest(async (setup) => {
+    const { fixture, engine, database, session } = setup
+    const chave = await ratedAfterTheNight(setup)
+    const page = await quickReactionPage(
+      { session, person: 'olga', chave },
+      engine,
+      database,
+    )
+    expect(page).toMatchObject({
+      state: 'film',
+      rating: 8,
+      taste: quickReactionTastePath(session, 'olga', chave),
+    })
+    const versions = () =>
+      fixture
+        .ok(readSession(session))
+        .then((s) => (s.frontmatter.get('versions') as unknown[]).length)
+    const before = await versions()
+    const sent = await quickReactionImportAction(
+      post(
+        quickReactionTastePostPath(session, 'olga', chave),
+        upload(olgaZip(), OLGA_ZIP),
+      ),
+      session,
+      'olga',
+      engine,
+      database,
+      ORIGIN,
+    )
+    const done = new URL(sent.headers.get('location')!, ORIGIN)
+    expect(done.pathname).toBe(`/como-foi/${session}/olga/gosto`)
+    expect(done.searchParams.get('feito')).toBe('novo')
+    expect(Number(done.searchParams.get('notas'))).toBeGreaterThan(0)
+    expect(await versions()).toBe(before)
   }),
 )

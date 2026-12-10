@@ -50,7 +50,7 @@ export const PredictedAndStaggered: Story = {
     )
     await expect(
       forYou.getByRole('link', { name: /Pequenos Milagres/ }),
-    ).toHaveTextContent(/8,6\s*previsto para você/u)
+    ).toHaveTextContent(/previsto 8,6\s*para você/u)
     const list = within(
       within(canvasElement).getByRole('region', { name: 'Da sua lista' }),
     )

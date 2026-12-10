@@ -51,7 +51,7 @@ export const BothSections: Story = {
     // outside it credits TMDB, with no page.
     await expect(
       canvas.getByRole('link', { name: /Pequenos Milagres/ }),
-    ).toHaveTextContent('8,3 previsto para você')
+    ).toHaveTextContent('previsto 8,3 para você')
     await expect(
       canvas
         .getAllByRole('link')

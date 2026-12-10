@@ -5,10 +5,12 @@ import {
   letterboxdListCsvPath,
   letterboxdWatchlistCsvPath,
 } from '#/content/paths'
+import { TRAKT_PATH } from '#/content/trakt-form'
 import { buttonClass } from './ds/button-class'
 import { IMPORT_EXPORT as COPY } from './import-export.copy'
 import { BusyLabel } from './kit/busy-label'
 import { PostForm } from './kit/post-form'
+import { RowArrow } from './kit/row-arrow'
 import { Submit } from './person-parts'
 
 /** One of her Listas, as the export part names it. */
@@ -177,7 +179,21 @@ export function TraktSend({
           )}
         </PostForm>
       ) : (
-        <p className="text-evidence text-ink-2">{trakt.connect}</p>
+        // The line and, next to it, the way to do what it asks (#1363).
+        <div className="flex flex-col gap-md">
+          <p className="text-evidence text-ink-2">{trakt.connect}</p>
+          <a
+            href={TRAKT_PATH}
+            aria-label={trakt.connectLabel}
+            className={buttonClass({
+              variant: 'secondary',
+              className: 'self-start',
+            })}
+          >
+            {trakt.connectLink}
+            <RowArrow />
+          </a>
+        </div>
       )}
     </ExportPart>
   )

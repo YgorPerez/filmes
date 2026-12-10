@@ -36,6 +36,10 @@ export const IMPORT_EXPORT = {
     busy: 'Enviando ao Trakt',
     /** Not connected: only her own account takes a send. */
     connect: 'Para enviar ao Trakt, conecte a sua conta primeiro.',
+    /** The way to connect, next to that line (#1363); its name tells it
+     * from the import's own "Conectar o Trakt" higher in the card. */
+    connectLink: 'Conectar o Trakt',
+    connectLabel: 'Conectar o Trakt para enviar',
   },
   imdb: {
     app: 'Simkl e o MovieLens',

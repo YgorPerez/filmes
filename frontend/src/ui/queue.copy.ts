@@ -132,8 +132,8 @@ export const QUEUE = {
   notices: {
     confirmado: (title?: string) =>
       title
-        ? `${title} confirmado: as Notas dele entraram no gosto de quem o tem.`
-        : 'Filme confirmado: as Notas dele entraram no gosto de quem o tem.',
+        ? `Pronto, as Notas de ${title} entraram.`
+        : 'Pronto, as Notas desse filme entraram.',
     descartado: (title?: string) =>
       title ? `${title} saiu da fila.` : 'O filme saiu da fila.',
     reaberto: (title?: string) =>

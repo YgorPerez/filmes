@@ -9,8 +9,7 @@ import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import { titlePath } from '#/content/paths'
 import type { ShowDone } from '#/content/show-progress'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
-import { AgeRating } from './age-rating'
-import { fichaRating } from './ficha-rating'
+import { FactsAgeRating } from './age-rating'
 import { EvidenceKey, EvidenceLine } from './ds/evidence-line'
 import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
@@ -110,6 +109,19 @@ const headerFilm = (page: FilmViewProps['page']) => ({
   predicted: page.viewer?.predicted?.value ?? null,
 })
 
+// From a 56rem column (the page from 900px, never the Galeria's sheet,
+// #1360), two columns under the head: her part and Onde assistir at the
+// left, in a 20rem column, so every button of hers is in one grid of that
+// width; the synopsis, "Por que", the Ficha and the rest at the right.
+// Under it, the two wrappers are `contents`: the phone reads the same one
+// column, in the same order.
+const COLUMNS =
+  'contents @min-[56rem]:grid @min-[56rem]:grid-cols-[20rem_minmax(0,1fr)] @min-[56rem]:items-start @min-[56rem]:gap-x-10'
+const SIDE =
+  'contents @min-[56rem]:flex @min-[56rem]:flex-col @min-[56rem]:gap-8'
+const READ =
+  'contents @min-[56rem]:flex @min-[56rem]:min-w-0 @min-[56rem]:flex-col @min-[56rem]:gap-8'
+
 export function FilmView({
   page,
   friends = null,
@@ -123,14 +135,13 @@ export function FilmView({
   visitor = false,
 }: FilmViewProps) {
   const { viewer } = page
-  const ageRating = fichaRating(page.details)
   return (
-    <article className="flex flex-col gap-8 font-ui text-fg">
+    <article className="@container flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
         as={heading}
         bleed
         film={headerFilm(page)}
-        badge={ageRating ? <AgeRating rating={ageRating} /> : undefined}
+        badge={<FactsAgeRating details={page.details} />}
       />
       {address && (
         <FilmShortcuts
@@ -139,37 +150,45 @@ export function FilmView({
           title={page.title}
         />
       )}
-      <OwnPart
-        page={page}
-        notice={notice}
-        refusal={refusal}
-        visitor={visitor}
-      />
-      <FilmViewWatch providers={providers} />
-      {page.synopsis && (
-        <p
-          id={SECTION_IDS.synopsis}
-          lang={page.synopsisLanguage === 'en' ? 'en' : undefined}
-          className={`max-w-[65ch] text-body-l text-pretty ${SECTION_SCROLL}`}
-        >
-          {page.synopsis}
-        </p>
-      )}
-      {viewer && <WhyLines viewer={viewer} />}
-      {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
-      {friends && <FriendsWatched friends={friends} kind={page.kind} />}
-      {social && <FilmSocial social={social} kind={page.kind} />}
-      {viewer && <FilmTaste film={page.id} viewer={viewer} kind={page.kind} />}
-      {page.series.map((series) => (
-        <SeriesList key={series.id} series={series} />
-      ))}
-      <Lines
-        heading={FILM_PAGE.distinctions}
-        lines={[...page.awards, ...page.curatedLists]}
-      />
-      <Lines heading={FILM_PAGE.critics} lines={page.critics} />
-      <FilmViewDetails details={fichaOf(page)} />
-      <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+      <div className={COLUMNS}>
+        <div className={SIDE}>
+          <OwnPart
+            page={page}
+            notice={notice}
+            refusal={refusal}
+            visitor={visitor}
+          />
+          <FilmViewWatch providers={providers} />
+        </div>
+        <div className={READ}>
+          {page.synopsis && (
+            <p
+              id={SECTION_IDS.synopsis}
+              lang={page.synopsisLanguage === 'en' ? 'en' : undefined}
+              className={`max-w-[65ch] text-body-l text-pretty ${SECTION_SCROLL}`}
+            >
+              {page.synopsis}
+            </p>
+          )}
+          {viewer && <WhyLines viewer={viewer} />}
+          {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
+          {friends && <FriendsWatched friends={friends} kind={page.kind} />}
+          {social && <FilmSocial social={social} kind={page.kind} />}
+          {viewer && (
+            <FilmTaste film={page.id} viewer={viewer} kind={page.kind} />
+          )}
+          {page.series.map((series) => (
+            <SeriesList key={series.id} series={series} />
+          ))}
+          <Lines
+            heading={FILM_PAGE.distinctions}
+            lines={[...page.awards, ...page.curatedLists]}
+          />
+          <Lines heading={FILM_PAGE.critics} lines={page.critics} />
+          <FilmViewDetails details={fichaOf(page)} />
+          <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+        </div>
+      </div>
     </article>
   )
 }
@@ -293,9 +312,10 @@ function Reviews({ statements }: { statements: FilmPageViewer['statements'] }) {
 }
 
 /** "Por que pode ser para você" only while it reads as that, on a film she
- * has not seen and whose strongest line is for it (#930). */
+ * has not seen and whose lines are all for it (#930): over a line that
+ * weighs against, it is "O que o filmes sabe" (#1348). */
 const whyTitle = (viewer: FilmPageViewer) =>
-  viewer.seen || viewer.rating || viewer.lines[0]?.against
+  viewer.seen || viewer.rating || viewer.lines.some((line) => line.against)
     ? FILM_PAGE.whyNeutral
     : FILM_PAGE.why
 

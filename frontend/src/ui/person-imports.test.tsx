@@ -136,14 +136,11 @@ describe('PersonImportsScreen', () => {
     show()
     const results = section(COPY.results.title)
     expect(results.textContent).toContain('Letterboxd: 10 filmes')
-    // Found, left out and waiting: plain counts, no path jargon.
-    expect(
-      within(results)
-        .getAllByRole('definition')
-        .map((d) => d.textContent),
-    ).toEqual(['6', '1', '1'])
+    // Found, left out and waiting in one sentence, no path jargon (#1363).
+    expect(results.textContent).toContain(
+      '6 filmes entraram e 1 ficou de fora. 1 filme a gente não achou sozinho: diga qual é.',
+    )
     expect(results.textContent).not.toContain('Wikidata')
-    expect(results.textContent).toContain(COPY.results.queued(1))
     expect(results.textContent).toContain('Vento Norte (2020)')
     expect(
       within(results)
@@ -477,7 +474,7 @@ describe('PersonImportsScreen', () => {
     const results = section(COPY.results.title)
     expect(results.textContent).toContain('Letterboxd e TV Time: 10 filmes')
     expect(results.textContent).toContain(
-      '1 filme do Letterboxd e do TV Time espera você confirmar qual é',
+      '1 filme a gente não achou sozinho: diga qual é.',
     )
     expect(results.textContent).toContain(
       'TV Time: 3 Notas, 1 Já visto sem Nota e 1 filme na watchlist',
@@ -495,7 +492,7 @@ describe('PersonImportsScreen', () => {
     })
     const alone = section(COPY.results.title)
     expect(alone.textContent).toContain('TV Time: 4 filmes')
-    expect(alone.textContent).toContain(COPY.results.queued(1, 'tvtime'))
+    expect(alone.textContent).toContain('1 filme a gente não achou sozinho')
     expect(alone.textContent).not.toContain('Letterboxd')
   })
 
@@ -519,7 +516,7 @@ describe('PersonImportsScreen', () => {
     })
     const results = section(COPY.results.title)
     expect(results.textContent).toContain('Outro CSV: 2 Notas')
-    expect(results.textContent).toContain(COPY.results.queued(1, 'csv'))
+    expect(results.textContent).toContain('1 filme a gente não achou sozinho')
     expect(results.textContent).not.toContain('Letterboxd')
     expect(section(COPY.files.title).textContent).toContain('Outro CSV')
   })
