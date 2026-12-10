@@ -12,7 +12,9 @@ import { oneDecimal, STATS } from './stats.copy'
 // mean Nota. One switch for the whole page picks which (#1289), the DS
 // segmented control held on top while she scrolls through the lists; each
 // list shows its first five and "Ver todos" for the rest. A list whose
-// values all tie draws no bars (#1362).
+// values all tie draws no bars (#1362). The crew's lists (Diretores,
+// Elenco, Roteiro...) share one card, a switch over them, so they do not
+// stack nine screens of cards of the same weight (#1455).
 
 type View = 'watched' | 'rated'
 
@@ -92,13 +94,13 @@ const bars = (items: readonly StatsItem[], view: View) =>
     value: view === 'watched' ? item.films : oneDecimal(item.mean ?? 0),
   }))
 
-export function RankingSlip({
-  id,
+/** One ranking: its bars, the first `PREVIEW` and "Ver todos" for the
+ * rest, in the page's view. */
+function RankingBars({
   title,
   ranking,
   unit = 'filmes',
 }: {
-  id: string
   title: string
   ranking: StatsRanking
   /** What the counts count: "filmes", or "séries" (#629). */
@@ -116,31 +118,81 @@ export function RankingSlip({
   const max = Math.max(0, ...items.map((item) => item.value))
   const flat = ties(items)
   const rest = items.slice(PREVIEW)
+  if (items.length === 0) return <p className="text-ink-2">{STATS.fewRated}</p>
   return (
-    <Panel id={id} title={title}>
-      {items.length === 0 ? (
-        <p className="text-ink-2">{STATS.fewRated}</p>
-      ) : (
-        <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-sm">
+      <BarList
+        caption={caption}
+        items={items.slice(0, PREVIEW)}
+        max={max}
+        flat={flat}
+      />
+      {rest.length > 0 && (
+        <ShowAll count={items.length}>
           <BarList
-            caption={caption}
-            items={items.slice(0, PREVIEW)}
+            caption={STATS.restCaption(caption)}
+            items={rest}
             max={max}
             flat={flat}
+            start={PREVIEW + 1}
           />
-          {rest.length > 0 && (
-            <ShowAll count={items.length}>
-              <BarList
-                caption={STATS.restCaption(caption)}
-                items={rest}
-                max={max}
-                flat={flat}
-                start={PREVIEW + 1}
-              />
-            </ShowAll>
-          )}
-        </div>
+        </ShowAll>
       )}
+    </div>
+  )
+}
+
+export function RankingSlip({
+  id,
+  title,
+  ranking,
+  unit,
+}: {
+  id: string
+  title: string
+  ranking: StatsRanking
+  /** What the counts count: "filmes", or "séries" (#629). */
+  unit?: string
+}) {
+  return (
+    <Panel id={id} title={title}>
+      <RankingBars title={title} ranking={ranking} unit={unit} />
+    </Panel>
+  )
+}
+
+/** A ranking of the page, by the part of `personStats` it reads. */
+export interface ShownRanking {
+  readonly id: string
+  readonly title: string
+  readonly ranking: StatsRanking
+}
+
+/** The crew's lists in one card (#1455): a switch over Diretores,
+ * Elenco, Roteiro... and the chosen one's bars. The switch scrolls
+ * sideways on a phone rather than squeeze seven names. */
+export function CrewSlip({ parts }: { parts: readonly ShownRanking[] }) {
+  const [chosen, setChosen] = useState(parts[0]?.id ?? '')
+  const part = parts.find((one) => one.id === chosen) ?? parts[0]
+  if (part === undefined) return null
+  return (
+    <Panel id="elenco-e-equipe" title={STATS.crewTitle}>
+      <div className="flex flex-col gap-md">
+        <div className="scrollbar-pointer -mx-1 overflow-x-auto px-1">
+          <div className="w-max min-w-full">
+            <Segmented
+              label={STATS.crewLabel}
+              options={parts.map((one) => ({
+                value: one.id,
+                label: one.title,
+              }))}
+              value={part.id}
+              onChange={setChosen}
+            />
+          </div>
+        </div>
+        <RankingBars key={part.id} title={part.title} ranking={part.ranking} />
+      </div>
     </Panel>
   )
 }

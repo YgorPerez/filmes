@@ -16,6 +16,7 @@ import { personPath } from '#/content/paths'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './choice-settings.copy'
 import { formatNumber } from './kit/format-number'
 import { Screen } from './ds/screen'
+import { LinkList } from './ds/link-list'
 import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { Alert, PlainNotice } from './kit/status'
@@ -307,13 +308,10 @@ export function ChoiceSettingsScreen({
 
 /** Meu gosto's way to the screen, in the Gosto tab. */
 export function ChoiceSettingsLink() {
+  // A menu row with its chevron, as Você's (#1456): it leads to a page.
   return (
-    <a
-      href={CHOICE_PATH}
-      className="flex flex-col gap-xs rounded-card border border-rule bg-surface p-xl"
-    >
-      <span className="font-display text-title">{CHOICE.link}</span>
-      <span className="text-meta text-ink-2">{CHOICE.linkLead}</span>
-    </a>
+    <LinkList
+      items={[{ href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead }]}
+    />
   )
 }

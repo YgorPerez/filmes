@@ -2,6 +2,7 @@ import { readArrivalsPage } from '#/content/arrivals'
 import { DIARY_PAGE_SIZE } from '#/content/diary-form'
 import { readMyDiary } from '#/content/diary'
 import { readFeedPage } from '#/content/feed'
+import { readProfileSearch } from '#/content/profile-search'
 import { readFollowList } from '#/content/follows'
 import { readProfileDiary, readProfilePage } from '#/content/profile'
 import type { DiaryList } from '@filmes/engine'
@@ -9,7 +10,8 @@ import type { ArrivalsScreenPage } from '#/platform/arrivals'
 import type { FeedScreenPage } from '#/platform/feed'
 import type { FollowListPage, FollowSide } from '#/platform/follows'
 import type { ProfileDiaryPage, ProfilePage } from '#/platform/profile'
-import { cursorListQuery } from './kit/infinite-list'
+import type { QueryClient } from '@tanstack/react-query'
+import { cursorListQuery, useListPages } from './kit/infinite-list'
 
 // The lists of the Diário, the Feed, the Perfil and Seguir as TanStack
 // Query holds them (#895, map #887): one infinite query each, which the
@@ -31,6 +33,33 @@ export const feedQuery = () =>
     (before) => readFeedPage({ data: { before } }),
     (page: FeedScreenPage) => page.next,
   )
+
+/** A Feed route's loader (`/feed`, Amigos, #1456): the Feed's first page
+ * into the query and the people search for `pessoa`. The engine that
+ * cannot run is the page that failed to open, with nothing kept. */
+export async function loadFeed(queryClient: QueryClient, pessoa: string) {
+  const query = feedQuery()
+  const [feed, people] = await Promise.all([
+    queryClient.ensureInfiniteQueryData(query),
+    readProfileSearch({ data: { query: pessoa } }),
+  ])
+  if (feed.pages[0] === null) {
+    queryClient.removeQueries({ queryKey: query.queryKey })
+    throw new Error('feed unavailable')
+  }
+  return { people }
+}
+
+/** The Feed's pages read so far, as one, and the way to the next. */
+export function useFeedPages() {
+  const list = useListPages(feedQuery())
+  const read = list.pages.filter((page) => page !== null)
+  const page: FeedScreenPage = {
+    items: read.flatMap((p) => p.items),
+    next: read.at(-1)?.next ?? null,
+  }
+  return { page, list }
+}
 
 /** What arrived on the Serviços of the logged-in Dono's Casas (#1176). */
 export const arrivalsQuery = () =>

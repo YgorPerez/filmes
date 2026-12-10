@@ -81,7 +81,9 @@ const afterHerVotos = async (canvasElement: HTMLElement) => {
   await expect(screen.getAllByText(PARTICIPATION.mine('yes'))).toHaveLength(2)
   await expect(screen.queryByText('Novo')).toBeNull()
   await expect(screen.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
-  await expect(screen.getByText(PARTICIPATION.arrivedLead(1))).toBeTruthy()
+  await expect(
+    screen.queryByText(/entr(ou|aram) depois do seu voto/u),
+  ).toBeNull()
   await expect(
     screen.getByText(PARTICIPATION.leftNo(['Sal e Ferrugem'])),
   ).toBeTruthy()

@@ -101,17 +101,63 @@ export const NoSessionYet: Story = {
   render: () => <NoSession />,
 }
 
+/** A counted Sessão (#1459): the card of tonight's, with the film they
+ * saw, each Presente's line and the way to the Sessão. */
 export const LatestSessionClosed: Story = {
   render: () => (
     <Latest
       session={{
         ...LATEST,
         open: false,
-        chosen: { id: 'tt2', title: 'Maré Baixa' },
+        chosen: { id: 'tt1', title: 'O Farol de Areia' },
       }}
-      person="vera"
+      person="bruno"
+      today="2026-11-23"
+      covers={COVERS}
+      reactions={[
+        {
+          person: 'bruno',
+          predicted: '8,3',
+          rating: '6',
+          reaction: null,
+          comment: null,
+        },
+        {
+          person: 'teo',
+          predicted: '7,1',
+          rating: null,
+          reaction: 'liked',
+          comment: null,
+        },
+      ]}
     />
   ),
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement)
+    await expect(card.getByText('Viram O Farol de Areia')).toBeVisible()
+    await expect(
+      card.getByText('Você: previsto 8,3 · deu 6 de 10'),
+    ).toBeVisible()
+    await expect(
+      card.getByRole('link', { name: 'Ver a Sessão' }),
+    ).toHaveAttribute('href', '/sessoes/2026-11-21-1')
+  },
+}
+
+/** A counted Sessão where they saw nothing: the card says so. */
+export const LatestSessionNothing: Story = {
+  render: () => (
+    <Latest
+      session={{ ...LATEST, open: false }}
+      person="bruno"
+      today="2026-11-23"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText('Não viram nada'),
+    ).toBeVisible()
+  },
 }
 
 /** The guide, the first visit's whole home (#1109): Meu gosto alone, its

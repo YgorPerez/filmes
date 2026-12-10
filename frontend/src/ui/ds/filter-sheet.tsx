@@ -12,6 +12,7 @@ import {
   type FilterState,
   type TriState,
 } from './filter-state'
+import { Notice } from './notice'
 import { Sheet } from './sheet'
 import { Skeleton } from './skeleton'
 import { TriChip } from './tri-chip'
@@ -260,11 +261,7 @@ export function FilterGroupSection({
           />
         ))}
       </div>
-      {group.note && (
-        <p role="status" className="mt-2 text-caption font-semibold text-fg">
-          {group.note}
-        </p>
-      )}
+      {group.note && <Notice className="mt-3">{group.note}</Notice>}
       <GroupSearch {...props} search={search} />
       {long && (
         <Button

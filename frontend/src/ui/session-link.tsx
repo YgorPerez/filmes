@@ -186,8 +186,9 @@ export function LinkHeader({
 
 /** The Sessão's films, one row each, and the Presentes who left (`left`).
  * `arrived`: some film already has her vote, so a film without one came
- * in after her Votos: one quiet line above the list says so, and each
- * such row a "novo" in `fg-2` (#1413). */
+ * in after her Votos: each such row a "novo" in `fg-2` (#1413); the "Se
+ * quiser" row to vote on them says how many, so no line above the list
+ * repeats it (#1457). */
 export function LinkFilmList({
   films,
   left,
@@ -197,14 +198,8 @@ export function LinkFilmList({
   arrived: boolean
   labelledBy?: string
 }) {
-  const late = arrived ? awaitingVote(films) : 0
   return (
     <>
-      {late > 0 && (
-        <p className="max-w-[60ch] text-pretty text-fg-2">
-          {PARTICIPATION.arrivedLead(late)}
-        </p>
-      )}
       <ol
         aria-labelledby={labelledBy}
         className="rounded-md border border-line bg-raised px-md"

@@ -15,6 +15,8 @@ import {
   vi,
   type MockInstance,
 } from 'vite-plus/test'
+import { userEvent } from 'vite-plus/test/browser/context'
+import { setRealKeyboard } from '../../ui/press-key.fixture'
 import { axeBothThemes } from './axe'
 import { smallTapTargets } from './tap-targets'
 
@@ -32,6 +34,10 @@ const asText = (call: unknown[]) =>
         : String(value),
     )
     .join(' ')
+
+// A play's key is Chrome's own keyboard (#1450): its events are the
+// trusted ones a person's are.
+setRealKeyboard((keys) => userEvent.keyboard(keys))
 
 let errors: MockInstance<typeof console.error>
 let warnings: MockInstance<typeof console.warn>

@@ -323,7 +323,7 @@ primary (veludo, um por tela), secondary (contorno line-strong), quiet (só text
 
 ### Campos e seleção: `field.tsx`
 
-Campo de texto, área de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção.
+Campo de texto, área de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção. O foco do campo é um anel só, de 2px em fg, rente à caixa: o contorno de veludo com o anel afastado era um anel duplo que parecia a ação da tela. A busca de filme (`catalog-combobox.tsx`, a da Indicação) leva a lupa no começo e um exemplo como placeholder ("Ex.: Central do Brasil (1998)"), com o rótulo em cima do mesmo jeito (#1458).
 
 ### Segmentado: `segmented.tsx`
 
@@ -403,7 +403,7 @@ Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; 
 
 ## Browser surfaces
 
-- Foco: anel de 2px em brand-ink, afastado 2px, em todo controle.
+- Foco: anel de 2px em brand-ink, afastado 2px, em todo controle; o campo de texto, um anel de 2px em fg, rente à caixa (#1458).
 - A folha usa o `::backdrop` do `<dialog>` para a sala escurecida.
 - `color-scheme` segue o tema.
 

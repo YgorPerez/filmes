@@ -67,9 +67,10 @@ export const Lists: Story = {
       'SuspenseBBruno: 14%QQuim: –fora dos mais vistos',
     ])
     await expect(items(within(region('Décadas')).getByRole('list'))).toEqual([
-      '1990BBruno: 19%QQuim: 0%',
-      '2000BBruno: 0%QQuim: 21%',
-      '2010BBruno: 57%QQuim: 0%',
+      // One empty mark, the same as outside the most watched (#1455).
+      '1990BBruno: 19%QQuim: –nenhum filme',
+      '2000BBruno: –nenhum filmeQQuim: 21%',
+      '2010BBruno: 57%QQuim: –nenhum filme',
     ])
     // Directors at 3% and 1%: nothing stands out, no section (#1428).
     await expect(canvas.queryByRole('region', { name: 'Diretores' })).toBeNull()
@@ -84,23 +85,26 @@ export const FewInCommon: Story = {
   args: { page: FEW, own: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const region = (name: string) => canvas.getByRole('region', { name })
     await expect(
       canvas.getByRole('link', { name: 'Meu gosto' }),
     ).toHaveAttribute('href', '/meu-gosto')
     // No agreement yet, and Iara without Notas: no "–" tile (#1428).
     await expect(canvas.queryByText('de acordo')).toBeNull()
     await expect(canvas.getAllByText('média das Notas')).toHaveLength(1)
+    // An empty list is one line, not a card (#1455).
     await expect(
-      within(region('Onde mais discordam')).getByText(
-        'Aparece a partir de 10 filmes com nota em comum.',
+      canvas.getByText(
+        'Onde mais discordam: aparece a partir de 10 filmes com nota em comum.',
       ),
     ).toBeVisible()
     await expect(
-      within(region('Adorados em comum')).getByText(
-        'Ainda nenhum filme com nota alta em comum.',
+      canvas.getByText(
+        'Adorados em comum: ainda nenhum filme com nota alta em comum.',
       ),
     ).toBeVisible()
+    await expect(
+      canvas.queryByRole('region', { name: 'Onde mais discordam' }),
+    ).toBeNull()
   },
 }
 

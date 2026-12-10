@@ -5,7 +5,7 @@ import { LinkList } from './ds/link-list'
 import { PROFILE_SEARCH } from './follow.copy'
 
 // Finding Perfis to follow (#929, map #919; on the design system in #993):
-// a GET form to `/feed` (`?pessoa=`, so it works before the JavaScript)
+// a GET form to `/feed` or `/amigos` (`?pessoa=`, so it works before the JavaScript)
 // that searches the public Perfis by name or handle, and, while her Feed
 // is empty, the Perfis of the Pessoas she shared a Sessão or a Casa with.
 // The box is always open: it is the first thing to do on an empty Feed,
@@ -23,6 +23,8 @@ type ProfileSearchProps = {
   suggestions: readonly FollowSuggestion[]
   /** Whether to show the suggestions: only on the empty Feed. */
   suggest: boolean
+  /** Where the search goes: the Feed, or Amigos, which shows it (#1456). */
+  action?: string
 }
 
 const perfil = (handle: string) => `/u/${encodeURIComponent(handle)}`
@@ -32,13 +34,14 @@ export function ProfileSearch({
   results,
   suggestions,
   suggest,
+  action = '/feed',
 }: ProfileSearchProps) {
   const t = PROFILE_SEARCH
   return (
     <section aria-label={t.title} className="flex flex-col gap-4">
       <form
         method="get"
-        action="/feed"
+        action={action}
         role="search"
         aria-label={t.search}
         className="flex items-end gap-2"

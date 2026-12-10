@@ -31,7 +31,7 @@ import type { PageReading } from '#/platform/reading'
 import type { SessionItem } from '#/platform/sessions'
 import { Billboard, BillboardRequest } from './billboard'
 import { BillboardKind } from './billboard-kind'
-import { titleKind } from './billboard.copy'
+import { BILLBOARD, titleKind } from './billboard.copy'
 import { Dropped, Legend } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
@@ -1076,23 +1076,30 @@ type Rejection = {
   filters: readonly string[]
   /** What those take out, when they only exclude (#1411). */
   excluded: readonly string[]
+  /** The acrescentar as it was sent (#1449). */
+  read?: string
 }
 
 /** The reply's post: a refusal comes back in place (`rejection`), and a
  * reply that went counts in `sentReplies` once the new Cartaz is in. */
-function useReplyPost(id: string, billboard: CartazPage['billboard']) {
+function useReplyPost(
+  id: string,
+  billboard: CartazPage['billboard'],
+  queried: Rejection | null,
+) {
   const [sentReplies, setSentReplies] = useState(0)
   // The version her last reply answered (`?desde=`, #1092).
   const [since, setSince] = useState<number | undefined>(undefined)
   const [editing, setEditing] = useState(false)
   const [rejection, setRejection] = useState<Rejection | null>(null)
+  useQueriedReading(queried, setRejection)
   // The app's client, through the router (none in a piece's test).
   const queryClient = (
     useRouter({ warn: false })?.options.context as
       | { queryClient?: QueryClient }
       | undefined
   )?.queryClient
-  const post = useFetchForm((to) => {
+  const post = useFetchForm((to, form) => {
     const url = new URL(to, window.location.origin)
     if (
       url.origin !== window.location.origin ||
@@ -1107,6 +1114,7 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
         words: url.searchParams.getAll('palavra'),
         filters: url.searchParams.getAll('filtro'),
         excluded: url.searchParams.getAll('tirar'),
+        read: sentAddition(form),
       })
       return true
     }
@@ -1126,6 +1134,35 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
     }
   })
   return { ...post, sentReplies, since, editing, setEditing, rejection }
+}
+
+/** The address's question about the acrescentar (a post sent before the
+ * script, #272): kept in place with the text it read, and taken off the
+ * address, so a reload does not ask it again nor apply its exclusion
+ * (#1449). */
+function useQueriedReading(
+  queried: Rejection | null,
+  setRejection: (rejection: Rejection) => void,
+) {
+  const [taken] = useState(queried)
+  useEffect(() => {
+    if (!taken) return
+    const field = document.getElementById('acrescentar')
+    setRejection({
+      ...taken,
+      read: field instanceof HTMLTextAreaElement ? field.value : undefined,
+    })
+    const url = new URL(window.location.href)
+    for (const name of ['erro', 'palavra', 'filtro', 'tirar'])
+      url.searchParams.delete(name)
+    window.history.replaceState(window.history.state, '', url)
+  }, [taken, setRejection])
+}
+
+/** The acrescentar the form sent (none in a form without it). */
+function sentAddition(form: HTMLFormElement): string | undefined {
+  const sent = new FormData(form).get('acrescentar')
+  return typeof sent === 'string' ? sent : undefined
 }
 
 /** The version her reply answered, "Refeito" counts from it (`?desde=`,
@@ -1155,6 +1192,7 @@ function refusalOf(
     words: rejection ? rejection.words : (queried.words ?? []),
     filters: rejection ? rejection.filters : (queried.filters ?? []),
     excluded: rejection ? rejection.excluded : (queried.excluded ?? []),
+    read: rejection?.read,
   }
   const asking =
     refused === 'leitura' &&
@@ -1223,7 +1261,9 @@ function ClosedShelf({
  * bar until the Dono goes back to edit them; a list filter it read leads
  * to Editar o pedido, filled with it (#1221), when a Dono who looks may
  * edit it (`editable`: she is among the Presentes). An exclusion that is
- * all the bar asks about applies in one tap instead (#1411). */
+ * all the bar asks about applies in one tap instead (#1411). The text it
+ * read goes along: once the acrescentar differs, the bar is Enviar again,
+ * as after Corrigir (#1449). */
 function unreadOf(
   { id, editable }: { id: string; editable: boolean },
   asking: boolean,
@@ -1238,14 +1278,14 @@ function unreadOf(
     field?.scrollIntoView({ block: 'center' })
     field?.focus()
   }
-  const { words, filters, excluded } = unread
-  if (filters.length === 0) return { words, onEdit }
-  if (!editable) return { words: [...filters, ...words], onEdit }
+  const { words, filters, excluded, read } = unread
+  if (filters.length === 0) return { words, onEdit, read }
+  if (!editable) return { words: [...filters, ...words], onEdit, read }
   if (words.length === 0 && excluded.length > 0)
-    return { words, filters, excluded, onEdit }
+    return { words, filters, excluded, onEdit, read }
   const query = new URLSearchParams(filters.map((f) => ['filtro', f]))
   const editRequest = `${sessionEditPath(id)}?${query.toString()}`
-  return { words, filters, editRequest, onEdit }
+  return { words, filters, editRequest, onEdit, read }
 }
 
 /** The notice of what the last post did, when it is one to say. */
@@ -1415,8 +1455,14 @@ function surpriseLook(
   const section = billboard.sections.find((s) => s.films.includes(draw.film))
   return {
     poster: billboard.films.find((f) => f.id === draw.film)?.poster ?? null,
+    // The Aposta's section is titled just "Aposta": the draw says why it
+    // is one, as the Aposta's card does (#1457).
     reason:
-      section === undefined || section.kind === 'other' ? null : section.title,
+      section === undefined || section.kind === 'other'
+        ? null
+        : section.kind === 'bet'
+          ? BILLBOARD.card.betHint
+          : section.title,
   }
 }
 
@@ -1575,7 +1621,19 @@ function SessionView({
     editing,
     setEditing,
     rejection,
-  } = useReplyPost(s.id, billboard)
+  } = useReplyPost(
+    s.id,
+    billboard,
+    refusal === 'leitura' &&
+      ((words?.length ?? 0) > 0 || (filters?.length ?? 0) > 0)
+      ? {
+          reason: refusal,
+          words: words ?? [],
+          filters: filters ?? [],
+          excluded: excluded ?? [],
+        }
+      : null,
+  )
   const { refused, unread, asking } = refusalOf(rejection, refusal, {
     words,
     filters,

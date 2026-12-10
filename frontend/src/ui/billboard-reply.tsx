@@ -6,7 +6,6 @@ import { buttonVariants } from './session-actions'
 import { KitIcon as Icon } from './kit/icon'
 import { FIELD } from './kit/field'
 import { Option } from './kit/option'
-import { BusyLabel } from './kit/busy-label'
 
 // The reply's pieces (DESIGN.md, Botão principal, Acrescentar and Barra
 // de envio): the acrescentar box after the last film, with the Clima chips
@@ -54,13 +53,16 @@ function SendButton({
     <button
       id={SEND_ID}
       type="submit"
+      aria-busy={sending || undefined}
       disabled={!ready && !sending}
       className={buttonVariants({
         className:
           'shrink-0 disabled:border-(length:--border-width-stroke) disabled:border-line-strong disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
       })}
     >
-      <BusyLabel busy={sending} label={reply.send} pending={reply.sending} />
+      {/* No pulsing line under the words (#1449): the bar's status line
+          says what runs, and the line read as an underline. */}
+      {sending ? reply.sending : reply.send}
     </button>
   )
 }
@@ -205,7 +207,17 @@ export type Unread = {
   /** What the filters take out ("animação"), when they are all the bar
    * asks about and only exclude: one tap applies them (#1411). */
   excluded?: readonly string[]
+  /** The acrescentar as the reading read it: once the text differs, the
+   * question is about words no longer there, and Enviar is back (#1449). */
+  read?: string
 }
+
+/** The question stands while the acrescentar is the text it read. */
+const stillAsked = (unread: Unread | undefined, addition: string | undefined) =>
+  unread !== undefined &&
+  (unread.read === undefined ||
+    addition === undefined ||
+    unread.read === addition)
 
 /** The acrescentar's words the reading did not take: send it as it is,
  * or edit it (#272). A list filter it read goes to the request: Editar o
@@ -326,8 +338,14 @@ type ReplyBarProps = {
   /** The acrescentar's words the reading did not take: the bar asks
    * whether to send it as it is (#272). */
   unread?: Unread
+  /** The acrescentar as it is now: typing past what the reading read
+   * brings Enviar back (#1449). */
+  addition?: string
   /** Something is marked: Enviar is on (#934). */
   ready?: boolean
+  /** The Refeito, at the top of the bar, never a toast stacked on it
+   * (#1449). */
+  notice?: ReactNode
 }
 
 /** The bar with what was marked, the status line and Enviar. It sticks
@@ -340,7 +358,9 @@ export function ReplyBar({
   message,
   sending,
   unread,
+  addition,
   ready = true,
+  notice,
 }: ReplyBarProps) {
   return (
     <section
@@ -348,7 +368,8 @@ export function ReplyBar({
       aria-label={reply.bar}
       className={`sticky z-10 flex flex-col gap-2xs border-line bg-raised px-lg pt-sm pb-bar-safe ${BAR}`}
     >
-      {unread ? (
+      {notice}
+      {unread && stillAsked(unread, addition) ? (
         <Unread unread={unread} />
       ) : (
         <div className="flex items-center justify-between gap-md">

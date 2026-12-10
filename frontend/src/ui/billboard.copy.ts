@@ -270,7 +270,8 @@ export const BILLBOARD = {
     kept: 'Suas marcas ficam salvas neste navegador até você enviar.',
     noScript: 'Para enviar as marcações, ative o JavaScript.',
     /** What was marked, in a sentence: "2 trocados, 1 nunca mais e 1 já
-     * visto" (#1409), "estrelas em 2 filmes". Empty with nothing marked. */
+     * visto" (#1409), "2 filmes com estrelas": each part a number and its
+     * noun (#1449). Empty with nothing marked. */
     summary: (
       counts: {
         swap: number
@@ -292,11 +293,11 @@ export const BILLBOARD = {
           counts.seen > 0 && plural(counts.seen, 'já visto', 'já vistos'),
           (counts.rewatch ?? 0) > 0 && `${counts.rewatch} Reveria`,
           counts.stars > 0 &&
-            `estrelas em ${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)}`,
+            `${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)} com estrelas`,
           counts.comments > 0 &&
             plural(counts.comments, 'comentário', 'comentários'),
-          counts.addition && 'um acréscimo ao pedido',
-          counts.mood && 'outro Clima',
+          counts.addition && '1 acréscimo ao pedido',
+          counts.mood && '1 Clima novo',
           (counts.bringBack ?? 0) > 0 && `${counts.bringBack} Trazer de volta`,
         ].filter((item): item is string => typeof item === 'string'),
       ),

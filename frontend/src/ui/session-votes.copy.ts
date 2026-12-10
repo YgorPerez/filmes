@@ -123,6 +123,9 @@ export const VOTES = {
   end: 'Fim dos filmes. Revise e envie.',
   /** The name of a recap row's switch. */
   voteOn: (title: string) => `Voto em ${title}`,
+  /** A recap row shows only her answer; this opens the four (#1457). */
+  change: 'mudar',
+  changeOn: (title: string) => `Mudar o voto em ${title}`,
   leaving: (titles: readonly string[]) =>
     `Vai sair da noite: ${titles.join(', ')}.`,
   send: 'Enviar votos',
@@ -130,7 +133,6 @@ export const VOTES = {
   rankStart: 'Pôr em ordem',
   /** The page's title over the Ordem. */
   rankPage: 'Sua ordem',
-  rankTitle: 'Qual você quer mais?',
   rankHint: {
     touch:
       'Toque nas setas ou arraste pela alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',

@@ -124,6 +124,10 @@ export const HOME = {
       title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
     nothing: 'Não viram nada',
     back: 'Voltar para a Sessão',
+    /** The counted Sessão's way to its page (#1459). */
+    see: 'Ver a Sessão',
+    /** The counted Sessão's lines, one per Presente (#1459). */
+    reactions: 'O que cada um achou',
     again: 'Refazer com:',
     againWhat: (names: readonly string[], constraints: readonly string[]) =>
       [together(names), ...constraints].join(', '),
