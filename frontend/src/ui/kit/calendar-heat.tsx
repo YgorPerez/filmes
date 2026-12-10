@@ -90,7 +90,7 @@ export function CalendarHeat({
       </p>
       <div
         aria-label={caption}
-        className="w-full overflow-x-auto"
+        className="scrollbar-pointer w-full overflow-x-auto"
         role="region"
         tabIndex={0}
       >

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { PosterCard } from './poster-card'
 import { SAMPLE_FILMS } from './sample-films'
 import { ShelfItem, ShelfRow, ShelfRowSkeleton } from './shelf-row'
@@ -43,18 +43,20 @@ export const Dark: Story = { decorators: [dark] }
 export const Loading: Story = { render: () => <ShelfRowSkeleton /> }
 
 /** A card that takes the focus shows whole in the row, not cut at its
- * edge (#1290). */
+ * edge (#1290); under the carousel too (#1337). */
 export const FocusShowsTheCard: Story = {
   play: async ({ canvasElement }) => {
     const links = within(canvasElement).getAllByRole('link')
     const last = links.at(-1)
     last?.focus()
-    const row = canvasElement.querySelector('ul')
+    const row = canvasElement.querySelector('[data-slot="carousel-content"]')
     const slot = last?.closest('li')
     if (!row || !slot) throw new Error('the shelf has no row')
-    const inRow = row.getBoundingClientRect()
-    const card = slot.getBoundingClientRect()
-    await expect(card.left).toBeGreaterThanOrEqual(Math.floor(inRow.left))
-    await expect(card.right).toBeLessThanOrEqual(Math.ceil(inRow.right))
+    await waitFor(async () => {
+      const inRow = row.getBoundingClientRect()
+      const card = slot.getBoundingClientRect()
+      await expect(card.left).toBeGreaterThanOrEqual(Math.floor(inRow.left))
+      await expect(card.right).toBeLessThanOrEqual(Math.ceil(inRow.right))
+    })
   },
 }

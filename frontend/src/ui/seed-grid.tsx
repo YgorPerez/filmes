@@ -13,6 +13,13 @@ import { KitIcon as Icon } from './kit/icon'
 import type { ChosenFilm } from './film-lookup'
 import { SEED_GRID } from './seed-grid.copy'
 import { PosterCardSkeleton } from './ds/poster-card'
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from './shadcn/carousel'
 
 // The Grade de sementes (#499, map #455): "filmes como o de hoje", poster
 // tiles the engine proposes for the Presentes checked (`seedGrid`). A tap
@@ -274,38 +281,40 @@ function Tile({
 }) {
   const label = tileLabel(tile)
   return (
-    <li className="flex w-[30%] max-w-32 min-w-24 shrink-0 snap-start flex-col gap-xs">
-      <button
-        type="button"
-        aria-pressed={picked}
-        aria-disabled={dim || undefined}
-        onClick={() => !dim && onToggle(tile)}
-        className={`relative flex flex-col gap-xs rounded-md text-left ${picked ? 'ring-4 ring-ink ring-offset-2 ring-offset-surface' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
-      >
-        <FilmCover
-          poster={tile.poster}
-          title={tile.title}
-          sizes="128px"
-          className="w-full"
-        />
-        {picked && (
-          <span
-            aria-hidden
-            className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-ink text-surface"
-          >
-            <Icon name="check" className="size-4" />
+    <CarouselItem className="w-[30%] max-w-32 min-w-24">
+      <div className="flex flex-col gap-xs">
+        <button
+          type="button"
+          aria-pressed={picked}
+          aria-disabled={dim || undefined}
+          onClick={() => !dim && onToggle(tile)}
+          className={`relative flex flex-col gap-xs rounded-md text-left ${picked ? 'ring-4 ring-ink ring-offset-2 ring-offset-surface' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+        >
+          <FilmCover
+            poster={tile.poster}
+            title={tile.title}
+            sizes="128px"
+            className="w-full"
+          />
+          {picked && (
+            <span
+              aria-hidden
+              className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-ink text-surface"
+            >
+              <Icon name="check" className="size-4" />
+            </span>
+          )}
+          <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
+            {label}
+          </span>
+        </button>
+        {tile.newToThem && (
+          <span className="text-control-s text-fg-2 uppercase">
+            {SEED_GRID.newTo(solo)}
           </span>
         )}
-        <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
-          {label}
-        </span>
-      </button>
-      {tile.newToThem && (
-        <span className="text-control-s text-fg-2 uppercase">
-          {SEED_GRID.newTo(solo)}
-        </span>
-      )}
-    </li>
+      </div>
+    </CarouselItem>
   )
 }
 
@@ -363,44 +372,52 @@ export function SeedGrid({
   const picked = new Set(chosen.map((film) => film.id))
   const full = chosen.length >= maxPicks
   return (
-    <section
-      ref={watch}
-      aria-labelledby={heading}
-      className="flex flex-col gap-lg"
-    >
-      <div className="flex flex-col gap-xs">
-        <h3 id={heading} className="text-control-s">
-          {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
-        </h3>
-        <p className="text-caption text-fg-2">{SEED_GRID.lead}</p>
-      </div>
-      <Picks chosen={chosen} onRemove={onRemove} />
-      {full && (
-        <p className="text-caption font-semibold">{SEED_GRID.full(maxPicks)}</p>
-      )}
-      {state === 'ready' ? (
-        <ul
-          aria-labelledby={heading}
-          // A row that scrolls sideways, three covers and a piece of the
-          // next (#1158): in the sheet, a grid of 24 was eight rows
-          // between the search and the Restrições. The room around the
-          // covers keeps a pick's ring from being cut.
-          className="-mx-1 flex snap-x gap-md overflow-x-auto px-1 py-1.5"
-        >
-          {tiles.map((tile) => (
-            <Tile
-              key={tile.id}
-              tile={tile}
-              picked={picked.has(tile.id)}
-              dim={full && !picked.has(tile.id)}
-              solo={solo}
-              onToggle={onToggle}
-            />
-          ))}
-        </ul>
-      ) : (
-        <Waiting state={state} kind={kind} />
-      )}
+    <section ref={watch} aria-labelledby={heading}>
+      <Carousel>
+        <div className="flex flex-col gap-lg">
+          <div className="flex items-start justify-between gap-md">
+            <div className="flex flex-col gap-xs">
+              <h3 id={heading} className="text-control-s">
+                {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
+              </h3>
+              <p className="text-caption text-fg-2">{SEED_GRID.lead}</p>
+            </div>
+            {state === 'ready' && (
+              <div className="flex shrink-0 gap-1">
+                <CarouselPrevious />
+                <CarouselNext />
+              </div>
+            )}
+          </div>
+          <Picks chosen={chosen} onRemove={onRemove} />
+          {full && (
+            <p className="text-caption font-semibold">
+              {SEED_GRID.full(maxPicks)}
+            </p>
+          )}
+          {state === 'ready' ? (
+            // A row that scrolls sideways, three covers and a piece of the
+            // next (#1158): in the sheet, a grid of 24 was eight rows
+            // between the search and the Restrições. The room around the
+            // covers keeps a pick's ring from being cut; a mouse drags the
+            // row or pages it with the arrows (#1337).
+            <CarouselContent aria-labelledby={heading} variant="seeds">
+              {tiles.map((tile) => (
+                <Tile
+                  key={tile.id}
+                  tile={tile}
+                  picked={picked.has(tile.id)}
+                  dim={full && !picked.has(tile.id)}
+                  solo={solo}
+                  onToggle={onToggle}
+                />
+              ))}
+            </CarouselContent>
+          ) : (
+            <Waiting state={state} kind={kind} />
+          )}
+        </div>
+      </Carousel>
     </section>
   )
 }

@@ -31,6 +31,7 @@
     "@tanstack/react-start": "^1.168.60",
     "@tanstack/react-virtual": "catalog:",
     "class-variance-authority": "^0.7.1",
+    "embla-carousel-react": "^8.6.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tailwind-merge": "3.7.1",
