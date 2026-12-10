@@ -192,7 +192,9 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
       <Billboard billboard={MODEL} justSent post={post} />,
     )
     expect(screen.getByRole('button', { name: 'Fechar aviso' })).toBeTruthy()
-    rerender(<Billboard billboard={MODEL} justSent post={{ ...post, busy: true }} />)
+    rerender(
+      <Billboard billboard={MODEL} justSent post={{ ...post, busy: true }} />,
+    )
     rerender(<Billboard billboard={MODEL} justSent post={post} />)
     expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
     expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
