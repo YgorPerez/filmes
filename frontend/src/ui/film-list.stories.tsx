@@ -74,7 +74,7 @@ export const Visitor: Story = {
     await expect(page.getByText(/O farol no fim/)).toBeVisible()
     // The way back is her Perfil, at her Listas.
     await expect(
-      page.getByRole('link', { name: 'Lista de Ana' }),
+      page.getByRole('link', { name: 'Perfil de Ana' }),
     ).toHaveAttribute('href', '/u/ana#listas')
     await expect(page.queryByRole('button')).toBeNull()
     await expect(page.queryByRole('link', { name: FILM_LIST.edit })).toBeNull()

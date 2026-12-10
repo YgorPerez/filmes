@@ -141,7 +141,7 @@ it('counts in the singular and the plural', () => {
   expect(screen.getByText(MY_DATA_RESTORE.kept(3))).toBeTruthy()
   expect(
     screen.getByText(MY_DATA_RESTORE.ignored.sessions(1)).textContent,
-  ).toBe('1 Sessão: tem outras pessoas, e o gosto delas não vira o seu.')
+  ).toBe('1 Sessão: Sessões não voltam num pacote.')
   // Her own Diário and Listas apart from the other Pessoas' files (#926).
   expect(screen.getByText(MY_DATA_RESTORE.ignored.mine(1, 2)).textContent).toBe(
     '1 entrada do seu Diário e 2 Listas suas: a restauração traz só o gosto. Elas continuam no ZIP.',
