@@ -119,7 +119,7 @@ test(
       selected: null,
       shelf: [],
       films: [],
-      left: [],
+      left: { no: [], seen: [] },
       questions: 0,
     })
   }),
@@ -155,7 +155,7 @@ test(
           card: expect.objectContaining({ id: film.id }),
         },
       ],
-      left: [],
+      left: { no: [], seen: [] },
     })
     // Only the public card: no Evidence, Fato or Nota prevista.
     expect(JSON.stringify(asQuim)).not.toMatch(/evidence|utility|predicted/u)

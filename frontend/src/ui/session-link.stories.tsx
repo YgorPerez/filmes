@@ -50,7 +50,9 @@ const beforeAnyVoto = async (canvasElement: HTMLElement) => {
   const list = screen.getByRole('list', { name: PARTICIPATION.films })
   await expect(list.querySelectorAll('li')).toHaveLength(3)
   await expect(screen.getByText(PARTICIPATION.lead(3))).toBeTruthy()
-  await expect(screen.getAllByText('7,6 IMDb')).toHaveLength(3)
+  await expect(
+    screen.getAllByText(PARTICIPATION.imdb('7,6', '12 mil')),
+  ).toHaveLength(3)
   await expect(
     linkOf(canvasElement, PARTICIPATION.vote).getAttribute('href'),
   ).toBe(VOTE.deck)
@@ -61,9 +63,7 @@ const beforeAnyVoto = async (canvasElement: HTMLElement) => {
   await expect(
     screen.getByText(PARTICIPATION.questionsLead('Bruno')),
   ).toBeTruthy()
-  await expect(
-    screen.queryByText(new RegExp(PARTICIPATION.left, 'u')),
-  ).toBeNull()
+  await expect(screen.queryByText(/^Saiu da noite/u)).toBeNull()
   await expect(screen.queryByText(PARTICIPATION.arrived)).toBeNull()
   const rule = screen.getByText(
     (_, el) => el?.tagName === 'P' && el.textContent === VOTES.ruleText,
@@ -85,7 +85,7 @@ const afterHerVotos = async (canvasElement: HTMLElement) => {
   await expect(screen.queryByText('Novo')).toBeNull()
   await expect(screen.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
   await expect(
-    screen.getByText(`${PARTICIPATION.left}: Sal e Ferrugem.`),
+    screen.getByText(PARTICIPATION.leftNo(['Sal e Ferrugem'])),
   ).toBeTruthy()
   await expect(linkOf(canvasElement, VOTES.revote).getAttribute('href')).toBe(
     VOTE.revote,

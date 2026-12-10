@@ -100,13 +100,21 @@ export function votePath(
 }
 
 /** The swipe of the link `sessionLink` as `person`: the Votar on the
- * Dono's own Cartaz (#376). The link opens it as her only while she is
- * the one logged in. */
-export function ownVotePath(sessionLink: string, person: string): string {
+ * Dono's own Cartaz (#376), or over every film once she voted (`revote`,
+ * #1288). The link opens it as her only while she is the one logged in. */
+export function ownVotePath(
+  sessionLink: string,
+  person: string,
+  revote = false,
+): string {
   const query = new URL(sessionLink).searchParams
-  return votePath('votar', {
-    sessao: query.get('sessao') ?? undefined,
-    chave: query.get('chave') ?? undefined,
-    presente: person,
-  })
+  return votePath(
+    'votar',
+    {
+      sessao: query.get('sessao') ?? undefined,
+      chave: query.get('chave') ?? undefined,
+      presente: person,
+    },
+    revote ? { mudar: true } : {},
+  )
 }

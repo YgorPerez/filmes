@@ -430,7 +430,7 @@ it('after sending from an older deck, names the films her sim missed', () => {
   const deck = {
     version: 3,
     films,
-    left: [],
+    left: { no: [], seen: [] },
     people: IARA_SEES,
     stale: ['Quermesse'],
   }
@@ -452,7 +452,7 @@ it('her standing Votos go again with the new ones; mudar asks every film', async
   const voted = {
     version: 3,
     films: [{ ...FILMS[0]!, mine: 'yes' as const }, FILMS[1]!],
-    left: [],
+    left: { no: [], seen: [] },
     people: IARA_SEES,
   }
   const { unmount } = render(
@@ -485,7 +485,7 @@ it('mudar opens on the recap with her Votos chosen; Recomeçar asks every film a
       { ...FILMS[0]!, mine: 'yes' as const },
       { ...FILMS[1]!, mine: 'no' as const },
     ],
-    left: [],
+    left: { no: [], seen: [] },
     people: IARA_SEES,
   }
   render(<VoteCards deck={voted} revote action="/participar/votos" />)
@@ -669,7 +669,12 @@ it('a standing não goes again, the original title shows, and the recap turns a 
   ]
   render(
     <VoteCards
-      deck={{ version: 4, films, left: [], people: IARA_SEES }}
+      deck={{
+        version: 4,
+        films,
+        left: { no: [], seen: [] },
+        people: IARA_SEES,
+      }}
       action="/participar/votos"
     />,
   )
@@ -1151,7 +1156,7 @@ it('the film that came in after her Ordem goes in its middle; a não on a standi
       { ...FILMS[1]!, mine: 'yes' as const },
       FILMS[2]!,
     ],
-    left: [],
+    left: { no: [], seen: [] },
     people: IARA_SEES,
     ranking: ['tt9000601', 'tt9000101'],
   }
@@ -1182,7 +1187,7 @@ it('Nunca mais from the Ordem’s sheet, on a new sim and on a standing one (#40
   const deck = {
     version: 3,
     films: [{ ...FILMS[0]!, mine: 'yes' as const }, FILMS[1]!, FILMS[2]!],
-    left: [],
+    left: { no: [], seen: [] },
     people: IARA_SEES,
   }
   render(<VoteCards deck={deck} action="/participar/votos" />)
@@ -1211,7 +1216,7 @@ it('mudar opens her Ordem as she left it', async () => {
   const deck = {
     version: 3,
     films: FILMS.map((f) => ({ ...f, mine: 'yes' as const })),
-    left: [],
+    left: { no: [], seen: [] },
     people: IARA_SEES,
     ranking: ['tt9000701', 'tt9000101', 'tt9000601'],
   }
