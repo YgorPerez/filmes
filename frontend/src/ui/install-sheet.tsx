@@ -210,15 +210,20 @@ export function useInstall(): {
 } {
   const path = useInstallPath()
   const [open, setOpen] = useState(false)
+  // The page's own address, read on the tap: the server has none.
+  const [href, setHref] = useState('')
   const start = () => {
     if (path === 'prompt') void promptInstall()
-    else setOpen(true)
+    else {
+      setHref(window.location.href)
+      setOpen(true)
+    }
   }
   const sheet =
     path === 'none' || path === 'prompt' ? null : (
       <InstallSheet
         path={path}
-        href={window.location.href}
+        href={href}
         open={open}
         onClose={() => setOpen(false)}
       />

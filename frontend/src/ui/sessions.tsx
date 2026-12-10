@@ -750,18 +750,12 @@ function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
  * each line says what it is about (#1332). */
 function PageWarnings({ warnings }: { warnings: readonly string[] }) {
   return (
-    <Notice>
-      <span role="list" className="block">
+    <Notice as="div">
+      <ul className="ml-5 list-disc text-fg-2">
         {warnings.map((warning) => (
-          <span
-            key={warning}
-            role="listitem"
-            className="ml-5 list-item list-disc text-fg-2"
-          >
-            {warning}
-          </span>
+          <li key={warning}>{warning}</li>
         ))}
-      </span>
+      </ul>
     </Notice>
   )
 }

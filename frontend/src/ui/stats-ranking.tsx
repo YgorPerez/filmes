@@ -56,11 +56,6 @@ export function RankingViewSwitch() {
   )
 }
 
-/** A ranking worth a list: one where some item has more than one film.
- * Every count at 1 says nothing about her (#1289). */
-export const telling = (ranking: StatsRanking) =>
-  ranking.mostWatched.some((item) => item.films > 1)
-
 /** The rest of a list past its first `PREVIEW`, folded under "Ver todos
  * os N", the native disclosure with the drawn chevron. */
 export function ShowAll({

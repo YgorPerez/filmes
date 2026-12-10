@@ -13,15 +13,18 @@ export type NoticeTone = 'info' | 'ok' | 'alert'
 
 export function Notice({
   tone = 'info',
+  as: Tag = 'p',
   className,
   children,
 }: {
   tone?: NoticeTone
+  /** `div` when the children are blocks, such as a list. */
+  as?: 'p' | 'div'
   className?: string
   children: ReactNode
 }) {
   return (
-    <p
+    <Tag
       role={tone === 'alert' ? 'alert' : 'status'}
       className={cx(
         'flex items-start gap-2.5 rounded-md border px-3.5 py-3 font-ui text-body-m text-pretty text-fg',
@@ -35,7 +38,11 @@ export function Notice({
       {tone === 'alert' && (
         <Icon name="alert" size={20} className="mt-px shrink-0 text-error" />
       )}
-      <span className="min-w-0">{children}</span>
-    </p>
+      {Tag === 'p' ? (
+        <span className="min-w-0">{children}</span>
+      ) : (
+        <div className="min-w-0">{children}</div>
+      )}
+    </Tag>
   )
 }

@@ -3,7 +3,8 @@ import { BarList } from './kit/bar-list'
 import { Columns } from './kit/columns'
 import { Slip } from './kit/slip'
 import { StatTile } from './kit/stat-tile'
-import { RankingSlip, RankingViewSwitch, telling } from './stats-ranking'
+import { RankingSlip, RankingViewSwitch } from './stats-ranking'
+import { telling } from './stats-telling'
 import { monthName, STATS } from './stats.copy'
 
 type ShowsSectionsProps = {
