@@ -169,6 +169,12 @@ export {
 } from './export/export.ts'
 export { IMDB_HEADER } from './export/imdb.ts'
 export {
+  exportFilmList,
+  type FilmListExport,
+  type FilmListExportInput,
+} from './export/letterboxd-list.ts'
+export { sendAllToTrakt, type TraktSendResult } from './export/trakt.ts'
+export {
   exportMyData,
   type MyData,
   type MyDataInput,

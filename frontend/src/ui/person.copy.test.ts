@@ -150,12 +150,6 @@ describe('the Pessoa copy', () => {
     expect(notes.predictionError(2.06, 30)).toBe(
       'a previsão erra 2,1 pontos em média, em 30 filmes',
     )
-    expect(notes.movielens(true, 'Iara')).toMatch(
-      /^Para levar as suas Notas a outro/,
-    )
-    expect(notes.movielens(false, 'Iara')).toMatch(
-      /^Para levar as Notas de Iara a outro/,
-    )
     expect(notes.empty(true, 'Iara')).toMatch(/você já viu/)
     expect(notes.empty(false, 'Iara')).toMatch(/histórico de Iara/)
     expect(questions.likesText(null)).toBe('curte')

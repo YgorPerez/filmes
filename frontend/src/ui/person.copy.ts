@@ -186,14 +186,11 @@ export const PERSON = {
     rate: 'Dar notas',
     /** Her Diário (#593), beside Dar notas. */
     diary: 'Diário',
-    // The page's own title (#274): "De outro site" there is IMDb, Simkl and
-    // TV Time only.
-    import: 'Importar Notas',
+    // The page's own title (#274, #1301): each app's card brings in and
+    // takes away.
+    import: 'Importar e exportar',
     /** Her Estatísticas page (#620). */
     stats: 'Estatísticas',
-    more: 'Baixar as Notas:',
-    download: 'CSV do IMDb',
-    downloadLetterboxd: 'CSV do Letterboxd',
     /** Each Nota of the list: change it on Dar notas, or take it out. */
     change: 'Mudar',
     changeLabel: (title: string) => `Mudar a Nota de ${title}`,
@@ -206,12 +203,6 @@ export const PERSON = {
       link: (connected: boolean) =>
         connected ? 'ver a conexão' : 'Conectar o Trakt',
     },
-    /** For an admin: why and where the CSVs go (#274, #276). Without a
-     * number: the page's one count is her scale's (#1230). */
-    movielens: (own: boolean, name: string) =>
-      own
-        ? `Para levar as suas Notas a outro serviço. No MovieLens, o CSV do IMDb entra em Import or Export Data, como avaliações do IMDb. No Letterboxd, o outro CSV leva as Notas e os Já vistos ao seu diário, pelo import de dados.`
-        : `Para levar as Notas de ${name} a outro serviço. No MovieLens, o CSV do IMDb entra em Import or Export Data, como avaliações do IMDb. No Letterboxd, o outro CSV leva as Notas e os Já vistos ao diário de ${name}, pelo import de dados.`,
     retry: 'Baixar de novo:',
     retryImdb: 'CSV do IMDb',
     retryLetterboxd: 'CSV do Letterboxd',

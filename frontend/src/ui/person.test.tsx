@@ -1132,9 +1132,6 @@ describe('Meu gosto with little in it', () => {
     ).toBeTruthy()
     await userEvent.setup().click(within(notes).getByText(PERSON.notes.list))
     expect(within(notes).getByText('tt9000401')).toBeTruthy()
-    expect(
-      within(notes).getByText(PERSON.notes.movielens(true, 'Iara')),
-    ).toBeTruthy()
   })
 })
 

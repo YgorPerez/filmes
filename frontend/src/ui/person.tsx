@@ -880,10 +880,7 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
       <NotesLinks slug={slug} own={own} page={page} />
       {trakt && <TraktStatus state={trakt} />}
       {ratings !== null && ratings.length > 0 && (
-        <>
-          <NotesList slug={slug} own={own} page={page} ratings={ratings} />
-          <NotesMore slug={slug} own={own} page={page} />
-        </>
+        <NotesList slug={slug} own={own} page={page} ratings={ratings} />
       )}
     </Panel>
   )
@@ -1009,41 +1006,6 @@ function NotesList({
         })}
       </ul>
     </FoldRow>
-  )
-}
-
-/** The CSVs of her Notas, as two links, and for an admin the MovieLens
- * word (#274). */
-function NotesMore({
-  slug,
-  own,
-  page,
-}: {
-  slug: string
-  own: boolean
-  page: PersonPage
-}) {
-  const { notes } = PERSON
-  const link =
-    'inline-flex min-h-touch items-center text-ink underline underline-offset-3'
-  return (
-    <div className="flex flex-col gap-2xs">
-      <p className="flex flex-wrap items-center gap-x-sm text-meta text-ink-2">
-        {notes.more}
-        <a href={imdbCsvPath(slug)} className={link}>
-          {notes.download}
-        </a>
-        <span aria-hidden="true">·</span>
-        <a href={letterboxdCsvPath(slug)} className={link}>
-          {notes.downloadLetterboxd}
-        </a>
-      </p>
-      {page.viewer.admin && (
-        <p className="text-meta text-ink-2">
-          {notes.movielens(own, page.name)}
-        </p>
-      )}
-    </div>
   )
 }
 

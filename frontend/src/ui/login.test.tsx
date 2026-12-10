@@ -94,15 +94,15 @@ describe('the Trakt connection screen', () => {
     expect(html).toContain(
       'Depois você volta para esta página com a conta conectada',
     )
-    expect(html).not.toContain('Importar Notas</a>')
+    expect(html).not.toContain('Importar e exportar</a>')
   })
 
-  it('has the way back to Importar Notas for a Dono, in the app (#348)', () => {
+  it('has the way back to Importar e exportar for a Dono, in the app (#348)', () => {
     const html = renderToStaticMarkup(
       <TraktScreen page={{ status: 'connected', name: 'Iara' }} inApp />,
     )
     expect(html).toMatch(
-      /<a href="\/meu-gosto\/importar"[^>]*>Importar Notas<\/a>/,
+      /<a href="\/meu-gosto\/importar"[^>]*>Importar e exportar<\/a>/,
     )
     expect(html).not.toContain('Créditos')
   })

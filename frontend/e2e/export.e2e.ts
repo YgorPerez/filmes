@@ -25,24 +25,29 @@ const engineFile = async (person: string, format: ExportFormat) =>
     .content
 
 const LINKS: Record<ExportFormat, string> = {
-  imdb: 'CSV do IMDb',
-  letterboxd: 'CSV do Letterboxd',
+  imdb: 'Baixar o CSV das Notas (formato do IMDb)',
+  letterboxd: 'Baixar o CSV do diário',
+  'letterboxd-watchlist': 'Baixar o CSV da watchlist',
 }
 
-/** Downloads the CSV from the Notas section of the page on screen, and
- * checks it is the engine's, byte for byte. */
+/** Opens Importar e exportar from the Notas section of the page on screen
+ * (#1301). */
+const openImportExport = (page: Page) =>
+  section(page, 'Notas')
+    .getByRole('link', { name: 'Importar e exportar' })
+    .click()
+
+/** Downloads the CSV from Importar e exportar, reached from the page on
+ * screen, and checks it is the engine's, byte for byte. */
 async function download(
   page: Page,
   slug: string,
   format: ExportFormat = 'imdb',
 ) {
-  const notes = section(page, 'Notas')
-  // Two links under the Notas (#274).
-  // Where each CSV goes is said to an admin only (#274); Bruno is not one.
-  await expect(notes.getByText('Import or Export Data')).toHaveCount(0)
+  await openImportExport(page)
   const [file] = await Promise.all([
     page.waitForEvent('download'),
-    notes.getByRole('link', { name: LINKS[format] }).click(),
+    page.getByRole('link', { name: LINKS[format] }).click(),
   ])
   expect(file.suggestedFilename()).toBe(`filmes-${slug}-${format}.csv`)
   const saved = readFileSync(await file.path(), 'utf8')
@@ -56,12 +61,12 @@ test('the Dono downloads her own IMDb CSV and a Pessoa’s, equal to the engine�
   await loginAsBruno(page)
   await openVia(page, 'Você', 'Meu gosto')
   await download(page, 'bruno')
-  await expect(page).toHaveURL(/\/meu-gosto$/)
+  await expect(page).toHaveURL(/\/meu-gosto\/importar$/)
 
   await openVia(page, 'Amigos', 'Pessoas')
   await page.getByRole('link', { name: /Iara/ }).click()
   await download(page, 'iara')
-  await expect(page).toHaveURL(/\/pessoas\/iara$/)
+  await expect(page).toHaveURL(/\/pessoas\/iara\/importar$/)
 })
 
 test('the Dono downloads a Pessoa’s Letterboxd CSV, equal to the engine’s', async ({
@@ -71,7 +76,7 @@ test('the Dono downloads a Pessoa’s Letterboxd CSV, equal to the engine’s', 
   await openVia(page, 'Amigos', 'Pessoas')
   await page.getByRole('link', { name: /Iara/ }).click()
   await download(page, 'iara', 'letterboxd')
-  await expect(page).toHaveURL(/\/pessoas\/iara$/)
+  await expect(page).toHaveURL(/\/pessoas\/iara\/importar$/)
 })
 
 test('a Pessoa that is gone sends the Dono back to Pessoas with the reason', async ({
@@ -90,30 +95,34 @@ test('a download that fails shows the page with the reason, not a file', async (
 }) => {
   await loginAsBruno(page)
   await openVia(page, 'Você', 'Meu gosto')
+  await openImportExport(page)
   // The login ran out while the page was open: the link goes to log in.
   // The page first ends what it still reads behind it: a read that lands
   // after the cookies are gone fails with "Dono required", and the page
   // gives way to "Esta página não abriu" before the click.
   await page.waitForLoadState('networkidle')
   await page.context().clearCookies()
-  await section(page, 'Notas')
-    .getByRole('link', { name: 'CSV do IMDb' })
-    .click()
+  await page.getByRole('link', { name: LINKS.imdb }).click()
   await expect(page).toHaveURL(/\/entrar$/)
   await expect(
     page.getByRole('link', { name: 'Entrar com Google' }),
   ).toBeVisible()
 })
 
-test('the old export page is Meu gosto', async ({ page }) => {
+test('the old export page is Importar e exportar', async ({ page }) => {
   await loginAsBruno(page)
   await page.goto('/exportar')
-  await expect(page).toHaveURL(/\/meu-gosto$/)
+  await expect(page).toHaveURL(/\/meu-gosto\/importar$/)
 })
 
 test('the download needs a Dono', async ({ request }) => {
-  for (const format of ['imdb', 'letterboxd']) {
-    const response = await request.get(`/exportar/${format}.csv?pessoa=bruno`, {
+  for (const path of [
+    'imdb.csv?pessoa=bruno',
+    'letterboxd.csv?pessoa=bruno',
+    'letterboxd-watchlist.csv?pessoa=bruno',
+    'letterboxd-lista.csv?lista=0123456789',
+  ]) {
+    const response = await request.get(`/exportar/${path}`, {
       maxRedirects: 0,
     })
     expect(response.status()).toBe(303)

@@ -33,6 +33,8 @@ import { Route as ContaExcluirRouteImport } from './routes/conta/excluir'
 import { Route as DiarioEnviarRouteImport } from './routes/diario/enviar'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
+import { Route as ExportarLetterboxdListaDotcsvRouteImport } from './routes/exportar/letterboxd-lista[.]csv'
+import { Route as ExportarLetterboxdWatchlistDotcsvRouteImport } from './routes/exportar/letterboxd-watchlist[.]csv'
 import { Route as ExportarLetterboxdDotcsvRouteImport } from './routes/exportar/letterboxd[.]csv'
 import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
 import { Route as FilaIndexRouteImport } from './routes/fila/index'
@@ -265,6 +267,18 @@ const ExportarImdbDotcsvRoute = ExportarImdbDotcsvRouteImport.update({
   path: '/exportar/imdb.csv',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ExportarLetterboxdListaDotcsvRoute =
+  ExportarLetterboxdListaDotcsvRouteImport.update({
+    id: '/exportar/letterboxd-lista.csv',
+    path: '/exportar/letterboxd-lista.csv',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ExportarLetterboxdWatchlistDotcsvRoute =
+  ExportarLetterboxdWatchlistDotcsvRouteImport.update({
+    id: '/exportar/letterboxd-watchlist.csv',
+    path: '/exportar/letterboxd-watchlist.csv',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ExportarLetterboxdDotcsvRoute =
   ExportarLetterboxdDotcsvRouteImport.update({
     id: '/exportar/letterboxd.csv',
@@ -873,6 +887,8 @@ export interface FileRoutesByFullPath {
   '/conta/excluir': typeof ContaExcluirRoute
   '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
+  '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
+  '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/galeria/indicar': typeof GaleriaIndicarRoute
@@ -1008,6 +1024,8 @@ export interface FileRoutesByTo {
   '/conta/excluir': typeof ContaExcluirRoute
   '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
+  '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
+  '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/galeria/indicar': typeof GaleriaIndicarRoute
@@ -1147,6 +1165,8 @@ export interface FileRoutesById {
   '/conta/excluir': typeof ContaExcluirRoute
   '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
+  '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
+  '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
   '/fila/acao': typeof FilaAcaoRoute
   '/galeria/indicar': typeof GaleriaIndicarRoute
@@ -1287,6 +1307,8 @@ export interface FileRouteTypes {
     | '/conta/excluir'
     | '/diario/enviar'
     | '/exportar/imdb.csv'
+    | '/exportar/letterboxd-lista.csv'
+    | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/galeria/indicar'
@@ -1422,6 +1444,8 @@ export interface FileRouteTypes {
     | '/conta/excluir'
     | '/diario/enviar'
     | '/exportar/imdb.csv'
+    | '/exportar/letterboxd-lista.csv'
+    | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/galeria/indicar'
@@ -1560,6 +1584,8 @@ export interface FileRouteTypes {
     | '/conta/excluir'
     | '/diario/enviar'
     | '/exportar/imdb.csv'
+    | '/exportar/letterboxd-lista.csv'
+    | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
     | '/fila/acao'
     | '/galeria/indicar'
@@ -1691,6 +1717,8 @@ export interface RootRouteChildren {
   ContaExcluirRoute: typeof ContaExcluirRoute
   DiarioEnviarRoute: typeof DiarioEnviarRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
+  ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
+  ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
   FilaAcaoRoute: typeof FilaAcaoRoute
   GaleriaIndicarRoute: typeof GaleriaIndicarRoute
@@ -1926,6 +1954,20 @@ declare module '@tanstack/react-router' {
       path: '/exportar/imdb.csv'
       fullPath: '/exportar/imdb.csv'
       preLoaderRoute: typeof ExportarImdbDotcsvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/exportar/letterboxd-lista.csv': {
+      id: '/exportar/letterboxd-lista.csv'
+      path: '/exportar/letterboxd-lista.csv'
+      fullPath: '/exportar/letterboxd-lista.csv'
+      preLoaderRoute: typeof ExportarLetterboxdListaDotcsvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/exportar/letterboxd-watchlist.csv': {
+      id: '/exportar/letterboxd-watchlist.csv'
+      path: '/exportar/letterboxd-watchlist.csv'
+      fullPath: '/exportar/letterboxd-watchlist.csv'
+      preLoaderRoute: typeof ExportarLetterboxdWatchlistDotcsvRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exportar/letterboxd.csv': {
@@ -2864,6 +2906,9 @@ const rootRouteChildren: RootRouteChildren = {
   ContaExcluirRoute: ContaExcluirRoute,
   DiarioEnviarRoute: DiarioEnviarRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
+  ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
+  ExportarLetterboxdWatchlistDotcsvRoute:
+    ExportarLetterboxdWatchlistDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
   FilaAcaoRoute: FilaAcaoRoute,
   GaleriaIndicarRoute: GaleriaIndicarRoute,

@@ -112,6 +112,15 @@ export const MY_DATA_ZIP = '/meus-dados.zip'
 export const letterboxdCsvPath = (person: string) =>
   `/exportar/letterboxd.csv?pessoa=${slug(person)}`
 
+/** Her current Watchlist as the CSV Letterboxd's watchlist imports
+ * (#1301). */
+export const letterboxdWatchlistCsvPath = (person: string) =>
+  `/exportar/letterboxd-watchlist.csv?pessoa=${slug(person)}`
+
+/** One of her Listas as the CSV Letterboxd's list import reads (#1301). */
+export const letterboxdListCsvPath = (list: string) =>
+  `/exportar/letterboxd-lista.csv?lista=${encodeURIComponent(list)}`
+
 /** The Estatísticas of a group of Pessoas (#623): the Sessions they were
  * all in. */
 export const groupStatsPath = (people: ReadonlyArray<string>) =>

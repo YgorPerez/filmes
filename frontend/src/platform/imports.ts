@@ -20,6 +20,8 @@ import {
   importSimkl,
   importTrakt,
   importTvTime,
+  listsOf,
+  sendAllToTrakt,
   readPeople,
   personImports,
   removeImport,
@@ -174,6 +176,9 @@ export type ImportDone = {
   showsMissing?: boolean
   /** Netflix: the series episodes the file left out (#644). */
   series?: number
+  /** Enviar tudo ao Trakt (#1301): what it did is no notice but a
+   * refusal of the Trakt slip (a refused grant, a send that failed). */
+  refusal?: ImportRefusal
 }
 
 export type QueueDone = {
@@ -356,6 +361,17 @@ function runImport(
             ? { notice: 'csv', facts: 0 }
             : { ...filed('csv', r), outside: r.outsideCatalog.length },
       )
+    case 'trakt-send':
+      return map(run(sendAllToTrakt({ person })), (r): ImportDone => ({
+        notice: 'enviado',
+        facts: 0,
+        seen: r.history,
+        ratings: r.ratings,
+        outside: r.unknown,
+        ...(r.revoked === true
+          ? { refusal: 'trakt-recusou' as const }
+          : r.failed === true && { refusal: 'trakt-envio' as const }),
+      }))
     case 'remove':
       return map(
         run(removeImport({ file: action.file, person, author })),
@@ -506,7 +522,7 @@ function importRefusal(
   outcome: { output: ErrorOutput },
   kind?: ImportRun['kind'],
 ): ImportRefusal {
-  if (kind === 'trakt-sync') {
+  if (kind === 'trakt-sync' || kind === 'trakt-send') {
     const { code, reason } = outcome.output.error
     const refusal = reason === undefined ? undefined : TRAKT_REFUSALS[reason]
     if (refusal) return refusal
@@ -590,6 +606,7 @@ export async function importAction(
     return refused(importRefusal(outcome, run.kind))
   }
   const done = outcome.output
+  if (done.refusal) return refused(done.refusal)
   return seeOther(
     `${page}${query({
       feito: done.notice,
@@ -648,12 +665,31 @@ export async function queueAction(
 
 const appImports = () => importsFromEngine(appEngine())
 
+/** Her Listas, each one's Letterboxd CSV on her own page (#1301); none
+ * when they cannot be read. */
+const exportLists = async (person: string) => {
+  const outcome = await appEngine().run(
+    listsOf({ handle: person, viewer: person }),
+  )
+  return outcome.exitCode === 0
+    ? outcome.output.lists.map(({ id, title, items }) => ({
+        id,
+        title,
+        films: items.length,
+      }))
+    : []
+}
+
 /** The page with what it needs of Trakt (#269): whether the server reads
- * it, and whether she connected hers. */
+ * it, and whether she connected hers; on her own page, her Listas. */
 export const appImportsPage = async (person: string, viewer: string) => {
   const page = await importsPage(person, viewer, appImports())
   return page && page !== 'unknown'
-    ? { ...page, traktLink: await traktLink(page.person) }
+    ? {
+        ...page,
+        traktLink: await traktLink(page.person),
+        ...(page.own && { lists: await exportLists(page.person) }),
+      }
     : page
 }
 

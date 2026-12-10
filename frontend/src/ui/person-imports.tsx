@@ -36,6 +36,13 @@ import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TraktReadNow, TraktSync, type TraktLinkView } from './trakt-sync'
 import { BusyLabel } from './kit/busy-label'
+import {
+  ImdbExport,
+  LetterboxdExport,
+  TraktSend,
+  type ExportList,
+} from './import-export'
+import { MyDataDownload } from './my-data'
 
 const COPY = PERSON_IMPORTS
 
@@ -44,6 +51,8 @@ const COPY = PERSON_IMPORTS
 export type PersonImportsView = PersonImports & {
   own: boolean
   traktLink?: Omit<TraktLinkView, 'user'>
+  /** Her Listas, on her own page: each one's Letterboxd CSV (#1301). */
+  lists?: readonly ExportList[]
 }
 
 /** The public username her last Trakt read used, `@nome`, if any. */
@@ -183,6 +192,8 @@ function ImportsPage({
       ) : (
         forms
       )}
+      {/* Everything her Conta holds, at the end (#1301). */}
+      {page.own && <MyDataDownload />}
     </>
   )
 }
@@ -277,6 +288,14 @@ function Forms({
         refusal={traktRefused && COPY.refusals[traktRefused]}
         zip={<TraktZip slug={slug} refused={refusedOf('trakt-zip')} />}
         zipOpen={refusedOf('trakt-zip') !== undefined}
+        send={
+          page.own && (
+            <TraktSend
+              slug={slug}
+              connected={page.traktLink?.connected === true}
+            />
+          )
+        }
       />
       <OtherSites slug={slug} refused={otherRefused} />
       {previewCsv && (
@@ -839,6 +858,10 @@ function LetterboxdGuide({
           <Rss slug={slug} page={page} refused={refusedOf('perfil')} />
         </Step>
       </ol>
+      <LetterboxdExport
+        slug={slug}
+        lists={page.own ? (page.lists ?? []) : []}
+      />
     </Section>
   )
 }
@@ -989,6 +1012,7 @@ function OtherSites({
           </>
         )}
       </ImportForm>
+      <ImdbExport slug={slug} />
     </Section>
   )
 }
