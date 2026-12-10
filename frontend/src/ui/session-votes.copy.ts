@@ -47,7 +47,8 @@ export const VOTES = {
   /** The first-time tutorial (#1341): the example card plays each move
    * and the button of that side lights up; nothing is voted. */
   tutorial: {
-    of: (n: number, total: number) => `${n} de ${total}`,
+    /** For screen readers: the screen shows a dot per step (#1415). */
+    of: (n: number, total: number) => `Dica ${n} de ${total}`,
     card: 'Filme de exemplo',
     yes: {
       title: 'Sim',
