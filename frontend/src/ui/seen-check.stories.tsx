@@ -97,6 +97,29 @@ export const LinkAnswered: Story = {
   },
 }
 
+/** Once her Votos are in (#1413): a row of "Se quiser" that opens her
+ * grid in place. */
+export const LinkRow: Story = {
+  render: () => (
+    <ul>
+      <li>
+        <LinkSeenCheck
+          person={TEO}
+          link={{ sessao: '2026-11-20-teo', chave: 'k'.repeat(43) }}
+          row
+        />
+      </li>
+    </ul>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByText(SEEN_CHECK.markOwn(5)))
+    await expect(
+      canvas.getByRole('checkbox', { name: /O Farol de Areia/u }),
+    ).toBeVisible()
+  },
+}
+
 /** A Session of Séries de TV (#934): the lines say séries, and the grid
  * has two columns on a phone, each title clamped under its poster. */
 export const Shows: Story = {

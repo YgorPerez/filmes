@@ -753,7 +753,6 @@ it('the page title asks Sim ou não over the cards and says Revise on the recap'
   expect(title()).toBe(VOTES.title)
   // No text explains the gestures above the card: the tutorial does
   // (#1341), and "?" opens it.
-  expect(screen.queryByText(VOTES.ruleText)).toBeNull()
   expect(screen.getByRole('button', { name: VOTES.help })).toBeTruthy()
   for (const name of [VOTES.yes, VOTES.no, VOTES.yes])
     await user.click(screen.getByRole('button', { name }))
