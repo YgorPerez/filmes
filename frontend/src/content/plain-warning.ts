@@ -24,8 +24,9 @@ export type ChildLimit = { readonly maxRating?: string; readonly age?: number }
 /** The child's rule as the parent reads it (#1212), in ClassInd's steps
  * and with the age, so it agrees with the cards' badges: "Criança de 13
  * anos: só entram filmes com classificação conhecida até 12." ClassInd has
- * no 6: the engine's 6 (ages 6 to 9) lets in the free films and the
- * foreign ratings of 6, which the badge rounds up to 10. */
+ * no 6: the engine's 6 (ages 6 to 9) lets in the free films and the ones
+ * another country rates from 6, said in those words and never as the
+ * badge's 10 next to a child under 10 (#1277). */
 const childRule = ({ maxRating, age }: ChildLimit = {}) => {
   const who = age === undefined || age === 0 ? '' : `Criança de ${age} anos: `
   const only = who === '' ? 'Só entram' : 'só entram'
@@ -34,7 +35,7 @@ const childRule = ({ maxRating, age }: ChildLimit = {}) => {
   if (maxRating === 'L')
     return `${who}${only} filmes livres, com classificação conhecida.`
   if (maxRating === '6')
-    return `${who}${only} filmes livres ou de 6 anos em outro país (o selo mostra 10), com classificação conhecida.`
+    return `${who}${only} filmes livres ou que outro país libera a partir de 6 anos, com classificação conhecida.`
   return `${who}${only} filmes com classificação conhecida até ${maxRating}.`
 }
 
