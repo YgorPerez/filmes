@@ -529,7 +529,9 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
   )
   await name.click()
   await expect(name).toHaveAttribute('aria-expanded', 'true')
-  await expect(card(page, at).getByText('Como chegamos nisso', { exact: true })).toBeVisible()
+  await expect(
+    card(page, at).getByText('Como chegamos nisso', { exact: true }),
+  ).toBeVisible()
   await expect(
     card(page, at).getByText(
       'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
