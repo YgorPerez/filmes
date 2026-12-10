@@ -67,6 +67,7 @@ export function StatsScreen({
       title={STATS.title(own, name)}
       lead={STATS.lead(own, name, year)}
       back={back}
+      wide
     >
       {page !== null && (
         <PeriodTabs
