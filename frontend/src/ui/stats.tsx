@@ -192,6 +192,33 @@ function KindBody({
       noShows
     )
   if (!films && !shows) return noFilms
+  return (
+    <AllBody
+      stats={stats}
+      year={year}
+      who={who}
+      noFilms={noFilms}
+      noShows={noShows}
+    />
+  )
+}
+
+/** "Tudo": the tiles of both, then the films' sections and the séries'. */
+function AllBody({
+  stats,
+  year,
+  who,
+  noFilms,
+  noShows,
+}: {
+  stats: ShownStats
+  year: number | null
+  who: string | null
+  noFilms: ReactNode
+  noShows: ReactNode
+}) {
+  const films = stats.totals.films > 0
+  const shows = hasShows(stats.shows)
   // The one switch goes above the first ranking of the page.
   const filmsSwitch = films && rankingsOf(stats).length > 0
   return (

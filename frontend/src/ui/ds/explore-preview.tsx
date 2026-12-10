@@ -82,52 +82,11 @@ export function ExplorePreview({
             onOpen={open}
           />
         </div>
-        <p className="mt-1 mb-3 text-caption text-fg-2" aria-live="polite">
-          {loading ? (
-            <>
-              <span className="sr-only">Carregando filmes</span>
-              <SkeletonText width="5rem" />
-            </>
-          ) : (
-            `${films.length.toLocaleString('pt-BR')} ${films.length === 1 ? 'filme' : 'filmes'}`
-          )}
-        </p>
-        {loading ? (
-          <div
-            aria-busy="true"
-            className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6"
-          >
-            {Array.from({ length: 9 }, (_, i) => (
-              <PosterCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : films.length === 0 ? (
-          <EmptyState
-            icon="filter"
-            title="Nenhum filme com esses filtros"
-            action={
-              <Button variant="secondary" onClick={() => change(EMPTY_FILTERS)}>
-                Limpar filtros
-              </Button>
-            }
-          >
-            Tire um dos filtros acima, ou limpe todos para ver o catálogo
-            inteiro.
-          </EmptyState>
-        ) : (
-          <ul className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6">
-            {films.map((film, i) => (
-              <li key={film.id}>
-                <PosterCard
-                  href={`#${film.id}`}
-                  priority={i < 3}
-                  seal={i === 0 ? 'Escolha do app' : undefined}
-                  film={film}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        <PreviewResults
+          loading={loading}
+          films={films}
+          onClear={() => change(EMPTY_FILTERS)}
+        />
       </main>
       <FilterSheet
         open={sheet}
@@ -155,5 +114,66 @@ export function ExplorePreview({
         )}
       </ToastRegion>
     </div>
+  )
+}
+
+/** The count, then the grid: its skeletons, the empty state or the cards. */
+function PreviewResults({
+  loading,
+  films,
+  onClear,
+}: {
+  loading: boolean
+  films: ReturnType<typeof filterSample>
+  onClear: () => void
+}) {
+  return (
+    <>
+      <p className="mt-1 mb-3 text-caption text-fg-2" aria-live="polite">
+        {loading ? (
+          <>
+            <span className="sr-only">Carregando filmes</span>
+            <SkeletonText width="5rem" />
+          </>
+        ) : (
+          `${films.length.toLocaleString('pt-BR')} ${films.length === 1 ? 'filme' : 'filmes'}`
+        )}
+      </p>
+      {loading ? (
+        <div
+          aria-busy="true"
+          className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6"
+        >
+          {Array.from({ length: 9 }, (_, i) => (
+            <PosterCardSkeleton key={i} />
+          ))}
+        </div>
+      ) : films.length === 0 ? (
+        <EmptyState
+          icon="filter"
+          title="Nenhum filme com esses filtros"
+          action={
+            <Button variant="secondary" onClick={onClear}>
+              Limpar filtros
+            </Button>
+          }
+        >
+          Tire um dos filtros acima, ou limpe todos para ver o catálogo inteiro.
+        </EmptyState>
+      ) : (
+        <ul className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6">
+          {films.map((film, i) => (
+            <li key={film.id}>
+              <PosterCard
+                href={`#${film.id}`}
+                priority={i < 3}
+                seal={i === 0 ? 'Escolha do app' : undefined}
+                film={film}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
