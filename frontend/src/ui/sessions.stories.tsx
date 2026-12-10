@@ -334,12 +334,10 @@ export const SessionAfterReply: Story = {
     // Cartaz's own line, which its "por quê" opens.
     await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
     const [warnings, addition] = page.getAllByRole('status')
-    // The Avisos as a list, one per line (#1293), with no heading (#1332).
-    await expect(
-      within(warnings!)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual(['só 2 passaram nas Restrições'])
+    // One Aviso alone is a line, not a one-item list (#1358), with no
+    // heading (#1332).
+    await expect(within(warnings!).queryAllByRole('listitem')).toHaveLength(0)
+    await expect(warnings!.textContent).toBe('só 2 passaram nas Restrições')
     // The reading as a sentence (#272).
     await expect(addition!.textContent).toBe(
       'Iara entrou na Sessão. O pedido agora é até 1h50. ' +
