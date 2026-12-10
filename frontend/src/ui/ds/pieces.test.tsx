@@ -246,6 +246,24 @@ describe('design system pieces', () => {
     expect(dialog.contains(document.activeElement)).toBe(true)
   })
 
+  it('gives the focus back to what opened it once it closes (#1342)', () => {
+    const sheet = (open: boolean) => (
+      <>
+        <button type="button">Filtros</button>
+        <Sheet open={open} onClose={() => {}} title="Filtros">
+          <button type="button">Drama</button>
+        </Sheet>
+      </>
+    )
+    const { rerender } = render(sheet(false))
+    const opener = screen.getByRole('button', { name: 'Filtros' })
+    opener.focus()
+    rerender(sheet(true))
+    expect(document.activeElement).not.toBe(opener)
+    rerender(sheet(false))
+    expect(document.activeElement).toBe(opener)
+  })
+
   it('merges a caller’s class over a button’s, and lays out the rest', () => {
     expect(buttonClass({ variant: 'quiet', className: 'px-0' })).toContain(
       'px-0',
