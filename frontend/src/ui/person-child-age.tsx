@@ -28,7 +28,11 @@ export function ChildAgeSlip({
 }) {
   const copy = PERSON_CHILD_AGE
   return (
-    <Panel id="idade" title={copy.title} lead={copy.lead(name)}>
+    <Panel
+      id="idade"
+      title={copy.title}
+      lead={copy.lead(name, birthYear !== undefined)}
+    >
       {status}
       {birthYear !== undefined && (
         <p>{age == null ? copy.grown(name) : copy.age(name, age)}</p>

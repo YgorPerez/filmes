@@ -137,12 +137,13 @@ export const PERSON = {
     satisfaction: (name: string, value: number, n: number) => {
       const how =
         value >= 0.75
-          ? 'tem saído contente'
+          ? 'gostou'
           : value >= 0.5
-            ? 'tem saído mais ou menos'
-            : 'tem saído sem gostar muito'
-      const of = n === 1 ? 'da última Sessão' : `das últimas ${n} Sessões`
-      return `${name} ${how} ${of} em que disse o que achou.`
+            ? 'achou mais ou menos'
+            : 'não gostou muito'
+      return n === 1
+        ? `Na última Sessão em que disse o que achou, ${name} ${how}.`
+        : `Nas últimas ${n} Sessões em que disse o que achou, ${name} ${how}, em média.`
     },
     noReaction: (name: string) =>
       `${name} ainda não disse o que achou de nenhuma.`,

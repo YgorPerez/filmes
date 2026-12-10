@@ -3,16 +3,16 @@ import type { StremioAnswer } from '#/content/stremio'
 /** The Stremio add-on (#698): her ficha and the next-day question. */
 export const STREMIO = {
   title: 'Stremio',
-  lead: 'Um add-on só seu. No Stremio aparecem os Recomendados pra você, a Sessão de hoje, as suas Prateleiras por Clima, a Aposta e a Minha lista. Quando você abre um filme por ele, o filmes pergunta no dia seguinte se você viu.',
+  lead: 'Um add-on só seu. No Stremio aparecem os filmes que o filmes recomenda, os da Sessão de hoje e os da sua lista. Se abrir um filme por ali, no dia seguinte o filmes pergunta se você viu.',
   trakt:
-    'Para marcar sozinho o que você termina de ver, ligue o Trakt no Stremio, em Configurações, Trakt, e conecte o mesmo Trakt aqui. O filmes lê o histórico dele e não precisa perguntar.',
+    'Para não precisar responder, ligue o Trakt no Stremio (Configurações, Trakt) e conecte o mesmo Trakt aqui. O filmes vê no histórico o que você terminou.',
   /** On another Pessoa's page (#1101): the Dono reads about her, in the
    * third person, by her name. */
   of: {
     lead: (name: string) =>
-      `Um add-on de ${name}. No Stremio de ${name} aparecem os Recomendados, a Sessão de hoje, as Prateleiras por Clima, a Aposta e a Minha lista. Quando ${name} abre um filme por ele, o filmes pergunta no dia seguinte se viu.`,
+      `Um add-on de ${name}. No Stremio aparecem os filmes que o filmes recomenda, os da Sessão de hoje e os da lista de ${name}. Se abrir um filme por ali, no dia seguinte o filmes pergunta se viu.`,
     trakt: (name: string) =>
-      `Para marcar sozinho o que ${name} termina de ver, ligue o Trakt no Stremio de ${name}, em Configurações, Trakt, e conecte o mesmo Trakt aqui. O filmes lê o histórico dele e não precisa perguntar.`,
+      `Para ${name} não precisar responder, ligue o Trakt no Stremio de ${name} (Configurações, Trakt) e conecte o mesmo Trakt aqui. O filmes vê no histórico o que ${name} terminou.`,
     ask: (name: string, title: string, when: string) =>
       `${name} viu ${title} ${when}?`,
   },

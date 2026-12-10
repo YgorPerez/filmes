@@ -33,6 +33,14 @@ const recommend = (
   request: RecommendSessionRequest,
 ): Promise<SessionRecommendation> => fixture.ok(recommendSession(request))
 
+/** The card's count in words, as the Cartaz says it (#1296). */
+const coverageText = (withFact: number, attendees: number): string => {
+  if (attendees === 1) return withFact === 1 ? 'com motivo' : 'sem fato'
+  if (withFact === 0) return 'sem fato de ninguém'
+  if (withFact === attendees) return `motivo para os ${attendees}`
+  return `motivo para ${withFact} dos ${attendees}`
+}
+
 const front = (fixture: Fixture, id: string) => {
   const text = fixture.docs.read(doc('sessions', `${id}.md`))
   return yamlToJson(
@@ -183,7 +191,7 @@ describe('the Cartaz model', () => {
       const film = session.films[i]!
       expect(card.withoutFact).toEqual(film.coverage.withoutFact)
       expect(card.coverage).toBe(
-        `${film.coverage.withFact} de ${film.coverage.attendees} com motivo`,
+        coverageText(film.coverage.withFact, film.coverage.attendees),
       )
       for (const [person, evidence] of Object.entries(film.evidence)) {
         const strongest = evidence.find((e) => e.kind !== 'guess')
@@ -1425,7 +1433,7 @@ describe('the Cartaz model for some Presentes only (#377)', () => {
       expect(card.lines.flatMap((l) => l.people)).not.toContain('bruno')
       expect(card.withoutFact).not.toContain('bruno')
       expect(card.seen).not.toContain('bruno')
-      expect(card.coverage).toMatch(/ de 1 com motivo$/u)
+      expect(['com motivo', 'sem fato']).toContain(card.coverage)
     }
     const mine = bruno.films.find((f) => f.id === film.id)!
     expect(mine.predictedRatings).toEqual(film.predictedRatings)
@@ -1488,7 +1496,7 @@ describe('the Cartaz model for some Presentes only (#377)', () => {
     expect(iara.films[0]!.lines.map((l) => [l.people, l.text])).toEqual([
       [['iara'], 'está na lista do Letterboxd'],
     ])
-    expect(iara.films[0]!.coverage).toBe('1 de 1 com motivo')
+    expect(iara.films[0]!.coverage).toBe('com motivo')
   })
 })
 

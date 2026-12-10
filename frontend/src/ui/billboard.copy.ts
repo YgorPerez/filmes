@@ -70,10 +70,10 @@ export const BILLBOARD = {
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
-  /** What "1 de 2 com motivo" counts, in the key and the card's hint
+  /** What "motivo para 1 dos 2" counts, in the key and the card's hint
    * (#1093). */
   coverageLegend: (kind: TitleKind = 'film', each = false) =>
-    `"1 de 2 com motivo": quantos Presentes têm algo dito ou avaliado por eles (uma Nota, um Declarado) que leva a ${each ? `cada ${NOUN[kind].one}` : NOUN[kind].this}.`,
+    `"motivo para 1 dos 2": quantos Presentes já disseram ou avaliaram algo (uma Nota, um Declarado) que leva a ${each ? `cada ${NOUN[kind].one}` : NOUN[kind].this}.`,
   coverageLabel: (coverage: string, hint: string) => `${coverage}: ${hint}`,
   /** The dots in words, in the same hint. */
   dotsLegend:
