@@ -15,8 +15,9 @@ test('a Dono who is not admin neither sees nor reaches Operações', async ({
   await expect(tab(page, 'Você')).toBeVisible()
   const you = await youTab(page)
   await expect(you.getByRole('button', { name: 'Sair' })).toBeVisible()
-  // Her pages, one tap from Você's landing (#987).
-  for (const name of ['Meu gosto', 'Notas', 'Diário', 'Listas', 'Casas'])
+  // Her pages, one tap from Você's landing (#987); Notas live in Meu gosto
+  // (#1456).
+  for (const name of ['Meu gosto', 'Diário', 'Listas', 'Casas'])
     await expect(
       you.getByRole('link', { name: new RegExp(`^${name} `, 'u') }),
     ).toBeVisible()
