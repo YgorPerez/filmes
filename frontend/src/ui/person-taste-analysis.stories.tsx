@@ -52,11 +52,11 @@ export const AnotherPessoa: Story = {
     // decade is named.
     const genres = within(canvas.getByRole('region', { name: 'Gêneros' }))
     await expect(
-      genres.getByText('Drama · média 8,2 em 14 filmes'),
+      genres.getByText('Drama · média 8,2 de 10 em 14 filmes'),
     ).toBeVisible()
     await expect(genres.getByText('e mais 4 filmes')).toBeInTheDocument()
     await expect(
-      canvas.getByText('Anos 2010 · média 8,7 em 3 filmes'),
+      canvas.getByText('Anos 2010 · média 8,7 de 10 em 3 filmes'),
     ).toBeVisible()
   },
 }

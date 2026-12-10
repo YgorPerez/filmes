@@ -24,9 +24,9 @@ export const TwoFriends: Story = {
     ).getAllByRole('listitem')
     await expect(items.map((li) => li.textContent)).toEqual([
       expect.stringMatching(
-        /^Caio viu · 15 nov 2026.*6\/10.*Bonito, mas longo/u,
+        /^Caio viu · 15 nov 2026.*6 de 10.*Bonito, mas longo/u,
       ),
-      expect.stringMatching(/^Beto reviu · 10 nov 2026.*9\/10.*spoiler/u),
+      expect.stringMatching(/^Beto reviu · 10 nov 2026.*9 de 10.*spoiler/u),
     ])
     await expect(
       within(items[1]!).getByRole('link', { name: 'Beto reviu' }),
@@ -68,7 +68,7 @@ export const OneFriendNoDay: Story = {
     const block = within(canvasElement)
     await expect(block.queryByText(/Média/u)).toBeNull()
     await expect(block.getByRole('listitem').textContent).toMatch(
-      /^Caio viu6\/10/u,
+      /^Caio viu6 de 10/u,
     )
   },
 }
