@@ -1,6 +1,23 @@
 import type { Link } from '@filmes/engine'
 import type { SearchRefusal } from '#/platform/catalog-search'
 
+/** `n / unit` to a whole number, ties to even, as the engine's Python
+ * rounding does. */
+const roundEven = (n: number, unit: number) => {
+  const whole = Math.round(n / unit)
+  return n % unit === unit / 2 && whole % 2 === 1 ? whole - 1 : whole
+}
+
+/** "385 mil", "2,9 mi": the votes as the film page and the Cartaz say them
+ * (the engine's `votesText`, #1426). */
+const votesText = (n: number) => {
+  if (n >= 1_000_000) {
+    const tenths = roundEven(n, 100_000)
+    return `${Math.floor(tenths / 10)},${tenths % 10} mi`
+  }
+  return n >= 1000 ? `${roundEven(n, 1000)} mil` : String(n)
+}
+
 const films = (n: number) => (n === 1 ? '1 filme' : `${n} filmes`)
 
 export const CATALOG_SEARCH = {
@@ -45,7 +62,7 @@ export const CATALOG_SEARCH = {
   /** "2 temporadas"; nothing for a show with no numbered season. */
   seasons: (n: number) =>
     n === 0 ? null : n === 1 ? '1 temporada' : `${n} temporadas`,
-  votes: (n: number) => `${n.toLocaleString('pt-BR')} votos`,
+  votes: (n: number) => `${votesText(n)} votos`,
   refusals: {
     curta: 'Escreva pelo menos 2 letras ou números para buscar.',
     // The server's refusal, which it logs, and the browser's failure to

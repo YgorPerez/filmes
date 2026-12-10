@@ -63,7 +63,7 @@ function FilmToggle({
         </span>
         {/* Two lines at most (#934), broken between syllables, never
          * mid-syllable (#1291): a long title never spills past its poster. */}
-        <span className="line-clamp-2 min-w-0 text-caption break-words hyphens-auto text-fg-2 group-has-checked/tile:text-fg">
+        <span className="line-clamp-2 min-w-0 text-caption text-fg-2 group-has-checked/tile:text-fg">
           {SEEN_CHECK.film(film.title, film.year)}
         </span>
       </label>
