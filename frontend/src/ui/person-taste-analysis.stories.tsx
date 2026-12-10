@@ -29,6 +29,7 @@ export const AnotherPessoa: Story = {
     ).toBeVisible()
     await expect(
       region.getAllByRole('heading', { level: 3 }).map((h) => h.textContent),
+      // Décadas still has its section: it sits inside "Ver todos" (#1364).
     ).toEqual(['Gêneros', 'Diretores', 'Atores', 'Décadas'])
     const item = canvas.getByText(TASTE_ANALYSIS.item('Helena Prado', 4.5, 3))
     await userEvent.click(item)
@@ -55,9 +56,11 @@ export const AnotherPessoa: Story = {
       genres.getByText('Drama · média 8,2 em 14 filmes'),
     ).toBeVisible()
     await expect(genres.getByText('e mais 4 filmes')).toBeInTheDocument()
-    await expect(
-      canvas.getByText('Anos 2010 · média 8,7 em 3 filmes'),
-    ).toBeVisible()
+    // Past the first five items, the rest wait behind "Ver todos" (#1364).
+    const decade = canvas.getByText('Anos 2010 · média 8,7 em 3 filmes')
+    await expect(decade).not.toBeVisible()
+    await userEvent.click(canvas.getByText(TASTE_ANALYSIS.seeAll(6)))
+    await expect(decade).toBeVisible()
   },
 }
 

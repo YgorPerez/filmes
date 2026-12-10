@@ -7,6 +7,7 @@ import { GROUP_PICK } from './group-pick.copy'
 import type { PairwiseLink } from './pairwise'
 import { FilmCover } from './session-marks'
 import { useMarkedAtHydration } from './kit/marked-at-hydration'
+import { useHydrated } from './kit/fetch-form'
 
 /** One group, as a compact row (#1099): a checkbox with the group's name,
  * its labels and its three tapes side by side; the titles are for the
@@ -74,15 +75,20 @@ function LinkFields({ link }: { link: PairwiseLink }) {
 
 /** The bar held at the foot of the screen (#1099): how many are marked,
  * "Pronto" with them and "Nenhum", so she never scrolls to the end of the
- * groups to send. */
+ * groups to send. With the JavaScript, Pronto waits for a group: at
+ * "0 de 3" the one thing to do is Nenhum (#1357). Before it, the form
+ * posts as it is and the server answers an empty Pronto. */
 function GroupPickBar({
   busy,
   picked,
   max,
+  waits,
 }: {
   busy: boolean
   picked: number
   max: number
+  /** Nothing marked yet: Pronto is off. */
+  waits: boolean
 }) {
   return (
     <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-sm border-t border-line bg-raised px-4 pt-sm pb-bar-safe">
@@ -106,7 +112,7 @@ function GroupPickBar({
         type="submit"
         name="acao"
         value="escolher"
-        disabled={busy}
+        disabled={busy || waits}
         className={buttonVariants()}
       >
         {GROUP_PICK.send}
@@ -174,6 +180,7 @@ export function GroupPickQuestion({
   const boxes = useRef<HTMLFieldSetElement>(null)
   const { marked: picked, mark } = useMarkedAtHydration(boxes, () => [])
   const { max, choices } = groups
+  const live = useHydrated()
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
       <h1
@@ -201,7 +208,12 @@ export function GroupPickQuestion({
               full={picked.size >= max}
               onToggle={mark}
             />
-            <GroupPickBar busy={busy} picked={picked.size} max={max} />
+            <GroupPickBar
+              busy={busy}
+              picked={picked.size}
+              max={max}
+              waits={live && picked.size === 0}
+            />
           </>
         )}
       </PostForm>

@@ -1,5 +1,5 @@
 import type { PredictionBreakdown } from '@filmes/engine'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState } from 'react'
 import type { LoadPredictionBreakdown } from './prediction-breakdown-loader'
 import { BREAKDOWN } from './prediction-breakdown.copy'
 import { PendingLine } from './kit/pending-line'
@@ -120,21 +120,21 @@ export type PredictedEntry = {
   text: string
 }
 
-/** The "previsto" line where each name and number opens her panel below
- * it. */
+/** The "previsto" line where each name opens her panel below it: "previsto
+ * · Você 8,3 · Iara 7,1 · como chegamos nisso? Toque no nome.". The
+ * number is the app's reading, in the aisle light's ink, outside the
+ * button (mark-ink never on a button); the invitation is said once, at the
+ * end (#1349). */
 export function ExplainedPredicted({
   title,
   entries,
   film,
   load,
-  missing = [],
 }: {
   title: string
   entries: readonly PredictedEntry[]
   film: string
   load: LoadPredictionBreakdown
-  /** Who has no Nota prevista yet, said after the others (#1093). */
-  missing?: readonly ReactNode[]
 }) {
   const { shown, toggle } = useBreakdown(load)
   const panel = useId()
@@ -154,11 +154,17 @@ export function ExplainedPredicted({
               onClick={() => toggle(entry.slug, film)}
               className="relative inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
             >
-              {entry.label} {entry.text} {BREAKDOWN.how}
-            </button>
+              {entry.label}
+            </button>{' '}
+            <span aria-hidden="true" className="font-semibold text-mark-ink">
+              {entry.text}
+            </span>
           </span>
         ))}
-        {missing}
+        <span aria-hidden="true">
+          {' · '}
+          {BREAKDOWN.how}
+        </span>
       </p>
       {shown && open && (
         <BreakdownSection loaded={shown.loaded} who={open.label} id={panel} />

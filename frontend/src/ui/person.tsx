@@ -459,10 +459,11 @@ type OwnTabProps = {
  * her Favoritos, her shows, her Notas, the open questions and Já vistos,
  * then her Programas. O que você disse: her Vetos, Declarados and Relatos,
  * open, with the way to Como o app escolhe (#1300). Dados e apps: the connector and the steps she skipped, Stremio
- * and her package. Avisos: her browsers. Conta: her name, her Perfil, who
- * keeps her, whom she blocks, and last, apart, Excluir minha conta. */
+ * and her package. Conta: her name, her Perfil, her browsers' Avisos
+ * (#1364), who keeps her, whom she blocks, and last, apart, Excluir minha
+ * conta. */
 function OwnTab(props: OwnTabProps) {
-  const { tab, slug, page, start, stremio, myData, push } = props
+  const { tab, slug, page, start, stremio, myData } = props
   switch (tab) {
     case 'gosto':
       return <TasteTab {...props} />
@@ -480,12 +481,6 @@ function OwnTab(props: OwnTabProps) {
           {start && <MyStartSections start={start} person={slug} />}
           {stremio}
           {myData ?? <MyDataDownload />}
-        </div>
-      )
-    case 'avisos':
-      return (
-        <div className={column}>
-          {push !== undefined && <PushSettings initial={push} />}
         </div>
       )
     case 'conta':
@@ -517,11 +512,13 @@ function TasteTab({
   )
 }
 
-/** Meu gosto's Conta (#926): Excluir minha conta closes it, apart. */
+/** Meu gosto's Conta (#926), with her Avisos (#1364): Excluir minha conta
+ * closes it, apart. */
 function AccountTab({
   slug,
   name,
   profile,
+  push,
   keepers,
   children,
 }: OwnTabProps & { name: string }) {
@@ -535,6 +532,7 @@ function AccountTab({
         problem={problem}
       />
       {profile}
+      {push !== undefined && <PushSettings initial={push} />}
       {keepers}
       {children}
       <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />
@@ -878,6 +876,7 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
           {notes.predictionError(
             predictionError.meanAbsoluteError,
             predictionError.films,
+            own ? null : page.name,
           )}
         </p>
       )}
@@ -1074,7 +1073,8 @@ function NotesCount({ notes, goal }: { notes: number; goal?: number }) {
 }
 
 /** Meu gosto's opening ficha: how many Notas (and how many to the goal), what
- * she said of her taste, and the one next step. */
+ * they say she likes, and the one next step. What she said of her taste is
+ * the row of counts under it, not a line here too (#1364). */
 function Glance({
   page,
   pending,
@@ -1088,9 +1088,6 @@ function Glance({
   // The count of her scale, as every screen says it (#923).
   const notes = page.progress?.rated ?? page.ratings?.length ?? 0
   const goal = page.progress?.needed
-  const said = tasteParts(page).flatMap(([id, , n]) =>
-    n > 0 && id !== 'perguntas' ? [glance.saidPart(id, n)] : [],
-  )
   const [step, href] = nextStepOf(page, pending, notes, goal)
   return (
     <Panel id="olhada" title={glance.title}>
@@ -1098,11 +1095,6 @@ function Glance({
       {taste && taste.genres.length + taste.directors.length > 0 && (
         <p>{glance.likes(taste.genres, taste.directors)}</p>
       )}
-      <p className="text-ink-2">
-        {said.length === 0
-          ? glance.nothingSaid
-          : `${glance.said}: ${said.join(' · ')}`}
-      </p>
       <NextStep step={step} href={href} variant="secondary" />
     </Panel>
   )
@@ -1408,7 +1400,7 @@ function Vetoes({ slug, page }: Part) {
   return (
     <Panel id="vetos" title={vetoes.title} aside={countOf(page.vetoes)}>
       <SpotStatus id="vetos" />
-      <Items empty={vetoes.empty}>
+      <TopList items={page.vetoes} spot="vetos" empty={vetoes.empty}>
         {page.vetoes.map((v) => (
           <EditableItem
             key={v.factId}
@@ -1423,7 +1415,7 @@ function Vetoes({ slug, page }: Part) {
             <Meta parts={[PERSON.plainLabel(v.label), ...dates(v)]} />
           </EditableItem>
         ))}
-      </Items>
+      </TopList>
       {!editingIn(page.vetoes) && (
         <FoldRow
           id="acrescentar-veto"
@@ -1521,11 +1513,11 @@ function Statements({
       lead={own ? copy.ownLead : copy.lead(name)}
     >
       <SpotStatus id={id} />
-      <Items empty={copy.empty}>
+      <TopList items={items} spot={id} empty={copy.empty}>
         {items.map((s) => (
           <StatementItem key={s.factId} slug={slug} kind={kind} s={s} />
         ))}
-      </Items>
+      </TopList>
       {source !== null && !editingIn(items) && (
         <AddStatement
           slug={slug}
@@ -1644,7 +1636,7 @@ function Seen({ slug, page }: Part) {
   return (
     <Panel id="vistos" title={seen.title} aside={countOf(items)}>
       <SpotStatus id="vistos" />
-      <SeenFold items={items}>
+      <TopList items={items} spot="vistos" empty={seen.empty}>
         {items.map((s) => (
           <EditableItem
             key={s.factId}
@@ -1672,7 +1664,7 @@ function Seen({ slug, page }: Part) {
             />
           </EditableItem>
         ))}
-      </SeenFold>
+      </TopList>
       {!editingIn(items) && (
         <FoldRow summary={seen.add} open={refused !== null || undefined}>
           <ActionForm
@@ -1696,33 +1688,42 @@ function Seen({ slug, page }: Part) {
   )
 }
 
-/** Up to this many Já vistos show open; more fold behind one row, as the
- * Notas do (#1230): with each row's Editar and Tirar, hundreds of them ran
- * thousands of pixels before Programas. */
-const SEEN_OPEN = 5
+/** Up to this many items of a list show open; the rest fold behind "Ver
+ * todos" (#1230, #1364): with each row's Editar and Tirar, hundreds of them
+ * ran thousands of pixels. */
+const LIST_OPEN = 5
 
-/** The Já vistos' list, folded when long, and open when one of them is
- * being edited or was just saved. */
-function SeenFold({
+/** A ficha's list, its first five open and the rest folded, the fold open
+ * when one of those is being edited or was just saved, or the ficha's form
+ * just came back (`spot`). */
+function TopList({
   items,
+  spot,
+  empty,
   children,
 }: {
-  items: ReturnType<typeof seenOf>
+  items: readonly { factId: string }[]
+  spot: string
+  empty: string
   children: ReactNode[]
 }) {
   const editingIn = useEditingIn()
   const { saved } = useContext(Editing)
-  const { spot } = useContext(PostedAt)
-  const list = <Items empty={PERSON.seen.empty}>{children}</Items>
-  if (items.length <= SEEN_OPEN) return list
+  const { spot: posted } = useContext(PostedAt)
+  if (children.length <= LIST_OPEN)
+    return <Items empty={empty}>{children}</Items>
+  const rest = items.slice(LIST_OPEN)
   const open =
-    editingIn(items) ||
-    items.some((s) => s.factId === saved) ||
-    (spot !== undefined && spot === 'vistos')
+    editingIn(rest) ||
+    rest.some((item) => item.factId === saved) ||
+    posted === spot
   return (
-    <FoldRow summary={PERSON.seen.list(items.length)} open={open || undefined}>
-      {list}
-    </FoldRow>
+    <>
+      <Items empty={empty}>{children.slice(0, LIST_OPEN)}</Items>
+      <FoldRow summary={PERSON.seeAll(items.length)} open={open || undefined}>
+        <Items empty={empty}>{children.slice(LIST_OPEN)}</Items>
+      </FoldRow>
+    </>
   )
 }
 

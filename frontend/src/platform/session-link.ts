@@ -6,13 +6,16 @@ import {
   appPick,
   engineOrder,
   filmCards,
+  isMapping,
   isOpen,
+  isSequence,
   latestRanking,
   gesturedFilms,
   latestVotes,
   groupPickQuestion,
   newSinceVote,
   pairwiseQuestions,
+  pyStrValue,
   readPeople,
   childAges,
   readSession,
@@ -33,7 +36,6 @@ import {
   type YamlMapping,
 } from '@filmes/engine'
 import { field } from '#/content/form-fields'
-import { guestImportPath } from '#/content/guest-link'
 import {
   sessionLinkPath,
   sessionLinkSearch,
@@ -75,7 +77,7 @@ export type LinkFilm = {
   mine: VoteValue | null
   /** Who nominated it (#506), by name, "você" for the chosen Presente
    * (#935), and whether she is among them; absent when nobody did. */
-  nomination?: { by: string[]; yours: boolean }
+  nomination?: { by: string[]; yours: boolean; notMoods?: string }
   /** Escolha do app (#1001): the engine would have put it first and the
    * group's Ordem put another film first. Only once she has voted: before,
    * she sees the engine's order, whose first is this film anyway. */
@@ -261,17 +263,6 @@ export function signedSessionLinkPath(
   return key ? sessionLinkPath(session, sign(session, key), person) : null
 }
 
-/** The path of a guest's Trazer gosto page in `session`, signed: for
- * Como foi, which already checked who she is (#1295). Null without a key. */
-export function signedGuestImportPath(
-  session: string,
-  person: string,
-  database: string,
-): string | null {
-  const key = signingKey(database, false)
-  return key ? guestImportPath(session, sign(session, key), person) : null
-}
-
 /** The shareable address of an open Session, issued to the Dono who
  * opened it and to every other Dono among its Presentes (#1076). */
 export async function issueSessionLink(
@@ -406,6 +397,7 @@ async function screenOf(
 > {
   const mine = latestVotes(front, person)
   const nominated = nominationsOf(front, person, names)
+  const notMoods = notMoodsOf(currentVersion(front))
   const voted = sessionVoters(front).has(person)
   const screen = screenFor(currentVersion(front), voted)
   const picked = voted ? appPick(currentVersion(front)) : null
@@ -438,7 +430,10 @@ async function screenOf(
         card,
         mine: mine.get(film.id) ?? null,
         ...(nominated.has(film.id) && {
-          nomination: nominated.get(film.id),
+          nomination: withNotMoods(
+            nominated.get(film.id),
+            notMoods.get(film.id),
+          ),
         }),
         ...(film.id === picked && { appPick: true as const }),
       }
@@ -473,6 +468,30 @@ function leftBy(
   )
   return { no: titled(no), seen: titled(seen) }
 }
+
+/** Film → the Climas a nominated film is not (#937), from the line the
+ * version saved, "indicado por Iara, mas não é leve": the Cartaz's words. */
+function notMoodsOf(version: YamlMapping): ReadonlyMap<string, string> {
+  const tails = new Map<string, string>()
+  const listed = version.get('recommendation')
+  if (!isSequence(listed)) return tails
+  for (const film of listed) {
+    if (!isMapping(film)) continue
+    const line = film.get('nomination')
+    const tail =
+      typeof line === 'string' ? /, mas não é (.+)$/u.exec(line)?.[1] : null
+    if (tail) tails.set(pyStrValue(film.get('id') ?? null), tail)
+  }
+  return tails
+}
+
+const withNotMoods = <T extends object>(
+  nomination: T | undefined,
+  notMoods: string | undefined,
+) =>
+  nomination && notMoods !== undefined
+    ? { ...nomination, notMoods }
+    : nomination
 
 /** Film → who nominated it (#506), as the link names them: "você" for
  * `person` (#935). */

@@ -1,7 +1,7 @@
 import type { StatsShows } from '@filmes/engine'
 import { BarList } from './kit/bar-list'
 import { Columns } from './kit/columns'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { RankingSlip, RankingViewSwitch } from './stats-ranking'
 import { telling } from './stats-telling'
@@ -36,7 +36,7 @@ export function ShowsSections({
       <ShowTiles shows={shows} year={year} />
       <Periods shows={shows} year={year} />
       {shows.mostWatched.length > 0 && (
-        <Slip id="series-mais-vistas" title={copy.mostWatched}>
+        <Panel id="series-mais-vistas" title={copy.mostWatched}>
           <BarList
             caption={copy.mostWatchedCaption}
             items={shows.mostWatched.map((show) => ({
@@ -48,10 +48,10 @@ export function ShowsSections({
               value: show.episodes,
             }))}
           />
-        </Slip>
+        </Panel>
       )}
       {shows.finished.length > 0 && (
-        <Slip id="series-terminadas" title={copy.finished}>
+        <Panel id="series-terminadas" title={copy.finished}>
           <ul className="flex flex-col gap-sm">
             {shows.finished.map((show) => (
               <li key={show.showId} className="flex flex-col gap-2xs">
@@ -64,7 +64,7 @@ export function ShowsSections({
               </li>
             ))}
           </ul>
-        </Slip>
+        </Panel>
       )}
       {switchHere && (creators || genres) && <RankingViewSwitch />}
       {creators && (
@@ -130,12 +130,12 @@ function Periods({ shows, year }: { shows: StatsShows; year: number | null }) {
     : shows.years.map((y) => ({ label: String(y.year), value: y.episodes }))
   if (items.every((item) => item.value === 0)) return null
   return (
-    <Slip id="episodios" title={byMonth ? copy.months : copy.years}>
+    <Panel id="episodios" title={byMonth ? copy.months : copy.years}>
       <Columns
         caption={byMonth ? copy.months : copy.years}
         head={byMonth ? copy.monthsHead : copy.yearsHead}
         items={items}
       />
-    </Slip>
+    </Panel>
   )
 }

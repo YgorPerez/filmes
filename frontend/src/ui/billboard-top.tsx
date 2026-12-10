@@ -6,21 +6,11 @@ import { useEffect, useRef } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { Toast, ToastRegion } from './ds/toast'
 import { redoneSince } from './billboard-redone'
-import { StrengthMark } from './ds/evidence-line'
+import { AgainstMark, StrengthMark } from './ds/evidence-line'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
 // "Saiu da prateleira"). The Força's dots are the app's one mark,
 // `StrengthMark` of `ds/evidence-line.tsx` (#1216).
-
-/** "pesa contra", the mark of an Evidência against the film (#272): a
- * label in its outline, beside the text it qualifies. */
-export function AgainstMark() {
-  return (
-    <span className="inline-block rounded-full border border-line px-1.5 align-[1px] text-control-s whitespace-nowrap text-fg-2 uppercase">
-      {BILLBOARD.against}
-    </span>
-  )
-}
 
 /** Where the key opens from its "?": `end` (the default) grows to the
  * left, for a "?" at the right of its row; `start` grows to the right,
@@ -139,7 +129,8 @@ export function Dropped({
 const REDONE_MS = 6000
 
 /** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in the house
- * toast (`ds/toast.tsx`), above the tabs or the Cartaz's own bar, so the
+ * toast (`ds/toast.tsx`), in the ok Notice's look (#1351), docked above
+ * the tabs or the Cartaz's own bar, never over it, so the
  * Dono sees the list changed wherever the page lands; it closes by itself
  * after a few seconds, held while the pointer or the focus is on it
  * (#1286). While it shows, the line on the Cartaz does not (#1217): its
@@ -162,6 +153,7 @@ export function RedoneToast({
   return (
     <ToastRegion focusOnMount>
       <Toast
+        tone="ok"
         message={BILLBOARD.redone(left, arrived)}
         action={dropped.length > 0 ? BILLBOARD.redoneWhy : undefined}
         onAction={onWhy}

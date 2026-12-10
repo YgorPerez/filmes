@@ -71,14 +71,14 @@ const rankingTurns = async (canvasElement: HTMLElement) => {
   await expect(
     screen.getAllByRole('radiogroup', { name: 'Ordem das listas' }),
   ).toHaveLength(1)
-  await userEvent.click(screen.getByRole('radio', { name: 'Maior nota' }))
+  await userEvent.click(screen.getByRole('radio', { name: 'Nota' }))
   await expect(list()).toEqual(['Documentário8,6', 'Drama7,4'])
   await expect(
     within(region('Países'))
       .getAllByRole('listitem')
       .map((row) => row.textContent),
   ).toEqual(['Japão8,2'])
-  await expect(screen.getByRole('radio', { name: 'Maior nota' })).toBeChecked()
+  await expect(screen.getByRole('radio', { name: 'Nota' })).toBeChecked()
 }
 
 /** Shows each part of the crew with films, and skips what it does not know. */
@@ -114,7 +114,7 @@ const notEnoughNotas = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   const region = (name: string) => screen.getByRole('region', { name })
   const genres = region('Gêneros')
-  await userEvent.click(screen.getByRole('radio', { name: 'Maior nota' }))
+  await userEvent.click(screen.getByRole('radio', { name: 'Nota' }))
   await expect(
     within(genres).getByText('Ainda faltam filmes com Nota para esta lista.'),
   ).toBeTruthy()
@@ -436,7 +436,7 @@ export const Full: Story = {
     ).toHaveAttribute('href', '/pessoas/bruno/retrospectiva/2025')
     await expect(canvas.getByText('412')).toBeVisible()
     const genres = within(canvas.getByRole('region', { name: 'Gêneros' }))
-    await userEvent.click(canvas.getByRole('radio', { name: 'Maior nota' }))
+    await userEvent.click(canvas.getByRole('radio', { name: 'Nota' }))
     await expect(genres.getByText('Documentário')).toBeVisible()
   },
 }

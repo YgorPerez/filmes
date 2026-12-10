@@ -136,7 +136,7 @@ async function importOlgaZip(page: Page, info: TestInfo) {
   const letterboxd = section(page, RESULTS)
   await expect(letterboxd).toContainText('Letterboxd: 10 filmes')
   await expect(letterboxd).toContainText(
-    '2 filmes do Letterboxd esperam você confirmar qual é',
+    '2 filmes a gente não achou sozinho: diga qual é.',
   )
   await snap(page, info, 'importar-letterboxd')
   return letterboxd
@@ -145,7 +145,7 @@ async function importOlgaZip(page: Page, info: TestInfo) {
 /** Refuses what is not a film, confirms Vento Norte, takes it back and
  * confirms it again; gives the section of Filme Perdido. */
 async function confirmInQueue(page: Page, info: TestInfo, letterboxd: Locator) {
-  await letterboxd.getByRole('link', { name: 'Resolver agora' }).click()
+  await letterboxd.getByRole('link', { name: 'Dizer qual é' }).click()
   await expect(page).toHaveURL(/\/meu-gosto\/fila\?de=olga$/)
   const wind = section(page, 'Vento Norte (2020)')
   const lost = section(page, 'Filme Perdido (2001)')
@@ -173,7 +173,7 @@ async function confirmInQueue(page: Page, info: TestInfo, letterboxd: Locator) {
     })
     .click()
   await expect(notice(page)).toHaveText(
-    'Vento Norte (2020) confirmado: as Notas dele entraram no gosto de quem o tem.',
+    'Pronto, as Notas de Vento Norte (2020) entraram.',
   )
   await expect(section(page, 'Vento Norte (2020)')).toHaveCount(0)
   // Taken back, it waits again; then confirmed for good.
@@ -214,11 +214,10 @@ async function dropAndSearchAgain(page: Page, info: TestInfo, lost: Locator) {
 
 async function readRssAndRemoveZip(page: Page, info: TestInfo) {
   await page.goto('/importar/olga')
-  // Nothing waits for her: the count says 0 and no film asks to be solved.
-  await expect(section(page, RESULTS)).toContainText('esperam você0')
-  await expect(page.getByRole('link', { name: 'Resolver agora' })).toHaveCount(
-    0,
-  )
+  // Nothing waits for her: no count of zero (#1363) and no film asks to be
+  // solved.
+  await expect(section(page, RESULTS)).not.toContainText('a gente não achou')
+  await expect(page.getByRole('link', { name: 'Dizer qual é' })).toHaveCount(0)
 
   // Her RSS, with her consent. Its TMDB ids would resolve Vento Norte for
   // everyone, so it comes after the queue.
