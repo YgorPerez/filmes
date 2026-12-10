@@ -52,14 +52,6 @@ export const Weights = Schema.Struct({
     k: Weight,
     decay: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan(1)),
   }),
-  adjustment: Schema.Struct({
-    level: Schema.Struct({
-      none: Weight,
-      low: Weight,
-      normal: Weight,
-      high: Weight,
-    }),
-  }),
   catalog: Schema.Struct({ min_votes: Count, min_imdb_rating: Weight }),
   recommendation: Schema.Struct({ size: Count }),
   satisfaction: Schema.Struct({ factor: Weight, window: Count }),

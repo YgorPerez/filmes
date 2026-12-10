@@ -1,8 +1,8 @@
 // Meu gosto's tabs (#926, map #919): the page was one 3,800 px column, so it
 // splits in five, each a link (`?aba=`) that works without the JavaScript.
-// Gosto is the page as it opens; Ajustes holds what fine-tunes her taste
-// (the Ajustes, the Declarados and the Relatos), once a fold at Gosto's foot
-// (#1044); Dados e apps holds the connector, Stremio and her package;
+// Gosto is the page as it opens; O que você disse holds what she said of
+// her taste (the Vetos, the Declarados and the Relatos), where the Ajustes
+// were until they went into Como o app escolhe (#1300); Dados e apps holds the connector, Stremio and her package;
 // Avisos, her browsers; Conta, her name, her Perfil, who keeps her, whom she
 // blocks and, last, Excluir minha conta.
 //
@@ -11,11 +11,10 @@
 // it did (`perfil`, `restauro`, `moderacao`, `stremio`...).
 
 import { MY_TASTE } from './paths'
-import { sectionOfSpot } from './person-action'
 
 export const MY_TASTE_TABS = [
   'gosto',
-  'afinar',
+  'disse',
   'dados',
   'avisos',
   'conta',
@@ -30,15 +29,19 @@ const isTab = (value: unknown): value is MyTasteTab =>
 const SPOT_TABS: Partial<Record<string, MyTasteTab>> = {
   nome: 'conta',
   cuidam: 'conta',
-  ajustes: 'afinar',
-  declarados: 'afinar',
-  relatos: 'afinar',
+  vetos: 'disse',
+  declarados: 'disse',
+  relatos: 'disse',
 }
 
-/** An item of Ajustes edited in place (`?editar=`, `?item=`): a Declarado
- * or a Relato of her file. */
-const isRefineItem = (value: unknown) =>
-  typeof value === 'string' && /^(declarados|relatos):/.test(value)
+/** An item of O que você disse edited in place (`?editar=`, `?item=`): a
+ * Veto, a Declarado or a Relato of her file. */
+const isSaidItem = (value: unknown) =>
+  typeof value === 'string' && /^(vetos|declarados|relatos):/.test(value)
+
+/** The tabs that went away, and where their links land: the Ajustes tab
+ * became O que você disse (#1300). */
+const OLD_TABS: Partial<Record<string, MyTasteTab>> = { afinar: 'disse' }
 
 /** What a query that is not a spot says of the tab it came from. */
 const ANSWER_TABS: ReadonlyArray<readonly [string, MyTasteTab]> = [
@@ -55,9 +58,10 @@ const ANSWER_TABS: ReadonlyArray<readonly [string, MyTasteTab]> = [
  * form posted from, else Gosto. */
 export function myTasteTab(search: Record<string, unknown>): MyTasteTab {
   if (isTab(search.aba)) return search.aba
-  if (typeof search.em === 'string')
-    return SPOT_TABS[sectionOfSpot(search.em)] ?? 'gosto'
-  if (isRefineItem(search.editar) || isRefineItem(search.item)) return 'afinar'
+  const old = typeof search.aba === 'string' ? OLD_TABS[search.aba] : undefined
+  if (old) return old
+  if (typeof search.em === 'string') return SPOT_TABS[search.em] ?? 'gosto'
+  if (isSaidItem(search.editar) || isSaidItem(search.item)) return 'disse'
   if (search.erro === 'meus-dados') return 'dados'
   const answer = ANSWER_TABS.find(([key]) => search[key] !== undefined)
   return answer?.[1] ?? 'gosto'

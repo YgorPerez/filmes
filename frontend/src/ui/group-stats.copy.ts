@@ -45,7 +45,8 @@ export const GROUP_STATS = {
     sessions: (n: number) => (n === 1 ? 'Sessão' : 'Sessões'),
     told: (n: number) => (n === 1 ? 'contada' : 'contadas'),
     chosen: (n: number) => (n === 1 ? 'filme escolhido' : 'filmes escolhidos'),
-    versions: 'listas por Sessão',
+    /** A mean, said once with one decimal ("4,3"), not "4,33" (#1296). */
+    versions: 'listas por Sessão, em média',
   },
   chosen: {
     title: 'Filmes escolhidos',

@@ -14,7 +14,7 @@ import {
   RemoveForm,
   Section,
   Submit,
-  TextField,
+  ActionTextField,
 } from './person-parts'
 import { CatalogSearch, SessionFilmLookup, TargetField } from './film-lookup'
 
@@ -111,7 +111,11 @@ export const SectionWithForm: Story = {
       </Items>
       <Disclosure summary="Acrescentar Veto">
         <ActionForm slug="iara" action="vetar" label="Acrescentar Veto">
-          <TextField name="texto" label="O Veto, como foi dito" required />
+          <ActionTextField
+            name="texto"
+            label="O Veto, como foi dito"
+            required
+          />
           <TargetField
             name="alvo"
             label="Diga o quê: um filme, uma pessoa, um gênero ou um grupo"

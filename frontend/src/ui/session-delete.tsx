@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react'
 import { buttonVariants } from './session-actions'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { KitIcon as Icon } from './kit/icon'
+import { Icon } from './ds/icons'
 import { mergeClasses } from './kit/class-merge'
 import { MENU_ROW } from './kit/menu-row'
 import { PostFailed } from './kit/status'
@@ -32,7 +32,8 @@ export function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
         onClick={() => dialog.current?.showModal()}
         disabled={!live}
       >
-        <Icon name="close" />
+        {/* The bin of every Excluir (#1231), not a ×, which closes (#1298). */}
+        <Icon name="trash" size={20} className="shrink-0" />
         Excluir
       </button>
       <dialog

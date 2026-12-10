@@ -3,6 +3,8 @@ import { NOT_SEEN } from '#/content/quick-reaction-address'
 import type { QuickReactionView } from '#/platform/quick-reaction'
 import { buttonVariants } from './session-actions'
 import { Poster } from './ds/poster'
+import { GuestTasteInvite } from './guest-link'
+import { GUEST_IMPORT } from './guest-link.copy'
 import { PostForm } from './kit/post-form'
 import { Alert } from './kit/status'
 import { QUICK_REACTION } from './quick-reaction.copy'
@@ -22,22 +24,13 @@ type QuickReactionProps = {
   failed?: boolean
 }
 
-/** The Como foi page (#581): the film's cover and "Como foi <filme>,
- * <nome>?", the ten Notas in two rows of five, anchored at both ends, and "Não vi"; once
- * she answered, "Anotado: 8 de 10" with Mudar and, for a Dono, the way to
- * the Session. A refused key says the link expired, with the way to the
- * home (#1239); without a film yet, a
- * Dono goes to Contar como foi and anyone else waits, with the way back to
- * the Link da Sessão (#939). */
-export function QuickReaction({
+/** The page without a film to rate: the link expired, or the film is not
+ * known yet. */
+function Unavailable({
   view,
-  action,
-  chave,
-  change,
-  changing = false,
-  notSeen = false,
-  failed = false,
-}: QuickReactionProps) {
+}: {
+  view: Exclude<QuickReactionView, { state: 'film' }>
+}) {
   if (view.state === 'expired')
     return (
       <Message title={QUICK_REACTION.expired} lead={QUICK_REACTION.expiredLead}>
@@ -52,32 +45,50 @@ export function QuickReaction({
         </a>
       </Message>
     )
-  if (view.state === 'noFilm')
-    return view.tell === null ? (
-      <Message title={QUICK_REACTION.noFilm} lead={QUICK_REACTION.noFilmLead}>
-        {view.link && (
-          <a
-            href={view.link}
-            className={buttonVariants({
-              variant: 'option',
-              className: 'self-start',
-            })}
-          >
-            {QUICK_REACTION.toLink}
-          </a>
-        )}
-      </Message>
-    ) : (
-      <Message title={QUICK_REACTION.tell} lead={QUICK_REACTION.tellLead}>
+  return view.tell === null ? (
+    <Message title={QUICK_REACTION.noFilm} lead={QUICK_REACTION.noFilmLead}>
+      {view.link && (
         <a
-          href={view.tell}
-          className={buttonVariants({ className: 'self-start' })}
+          href={view.link}
+          className={buttonVariants({
+            variant: 'option',
+            className: 'self-start',
+          })}
         >
-          {QUICK_REACTION.tellLink}
+          {QUICK_REACTION.toLink}
         </a>
-      </Message>
-    )
-  const { film, name, rating, session } = view
+      )}
+    </Message>
+  ) : (
+    <Message title={QUICK_REACTION.tell} lead={QUICK_REACTION.tellLead}>
+      <a
+        href={view.tell}
+        className={buttonVariants({ className: 'self-start' })}
+      >
+        {QUICK_REACTION.tellLink}
+      </a>
+    </Message>
+  )
+}
+
+/** The Como foi page (#581): the film's cover and "Como foi <filme>,
+ * <nome>?", the ten Notas in two rows of five, anchored at both ends, and "Não vi"; once
+ * she answered, "Anotado: 8 de 10" with Mudar and, for a Dono, the way to
+ * the Session; for a guest of the open Session, Traga o seu gosto (#1295). A refused key says the link expired, with the way to the
+ * home (#1239); without a film yet, a
+ * Dono goes to Contar como foi and anyone else waits, with the way back to
+ * the Link da Sessão (#939). */
+export function QuickReaction({
+  view,
+  action,
+  chave,
+  change,
+  changing = false,
+  notSeen = false,
+  failed = false,
+}: QuickReactionProps) {
+  if (view.state !== 'film') return <Unavailable view={view} />
+  const { film, name, rating, session, taste } = view
   const done = changing
     ? null
     : rating !== null
@@ -116,6 +127,9 @@ export function QuickReaction({
             )}
           </div>
         </div>
+      )}
+      {done !== null && taste !== null && (
+        <GuestTasteInvite href={taste} lead={GUEST_IMPORT.afterRatingLead} />
       )}
     </div>
   )

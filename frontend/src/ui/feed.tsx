@@ -14,6 +14,7 @@ import { Icon } from './ds/icons'
 import { PROFILE } from './profile.copy'
 import { FEED } from './follow.copy'
 import { SocialPage } from './social-page'
+import { SpoilerFold } from './kit/spoiler-fold'
 
 // `/feed` (#599, map #459; redesigned for the phone in #993, map #985):
 // what the Pessoas she follows left public in the Diário and the Listas
@@ -187,14 +188,14 @@ function Entry({ item }: { item: Extract<FeedCard, { kind: 'diary' }> }) {
       )}
       {entry.writeup !== null &&
         (entry.spoiler ? (
-          <details className="text-body-m">
-            <summary className="flex min-h-11 cursor-pointer items-center text-fg-2 underline underline-offset-3">
-              {FEED.spoiler}
-            </summary>
+          <SpoilerFold
+            className="text-body-m"
+            summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
+          >
             <p className="text-pretty break-words whitespace-pre-line">
               {excerpt(entry.writeup)}
             </p>
-          </details>
+          </SpoilerFold>
         ) : (
           <p className="text-body-m text-pretty break-words whitespace-pre-line">
             {excerpt(entry.writeup)}

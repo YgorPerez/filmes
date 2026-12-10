@@ -58,7 +58,7 @@ const everyone = (id: string, chips: string[]): FilmSheet => ({
     },
   ],
   withoutFact: ['quim'],
-  coverage: '2 de 3 com motivo',
+  coverage: 'motivo para 2 dos 3',
   predictedRatings: [
     { person: 'bruno', value: 8.3, text: '8,3', raters: 4 },
     { person: 'iara', value: 7.1, text: '7,1' },
@@ -71,7 +71,7 @@ const onlyOf = (sheet: FilmSheet, who: string): FilmSheet => ({
   ...sheet,
   lines: sheet.lines.filter((l) => l.people.includes(who)),
   withoutFact: sheet.withoutFact.filter((p) => p === who),
-  coverage: '1 de 1 com motivo',
+  coverage: 'com motivo',
   predictedRatings: sheet.predictedRatings.filter((p) => p.person === who),
 })
 
@@ -119,7 +119,7 @@ export const GUEST_FILMS = withSheets(FILMS, 'iara')
 export const GUEST_DECK: VoteDeck = {
   version: VIEW.version,
   films: GUEST_FILMS,
-  left: [],
+  left: { no: [], seen: [] },
   people: IARA_SEES,
 }
 

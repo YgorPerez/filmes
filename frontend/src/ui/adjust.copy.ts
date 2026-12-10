@@ -9,6 +9,8 @@ export const ADJUST = {
   /** The button's count, said whole to the screen reader (#1166). */
   offDefault: (n: number) =>
     n === 1 ? '1 ajuste fora do padrão' : `${number(n)} ajustes fora do padrão`,
+  /** The same count on the button, in a word (#1299): "· 3 mudanças". */
+  changed: (n: number) => `· ${number(n)} ${n === 1 ? 'mudança' : 'mudanças'}`,
   /** A value the filters take out. */
   excluded: (label: string) => `sem ${label}`,
   /** What "Mais opções" held that the bar's night does not say: how many
@@ -25,8 +27,9 @@ export const ADJUST = {
   jumps: {
     panel: 'Painel',
     filters: 'Filtros',
-    similar: 'Parecido com',
-    people: 'Diretor ou ator',
+    // Short, so the row fits a phone (#1299).
+    similar: 'Parecido',
+    people: 'Com quem',
     constraints: 'Restrições',
   },
   /** The people's group, a section of its own. */

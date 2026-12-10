@@ -39,7 +39,7 @@ export function PushOfferPanel({ state, failure, onYes, onLater }: PanelProps) {
   return (
     <aside
       aria-labelledby="lembrete-amanha"
-      className="flex flex-col gap-sm rounded-md border border-dashed border-line p-lg"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg"
     >
       <h2 id="lembrete-amanha" className="text-title-s">
         {COPY.title}

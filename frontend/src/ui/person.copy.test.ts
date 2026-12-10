@@ -57,13 +57,13 @@ describe('the Pessoa copy', () => {
     expect(
       PERSON.summary.likes('Rosa', [], ['Clara Bastos', 'Nina Vale']),
     ).toBe('Pelas Notas, Rosa gosta da direção de Clara Bastos e Nina Vale.')
-    expect(PERSON.refine(['Ajustes', 'Declarados (2)'])).toBe(
-      'Ajustes e Declarados (2)',
+    expect(PERSON.refine(['Declarados (2)', 'Relatos'])).toBe(
+      'Declarados (2) e Relatos',
     )
     expect(PERSON.savedIn.vetos.gravado).toBe('Veto salvo.')
     expect(PERSON.sessions.reaction(null)).toBe('sem reação')
     expect(PERSON.sessions.reaction(0.2)).toBe('não gostou')
-    expect(PERSON.ownName('Bruno', [])).toBe('Nas Sessões, você é Bruno.')
+    expect(PERSON.ownName('Bruno', [])).toBe('Seu nome nas Sessões: Bruno')
     expect(PERSON.glance.notes(1)).toBe('1 Nota')
     expect(PERSON.glance.notes(1200)).toBe('1.200 Notas')
     expect(PERSON.plainLabel('tag: chuva')).toBe('a tag “chuva”')
@@ -105,8 +105,8 @@ describe('the Pessoa copy', () => {
 })
 
 describe('the Pessoa copy', () => {
-  it('counts the Notas, questions and Ajustes in the singular and the plural', () => {
-    const { notes, questions, adjustments } = PERSON
+  it('counts the Notas and questions in the singular and the plural', () => {
+    const { notes, questions } = PERSON
     expect([notes.pending(1), notes.pending(2)]).toEqual([
       '1 filme espera você',
       '2 filmes esperam você',
@@ -114,10 +114,6 @@ describe('the Pessoa copy', () => {
     expect([questions.skips(1), questions.skips(3)]).toEqual([
       'pulada 1 vez',
       'pulada 3 vezes',
-    ])
-    expect([adjustments.changed(1), adjustments.changed(2)]).toEqual([
-      '1 fora do padrão',
-      '2 fora do padrão',
     ])
     expect(PERSON.removePerson.sessions('Quim', 1)).toMatch(
       /^Quim está em 1 Sessão\./,
@@ -130,12 +126,14 @@ describe('the Pessoa copy', () => {
   it('says her Satisfação and each reaction in words', () => {
     const { satisfaction, reaction } = PERSON.sessions
     expect(satisfaction('Iara', 0.8, 1)).toBe(
-      'Iara tem saído contente da última Sessão em que disse o que achou.',
+      'Na última Sessão em que disse o que achou, Iara gostou.',
     )
     expect(satisfaction('Iara', 0.6, 3)).toBe(
-      'Iara tem saído mais ou menos das últimas 3 Sessões em que disse o que achou.',
+      'Nas últimas 3 Sessões em que disse o que achou, Iara achou mais ou menos, em média.',
     )
-    expect(satisfaction('Iara', 0.2, 2)).toMatch(/tem saído sem gostar muito/)
+    expect(satisfaction('Iara', 0.2, 2)).toMatch(
+      /Iara não gostou muito, em média/,
+    )
     expect(reaction(0.9)).toBe('gostou')
     expect(reaction(0.5)).toBe('mais ou menos')
   })
@@ -149,12 +147,6 @@ describe('the Pessoa copy', () => {
     )
     expect(notes.predictionError(2.06, 30)).toBe(
       'a previsão erra 2,1 pontos em média, em 30 filmes',
-    )
-    expect(notes.movielens(true, 'Iara')).toMatch(
-      /^Para levar as suas Notas a outro/,
-    )
-    expect(notes.movielens(false, 'Iara')).toMatch(
-      /^Para levar as Notas de Iara a outro/,
     )
     expect(notes.empty(true, 'Iara')).toMatch(/você já viu/)
     expect(notes.empty(false, 'Iara')).toMatch(/histórico de Iara/)

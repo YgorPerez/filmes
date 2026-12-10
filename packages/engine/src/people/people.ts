@@ -28,14 +28,17 @@ import {
 } from '../data/yaml.ts'
 import {
   checkSettings,
+  defaultValues,
   encodeSettings,
+  foldAdjustments,
   isEmpty,
   type ChoiceSettings,
 } from '../recommendation/choice-settings.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
+import { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
+import type { Weights } from '../runtime/Weights.ts'
 import {
   LEVELS,
   LINKS,
@@ -647,7 +650,7 @@ const nameFree = (
 /** Creates the Pessoa's file (`pessoas.criar`). */
 export const createPerson = (
   input: NewPerson,
-): Effect.Effect<Person, EngineError, DataStore> =>
+): Effect.Effect<Person, EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     const slug = input.slug || personSlug(input.name)
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
@@ -693,13 +696,34 @@ export const createPerson = (
     return person
   })
 
-/** Writes the Pessoa's file (`pessoas.salvar`). */
+/** Her old Ajustes folded into `settings:` (#1300): the file a save
+ * writes keeps no `adjustments:`. */
+const migratedPerson = (person: Person, weights: Weights): Person => {
+  if (person.adjustments.length === 0) return person
+  const defaults = defaultValues(weights)
+  const settings = foldAdjustments(
+    defaults,
+    person.settings,
+    person.adjustments,
+  )
+  const { settings: _before, ...rest } = person
+  return isEmpty(settings)
+    ? { ...rest, adjustments: [] }
+    : { ...rest, adjustments: [], settings }
+}
+
+/** Writes the Pessoa's file (`pessoas.salvar`), with her old Ajustes
+ * folded into her elo weights (#1300). */
 export const savePerson = (
   person: Person,
-): Effect.Effect<void, EngineError, DataStore> =>
-  Effect.flatMap(DataStore, (store) =>
-    Effect.andThen(
-      store.ready,
-      writeMarkdown(personFile(person.slug), encodePerson(person), person.body),
-    ),
-  )
+): Effect.Effect<void, EngineError, DataStore | Environment> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const saved = migratedPerson(person, (yield* Environment).weights)
+    yield* store.ready
+    yield* writeMarkdown(
+      personFile(saved.slug),
+      encodePerson(saved),
+      saved.body,
+    )
+  })

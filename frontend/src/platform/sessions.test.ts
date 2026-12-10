@@ -190,6 +190,39 @@ describe('parseSessionRequest, “Só filmes que ninguém viu” (#996)', () => 
     ).not.toHaveProperty('ok.unseen')
     expect(parse([])).not.toHaveProperty('ok.unseen')
   })
+
+  it('reads the two-way choice of the Filtros (#1294): an empty one is off', () => {
+    expect(
+      parse([
+        ['sem-ja-visto-campo', 'sim'],
+        ['sem-ja-visto', ''],
+      ]),
+    ).toMatchObject({ ok: { unseen: false } })
+  })
+})
+
+describe('parseSessionRequest, the plain form’s three-way seats (#1294)', () => {
+  it('reads a filter’s seat over its two fields, and the Programa’s Clima seats', () => {
+    const parsed = parse([
+      ['genero~Drama', 'sem'],
+      ['genero~Comedy', 'so'],
+      ['so-climas~leve', 'so'],
+      ['so-climas~tenso', ''],
+      ['climas~sombrio', 'so'],
+      ['climas~assustador', 'sem'],
+    ])
+    expect(parsed).toMatchObject({
+      ok: {
+        moods: expect.arrayContaining(['sombrio', 'leve']),
+        onlyMoods: ['leve'],
+        noMoods: ['assustador'],
+        filters: {
+          include: { genres: ['Comedy'] },
+          exclude: { genres: ['Drama'] },
+        },
+      },
+    })
+  })
 })
 
 describe('parseSessionRequest, the Com field (#650)', () => {

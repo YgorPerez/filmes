@@ -47,8 +47,7 @@ export const GALLERY = {
   genre: 'Gênero',
   mood: 'Clima',
   decade: 'Década',
-  decadeOf: (year: number) =>
-    year >= 2000 ? `Anos ${year}` : `Anos ${String(year).slice(2)}`,
+  decadeOf: (year: number) => `Anos ${year}`,
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',

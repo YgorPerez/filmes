@@ -1,5 +1,5 @@
 import type { ChangeEvent, ReactNode } from 'react'
-import { CHOSEN_CHECKED } from '../ds/chosen'
+import { CHOSEN_CHECKED, CHOSEN_DEFAULT } from '../ds/chosen'
 import { KitIcon as Icon } from './icon'
 
 // An option to mark (DESIGN.md, Opções): a 44px pill with a 1.5px `rule`
@@ -12,7 +12,8 @@ import { KitIcon as Icon } from './icon'
 // `shape="row"` is the same option for a text too long for a pill (a
 // Regra, a film): a 10px corner, and the text wraps. With `checked`, the
 // page holds the state (the Cartaz's Clima chips) and `onChange` gets each
-// tap.
+// tap. With `quietDefault`, the option checked only because it is the
+// form's default (a "sem nota") stays outlined (`CHOSEN_DEFAULT`, #1282).
 //
 // Marking never moves the row (#268): the marked pill has the same width as
 // the unmarked one. Unmarked, 22px each side inside the 1.5px outline;
@@ -50,6 +51,25 @@ export function MarkText({ children }: { children: ReactNode }) {
   )
 }
 
+/** The ink a part of an option takes once the option is chosen: the
+ * chip's own (`on-brand` on the velvet), never a grey that drops to about
+ * 2:1 there (#1281). `CHOSEN_PART_TEXT` for a text, `CHOSEN_PART_LINE` for
+ * a line around one (the DONO tag). */
+export const CHOSEN_PART_TEXT =
+  'group-has-checked/option:text-current group-has-checked/option:opacity-80'
+export const CHOSEN_PART_LINE = 'group-has-checked/option:border-current'
+
+/** A quieter line inside an option (the "padrão" of a choice, what a
+ * visibility means): `fg-2` while unmarked, the chip's ink at 80% once
+ * marked. */
+export function OptionHint({ children }: { children: ReactNode }) {
+  return (
+    <span className={`font-normal text-fg-2 ${CHOSEN_PART_TEXT}`}>
+      {children}
+    </span>
+  )
+}
+
 export function Option({
   type = 'checkbox',
   name,
@@ -58,6 +78,7 @@ export function Option({
   checked,
   onChange,
   shape = 'pill',
+  quietDefault = false,
   children,
 }: {
   type?: 'checkbox' | 'radio'
@@ -67,6 +88,8 @@ export function Option({
   checked?: boolean
   onChange?: (checked: boolean) => void
   shape?: keyof typeof SHAPES
+  /** Outlined while it is checked only as the form's default (#1282). */
+  quietDefault?: boolean
   children: ReactNode
 }) {
   // The input covers the whole option, outline included, transparent: a
@@ -87,7 +110,7 @@ export function Option({
   }
   return (
     <label
-      className={`group/option relative inline-flex min-h-touch cursor-pointer items-center gap-sm border-(length:--border-width-stroke) border-rule bg-surface font-display text-control text-ink select-none has-checked:border-2 ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${SHAPES[shape]}`}
+      className={`group/option relative inline-flex min-h-touch cursor-pointer items-center gap-sm border-(length:--border-width-stroke) border-rule bg-surface font-display text-control text-ink select-none has-checked:border-2 ${CHOSEN_CHECKED} ${quietDefault ? CHOSEN_DEFAULT : ''} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${SHAPES[shape]}`}
     >
       {type === 'radio' ? (
         <input type="radio" {...input} />

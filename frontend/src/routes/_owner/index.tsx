@@ -22,22 +22,28 @@ export const Route = createFileRoute('/_owner/')({
   // And what the guide's name form did (#926).
   validateSearch: (
     search: Record<string, unknown>,
-  ): ShowSearch & { stremio?: StremioAnswer } & ReturnType<
-      typeof nameSearch
-    > => ({
+  ): ShowSearch & {
+    stremio?: StremioAnswer
+    prateleiras?: 'agora'
+  } & ReturnType<typeof nameSearch> => ({
     ...showSearch(search),
+    prateleiras: search.prateleiras === 'agora' ? 'agora' : undefined,
     stremio: isStremioAnswer(search.stremio) ? search.stremio : undefined,
     ...nameSearch(search),
   }),
   // The shelves are not awaited: the counter renders first, and they
-  // stream in when the engine has ranked them (#654).
-  loader: async ({ context }) => {
+  // stream in when the engine has ranked them (#654). A browser without
+  // the script never takes them streamed, so `?prateleiras=agora` (the
+  // skeleton's <noscript> link) waits for them (#1280).
+  loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
+  loader: async ({ context, deps }) => {
     const [home, stremio, shows] = await Promise.all([
       readHome(),
       readStremioQuestions(),
       readShows({ data: context.owner.person }),
     ])
-    return { home, stremio, shows, shelves: readHomeShelves() }
+    const shelves = readHomeShelves()
+    return { home, stremio, shows, shelves: deps.now ? await shelves : shelves }
   },
   component: HomePage,
   pendingComponent: pendingShape('home'),

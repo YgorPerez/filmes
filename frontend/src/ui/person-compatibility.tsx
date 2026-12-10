@@ -35,44 +35,49 @@ export function CompatibilitySection({
         <p className="text-ink-2">{COMPATIBILITY.none(said, minShared)}</p>
       ) : (
         <ul className="flex flex-col">
-          {others.map((other) => (
-            <li
-              key={other.person}
-              className="flex flex-col gap-sm border-rule py-md not-first:border-t"
-            >
-              <p className="flex flex-wrap items-center gap-x-sm">
-                <a
-                  href={personPath(other.person, other.person === viewer)}
-                  className="inline-flex min-h-11 items-center font-semibold text-ink"
-                >
-                  {other.name}
-                </a>
-                <Meta
-                  parts={[
-                    COMPATIBILITY.agreement(other.agreement),
-                    COMPATIBILITY.shared(other.shared),
-                  ]}
+          {others.map((other) => {
+            // The Dono who looks is "Você" on another's page too (#1299).
+            const theirs =
+              other.person === viewer ? COMPATIBILITY.you : other.name
+            return (
+              <li
+                key={other.person}
+                className="flex flex-col gap-sm border-rule py-md not-first:border-t"
+              >
+                <p className="flex flex-wrap items-center gap-x-sm">
+                  <a
+                    href={personPath(other.person, other.person === viewer)}
+                    className="inline-flex min-h-11 items-center font-semibold text-ink"
+                  >
+                    {theirs}
+                  </a>
+                  <Meta
+                    parts={[
+                      COMPATIBILITY.agreement(other.agreement),
+                      COMPATIBILITY.shared(other.shared),
+                    ]}
+                  />
+                  <a
+                    href={comparePath(person, other.person)}
+                    aria-label={COMPATIBILITY.compareLabel(other.name)}
+                    className="inline-flex min-h-11 min-w-11 items-center text-meta text-ink underline"
+                  >
+                    {COMPATIBILITY.compare}
+                  </a>
+                </p>
+                <Films
+                  title={COMPATIBILITY.agree}
+                  films={other.agree}
+                  names={[said ?? COMPATIBILITY.you, theirs]}
                 />
-                <a
-                  href={comparePath(person, other.person)}
-                  aria-label={COMPATIBILITY.compareLabel(other.name)}
-                  className="inline-flex min-h-11 min-w-11 items-center text-meta text-ink underline"
-                >
-                  {COMPATIBILITY.compare}
-                </a>
-              </p>
-              <Films
-                title={COMPATIBILITY.agree}
-                films={other.agree}
-                names={[said ?? COMPATIBILITY.you, other.name]}
-              />
-              <Films
-                title={COMPATIBILITY.diverge}
-                films={other.diverge}
-                names={[said ?? COMPATIBILITY.you, other.name]}
-              />
-            </li>
-          ))}
+                <Films
+                  title={COMPATIBILITY.diverge}
+                  films={other.diverge}
+                  names={[said ?? COMPATIBILITY.you, theirs]}
+                />
+              </li>
+            )
+          })}
         </ul>
       )}
     </Panel>

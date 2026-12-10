@@ -428,11 +428,12 @@ export const droppedFilms = (
     return list
   })
 
-const KEPT_LEFT = ', apesar de mantido: '
+const KEPT_LEFT = ' saiu mesmo mantido: '
 
-/** A kept film that left: the Session says it in `dropped`. */
+/** A kept film that left: the Session says it in `dropped`. The older
+ * wording (", apesar de mantido: ") still counts. */
 export const isKeptWarning = (warning: string): boolean =>
-  warning.includes(KEPT_LEFT)
+  warning.includes(KEPT_LEFT) || warning.includes(', apesar de mantido: ')
 
 /** The warning of a kept film that left (`aviso`). */
 export const keptWarning = (
@@ -444,5 +445,5 @@ export const keptWarning = (
     cause.cause === 'veto'
       ? `Veto de ${cause.person} (${cause.text})`
       : cause.label
-  return `${titleOf(regenerate, filmId)} saiu${KEPT_LEFT}${why}`
+  return `${titleOf(regenerate, filmId)}${KEPT_LEFT}${why}`
 }

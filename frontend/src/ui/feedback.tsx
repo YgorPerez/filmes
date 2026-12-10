@@ -28,7 +28,7 @@ import {
   Section,
   SelectField,
   Submit,
-  TextField,
+  ActionTextField,
 } from './person-parts'
 import { SessionFilmLookup } from './film-lookup'
 import { QUICK_REACTION } from './quick-reaction.copy'
@@ -118,10 +118,6 @@ export function FeedbackScreen({
             editAttendees={editAttendees}
             nothing={nothing}
           />
-          {/* In a correction too, for whoever has no reaction yet (#936). */}
-          {page.quickLinks && page.quickLinks.length > 0 && (
-            <QuickLinks links={page.quickLinks} />
-          )}
         </>
       )}
     </SessionFrame>
@@ -308,6 +304,12 @@ function FeedbackForm(props: FeedbackFormProps) {
       <Reactions page={page} draft={draft} none={choice === 'nada'} />
 
       {page.attendees.length > 1 && <Satisfaction page={page} />}
+      {/* In a correction too, for whoever has no reaction yet (#936).
+          Before the bar, which ends the page: a heading after it sat
+          under the stuck bar (#1298). */}
+      {page.quickLinks && page.quickLinks.length > 0 && (
+        <QuickLinks links={page.quickLinks} />
+      )}
       <SendBar busy={busy !== null} correcting={correcting} />
     </form>
   )
@@ -875,7 +877,13 @@ function ReactionPills({
 }) {
   const { form } = FEEDBACK
   const none = (
-    <Option type="radio" name={name} value="" defaultChecked={value === ''}>
+    <Option
+      type="radio"
+      name={name}
+      value=""
+      defaultChecked={value === ''}
+      quietDefault
+    >
       {attendee.owner ? form.noRating : form.none}
     </Option>
   )
@@ -920,7 +928,7 @@ function ReactionComment({
       <summary className="flex min-h-touch cursor-pointer list-none items-center text-caption font-semibold text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden">
         {form.openComment}
       </summary>
-      <TextField
+      <ActionTextField
         name={`comentario.${attendee.person}`}
         label={
           attendee.owner ? form.ownComment : `${form.comment}: ${attendee.name}`

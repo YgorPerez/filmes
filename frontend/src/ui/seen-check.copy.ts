@@ -51,12 +51,24 @@ export const SEEN_CHECK = {
     count === 1
       ? WORDS[kind].showOne
       : `Mostrar ${WORDS[kind].the} ${count} ${WORDS[kind].many}`,
+  /** The link's open line flips to fold it again (#1291). */
+  hideOwn: (count: number, kind: TitleKind = 'film') =>
+    count === 1
+      ? `Esconder ${kind === 'show' ? 'a série' : 'o filme'}`
+      : `Esconder ${WORDS[kind].the} ${WORDS[kind].many}`,
   legend: (name: string, kind: TitleKind = 'film') =>
     `${WORDS[kind].Many} que ${name === VOCE ? 'você' : name} já viu`,
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   rating: (title: string) => `Nota para ${title}`,
   noRating: 'Sem nota',
+  /** Under a marked tile, the way to its Nota under the grid (#1291). */
+  tileRating: (rating: string | undefined) =>
+    rating === undefined
+      ? 'Dar nota'
+      : rating === ''
+        ? 'Sem nota · mudar'
+        : `Nota ${rating} · mudar`,
   /** Over the marked films' Notas, under the grid (#1226). */
   ratingsLead: 'Quer dar nota aos que marcou? É opcional.',
   marked: (n: number) =>
@@ -64,14 +76,17 @@ export const SEEN_CHECK = {
   send: 'Pronto',
   sending: 'Salvando…',
   failed: 'Não deu para salvar. Confira as notas e tente de novo.',
-  /** After Pronto on the link: what left the list (#1226), when the post
-   * said how many of her films were on it. */
-  done: (left?: number) =>
+  /** After Pronto: what left the list (#1226), when the post said how
+   * many of the marked films were on it; on the link they are hers
+   * (`self`), on the Cartaz the Dono's marks for anyone (#1291). */
+  done: (left?: number, self = true) =>
     left === undefined
       ? 'Já vistos salvos. A lista foi refeita sem eles.'
       : left === 0
         ? 'Já vistos salvos. Nenhum deles estava na lista desta Sessão, que fica como estava.'
-        : left === 1
-          ? 'Já vistos salvos. 1 filme que você marcou saiu da lista desta Sessão.'
-          : `Já vistos salvos. ${left} filmes que você marcou saíram da lista desta Sessão.`,
+        : !self
+          ? `Já vistos salvos. ${left === 1 ? '1 saiu' : `${left} saíram`} da lista.`
+          : left === 1
+            ? 'Já vistos salvos. 1 filme que você marcou saiu da lista desta Sessão.'
+            : `Já vistos salvos. ${left} filmes que você marcou saíram da lista desta Sessão.`,
 } as const

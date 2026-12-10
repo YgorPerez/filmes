@@ -53,9 +53,24 @@
     color: var(--color-ink);
   }
 
+  /* A button whose post is on the way (`BusyLabel`, #1285) keeps its
+   * words and dims; a disabled one is dimmed by its own classes already. */
+  :is(button, [role='button'])[aria-busy='true']:not(:disabled) {
+    opacity: 0.6;
+    cursor: progress;
+  }
+
   input,
   textarea {
     caret-color: var(--color-ink);
+  }
+
+  /* No browser's blue × in a search field (#1297): the fields that clear
+   * draw their own, as the catalog's combobox does. */
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-decoration {
+    appearance: none;
+    display: none;
   }
 
   :focus-visible {

@@ -25,10 +25,14 @@ export function TriChip({
   label,
   state,
   onCycle,
+  strike = true,
 }: {
   label: string
   state: TriState
   onCycle: () => void
+  /** The excluded name struck through; off when the label already says
+   * it ("nada de leve"). */
+  strike?: boolean
 }) {
   return (
     <button
@@ -42,7 +46,11 @@ export function TriChip({
     >
       {state === 'include' && <Icon name="check" size={16} />}
       {state === 'exclude' && <Icon name="exclude" size={16} />}
-      <span className={cx(state === 'exclude' && 'line-through decoration-2')}>
+      <span
+        className={cx(
+          strike && state === 'exclude' && 'line-through decoration-2',
+        )}
+      >
         {label}
       </span>
       {state !== 'none' && (

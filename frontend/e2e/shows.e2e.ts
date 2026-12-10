@@ -60,7 +60,7 @@ test('a Dono halfway through a show marks the next episode', async ({
   await mine
     .getByRole('form', { name: 'Marcar episódios de Vila Serena' })
     .getByLabel('Último episódio visto')
-    .selectOption({ label: 'E1 · Despedida' })
+    .selectOption({ label: 'T3E1 · Despedida' })
   await mine.getByRole('button', { name: 'Marcar até aqui' }).click()
   await expect(showNotice(page)).toContainText(
     'Vila Serena: 2 episódios marcados.',

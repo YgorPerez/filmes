@@ -102,8 +102,7 @@ export const SESSIONS = {
       aberta: 'Sessão aberta.',
       regerada:
         'Recomendação refeita. No topo do Cartaz, o que saiu e quantos entraram.',
-      anotada:
-        'Estrelas e comentários ficaram na Sessão. Eles não mexem no gosto de ninguém.',
+      anotada: 'Resposta salva na Sessão. A lista não mudou.',
       'perguntas-gravadas':
         'Respostas salvas. O escolhido de cada par ganhou uma Nota fraca e o outro ficou como Já visto.',
       'perguntas-descartadas': 'Respostas descartadas.',
@@ -112,7 +111,13 @@ export const SESSIONS = {
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
       vistos: 'Já vistos salvos. A lista foi refeita sem eles.',
       'vistos-nenhum': 'Nenhum filme marcado: a lista ficou como estava.',
+      'ja-contada':
+        'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
     } satisfies Record<SessionNotice, string>,
+    /** Her Contar came after another Dono's (#1287): who told it, by the
+     * head's label ("Você" when it was her, in another tab). */
+    toldBy: (name: string) =>
+      `${name} já contou esta Sessão. Mude em Corrigir o que contei.`,
     refusals: {
       nada: 'Nada marcado ainda.',
       leitura:
@@ -129,10 +134,13 @@ export const SESSIONS = {
         'Não deu para salvar a resposta agora. Tente de novo daqui a pouco.',
       falha: 'Não deu para salvar. O erro ficou registrado.',
     } satisfies Record<ReplyRefusal, string>,
-    warnings: 'Avisos',
     addition: (text: string) =>
       `Anotei “${text}” nesta Sessão. Para guardar um gosto,`,
     additionLink: 'vá à página da Pessoa.',
+    /** "Enviar assim" kept the acrescentar and redid nothing (#1293): only
+     * what happened. */
+    additionNoted: (text: string) =>
+      `${quoted(text)} ficou como anotação; a lista não mudou.`,
     /** The acrescentar as the Leitura do pedido read it (#200). */
     additionRead: (text: string) => `Você acrescentou “${text}”.`,
     additionAdded: (labels: readonly string[]) =>
@@ -257,9 +265,12 @@ export const SESSIONS = {
     read: 'Ler',
     /** The bar's who while only the Dono is checked (#272). */
     alone: 'Só você',
-    /** "vocês dois", "vocês três": the bar's who (#272). */
+    /** "Para vocês dois", "Para vocês três": the bar's who (#272), as a
+     * phrase, not a stray caption (#1298). */
     together: (n: number) =>
-      `vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
+      `Para vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
+    /** "Para Iara": one Presente who is not the Dono (#1298). */
+    forOne: (name: string) => `Para ${name}`,
     /** The bar's Restrições, as the Cartaz's label says them (#272). */
     night: {
       /** A Session of Séries de TV (#512). */
@@ -339,8 +350,12 @@ export const SESSIONS = {
     child: 'Criança',
     /** Under a child Programa, as chips (#1103). */
     youngestAge: 'Idade da criança mais nova',
-    youngestAgeLead:
-      'L deixa só os filmes livres; 10 e 12, até essa classificação.',
+    youngestAgeLead: 'L: só filmes livres. 10 ou 12: até essa idade.',
+    /** The lead when the chips start on a marked child's age (#1276). */
+    youngestAgeOf: (name: string, age: number) =>
+      age === 0
+        ? `A de ${name}: só filmes livres. L, 10 e 12 trocam a classificação.`
+        : `${age} anos, a idade de ${name}. L, 10 e 12 trocam a classificação.`,
     /** The chips' ages: "L" is 0, a child with no age (only "livre"). */
     youngestAges: [
       { value: 0, label: 'L' },
@@ -350,12 +365,21 @@ export const SESSIONS = {
     childNone: 'sem criança',
     childNoAge: 'com criança, só filmes livres',
     childAge: (age: number) => (age === 1 ? '1 ano' : `${age} anos`),
-    triggers: 'Gatilhos',
-    triggersHint: 'separe os temas por vírgula',
+    triggers: 'Gatilhos a evitar',
+    /** The Does the Dog Die topics, which come in English (#1296). */
+    triggersHint:
+      'Temas do Does the Dog Die, em inglês e separados por vírgula, como a dog dies, jump scares.',
     similar: 'Parecido com',
     similarHint: 'IDs do IMDb (tt…), separados por vírgula',
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
     unseen: 'Só filmes que ninguém viu',
+    /** The "Já vi?" of the Sessão's Filtros (#1294). */
+    seenLabel: 'Já viram?',
+    unseenOnly: 'Só o que ninguém viu',
+    unseenToo: 'Também os já vistos',
+    /** Nova Sessão's rating line: the age is the Presentes' (#1276). */
+    ratingByChild:
+      'Segue a criança mais nova: marque-a em Quem vai assistir, ou escolha um Programa com criança.',
     noSlow: 'Nada lento',
     noViolence: 'Nada violento',
     noSad: 'Nada triste',

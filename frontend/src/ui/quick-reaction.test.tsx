@@ -3,6 +3,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { QuickReaction } from './quick-reaction'
+import { GUEST_IMPORT } from './guest-link.copy'
 import { QUICK_REACTION } from './quick-reaction.copy'
 
 afterEach(cleanup)
@@ -13,6 +14,7 @@ const FILM = {
   film: { id: 'tt9000101', title: 'O Farol de Areia', poster: null },
   rating: null,
   session: null,
+  taste: null,
 } as const
 
 const props = {
@@ -73,4 +75,17 @@ it('says what was noted, with Mudar, and asks again when changing', () => {
     .getAllByRole('button', { name: /^Nota \d+$/u })
     .filter((b) => b.getAttribute('aria-pressed') === 'true')
   expect(pressed.map((b) => b.getAttribute('value'))).toEqual(['8'])
+})
+
+it('offers a guest her Letterboxd or Trakt once her Nota is in (#1295)', () => {
+  const taste = '/participar/importar?sessao=s&chave=k&presente=teo'
+  const asking = render(<QuickReaction {...props} view={{ ...FILM, taste }} />)
+  expect(screen.queryByRole('link', { name: GUEST_IMPORT.invite })).toBeNull()
+  asking.unmount()
+  render(<QuickReaction {...props} view={{ ...FILM, rating: 8, taste }} />)
+  expect(
+    screen
+      .getByRole('link', { name: GUEST_IMPORT.invite })
+      .getAttribute('href'),
+  ).toBe(taste)
 })

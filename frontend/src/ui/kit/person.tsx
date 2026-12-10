@@ -32,13 +32,17 @@ const HOLLOW = [
 const colorOf = (person: Person, hollow: boolean) =>
   (hollow ? HOLLOW : FILLED)[(person.color - 1) % FILLED.length]
 
-/** A Presente's initial in her colour, 24px; hollow when she has no Fato. */
+/** A Presente's initial in her colour, 24px; hollow when she has no Fato.
+ * `named`: her name sits beside it, so one letter is enough, never the
+ * two that tell Iara from Isa in a row of initials (#1298). */
 export function Avatar({
   person,
   hollow = false,
+  named = false,
 }: {
   person: Person
   hollow?: boolean
+  named?: boolean
 }) {
   return (
     <span
@@ -46,7 +50,7 @@ export function Avatar({
         hollow ? 'bg-transparent' : 'text-on-person'
       } ${colorOf(person, hollow)}`}
     >
-      {person.initial}
+      {named ? Array.from(person.initial)[0] : person.initial}
     </span>
   )
 }

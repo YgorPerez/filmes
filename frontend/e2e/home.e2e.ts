@@ -38,6 +38,13 @@ test('Para você on the home, and a tap opens the film', async ({
   const forYou = page.getByRole('region', { name: 'Para você' })
   await expect(forYou).toBeVisible()
   await snap(page, info, 'home-shelves')
+  // The shelves scroll inside their row; the page never pans sideways
+  // (#1279: a card's line for the screen reader widened it to 1,459px).
+  const widths = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    screen: window.innerWidth,
+  }))
+  expect(widths.page).toBeLessThanOrEqual(widths.screen)
 
   const first = forYou.getByRole('link').first()
   const href = await first.getAttribute('href')

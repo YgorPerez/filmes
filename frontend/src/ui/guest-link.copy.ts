@@ -35,6 +35,14 @@ export const GUEST_IMPORT = {
   lead: 'Com o que você já viu e deu nota, o filmes acerta mais pra você hoje e nas próximas. Entra direto, sem esperar ninguém aprovar.',
   inviteLead:
     'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes refaz a lista com o seu gosto.',
+  /** On Como foi, while the night is open (#1295). */
+  afterRatingLead:
+    'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você nas próximas noites.',
+  /** On Meu gosto, right after she claimed her Pessoa (#1295). */
+  claimedLead:
+    'A conta agora é sua. Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você.',
+  /** Trakt and the ZIP, folded under the Letterboxd profile (#1295). */
+  otherWays: 'Usa Trakt ou tem o arquivo?',
   letterboxd: {
     title: 'Letterboxd',
     user: 'Seu usuário no Letterboxd',
@@ -48,7 +56,7 @@ export const GUEST_IMPORT = {
     send: 'Trazer do Trakt',
   },
   file: {
-    title: 'Ou o arquivo exportado',
+    title: 'O arquivo exportado',
     label: 'O .zip que o Letterboxd ou o Trakt te mandou',
     send: 'Enviar arquivo',
     wrongType: 'Esse arquivo não é um .zip.',

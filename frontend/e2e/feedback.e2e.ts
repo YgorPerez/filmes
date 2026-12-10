@@ -261,7 +261,7 @@ test('the home asks how a Session from before today went; "Não vimos nada" remo
     .getByRole('article')
     .filter({ has: page.locator(`a[href="/sessoes/${id}/contar"]`) })
   await expect(card.getByRole('heading')).toHaveText(
-    'Como foi a Sessão de Ontem?',
+    'Como foi a Sessão de ontem?',
   )
   await snap(page, info, 'inicio-como-foi')
   await card.getByRole('button', { name: 'Não vimos nada' }).click()

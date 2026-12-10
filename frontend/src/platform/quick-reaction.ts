@@ -18,6 +18,7 @@ import {
   readSession,
   recordedFeedback,
   requestToday,
+  sessionGuests,
   sessionVersions,
   shownFilms,
   tonightOf,
@@ -36,13 +37,15 @@ import {
   cardsById,
   quickReactionKey,
   quickReactionSigned,
+  signedGuestImportPath,
   signedSessionLinkPath,
 } from './session-link'
 
 /** What the Como foi page shows: a refused key; no film yet (`tell`, Contar
  * como foi, for a Dono; `link`, the Link da Sessão as her, while the
  * Session is open, #939); or the film, with her Nota once she gave it and,
- * for a Dono, the way to the Session. */
+ * for a Dono, the way to the Session; for a guest of the open Session,
+ * the way to bring her Letterboxd or Trakt (`taste`, #1295). */
 export type QuickReactionView =
   | { state: 'expired' }
   | { state: 'noFilm'; tell: string | null; link: string | null }
@@ -52,6 +55,7 @@ export type QuickReactionView =
       film: { id: string; title: string; poster: string | null }
       rating: number | null
       session: string | null
+      taste: string | null
     }
 
 /** The link's address: the page and its search. */
@@ -124,6 +128,7 @@ async function resolve(
     owner: her.owner,
     film: filmOf(front),
     open: isOpen(front),
+    guest: sessionGuests(front).includes(person),
   }
 }
 
@@ -135,7 +140,7 @@ export async function quickReactionPage(
 ): Promise<QuickReactionView> {
   const link = await resolve(search, engine, database)
   if (link === null) return EXPIRED
-  const { name, owner, film, open } = link
+  const { name, owner, film, open, guest } = link
   if (film === null)
     return {
       state: 'noFilm',
@@ -164,6 +169,10 @@ export async function quickReactionPage(
     },
     rating: mine?.rating ?? null,
     session: owner ? sessionPath(search.session) : null,
+    taste:
+      open && guest && !owner
+        ? signedGuestImportPath(search.session, search.person, database)
+        : null,
   }
 }
 

@@ -4,6 +4,7 @@ import type { HomeData } from '#/platform/setup-guide'
 import type { ShowsView } from '#/platform/show-progress'
 import type { HomeShelves } from '#/platform/shelves'
 import { Ask, Guide, Latest, NoSession } from './home-parts'
+import { InstallInvite } from './install-invite'
 import { hasNotas, isFirstVisit } from './setup-steps'
 import { Shelves, ShelvesLoading, type ShelvesGoal } from './shelves'
 import { ShowProgress } from './show-progress'
@@ -21,7 +22,8 @@ import { TodayMore } from './tab-landings'
 // guide alone, with one call to action; the rest and "Para contar" wait
 // for her Notas (#1109). What she already has still shows under it: "Como
 // foi?" above, her Perguntas do Stremio and Continuar assistindo below
-// (#1128). From her first Nota or Sessão the home has no guide: the
+// (#1128). At the end, once, the invite to install the app on a phone's
+// browser (#1302). From her first Nota or Sessão the home has no guide: the
 // shelves' line says how many Notas are left, and the connector and the
 // skipped steps wait in Meu gosto (#1223; before, the guide came back
 // with the connector, and the home had five calls).
@@ -35,6 +37,25 @@ function LoadedShelves({
   goal: ShelvesGoal | null
 }) {
   return <Shelves shelves={use(shelves)} goal={goal} />
+}
+
+/** Her shelves: streamed in while the engine ranks them, or drawn at
+ * once when the server already has them (#1280, the page without the
+ * script). */
+function HomeShelvesRows({
+  shelves,
+  goal,
+}: {
+  shelves: Promise<HomeShelves> | HomeShelves
+  goal: ShelvesGoal | null
+}) {
+  if (!(shelves instanceof Promise))
+    return <Shelves shelves={shelves} goal={goal} />
+  return (
+    <Suspense fallback={<ShelvesLoading />}>
+      <LoadedShelves shelves={shelves} goal={goal} />
+    </Suspense>
+  )
 }
 
 /** Before her first Nota (#1109): only the guide, and what has content
@@ -53,7 +74,7 @@ function FirstVisit({
   shows: ReactNode
 }) {
   return (
-    <main className="mx-auto flex max-w-page flex-col gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:pt-10">
+    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
       <StaleSessions sessions={home.stale} today={home.today} back="/" />
       <Guide
         setup={setup}
@@ -83,7 +104,8 @@ function LatestOrNone({ home }: { home: HomeData }) {
 }
 
 /** The home page, for the Dono who is logged in. `shelves` come later
- * than the rest; without them, no row. `reminder`: her Perguntas do
+ * than the rest, or with it when the server waited for them; without
+ * them, no row. `reminder`: her Perguntas do
  * Stremio (#698), under the counter. */
 export function Home({
   home,
@@ -95,7 +117,7 @@ export function Home({
   toTell,
 }: {
   home: HomeData
-  shelves?: Promise<HomeShelves>
+  shelves?: Promise<HomeShelves> | HomeShelves
   reminder?: ReactNode
   /** Her shows; null when the engine cannot say. */
   shows?: ShowsView | null
@@ -125,20 +147,19 @@ export function Home({
   const told = setup === null || hasNotas(setup)
   return (
     <>
-      <main className="mx-auto flex max-w-page flex-col gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:pt-10">
+      <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
         <StaleSessions sessions={home.stale} today={home.today} back="/" />
         <Ask />
         {reminder}
         {shelves && (
-          <Suspense fallback={<ShelvesLoading />}>
-            <LoadedShelves
-              shelves={shelves}
-              goal={setup && { ratings: setup.ratings, needed: setup.needed }}
-            />
-          </Suspense>
+          <HomeShelvesRows
+            shelves={shelves}
+            goal={setup && { ratings: setup.ratings, needed: setup.needed }}
+          />
         )}
         <LatestOrNone home={home} />
         {showRow}
+        <InstallInvite />
       </main>
       {toTell !== undefined && <TodayMore toTell={told ? toTell : null} />}
     </>

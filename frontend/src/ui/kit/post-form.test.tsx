@@ -168,3 +168,58 @@ it('takes no browser bubble with a check, and posts nothing it refuses', async (
   expect(check).toHaveBeenCalledOnce()
   expect(answered).not.toHaveBeenCalled()
 })
+
+it('says a field the browser would stop on in Portuguese, without the post', async () => {
+  const answered = answering(() =>
+    Promise.resolve(Response.json({ to: '/fila?feito=1' })),
+  )
+  render(
+    <PostForm action="/fila/acao" label="Descartar">
+      {() => (
+        <>
+          <label>
+            Nome
+            <input name="nome" required />
+          </label>
+          <button type="submit">Descartar</button>
+        </>
+      )}
+    </PostForm>,
+  )
+
+  await send()
+
+  expect(
+    screen.getByRole<HTMLFormElement>('form', { name: 'Descartar' }).noValidate,
+  ).toBe(true)
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Nome: Falta preencher este campo.',
+  )
+  expect(document.activeElement).toBe(screen.getByRole('textbox'))
+  expect(answered).not.toHaveBeenCalled()
+  // Typing takes the message away.
+  await userEvent.type(screen.getByRole('textbox'), 'Ana')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('lets the field say it under itself, with fieldMessages', async () => {
+  answering(() => Promise.resolve(Response.json({ to: '/fila?feito=1' })))
+  render(
+    <PostForm action="/fila/acao" label="Descartar" fieldMessages>
+      {(_, said) => (
+        <>
+          <input name="nome" aria-label="Nome" required />
+          <span data-testid="sob">{said('nome')}</span>
+          <button type="submit">Descartar</button>
+        </>
+      )}
+    </PostForm>,
+  )
+
+  await send()
+
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByTestId('sob').textContent).toBe(
+    'Falta preencher este campo.',
+  )
+})

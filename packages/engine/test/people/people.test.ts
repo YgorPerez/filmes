@@ -605,19 +605,24 @@ describe('writing a Pessoa back', () => {
         'email: bruno@example.org',
         'admin: true',
         'vetoes: []',
-        'adjustments:',
-        "- {link: cast, level: none, date: '2026-11-22'}",
         'open_questions:',
         "- {text: 'o ''Bruno'' curte terror?', subject: horror, label: terror, date: '2026-11-22', skips: 1}",
         "- {text: 'e drama?', date: '2026-11-22', skips: 1}",
         'imports:',
         '- {kind: letterboxd}',
+        'settings:',
+        '  links: {cast: 0.0}',
         '---',
         'Livre.',
         '',
       ].join('\n'),
     )
-    expect(await person(fixture, 'bruno')).toEqual(bruno)
+    // The old Ajuste is folded into her elo weight (#1300).
+    expect(await person(fixture, 'bruno')).toEqual({
+      ...bruno,
+      adjustments: [],
+      settings: { links: { cast: 0 } },
+    })
   })
 })
 
@@ -775,28 +780,6 @@ describe('the sections of a Pessoa', () => {
       (await fixture.run(removeItem(bruno, 'vetoes', veto))).exitCode,
     ).toBe(1)
 
-    const low = {
-      link: 'cast' as const,
-      level: 'low' as const,
-      date: '2026-11-20',
-    }
-    const high = { ...low, level: 'high' as const }
-    const withLow = await fixture.ok(addItem(bruno, 'adjustments', low))
-    const withHigh = await fixture.ok(
-      addItem(withLow.person, 'adjustments', high),
-    )
-    const again = await fixture.ok(
-      addItem(withHigh.person, 'adjustments', high),
-    )
-    expect(withHigh.person.adjustments).toEqual([high])
-    expect(again.added).toBe(false)
-    expect(await fixture.ok(items(withHigh.person, 'adjustments'))).toEqual([
-      high,
-    ])
-    expect(
-      (await fixture.ok(removeItem(withHigh.person, 'adjustments', high)))
-        .adjustments,
-    ).toEqual([])
     expect(await fixture.ok(items(bruno, 'vetoes'))).toEqual([])
   })
 })

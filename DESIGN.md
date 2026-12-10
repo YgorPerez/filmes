@@ -338,7 +338,7 @@ As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma q
 
 ### O escolhido: `chosen.ts`
 
-O que ela escolheu tem uma aparência só: o veludo cheio, o texto em on-brand e em negrito, com o ✓ ou o número. É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel, "sem nota" em Contar), o lado do Declarado na página do filme e o botão apertado (Trocar, Já vi, Não). O veludo claro fica para o que está ligado sem ser escolha (o botão Filtros com filtros, a aba atual), e o erguido para o segmento do segmentado (#1215).
+O que ela escolheu tem uma aparência só: o veludo cheio, o texto em on-brand e em negrito, com o ✓ ou o número. É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel), o lado do Declarado na página do filme, o botão apertado (Trocar, Já vi, Não), o Voto de cada filme na revisão dos Votos, o filme marcado em Quem já viu?, a tag escolhida no Painel e a aba de link atual (o ano das Estatísticas, o filtro das Sessões; `CHOSEN_CURRENT`, #1283). O veludo claro fica para o que está ligado sem ser escolha (o botão Filtros com filtros, a aba atual), e o erguido para o segmento do segmentado (#1215). O que o formulário marca por ela, sem ela escolher ("sem nota" e "sem reação" no Diário e em Contar, o "a favor" do Declarado), fica no contorno, com o ✓, enquanto é só o padrão (`CHOSEN_DEFAULT`): o veludo da tela fica para a ação. Pelo mesmo motivo, o botão que só envia o que ela ainda não pôs (o ZIP do Letterboxd, o filme de "Pôr na lista" da Casa) é secundário até ela pôr, e o Salvar do Diário é o veludo da folha também na edição (#1282).
 
 ### Linha de Evidência: `evidence-line.tsx`
 
@@ -346,7 +346,7 @@ Uma linha do "Por que": três pontos da Força em mark-ink (é a leitura do app)
 
 ### Página do filme
 
-Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (o veludo da tela, de ponta a ponta), as ações de um toque duas a duas e a escala de nota; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. Enquanto carrega, o esqueleto nessa forma.
+Uma peça só (`ui/film-view.tsx`) para `/filme/<id>`, `/serie/<id>` e a folha cheia que a Galeria abre do pôster: a rota a põe na tela por `ui/film-page.tsx`, a Galeria por `ui/film-view-sheet.tsx`, e a Ficha técnica é `ui/film-view-details.tsx`. Na ordem do celular: o cabeçalho; logo embaixo, ao alcance do polegar, o primeiro botão (o veludo da tela, de ponta a ponta), as ações de um toque duas a duas e a escala de nota; Onde assistir; a sinopse; o "Por que"; depois temporadas, Amigos que viram, o que ela pensa em palavras, a série, prêmios, crítica, Ficha técnica e os links para fora. A Ficha deixa a "Prêmios e listas" as tags que nomeiam um prêmio ou uma lista, e a vírgula de uma lista de nomes nunca começa uma linha. Enquanto carrega, o esqueleto nessa forma.
 
 ### Esqueletos: `skeleton.tsx`
 

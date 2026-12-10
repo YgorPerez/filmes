@@ -1,6 +1,6 @@
-// The `pessoa` actions on what a Pessoa never wants and how much a link
-// weighs for her (`filmes/comandos/pessoa.py`): `vetar`, `ajustar`, `pular`
-// and `perguntas`. Writes go through `writePerson` (see `actions.ts`).
+// The `pessoa` actions on what a Pessoa never wants
+// (`filmes/comandos/pessoa.py`): `vetar`, `pular` and `perguntas`. How much
+// an elo weighs for her is Como o app escolhe (#1300, `choice-settings.ts`). Writes go through `writePerson` (see `actions.ts`).
 
 import { Effect } from 'effect'
 import { pyReprStr } from '../compat/text.ts'
@@ -8,7 +8,6 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { isTagGroup, readTagGroups } from '../recommendation/vetoes.ts'
 import {
-  adjustmentJson,
   dateOf,
   invalidUsage,
   openQuestionJson,
@@ -17,7 +16,6 @@ import {
   textOf,
   vetoJson,
   writePerson,
-  type AdjustmentJson,
   type OpenQuestionJson,
   type PersonServices,
   type PersonWriteError,
@@ -28,13 +26,10 @@ import { targetLabel } from './facts.ts'
 import { resolvePerson } from './people.ts'
 import {
   addItem,
-  removeItem,
   skipQuestion,
-  type Adjustment,
   type OpenQuestion,
   type Veto,
 } from './Person.ts'
-import type { Level, Link } from '../evidence/strength.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
 /** The tag group's label; a key that is not a group is `unknown_target`
@@ -106,82 +101,6 @@ export const personVeto = (
         new: added,
       }
     }),
-  )
-
-// --- ajustar -----------------------------------------------------------------
-
-export interface AdjustInput extends WrittenBy {
-  /** Slug, name or alias; "dono" is the Dono. */
-  readonly person: string
-  readonly link: Link
-  /** `none` drops the link's Evidence, `low` halves it and lowers its Força,
-   * `high` weighs 1.5; `normal` removes the Ajuste. */
-  readonly level: Level
-  /** YYYY-MM-DD; today by default. */
-  readonly date?: string
-}
-
-/** An Ajuste set back to normal: no date, no fato_id. */
-export interface NormalAdjustmentJson {
-  readonly link: Link
-  readonly level: 'normal'
-}
-
-export interface AdjustResult {
-  readonly person: string
-  readonly adjustment: AdjustmentJson | NormalAdjustmentJson
-  /** The file changed. */
-  readonly new: boolean
-}
-
-/** Records an Ajuste: how much a link weighs for the Pessoa (`pessoa
- * ajustar`). One per link: a new level replaces the old one. */
-export const personAdjust = (
-  input: AdjustInput,
-): Effect.Effect<AdjustResult, PersonWriteError, PersonServices> =>
-  writePerson(
-    input,
-    `pessoa ajustar ${input.person}: ${input.link} ${input.level}`,
-    (db) =>
-      Effect.gen(function* () {
-        const person = yield* resolvePerson(input.person)
-        const slug = person.slug
-        const previous = person.adjustments.find((a) => a.link === input.link)
-        if (input.level === 'normal') {
-          if (previous !== undefined)
-            yield* savePersonAndSync(
-              db,
-              yield* removeItem(person, 'adjustments', previous),
-            )
-          return {
-            person: slug,
-            adjustment: { link: input.link, level: 'normal' as const },
-            new: previous !== undefined,
-          }
-        }
-        const adjustment: Adjustment = {
-          link: input.link,
-          level: input.level,
-          date: yield* dateOf(input.date),
-        }
-        if (previous !== undefined && previous.level === adjustment.level)
-          return {
-            person: slug,
-            adjustment: adjustmentJson(slug, previous),
-            new: false,
-          }
-        const { person: updated } = yield* addItem(
-          person,
-          'adjustments',
-          adjustment,
-        )
-        yield* savePersonAndSync(db, updated)
-        return {
-          person: slug,
-          adjustment: adjustmentJson(slug, adjustment),
-          new: true,
-        }
-      }),
   )
 
 // --- pular -------------------------------------------------------------------

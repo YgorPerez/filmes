@@ -17,11 +17,14 @@ export const GALLERY_RATING = {
   progress: (rated: number, needed: number, self: boolean, waiting = 0) =>
     (rated >= needed
       ? `${notes(rated)}: o filmes já conhece ${tasteOf(self)}`
-      : `Mais ${notes(needed - rated)} e o filmes já conhece ${tasteOf(self)}`) +
-    (waiting > 0 ? ` (+${waiting} a gravar)` : ''),
+      : `${needed - rated === 1 ? 'Falta' : 'Faltam'} ${notes(needed - rated)} para o filmes conhecer ${tasteOf(self)}`) +
+    (waiting > 0 ? `. ${notes(waiting)} esperando o Pronto` : ''),
   strip: (title: string) => `Nota de ${title}`,
   ratingOf: (n: number) => `Nota ${n}`,
   seen: 'Vi, sem nota',
+  /** A cover's own form, without the script, when the Dono rates for
+   * another Pessoa (#1280). */
+  plain: { choose: 'Escolha', save: 'Gravar' },
   notSeen: 'Não vi',
   rewatch: 'Já vi, mas reveria',
   close: 'Fechar',
@@ -51,11 +54,12 @@ export const GALLERY_RATING = {
   unavailable: 'Não deu para abrir os filmes agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',
   empty: 'Nenhum filme a avaliar com esses filtros.',
-  /** A Pessoa with no birth year (#1222): a quiet fold, an adult guest
-   * leaves it shut. */
+  /** A Pessoa with no birth year (#1222): open above the grid (#1278),
+   * and "Não é criança" shuts it for an adult guest. */
   ageAsk: {
     summary: (name: string) => `${name} é criança?`,
     lead: (name: string) =>
       `Diga o ano em que ${name} nasceu, e os filmes daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
+    notChild: (name: string) => `${name} não é criança`,
   },
 } as const

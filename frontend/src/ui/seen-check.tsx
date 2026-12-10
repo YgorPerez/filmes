@@ -9,56 +9,87 @@ import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK, VOCE } from './seen-check.copy'
 import { RatingScale } from './rating-scale'
 import { BusyLabel } from './kit/busy-label'
+import { CHOSEN_CHECKED } from './ds/chosen'
 import { Notice } from './ds/notice'
 
-/** One film: a checkbox over its cover and title, the whole tile its
- * label; marked, it takes the `ink` outline of an Opção (DESIGN.md), and
- * her Nota waits under the grid (`MarkedRatings`). */
+/** Where a marked film's Nota waits, under the grid: its tile links there. */
+const ratingAnchor = (person: string, film: string) => `nota-${person}-${film}`
+
+/** One film: a checkbox on its cover and the title under it, the whole
+ * tile its label; marked, it takes the chosen look (`ds/chosen.ts`,
+ * #1283), and a link under it goes to her Nota under the grid
+ * (`MarkedRatings`), saying the one she chose (#1291). The checkbox sits on
+ * the poster so the title has the tile's whole width. */
 function FilmToggle({
   film,
+  person,
+  marked,
+  rating,
   onToggle,
   dense,
 }: {
   film: SeenCheckFilm
+  person: string
+  marked: boolean
+  rating: string | undefined
   onToggle: (id: string, checked: boolean) => void
   dense: boolean
 }) {
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
-      <label className="flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md p-2xs outline-offset-2 has-checked:outline-2 has-checked:outline-ink has-checked:bg-sunken">
-        <FilmCover
-          poster={film.poster}
-          title={film.title}
-          sizes={
-            dense
-              ? '(min-width: 560px) 96px, 30vw'
-              : '(min-width: 560px) 120px, 45vw'
-          }
-          className="w-full"
-        />
-        <span className="flex items-start gap-xs">
+      <label
+        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-(length:--border-width-stroke) border-transparent p-2xs ${CHOSEN_CHECKED}`}
+      >
+        <span className="relative">
+          <FilmCover
+            poster={film.poster}
+            title={film.title}
+            sizes={
+              dense
+                ? '(min-width: 560px) 96px, 30vw'
+                : '(min-width: 560px) 120px, 45vw'
+            }
+            className="w-full"
+          />
           <input
             type="checkbox"
             name="filme"
             value={film.id}
             onChange={(e) => onToggle(film.id, e.target.checked)}
-            className="mt-[2px] size-4 shrink-0 accent-brand"
+            className="absolute top-xs left-xs size-5 accent-on-brand"
           />
-          {/* No letter spacing, two lines at most (#934): a long title
-           * never spills past its poster. */}
-          <span className="line-clamp-2 min-w-0 text-caption break-words text-fg-2">
-            {SEEN_CHECK.film(film.title, film.year)}
-          </span>
+        </span>
+        {/* Two lines at most (#934), broken between syllables, never
+         * mid-syllable (#1291): a long title never spills past its poster. */}
+        <span className="line-clamp-2 min-w-0 text-caption break-words hyphens-auto text-fg-2 group-has-checked/tile:text-on-brand">
+          {SEEN_CHECK.film(film.title, film.year)}
         </span>
       </label>
+      {marked && (
+        <a
+          href={`#${ratingAnchor(person, film.id)}`}
+          className="inline-flex min-h-touch items-center px-2xs text-caption font-bold text-fg underline underline-offset-2"
+        >
+          {SEEN_CHECK.tileRating(rating)}
+        </a>
+      )}
     </li>
   )
 }
 
 /** The marked films' Notas, after the grid: the shared Escala de nota
  * (#923), "Sem nota" chosen, one per film, in the grid's order (#1226).
- * A tile is too narrow for ten 44px cells. */
-function MarkedRatings({ films }: { films: ReadonlyArray<SeenCheckFilm> }) {
+ * A tile is too narrow for ten 44px cells; each marked tile links to its
+ * scale, and the scale tells the tile the Nota chosen (#1291). */
+function MarkedRatings({
+  films,
+  person,
+  onRate,
+}: {
+  films: ReadonlyArray<SeenCheckFilm>
+  person: string
+  onRate: (id: string, rating: string) => void
+}) {
   if (films.length === 0) return null
   return (
     <div className="flex flex-col gap-lg">
@@ -66,13 +97,22 @@ function MarkedRatings({ films }: { films: ReadonlyArray<SeenCheckFilm> }) {
         {SEEN_CHECK.ratingsLead}
       </p>
       {films.map((film) => (
-        <RatingScale
+        <div
           key={film.id}
-          name={`nota-${film.id}`}
-          label={SEEN_CHECK.rating(SEEN_CHECK.film(film.title, film.year))}
-          none={SEEN_CHECK.noRating}
-          ends={false}
-        />
+          id={ratingAnchor(person, film.id)}
+          className="scroll-mt-lg"
+          onChange={(e) => {
+            const input = e.target as HTMLInputElement
+            onRate(film.id, input.value)
+          }}
+        >
+          <RatingScale
+            name={`nota-${film.id}`}
+            label={SEEN_CHECK.rating(SEEN_CHECK.film(film.title, film.year))}
+            none={SEEN_CHECK.noRating}
+            ends={false}
+          />
+        </div>
       ))}
     </div>
   )
@@ -101,13 +141,24 @@ function PersonGrid({
   kind: TitleKind
 }) {
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
+  const [ratings, setRatings] = useState<Readonly<Record<string, string>>>({})
   const count = person.films.length
   return (
     <details open={open} className="group border-t border-line">
       <summary className="flex min-h-touch cursor-pointer items-center gap-sm font-bold text-fg">
-        {named
-          ? SEEN_CHECK.summary(person.name, count, kind)
-          : SEEN_CHECK.showOwn(count, kind)}
+        {named ? (
+          SEEN_CHECK.summary(person.name, count, kind)
+        ) : (
+          // The link's line says what a tap does, open or folded (#1291).
+          <>
+            <span className="group-open:hidden">
+              {SEEN_CHECK.showOwn(count, kind)}
+            </span>
+            <span className="hidden group-open:inline">
+              {SEEN_CHECK.hideOwn(count, kind)}
+            </span>
+          </>
+        )}
       </summary>
       <PersonForm
         person={person}
@@ -116,6 +167,8 @@ function PersonGrid({
         kind={kind}
         dense={!named}
         marked={marked}
+        ratings={ratings}
+        onRate={(id, rating) => setRatings((was) => ({ ...was, [id]: rating }))}
         onToggle={(id, on) =>
           setMarked((was) => {
             const next = new Set(was)
@@ -135,6 +188,8 @@ type PersonFormProps = {
   fields: Readonly<Record<string, string>>
   dense: boolean
   marked: ReadonlySet<string>
+  ratings: Readonly<Record<string, string>>
+  onRate: (id: string, rating: string) => void
   onToggle: (id: string, checked: boolean) => void
   kind: TitleKind
 }
@@ -185,6 +240,8 @@ function PersonForm({
   action,
   fields,
   marked,
+  ratings,
+  onRate,
   onToggle,
   kind,
   dense,
@@ -219,13 +276,20 @@ function PersonForm({
                 <FilmToggle
                   key={film.id}
                   film={film}
+                  person={person.person}
+                  marked={marked.has(film.id)}
+                  rating={ratings[film.id]}
                   onToggle={onToggle}
                   dense={dense}
                 />
               ))}
             </ul>
           </fieldset>
-          <MarkedRatings films={person.films.filter((f) => marked.has(f.id))} />
+          <MarkedRatings
+            films={person.films.filter((f) => marked.has(f.id))}
+            person={person.person}
+            onRate={onRate}
+          />
           <SendBar busy={busy} marked={marked.size} dense={dense} />
         </>
       )}

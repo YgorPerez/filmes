@@ -97,7 +97,7 @@ Erro \`invalid_usage\` (Sessão errada, marcação desconhecida, Já vi de quem 
 Tudo em \`person\`, com \`action\`. Cada gravação é um commit no repo de dados em nome do Dono e vale já na próxima Recomendação. "dono" é o Dono.
 
 - \`create\` cadastra nome e apelidos (\`name\`, \`aliases\`). Um Dono novo vai com \`owner: true\` e o e-mail do Google dele (\`email\`): é com ele que entra no site e no conector. Enquanto a tela de consentimento do Google estiver em teste, avise que o e-mail também precisa entrar nos usuários de teste dela. \`view\` mostra o que se sabe da Pessoa. A idade de uma criança é o ano em que nasceu, na página dela no app; \`view\` dá \`birthYear\` e \`childAge\`, e a Sessão com ela entre os Presentes liga a Restrição de criança sozinha.
-- Para achar alvos, resolva títulos (\`film\`) e entidades (\`person\`: diretor, roteirista, ator; \`genre\`; \`series\`) com \`search_catalog\`. O \`links\` de uma entidade diz por que elo ela pesa (o \`link\` do Ajuste). Nome ambíguo: pergunte com o ano ou um filme de cada (\`knownFor\`) antes de gravar.
+- Para achar alvos, resolva títulos (\`film\`) e entidades (\`person\`: diretor, roteirista, ator; \`genre\`; \`series\`) com \`search_catalog\`. O \`links\` de uma entidade diz por que elo ela pesa (o elo de \`settings.links\` em Como o app escolhe). Nome ambíguo: pergunte com o ano ou um filme de cada (\`knownFor\`) antes de gravar.
 - As Casas ("Casa da Iara", "Amigos do vôlei") ficam em \`household\`: \`list\` e \`read\` mostram, \`create\` cria com o Dono dentro, \`add_member\` e \`remove_member\` põem e tiram Pessoas, \`services\` lista os streamings do Brasil e \`set_services\` grava os da Casa (os ids que o \`onlyOurs\` do \`recommend\` lê no "só o que temos"), e \`collection_add\` e \`collection_remove\` cuidam da Coleção (os filmes que a Casa tem em disco ou arquivo, que o "só o que temos" também deixa passar). Só um Dono que é membro vê a Casa; o último Dono não sai. Para uma noite "lá em casa" ou com o nome de uma Casa, passe \`household\` ao \`recommend\`: os membros viram os Presentes (se você não der \`attendees\`) e os padrões da Casa valem onde o pedido não diz nada. "Onde a gente parou em Vila Serena?" é \`household\` com \`progress\`; "vimos até o T2E3 juntos" é \`mark_episodes\` pela Casa, que marca também cada membro (\`unmark_episodes\` com o \`marked\` dela desfaz). Uma Sessão de séries com todos os membros já move a Casa sozinha.
 
 ### Questionário
@@ -118,9 +118,9 @@ Dê as seis perguntas ao Dono para ele repassar à Pessoa e colar as respostas:
 
 Ao terminar, diga o que entrou e quais alvos ficaram sem identificação.
 
-### Ajuste
+### Peso de um elo
 
-"Pro Lopo ator não importa", "a Duda vê tudo do diretor que ela gosta": \`action: "adjust"\` com \`link\` (\`director\`, \`writer\`, \`cast\`, \`series\`, \`genre\`, \`cinematography\`, \`producer\`, \`creator\`) e \`level\`. "Não importa" é \`none\` (tira as Evidências do elo); "importa pouco" é \`low\` (metade, uma Força abaixo); "importa muito" é \`high\`; \`normal\` desfaz. O Declarado sobre um ator ou diretor nomeado continua valendo. Confirme o elo e o nível com o Dono antes de gravar.
+"Pro Lopo ator não importa", "a Duda vê tudo do diretor que ela gosta": é o peso do elo em Como o app escolhe da Pessoa. Leia com \`action: "settings"\`, mude só o elo em \`settings.links\` (\`director\`, \`writer\`, \`cast\`, \`cinematography\`, \`producer\`, \`series\`, \`creator\`, \`genre\`) e grave tudo de volta com \`action: "set_settings"\`. "Não importa" é 0 (Não conta: tira as Evidências do elo); "importa pouco" é metade do padrão (Menos); "importa muito" é 1,5 vez o padrão (Mais); 2 vezes é Bem mais; tirar o elo de \`links\` volta ao padrão. O peso só muda quanto a Evidência conta, nunca a Força, e numa Sessão em grupo vale só para as Evidências dela. O Declarado sobre um ator ou diretor nomeado continua valendo. Confirme o elo e o passo com o Dono antes de gravar.
 
 ### Já visto
 

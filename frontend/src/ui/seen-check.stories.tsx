@@ -53,9 +53,15 @@ export const OnTheLink: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByText(SEEN_CHECK.showOwn(5)))
+    // Open, the line says it folds (#1291).
+    await expect(canvas.getByText(SEEN_CHECK.hideOwn(5))).toBeVisible()
     await userEvent.click(
       canvas.getByRole('checkbox', { name: /O Farol de Areia/u }),
     )
+    // The marked tile leads to its Nota (#1291).
+    await expect(
+      canvas.getByRole('link', { name: SEEN_CHECK.tileRating(undefined) }),
+    ).toBeVisible()
     // The shared Escala de nota, under the grid (#1226).
     await expect(
       canvas.getByRole('group', {

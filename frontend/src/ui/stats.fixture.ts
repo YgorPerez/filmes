@@ -375,6 +375,38 @@ export const YEAR: StatsPage = {
   }),
 }
 
+/** A heavy rater's year of 12 films (#1289): most lists have every count
+ * at 1, and the genres run past the first five. */
+export const HEAVY_YEAR: StatsPage = {
+  ...YEAR,
+  stats: {
+    ...YEAR.stats,
+    genres: ranking(
+      [
+        item('Drama', 7, 7.9),
+        item('Suspense', 4, 7.2),
+        item('Comédia', 3, 6.5),
+        item('Romance', 3, 7),
+        item('Crime', 2, 8),
+        item('Guerra', 2, 7.5),
+        item('Mistério', 2, 7.1),
+        item('Animação', 1, 9),
+      ],
+      [item('Drama', 7, 7.9), item('Suspense', 4, 7.2)],
+    ),
+    countries: ranking([item('Brasil', 1, 8), item('Japão', 1, 7)]),
+    languages: EMPTY_RANKING,
+    crew: {
+      ...EMPTY_CREW,
+      directors: ranking([
+        item('Helena Prado', 1, 9),
+        item('Akira Kurosawa', 1, 8),
+      ]),
+    },
+    themes: { tags: EMPTY_RANKING, moods: EMPTY_RANKING },
+  },
+}
+
 /** Bruno's 2023: no Assistida with a date. */
 export const EMPTY_YEAR: StatsPage = {
   ...FULL,

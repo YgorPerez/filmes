@@ -26,6 +26,7 @@ const DEFAULT_VALUES: ChoiceValues = {
 /** A Pessoa at the default. */
 export const AT_DEFAULT: ChoiceSettingsJson = {
   person: 'iara',
+  name: 'Iara',
   values: DEFAULT_VALUES,
   defaults: DEFAULT_VALUES,
   settings: {},
@@ -35,6 +36,7 @@ export const AT_DEFAULT: ChoiceSettingsJson = {
  * critics out and set the cast to a value the steps do not have. */
 export const CHANGED: ChoiceSettingsJson = {
   person: 'iara',
+  name: 'Iara',
   values: {
     ...DEFAULT_VALUES,
     film: { min_rating: 7.5, min_votes: 25_000 },

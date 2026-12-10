@@ -42,7 +42,7 @@ export const You: Story = {
     await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
     // The landing is the page's one `main` (#1060).
     await expect(page.getAllByRole('main')).toHaveLength(1)
-    // Each place once (#1230): what Meu gosto holds (Programas, Ajustes,
+    // Each place once (#1230): what Meu gosto holds (Programas,
     // the Trakt) has no row of its own; eleven rows, not sixteen.
     await expect(page.queryByRole('link', { name: /^Programas/u })).toBeNull()
     await expect(page.queryByRole('link', { name: /^Ajustes/u })).toBeNull()

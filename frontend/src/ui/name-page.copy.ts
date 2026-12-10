@@ -30,20 +30,21 @@ export const NAME_PAGE = {
   rated: (value: number) => `sua nota: ${value} de 10`,
   seen: 'você já viu',
   you: 'Você e este nome',
-  /** The Ajuste's steps in the words of Meu gosto and Como o app escolhe
-   * (#1044, #1060): one vocabulary for both scales. */
-  levels: {
-    none: 'não conta',
-    low: 'menos',
-    normal: 'padrão',
-    high: 'mais',
-  },
-  /** Her Ajuste is per role, for every name (#1232): the page says so
-   * rather than read as set for this one. */
-  adjustments: (name: string, parts: readonly string[]) =>
-    `Seus Ajustes valem para todo nome, não só para ${name}: ${parts.join(' · ')}.`,
-  adjustment: (role: string, level: string) => `${role.toLowerCase()} ${level}`,
-  changeAdjustments: 'Mudar nos Ajustes',
+  /** Her elo weight, as a multiple of the default, in the steps' words of
+   * Como o app escolhe (#1300); a value off the steps as the number. */
+  weight: (factor: number) =>
+    (
+      { 0: 'não conta', 0.5: 'menos', 1.5: 'mais', 2: 'bem mais' } as Record<
+        number,
+        string
+      >
+    )[factor] ?? `${factor.toLocaleString('pt-BR')} vezes o padrão`,
+  /** Her elo weight is per role, for every name (#1232, #1300): the page
+   * says so rather than read as set for this one. */
+  links: (name: string, parts: readonly string[]) =>
+    `Seus pesos valem para todo nome, não só para ${name}: ${parts.join(' · ')}.`,
+  link: (role: string, weight: string) => `${role.toLowerCase()} ${weight}`,
+  changeLinks: 'Mudar em Como o app escolhe',
   statement: (text: string) => `Você disse: “${text}”`,
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',

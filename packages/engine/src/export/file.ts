@@ -9,6 +9,8 @@ import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 export interface ExportFile {
   /** How many Notas went into the file. */
   readonly ratings: number
+  /** How many films went into the file (#1301). */
+  readonly films: number
   /** How many of its films are outside the Catálogo. */
   readonly outsideCatalog: number
   /** The file, as UTF-8 text. */

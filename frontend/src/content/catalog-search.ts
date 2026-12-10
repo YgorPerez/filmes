@@ -3,7 +3,7 @@ import { ownerMiddleware, requireOwner } from './owner'
 
 /** What a Catálogo search field may look for: films only (Parecido com,
  * Outro filme), people only (Com, #650), or films and the entities a
- * Declarado, Veto or Ajuste targets (the Pessoa's page). */
+ * Declarado or Veto targets (the Pessoa's page). */
 export type CatalogScope = 'films' | 'people' | 'all'
 
 const SCOPES: readonly CatalogScope[] = ['films', 'people', 'all']

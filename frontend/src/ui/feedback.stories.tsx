@@ -1,7 +1,7 @@
 // The Feedback form of a Session: as it opens, with a Catálogo search, with
 // "outro filme" picked, refused, unknown and without the engine.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { parseFeedback } from '#/content/feedback-form'
 import type { FeedbackPage } from '#/platform/feedback'
 import { FEEDBACK } from './feedback.copy'
@@ -303,14 +303,16 @@ export const ConfirmClose: Story = {
     await expect(
       canvas.getByRole('dialog', { name: FEEDBACK.form.confirm }),
     ).toBeVisible()
-    await expect(bar).not.toBeVisible()
+    await waitFor(() => expect(bar).not.toBeVisible())
     await userEvent.click(
       canvas.getByRole('button', { name: FEEDBACK.form.confirmBack }),
     )
     await expect(
       canvas.queryByRole('dialog', { name: FEEDBACK.form.confirm }),
     ).toBeNull()
-    await expect(bar).toBeVisible()
+    // The bar comes back on the dialog's close event, a render after it
+    // leaves the tree.
+    await waitFor(() => expect(bar).toBeVisible())
   },
 }
 
@@ -349,9 +351,16 @@ export const Correcting: Story = {
     await expect(
       canvas.getByRole('button', { name: FEEDBACK.form.correctSubmit }),
     ).toBeVisible()
+    const copy = canvas.getByRole('button', { name: 'Copiar link de Quim' })
+    await expect(copy).toBeVisible()
+    // The bar ends the page: nothing after it sits under it (#1298).
+    const bar = canvasElement.querySelector('[data-action-bar]')
     await expect(
-      canvas.getByRole('button', { name: 'Copiar link de Quim' }),
-    ).toBeVisible()
+      bar !== null &&
+        Boolean(
+          copy.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+    ).toBe(true)
   },
 }
 

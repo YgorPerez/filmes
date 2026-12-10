@@ -37,7 +37,7 @@ describe('the bar by Recomendar (#272)', () => {
       .getAllByText(/nada lento/u)
       .find((el) => el.closest('[data-action-bar]')) as HTMLElement
     expect(bar.textContent).toBe(
-      'Iara · leve · até 2h · parecidos com tt9001904 · nada lento · nada violento · nada triste · com criança de 7 anos · entre 1990 e 1999 · idioma original: pt · sem “aranha” · lista de 3 · pelo gosto de uma Pessoa',
+      'Para Iara · leve · até 2h · parecidos com tt9001904 · nada lento · nada violento · nada triste · com criança de 7 anos · entre 1990 e 1999 · idioma original: pt · sem “aranha” · lista de 3 · pelo gosto de uma Pessoa',
     )
     const user = userEvent.setup({ delay: null })
     await onSheet(user, [
@@ -49,14 +49,17 @@ describe('the bar by Recomendar (#272)', () => {
     )
     // "Só filmes que ninguém viu" is the default: the bar says it off (#996).
     await openAdjust(user)
-    await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
+    await user.click(screen.getByRole('radio', { name: copy.unseenToo }))
     expect(bar.textContent).toContain('nada triste · já vistos também')
   })
 
   it('says só de a Clima (#444)', async () => {
     const { user } = show()
     await onSheet(user, [['tenso', 1]])
-    expect(screen.getByText(/só tenso/u).textContent).toContain('só tenso')
+    const bar = screen
+      .getAllByText(/só tenso/u)
+      .find((el) => el.closest('[data-action-bar]'))
+    expect(bar?.textContent).toContain('só tenso')
   })
 
   it('says só das listas (#504)', async () => {
@@ -152,12 +155,8 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
   })
 
   it('says a child with no age, and names an included genre (#1040, #1239)', async () => {
-    const { user } = show()
-    await openAdjust(user)
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: copy.child }),
-      copy.childNoAge,
-    )
+    showDraft({ fields: { attendees: ['bruno'], child: 0 }, reading: null })
+    const user = userEvent.setup({ delay: null })
     await onSheet(user, [['Drama', 1]])
     expect(screen.getByText(`${copy.alone} · com criança · Drama`)).toBeTruthy()
   })

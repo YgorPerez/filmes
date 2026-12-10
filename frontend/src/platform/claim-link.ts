@@ -16,8 +16,11 @@ import {
   type Engine,
   type GoogleIdentity,
 } from '@filmes/engine'
-import { CLAIM_PATH, claimPagePath } from '#/content/claim-link-address'
-import { MY_TASTE } from '#/content/paths'
+import {
+  CLAIM_PATH,
+  CLAIMED_HOME,
+  claimPagePath,
+} from '#/content/claim-link-address'
 import { appLinkEngine, logEngineError } from './engine'
 import { serverEnv } from './server-env'
 import { signingKey } from './session-link'
@@ -90,7 +93,8 @@ export const claimsFromEngine = (engine: Engine, database: string) => ({
     claimWithLink(chave, identity, engine, database),
 })
 
-/** Where the login goes after a claim: her own page, signed in as the
+/** Where the login goes after a claim: her own page, with the invite to
+ * bring her taste (#1295), signed in as the
  * account (`account`), or back to the link's page with the reason. A link
  * that stopped working shows why by itself. */
 export function claimLanding(
@@ -103,7 +107,7 @@ export function claimLanding(
     return { location: '/entrar?recusa=indisponivel', account: null }
   if (done.kind === 'account')
     return {
-      location: MY_TASTE,
+      location: CLAIMED_HOME,
       account: done.account,
       email: done.login.email,
     }

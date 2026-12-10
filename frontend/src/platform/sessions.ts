@@ -54,6 +54,7 @@ import {
   draftOf,
   parseSessionEdit,
   parseSessionRequest,
+  presetChildAge,
   type SessionRequestForm,
   type SessionRequestRefusal,
 } from '#/content/session-request'
@@ -673,10 +674,23 @@ async function applyPreset(
   const token = notes.remember({
     warnings: [],
     addition: null,
-    form: preset ? mergeReadFields(draft, preset.fields) : draft,
+    form: preset ? withPreset(form, draft, preset.fields) : draft,
     reading: notes.recall(field(form, 'nota'))?.reading,
   })
   return seeOther(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
+}
+
+/** `draft` with the Programa on top; a child Programa keeps the child's
+ * age the form had (#1276), not its own L. */
+const withPreset = (
+  form: FormData,
+  draft: Partial<SessionRequestForm>,
+  fields: Parameters<typeof mergeReadFields>[1],
+): Partial<SessionRequestForm> => {
+  const merged = mergeReadFields(draft, fields)
+  return typeof fields.child === 'number'
+    ? { ...merged, child: presetChildAge(form, fields.child) }
+    : merged
 }
 
 /** The search redirects without putting the request's fields in the URL. */

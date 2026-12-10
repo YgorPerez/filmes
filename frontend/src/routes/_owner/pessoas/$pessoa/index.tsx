@@ -1,5 +1,4 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { moved, MOVED_TO } from '#/content/moved'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readPersonPage, readShows } from '#/content/people'
@@ -57,10 +56,8 @@ function PersonRoute() {
           name={page?.name}
           panel={stremio}
           answer={said}
+          folded={page?.childAge != null}
         />
-      }
-      previewAdjustment={(link, level) =>
-        readAdjustmentPreview({ data: { person: pessoa, link, level } })
       }
     />
   )

@@ -9,7 +9,7 @@ export const PRESENT_CHILD_COPY = {
     `por causa de ${name}. Desmarque para hoje não ter limite de idade.`,
   /** Why the age is one less than this year's birthday gives (#1212). */
   born: (year: number, age: number) =>
-    `Nasceu em ${year}: conta ${age} anos o ano todo, a idade que já fez com certeza, para não abrir uma classificação antes do aniversário.`,
+    `Nasceu em ${year}: conta ${age} anos até o fim do ano.`,
   /** The Restrições' select while the box shows (#1212). */
   select: {
     label: 'Criança',

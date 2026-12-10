@@ -18,7 +18,7 @@ const KINDS = [
   'stated',
   'watchlist',
   'vetoes',
-  'adjustments',
+  'links',
   'groupPicks',
   'programs',
   'episodes',

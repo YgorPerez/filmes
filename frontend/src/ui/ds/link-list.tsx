@@ -23,10 +23,14 @@ export interface LinkListItem {
 export function LinkList({
   title,
   items,
+  children,
 }: {
   /** The group's name, a heading over the rows. */
   title?: string
   items: readonly LinkListItem[]
+  /** Rows after the links, each its own `<li>` (a row that is a button,
+   * "Instalar o app"). */
+  children?: ReactNode
 }) {
   return (
     <section className="font-ui text-fg">
@@ -45,6 +49,7 @@ export function LinkList({
             <LinkRow item={item} />
           </li>
         ))}
+        {children}
       </ul>
     </section>
   )

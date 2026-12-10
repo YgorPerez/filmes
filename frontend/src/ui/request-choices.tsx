@@ -15,8 +15,9 @@ import { SESSIONS } from './sessions.copy'
 // o pedido (#933, map #919), in one card (#1157, map #1151): Filme ou
 // série as a toggle at its top, then three groups of chips, each under its
 // own small title (#1166): the Programas, each with what it marks under
-// it; the Climas, with "Salvar como Programa" last; and the time. The three
-// are the same pill, marked the same way. A redo keeps the list's kind
+// it; the Climas; and the time. The three are the same pill, marked the
+// same way. "Salvar como Programa" closes the card, apart from the Climas'
+// chips (#1298): it saves the Climas and the Restrições, not a Clima. A redo keeps the list's kind
 // (#512), so the edit shows it in words, without a choice.
 
 const KINDS = (Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => ({
@@ -55,16 +56,13 @@ function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
 /** A group's title inside the card: a step under a section's. */
 export const CHOICE_TITLE = 'font-display text-field-label'
 
-/** The Climas' group: its title and lead, a chip each, then "Salvar como
- * Programa". */
+/** The Climas' group: its title and lead, a chip each. */
 function Moods({
   moods,
   chosen,
-  save,
 }: {
   moods: readonly string[]
   chosen: readonly string[] | undefined
-  save: ReactNode
 }) {
   const { form } = SESSIONS
   const checked = new Set(chosen)
@@ -87,7 +85,6 @@ function Moods({
             {mood}
           </Option>
         ))}
-        {save}
       </div>
     </div>
   )
@@ -115,7 +112,7 @@ export function RequestChoices({
   sliders: readonly PanelSlider[]
   /** The Programas' chips, a group before the Climas'. */
   programs?: ReactNode
-  /** "Salvar como Programa", the Climas' last chip. */
+  /** "Salvar como Programa", the card's end. */
   save?: ReactNode
   /** "Quanto tempo vocês têm?", the card's last group. */
   time?: ReactNode
@@ -141,9 +138,10 @@ export function RequestChoices({
           <div className="flex flex-wrap gap-x-sm gap-y-md">{programs}</div>
         </div>
       )}
-      <Moods moods={chipMoods(sliders, moods)} chosen={chosen} save={save} />
+      <Moods moods={chipMoods(sliders, moods)} chosen={chosen} />
       {children}
       {time}
+      {save}
     </section>
   )
 }

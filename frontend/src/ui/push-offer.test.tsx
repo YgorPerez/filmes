@@ -227,7 +227,7 @@ const VIEW: SessionLinkView = {
   selected: TEO,
   shelf: [],
   films: [film('tt1', 'yes'), film('tt2', 'no')],
-  left: [],
+  left: { no: [], seen: [] },
   questions: 0,
 }
 

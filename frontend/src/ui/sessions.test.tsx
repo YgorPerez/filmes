@@ -27,6 +27,7 @@ import { SESSIONS } from './sessions.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 import { TEO } from './seen-check.fixture'
 import { SESSION_QR } from './session-link.copy'
+import { VOTES } from './session-votes.copy'
 
 afterEach(() => {
   cleanup()
@@ -346,6 +347,18 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
       screen.queryByRole('link', { name: SESSIONS.session.vote }),
     ).toBeNull()
   })
+
+  it('says Mudar votos in the head once she voted (#1288)', () => {
+    const voteLink = '/participar/votar?sessao=x&presente=bruno&mudar=true'
+    render(<SessionScreen page={{ ...PAGE, voteLink, voted: true }} />)
+    expect(screen.getByRole('link', { name: VOTES.revote })).toHaveProperty(
+      'href',
+      `http://localhost:3000${voteLink}`,
+    )
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.vote }),
+    ).toBeNull()
+  })
 })
 
 describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
@@ -589,7 +602,9 @@ describe('a Session’s page, its warnings (#1036)', () => {
         }}
       />,
     )
-    expect(screen.getAllByText(/Sem capas e sinopses agora/u)).toHaveLength(1)
+    expect(
+      screen.getAllByText(/Sem capas e sinopses por enquanto/u),
+    ).toHaveLength(1)
     expect(screen.queryByText(/FILMES_/u)).toBeNull()
   })
 })
@@ -741,7 +756,7 @@ describe('a Session’s page, an acrescentar all understood', () => {
 })
 
 describe('a Session’s page, an acrescentar only noted and a told Session', () => {
-  it('says an acrescentar with nothing understood was only noted', () => {
+  it('says in one line that Enviar assim only noted the acrescentar', () => {
     render(
       <SessionScreen
         page={{
@@ -756,11 +771,13 @@ describe('a Session’s page, an acrescentar only noted and a told Session', () 
         notice="anotada"
       />,
     )
-    const [, addition] = screen.getAllByRole('status')
+    // One line, only what happened (#1293): no word on stars nobody gave.
+    const [addition, ...rest] = screen.getAllByRole('status')
     expect(addition!.textContent).toBe(
-      'Você acrescentou “a Iara odeia terror”. ' +
-        'Deixei “Iara odeia terror” só como anotação. ' +
-        'Para guardar um gosto, vá à página da Pessoa.',
+      '“a Iara odeia terror” ficou como anotação; a lista não mudou.',
+    )
+    expect(rest.map((status) => status.textContent)).not.toContainEqual(
+      SESSIONS.session.notices.anotada,
     )
   })
 

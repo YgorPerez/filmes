@@ -19,7 +19,7 @@ export const truthy = (value: unknown): boolean => {
 
 /** A JSON string as it is, anything else as `""` (Python's `x or ""` on a
  * field that should be a string). */
-export const text = (value: unknown): string =>
+export const jsonText = (value: unknown): string =>
   typeof value === 'string' ? value : ''
 
 /** A JSON array as it is, anything else as `[]`. */

@@ -64,7 +64,7 @@ async function send(page: Page, id: string, done: string, says: string) {
 /** The note on keeping the marks shows once the page has hydrated: a click
  * before that is lost when the machine is busy. */
 const hydrated = (page: Page) =>
-  expect(page.getByText('fica guardado neste navegador')).toBeVisible()
+  expect(page.getByText('ficam salvas neste navegador')).toBeVisible()
 
 const cards = (page: Page) => page.getByRole('article')
 /** Opens a closed card's fold (#934): the stars, Nunca mais, reveria and
@@ -128,7 +128,7 @@ async function expectMarksBack(page: Page, info: TestInfo) {
   await expect(
     card(page, 3).getByRole('button', { name: '4 de 5' }),
   ).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('fica guardado neste navegador')).toBeVisible()
+  await expect(page.getByText('ficam salvas neste navegador')).toBeVisible()
   await snap(page, info, 'cartaz-marcado')
 }
 
@@ -428,7 +428,7 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
   expect(imdb).toMatch(/^tt\d+$/)
   await snap(page, info, 'cartaz-escuro')
 
-  await send(page, id, 'anotada', 'Estrelas e comentários')
+  await send(page, id, 'anotada', 'A lista não mudou')
   await expect(page.getByText('Saiu da prateleira:')).toHaveCount(0)
   // The stars it was given fill its controls, never a second row (#272).
   await expect(

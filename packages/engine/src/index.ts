@@ -169,6 +169,12 @@ export {
 } from './export/export.ts'
 export { IMDB_HEADER } from './export/imdb.ts'
 export {
+  exportFilmList,
+  type FilmListExport,
+  type FilmListExportInput,
+} from './export/letterboxd-list.ts'
+export { sendAllToTrakt, type TraktSendResult } from './export/trakt.ts'
+export {
   exportMyData,
   type MyData,
   type MyDataInput,
@@ -701,7 +707,6 @@ export { Weights } from './runtime/Weights.ts'
 export { num, numOrNull, text, textOrNull } from './sqlite/row.ts'
 export {
   kindOf,
-  levelOf,
   LINK_PREDICATE,
   linkOf,
   targetOf,
@@ -812,7 +817,6 @@ export {
 export type { WatchlistEntry } from './people/watchlist.ts'
 export { personWatchlistOf, type WatchlistMark } from './people/watchlist-of.ts'
 export {
-  adjustmentJson,
   openQuestionJson,
   personCreate,
   personReport,
@@ -827,7 +831,6 @@ export {
   type PersonServices,
   type PersonWriteError,
   type WrittenBy,
-  type AdjustmentJson,
   type NewPersonInput,
   type OpenQuestionJson,
   type PersonSummary,
@@ -899,8 +902,6 @@ export {
   type StremioFilm,
 } from './stremio/catalogs.ts'
 export {
-  adjustmentId,
-  DB_LEVELS,
   DB_LINKS,
   DB_REACTIONS,
   DB_TAG_GROUPS,
@@ -954,14 +955,10 @@ export {
   type WatchProviders,
 } from './sources/WatchProviders.ts'
 export {
-  personAdjust,
   personQuestions,
   personSkip,
   personVeto,
   tagGroupLabel,
-  type AdjustInput,
-  type AdjustResult,
-  type NormalAdjustmentJson,
   type QuestionsResult,
   type SkipInput,
   type SkipResult,
@@ -970,11 +967,11 @@ export {
 } from './people/taste.ts'
 export {
   PREVIEW_SIZE,
-  previewAdjustment,
-  type AdjustmentPreview,
-  type AdjustmentPreviewFilm,
-  type AdjustmentPreviewInput,
-} from './people/adjustment-preview.ts'
+  previewLinkWeight,
+  type LinkWeightPreview,
+  type LinkWeightPreviewFilm,
+  type LinkWeightPreviewInput,
+} from './people/link-weight-preview.ts'
 export { type NeverAgainVeto } from './people/never-again.ts'
 export {
   personRemove,

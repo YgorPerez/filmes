@@ -70,10 +70,10 @@ export const BILLBOARD = {
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
-  /** What "1 de 2 com motivo" counts, in the key and the card's hint
+  /** What "motivo para 1 dos 2" counts, in the key and the card's hint
    * (#1093). */
   coverageLegend: (kind: TitleKind = 'film', each = false) =>
-    `"1 de 2 com motivo": quantos Presentes têm algo dito ou avaliado por eles (uma Nota, um Declarado) que leva a ${each ? `cada ${NOUN[kind].one}` : NOUN[kind].this}.`,
+    `"motivo para 1 dos 2": quantos Presentes já disseram ou avaliaram algo (uma Nota, um Declarado) que leva a ${each ? `cada ${NOUN[kind].one}` : NOUN[kind].this}.`,
   coverageLabel: (coverage: string, hint: string) => `${coverage}: ${hint}`,
   /** The dots in words, in the same hint. */
   dotsLegend:
@@ -128,7 +128,7 @@ export const BILLBOARD = {
     /** The Presentes with no Nota prevista yet (#1093): too few taste
      * neighbours rated the film. Said once for all of them (#1228). */
     predictedNone: (names: string) =>
-      `${names}: ninguém de gosto parecido deu nota`,
+      `${names}: ninguém de gosto parecido viu ainda`,
     why: 'Por que cada um vai gostar',
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
@@ -239,7 +239,7 @@ export const BILLBOARD = {
     /** The acrescentar's words the reading did not take (#272): the
      * Cartaz is not redone until the Dono decides. */
     unread: (words: readonly string[]) =>
-      `Não entendi ${quoted(words)}. Enviar assim deixa isso só como anotação.`,
+      `Não entendi ${quoted(words)}. Se enviar assim, fica só como anotação.`,
     /** The acrescentar's list filters (#1073): it does not apply them, Editar
      * o pedido does, filled with them (#1221). The words it did not take
      * follow. */
@@ -250,14 +250,14 @@ export const BILLBOARD = {
       [
         `Entendi ${quoted(filters)}, mas filtro só vale no pedido.`,
         words.length > 0 && `Não entendi ${quoted(words)}.`,
-        'Enviar assim deixa isso só como anotação.',
+        'Se enviar assim, fica só como anotação.',
       ]
         .filter((part): part is string => typeof part === 'string')
         .join(' '),
     editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
-    kept: 'O que você marcar fica guardado neste navegador, mesmo trocando de aba.',
+    kept: 'Suas marcas ficam salvas neste navegador até você enviar.',
     noScript: 'Para enviar as marcações, ative o JavaScript.',
     /** What was marked, in a sentence: "1 Trocar, 1 Já vi e estrelas em
      * 2 filmes". Empty with nothing marked. */

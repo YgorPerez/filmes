@@ -1677,6 +1677,16 @@ exports[`the whole output, as recorded > Ajustes, a Declarado on an entity and a
         ],
         "bruno": [
           {
+            "contribution": 0.1129,
+            "date": "2024-11-02",
+            "factId": "notas:e78298af7f4a",
+            "kind": "rating",
+            "person": "bruno",
+            "source": "Letterboxd do Bruno",
+            "strength": "moderate",
+            "text": "deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo",
+          },
+          {
             "contribution": 0.075,
             "date": "2026-11-20",
             "factId": "arestas:b6564b1cd38a",
@@ -1685,16 +1695,6 @@ exports[`the whole output, as recorded > Ajustes, a Declarado on an entity and a
             "source": "Wikidata",
             "strength": "weak",
             "text": "com Rita Lobo no elenco, como 1 filme a que deu nota alta: Ponte Aérea (2016)",
-          },
-          {
-            "contribution": 0.0565,
-            "date": "2024-11-02",
-            "factId": "notas:e78298af7f4a",
-            "kind": "rating",
-            "person": "bruno",
-            "source": "Letterboxd do Bruno",
-            "strength": "weak",
-            "text": "deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo",
           },
         ],
       },
@@ -1713,7 +1713,7 @@ exports[`the whole output, as recorded > Ajustes, a Declarado on an entity and a
       "title": "Voo Noturno",
       "utility": {
         "ana": null,
-        "bruno": 0.53,
+        "bruno": 0.5431,
       },
       "year": 2021,
     },
@@ -4852,6 +4852,15 @@ exports[`the whole output, as recorded > Ajustes, a Declarado on an entity and a
     "name": "default",
   },
   "satisfaction": {},
+  "settings": {
+    "links": {
+      "bruno": {
+        "cast": 0.25,
+        "director": 0,
+        "writer": 1.2,
+      },
+    },
+  },
   "vetoes": [],
   "warnings": [
     "TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse",

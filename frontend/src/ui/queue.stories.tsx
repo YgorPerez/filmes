@@ -96,6 +96,16 @@ export const Waiting: Story = {
     await expect(
       within(canvasElement).getByRole('region', { name: 'Vento Norte (2020)' }),
     ).toBeVisible()
+    // With no suggestion, the search is open and asks the question (#1292).
+    const lost = within(
+      within(canvasElement).getByRole('region', {
+        name: 'Filme Perdido (2001)',
+      }),
+    )
+    await expect(lost.getByText(QUEUE.which)).toBeVisible()
+    await expect(
+      lost.getByRole('form', { name: 'Confirmar Filme Perdido (2001)' }),
+    ).toBeVisible()
   },
 }
 

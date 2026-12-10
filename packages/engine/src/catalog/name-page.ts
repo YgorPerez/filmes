@@ -1,14 +1,22 @@
 // The name page (#474): a director's, writer's, actor's, cinematographer's
 // or producer's films in the Catálogo, one list per role, newest first.
-// For whoever looks, her Nota and Já visto on each film, and her Ajuste on
-// the name's roles and what she said of the name, read only.
+// For whoever looks, her Nota and Já visto on each film, and her elo weight
+// of Como o app escolhe on the name's roles (#1300) and what she said of the
+// name, read only.
 
 import { Effect } from 'effect'
 import { cachedRead } from '../runtime/ResultCache.ts'
 import { imdbRatingLabel, votesText } from '../billboard/model.ts'
-import type { Level } from '../evidence/strength.ts'
+import { DataStore } from '../data/DataStore.ts'
+import { readPersonBySlug } from '../people/people.ts'
+import {
+  defaultValues,
+  foldAdjustments,
+  valuesOf,
+} from '../recommendation/choice-settings.ts'
+import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { levelOf, LINK_PREDICATE } from '../sqlite/vocabulary.ts'
+import { LINK_PREDICATE } from '../sqlite/vocabulary.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import {
   Sqlite,
@@ -65,13 +73,15 @@ export interface NameRoleFilms {
   readonly films: ReadonlyArray<NameFilm>
 }
 
-/** What the viewer set about the name: her Ajuste on its roles (only
- * those not "normal") and her Declarados on it. */
+/** What the viewer set about the name: her elo weight on its roles, as a
+ * factor of the default (only those off it; #1300), and her Declarados on
+ * it. */
 export interface NamePageViewer {
   readonly person: string
-  readonly adjustments: ReadonlyArray<{
+  readonly links: ReadonlyArray<{
     readonly role: NameRole
-    readonly level: Level
+    /** Her weight over the default: 0 is Não conta, 0.5 Menos, 1.5 Mais. */
+    readonly factor: number
   }>
   readonly statements: ReadonlyArray<{
     readonly text: string
@@ -135,19 +145,37 @@ const rolesOf = (rows: ReadonlyArray<Row>, viewer: boolean): NameRoleFilms[] =>
     return films.length === 0 ? [] : [{ role, films }]
   })
 
+/** Her elo weights over the defaults, by elo: 1 is the default. Nothing
+ * when her file is gone. */
+const linkFactors = (
+  person: string,
+): Effect.Effect<ReadonlyMap<string, number>, never, Environment | DataStore> =>
+  Effect.gen(function* () {
+    const defaults = defaultValues((yield* Environment).weights)
+    const found = yield* readPersonBySlug(person).pipe(
+      Effect.orElseSucceed(() => null),
+    )
+    if (found === null) return new Map()
+    const values = valuesOf(
+      defaults,
+      foldAdjustments(defaults, found.settings, found.adjustments),
+    )
+    return new Map(
+      Object.entries(values.links).map(([link, weight]) => {
+        const base = defaults.links[link] ?? 0
+        return [link, base === 0 ? 1 : Math.round((weight / base) * 100) / 100]
+      }),
+    )
+  })
+
 const viewerOf = (
   db: Connection,
   id: string,
   person: string,
   roles: ReadonlyArray<NameRoleFilms>,
+  factors: ReadonlyMap<string, number>,
 ): Effect.Effect<NamePageViewer, SqliteError> =>
   Effect.gen(function* () {
-    const levels = new Map(
-      (yield* db.all(
-        'SELECT elo, nivel FROM ajustes WHERE pessoa = ?',
-        person,
-      )).map((row) => [text(row, 'elo'), levelOf(text(row, 'nivel'))] as const),
-    )
     const statements = yield* db.all(
       `SELECT texto, data, fonte FROM declarados
         WHERE pessoa = ? AND alvo = ? ORDER BY data, fato_id`,
@@ -156,11 +184,9 @@ const viewerOf = (
     )
     return {
       person,
-      adjustments: roles.flatMap(({ role }) => {
-        const level = levels.get(LINK_PREDICATE[role])
-        return level === undefined || level === 'normal'
-          ? []
-          : [{ role, level }]
+      links: roles.flatMap(({ role }) => {
+        const factor = factors.get(role) ?? 1
+        return factor === 1 ? [] : [{ role, factor }]
       }),
       statements: statements.map((s) => ({
         text: text(s, 'texto'),
@@ -174,9 +200,17 @@ const viewerOf = (
  * Catálogo or one with no film in any of `NAME_ROLES` (a genre). */
 const computeNamePage = (
   request: NamePageRequest,
-): Effect.Effect<NamePage, EngineError | SqliteError, Sqlite> =>
+): Effect.Effect<
+  NamePage,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
+    const factors =
+      request.viewer === undefined
+        ? new Map<string, number>()
+        : yield* linkFactors(request.viewer)
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const entity = yield* db.get(
@@ -197,7 +231,7 @@ const computeNamePage = (
           viewer:
             request.viewer === undefined
               ? null
-              : yield* viewerOf(db, request.id, request.viewer, roles),
+              : yield* viewerOf(db, request.id, request.viewer, roles, factors),
         }
       }),
     )

@@ -21,7 +21,6 @@ import { readPeople } from './people.ts'
 import { DELETE_WATCHLIST, insertWatchlist } from './watchlist.ts'
 import {
   items,
-  type Adjustment,
   type GroupPick,
   type OpenQuestion,
   type Person,
@@ -34,7 +33,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
-/** An Ajuste's elo, as the database keeps it. */
+/** An elo, as the database keeps it (`predicado` of `arestas`). */
 export const DB_LINKS: Readonly<Record<Link, string>> = {
   director: 'diretor',
   writer: 'roteiro',
@@ -44,13 +43,6 @@ export const DB_LINKS: Readonly<Record<Link, string>> = {
   cinematography: 'fotografia',
   producer: 'produtor',
   creator: 'criador',
-}
-
-/** An Ajuste's nível, as the database keeps it. */
-export const DB_LEVELS: Readonly<Record<Adjustment['level'], string>> = {
-  none: 'nada',
-  low: 'pouco',
-  high: 'muito',
 }
 
 /** A Declarado's or a Relato's reaction, as the database keeps it. */
@@ -103,15 +95,6 @@ export const ratingKindFromDb = (value: unknown): Kind | null =>
 
 export const vetoId = (slug: string, veto: Veto): string =>
   factId('vetos', slug, dbTarget(veto.target), veto.text, veto.date)
-
-export const adjustmentId = (slug: string, adjustment: Adjustment): string =>
-  factId(
-    'ajustes',
-    slug,
-    DB_LINKS[adjustment.link],
-    DB_LEVELS[adjustment.level],
-    adjustment.date,
-  )
 
 /** Does not change with the count or the date: the same question skipped
  * again keeps its id. */
@@ -223,7 +206,7 @@ const byCodePoint = (a: string, b: string): number => {
   return x.length - y.length
 }
 
-/** The `pessoas` row and the frontmatter lists: apelidos, Vetos, Ajustes,
+/** The `pessoas` row and the frontmatter lists: apelidos, Vetos,
  * open questions. */
 const insertFrontmatter = (db: Connection, person: Person) =>
   Effect.gen(function* () {
@@ -250,15 +233,6 @@ const insertFrontmatter = (db: Connection, person: Person) =>
         veto.label,
         veto.text,
         veto.date,
-      )
-    for (const adjustment of person.adjustments)
-      yield* db.run(
-        'INSERT INTO ajustes (fato_id, pessoa, elo, nivel, data) VALUES (?, ?, ?, ?, ?)',
-        adjustmentId(slug, adjustment),
-        slug,
-        DB_LINKS[adjustment.link],
-        DB_LEVELS[adjustment.level],
-        adjustment.date,
       )
     for (const question of person.openQuestions)
       yield* db.run(
@@ -419,7 +393,6 @@ const deleteRows = (db: Connection, slug: string | null) => {
       DELETE_WATCHLIST(slug !== null),
       ...[
         'vetos',
-        'ajustes',
         'perguntas_abertas',
         'relatos',
         'escolhas_de_grupo',

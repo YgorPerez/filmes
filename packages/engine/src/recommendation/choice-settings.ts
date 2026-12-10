@@ -7,12 +7,18 @@
 //
 // Her file keeps only the values off the default (`settings:` in her
 // frontmatter), so a value she never touched follows the config. In a
-// group the minimums take the strictest Presente and the weights and
-// bonuses the mean; a Presente who set nothing counts with the defaults.
-// The ranking runs on the config with the merged values in place, and the
-// Session's version records the merged values off the default.
+// group the minimums take the strictest Presente and the bonuses the mean;
+// a Presente who set nothing counts with the defaults. The elo weights are
+// not merged: each Presente's apply only to her own Evidências (#1300), as
+// the old Ajuste did. The ranking runs on the config with the merged values
+// in place, and the Session's version records what it used off the default.
+//
+// The old Ajuste (`adjustments:`, map #454) is folded into the elo weights
+// (#1300): `none` is Não conta (0), `low` half the weight, `high` 1.5 times
+// it, over what she set for the elo. Her file keeps it until it is next
+// saved, when `settings.links` takes its place.
 
-import type { Link } from '../evidence/strength.ts'
+import type { Level, Link } from '../evidence/strength.ts'
 import { pyFloat, pyInt } from '../compat/fact-id.ts'
 import type { YamlMapping, YamlValue } from '../data/yaml.ts'
 import type { Weights } from '../runtime/Weights.ts'
@@ -59,6 +65,16 @@ export interface ChoiceSettings {
   readonly film?: Partial<Minimums>
   readonly show?: Partial<Minimums>
   readonly links?: Readonly<Record<string, number>>
+  readonly bonuses?: Partial<Record<Bonus, number>>
+}
+
+/** What a list used off the default (#1300), as its Session's version
+ * records it: the merged minimums and bonuses, and each Presente's elo
+ * weights by her slug. */
+export interface UsedSettings {
+  readonly film?: Partial<Minimums>
+  readonly show?: Partial<Minimums>
+  readonly links?: Readonly<Record<string, Readonly<Record<string, number>>>>
   readonly bonuses?: Partial<Record<Bonus, number>>
 }
 
@@ -121,7 +137,9 @@ const mean = (values: ReadonlyArray<number>) =>
   round(values.reduce((sum, value) => sum + value, 0) / values.length)
 
 /** The values of a group: the strictest minimums (the highest) and the
- * mean of the weights and bonuses. One Pessoa's are hers. */
+ * mean of the bonuses; one Pessoa's are hers. The elo weights are each
+ * Presente's own (#1300, `linksOffDefault`), so here they stay the
+ * defaults. */
 export const mergeValues = (
   defaults: ChoiceValues,
   each: ReadonlyArray<ChoiceValues>,
@@ -134,12 +152,7 @@ export const mergeValues = (
   return {
     film: strictest('film'),
     show: strictest('show'),
-    links: Object.fromEntries(
-      Object.keys(defaults.links).map((link) => [
-        link,
-        mean(each.map((v) => v.links[link] ?? 0)),
-      ]),
-    ),
+    links: defaults.links,
     bonuses: Object.fromEntries(
       BONUSES.map((bonus) => [bonus, mean(each.map((v) => v.bonuses[bonus]))]),
     ) as Record<Bonus, number>,
@@ -176,11 +189,12 @@ export const offDefault = (
 }
 
 /** Whether the settings say nothing (every value the default). */
-export const isEmpty = (settings: ChoiceSettings) =>
+export const isEmpty = (settings: ChoiceSettings | UsedSettings) =>
   Object.keys(settings).length === 0
 
 /** The config with `values` in place, for a list of `kind`: the Candidate
- * minimums of that kind, the elos' weights and the bonuses. */
+ * minimums of that kind and the bonuses. The elos' weights go to the round
+ * by Presente (`linksOffDefault`), not here. */
 export const weightsWith = (
   weights: Weights,
   values: ChoiceValues,
@@ -191,10 +205,6 @@ export const weightsWith = (
     ...weights.catalog,
     min_imdb_rating: values[kind].min_rating,
     min_votes: values[kind].min_votes,
-  },
-  path: {
-    ...weights.path,
-    weight: { ...weights.path.weight, ...values.links },
   },
   imdb_rating: { ...weights.imdb_rating, weight: values.bonuses.imdb_rating },
   awards: { ...weights.awards, weight: values.bonuses.awards },
@@ -268,4 +278,46 @@ export const encodeSettings = (settings: ChoiceSettings): YamlMapping =>
           ),
         ),
       ]),
+  )
+
+/** What the old Ajuste's level does to the elo's weight (#1300). */
+const LEGACY_LEVEL_FACTOR: Readonly<Record<Exclude<Level, 'normal'>, number>> =
+  { none: 0, low: 0.5, high: 1.5 }
+
+/** An old Ajuste, as her file may still keep it. */
+export interface LegacyAdjustment {
+  readonly link: Link
+  readonly level: Exclude<Level, 'normal'>
+}
+
+/** Her settings with the old Ajustes folded into the elo weights (#1300):
+ * the weight she set for the elo (or the default) times the level's
+ * factor, within the bounds. Off the default only. */
+export const foldAdjustments = (
+  defaults: ChoiceValues,
+  settings: ChoiceSettings | undefined,
+  adjustments: ReadonlyArray<LegacyAdjustment>,
+): ChoiceSettings => {
+  const values = valuesOf(defaults, settings)
+  const links = { ...values.links }
+  for (const { link, level } of adjustments)
+    if (link in links)
+      links[link] = Math.min(
+        BOUNDS.weight.max,
+        round((links[link] ?? 0) * LEGACY_LEVEL_FACTOR[level]),
+      )
+  return offDefault({ ...values, links }, defaults)
+}
+
+/** The elo weights off the default of each Presente who has some, for the
+ * round: each one's apply only to her own Evidências (#1300). */
+export const linksOffDefault = (
+  defaults: ChoiceValues,
+  each: ReadonlyMap<string, ChoiceValues>,
+): ReadonlyMap<string, Readonly<Record<string, number>>> =>
+  new Map(
+    [...each].flatMap(([slug, values]) => {
+      const off = offRecord(values.links, defaults.links)
+      return off === undefined ? [] : [[slug, off as Record<string, number>]]
+    }),
   )

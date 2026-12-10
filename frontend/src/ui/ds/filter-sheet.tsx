@@ -10,6 +10,7 @@ import {
   EMPTY_FILTERS,
   stateOf,
   type FilterState,
+  type TriState,
 } from './filter-state'
 import { Sheet } from './sheet'
 import { Skeleton } from './skeleton'
@@ -35,6 +36,10 @@ export type FilterGroup = {
   options: readonly FilterOption[]
   /** A line under the title: what the group counts, a source. */
   hint?: string
+  /** What a value's chip says when it is on, when the group's two states
+   * are words of their own ("só leve", "nada de leve", #1294); the chip
+   * then shows them in place of the strike. */
+  stateLabel?: (label: string, state: 'include' | 'exclude') => string
   /** The count leaves the group out (the streaming services, asked film
    * by film): with a value on, the button says "até". */
   uncounted?: boolean
@@ -190,6 +195,30 @@ function GroupSearch({
   )
 }
 
+/** A value's chip, in the group's words when it has its own. */
+function ValueChip({
+  group,
+  option,
+  state,
+  onCycle,
+}: {
+  group: FilterGroup
+  option: FilterOption
+  state: TriState
+  onCycle: () => void
+}) {
+  const words =
+    state === 'none' ? undefined : group.stateLabel?.(option.label, state)
+  return (
+    <TriChip
+      label={words ?? option.label}
+      state={state}
+      strike={words === undefined}
+      onCycle={onCycle}
+    />
+  )
+}
+
 /** The values a group shows: all of them, or, folded, the first ones and
  * any that is on, which stays in view. */
 const shownOf = (group: FilterGroup, filters: FilterState, all: boolean) =>
@@ -219,9 +248,10 @@ export function FilterGroupSection({
       )}
       <div className="flex flex-wrap gap-2">
         {shownOf(group, filters, all || !long).map((option) => (
-          <TriChip
+          <ValueChip
             key={option.value}
-            label={option.label}
+            group={group}
+            option={option}
             state={stateOf(filters, group.id, option.value)}
             onCycle={() => onChange(cycle(filters, group.id, option.value))}
           />

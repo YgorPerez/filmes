@@ -1,6 +1,8 @@
 // The words of Seguir and the Feed (#599): the button on `/u/<handle>`, the
 // lists of who follows a Perfil and whom it follows, and `/feed`.
 
+import { SPOILER } from './kit/spoiler-fold.copy'
+
 /** "1 pessoa", "3 pessoas". */
 const people = (n: number) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? 'pessoa' : 'pessoas'}`
@@ -72,7 +74,7 @@ export const FEED = {
   changedList: (name: string) => `${name} mudou uma Lista`,
   rating: (n: number) => `${n}/10`,
   ratingLabel: (n: number) => `nota ${n} de 10`,
-  spoiler: 'Mostrar spoiler',
+  spoiler: SPOILER.show,
   films: (n: number) =>
     `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
   ranked: 'numerada',
