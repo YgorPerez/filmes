@@ -77,7 +77,7 @@ function Links() {
   return (
     <>
       <nav>
-        <a href="/galeria">Galeria</a>
+        <a href="/explorar">Galeria</a>
       </nav>
       <a href="/filme/tt9000101" data-back="">
         Voltar
@@ -101,7 +101,7 @@ const click = (target: Element, init: MouseEventInit = {}) =>
 it('opens an app link through the router, and leaves the rest to the browser', () => {
   render(<Links />)
   expect(click(link('Galeria'))).toBe(false)
-  expect(navigate).toHaveBeenCalledWith({ href: '/galeria' })
+  expect(navigate).toHaveBeenCalledWith({ href: '/explorar' })
 
   navigate.mockClear()
   expect(click(link('TMDB'))).toBe(true)
