@@ -90,8 +90,18 @@ function formDataWith(form: HTMLFormElement, next: ListState) {
   return data
 }
 
+/** Whether an event's field belongs to `form`. */
+const fieldOf = (form: HTMLFormElement, target: EventTarget | null) =>
+  target instanceof Node &&
+  (form.contains(target) ||
+    (target instanceof HTMLInputElement && target.form === form))
+
 /** The form around `Ajustar` and its data, read again at each change of
- * one of its fields. */
+ * one of its fields. It listens on the document, after React's own
+ * listener at the root (#1450): on the form, the read re-rendered the
+ * Painel's ranges at the browser's microtask checkpoint between the two
+ * listeners, which put the old step back in the range before its
+ * `onChange` saw the arrow key, so the slider never moved. */
 function useFormData() {
   const form = useRef<HTMLFormElement | null>(null)
   const [data, setData] = useState<FormData | null>(null)
@@ -99,13 +109,18 @@ function useFormData() {
     const around = node?.closest('form') ?? null
     form.current = around
     if (around === null) return
-    const read = () => setData(new FormData(around))
+    const page = around.ownerDocument
+    const read = (event?: Event) => {
+      if (event === undefined || fieldOf(around, event.target)) {
+        setData(new FormData(around))
+      }
+    }
     read()
-    around.addEventListener('change', read)
-    around.addEventListener('input', read)
+    page.addEventListener('change', read)
+    page.addEventListener('input', read)
     return () => {
-      around.removeEventListener('change', read)
-      around.removeEventListener('input', read)
+      page.removeEventListener('change', read)
+      page.removeEventListener('input', read)
     }
   }, [])
   return { form, data, setData, attach }
