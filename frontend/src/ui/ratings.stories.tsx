@@ -152,7 +152,7 @@ export const AlreadyRated: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(RATINGS.ratedNow(10))).toBeVisible()
-    await expect(canvas.getByText(/sua nota 10/)).toBeVisible()
+    await expect(canvas.getByText(/sua nota 10 de 10/)).toBeVisible()
   },
 }
 

@@ -45,19 +45,19 @@ export const AnotherPessoa: Story = {
         .map((film) => film.textContent)
         .slice(0, 3),
     ).toEqual([
-      'O Farol de Areia (2012)nota 10',
-      'Maré Baixa (2015)nota 9',
-      'Cidade de Vidro (2018)nota 8',
+      'O Farol de Areia (2012)nota 10 de 10',
+      'Maré Baixa (2015)nota 9 de 10',
+      'Cidade de Vidro (2018)nota 8 de 10',
     ])
     // An item says how many films it has beyond the ten it shows, and a
     // decade is named.
     const genres = within(canvas.getByRole('region', { name: 'Gêneros' }))
     await expect(
-      genres.getByText('Drama · média 8,2 em 14 filmes'),
+      genres.getByText('Drama · média 8,2 de 10 em 14 filmes'),
     ).toBeVisible()
     await expect(genres.getByText('e mais 4 filmes')).toBeInTheDocument()
     // Past the first five items, the rest wait behind "Ver todos" (#1364).
-    const decade = canvas.getByText('Anos 2010 · média 8,7 em 3 filmes')
+    const decade = canvas.getByText('Anos 2010 · média 8,7 de 10 em 3 filmes')
     await expect(decade).not.toBeVisible()
     await userEvent.click(canvas.getByText(TASTE_ANALYSIS.seeAll(6)))
     await expect(decade).toBeVisible()
