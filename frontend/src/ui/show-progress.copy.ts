@@ -27,9 +27,11 @@ export const SHOW_PROGRESS = {
   /** "Temporada 2". */
   season: (n: number | null) =>
     n === null ? 'Sem temporada' : `Temporada ${n}`,
-  /** "E5 · O Farol". */
-  option: (number: number | null, title: string) =>
-    number === null ? title : `E${number} · ${title}`,
+  /** "T2E5 · O Farol": the closed select shows the season too (#1299). */
+  option: (season: number | null, number: number | null, title: string) =>
+    number === null
+      ? title
+      : `${season === null ? '' : `T${season}`}E${number} · ${title}`,
   markUpTo: 'Marcar até aqui',
   marking: 'Salvando…',
   /** What the last form did, beside the list. */

@@ -44,8 +44,8 @@ export const PERSON = {
   ownName: (name: string, aliases: readonly string[]) => {
     const others = namesOnly(aliases)
     return others.length === 0
-      ? `Nas Sessões, você é ${name}.`
-      : `Nas Sessões, você é ${name} (também ${others.join(', ')}).`
+      ? `Seu nome nas Sessões: ${name}`
+      : `Seu nome nas Sessões: ${name} (também ${others.join(', ')})`
   },
   glance: {
     title: 'Seu gosto em uma olhada',
@@ -199,7 +199,7 @@ export const PERSON = {
     retryLetterboxd: 'CSV do Letterboxd',
     pending: (n: number) =>
       n === 1 ? '1 filme espera você' : `${n} filmes esperam você`,
-    resolve: 'Resolver na fila',
+    resolve: 'resolver na fila',
     /** The list's fold, without a number: the list holds every Nota in
      * force, and the page's one count is her scale's (#1230). */
     list: 'Ver as Notas, uma a uma',
@@ -252,8 +252,10 @@ export const PERSON = {
     filmFixed: 'Para trocar o filme, tire este Já visto e ponha o certo.',
     /** The Fonte of an edit: left empty, the one it had stays. */
     sourceHint: 'de onde veio; em branco, fica a de antes',
-    /** Why an imported item has no "Editar", for a screen reader. */
-    readOnly: 'corrija na origem',
+    /** Why an item that came from elsewhere has no "Editar": where it
+     * changes (#1299). */
+    readOnly: (fromSession: boolean) =>
+      fromSession ? 'mude em Contar como foi' : 'mude no site de onde veio',
   },
   remove: 'Tirar',
   removeLabel: (what: string) => `Tirar ${what}`,
@@ -266,7 +268,7 @@ export const PERSON = {
   save: 'Salvar',
   saving: 'Salvando…',
   imported: 'importado',
-  fromFeedback: 'do Feedback',
+  fromFeedback: 'de uma Sessão',
   /** What a save or a Tirar did, by the ficha that posted it (#273):
    * "Veto gravado.", not where the file is. */
   savedIn: {

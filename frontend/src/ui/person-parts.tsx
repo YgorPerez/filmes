@@ -435,12 +435,12 @@ export function Disclosure({
     >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm px-3 py-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
-        {/* The drawn +, a × while open: the fold's state not by colour.
+        {/* The drawn chevron, turned up while open: the fold's state not by colour.
          * Only its own fold turns it: a group variant would match any open
          * fold around this one too. */}
         <Icon
-          name="plus"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
+          name="chevron"
+          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
       </summary>
       <div className="border-t border-rule p-xl">{children}</div>

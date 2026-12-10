@@ -31,7 +31,7 @@ export function ChildAgeSlip({
     <Panel
       id="idade"
       title={copy.title}
-      lead={copy.lead(name, birthYear !== undefined)}
+      lead={copy.lead(name, birthYear !== undefined && age != null)}
     >
       {status}
       {birthYear !== undefined && (

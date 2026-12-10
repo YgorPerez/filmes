@@ -65,8 +65,8 @@ export function SaveProgram({
         })}
       >
         <Icon
-          name="plus"
-          className="size-4 shrink-0 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
+          name="chevron"
+          className="size-4 shrink-0 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
         {save.summary}
       </summary>

@@ -69,7 +69,7 @@ function EpisodePicker({ id, entry }: { id: string; entry: WatchingShow }) {
         <optgroup key={season ?? 'none'} label={SHOW_PROGRESS.season(season)}>
           {list.map((e) => (
             <option key={e.episode} value={e.episode}>
-              {SHOW_PROGRESS.option(e.number, e.title)}
+              {SHOW_PROGRESS.option(season, e.number, e.title)}
             </option>
           ))}
         </optgroup>
@@ -93,8 +93,8 @@ function MarkSheet({
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm px-3 py-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {SHOW_PROGRESS.sheet}
         <Icon
-          name="plus"
-          className="size-[18px] shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-45"
+          name="chevron"
+          className="size-[18px] shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
       </summary>
       <PostForm

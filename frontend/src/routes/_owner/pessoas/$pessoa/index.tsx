@@ -56,6 +56,7 @@ function PersonRoute() {
           name={page?.name}
           panel={stremio}
           answer={said}
+          folded={page?.childAge != null}
         />
       }
     />
