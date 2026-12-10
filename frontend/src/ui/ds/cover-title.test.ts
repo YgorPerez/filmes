@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 import { coverWordStyle } from './cover-title'
 
 test('the cover sizes its type by the title’s longest word', () => {
