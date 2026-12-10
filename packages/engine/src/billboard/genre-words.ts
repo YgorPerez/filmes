@@ -4,10 +4,11 @@
 // `config/tag_labels.toml` when it has the same genre: by its English
 // label first ("crime film" is "crime"), which the line's labeller never
 // saw when Wikidata had a Portuguese one, then by the label the line says.
-// A genre with no such words stays as the Session wrote it.
+// A Portuguese label loses a leading "filme de" (#1296). A genre with no
+// such words stays as the Session wrote it.
 
 import { Effect } from 'effect'
-import { genreLabels } from '../catalog/genre-label.ts'
+import { genreLabels, type GenreLabel } from '../catalog/genre-label.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
@@ -26,6 +27,17 @@ WHERE a.predicado = 'genero'
 const textOrNull = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' ? value : null
 
+/** A Portuguese label the line said with a leading "filme de", without
+ * it (#1296); null when it has none. */
+const bareLabel = (
+  label: GenreLabel,
+  portuguese: string | null,
+): string | null => {
+  if (portuguese === null) return null
+  const bare = label(portuguese, true)
+  return bare === portuguese ? null : bare
+}
+
 /** The screen words of the genres of `films`; a film with none to change
  * has no entry. */
 export const genreWords = (
@@ -42,7 +54,8 @@ export const genreWords = (
       const english = textOrNull(row['en'])
       const words =
         (english === null ? null : label(english, false)) ??
-        said.map((s) => label(s, false)).find((w) => w !== null)
+        said.map((s) => label(s, false)).find((w) => w !== null) ??
+        bareLabel(label, textOrNull(row['pt_br']) ?? textOrNull(row['pt']))
       if (words === undefined || words === null) continue
       const film = String(row['filme_id'])
       const byLabel = out.get(film) ?? new Map<string, string>()

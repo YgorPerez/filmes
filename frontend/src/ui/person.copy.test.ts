@@ -130,12 +130,14 @@ describe('the Pessoa copy', () => {
   it('says her Satisfação and each reaction in words', () => {
     const { satisfaction, reaction } = PERSON.sessions
     expect(satisfaction('Iara', 0.8, 1)).toBe(
-      'Iara tem saído contente da última Sessão em que disse o que achou.',
+      'Na última Sessão em que disse o que achou, Iara gostou.',
     )
     expect(satisfaction('Iara', 0.6, 3)).toBe(
-      'Iara tem saído mais ou menos das últimas 3 Sessões em que disse o que achou.',
+      'Nas últimas 3 Sessões em que disse o que achou, Iara achou mais ou menos, em média.',
     )
-    expect(satisfaction('Iara', 0.2, 2)).toMatch(/tem saído sem gostar muito/)
+    expect(satisfaction('Iara', 0.2, 2)).toMatch(
+      /Iara não gostou muito, em média/,
+    )
     expect(reaction(0.9)).toBe('gostou')
     expect(reaction(0.5)).toBe('mais ou menos')
   })

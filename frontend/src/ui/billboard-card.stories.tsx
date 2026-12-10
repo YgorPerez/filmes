@@ -423,7 +423,7 @@ export const ManyPresentes: Story = {
     film: {
       ...FILM,
       withoutFact: ['quim'],
-      coverage: '5 de 6 com motivo',
+      coverage: 'motivo para 5 dos 6',
       predictedRatings: [
         { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
         { person: 'iara', value: 10, text: '10,0', raters: 3 },

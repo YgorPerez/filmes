@@ -341,7 +341,7 @@ export interface BillboardFilm {
   /** The Presentes the engine knows saw it (a Já visto), in order: the
    * case is stamped JÁ VI for them (#272). */
   readonly seen: ReadonlyArray<string>
-  /** "1 de 2 com motivo": the Presentes with a Fato about the film. */
+  /** "motivo para 1 dos 2": the Presentes with a Fato about the film. */
   readonly coverage: string
   /** The Presentes with a Nota prevista, in order; a Presente with none is
    * left out, never guessed. */
@@ -499,6 +499,15 @@ const IN_WORDS: Readonly<Record<number, string>> = {
   8: 'oito',
   9: 'nove',
   10: 'dez',
+}
+
+/** How many Presentes have a reason for the film, in words (#1093,
+ * #1296): "motivo para 1 dos 2"; alone, "com motivo" or "sem fato". */
+const coverageText = (withFact: number, attendees: number): string => {
+  if (attendees === 1) return withFact === 1 ? 'com motivo' : 'sem fato'
+  if (withFact === 0) return 'sem fato de ninguém'
+  if (withFact === attendees) return `motivo para os ${attendees}`
+  return `motivo para ${withFact} dos ${attendees}`
 }
 
 const STRENGTH_ORDER: Readonly<Record<Strength | 'guess', number>> = {
@@ -1472,7 +1481,10 @@ const filmCard = (
       ),
       withoutFact,
       seen,
-      coverage: `${attendees.length - withoutFact.length} de ${attendees.length} com motivo`,
+      coverage: coverageText(
+        attendees.length - withoutFact.length,
+        attendees.length,
+      ),
       predictedRatings: predictionsOf(recorded, attendees),
     }
     if (feedback?.chosen !== film.id) return card
