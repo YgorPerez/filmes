@@ -203,6 +203,18 @@ export const WithTodaysSession: Story = {
       within(card).queryByRole('link', { name: 'Contar como foi' }),
     ).toBeNull()
     await expect(card.textContent).not.toContain('Falta contar como foi')
+    // First, with the one velvet; asking again is an outline (#1417).
+    await expect(velvet(canvasElement)).toEqual(['Voltar para a Sessão'])
+    await expect(hrefOf(canvasElement, 'Pedir outra lista')).toBe(
+      '/sessoes/nova',
+    )
+    const html = canvasElement.innerHTML
+    await expect(html.indexOf('Sessão de hoje')).toBeLessThan(
+      html.indexOf('O que vai ser hoje?'),
+    )
+    await expect(
+      within(canvasElement).queryByRole('region', { name: 'Última Sessão' }),
+    ).toBeNull()
   },
 }
 
