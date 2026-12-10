@@ -11,7 +11,7 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
-import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { FETCH_HEADER } from '#/content/fetch-answer'
 import { votePath, voteSearch } from '#/content/session-votes-address'
 import { VOTES } from './session-votes.copy'
@@ -301,6 +301,51 @@ it('Desfazer after a dragged Voto brings the card back straight, without its sti
   onFilm('O Farol de Areia')
   expect(screen.getByRole('article').style.transform).toBe('')
   expect(screen.queryByText(VOTES.stampYes, STAMP)).toBeNull()
+})
+
+it('the screen takes the side’s colour, the button lights up and the phone buzzes once at the line; a tap throws the card with its stamp (#1340)', async () => {
+  motion(false)
+  const vibrate = vi.fn<(pattern: number) => boolean>(() => true)
+  // The test DOM has no vibration: the phone's, for this test only.
+  Object.defineProperty(navigator, 'vibrate', {
+    value: vibrate,
+    configurable: true,
+  })
+  onTestFinished(() => {
+    Reflect.deleteProperty(navigator, 'vibrate')
+  })
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  sized()
+  const tint = () => document.querySelector<HTMLElement>('[data-swipe-tint]')
+  const no = () =>
+    screen.getByRole('button', { name: VOTES.no }).querySelector('span')
+
+  // Past the line to the left (140px), and on: one buzz.
+  finger('pointerDown', 200, 400, 0)
+  finger('pointerMove', 130, 400, 200)
+  expect(tint()?.dataset.swipeTint).toBe('no')
+  expect(Number(tint()?.style.opacity)).toBeLessThan(0.42)
+  finger('pointerMove', 50, 400, 300)
+  finger('pointerMove', 20, 400, 400)
+  expect(vibrate).toHaveBeenCalledTimes(1)
+  expect(Number(tint()?.style.opacity)).toBeCloseTo(0.42)
+  expect(no()?.style.scale).toBe('1.18')
+  expect(screen.getByText(VOTES.stampNo, STAMP)).toBeTruthy()
+  // Back under the line and over it again: another buzz.
+  finger('pointerMove', 150, 400, 500)
+  finger('pointerMove', 20, 400, 600)
+  expect(vibrate).toHaveBeenCalledTimes(2)
+  finger('pointerUp', 150, 400, 1200)
+  expect(tint()?.dataset.swipeTint).toBe('')
+
+  // A tap on Sim plays the same: the card flies with SIM, on green.
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  expect(tint()?.dataset.swipeTint).toBe('yes')
+  expect(screen.getByText(VOTES.stampYes, STAMP)).toBeTruthy()
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  onFilm('Pequenos Milagres')
+  expect(tint()?.dataset.swipeTint).toBe('')
 })
 
 /** The deck with its way out, after a sim, with Sair's question open. */
