@@ -460,7 +460,7 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
 
 // Você and Meu gosto at 390px (#1098, #1230): Você names each place once
 // (Programas and the Trakt live in Meu gosto, not in rows of their own),
-// the five Meu gosto tabs fit with no edge hidden, and O que você disse
+// Meu gosto's two tabs fit with no edge hidden (#1419), and O que você disse
 // (#1300) scrolls no sideways.
 test(
   'Você and Meu gosto fit a 390px phone',
@@ -478,14 +478,14 @@ test(
     await expect(page.getByRole('link', { name: /Trakt/u })).toHaveCount(1)
     await snap(page, info, 'you-390')
 
-    await page.goto('/meu-gosto/conta')
+    await page.goto('/meu-gosto')
     const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
-    await expect(tabs.getByRole('link', { name: 'Conta' })).toBeInViewport({
-      ratio: 1,
-    })
     await expect(tabs.getByRole('link', { name: 'Gosto' })).toBeInViewport({
       ratio: 1,
     })
+    await expect(tabs.getByRole('link', { name: 'Você disse' })).toBeInViewport(
+      { ratio: 1 },
+    )
     await expect(tabs).not.toHaveAttribute('data-more', /./u)
     await snap(page, info, 'my-taste-tabs-390', tabs)
 

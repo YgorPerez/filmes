@@ -111,6 +111,9 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
     .fill(`Nina S. ${info.project.name}`)
   await mine.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(mine.getByText('Nome salvo.')).toBeVisible()
+  // Meu gosto's header says the name the Sessões give her; Conta has
+  // its own title (#1419).
+  await page.goto('/meu-gosto')
   await expect(
     page.getByText(`Seu nome nas Sessões: Nina S. ${info.project.name}`),
   ).toBeVisible()
