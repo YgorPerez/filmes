@@ -9,6 +9,7 @@ import { buttonClass } from './ds/button-class'
 import type { MorePages } from './kit/more-button'
 import { PagedList } from './kit/paged-list'
 import { ITEM_ROW, ItemBody, Meta } from './person-parts'
+import { SpoilerFold } from './kit/spoiler-fold'
 
 // Her Diário (#593): the entries, newest first, each with its day, its
 // Nota, whether it was a Revisão and whether only she sees it, then the
@@ -149,11 +150,11 @@ function Writeup({ text, spoiler }: { text: string; spoiler: boolean }) {
   )
   if (!spoiler) return body
   return (
-    <details className="pt-xs">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center text-link text-ink-2 underline underline-offset-3 [&::-webkit-details-marker]:hidden">
-        {DIARY.showSpoiler}
-      </summary>
+    <SpoilerFold
+      className="pt-xs"
+      summaryClassName="flex min-h-touch list-none items-center text-link text-ink-2 underline underline-offset-3 [&::-webkit-details-marker]:hidden"
+    >
       {body}
-    </details>
+    </SpoilerFold>
   )
 }

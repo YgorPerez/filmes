@@ -40,17 +40,22 @@ const initialsOf = (name: string) => {
 const names = (list: ReadonlyArray<{ readonly name: string }>) =>
   list.map(({ name }) => name).join(', ')
 
+// The comma rides on the name before it, never at the start of a line
+// (#1297): the name and its comma don't break apart, the space after does.
 function People({ list }: { list: ReadonlyArray<DetailEntity> }) {
   return list.map((person, index) => (
     <span key={person.id || person.name}>
-      {index > 0 && ', '}
-      {person.id ? (
-        <a href={personHref(person.id)} className={PERSON_LINK}>
-          {person.name}
-        </a>
-      ) : (
-        person.name
-      )}
+      <span className="whitespace-nowrap">
+        {person.id ? (
+          <a href={personHref(person.id)} className={PERSON_LINK}>
+            {person.name}
+          </a>
+        ) : (
+          person.name
+        )}
+        {index < list.length - 1 && ','}
+      </span>
+      {index < list.length - 1 && ' '}
     </span>
   ))
 }

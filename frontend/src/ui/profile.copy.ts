@@ -1,5 +1,7 @@
 // The words of the Perfil (#594): `/u/<handle>` and Meu gosto's switch.
 
+import { SPOILER } from './kit/spoiler-fold.copy'
+
 /** "1 entrada", "3 entradas". */
 const count = (n: number, one: string, many: string) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
@@ -38,7 +40,7 @@ export const PROFILE = {
     rewatched: 'revisto',
     /** Her private entry, on her own Perfil (#1044). */
     onlyYou: 'só você',
-    spoiler: 'Mostrar spoiler',
+    spoiler: SPOILER.show,
     /** The next page of the Diário (#895). */
     pages: {
       more: 'Mais do Diário',

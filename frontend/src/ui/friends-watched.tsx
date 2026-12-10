@@ -6,6 +6,7 @@ import { shortDate } from './dates'
 import { excerpt } from './excerpt'
 import { FEED } from './follow.copy'
 import { FRIENDS_WATCHED } from './friends-watched.copy'
+import { SpoilerFold } from './kit/spoiler-fold'
 
 // "Amigos que viram" (#600, map #459), on the film page: the latest public
 // Diário entry about the film of each Pessoa she follows (`friendsWatched`),
@@ -86,11 +87,11 @@ function Writeup({ text, spoiler }: { text: string; spoiler: boolean }) {
   )
   if (!spoiler) return body
   return (
-    <details className="text-body-m">
-      <summary className="min-h-11 cursor-pointer content-center text-brand-ink underline underline-offset-4">
-        {FEED.spoiler}
-      </summary>
+    <SpoilerFold
+      className="text-body-m"
+      summaryClassName="min-h-11 content-center text-brand-ink underline underline-offset-4"
+    >
       {body}
-    </details>
+    </SpoilerFold>
   )
 }
