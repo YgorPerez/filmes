@@ -83,15 +83,18 @@ export const LoadsMore: Story = {
         .filter((a) => a.getAttribute('href')?.startsWith('/filme/'))
     await waitFor(
       () => {
-        // The last poster on screen brings the next page.
-        films().at(-1)?.focus()
+        // The last poster on screen brings the next page. Focused again
+        // each time, since focusing the focused card moves nothing.
+        const last = films().at(-1)
+        last?.blur()
+        last?.focus()
         if (row.queryAllByRole('link', { name: label }).length !== 2)
           throw new Error('the row has not ended yet')
       },
       { timeout: 8000 },
     )
     await expect(films()).toHaveLength(48)
-    await expect(row.getByText('Filme 48')).toBeInTheDocument()
+    await expect(films().at(-1)).toHaveAccessibleName(/Filme 48/u)
     await expect(row.getByText(SHELVES.seeAllCount(60))).toBeInTheDocument()
   },
 }
