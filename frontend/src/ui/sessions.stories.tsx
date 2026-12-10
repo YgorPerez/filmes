@@ -540,6 +540,27 @@ export const SessionToldWithComments: Story = {
   },
 }
 
+/** Her Contar came after Iara's (#1287): the Cartaz says who told it and
+ * where to change it, not a silent bounce; "Você" when it was her. */
+export const SessionToldByAnother: Story = {
+  render: () => (
+    <SessionScreen
+      page={{
+        ...PAGE,
+        session: { ...CLOSED, attendees: OPEN.attendees, opener: 'iara' },
+        billboard: { ...MODEL, open: false },
+      }}
+      notice="ja-contada"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const said = within(canvasElement).getByText(
+      SESSIONS.session.toldBy('Iara'),
+    )
+    await expect(said.closest('[role="status"]')).not.toBeNull()
+  },
+}
+
 export const SessionClosedWithTraktWarning: Story = {
   render: () => (
     <SessionScreen
