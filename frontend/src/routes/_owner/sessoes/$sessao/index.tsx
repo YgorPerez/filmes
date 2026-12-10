@@ -184,19 +184,7 @@ function useSurprise(
 }
 
 function SessionRoute() {
-  const {
-    feito,
-    saiu,
-    erro,
-    palavra,
-    filtro,
-    tirar,
-    erroPresentes,
-    sugestao,
-    nota,
-    surpresa,
-    desde,
-  } = Route.useSearch()
+  const search = Route.useSearch()
   const {
     page: loaded,
     editing,
@@ -206,12 +194,12 @@ function SessionRoute() {
   } = Route.useLoaderData()
   const { sessao } = Route.useParams()
   const page = withSince(
-    useSeenCheck(useNoted(loaded, nota), sessao, seenCheck),
-    desde,
+    useSeenCheck(useNoted(loaded, search.nota), sessao, seenCheck),
+    search.desde,
   )
   const surprise = useSurprise(
     sessao,
-    surpresa,
+    search.surpresa,
     page !== null && page !== 'unknown' && page.session.open,
   )
   if (page && page !== 'unknown' && editing)
@@ -219,7 +207,7 @@ function SessionRoute() {
       <SessionAttendees
         session={page.session}
         people={people}
-        refusal={erroPresentes}
+        refusal={search.erroPresentes}
       />
     )
   return (
@@ -232,13 +220,13 @@ function SessionRoute() {
     >
       <SessionScreen
         page={page}
-        notice={feito}
-        seenLeft={saiu}
-        refusal={erro}
-        words={palavra}
-        filters={filtro}
-        excluded={tirar}
-        suggest={sugestao === 'sim'}
+        notice={search.feito}
+        seenLeft={search.saiu}
+        refusal={search.erro}
+        words={search.palavra}
+        filters={search.filtro}
+        excluded={search.tirar}
+        suggest={search.sugestao === 'sim'}
         surprise={surprise}
       />
     </CardWanted.Provider>

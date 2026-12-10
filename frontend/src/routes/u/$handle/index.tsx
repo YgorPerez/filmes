@@ -111,22 +111,36 @@ function ProfileRoute() {
             )
           }
           notice={
-            <>
-              <ModerationNotice
-                notice={search.moderacao}
-                refusal={search['moderacao-erro']}
-              />
-              {profile.hidden && (
-                <HiddenProfileNotice
-                  hidden={profile.hidden}
-                  forAdmin={viewer !== profile.handle}
-                />
-              )}
-            </>
+            <ProfileNotices
+              search={search}
+              hidden={profile.hidden}
+              forAdmin={viewer !== profile.handle}
+            />
           }
           moderation={<ProfileModeration profile={profile} viewer={viewer} />}
         />
       </PostAnswers>
     </PublicShell>
+  )
+}
+
+/** The answer to a Denunciar or Bloquear, and the hidden Perfil's notice. */
+function ProfileNotices({
+  search,
+  hidden,
+  forAdmin,
+}: {
+  search: ReturnType<typeof Route.useSearch>
+  hidden: { on: string; reason: string } | null | undefined
+  forAdmin: boolean
+}) {
+  return (
+    <>
+      <ModerationNotice
+        notice={search.moderacao}
+        refusal={search['moderacao-erro']}
+      />
+      {hidden && <HiddenProfileNotice hidden={hidden} forAdmin={forAdmin} />}
+    </>
   )
 }

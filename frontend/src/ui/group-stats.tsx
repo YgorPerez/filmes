@@ -121,23 +121,7 @@ export function GroupStatsSections({
           />
         </Panel>
       )}
-      {stats.mostSwapped.length > 0 && (
-        <Panel
-          id="trocados"
-          title={GROUP_STATS.swapped.title}
-          lead={GROUP_STATS.swapped.lead}
-        >
-          <BarList
-            caption={GROUP_STATS.swapped.caption}
-            items={stats.mostSwapped.slice(0, 10).map((s) => ({
-              label: s.title ?? GROUP_STATS.chosen.untitled,
-              detail: GROUP_STATS.swapped.by(s.by.map((b) => name(b.name))),
-              value: s.count,
-              poster: covers[s.film] ?? null,
-            }))}
-          />
-        </Panel>
-      )}
+      <MostSwapped stats={stats} covers={covers} name={name} />
       <Counts id="climas" copy={GROUP_STATS.moods} counts={stats.moods} />
       <Counts
         id="restricoes"
@@ -148,6 +132,36 @@ export function GroupStatsSections({
       <Bets bets={stats.bets} members={members} />
       {group && <Compatibility pairs={stats.compatibility} members={members} />}
     </>
+  )
+}
+
+/** The 10 most swapped films, each with who swapped it (#1428). */
+function MostSwapped({
+  stats,
+  covers,
+  name,
+}: {
+  stats: GroupStats
+  covers: GroupStatsPage['covers']
+  name: (n: string) => string
+}) {
+  if (stats.mostSwapped.length === 0) return null
+  return (
+    <Panel
+      id="trocados"
+      title={GROUP_STATS.swapped.title}
+      lead={GROUP_STATS.swapped.lead}
+    >
+      <BarList
+        caption={GROUP_STATS.swapped.caption}
+        items={stats.mostSwapped.slice(0, 10).map((s) => ({
+          label: s.title ?? GROUP_STATS.chosen.untitled,
+          detail: GROUP_STATS.swapped.by(s.by.map((b) => name(b.name))),
+          value: s.count,
+          poster: covers[s.film] ?? null,
+        }))}
+      />
+    </Panel>
   )
 }
 
