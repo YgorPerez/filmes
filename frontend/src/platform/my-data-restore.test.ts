@@ -116,7 +116,7 @@ it('a package uploaded is previewed, kept for her Conta, and confirmed', async (
 
   expect(previewed.status).toBe(303)
   const at = locationOf(previewed)
-  expect(at.pathname).toBe('/meu-gosto')
+  expect(at.pathname).toBe('/meu-gosto/dados')
   expect(at.hash).toBe('#meus-dados')
   const token = at.searchParams.get('restaurar') ?? ''
   expect(pending.preview('conta-b', token)).toEqual(report(true))

@@ -45,8 +45,9 @@ async function download(
   page: Page,
   slug: string,
   format: ExportFormat = 'imdb',
+  open: (page: Page) => Promise<void> = openImportExport,
 ) {
-  await openImportExport(page)
+  await open(page)
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('link', { name: LINKS[format] }).click(),
@@ -61,8 +62,11 @@ test('the Dono downloads her own IMDb CSV and a Pessoa’s, equal to the engine�
   page,
 }) => {
   await loginAsBruno(page)
-  await openVia(page, 'Você', 'Meu gosto')
-  await download(page, 'bruno')
+  // Her own import is Você's row (#1419), not a button of Meu gosto too.
+  await download(page, 'bruno', 'imdb', async (at) => {
+    await openVia(at, 'Você', 'Importar')
+    await at.getByRole('link', { name: 'Levar daqui para outro app' }).click()
+  })
   await expect(page).toHaveURL(/\/meu-gosto\/levar$/)
 
   await openVia(page, 'Amigos', 'Pessoas')
@@ -96,8 +100,9 @@ test('a download that fails shows the page with the reason, not a file', async (
   page,
 }) => {
   await loginAsBruno(page)
-  await openVia(page, 'Você', 'Meu gosto')
-  await openImportExport(page)
+  // The CSVs are on Levar daqui, at the foot of Importar (#1421).
+  await openVia(page, 'Você', 'Importar')
+  await page.getByRole('link', { name: 'Levar daqui para outro app' }).click()
   // The login ran out while the page was open: the link goes to log in.
   // The page first ends what it still reads behind it: a read that lands
   // after the cookies are gone fails with "Dono required", and the page
@@ -132,13 +137,9 @@ test('the download needs a Dono', async ({ request }) => {
   }
 })
 
-test('Meu gosto downloads all her data as a ZIP (#605)', async ({ page }) => {
+test('Dados downloads all her data as a ZIP (#605)', async ({ page }) => {
   await loginAsBruno(page)
-  await openVia(page, 'Você', 'Meu gosto')
-  await page
-    .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados' })
-    .click()
+  await openVia(page, 'Você', 'Dados')
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     section(page, 'Seus dados')
@@ -153,7 +154,7 @@ test('Meu gosto downloads all her data as a ZIP (#605)', async ({ page }) => {
   expect(saved.includes('people/bruno.md')).toBe(true)
 })
 
-test('a package uploaded on Meu gosto is previewed, then restored (#642)', async ({
+test('a package uploaded on Dados is previewed, then restored (#642)', async ({
   page,
 }) => {
   // Two Donos of this project alone: mobile and desktop share the copy.
@@ -175,11 +176,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
     ),
   )
   await loginAs(page, `${from}@example.org`)
-  await openVia(page, 'Você', 'Meu gosto')
-  await page
-    .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados' })
-    .click()
+  await openVia(page, 'Você', 'Dados')
   const [file] = await Promise.all([
     page.waitForEvent('download'),
     section(page, 'Seus dados')
@@ -195,11 +192,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
   await page.context().clearCookies()
 
   await loginAs(page, `destino-${project}@example.org`)
-  await openVia(page, 'Você', 'Meu gosto')
-  await page
-    .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Dados' })
-    .click()
+  await openVia(page, 'Você', 'Dados')
   const upload = page.getByRole('form', { name: 'Restaurar de um pacote' })
   await upload.locator('input[type=file]').setInputFiles(zip)
   await upload.getByRole('button', { name: 'Ver o que entra' }).click()
@@ -209,7 +202,7 @@ test('a package uploaded on Meu gosto is previewed, then restored (#642)', async
   await expect(preview.getByRole('listitem').first()).toContainText('Já vistos')
   await preview.getByRole('button', { name: 'Restaurar' }).click()
 
-  await expect(page).toHaveURL(/\/meu-gosto\?restauro=feito/)
+  await expect(page).toHaveURL(/\/meu-gosto\/dados\?restauro=feito/)
   await expect(notice(page)).toHaveText(
     'Pacote restaurado. O gosto dele já está no seu.',
   )

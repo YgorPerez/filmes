@@ -8,7 +8,5 @@ export const MY_TASTE_TABS_COPY = {
     // "O que você disse" (#1300), short enough for the tabs to fit a
     // 390px phone.
     disse: 'Você disse',
-    dados: 'Dados',
-    conta: 'Conta',
   } satisfies Record<MyTasteTab, string>,
 } as const
