@@ -328,6 +328,7 @@ function BillboardBody({
   const redone = useRedone(billboard, justSent && !redoSaid, since, {
     busy: post?.busy,
     addition: marks.addition,
+    docked: replying,
   })
   const panelLine = replying && (
     <BillboardPanelSummary
@@ -348,7 +349,9 @@ function BillboardBody({
       }
       sending={post?.sending}
       unread={unread}
+      addition={marks.addition}
       ready={hasMarks(reply.text)}
+      notice={redone.toast}
     />
   )
   return (
@@ -372,8 +375,7 @@ function BillboardBody({
         legend={legend}
         redone={redone.line}
       />
-      {redone.toast}
-      {bar}
+      {bar || redone.toast}
     </div>
   )
 }
@@ -423,14 +425,18 @@ const noStore = () => () => {}
  * toast shows (before the script, after Fechar, or through the toast's
  * "por quê", which opens the line's fold). The toast belongs to the
  * version that made it (#1286): it closes by itself after a few seconds,
- * as soon as she types in the acrescentar or sends again (#1351), so it
- * never stays over the bar, the acrescentar she types or Surpreenda-me;
- * the line stays for who wants it. */
+ * as soon as she types in the acrescentar or sends again (#1351). While
+ * she answers it sits at the top of the Enviar bar, never a second bar
+ * stacked on it (#1449); the line stays for who wants it. */
 function useRedone(
   billboard: BillboardModel,
   justSent: boolean,
   since: number | undefined,
-  { busy, addition }: { busy: boolean | undefined; addition: string },
+  {
+    busy,
+    addition,
+    docked,
+  }: { busy: boolean | undefined; addition: string; docked: boolean },
 ) {
   const [state, setState] = useState<{
     version: number
@@ -458,6 +464,7 @@ function useRedone(
         key={billboard.version}
         billboard={billboard}
         since={since}
+        docked={docked}
         onClose={(focused) => set(focused ? 'focus' : 'closed')}
         onWhy={() => set('why')}
       />

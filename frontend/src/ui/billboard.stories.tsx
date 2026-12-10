@@ -5,7 +5,7 @@
 // Session with a child, each card with the rating that let it in (#1094);
 // the Refeito toast docked above the Enviar bar on a 390×844 phone (#1351).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { BILLBOARD } from './billboard.copy'
@@ -435,14 +435,11 @@ export const WithChild: Story = {
   },
 }
 
-/** Whether two boxes share any area. */
-const overlap = (a: DOMRect, b: DOMRect) =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-
 /** Right after Enviar, in the app's shell on a 390×844 phone (#1351): the
- * Refeito, in the ok Notice's look, sits above the Enviar bar, never over
- * it, and goes as soon as she types in the acrescentar. */
-export const RedoneAboveTheBar: Story = {
+ * Refeito, in the ok Notice's look, sits at the top of the Enviar bar,
+ * never a second bar stacked on it (#1449), and goes as soon as she types
+ * in the acrescentar. */
+export const RedoneInTheBar: Story = {
   args: { justSent: true },
   parameters: {
     layout: 'fullscreen',
@@ -473,12 +470,8 @@ export const RedoneAboveTheBar: Story = {
     const bar = canvasElement.querySelector('[data-action-bar]') as Element
     const toast = canvasElement.querySelector('.ds-toast') as Element
     await expect(toast).toHaveTextContent(/^Refeito:/)
-    // The shell measured the bar, and the toast rose above it.
-    await waitFor(() =>
-      expect(
-        overlap(toast.getBoundingClientRect(), bar.getBoundingClientRect()),
-      ).toBe(false),
-    )
+    // Inside the bar, not floating over the page above it.
+    await expect(bar.contains(toast)).toBe(true)
     await userEvent.type(
       canvas.getByRole('textbox', { name: /Acrescentar/ }),
       'c',
