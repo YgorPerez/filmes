@@ -9,7 +9,7 @@ import { TargetField, type Describe } from './film-lookup'
 import { WANTED_COPY } from './household-list.copy'
 import { buttonClass } from './ds/button-class'
 import { PostForm } from './kit/post-form'
-import { Alert, Notice } from './kit/status'
+import { Alert, PlainNotice } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
 
 // The Lista da Casa on the Casa's page (#502): the films the Casa wants to
@@ -157,7 +157,7 @@ export function HouseholdListPanel({
         (notice === 'falha' || notice === 'filme' ? (
           <Alert>{t.notices[notice]}</Alert>
         ) : (
-          <Notice>{t.notices[notice]}</Notice>
+          <PlainNotice>{t.notices[notice]}</PlainNotice>
         ))}
       {section === null ? (
         <Alert>{t.failedList}</Alert>

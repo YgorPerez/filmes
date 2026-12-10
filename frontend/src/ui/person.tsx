@@ -45,7 +45,7 @@ import {
   Item,
   Items,
   Meta,
-  Notice,
+  PlainNotice,
   RemoveForm,
   SelectField,
   Submit,
@@ -160,7 +160,7 @@ function SpotStatus({ id }: { id: string }) {
   // An edit says it beside its item (#330).
   if (notice === 'editado' && saved !== undefined && !refusal) return null
   if (refusal) return <Alert>{text.refusal(refusal)}</Alert>
-  return notice ? <Notice>{text.notice(notice)}</Notice> : null
+  return notice ? <PlainNotice>{text.notice(notice)}</PlainNotice> : null
 }
 
 /** Her Trakt connection, as Meu gosto's Notas say it (#274). */
@@ -669,7 +669,7 @@ function PersonHeader({
           {refusal === 'exportar' && <DownloadAgain slug={slug} />}
         </Alert>
       )}
-      {here && notice && <Notice>{text.notice(notice)}</Notice>}
+      {here && notice && <PlainNotice>{text.notice(notice)}</PlainNotice>}
     </>
   )
 }
