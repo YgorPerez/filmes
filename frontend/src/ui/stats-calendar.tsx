@@ -29,6 +29,10 @@ const weeksOf = (year: number, weeks: StatsCalendar['weeks']) => {
   }))
 }
 
+/** A week's column, in px: the whole year fits the desktop's card, and a
+ * phone scrolls to the latest week (#1361). */
+const WEEK_SLOT = 18
+
 /** All time, the months summed per year. */
 const yearsOf = (months: StatsCalendar['months']) => {
   const counts = new Map<string, number>()
@@ -113,6 +117,7 @@ export function CalendarSlip({
             caption={copy.weeks}
             head={copy.weeksHead}
             items={weeksOf(year, calendar.weeks)}
+            slot={WEEK_SLOT}
           />
         </>
       )}

@@ -2,13 +2,15 @@
 // reactions, on its card or, without one, in a block above the cards),
 // without sections, empty, short of films (#357); "Mostrar QR" with the
 // Link da Sessão (#396); the Painel off its default on top (#495); a
-// Session with a child, each card with the rating that let it in (#1094).
+// Session with a child, each card with the rating that let it in (#1094);
+// the Refeito toast docked above the Enviar bar on a 390×844 phone (#1351).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { BILLBOARD } from './billboard.copy'
 import { NEW_STICKER } from './session-marks'
+import { AppShell } from './shell'
 
 // A poster drawn here, so no story reaches the network for TMDB's.
 const POSTER =
@@ -378,5 +380,58 @@ export const WithChild: Story = {
       canvas.getAllByText('classificação da Alemanha')[0],
     ).toBeVisible()
     await expect(canvas.getByText('ClassInd')).toBeVisible()
+  },
+}
+
+/** Whether two boxes share any area. */
+const overlap = (a: DOMRect, b: DOMRect) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+/** Right after Enviar, in the app's shell on a 390×844 phone (#1351): the
+ * Refeito, in the ok Notice's look, sits above the Enviar bar, never over
+ * it, and goes as soon as she types in the acrescentar. */
+export const RedoneAboveTheBar: Story = {
+  args: { justSent: true },
+  parameters: {
+    layout: 'fullscreen',
+    viewport: {
+      options: {
+        phone390: {
+          name: 'Phone 390×844',
+          styles: { width: '390px', height: '844px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  render: (args) => (
+    <AppShell
+      owner={{ name: 'Bruno', person: 'bruno', admin: false, email: '' }}
+      path="/sessoes"
+      alert={null}
+    >
+      <main className="p-lg">
+        <Billboard {...args} />
+      </main>
+    </AppShell>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const bar = canvasElement.querySelector('[data-action-bar]') as Element
+    const toast = canvasElement.querySelector('.ds-toast') as Element
+    await expect(toast).toHaveTextContent(/^Refeito:/)
+    // The shell measured the bar, and the toast rose above it.
+    await waitFor(() =>
+      expect(
+        overlap(toast.getBoundingClientRect(), bar.getBoundingClientRect()),
+      ).toBe(false),
+    )
+    await userEvent.type(
+      canvas.getByRole('textbox', { name: /Acrescentar/ }),
+      'c',
+    )
+    await expect(canvasElement.querySelector('.ds-toast')).toBeNull()
+    await userEvent.clear(canvas.getByRole('textbox', { name: /Acrescentar/ }))
   },
 }

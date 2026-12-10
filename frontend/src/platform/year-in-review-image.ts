@@ -20,12 +20,12 @@ import { initWasm, Resvg } from '@resvg/resvg-wasm'
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm?inline'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import tokens from '#/ui/tokens.css?raw'
+import tokens from '#/ui/ds/tokens.css?raw'
 import { YearInReviewCard } from '#/ui/year-in-review-card'
 import { cardFilms, type CardFormat } from '#/ui/year-in-review-card-films'
-import permanentMarker400 from '../fonts/permanent-marker-latin-400.ttf?inline'
-import rubik500 from '../fonts/rubik-latin-500.ttf?inline'
-import rubik800 from '../fonts/rubik-latin-800.ttf?inline'
+import archivoCondensed800 from '../fonts/archivo-condensed-latin-800.ttf?inline'
+import archivo500 from '../fonts/archivo-latin-500.ttf?inline'
+import archivo650 from '../fonts/archivo-latin-650.ttf?inline'
 import { currentOwner } from './auth'
 import { appEngine } from './engine'
 import { publicYearInReviewPage } from './public-stats'
@@ -63,7 +63,7 @@ const resvg = () => (ready ??= initWasm(bytesOf(resvgWasm)))
 
 let fonts: Uint8Array[] | undefined
 const fontBuffers = () =>
-  (fonts ??= [rubik500, rubik800, permanentMarker400].map(bytesOf))
+  (fonts ??= [archivo500, archivo650, archivoCondensed800].map(bytesOf))
 
 /** The light theme's colours, by token: the first value of each
  * `--color-*` in `tokens.css`, which is the light one. */
@@ -116,7 +116,7 @@ async function draw(svg: string, fetchImage: FetchImage): Promise<Drawing> {
     font: {
       fontBuffers: fontBuffers(),
       loadSystemFonts: false,
-      defaultFontFamily: 'Rubik',
+      defaultFontFamily: 'Archivo',
     },
   })
   try {
