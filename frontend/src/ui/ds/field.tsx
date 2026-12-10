@@ -11,8 +11,9 @@ import { Icon, type IconName } from './icons'
 // the hint under it, then the error, which says what is wrong and how to
 // fix it, with the alert mark (never by colour alone). The box is 48px tall
 // on the sunken tone, so a field is told from a button at a glance; the
-// focus is the brand's ink: the border and a 2px ring outside it, which a
-// border alone did not make plain (#1044).
+// focus is one 2px ring of ink against the box, which a border alone did
+// not make plain (#1044); not the velvet's border and ring, a double ring
+// that read as the screen's action (#1458).
 //
 // The select is the browser's own `<select>`, dressed: on a phone it opens
 // the system's picker, which every first-time visitor already knows how
@@ -21,7 +22,7 @@ import { Icon, type IconName } from './icons'
 // chips in the filter sheet.
 
 const BOX =
-  'block min-h-12 w-full rounded-md border-(length:--border-width-stroke) border-transparent bg-sunken px-3.5 font-ui text-body-m text-fg placeholder:text-fg-2 focus:border-brand-ink focus:outline-2 focus:outline-offset-2 focus:outline-brand-ink aria-invalid:border-error aria-invalid:focus:border-error aria-invalid:focus:outline-error'
+  'block min-h-12 w-full rounded-md border-(length:--border-width-stroke) border-transparent bg-sunken px-3.5 font-ui text-body-m text-fg placeholder:text-fg-2 focus:outline-2 focus:outline-offset-0 focus:outline-fg aria-invalid:border-error aria-invalid:focus:border-error aria-invalid:focus:outline-error'
 
 function Frame({
   id,
