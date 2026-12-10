@@ -91,7 +91,8 @@ export const ChildFolded: Story = {
     const canvas = within(canvasElement)
     const region = canvas.getByRole('region', { name: 'Stremio' })
     await expect(region.querySelector('details')).not.toHaveAttribute('open')
-    await expect(canvas.getByText('Ainda não conectado.')).toBeVisible()
+    // The summary says it; the folded body says it again, hidden.
+    await expect(canvas.getAllByText('Ainda não conectado.')[0]).toBeVisible()
   },
 }
 

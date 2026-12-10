@@ -350,7 +350,7 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
   // Counted on "Ajustar", named on the bar (#1166).
   expect(screen.getByRole('button', { name: ADJUST.title }).textContent).toBe(
-    `${ADJUST.title}· 1`,
+    `${ADJUST.title}${ADJUST.changed(1)}`,
   )
   expect(
     document.querySelector('[data-action-bar] p:last-of-type')?.textContent,
