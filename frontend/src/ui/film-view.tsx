@@ -14,7 +14,7 @@ import { EvidenceKey, EvidenceLine } from './ds/evidence-line'
 import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { shortDate } from './dates'
-import { sourceText } from './source-text'
+import { ownSourceText } from './source-text'
 import {
   FilmActions,
   FilmActionStatus,
@@ -106,7 +106,10 @@ const headerFilm = (page: FilmViewProps['page']) => ({
   imdb: page.imdbRating,
   imdbVotes: FILM_PAGE.votes(page.votesText),
   imdbHref: page.imdbUrl,
-  predicted: page.viewer?.predicted?.value ?? null,
+  // Once she rated the film, her Nota says it; the prediction goes (#1422).
+  predicted: page.viewer?.rating
+    ? null
+    : (page.viewer?.predicted?.value ?? null),
 })
 
 // From a 56rem column (the page from 900px, never the Galeria's sheet,
@@ -282,7 +285,13 @@ function viewerFacts(viewer: FilmPageViewer): string[] {
       : []
   return [
     ...seen,
-    ...(viewer.watchlist ? [FILM_PAGE.watchlist(viewer.watchlist.source)] : []),
+    ...(viewer.watchlist
+      ? [
+          FILM_PAGE.watchlist(
+            ownSourceText(viewer.watchlist.source) ?? viewer.watchlist.source,
+          ),
+        ]
+      : []),
     ...viewer.vetoes.map((v) => FILM_PAGE.veto(v.text, v.target)),
     ...viewer.statements
       .filter((s) => s.kind === 'said')
@@ -327,7 +336,7 @@ function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
     <EvidenceLine
       strength={line.strength}
       against={line.against}
-      source={sourceText(line.source)}
+      source={ownSourceText(line.source)}
     >
       {line.text}
     </EvidenceLine>
@@ -467,8 +476,8 @@ function Lines({
   )
 }
 
-/** The page while it loads (#990): its head, the first button, the two
- * rows of one-tap actions, the Nota's ten cells and a section, in their
+/** The page while it loads (#990): its head, the first button, the
+ * one-tap actions' rows, the Nota's ten cells and a section, in their
  * sizes, so nothing jumps when the film lands. */
 export function FilmViewSkeleton() {
   return (
@@ -478,11 +487,9 @@ export function FilmViewSkeleton() {
       </p>
       <FilmHeaderSkeleton />
       <div aria-hidden="true" className="@container flex flex-col gap-3">
-        <Skeleton className="h-13 rounded-md" />
-        <div className="grid grid-cols-2 gap-2">
-          <Skeleton className="h-11 rounded-md" />
-          <Skeleton className="h-11 rounded-md" />
-        </div>
+        <Skeleton className="h-11 rounded-md" />
+        <Skeleton className="h-11 rounded-md" />
+        <Skeleton className="h-11 rounded-md" />
         <SkeletonText width="5rem" className="mt-2 text-title-s" />
         <div className="grid grid-cols-5 gap-1.5 @min-[32rem]:grid-cols-10">
           {Array.from({ length: 10 }, (_, n) => (
