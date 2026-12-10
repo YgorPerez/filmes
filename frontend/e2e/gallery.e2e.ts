@@ -246,8 +246,8 @@ test('a logo turns its service on, and the offer type says what counts', async (
 test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto', async ({
   page,
 }, info) => {
-  const name = `Alex ${info.project.name}`
-  const slug = `alex-${info.project.name}`
+  const name = ownName('Alex')
+  const slug = name.toLowerCase().replace(' ', '-')
   await addPerson(name)
   await loginAsBruno(page)
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
@@ -281,9 +281,11 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await snap(page, info, 'galeria-avaliar')
 
   await page.getByRole('button', { name: 'Pronto' }).click()
-  await expect(notice(page)).toHaveText(
-    '5 notas salvas e 1 filme visto sem nota.',
-  )
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: '5 notas salvas e 1 filme visto sem nota.' }),
+  ).toBeVisible()
   await expect(
     page.getByText('Mais 15 notas e a gente começa a acertar'),
   ).toBeVisible()
