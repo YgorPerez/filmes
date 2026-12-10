@@ -157,13 +157,14 @@ export const Empty: Story = {
     await expect(
       within(document.body).queryByRole('dialog', { name: ADJUST.title }),
     ).toBeNull()
-    // With no child Programa, the child's age is in "Ajustar" alone.
+    // With no child Programa nor an age asked, no child control: a child
+    // marked brings the "por causa de" box, never a select (#1276).
     await expect(
       canvas.queryByRole('radiogroup', { name: copy.youngestAge }),
     ).toBeNull()
     await expect(
-      canvas.getByRole('combobox', { name: copy.child, hidden: true }),
-    ).toBeInTheDocument()
+      canvas.queryByRole('combobox', { name: copy.child, hidden: true }),
+    ).toBeNull()
     await programsAndRead(canvasElement)
   },
 }
