@@ -3,7 +3,6 @@ import type { BillboardReaction } from '@filmes/engine'
 import { importsPath, RATINGS_PATH } from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
-import { TIP_PATH } from '#/content/tip-address'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { Icon as DsIcon } from './ds/icons'
@@ -32,8 +31,8 @@ import { BusyLabel } from './kit/busy-label'
 // --- the request ---------------------------------------------------------------
 
 /** The page's title, what a request gives back, and "Pedir filme", the
- * one velvet button, full width under the thumb, with the tip a quiet link
- * under it. With tonight's Sessão above (#1417), the velvet is its way
+ * one velvet button, full width under the thumb, the one way in: the
+ * Dica's link went with the step-by-step flow (#1480). With tonight's Sessão above (#1417), the velvet is its way
  * back, and this one is an outline "Pedir outra lista". */
 export function Ask({ another = false }: { another?: boolean }) {
   const { ask } = HOME
@@ -56,17 +55,6 @@ export function Ask({ another = false }: { another?: boolean }) {
       >
         <DsIcon name="plus" size={20} />
         {another ? HOME.requestAnother : HOME.request}
-      </a>
-      {/* One start on the page (#1239): the tip is a way beside it, not a
-          second full-width button. */}
-      <a
-        href={TIP_PATH}
-        className={buttonClass({
-          variant: 'quiet',
-          className: 'self-center min-[900px]:self-start',
-        })}
-      >
-        {HOME.tip}
       </a>
     </section>
   )

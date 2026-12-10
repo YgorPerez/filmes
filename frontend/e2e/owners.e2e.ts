@@ -449,7 +449,8 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
 
   // Nova Sessão's chips are her list: her Encontro among them.
   await page.goto('/sessoes/nova')
-  const chips = page.getByRole('region', { name: 'Programa, Clima e tempo' })
+  // The first step's shortcuts (#1480).
+  const chips = page.getByRole('region', { name: 'Ou vá direto' })
   await expect(chips.getByRole('button', { name: /^Encontro/u })).toBeVisible()
 
   await page.goto('/meu-gosto')
