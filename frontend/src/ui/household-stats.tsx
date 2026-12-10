@@ -10,7 +10,9 @@ import { Alert } from './kit/status'
 // the same slips as the group's page (#623). Each member keeps the colour
 // of her row in Membros, by her order in the Casa. It folds (#938) and
 // starts open (#1044): the line under the title says how many Sessions it
-// counts.
+// counts. With no Session yet it is not there (#1461): Sessões da Casa
+// already says none came out of the Casa, and the same line twice was a
+// whole empty section.
 
 /** The Casa's Estatísticas; `stats` null when they did not open. */
 export function HouseholdStatsSection({
@@ -18,6 +20,7 @@ export function HouseholdStatsSection({
 }: {
   stats: GroupStatsPage | null
 }) {
+  if (stats !== null && stats.stats.sessions === 0) return null
   return (
     <FoldSection
       id="estatisticas"
@@ -32,8 +35,6 @@ export function HouseholdStatsSection({
       </p>
       {stats === null ? (
         <Alert>{HOUSEHOLD_STATS.unavailable}</Alert>
-      ) : stats.stats.sessions === 0 ? (
-        <p className="text-meta text-ink-2">{HOUSEHOLD_STATS.none}</p>
       ) : (
         <GroupStatsSections
           stats={stats.stats}
