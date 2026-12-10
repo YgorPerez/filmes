@@ -26,9 +26,14 @@ import {
   type Engine,
   type YamlMapping,
 } from '@filmes/engine'
-import { NOT_SEEN, quickReactionHome } from '#/content/quick-reaction-address'
+import {
+  NOT_SEEN,
+  quickReactionHome,
+  quickReactionTastePath,
+} from '#/content/quick-reaction-address'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
-import { appEngine, logEngineError } from './engine'
+import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { importForGuest } from './guest-link'
 import { seeOther } from './form-post'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
@@ -37,15 +42,15 @@ import {
   cardsById,
   quickReactionKey,
   quickReactionSigned,
-  signedGuestImportPath,
   signedSessionLinkPath,
 } from './session-link'
 
 /** What the Como foi page shows: a refused key; no film yet (`tell`, Contar
  * como foi, for a Dono; `link`, the Link da Sessão as her, while the
  * Session is open, #939); or the film, with her Nota once she gave it and,
- * for a Dono, the way to the Session; for a guest of the open Session,
- * the way to bring her Letterboxd or Trakt (`taste`, #1295). */
+ * for a Dono, the way to the Session; for a guest of the Session, open
+ * or counted, the way to bring her Letterboxd or Trakt (`taste`, #1295,
+ * #1356): her Nota here is what counts the night. */
 export type QuickReactionView =
   | { state: 'expired' }
   | { state: 'noFilm'; tell: string | null; link: string | null }
@@ -170,8 +175,8 @@ export async function quickReactionPage(
     rating: mine?.rating ?? null,
     session: owner ? sessionPath(search.session) : null,
     taste:
-      open && guest && !owner
-        ? signedGuestImportPath(search.session, search.person, database)
+      guest && !owner
+        ? quickReactionTastePath(search.session, search.person, search.chave)
         : null,
   }
 }
@@ -219,6 +224,45 @@ export async function quickReactionAction(
   return seeOther(`${back}&erro=1`)
 }
 
+/** Whether the key `search` opens Como foi's Trazer gosto for her: a
+ * guest of the Session (#1356); `expired` for a refused key. */
+export async function quickReactionTaste(
+  search: QuickReactionSearch,
+  engine: Engine,
+  database: string,
+): Promise<'expired' | 'guest' | 'other'> {
+  const link = await resolve(search, engine, database)
+  if (link === null) return 'expired'
+  return link.guest && !link.owner ? 'guest' : 'other'
+}
+
+/** `POST /como-foi/<sessao>/<pessoa>/gosto/enviar?chave=…`: a guest's
+ * Letterboxd or Trakt after the night (#1356), as the link's import
+ * (`importForGuest`), back to the Trazer gosto page; to Como foi when the
+ * key or she no longer serves. Only a form of this site. */
+export async function quickReactionImportAction(
+  request: Request,
+  session: string,
+  person: string,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Response> {
+  if (!fromThisSite(request, origin))
+    return new Response('Origem recusada', { status: 403 })
+  const chave = new URL(request.url).searchParams.get('chave') ?? ''
+  const search = { session, person, chave }
+  const home = quickReactionHome(session, person, chave)
+  if ((await quickReactionTaste(search, engine, database)) !== 'guest')
+    return seeOther(home)
+  return importForGuest(request, engine, {
+    session,
+    guest: person,
+    page: quickReactionTastePath(session, person, chave),
+    gone: home,
+  })
+}
+
 // --- the app's -----------------------------------------------------------------
 
 /** The Como foi page, for the app. */
@@ -232,6 +276,28 @@ export const appQuickReactionLink = (session: string, person: string) => {
     session,
     person,
     appEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
+}
+
+/** Como foi's Trazer gosto check, for the app. */
+export const appQuickReactionTaste = (search: QuickReactionSearch) =>
+  quickReactionTaste(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+
+/** Como foi's Trazer gosto post, for the app: on the link's engine, with no
+ * Conta, as the link's import (`appLinkEngine`). */
+export const serveQuickReactionImport = (
+  request: Request,
+  session: string,
+  person: string,
+) => {
+  const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
+  return quickReactionImportAction(
+    request,
+    session,
+    person,
+    appLinkEngine(),
     AUTH_DATABASE_PATH,
     APP_ORIGIN,
   )

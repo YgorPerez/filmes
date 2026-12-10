@@ -176,4 +176,27 @@ describe('a guest imports from the link', () => {
       await errorOf(fixture, guestImportAuthor({ session, person: 'olga' })),
     ).toMatchObject({ error: { reason: 'not_guest' } })
   })
+
+  test('after the night is counted she still imports, and nothing is redone (#1356)', async () => {
+    const fixture = useFixture()
+    const opened = await open(fixture)
+    const session = opened.session.id
+    await fixture.ok(joinSession({ session, name: 'Olga' }))
+    await fixture.ok(
+      recordFeedback({ session, film: opened.films[0]!.id }),
+      undefined,
+      OWNER,
+    )
+
+    const author = await fixture.ok(
+      guestImportAuthor({ session, person: 'olga' }),
+    )
+    expect(author.name).toBe('Bruno')
+    expect(
+      await errorOf(fixture, guestImportAuthor({ session, person: 'iara' })),
+    ).toMatchObject({ error: { reason: 'not_guest' } })
+    expect(
+      await fixture.ok(redoForGuest({ session, person: 'olga' })),
+    ).toBeNull()
+  })
 })

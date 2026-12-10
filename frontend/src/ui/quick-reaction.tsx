@@ -71,10 +71,16 @@ function Unavailable({
   )
 }
 
+/** Como foi's "Este link expirou", for its Trazer gosto page too (#1356). */
+export function QuickReactionExpired() {
+  return <Unavailable view={{ state: 'expired' }} />
+}
+
 /** The Como foi page (#581): the film's cover and "Como foi <filme>,
  * <nome>?", the ten Notas in two rows of five, anchored at both ends, and "Não vi"; once
  * she answered, "Anotado: 8 de 10" with Mudar and, for a Dono, the way to
- * the Session; for a guest of the open Session, Traga o seu gosto (#1295). A refused key says the link expired, with the way to the
+ * the Session; for a guest, open Session or counted, Traga o seu gosto
+ * (#1295, #1356). A refused key says the link expired, with the way to the
  * home (#1239); without a film yet, a
  * Dono goes to Contar como foi and anyone else waits, with the way back to
  * the Link da Sessão (#939). */

@@ -178,6 +178,26 @@ export const Imported: Story = {
   },
 }
 
+/** From Como foi, after the night (#1356): no list was redone, and the
+ * way back is her Nota. */
+export const ImportedAfterTheNight: Story = {
+  args: {
+    afterNight: true,
+    action: '/como-foi/s/marina/gosto/enviar?chave=k',
+    back: '/como-foi/s/marina?chave=k',
+    done: { notice: 'novo', ratings: 3, seen: 0 },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status').textContent).toBe(
+      'Pronto: entraram 3 notas. O filmes acerta mais pra você nas próximas noites.',
+    )
+    await expect(
+      canvas.getByRole('link', { name: GUEST_IMPORT.afterNight.back }),
+    ).toHaveAttribute('href', '/como-foi/s/marina?chave=k')
+  },
+}
+
 /** A refusal of Trakt opens the fold it sits in. */
 export const ImportRefused: Story = {
   args: { refusal: 'trakt-privado' },
