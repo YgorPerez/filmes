@@ -1,5 +1,5 @@
 import type { ClassIndRating, FilmDetails } from '@filmes/engine'
-import { fichaRating, ratingCountry, ratingOrigin } from './ficha-rating'
+import { ratingCountry } from './ficha-rating'
 import {
   ageRatingLabel,
   foreignRating,
@@ -36,29 +36,10 @@ export function AgeRating({ rating }: { rating: ClassIndRating }) {
 
 type Rated = Pick<FilmDetails, 'ageRating' | 'convertedRating'>
 
-/** The Ficha's Classificação: the badge and, for one converted from
- * another country, that country ("classificação da Alemanha"), as the
- * Cartaz says it in a Session with a child. */
-export function FichaAgeRating({ details }: { details: Rated }) {
-  const rating = fichaRating(details)
-  if (rating === null) return null
-  const converted = details.ageRating === null ? details.convertedRating : null
-  return (
-    <span className="inline-flex flex-wrap items-center gap-xs">
-      <AgeRating rating={rating} />
-      {converted && (
-        <span className="text-caption text-fg-2">
-          {ratingOrigin(converted.from)}
-        </span>
-      )}
-    </span>
-  )
-}
-
-/** The rating beside a film's facts (the header, a card's chips): the seal
- * only for a Brazilian rating (ClassInd, or TMDB's for Brazil), since the
- * seal says ClassInd; another country's converted one is plain words with
- * its country, "12 (Alemanha)" (#1369). */
+/** A film's rating, beside its facts (the header, a card's chips) and in
+ * the Ficha: the seal only for a Brazilian rating (ClassInd, or TMDB's
+ * for Brazil), since the seal says ClassInd; another country's converted
+ * one is plain words with its country, "12 (Alemanha)" (#1369, #1422). */
 export function FactsAgeRating({ details }: { details: Rated }) {
   if (details.ageRating !== null)
     return <AgeRating rating={details.ageRating} />

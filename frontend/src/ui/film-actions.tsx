@@ -8,7 +8,6 @@ import {
 } from '#/content/film-action'
 import { FILM_RATING_ID } from '#/content/releases-address'
 import { buttonClass } from './ds/button-class'
-import { cx } from './ds/cx'
 import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
 import { CHOSEN_CHECKED, CHOSEN_DEFAULT } from './ds/chosen'
@@ -35,8 +34,11 @@ import { shortDate } from './dates'
 //
 // The redesign (#990): what she does most sits together under the head,
 // within the thumb's reach on a phone: the first button, the one velvet of
-// the screen, across the width; the other one-tap actions two by two
-// under it; the 1 to 10 scale under them. What takes typing (a Declarado,
+// the screen, then the other one-tap actions, each a row across the width
+// at the same height, in outline (#1422: three widths and styles read as
+// three kinds of thing, and a half-width "Registrar no diário" broke in
+// two); "Nunca mais" in the danger style, as "Vetar com o motivo" is. The
+// 1 to 10 scale under them. What takes typing (a Declarado,
 // a Veto with a reason) is further down, in `FilmTaste`.
 
 type Kind = 'film' | 'show'
@@ -102,14 +104,18 @@ type Tap = {
   key: string
   label: string
   icon?: IconName
-  /** Takes the row's whole width: its words are long. */
-  wide?: boolean
+  /** It takes the film out of her Sessões: the danger style (#1422). */
+  danger?: boolean
 } & (
   | { href: string; kind?: never; fields?: never }
   | { kind: string; fields?: Record<string, string>; href?: never }
 )
 
-const SECONDARY = buttonClass({ variant: 'secondary', className: 'w-full' })
+const faceOf = (tap: Tap) =>
+  buttonClass({
+    variant: tap.danger ? 'danger' : 'secondary',
+    className: 'w-full',
+  })
 
 function TapAction({ tap, action }: { tap: Tap; action: string }) {
   const face = (
@@ -118,22 +124,21 @@ function TapAction({ tap, action }: { tap: Tap; action: string }) {
       <span className="text-balance">{tap.label}</span>
     </>
   )
-  const span = tap.wide ? 'col-span-2' : undefined
   if (tap.href !== undefined)
     return (
-      <a href={tap.href} className={cx(SECONDARY, span)}>
+      <a href={tap.href} className={faceOf(tap)}>
         {face}
       </a>
     )
   return (
-    <PostForm action={action} className={cx('flex', span)}>
+    <PostForm action={action} className="flex">
       {(busy) => (
         <>
           <input type="hidden" name="acao" value={tap.kind} />
           {Object.entries(tap.fields ?? {}).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
-          <button type="submit" disabled={busy} className={SECONDARY}>
+          <button type="submit" disabled={busy} className={faceOf(tap)}>
             {face}
           </button>
         </>
@@ -142,7 +147,7 @@ function TapAction({ tap, action }: { tap: Tap; action: string }) {
   )
 }
 
-/** The first button: the screen's one velvet. */
+/** The first button: the screen's one velvet, at the others' height. */
 function LeadAction({
   film,
   kind,
@@ -154,7 +159,7 @@ function LeadAction({
   lead: Lead
   action: string
 }) {
-  const primary = buttonClass({ size: 'lg' })
+  const primary = buttonClass({ className: 'w-full' })
   if (lead === 'want')
     return (
       <PostForm action={action} className="flex">
@@ -219,7 +224,6 @@ function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
             key: 'similar',
             href: similarPath(film, kind),
             label: FILM_ACTIONS.similar[kind],
-            wide: true,
           } as const,
         ]),
   ]
@@ -230,14 +234,19 @@ function vetoTaps(viewer: FilmPageViewer): Tap[] {
   const own = viewer.vetoes.filter((v) => v.onFilm)
   if (own.length === 0)
     return [
-      { key: 'veto', kind: 'vetar', label: FILM_ACTIONS.veto, icon: 'exclude' },
+      {
+        key: 'veto',
+        kind: 'vetar',
+        label: FILM_ACTIONS.veto,
+        icon: 'exclude',
+        danger: true,
+      },
     ]
   return own.map((veto) => ({
     key: veto.id,
     kind: 'remover-veto',
     fields: { id: veto.id },
     label: FILM_ACTIONS.unveto(veto.text),
-    wide: true,
   }))
 }
 
@@ -334,7 +343,7 @@ export function FilmActions({
         action={action}
       />
       {taps.length > 0 && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-2">
           {taps.map((tap) => (
             <TapAction key={tap.key} tap={tap} action={action} />
           ))}
