@@ -93,8 +93,8 @@ export function GuestJoin({
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {GUEST_JOIN.open}
         <Icon
-          name="plus"
-          className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-45 motion-reduce:transition-none"
+          name="chevron"
+          className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
         />
       </summary>
       <PostForm
@@ -315,8 +315,8 @@ function OtherWays({ open, children }: { open: boolean; children: ReactNode }) {
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {GUEST_IMPORT.otherWays}
         <Icon
-          name="plus"
-          className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-45 motion-reduce:transition-none"
+          name="chevron"
+          className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
         />
       </summary>
       <div className="flex flex-col gap-lg pt-md">{children}</div>

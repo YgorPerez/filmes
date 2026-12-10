@@ -17,7 +17,7 @@ import { Submit } from './person-parts'
 export type ExportList = { id: string; title: string; films: number }
 
 /** The export half of an app's card on Importar e exportar (#1301): under
- * the import, apart by a dashed rule, its own heading. */
+ * the import, apart by a rule, its own heading. */
 function ExportPart({
   id,
   app,
@@ -32,7 +32,7 @@ function ExportPart({
   return (
     <section
       aria-labelledby={id}
-      className="flex flex-col gap-lg border-t border-dashed border-rule pt-xl"
+      className="flex flex-col gap-lg border-t border-rule pt-xl"
     >
       <div className="flex flex-col gap-xs">
         <h3 id={id} className="font-display text-step-title">
@@ -67,7 +67,7 @@ function FileRow({
   stepHref?: string
 }) {
   return (
-    <li className="flex flex-col gap-sm py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-dashed [&+li]:border-rule">
+    <li className="flex flex-col gap-sm py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-rule">
       <p className="text-evidence">
         <span className="font-display text-step-title-small">{name}</span>
         {': '}

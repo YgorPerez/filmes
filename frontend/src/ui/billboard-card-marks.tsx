@@ -388,7 +388,7 @@ export function FilmMarksControls({
   // doesn't fit takes the next line, and its names wrap there. The row
   // used to scroll sideways and clip names on a phone (#1093, #1218).
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg">
+    <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg">
       <div className="flex flex-wrap items-center gap-x-2xs gap-y-sm">
         <Toggle
           compact

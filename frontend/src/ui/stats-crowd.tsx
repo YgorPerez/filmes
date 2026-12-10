@@ -24,7 +24,7 @@ function FilmRows({
       {films.map((film) => (
         <li
           key={film.film}
-          className="flex items-baseline justify-between gap-sm border-b border-dashed border-rule pb-xs"
+          className="flex items-baseline justify-between gap-sm border-b border-rule pb-xs"
         >
           <span className="min-w-0 truncate text-body text-ink">
             {filmName(film)}
