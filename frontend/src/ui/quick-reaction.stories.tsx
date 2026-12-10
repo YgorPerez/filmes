@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import farol from './fixture-posters/tt9000101.svg?url'
 import { QuickReaction } from './quick-reaction'
+import { GUEST_IMPORT } from './guest-link.copy'
 import { QUICK_REACTION } from './quick-reaction.copy'
 
 const FILM = {
@@ -12,6 +13,7 @@ const FILM = {
   film: { id: 'tt9000101', title: 'O Farol de Areia', poster: farol },
   rating: null,
   session: null,
+  taste: null,
 } as const
 
 const meta = {
@@ -72,6 +74,26 @@ export const Rated: Story = {
       canvas.getByRole('link', { name: QUICK_REACTION.change }),
     ).toBeVisible()
     await wayToTheSession(canvasElement)
+  },
+}
+
+/** A guest of the open Session, her Nota in: Traga o seu gosto under it
+ * (#1295). */
+export const RatedGuest: Story = {
+  args: {
+    view: {
+      ...FILM,
+      rating: 8,
+      taste: '/participar/importar?sessao=s&chave=k&presente=teo',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: GUEST_IMPORT.invite }),
+    ).toHaveAttribute(
+      'href',
+      '/participar/importar?sessao=s&chave=k&presente=teo',
+    )
   },
 }
 
