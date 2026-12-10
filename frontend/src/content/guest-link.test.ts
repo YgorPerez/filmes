@@ -39,6 +39,16 @@ describe('the guest on the Link da Sessão', () => {
     ).toMatchObject({ feito: undefined, notas: undefined, vistos: undefined })
   })
 
+  it('keeps her first step when the router validates its own output again (#1490)', () => {
+    const once = guestImportSearch({ ...LINK, inicio: 1 })
+    expect(once.inicio).toBe(true)
+    // The router writes `inicio: true` back to the address, and reads it
+    // back as `true` (or `'true'`): Pular must stay.
+    expect(guestImportSearch(once).inicio).toBe(true)
+    expect(guestImportSearch({ ...LINK, inicio: 'true' }).inicio).toBe(true)
+    expect(guestImportSearch({ ...LINK, inicio: '0' }).inicio).toBe(undefined)
+  })
+
   it('posts the import with the link in the address', () => {
     expect(guestImportPostPath('s', 'k', 'quim')).toBe(
       '/participar/importar/enviar?sessao=s&chave=k&presente=quim',
