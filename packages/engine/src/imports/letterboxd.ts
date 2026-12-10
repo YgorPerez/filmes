@@ -219,6 +219,11 @@ const MINISERIES =
  * (#1292). */
 const NOT_ASKED =
   'Não achamos este filme sozinhos. Busque o título ou cole o link do IMDb.'
+/** What the Fila stored before #1292 for a film neither source found; it
+ * lives on in the Dono's data, so it is read as NOT_ASKED (#1296). */
+const NOT_FOUND_BEFORE = 'nem o Wikidata nem o TMDB acharam o filme'
+const pendingReason = (stored: string | null): string | null =>
+  stored === NOT_FOUND_BEFORE ? NOT_ASKED : stored
 
 /** Resolves offline: the Dono, the TMDB id, Wikidata, what TMDB already
  * answered, the queue (`resolver`). */
@@ -263,7 +268,7 @@ const resolve = (
       return outcome('descartado', { path: 'tmdb', reason: MINISERIES })
     if (status === 'pending' && resolution)
       return outcome('fila', {
-        reason: textField(resolution, 'discard_reason'),
+        reason: pendingReason(textField(resolution, 'discard_reason')),
         tmdbId: itemTmdb,
       })
     return outcome('fila', { reason: NOT_ASKED, tmdbId: itemTmdb })
@@ -456,10 +461,7 @@ const askTmdb = (
         ['status', 'pending'],
         ['discard_reason', 'o TMDB achou mais de um filme com esse título'],
       )
-    return answer(
-      ['status', 'pending'],
-      ['discard_reason', 'nem o Wikidata nem o TMDB acharam o filme'],
-    )
+    return answer(['status', 'pending'], ['discard_reason', NOT_ASKED])
   })
 
 /** The decision the RSS's TMDB id gives the film, or null without a tconst

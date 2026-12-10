@@ -364,8 +364,10 @@ export const SESSIONS = {
     childNone: 'sem criança',
     childNoAge: 'com criança, só filmes livres',
     childAge: (age: number) => (age === 1 ? '1 ano' : `${age} anos`),
-    triggers: 'Gatilhos',
-    triggersHint: 'separe os temas por vírgula',
+    triggers: 'Gatilhos a evitar',
+    /** The Does the Dog Die topics, which come in English (#1296). */
+    triggersHint:
+      'Temas do Does the Dog Die, em inglês e separados por vírgula, como a dog dies, jump scares.',
     similar: 'Parecido com',
     similarHint: 'IDs do IMDb (tt…), separados por vírgula',
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
