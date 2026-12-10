@@ -85,9 +85,8 @@ const nothingTold = async (canvasElement: HTMLElement) => {
   await expect(
     region('Filmes escolhidos').getByText(/Nenhuma Sessão contada ainda/),
   ).toBeTruthy()
-  await expect(
-    region('Satisfação').getByText(/Ainda sem Sessão contada/),
-  ).toBeTruthy()
+  // No line to draw: no Satisfação section (#1362).
+  await expect(screen.queryByRole('region', { name: 'Satisfação' })).toBeNull()
   await expect(
     screen.queryByRole('region', { name: 'Puxou a escolha' }),
   ).toBeNull()
