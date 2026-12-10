@@ -3,6 +3,7 @@
 // Quem já viu? list (`sessions/seen-check.ts`) both write through here.
 
 import { Effect } from 'effect'
+import { sagaLabel } from '../catalog/sagas.ts'
 import { readRating } from '../data/rating.ts'
 import {
   dateOf,
@@ -33,6 +34,9 @@ export interface SeenBatchInput extends WrittenBy {
   readonly person: string
   /** At least one; a film given twice keeps the last. */
   readonly films: ReadonlyArray<SeenFilm>
+  /** The Saga (Q...) the films were picked from (#1489): the Fonte is
+   * "saga <label>" instead of "Quem já viu?". */
+  readonly saga?: string
 }
 
 export interface SeenBatchResult {
@@ -92,12 +96,19 @@ export const writeSeenBatch = (
   })
 
 /** Records that the Pessoa has seen the films, each with her Nota when
- * given, in one commit: the Já vi em lote, with Fonte "Quem já viu?". */
+ * given, in one commit: the Já vi em lote, with Fonte "Quem já viu?", or
+ * "saga <label>" when they came from a Saga. */
 export const recordSeenBatch = (
   input: SeenBatchInput,
 ): Effect.Effect<SeenBatchResult, PersonWriteError, PersonServices> =>
-  writeSeenBatch(
-    input,
-    SEEN_CHECK_SOURCE,
-    (count) => `pessoa visto em lote ${input.person}: ${count}`,
-  )
+  Effect.gen(function* () {
+    const source =
+      input.saga === undefined
+        ? SEEN_CHECK_SOURCE
+        : `saga ${yield* sagaLabel(input.saga)}`
+    return yield* writeSeenBatch(
+      input,
+      source,
+      (count) => `pessoa visto em lote ${input.person}: ${count}`,
+    )
+  })
