@@ -9,7 +9,7 @@ import {
   isReplyRefusal,
   isSessionNotice,
 } from '#/content/billboard-reply'
-import { within } from '#/content/form-fields'
+import { countParam, within } from '#/content/form-fields'
 import {
   readRequestOptions,
   readSessionPage,
@@ -34,6 +34,8 @@ const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
 export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
   validateSearch: (search) => ({
     feito: isSessionNotice(search.feito) ? search.feito : undefined,
+    // How many films Quem já viu? took off the list (#1291).
+    saiu: countParam(search.saiu),
     erro: isReplyRefusal(search.erro) ? search.erro : undefined,
     nota: isNoteToken(search.nota) ? search.nota : undefined,
     // The version her reply answered (#1092).
@@ -182,6 +184,7 @@ function useSurprise(
 function SessionRoute() {
   const {
     feito,
+    saiu,
     erro,
     palavra,
     filtro,
@@ -227,6 +230,7 @@ function SessionRoute() {
       <SessionScreen
         page={page}
         notice={feito}
+        seenLeft={saiu}
         refusal={erro}
         words={palavra}
         filters={filtro}

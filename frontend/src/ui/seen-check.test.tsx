@@ -43,6 +43,15 @@ it("posts each Presente's marks with her slug, and a Nota only once marked", asy
   expect(none.getAttribute('name')).toBe('nota-tt9000101')
   expect((none as HTMLInputElement).checked).toBe(true)
   expect(within(form).getByText(SEEN_CHECK.marked(1))).toBeTruthy()
+  // The marked tile links to its Nota and says the one chosen (#1291).
+  const toRating = within(form).getByRole('link', {
+    name: SEEN_CHECK.tileRating(undefined),
+  })
+  expect(
+    form.querySelector(toRating.getAttribute('href')!)?.contains(scale),
+  ).toBe(true)
+  await user.click(within(scale).getByRole('radio', { name: 'Nota 8' }))
+  expect(toRating.textContent).toBe(SEEN_CHECK.tileRating('8'))
   await user.click(within(form).getByRole('checkbox', { name: /Maré Baixa/u }))
   expect(within(form).getByText(SEEN_CHECK.marked(2))).toBeTruthy()
   await user.click(farol)
@@ -69,6 +78,8 @@ it('on the link, her own grid carries the link and no name over it', () => {
     form.querySelector<HTMLInputElement>('input[name="chave"]')?.value,
   ).toBe('k')
   expect(screen.getByText(SEEN_CHECK.showOwn(5))).toBeTruthy()
+  // Open, the line says it folds (#1291).
+  expect(screen.getByText(SEEN_CHECK.hideOwn(5))).toBeTruthy()
   // A failed post comes back open.
   expect(form.closest('details')?.open).toBe(true)
   expect(screen.getByText(SEEN_CHECK.lead(true))).toBeTruthy()
@@ -89,6 +100,8 @@ it('on the link, after Pronto, says the marks were kept instead of the grid', ()
   )
   expect(screen.getByRole('status').textContent).toBe(SEEN_CHECK.done(2))
   expect(SEEN_CHECK.done(2)).toContain('2 filmes que você marcou saíram')
+  // The Cartaz's Pronto says it too, for anyone's marks (#1291).
+  expect(SEEN_CHECK.done(2, false)).toBe('Já vistos salvos. 2 saíram da lista.')
   expect(screen.queryByRole('form')).toBeNull()
   rerender(<LinkSeenCheck person={TEO} link={link} answered="erro" />)
   expect(screen.getByText(SEEN_CHECK.failed)).toBeTruthy()

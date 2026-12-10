@@ -89,8 +89,8 @@ function markedFilms(form: FormData): SeenFilm[] {
 
 /** `POST /sessoes/<id>/vistos`: the Dono records what Presente `presente`
  * marked and the Session is redone; back to the Session's page with
- * `feito=vistos`, `feito=vistos-nenhum` when nothing was marked, or why
- * not. Only a Dono, and only a form of this site. */
+ * `feito=vistos` and `saiu`, how many marked films left the list (#1291),
+ * `feito=vistos-nenhum` when nothing was marked, or why not. Only a Dono, and only a form of this site. */
 export async function seenCheckAction(
   request: Request,
   owner: { readonly person: string } | null,
@@ -109,7 +109,14 @@ export async function seenCheckAction(
   const done = await engine.run(answerSeenCheck({ session, person, films }), {
     owner: poster.person,
   })
-  if (done.exitCode === 0) return seeOther(`${page}?feito=vistos`)
+  if (done.exitCode === 0) {
+    // What left the list (#1291): the marked films the redo dropped.
+    const marked = new Set(films.map((f) => f.film))
+    const left = (done.output.redone?.dropped ?? []).filter((f) =>
+      marked.has(f.id),
+    ).length
+    return seeOther(`${page}?feito=vistos&saiu=${left}`)
+  }
   const { code } = done.output.error
   if (code === 'closed_session') return seeOther(`${page}?erro=fechada`)
   if (code !== 'invalid_usage') logEngineError(done)
