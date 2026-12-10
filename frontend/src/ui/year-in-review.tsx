@@ -217,20 +217,18 @@ function FilmsStory({
       <Tiles totals={review.totals} />
       {review.first && (
         <Chapter id="primeiro" title={copy.first}>
-          <Poster film={review.first} covers={covers} />
-          <Seen viewing={review.first} year={review.year} />
+          <Viewed viewing={review.first} year={review.year} covers={covers} />
         </Chapter>
       )}
       {review.milestones.length > 0 && (
         <Chapter id="marcos" title={copy.milestones}>
-          <ol className="grid grid-cols-2 gap-lg">
+          <ol className="flex flex-col gap-md">
             {review.milestones.map((viewing) => (
               <li key={viewing.count} className="flex flex-col gap-xs">
                 <p className="font-display text-meta-strong text-ink">
                   {copy.milestone(viewing.count)}
                 </p>
-                <Poster film={viewing} covers={covers} />
-                <Seen viewing={viewing} year={review.year} />
+                <Viewed viewing={viewing} year={review.year} covers={covers} />
               </li>
             ))}
           </ol>
@@ -249,8 +247,7 @@ function FilmsStory({
       {children}
       {review.last && (
         <Chapter id="ultimo" title={copy.last}>
-          <Poster film={review.last} covers={covers} />
-          <Seen viewing={review.last} year={review.year} />
+          <Viewed viewing={review.last} year={review.year} covers={covers} />
         </Chapter>
       )}
     </div>
@@ -279,33 +276,48 @@ const titleOf = (film: { title: string | null; filmId: string }) =>
 const labelOf = (film: StatsFilm) =>
   `${titleOf(film)}${film.year === null ? '' : ` (${film.year})`}`
 
-/** The film's tape, the story's image. */
-function Poster({
+/** The film's tape, small, beside the words about it: the card is as
+ * big as what it says (#1370), not a 200px spine in a wide panel. */
+function FilmLine({
   film,
   covers,
+  children,
 }: {
   film: { filmId: string; title: string | null }
   covers: Covers
+  children: React.ReactNode
 }) {
   return (
-    <FilmCover
-      poster={covers[film.filmId] ?? null}
-      title={titleOf(film)}
-      sizes="200px"
-      className="w-full max-w-[200px]"
-    />
+    <div className="flex items-center gap-md">
+      <FilmCover
+        small
+        poster={covers[film.filmId] ?? null}
+        title={titleOf(film)}
+        sizes="64px"
+        className="w-16 shrink-0"
+      />
+      <p className="flex min-w-0 flex-col gap-2xs">{children}</p>
+    </div>
   )
 }
 
-/** The film's title and the day she saw it. */
-function Seen({ viewing, year }: { viewing: ReviewViewing; year: number }) {
+/** The film, its title and the day she saw it. */
+function Viewed({
+  viewing,
+  year,
+  covers,
+}: {
+  viewing: ReviewViewing
+  year: number
+  covers: Covers
+}) {
   return (
-    <p className="flex flex-col gap-2xs">
+    <FilmLine film={viewing} covers={covers}>
       <span className="text-body text-ink">{labelOf(viewing)}</span>
       <span className="text-meta text-ink-2 tabular-nums">
         {shortDate(viewing.date, year)}
       </span>
-    </p>
+    </FilmLine>
   )
 }
 
@@ -444,11 +456,10 @@ function Sessions({
           <p className="font-display text-meta-strong text-ink">
             {copy.favourite}
           </p>
-          <Poster
+          <FilmLine
             film={{ filmId: choice.film, title: choice.title }}
             covers={covers}
-          />
-          <p className="flex flex-col gap-2xs">
+          >
             <span className="text-body text-ink">
               {choice.title ?? choice.film}
             </span>
@@ -459,7 +470,7 @@ function Sessions({
               {' · '}
               {shortDate(choice.date)}
             </span>
-          </p>
+          </FilmLine>
         </div>
       )}
     </Chapter>
