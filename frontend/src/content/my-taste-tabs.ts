@@ -60,8 +60,7 @@ export function myTasteTab(search: Record<string, unknown>): MyTasteTab {
   if (isTab(search.aba)) return search.aba
   const old = typeof search.aba === 'string' ? OLD_TABS[search.aba] : undefined
   if (old) return old
-  if (typeof search.em === 'string')
-    return SPOT_TABS[search.em] ?? 'gosto'
+  if (typeof search.em === 'string') return SPOT_TABS[search.em] ?? 'gosto'
   if (isSaidItem(search.editar) || isSaidItem(search.item)) return 'disse'
   if (search.erro === 'meus-dados') return 'dados'
   const answer = ANSWER_TABS.find(([key]) => search[key] !== undefined)
