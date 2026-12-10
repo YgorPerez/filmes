@@ -9,10 +9,11 @@ import type { TitleKind } from './billboard.copy'
 import { SEEN_CHECK, VOCE } from './seen-check.copy'
 import { RatingScale } from './rating-scale'
 import { BusyLabel } from './kit/busy-label'
+import { CHOSEN_CHECKED } from './ds/chosen'
 import { Notice } from './ds/notice'
 
 /** One film: a checkbox over its cover and title, the whole tile its
- * label; marked, it takes the `ink` outline of an Opção (DESIGN.md), and
+ * label; marked, it takes the chosen look (`ds/chosen.ts`, #1283), and
  * her Nota waits under the grid (`MarkedRatings`). */
 function FilmToggle({
   film,
@@ -25,7 +26,9 @@ function FilmToggle({
 }) {
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
-      <label className="flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md p-2xs outline-offset-2 has-checked:outline-2 has-checked:outline-ink has-checked:bg-sunken">
+      <label
+        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-(length:--border-width-stroke) border-transparent p-2xs ${CHOSEN_CHECKED}`}
+      >
         <FilmCover
           poster={film.poster}
           title={film.title}
@@ -42,11 +45,11 @@ function FilmToggle({
             name="filme"
             value={film.id}
             onChange={(e) => onToggle(film.id, e.target.checked)}
-            className="mt-[2px] size-4 shrink-0 accent-brand"
+            className="mt-[2px] size-4 shrink-0 accent-on-brand"
           />
           {/* No letter spacing, two lines at most (#934): a long title
            * never spills past its poster. */}
-          <span className="line-clamp-2 min-w-0 text-caption break-words text-fg-2">
+          <span className="line-clamp-2 min-w-0 text-caption break-words text-fg-2 group-has-checked/tile:text-on-brand">
             {SEEN_CHECK.film(film.title, film.year)}
           </span>
         </span>
