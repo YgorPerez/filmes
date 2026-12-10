@@ -1797,7 +1797,7 @@ async function rankFirstLast(
   await expect(participant.getByText('2 sins · nenhum não')).toBeVisible()
   await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
   await expect(
-    participant.getByRole('heading', { name: 'Qual você quer mais?' }),
+    participant.getByRole('heading', { level: 1, name: 'Sua ordem' }),
   ).toBeVisible()
   await expectOrdered(participant, [a, b, c])
   const move = participant.getByRole('button', {
@@ -1972,8 +1972,8 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   const title = await drawn.locator('p.text-title-m').textContent()
   await snap(page, info, 'sessao-surpresa')
 
-  // Deixa pra lá closes the sheet; the next draw opens it again.
-  await drawn.getByRole('link', { name: 'Deixa pra lá' }).click()
+  // The X is Deixa pra lá (#1457); the next draw opens the sheet again.
+  await drawn.getByRole('button', { name: 'Fechar' }).click()
   await expect(drawn).toHaveCount(0)
   await page.getByRole('link', { name: 'Surpreenda-me' }).click()
   await expect(drawn).toBeVisible()

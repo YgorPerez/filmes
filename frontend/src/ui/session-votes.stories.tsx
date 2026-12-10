@@ -182,9 +182,13 @@ export const Recap: Story = {
     await expect(
       canvas.getByText(VOTES.leaving(['Pequenos Milagres'])),
     ).toBeVisible()
-    // Each row shows her Voto as the filled side of Não / Sim.
+    // Each row shows only her Voto, and "mudar" opens the four (#1457).
     const row = within(
       canvas.getByRole('group', { name: VOTES.voteOn('Pequenos Milagres') }),
+    )
+    await expect(row.getByText(VOTES.no)).toBeVisible()
+    await userEvent.click(
+      row.getByRole('button', { name: VOTES.changeOn('Pequenos Milagres') }),
     )
     await expect(row.getByRole('button', { name: VOTES.no })).toHaveAttribute(
       'aria-pressed',
