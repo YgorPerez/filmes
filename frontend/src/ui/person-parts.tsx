@@ -15,6 +15,7 @@ import {
   isPersonRefusal,
   type FieldProblem,
 } from '#/content/person-action'
+import { buttonClass } from './ds/button-class'
 import { PERSON } from './person.copy'
 import { FIELD } from './kit/field'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -312,7 +313,14 @@ type RemoveFormProps = {
   onAsking?: (asking: boolean) => void
   /** Whether it may ask now: an edit with changes elsewhere holds it. */
   mayAsk?: () => boolean
+  /** A small text button, not the outlined one: a row of Você disse,
+   * where every item carries it (#1456). The confirm keeps its look. */
+  quiet?: boolean
 }
+
+/** A row's small text action (Editar, Tirar on Você disse, #1456): the
+ * design system's quiet button, no box, 44px tall. */
+export const ROW_ACTION = buttonClass({ variant: 'quiet' })
 
 /** "Tirar": takes one item out of her file. With the JavaScript, it asks
  * first, in place (#330): beside "Editar", a slip of the thumb would lose
@@ -324,6 +332,7 @@ export function RemoveForm({
   label,
   onAsking,
   mayAsk = () => true,
+  quiet = false,
 }: RemoveFormProps) {
   const live = useHydrated()
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
@@ -342,17 +351,22 @@ export function RemoveForm({
         </p>
       )}
       {live && !asking ? (
-        <Button
+        <AskButton
           ref={ask}
-          type="button"
-          variant="option"
-          aria-label={PERSON.removeLabel(label)}
+          quiet={quiet}
+          label={PERSON.removeLabel(label)}
           onClick={() => {
             if (mayAsk()) toggle(true)
           }}
+        />
+      ) : !live && quiet ? (
+        <button
+          type="submit"
+          className={ROW_ACTION}
+          aria-label={PERSON.removeLabel(label)}
         >
           {PERSON.remove}
-        </Button>
+        </button>
       ) : (
         <Submit
           ref={confirm}
@@ -373,6 +387,43 @@ export function RemoveForm({
         </Button>
       )}
     </ActionForm>
+  )
+}
+
+/** "Tirar" before it asks: outlined, or a row's quiet text button. */
+function AskButton({
+  ref,
+  quiet,
+  label,
+  onClick,
+}: {
+  ref: Ref<HTMLButtonElement>
+  quiet: boolean
+  label: string
+  onClick: () => void
+}) {
+  if (quiet)
+    return (
+      <button
+        ref={ref}
+        type="button"
+        className={ROW_ACTION}
+        aria-label={label}
+        onClick={onClick}
+      >
+        {PERSON.remove}
+      </button>
+    )
+  return (
+    <Button
+      ref={ref}
+      type="button"
+      variant="option"
+      aria-label={label}
+      onClick={onClick}
+    >
+      {PERSON.remove}
+    </Button>
   )
 }
 

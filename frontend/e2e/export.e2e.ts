@@ -62,10 +62,10 @@ test('the Dono downloads her own IMDb CSV and a Pessoa’s, equal to the engine�
   page,
 }) => {
   await loginAsBruno(page)
-  // Her own import is Você's row (#1419), not a button of Meu gosto too.
+  // Her own import is in Meu gosto, Você's one door to her Notas (#1456).
   await download(page, 'bruno', 'imdb', async (at) => {
-    await openVia(at, 'Você', 'Importar')
-    await at.getByRole('link', { name: 'Levar daqui para outro app' }).click()
+    await openVia(at, 'Você', 'Meu gosto')
+    await openImportExport(at)
   })
   await expect(page).toHaveURL(/\/meu-gosto\/levar$/)
 
@@ -101,8 +101,8 @@ test('a download that fails shows the page with the reason, not a file', async (
 }) => {
   await loginAsBruno(page)
   // The CSVs are on Levar daqui, at the foot of Importar (#1421).
-  await openVia(page, 'Você', 'Importar')
-  await page.getByRole('link', { name: 'Levar daqui para outro app' }).click()
+  await openVia(page, 'Você', 'Meu gosto')
+  await openImportExport(page)
   // The login ran out while the page was open: the link goes to log in.
   // The page first ends what it still reads behind it: a read that lands
   // after the cookies are gone fails with "Dono required", and the page
