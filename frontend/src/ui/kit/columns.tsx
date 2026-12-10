@@ -62,7 +62,7 @@ export function Columns({
       {/* A keyboard scrolls it too (WCAG 2.1.1). */}
       <div
         aria-label={caption}
-        className="w-full overflow-x-auto"
+        className="scrollbar-pointer w-full overflow-x-auto"
         role="region"
         tabIndex={0}
       >

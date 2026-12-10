@@ -130,7 +130,7 @@ export function LineChart({
     <figure className="m-0 flex flex-col gap-sm">
       <div
         aria-label={caption}
-        className="overflow-x-auto"
+        className="scrollbar-pointer overflow-x-auto"
         role="region"
         tabIndex={0}
       >

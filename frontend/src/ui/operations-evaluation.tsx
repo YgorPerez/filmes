@@ -212,7 +212,7 @@ function Best({
       <p className="font-semibold text-pretty">
         {COPY.gridVerdict(combinations, current, best.length)}
       </p>
-      <div className="overflow-x-auto">
+      <div className="scrollbar-pointer overflow-x-auto">
         <table className={TABLE}>
           <caption className={CAPTION}>{COPY.best}</caption>
           <thead>
