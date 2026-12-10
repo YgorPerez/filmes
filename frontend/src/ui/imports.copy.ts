@@ -351,7 +351,7 @@ export const PERSON_IMPORTS = {
     lead: 'O Letterboxd não deixa outro site entrar na conta. O ZIP traz o histórico inteiro uma vez, e o perfil o mantém em dia.',
     open: {
       title: 'Abra a página de dados do Letterboxd',
-      text: 'Entre com a conta pelo navegador, no celular ou no computador. O app do Letterboxd não exporta.',
+      text: 'Só o site do Letterboxd tem o botão de exportar; o app não tem. Se o link abrir o app, segure o link, escolha abrir no navegador e entre com a sua conta.',
       href: 'https://letterboxd.com/settings/data/',
       link: 'Abrir letterboxd.com/settings/data',
     },
