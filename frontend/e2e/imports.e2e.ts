@@ -127,12 +127,13 @@ async function openOlgaImports(page: Page, info: TestInfo) {
   // her yes.
   await expect(section(page, 'Arquivos e perfis')).toHaveCount(0)
   await expect(section(page, RESULTS)).toHaveCount(0)
+  // Its row opens the Letterboxd steps (#1421).
+  await expect((await profile(page)).getByRole('checkbox')).toHaveCount(1)
   await expect(
     section(page, 'Do Letterboxd').getByRole('link', {
       name: 'Abrir letterboxd.com/settings/data',
     }),
   ).toHaveAttribute('href', 'https://letterboxd.com/settings/data/')
-  await expect((await profile(page)).getByRole('checkbox')).toHaveCount(1)
   await snap(page, info, 'importar-pessoa-vazia')
 }
 
