@@ -179,7 +179,7 @@ export function Latest({
         className="flex min-h-11 flex-col justify-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
       >
         <h2 id="ultima-sessao" className="text-title-m">
-          {latest.title}
+          {tonight ? latest.tonight : latest.title}
         </h2>
         <span className="text-caption text-fg-2">
           {latest.when(s.date, today, who)}
@@ -210,8 +210,9 @@ export function Latest({
   )
 }
 
-/** What comes next for the latest Sessão: on its night, the Cartaz and
- * the Feedback; from the next day, a box asking for the Feedback while it
+/** What comes next for the latest Sessão: on its night, the way back to
+ * it, with no Feedback yet ("para contar" starts the next day, #936;
+ * #1365); from the next day, a box asking for the Feedback while it
  * is open; once told, the film they saw. */
 function LatestNext({
   session: s,
@@ -223,20 +224,15 @@ function LatestNext({
   const { latest } = HOME
   if (tonight)
     return (
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <a
-          href={sessionPath(s.id)}
-          className={buttonClass({ variant: 'secondary' })}
-        >
-          {latest.billboard}
-        </a>
-        <a
-          href={feedbackPath(s.id)}
-          className={buttonClass({ variant: 'quiet' })}
-        >
-          {latest.feedback}
-        </a>
-      </div>
+      <a
+        href={sessionPath(s.id)}
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
+      >
+        {latest.back}
+      </a>
     )
   if (s.open)
     return (
