@@ -187,7 +187,7 @@ export function LinkHeader({
  * no one reads it as a like. The dot is a shape the buttons never take: an
  * outlined pill here read as a button to tap (pass 4 F2). Where there is
  * room (`consequence`), what a não does follows on its own line. */
-export function VoteRule({ consequence = false }: { consequence?: boolean }) {
+function VoteRule({ consequence = false }: { consequence?: boolean }) {
   const { rule } = VOTES
   return (
     <>

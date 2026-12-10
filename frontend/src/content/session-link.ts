@@ -59,6 +59,16 @@ const deckSearch = (value: unknown) => ({
   fora: voteSearch((value ?? {}) as Record<string, unknown>).fora,
 })
 
+/** The chosen Presente finished or skipped the swipe's tutorial (#1341):
+ * it never shows again, on any device or Session. */
+export const markSwipeTutorial = createServerFn({ method: 'POST' })
+  .middleware([ownerMiddleware])
+  .validator(linkSearch)
+  .handler(async ({ data, context }) => {
+    const { appSwipeTutorialDone } = await import('#/platform/billboard')
+    return appSwipeTutorialDone(data, context.owner?.person ?? null)
+  })
+
 /** The group swipe's deck for the chosen Presente (`voteDeck`), or null. */
 export const readVoteDeck = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])

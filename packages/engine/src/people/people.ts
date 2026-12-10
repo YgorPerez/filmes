@@ -276,6 +276,18 @@ const decodeBirthYear = (
     : Effect.fail(invalid(`${file}: birth_year: ${pyReprValue(value)}`))
 }
 
+/** Her `swipe_tutorial:` (#1341): the day, as written; nothing when
+ * absent. */
+const decodeSwipeTutorial = (
+  file: string,
+  value: YamlValue | undefined,
+): Effect.Effect<{ swipeTutorial?: string }, EngineError> => {
+  if (value === undefined || value === null) return Effect.succeed({})
+  return validDate(value)
+    ? Effect.succeed({ swipeTutorial: pyStrValue(value) })
+    : Effect.fail(invalid(`${file}: swipe_tutorial: ${pyReprValue(value)}`))
+}
+
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
   const value = field(map, key)
@@ -336,6 +348,7 @@ const decodeParts = (
       profile: decodeProfile(frontmatter.get('profile')),
       ...(yield* decodeSettings(file, frontmatter.get('settings'))),
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
+      ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
       body,
     }
   })
@@ -441,6 +454,8 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('settings', encodeSettings(person.settings))
   if (person.birthYear !== undefined)
     front.set('birth_year', pyInt(person.birthYear))
+  if (person.swipeTutorial !== undefined)
+    front.set('swipe_tutorial', person.swipeTutorial)
   return front
 }
 

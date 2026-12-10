@@ -67,10 +67,9 @@ export const Deck: Story = {
     await expect(
       canvas.getByRole('heading', { name: 'O Farol de Areia' }),
     ).toBeVisible()
+    // No text above the card: "?" opens the tutorial (#1341).
     await expect(
-      canvas.getByText(
-        (_, el) => el?.tagName === 'P' && el.textContent === VOTES.ruleText,
-      ),
+      await canvas.findByRole('button', { name: VOTES.help }),
     ).toBeVisible()
     await tap(canvas, VOTES.yes)
     await expect(
@@ -386,4 +385,36 @@ export const WithoutDeck: Story = {
 
 export const Cards: Story = {
   render: () => <VoteCards deck={DECK} action="/participar/votos?sessao=s" />,
+}
+
+/** Her first swipe (#1341): the tutorial over the deck, the example card
+ * playing Sim and the Sim button lit; Próximo through the four moves to
+ * the rule, and Começar leaves the deck. */
+export const FirstTime: Story = {
+  render: () => (
+    <VoteCards
+      deck={DECK}
+      action="/participar/votos?sessao=s"
+      tutorial={{ due: true, done: () => {} }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    const { tutorial } = VOTES
+    await expect(
+      await page.findByRole('heading', { name: tutorial.yes.title }),
+    ).toBeVisible()
+    for (const step of [tutorial.no, tutorial.like, tutorial.dislike]) {
+      await userEvent.click(page.getByRole('button', { name: tutorial.next }))
+      await expect(
+        page.getByRole('heading', { name: step.title }),
+      ).toBeVisible()
+    }
+    await userEvent.click(page.getByRole('button', { name: tutorial.next }))
+    await expect(page.getByText(tutorial.ruleText)).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: tutorial.start }))
+    await expect(
+      page.getByRole('heading', { name: 'O Farol de Areia' }),
+    ).toBeVisible()
+  },
 }
