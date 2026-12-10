@@ -24,7 +24,12 @@ export const NOMINATE = {
   label: 'Título do filme',
   submit: 'Buscar',
   nominate: 'Indicar',
-  nominateFilm: (title: string) => `Indicar ${title}`,
+  /** The Indicar's words, and "Não entra" on a film the check refused
+   * (#1425). */
+  buttonLabel: (wontEnter: boolean) => (wontEnter ? 'Não entra' : 'Indicar'),
+  /** The Indicar's name for the reader. */
+  buttonName: (title: string, wontEnter: boolean) =>
+    wontEnter ? `${title} não entra` : `Indicar ${title}`,
   none: 'Nenhum filme do Catálogo com esse título.',
   short: 'Digite pelo menos 2 letras.',
   unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
@@ -33,8 +38,6 @@ export const NOMINATE = {
   refused: (reason: string) => `Não deu para indicar ${reason}.`,
   /** The film she nominated, in a search: its button, off (#1298, #1357). */
   yours: 'Indicado por você',
-  /** A film of the search the check refused (#1077). */
-  wontEnter: (why: string) => `Não entra: ${why}`,
   failed: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
   back: 'Voltar para a lista',
   year: (year: number | null) => (year === null ? '' : ` (${year})`),
@@ -46,6 +49,6 @@ export const NOMINATE = {
   /** After her Indicação went in (#935). */
   done: (title: string) => `Pronto: ${title} está na lista, indicado por você.`,
   searching: 'Buscando…',
-  sending: 'Salvando…',
+  sending: 'Indicando…',
   close: 'Fechar',
 }

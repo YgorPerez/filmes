@@ -85,7 +85,7 @@ export const SEEN_CHECK = {
   failed: 'Não deu para salvar. Confira as notas e tente de novo.',
   /** After Pronto: what left the list (#1226), when the post said how
    * many of the marked films were on it; on the link they are hers
-   * (`self`, "2 filmes saíram da lista: você já viu.", #1354), on the
+   * (`self`, "2 filmes saíram: você já viu.", #1354, #1425), on the
    * Cartaz the Dono's marks for anyone (#1291). */
   done: (left?: number, self = true) =>
     left === undefined
@@ -94,5 +94,5 @@ export const SEEN_CHECK = {
         ? 'Já vistos salvos. Nenhum deles estava na lista desta Sessão, que fica como estava.'
         : !self
           ? `Já vistos salvos. ${left === 1 ? '1 saiu' : `${left} saíram`} da lista.`
-          : `${left === 1 ? '1 filme saiu' : `${left} filmes saíram`} da lista: você já viu.`,
+          : `${left === 1 ? '1 filme saiu' : `${left} filmes saíram`}: você já viu.`,
 } as const

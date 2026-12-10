@@ -99,9 +99,15 @@ function SessionLinkFilms() {
   // Once she voted, the invitations are rows of the "Se quiser" (#1355).
   const voted = hasVoted(participation.films)
   const seenLink = { sessao: participation.session, chave: search.chave }
+  const seen = seenSlots(voted, seenCheck, {
+    link: seenLink,
+    answered: search.vistos,
+    left: search.saiu,
+  })
   return (
     <>
       {nominated && <Notice tone="ok">{NOMINATE.done(nominated.title)}</Notice>}
+      {seen.notice}
       <LinkFilms
         view={participation}
         vote={{
@@ -114,11 +120,8 @@ function SessionLinkFilms() {
           search.chave,
           selected.person,
         )}
-        {...seenSlots(voted, seenCheck, {
-          link: seenLink,
-          answered: search.vistos,
-          left: search.saiu,
-        })}
+        seenCheck={seen.seenCheck}
+        seenRow={seen.seenRow}
       />
       {remind && <PushOffer link={remind} />}
       {!voted && <Invites invites={invites} />}
@@ -127,7 +130,8 @@ function SessionLinkFilms() {
 }
 
 /** Her Quem já viu?: a card over the films before her Votos, then a row
- * of "Se quiser" (#1413); what Pronto did stays above the list. */
+ * of "Se quiser" (#1413); what Pronto did is the page's first notice
+ * (#1425), where she lands, not a line by the grid she left. */
 function seenSlots(
   voted: boolean,
   person: SeenCheckPerson | null | undefined,
@@ -137,8 +141,15 @@ function seenSlots(
     left: number | undefined
   },
 ) {
-  const asRow = voted && props.answered !== 'feito'
+  if (props.answered === 'feito')
+    return {
+      notice: <LinkSeenCheck person={person ?? null} {...props} />,
+      seenCheck: null,
+      seenRow: null,
+    }
+  const asRow = voted
   return {
+    notice: null,
     seenCheck: asRow ? null : (
       <LinkSeenCheck person={person ?? null} {...props} />
     ),
