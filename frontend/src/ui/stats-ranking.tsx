@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { StatsItem, StatsRanking } from '@filmes/engine'
-import { BarList, ties } from './kit/bar-list'
+import { BarList } from './kit/bar-list'
+import { ties } from './kit/bar-ties'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { Panel } from './ds/panel'
