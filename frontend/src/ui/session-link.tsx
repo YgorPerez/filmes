@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
-import { sessionDay, weekdayDate } from './dates'
+import { weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
 import { FactsAgeRating } from './age-rating'
 import { Chip } from './kit/chip'
@@ -9,6 +9,7 @@ import { GUEST_IMPORT } from './guest-link.copy'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './session-marks'
+import { SessionDate } from './session-parts'
 import { joinDurations } from './billboard-request'
 import { FilmCover } from './session-marks'
 import { AppPickSeal } from './session-marks'
@@ -106,7 +107,8 @@ export function LinkPicker({
   return (
     <div className="flex flex-col gap-xl">
       <p className="text-fg-2">
-        {PARTICIPATION.invited(view.owner, sessionDay(view.date))}
+        {PARTICIPATION.invited(view.owner)}
+        <SessionDate date={view.date} />
       </p>
       <h1 className="text-display font-stretch-condensed text-balance">
         {PARTICIPATION.pick}

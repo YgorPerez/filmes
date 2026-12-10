@@ -67,20 +67,15 @@ export function dayAndMonth(iso: string): string {
   return parts ? shortDate(iso, parts.year) : iso
 }
 
-/** "sex, 20 nov": a Session's day, for its page title. */
+/** "sex, 20 nov": a Session's day, the one way every screen says it: the
+ * Cartaz, the Link da Sessão and its "Quem é você?" (#272, #1037,
+ * #1359). */
 export function weekdayDate(iso: string): string {
   const parts = partsOf(iso)
   if (!parts) return iso
   const { year, month, day } = parts
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]
   return `${weekday}, ${day} ${MONTHS[month - 1]}`
-}
-
-/** "Sex, 20 nov": a Session's day as every Session screen says it, the
- * guest's pages too (#272, #1037). */
-export function sessionDay(iso: string): string {
-  const day = weekdayDate(iso)
-  return day.charAt(0).toUpperCase() + day.slice(1)
 }
 
 const CLOCK = new Intl.DateTimeFormat('pt-BR', {

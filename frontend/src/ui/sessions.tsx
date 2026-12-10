@@ -1151,6 +1151,8 @@ type SessionBillboardProps = {
   }
   sent: boolean
   unread: ReturnType<typeof unreadOf>
+  /** The Votos' row, right under the list (#1359). */
+  votes: ReactNode
 }
 
 /** The Cartaz of the Session, or why it cannot show. */
@@ -1165,6 +1167,7 @@ function SessionBillboard({
   joinCode,
   justSent,
   since,
+  votes,
 }: SessionBillboardProps) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
@@ -1191,12 +1194,17 @@ function SessionBillboard({
         justSent={justSent}
         since={since}
         after={
-          open && (
-            <p className="flex flex-wrap items-center gap-sm text-fg-2">
-              {SESSIONS.session.seenIt(isSolo(shelf))}{' '}
-              <FeedbackLink session={id} />
-            </p>
-          )
+          <>
+            {/* Under the last film, before the bar: the bar's own room
+                no longer opens a band above them (#1359). */}
+            {votes}
+            {open && (
+              <p className="flex flex-wrap items-center gap-sm text-fg-2">
+                {SESSIONS.session.seenIt(isSolo(shelf))}{' '}
+                <FeedbackLink session={id} />
+              </p>
+            )}
+          </>
         }
       />
     </PredictionBreakdownLoader>
@@ -1228,7 +1236,8 @@ function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
   const shown =
     tonight.confirmed || missing.length === 0 || (attends && suggest)
-  return { attends, waiting, confirm, shown }
+  const voted = missing.length < billboard.attendees.length
+  return { attends, waiting, confirm, shown, voted }
 }
 
 /** The drawn film's poster and Motivo, as its card and section have them
@@ -1298,7 +1307,7 @@ function TonightTop(props: TonightProps) {
  * (#966): only Surpreenda-me. */
 function TonightAfter(props: TonightProps) {
   const { id, billboard, tonight, surprise } = props
-  const { attends, waiting, confirm, shown } = tonightOf(props)
+  const { attends, waiting, confirm, shown, voted } = tonightOf(props)
   const drawable = confirm !== null && !tonight.confirmed && surprise === null
   const voting = !shown && !isSolo(billboard)
   if (!voting && !drawable) return null
@@ -1312,6 +1321,7 @@ function TonightAfter(props: TonightProps) {
           confirm={confirm}
           ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
           feedback={feedbackPath(id)}
+          voted={voted}
         />
       )}
       {drawable && (
@@ -1325,30 +1335,23 @@ function TonightAfter(props: TonightProps) {
   )
 }
 
-/** The panels that wait on the Dono but are not the films (#934), after
- * the list: the Votos' row and, while the Session is open, the answers
- * from the link (#182). Counted, nothing waits (#966). */
-function AfterList({
+/** After the list, while the Session is open, the answers from the link
+ * (#182); the Votos' row is under the films, in the Cartaz (#1359).
+ * Counted, nothing waits (#966). */
+function LinkAnswers({
   page,
-  tonight,
   post,
 }: {
   page: CartazPage
-  tonight: TonightProps | null
   post: TonightProps['post']
 }) {
-  const s = page.session
+  if (!page.session.open) return null
   return (
-    <>
-      {tonight && <TonightAfter {...tonight} />}
-      {s.open && (
-        <PairwiseAnswers
-          action={`${sessionPath(s.id)}/perguntas`}
-          waiting={page.pairwise ?? []}
-          post={post}
-        />
-      )}
-    </>
+    <PairwiseAnswers
+      action={`${sessionPath(page.session.id)}/perguntas`}
+      waiting={page.pairwise ?? []}
+      post={post}
+    />
   )
 }
 
@@ -1462,6 +1465,7 @@ function SessionView({
           sessionLink={page.sessionLink}
           joinCode={page.joinCode}
           justSent={justSent}
+          votes={tonight && <TonightAfter {...tonight} />}
           since={
             sentReplies > 0
               ? since
@@ -1470,7 +1474,7 @@ function SessionView({
           }
         />
       </ClosedShelf>
-      <AfterList page={page} tonight={tonight} post={{ onSubmit, busy }} />
+      <LinkAnswers page={page} post={{ onSubmit, busy }} />
     </>
   )
 }

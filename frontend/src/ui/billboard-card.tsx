@@ -793,13 +793,13 @@ function ClosedCard({ film, people, level, marks, onChange }: ClosedCardProps) {
         // comments of an earlier version, kept in sight (#272).
         open={opened || hasFoldedMarks(marks) || hasNotes(film.notes)}
         onToggle={(e) => setOpened(e.currentTarget.open)}
-        className="group/more col-span-2"
+        className="col-span-2"
       >
         <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-s text-fg select-none [&::-webkit-details-marker]:hidden">
           {BILLBOARD.marks.more(kind)}
           <KitIcon
-            name="plus"
-            className="size-[18px] text-fg-2 transition-[rotate] group-open/more:rotate-45 motion-reduce:transition-none"
+            name="chevron"
+            className="size-[18px] text-fg-2 transition-[rotate] [details[open]>summary>&]:rotate-180 motion-reduce:transition-none"
           />
         </summary>
         <div className="flex flex-col gap-lg pt-sm">
