@@ -37,7 +37,8 @@ import { askedParts } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { ShortfallStrip } from './billboard-shortfall'
 import { SessionQr } from './session-qr'
-import { Dropped, focusInToast, Legend, RedoneToast } from './billboard-top'
+import { Dropped, Legend, RedoneToast } from './billboard-top'
+import { focusInToast } from './toast-focus'
 import {
   BillboardPanel,
   BillboardPanelSummary,

@@ -1,3 +1,4 @@
+import { focusInToast } from './toast-focus'
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
@@ -170,7 +171,3 @@ export function RedoneToast({
     </ToastRegion>
   )
 }
-
-/** Whether the focus is in a toast's region, the region itself included. */
-export const focusInToast = () =>
-  document.activeElement?.closest('.ds-toast-region') != null
