@@ -2,8 +2,10 @@
 
 export const PERSON_CHILD_AGE = {
   title: 'Idade',
-  lead: (name: string) =>
-    `Se ${name} é criança, diga o ano em que nasceu. Toda Sessão com ${name} só traz filmes da idade dela, e você pode tirar o limite numa noite. Só quem cuida de ${name} vê isto.`,
+  /** With the year set, the page knows she is a child and says what it
+   * does, with no "se" (#1296). */
+  lead: (name: string, known: boolean) =>
+    `${known ? `Toda Sessão com ${name} traz só filmes para a idade de ${name}.` : `Se ${name} for criança, diga o ano em que nasceu, e toda Sessão com ${name} traz só filmes para a idade.`} Numa noite, você pode tirar o limite. Só quem cuida de ${name} vê isto.`,
   label: 'Ano em que nasceu',
   hint: 'Com 4 algarismos, como 2016. O filmes conta a idade que ela já fez: antes do aniversário, um ano a menos.',
   age: (name: string, age: number) =>

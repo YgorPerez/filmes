@@ -158,7 +158,10 @@ function Tiles({ stats }: { stats: GroupStats }) {
         value={stats.chosen.length}
         label={tiles.chosen(stats.chosen.length)}
       />
-      <StatTile value={stats.versionsPerSession} label={tiles.versions} />
+      <StatTile
+        value={Math.round(stats.versionsPerSession * 10) / 10}
+        label={tiles.versions}
+      />
     </div>
   )
 }

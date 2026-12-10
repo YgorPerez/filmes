@@ -524,7 +524,7 @@ const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
 const lineKeyOf = (line: BillboardLine) =>
   `${line.people.join(' ')}:${line.text}`
 
-/** "1 de 2 com motivo", with what it counts and what the dots say in its
+/** "motivo para 1 dos 2", with what it counts and what the dots say in its
  * hint (#1093): the key in the page's head is far from the card. */
 function CoverageHint({ coverage }: { coverage: string }) {
   const kind = useTitleKind()
@@ -576,7 +576,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
     >
       {head && (
         <>
-          {/* "1 de 1 com motivo" stays whole: on a narrow card it goes
+          {/* "motivo para 1 dos 2" stays whole: on a narrow card it goes
               under the title rather than breaking in two (#1060). */}
           <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
             <span>{open ? card.why : card.whyClosed}</span>

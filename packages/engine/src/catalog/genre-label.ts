@@ -3,9 +3,9 @@
 // English one ("crime drama film", "psychological thriller film"). A genre
 // `config/genre_labels.toml` names, or one the Tag Genome has under the same
 // name in `config/tag_labels.toml` (#560; "vigilante" is "justiceiro"), is
-// said in those words. Any other genre keeps its Portuguese label, and one
-// without a Portuguese label has no words at all: the line about it is left
-// out, never in English. The entity keeps its label, so the tag vocabulary
+// said in those words. Any other genre keeps its Portuguese label, without
+// a leading "filme de" (#1296), and one without a Portuguese label has no
+// words at all: the line about it is left out, never in English. The entity keeps its label, so the tag vocabulary
 // still joins the genre and the genome tag by name.
 
 import { existsSync, statSync } from 'node:fs'
@@ -17,6 +17,11 @@ import { tagLabels } from './tag-labels.ts'
 
 /** What English genre labels end with and the genome's tags do not. */
 const SUFFIX = / (?:film|movie)$/u
+
+/** What Portuguese genre labels start with and a genre list does not need
+ * to repeat: "filme de terror" is "terror" (#1296). "filme sobre crimes"
+ * keeps its words. */
+const FILM_OF = /^filmes? d[eoa]s? (?=\S)/iu
 
 /** `config/genre_labels.toml`: the pt-BR label of a Wikidata genre that has
  * none on Wikidata, keyed by its English label in lower case (ADR 0002). */
@@ -101,7 +106,7 @@ const readGenreLabels = (
         genres.get(key) ??
         tags.get(key) ??
         tags.get(bare) ??
-        (portuguese ? label : null)
+        (portuguese ? label.replace(FILM_OF, '') : null)
       )
     }
   })
