@@ -731,7 +731,7 @@ function linesOf(
 
 /** Enter on a step goes on, never opens the Session: in the sentence it
  * reads it, and the searches keep their own Enter (#1480). */
-function stepEnter(flow: StepFlow) {
+export function stepEnter(flow: StepFlow) {
   return (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key !== 'Enter' || flow.screen === 'resumo') return
     const target = event.target as HTMLElement
@@ -961,6 +961,24 @@ function MiddleSteps({ form, state }: StepsProps) {
   )
 }
 
+/** The Limites step's first row: nada triste, lento or violento; Editar
+ * o pedido's too (#1481). */
+export function NightNo({ asked }: { asked: Asked }) {
+  return (
+    <div className={pills}>
+      <Option name="sem-tristeza" defaultChecked={asked.noSad}>
+        {SESSIONS.form.noSad}
+      </Option>
+      <Option name="sem-lento" defaultChecked={asked.noSlow}>
+        {SESSIONS.form.noSlow}
+      </Option>
+      <Option name="sem-violencia" defaultChecked={asked.noViolence}>
+        {SESSIONS.form.noViolence}
+      </Option>
+    </div>
+  )
+}
+
 /** The Limites step: nada triste, lento or violento, the child's age, the
  * Nota mínima and the votes, and the decade. */
 function Limits({
@@ -974,17 +992,7 @@ function Limits({
   const { fields } = state.heard
   return (
     <>
-      <div className={pills}>
-        <Option name="sem-tristeza" defaultChecked={asked.noSad}>
-          {SESSIONS.form.noSad}
-        </Option>
-        <Option name="sem-lento" defaultChecked={asked.noSlow}>
-          {SESSIONS.form.noSlow}
-        </Option>
-        <Option name="sem-violencia" defaultChecked={asked.noViolence}>
-          {SESSIONS.form.noViolence}
-        </Option>
-      </div>
+      <NightNo asked={asked} />
       {childChips ? (
         <ChildAge
           age={typeof fields.child === 'number' ? fields.child : 0}
@@ -1807,52 +1815,6 @@ function ChildAge({
   )
 }
 
-/** One shape for the on/off Restrições (#346). */
-function OnOff({ asked }: { asked: Asked }) {
-  const { form } = SESSIONS
-  return (
-    <div className={pills}>
-      <Option name="sem-lento" defaultChecked={asked.noSlow}>
-        {form.noSlow}
-      </Option>
-      <Option name="sem-violencia" defaultChecked={asked.noViolence}>
-        {form.noViolence}
-      </Option>
-      <Option name="sem-tristeza" defaultChecked={asked.noSad}>
-        {form.noSad}
-      </Option>
-      <Option name="so-das-listas" defaultChecked={asked.watchlistOnly}>
-        {form.watchlistOnly}
-      </Option>
-    </div>
-  )
-}
-
-/** The years, side by side; the child's rating is the "Já vi?" and
- * "Classificação" block's (#1294). */
-function Years({ asked }: { asked: Asked }) {
-  const { form } = SESSIONS
-  const year = { type: 'number', min: 1870, max: 2100 } as const
-  return (
-    <div className={grid}>
-      <ActionTextField
-        name="desde"
-        {...year}
-        label={form.since}
-        hint={form.yearHint}
-        defaultValue={inputValue(asked.since)}
-      />
-      <ActionTextField
-        name="ate"
-        {...year}
-        label={form.until}
-        hint={form.yearHint}
-        defaultValue={inputValue(asked.until)}
-      />
-    </div>
-  )
-}
-
 const MIN_RATING_OPTIONS = [
   { value: '', label: SESSIONS.form.minRatingNone },
   ...MIN_RATINGS.map((rating) => ({
@@ -1876,7 +1838,7 @@ const minVotesOptions = (asked: number | undefined) => [
 ]
 
 /** The Nota mínima and the votes on the IMDb, side by side (#648). */
-function Popularity({ asked }: { asked: Asked }) {
+export function Popularity({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
     <div className={grid}>
@@ -1896,61 +1858,10 @@ function Popularity({ asked }: { asked: Asked }) {
   )
 }
 
-type ConstraintsProps = {
-  asked: Asked
-  /** Só o que temos (#500): the Casa's services, or the picker. */
-  ours: OnlyOursChoice
-  /** The form posts the Casa's services with the chip (the edit form). */
-  sendHousehold?: boolean
-}
-
-export function Constraints({ asked, ours, sendHousehold }: ConstraintsProps) {
-  const { form } = SESSIONS
-  return (
-    <AdjustSection
-      id={ADJUST_IDS.constraints}
-      title={form.constraints}
-      lead={form.constraintsLead}
-    >
-      <OnOff asked={asked} />
-      <OnlyOurs
-        choice={ours}
-        asked={asked.onlyOurs}
-        sendHousehold={sendHousehold}
-      />
-      <Years asked={asked} />
-      <MinDuration minDuration={asked.minDuration} />
-      <Popularity asked={asked} />
-      {asked.language && (
-        // The original language is the sheet's now (#989): a language
-        // the chat or an old Session asked rides along as it was.
-        <input type="hidden" name="idioma" value={asked.language} />
-      )}
-      <ActionTextField
-        name="gatilhos"
-        label={form.triggers}
-        hint={form.triggersHint}
-        defaultValue={asked.triggers?.join(', ')}
-      />
-      <div className={grid}>
-        <ActionTextField
-          name="quantos"
-          type="number"
-          min={1}
-          max={50}
-          label={form.count}
-          hint={form.countHint}
-          defaultValue={inputValue(asked.count)}
-        />
-      </div>
-    </AdjustSection>
-  )
-}
-
 /** The Restrições of the summary's Ajuste fino (#1480): what the steps do
  * not ask (only the lists, the minimum, the triggers and how many), with
  * the language an old request rode along with. */
-function FineConstraints({ asked }: { asked: Asked }) {
+export function FineConstraints({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
     <AdjustSection id={ADJUST_IDS.constraints} title={form.constraints}>
@@ -1989,7 +1900,7 @@ const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960] as const
 
 /** The decade, the Limites step's last (#1480): a chip fills the years
  * ("anos 90" is 1990 to 1999), and the fields under it take any other. */
-function Decades({ asked }: { asked: Asked }) {
+export function Decades({ asked }: { asked: Asked }) {
   const since = useRef<HTMLInputElement>(null)
   const until = useRef<HTMLInputElement>(null)
   const [years, setYears] = useState(() => ({

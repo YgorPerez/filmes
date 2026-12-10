@@ -38,6 +38,7 @@ import {
   loginAsBruno,
   notice,
   openAdjust,
+  onSteps,
   toStep,
   openVia,
   ownName,
@@ -80,8 +81,7 @@ const adjustButton = (page: Page) =>
 
 /** The Tempo's own minutes: "outra" opens the field in place (#1157). */
 async function maxDuration(page: Page, minutes: string) {
-  if (new URL(page.url()).pathname === '/sessoes/nova')
-    await toStep(page, 'tempo')
+  if (onSteps(page)) await toStep(page, 'tempo')
   const field = page.getByLabel('Duração máxima', { exact: false })
   if (!(await field.isVisible()))
     await page.getByRole('button', { name: 'outra', exact: true }).click()
@@ -89,8 +89,7 @@ async function maxDuration(page: Page, minutes: string) {
 }
 
 async function checkMood(page: Page, name: string) {
-  if (new URL(page.url()).pathname === '/sessoes/nova')
-    await toStep(page, 'clima')
+  if (onSteps(page)) await toStep(page, 'clima')
   await mood(page, name).check()
 }
 
@@ -2200,7 +2199,7 @@ const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
 
 /** The edit form, reached from the Session page's head ("Pedido", #548;
  * the ⋯ menu no longer repeats it, #934), filled with what Session `id`
- * asked. */
+ * asked: Pedir filme's summary (#1481). */
 async function editForm(page: Page, id: string) {
   await page.goto(`/sessoes/${id}`)
   await page
@@ -2212,9 +2211,9 @@ async function editForm(page: Page, id: string) {
   await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
     'algo bom',
   )
-  await expect(form.getByLabel('Duração máxima', { exact: false })).toHaveValue(
-    '2h30',
-  )
+  await expect(
+    form.getByRole('button', { name: /^Tempo: até 2h30\. Mudar$/u }),
+  ).toBeVisible()
   return form
 }
 
@@ -2229,10 +2228,11 @@ test('the Dono edits the request from the Session page and the Session is redone
   await form.getByLabel('O pedido', { exact: false }).fill('algo curto')
   // 2h30 is a chip of the Tempo: "outra" opens the minutes (#1157).
   await maxDuration(page, '120')
-  // Nova Sessão's choices (#933): the kind, fixed, and the Climas on the
-  // page; the one fold is "Ajustar", with the Painel and the Restrições,
-  // and "Salvar como Programa" ends the chips (#1157).
-  await expect(form.getByText('para trocar, abra outra Sessão')).toBeVisible()
+  // The kind is the Session's, on its step without a choice (#933).
+  await expect(
+    (await toStep(page, 'tipo')).getByText('para trocar, abra outra Sessão'),
+  ).toBeVisible()
+  await toStep(page, 'resumo')
   await expect(form.locator('details > summary')).toHaveText([
     'Salvar como Programa',
   ])
@@ -2241,9 +2241,14 @@ test('the Dono edits the request from the Session page and the Session is redone
   await form
     .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
     .fill('4')
-  await form.getByRole('checkbox', { name: 'Nada lento' }).check()
   await snap(page, info, 'sessao-editar-pedido-ajustar')
   await closeAdjust(page)
+  // Nada lento is the Limites step's (#1481), with Salvar in its bar.
+  await (
+    await toStep(page, 'limites')
+  )
+    .getByRole('checkbox', { name: 'Nada lento' })
+    .check()
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
   await expect(page).toHaveURL(
@@ -2354,10 +2359,12 @@ test('a new Session offers to continue today’s open one, which gets a new vers
 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
-  await expect(form.getByRole('checkbox', { name: 'Teo' })).toBeChecked()
   await expect(form.getByLabel('O pedido', { exact: false })).toHaveValue(
     'algo leve',
   )
+  await expect(
+    (await toStep(page, 'quem')).getByRole('checkbox', { name: 'Teo' }),
+  ).toBeChecked()
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
 
   await expect(page).toHaveURL(

@@ -1,5 +1,6 @@
-// The edit form of an open Session's request and Restrições (#372), and
-// the pages with no form: a told Session, a Dono who was not there.
+// The edit form of an open Session's request and Restrições (#372), on
+// Pedir filme's summary (#1481), and the pages with no form: a told
+// Session, a Dono who was not there.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
@@ -12,6 +13,16 @@ const PANEL = {
   kind: 'film' as const,
 }
 import { SessionEditScreen } from './session-edit'
+import { REQUEST_STEPS } from './request-steps.copy'
+
+/** From the summary, a tap on a step's line opens that step (#1481). */
+async function openStep(canvasElement: HTMLElement, line: string) {
+  await userEvent.click(
+    within(canvasElement).getByRole('button', {
+      name: new RegExp(`^${line}: `, 'u'),
+    }),
+  )
+}
 
 const meta = {
   component: SessionEditScreen,
@@ -51,28 +62,46 @@ type Story = StoryObj<typeof meta>
 export const Filled: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByLabelText(/O pedido/)).toHaveValue('algo bom')
-    await expect(page.getByRole('checkbox', { name: /Iara/ })).toBeChecked()
-    // Nova Sessão's choices (#933): the Climas on the page.
+    // Pedir filme's summary (#1481), filled with the version.
     await expect(
-      within(page.getByRole('group', { name: 'Clima' })).getByRole('checkbox', {
-        name: 'leve',
-      }),
-    ).toBeChecked()
+      page.getByRole('heading', { level: 1, name: 'Editar o pedido' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /^Clima: leve\. Mudar$/u }),
+    ).toBeVisible()
+    await expect(page.getByLabelText(/O pedido/)).toHaveValue('algo bom')
     await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()
-    // One fold, "Ajustar", and "Salvar como Programa" at the end of the
-    // card (#1157, #1298).
-    await expect(page.getByRole('button', { name: 'Ajustar' })).toBeVisible()
+    // "Ajustar" under the Ajuste fino, and "Salvar como Programa" (#1298).
+    await expect(page.getByRole('button', { name: /^Ajustar/u })).toBeVisible()
     const folds = [...canvasElement.querySelectorAll('details > summary')]
     await expect(folds.map((fold) => fold.textContent)).toEqual([
       'Salvar como Programa',
     ])
+    // A line opens its step, Voltar comes back to the summary.
+    await openStep(canvasElement, REQUEST_STEPS.steps.quem.line)
+    await expect(page.getByRole('checkbox', { name: /Iara/ })).toBeChecked()
+    await expect(page.getByRole('button', { name: 'Continuar' })).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: 'Voltar' }))
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Editar o pedido' }),
+    ).toBeVisible()
   },
 }
 
-export const Refused: Story = { args: { refusal: 'duracao' } }
+/** A refusal comes back on its step's screen (#1481). */
+export const Refused: Story = {
+  args: { refusal: 'duracao' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', {
+        level: 1,
+        name: REQUEST_STEPS.steps.tempo.title,
+      }),
+    ).toBeVisible()
+  },
+}
 
 /** From the Cartaz's acrescentar with a list filter (#1221): the form
  * comes with it, says so, and the save bar counts it as this edit's. */
@@ -126,23 +155,20 @@ export const OnlyOursFromHousehold: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(page.getByRole('button', { name: 'Ajustar' }))
-    const sheet = within(
-      within(document.body).getByRole('dialog', { name: 'Ajustar' }),
-    )
+    await openStep(canvasElement, REQUEST_STEPS.steps.onde.line)
     await expect(
-      sheet.getByRole('checkbox', { name: 'Só o que temos' }),
+      page.getByRole('checkbox', { name: 'Só o que temos' }),
     ).toBeChecked()
     await expect(
-      sheet.getByText('Netflix e Max, da Casa do Bruno'),
+      page.getByText('Netflix e Max, da Casa do Bruno'),
     ).toBeVisible()
   },
 }
 /** "Salvar como Programa" went through (#635). */
 export const ProgramSaved: Story = { args: { programSaved: true } }
 
-/** A child among the Presentes (#1116): one "Criança" on the page, the
- * box with her birth year, and in Ajustar another age in place of hers
+/** A child among the Presentes (#1116): the box with her birth year on
+ * the Limites step, and in Ajustar another age in place of hers
  * (#1212). */
 export const WithChild: Story = {
   args: {
@@ -168,10 +194,12 @@ export const WithChild: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await openStep(canvasElement, REQUEST_STEPS.steps.limites.line)
     await expect(
       page.getByRole('checkbox', { name: 'Criança de 8 anos' }),
     ).toBeChecked()
     await expect(page.getByText(/^Nasceu em 2017: conta 8 anos/)).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: 'Voltar' }))
     await userEvent.click(page.getByRole('button', { name: /^Ajustar/ }))
     const sheet = within(
       within(document.body).getByRole('dialog', { name: 'Ajustar' }),
