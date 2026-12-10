@@ -38,12 +38,28 @@ export const Danger: Story = {
 /** The full-width action at a sheet's foot. */
 export const Large: Story = { args: { size: 'lg' } }
 
+/** Disabled, the primary is neutral, never a faded velvet that reads as
+ * the light velvet of a choice (#1350). */
 export const Disabled: Story = {
   args: { disabled: true },
+  render: (args) => (
+    <>
+      <Button {...args} />
+      <span data-probe className="bg-sunken" />
+    </>
+  ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('button')).toBeDisabled()
+    const button = within(canvasElement).getByRole('button')
+    const probe = canvasElement.querySelector('[data-probe]')
+    if (!probe) throw new Error('no probe')
+    await expect(button).toBeDisabled()
+    await expect(getComputedStyle(button).backgroundColor).toBe(
+      getComputedStyle(probe).backgroundColor,
+    )
   },
 }
+
+export const DisabledDark: Story = { ...Disabled, decorators: [dark] }
 
 /** All four, in the dark room. */
 export const AllDark: Story = {
