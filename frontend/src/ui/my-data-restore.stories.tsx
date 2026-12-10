@@ -10,7 +10,7 @@ const TOKEN = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890'
 
 const NONE = {
   vetoes: 0,
-  adjustments: 0,
+  links: 0,
   stated: 0,
   seen: 0,
   groupPicks: 0,

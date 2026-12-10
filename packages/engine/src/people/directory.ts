@@ -206,7 +206,6 @@ const PERSON_TABLES = [
   'declarados',
   'relatos',
   'vetos',
-  'ajustes',
   'perguntas_abertas',
   'escolhas_de_grupo',
   'apelidos',

@@ -5,7 +5,7 @@ export const MY_TASTE_TABS_COPY = {
   label: 'Partes de Meu gosto',
   tabs: {
     gosto: 'Gosto',
-    afinar: 'Ajustes',
+    disse: 'O que você disse',
     dados: 'Dados',
     avisos: 'Avisos',
     conta: 'Conta',

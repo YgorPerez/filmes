@@ -57,8 +57,8 @@ describe('the Pessoa copy', () => {
     expect(
       PERSON.summary.likes('Rosa', [], ['Clara Bastos', 'Nina Vale']),
     ).toBe('Pelas Notas, Rosa gosta da direção de Clara Bastos e Nina Vale.')
-    expect(PERSON.refine(['Ajustes', 'Declarados (2)'])).toBe(
-      'Ajustes e Declarados (2)',
+    expect(PERSON.refine(['Declarados (2)', 'Relatos'])).toBe(
+      'Declarados (2) e Relatos',
     )
     expect(PERSON.savedIn.vetos.gravado).toBe('Veto salvo.')
     expect(PERSON.sessions.reaction(null)).toBe('sem reação')
@@ -105,8 +105,8 @@ describe('the Pessoa copy', () => {
 })
 
 describe('the Pessoa copy', () => {
-  it('counts the Notas, questions and Ajustes in the singular and the plural', () => {
-    const { notes, questions, adjustments } = PERSON
+  it('counts the Notas and questions in the singular and the plural', () => {
+    const { notes, questions } = PERSON
     expect([notes.pending(1), notes.pending(2)]).toEqual([
       '1 filme espera você',
       '2 filmes esperam você',
@@ -114,10 +114,6 @@ describe('the Pessoa copy', () => {
     expect([questions.skips(1), questions.skips(3)]).toEqual([
       'pulada 1 vez',
       'pulada 3 vezes',
-    ])
-    expect([adjustments.changed(1), adjustments.changed(2)]).toEqual([
-      '1 fora do padrão',
-      '2 fora do padrão',
     ])
     expect(PERSON.removePerson.sessions('Quim', 1)).toMatch(
       /^Quim está em 1 Sessão\./,

@@ -1,63 +1,66 @@
-import type { AdjustmentPreview } from '@filmes/engine'
-import { useContext, useState } from 'react'
+import type { LinkWeightPreview } from '@filmes/engine'
+import { createContext, useContext, useState } from 'react'
 import { buttonClass } from './ds/button-class'
-import { ADJUSTMENT_PREVIEW as COPY } from './adjustment-preview.copy'
-import { AdjustmentPreviewer } from './adjustment-previewer'
+import { LINK_WEIGHT_PREVIEW as COPY } from './link-weight-preview.copy'
 import { SkeletonText } from './ds/skeleton'
 
-type Film = AdjustmentPreview['now'][number]
-type Level = AdjustmentPreview['level']
+type Film = LinkWeightPreview['now'][number]
 
-const LEVELS: ReadonlySet<unknown> = new Set(['none', 'low', 'normal', 'high'])
+/** Asks the engine for the preview of one elo at one weight; null when it
+ * cannot answer. */
+export type PreviewLinkWeight = (
+  link: string,
+  weight: number,
+) => Promise<LinkWeightPreview | null>
+
+/** The page's way to ask for a preview of an elo weight (#544, #1300);
+ * without one (before the JavaScript, a story), a changed step waits for
+ * Salvar like any other. */
+export const LinkWeightPreviewer = createContext<PreviewLinkWeight | undefined>(
+  undefined,
+)
 
 type Asked = {
-  level: Level
-  form: HTMLFormElement
-  preview: AdjustmentPreview | 'loading' | null
+  weight: number
+  label: string
+  select: HTMLSelectElement
+  preview: LinkWeightPreview | 'loading' | null
 }
 
-/** A tap on a level of the Ajuste `link`: with a previewer, the preview
- * opens under the levels and "Salvar" posts the form; "Cancelar" puts the
- * saved level back. Tapping the saved level closes it. `labels` name the
- * levels; `shown` is the level the radios mark. */
-export function usePreviewedPick(
-  link: AdjustmentPreview['link'],
-  current: string,
-  labels: Readonly<Record<Level, string>>,
-) {
-  const previewer = useContext(AdjustmentPreviewer)
+/** A change of the elo `link`'s step: with a previewer, the preview opens
+ * under the list and "Salvar" posts the form; "Cancelar" puts the saved
+ * step back. Choosing the saved step closes it. */
+export function usePreviewedWeight(link: string, saved: string) {
+  const previewer = useContext(LinkWeightPreviewer)
   const [asked, setAsked] = useState<Asked | null>(null)
-  const pick = (form: HTMLFormElement | null) => {
-    if (form === null) return
-    if (previewer === undefined) return form.requestSubmit()
-    const level = new FormData(form).get('nivel')
-    if (!LEVELS.has(level) || level === current) return setAsked(null)
-    const tapped = level as Level
-    setAsked({ level: tapped, form, preview: 'loading' })
-    void previewer(link, tapped)
+  const onChange = (select: HTMLSelectElement) => {
+    if (previewer === undefined) return
+    const weight = Number(select.value)
+    if (select.value === saved || !Number.isFinite(weight))
+      return setAsked(null)
+    const label = select.selectedOptions[0]?.textContent ?? select.value
+    setAsked({ weight, label, select, preview: 'loading' })
+    void previewer(link, weight)
       .catch(() => null)
       .then((preview) =>
-        setAsked((a) => (a?.level === tapped ? { ...a, preview } : a)),
+        setAsked((a) => (a?.weight === weight ? { ...a, preview } : a)),
       )
   }
   const panel = asked && (
-    <AdjustmentPreviewPanel
+    <LinkWeightPreviewPanel
       preview={asked.preview}
-      levelLabel={labels[asked.level]}
+      stepLabel={asked.label}
       onSave={() => {
-        asked.form.requestSubmit()
+        asked.select.form?.requestSubmit()
         setAsked(null)
       }}
       onCancel={() => {
-        asked.form.reset()
+        asked.select.value = saved
         setAsked(null)
       }}
     />
   )
-  // The level the radios show: React re-sets `defaultChecked` on each
-  // render, which moves a radio the Dono did not touch, so it must be the
-  // tapped one while the preview is open.
-  return { pick, panel, shown: asked?.level ?? current }
+  return { onChange, panel }
 }
 
 function FilmList({ title, films }: { title: string; films: Film[] }) {
@@ -85,18 +88,18 @@ function FilmList({ title, films }: { title: string; films: Film[] }) {
   )
 }
 
-/** The preview under an Ajuste whose level was tapped (#544): her solo top
- * 10 now and with the new level, the films that leave and enter marked,
+/** The preview under an elo whose step changed (#544, #1300): her solo top
+ * 10 now and with the new weight, the films that leave and enter marked,
  * then "Salvar" or "Cancelar". `preview` is `loading` while the engine
  * works and null when it could not answer: saving still works. */
-export function AdjustmentPreviewPanel({
+export function LinkWeightPreviewPanel({
   preview,
-  levelLabel,
+  stepLabel,
   onSave,
   onCancel,
 }: {
-  preview: AdjustmentPreview | 'loading' | null
-  levelLabel: string
+  preview: LinkWeightPreview | 'loading' | null
+  stepLabel: string
   onSave: () => void
   onCancel: () => void
 }) {
@@ -117,7 +120,7 @@ export function AdjustmentPreviewPanel({
       {changed && (
         <div className="flex flex-wrap gap-md">
           <FilmList title={COPY.now} films={[...preview.now]} />
-          <FilmList title={COPY.after(levelLabel)} films={[...preview.after]} />
+          <FilmList title={COPY.after(stepLabel)} films={[...preview.after]} />
         </div>
       )}
       <div className="flex flex-wrap gap-sm">

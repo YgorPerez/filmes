@@ -5,18 +5,15 @@ import * as names from '../python-names.ts'
 import { expect, test } from 'vite-plus/test'
 import {
   kindOf,
-  levelOf,
   LINK_PREDICATE,
   linkOf,
   targetOf,
   CONSTRAINT_ORDER,
 } from '../../src/index.ts'
 
-test('every stored Tipo, level, link and tag group has its English name', () => {
+test('every stored Tipo, link and tag group has its English name', () => {
   for (const [pt, en] of Object.entries(names.KINDS))
     expect(kindOf(pt)).toBe(en)
-  for (const [pt, en] of Object.entries(names.LEVELS))
-    expect(levelOf(pt)).toBe(en)
   expect(
     Object.fromEntries(
       Object.entries(LINK_PREDICATE).map(([en, pt]) => [pt, en]),

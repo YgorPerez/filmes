@@ -13,7 +13,6 @@ import {
   grantAccess,
   peopleCounts,
   childAges,
-  personAdjust,
   personCompatibility,
   personDelete,
   personEdit,
@@ -42,8 +41,6 @@ import {
   type Engine,
   type ErrorOutput,
   type ErrorReason,
-  type Level,
-  type Link,
   type Keeper,
   type Outcome,
   type PersonSessions,
@@ -78,7 +75,6 @@ import {
 import type { CatalogScope } from '#/content/catalog-search'
 import { ratingModeFor } from '#/content/gallery-rating'
 import { personPath } from '#/content/paths'
-import { adjustmentPreview } from './adjustment-preview'
 import { catalogSearch, tagSearch } from './catalog-search'
 import { seedExpansion, seedTiles } from './seed-grid'
 import { appEngine, logEngineError } from './engine'
@@ -254,17 +250,17 @@ type By = { person: string; author: Author }
 /** The actions that write a Fato about her, which say whether it is new. */
 type FactWrite = Extract<
   PersonAction,
-  { kind: 'state' | 'report' | 'seen' | 'veto' | 'adjust' }
+  { kind: 'state' | 'report' | 'seen' | 'veto' }
 >
 
 const FACT_WRITES: ReadonlySet<PersonAction['kind']> = new Set<
   PersonAction['kind']
->(['state', 'report', 'seen', 'veto', 'adjust'])
+>(['state', 'report', 'seen', 'veto'])
 
 const isFactWrite = (action: PersonAction): action is FactWrite =>
   FACT_WRITES.has(action.kind)
 
-/** A Declarado, a Relato, a Já visto, a Veto or an Ajuste. */
+/** A Declarado, a Relato, a Já visto or a Veto. */
 function writeFact(
   run: Engine['run'],
   by: By,
@@ -294,11 +290,6 @@ function writeFact(
       const { text, target, group } = action
       return map(run(personVeto({ ...by, text, target, group })), added)
     }
-    case 'adjust':
-      return map(
-        run(personAdjust({ ...by, link: action.link, level: action.level })),
-        (r): PersonNotice => (r.new ? 'ajustado' : 'igual'),
-      )
   }
 }
 
@@ -880,13 +871,6 @@ export const servePersonCreate = async (request: Request) => {
  * Pessoa page's first, and Nova Sessão's and Feedback's. */
 export const appCatalogSearch = (query: string, scope: CatalogScope) =>
   catalogSearch(appEngine().run, query, scope)
-
-/** The preview of an Ajuste for the app's Pessoa page (#544). */
-export const appAdjustmentPreview = (
-  person: string,
-  link: Link,
-  level: Level,
-) => adjustmentPreview(appEngine().run, person, link, level)
 
 /** The tag picker's search for Nova Sessão (#588). */
 export const appTagSearch = (query: string) => tagSearch(appEngine().run, query)

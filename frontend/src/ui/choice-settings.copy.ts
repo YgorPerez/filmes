@@ -5,7 +5,8 @@ import type { ChoiceDone, ChoiceRefusal } from '#/content/choice-settings'
  * label and one short line that says what it does. */
 export const CHOICE = {
   title: 'Como o app escolhe',
-  lead: 'Os números que o app usa para escolher para você. Numa Sessão com outras pessoas, vale a nota mínima mais alta entre vocês e a média dos pesos.',
+  titleOf: (name: string) => `Como o app escolhe para ${name}`,
+  lead: 'Os números que o app usa para escolher para você. Numa Sessão com outras pessoas, vale a nota mínima mais alta entre vocês e a média dos pontos a favor do filme; o peso de cada ligação vale só para o seu gosto.',
   link: 'Como o app escolhe',
   linkLead: 'Nota mínima, votos e quanto pesa cada coisa.',
   unavailable:
@@ -30,13 +31,7 @@ export const CHOICE = {
   },
   links: {
     title: 'O que liga um filme a outro',
-    lead: 'Quanto conta ter algo em comum com o que você deu nota alta. Numa Sessão, vale a média dos pesos de quem está.',
-    /** The same elos on Meu gosto's Ajustes (#1044), with the same steps:
-     * which one wins, and the way there. */
-    adjustments: {
-      text: 'Os Ajustes de Meu gosto mexem nessas mesmas ligações, só no seu gosto, e valem em cima do peso daqui.',
-      link: 'Ver os Ajustes',
-    },
+    lead: 'Quanto conta ter algo em comum com o que você deu nota alta. Numa Sessão, cada um pesa o próprio gosto do seu jeito. Ao mudar um, você vê o que muda no seu top 10 antes de salvar.',
     labels: {
       director: ['Direção', 'Mesmo diretor ou diretora.'],
       writer: ['Roteiro', 'Mesmo roteirista.'],

@@ -40,7 +40,7 @@ _Evitar_: anônimo
 ## Lado público
 
 **Perfil** [profile, `Profile`]:
-A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no filmes, as entradas do Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Nunca mostra o e-mail, os Vetos, os Relatos, os Ajustes, os Declarados, as Sessões e seus Presentes, a Nota prevista nem as Notas de um Import. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
+A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no filmes, as entradas do Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, as Sessões e seus Presentes, a Nota prevista nem as Notas de um Import. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
 _Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
 
 **Visibilidade** [visibility, `canSee`; item social [social item, `SocialItem`]; quem olha [viewer, `Viewer`]]:
@@ -149,11 +149,11 @@ O Veto de um filme dado num toque, cada um por si: o Dono no Cartaz, cada Presen
 _Evitar_: bloquear, nunca
 
 **Ajuste** [adjustment, `Adjustment`; elo [link: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]; nível [level: `none`, `low`, `normal`, `high`]]:
-Quanto um Elo entre filmes (diretor, roteiro, elenco, série, gênero, fotografia, produtor) pesa para uma Pessoa: nada, pouco, normal ou muito. "Pro Lopo ator não importa" é o Ajuste de elenco dele em nada. Vale para o que o motor deduz das Notas dela; o que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
-_Evitar_: peso da Pessoa, importância, preferência
+O nome antigo do peso de um Elo para uma Pessoa (nada, pouco, normal ou muito), que hoje é o peso do Elo em Como o app escolhe (#1300). Um Ajuste ainda gravado num arquivo (`adjustments:`) vale como o passo dele (nada 0, pouco metade, muito 1,5 vez) e vira `settings:` na próxima gravação. Não se grava Ajuste novo.
+_Evitar_: o Ajuste como coisa à parte de Como o app escolhe
 
 **Como o app escolhe** [choice settings, `ChoiceSettings`; parte [part: `film`, `show`, `links`, `bonuses`]]:
-Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, prêmios, Listas curadas, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos pesos e bônus. O Ajuste mexe só nas Evidências dela; o peso daqui entra na média do grupo.
+Os números do `config/weights.toml` que cada Pessoa muda para ela mesma (#1000): a nota e os votos mínimos do IMDb para um filme ou uma Série de TV virar Candidato, o peso de cada Elo e os bônus do filme (nota do IMDb, prêmios, Listas curadas, crítica, Época do grupo). O arquivo dela guarda só o que difere do padrão (`settings:`). Numa Sessão em grupo vale o mínimo mais alto entre os Presentes e a média dos bônus; o peso de cada Elo é de cada uma e vale só nas Evidências dela (#1300). "Pro Lopo ator não importa" é o peso do elenco dele em "Não conta". O que a Pessoa disse sobre um ator ou diretor nomeado continua valendo.
 _Evitar_: preferências, configurações, peso da Pessoa
 
 **Pergunta aberta** [open question, `OpenQuestion`]:
@@ -164,7 +164,7 @@ Os três passos que a home mostra ao Dono que ainda não terminou de começar: M
 _Evitar_: onboarding, tutorial, cadastro
 
 **Meu gosto** [my taste, `MY_TASTE`]:
-A página da Pessoa do Dono que está logado, numa aba própria do app (`/meu-gosto`): as Notas dela (dar, importar, exportar), o gosto, os Vetos e os Ajustes. É a mesma página de Pessoa das outras, vista por ela mesma (mapa #218). Também é o nome do primeiro passo do Guia de início.
+A página da Pessoa do Dono que está logado, numa aba própria do app (`/meu-gosto`): as Notas dela (dar, importar, exportar), o gosto, os Vetos, Declarados e Relatos ("O que você disse") e o link para Como o app escolhe. É a mesma página de Pessoa das outras, vista por ela mesma (mapa #218). Também é o nome do primeiro passo do Guia de início.
 _Evitar_: perfil, minha conta
 
 **Passo pulado** [skipped setup step, `skippedSetup`]:
@@ -221,7 +221,7 @@ A Restrição que tira o filme com menos votos no IMDb do que o pedido, acima do
 _Evitar_: popularidade mínima
 
 **Com fulano** [with person, `with_person`, `withPeople`]:
-A Restrição que deixa só os filmes com uma das pessoas pedidas ("algo do Kubrick", "um com a Fernanda Torres") na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. Não é o Parecido, que olha o filme, nem o Ajuste, que é gosto.
+A Restrição que deixa só os filmes com uma das pessoas pedidas ("algo do Kubrick", "um com a Fernanda Torres") na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. Não é o Parecido, que olha o filme, nem o peso de um Elo em Como o app escolhe, que é gosto.
 _Evitar_: filtro de elenco, filtro de diretor
 **Só o que temos** [only ours, `only_ours`, `onlyOurs`]:
 A Restrição que deixa só os filmes que um dos Serviços da Casa tem no Brasil por assinatura, grátis ou com anúncios ("só o que temos", "só na Netflix"); aluguel e compra não contam. Filme sem dado do Brasil, ou além do alcance de 200, não se confirma e sai. Os refazeres a herdam, e ela nunca afrouxa (#496). Numa Sessão da Casa, o filme da Coleção dela também passa (#656).

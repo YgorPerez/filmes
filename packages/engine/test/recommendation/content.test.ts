@@ -1,6 +1,7 @@
 // `tests/test_caminho_conteudo.py` and `tests/test_ajuste_e_corte.py`: the
 // content path by writer, cast, series and genre besides the director, a
-// Pessoa's Ajuste to a link, and the diminishing return of the Evidence.
+// Pessoa's own weight of a link (#1300), and the diminishing return of the
+// Evidence.
 //
 // In the fixture (see its LEIAME), each film from 1901 to 1904 links to
 // Bruno's Notas by one predicate only: Maré Cheia by its writer, Voo Noturno
@@ -15,12 +16,11 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   filmReason,
   importImdb,
-  personAdjust,
+  choiceSettingsSet,
   personState,
   pyExp,
   pyRound,
   recommend,
-  type Level,
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { titledCatalog } from '../titled-catalog.ts'
@@ -290,25 +290,31 @@ describe('the content path', () => {
   })
 })
 
-describe('the Ajuste to a link', () => {
-  const adjust = (fixture: Fixture, level: Level) =>
-    fixture.ok(personAdjust({ person: 'bruno', link: 'cast', level }))
+/** Bruno's cast weight of Como o app escolhe (#1300); the default is 0.5. */
+const castWeight = (fixture: Fixture, cast?: number) =>
+  fixture.ok(
+    choiceSettingsSet({
+      person: 'bruno',
+      settings: cast === undefined ? {} : { links: { cast } },
+    }),
+  )
 
-  test('none removes the link Evidence', async () => {
+describe('her weight of a link', () => {
+  test('Não conta removes the link Evidence', async () => {
     const fixture = useFixture()
-    await adjust(fixture, 'none')
+    await castWeight(fixture, 0)
 
     expect(evidenceOf(await all(fixture, 60), 'Voo Noturno', 'bruno')).toEqual([
       ['sem fato', 'weak', 'guess', 0],
     ])
   })
 
-  test('low drops the strength and weighs half', async () => {
+  test('Menos weighs half and keeps the strength', async () => {
     const fixture = useFixture()
-    await adjust(fixture, 'low')
+    await castWeight(fixture, 0.25)
 
-    // Without the Ajuste: a moderate seed (0.5 × 0.6, ×0.7528 for its age)
-    // and weak metadata.
+    // A moderate seed (0.25 × 0.6, ×0.7528 for its age) and weak metadata:
+    // the weight never lowers the Força (#1300).
     expect(
       sortedRows(evidenceOf(await all(fixture, 60), 'Voo Noturno', 'bruno')),
     ).toEqual([
@@ -320,17 +326,17 @@ describe('the Ajuste to a link', () => {
       ],
       [
         'deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo',
-        'weak',
+        'moderate',
         'rating',
-        0.0565,
+        0.1129,
       ],
     ])
   })
 
-  test('normal undoes it', async () => {
+  test('Voltar ao padrão undoes it', async () => {
     const fixture = useFixture()
-    await adjust(fixture, 'none')
-    await adjust(fixture, 'normal')
+    await castWeight(fixture, 0)
+    await castWeight(fixture)
 
     expect(
       evidenceOf(await all(fixture, 60), 'Voo Noturno', 'bruno')[0]?.[1],
@@ -338,14 +344,11 @@ describe('the Ajuste to a link', () => {
   })
 })
 
-describe('the Ajuste to a link', () => {
-  const adjust = (fixture: Fixture, level: Level) =>
-    fixture.ok(personAdjust({ person: 'bruno', link: 'cast', level }))
-
-  test('a new Ajuste to the same link replaces the old; high weighs 1.5 without a stronger strength', async () => {
+describe('her weight of a link', () => {
+  test('a new weight replaces the old; Mais weighs 1.5 without a stronger strength', async () => {
     const fixture = useFixture()
-    await adjust(fixture, 'none')
-    await adjust(fixture, 'high')
+    await castWeight(fixture, 0)
+    await castWeight(fixture, 0.75)
 
     expect(
       evidenceOf(await all(fixture, 60), 'Voo Noturno', 'bruno')[0],
@@ -358,9 +361,9 @@ describe('the Ajuste to a link', () => {
     ])
   })
 
-  test('a Declarado about the actor beats the Ajuste', async () => {
+  test('a Declarado about the actor beats her weight of the link', async () => {
     const fixture = useFixture()
-    await adjust(fixture, 'none')
+    await castWeight(fixture, 0)
     await fixture.ok(
       personState({
         person: 'bruno',
@@ -514,13 +517,13 @@ describe('the content path by cinematography and producer', () => {
     })
   })
 
-  test('the Ajuste to each link reaches it', async () => {
+  test('her weight of each link reaches it', async () => {
     const fixture = useFixture()
     await fixture.ok(
-      personAdjust({ person: 'vera', link: 'cinematography', level: 'none' }),
-    )
-    await fixture.ok(
-      personAdjust({ person: 'vera', link: 'producer', level: 'high' }),
+      choiceSettingsSet({
+        person: 'vera',
+        settings: { links: { cinematography: 0, producer: 0.75 } },
+      }),
     )
     const out = await vera(fixture)
 

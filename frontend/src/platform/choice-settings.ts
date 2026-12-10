@@ -6,21 +6,31 @@
 import {
   choiceSettings,
   choiceSettingsSet,
+  previewLinkWeight,
   type ChoiceSettingsJson,
   type Engine,
+  type Link,
+  type LinkWeightPreview,
 } from '@filmes/engine'
-import { choiceBack, isReset, parseChoiceForm } from '#/content/choice-settings'
+import {
+  choiceBack,
+  choicePersonOf,
+  isReset,
+  parseChoiceForm,
+} from '#/content/choice-settings'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { ownerAuthor } from './people'
 
-/** Her settings; null when the engine cannot give them (logged). */
+/** Her settings, or those of `person`, a Pessoa she sees (#1300); null
+ * when the engine cannot give them (logged). */
 export async function choiceSettingsPage(
   engine: Engine,
   owner: Owner,
+  person: string = owner.person,
 ): Promise<ChoiceSettingsJson | null> {
-  const read = await engine.run(choiceSettings({ person: owner.person }), {
+  const read = await engine.run(choiceSettings({ person }), {
     owner: owner.person,
   })
   if (read.exitCode === 0) return read.output
@@ -42,28 +52,51 @@ export async function choiceSettingsAction(
   if (poster instanceof Response) return poster
   const form = await request.formData()
   const reset = isReset(form)
-  const current = await choiceSettingsPage(engine, poster)
-  if (current === null) return seeOther(choiceBack({ refusal: 'falha' }))
+  const other = choicePersonOf(form)
+  const back = (answer: Parameters<typeof choiceBack>[0]) =>
+    seeOther(choiceBack(answer, other))
+  const current = await choiceSettingsPage(engine, poster, other)
+  if (current === null) return back({ refusal: 'falha' })
   const saved = await engine.run(
     choiceSettingsSet({
-      person: poster.person,
+      person: current.person,
       settings: reset ? {} : parseChoiceForm(form, current.defaults),
       author: ownerAuthor(poster),
     }),
     { owner: poster.person },
   )
-  if (saved.exitCode === 0)
-    return seeOther(choiceBack({ done: reset ? 'padrao' : 'salvo' }))
+  if (saved.exitCode === 0) return back({ done: reset ? 'padrao' : 'salvo' })
   if (saved.output.error.code === 'invalid_usage')
-    return seeOther(choiceBack({ refusal: 'invalido' }))
+    return back({ refusal: 'invalido' })
   logEngineError(saved)
-  return seeOther(choiceBack({ refusal: failureOf(saved) }))
+  return back({ refusal: failureOf(saved) })
+}
+
+/** Her solo top 10 now and with one elo at `weight`, before it is saved
+ * (#544, #1300); null when the engine cannot answer (logged). Writes
+ * nothing. */
+export async function linkWeightPreview(
+  engine: Engine,
+  owner: Owner,
+  ask: { person: string; link: Link; weight: number },
+): Promise<LinkWeightPreview | null> {
+  const outcome = await engine.run(previewLinkWeight(ask), {
+    owner: owner.person,
+  })
+  if (outcome.exitCode === 0) return outcome.output
+  logEngineError(outcome)
+  return null
 }
 
 // --- the app's -----------------------------------------------------------------
 
-export const appChoiceSettings = (owner: Owner) =>
-  choiceSettingsPage(appEngine(), owner)
+export const appChoiceSettings = (owner: Owner, person?: string) =>
+  choiceSettingsPage(appEngine(), owner, person)
+
+export const appLinkWeightPreview = (
+  owner: Owner,
+  ask: Parameters<typeof linkWeightPreview>[2],
+) => linkWeightPreview(appEngine(), owner, ask)
 
 export const serveChoiceSettings = async (request: Request) => {
   const { owner, origin } = await appPoster(request)

@@ -8,6 +8,7 @@ import { DataStore } from '../data/DataStore.ts'
 import {
   checkSettings,
   defaultValues,
+  foldAdjustments,
   isEmpty,
   offDefault,
   valuesOf,
@@ -30,6 +31,8 @@ import { resolvePerson } from './people.ts'
 /** Her settings as the screen shows them. */
 export interface ChoiceSettingsJson {
   readonly person: string
+  /** Her name, for the screen of another Pessoa (#1300). */
+  readonly name: string
   /** Every value the app uses for her. */
   readonly values: ChoiceValues
   /** Today's numbers of the config, for "padrão" and "Voltar ao padrão". */
@@ -50,9 +53,15 @@ export const choiceSettings = (
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const defaults = defaultValues((yield* Environment).weights)
-    const settings = offDefault(valuesOf(defaults, person.settings), defaults)
+    // Her old Ajustes count as her elo weights (#1300).
+    const settings = foldAdjustments(
+      defaults,
+      person.settings,
+      person.adjustments,
+    )
     return {
       person: person.slug,
+      name: person.name,
       values: valuesOf(defaults, settings),
       defaults,
       settings,
@@ -68,13 +77,16 @@ export interface ChoiceSettingsSetInput extends WrittenBy {
   readonly settings: unknown
 }
 
-/** Her file with `settings`; none when it says nothing. */
+/** Her file with `settings`; none when it says nothing. Her old Ajustes
+ * are in it already (#1300). */
 const withSettings = (person: Person, settings: ChoiceSettings): Person => {
   const { settings: _before, ...rest } = person
-  return isEmpty(settings) ? rest : { ...rest, settings }
+  const folded = { ...rest, adjustments: [] }
+  return isEmpty(settings) ? folded : { ...folded, settings }
 }
 
-/** Saves her settings (#1000): anyone who sees her, as her Ajustes. */
+/** Saves her settings (#1000): anyone who sees her. The elo weights take
+ * the place of the old Ajuste (#1300). */
 export const choiceSettingsSet = (
   input: ChoiceSettingsSetInput,
 ): Effect.Effect<
@@ -89,14 +101,22 @@ export const choiceSettingsSet = (
     const person = yield* resolvePerson(input.person)
     const defaults = defaultValues((yield* Environment).weights)
     const settings = offDefault(valuesOf(defaults, checked), defaults)
-    const before = offDefault(valuesOf(defaults, person.settings), defaults)
+    const before = foldAdjustments(
+      defaults,
+      person.settings,
+      person.adjustments,
+    )
     const result = {
       person: person.slug,
+      name: person.name,
       values: valuesOf(defaults, settings),
       defaults,
       settings,
     }
-    if (JSON.stringify(before) === JSON.stringify(settings))
+    if (
+      JSON.stringify(before) === JSON.stringify(settings) &&
+      person.adjustments.length === 0
+    )
       return { ...result, new: false }
     yield* writePerson(
       input,
