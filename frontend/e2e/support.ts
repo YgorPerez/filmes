@@ -364,10 +364,14 @@ export const phoneSwipe = (page: Page) =>
 /** Leaves the same-phone swipe that Recomendar opens over the new Cartaz
  * (#1482) for the Cartaz, in place (the address stays): past the
  * first-time tutorial, then Sair, or "Ver o Cartaz" while it reads the
- * films. The Cartaz renders with it, so once "Sessão aberta." shows,
- * whether it came is known; it does not for a Session the Dono is not in. */
+ * films. Nova Sessão marks the Session in `sessionStorage` and the Cartaz
+ * takes the mark once it shows the swipe (or knows it will not, for a
+ * Session the Dono is not in): from then on, whether it came is known. */
 export async function pastPhoneSwipe(page: Page) {
-  await expect(page.getByText('Sessão aberta.', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\?feito=aberta$/u)
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('filmes-escolher')))
+    .toBeNull()
   const swipe = phoneSwipe(page)
   const out = page
     .getByRole('button', { name: 'Pular', exact: true })
