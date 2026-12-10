@@ -119,7 +119,7 @@ export const GUEST_FILMS = withSheets(FILMS, 'iara')
 export const GUEST_DECK: VoteDeck = {
   version: VIEW.version,
   films: GUEST_FILMS,
-  left: [],
+  left: { no: [], seen: [] },
   people: IARA_SEES,
 }
 

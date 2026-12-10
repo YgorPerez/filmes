@@ -142,10 +142,9 @@ export const VOTES = {
     regerar: 'Votos contados',
   },
   lineup: 'A lista da noite agora',
-  /** Under it, after sending: she is done, whatever comes in later
-   * (#939). */
-  after:
-    'Não precisa fazer mais nada. A lista ainda pode mudar com os votos dos outros.',
+  /** Under it, after sending: the list may still move (#939); what
+   * follows is optional, so no "nothing else to do" before it (#1288). */
+  after: 'A lista ainda pode mudar com os votos dos outros.',
   revote: 'Mudar votos',
   list: 'Ver a lista',
   /** Short enough to stay on one line of the pill at 390px, with "1 min"

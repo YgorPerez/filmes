@@ -52,6 +52,7 @@ import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SeenCheck } from './seen-check'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
+import { VOTES } from './session-votes.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import {
   SessionSurprise,
@@ -414,7 +415,7 @@ function SessionHead({
               href={page.voteLink}
               className={buttonVariants({ variant: 'option' })}
             >
-              {SESSIONS.session.vote}
+              {page.voted ? VOTES.revote : SESSIONS.session.vote}
             </a>
           )}
           <SessionMenu page={page} onNominated={onNominated} />

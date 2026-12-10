@@ -1278,9 +1278,10 @@ async function sendVotesSwapping(
   await expect(
     participant.getByRole('heading', { name: 'Votos enviados' }),
   ).toBeVisible()
-  // She is done; the film that came in is an extra she may skip (#939).
+  // She is done; the film that came in is an extra she may skip (#939),
+  // with no "nothing else to do" before the extras (#1288).
   await expect(
-    participant.getByText(/^Não precisa fazer mais nada\./u),
+    participant.getByText(/^A lista ainda pode mudar/u),
   ).toBeVisible()
   await expect(
     participant.getByText('Chegou 1 filme depois dos seus votos.', {
@@ -2033,6 +2034,13 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   await page.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
   await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
   await expectSwapped(page, [first, second, third])
+  // She voted: the head's Votar is Mudar votos, over every film (#1288).
+  await expect(
+    page.getByRole('link', { name: 'Votar', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('link', { name: 'Mudar votos', exact: true }),
+  ).toHaveAttribute('href', /mudar=true/u)
   await snap(page, info, 'sessao-cartaz-depois-do-voto-do-dono')
 
   // The same address, logged out: no swipe as her, only the names.

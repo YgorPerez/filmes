@@ -211,8 +211,11 @@ export type CartazPage = {
   /** The code typed on `/participar` instead of the link (#646), with it. */
   joinCode?: string | null
   /** Her own swipe on the link, for the Cartaz's Votar (#376): only for
-   * the Dono who opened the Session and is among the Presentes. */
+   * the Dono who opened the Session and is among the Presentes. Once she
+   * voted, the swipe over every film, as Mudar votos (#1288). */
   voteLink?: string | null
+  /** She sent her Votos: the head says Mudar votos, not Votar (#1288). */
+  voted?: boolean
   /** Her own Indicação on the link (#506), as `voteLink`. */
   nominateLink?: string | null
   deletion?: { hasFacts: boolean }
@@ -391,11 +394,15 @@ export async function appCartazPage(
   // Every Dono among the Presentes votes and nominates as herself, not
   // only the one who opened it (#1076).
   const attends = page.session.attendees.some((p) => p.person === viewer)
+  const tonight = page.billboard?.tonight
+  const voted = tonight !== undefined && !tonight.waiting.includes(viewer)
   return {
     ...page,
     sessionLink,
     joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
-    voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
+    voteLink:
+      sessionLink && attends ? ownVotePath(sessionLink, viewer, voted) : null,
+    voted,
     nominateLink:
       sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
   }
