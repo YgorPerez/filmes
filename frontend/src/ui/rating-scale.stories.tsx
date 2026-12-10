@@ -77,20 +77,18 @@ export const Empty: Story = {
     const three = within(group).getByRole('radio', {
       name: RATING_SCALE.option(3),
     })
-    // The weight, not the fill: the cells fade their colours in, so a read
+    // The weight of "sem Nota", not its fill: the colours fade in, so a read
     // right after a tap would see the old fill. Chosen is bold; the quiet
-    // default is not.
+    // default is not. (A cell's digits are bold either way.)
     const weight = (radio: HTMLElement) =>
       Number(getComputedStyle(radio.closest('label')!).fontWeight)
     await expect(none).toBeChecked()
     await expect(weight(none)).toBeLessThan(700)
     await userEvent.click(three)
-    await expect(weight(three)).toBeGreaterThanOrEqual(700)
-    await expect(weight(none)).toBeLessThan(700)
+    await expect(three).toBeChecked()
     await userEvent.click(none)
     await expect(none).toBeChecked()
     await expect(three).not.toBeChecked()
-    await expect(weight(three)).toBeLessThan(700)
     await expect(weight(none)).toBeLessThan(700)
   },
 }
