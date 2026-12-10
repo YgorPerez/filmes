@@ -98,7 +98,9 @@ describe('replyAction', () => {
     expect(response.headers.get('Location')).toBe(
       `/sessoes/${ID}?feito=regerada&desde=2`,
     )
-    expect(answered).toHaveBeenCalledWith(ID, MARKED, 'bruno')
+    expect(answered).toHaveBeenCalledWith(ID, MARKED, 'bruno', {
+      filters: false,
+    })
   })
 
   it('says only that it was redone when the text names no version', async () => {
@@ -180,6 +182,7 @@ describe('replyAction with an acrescentar it does not apply', () => {
     billboards.unread = async () => ({
       words: ['xpto'],
       filters: ['nada de animação'],
+      excluded: ['animação'],
     })
     const location = new URL(
       (
@@ -194,6 +197,30 @@ describe('replyAction with an acrescentar it does not apply', () => {
     expect(answered).not.toHaveBeenCalled()
   })
 
+  it('applies the exclusion it read when the Dono taps it, with no question (#1411)', async () => {
+    const { billboards, answered } = fake()
+    const unread = vi.fn<NonNullable<Billboards['unread']>>()
+    billboards.unread = unread
+    const request = withAddition('nada de animação')
+    const body = await request.formData()
+    body.append('confirmar', 'filtros')
+    const response = await act(
+      new Request(request.url, {
+        method: 'POST',
+        body,
+        headers: { origin: ORIGIN },
+      }),
+      billboards,
+    )
+    expect(response.headers.get('Location')).toBe(
+      `/sessoes/${ID}?feito=regerada&desde=2`,
+    )
+    expect(unread).not.toHaveBeenCalled()
+    expect(answered).toHaveBeenCalledWith(ID, MARKED, 'bruno', {
+      filters: true,
+    })
+  })
+
   it('tells a list filter apart from the words the reading did not take (#1221)', async () => {
     const fixture = useFixture()
     const engine = makeEngine(fixture.vars)
@@ -202,7 +229,11 @@ describe('replyAction with an acrescentar it does not apply', () => {
         'nada de animação e xpto',
         'bruno',
       )
-      expect(unread).toEqual({ words: ['xpto'], filters: ['nada de animação'] })
+      expect(unread).toEqual({
+        words: ['xpto'],
+        filters: ['nada de animação'],
+        excluded: ['animação'],
+      })
     } finally {
       await engine.dispose()
     }
@@ -505,6 +536,38 @@ describe('billboardsFromEngine with the Painel (#495)', () => {
       if (redone.exitCode !== 0) throw new Error('no model')
       expect(redone.output.model.version).toBe(2)
       expect(redone.output.model.panel).toEqual({ popularity: 5 })
+    } finally {
+      await engine.dispose()
+    }
+  }, 60_000) // real git commits: slow on a loaded machine
+})
+
+describe('billboardsFromEngine with an exclusion (#1411)', () => {
+  it('redoes with the list filter the acrescentar read, merged into the request', async () => {
+    const fixture = useFixture()
+    commitAll(fixture.data)
+    const engine = makeEngine(fixture.vars)
+    try {
+      const opened = await engine.run(
+        recommendSession({ attendees: ['iara'], count: 3 }),
+        { owner: 'bruno' },
+      )
+      if (opened.exitCode !== 0) throw new Error('not opened')
+      const id = opened.output.session.id
+      const applied = await billboardsFromEngine(engine).answer(
+        id,
+        `#cartaz ${id} v1\nacrescentar: nada de animação\n`,
+        'bruno',
+        { filters: true },
+      )
+      expect(applied).toMatchObject({
+        exitCode: 0,
+        output: { regenerated: true },
+      })
+      const redone = await billboardsFromEngine(engine).model(id)
+      if (redone.exitCode !== 0) throw new Error('no model')
+      expect(redone.output.model.version).toBe(2)
+      expect(redone.output.model.request.parts).toContain('sem Animação')
     } finally {
       await engine.dispose()
     }

@@ -751,16 +751,14 @@ describe('“Ajustar” (#1157)', () => {
     expect(open()).toBeNull()
   })
 
-  it('counts the films the filters leave over Pronto, which closes it', async () => {
+  it('counts the films the filters leave on the foot’s button, which closes it (#1424)', async () => {
     const { user } = show()
     await openAdjust(user)
     await user.click(sheet().getByRole('button', { name: /^Drama/ }))
-    expect(
-      await sheet().findByText(
-        ADJUST.count(12, { one: 'filme', many: 'filmes' }, false),
-      ),
-    ).toBeTruthy()
-    await user.click(sheet().getByRole('button', { name: ADJUST.done }))
+    const use = await sheet().findByRole('button', {
+      name: 'Usar filtros · 12 filmes',
+    })
+    await user.click(use)
     expect(open()).toBeNull()
     expect(adjustCount()).toBe(1)
     expect(night()).toContain('Drama')
@@ -774,9 +772,7 @@ describe('“Ajustar” (#1157)', () => {
     await openAdjust(user)
     await user.click(sheet().getByRole('button', { name: /^Drama/ }))
     expect(
-      await sheet().findByText(
-        ADJUST.count(12, { one: 'série', many: 'séries' }, false),
-      ),
+      await sheet().findByRole('button', { name: 'Usar filtros · 12 séries' }),
     ).toBeTruthy()
     expect(count.mock.calls.at(-1)).toMatchObject([{ data: { tipo: 'serie' } }])
     // The count that fails leaves the foot waiting, with no number.
@@ -785,9 +781,7 @@ describe('“Ajustar” (#1157)', () => {
     await waitFor(() => expect(count).toHaveBeenCalledTimes(2))
     expect(sheet().getByText(ADJUST.counting)).toBeTruthy()
     expect(
-      sheet().queryByText(
-        ADJUST.count(12, { one: 'série', many: 'séries' }, false),
-      ),
+      sheet().queryByRole('button', { name: 'Usar filtros · 12 séries' }),
     ).toBeNull()
   })
 

@@ -157,13 +157,12 @@ describe('NominatePage', () => {
     fireEvent.change(screen.getByRole('searchbox'), {
       target: { value: 'cais' },
     })
-    expect(
-      await screen.findByText('Não entra: Veto de Iara a terror'),
-    ).toBeTruthy()
+    expect(await screen.findByText('Veto de Iara a terror')).toBeTruthy()
     const button = screen.getByRole('button', {
-      name: 'Indicar Cais 3',
+      name: 'Cais 3 não entra',
     }) as HTMLButtonElement
     expect(button.disabled).toBe(true)
+    expect(button.textContent).toBe('Não entra')
     // Each search is checked once.
     expect(checked).toEqual([['tt9000301']])
   })
@@ -198,9 +197,9 @@ describe('NominatePage', () => {
         refusals={{ tt9000301: 'Teo já viu' }}
       />,
     )
-    expect(screen.getByText('Não entra: Teo já viu')).toBeTruthy()
+    expect(screen.getByText('Teo já viu')).toBeTruthy()
     const button = screen.getByRole('button', {
-      name: 'Indicar Cais 3',
+      name: 'Cais 3 não entra',
     }) as HTMLButtonElement
     expect(button.disabled).toBe(true)
   })

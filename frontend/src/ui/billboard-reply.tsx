@@ -202,13 +202,18 @@ export type Unread = {
    * Editar o pedido filled with them (#1221). */
   filters?: readonly string[]
   editRequest?: string
+  /** What the filters take out ("animação"), when they are all the bar
+   * asks about and only exclude: one tap applies them (#1411). */
+  excluded?: readonly string[]
 }
 
 /** The acrescentar's words the reading did not take: send it as it is,
  * or edit it (#272). A list filter it read goes to the request: Editar o
  * pedido comes filled with it, the way out it leads to (#1221). */
 function Unread({ unread }: { unread: Unread }) {
-  const { filters = [], editRequest } = unread
+  const { filters = [], editRequest, excluded = [] } = unread
+  if (excluded.length > 0)
+    return <Exclusion filters={filters} excluded={excluded} unread={unread} />
   const toRequest = filters.length > 0 && editRequest !== undefined
   return (
     <div role="alert" className="flex flex-col gap-sm py-2xs">
@@ -238,6 +243,44 @@ function Unread({ unread }: { unread: Unread }) {
             {reply.editRequest}
           </a>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** An exclusion understood and nothing else left unread: "Tirar animação
+ * e refazer" applies it, a redo with the films that stay; Corrigir goes
+ * back to the acrescentar (#1411). */
+function Exclusion({
+  filters,
+  excluded,
+  unread,
+}: {
+  filters: readonly string[]
+  excluded: readonly string[]
+  unread: Unread
+}) {
+  return (
+    <div role="alert" className="flex flex-col gap-sm py-2xs">
+      <p className="text-caption text-pretty text-fg">
+        {reply.understoodFilters(filters)}
+      </p>
+      <div className="flex flex-wrap justify-end gap-sm">
+        <button
+          type="button"
+          onClick={unread.onEdit}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {reply.edit}
+        </button>
+        <button
+          type="submit"
+          name="confirmar"
+          value="filtros"
+          className={buttonVariants()}
+        >
+          {reply.applyExclusion(excluded)}
+        </button>
       </div>
     </div>
   )

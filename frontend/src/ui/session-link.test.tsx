@@ -88,10 +88,12 @@ it('with every film voted, one status and the "Se quiser" rows of one weight, th
   expect(screen.getByText(PARTICIPATION.questionsLead('Bruno'))).toBeTruthy()
 })
 
-it('a film that came in after her Votos is one row, said once (#1355)', () => {
+it('a film that came in after her Votos is one row, said once (#1355, #1413)', () => {
   render(<LinkFilms view={VOTED} vote={VOTE} questions="/perguntas" />)
   expect(link(PARTICIPATION.voteNew(1)).getAttribute('href')).toBe('/votar')
-  expect(screen.getAllByText(/chegou|chegaram/u)).toHaveLength(2)
+  // One quiet line above the list, and a "novo" on its row.
+  expect(screen.getByText(PARTICIPATION.arrivedLead(1))).toBeTruthy()
+  expect(screen.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
 })
 
 it('the nominated row says the Climas it is not, as the Cartaz does (#937)', () => {

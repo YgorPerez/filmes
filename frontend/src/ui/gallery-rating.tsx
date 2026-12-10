@@ -146,7 +146,7 @@ function PosterFace({
           )}
         />
         {mark !== undefined && (
-          <SeenSeal>{GALLERY_RATING.marked(mark)}</SeenSeal>
+          <SeenSeal mark={mark}>{GALLERY_RATING.marked(mark)}</SeenSeal>
         )}
       </span>
       <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
