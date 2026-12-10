@@ -42,7 +42,9 @@ function FilmFacts({ film }: { film: Film }) {
       {chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
-      {card.imdbRating && <Chip>{VOTES.imdb(card.imdbRating)}</Chip>}
+      {card.imdbRating && (
+        <Chip>{PARTICIPATION.imdb(card.imdbRating, card.votesText)}</Chip>
+      )}
       {/* The ClassInd badge, else another country's converted (#1222):
           a parent on the link sees the age without opening the film. */}
       {rating && <AgeRating rating={rating} />}
@@ -271,9 +273,14 @@ export function LinkFilmList({
           />
         ))}
       </ol>
-      {left.length > 0 && (
+      {left.no.length > 0 && (
         <p className="text-caption text-fg-2">
-          {`${PARTICIPATION.left}: ${left.join(', ')}.`}
+          {PARTICIPATION.leftNo(left.no)}
+        </p>
+      )}
+      {left.seen.length > 0 && (
+        <p className="text-caption text-fg-2">
+          {PARTICIPATION.leftSeen(left.seen)}
         </p>
       )}
     </>

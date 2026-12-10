@@ -27,6 +27,7 @@ import { SESSIONS } from './sessions.copy'
 import { SEEN_CHECK } from './seen-check.copy'
 import { TEO } from './seen-check.fixture'
 import { SESSION_QR } from './session-link.copy'
+import { VOTES } from './session-votes.copy'
 
 afterEach(() => {
   cleanup()
@@ -342,6 +343,18 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     ).toHaveProperty('href', `http://localhost:3000${voteLink}`)
     cleanup()
     render(<SessionScreen page={{ ...PAGE, voteLink: null }} />)
+    expect(
+      screen.queryByRole('link', { name: SESSIONS.session.vote }),
+    ).toBeNull()
+  })
+
+  it('says Mudar votos in the head once she voted (#1288)', () => {
+    const voteLink = '/participar/votar?sessao=x&presente=bruno&mudar=true'
+    render(<SessionScreen page={{ ...PAGE, voteLink, voted: true }} />)
+    expect(screen.getByRole('link', { name: VOTES.revote })).toHaveProperty(
+      'href',
+      `http://localhost:3000${voteLink}`,
+    )
     expect(
       screen.queryByRole('link', { name: SESSIONS.session.vote }),
     ).toBeNull()

@@ -70,7 +70,8 @@ export const PARTICIPATION = {
       ? 'Chegou 1 filme depois dos seus votos. Votar nele é opcional.'
       : `Chegaram ${n} filmes depois dos seus votos. Votar neles é opcional.`,
   /** Every film she was asked about has her Voto: she is done (#939). */
-  voted: 'Seus votos foram enviados. Não precisa fazer mais nada.',
+  /** She is done: what follows is optional, never a to-do (#1288). */
+  voted: 'Seus votos foram enviados.',
   questionsTitle: 'Quer ajudar a acertar da próxima?',
   /** A Dona decides for herself: no one else to name (#1214). */
   questionsLead: (owner: string | null, dona = false) =>
@@ -81,7 +82,13 @@ export const PARTICIPATION = {
   /** A film that came in after her Votos, on a list where she voted the
    * rest (pass 3 F2): text, not a sticker (#326). */
   arrived: 'chegou depois, votar é opcional',
-  left: 'Saiu da noite pelo seu não ou porque você já viu',
+  /** What her não and her "vi" took out, each said apart (#1288). */
+  leftNo: (titles: readonly string[]) =>
+    `${titles.length === 1 ? 'Saiu' : 'Saíram'} da noite pelo seu não: ${titles.join(', ')}.`,
+  leftSeen: (titles: readonly string[]) =>
+    `${titles.length === 1 ? 'Saiu' : 'Saíram'} da noite porque você já viu: ${titles.join(', ')}.`,
+  /** The IMDb chip, with its votes as the Cartaz's (#1288). */
+  imdb: (rating: string, votes: string) => `${rating} IMDb · ${votes} votos`,
   who,
 } as const
 

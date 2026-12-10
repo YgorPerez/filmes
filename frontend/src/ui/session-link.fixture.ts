@@ -28,6 +28,7 @@ const card = (
   // poster.
   poster: null,
   imdbRating: '7,6',
+  votesText: '12 mil',
   synopsis,
   ageRating: details.ageRating,
   details,
@@ -112,7 +113,7 @@ export const VIEW: SessionLinkView = {
   selected: PEOPLE[1] ?? null,
   shelf: ['até 2h10', 'leve'],
   films: FILMS,
-  left: [],
+  left: { no: [], seen: [] },
   questions: 10,
 }
 
@@ -133,5 +134,5 @@ export const VOTED: SessionLinkView = {
       card: null,
     },
   ],
-  left: ['Sal e Ferrugem'],
+  left: { no: ['Sal e Ferrugem'], seen: [] },
 }
