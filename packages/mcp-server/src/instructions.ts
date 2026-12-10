@@ -124,7 +124,7 @@ Ao terminar, diga o que entrou e quais alvos ficaram sem identificação.
 
 ### Já visto
 
-"Lopo viu, nota 8", "esse todo mundo já viu": \`action: "seen"\`, a Pessoa e \`film\`, uma chamada por Pessoa. Vários filmes da mesma Pessoa ("já vi esses 12") vão juntos em \`record_seen\`, com a nota de 1 a 10 de cada um que tiver. Nota dita de 0 a 10 vai em \`rating\` como "8/10"; em estrelas, "4,5". A nota grava uma Nota, que pesa no gosto como as do Letterboxd. Sem \`unseen: false\`, a próxima \`recommend\` deixa o filme de fora.
+"Lopo viu, nota 8", "esse todo mundo já viu": \`action: "seen"\`, a Pessoa e \`film\`, uma chamada por Pessoa. Vários filmes da mesma Pessoa ("já vi esses 12") vão juntos em \`record_seen\`, com a nota de 1 a 10 de cada um que tiver. "Vi todos do Harry Potter" ou "os da Marvel": ache a Saga com \`search_sagas\`, mostre os filmes de \`saga_films\` e grave os que ela viu em \`record_seen\` com o \`id\` da saga em \`saga\`. Nota dita de 0 a 10 vai em \`rating\` como "8/10"; em estrelas, "4,5". A nota grava uma Nota, que pesa no gosto como as do Letterboxd. Sem \`unseen: false\`, a próxima \`recommend\` deixa o filme de fora.
 
 ### Perguntas de gosto
 
