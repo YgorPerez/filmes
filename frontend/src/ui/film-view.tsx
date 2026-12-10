@@ -291,9 +291,10 @@ function Reviews({ statements }: { statements: FilmPageViewer['statements'] }) {
 }
 
 /** "Por que pode ser para você" only while it reads as that, on a film she
- * has not seen and whose strongest line is for it (#930). */
+ * has not seen and whose lines are all for it (#930): over a line that
+ * weighs against, it is "O que o filmes sabe" (#1348). */
 const whyTitle = (viewer: FilmPageViewer) =>
-  viewer.seen || viewer.rating || viewer.lines[0]?.against
+  viewer.seen || viewer.rating || viewer.lines.some((line) => line.against)
     ? FILM_PAGE.whyNeutral
     : FILM_PAGE.why
 

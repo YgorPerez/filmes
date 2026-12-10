@@ -6,21 +6,11 @@ import { useEffect, useRef } from 'react'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { Toast, ToastRegion } from './ds/toast'
 import { redoneSince } from './billboard-redone'
-import { StrengthMark } from './ds/evidence-line'
+import { AgainstMark, StrengthMark } from './ds/evidence-line'
 
 // The pieces of the Cartaz above the cards (DESIGN.md, Legenda, Força and
 // "Saiu da prateleira"). The Força's dots are the app's one mark,
 // `StrengthMark` of `ds/evidence-line.tsx` (#1216).
-
-/** "pesa contra", the mark of an Evidência against the film (#272): a
- * label in its outline, beside the text it qualifies. */
-export function AgainstMark() {
-  return (
-    <span className="inline-block rounded-full border border-line px-1.5 align-[1px] text-control-s whitespace-nowrap text-fg-2 uppercase">
-      {BILLBOARD.against}
-    </span>
-  )
-}
 
 /** Where the key opens from its "?": `end` (the default) grows to the
  * left, for a "?" at the right of its row; `start` grows to the right,
