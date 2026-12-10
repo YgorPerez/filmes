@@ -1,4 +1,5 @@
 import { statsPath, yearInReviewPath, type StatsKind } from '#/content/paths'
+import { CHOSEN_CURRENT } from './ds/chosen'
 import { buttonVariants } from './kit/button-variants'
 import { STATS } from './stats.copy'
 import { YEAR_IN_REVIEW } from './year-in-review.copy'
@@ -22,11 +23,8 @@ export interface StatsLinks {
   readonly anyYear?: boolean
 }
 
-const TAB = buttonVariants({
-  variant: 'option',
-  className:
-    'aria-[current=page]:border-2 aria-[current=page]:border-ink aria-[current=page]:bg-surface-2',
-})
+// The year shown is her choice: the chosen look (#1283).
+const TAB = buttonVariants({ variant: 'option', className: CHOSEN_CURRENT })
 
 const KINDS: ReadonlyArray<StatsKind> = ['films', 'shows', 'all']
 

@@ -338,7 +338,7 @@ As dez células de 1 a 10, duas fileiras de cinco no celular (44px cada) e uma q
 
 ### O escolhido: `chosen.ts`
 
-O que ela escolheu tem uma aparência só: o veludo cheio, o texto em on-brand e em negrito, com o ✓ ou o número. É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel, "sem nota" em Contar), o lado do Declarado na página do filme e o botão apertado (Trocar, Já vi, Não). O veludo claro fica para o que está ligado sem ser escolha (o botão Filtros com filtros, a aba atual), e o erguido para o segmento do segmentado (#1215).
+O que ela escolheu tem uma aparência só: o veludo cheio, o texto em on-brand e em negrito, com o ✓ ou o número. É o chip incluído, a célula da Nota, a opção marcada (os Climas do Painel, "sem nota" em Contar), o lado do Declarado na página do filme, o botão apertado (Trocar, Já vi, Não), o Voto de cada filme na revisão dos Votos, o filme marcado em Quem já viu?, a tag escolhida no Painel e a aba de link atual (o ano das Estatísticas, o filtro das Sessões; `CHOSEN_CURRENT`, #1283). O veludo claro fica para o que está ligado sem ser escolha (o botão Filtros com filtros, a aba atual), e o erguido para o segmento do segmentado (#1215).
 
 ### Linha de Evidência: `evidence-line.tsx`
 
