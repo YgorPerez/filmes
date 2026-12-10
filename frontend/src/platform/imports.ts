@@ -55,7 +55,7 @@ import {
   type QueueRefusal,
 } from '#/content/import-action'
 import type { CsvPreviewAnswer, CsvPreviewRequest } from '#/content/csv-map'
-import { importsPath, QUEUE_PATH } from '#/content/paths'
+import { exportPath, importsPath, QUEUE_PATH } from '#/content/paths'
 import { queueFrom } from '#/content/queue-search'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
@@ -584,7 +584,8 @@ export async function importAction(
 ): Promise<Response> {
   const signer = formPoster(request, owner, origin)
   if (signer instanceof Response) return signer
-  const page = importsPath(person, person === signer.person)
+  const self = person === signer.person
+  let page = importsPath(person, self)
   // The form that was sent, so the page shows its refusal under it.
   const sent = new URL(request.url).searchParams.get('de')
   const from = isImportForm(sent) ? sent : undefined
@@ -592,11 +593,11 @@ export async function importAction(
     seeOther(`${page}${query({ erro, de: from })}`)
   if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES)
     return refused('grande')
-  const action = await parseImport(
-    await request.formData(),
-    person === signer.person,
-  )
+  const action = await parseImport(await request.formData(), self)
   if (typeof action === 'string') return refused(action)
+  // "Enviar tudo ao Trakt" lives on Levar daqui, and comes back there
+  // (#1421).
+  if (action.kind === 'trakt-send') page = exportPath(person, self)
   const run = runOf(action)
   if (run === null) return refused('origem')
   const outcome = await imports.run(person, run, ownerAuthor(signer))

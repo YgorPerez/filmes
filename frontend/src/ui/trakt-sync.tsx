@@ -31,8 +31,9 @@ type TraktSyncProps = {
   zip?: ReactNode
   /** The ZIP's fold opens (its upload came back refused). */
   zipOpen?: boolean
-  /** The way out (#1301): "Enviar tudo ao Trakt", under the ways in. */
-  send?: ReactNode
+  /** Inside the import page's Trakt fold (#1421): no card, and the
+   * heading only for the screen reader, since the fold shows the name. */
+  inFold?: boolean
 }
 
 /** The one Trakt slip of a Pessoa's import page (#269, #274), with one
@@ -50,13 +51,18 @@ export function TraktSync({
   refusal,
   zip,
   zipOpen = false,
-  send,
+  inFold = false,
 }: TraktSyncProps) {
   if (!link.available)
     return (
-      <Section id="trakt" title={COPY.title} lead={COPY.zipOnly}>
+      <Section
+        id="trakt"
+        title={COPY.title}
+        lead={COPY.zipOnly}
+        plain={inFold}
+        titleHidden={inFold}
+      >
         {zip}
-        {send}
       </Section>
     )
   // `de=trakt`: a refusal comes back to this section (#270).
@@ -69,6 +75,8 @@ export function TraktSync({
       id="trakt"
       title={COPY.title}
       lead={leadOf(own, mine, linked, name)}
+      plain={inFold}
+      titleHidden={inFold}
     >
       {refusal && <Alert>{refusal}</Alert>}
       {linked && (
@@ -98,7 +106,6 @@ export function TraktSync({
           {zip}
         </FoldRow>
       )}
-      {send}
     </Section>
   )
 }
