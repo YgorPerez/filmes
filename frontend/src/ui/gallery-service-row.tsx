@@ -6,6 +6,7 @@ import {
 } from '#/content/gallery-search'
 import type { GalleryService } from '#/platform/gallery-services'
 import { Icon } from './ds/icons'
+import { Carousel, CarouselContent, CarouselItem } from './shadcn/carousel'
 import { GALLERY } from './gallery.copy'
 import { ServiceLogo } from './service-logo'
 
@@ -82,16 +83,20 @@ export function GalleryServiceRow({
   if (services.length === 0) return null
   return (
     <nav aria-label={GALLERY.serviceRow} className="font-ui">
-      <ul className="-mx-4 flex items-center gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:px-0">
-        {services.map((service) => (
-          <li key={service.id} className="shrink-0">
-            <ServiceLink service={service} search={search} go={go} />
-          </li>
-        ))}
-        <li className="shrink-0 pl-2 text-caption text-fg-2">
-          {GALLERY.justWatch}
-        </li>
-      </ul>
+      <Carousel wrapsWide>
+        <CarouselContent variant="logos">
+          {services.map((service) => (
+            <CarouselItem key={service.id}>
+              <ServiceLink service={service} search={search} go={go} />
+            </CarouselItem>
+          ))}
+          <CarouselItem>
+            <span className="pl-2 text-caption text-fg-2">
+              {GALLERY.justWatch}
+            </span>
+          </CarouselItem>
+        </CarouselContent>
+      </Carousel>
     </nav>
   )
 }

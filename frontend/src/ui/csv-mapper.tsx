@@ -341,7 +341,7 @@ function Preview({
         {COPY.previewTitle(rows.length, total)}
       </h3>
       <Counters total={total} counts={counts} />
-      <div className="overflow-x-auto">
+      <div className="scrollbar-pointer overflow-x-auto">
         <table aria-labelledby={id} className="w-full text-left text-meta">
           <thead>
             <tr className="text-ink-2">

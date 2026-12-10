@@ -314,7 +314,7 @@ O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Not
 
 ### Prateleira: `shelf-row.tsx`
 
-Uma fileira com título de cards que rola de lado, três e um pedaço no celular, até a borda da tela. Carregando, o título e os cards em esqueleto.
+Uma fileira com título de cards que rola de lado, três e um pedaço no celular, até a borda da tela. É o Carousel do shadcn (`shadcn/carousel.tsx`, sobre o Embla), como as outras fileiras de capas (o elenco, a Grade de sementes, as prateleiras e os serviços da Galeria): o dedo rola como sempre; com o mouse, a fileira se arrasta, as setas ao lado do título andam uma página (apagadas em cada ponta, sumidas quando tudo cabe) e as setas do teclado também. Carregando, o título e os cards em esqueleto.
 
 ### Mais da lista: `load-more.tsx`
 

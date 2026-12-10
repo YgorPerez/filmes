@@ -1,0 +1,305 @@
+import useEmblaCarousel from 'embla-carousel-react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import { IconButton } from '../ds/button'
+import { cx } from '../ds/cx'
+
+// shadcn's Carousel (#1337), on Embla, as `button.tsx` is shadcn's Button:
+// the same pieces (Carousel, CarouselContent, CarouselItem and the two
+// arrows), redrawn for the room. A sideways row of cards that a mouse can
+// move: Embla drags it, the arrows page it, the arrow keys and a sideways
+// wheel move it, and a card that takes the focus comes whole into view.
+// Embla runs only for a fine pointer (`wrapsWide`: and below 900px): a
+// finger keeps the browser's own scroll and its snap, and so does the row
+// before the JavaScript, so nothing waits for Embla to be read. The
+// content bleeds past its column; the first card starts at the column's
+// edge and the last ends there.
+
+const FINE_POINTER = '(pointer: fine)'
+const NARROW_FINE_POINTER = '(pointer: fine) and (max-width: 899.98px)'
+
+type Api = ReturnType<typeof useEmblaCarousel>[1]
+
+type CarouselState = {
+  viewport: ReturnType<typeof useEmblaCarousel>[0]
+  on: boolean
+  canPrev: boolean
+  canNext: boolean
+  prev: () => void
+  next: () => void
+}
+
+const CarouselContext = createContext<CarouselState | null>(null)
+
+function useCarousel(): CarouselState {
+  const state = useContext(CarouselContext)
+  if (!state) throw new Error('a carousel piece outside a Carousel')
+  return state
+}
+
+/** Whether the media query matches; false on the server, and where the
+ * browser cannot tell (a test's DOM without `matchMedia`). */
+function useMedia(query: string): boolean {
+  const known =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  return useSyncExternalStore(
+    (change) => {
+      if (!known) return () => {}
+      const list = window.matchMedia(query)
+      list.addEventListener('change', change)
+      return () => list.removeEventListener('change', change)
+    },
+    () => known && window.matchMedia(query).matches,
+    () => false,
+  )
+}
+
+/** A sideways wheel (a trackpad, Shift and the wheel) pages the row: the
+ * viewport hides its overflow, so the browser would do nothing with it,
+ * or go back a page. One page per gesture. */
+function useWheel(api: Api, on: boolean) {
+  useEffect(() => {
+    if (!api || !on) return
+    const root = api.rootNode()
+    let last = 0
+    const wheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
+      event.preventDefault()
+      if (event.timeStamp - last < 600 || Math.abs(event.deltaX) < 4) return
+      last = event.timeStamp
+      if (event.deltaX > 0) api.scrollNext()
+      else api.scrollPrev()
+    }
+    root.addEventListener('wheel', wheel, { passive: false })
+    return () => root.removeEventListener('wheel', wheel)
+  }, [api, on])
+}
+
+/** Where the row stands: whether it can go back and forward. */
+function useEnds(api: Api, on: boolean) {
+  const [ends, setEnds] = useState({ canPrev: false, canNext: false })
+  useEffect(() => {
+    if (!api || !on) return
+    const update = () =>
+      setEnds({ canPrev: api.canScrollPrev(), canNext: api.canScrollNext() })
+    update()
+    api.on('select', update)
+    api.on('reInit', update)
+    return () => {
+      api.off('select', update)
+      api.off('reInit', update)
+    }
+  }, [api, on])
+  return on ? ends : { canPrev: false, canNext: false }
+}
+
+/** Brings the focused card whole into the row. Under Embla, the row moves
+ * to the card's page and the viewport's own scroll goes back to 0; with
+ * the browser's scroll, the card's slot scrolls just enough (#1290). */
+function showFocused(api: Api, on: boolean, target: Element) {
+  const slot = target.closest('[data-slot="carousel-item"]')
+  if (!slot) return
+  if (!api || !on) {
+    slot.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+    return
+  }
+  const root = api.rootNode()
+  root.scrollLeft = 0
+  // The row's padding is the bleed past the column, which the page may clip.
+  const bleed = parseFloat(getComputedStyle(api.containerNode()).paddingLeft)
+  const view = root.getBoundingClientRect()
+  const card = slot.getBoundingClientRect()
+  const inView =
+    card.left >= view.left + bleed - 1 && card.right <= view.right - bleed + 1
+  if (inView) return
+  const index = api.slideNodes().indexOf(slot as HTMLElement)
+  const page = api
+    .internalEngine()
+    .slideRegistry.findIndex((group) => group.includes(index))
+  if (page >= 0) api.scrollTo(page, true)
+}
+
+export function Carousel({
+  wrapsWide = false,
+  children,
+}: {
+  /** The row wraps from 900px (the Galeria's links): Embla runs only for a
+   * fine pointer below that. */
+  wrapsWide?: boolean
+  children: ReactNode
+}) {
+  const on = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
+  // Embla gets the viewport only where it runs: elsewhere it never starts.
+  const [viewport, api] = useEmblaCarousel({
+    align: 'start',
+    containScroll: 'trimSnaps',
+    slidesToScroll: 'auto',
+    watchFocus: false,
+  })
+  const { canPrev, canNext } = useEnds(api, on)
+  useWheel(api, on)
+  const prev = useCallback(() => api?.scrollPrev(), [api])
+  const next = useCallback(() => api?.scrollNext(), [api])
+  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!on) return
+    if (event.key === 'ArrowLeft') prev()
+    else if (event.key === 'ArrowRight') next()
+    else return
+    event.preventDefault()
+  }
+  return (
+    <CarouselContext.Provider
+      value={{ viewport, on, canPrev, canNext, prev, next }}
+    >
+      <div
+        data-slot="carousel"
+        data-carousel={on ? 'on' : undefined}
+        onKeyDownCapture={keys}
+        onFocus={(event: FocusEvent<HTMLDivElement>) =>
+          showFocused(api, on, event.target)
+        }
+        className="group/carousel"
+      >
+        {children}
+      </div>
+    </CarouselContext.Provider>
+  )
+}
+
+// Each row's room. The viewport bleeds past the column, by the page's
+// gutter (16px) or by a pick's ring (4px); the list's padding puts the
+// first card at the column's edge, and under Embla the last slot's margin
+// ends the last one there. The Galeria's links wrap from 900px.
+const GUTTER = {
+  viewport: '-mx-4',
+  list: 'scroll-px-4 px-4 group-data-[carousel=on]/carousel:[&>li:last-child]:mr-4',
+}
+const RING = {
+  viewport: '-mx-1',
+  list: 'scroll-px-1 px-1 group-data-[carousel=on]/carousel:[&>li:last-child]:mr-1',
+}
+const WRAPS = {
+  viewport: 'min-[900px]:mx-0',
+  list: 'min-[900px]:flex-wrap min-[900px]:px-0',
+}
+
+const VARIANTS = {
+  /** A shelf of poster cards (Hoje, the Galeria). */
+  shelf: { viewport: GUTTER.viewport, list: `${GUTTER.list} gap-3 pb-2` },
+  /** The cast on the film's page. */
+  cast: {
+    viewport: GUTTER.viewport,
+    list: `${GUTTER.list} gap-3 overscroll-x-contain pb-1`,
+  },
+  /** The cast in a card's Ficha técnica. */
+  compact: { viewport: RING.viewport, list: `${RING.list} gap-md pb-xs` },
+  /** The Grade de sementes: room for a pick's ring. */
+  seeds: { viewport: RING.viewport, list: `${RING.list} gap-md py-1.5` },
+  /** The Galeria's editorial shelves, as links. */
+  links: {
+    viewport: `${GUTTER.viewport} ${WRAPS.viewport}`,
+    list: `${GUTTER.list} ${WRAPS.list} gap-2 pb-1`,
+  },
+  /** The Galeria's streaming services, as logos. */
+  logos: {
+    viewport: `${GUTTER.viewport} ${WRAPS.viewport}`,
+    list: `${GUTTER.list} ${WRAPS.list} items-center gap-1 py-2`,
+  },
+} as const
+
+/** The row: the viewport and the list of slots. */
+export function CarouselContent({
+  variant,
+  children,
+  ...aria
+}: {
+  variant: keyof typeof VARIANTS
+  children: ReactNode
+  'aria-label'?: string
+  'aria-labelledby'?: string
+}) {
+  const { viewport, on } = useCarousel()
+  return (
+    <div
+      ref={on ? viewport : undefined}
+      data-slot="carousel-content"
+      className={cx(
+        'group-data-[carousel=on]/carousel:overflow-hidden',
+        VARIANTS[variant].viewport,
+      )}
+    >
+      <ul
+        {...aria}
+        className={cx(
+          'flex snap-x overflow-x-auto [scrollbar-width:none] group-data-[carousel=on]/carousel:overflow-visible',
+          VARIANTS[variant].list,
+        )}
+      >
+        {children}
+      </ul>
+    </div>
+  )
+}
+
+/** One slot: a card that does not shrink, snapping at the start.
+ * `relative`, so nothing absolute in a card escapes the row's clip and
+ * widens the page (#1279). */
+export function CarouselItem({
+  className,
+  children,
+}: {
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <li
+      data-slot="carousel-item"
+      className={cx('relative min-w-0 shrink-0 snap-start', className)}
+    >
+      {children}
+    </li>
+  )
+}
+
+const ARROW =
+  'hidden disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent pointer-fine:inline-flex'
+
+/** The arrow back, only for a fine pointer, off at the row's start;
+ * none while the row fits, or before Embla runs. */
+export function CarouselPrevious({ label = 'Anteriores' }: { label?: string }) {
+  const { canPrev, canNext, prev } = useCarousel()
+  if (!canPrev && !canNext) return null
+  return (
+    <IconButton
+      icon="back"
+      label={label}
+      disabled={!canPrev}
+      onClick={prev}
+      className={ARROW}
+    />
+  )
+}
+
+/** The arrow forward, only for a fine pointer, off at the row's end. */
+export function CarouselNext({ label = 'Próximos' }: { label?: string }) {
+  const { canPrev, canNext, next } = useCarousel()
+  if (!canPrev && !canNext) return null
+  return (
+    <IconButton
+      icon="chevronRight"
+      label={label}
+      disabled={!canNext}
+      onClick={next}
+      className={ARROW}
+    />
+  )
+}
