@@ -252,6 +252,14 @@ function SagaFilmRow({
 const someChecked = (form: HTMLFormElement) =>
   form.querySelector('input[name="filme"]:checked:not(:disabled)') !== null
 
+type ChosenSagaProps = {
+  saga: SagaChoice
+  action: string
+  onBack: () => void
+  name?: string
+  saveFailed: boolean
+}
+
 /** The opened saga: its films to uncheck, and "Pronto". */
 function ChosenSaga({
   saga,
@@ -259,13 +267,7 @@ function ChosenSaga({
   onBack,
   name,
   saveFailed,
-}: {
-  saga: SagaChoice
-  action: string
-  onBack: () => void
-  name?: string
-  saveFailed: boolean
-}) {
+}: ChosenSagaProps) {
   const [empty, setEmpty] = useState(false)
   return (
     <PostForm
@@ -316,6 +318,41 @@ function ChosenSaga({
   )
 }
 
+function sagaAnswer(
+  stayOnPage: boolean,
+  label: string | undefined,
+  name: string | undefined,
+  failed: (failed: boolean) => void,
+  saved: (message: string) => void,
+  close: () => void,
+) {
+  return (to: string) => {
+    if (!stayOnPage) return false
+    const status = new URLSearchParams(to.split('?')[1]?.split('#')[0]).get(
+      'saga',
+    )
+    if (status === 'falha') {
+      failed(true)
+      return true
+    }
+    if (status !== 'gravada') return false
+    return () => {
+      if (label !== undefined) saved(COPY.saved(label, name))
+      close()
+    }
+  }
+}
+
+type SagaPickerProps = {
+  sagas: ReadonlyArray<SagaCard> | null
+  loading?: boolean
+  readers: SagaReaders
+  /** Where "Pronto" posts. */
+  action: string
+  name?: string
+  stayOnPage?: boolean
+}
+
 /** "Já vi a saga inteira": the covers and the search, or the saga she
  * opened. `sagas` are the best known (null when they could not be read),
  * `loading` while they come. */
@@ -326,15 +363,7 @@ export function SagaPicker({
   action,
   name,
   stayOnPage = false,
-}: {
-  sagas: ReadonlyArray<SagaCard> | null
-  loading?: boolean
-  readers: SagaReaders
-  /** Where "Pronto" posts. */
-  action: string
-  name?: string
-  stayOnPage?: boolean
-}) {
+}: SagaPickerProps) {
   const list = useSagaList(readers)
   const chosen = useChosenSaga(readers)
   const [saved, setSaved] = useState<string | null>(null)
@@ -343,6 +372,14 @@ export function SagaPicker({
     setSaveFailed(false)
     chosen.close()
   }
+  const answer = sagaAnswer(
+    stayOnPage,
+    chosen.chosen?.label,
+    name,
+    setSaveFailed,
+    setSaved,
+    close,
+  )
   return (
     <section aria-labelledby="sagas" className="flex flex-col gap-md">
       <div className="flex flex-col gap-xs">
@@ -356,24 +393,7 @@ export function SagaPicker({
         )}
       </div>
       {chosen.chosen ? (
-        <PostAnswers
-          onAnswer={(to) => {
-            if (!stayOnPage) return false
-            const status = new URLSearchParams(
-              to.split('?')[1]?.split('#')[0],
-            ).get('saga')
-            if (status === 'falha') {
-              setSaveFailed(true)
-              return true
-            }
-            if (status !== 'gravada') return false
-            const label = chosen.chosen?.label
-            return () => {
-              if (label !== undefined) setSaved(COPY.saved(label, name))
-              close()
-            }
-          }}
-        >
+        <PostAnswers onAnswer={answer}>
           <ChosenSaga
             saga={chosen.chosen}
             action={action}

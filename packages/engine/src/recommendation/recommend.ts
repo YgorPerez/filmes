@@ -1000,6 +1000,20 @@ const withBetsAt = (
   ]),
 })
 
+/** The placed films and the order they had before the Ordens moved them. */
+function regeneratedOrder(
+  at: Regenerate,
+  stay: ReadonlyArray<Ordered>,
+  regular: ReadonlyArray<Ordered>,
+  count: number,
+) {
+  const engineOrder = engineOrderOf(at, stay, regular, count, idOf)
+  return {
+    placed: place(at, stay, regular, count, idOf),
+    ...(engineOrder !== null && { engineOrder }),
+  }
+}
+
 const placeRegenerated = (
   r: Ranking,
   asked: Regenerate,
@@ -1013,18 +1027,6 @@ const placeRegenerated = (
     const regenerate = rankKept(asked, fixed, idOf)
     const others = ordered.filter((item) => !r.kept(item.film.id))
     const places = Math.max(count - fixed.length, 0)
-    // The places, and the order without the Ordens when they moved them.
-    const placing = (
-      at: Regenerate,
-      stay: ReadonlyArray<Ordered>,
-      regular: ReadonlyArray<Ordered>,
-    ) => {
-      const engineOrder = engineOrderOf(at, stay, regular, count, idOf)
-      return {
-        placed: place(at, stay, regular, count, idOf),
-        ...(engineOrder !== null && { engineOrder }),
-      }
-    }
     // A kept bet stays a bet; the bet places no kept film holds take new
     // ones, as many as the kept bets leave.
     const keptBets = fixed
@@ -1042,7 +1044,12 @@ const placeRegenerated = (
     const first = open[0]
     if (first === undefined)
       return {
-        ...placing(regenerate, fixed, yield* fill(r, others, places, fixed)),
+        ...regeneratedOrder(
+          regenerate,
+          fixed,
+          yield* fill(r, others, places, fixed),
+          count,
+        ),
         betIds: new Set(keptBets),
         cautiousBets: new Set(keptCautious),
       }
@@ -1063,10 +1070,11 @@ const placeRegenerated = (
       fixed,
     )
     return {
-      ...placing(
+      ...regeneratedOrder(
         withBetsAt(regenerate, bets, open),
         [...fixed, ...bets],
         regular,
+        count,
       ),
       betIds: new Set([...keptBets, ...bets.map(idOf)]),
       cautiousBets: new Set([...keptCautious, ...cautious]),

@@ -63,14 +63,7 @@ function useDragRows(move: (from: number, to: number) => void) {
   return { rows, dragging, handle }
 }
 
-export function VoteRanking({
-  films,
-  people,
-  sending,
-  move,
-  drop,
-  back,
-}: {
+type VoteRankingProps = {
   /** Her sim films, in her Ordem. */
   films: readonly Film[]
   people: readonly BillboardPerson[]
@@ -79,7 +72,16 @@ export function VoteRanking({
   /** A Não, or her Nunca mais (#400), from the film's sheet. */
   drop: (id: string, to?: Undone) => void
   back: () => void
-}) {
+}
+
+export function VoteRanking({
+  films,
+  people,
+  sending,
+  move,
+  drop,
+  back,
+}: VoteRankingProps) {
   const [open, setOpen] = useState<string | null>(null)
   const { rows, dragging, handle } = useDragRows(move)
   const sheet = films.find((f) => f.id === open)

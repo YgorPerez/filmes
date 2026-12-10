@@ -35,14 +35,13 @@ function useBoxText(q: string) {
   return [text, setText] as const
 }
 
-export function GalleryTitleSearch({
-  search,
-  go,
-}: {
+type GalleryTitleSearchProps = {
   search: GallerySearch
   /** Goes to the Galeria of `next`, in place of the address. */
   go?: (next: GallerySearch) => void
-}) {
+}
+
+export function GalleryTitleSearch({ search, go }: GalleryTitleSearchProps) {
   const [text, setText] = useBoxText(search.q ?? '')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])

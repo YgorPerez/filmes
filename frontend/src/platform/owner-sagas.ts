@@ -19,7 +19,7 @@ export async function ownerSagaChoice(
     : null
 }
 
-export async function ownerSagaPost(
+async function ownerSagaPost(
   request: Request,
   owner: Viewer | null,
   engine: Engine,

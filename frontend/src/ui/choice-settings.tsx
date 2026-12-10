@@ -236,6 +236,15 @@ function ResetForm({ person }: { person?: string }) {
   )
 }
 
+type ChoiceSettingsScreenProps = {
+  /** Null when the engine could not read them. */
+  settings: ChoiceSettingsJson | null
+  /** Set when a Dono sets them for another Pessoa (#1300). */
+  other?: boolean
+  done?: ChoiceDone
+  refusal?: ChoiceRefusal
+}
+
 /** The screen: what she changed, the three sections in one form, and
  * "Voltar ao padrão" when something is off the default. */
 export function ChoiceSettingsScreen({
@@ -243,14 +252,7 @@ export function ChoiceSettingsScreen({
   other,
   done,
   refusal,
-}: {
-  /** Null when the engine could not read them. */
-  settings: ChoiceSettingsJson | null
-  /** Set when a Dono sets them for another Pessoa (#1300). */
-  other?: boolean
-  done?: ChoiceDone
-  refusal?: ChoiceRefusal
-}) {
+}: ChoiceSettingsScreenProps) {
   const person = other === true ? settings?.person : undefined
   const back =
     person === undefined

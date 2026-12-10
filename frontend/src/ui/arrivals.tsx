@@ -35,15 +35,14 @@ const emptyOf = (page: ArrivalsScreenPage) => {
   return { ...ARRIVALS.empty.nothing, href: '/explorar' }
 }
 
-export function ArrivalsScreen({
-  page,
-  more,
-}: {
+type ArrivalsScreenProps = {
   /** The pages read so far, as one: the rows and the last one's `next`. */
   page: ArrivalsScreenPage
   /** The next page; none, the list holds what it has. */
   more?: MorePages
-}) {
+}
+
+export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
   const { items, next } = page
   const empty = emptyOf(page)
   return (
@@ -99,17 +98,15 @@ export function ArrivalsScreen({
   )
 }
 
-/** One arrival, under its day when it is the day's first. */
-function Row({
-  item,
-  newDay,
-  named,
-}: {
+type RowProps = {
   item: ArrivalCard
   newDay: boolean
   /** She has more than one Casa: the row says which. */
   named: boolean
-}) {
+}
+
+/** One arrival, under its day when it is the day's first. */
+function Row({ item, newDay, named }: RowProps) {
   const href = filmPath(item.film)
   const { name, logo } = item.service
   return (
