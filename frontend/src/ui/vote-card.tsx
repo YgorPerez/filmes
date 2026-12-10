@@ -3,10 +3,11 @@ import { Fragment, useId } from 'react'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './age-rating'
 import { KitIcon as Icon } from './kit/icon'
-import { NewSticker, Sticker } from './session-marks'
+import { NewSticker } from './session-marks'
 import { PosterCover } from './kit/tape-case'
 import { VOTES } from './session-votes.copy'
 import { GROW, type useSwipe, type Vote } from './vote-swipe'
+import { SwipeStamp } from './vote-cue'
 import { FilmTitle } from './kit/film-title'
 import { useHydrated } from './kit/fetch-form'
 
@@ -42,27 +43,6 @@ function ownReason(film: Film): string | null {
   return film.sheet?.lines.find((line) => !line.against)?.text ?? null
 }
 
-/** The sticker a card dragged near each line gets: SIM green, NÃO the
- * pink of TROCAR (a não is one), and the two "vi" the JÁ VI one. */
-const STAMPS = {
-  yes: { kind: 'yes', text: VOTES.stampYes },
-  no: { kind: 'swap', text: VOTES.stampNo },
-  never: { kind: 'swap', text: VOTES.stampNo },
-  like: { kind: 'seen', text: VOTES.stampLike },
-  dislike: { kind: 'seen', text: VOTES.stampDislike },
-} as const
-
-/** Where each sticker goes on the poster: SIM on the left, as the card
- * leaves to the right, NÃO on the right, the two "vi" in the middle,
- * away from the edge the card leaves by. */
-const STAMP_PLACE: Readonly<Record<Vote, string>> = {
-  yes: 'top-2xl left-2xl',
-  no: 'top-2xl right-2xl',
-  never: 'top-2xl right-2xl',
-  like: 'top-1/3 left-1/2 -translate-x-1/2',
-  dislike: 'top-2xl left-1/2 -translate-x-1/2',
-}
-
 /** The card's width: the whole poster (2:3) in the space between the bar
  * and the buttons, at most 460px. */
 const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
@@ -86,9 +66,11 @@ const cardStyle = (
 export type Top = {
   heading: RefObject<HTMLHeadingElement | null>
   open: () => void
+  /** The answer the card shows (`Cue`, #1340): from a drag, a throw or
+   * a tutorial. */
   stamp: Vote | null
-  /** How near the line the drag is, from 0 to 1: the sticker is faint
-   * when it shows and whole at the line, where the drag answers. */
+  /** How near the line it is, from 0 to 1: the stamp is faint when it
+   * shows and whole at the line, where the drag answers. */
   near: number
   handlers: ReturnType<typeof useSwipe>['handlers']
   style: CSSProperties
@@ -129,7 +111,7 @@ export function VoteCard({
       className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
       <CardPoster film={film} top={top !== undefined} />
-      {top?.stamp && <Stamp vote={top.stamp} near={top.near} />}
+      {top?.stamp && <SwipeStamp vote={top.stamp} near={top.near} />}
       {/* The card behind keeps its words out of sight until it comes up:
           a drag shows its poster at the edge, not a second title and
           reason through the gap (#1298). */}
@@ -260,23 +242,5 @@ function CardText({
           normal width, never a condensed caption (#1298). */}
       {reason && <p className="line-clamp-2 text-body-m text-fg">{reason}</p>}
     </div>
-  )
-}
-
-/** The sticker of the Voto the drag is near, faint where it shows and
- * whole at the line. */
-function Stamp({ vote, near }: { vote: Vote; near: number }) {
-  return (
-    <span className={`absolute ${STAMP_PLACE[vote]}`} style={{ opacity: near }}>
-      {/* A stamp the size of the card it marks, read at arm's length
-          as the drag nears the line, not the poster corner's 11.5px
-          seal (#1238). */}
-      <Sticker
-        kind={STAMPS[vote].kind}
-        className="rounded-sm px-3 py-1.5 text-title-m whitespace-nowrap"
-      >
-        {STAMPS[vote].text}
-      </Sticker>
-    </span>
   )
 }

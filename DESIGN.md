@@ -22,6 +22,14 @@ colors:
   error: '#a83a0a'
   ok: '#1c7a46'
   scrim: 'rgb(19 12 16 / 0.62)'
+  swipe-no: '#c22d2d'
+  on-swipe-no: '#ffffff'
+  swipe-yes: '#1c7a46'
+  on-swipe-yes: '#ffffff'
+  swipe-like: '#2259b8'
+  on-swipe-like: '#ffffff'
+  swipe-dislike: '#b85c00'
+  on-swipe-dislike: '#ffffff'
   dark-canvas: '#130c10'
   dark-raised: '#1d151a'
   dark-sunken: '#2a1f25'
@@ -42,6 +50,14 @@ colors:
   dark-error: '#ff8a5c'
   dark-ok: '#6fd39a'
   dark-scrim: 'rgb(0 0 0 / 0.7)'
+  dark-swipe-no: '#ff7a6e'
+  dark-on-swipe-no: '#130c10'
+  dark-swipe-yes: '#6fd39a'
+  dark-on-swipe-yes: '#130c10'
+  dark-swipe-like: '#7fb2ff'
+  dark-on-swipe-like: '#130c10'
+  dark-swipe-dislike: '#f59a3c'
+  dark-on-swipe-dislike: '#130c10'
 typography:
   display:
     fontFamily: 'Archivo, system-ui, sans-serif'
@@ -200,6 +216,10 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 - **Erro** e **ok**: só mensagem de campo, aviso e o botão danger. Nunca decoração. O erro é tijolo, um vermelhão longe do carmim do veludo, para Excluir nunca parecer a ação principal (#1231).
 - **Luz baixa** (scrim): atrás da folha.
 
+### Os quatro lados do swipe
+
+Só o swipe do Link da Sessão as usa (#1340): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
+
 ### Named Rules
 
 - **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu.
@@ -250,7 +270,9 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 
 Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **state** 120ms (mudança de estado de chip e botão) e **sheet** 200ms (a folha sobe ou entra pela direita, e a sala escurece atrás dela no mesmo tempo). O único momento desenhado é a folha: ela sobe enquanto as luzes baixam, e as duas coisas voltam ao fechar. Dentro de uma folha ou de um diálogo, o que se escolhe muda na hora, sem transição (**state** vale 0 ali). O diálogo pequeno de confirmação aparece de uma vez. O aviso desliza 8px e aparece. O esqueleto pulsa devagar (1,4s).
 
-Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado.
+O swipe (`vote-swipe.ts`) é o outro momento: o cartão segue o dedo e, ao votar, voa para o lado do Voto, girando, com a cor do lado e o carimbo; o botão daquele lado cresce e acende. Uma vibração curta, onde o navegador deixa, marca o ponto em que soltar vota.
+
+Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
 
 ## Components
 

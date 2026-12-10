@@ -1,7 +1,7 @@
 // The group swipe: one film at a time, Não or Sim, the recap, her Ordem,
 // and the night's list after the Votos went.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { VoteCards, VoteScreen } from './session-votes'
 import { VOTES } from './session-votes.copy'
 import { NEW_STICKER } from './session-marks'
@@ -73,6 +73,53 @@ export const Deck: Story = {
       ),
     ).toBeVisible()
     await tap(canvas, VOTES.yes)
+    await expect(
+      await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
+    ).toBeVisible()
+  },
+}
+
+/** A drag past the line to the right (#1340): the whole screen green,
+ * SIM on the card, the Sim button lit; letting go throws the card. */
+export const DraggedPastTheLine: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const page = canvasElement.ownerDocument
+    const card = canvas.getByRole('article')
+    // A synthetic pointer is no live one for the browser to capture.
+    card.setPointerCapture = () => undefined
+    const { left, top, width } = card.getBoundingClientRect()
+    const at = (dx: number) => ({
+      clientX: left + width / 2 + dx,
+      clientY: top + 100,
+      pointerId: 1,
+      button: 0,
+    })
+    await fireEvent.pointerDown(card, at(0))
+    await fireEvent.pointerMove(card, at(20))
+    await fireEvent.pointerMove(card, at(width))
+    // The card's stamp, not the Sim button's word nor the rule's.
+    await expect(
+      canvas.getByText(VOTES.stampYes, { selector: 'article span' }),
+    ).toBeVisible()
+    const tint = page.querySelector<HTMLElement>('[data-swipe-tint="yes"]')
+    await expect(Number(tint?.style.opacity)).toBeGreaterThan(0.4)
+    await fireEvent.pointerUp(card, at(width))
+    await expect(
+      await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
+    ).toBeVisible()
+  },
+}
+
+/** A tap on Não plays the same (#1340): the card flies left with NÃO on
+ * a red screen, and the next one comes up. */
+export const TappedNo: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: VOTES.no }))
+    await expect(
+      canvasElement.ownerDocument.querySelector('[data-swipe-tint="no"]'),
+    ).not.toBeNull()
     await expect(
       await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
     ).toBeVisible()
