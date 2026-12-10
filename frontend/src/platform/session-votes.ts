@@ -30,6 +30,8 @@ import {
   sessionRedoRequest,
   sessionVersions,
   shownFilms,
+  swipeTutorialDone,
+  swipeTutorialSeen,
   type BillboardFilm,
   type BillboardPerson,
   type Engine,
@@ -47,6 +49,7 @@ import { failureOf, seeOther } from './form-post'
 import { resolveSessionLink, type SessionLinkView } from './session-link'
 import { fromThisSite } from './same-site'
 import { logEngineError } from './engine'
+import { sessionOwner } from './link-push'
 
 /** The full sheet of a film (#377), as the Cartaz's card has it: the
  * public facts, and the Evidence and Nota prevista of whoever looks only
@@ -141,6 +144,9 @@ export type VoteDeck = Pick<SessionLinkView, 'version' | 'left' | 'ranking'> & {
   films: DeckFilm[]
   people: BillboardPerson[]
   stale?: string[]
+  /** She has not finished nor skipped the swipe's tutorial yet (#1341):
+   * the deck opens on it. */
+  tutorial?: boolean
 }
 
 export async function voteDeck(
@@ -169,6 +175,9 @@ export async function voteDeck(
     people,
     left: link.left,
     ...(link.ranking && { ranking: link.ranking }),
+    ...((await tutorialDue(engine, link.selected.person)) && {
+      tutorial: true,
+    }),
   }
   const asked = search.fora?.split(',') ?? []
   if (asked.length === 0) return deck
@@ -179,6 +188,38 @@ export async function voteDeck(
     (id) => asked.includes(id) && !onScreen.has(id),
   )
   return stale.length > 0 ? { ...deck, stale } : deck
+}
+
+/** Whether the swipe's tutorial is still due for `person` (#1341). A
+ * failed read shows none: it is a help, never a wall. */
+async function tutorialDue(engine: Engine, person: string) {
+  const seen = await engine.run(swipeTutorialSeen(person))
+  if (seen.exitCode === 0) return seen.output === null
+  logEngineError(seen)
+  return false
+}
+
+/** Keeps that the link's chosen Presente finished or skipped the swipe's
+ * tutorial (#1341), signed by herself when she is the logged-in Dono, else
+ * by the Session's Dono (ADR 0005). False when the link does not open or
+ * the write failed. */
+export async function swipeTutorialDoneByLink(
+  search: ReturnType<typeof sessionLinkSearch>,
+  engine: Engine,
+  database: string,
+  viewer: string | null,
+): Promise<boolean> {
+  const link = await resolveSessionLink(search, engine, database, viewer)
+  if (!link?.selected) return false
+  const person = link.selected.person
+  const by =
+    person === viewer ? person : await sessionOwner(engine, link.session)
+  const done = await engine.run(
+    swipeTutorialDone({ person, ...(by !== undefined && { by }) }),
+  )
+  if (done.exitCode === 0) return true
+  logEngineError(done)
+  return false
 }
 
 /** The titles of the films some version of the Session showed that

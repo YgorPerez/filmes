@@ -37,7 +37,7 @@ function parse(body: Record<string, unknown>): LinkPushRequest | null {
 }
 
 /** Who opened the Session, who signs the link's writes. */
-async function sessionOwner(
+export async function sessionOwner(
   engine: Engine,
   session: string,
 ): Promise<string | undefined> {

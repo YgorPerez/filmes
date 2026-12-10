@@ -25,6 +25,7 @@ import {
   loginAsBruno,
   ownOwner,
   ownPerson,
+  pastTutorial,
   section,
   sessionLinkOn,
   snap,
@@ -318,6 +319,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     await participant.goto(link.href)
     await participant.getByRole('link', { name, exact: true }).click()
     await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    await pastTutorial(participant)
     const yes = participant.getByRole('button', { name: 'Sim', exact: true })
     // A tap before the deck hydrates does nothing: tap until it counts.
     await expect(async () => {
