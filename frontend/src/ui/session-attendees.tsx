@@ -14,7 +14,6 @@ import { SessionFrame } from './session-frame'
 import { buttonVariants } from './session-actions'
 import { useHydrated } from './kit/fetch-form'
 import { Option } from './kit/option'
-import { OwnerTag } from './kit/owner-tag'
 import { Alert } from './kit/status'
 import { PEOPLE } from './people.copy'
 import { Section, ActionTextField } from './person-parts'
@@ -98,7 +97,8 @@ function splitPeople(
   return { shown, rest: people.filter((p) => !chipped.has(p.person)) }
 }
 
-/** A Presente's chip: her name, and the tag of a Dono. */
+/** A Presente's chip: her name. The Dono looking gets no tag: it is her
+ * own chip, and "Dono" is jargon there (#1460). */
 function PersonChip({
   person,
   checked,
@@ -108,10 +108,7 @@ function PersonChip({
 }) {
   return (
     <Option name="presentes" value={person.person} defaultChecked={checked}>
-      <span className="flex items-center gap-sm">
-        {person.name}
-        {person.owner && <OwnerTag />}
-      </span>
+      {person.name}
     </Option>
   )
 }
