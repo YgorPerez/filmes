@@ -187,10 +187,16 @@ export const BILLBOARD = {
     },
     /** The stars are no Nota (1 to 10): how the suggestion landed (#1043). */
     stars: 'o que achou da sugestão',
-    /** More than this many Presentes: their Já vi options open from one
-     * "Já vi…" (#277). */
-    seenFolded: 4,
-    seenMore: 'Já vi…',
+    /** The face of "Já vi ▾" (#1409): how many are marked. */
+    seenCount: (n: number) => (n === 0 ? 'Já vi' : `Já vi · ${n}`),
+    /** The Já vi sheet's title (#1409). */
+    seenSheet: (title: string) => `Quem já viu ${title}?`,
+    /** The card's ⋯, for a screen reader (#1409). */
+    moreMenu: (title: string) => `Mais opções para ${title}`,
+    /** Under a pressed Nunca mais in the ⋯ (#1409). */
+    neverUndo: 'Toque de novo para desfazer.',
+    /** The ⋯'s way to the card's fold (#1409). */
+    starsOrComment: 'Dar estrelas ou comentar',
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',
@@ -257,8 +263,8 @@ export const BILLBOARD = {
     edit: 'Corrigir',
     kept: 'Suas marcas ficam salvas neste navegador até você enviar.',
     noScript: 'Para enviar as marcações, ative o JavaScript.',
-    /** What was marked, in a sentence: "1 Trocar, 1 Já vi e estrelas em
-     * 2 filmes". Empty with nothing marked. */
+    /** What was marked, in a sentence: "2 trocados, 1 nunca mais e 1 já
+     * visto" (#1409), "estrelas em 2 filmes". Empty with nothing marked. */
     summary: (
       counts: {
         swap: number
@@ -275,9 +281,9 @@ export const BILLBOARD = {
     ) =>
       andList(
         [
-          counts.swap > 0 && `${counts.swap} Trocar`,
-          counts.never > 0 && `${counts.never} Nunca mais`,
-          counts.seen > 0 && `${counts.seen} Já vi`,
+          counts.swap > 0 && plural(counts.swap, 'trocado', 'trocados'),
+          counts.never > 0 && `${counts.never} nunca mais`,
+          counts.seen > 0 && plural(counts.seen, 'já visto', 'já vistos'),
           (counts.rewatch ?? 0) > 0 && `${counts.rewatch} Reveria`,
           counts.stars > 0 &&
             `estrelas em ${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)}`,
