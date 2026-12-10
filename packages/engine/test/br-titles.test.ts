@@ -170,6 +170,24 @@ test('the Sessões list names the chosen film from the Catálogo, or nothing whe
   ])
 })
 
+test('the Sessões list names the chosen film by the Brazilian title, whatever title a version stored', async () => {
+  const fixture = useFixture()
+  const vars = await titledCatalog(fixture, FAROL)
+  // Written before #470: the version kept the original title.
+  fixture.docs.write(
+    doc('sessions', '2026-11-18-bruno.md'),
+    '---\ndate: 2026-11-18\nattendees: [bruno]\nrule: {name: default}\n' +
+      'recommendation: [{position: 1, id: tt9000101, title: The Sand Lighthouse}]\n' +
+      'chosen: tt9000101\nfeedback: {recorded_on: 2026-11-19, reactions: []}\n---\n',
+  )
+
+  const { sessions } = await fixture.ok(listSessions, vars)
+
+  expect(sessions.find((s) => s.id === '2026-11-18-bruno')?.chosenTitle).toBe(
+    'O Farol',
+  )
+})
+
 test('the Trazer de volta band names a film the Restrição took by the Brazilian title', async () => {
   const fixture = useFixture()
   // Pequenos Milagres has "sad" by 5 users: nada triste takes it out.

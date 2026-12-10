@@ -72,3 +72,21 @@ export const displayTitlesOf = (
         (rows) =>
           new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo')])),
       )
+
+/** The Brazilian title (`titulo_br`) of each film of `ids` that has one. */
+export const brTitlesOf = (
+  db: Connection,
+  ids: readonly string[],
+): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
+  ids.length === 0
+    ? Effect.succeed(new Map())
+    : Effect.map(
+        db.all(
+          `SELECT f.id, f.titulo_br FROM filmes f
+            WHERE f.titulo_br IS NOT NULL
+              AND f.id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify([...new Set(ids)]),
+        ),
+        (rows) =>
+          new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo_br')])),
+      )
