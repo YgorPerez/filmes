@@ -3,23 +3,33 @@ import { BarList } from './kit/bar-list'
 import { Columns } from './kit/columns'
 import { Slip } from './kit/slip'
 import { StatTile } from './kit/stat-tile'
-import { RankingSlip } from './stats-ranking'
+import { RankingSlip, RankingViewSwitch, telling } from './stats-ranking'
 import { monthName, STATS } from './stats.copy'
 
 type ShowsSectionsProps = {
   shows: StatsShows
   /** The year of the tab; null is all time. */
   year: number | null
+  /** Whether the page's one "Mais vistos / Maior nota" (#1289) goes above
+   * these rankings. */
+  switchHere?: boolean
 }
 
 // Her Séries de TV in the Estatísticas (#629, map #586), apart from the
 // films: how many shows and episodes, the hours of episodes, the shows
 // started and finished, episodes per month (a year) or per year (all
-// time), the shows with the most episodes, the creators and the genres.
+// time), the shows with the most episodes, the creators and the genres
+// (a list where every count is 1 left out, #1289).
 // The page shows them under "Séries" and "Tudo".
 
-export function ShowsSections({ shows, year }: ShowsSectionsProps) {
+export function ShowsSections({
+  shows,
+  year,
+  switchHere = false,
+}: ShowsSectionsProps) {
   const copy = STATS.shows
+  const creators = telling(shows.creators)
+  const genres = telling(shows.genres)
   return (
     <>
       <ShowTiles shows={shows} year={year} />
@@ -55,7 +65,8 @@ export function ShowsSections({ shows, year }: ShowsSectionsProps) {
           </ul>
         </Slip>
       )}
-      {shows.creators.mostWatched.length > 0 && (
+      {switchHere && (creators || genres) && <RankingViewSwitch />}
+      {creators && (
         <RankingSlip
           id="series-criadores"
           title={copy.creators}
@@ -63,7 +74,7 @@ export function ShowsSections({ shows, year }: ShowsSectionsProps) {
           unit={copy.unit}
         />
       )}
-      {shows.genres.mostWatched.length > 0 && (
+      {genres && (
         <RankingSlip
           id="series-generos"
           title={copy.genres}

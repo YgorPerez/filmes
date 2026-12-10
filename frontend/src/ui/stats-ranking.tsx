@@ -1,18 +1,90 @@
-import { useState } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { StatsItem, StatsRanking } from '@filmes/engine'
 import { BarList } from './kit/bar-list'
+import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { Slip } from './kit/slip'
 import { oneDecimal, STATS } from './stats.copy'
 
 // One ranking of the Estatísticas (#620): genres, countries, a part of the
-// crew... as bars, the most watched by films or, with the toggle, the
-// highest rated by her mean Nota: the DS segmented control, one look for a
-// choice of one of two on the page (#1239).
+// crew... as bars, the most watched by films or the highest rated by her
+// mean Nota. One switch for the whole page picks which (#1289), the DS
+// segmented control held on top while she scrolls through the lists; each
+// list shows its first five and "Ver todos" for the rest.
 
 type View = 'watched' | 'rated'
 
 const VIEWS: readonly View[] = ['watched', 'rated']
+
+/** How many rows a list shows before "Ver todos" (#1289). */
+export const PREVIEW = 5
+
+const ViewContext = createContext<{
+  view: View
+  setView: (view: View) => void
+}>({ view: 'watched', setView: () => undefined })
+
+/** Holds the page's one "Mais vistos / Maior nota" for every ranking in
+ * it. */
+export function RankingViewProvider({ children }: { children: ReactNode }) {
+  const [view, setView] = useState<View>('watched')
+  return (
+    <ViewContext.Provider value={{ view, setView }}>
+      {children}
+    </ViewContext.Provider>
+  )
+}
+
+/** The page's one switch, above the first ranking, kept in sight while
+ * she scrolls past the lists. */
+export function RankingViewSwitch() {
+  const { view, setView } = useContext(ViewContext)
+  return (
+    <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4 py-2 min-[900px]:top-16">
+      <div className="max-w-xs">
+        <Segmented
+          label={STATS.toggleLabel}
+          options={VIEWS.map((option) => ({
+            value: option,
+            label: STATS.toggle[option],
+          }))}
+          value={view}
+          onChange={setView}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** A ranking worth a list: one where some item has more than one film.
+ * Every count at 1 says nothing about her (#1289). */
+export const telling = (ranking: StatsRanking) =>
+  ranking.mostWatched.some((item) => item.films > 1)
+
+/** The rest of a list past its first `PREVIEW`, folded under "Ver todos
+ * os N", the native disclosure with the drawn chevron. */
+export function ShowAll({
+  count,
+  children,
+}: {
+  /** The whole list's length. */
+  count: number
+  children: ReactNode
+}) {
+  return (
+    <details className="group/all flex flex-col">
+      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 text-control-s text-brand-ink [&::-webkit-details-marker]:hidden">
+        {STATS.showAll(count)}
+        <Icon
+          name="chevronDown"
+          size={18}
+          className="shrink-0 group-open/all:rotate-180"
+        />
+      </summary>
+      <div className="pt-md">{children}</div>
+    </details>
+  )
+}
 
 const bars = (items: readonly StatsItem[], view: View) =>
   items.map((item) => ({
@@ -32,32 +104,39 @@ export function RankingSlip({
   /** What the counts count: "filmes", or "séries" (#629). */
   unit?: string
 }) {
-  const [view, setView] = useState<View>('watched')
-  const items = view === 'watched' ? ranking.mostWatched : ranking.highestRated
+  const { view } = useContext(ViewContext)
+  const items = bars(
+    view === 'watched' ? ranking.mostWatched : ranking.highestRated,
+    view,
+  )
+  const caption =
+    view === 'watched'
+      ? STATS.watchedCaption(title, unit)
+      : STATS.ratedCaption(title)
+  const max = Math.max(0, ...items.map((item) => item.value))
+  const rest = items.slice(PREVIEW)
   return (
     <Slip id={id} title={title}>
-      <div className="max-w-xs">
-        <Segmented
-          label={title}
-          options={VIEWS.map((option) => ({
-            value: option,
-            label: STATS.toggle[option],
-          }))}
-          value={view}
-          onChange={setView}
-        />
-      </div>
       {items.length === 0 ? (
         <p className="text-ink-2">{STATS.fewRated}</p>
       ) : (
-        <BarList
-          caption={
-            view === 'watched'
-              ? STATS.watchedCaption(title, unit)
-              : STATS.ratedCaption(title)
-          }
-          items={bars(items, view)}
-        />
+        <div className="flex flex-col gap-sm">
+          <BarList
+            caption={caption}
+            items={items.slice(0, PREVIEW)}
+            max={max}
+          />
+          {rest.length > 0 && (
+            <ShowAll count={items.length}>
+              <BarList
+                caption={STATS.restCaption(caption)}
+                items={rest}
+                max={max}
+                start={PREVIEW + 1}
+              />
+            </ShowAll>
+          )}
+        </div>
       )}
     </Slip>
   )
