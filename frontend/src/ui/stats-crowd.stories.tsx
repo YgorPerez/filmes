@@ -7,7 +7,7 @@ import { FULL } from './stats.fixture'
 const meta = {
   component: CrowdSlip,
   parameters: { layout: 'padded', axe: true },
-  args: { crowd: FULL.stats.crowd },
+  args: { crowd: FULL.stats.crowd, who: null },
 } satisfies Meta<typeof CrowdSlip>
 
 export default meta

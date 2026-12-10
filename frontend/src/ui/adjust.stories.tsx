@@ -108,7 +108,7 @@ export const FromDraft: Story = {
 }
 
 /** The sheet open: the sections in one scroll, a filter taken at the
- * tap, the count and Pronto at the foot. */
+ * tap, and the count on the foot's button. */
 export const Open: Story = {
   args: { show: true },
   play: async ({ canvasElement }) => {
@@ -117,8 +117,11 @@ export const Open: Story = {
     ).toBeVisible()
     await userEvent.click(sheet().getByRole('button', { name: /^leve/u }))
     await expect(posted(canvasElement)).toContain('so-climas=leve')
-    await expect(await sheet().findByText(/87 filmes/u)).toBeVisible()
-    await userEvent.click(sheet().getByRole('button', { name: ADJUST.done }))
+    // The foot's button says what the filters leave (#1424).
+    const use = await sheet().findByRole('button', {
+      name: 'Usar filtros · 87 filmes',
+    })
+    await userEvent.click(use)
     await expect(
       within(canvasElement).getByRole('button', {
         name: ADJUST.title,

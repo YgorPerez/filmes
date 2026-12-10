@@ -44,11 +44,9 @@ export const SomeWontEnter: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await expect(page.getByText('Veto de Simigu a animação')).toBeVisible()
     await expect(
-      page.getByText('Não entra: Veto de Simigu a animação'),
-    ).toBeVisible()
-    await expect(
-      page.getAllByRole('button', { name: /^Indicar / })[0],
+      page.getAllByRole('button', { name: / não entra$/ })[0],
     ).toBeDisabled()
   },
 }

@@ -121,7 +121,8 @@ export type PredictedEntry = {
 }
 
 /** The "previsto" line where each name opens her panel below it: "previsto
- * · Você 8,3 · Iara 7,1 · como chegamos nisso? Toque no nome.". The
+ * · Você 8,3 · Iara 7,1 · como chegamos nisso? Toque no nome.", the last sentence on the
+ * Cartaz's first card only (#1405). The
  * number is the app's reading, in the aisle light's ink, outside the
  * button (mark-ink never on a button); the invitation is said once, at the
  * end (#1349). */
@@ -130,11 +131,15 @@ export function ExplainedPredicted({
   entries,
   film,
   load,
+  invite = true,
 }: {
   title: string
   entries: readonly PredictedEntry[]
   film: string
   load: LoadPredictionBreakdown
+  /** Ends in "Toque no nome."; on the Cartaz, the first card only
+   * (#1405). */
+  invite?: boolean
 }) {
   const { shown, toggle } = useBreakdown(load)
   const panel = useId()
@@ -164,6 +169,7 @@ export function ExplainedPredicted({
         <span aria-hidden="true">
           {' · '}
           {BREAKDOWN.how}
+          {invite && ` ${BREAKDOWN.tap}`}
         </span>
       </p>
       {shown && open && (

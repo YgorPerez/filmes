@@ -48,8 +48,9 @@ test('lists each film with its format, and "Tirar" posts it', () => {
       .getAllByRole('listitem')
       .map((li) => li.textContent),
   ).toEqual([
-    'Sal e Ferrugem (2023)discoTirar',
-    'Noite de Estreia (2022)arquivoTirar',
+    // The row's quiet Tirar, then its confirmation (#1428).
+    'Sal e Ferrugem (2023)discoTirar Sal e Ferrugem (2023)Tirar Sal e Ferrugem da Coleção',
+    'Noite de Estreia (2022)arquivoTirar Noite de Estreia (2022)Tirar Noite de Estreia da Coleção',
   ])
   const remove = screen.getByRole('form', {
     name: 'Tirar Sal e Ferrugem da Coleção',
@@ -119,7 +120,7 @@ test('"Tirar" and "Pôr na Coleção" say what they do and wait', async () => {
     />,
   )
   const user = userEvent.setup()
-  expect(screen.getByText('Sem Ano')).toBeTruthy()
+  expect(screen.getAllByText('Sem Ano')).toHaveLength(2)
   await user.click(
     screen.getByRole('button', { name: 'Tirar Sem Ano da Coleção' }),
   )
