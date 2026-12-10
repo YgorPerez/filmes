@@ -40,9 +40,21 @@ export default defineTool({
       )
       .min(1)
       .describe('os filmes que ela já viu'),
+    saga: z
+      .string()
+      .regex(/^Q\d+$/)
+      .optional()
+      .describe(
+        'a Saga (Q..., de `search_sagas`) de onde vieram os filmes: a Fonte vira "saga <nome>"',
+      ),
   }),
-  run: ({ person, films }) =>
+  run: ({ person, films, saga }) =>
     Effect.flatMap(ownerAuthor, (author) =>
-      recordSeenBatch({ person, films, author }),
+      recordSeenBatch({
+        person,
+        films,
+        author,
+        ...(saga === undefined ? {} : { saga }),
+      }),
     ),
 })

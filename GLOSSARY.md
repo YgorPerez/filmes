@@ -188,7 +188,11 @@ _Evitar_: desfazer, restaurar
 
 **Série na ordem** [series order, `series_order`; modo [mode: `previous`, `all`, `off`]]:
 A Restrição, ligada por padrão, que tira a continuação de uma série de filmes quando algum Presente não viu o filme antes dela. A série é a do Wikidata com classe "série de filmes"; franquia (Marvel, Star Wars) não conta. A ordem vem da data de estreia, e data igual ou ausente não põe um filme antes do outro. Três modos: só se viram o anterior (o padrão), só se viram todos os anteriores, ou tanto faz. O filme só sai; o anterior não é empurrado para a lista.
-_Evitar_: sequência, franquia, saga
+_Evitar_: sequência, franquia, saga (a Saga conta a franquia também)
+
+**Saga** [saga, `saga`, `Saga`]:
+Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
+_Evitar_: coleção, franquia (no código)
 
 **Duração mínima** [minimum duration, `min_duration`, `minDuration`]:
 A Restrição que tira o filme mais curto que o tempo pedido ("nada curto", "filme longo", "pelo menos 2h"). O filme sem duração no Catálogo passa, ao contrário da duração máxima, e uma lista curta nunca a afrouxa.

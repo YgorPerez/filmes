@@ -41,6 +41,8 @@ describe('the server', () => {
         'list_create',
         'list_add_film',
         'lists',
+        'search_sagas',
+        'saga_films',
         'record_seen',
         'import',
         'import_queue',
