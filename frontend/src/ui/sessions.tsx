@@ -43,6 +43,7 @@ import { Alert, PostFailed } from './kit/status'
 import { Notice } from './ds/notice'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
+import { SessionQr } from './session-qr'
 import { ChosenReactions } from './billboard-chosen'
 import { CHOSEN_CURRENT } from './ds/chosen'
 import { KitIcon as Icon } from './kit/icon'
@@ -439,9 +440,12 @@ function SessionSeenCheck({
 }
 
 /** The page's head (#272): the day with the "?" of the Forças beside it
- * (#934), the Dono's Votar (#376: the group swipe, as her) and the ⋯ menu
- * with "Contar como foi"; under them, who was there, each name a link to
- * her page (#1090), and, for an open Session, the edit buttons (#548). */
+ * (#934), the Dono's Votar (#376: the group swipe, as her), the screen's
+ * one primary (#1453), and the ⋯ menu with "Contar como foi"; under them,
+ * one row: who was there, each name a link to her page (#1090), and, for
+ * an open Session, "Pessoas" and "Pedido" as quiet links (#548) and the
+ * way in (#1037), compact, so film 1 starts in the phone's first half
+ * and the request label below reads apart from it (#1453). */
 function SessionHead({
   page,
   onNominated,
@@ -469,19 +473,20 @@ function SessionHead({
         </div>
         <div className="flex shrink-0 items-center gap-sm">
           {page.voteLink && voting(page) && (
-            <a
-              href={page.voteLink}
-              className={buttonVariants({ variant: 'option' })}
-            >
+            <a href={page.voteLink} className={buttonVariants()}>
               {page.voted ? VOTES.revote : SESSIONS.session.vote}
             </a>
           )}
           <SessionMenu page={page} onNominated={onNominated} />
         </div>
       </div>
-      {/* Under the date, a line of its own (#1090): every name whole. */}
-      <SessionPeople people={headPeople(page)} pages={page.personPages} />
-      {s.open && canEditAttendees && <EditButtons id={s.id} />}
+      {/* Under the date (#1090): every name whole, wrapping; the edit
+          links and the way in after them, on the same row (#1453). */}
+      <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
+        <SessionPeople people={headPeople(page)} pages={page.personPages} />
+        {s.open && canEditAttendees && <EditButtons id={s.id} />}
+        <HeadInvite page={page} />
+      </div>
     </header>
   )
 }
@@ -501,13 +506,36 @@ const headPeople = (page: CartazPage): HeadPerson[] =>
     }
   })
 
+/** The way in to an open Session (#1037), until Hoje é este is confirmed
+ * (#966): alone, a quiet "Chamar alguém" beside Pessoas; with someone in,
+ * "Chamar · QH63Z6" (#1407); else Mostrar QR, Compartilhar and the code,
+ * quiet too (#1453). The head keeps the dialog's state. */
+function HeadInvite({ page }: { page: CartazPage }) {
+  const [open, setOpen] = useState(false)
+  const shelf = page.billboard
+  if (!page.sessionLink || !page.session.open || !shelf || isConfirmed(shelf))
+    return null
+  return (
+    <SessionQr
+      url={page.sessionLink}
+      code={page.joinCode ?? null}
+      solo={isSolo(shelf)}
+      joined={hasJoined(shelf)}
+      open={open}
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
+    />
+  )
+}
+
 /** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
  * an open Session in the head itself, where the Dono looks to change the
- * night instead of opening another Session; under the names (#1090). */
+ * night instead of opening another Session; beside the names (#1090),
+ * quiet links, so Votar is the head's one weight (#1453). */
 function EditButtons({ id }: { id: string }) {
-  const option = buttonVariants({ variant: 'option', className: 'px-3' })
+  const option = buttonVariants({ variant: 'link', className: 'px-xs' })
   return (
-    <p className="flex shrink-0 gap-xs">
+    <p className="flex shrink-0 gap-2xs">
       <a href={`${sessionPath(id)}?editar=presentes`} className={option}>
         <Icon name="people" />
         {SESSIONS.session.editPeople}
@@ -1273,8 +1301,6 @@ type SessionBillboardProps = {
   /** The version her reply answered (#1092). */
   since: number | undefined
   shelf: CartazPage['billboard']
-  sessionLink: CartazPage['sessionLink']
-  joinCode: CartazPage['joinCode']
   post: {
     onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
     busy: string | null
@@ -1296,8 +1322,6 @@ function SessionBillboard({
   post,
   sent,
   unread,
-  sessionLink,
-  joinCode,
   justSent,
   since,
   votes,
@@ -1318,13 +1342,7 @@ function SessionBillboard({
         unread={unread}
         // Closed, the label is above the tape given back (#346).
         request={open}
-        // The way in, until Hoje é este is confirmed (#966). Alone, one
-        // quiet "Chamar alguém": a guest joining is the way out of solo
-        // (#1037).
-        sessionLink={isConfirmed(shelf) ? null : sessionLink}
-        joinCode={joinCode}
-        solo={isSolo(shelf)}
-        joined={hasJoined(shelf)}
+        // The way in is in the page's head, beside Pessoas (#1453).
         redoSaid={redoSaid}
         legend={false}
         justSent={justSent}
@@ -1616,8 +1634,6 @@ function SessionView({
             unread,
             setEditing,
           )}
-          sessionLink={page.sessionLink}
-          joinCode={page.joinCode}
           justSent={justSent}
           redoSaid={saysRedo(page, notice === 'anotada')}
           votes={tonight && <TonightAfter {...tonight} />}
