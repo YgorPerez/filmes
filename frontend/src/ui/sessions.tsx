@@ -44,6 +44,7 @@ import { names } from './session-names'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
 import { ChosenReactions } from './billboard-chosen'
+import { CHOSEN_CURRENT } from './ds/chosen'
 import { KitIcon as Icon } from './kit/icon'
 import { childLimitOf, plainWarnings } from '#/content/plain-warning'
 import { MENU_ROW } from './kit/menu-row'
@@ -244,8 +245,7 @@ export function SessionList({
             aria-current={current ? 'page' : undefined}
             className={buttonVariants({
               variant: 'option',
-              className:
-                'aria-[current=page]:border-2 aria-[current=page]:border-fg aria-[current=page]:bg-sunken',
+              className: CHOSEN_CURRENT,
             })}
           >
             {label}
@@ -797,7 +797,7 @@ function Tape({ page }: TapeProps) {
   return (
     <section
       aria-labelledby="fita-devolvida"
-      className="flex flex-col gap-lg rounded-md border-2 border-fg bg-raised p-xl"
+      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
     >
       <h2 id="fita-devolvida" className="text-control-s text-fg-2 uppercase">
         {session.returned}

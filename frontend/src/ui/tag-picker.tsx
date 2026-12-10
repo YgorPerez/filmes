@@ -55,13 +55,12 @@ function useTagSearch(
   return { answer: found, searching }
 }
 
-/** A chosen tag: its label and Tirar; posts `tags`. */
+/** A chosen tag: its label and Tirar; posts `tags`. The chosen look of
+ * `ds/chosen.ts`, always on (#1283). */
 function Chosen({ chip, chips }: { chip: TagChip; chips: TagChips }) {
   return (
-    <li className="inline-flex max-w-full items-center gap-sm rounded-pill border-2 border-ink bg-surface-2 py-xs pl-lg">
-      <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
-        {chip.label}
-      </span>
+    <li className="inline-flex max-w-full items-center gap-sm rounded-pill border-(length:--border-width-stroke) border-brand bg-brand py-xs pl-lg font-bold text-on-brand">
+      <span className="min-w-0 [overflow-wrap:anywhere]">{chip.label}</span>
       <button
         type="button"
         aria-label={TAG_PICKER.remove(chip.label)}
