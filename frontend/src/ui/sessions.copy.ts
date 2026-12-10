@@ -112,7 +112,13 @@ export const SESSIONS = {
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
       vistos: 'Já vistos salvos. A lista foi refeita sem eles.',
       'vistos-nenhum': 'Nenhum filme marcado: a lista ficou como estava.',
+      'ja-contada':
+        'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
     } satisfies Record<SessionNotice, string>,
+    /** Her Contar came after another Dono's (#1287): who told it, by the
+     * head's label ("Você" when it was her, in another tab). */
+    toldBy: (name: string) =>
+      `${name} já contou esta Sessão. Mude em Corrigir o que contei.`,
     refusals: {
       nada: 'Nada marcado ainda.',
       leitura:

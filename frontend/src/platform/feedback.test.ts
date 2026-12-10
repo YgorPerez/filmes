@@ -226,7 +226,7 @@ describe('feedbackAction refusing', () => {
   })
 
   it.each<[ErrorCode, string]>([
-    ['closed_session', '/sessoes/2026-11-20-quim/contar?erro=fechada'],
+    ['closed_session', '/sessoes/2026-11-20-quim?feito=ja-contada'],
     ['unknown_film', '/sessoes/2026-11-20-quim/contar?erro=desconhecido'],
     ['ambiguous_film', '/sessoes/2026-11-20-quim/contar?erro=ambiguo'],
     ['invalid_usage', '/sessoes/2026-11-20-quim/contar?erro=pedido'],
