@@ -2056,6 +2056,7 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   await expect(page.getByRole('heading', { name: 'Quem é você?' })).toHaveCount(
     0,
   )
+  await pastTutorial(page)
   await expect(page.getByRole('heading', { name: first })).toBeVisible()
   await firstYes(page, 3)
   await expect(page.getByRole('heading', { name: second })).toBeVisible()
