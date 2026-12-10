@@ -166,12 +166,13 @@
 /* The title written on a poster-less cover (#1105): the poster title's
  * type and margin, shrunk with the cover below 94px (the nearest `@container`),
  * so a narrow tape still fits a long word whole ("essencial" at 64px),
- * down to 9px, so a row's 40px tape writes the title too, with the word
+ * down to DESIGN.md's floor of 11.5px (#1357; it was 9px), with the word
  * space opened a little: the condensed space all but closes at that size
- * ("O Farolde Areia", #1225). */
+ * ("O Farolde Areia", #1225). A word too long for the tape breaks with a
+ * hyphen (`hyphens-auto` and `lang="pt-BR"` on the title). */
 @utility cover-title {
   padding: min(10px, 8cqi);
-  font-size: clamp(9px, 16cqi, var(--text-poster-title));
+  font-size: clamp(var(--text-overline), 16cqi, var(--text-poster-title));
   line-height: var(--text-poster-title--line-height);
   font-weight: var(--text-poster-title--font-weight);
   letter-spacing: var(--text-poster-title--letter-spacing);
