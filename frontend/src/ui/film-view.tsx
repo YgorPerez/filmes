@@ -9,8 +9,7 @@ import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import { titlePath } from '#/content/paths'
 import type { ShowDone } from '#/content/show-progress'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
-import { AgeRating } from './age-rating'
-import { fichaRating } from './ficha-rating'
+import { FactsAgeRating } from './age-rating'
 import { EvidenceKey, EvidenceLine } from './ds/evidence-line'
 import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
@@ -123,14 +122,13 @@ export function FilmView({
   visitor = false,
 }: FilmViewProps) {
   const { viewer } = page
-  const ageRating = fichaRating(page.details)
   return (
     <article className="flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
         as={heading}
         bleed
         film={headerFilm(page)}
-        badge={ageRating ? <AgeRating rating={ageRating} /> : undefined}
+        badge={<FactsAgeRating details={page.details} />}
       />
       {address && (
         <FilmShortcuts
