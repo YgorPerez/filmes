@@ -2,6 +2,7 @@ import type { FilmMatch } from '@filmes/engine'
 import { useState } from 'react'
 import {
   NOMINATE_POST,
+  YOUR_NOMINATION,
   type LinkNominateReply,
 } from '#/content/nominate-address'
 import { readNominateCheck } from '#/content/nominate-check'
@@ -253,7 +254,8 @@ export function NominatePage({
   link,
   query,
   answer,
-  refusals,
+  refusals: checked,
+  yours = null,
   refusal,
   failed,
   back,
@@ -267,6 +269,9 @@ export function NominatePage({
   answer: SearchAnswer | null
   /** What the check said of `answer`'s films, on the server. */
   refusals?: NominateRefusals
+  /** The film of her Indicação, already on the list: its row says so
+   * whatever the check of a search said (#1357). */
+  yours?: string | null
   /** The engine's reason for the last film, when it did not enter. */
   refusal: string | null
   failed: boolean
@@ -278,6 +283,8 @@ export function NominatePage({
 }) {
   const hydrated = useHydrated()
   const [apps] = useState(() => linkCalls(link))
+  const refusals =
+    yours === null ? checked : { ...checked, [yours]: YOUR_NOMINATION }
   return (
     <section aria-labelledby="indicar" className="flex flex-col gap-lg">
       <h1

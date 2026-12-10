@@ -12,7 +12,7 @@ import { PageHeader } from './ds/page-header'
 import { Poster } from './ds/poster'
 import { PostForm } from './kit/post-form'
 import { ServiceLogo } from './service-logo'
-import { reasonText, TIP } from './tip.copy'
+import { TIP } from './tip.copy'
 import { WatchProvidersBlock } from './watch-providers'
 
 // The Dica (#1179): one film for the logged-in Dono outside a Sessão. Three
@@ -189,7 +189,7 @@ const sessionPath = (film: TipFilm) =>
 
 /** The film: its poster, its title, the Motivo and her first lines. */
 function Film({ film }: { film: TipFilm }) {
-  const reason = reasonText(film.reason)
+  const reason = film.reason
   return (
     <div className="grid grid-cols-[112px_1fr] items-start gap-4 min-[600px]:grid-cols-[160px_1fr]">
       <Poster

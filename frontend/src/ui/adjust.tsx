@@ -412,12 +412,19 @@ function summaryOf({
   ]
 }
 
-/** The button, with how many things in the sheet are off their default
- * (#1166): the bar's night line is the one that names them. With any, it
+/** The button, with what in the sheet is off its default (#1166): the
+ * one change by name, or the first and how many more (#1353). With any, it
  * reads as the Filtros button does with filters on: brand-tint, and the
  * count in brand-ink figures (DESIGN.md, Veludo claro; #1238). */
-function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
+function Line({
+  summary,
+  onOpen,
+}: {
+  summary: readonly string[]
+  onOpen: () => void
+}) {
   const said = useId()
+  const count = summary.length
   return (
     <div className="flex">
       <Button
@@ -433,8 +440,8 @@ function Line({ count, onOpen }: { count: number; onOpen: () => void }) {
       >
         {ADJUST.title}
         {count > 0 && (
-          <span aria-hidden="true" className="tabular-nums">
-            {ADJUST.changed(count)}
+          <span aria-hidden="true" className="max-w-48 truncate tabular-nums">
+            {ADJUST.changed(summary)}
           </span>
         )}
       </Button>
@@ -651,7 +658,7 @@ export function Adjust(props: AdjustProps) {
   return (
     <div ref={attach} className="flex flex-col gap-sm">
       <Hidden state={state} />
-      <Line count={summary.length} onOpen={() => setOpen(true)} />
+      <Line summary={summary} onOpen={() => setOpen(true)} />
       <Sheet
         open={open}
         onClose={close}

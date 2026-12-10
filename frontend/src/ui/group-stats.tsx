@@ -1,6 +1,6 @@
 import type { GroupChosenFilm, GroupStats } from '@filmes/engine'
 import { groupYearInReviewPath } from '#/content/paths'
-import { sessionPath, SESSIONS_PATH } from '#/content/session-paths'
+import { sessionPath } from '#/content/session-paths'
 import type { GroupStatsPage } from '#/platform/group-stats'
 import { shortDate } from './dates'
 import { BarList } from './kit/bar-list'
@@ -16,6 +16,8 @@ import { NewSessionLink } from './session-parts'
 import { capitalized, GROUP_STATS, percent, YOU } from './group-stats.copy'
 import { membersOf, nameIn, type Member } from './group-members'
 import { GROUP_YEAR_IN_REVIEW } from './group-year-in-review.copy'
+import { useBack } from './came-from'
+import { YOU_BACK } from './tab-landings.copy'
 
 // A group's Estatísticas (#623, map #586), at `/estatisticas/grupo?p=a,b`:
 // over the Sessions every Pessoa asked was in, the tiles (Sessions, told,
@@ -42,11 +44,14 @@ export function GroupStatsScreen({
     viewer,
   )
   const names = viewerFirst(members, viewer)
+  // Where she came from (a Pessoa, a Casa, the Compatibilidade), else
+  // Você, the tab the page is under (#1039, #1372).
+  const back = useBack(YOU_BACK)
   return (
     <Screen
       title={GROUP_STATS.title(names)}
       lead={GROUP_STATS.lead(names)}
-      back={{ href: SESSIONS_PATH, label: GROUP_STATS.back }}
+      back={back}
       wide
     >
       {page && (
@@ -262,27 +267,26 @@ function Satisfaction({
   members: readonly Member[]
 }) {
   const copy = GROUP_STATS.satisfaction
+  // No told Session with a reaction: no line to draw, no section (#1362).
+  if (points.length === 0) return null
   return (
     <Panel id="satisfacao" title={copy.title} lead={copy.lead}>
-      {points.length === 0 ? (
-        <p className="text-ink-2">{copy.none}</p>
-      ) : (
-        <LineChart
-          caption={copy.caption}
-          head={copy.head}
-          labels={pointLabels(points.map((p) => p.date))}
-          max={1}
-          format={percent}
-          series={members.map((person) => ({
-            person,
-            values: points.map(
-              (p) =>
-                p.people.find((one) => one.person === person.slug)
-                  ?.satisfaction ?? null,
-            ),
-          }))}
-        />
-      )}
+      <LineChart
+        caption={copy.caption}
+        head={copy.head}
+        labels={pointLabels(points.map((p) => p.date))}
+        max={1}
+        format={percent}
+        ticks
+        series={members.map((person) => ({
+          person,
+          values: points.map(
+            (p) =>
+              p.people.find((one) => one.person === person.slug)
+                ?.satisfaction ?? null,
+          ),
+        }))}
+      />
     </Panel>
   )
 }
@@ -296,6 +300,8 @@ export function Bets({
   members: readonly Member[]
 }) {
   const copy = GROUP_STATS.bets
+  // No Aposta with a result: nothing to say, no section (#1362).
+  if (!bets.some((bet) => bet.rate !== null)) return null
   return (
     <Panel id="apostas" title={copy.title} lead={copy.lead}>
       <ul className="flex flex-col gap-sm">
@@ -326,6 +332,8 @@ function Compatibility({
   members: readonly Member[]
 }) {
   const copy = GROUP_STATS.compatibility
+  // A grid where every pair reads "poucos filmes" says nothing (#1362).
+  if (pairs.length === 0) return null
   const cell = (a: Member, b: Member) => {
     if (a.slug === b.slug) return '—'
     const pair = pairs.find(

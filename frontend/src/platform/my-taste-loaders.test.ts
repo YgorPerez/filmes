@@ -117,7 +117,7 @@ describe('Meu gosto’s loader', () => {
     expect(search({ aba: 'conta' }).aba).toBe('conta')
     expect(search({ aba: 'x' }).aba).toBeUndefined()
     expect(deps({ search: search({ aba: 'avisos' }) })).toEqual({
-      tab: 'avisos',
+      tab: 'conta',
       restaurar: undefined,
     })
     expect(deps({ search: search({}) })).toMatchObject({ tab: 'gosto' })
@@ -154,15 +154,11 @@ describe('Meu gosto’s loader', () => {
     expect(calls.list).not.toContain('taste')
   })
 
-  it('Avisos reads her devices and Conta her Perfil, nothing else', async () => {
-    expect(await load('avisos')).toMatchObject({
-      push: { devices: [] },
-      profile: null,
-      taste: null,
-    })
+  it('Conta reads her Perfil and her devices, nothing else (#1364)', async () => {
     expect(await load('conta')).toMatchObject({
       profile: { handle: 'ana', public: true },
-      push: undefined,
+      push: { devices: [] },
+      taste: null,
     })
     expect(calls.list).not.toContain('trakt')
   })

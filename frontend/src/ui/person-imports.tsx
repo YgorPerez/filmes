@@ -21,6 +21,7 @@ import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
 import { Notice } from './ds/notice'
+import { Breakable } from './kit/breakable'
 import { Panel } from './ds/panel'
 import { Screen } from './ds/screen'
 import { RowArrow } from './kit/row-arrow'
@@ -74,7 +75,7 @@ export type ImportDoneView = {
 
 /** A Pessoa's imports (`importsPath`). Once something came in, what came
  * in goes first (#274): the counts in her words, the films that wait for
- * her in the queue with "Resolver agora", the files, and the forms under
+ * her in the queue with "Dizer qual é", the files, and the forms under
  * "Importar de novo", open (#932). Before that, the forms are the page: the
  * guided Letterboxd flow (#270: the data page, the ZIP once, the profile
  * after) and the other sites' upload (Trakt, IMDb, Simkl and the TV Time
@@ -436,10 +437,14 @@ function Files({ slug, page }: Part) {
               />
             }
           >
-            <span className="font-display text-row-title break-all">
-              {record.kind === 'letterboxd-rss'
-                ? (rssUser(record.original) ?? record.original)
-                : record.original}
+            <span className="font-display text-row-title">
+              <Breakable
+                text={
+                  record.kind === 'letterboxd-rss'
+                    ? (rssUser(record.original) ?? record.original)
+                    : record.original
+                }
+              />
             </span>
             <Meta
               parts={[
@@ -457,36 +462,21 @@ function Files({ slug, page }: Part) {
 const total = (counts: Readonly<Record<string, number>>) =>
   Object.values(counts).reduce((a, b) => a + b, 0)
 
-/** A count of the Letterboxd line: the number big, what it counts under. */
-function Tally({ value, term }: { value: number; term: string }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="order-2 text-meta text-ink-2">{term}</dt>
-      <dd className="order-1 font-display text-title tabular-nums">{value}</dd>
-    </div>
-  )
-}
-
 /** The films of her export that wait in the queue, on the card stock,
- * with the way to them: the next step, so it comes first. From another
- * Pessoa's page, the queue knows whose (`?de=`) and its back pill comes
- * back here (#274). */
+ * with the way to them: the one next step (#1363). From another Pessoa's
+ * page, the queue knows whose (`?de=`) and its back pill comes back here
+ * (#274). */
 function Waiting({
   report,
-  from,
   queue,
 }: {
   report: PersonImports['letterboxd']
-  from: Resolved
   queue: string
 }) {
   const { results } = COPY
   return (
     <div className="flex flex-col gap-md rounded-field bg-surface-2 p-lg text-ink">
-      <div className="flex flex-col gap-2xs">
-        <p className="font-semibold">{results.queued(report.queued, from)}</p>
-        <p className="text-meta">{results.queuedLead}</p>
-      </div>
+      <p className="text-meta">{results.queuedLead}</p>
       <ul className="flex flex-col gap-2xs text-meta">
         {report.queue.map((item) => (
           <li key={item.id}>
@@ -524,8 +514,8 @@ function resolvedFrom(page: PersonImports): Resolved {
     : 'tvtime'
 }
 
-/** Her Letterboxd (and TV Time) films: found, left out (which, and why)
- * and waiting. */
+/** Her Letterboxd (and TV Time) films: what came in, what was left out
+ * (which, and why) and what waits, in one unit with the way to the queue. */
 function LetterboxdResult({
   report,
   from,
@@ -547,14 +537,16 @@ function LetterboxdResult({
       <h3 className="font-display text-step-title-small">
         {results.letterboxd(report.films, from)}
       </h3>
-      <dl className="grid grid-cols-3 gap-lg">
-        <Tally value={total(report.resolved)} term={results.found} />
-        <Tally value={total(report.discarded)} term={results.outside} />
-        <Tally value={report.queued} term={results.waiting} />
-      </dl>
-      {report.queued > 0 && (
-        <Waiting report={report} from={from} queue={queue} />
-      )}
+      {/* One sentence, only the counts there are: a "0 achados" read
+          as nothing found (#1363). */}
+      <p className="text-ink">
+        {results.summary({
+          found: total(report.resolved),
+          outside: total(report.discarded),
+          queued: report.queued,
+        })}
+      </p>
+      {report.queued > 0 && <Waiting report={report} queue={queue} />}
       <LeftOut films={outside} />
     </div>
   )

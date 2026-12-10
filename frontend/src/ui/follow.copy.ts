@@ -2,6 +2,7 @@
 // lists of who follows a Perfil and whom it follows, and `/feed`.
 
 import { SPOILER } from './kit/spoiler-fold.copy'
+import { ratingText } from './ds/nota'
 
 /** "1 pessoa", "3 pessoas". */
 const people = (n: number) =>
@@ -14,7 +15,7 @@ export const FOLLOW = {
   label: (name: string) => `Seguir ${name}`,
   notices: {
     seguindo: (name: string) =>
-      `Você segue ${name}. O Diário e as Listas públicos de ${name} aparecem no seu Feed.`,
+      `Você segue ${name}. As entradas públicas do Diário e as Listas públicas de ${name} aparecem no seu Feed.`,
     deixou: (name: string) => `Você deixou de seguir ${name}.`,
     falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
   },
@@ -63,7 +64,7 @@ export const FEED = {
   lead: 'O que as pessoas que você segue deixam público no Diário e nas Listas.',
   empty: {
     title: 'Seu Feed está vazio',
-    body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O Diário e as Listas públicos de quem você segue aparecem aqui.',
+    body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. As entradas públicas do Diário e as Listas públicas de quem você segue aparecem aqui.',
   },
   watched: (name: string) => `${name} viu`,
   rewatched: (name: string) => `${name} reviu`,
@@ -72,8 +73,8 @@ export const FEED = {
   forgot: 'não lembra quando',
   newList: (name: string) => `${name} criou uma Lista`,
   changedList: (name: string) => `${name} mudou uma Lista`,
-  rating: (n: number) => `${n}/10`,
-  ratingLabel: (n: number) => `nota ${n} de 10`,
+  rating: ratingText,
+  ratingLabel: (n: number) => `nota ${ratingText(n)}`,
   spoiler: SPOILER.show,
   films: (n: number) =>
     `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,

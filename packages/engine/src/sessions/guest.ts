@@ -8,11 +8,12 @@
 //     guests: [marina]
 //
 // `guests:` is what lets her import her own Letterboxd or Trakt from the
-// link, with no Dono's yes: only a guest of this Session, still among its
-// Presentes, while it is open. Every write is signed by the Session's Dono,
-// as the link's other writes are. Nobody is logged in on the link, so no
-// one else is ever added through it: a name that already finds a Pessoa is
-// refused, unless she is this Session's guest (a second tap, or a redo that
+// link or from Como foi, with no Dono's yes: only a guest of this Session,
+// still among its Presentes, open or counted (Como foi asks her after the
+// night, #1356). Every write is signed by the Session's Dono, as the
+// link's other writes are. Nobody is logged in on the link, so no one else
+// is ever added through it: a name that already finds a Pessoa is refused,
+// unless she is this Session's guest (a second tap, or a redo that
 // failed halfway).
 
 import { Effect } from 'effect'
@@ -139,11 +140,12 @@ export const joinSession = (request: JoinSessionRequest) =>
     return { person, redone }
   })
 
-/** Refused unless `person` is a guest of open Session `session` and still
- * among its Presentes: the reason is `not_guest`. */
-const openGuest = (session: string, person: string) =>
+/** Refused unless `person` is a guest of Session `session`, open or
+ * counted, and still among its Presentes: the reason is `not_guest`. A
+ * deleted Session is `deleted_session`. */
+const sessionGuest = (session: string, person: string) =>
   Effect.gen(function* () {
-    const front = yield* openSessionFront(session)
+    const { frontmatter: front } = yield* readSession(session)
     if (
       !sessionGuests(front).includes(person) ||
       !sessionAttendees(front).includes(person)
@@ -162,19 +164,22 @@ export interface GuestRequest {
   readonly person: string
 }
 
-/** Who signs a guest's own import from the link: the Session's Dono. Only
- * for a guest of the open Session who is still a Presente. */
+/** Who signs a guest's own import from the link or Como foi: the
+ * Session's Dono. Only for a guest of the Session who is still a Presente;
+ * after the night is counted too (#1356), since Como foi asks her then. */
 export const guestImportAuthor = (request: GuestRequest) =>
   Effect.gen(function* () {
-    yield* openGuest(request.session, request.person)
+    yield* sessionGuest(request.session, request.person)
     return yield* authorFor(yield* sessionOwner(request.session))
   })
 
-/** After a guest's import, the Session is redone with her new taste: the
- * same Presentes, each film that still passes kept at its number. */
+/** After a guest's import, the open Session is redone with her new taste:
+ * the same Presentes, each film that still passes kept at its number. A
+ * counted Session has no list to redo: null (#1356). */
 export const redoForGuest = (request: GuestRequest) =>
   Effect.gen(function* () {
-    const front = yield* openGuest(request.session, request.person)
+    const front = yield* sessionGuest(request.session, request.person)
+    if (!isOpen(front)) return null
     return yield* redoWithAttendees(
       request.session,
       front,

@@ -66,7 +66,8 @@ describe('the bar by Recomendar (#272)', () => {
     const { user } = show()
     await openAdjust(user)
     await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
-    expect(screen.getAllByText(/só das listas/u)).toHaveLength(1)
+    // Once on the bar, and named on Ajustar (#1353).
+    expect(night()).toContain('só das listas')
   })
 })
 
@@ -133,6 +134,13 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     expect(document.activeElement).toBe(field())
     await user.type(field(), '100')
     expect(posted(form)).toMatchObject({ ok: { maxDuration: 100 } })
+    // "outra" says the time as the bar does (#1353).
+    expect(
+      within(chips)
+        .getByRole('button', { name: '1h40' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(screen.getByText(copy.durationSaid('1h40'))).toBeTruthy()
     // A chip's time closes it again.
     await user.click(within(chips).getByRole('button', { name: '2h' }))
     expect(field().closest('[hidden]')).toBeTruthy()
@@ -145,9 +153,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
       reading: null,
     })
     expect(
-      screen
-        .getByRole('button', { name: copy.durationOtherChip })
-        .getAttribute('aria-pressed'),
+      screen.getByRole('button', { name: '1h50' }).getAttribute('aria-pressed'),
     ).toBe('true')
     expect(
       screen.getByLabelText(copy.durationOther, { exact: false }),
@@ -197,7 +203,7 @@ describe('Só o que temos (#500)', () => {
     expect(posted(form as HTMLFormElement)).toMatchObject({
       ok: { household: 'casa-do-bruno', onlyOurs: {} },
     })
-    expect(screen.getAllByText(/só no que vocês têm/)).toHaveLength(1)
+    expect(night()).toContain('só no que vocês têm')
   })
 
   it('with no Casa, posts the services marked for this Session', async () => {

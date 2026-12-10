@@ -34,14 +34,18 @@ export const Suggested: Story = {
     const page = within(canvasElement)
     await expect(page.getByRole('button', { name: 'Confirmar' })).toBeVisible()
     await expect(page.getByText('A Volta do Mar')).toBeVisible()
+    // Only the confirmed one has the mark (#1359).
+    await expect(page.queryByText('Confirmado')).toBeNull()
   },
 }
 
-/** Todos toparam the same film: one card, one Confirmar (#1036). */
+/** Todos toparam the same film: one card, one Confirmar (#1036); the
+ * title, the reason and Confirmar, the Ficha left to its card (#1359). */
 export const AllYes: Story = {
-  args: { allYes: true },
+  args: { allYes: true, details: FULL_DETAILS },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    await expect(page.queryByText('Ficha técnica')).toBeNull()
     await expect(
       page.getByRole('heading', { name: 'Todos toparam: hoje é este?' }),
     ).toBeVisible()
@@ -62,6 +66,23 @@ export const Waiting: Story = {
       page.getByRole('link', { name: 'Sugerir com os Votos de agora' }),
     ).toBeVisible()
     await expect(page.queryByText('A Volta do Mar')).toBeNull()
+  },
+}
+
+/** Nobody voted yet: no "Sugerir", with nothing to suggest from
+ * (#1359). */
+export const NoVotes: Story = {
+  args: {
+    waiting: { you: true, others: ['Iara'] },
+    shown: false,
+    voted: false,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('Falta o seu Voto e o de Iara.')).toBeVisible()
+    await expect(
+      page.queryByRole('link', { name: 'Sugerir com os Votos de agora' }),
+    ).toBeNull()
   },
 }
 
@@ -109,6 +130,8 @@ export const Confirmed: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    // More than the suggestion without its "?" (#1359).
+    await expect(page.getByText('Confirmado')).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Contar como foi' }),
     ).toBeVisible()

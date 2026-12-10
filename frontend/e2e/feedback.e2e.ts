@@ -116,7 +116,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await page.goto(`/sessoes/${next}/contar`)
   await expect(satisfaction(page)).toContainText('Rosa')
   await expect(satisfaction(page)).toContainText(
-    /Rosa: 11% nas últimas Sessões \(deu 2 de 10 a .+\); você, 100%/,
+    /Nas últimas noites, Rosa gostou menos \(deu 2 de 10 a .+\)\. A escolha puxa para o lado de Rosa\./,
   )
   await snap(page, info, 'feedback-satisfacao')
 })

@@ -8,6 +8,7 @@ import {
   type FocusEvent,
   type ReactNode,
 } from 'react'
+import { cx } from './cx'
 import { Icon } from './icons'
 
 // The toast (#986): what just happened, in one line, over the tab bar, with
@@ -19,7 +20,9 @@ import { Icon } from './icons'
 // pointer is over it or the focus is in it (#1043); a new toast keyed
 // apart starts its own time. The focus anywhere in its region holds it
 // too, the region itself included, where `focusOnMount` parks a screen
-// reader (#1286): the time runs once the focus leaves.
+// reader (#1286): the time runs once the focus leaves. `neutral` is the
+// inverted bar; `ok` says something went through in the page's ok Notice
+// (`notice.tsx`): raised, the 1px line and the check (#1351).
 
 /** Whether the focus is in the toast's region (#1286). */
 const RegionFocus = createContext(false)
@@ -78,6 +81,7 @@ export function Toast({
   const inRegion = use(RegionFocus)
   const holding = held.on || inRegion
   const close = useEffectEvent(() => onClose?.())
+  const look = LOOKS[tone]
   useEffect(() => {
     if (closeAfter === undefined || holding) return
     const timer = setTimeout(close, closeAfter)
@@ -86,15 +90,23 @@ export function Toast({
   return (
     <div
       {...held.handlers}
-      className="ds-toast pointer-events-auto flex min-h-12 w-full max-w-[420px] items-center gap-2 rounded-md bg-excluded py-1.5 pr-1.5 pl-4 font-ui text-on-excluded"
+      className={cx(
+        'ds-toast pointer-events-auto flex min-h-12 w-full max-w-[420px] items-center gap-2 rounded-md py-1.5 pr-1.5 pl-4 font-ui',
+        look.box,
+      )}
     >
-      {tone === 'ok' && <Icon name="check" size={18} className="shrink-0" />}
+      {tone === 'ok' && (
+        <Icon name="check" size={18} className="shrink-0 text-ok" />
+      )}
       <p className="flex-1 text-body-m">{message}</p>
       {action && (
         <button
           type="button"
           onClick={onAction}
-          className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-sm px-3 text-control-s underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-on-excluded"
+          className={cx(
+            'inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-sm px-3 text-control-s underline underline-offset-4 focus-visible:outline-2',
+            look.outline,
+          )}
         >
           {action}
         </button>
@@ -104,7 +116,10 @@ export function Toast({
           type="button"
           aria-label="Fechar aviso"
           onClick={onClose}
-          className="inline-flex size-11 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-on-excluded"
+          className={cx(
+            'inline-flex size-11 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2',
+            look.outline,
+          )}
         >
           <Icon name="close" size={18} />
         </button>
@@ -112,6 +127,18 @@ export function Toast({
     </div>
   )
 }
+
+/** Each tone's surface, and the ring of its buttons on it. */
+const LOOKS = {
+  neutral: {
+    box: 'bg-excluded text-on-excluded',
+    outline: 'focus-visible:outline-on-excluded',
+  },
+  ok: {
+    box: 'border border-line bg-raised text-fg',
+    outline: 'focus-visible:outline-brand-ink',
+  },
+} as const
 
 /** Whether the pointer is over the toast or the focus is in it. */
 function useHeld() {

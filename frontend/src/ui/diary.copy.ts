@@ -1,6 +1,7 @@
 import { SPOILER } from './kit/spoiler-fold.copy'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
 import { weekdayDate } from './dates'
+import { ratingText } from './ds/nota'
 
 const entries = (n: number) => (n === 1 ? '1 entrada' : `${n} entradas`)
 
@@ -86,13 +87,15 @@ export const DIARY = {
   /** Each entry of the list. */
   edit: 'Editar',
   editLabel: (title: string) => `Editar a entrada de ${title}`,
+  /** The row's ⋯ (#1368): Editar and the entry's page wait there. */
+  menuLabel: (title: string) => `Mais sobre a entrada de ${title}`,
   /** The public entry's page, with its Curtidas and comments (#602). */
   open: 'Curtidas e comentários',
   openLabel: (title: string) => `Curtidas e comentários de ${title}`,
   editing: (title: string) => `Editar ${title}`,
   seenOn: (date: string) => `visto em ${date}`,
   forgotten: 'dia não lembrado',
-  rated: (n: number) => `nota ${n}`,
+  rated: ratingText,
   rewatch: 'revisão',
   privateTag: 'só você',
   showSpoiler: SPOILER.show,

@@ -1,5 +1,5 @@
 import type { FilmMatch } from '@filmes/engine'
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { NominateAnswer } from '#/content/gallery-nominate'
 import {
   nominationReply,
@@ -7,7 +7,7 @@ import {
   type SendNominate,
 } from './gallery-nominate'
 import { readOwnerNominateCheck } from '#/content/nominate-check'
-import { buttonVariants } from './session-actions'
+import { Sheet } from './ds/sheet'
 import { FIELD } from './kit/field'
 import { searchFilms, type SearchAnswer } from './kit/film-search'
 import { useLiveSearch } from './kit/live-search'
@@ -43,7 +43,8 @@ const ownerCheck =
   (films) =>
     readOwnerNominateCheck({ data: { sessao: session, filmes: films } })
 
-/** Opens as a modal once mounted; Esc and Fechar close it (`onClose`).
+/** The design system's sheet (#1342), open once mounted; Esc, Fechar, a
+ * tap outside and a drag down close it (`onClose`).
  * `onDone` gets the reply once a film went in. `send`, `search` and
  * `check` are the app's unless a story gives its own. */
 export function NominateSheet({
@@ -54,8 +55,6 @@ export function NominateSheet({
   search = searchFilms,
   check,
 }: NominateSheetProps) {
-  const heading = useId()
-  const dialog = useRef<HTMLDialogElement | null>(null)
   const field = useRef<HTMLInputElement | null>(null)
   const [checkFilms] = useState(() => check ?? ownerCheck(session))
   const { refusals, hear } = useNominationCheck(checkFilms)
@@ -80,42 +79,19 @@ export function NominateSheet({
     const reply = nominationReply(foundTitle(film).title, answer)
     if ('nominated' in answer) {
       onDone(reply)
-      dialog.current?.close()
+      onClose()
     } else setRefused(reply)
   }
 
   return (
-    <dialog
-      ref={(element) => {
-        dialog.current = element
-        if (!element || element.open) return
-        if (typeof element.showModal === 'function') element.showModal()
-        else element.open = true
-        // The sheet opens to type.
-        field.current?.focus()
-      }}
-      aria-labelledby={heading}
+    <Sheet
+      open
       onClose={onClose}
-      className="m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-canvas p-0 text-fg backdrop:bg-raised/80"
+      title={NOMINATE.title}
+      size="tall"
+      initialFocus={field}
     >
-      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-lg px-2xl pt-lg pb-3xl max-[480px]:px-lg">
-        <div className="flex items-start justify-between gap-md">
-          <h2
-            id={heading}
-            className="text-display font-stretch-condensed text-balance"
-          >
-            {NOMINATE.title}
-          </h2>
-          {/* The one way back: a button, since the sheet may sit inside
-              the Cartaz's form. */}
-          <button
-            type="button"
-            onClick={() => dialog.current?.close()}
-            className={buttonVariants({ variant: 'option' })}
-          >
-            {NOMINATE.close}
-          </button>
-        </div>
+      <div className="flex flex-col gap-lg">
         <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
         <label className="flex flex-col gap-xs">
           <span className="text-control-s">{NOMINATE.label}</span>
@@ -147,6 +123,6 @@ export function NominateSheet({
           )}
         </div>
       </div>
-    </dialog>
+    </Sheet>
   )
 }

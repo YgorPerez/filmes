@@ -1,4 +1,5 @@
 // The words of a Pessoa's Retrospectiva (#624, map #586).
+import { ratingText } from './ds/nota'
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -50,7 +51,7 @@ export const YEAR_IN_REVIEW = {
     title: 'As maiores Notas',
     caption: (year: number) => `Os filmes de ${year} com as suas maiores Notas`,
   },
-  rating: (n: number) => `${count(n)} de 10`,
+  rating: ratingText,
   people: {
     title: 'Quem mais apareceu',
     director: 'Diretor',

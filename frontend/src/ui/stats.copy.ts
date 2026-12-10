@@ -1,4 +1,5 @@
 // The words of a Pessoa's Estatísticas page (#620, map #586).
+import { ratingText } from './ds/nota'
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -107,7 +108,7 @@ export const STATS = {
     /** Her Notas of the films seen, the Séries de TV apart (#629): says
      * so, since Meu gosto counts every Nota (#923). */
     lead: (n: number, mean: number, shows = 0) =>
-      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${oneDecimal(mean).toLocaleString('pt-BR')} de 10.${showsApart(shows)}`,
+      `${n === 1 ? '1 Nota de filme' : `${count(n)} Notas de filmes`}, média ${ratingText(oneDecimal(mean))}.${showsApart(shows)}`,
     none: (shows = 0) => `Nenhuma Nota nos filmes vistos.${showsApart(shows)}`,
   },
   decades: {
@@ -137,7 +138,7 @@ export const STATS = {
     { section: 'themes', part: 'tags', title: 'Temas' },
     { section: 'themes', part: 'moods', title: 'Climas' },
   ] as ReadonlyArray<{ section: string; part?: string; title: string }>,
-  toggle: { watched: 'Mais vistos', rated: 'Maior nota' },
+  toggle: { watched: 'Vistos', rated: 'Nota' },
   /** The page's one switch over every ranking (#1289), for the screen
    * reader. */
   toggleLabel: 'Ordem das listas',
@@ -220,6 +221,9 @@ export const STATS = {
     topRated: (n: number) => `As ${count(n)} maiores notas do IMDb`,
     of: (seen: number, total: number) => `${count(seen)} de ${count(total)}`,
     series: 'Séries de filmes',
+    /** A group past its first five (#1362): "Ver todas as 70". */
+    showAll: (n: number, feminine: boolean) =>
+      feminine ? `Ver todas as ${count(n)}` : `Ver todos os ${count(n)}`,
     complete: 'completa',
     missing: (title: string) => `falta ${title}`,
     watchlist: 'Watchlist',

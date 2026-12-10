@@ -2,6 +2,7 @@
 // The group swipe's deck (#182): one film at a time, Não or Sim, and the
 // form that posts every Voto at once.
 import {
+  act,
   cleanup,
   createEvent,
   fireEvent,
@@ -11,8 +12,9 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
-import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { FETCH_HEADER } from '#/content/fetch-answer'
+import { markSwipeTutorial } from '#/content/session-link'
 import { votePath, voteSearch } from '#/content/session-votes-address'
 import { VOTES } from './session-votes.copy'
 import { VoteCards, VoteScreen } from './session-votes'
@@ -28,6 +30,12 @@ import {
   IARA_SEES,
   OWNER_DECK,
 } from './session-votes.fixture'
+
+// The tutorial's write (#1341) is a server function: here, only called.
+vi.mock('#/content/session-link', async (original) => ({
+  ...(await original<typeof import('#/content/session-link')>()),
+  markSwipeTutorial: vi.fn<() => Promise<boolean>>(() => Promise.resolve(true)),
+}))
 
 afterEach(() => {
   cleanup()
@@ -301,6 +309,51 @@ it('Desfazer after a dragged Voto brings the card back straight, without its sti
   onFilm('O Farol de Areia')
   expect(screen.getByRole('article').style.transform).toBe('')
   expect(screen.queryByText(VOTES.stampYes, STAMP)).toBeNull()
+})
+
+it('the screen takes the side’s colour, the button lights up and the phone buzzes once at the line; a tap throws the card with its stamp (#1340)', async () => {
+  motion(false)
+  const vibrate = vi.fn<(pattern: number) => boolean>(() => true)
+  // The test DOM has no vibration: the phone's, for this test only.
+  Object.defineProperty(navigator, 'vibrate', {
+    value: vibrate,
+    configurable: true,
+  })
+  onTestFinished(() => {
+    Reflect.deleteProperty(navigator, 'vibrate')
+  })
+  const user = userEvent.setup()
+  render(<VoteCards deck={DECK} action="/participar/votos" />)
+  sized()
+  const tint = () => document.querySelector<HTMLElement>('[data-swipe-tint]')
+  const no = () =>
+    screen.getByRole('button', { name: VOTES.no }).querySelector('span')
+
+  // Past the line to the left (140px), and on: one buzz.
+  finger('pointerDown', 200, 400, 0)
+  finger('pointerMove', 130, 400, 200)
+  expect(tint()?.dataset.swipeTint).toBe('no')
+  expect(Number(tint()?.style.opacity)).toBeLessThan(0.42)
+  finger('pointerMove', 50, 400, 300)
+  finger('pointerMove', 20, 400, 400)
+  expect(vibrate).toHaveBeenCalledTimes(1)
+  expect(Number(tint()?.style.opacity)).toBeCloseTo(0.42)
+  expect(no()?.style.scale).toBe('1.18')
+  expect(screen.getByText(VOTES.stampNo, STAMP)).toBeTruthy()
+  // Back under the line and over it again: another buzz.
+  finger('pointerMove', 150, 400, 500)
+  finger('pointerMove', 20, 400, 600)
+  expect(vibrate).toHaveBeenCalledTimes(2)
+  finger('pointerUp', 150, 400, 1200)
+  expect(tint()?.dataset.swipeTint).toBe('')
+
+  // A tap on Sim plays the same: the card flies with SIM, on green.
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  expect(tint()?.dataset.swipeTint).toBe('yes')
+  expect(screen.getByText(VOTES.stampYes, STAMP)).toBeTruthy()
+  fireEvent.transitionEnd(screen.getByRole('article'))
+  onFilm('Pequenos Milagres')
+  expect(tint()?.dataset.swipeTint).toBe('')
 })
 
 /** The deck with its way out, after a sim, with Sair's question open. */
@@ -698,14 +751,10 @@ it('the page title asks Sim ou não over the cards and says Revise on the recap'
   render(<VoteScreen deck={DECK} search={LINK} home={HOME} />)
   const title = () => screen.getByRole('heading', { level: 1 }).textContent
   expect(title()).toBe(VOTES.title)
-  // The arrow keys show only where there is a keyboard; both clauses exist.
-  expect(
-    screen.getByText(VOTES.hint.touch.replaceAll('\u00a0', ' ')).className,
-  ).toContain('keyboard:hidden')
-  // The matcher reads the hint's no-break spaces as spaces.
-  expect(
-    screen.getByText(VOTES.hint.keys.replaceAll('\u00a0', ' ')).className,
-  ).toContain('keyboard:inline')
+  // No text explains the gestures above the card: the tutorial does
+  // (#1341), and "?" opens it.
+  expect(screen.queryByText(VOTES.ruleText)).toBeNull()
+  expect(screen.getByRole('button', { name: VOTES.help })).toBeTruthy()
   for (const name of [VOTES.yes, VOTES.no, VOTES.yes])
     await user.click(screen.getByRole('button', { name }))
   expect(title()).toBe(VOTES.review)
@@ -824,9 +873,9 @@ it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the ca
     'Quim: sem fato sobre este filme',
   ])
   // Her name carries the hint of how many neighbours back it; who has
-  // none says so, last (#1093).
+  // none is left out (#263, #1349).
   expect(sheet.getByText(/previsto/u).textContent).toMatch(
-    /^previsto · Você.+ 8,3 · Iara 7,1 · Quim: ninguém de gosto parecido viu ainda$/u,
+    /^previsto · Você.+ 8,3 · Iara 7,1$/u,
   )
 })
 
@@ -1393,4 +1442,84 @@ it('the deck’s query keeps the film ids of her answers so far (#1038)', () => 
     gostei: undefined,
     nuncamais: undefined,
   })
+})
+
+// The first-time tutorial (#1341): an example card plays each move with
+// its colour and stamp, and the button of that side lights up; nothing is
+// voted. Under reduced motion the card stands at its side.
+it('the first swipe opens on the tutorial; Começar keeps it, and "?" shows it again', async () => {
+  motion(true)
+  const user = userEvent.setup()
+  const keep = vi.mocked(markSwipeTutorial)
+  keep.mockClear()
+  render(
+    <VoteScreen deck={{ ...DECK, tutorial: true }} search={LINK} home={HOME} />,
+  )
+  const { tutorial } = VOTES
+  const steps = [
+    [tutorial.yes.title, 'yes', VOTES.stampYes, VOTES.yes],
+    [tutorial.no.title, 'no', VOTES.stampNo, VOTES.no],
+    [tutorial.like.title, 'like', VOTES.stampLike, VOTES.like],
+    [tutorial.dislike.title, 'dislike', VOTES.stampDislike, VOTES.dislike],
+  ] as const
+  expect(screen.queryByRole('article')).toBeNull()
+  for (const [title, side, stamp, button] of steps) {
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+    expect(document.querySelector(`[data-swipe-tint="${side}"]`)).toBeTruthy()
+    expect(
+      screen.getByText(stamp, { selector: '[data-swipe-tutorial] span' }),
+    ).toBeTruthy()
+    const lit = screen
+      .getByRole('button', { name: button })
+      .querySelector<HTMLElement>('span[aria-hidden="true"]')
+    expect(lit?.style.opacity).toBe('1')
+    await user.click(screen.getByRole('button', { name: tutorial.next }))
+  }
+  expect(screen.getByText(tutorial.ruleText)).toBeTruthy()
+  expect(keep).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: tutorial.start }))
+
+  expect(keep).toHaveBeenCalledWith({ data: LINK })
+  expect(screen.getByRole('heading', { name: 'O Farol de Areia' })).toBeTruthy()
+  // Nothing was voted.
+  expect(posted().map(([name]) => name)).not.toContain('sim')
+
+  await user.click(screen.getByRole('button', { name: VOTES.help }))
+  expect(screen.getByRole('heading', { name: tutorial.yes.title })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: tutorial.skip }))
+  expect(screen.getByRole('heading', { name: 'O Farol de Areia' })).toBeTruthy()
+  expect(keep).toHaveBeenCalledTimes(1)
+})
+
+it('the tutorial plays each move in a loop where motion is allowed', () => {
+  motion(false)
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'],
+  })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  render(
+    <VoteCards
+      deck={DECK}
+      action="/participar/votos"
+      tutorial={{ due: true, done: () => {} }}
+    />,
+  )
+  const onCard = { selector: '[data-example-card] span' }
+  const card = () =>
+    document.querySelector<HTMLElement>('[data-example-card]')!.style
+  expect(card().transform).toBe('translate(0%, 0) rotate(0deg)')
+  expect(screen.queryByText(VOTES.stampYes, onCard)).toBeNull()
+  // Halfway through the drag: to the right, with SIM showing.
+  act(() => {
+    vi.advanceTimersByTime(800)
+  })
+  expect(card().transform).toMatch(/^translate\(\d+(\.\d+)?%, 0\)/u)
+  expect(screen.getByText(VOTES.stampYes, onCard)).toBeTruthy()
+  // Thrown off and back: the loop starts again.
+  act(() => {
+    vi.advanceTimersByTime(1900)
+  })
+  expect(screen.queryByText(VOTES.stampYes, onCard)).toBeNull()
 })

@@ -248,7 +248,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
 
   await expect(page.getByText(`Avaliando como ${name}`)).toBeVisible()
   await expect(
-    page.getByText('Faltam 20 notas para o filmes conhecer o gosto'),
+    page.getByText('Mais 20 notas e a gente começa a acertar'),
   ).toBeVisible()
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
@@ -277,7 +277,7 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(notice(page)).toHaveText('6 filmes salvos.')
   await expect(
-    page.getByText('Faltam 15 notas para o filmes conhecer o gosto'),
+    page.getByText('Mais 15 notas e a gente começa a acertar'),
   ).toBeVisible()
 
   await page.goto(`/pessoas/${slug}`)
@@ -358,12 +358,12 @@ test('the rating mode asks before a tab takes the draft away', async ({
   }).toPass()
   const before = await page.evaluate(() => window.scrollY)
   await strip.getByRole('button', { name: 'Nota 8' }).click()
-  await expect(buttons.nth(1)).toHaveAccessibleName(/, Já vi · 8$/)
+  await expect(buttons.nth(1)).toHaveAccessibleName(/, Já vi · 8 de 10$/)
   expect(await page.evaluate(() => window.scrollY)).toBe(before)
   await expect(buttons.nth(1)).toContainText(/\S/)
   await expect(
     page.getByText(
-      'Faltam 20 notas para o filmes conhecer o gosto. 1 nota esperando o Pronto',
+      'Mais 20 notas e a gente começa a acertar. 1 nota esperando o Pronto',
     ),
   ).toBeVisible()
 
@@ -420,7 +420,9 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   }).toPass()
   await page.getByRole('button', { name: 'Nota 8' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
-  await expect(poster.getByText('Já vi · 8')).toBeVisible({ timeout: 15_000 })
+  await expect(poster.getByText('Já vi · 8 de 10')).toBeVisible({
+    timeout: 15_000,
+  })
   await expect(poster.getByRole('button', { name: 'Desfazer' })).toBeVisible()
   await snap(page, info, 'galeria-ja-vi')
 
@@ -432,7 +434,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: title,
   })
-  await expect(row.getByText('nota 8')).toBeVisible()
+  await expect(row.getByText('nota 8 de 10')).toBeVisible()
 })
 
 // Filmes / Séries (#531): a Dono of this test alone switches to the Séries
@@ -468,7 +470,9 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   }).toPass()
   await page.getByRole('button', { name: 'Nota 9' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
-  await expect(vila.getByText('Já vi · 9')).toBeVisible({ timeout: 15_000 })
+  await expect(vila.getByText('Já vi · 9 de 10')).toBeVisible({
+    timeout: 15_000,
+  })
 
   await page.goto('/meu-gosto')
   await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()

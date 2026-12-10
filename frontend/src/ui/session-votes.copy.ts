@@ -38,17 +38,50 @@ export const VOTES = {
   },
   /** Her own line on the guest's sheet, in place of "sem fato" (#1100). */
   unknownTaste: 'Ainda não sabemos do seu gosto',
-  /** How to vote: the arrow keys only where there is a keyboard. */
-  hint: {
-    touch:
-      'Ou arraste o cartão: →\u00a0sim, ←\u00a0não, ↑\u00a0gostei, ↓\u00a0não gostei.',
-    keys: 'Ou use as setas: →\u00a0sim, ←\u00a0não, ↑\u00a0gostei, ↓\u00a0não gostei; i mais sobre o filme.',
-  },
   /** Opens the film's full sheet (#377): the card's "i" button and the
    * "i" key (#939). */
   more: 'Mais sobre o filme',
-  /** The "?" in the deck's bar, after her first Voto (#420). */
+  /** The "?" in the deck's bar (#420), which opens the tutorial again
+   * (#1341). */
   help: 'Como votar',
+  /** The first-time tutorial (#1341): the example card plays each move
+   * and the button of that side lights up; nothing is voted. */
+  tutorial: {
+    of: (n: number, total: number) => `${n} de ${total}`,
+    card: 'Filme de exemplo',
+    yes: {
+      title: 'Sim',
+      touch: 'Arraste o cartão para a direita, ou toque em Sim.',
+      keys: 'Seta para a direita, ou o botão Sim.',
+    },
+    no: {
+      title: 'Não',
+      touch: 'Para a esquerda, ou toque em Não.',
+      keys: 'Seta para a esquerda, ou o botão Não.',
+    },
+    like: {
+      title: 'Vi e gostei',
+      touch: 'Para cima, se você já viu e gostou.',
+      keys: 'Seta para cima, se você já viu e gostou.',
+    },
+    dislike: {
+      title: 'Vi e não gostei',
+      touch: 'Para baixo, se já viu e não gostou.',
+      keys: 'Seta para baixo, se já viu e não gostou.',
+    },
+    rule: {
+      title: 'Antes de começar',
+      touch: 'Toque no cartão para ver mais sobre o filme.',
+      keys: 'A tecla i mostra mais sobre o filme.',
+    },
+    /** The rule, said on the last step. Starts with "Um", as the old
+     * legend did (#967). */
+    ruleText:
+      'Um não tira o filme da noite para todo mundo; um sim põe o filme na sua ordem.',
+    next: 'Próximo',
+    start: 'Começar',
+    skip: 'Pular',
+  },
   /** Her own Nota prevista on the card: "previsto 8,3". */
   /** The Cartaz's order, rating first (#1238); the public card has no
    * votes to add. */
@@ -138,7 +171,6 @@ export const VOTES = {
   restartYes: 'Apagar e recomeçar',
   restartNo: 'Manter',
   sent: 'Votos enviados',
-  voted: 'Você já votou',
   /** The title over a failure she cannot fix. */
   stuck: {
     falha: 'Seus votos não foram contados',

@@ -28,6 +28,8 @@ import { TodayMore } from './tab-landings'
 // skipped steps wait in Meu gosto (#1223; before, the guide came back
 // with the connector, and the home had five calls).
 
+const FEW: HomeShelves = { hidden: true, shelves: [] }
+
 /** The shelves once the engine has ranked them. */
 function LoadedShelves({
   shelves,
@@ -45,10 +47,16 @@ function LoadedShelves({
 function HomeShelvesRows({
   shelves,
   goal,
+  few,
 }: {
   shelves: Promise<HomeShelves> | HomeShelves
   goal: ShelvesGoal | null
+  /** Fewer Notas than the minimum, as the guide counts them (#923). */
+  few: boolean
 }) {
+  // Below the Notas minimum the engine gives no row: say so at once,
+  // with no skeleton promising rows (#1365).
+  if (few) return <Shelves shelves={FEW} goal={goal} />
   if (!(shelves instanceof Promise))
     return <Shelves shelves={shelves} goal={goal} />
   return (
@@ -155,6 +163,7 @@ export function Home({
           <HomeShelvesRows
             shelves={shelves}
             goal={setup && { ratings: setup.ratings, needed: setup.needed }}
+            few={setup?.fewRatings ?? false}
           />
         )}
         <LatestOrNone home={home} />

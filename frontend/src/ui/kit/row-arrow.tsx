@@ -1,8 +1,15 @@
-import { KitIcon as Icon } from './icon'
+import { Icon } from '../ds/icons'
 
-// The 16px arrow at the end of a row that leads to another page (DESIGN.md,
-// Prateleira de navegação), drawn, in `ink-2`.
+// The chevron at the end of a row that leads to another page (DESIGN.md,
+// Prateleira de navegação), the same "›" as `LinkList` and `FilmRow`, in
+// `ink-2`; the long arrow made the Pessoas rows the odd ones out (#1366).
 
 export function RowArrow({ className = '' }: { className?: string }) {
-  return <Icon name="arrow" className={`size-4 text-ink-2 ${className}`} />
+  return (
+    <Icon
+      name="chevronRight"
+      size={16}
+      className={`shrink-0 text-ink-2 ${className}`}
+    />
+  )
 }

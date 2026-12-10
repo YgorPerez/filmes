@@ -1,6 +1,10 @@
 import type { ClassIndRating, FilmDetails } from '@filmes/engine'
-import { fichaRating, ratingOrigin } from './ficha-rating'
-import { ageRatingLabel } from './film-details.copy'
+import { fichaRating, ratingCountry, ratingOrigin } from './ficha-rating'
+import {
+  ageRatingLabel,
+  foreignRating,
+  foreignRatingPrefix,
+} from './film-details.copy'
 
 // The ClassInd badge (#561): L, 10, 12, 14, 16 or 18 on the square of the
 // official colour, the same in both themes (The Same Objects Rule). The
@@ -47,6 +51,23 @@ export function FichaAgeRating({ details }: { details: Rated }) {
           {ratingOrigin(converted.from)}
         </span>
       )}
+    </span>
+  )
+}
+
+/** The rating beside a film's facts (the header, a card's chips): the seal
+ * only for a Brazilian rating (ClassInd, or TMDB's for Brazil), since the
+ * seal says ClassInd; another country's converted one is plain words with
+ * its country, "12 (Alemanha)" (#1369). */
+export function FactsAgeRating({ details }: { details: Rated }) {
+  if (details.ageRating !== null)
+    return <AgeRating rating={details.ageRating} />
+  const converted = details.convertedRating
+  if (!converted) return null
+  return (
+    <span className="whitespace-nowrap">
+      <span className="sr-only">{foreignRatingPrefix}</span>
+      {foreignRating(converted.rating, ratingCountry(converted.from))}
     </span>
   )
 }

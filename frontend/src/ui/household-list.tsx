@@ -42,7 +42,8 @@ function RemoveForm({
             type="submit"
             disabled={busy}
             aria-label={busy ? undefined : t.removeLabel(title)}
-            className={buttonClass({ variant: 'secondary' })}
+            // Takes the film off: danger, the one destructive colour (#1366).
+            className={buttonClass({ variant: 'danger' })}
           >
             <BusyLabel busy={busy} label={t.remove} pending={t.removing} />
           </button>

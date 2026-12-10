@@ -60,7 +60,11 @@ export const COVERS: Record<string, string | null> = {
 
 export const HOME_DATA: HomeData = {
   person: 'bruno',
-  setup: setupOf({ taste: 'done', import: 'skipped', connector: 'done' }, 12),
+  setup: setupOf(
+    { taste: 'done', import: 'skipped', connector: 'done' },
+    26,
+    false,
+  ),
   latest: LATEST,
   mcpUrl: MCP_URL,
   today: '2026-11-22',

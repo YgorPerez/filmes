@@ -818,7 +818,7 @@ describe('Meu gosto, her Notas list (#274)', () => {
         name: PERSON.removeLabel(PERSON.notes.removeWhat('Casa Cheia')),
       }),
     ).toBeTruthy()
-    expect(notes.textContent).toContain('nota 8 · 30 ago 2025 · Trakt')
+    expect(notes.textContent).toContain('nota 8 de 10 · 30 ago 2025 · Trakt')
     expect(notes.textContent).toContain('Dar notas')
   })
 })
@@ -889,8 +889,9 @@ it('leaves her site Notas out of Já vistos', () => {
 })
 
 // With each row's Editar and Tirar, a long list ran thousands of pixels
-// (#1230): past five, it folds behind one row, open on the one just saved.
-it('folds a long Já vistos list, open on the item just saved', () => {
+// (#1230): past five, the rest fold behind "Ver todos" (#1364), open on the
+// one just saved.
+it('shows the first five Já vistos and folds the rest, open on the item just saved', () => {
   const seen = Array.from({ length: 8 }, (_, i) => ({
     film: `tt90009${String(i).padStart(2, '0')}`,
     title: `Filme ${i}`,
@@ -901,15 +902,16 @@ it('folds a long Já vistos list, open on the item just saved', () => {
   }))
   const page: PersonPage = { ...MY_PAGE, seen }
   render(<PersonScreen slug="bruno" page={page} />)
-  const fold = within(section(PERSON.seen.title))
-    .getByText(PERSON.seen.list(8))
-    .closest('details')
+  const list = within(section(PERSON.seen.title))
+  expect(list.getByText('Filme 4').closest('details')).toBeNull()
+  const fold = list.getByText(PERSON.seeAll(8)).closest('details')
   expect(fold?.open).toBe(false)
+  expect(list.getByText('Filme 5').closest('details')).toBe(fold)
   cleanup()
-  render(<PersonScreen slug="bruno" page={page} saved="vistos:23" />)
+  render(<PersonScreen slug="bruno" page={page} saved="vistos:26" />)
   expect(
     within(section(PERSON.seen.title))
-      .getByText(PERSON.seen.list(8))
+      .getByText(PERSON.seeAll(8))
       .closest('details')?.open,
   ).toBe(true)
 })
@@ -1035,9 +1037,8 @@ describe('Meu gosto with little in it', () => {
     expect(document.getElementById('cuidam')).toBeNull()
   })
 
-  it('says nothing was said, lists no contents and says where her Trakt stands', () => {
+  it('lists no contents and says where her Trakt stands', () => {
     render(<PersonScreen slug="iara" page={IARA_OWN} trakt="disconnected" />)
-    expect(screen.getByText(PERSON.glance.nothingSaid)).toBeTruthy()
     expect(
       screen.queryByRole('navigation', { name: PERSON.contents }),
     ).toBeNull()
@@ -1070,7 +1071,7 @@ describe('Meu gosto with little in it', () => {
     )
     const notes = section(PERSON.notes.title)
     expect(
-      within(notes).getByText(PERSON.notes.predictionError(1.24, 30)),
+      within(notes).getByText(PERSON.notes.predictionError(1.24, 30, null)),
     ).toBeTruthy()
     await userEvent.setup().click(within(notes).getByText(PERSON.notes.list))
     expect(within(notes).getByText('tt9000401')).toBeTruthy()

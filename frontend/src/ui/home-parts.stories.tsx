@@ -40,7 +40,7 @@ export const LatestSession: Story = {
     const card = within(canvasElement)
     await expect(card.getByText('Falta contar como foi')).toBeVisible()
     await expect(
-      card.getByRole('link', { name: /Pedir de novo/ }),
+      card.getByRole('link', { name: /Refazer com/ }),
     ).toHaveAttribute('href', '/sessoes/nova?repetir=2026-11-21-1')
   },
 }
@@ -58,9 +58,12 @@ export const LatestSessionTonight: Story = {
     const card = within(canvasElement)
     await expect(card.getByText(/^Hoje · Você e Teo$/)).toBeVisible()
     await expect(
-      card.getByRole('link', { name: 'Ver o Cartaz' }),
+      card.getByRole('link', { name: 'Voltar para a Sessão' }),
     ).toHaveAttribute('href', '/sessoes/2026-11-21-1')
     await expect(card.queryByText('Falta contar como foi')).toBeNull()
+    await expect(
+      card.queryByRole('link', { name: 'Contar como foi' }),
+    ).toBeNull()
   },
 }
 

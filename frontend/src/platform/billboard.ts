@@ -63,7 +63,7 @@ import {
   joinCodeFor,
   resolveSessionLink,
 } from './session-link'
-import { voteAction, voteDeck } from './session-votes'
+import { swipeTutorialDoneByLink, voteAction, voteDeck } from './session-votes'
 import { sessionPage, sessionsFromEngine, type Sessions } from './sessions'
 import type { SessionItem } from './sessions'
 
@@ -443,6 +443,18 @@ export const appVoteDeck = (
   search: SessionLinkSearch & { fora?: string | undefined },
   viewer: string | null,
 ) => voteDeck(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+
+/** The swipe's tutorial done or skipped (#1341), for the app. */
+export const appSwipeTutorialDone = (
+  search: SessionLinkSearch,
+  viewer: string | null,
+) =>
+  swipeTutorialDoneByLink(
+    search,
+    appLinkEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    viewer,
+  )
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */

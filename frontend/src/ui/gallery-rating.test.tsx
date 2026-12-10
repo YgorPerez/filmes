@@ -63,7 +63,7 @@ describe('GalleryRatingScreen', () => {
 
     expect(screen.getByText('Avaliando como Teo')).toBeTruthy()
     expect(
-      screen.getByText('Faltam 12 notas para o filmes conhecer o gosto'),
+      screen.getByText('Mais 12 notas e a gente começa a acertar'),
     ).toBeTruthy()
     expect(screen.getByText('Nenhuma nota a gravar')).toBeTruthy()
     // The disclosure that opens the filters' plain form.
@@ -91,15 +91,15 @@ describe('GalleryRatingScreen', () => {
       within(strip()).getByRole('button', { name: 'Vi, sem nota' }),
     )
 
-    expect(poster('Pequenos Milagres (2019), Já vi · 8')).toBeTruthy()
-    expect(poster('Noite de Estreia (2022), Já vi · 10')).toBeTruthy()
+    expect(poster('Pequenos Milagres (2019), Já vi · 8 de 10')).toBeTruthy()
+    expect(poster('Noite de Estreia (2022), Já vi · 10 de 10')).toBeTruthy()
     expect(
       screen.getByText('2 notas · 1 vista sem nota, a gravar'),
     ).toBeTruthy()
     // The goal counts the written Notas, and says the others wait (#968).
     expect(
       screen.getByText(
-        'Faltam 12 notas para o filmes conhecer o gosto. 2 notas esperando o Pronto',
+        'Mais 12 notas e a gente começa a acertar. 2 notas esperando o Pronto',
       ),
     ).toBeTruthy()
     expect(pronto().closest('form')?.getAttribute('action')).toBe(
@@ -200,7 +200,7 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
     expect(onUnsaved).toHaveBeenLastCalledWith(true)
     expect(
       screen.getByText(
-        'Faltam 17 notas para o filmes conhecer o seu gosto. 1 nota esperando o Pronto',
+        'Mais 17 notas e a gente começa a acertar. 1 nota esperando o Pronto',
       ),
     ).toBeTruthy()
     expect(screen.getByText('1 nota a gravar')).toBeTruthy()
@@ -253,7 +253,7 @@ describe('GalleryRatingScreen: answers and refusals', () => {
 
     expect(screen.getByText('Avaliando o seu gosto')).toBeTruthy()
     expect(
-      screen.getByText('23 notas: o filmes já conhece o seu gosto'),
+      screen.getByText('23 notas: já dá para acertar no seu gosto'),
     ).toBeTruthy()
     const form = screen.getByRole('search', { name: 'Filtros', hidden: true })
     expect(form.getAttribute('action')).toBe('/galeria/avaliar')

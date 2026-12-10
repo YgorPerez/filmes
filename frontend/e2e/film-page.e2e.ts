@@ -105,7 +105,7 @@ test('Bruno wants a film from its page, rates it in one tap, and Meu gosto → N
   await snap(page, info, 'filme-com-nota')
 
   await page.goto('/meu-gosto/notas?buscar=Porão Escuro')
-  await expect(page.getByText('sua nota 7')).toBeVisible()
+  await expect(page.getByText('sua nota 7 de 10')).toBeVisible()
 })
 
 test('she sees whom she follows on the film and logs it in her Diário', async ({

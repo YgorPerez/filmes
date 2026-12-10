@@ -74,8 +74,8 @@ const latestSession = async (canvasElement: HTMLElement) => {
     ['1O Farol de Areia', '/sessoes/2026-11-21-1#filme-tt1'],
     ['2Maré Baixa', '/sessoes/2026-11-21-1#filme-tt2'],
   ])
-  const again = within(card).getByRole('link', { name: /Pedir de novo/ })
-  await expect(again.textContent).toBe('Pedir de novo: Você e Teo, até 2h')
+  const again = within(card).getByRole('link', { name: /Refazer com/ })
+  await expect(again.textContent).toBe('Refazer com: Você e Teo, até 2h')
   await expect(again.getAttribute('href')).toBe(
     '/sessoes/nova?repetir=2026-11-21-1',
   )
@@ -167,6 +167,42 @@ export const ShelvesLoading: Story = {
   args: { shelves: new Promise(() => {}) },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toBeVisible()
+  },
+}
+
+/** Below the Notas minimum the engine gives no shelf: no skeleton while
+ * it answers, the line toward the goal at once, on a solid card (#1365). */
+export const BelowTheNotasMinimum: Story = {
+  args: {
+    home: { ...HOME_DATA, setup: setupOf({ taste: 'done' }, 11) },
+    shelves: new Promise(() => {}),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.queryByRole('status')).toBeNull()
+    await expect(canvasElement.querySelector('[aria-busy]')).toBeNull()
+    await expect(
+      page.getByRole('region', { name: 'Suas Prateleiras' }),
+    ).toBeVisible()
+    await expect(canvasElement.querySelector('.border-dashed')).toBeNull()
+  },
+}
+
+/** A Sessão opened today: nothing to tell yet, only the way back to it
+ * (#936, #1365). */
+export const WithTodaysSession: Story = {
+  args: { home: { ...HOME_DATA, today: LATEST.date } },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole('region', {
+      name: 'Sessão de hoje',
+    })
+    await expect(
+      within(card).getByRole('link', { name: 'Voltar para a Sessão' }),
+    ).toHaveAttribute('href', '/sessoes/2026-11-21-1')
+    await expect(
+      within(card).queryByRole('link', { name: 'Contar como foi' }),
+    ).toBeNull()
+    await expect(card.textContent).not.toContain('Falta contar como foi')
   },
 }
 

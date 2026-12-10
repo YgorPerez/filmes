@@ -1,16 +1,18 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { StatsItem, StatsRanking } from '@filmes/engine'
 import { BarList } from './kit/bar-list'
+import { ties } from './kit/bar-ties'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
-import { Slip } from './kit/slip'
+import { Panel } from './ds/panel'
 import { oneDecimal, STATS } from './stats.copy'
 
 // One ranking of the Estatísticas (#620): genres, countries, a part of the
 // crew... as bars, the most watched by films or the highest rated by her
 // mean Nota. One switch for the whole page picks which (#1289), the DS
 // segmented control held on top while she scrolls through the lists; each
-// list shows its first five and "Ver todos" for the rest.
+// list shows its first five and "Ver todos" for the rest. A list whose
+// values all tie draws no bars (#1362).
 
 type View = 'watched' | 'rated'
 
@@ -60,16 +62,19 @@ export function RankingViewSwitch() {
  * os N", the native disclosure with the drawn chevron. */
 export function ShowAll({
   count,
+  label = STATS.showAll(count),
   children,
 }: {
   /** The whole list's length. */
   count: number
+  /** The words of the fold, when not "Ver todos os N". */
+  label?: string
   children: ReactNode
 }) {
   return (
     <details className="group/all flex flex-col">
       <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 text-control-s text-brand-ink [&::-webkit-details-marker]:hidden">
-        {STATS.showAll(count)}
+        {label}
         <Icon
           name="chevronDown"
           size={18}
@@ -109,9 +114,10 @@ export function RankingSlip({
       ? STATS.watchedCaption(title, unit)
       : STATS.ratedCaption(title)
   const max = Math.max(0, ...items.map((item) => item.value))
+  const flat = ties(items)
   const rest = items.slice(PREVIEW)
   return (
-    <Slip id={id} title={title}>
+    <Panel id={id} title={title}>
       {items.length === 0 ? (
         <p className="text-ink-2">{STATS.fewRated}</p>
       ) : (
@@ -120,6 +126,7 @@ export function RankingSlip({
             caption={caption}
             items={items.slice(0, PREVIEW)}
             max={max}
+            flat={flat}
           />
           {rest.length > 0 && (
             <ShowAll count={items.length}>
@@ -127,12 +134,13 @@ export function RankingSlip({
                 caption={STATS.restCaption(caption)}
                 items={rest}
                 max={max}
+                flat={flat}
                 start={PREVIEW + 1}
               />
             </ShowAll>
           )}
         </div>
       )}
-    </Slip>
+    </Panel>
   )
 }

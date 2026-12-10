@@ -990,6 +990,12 @@ export {
   type EditResult,
 } from './people/edit.ts'
 export {
+  swipeTutorialDone,
+  swipeTutorialSeen,
+  type SwipeTutorialInput,
+  type SwipeTutorialResult,
+} from './people/actions.ts'
+export {
   setupGuide,
   skipSetupStep,
   type SetupGuide,

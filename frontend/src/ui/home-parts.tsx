@@ -4,7 +4,7 @@ import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { TIP_PATH } from '#/content/tip-address'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { Icon as DsIcon } from './ds/icons'
 import { HOME } from './home.copy'
 import { PostForm } from './kit/post-form'
@@ -42,7 +42,10 @@ export function Ask() {
         {ask.title}
       </h1>
       <p className="text-body-m text-pretty text-fg-2">{ask.lead}</p>
-      <a href={NEW_SESSION} className={buttonClass({ size: 'lg' })}>
+      <a
+        href={NEW_SESSION}
+        className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
+      >
         <DsIcon name="plus" size={20} />
         {HOME.request}
       </a>
@@ -50,7 +53,10 @@ export function Ask() {
           second full-width button. */}
       <a
         href={TIP_PATH}
-        className={buttonClass({ variant: 'quiet', className: 'self-center' })}
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-center min-[900px]:self-start',
+        })}
       >
         {HOME.tip}
       </a>
@@ -173,7 +179,7 @@ export function Latest({
         className="flex min-h-11 flex-col justify-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
       >
         <h2 id="ultima-sessao" className="text-title-m">
-          {latest.title}
+          {tonight ? latest.tonight : latest.title}
         </h2>
         <span className="text-caption text-fg-2">
           {latest.when(s.date, today, who)}
@@ -204,8 +210,9 @@ export function Latest({
   )
 }
 
-/** What comes next for the latest Sessão: on its night, the Cartaz and
- * the Feedback; from the next day, a box asking for the Feedback while it
+/** What comes next for the latest Sessão: on its night, the way back to
+ * it, with no Feedback yet ("para contar" starts the next day, #936;
+ * #1365); from the next day, a box asking for the Feedback while it
  * is open; once told, the film they saw. */
 function LatestNext({
   session: s,
@@ -217,20 +224,15 @@ function LatestNext({
   const { latest } = HOME
   if (tonight)
     return (
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <a
-          href={sessionPath(s.id)}
-          className={buttonClass({ variant: 'secondary' })}
-        >
-          {latest.billboard}
-        </a>
-        <a
-          href={feedbackPath(s.id)}
-          className={buttonClass({ variant: 'quiet' })}
-        >
-          {latest.feedback}
-        </a>
-      </div>
+      <a
+        href={sessionPath(s.id)}
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
+      >
+        {latest.back}
+      </a>
     )
   if (s.open)
     return (
@@ -488,7 +490,7 @@ function RateLink({
       href={fewRatings ? RATING_MODE_PATH : RATINGS_PATH}
       className={
         lead
-          ? buttonClass({ size: 'lg' })
+          ? buttonClass({ size: 'lg', className: PAGE_ACTION })
           : buttonVariants({ variant: 'option' })
       }
     >

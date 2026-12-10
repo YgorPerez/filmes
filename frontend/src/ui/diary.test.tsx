@@ -81,7 +81,7 @@ const rows = () => within(region(DIARY.listTitle)).getAllByRole('listitem')
 it('lists each with its day, Nota, Revisão and who sees it', () => {
   show()
   const [farol, mare, fronteira] = rows()
-  expect(farol?.textContent).toContain('visto em 18 nov 2026 · nota 9')
+  expect(farol?.textContent).toContain('visto em 18 nov 2026 · 9 de 10')
   expect(farol?.textContent).toContain('O farol no fim.')
   expect(mare?.textContent).toContain('dia não lembrado · revisão · só você')
   expect(fronteira?.textContent).not.toContain('nota')

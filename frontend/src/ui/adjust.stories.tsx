@@ -88,7 +88,7 @@ export const AllDefault: Story = {
   },
 }
 
-/** What a draft asked, counted on the button and in the form. */
+/** What a draft asked, on the button and in the form. */
 export const FromDraft: Story = {
   args: {
     steps: { era: 4 },
@@ -98,7 +98,8 @@ export const FromDraft: Story = {
     const button = within(canvasElement).getByRole('button', {
       name: ADJUST.title,
     })
-    await expect(button).toHaveTextContent('· 3')
+    // The first change named, the others counted (#1353).
+    await expect(button).toHaveTextContent('e mais 2')
     await expect(button).toHaveAccessibleDescription(ADJUST.offDefault(3))
     await expect(posted(canvasElement)).toEqual(
       expect.arrayContaining(['genero=Drama', 'sem-climas=tenso']),
@@ -123,7 +124,7 @@ export const Open: Story = {
         name: ADJUST.title,
         hidden: true,
       }),
-    ).toHaveTextContent('· 1')
+    ).toHaveAccessibleDescription(ADJUST.offDefault(1))
   },
 }
 

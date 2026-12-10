@@ -24,6 +24,7 @@ import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
 import { KitIcon as Icon } from './kit/icon'
+import { Icon as DsIcon } from './ds/icons'
 import { useBeforeUnload } from './kit/leave-guard'
 import { Option, OptionHint } from './kit/option'
 import { Screen } from './ds/screen'
@@ -393,7 +394,16 @@ function Editor({
         <SaveBar dirty={dirty} />
       </form>
       <details className="flex flex-col gap-3 border-t border-line pt-6 font-ui">
-        <summary className="min-h-11 cursor-pointer content-center text-control-m text-fg-2 underline underline-offset-3">
+        {/* Deletes the Lista: the danger outline and its bin, never a
+            neutral link (#1366). */}
+        <summary
+          className={buttonClass({
+            variant: 'danger',
+            className:
+              'self-start list-none [&::-webkit-details-marker]:hidden',
+          })}
+        >
+          <DsIcon name="trash" size={20} />
           {text.remove.summary}
         </summary>
         <form
@@ -407,7 +417,7 @@ function Editor({
         >
           <p className="text-body-m text-fg-2">{text.remove.lead}</p>
           <input type="hidden" name="id" value={list.id} />
-          <Button type="submit" variant="danger">
+          <Button type="submit" variant="danger" icon="trash">
             {text.remove.confirm}
           </Button>
         </form>

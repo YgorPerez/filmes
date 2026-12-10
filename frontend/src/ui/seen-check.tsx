@@ -17,9 +17,11 @@ const ratingAnchor = (person: string, film: string) => `nota-${person}-${film}`
 
 /** One film: a checkbox on its cover and the title under it, the whole
  * tile its label; marked, it takes the chosen look (`ds/chosen.ts`,
- * #1283), and a link under it goes to her Nota under the grid
- * (`MarkedRatings`), saying the one she chose (#1291). The checkbox sits on
- * the poster so the title has the tile's whole width. */
+ * #1283, #1350) in a 2px velvet ring, and a link under it goes to her Nota
+ * under the grid (`MarkedRatings`), saying the one she chose (#1291). The
+ * checkbox is a velvet check badge in the poster's top right corner, and
+ * a cover with no poster starts its written title below it (#1354): on
+ * the top left it covered the title's first word. */
 function FilmToggle({
   film,
   person,
@@ -38,7 +40,7 @@ function FilmToggle({
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
       <label
-        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-(length:--border-width-stroke) border-transparent p-2xs ${CHOSEN_CHECKED}`}
+        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs ${CHOSEN_CHECKED}`}
       >
         <span className="relative">
           <FilmCover
@@ -49,19 +51,19 @@ function FilmToggle({
                 ? '(min-width: 560px) 96px, 30vw'
                 : '(min-width: 560px) 120px, 45vw'
             }
-            className="w-full"
+            className="w-full [&_.cover-title]:pt-7"
           />
           <input
             type="checkbox"
             name="filme"
             value={film.id}
             onChange={(e) => onToggle(film.id, e.target.checked)}
-            className="absolute top-xs left-xs size-5 accent-on-brand"
+            className="absolute top-xs right-xs size-5 accent-brand"
           />
         </span>
         {/* Two lines at most (#934), broken between syllables, never
          * mid-syllable (#1291): a long title never spills past its poster. */}
-        <span className="line-clamp-2 min-w-0 text-caption break-words hyphens-auto text-fg-2 group-has-checked/tile:text-on-brand">
+        <span className="line-clamp-2 min-w-0 text-caption break-words hyphens-auto text-fg-2 group-has-checked/tile:text-fg">
           {SEEN_CHECK.film(film.title, film.year)}
         </span>
       </label>
@@ -359,7 +361,7 @@ export function SeenCheck({
         {SEEN_CHECK.title}
       </h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">
-        {SEEN_CHECK.lead(self, kind)}
+        {SEEN_CHECK.lead([VOCE], kind)}
       </p>
       {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
       {grids}
@@ -416,7 +418,10 @@ function FoldedSeenCheck({
         </summary>
         <div className="flex flex-col gap-lg pb-lg">
           <p className="max-w-[60ch] text-pretty text-fg-2">
-            {SEEN_CHECK.lead(false, kind)}
+            {SEEN_CHECK.lead(
+              asked.map((p) => p.name),
+              kind,
+            )}
           </p>
           {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
           {grids}

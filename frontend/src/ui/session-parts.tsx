@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
-import { HandNote, ShelfLabel } from './session-marks'
+import { AddedNotes, HandNote, ShelfLabel } from './session-marks'
 import { buttonVariants } from './session-actions'
-import { sessionDay } from './dates'
+import { weekdayDate } from './dates'
 
 /** A Presente by her slug and her name. */
 type Named = { readonly slug: string; readonly name: string }
@@ -45,10 +45,15 @@ export function PersonAvatar({
   )
 }
 
-/** A Session's day as every Session screen says it (#272): "Sex, 20
- * nov". */
+/** A Session's day as every Session screen says it (#272): "sex, 20
+ * nov", on one line (#1359): beside the Cartaz's kind it broke as
+ * "Qui, 10 / dez". */
 export function SessionDate({ date }: { date: string }) {
-  return <time dateTime={date}>{sessionDay(date)}</time>
+  return (
+    <time dateTime={date} className="whitespace-nowrap">
+      {weekdayDate(date)}
+    </time>
+  )
 }
 
 /** "Nova Sessão": the screen's main action, with the drawn +. */
@@ -90,9 +95,7 @@ export function NightRequest({
   return (
     <div className="flex flex-col items-start gap-xs">
       {note && <HandNote>{note}</HandNote>}
-      {added.map((words) => (
-        <HandNote key={words} tilt="right">{`+ ${words}`}</HandNote>
-      ))}
+      <AddedNotes added={added} />
     </div>
   )
 }

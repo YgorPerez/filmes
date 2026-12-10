@@ -28,8 +28,7 @@ import { KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { CartazIcon } from './billboard-icons'
-import { AgainstMark } from './billboard-top'
-import { EvidenceText, StrengthMark } from './ds/evidence-line'
+import { AgainstMark, EvidenceText, StrengthMark } from './ds/evidence-line'
 import { Icon } from './ds/icons'
 import { sessionSourceText } from './source-text'
 import { CardWantedToggle } from './household-list-toggle'
@@ -438,12 +437,13 @@ export function BillboardEvidence({
 }
 
 /** Each Presente's Nota prevista, in the people's order, under the title
- * of "Por que": "previsto · Ana 8,3 · Iara 7,1". Her name carries the hint
- * of how many taste neighbours back it, when the version kept it; where
- * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
- * Who has none comes last, all in one line, "Iara e Teo: ninguém de gosto
- * parecido viu ainda" (#1093, #1228), so a missing number is said rather than left to
- * guess (#326) without repeating it per Presente. */
+ * of "Por que": "previsto · Ana 8,3 · Iara 7,1", the numbers in the aisle
+ * light's ink. Her name carries the hint of how many taste neighbours back
+ * it, when the version kept it; where the page gives a loader (#651), it
+ * opens "Como chegamos nisso" instead. A Presente with no Nota prevista is
+ * left out of the line (#263), and with nobody to name there is no line
+ * (#1349): "ninguém de gosto parecido viu ainda" on every card said
+ * nothing. */
 export function Predicted({
   ratings,
   people,
@@ -461,17 +461,7 @@ export function Predicted({
     const rating = predicted.get(person.slug)
     return rating ? [{ person, rating }] : []
   })
-  const without = people.filter((person) => !predicted.has(person.slug))
-  const missing =
-    without.length === 0
-      ? []
-      : [
-          <span key="none" className="text-fg-2">
-            {' · '}
-            {card.predictedNone(BILLBOARD.names(without))}
-          </span>,
-        ]
-  if (people.length === 0) return null
+  if (shown.length === 0) return null
   if (load !== null && film !== undefined)
     return (
       <ExplainedPredicted
@@ -483,7 +473,6 @@ export function Predicted({
         }))}
         film={film}
         load={load}
-        missing={missing}
       />
     )
   return (
@@ -502,11 +491,10 @@ export function Predicted({
                 {person.label}
               </Hint>
             )}{' '}
-            {rating.text}
+            <span className="font-semibold text-mark-ink">{rating.text}</span>
           </span>
         )
       })}
-      {missing}
     </p>
   )
 }
@@ -559,13 +547,11 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
   const without = film.withoutFact.flatMap((slug) => known.get(slug) ?? [])
   if (!hasReason(film, without)) return null
   const head = part !== 'rest'
-  const lines =
-    part === 'head'
-      ? film.lines.slice(0, REASON_LINES)
-      : part === 'rest'
-        ? film.lines.slice(REASON_LINES)
-        : film.lines
+  const lines = linesOf(film.lines, part)
   const showWithout = part !== 'rest' && without.length > 0
+  // An Aposta nobody has a Nota prevista for says so in one sentence
+  // (#1349), not "sem fato sobre este filme" after the line of who has none.
+  const betNone = film.bet && film.predictedRatings.length === 0
   if (part === 'rest' && lines.length === 0) return null
   return (
     <div
@@ -575,23 +561,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
           : 'col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2'
       }
     >
-      {head && (
-        <>
-          {/* "motivo para 1 dos 2" stays whole: on a narrow card it goes
-              under the title rather than breaking in two (#1060). */}
-          <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
-            <span>{open ? card.why : card.whyClosed}</span>
-            <span className="font-medium tracking-normal whitespace-nowrap normal-case">
-              <CoverageHint coverage={film.coverage} />
-            </span>
-          </p>
-          <Predicted
-            ratings={film.predictedRatings}
-            people={people}
-            film={film.id}
-          />
-        </>
-      )}
+      {head && <WhyHead film={film} people={people} open={open} />}
       <ul
         aria-label={part === 'rest' ? card.whyMore : card.why}
         className="flex flex-col gap-2.25"
@@ -604,11 +574,44 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
         ))}
         {showWithout && (
           <li className="text-body-m text-fg-2">
-            {card.withoutFact(namesOf(without), kind)}
+            {betNone ? card.betNone : card.withoutFact(namesOf(without), kind)}
           </li>
         )}
       </ul>
     </div>
+  )
+}
+
+/** The part of the film's lines `part` shows. */
+function linesOf<T>(lines: readonly T[], part: WhyProps['part']) {
+  if (part === 'head') return lines.slice(0, REASON_LINES)
+  if (part === 'rest') return lines.slice(REASON_LINES)
+  return lines
+}
+
+/** The head of "Por que": its label, the coverage and the Nota prevista. */
+function WhyHead({
+  film,
+  people,
+  open,
+}: Pick<WhyProps, 'film' | 'people' | 'open'>) {
+  const { card } = BILLBOARD
+  return (
+    <>
+      {/* "motivo para 1 dos 2" stays whole: on a narrow card it goes
+          under the title rather than breaking in two (#1060). */}
+      <p className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs text-control-s text-fg-2 uppercase">
+        <span>{open ? card.why : card.whyClosed}</span>
+        <span className="font-medium tracking-normal whitespace-nowrap normal-case">
+          <CoverageHint coverage={film.coverage} />
+        </span>
+      </p>
+      <Predicted
+        ratings={film.predictedRatings}
+        people={people}
+        film={film.id}
+      />
+    </>
   )
 }
 
@@ -802,13 +805,13 @@ function ClosedCard({ film, people, level, marks, onChange }: ClosedCardProps) {
         // comments of an earlier version, kept in sight (#272).
         open={opened || hasFoldedMarks(marks) || hasNotes(film.notes)}
         onToggle={(e) => setOpened(e.currentTarget.open)}
-        className="group/more col-span-2"
+        className="col-span-2"
       >
         <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-s text-fg select-none [&::-webkit-details-marker]:hidden">
           {BILLBOARD.marks.more(kind)}
           <KitIcon
-            name="plus"
-            className="size-[18px] text-fg-2 transition-[rotate] group-open/more:rotate-45 motion-reduce:transition-none"
+            name="chevron"
+            className="size-[18px] text-fg-2 transition-[rotate] [details[open]>summary>&]:rotate-180 motion-reduce:transition-none"
           />
         </summary>
         <div className="flex flex-col gap-lg pt-sm">

@@ -132,7 +132,8 @@ describe('with the JavaScript', () => {
     const router = routed(DRAWN)
     const sheet = await screen.findByRole('dialog', { name: SURPRISE.heading })
     await router.navigate({ href: `${PAGE}?surpresa=sim` })
-    fireEvent(sheet, new Event('close'))
+    // Esc (#1342: the design system's sheet closes on its `cancel`).
+    fireEvent(sheet, new Event('cancel', { cancelable: true }))
     await waitFor(() => expect(router.state.location.href).toBe(PAGE))
   })
 })

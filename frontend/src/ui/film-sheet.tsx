@@ -9,7 +9,7 @@ import {
   LINK_CHIP_FACE,
   Predicted,
 } from './billboard-card'
-import { IconButton } from './ds/button'
+import { Sheet as DsSheet } from './ds/sheet'
 import { Chip } from './kit/chip'
 import { FilmCover } from './kit/film-cover'
 import { TrailerPlayer } from './kit/trailer-player'
@@ -28,8 +28,9 @@ import { TmdbImage } from './kit/tmdb-image'
 // sends a Presente her own and the Dono everyone's. The swipe's card opens
 // it, and so does the ranking step. The Notas de conteúdo (#639) fold in
 // when the page gives a loader; what to do with the film (`children`)
-// goes at the bottom. A modal dialog where the browser has one: Esc and
-// Fechar close it. The link's card brings the Ficha técnica (#573): its
+// goes at the bottom, inside the scroll (#1342). It is the design
+// system's sheet (`ds/sheet.tsx`, `tall`): 85% of a phone's screen, closed
+// by its X, Esc, a tap outside or a drag down. The link's card brings the Ficha técnica (#573): its
 // backdrop heads the sheet, and the Ficha in full density follows the
 // synopsis. Catalog facts only, so the link still shows no one's taste.
 
@@ -68,29 +69,20 @@ export function FilmSheet({
   const heading = useId()
   const loadNotes = useContentNotesLoader()
   return (
-    <dialog
-      ref={(dialog) => {
-        if (!dialog || dialog.open) return
-        if (typeof dialog.showModal === 'function') dialog.showModal()
-        else dialog.open = true
-      }}
-      aria-labelledby={heading}
+    <DsSheet
+      open
       onClose={onClose}
-      data-theme={dark ? 'dark' : undefined}
-      className="ds-bridge m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-canvas p-0 font-ui text-fg backdrop:bg-scrim"
+      labelledBy={heading}
+      size="tall"
+      dark={dark}
+      bridge
     >
-      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-lg px-2xl pt-lg pb-3xl max-[480px]:px-lg">
-        <IconButton
-          icon="close"
-          label={SHEET.close}
-          onClick={onClose}
-          className="self-end"
-        />
+      <div className="flex flex-col gap-lg pb-lg">
         {film.details?.backdrop && (
           <TmdbImage
             src={film.details.backdrop}
             kind="backdrop"
-            sizes="(min-width: 640px) 592px, 100vw"
+            sizes="(min-width: 900px) 408px, 100vw"
             load="eager"
             alt=""
             className="aspect-video w-full rounded-panel bg-surface-2 object-cover"
@@ -143,7 +135,7 @@ export function FilmSheet({
         )}
         {children}
       </div>
-    </dialog>
+    </DsSheet>
   )
 }
 
@@ -167,6 +159,14 @@ function SheetChips({ sheet }: { sheet: Sheet }) {
       </a>
     </div>
   )
+}
+
+/** The title over the lines: for a group, "Por que"; for her alone, "Por
+ * que pode ser para você" only when no line weighs against the film
+ * (#930, #1348). */
+const whyTitle = (people: number, lines: Sheet['lines']) => {
+  if (people > 1) return BILLBOARD.card.why
+  return lines.some((line) => line.against) ? SHEET.whyNeutral : SHEET.whyYou
 }
 
 /** "Por que": the Nota prevista, the lines and who has no Fato, for the
@@ -196,7 +196,7 @@ function SheetWhy({
   return (
     <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
       <p className="text-overline text-fg-2">
-        {people.length === 1 ? SHEET.whyYou : BILLBOARD.card.why}
+        {whyTitle(people.length, sheet.lines)}
       </p>
       <Predicted ratings={sheet.predictedRatings} people={people} film={film} />
       <ul aria-label={SHEET.why} className="flex flex-col gap-2.25">
