@@ -26,13 +26,17 @@ export const LIST_FILTERS = {
   /** The plain form's disclosure, before the script runs. */
   summary: (n: number) => (n === 0 ? 'Filtros' : `Filtros · ${n}`),
   /** The Clima group in Nova Sessão's and Editar o pedido's sheet: the
-   * page's Clima chips pull the order, these keep or take out (#1040). */
-  sessionMoods: 'Só de um Clima, ou nada dele',
-  /** Under it: the page's picks, which the group does not repeat. */
+   * page's Clima chips pull the order, these keep or take out (#1040).
+   * Only "Só de" and "Nada de" here (#1294), never the page's meaning. */
+  sessionMoods: 'Só de um Clima, ou nada de um',
+  /** A chip of it, on: "só leve", "nada de leve". */
+  sessionMoodOf: (label: string, state: 'include' | 'exclude') =>
+    state === 'include' ? `só ${label}` : `nada de ${label}`,
+  /** Under it: the page's picks, which keep pulling. */
   sessionMoodsHint: (picked: readonly string[]) =>
     picked.length === 0
-      ? 'Os Climas da página só põem os filmes deles na frente. Aqui, incluir deixa só o Clima e excluir tira.'
-      : `Na página: ${picked.join(', ')}, que só vêm na frente. Aqui, incluir deixa só o Clima e excluir tira.`,
+      ? 'Um toque deixa só o Clima, outro tira. Os Climas da página continuam puxando.'
+      : `Na página: ${picked.join(', ')}. Os Climas da página continuam puxando; aqui, um toque deixa só o Clima, outro tira.`,
   servicesHint:
     'Assinatura, grátis ou com anúncios. Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
 }

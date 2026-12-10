@@ -14,6 +14,18 @@ import {
 } from './gallery-search'
 
 describe('gallerySearch', () => {
+  it('reads the plain form’s three-way seats over the two fields (#1294)', () => {
+    expect(
+      gallerySearch({
+        genero: 'Drama,Comedy',
+        'genero~Drama': '',
+        'genero~Horror': 'sem',
+        'pais~Q155': 'so',
+        'decada~1995': 'so',
+      }),
+    ).toEqual({ genero: 'Comedy', 'sem-genero': 'Horror', pais: 'Q155' })
+  })
+
   it('reads every filter, as the URL or the router hands it', () => {
     expect(
       gallerySearch({

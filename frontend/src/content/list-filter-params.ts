@@ -115,9 +115,41 @@ export type ListState = Readonly<
   Record<string, Readonly<Record<string, 'include' | 'exclude'>>>
 >
 
+/** The plain form's three-way field of one value (#1294): the group's
+ * include field, `~` and the value, as `genero~Drama`. A radio group per
+ * value, so `TRI.include` (`so`), `TRI.exclude` (`sem`) or empty, "tanto
+ * faz"; a value she never touched sends nothing. */
+export const triName = (params: ListParams, group: ListFilterField) =>
+  `${params[group].include}~`
+
+export const TRI = { include: 'so', exclude: 'sem' } as const
+
+/** The last word of a field, a form's repeated one as its last value. */
+const lastOf = (value: unknown): unknown =>
+  Array.isArray(value) ? value.at(-1) : value
+
+/** The three-way fields of `group` in `source` over `values`: each one
+ * sets its value, empty takes it out. */
+function readTri(
+  source: Readonly<Record<string, unknown>>,
+  prefix: string,
+  group: ListFilterField,
+  values: Record<string, 'include' | 'exclude'>,
+) {
+  for (const [key, raw] of Object.entries(source)) {
+    if (!key.startsWith(prefix)) continue
+    const value = key.slice(prefix.length).trim()
+    if (!VALID[group](value)) continue
+    const said = lastOf(raw)
+    if (said === TRI.include) values[value] = 'include'
+    else if (said === TRI.exclude) values[value] = 'exclude'
+    else delete values[value]
+  }
+}
+
 /** The state the fields of `source` say (an address's query, or a form's
  * fields as `fieldsOf` reads them); a value both included and excluded is
- * excluded. */
+ * excluded, and a three-way field (`triName`) says last. */
 export function listStateOf(
   source: Readonly<Record<string, unknown>>,
   params: ListParams,
@@ -129,6 +161,7 @@ export function listStateOf(
       values[v] = 'include'
     for (const v of readValues(source[params[group].exclude], group))
       values[v] = 'exclude'
+    readTri(source, triName(params, group), group, values)
     if (Object.keys(values).length > 0) state[group] = values
   }
   return state

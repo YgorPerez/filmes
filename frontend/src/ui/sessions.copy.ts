@@ -370,6 +370,13 @@ export const SESSIONS = {
     similarHint: 'IDs do IMDb (tt…), separados por vírgula',
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
     unseen: 'Só filmes que ninguém viu',
+    /** The "Já vi?" of the Sessão's Filtros (#1294). */
+    seenLabel: 'Já viram?',
+    unseenOnly: 'Só o que ninguém viu',
+    unseenToo: 'Também os já vistos',
+    /** Nova Sessão's rating line: the age is the Presentes' (#1276). */
+    ratingByChild:
+      'Segue a criança mais nova: marque-a em Quem vai assistir, ou escolha um Programa com criança.',
     noSlow: 'Nada lento',
     noViolence: 'Nada violento',
     noSad: 'Nada triste',

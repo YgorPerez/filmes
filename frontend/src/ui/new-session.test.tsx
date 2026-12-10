@@ -99,7 +99,7 @@ describe('the Nova Sessão form, what it posts', () => {
       'animal morre',
     )
     // On by default (#996): a tap turns it off.
-    await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
+    await user.click(screen.getByRole('radio', { name: copy.unseenToo }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
     await user.click(screen.getByRole('checkbox', { name: copy.noViolence }))
     await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
@@ -274,7 +274,6 @@ describe('the Nova Sessão form, Mais opções (#346)', () => {
     const { user } = show()
     await openAdjust(user)
     const shapes = [
-      copy.unseen,
       copy.noSlow,
       copy.noViolence,
       copy.noSad,

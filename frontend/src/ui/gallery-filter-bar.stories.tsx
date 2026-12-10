@@ -87,7 +87,7 @@ export const WithoutScript: Story = {
     const page = within(canvasElement)
     await userEvent.click(page.getByText('Filtros · 3'))
     await expect(
-      page.getByRole('checkbox', { name: 'Excluir Terror' }),
+      page.getByRole('radio', { name: 'Excluir Terror' }),
     ).toBeChecked()
   },
 }
