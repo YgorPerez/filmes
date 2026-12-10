@@ -21,9 +21,11 @@ import { GalleryFilterBar } from './gallery-filter-bar'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { cx } from './ds/cx'
+import { Button } from './ds/button'
 import { EmptyState } from './ds/empty-state'
 import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
+import { Panel } from './ds/panel'
 import { Poster as PosterImage } from './ds/poster'
 import { useBeforeUnload } from './kit/leave-guard'
 import { FOOT, GALLERY_SIZES, SeenSeal } from './gallery-poster'
@@ -31,7 +33,7 @@ import type { MorePages } from './kit/more-button'
 import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 import { ratingBack } from './gallery-rating-back'
-import { ActionForm, Disclosure, Submit, TextField } from './person-parts'
+import { ActionForm, Submit, TextField } from './person-parts'
 import { PERSON_CHILD_AGE } from './person-child-age.copy'
 import { VirtualGrid } from './kit/virtual-grid'
 import {
@@ -318,32 +320,67 @@ function Whose({
   )
 }
 
-/** "Luna é criança?" (#1222): her birth year, on her page's form
- * (`nascimento`), which comes back here at her age's "Classificação até". */
+const notChildKey = (person: string) => `filmes-avaliar-nao-crianca:${person}`
+
+/** Whether "Não é criança" shut the ask for `person` in this browser:
+ * never before the page is on, nor without storage. */
+function useNotChild(person: string) {
+  const shut = useSyncExternalStore(
+    subscribe,
+    () => openStorage()?.getItem(notChildKey(person)) === 'sim',
+    () => false,
+  )
+  const shutNow = () => {
+    openStorage()?.setItem(notChildKey(person), 'sim')
+    for (const changed of listeners) changed()
+  }
+  return [shut, shutNow] as const
+}
+
+/** "Luna é criança?" (#1222, #1278): open above the grid, so a child's
+ * first look is not the adult canon. Her birth year goes on her page's
+ * form (`nascimento`), which comes back here at her age's "Classificação
+ * até". "Não é criança" shuts it for her in this browser; without the
+ * script, it stays open. */
 function AgeAsk({ view }: { view: Page }) {
   const { ageAsk } = GALLERY_RATING
+  const live = useHydrated()
+  const [shut, shutNow] = useNotChild(view.person)
+  if (shut) return null
   return (
-    <Disclosure summary={ageAsk.summary(view.name)}>
-      <ActionForm
-        slug={view.person}
-        action="nascimento"
-        label={PERSON_CHILD_AGE.title}
-        busy={PERSON_CHILD_AGE.saving}
-        className="flex flex-col gap-md"
+    <div className={live ? '' : 'scripting:invisible'}>
+      <Panel
+        id="idade-avaliar"
+        title={ageAsk.summary(view.name)}
+        lead={ageAsk.lead(view.name)}
       >
-        <input type="hidden" name="voltar" value="avaliar" />
-        <p>{ageAsk.lead(view.name)}</p>
-        <TextField
-          name="ano"
-          type="number"
-          min={1900}
-          max={2100}
-          label={PERSON_CHILD_AGE.label}
-          hint={PERSON_CHILD_AGE.hint}
-        />
-        <Submit variant="commit">{PERSON_CHILD_AGE.save}</Submit>
-      </ActionForm>
-    </Disclosure>
+        <ActionForm
+          slug={view.person}
+          action="nascimento"
+          label={PERSON_CHILD_AGE.title}
+          busy={PERSON_CHILD_AGE.saving}
+          className="flex flex-col gap-md"
+        >
+          <input type="hidden" name="voltar" value="avaliar" />
+          <TextField
+            name="ano"
+            type="number"
+            min={1900}
+            max={2100}
+            label={PERSON_CHILD_AGE.label}
+            hint={PERSON_CHILD_AGE.hint}
+          />
+          <div className="flex flex-wrap items-center gap-sm">
+            <Submit variant="commit">{PERSON_CHILD_AGE.save}</Submit>
+            {live && (
+              <Button variant="quiet" onClick={shutNow}>
+                {ageAsk.notChild(view.name)}
+              </Button>
+            )}
+          </div>
+        </ActionForm>
+      </Panel>
+    </div>
   )
 }
 

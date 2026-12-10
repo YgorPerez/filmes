@@ -116,13 +116,16 @@ export const OtherDono: Story = {
   },
 }
 
-/** A Pessoa with no birth year (#1222): a quiet fold asks if she is a
- * child, with her page's year field, which comes back here at her age. */
+/** A Pessoa with no birth year (#1222, #1278): the ask is open above the
+ * grid, with her page's year field, which comes back here at her age;
+ * "Alex não é criança" shuts it. */
 export const AsksAge: Story = {
   args: { view: { ...ALEX, askAge: true } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(page.getByText('Alex é criança?'))
+    await expect(
+      page.getByRole('heading', { name: 'Alex é criança?' }),
+    ).toBeVisible()
     const form = page.getByRole('form', { name: 'Idade' })
     await expect(
       within(form).getByLabelText(/^Ano em que nasceu/),
@@ -130,5 +133,12 @@ export const AsksAge: Story = {
     await expect(
       form.querySelector('input[name="voltar"]')?.getAttribute('value'),
     ).toBe('avaliar')
+    await userEvent.click(
+      page.getByRole('button', { name: 'Alex não é criança' }),
+    )
+    await expect(
+      page.queryByRole('heading', { name: 'Alex é criança?' }),
+    ).toBeNull()
+    window.localStorage.removeItem('filmes-avaliar-nao-crianca:alex')
   },
 }
