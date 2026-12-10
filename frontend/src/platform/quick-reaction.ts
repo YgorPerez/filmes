@@ -226,7 +226,7 @@ export async function quickReactionAction(
 
 /** Whether the key `search` opens Como foi's Trazer gosto for her: a
  * guest of the Session (#1356); `expired` for a refused key. */
-export async function quickReactionTaste(
+async function quickReactionTaste(
   search: QuickReactionSearch,
   engine: Engine,
   database: string,

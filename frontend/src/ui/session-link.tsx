@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
+import { hasVoted } from './link-votes'
 import { weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
 import { FactsAgeRating } from './age-rating'
@@ -405,10 +406,6 @@ export type LinkInvites = {
   taste: string | null
 }
 
-/** Her Votos are in once any film has one (#939). */
-export const hasVoted = (films: readonly Pick<Film, 'mine'>[]) =>
-  films.some((f) => f.mine !== null)
-
 /** The chosen Presente's home on the link: the night's shelf label, the
  * films in order with their tapes, Votar as the one orange button; once
  * she voted, one status at the top and what she may still do, rows of one
@@ -524,9 +521,8 @@ function LinkFilmsHead({
 
 /** How many films still wait for her Voto: her own Indicação does not,
  * it counts as her sim (#967). */
-export const awaitingVote = (
-  films: readonly Pick<Film, 'mine' | 'nomination'>[],
-) => films.filter((f) => f.mine === null && !f.nomination?.yours).length
+const awaitingVote = (films: readonly Pick<Film, 'mine' | 'nomination'>[]) =>
+  films.filter((f) => f.mine === null && !f.nomination?.yours).length
 
 /** The call to vote before her first Votos. */
 function VoteInvite({ deck }: { deck: string }) {

@@ -14,7 +14,8 @@ import { NOMINATE } from '#/ui/nominate.copy'
 import { LinkSeenCheck } from '#/ui/seen-check'
 import { reminderLink } from '#/ui/push-client'
 import { PushOffer } from '#/ui/push-offer'
-import { hasVoted, LinkFilms, type LinkInvites } from '#/ui/session-link'
+import { hasVoted } from '#/ui/link-votes'
+import { LinkFilms, type LinkInvites } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
 

@@ -1,5 +1,6 @@
 import { formatNumber } from './format-number'
 import { FilmCover } from './film-cover'
+import { ties } from './bar-ties'
 
 // A ranking (#611): each row a label, a bar as long as its share of the
 // first and the number, with a link and a film's tape when it has them
@@ -88,10 +89,6 @@ function Row({
     </li>
   )
 }
-
-/** Whether every value is the same, one row included. */
-export const ties = (items: readonly { value: number }[]) =>
-  items.length > 0 && items.every((item) => item.value === items[0]?.value)
 
 export function BarList({
   caption,
