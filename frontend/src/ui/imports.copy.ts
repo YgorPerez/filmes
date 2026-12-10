@@ -202,11 +202,11 @@ export const PERSON_IMPORTS = {
   /** Back to her page: Meu gosto, or her name. */
   back: (name: string, own: boolean) => (own ? 'Meu gosto' : name),
   title: (name: string, own: boolean) =>
-    own ? 'Importar Notas' : `Importar as Notas de ${name}`,
+    own ? 'Importar e exportar' : `Importar e exportar: ${name}`,
   lead: (name: string, own: boolean) =>
     own
-      ? 'Traga o que você já viu e as Notas que deu em outro site. O filmes guarda o arquivo e lê esses filmes.'
-      : `Traga o que ${name} já viu e as Notas que deu em outro site. O filmes guarda o arquivo e lê esses filmes.`,
+      ? 'Traga o que você já viu e as Notas que deu em outro app, ou leve daqui para ele. Cada app tem os dois caminhos.'
+      : `Traga o que ${name} já viu e as Notas que deu em outro app, ou leve daqui para ele. Cada app tem os dois caminhos.`,
   unknown: 'Nenhuma Pessoa com esse nome.',
   unavailable: UNAVAILABLE,
   /** After a notice of a replaced Nota: where to change it back. */
@@ -232,6 +232,20 @@ export const PERSON_IMPORTS = {
       `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
     reconectar: (done: Gave) =>
       `O Trakt recusou a conexão, e o filmes leu o perfil público: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
+    enviado: (done: Gave) => {
+      const parts = [
+        done.seen > 0 &&
+          count(done.seen, 'filme no histórico', 'filmes no histórico'),
+        done.ratings > 0 && count(done.ratings, 'Nota', 'Notas'),
+      ].filter((part) => part !== false)
+      const unknown =
+        (done.outside ?? 0) === 0
+          ? ''
+          : ` ${count(done.outside ?? 0, 'filme ficou', 'filmes ficaram')} de fora: o Trakt não conhece.`
+      return parts.length === 0
+        ? `O Trakt já tinha tudo: nada novo foi enviado.${unknown}`
+        : `Enviado ao Trakt: ${andList(parts)}.${unknown}`
+    },
     removido: (done: Gave) =>
       done.facts === 0
         ? 'Import tirado. Nada saiu do gosto: outro import trazia o mesmo.'
@@ -261,6 +275,12 @@ export const PERSON_IMPORTS = {
     'trakt-off':
       'Este site ainda não lê o Trakt. Use o ZIP do Trakt, em De outro site.',
     'trakt-fonte': 'O Trakt não respondeu agora. Tente de novo daqui a pouco.',
+    'trakt-recusou':
+      'O Trakt recusou a conexão. Conecte o Trakt de novo para enviar.',
+    'trakt-envio':
+      'O envio ao Trakt parou no meio. Envie de novo: o que já foi não se repete.',
+    exportar:
+      'Não deu para gerar o arquivo agora. Tente de novo daqui a pouco.',
     'limite-imports':
       'Sua conta já fez o máximo de imports de hoje. Tente de novo amanhã.',
     indisponivel: 'Não deu para importar agora. Tente de novo daqui a pouco.',
@@ -316,7 +336,7 @@ export const PERSON_IMPORTS = {
     },
     /** Over the source cards, which stay open after the first import
      * (#932). */
-    again: 'Importar de novo ou de outro site',
+    again: 'Importar de novo, de outro site ou levar daqui',
   },
   files: {
     title: 'Arquivos e perfis',

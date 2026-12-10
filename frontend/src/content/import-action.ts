@@ -21,6 +21,9 @@ export type ImportAction =
   // Her Trakt by the API (#269): a public username, or null for her
   // connected account or the username she was linked to before.
   | { kind: 'trakt-sync'; user: string | null }
+  // "Enviar tudo ao Trakt" (#1301): her Já vistos and Notas to her own
+  // connected account, only on her own page.
+  | { kind: 'trakt-send' }
   // A CSV of anywhere, with the columns she mapped (#645).
   | ({ kind: 'csv'; mapping: CsvMapping } & Upload)
 
@@ -172,6 +175,7 @@ const IMPORT_PARSERS: ReadonlyMap<string, ImportParser> = new Map([
     },
   ],
   ['trakt', parseTrakt],
+  ['trakt-enviar', (_, own) => (own ? { kind: 'trakt-send' } : 'pedido')],
   ['csv', parseCsv],
 ])
 
@@ -218,6 +222,9 @@ const IMPORT_NOTICES = [
   // The same, by her username: Trakt refused her connection, and she has to
   // connect it again.
   'reconectar',
+  // "Enviar tudo ao Trakt" (#1301): `vistos` films into her Trakt history,
+  // `notas` Notas, `fora` films Trakt did not know.
+  'enviado',
 ] as const
 
 export type ImportNotice = (typeof IMPORT_NOTICES)[number]
@@ -247,6 +254,12 @@ const IMPORT_REFUSALS = [
   'trakt-sem',
   'trakt-off',
   'trakt-fonte',
+  // Enviar tudo ao Trakt (#1301): Trakt refused her connection, or the
+  // send failed half way.
+  'trakt-recusou',
+  'trakt-envio',
+  // A file of Importar e exportar did not come (#1301).
+  'exportar',
   // The Conta made as many imports today as `[quotas] imports_per_day`
   // allows (#527).
   'limite-imports',

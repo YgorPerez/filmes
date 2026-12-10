@@ -3,6 +3,8 @@
 //
 // - imdb: the IMDb ratings CSV, the one format the MovieLens import takes.
 // - letterboxd: the CSV Letterboxd's importer reads, for her diary.
+// - letterboxd-watchlist: her current Watchlist, for Letterboxd's
+//   watchlist importer (#1301).
 //
 // The result carries the file's text, not a path: the web app and the MCP
 // hand it to whoever asked for it.
@@ -14,10 +16,15 @@ import type { Environment } from '../runtime/Environment.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { imdbFile } from './imdb.ts'
 import { letterboxdFile } from './letterboxd.ts'
+import { letterboxdWatchlistFile } from './letterboxd-watchlist.ts'
 import type { ExportFile, FileWriter } from './file.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
-export const EXPORT_FORMATS = ['imdb', 'letterboxd'] as const
+export const EXPORT_FORMATS = [
+  'imdb',
+  'letterboxd',
+  'letterboxd-watchlist',
+] as const
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
 
 export interface ExportResult extends ExportFile {
@@ -29,6 +36,7 @@ export interface ExportResult extends ExportFile {
 const FILES: Record<ExportFormat, FileWriter> = {
   imdb: imdbFile,
   letterboxd: letterboxdFile,
+  'letterboxd-watchlist': letterboxdWatchlistFile,
 }
 
 /** The Notas of the Pessoa named `person` (slug, name or alias), in

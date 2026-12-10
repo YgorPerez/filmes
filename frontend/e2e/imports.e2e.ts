@@ -47,7 +47,7 @@ const RESULTS = 'O que já entrou'
 /** Once something came in, the forms stay open under "Importar de novo"
  * (#932); this opens them, should a fold come back. */
 async function openForms(page: Page) {
-  const again = page.getByText('Importar de novo ou de outro site')
+  const again = page.getByText('Importar de novo, de outro site ou levar daqui')
   if ((await again.count()) === 0) return
   const open = await again.evaluate(
     (summary) => (summary.parentElement as HTMLDetailsElement).open,
@@ -104,12 +104,12 @@ async function openOlgaImports(page: Page, info: TestInfo) {
   await expect(page).toHaveURL(/\/pessoas\/olga$/)
   await section(page, 'Notas')
     .getByRole('link', {
-      name: 'Importar Notas',
+      name: 'Importar e exportar',
     })
     .click()
   await expect(page).toHaveURL(/\/pessoas\/olga\/importar$/)
   await expect(
-    page.getByRole('heading', { name: 'Importar as Notas de Olga' }),
+    page.getByRole('heading', { name: 'Importar e exportar: Olga' }),
   ).toBeVisible()
   // Nothing imported: the guided flow is the page, and Olga's diary needs
   // her yes.
@@ -287,10 +287,13 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
   )
   // The other sites stay in sight, each file field named (#932).
   await expect(
-    section(page, 'Importar de novo ou de outro site').getByRole('heading', {
-      name: 'De outro site',
-      exact: true,
-    }),
+    section(page, 'Importar de novo, de outro site ou levar daqui').getByRole(
+      'heading',
+      {
+        name: 'De outro site',
+        exact: true,
+      },
+    ),
   ).toBeVisible()
   await expect(
     page.getByLabel('ZIP do Letterboxd', { exact: true }),

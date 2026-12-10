@@ -11,6 +11,7 @@ import {
 } from '#/content/import-action'
 import { PERSON_IMPORTS } from './imports.copy'
 import { TRAKT_SYNC } from './trakt-sync.copy'
+import { IMPORT_EXPORT } from './import-export.copy'
 import { PersonImportsScreen, type PersonImportsView } from './person-imports'
 
 afterEach(cleanup)
@@ -240,6 +241,8 @@ describe('PersonImportsScreen', () => {
       COPY.letterboxd.export.title,
       COPY.letterboxd.send.title,
       COPY.letterboxd.profile.title,
+      // The way out, under the way in (#1301).
+      IMPORT_EXPORT.title('Letterboxd'),
     ])
     expect(
       within(guide)
@@ -296,6 +299,8 @@ describe('PersonImportsScreen', () => {
       'https://www.imdb.com/list/ratings',
       'https://docs.simkl.org/how-to-use-simkl/advanced-usage/import-export-data/exporting-from-simkl/export-data-formats',
       'https://www.netflix.com/viewingactivity',
+      // The IMDb CSV, which Simkl and MovieLens read (#1301).
+      '/exportar/imdb.csv?pessoa=quim',
     ])
     expect(within(other).getByText(COPY.other.how('Netflix'))).toBeTruthy()
     const upload = form(OTHER)
@@ -356,7 +361,7 @@ describe('PersonImportsScreen', () => {
     const rss = form(COPY.rss.title)
     expect(within(rss).queryByRole('checkbox')).toBeNull()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Importar Notas',
+      'Importar e exportar',
     )
   })
 })
@@ -1205,5 +1210,74 @@ describe('pass 5 of the critique (#348), a file another one covers', () => {
       'O que só este arquivo trazia sai do gosto.',
     )
     expect(fold?.textContent).not.toContain('Saem do gosto')
+  })
+})
+
+describe('the export side of each app (#1301)', () => {
+  it('gives her own Letterboxd files, Listas too, and sends all to her Trakt', async () => {
+    show({
+      ...QUIM,
+      own: true,
+      traktLink: { available: true, connected: true },
+      lists: [{ id: 'abc0123456', title: 'Faróis', films: 3 }],
+    })
+    const letterboxd = section(IMPORT_EXPORT.title('Letterboxd'))
+    expect(
+      within(letterboxd)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual([
+      '/exportar/letterboxd.csv?pessoa=quim',
+      IMPORT_EXPORT.letterboxd.diary.href,
+      '/exportar/letterboxd-watchlist.csv?pessoa=quim',
+      '/exportar/letterboxd-lista.csv?lista=abc0123456',
+      IMPORT_EXPORT.letterboxd.list.href,
+    ])
+    expect(
+      within(letterboxd).getByRole('link', {
+        name: IMPORT_EXPORT.letterboxd.list.download('Faróis'),
+      }),
+    ).toBeTruthy()
+    const send = form(IMPORT_EXPORT.trakt.submit)
+    expect(new URL((send as HTMLFormElement).action).search).toBe('?de=trakt')
+    expect(await posted(send, true)).toEqual({ kind: 'trakt-send' })
+    // Not from another Pessoa's page.
+    expect(await posted(send, false)).toBe('pedido')
+    // Everything her Conta holds, at the end.
+    expect(screen.getByRole('link', { name: 'Baixar meus dados' })).toBeTruthy()
+  })
+
+  it('asks to connect before a send, and keeps Listas and the send to her own page', () => {
+    show({
+      ...QUIM,
+      own: true,
+      traktLink: { available: true, connected: false },
+    })
+    expect(section(IMPORT_EXPORT.title('Trakt')).textContent).toContain(
+      IMPORT_EXPORT.trakt.connect,
+    )
+    cleanup()
+    show({
+      ...QUIM,
+      traktLink: { available: true, connected: true },
+      lists: [{ id: 'abc0123456', title: 'Faróis', films: 3 }],
+    })
+    expect(
+      screen.queryByRole('region', { name: IMPORT_EXPORT.title('Trakt') }),
+    ).toBeNull()
+    expect(screen.queryByText(/Faróis/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Baixar meus dados' })).toBeNull()
+  })
+
+  it('says what a send did', () => {
+    const done = { facts: 0, ratings: 2, seen: 3 }
+    expect(COPY.notices.enviado(done)).toBe(
+      'Enviado ao Trakt: 3 filmes no histórico e 2 Notas.',
+    )
+    expect(
+      COPY.notices.enviado({ facts: 0, ratings: 0, seen: 0, outside: 1 }),
+    ).toBe(
+      'O Trakt já tinha tudo: nada novo foi enviado. 1 filme ficou de fora: o Trakt não conhece.',
+    )
   })
 })

@@ -72,5 +72,5 @@ export const letterboxdFile: FileWriter = (slug) =>
         text(row['review']),
       ])
     }
-    return { ratings, outsideCatalog, content }
+    return { ratings, films: rows.length, outsideCatalog, content }
   })
