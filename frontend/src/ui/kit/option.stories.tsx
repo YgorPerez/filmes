@@ -26,6 +26,34 @@ export const Pill: Story = {
 
 export const Marked: Story = { args: { defaultChecked: true } }
 
+/** Chosen is the velvet outline on the light velvet, in ink (#1350): never
+ * the filled velvet, which is the screen's one action. axe checks the text
+ * at 4.5:1 in the light and the dark room. */
+export const ChosenIsTint: Story = {
+  parameters: { axe: true },
+  render: () => (
+    <div className="flex flex-wrap gap-sm">
+      <Option name="mood" value="leve" defaultChecked>
+        leve
+      </Option>
+      <Option name="mood" value="tenso">
+        tenso
+      </Option>
+      <span data-probe className="bg-brand-tint" />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const chip = within(canvasElement)
+      .getByRole('checkbox', { name: 'leve' })
+      .closest('label')
+    const probe = canvasElement.querySelector('[data-probe]')
+    if (!chip || !probe) throw new Error('no chip or probe')
+    await expect(getComputedStyle(chip).backgroundColor).toBe(
+      getComputedStyle(probe).backgroundColor,
+    )
+  },
+}
+
 export const Rows: Story = {
   render: () => (
     <div className="flex flex-col gap-sm">

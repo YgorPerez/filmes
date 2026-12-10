@@ -282,8 +282,9 @@ function StremioControls({
       <NewLink fresh={fresh} />
       <div className="flex flex-wrap items-start gap-sm">
         <PlainForm slug={slug} action="conectar">
-          {/* Secondary even before she connects: the page's one velvet is
-              its Próximo passo (The One Velvet Rule, #1214). */}
+          {/* Secondary even before she connects: on another Pessoa's page
+              the one velvet is the Próximo passo (The One Velvet Rule,
+              #1214, #1350). */}
           <Button
             type="submit"
             variant="secondary"

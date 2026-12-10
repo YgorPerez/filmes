@@ -4,7 +4,8 @@ import { Icon } from './icons'
 
 // The three-state chip (#986), the design system's signature: a seat in a
 // cinema's seat map. Free (nothing) is an outline; mine (included) is the
-// velvet seat, filled, with a check; taken (excluded) is filled in the
+// chosen look of `chosen.ts`, the velvet outline on the light velvet,
+// with a check (#1350); taken (excluded) is filled in the
 // fg colour, with the no-entry mark and the name struck through. The three
 // differ in fill, icon and line, never by colour alone. The shape is a
 // seat: rounder on top than at the foot.
@@ -17,7 +18,7 @@ const TRI_STATE_WORDS: Record<TriState, string> = {
 
 const LOOKS: Record<TriState, string> = {
   none: 'border-line-strong bg-raised text-fg hover:border-fg',
-  include: 'border-brand bg-brand text-on-brand',
+  include: 'border-brand bg-brand-tint text-fg',
   exclude: 'border-excluded bg-excluded text-on-excluded',
 }
 
