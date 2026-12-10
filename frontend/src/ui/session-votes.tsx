@@ -765,7 +765,8 @@ function DeckDialog({
   )
 }
 
-/** The card's full sheet over the deck, dark like it; at its foot, her
+/** The card's full sheet over the deck, dark like it; at the end of its
+ * scroll, her
  * Já vi, mas reveria (#401), the four buttons labelled and her Nunca mais
  * (#400). A Voto closes it. */
 function DeckSheet({
@@ -800,9 +801,9 @@ function DeckSheet({
       // plainly, not as "sem fato" (#1100).
       {...(people.length === 1 && { unknownTaste: VOTES.unknownTaste })}
     >
-      {/* Across the sheet's whole width, its padding too: the lines
-          behind it showed at its edge (#1100). */}
-      <div className="sticky bottom-0 -mx-2xl flex flex-col gap-md bg-raised px-2xl py-md max-[480px]:-mx-lg max-[480px]:px-lg">
+      {/* At the end of the sheet's scroll, never a bar fixed over the
+          sheet (#1342). */}
+      <div className="flex flex-col gap-md border-t border-dashed border-rule pt-lg">
         <RewatchToggle on={rewatch} onChange={onRewatch} />
         <SheetWantedToggle film={film.id} />
         <VoteButtons labelled cast={cast} />

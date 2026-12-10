@@ -1220,7 +1220,19 @@ async function voteYesNoYes(
     sheet.getByRole('link', { name: /IMDb.* votos$/u }),
   ).toBeVisible()
   await snap(participant, info, 'sessao-votar-ficha')
-  await sheet.getByRole('button', { name: 'Fechar' }).click()
+  // Scrolled to its end, where Nunca mais is, the X is still in view
+  // (#1342), and the sheet leaves room above it on a phone.
+  await sheet
+    .getByRole('button', { name: 'Nunca mais' })
+    .scrollIntoViewIfNeeded()
+  const close = sheet.getByRole('button', { name: 'Fechar' })
+  await expect(close).toBeInViewport()
+  if (info.project.name === 'mobile') {
+    const box = await sheet.boundingBox()
+    const screen = participant.viewportSize()
+    expect(box!.height).toBeLessThanOrEqual(screen!.height * 0.85 + 1)
+  }
+  await close.click()
   await expect(sheet).toHaveCount(0)
 
   // By button, by the keyboard, and from the sheet.

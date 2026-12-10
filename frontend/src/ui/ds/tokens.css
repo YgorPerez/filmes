@@ -238,14 +238,14 @@ dialog {
   }
 }
 @media (min-width: 900px) {
-  .ds-sheet[data-size='full'] {
+  .ds-sheet:is([data-size='full'], [data-size='tall']) {
     translate: 100% 0;
   }
-  .ds-sheet[data-size='full'][open] {
+  .ds-sheet:is([data-size='full'], [data-size='tall'])[open] {
     translate: 0 0;
   }
   @starting-style {
-    .ds-sheet[data-size='full'][open] {
+    .ds-sheet:is([data-size='full'], [data-size='tall'])[open] {
       translate: 100% 0;
     }
   }
@@ -264,6 +264,10 @@ dialog {
   .ds-sheet[open]::backdrop {
     background-color: transparent;
   }
+}
+/* The page behind an open sheet stays where it is (#1342). */
+html:has(.ds-sheet[open]) {
+  overflow: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
   .ds-sheet,

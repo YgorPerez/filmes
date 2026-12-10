@@ -18,8 +18,8 @@ import { PostAnswers } from './kit/post-form'
 
 // The Galeria's film sheet (#990): a tap on a poster opens the film's page
 // over the grid, the same `FilmView` as `/filme/<id>`, in the design
-// system's full sheet (the whole phone; a panel on the right from 900px,
-// the grid in view). While it reads, the page's skeleton. Its actions post
+// system's `tall` sheet (85% of a phone's screen; a panel on the right
+// from 900px, the grid in view; #1342). While it reads, the page's skeleton. Its actions post
 // as on the page, and an answer that comes back to the film's page stays
 // in the sheet: the sheet reads the film again and says what was done.
 // An answer that goes elsewhere (the Diário, a new Sessão) goes there.
@@ -58,7 +58,7 @@ export function FilmViewSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      size="full"
+      size="tall"
       title={FILM_PAGE.sheetTitle[shown]}
       action={
         <a

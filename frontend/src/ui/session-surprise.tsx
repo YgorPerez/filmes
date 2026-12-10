@@ -1,5 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import { useId, useRef, type MouseEvent, type ReactNode } from 'react'
+import { Sheet } from './ds/sheet'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { buttonVariants } from './session-actions'
 import { useHydrated } from './kit/fetch-form'
@@ -157,7 +158,8 @@ function Drawn({
 }
 
 /** The drawn film in a sheet over the Cartaz once the JavaScript is in
- * (#935): Esc is "Deixa pra lá". */
+ * (#935), the design system's (#1342): Esc, Fechar, a tap outside and a
+ * drag down are "Deixa pra lá". */
 function SurpriseSheet({
   page,
   children,
@@ -169,25 +171,15 @@ function SurpriseSheet({
 }) {
   const router = useRouter({ warn: false })
   const dropped = useRef(false)
+  const drop = () => {
+    if (dropped.current || !router) return
+    dropped.current = true
+    void router.navigate({ href: page, resetScroll: false })
+  }
   return (
-    <dialog
-      ref={(element) => {
-        if (!element || element.open) return
-        if (typeof element.showModal === 'function') element.showModal()
-        else element.open = true
-      }}
-      aria-labelledby={heading}
-      onClose={() => {
-        if (dropped.current || !router) return
-        dropped.current = true
-        void router.navigate({ href: page, resetScroll: false })
-      }}
-      className="m-auto w-[min(520px,calc(100vw-32px))] rounded-md border border-line bg-raised p-0 text-fg backdrop:bg-scrim"
-    >
-      <section className="flex flex-col gap-md p-xl max-[480px]:p-lg">
-        {children}
-      </section>
-    </dialog>
+    <Sheet open onClose={drop} labelledBy={heading}>
+      <section className="flex flex-col gap-md">{children}</section>
+    </Sheet>
   )
 }
 
