@@ -946,7 +946,9 @@ test('the link only works for its Session while it is open', async ({
   const path = `/sessoes/${session}`
   const shared = await sharedLinkOf(page, path)
   const invite = (on: Page) =>
-    on.getByRole('button', { name: /^(Mostrar QR|Chamar alguém)$/u })
+    on.getByRole('button', {
+      name: /^(?:Mostrar QR|Chamar alguém)$|^Chamar, Código/u,
+    })
 
   await asParticipant(browser, undefined, async (participant, guest) => {
     await linkOpensOnlyItsSession(participant, shared, session, other)
