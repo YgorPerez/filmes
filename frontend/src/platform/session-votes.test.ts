@@ -143,7 +143,7 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
         mine: null,
         card: expect.objectContaining({ id, year: expect.any(Number) }),
       })),
-      left: [],
+      left: { no: [], seen: [] },
     })
 
     const nowhere = await post({}, `versao=1&nao=${b}`)
@@ -178,7 +178,7 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
     expect(
       mine?.films.filter((f) => f.mine).map((f) => [f.id, f.mine]),
     ).toEqual([[a, 'yes']])
-    expect(mine?.left).toEqual([first.films[1]?.title])
+    expect(mine?.left).toEqual({ no: [first.films[1]?.title], seen: [] })
     // The film her no brought in came after her last Voto: new to her
     // (#380). Bruno has not voted yet, so nothing is new to him.
     const came = now?.filter((film) => film !== a && film !== c)
@@ -583,14 +583,15 @@ test('a guest’s vi takes the film out and waits for the Dono; the Dono’s lan
       'regerada',
     )
     expect(await films()).not.toContain(b)
-    // The end screen names the film her "vi" took out, as her não (#420).
+    // The end screen names the film her "vi" took out, apart from her
+    // não (#420, #1288).
     const iaras = await resolveSessionLink(
       sessionLinkSearch({ ...link, presente: 'iara' }),
       engine,
       database,
       null,
     )
-    expect(iaras?.left).toHaveLength(1)
+    expect(iaras?.left).toEqual({ no: [], seen: [expect.any(String)] })
     expect(await pairwiseWaiting(session, engine)).toEqual([
       expect.objectContaining({
         person: 'iara',

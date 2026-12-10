@@ -96,8 +96,9 @@ export type SessionLinkView = {
   shelf: string[]
   /** The current screen, only once a Presente is chosen. */
   films: LinkFilm[]
-  /** The films her não or her "vi" took out of the Session, by title. */
-  left: string[]
+  /** The films her não (`no`) and her "vi" (`seen`) took out of the
+   * Session, by title; a film she both voted não on and saw is `seen`. */
+  left: { no: string[]; seen: string[] }
   /** How many films of the screen came in by an Indicação (#506), on
    * top of the ones the filmes picked; absent with none. */
   nominated?: number
@@ -431,18 +432,34 @@ async function screenOf(
       }
     }),
     // Her não, and her Vi e gostei / Vi e não gostei (#378), which take
-    // the film out too (#420).
-    left: [
-      ...new Set([
-        ...[...mine].flatMap(([film, vote]) => (vote === 'no' ? [film] : [])),
-        ...[...gesturedFilms(front)].flatMap(([film, people]) =>
-          people.includes(person) ? [film] : [],
-        ),
-      ]),
-    ]
-      .filter((film) => !onScreen.has(film))
-      .map((film) => titles.get(film) ?? film),
+    // the film out too (#420), each said apart (#1288).
+    left: leftBy(mine, seenBy(front, person), (film) =>
+      onScreen.has(film) ? null : (titles.get(film) ?? film),
+    ),
   }
+}
+
+/** The films `person` said Vi e gostei or Vi e não gostei to (#378). */
+const seenBy = (front: YamlMapping, person: string): Set<string> =>
+  new Set(
+    [...gesturedFilms(front)].flatMap(([film, people]) =>
+      people.includes(person) ? [film] : [],
+    ),
+  )
+
+/** Her não and her "vi" as titles, off the screen (`title` null); a film
+ * in both counts as seen. */
+function leftBy(
+  mine: ReadonlyMap<string, VoteValue>,
+  seen: ReadonlySet<string>,
+  title: (film: string) => string | null,
+): { no: string[]; seen: string[] } {
+  const titled = (films: Iterable<string>) =>
+    [...films].flatMap((film) => title(film) ?? [])
+  const no = [...mine].flatMap(([film, vote]) =>
+    vote === 'no' && !seen.has(film) ? [film] : [],
+  )
+  return { no: titled(no), seen: titled(seen) }
 }
 
 /** Film → who nominated it (#506), as the link names them: "você" for
@@ -594,7 +611,7 @@ export async function resolveSessionLink(
             selected.person,
           )),
         }
-      : { films: [], left: [], questions: 0 }),
+      : { films: [], left: { no: [], seen: [] }, questions: 0 }),
   }
 }
 

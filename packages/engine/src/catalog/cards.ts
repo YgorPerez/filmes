@@ -13,7 +13,7 @@ import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { catalogFilm } from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
-import { imdbRatingLabel } from '../billboard/model.ts'
+import { imdbRatingLabel, votesText } from '../billboard/model.ts'
 import { titleSpan, type TitleSpan } from './shows.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import {
@@ -37,6 +37,8 @@ export interface PublicFilmCard extends TitleSpan {
   readonly poster: string | null
   /** "7,5", or null. */
   readonly imdbRating: string | null
+  /** The IMDb votes, as the Cartaz's chip says them: "2 mil", "1,2 mi". */
+  readonly votesText: string
   /** The first sentence of the TMDB overview, or null. */
   readonly synopsis: string | null
   /** The ClassInd badge's rating, the Ficha's. */
@@ -78,6 +80,7 @@ export const filmCards = (
               header.imdbRating === null
                 ? null
                 : imdbRatingLabel(header.imdbRating),
+            votesText: votesText(header.imdbVotes),
             synopsis: header.synopsis,
             ...(yield* titleSpan(db, id, row.kind)),
           })

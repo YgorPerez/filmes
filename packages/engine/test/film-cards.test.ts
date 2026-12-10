@@ -19,6 +19,8 @@ test('each film’s card, in the order asked; an id out of the Catálogo is left
     title: 'Maré Baixa',
     year: 2015,
   })
+  // The IMDb chip says the votes too, as the Cartaz's (#1288).
+  expect(cards[1]?.votesText).toMatch(/^\d/u)
   for (const card of cards)
     expect(Object.keys(card).sort()).toEqual([
       'ageRating',
@@ -34,6 +36,7 @@ test('each film’s card, in the order asked; an id out of the Catálogo is left
       'seasons',
       'synopsis',
       'title',
+      'votesText',
       'year',
     ])
 })
