@@ -507,7 +507,7 @@ describe('a Session’s page, Surpreenda-me (#652)', () => {
     )
   })
 
-  it('shows the drawn film with Confirmar, Outro and the way out', () => {
+  it('shows the drawn film with Confirmar and Outro', () => {
     render(<SessionScreen page={withTonight({})} surprise={drawn} />)
     const form = screen.getByRole('form', { name: 'Surpresa' })
     expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
@@ -516,9 +516,8 @@ describe('a Session’s page, Surpreenda-me (#652)', () => {
     expect(
       screen.getByRole('link', { name: 'Outro' }).getAttribute('href'),
     ).toBe('/sessoes/2026-11-20-iara?surpresa=tt9000101,tt9000403')
-    expect(
-      screen.getByRole('link', { name: 'Deixa pra lá' }).getAttribute('href'),
-    ).toBe('/sessoes/2026-11-20-iara')
+    // In the sheet its X is Deixa pra lá: no link says it again (#1457).
+    expect(screen.queryByRole('link', { name: 'Deixa pra lá' })).toBeNull()
   })
 
   it('has no Outro for the last film, and says when all came out', () => {

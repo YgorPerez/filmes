@@ -90,8 +90,10 @@ function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
 }
 
 /** The draw itself: the poster, the title, its Motivo, how the draw
- * weighs, "Hoje é este" (Hoje é este's Confirmar), "Outro" and "Deixa pra
- * lá"; once "Outro" drew them all, "Sortear de novo". */
+ * weighs, "Hoje é este" (Hoje é este's Confirmar) with "Outro" beside it
+ * (#1457); once "Outro" drew them all, "Sortear de novo". On the page,
+ * "Deixa pra lá" too; in the sheet, its X is that way out, with Esc, so
+ * the two never stand side by side (#1457). */
 function Drawn({
   page,
   surprise: { draw, after, drawing = false },
@@ -100,57 +102,45 @@ function Drawn({
   heading,
   inSheet,
 }: DrawnProps) {
-  const ask = `${page}?surpresa=sim`
+  const drop = inSheet ? null : (
+    <InPlace href={page} className="underline">
+      {SURPRISE.drop}
+    </InPlace>
+  )
   if (drawing && draw === null)
     return (
       <>
         <DrawnHeading id={heading} hidden={inSheet} />
         <DrawingSkeleton />
-        <p>
-          <InPlace href={page} className="underline">
-            {SURPRISE.drop}
+        {drop && <p>{drop}</p>}
+      </>
+    )
+  if (draw === null)
+    return (
+      <>
+        <DrawnHeading id={heading} hidden={inSheet} />
+        <p className="text-fg-2">{SURPRISE.done}</p>
+        <p className="flex flex-wrap items-center gap-sm">
+          <InPlace
+            href={`${page}?surpresa=sim`}
+            className={buttonVariants({ variant: 'option' })}
+          >
+            {SURPRISE.again}
           </InPlace>
+          {drop}
         </p>
       </>
     )
   return (
     <>
       <DrawnHeading id={heading} hidden={inSheet} />
-      {draw === null ? (
-        <p className="text-fg-2">{SURPRISE.done}</p>
-      ) : (
-        <div
-          aria-busy={drawing || undefined}
-          className={`grid grid-cols-[96px_1fr] items-start gap-md transition-opacity duration-(--duration-state) ${drawing ? 'opacity-50' : ''}`}
-        >
-          <FilmCover
-            poster={look?.poster ?? null}
-            title={draw.title}
-            sizes="96px"
-            load="priority"
-            className="w-full"
-          />
-          <div className="flex min-w-0 flex-col gap-xs">
-            <p className="text-title-m text-balance">{draw.title}</p>
-            {look?.reason && <p className="text-fg">{look.reason}</p>}
-            <p className="text-caption text-fg-2">{SURPRISE.how}</p>
-          </div>
-        </div>
-      )}
-      {draw !== null && (
-        <ConfirmForm
-          confirm={confirm}
-          film={draw.film}
-          label={SURPRISE.heading}
-          button={SURPRISE.accept}
-        />
-      )}
-      <p className="flex flex-wrap items-center gap-sm">
-        {draw === null ? (
-          <InPlace href={ask} className={buttonVariants({ variant: 'option' })}>
-            {SURPRISE.again}
-          </InPlace>
-        ) : (
+      <DrawnFilm draw={draw} look={look} drawing={drawing} />
+      <ConfirmForm
+        confirm={confirm}
+        film={draw.film}
+        label={SURPRISE.heading}
+        button={SURPRISE.accept}
+        beside={
           draw.left > 0 && (
             <InPlace
               href={`${page}?surpresa=${[...after, draw.film].join(',')}`}
@@ -159,19 +149,49 @@ function Drawn({
               {SURPRISE.other}
             </InPlace>
           )
-        )}
-        <InPlace href={page} className="underline">
-          {SURPRISE.drop}
-        </InPlace>
-      </p>
+        }
+      />
+      {drop && <p>{drop}</p>}
     </>
+  )
+}
+
+/** The drawn film: its poster, its title, its Motivo and how the draw
+ * weighs; faded while "Outro" brings the next. */
+function DrawnFilm({
+  draw,
+  look,
+  drawing,
+}: {
+  draw: NonNullable<Surprise['draw']>
+  look: SurpriseLook | null
+  drawing: boolean
+}) {
+  return (
+    <div
+      aria-busy={drawing || undefined}
+      className={`grid grid-cols-[96px_1fr] items-start gap-md transition-opacity duration-(--duration-state) ${drawing ? 'opacity-50' : ''}`}
+    >
+      <FilmCover
+        poster={look?.poster ?? null}
+        title={draw.title}
+        sizes="96px"
+        load="priority"
+        className="w-full"
+      />
+      <div className="flex min-w-0 flex-col gap-xs">
+        <p className="text-title-m text-balance">{draw.title}</p>
+        {look?.reason && <p className="text-fg">{look.reason}</p>}
+        <p className="text-caption text-fg-2">{SURPRISE.how}</p>
+      </div>
+    </div>
   )
 }
 
 /** The drawn film in a sheet over the Cartaz once the JavaScript is in
  * (#935), the design system's (#1342), "Surpresa" in its header row next
  * to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa
- * pra lá". */
+ * pra lá", which the sheet no longer repeats as a link (#1457). */
 function SurpriseSheet({
   page,
   children,
