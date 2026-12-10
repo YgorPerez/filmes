@@ -88,7 +88,6 @@ describe('Nova Sessão', () => {
       nota: undefined,
       repetir: 's1',
       casa: undefined,
-      turma: false,
     })
     expect(await option(NewSession, 'loader')({ deps })).toEqual({
       options: { moods: [] },
@@ -98,7 +97,7 @@ describe('Nova Sessão', () => {
     })
   })
 
-  it('opens on the Casa of her last Session, unless the address asks something (#1156)', async () => {
+  it('opens empty with nothing asked, not on the Casa of her last Session (#1480)', async () => {
     calls.options = { moods: [], lastHousehold: 'casa-do-bruno' }
     const load = async (search: object) =>
       (
@@ -109,12 +108,19 @@ describe('Nova Sessão', () => {
           draft: unknown
         }
       ).draft
-    expect(await load({})).toBe('casa-do-bruno')
+    expect(await load({})).toBeNull()
     expect(await load({ nota: 'n1' })).toBe('n1')
     expect(await load({ repetir: 's1' })).toBe('s1')
     expect(await load({ casa: 'outra' })).toBe('outra')
-    // A group asked for opens on no Casa (#272).
-    expect(await load({ presentes: 'bruno,iara' })).toBeNull()
+  })
+
+  it('keeps the step of the flow, and a step does not read the page again (#1480)', () => {
+    expect(search({ passo: 'clima' }).passo).toBe('clima')
+    expect(search({ passo: 'resumo' }).passo).toBe('resumo')
+    expect(search({ passo: 'x' }).passo).toBeUndefined()
+    const reload = option(NewSession, 'shouldReload')
+    expect(reload({ cause: 'stay' })).toBe(false)
+    expect(reload({ cause: 'enter' })).toBe(true)
   })
 })
 

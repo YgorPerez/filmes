@@ -21,11 +21,13 @@ import { CATALOG_SEARCH } from './catalog-search.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import { NewSession } from './new-session'
 import { LIST_FILTERS } from './list-filters.copy'
+import { REQUEST_STEPS } from './request-steps.copy'
 
 import {
   adjustCount,
   call,
   copy,
+  goTo,
   DRAFT,
   NOTE,
   night,
@@ -50,6 +52,7 @@ afterEach(cleanup)
 describe('the Nova Sessão form, what it posts', () => {
   it('asks for Séries de TV with the Série toggle (#512)', async () => {
     const { user, form } = show()
+    await goTo(user, 'tipo')
     const kinds = screen.getByRole('radiogroup', { name: copy.kind })
     expect(
       within(kinds).getByRole<HTMLInputElement>('radio', {
@@ -76,12 +79,7 @@ describe('the Nova Sessão form, what it posts', () => {
       'iara',
     )
     await user.click(
-      within(
-        screen.getByRole('region', {
-          name: copy.choices,
-          hidden: true,
-        }),
-      ).getByRole('checkbox', { name: 'pra rir', hidden: true }),
+      screen.getByRole('checkbox', { name: 'pra rir', hidden: true }),
     )
     await user.type(screen.getByLabelText(copy.count, { exact: false }), '3')
     await user.type(
@@ -100,9 +98,15 @@ describe('the Nova Sessão form, what it posts', () => {
     )
     // On by default (#996): a tap turns it off.
     await user.click(screen.getByRole('radio', { name: copy.unseenToo }))
-    await user.click(screen.getByRole('checkbox', { name: copy.noSlow }))
-    await user.click(screen.getByRole('checkbox', { name: copy.noViolence }))
-    await user.click(screen.getByRole('checkbox', { name: copy.noSad }))
+    await user.click(
+      screen.getByRole('checkbox', { name: copy.noSlow, hidden: true }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', { name: copy.noViolence, hidden: true }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', { name: copy.noSad, hidden: true }),
+    )
     await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
     await user.selectOptions(screen.getByLabelText(copy.minRating), '8')
     await user.selectOptions(screen.getByLabelText(copy.minVotes), '100000')
@@ -136,7 +140,7 @@ describe('the Nova Sessão form, what it posts', () => {
 
   it('offers the Nota mínima from 7,5 to 9,5 and says it on the bar', async () => {
     const { user } = show()
-    await openAdjust(user)
+    await goTo(user, 'limites')
     const select = screen.getByLabelText(copy.minRating)
     expect(
       within(select)
@@ -146,9 +150,14 @@ describe('the Nova Sessão form, what it posts', () => {
 
     await user.selectOptions(select, '8.5')
 
-    // On the bar, and named on "Ajustar" (#1166, #1353).
+    // On the bar and on the summary's Limites line, not on "Ajustar":
+    // it is a step's (#1480).
+    await goTo(user, 'resumo')
     expect(night()).toContain('nota 8,5+')
-    expect(adjustCount()).toBe(1)
+    expect(adjustCount()).toBe(0)
+    expect(
+      screen.getByRole('button', { name: /^Limites: nota 8,5\+/ }),
+    ).toBeTruthy()
   })
 
   it('comes open with a Nota mínima or votes asked, and keeps an odd vote count', () => {
@@ -227,6 +236,7 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
     })
     expect(adjustCount()).toBe(5)
     // The bar names each filter as the sheet does (#1239).
+    await user.keyboard('{Escape}')
     expect(night()).toEqual(
       expect.arrayContaining(['Drama', 'sem Terror', 'Anos 1990']),
     )
@@ -280,7 +290,8 @@ describe('the Nova Sessão form, Mais opções (#346)', () => {
       copy.watchlistOnly,
     ].map(
       (name) =>
-        screen.getByRole('checkbox', { name }).closest('label')?.className,
+        screen.getByRole('checkbox', { name, hidden: true }).closest('label')
+          ?.className,
     )
     expect(new Set(shapes).size).toBe(1)
   })
@@ -316,11 +327,13 @@ describe('the Nova Sessão form, the Série and refusals', () => {
     })
     const user = userEvent.setup({ delay: null })
     const ages = within(
-      screen.getByRole('radiogroup', { name: copy.youngestAge }),
+      screen.getByRole('radiogroup', { name: copy.youngestAge, hidden: true }),
     )
-    await user.click(ages.getByRole('radio', { name: 'L' }))
+    await user.click(ages.getByRole('radio', { name: 'L', hidden: true }))
     expect(posted(form)).toMatchObject({ ok: { child: 0 } })
-    await user.click(ages.getByRole('radio', { name: copy.childNone }))
+    await user.click(
+      ages.getByRole('radio', { name: copy.childNone, hidden: true }),
+    )
     expect(posted(form)).toMatchObject({ ok: { child: false } })
   })
 
@@ -389,11 +402,12 @@ it('names each slider by its régua and inks the track from the default, not the
 
 it('puts the Climas on the page, counts on "Ajustar" what is off the default and names it on the bar (#933, #1166)', async () => {
   const { user } = show()
-  const climas = screen.getByRole('region', { name: copy.choices })
   expect(adjustCount()).toBe(0)
   fireEvent.change(slider(), { target: { value: '4' } })
-  await user.click(within(climas).getByRole('checkbox', { name: 'leve' }))
-  // A Clima is of the page, not of the sheet: it does not count.
+  await goTo(user, 'clima')
+  await user.click(screen.getByRole('checkbox', { name: 'leve' }))
+  // A Clima is a step's, not of the sheet: it does not count.
+  await goTo(user, 'resumo')
   expect(adjustCount()).toBe(1)
   expect(
     document.getElementById(
@@ -407,9 +421,9 @@ it('puts the Climas on the page, counts on "Ajustar" what is off the default and
 
 it('names the sheet’s Climas Só de or Nada de, with the page’s picks beside them (#1040)', async () => {
   const { user } = show()
-  const climas = screen.getByRole('region', { name: copy.choices })
-  await user.click(within(climas).getByRole('checkbox', { name: 'leve' }))
-  await user.click(within(climas).getByRole('checkbox', { name: 'pra rir' }))
+  await goTo(user, 'clima')
+  await user.click(screen.getByRole('checkbox', { name: 'leve' }))
+  await user.click(screen.getByRole('checkbox', { name: 'pra rir' }))
   await openAdjust(user)
   const group = sheet().getByRole('region', {
     name: LIST_FILTERS.sessionMoods,
@@ -492,8 +506,9 @@ describe('the Catálogo search', () => {
     }) as HTMLFormElement
     const user = userEvent.setup({ delay: null })
 
-    // The search the page came back with opens the sheet on it (#1157).
-    await user.click(sheet().getByRole('option', { name: /^Maré Baixa/ }))
+    // The search the page came back with opens the Parecido step on it
+    // (#1480).
+    await user.click(screen.getByRole('option', { name: /^Maré Baixa/ }))
     expect(posted(form)).toMatchObject({
       ok: { similar: ['tt9000101', 'tt9000102'] },
     })
@@ -531,13 +546,16 @@ describe('the Programas (#402)', () => {
   it('keeps an age the chips do not offer among them, in order', () => {
     showDraft({ ...CHILD_NIGHT, fields: { ...CHILD_NIGHT.fields, child: 7 } })
     const ages = within(
-      screen.getByRole('radiogroup', { name: copy.youngestAge }),
+      screen.getByRole('radiogroup', { name: copy.youngestAge, hidden: true }),
     )
     expect(
-      (ages.getByRole('radio', { name: '7' }) as HTMLInputElement).checked,
+      (ages.getByRole('radio', { name: '7', hidden: true }) as HTMLInputElement)
+        .checked,
     ).toBe(true)
     expect(
-      ages.getAllByRole('radio').map((r) => r.closest('label')?.textContent),
+      ages
+        .getAllByRole('radio', { hidden: true })
+        .map((r) => r.closest('label')?.textContent),
     ).toEqual(['L', '7', '10', '12'])
   })
 
@@ -557,15 +575,19 @@ describe('the Programas (#402)', () => {
       />,
     )
     const ages = within(
-      screen.getByRole('radiogroup', { name: copy.youngestAge }),
+      screen.getByRole('radiogroup', { name: copy.youngestAge, hidden: true }),
     )
     expect(
-      (ages.getByRole('radio', { name: '9' }) as HTMLInputElement).checked,
+      (ages.getByRole('radio', { name: '9', hidden: true }) as HTMLInputElement)
+        .checked,
     ).toBe(true)
     expect(screen.getByText(copy.youngestAgeOf('Teo', 9))).toBeTruthy()
     // Neither the "por causa de" box nor a select in "Ajustar".
     expect(
-      screen.queryByRole('checkbox', { name: /Criança de 9 anos/ }),
+      screen.queryByRole('checkbox', {
+        name: /Criança de 9 anos/,
+        hidden: true,
+      }),
     ).toBeNull()
     expect(
       screen.queryByRole('combobox', { name: copy.child, hidden: true }),
@@ -577,8 +599,8 @@ describe('the Programas (#402)', () => {
       ...CHILD_NIGHT,
       fields: { ...CHILD_NIGHT.fields, since: 1990 },
     })
-    // On the bar only (#1166).
-    expect(screen.getAllByText(/de 1990 em diante/u)).toHaveLength(1)
+    // On the bar and on the summary's Limites line (#1480).
+    expect(screen.getAllByText(/de 1990 em diante/u)).toHaveLength(2)
     cleanup()
     showDraft({
       ...CHILD_NIGHT,
@@ -602,10 +624,11 @@ describe('the Programas (#402)', () => {
 
   it('shows no Programas when there are none', () => {
     render(<NewSession options={{ ...OPTIONS, presets: [] }} />)
+    // The sentence is still a way to the summary (#1480).
+    expect(screen.getByLabelText(copy.words, { exact: false })).toBeTruthy()
     expect(
-      screen.getByRole('region', { name: copy.choicesNoPrograms }),
-    ).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Encontro' })).toBeNull()
+      screen.queryByRole('button', { name: 'Encontro', hidden: true }),
+    ).toBeNull()
   })
 })
 
@@ -714,7 +737,9 @@ describe('“Ajustar” (#1157)', () => {
   it('counts what a draft set in it, and the bar names it: a limit, the Regra, the Série', () => {
     showDraft(DRAFT)
     expect(open()).toBeNull()
-    expect(adjustCount()).toBe(10)
+    // Only what the sheet holds: the steps hold the limits and the
+    // Parecido (#1480).
+    expect(adjustCount()).toBe(4)
     expect(night().slice(3)).toEqual([
       'parecidos com tt9001904',
       'nada lento',
@@ -740,8 +765,18 @@ describe('“Ajustar” (#1157)', () => {
   })
 
   it('comes open for a refusal about a field in it, and only then', () => {
-    render(<NewSession options={OPTIONS} refusal="anos" />)
+    render(<NewSession options={OPTIONS} refusal="quantos" />)
     expect(open()).toBeTruthy()
+    cleanup()
+    // The years are the Limites step's (#1480): the form comes on it.
+    render(<NewSession options={OPTIONS} refusal="anos" />)
+    expect(open()).toBeNull()
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: REQUEST_STEPS.steps.limites.title,
+      }),
+    ).toBeTruthy()
     cleanup()
     // The duration is on the page (#272): its refusal leaves it shut.
     render(<NewSession options={OPTIONS} refusal="duracao" />)
@@ -801,12 +836,7 @@ describe('“Ajustar” (#1157)', () => {
             copy.constraints,
           ].includes(title ?? ''),
         ),
-    ).toEqual([
-      DJ_PANEL.title,
-      ADJUST.filters,
-      copy.searchFold,
-      ADJUST.people,
-      copy.constraints,
-    ])
+      // "Parecido com" and the people are the last step's (#1480).
+    ).toEqual([DJ_PANEL.title, ADJUST.filters, copy.constraints])
   })
 })

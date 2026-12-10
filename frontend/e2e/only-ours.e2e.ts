@@ -11,7 +11,7 @@ import {
   expect,
   loginAsBruno,
   notice,
-  openAdjust,
+  toStep,
   recommendNew,
   snap,
   test,
@@ -46,14 +46,18 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
 
   await page.goto('/sessoes/nova')
   const casa = page
-    .getByRole('group', { name: 'Casa' })
-    .getByRole('button', { name, exact: true })
+    .getByRole('group', { name: 'Casa', includeHidden: true })
+    .getByRole('button', { name, exact: true, includeHidden: true })
   await casa.click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   // The URL changes before the loader answers: the form filled from the
-  // Casa takes the old one's place (and closes Ajustar) only then.
+  // Casa takes the old one's place, on the summary (#1480), only then.
+  await expect(
+    page.getByRole('heading', { name: 'Resumo da noite' }),
+  ).toBeVisible()
   await expect(casa).toHaveAttribute('aria-pressed', 'true')
-  await openAdjust(page)
+  // Só o que temos is the Onde step (#1480).
+  await toStep(page, 'onde')
   await page.getByRole('checkbox', { name: 'Só o que temos' }).check()
   await expect(page.getByText(`Netflix, da ${name}`)).toBeVisible()
   await snap(page, info, 'sessoes-nova-so-o-que-temos')

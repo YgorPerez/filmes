@@ -9,6 +9,8 @@ import { ADJUST } from './adjust.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { NewSession } from './new-session'
+import { STEPS, type StepScreenId } from './request-step-lines'
+import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 
@@ -83,7 +85,7 @@ export const sheet = () =>
 export const adjustCount = () => {
   // The button names the change (#1353); its description counts them.
   const said = screen
-    .getByRole('button', { name: ADJUST.title })
+    .getByRole('button', { name: ADJUST.title, hidden: true })
     .getAttribute('aria-describedby')
   const text = said ? document.getElementById(said)?.textContent : ''
   return Number(/\d+/u.exec(text ?? '')?.[0] ?? 0)
@@ -96,8 +98,11 @@ export const night = () =>
     ''
   ).split(' · ')
 
-export const openAdjust = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole('button', { name: ADJUST.title }))
+/** Opens "Ajustar", in the summary's Ajuste fino (#1480). */
+export const openAdjust = async (user: ReturnType<typeof userEvent.setup>) => {
+  await goTo(user, 'resumo')
+  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+}
 
 /** Sets values on the sheet's filters (#989): a tap includes, two
  * exclude; then the foot's button ("Usar filtros · 9 filmes", #1424)
@@ -136,6 +141,32 @@ export const call = async (
       { name },
     ),
   )
+}
+
+/** The screen of Pedir filme step by step shown now (#1480), by its
+ * question. */
+const shownScreen = (): StepScreenId => {
+  const title = screen.getByRole('heading', { level: 1 }).textContent
+  if (title === REQUEST_STEPS.summary.title) return 'resumo'
+  const step = STEPS.find((s) => REQUEST_STEPS.steps[s].title === title)
+  if (step === undefined) throw new Error(`no step: ${title}`)
+  return step
+}
+
+const place = (s: StepScreenId) =>
+  s === 'resumo' ? STEPS.length : STEPS.indexOf(s)
+
+/** Walks the flow to `step` (#1480), with Continuar or Voltar, as she
+ * would. */
+export async function goTo(
+  user: ReturnType<typeof userEvent.setup>,
+  step: StepScreenId,
+) {
+  for (let now = shownScreen(); now !== step; now = shownScreen()) {
+    const name =
+      place(step) > place(now) ? /^(Continuar|Ver o resumo)$/ : 'Voltar'
+    await user.click(screen.getByRole('button', { name }))
+  }
 }
 
 export const NOTE = '6f1c2a90-0000-4000-8000-000000000001'

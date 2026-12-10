@@ -1,4 +1,5 @@
 import type { PanelSlider, PopularTag } from '@filmes/engine'
+import { createPortal } from 'react-dom'
 import {
   useCallback,
   useEffect,
@@ -17,6 +18,7 @@ import {
 } from '#/content/list-filter-params'
 import { readSessionFilterCount } from '#/content/sessions'
 import type { TagAnswer } from '#/platform/catalog-search'
+import { PRESENT_CHILD } from '#/content/session-request'
 import { ADJUST } from './adjust.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import type { usePanel } from './dj-panel'
@@ -350,8 +352,13 @@ export type AdjustProps = {
    * bar). */
   onChange?: (data: FormData) => void
   /** "Parecido com": the search, the films taken and the Grade de
-   * sementes. */
-  similar: ReactNode
+   * sementes; none when it lives elsewhere (Pedir filme's last step,
+   * #1480). */
+  similar?: ReactNode
+  /** Where "Com um diretor ou ator?" shows, out of the sheet (Pedir
+   * filme's last step, #1480): its state stays the sheet's, so the form
+   * posts it once. Null until the place is in the page. */
+  peopleIn?: HTMLElement | null
   /** The films of the Parecido, by their labels, for the count. */
   similarLabels?: readonly string[]
   /** The Restrições, the Regra and the Série na ordem. */
@@ -464,6 +471,7 @@ function summaryOf({
   state,
   label,
   data,
+  apart = false,
 }: {
   steps: readonly string[]
   tags: readonly string[]
@@ -471,16 +479,21 @@ function summaryOf({
   state: ListState
   label: (group: string, value: string) => string
   data: FormData | null
+  /** Pedir filme's steps hold the limits and the people (#1480): the
+   * sheet counts only its own. */
+  apart?: boolean
 }): string[] {
-  const filters = activeFilters(state).map((on) =>
-    on.state === 'exclude'
-      ? ADJUST.excluded(label(on.group, on.value))
-      : label(on.group, on.value),
-  )
+  const filters = activeFilters(state)
+    .filter((on) => !apart || on.group !== 'people')
+    .map((on) =>
+      on.state === 'exclude'
+        ? ADJUST.excluded(label(on.group, on.value))
+        : label(on.group, on.value),
+    )
   const fields = data
     ? [
         durationOf(undefined, Number(data.get('duracao-min'))),
-        ...limitsOf(data, { withLists: false }),
+        ...limitsOf(apart ? withoutSteps(data) : data, { withLists: false }),
         ...choicesOf(data),
       ].filter((item): item is string => Boolean(item))
     : []
@@ -491,6 +504,28 @@ function summaryOf({
     ...filters,
     ...fields,
   ]
+}
+
+/** The fields Pedir filme's steps hold (#1480), out of what the sheet
+ * counts. */
+const STEP_FIELDS = [
+  'sem-lento',
+  'sem-violencia',
+  'sem-tristeza',
+  'crianca',
+  PRESENT_CHILD,
+  'nota-minima',
+  'votos-minimos',
+  'desde',
+  'ate',
+  'so-o-que-temos',
+]
+
+function withoutSteps(data: FormData) {
+  const left = new FormData()
+  for (const [name, value] of data)
+    if (!STEP_FIELDS.includes(name)) left.append(name, value)
+  return left
 }
 
 /** Whether the summary says a change: anything off its default, or,
@@ -559,16 +594,20 @@ const uncountedOn = (groups: readonly FilterGroup[], state: ListState) =>
 
 /** The sections the jump row names: the filters and the people only
  * with a group of theirs. */
-function jumpsOf(groups: SheetGroups, filters: boolean) {
-  const jumps = new Set<(typeof JUMPS)[number]>([
-    'panel',
-    'similar',
-    'constraints',
-  ])
+function jumpsOf(
+  groups: SheetGroups,
+  filters: boolean,
+  apart: { similar: boolean; people: boolean },
+) {
+  const jumps = new Set<(typeof JUMPS)[number]>(['panel', 'constraints'])
+  if (!apart.similar) jumps.add('similar')
   if (filters || groups.lists.length > 0) jumps.add('filters')
-  if (groups.people.length > 0) jumps.add('people')
+  if (!apart.people && groups.people.length > 0) jumps.add('people')
   return jumps
 }
+
+/** Whether the people's group shows out of the sheet. */
+const peopleApart = (props: AdjustProps) => props.peopleIn !== undefined
 
 /** The sheet's state: whether it is open, the list filters with what the
  * searches found, the form's data, the count of what the filters leave
@@ -580,11 +619,18 @@ function useAdjust({
   count,
   onChange,
   show = false,
+  peopleIn,
 }: AdjustProps) {
   const [open, setOpen] = useOpen(show)
   const [state, setState] = useState(initial)
   const { learned, learn } = useLearned(state)
   const { form, data, setData, attach } = useFormData()
+  // The people's group comes into its step after the form's first read
+  // (#1480): once it is in the page, the form is read again, so the
+  // summary names who the link brought (`?com=`).
+  useEffect(() => {
+    if (peopleIn && form.current) onChange?.(new FormData(form.current))
+  }, [peopleIn, onChange, form])
   const counted = useCallback(
     (now: ListState) => (count ?? countOn(kind))(now),
     [count, kind],
@@ -704,17 +750,17 @@ function Sections({
         </AdjustSection>
       )}
       {adjust.similar}
-      {live ? (
-        <GroupSections groups={groups.people} sheet={sheet} />
-      ) : (
-        activeCount(state, 'people') > 0 && (
-          <FilterFields
-            groups={groups.people}
-            filters={state}
-            nameOf={nameOf}
-          />
-        )
-      )}
+      {live
+        ? !peopleApart(adjust) && (
+            <GroupSections groups={groups.people} sheet={sheet} />
+          )
+        : activeCount(state, 'people') > 0 && (
+            <FilterFields
+              groups={groups.people}
+              filters={state}
+              nameOf={nameOf}
+            />
+          )}
       {adjust.constraints}
     </div>
   )
@@ -729,6 +775,7 @@ function useLineOf(props: AdjustProps, sheet: SheetState) {
     state: sheet.state,
     label: labelIn(sheet.groups.all),
     data: sheet.data,
+    apart: peopleApart(props),
   })
   const changed = useChanged(
     summary,
@@ -794,11 +841,19 @@ export function Adjust(given: AdjustProps) {
         }
       >
         <Jumps
-          shown={jumpsOf(groups, props.seenAndRating !== undefined)}
+          shown={jumpsOf(groups, props.seenAndRating !== undefined, {
+            similar: props.similar === undefined,
+            people: peopleApart(props),
+          })}
           onCurrent={setJump}
         />
         {body}
       </Sheet>
+      {given.peopleIn &&
+        createPortal(
+          <GroupSections groups={groups.people} sheet={sheet} />,
+          given.peopleIn,
+        )}
     </div>
   )
 }
