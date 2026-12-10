@@ -17,7 +17,7 @@ const meta = {
   render: (args) => (
     <LinkList
       title={you.settings}
-      items={[{ href: '/meu-gosto?aba=conta#avisos', ...you.notifications }]}
+      items={[{ href: '/meu-gosto/conta#avisos', ...you.notifications }]}
     >
       <InstallRowButton {...args} />
     </LinkList>

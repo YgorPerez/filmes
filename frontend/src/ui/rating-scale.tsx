@@ -18,9 +18,9 @@ import { RATING_SCALE } from './rating-scale.copy'
 // "sem Nota" option). With `onRate`, they are buttons that rate on a tap,
 // `value` pressed. With `submit` (#970), they are the form's submit buttons,
 // each posting its Nota as that field: one tap rates, with or without the
-// JavaScript. The "sem Nota" option stays outlined while it is only the
-// default (#1282): the velvet outline on the light velvet is what she
-// chose (#1350), and the filled velvet stays the screen's action.
+// JavaScript. A checked "sem Nota" takes the one chosen look, the velvet
+// outline on the light velvet (#1350, #1423), and the filled velvet stays
+// the screen's action.
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
@@ -198,7 +198,6 @@ export function RatingScale(props: RatingScaleProps) {
             type="radio"
             name={props.name}
             value=""
-            quietDefault
             defaultChecked={
               props.defaultValue === null || props.defaultValue === undefined
             }

@@ -2,7 +2,7 @@
 // Pessoa has not seen, most voted first, where the logged-in Dono rates
 // for herself or for a Pessoa with no account (a guest, a kid). Its query
 // is the Galeria's filters, whose taste (`pessoa`, the Dono's own when
-// absent) and what Pronto came back with (`feito`, `erro`). Pronto posts
+// absent) and what Pronto came back with (`feito`, `vistos`, `erro`). Pronto posts
 // the draft to `RATING_MODE_SEND` with the page's query in the address:
 // `nota.<tt…>` for a Nota of 1 to 10, `visto.<tt…>` for "Vi, sem nota".
 // Client-safe.
@@ -39,8 +39,10 @@ const isRefusal = (value: unknown): value is RatingModeRefusal =>
 export type RatingModeSearch = Omit<GallerySearch, 'visto'> & {
   /** The slug of whose taste; the Dono's own when absent. */
   readonly pessoa?: string
-  /** How many films Pronto wrote. */
+  /** How many Notas Pronto wrote. */
   readonly feito?: number
+  /** How many films seen without a Nota Pronto wrote, beside them. */
+  readonly vistos?: number
   readonly erro?: RatingModeRefusal
 }
 
@@ -58,6 +60,7 @@ export function ratingModeSearch(
     ...filters,
     pessoa: slug(search.pessoa),
     feito: writtenCount(search.feito),
+    vistos: writtenCount(search.vistos),
     erro: isRefusal(search.erro) ? search.erro : undefined,
   }
   return Object.fromEntries(
@@ -69,6 +72,7 @@ export function ratingModeSearch(
 export const unseenSearch = ({
   pessoa: _p,
   feito: _f,
+  vistos: _v,
   erro: _e,
   ...filters
 }: RatingModeSearch): GallerySearch => ({ ...filters, visto: 'nao' })
@@ -80,7 +84,7 @@ export function ratingModeHref(
 ): string {
   const { visto: _seen, ...filters } = unseenSearch(search)
   const query = new URLSearchParams(galleryHref(filters).split('?')[1] ?? '')
-  for (const key of ['pessoa', 'feito', 'erro'] as const) {
+  for (const key of ['pessoa', 'feito', 'vistos', 'erro'] as const) {
     const value = search[key]
     if (value !== undefined) query.set(key, String(value))
   }

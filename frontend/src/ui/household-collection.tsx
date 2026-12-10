@@ -6,6 +6,7 @@ import {
 import type { CollectionFilm } from '#/platform/household-collection'
 import { COLLECTION } from './household-collection.copy'
 import { buttonClass } from './ds/button-class'
+import { RemoveFold } from './remove-fold'
 import { FoldSection } from './kit/fold-section'
 import { Option } from './kit/option'
 import { PostForm } from './kit/post-form'
@@ -39,30 +40,31 @@ function FilmRow({
           {COLLECTION.formats[film.format]}
         </span>
       </span>
-      <PostForm
-        action={householdCollectionPath(household)}
-        label={COLLECTION.removeLabel(film.title)}
-      >
-        {(busy) => (
-          <>
-            <input type="hidden" name="acao" value="tirar" />
-            <input type="hidden" name="filme" value={film.film} />
-            <button
-              type="submit"
-              disabled={busy}
-              aria-label={busy ? undefined : COLLECTION.removeLabel(film.title)}
-              // Takes the film off: danger, the one destructive colour (#1366).
-              className={buttonClass({ variant: 'danger' })}
-            >
-              <BusyLabel
-                busy={busy}
-                label={COLLECTION.remove}
-                pending={COLLECTION.removing}
-              />
-            </button>
-          </>
-        )}
-      </PostForm>
+      <RemoveFold label={COLLECTION.remove} what={title}>
+        <PostForm
+          action={householdCollectionPath(household)}
+          label={COLLECTION.removeLabel(film.title)}
+        >
+          {(busy) => (
+            <>
+              <input type="hidden" name="acao" value="tirar" />
+              <input type="hidden" name="filme" value={film.film} />
+              <button
+                type="submit"
+                disabled={busy}
+                // The confirmation is the danger step (#1428).
+                className={buttonClass({ variant: 'danger' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={COLLECTION.removeLabel(film.title)}
+                  pending={COLLECTION.removing}
+                />
+              </button>
+            </>
+          )}
+        </PostForm>
+      </RemoveFold>
     </li>
   )
 }
@@ -73,7 +75,7 @@ function AddForm({ household }: { household: string }) {
     <PostForm
       action={householdCollectionPath(household)}
       label={COLLECTION.addLabel}
-      className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg"
+      className="flex flex-col gap-lg border-t border-rule pt-lg"
     >
       {(busy) => (
         <>

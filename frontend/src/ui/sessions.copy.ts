@@ -60,8 +60,9 @@ export const SESSIONS = {
     pendingEmpty: 'Nenhuma Sessão esperando o Como foi.',
     pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
     feedback: 'Contar como foi',
-    chosen: (title: string | null) =>
-      title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
+    /** "Viram <title>": the title set apart in italic (#1427). */
+    saw: 'Viram',
+    outside: 'Viram um filme fora do Catálogo',
     nothing: 'Não viram nada',
     /** A row's state (#272). */
     /** Her Sessions' Estatísticas (#623). */
@@ -70,9 +71,11 @@ export const SESSIONS = {
     /** Open on the day it was opened: nothing to tell yet (#936). */
     open: 'aberta',
     told: 'contada',
-    /** The open Session's films by title, the first three (#272). */
-    shelf: (titles: readonly string[], more: number) =>
-      more > 0 ? `${titles.join(' · ')} e mais ${more}` : titles.join(' · '),
+    /** After the open Session's first three titles (#272). */
+    more: (count: number) => ` e mais ${count}`,
+    /** The row's caption: who watched, "Você" first (#1427). */
+    who: (you: boolean, others: readonly string[]) =>
+      andNames(you ? ['Você', ...others] : others),
   },
 
   session: {
@@ -347,9 +350,9 @@ export const SESSIONS = {
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',
     durationHint: 'em minutos',
-    /** Under the other maximum, said as the chips say it (#1353):
-     * "em minutos: até 1h40". */
-    durationSaid: (time: string) => `em minutos: até ${time}`,
+    /** Under the other maximum, which takes the time as the chips say it
+     * (#1424). */
+    durationTyped: 'ex.: 1h40 ou 100 minutos',
     /** The chips' "no limit" (#1043). */
     durationAny: 'tanto faz',
     /** The minutes field under the chips, for any other time. */

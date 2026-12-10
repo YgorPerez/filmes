@@ -70,14 +70,9 @@ export const BILLBOARD = {
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
-  /** What "motivo para 1 dos 2" counts, in the key and the card's hint
-   * (#1093). */
-  coverageLegend: (kind: TitleKind = 'film', each = false) =>
-    `"motivo para 1 dos 2": quantos Presentes já disseram ou avaliaram algo (uma Nota, um Declarado) que leva a ${each ? `cada ${NOUN[kind].one}` : NOUN[kind].this}.`,
-  coverageLabel: (coverage: string, hint: string) => `${coverage}: ${hint}`,
-  /** The dots in words, in the same hint. */
-  dotsLegend:
-    'Os pontos antes de cada motivo dizem a Força: três, forte; dois, moderada; um, fraca.',
+  /** What "motivo para 1 de 2" counts, in the key (#1093, #1405). */
+  coverageLegend: (kind: TitleKind = 'film') =>
+    `"motivo para 1 de 2": quantos Presentes têm um motivo a favor de cada ${NOUN[kind].one}; o que pesa contra não conta.`,
   /** The mark of an Evidência against the film (#272), and its key. */
   against: 'pesa contra',
   againstLegend: (kind: TitleKind = 'film') =>
@@ -129,10 +124,14 @@ export const BILLBOARD = {
      * in place of the line of who has no Fato. */
     betNone: 'Ninguém de gosto parecido viu ainda: é uma Aposta.',
     why: 'Por que cada um vai gostar',
+    /** The same, with one Presente (#1405). */
+    whyAlone: 'Por que você vai gostar',
+    /** How many Presentes the card's lines give a reason (#1405): "motivo
+     * para 2 de 3". */
+    reasons: (n: number, of: number) =>
+      n === 0 ? `motivo para nenhum dos ${of}` : `motivo para ${n} de ${of}`,
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
-    /** The other reasons, in a card's fold (#934). */
-    whyMore: 'Outras razões',
     withoutFact: (names: string, kind: TitleKind = 'film') =>
       `${names}: sem fato sobre ${NOUN[kind].this}`,
     /** What the Dono gave it in this Session (#272). */
@@ -188,10 +187,16 @@ export const BILLBOARD = {
     },
     /** The stars are no Nota (1 to 10): how the suggestion landed (#1043). */
     stars: 'o que achou da sugestão',
-    /** More than this many Presentes: their Já vi options open from one
-     * "Já vi…" (#277). */
-    seenFolded: 4,
-    seenMore: 'Já vi…',
+    /** The face of "Já vi ▾" (#1409): how many are marked. */
+    seenCount: (n: number) => (n === 0 ? 'Já vi' : `Já vi · ${n}`),
+    /** The Já vi sheet's title (#1409). */
+    seenSheet: (title: string) => `Quem já viu ${title}?`,
+    /** The card's ⋯, for a screen reader (#1409). */
+    moreMenu: (title: string) => `Mais opções para ${title}`,
+    /** Under a pressed Nunca mais in the ⋯ (#1409). */
+    neverUndo: 'Toque de novo para desfazer.',
+    /** The ⋯'s way to the card's fold (#1409). */
+    starsOrComment: 'Dar estrelas ou comentar',
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',
@@ -253,13 +258,19 @@ export const BILLBOARD = {
       ]
         .filter((part): part is string => typeof part === 'string')
         .join(' '),
+    /** The acrescentar's only unread part is an exclusion the app
+     * understood (#1411): the button applies it. */
+    understoodFilters: (filters: readonly string[]) =>
+      `Entendi ${quoted(filters)}.`,
+    applyExclusion: (names: readonly string[]) =>
+      `Tirar ${andList(names)} e refazer`,
     editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
     kept: 'Suas marcas ficam salvas neste navegador até você enviar.',
     noScript: 'Para enviar as marcações, ative o JavaScript.',
-    /** What was marked, in a sentence: "1 Trocar, 1 Já vi e estrelas em
-     * 2 filmes". Empty with nothing marked. */
+    /** What was marked, in a sentence: "2 trocados, 1 nunca mais e 1 já
+     * visto" (#1409), "estrelas em 2 filmes". Empty with nothing marked. */
     summary: (
       counts: {
         swap: number
@@ -276,9 +287,9 @@ export const BILLBOARD = {
     ) =>
       andList(
         [
-          counts.swap > 0 && `${counts.swap} Trocar`,
-          counts.never > 0 && `${counts.never} Nunca mais`,
-          counts.seen > 0 && `${counts.seen} Já vi`,
+          counts.swap > 0 && plural(counts.swap, 'trocado', 'trocados'),
+          counts.never > 0 && `${counts.never} nunca mais`,
+          counts.seen > 0 && plural(counts.seen, 'já visto', 'já vistos'),
           (counts.rewatch ?? 0) > 0 && `${counts.rewatch} Reveria`,
           counts.stars > 0 &&
             `estrelas em ${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)}`,

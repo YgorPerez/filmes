@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentProps } from 'react'
+import { useId, useState, type ComponentProps } from 'react'
 import {
   REPORT_CHOICES,
   isFeedbackRefusal,
@@ -44,6 +44,7 @@ import {
 import { FilmTitle } from './kit/film-title'
 import { KitIcon as Icon } from './kit/icon'
 import { BusyLabel } from './kit/busy-label'
+import { Sheet } from './ds/sheet'
 
 type FeedbackScreenProps = {
   session: string
@@ -414,16 +415,16 @@ type SendBarProps = {
 /** The way out, a thumb away as the Cartaz's Enviar: it records, or
  * records the correction (#344). With the JavaScript, the bar's button
  * only asks first (#936): it sits where the thumb rests, and recording
- * closes the Session. Before it, the button posts. While the dialog is
- * open the bar hides, so its velvet does not sit under the dialog's (The
+ * closes the Session. The question is the design system's sheet
+ * (`ds/sheet`, #1423), rising from the bottom as every other one, not a
+ * card of its own in the middle. Before it, the button posts. While the
+ * sheet is open the bar hides, so its velvet does not sit under the dialog's (The
  * One Velvet Rule, #1214). With nothing marked, the button stays off
  * and a line says why (#1358); before the JavaScript, the server's
  * refusal does. */
 function SendBar({ busy, correcting, ready, alone }: SendBarProps) {
   const { form } = FEEDBACK
   const live = useHydrated()
-  const dialog = useRef<HTMLDialogElement>(null)
-  const heading = useId()
   const why = useId()
   const label = correcting ? form.correctSubmit : form.submit
   const [asking, setAsking] = useState(false)
@@ -447,10 +448,7 @@ function SendBar({ busy, correcting, ready, alone }: SendBarProps) {
               variant: 'primary',
               className: 'w-full sm:w-auto',
             })}
-            onClick={() => {
-              dialog.current?.showModal()
-              setAsking(true)
-            }}
+            onClick={() => setAsking(true)}
           >
             <BusyLabel busy={busy} label={label} pending={form.submitting} />
           </button>
@@ -465,31 +463,26 @@ function SendBar({ busy, correcting, ready, alone }: SendBarProps) {
         )}
       </div>
       {live && (
-        <dialog
-          ref={dialog}
-          aria-labelledby={heading}
+        <Sheet
+          open={asking}
           onClose={() => setAsking(false)}
-          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
-        >
-          <div className="flex flex-col gap-lg">
-            <h2 id={heading} className="text-title-m">
-              {correcting ? form.confirmCorrect : form.confirm}
-            </h2>
-            <p className="text-fg-2">
-              {correcting ? form.confirmCorrectLead : form.confirmLead}
-            </p>
+          title={correcting ? form.confirmCorrect : form.confirm}
+          description={correcting ? form.confirmCorrectLead : form.confirmLead}
+          footer={
             <ConfirmButtons
               correcting={correcting}
-              close={() => dialog.current?.close()}
+              close={() => setAsking(false)}
             />
-          </div>
-        </dialog>
+          }
+        >
+          {null}
+        </Sheet>
       )}
     </>
   )
 }
 
-/** Back, or send: both close the dialog. */
+/** Back, or send: both close the sheet. */
 function ConfirmButtons({
   correcting,
   close,
@@ -781,8 +774,8 @@ function ShelfOptions({
             <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-caption font-semibold text-fg-2 [&::-webkit-details-marker]:hidden">
               {FEEDBACK.form.earlierFolded(page.earlier.length)}
               <Icon
-                name="plus"
-                className="size-[18px] transition-transform group-open/earlier:rotate-45 motion-reduce:transition-none"
+                name="chevron"
+                className="size-[18px] transition-[rotate] group-open/earlier:rotate-180 motion-reduce:transition-none"
               />
             </summary>
             <div className="flex flex-col gap-sm pt-sm">{earlier}</div>
@@ -839,7 +832,7 @@ function Reaction({
   const value = kept?.reaction ?? ''
   const hers = own ? keptRating(value) : null
   return (
-    <fieldset className="flex min-w-0 flex-col border-dashed border-line py-lg first:pt-0 not-first:border-t">
+    <fieldset className="flex min-w-0 flex-col border-line py-lg first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
         <span className="flex items-center gap-sm text-title-s">
           <PersonAvatar
@@ -909,13 +902,7 @@ function ReactionPills({
 }) {
   const { form } = FEEDBACK
   const none = (
-    <Option
-      type="radio"
-      name={name}
-      value=""
-      defaultChecked={value === ''}
-      quietDefault
-    >
+    <Option type="radio" name={name} value="" defaultChecked={value === ''}>
       {attendee.owner ? form.noRating : form.none}
     </Option>
   )

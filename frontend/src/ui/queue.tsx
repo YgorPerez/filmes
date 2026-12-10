@@ -181,7 +181,7 @@ function Reprocess() {
     <QueueForm
       action="reprocessar"
       label={QUEUE.reprocess}
-      className="flex flex-col gap-md border-t border-dashed border-rule pt-2xl"
+      className="flex flex-col gap-md border-t border-rule pt-2xl"
     >
       {(busy) => (
         <>
@@ -250,8 +250,9 @@ function BlankTape({ title }: { title: string }) {
   )
 }
 
-/** The Nota each file gave the film (#932): "Nota 8 no Letterboxd" when
- * it is one Pessoa's, else each with her name, "Você" for the viewer. */
+/** The Nota each file gave the film (#932), who first (#1421): "Você
+ * deu 6 · da planilha", "Você" for the viewer and the others by name, and
+ * a CSV's file name after it, quieter. */
 function Ratings({
   item,
   names,
@@ -262,26 +263,26 @@ function Ratings({
   viewer?: string
 }) {
   if (item.ratings.length === 0) return null
-  const one = item.people.length === 1
   return (
-    <ul className="flex flex-col font-display text-row-title">
-      {item.ratings.map(({ person, rating, source }) => (
-        <li key={person}>
-          {/* The source may be a file name: it breaks at its
-              separators only (#1363). */}
-          <Breakable
-            text={QUEUE.rating(
+    <ul className="flex flex-col gap-2xs text-evidence">
+      {item.ratings.map(({ person, rating, source }) => {
+        const file = QUEUE.ratingFile(source)
+        return (
+          <li key={person}>
+            {QUEUE.rating(
               rating,
               source,
-              one
-                ? null
-                : person === viewer
-                  ? QUEUE.you
-                  : (names[person] ?? person),
+              person === viewer ? QUEUE.you : (names[person] ?? person),
             )}
-          />
-        </li>
-      ))}
+            {file !== null && (
+              // A file name breaks at its separators only (#1363).
+              <span className="block text-meta text-ink-2">
+                <Breakable text={file} />
+              </span>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -339,7 +340,7 @@ function Card({
           open={lost || search !== null}
         >
           <FindInCatalog item={item} title={title} search={search} />
-          <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
+          <div className="flex flex-col gap-sm border-t border-rule pt-lg">
             <p className="font-display text-field-label">{QUEUE.link}</p>
             <Confirm id={item.id} title={title} />
           </div>
@@ -350,7 +351,7 @@ function Card({
   )
 }
 
-/** The card's fold: a row under a dashed rule with the drawn +, not a
+/** The card's fold: a row under a rule with the drawn chevron, not a
  * bordered box inside the card (#274, no card in a card). */
 function Fold({
   summary,
@@ -362,10 +363,7 @@ function Fold({
   children: ReactNode
 }) {
   return (
-    <details
-      open={open}
-      className="group/fold border-t border-dashed border-rule pt-xs"
-    >
+    <details open={open} className="group/fold border-t border-rule pt-xs">
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
         <Icon
@@ -382,7 +380,7 @@ function Fold({
  * confirmed with one tap. */
 function Suggestions({ item, first }: { item: QueueEntry; first: boolean }) {
   return (
-    <div className="flex flex-col gap-xs border-t border-dashed border-rule pt-lg">
+    <div className="flex flex-col gap-xs border-t border-rule pt-lg">
       <h3 className="font-display text-label text-ink-2 uppercase">
         {QUEUE.candidates}
       </h3>
@@ -667,7 +665,7 @@ function Discard({ id, title }: { id: string; title: string }) {
       action="descartar"
       id={id}
       label={`${QUEUE.discard}: ${title}`}
-      className="flex flex-col gap-xs border-t border-dashed border-rule pt-lg"
+      className="flex flex-col gap-xs border-t border-rule pt-lg"
     >
       {(busy) => (
         <>

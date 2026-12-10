@@ -39,6 +39,7 @@ export function Section({
   title,
   lead,
   plain = false,
+  titleHidden = false,
   children,
 }: {
   id: string
@@ -47,6 +48,9 @@ export function Section({
   /** No card: a section inside a fold or another card, apart by its
    * heading and the space around it (#272). */
   plain?: boolean
+  /** The heading for the screen reader only: the fold around the
+   * section already shows its name (#1421). */
+  titleHidden?: boolean
   children: ReactNode
 }) {
   return (
@@ -55,7 +59,10 @@ export function Section({
       className={`flex flex-col gap-xl ${plain ? '' : 'rounded-card border border-rule bg-surface p-xl'}`}
     >
       <div className="flex flex-col gap-xs">
-        <h2 id={id} className="font-display text-title">
+        <h2
+          id={id}
+          className={titleHidden ? 'sr-only' : 'font-display text-title'}
+        >
           {title}
         </h2>
         {lead && <p className="text-meta text-ink-2">{lead}</p>}
@@ -464,6 +471,7 @@ export function ActionTextField({
   refusal,
   inputRef,
   onInput,
+  posted = true,
 }: {
   name: string
   label: string
@@ -480,6 +488,10 @@ export function ActionTextField({
   refusal?: string
   inputRef?: Ref<HTMLInputElement>
   onInput?: () => void
+  /** False, the field is only typed in: a hidden field posts `name` from
+   * it (the duration said as "1h40", #1424); a refusal of `name` is still
+   * said under it. */
+  posted?: boolean
 }) {
   const fromForm = useFieldProblem(name)
   const id = useId()
@@ -499,7 +511,7 @@ export function ActionTextField({
         type={type}
         min={min}
         max={max}
-        name={name}
+        name={posted ? name : undefined}
         required={required}
         placeholder={placeholder}
         pattern={pattern}

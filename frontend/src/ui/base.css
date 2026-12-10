@@ -168,15 +168,30 @@
  * so a narrow tape still fits a long word whole ("essencial" at 64px),
  * down to DESIGN.md's floor of 11.5px (#1357; it was 9px), with the word
  * space opened a little: the condensed space all but closes at that size
- * ("O Farolde Areia", #1225). A word too long for the tape breaks with a
- * hyphen (`hyphens-auto` and `lang="pt-BR"` on the title). */
+ * ("O Farolde Areia", #1225). The line breaks only between words, never
+ * inside one ("Oppenheim/er", #1426): the type is a little smaller so a
+ * long word fits, and what the clamp cuts ends in an ellipsis. */
 @utility cover-title {
   padding: min(10px, 8cqi);
-  font-size: clamp(var(--text-overline), 16cqi, var(--text-poster-title));
+  font-size: clamp(var(--text-overline), 13cqi, var(--text-poster-title));
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
   line-height: var(--text-poster-title--line-height);
   font-weight: var(--text-poster-title--font-weight);
   letter-spacing: var(--text-poster-title--letter-spacing);
   word-spacing: 0.12em;
+}
+
+/* The title written on a poster-less vote card: display type on a phone's
+ * card, down to the title size on a small phone's, so its longest word
+ * fits whole between the margins and never breaks inside (#1426). Sized
+ * by the card (the nearest `@container`). */
+@utility card-title {
+  font-size: clamp(var(--text-title-l), 9cqi, var(--text-display));
+  line-height: var(--text-display--line-height);
+  font-weight: var(--text-display--font-weight);
+  letter-spacing: var(--text-display--letter-spacing);
 }
 
 /* One frame across the tabs (#1360): from 900px the bar, the footer and the

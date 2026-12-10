@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 // The rental slip (DESIGN.md, Ficha da última Sessão): `surface` with a 1px
-// `rule`, 12px radius, and a header torn off the rest by a dashed rule (the
+// `rule`, 12px radius, and a header set off from the rest by a rule (the
 // stub). The stub holds the title in Rubik 800 13px capitals `ink-2` with a
 // short aside at the right, or, on a Session's card, its own `head`. A
 // `lead` under the stub says what the slip holds. The screens that sum
@@ -28,7 +28,7 @@ export function Slip({
       className="flex min-w-0 scroll-mt-2xl flex-col gap-lg rounded-card border border-rule bg-surface px-xl pt-2xl pb-xl"
     >
       {stub.head === undefined ? (
-        <header className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs border-b border-dashed border-rule pb-md">
+        <header className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs border-b border-rule pb-md">
           <h2
             id={stub.id}
             className="font-display text-slip-title text-ink-2 uppercase"
@@ -42,9 +42,7 @@ export function Slip({
           )}
         </header>
       ) : (
-        <div className="border-b border-dashed border-rule pb-md">
-          {stub.head}
-        </div>
+        <div className="border-b border-rule pb-md">{stub.head}</div>
       )}
       {lead && <p className="text-meta text-ink-2">{lead}</p>}
       {children}

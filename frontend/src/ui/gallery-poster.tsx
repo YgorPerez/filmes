@@ -42,12 +42,23 @@ type Mark = number | 'seen' | null
 
 /** Her own mark over the poster's foot: neutral, not the app's light
  * (amber) nor a choice to act on (red). At the foot, never the top, where
- * a poster without art sets its title (#1297). */
-export function SeenSeal({ children }: { children: string }) {
+ * a poster without art sets its title (#1297). A phone tile holds only
+ * "✓ 6" on one line (#1426): the check and her Nota; the whole "Já vi ·
+ * 6 de 10" is for a screen reader, and the sheet says it in full. */
+export function SeenSeal({
+  mark,
+  children,
+}: {
+  mark: number | 'seen'
+  children: string
+}) {
   return (
-    <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline text-fg">
+    <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
       <Icon name="check" size={12} />
-      {children}
+      {mark !== 'seen' && (
+        <span aria-hidden="true">{String(mark).replace('.', ',')}</span>
+      )}
+      <span className="sr-only">{children}</span>
     </span>
   )
 }
@@ -319,7 +330,9 @@ export function GalleryPoster({
               open && 'outline-2 outline-offset-2 outline-brand-ink',
             )}
           />
-          {mark !== null && <SeenSeal>{GALLERY.stamp(mark)}</SeenSeal>}
+          {mark !== null && (
+            <SeenSeal mark={mark}>{GALLERY.stamp(mark)}</SeenSeal>
+          )}
           {list !== null && <ListSeal />}
         </div>
         <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">

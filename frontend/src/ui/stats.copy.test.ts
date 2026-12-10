@@ -86,9 +86,9 @@ it('says a language as one says it (#1044)', () => {
   ])
 })
 
-it('says a mean of 0 against the IMDb as “igual” (#1044)', () => {
-  expect(STATS.crowd.lead(3, 0.02, 0.33)).toBe(
-    'Em 3 filmes com Nota e nota do IMDb, a Nota fica igual à do IMDb, em média, e 33% delas acima.',
+it('says a mean of 0 against the IMDb as the same Nota (#1044)', () => {
+  expect(STATS.crowd.lead(null, 0.02, 0.33)).toBe(
+    'Você dá em média a mesma nota que o IMDb; em 33% dos filmes, a sua nota é maior.',
   )
 })
 
@@ -96,8 +96,11 @@ it('signs the difference to the IMDb', () => {
   expect(STATS.crowd.row(8, 7.5, 0.5)).toBe('8 · IMDb 7,5 · +0,5')
   expect(STATS.crowd.row(6, 7.4, -1.4)).toBe('6 · IMDb 7,4 · −1,4')
   expect(STATS.crowd.row(7, 7, 0)).toBe('7 · IMDb 7 · 0')
-  expect(STATS.crowd.lead(1, 0.25, 0.5)).toBe(
-    'Em 1 filme com Nota e nota do IMDb, a Nota fica em média +0,3 da do IMDb, e 50% delas acima.',
+  expect(STATS.crowd.lead(null, 0.25, 0.5)).toBe(
+    'Você dá em média 0,3 a mais que o IMDb; em 50% dos filmes, a sua nota é maior.',
+  )
+  expect(STATS.crowd.lead('Iara', -0.8, 0.18)).toBe(
+    'Iara dá em média 0,8 a menos que o IMDb; em 18% dos filmes, a nota de Iara é maior.',
   )
 })
 

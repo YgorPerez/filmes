@@ -146,7 +146,7 @@ function PosterFace({
           )}
         />
         {mark !== undefined && (
-          <SeenSeal>{GALLERY_RATING.marked(mark)}</SeenSeal>
+          <SeenSeal mark={mark}>{GALLERY_RATING.marked(mark)}</SeenSeal>
         )}
       </span>
       <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
@@ -301,7 +301,7 @@ function Answer({ search }: { search: RatingModeSearch }) {
     search.erro !== undefined
       ? GALLERY_RATING.refusals[search.erro]
       : search.feito !== undefined
-        ? GALLERY_RATING.written(search.feito)
+        ? GALLERY_RATING.written(search.feito, search.vistos)
         : null
   if (text === null) return null
   return (

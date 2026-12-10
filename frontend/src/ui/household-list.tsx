@@ -8,6 +8,7 @@ import { shortDate } from './dates'
 import { TargetField, type Describe } from './film-lookup'
 import { WANTED_COPY } from './household-list.copy'
 import { buttonClass } from './ds/button-class'
+import { RemoveFold } from './remove-fold'
 import { PostForm } from './kit/post-form'
 import { Alert, PlainNotice } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
@@ -30,26 +31,31 @@ function RemoveForm({
   title: string
 }) {
   return (
-    <PostForm
-      action={householdListPath(household)}
-      label={t.removeLabel(title)}
-    >
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value="tirar" />
-          <input type="hidden" name="filme" value={film} />
-          <button
-            type="submit"
-            disabled={busy}
-            aria-label={busy ? undefined : t.removeLabel(title)}
-            // Takes the film off: danger, the one destructive colour (#1366).
-            className={buttonClass({ variant: 'danger' })}
-          >
-            <BusyLabel busy={busy} label={t.remove} pending={t.removing} />
-          </button>
-        </>
-      )}
-    </PostForm>
+    <RemoveFold label={t.remove} what={title}>
+      <PostForm
+        action={householdListPath(household)}
+        label={t.removeLabel(title)}
+      >
+        {(busy) => (
+          <>
+            <input type="hidden" name="acao" value="tirar" />
+            <input type="hidden" name="filme" value={film} />
+            <button
+              type="submit"
+              disabled={busy}
+              // The confirmation is the danger step (#1428).
+              className={buttonClass({ variant: 'danger' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={t.removeLabel(title)}
+                pending={t.removing}
+              />
+            </button>
+          </>
+        )}
+      </PostForm>
+    </RemoveFold>
   )
 }
 
@@ -104,7 +110,7 @@ function AddForm({
     <PostForm
       action={householdListPath(household)}
       label={t.addForm}
-      className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg"
+      className="flex flex-col gap-lg border-t border-rule pt-lg"
     >
       {(busy) => (
         <>

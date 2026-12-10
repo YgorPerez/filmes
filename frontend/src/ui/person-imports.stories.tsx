@@ -222,10 +222,16 @@ export const WithImports: Story = {
         name: PERSON_IMPORTS.title('Quim', false),
       }),
     ).toBeVisible()
-    // After the first import the other sites stay in sight (#932).
+    // One row per source, each opening its own steps (#1421).
+    for (const row of [
+      PERSON_IMPORTS.sources.letterboxd,
+      PERSON_IMPORTS.sources.trakt,
+      PERSON_IMPORTS.sources.other,
+    ])
+      await expect(canvas.getByText(row, { selector: 'summary' })).toBeVisible()
     await expect(
-      canvas.getByRole('heading', { name: PERSON_IMPORTS.other.title }),
-    ).toBeVisible()
+      canvas.getByRole('link', { name: PERSON_IMPORTS.sources.toExport }),
+    ).toHaveAttribute('href', '/pessoas/quim/levar')
   },
 }
 
@@ -254,9 +260,20 @@ export const Own: Story = {
 
 export const NothingYet: Story = { args: { page: EMPTY } }
 
+/** Right after an import: the result and the queue, the sources folded
+ * under "Importar mais" (#1421). */
 export const Imported: Story = {
   args: {
     done: { notice: 'trakt', facts: 3, ratings: 2, seen: 1, outside: 2 },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(PERSON_IMPORTS.sources.more)).toBeVisible()
+    await expect(
+      canvas.queryByText(PERSON_IMPORTS.sources.letterboxd, {
+        selector: 'summary',
+      }),
+    ).not.toBeVisible()
   },
 }
 

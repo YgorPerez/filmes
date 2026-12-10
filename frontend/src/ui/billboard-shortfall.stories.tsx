@@ -4,7 +4,7 @@
 // warning. The Falta is an alert (#1229); the warnings, a polite status.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { ShortfallStrip } from './billboard-shortfall'
+import { SetupStrip, ShortfallStrip } from './billboard-shortfall'
 import { MODEL } from './billboard.fixture'
 
 const meta = {
@@ -73,5 +73,27 @@ export const FullList: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole('alert')).toBeNull()
     await expect(within(canvasElement).queryByRole('status')).toBeNull()
+  },
+}
+
+const NO_KEY =
+  'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
+
+/** A warning about the server's setup is not on top: the strip at the
+ * Cartaz's foot says it (#1407). */
+export const SetupAtTheFoot: Story = {
+  args: { billboard: { ...MODEL, warnings: [NO_KEY] } },
+  render: (args) => (
+    <>
+      <ShortfallStrip {...args} />
+      <SetupStrip {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const statuses = within(canvasElement).getAllByRole('status')
+    await expect(statuses).toHaveLength(1)
+    await expect(statuses[0]).toHaveTextContent(
+      'Capas e sinopses voltam daqui a pouco.',
+    )
   },
 }

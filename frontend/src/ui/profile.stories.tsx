@@ -73,7 +73,7 @@ const herOwnLinks = async (canvasElement: HTMLElement) => {
     within(canvasElement).getByRole('link', { name }).getAttribute('href')
   await expect(href(/^Seu Diário/)).toBe('/diario')
   await expect(href(/^Suas Listas/)).toBe('/listas')
-  await expect(href(/^Perfil público/)).toBe('/meu-gosto?aba=conta#perfil')
+  await expect(href(/^Perfil público/)).toBe('/meu-gosto/conta#perfil')
 }
 
 /** Another's Perfil has none of her own links. */

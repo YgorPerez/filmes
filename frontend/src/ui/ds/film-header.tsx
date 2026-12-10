@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
-import { Icon } from './icons'
 import { Poster } from './poster'
 import { formatNota } from './nota'
 import { Skeleton, SkeletonText } from './skeleton'
@@ -10,8 +9,9 @@ import { Skeleton, SkeletonText } from './skeleton'
 // fit. The poster beside the title block, the title condensed and large,
 // the original title when it differs, a line of facts, then the two Notas
 // as plain numbers with their source (the IMDb's and the one the app
-// predicts for whoever looks). Under it, the actions in one row: one
-// primary, the rest secondary. Then the synopsis, which reads at body size.
+// predicts for whoever looks, "previsto", in amber with no star, #1422).
+// Under it, the actions in one row: one primary, the rest secondary.
+// Then the synopsis, which reads at body size.
 //
 // With a backdrop (#990), the still runs edge to edge behind the top and
 // fades into the room: the one tone transition DESIGN.md allows (The No
@@ -58,11 +58,10 @@ function Score({
       <span
         className={
           mark
-            ? 'inline-flex items-center gap-1 text-title-m text-mark-ink tabular-nums'
+            ? 'text-title-m text-mark-ink tabular-nums'
             : 'text-title-m tabular-nums'
         }
       >
-        {mark && <Icon name="star" size={18} filled />}
         {formatNota(value)}
         {srLabel && <span className="sr-only"> {srLabel}</span>}
       </span>
@@ -122,7 +121,7 @@ function Scores({ film }: { film: FilmHeaderFilm }) {
       {film.predicted != null && (
         <Score
           value={film.predicted}
-          label="pra você"
+          label="previsto"
           srLabel="previsto para você"
           mark
         />

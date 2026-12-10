@@ -13,7 +13,7 @@ import {
   type Outcome,
   type RestoreReport,
 } from '@filmes/engine'
-import { MY_TASTE } from '#/content/paths'
+import { MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import type { RestoreRefusal } from '#/content/my-data-restore'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
@@ -89,7 +89,7 @@ export class PendingRestores {
 const SLIP = '#meus-dados'
 
 const refused = (reason: RestoreRefusal) =>
-  seeOther(`${MY_TASTE}?restauro-erro=${reason}${SLIP}`)
+  seeOther(`${MY_DATA_PAGE}?restauro-erro=${reason}${SLIP}`)
 
 /** The engine's refusal as the page says it. */
 const reasonOf = (outcome: Exclude<Outcome<unknown>, { exitCode: 0 }>) => {
@@ -121,7 +121,7 @@ export async function restoreAction(
     if (zip === null) return refused('expirou')
     const done = await source({ account, zip, dryRun: false, author })
     if (done.exitCode !== 0) return refused(reasonOf(done))
-    return seeOther(`${MY_TASTE}?restauro=feito${SLIP}`)
+    return seeOther(`${MY_DATA_PAGE}?restauro=feito${SLIP}`)
   }
   const file = form.get('pacote')
   if (!(file instanceof File) || file.size === 0) return refused('sem-arquivo')
@@ -129,7 +129,7 @@ export async function restoreAction(
   const preview = await source({ account, zip, dryRun: true, author })
   if (preview.exitCode !== 0) return refused(reasonOf(preview))
   const token = pending.keep(account, zip, preview.output)
-  return seeOther(`${MY_TASTE}?restaurar=${token}${SLIP}`)
+  return seeOther(`${MY_DATA_PAGE}?restaurar=${token}${SLIP}`)
 }
 
 let pending: PendingRestores | undefined

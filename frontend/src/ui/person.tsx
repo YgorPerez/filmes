@@ -18,7 +18,6 @@ import {
   letterboxdCsvPath,
   importsPath,
   QUEUE_PATH,
-  DIARY_PATH,
   RATINGS_PATH,
   statsPath,
 } from '#/content/paths'
@@ -69,7 +68,7 @@ import { PushSettings } from './push-settings'
 import { NameSlip } from './person-name'
 import { ChildAgeSlip } from './person-child-age'
 import { MyTasteTabs } from './my-taste-tabs'
-import { myTastePath, type MyTasteTab } from '#/content/my-taste-tabs'
+import { myTastePath, type MyTastePart } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
 import { buttonClass } from './ds/button-class'
 import { shortDate, weekdayDate } from './dates'
@@ -195,8 +194,9 @@ type PersonScreenProps = {
   banner?: ReactNode
   /** What other screens add at the foot of Meu gosto: Bloqueados (#604). */
   children?: ReactNode
-  /** On Meu gosto, the tab open (#926). */
-  tab?: MyTasteTab
+  /** On Meu gosto, the tab open (#926), or the page Dados or Conta
+   * (#1419). */
+  tab?: MyTastePart
 }
 
 /** `/pessoas/<slug>`, or Meu gosto for the Dono's own. Another Pessoa's
@@ -255,8 +255,10 @@ export function PersonScreen({
         >
           <ActionForms name={shown.name}>
             <EditingItem initial={editing} saved={saved}>
-              <PersonHeader slug={slug} page={shown} own={own} />
-              {own && <MyTasteTabs current={tab} />}
+              <PersonHeader slug={slug} page={shown} own={own} part={tab} />
+              {own && (tab === 'gosto' || tab === 'disse') && (
+                <MyTasteTabs current={tab} />
+              )}
               <PersonColumns
                 slug={slug}
                 page={shown}
@@ -318,8 +320,8 @@ type PersonColumnsProps = {
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
   myData?: ReactNode
   push?: PushSettingsView | null
-  /** Meu gosto's tab (#926). */
-  tab: MyTasteTab
+  /** Meu gosto's tab (#926), or the page Dados or Conta (#1419). */
+  tab: MyTastePart
   /** What Meu gosto's route adds to Conta: Bloqueados (#604). */
   children?: ReactNode
 }
@@ -436,7 +438,7 @@ function PersonColumns({
 const column = 'flex min-w-0 flex-col gap-2xl'
 
 type OwnTabProps = {
-  tab: MyTasteTab
+  tab: MyTastePart
   slug: string
   page: PersonPage
   start?: MyStart
@@ -456,7 +458,7 @@ type OwnTabProps = {
 }
 
 /** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
- * her Favoritos, her shows, her Notas, the open questions and Já vistos,
+ * her Favoritos, her Notas, the open questions and Já vistos,
  * then her Programas. O que você disse: her Vetos, Declarados and Relatos,
  * open, with the way to Como o app escolhe (#1300). Dados e apps: the connector and the steps she skipped, Stremio
  * and her package. Conta: her name, her Perfil, her browsers' Avisos
@@ -496,15 +498,14 @@ function TasteTab({
   taste,
   favorites,
   notes,
-  shows,
   programs,
 }: OwnTabProps) {
+  // Her shows are Hoje's Continuar assistindo, not here too (#1419).
   return (
     <div className={column}>
       <Glance page={page} pending={pending} taste={taste} />
       <Contents page={page} />
       {favorites}
-      {shows}
       {notes}
       <Taste slug={slug} page={page} vetoes={false} />
       {programs}
@@ -628,10 +629,14 @@ function PersonHeader({
   slug,
   page,
   own,
+  part,
 }: {
   slug: string
   page: PersonPage
   own: boolean
+  /** On her own page, the part: Dados and Conta are pages of their own,
+   * with their own title (#1419). */
+  part: MyTastePart
 }) {
   const { spot, notice, refusal } = useContext(PostedAt)
   const text = useAnswerText()
@@ -645,12 +650,14 @@ function PersonHeader({
             alone (#273). */}
         <div className="flex flex-wrap items-center gap-sm">
           <h1 className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
-            {own ? PERSON.myTaste : page.name}
+            {own ? ownTitle(part) : page.name}
           </h1>
           {!own && page.owner && <OwnerTag />}
         </div>
         {own ? (
-          <Meta parts={[PERSON.ownName(page.name, page.aliases)]} />
+          ownTitle(part) === PERSON.myTaste && (
+            <Meta parts={[PERSON.ownName(page.name, page.aliases)]} />
+          )
         ) : (
           <Summary slug={slug} page={page} />
         )}
@@ -665,6 +672,14 @@ function PersonHeader({
     </>
   )
 }
+
+/** Her own page's title: Meu gosto, or the page Dados or Conta (#1419). */
+const ownTitle = (part: MyTastePart) =>
+  part === 'dados'
+    ? PERSON.myDataPage
+    : part === 'conta'
+      ? PERSON.accountPage
+      : PERSON.myTaste
 
 /** After a CSV that did not come, the two downloads again, inside the
  * alert that says so (#276). */
@@ -880,7 +895,7 @@ function notesApart(page: PersonPage, own: boolean) {
   const scale = page.progress?.rated
   if (page.ratings === null || scale === undefined) return undefined
   if (page.ratings.length - scale <= 0) return undefined
-  return PERSON.notes.apart(page.ratings.length, scale, own)
+  return PERSON.notes.apart(page.ratings.length, scale, own ? null : page.name)
 }
 
 /** What her Notas say before the list: no database, none yet, and how far
@@ -920,25 +935,25 @@ function NotesLinks({
 }) {
   const { notes } = PERSON
   const option = buttonClass({ variant: 'secondary' })
-  return (
-    <div className="flex flex-wrap items-center gap-xs">
-      {own && (
-        // An option: the glance's next step is the page's orange button.
+  // Meu gosto keeps only Dar notas (#1419): the Diário, the import and
+  // the Estatísticas are rows of Você.
+  if (own)
+    return (
+      <div className="flex flex-wrap items-center gap-xs">
+        {/* An option: the glance's next step is the page's own button. */}
         <a href={RATINGS_PATH} className={option}>
           {notes.rate}
         </a>
-      )}
-      {!own && page.ratingMode && (
+      </div>
+    )
+  return (
+    <div className="flex flex-wrap items-center gap-xs">
+      {page.ratingMode && (
         <a
           href={ratingModeFor(slug, page.childAge ?? undefined)}
           className={option}
         >
           {notes.ratingMode(page.name)}
-        </a>
-      )}
-      {own && (
-        <a href={DIARY_PATH} className={option}>
-          {notes.diary}
         </a>
       )}
       <a href={importsPath(slug, own)} className={option}>
@@ -1122,7 +1137,7 @@ function Glance({
  * many: the page is long, and the Dono comes for one of them. The Vetos,
  * Declarados and Relatos are in O que você disse (#1300). */
 function Contents({ page }: { page: PersonPage }) {
-  const entries = tasteParts(page).filter(([, , n]) => n > 0)
+  const entries = contentsOf(page)
   if (entries.length === 0) return null
   return (
     <nav aria-label={PERSON.contents}>
@@ -1130,7 +1145,7 @@ function Contents({ page }: { page: PersonPage }) {
         {entries.map(([id, title, n]) => (
           <li key={id}>
             <a
-              href={SAID.has(id) ? myTastePath('disse', id) : `#${id}`}
+              href={id === 'disse' ? myTastePath('disse') : `#${id}`}
               className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
             >
               {title} <span className="text-ink-2 tabular-nums">{n}</span>
@@ -1140,6 +1155,20 @@ function Contents({ page }: { page: PersonPage }) {
       </ul>
     </nav>
   )
+}
+
+/** Gosto's row of what holds something: the fichas of this tab, and
+ * what she said (Vetos, Declarados, Relatos) as one "O que você disse",
+ * the tab they are in (#1419). */
+function contentsOf(page: PersonPage) {
+  const parts = tasteParts(page).filter(([, , n]) => n > 0)
+  const said = parts
+    .filter(([id]) => SAID.has(id))
+    .reduce((sum, [, , n]) => sum + n, 0)
+  const here: (readonly [string, string, number])[] = parts.filter(
+    ([id]) => !SAID.has(id),
+  )
+  return said > 0 ? [...here, ['disse', PERSON.said, said] as const] : here
 }
 
 /** The fichas the Afinar fold holds. */
@@ -1565,8 +1594,9 @@ function StatementItem({
       <span>{PERSON.statementText(s.text)}</span>
       <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
         <span className="inline-flex items-center gap-xs text-meta text-ink-2">
+          {/* The dots, and the Força in words for the screen reader only
+              (DESIGN.md, #1419). */}
           <StrengthMark strength={s.strength} />
-          <span aria-hidden="true">Força {PERSON.strengths[s.strength]}</span>
         </span>
         <StatementTarget s={s} />
         <Meta parts={[...dates(s), PERSON.sourceText(s.source)]} />

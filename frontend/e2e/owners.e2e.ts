@@ -142,10 +142,19 @@ for (const dono of DONOS)
     const id = await openSessionWithLara(page, dono)
 
     // On the Cartaz she is "Você".
-    // In the Já vi group: the Fato popover can name Lara too.
+    // In the Já vi sheet (#1409): the Fato popover can name Lara too.
+    await page
+      .getByRole('article')
+      .first()
+      .getByRole('button', { name: 'Já vi' })
+      .click()
     const first = page.getByRole('group', { name: 'Já vi o filme 1' })
     await expect(first.getByRole('button', { name: 'Você' })).toBeVisible()
     await expect(first.getByRole('button', { name: 'Lara' })).toBeVisible()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Fechar' })
+      .click()
     await snap(page, info, `donos-cartaz-${dono.slug}`)
     await feedbackSpeakingForHerself(page, dono, id)
     await writeOwnTaste(page, dono)
@@ -460,7 +469,7 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
 
 // Você and Meu gosto at 390px (#1098, #1230): Você names each place once
 // (Programas and the Trakt live in Meu gosto, not in rows of their own),
-// the five Meu gosto tabs fit with no edge hidden, and O que você disse
+// Meu gosto's two tabs fit with no edge hidden (#1419), and O que você disse
 // (#1300) scrolls no sideways.
 test(
   'Você and Meu gosto fit a 390px phone',
@@ -478,14 +487,14 @@ test(
     await expect(page.getByRole('link', { name: /Trakt/u })).toHaveCount(1)
     await snap(page, info, 'you-390')
 
-    await page.goto('/meu-gosto?aba=conta')
+    await page.goto('/meu-gosto')
     const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
-    await expect(tabs.getByRole('link', { name: 'Conta' })).toBeInViewport({
-      ratio: 1,
-    })
     await expect(tabs.getByRole('link', { name: 'Gosto' })).toBeInViewport({
       ratio: 1,
     })
+    await expect(tabs.getByRole('link', { name: 'Você disse' })).toBeInViewport(
+      { ratio: 1 },
+    )
     await expect(tabs).not.toHaveAttribute('data-more', /./u)
     await snap(page, info, 'my-taste-tabs-390', tabs)
 

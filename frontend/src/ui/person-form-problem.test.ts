@@ -82,11 +82,11 @@ describe('formProblem', () => {
 
 describe('the Notas count', () => {
   it('says in one line which of her Notas the big number counts (#1098)', () => {
-    expect(PERSON.notes.apart(39, 30, true)).toBe(
+    expect(PERSON.notes.apart(39, 30, null)).toBe(
       '30 notas suas. Outras 9 vieram de conversas e perguntas e não entram na sua escala.',
     )
-    expect(PERSON.notes.apart(2, 1, false)).toBe(
-      '1 nota dela. Outra veio de conversas e perguntas e não entra na escala dela.',
+    expect(PERSON.notes.apart(2, 1, 'Iara')).toBe(
+      '1 nota de Iara. Outra veio de conversas e perguntas e não entra na escala.',
     )
   })
 })

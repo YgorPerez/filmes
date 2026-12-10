@@ -1041,13 +1041,13 @@ describe('her keepers (#518)', () => {
           acao: 'tirar-cuidador',
           cuidador: 'bruno',
         }),
-      ).toBe('/meu-gosto?feito=cuidador-tirado&em=cuidam#cuidam')
+      ).toBe('/meu-gosto/conta?feito=cuidador-tirado&em=cuidam#cuidam')
       expect(
         await send(IARA_OWNER, 'iara', {
           acao: 'tirar-cuidador',
           cuidador: 'bruno',
         }),
-      ).toBe('/meu-gosto?feito=igual&em=cuidam#cuidam')
+      ).toBe('/meu-gosto/conta?feito=igual&em=cuidam#cuidam')
       expect(await personPage('iara', people, IARA_OWNER)).toMatchObject({
         keepers: [],
       })
@@ -1085,7 +1085,7 @@ describe('her name (#926)', () => {
       )
       expect(
         await send(IARA_OWNER, 'iara', { acao: 'renomear', nome: 'Iara M' }),
-      ).toBe('/meu-gosto?feito=gravado&em=nome#nome')
+      ).toBe('/meu-gosto/conta?feito=gravado&em=nome#nome')
       expect(
         await send(IARA_OWNER, 'iara', {
           acao: 'renomear',
@@ -1099,10 +1099,10 @@ describe('her name (#926)', () => {
       })
       expect(
         await send(IARA_OWNER, 'iara', { acao: 'renomear', nome: 'Bruno' }),
-      ).toBe('/meu-gosto?erro=nome-usado&em=nome#nome')
+      ).toBe('/meu-gosto/conta?erro=nome-usado&em=nome#nome')
       expect(
         await send(IARA_OWNER, 'iara', { acao: 'renomear', nome: ' ' }),
-      ).toBe('/meu-gosto?erro=pedido&campo=nome%3Arequired&em=nome#nome')
+      ).toBe('/meu-gosto/conta?erro=pedido&campo=nome%3Arequired&em=nome#nome')
     } finally {
       await engine.dispose()
     }

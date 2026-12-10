@@ -142,7 +142,7 @@ it('offers the films in the shared row, with no id', () => {
   const list = screen.getByRole('listbox')
   const options = within(list).getAllByRole('option')
   expect(options).toHaveLength(2)
-  expect(options[0]?.textContent).toContain('Rui Tavares · 40.000 votos')
+  expect(options[0]?.textContent).toContain('Rui Tavares · 40 mil votos')
   expect(options[1]?.textContent).toContain('Fronteira II')
   expect(list.textContent).not.toMatch(/tt\d+|Q\d+/u)
 })
@@ -159,7 +159,7 @@ it('before the JavaScript, shows each kind with no id, "Usar" only on films', ()
 
   const films = screen.getByRole('heading', { name: 'Filmes' })
     .nextElementSibling as HTMLElement
-  expect(films.textContent).toContain('Rui Tavares · 40.000 votos')
+  expect(films.textContent).toContain('Rui Tavares · 40 mil votos')
   // The cover writes the title too, hidden from the reader (#1225).
   expect(
     within(films).getByText('Fronteira II', { ignore: '[aria-hidden="true"]' }),
@@ -182,7 +182,7 @@ it('links each show to its page (#529)', () => {
   expect(
     within(shows).getByRole('link', { name: 'Estação Norte (2015–)' }),
   ).toHaveProperty('href', expect.stringMatching(/\/serie\/tt9050703$/u))
-  expect(within(shows).getByText('2 temporadas · 9.000 votos')).toBeTruthy()
+  expect(within(shows).getByText('2 temporadas · 9 mil votos')).toBeTruthy()
 })
 
 it('says when nothing matched, and why there is no answer', () => {

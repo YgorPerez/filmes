@@ -91,7 +91,7 @@ export function GuideName({
   problem?: FieldProblem
 }) {
   return (
-    <div className="flex flex-col gap-sm border-b border-dashed border-rule pb-lg">
+    <div className="flex flex-col gap-sm border-b border-rule pb-lg">
       <h3 className="font-display text-row-title">{PERSON_NAME.guide}</h3>
       <p className="text-meta text-ink-2">{PERSON_NAME.guideLead}</p>
       {refusal && refusal !== 'pedido' && (

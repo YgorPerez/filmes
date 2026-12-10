@@ -38,7 +38,14 @@ export async function joinCodeAction(
   if (!fromThisSite(request, origin))
     return new Response('Origem recusada', { status: 403 })
   const client = clientOf(request)
-  if (limit.waiting(client, now)) return seeOther(joinCodeRefusedPath('espera'))
+  const waiting = () => {
+    const left = limit.waitLeft(client, now)
+    return left > 0
+      ? seeOther(joinCodeRefusedPath('espera', Math.ceil(left / 1000)))
+      : null
+  }
+  const before = waiting()
+  if (before) return before
   const typed = field(await request.formData(), 'codigo') ?? ''
   const found = await engine.run(sessionByCode(typed))
   if (found.exitCode !== 0) logEngineError(found)
@@ -53,8 +60,13 @@ export async function joinCodeAction(
     return seeOther(`${pathname}${search}`)
   }
   limit.wrong(client, now)
-  return seeOther(
-    joinCodeRefusedPath(match.status === 'told' ? 'contada' : 'inexistente'),
+  // The wrong code that starts the wait says so at once (#1425), not a
+  // sixth try later.
+  return (
+    waiting() ??
+    seeOther(
+      joinCodeRefusedPath(match.status === 'told' ? 'contada' : 'inexistente'),
+    )
   )
 }
 

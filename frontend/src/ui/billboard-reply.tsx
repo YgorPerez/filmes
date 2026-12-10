@@ -39,10 +39,10 @@ export function SkipToSend() {
 }
 
 /** Enviar: the form's submit, disabled until something is marked
- * (#934). Off, it is a dashed `line-strong` outline on the bar with the
- * explaining text, not a faded velvet: the faded one read at under 3:1
- * (#1091), and the sunken fill that replaced it hardly showed its edge on
- * the raised bar (#1238). */
+ * (#934). Off, it takes the disabled look of every button, the sunken
+ * fill and the quiet text, with a solid `line-strong` edge so it shows on
+ * the raised bar (#1238); a faded velvet read at under 3:1 (#1091), and
+ * the dashed outline that came after was the only dash left (#1423). */
 function SendButton({
   sending = false,
   ready,
@@ -57,7 +57,7 @@ function SendButton({
       disabled={!ready && !sending}
       className={buttonVariants({
         className:
-          'shrink-0 disabled:border-(length:--border-width-stroke) disabled:border-dashed disabled:border-line-strong disabled:bg-raised disabled:text-fg-2 disabled:opacity-100',
+          'shrink-0 disabled:border-(length:--border-width-stroke) disabled:border-line-strong disabled:bg-sunken disabled:text-fg-2 disabled:opacity-100',
       })}
     >
       <BusyLabel busy={sending} label={reply.send} pending={reply.sending} />
@@ -202,13 +202,18 @@ export type Unread = {
    * Editar o pedido filled with them (#1221). */
   filters?: readonly string[]
   editRequest?: string
+  /** What the filters take out ("animação"), when they are all the bar
+   * asks about and only exclude: one tap applies them (#1411). */
+  excluded?: readonly string[]
 }
 
 /** The acrescentar's words the reading did not take: send it as it is,
  * or edit it (#272). A list filter it read goes to the request: Editar o
  * pedido comes filled with it, the way out it leads to (#1221). */
 function Unread({ unread }: { unread: Unread }) {
-  const { filters = [], editRequest } = unread
+  const { filters = [], editRequest, excluded = [] } = unread
+  if (excluded.length > 0)
+    return <Exclusion filters={filters} excluded={excluded} unread={unread} />
   const toRequest = filters.length > 0 && editRequest !== undefined
   return (
     <div role="alert" className="flex flex-col gap-sm py-2xs">
@@ -238,6 +243,44 @@ function Unread({ unread }: { unread: Unread }) {
             {reply.editRequest}
           </a>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** An exclusion understood and nothing else left unread: "Tirar animação
+ * e refazer" applies it, a redo with the films that stay; Corrigir goes
+ * back to the acrescentar (#1411). */
+function Exclusion({
+  filters,
+  excluded,
+  unread,
+}: {
+  filters: readonly string[]
+  excluded: readonly string[]
+  unread: Unread
+}) {
+  return (
+    <div role="alert" className="flex flex-col gap-sm py-2xs">
+      <p className="text-caption text-pretty text-fg">
+        {reply.understoodFilters(filters)}
+      </p>
+      <div className="flex flex-wrap justify-end gap-sm">
+        <button
+          type="button"
+          onClick={unread.onEdit}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {reply.edit}
+        </button>
+        <button
+          type="submit"
+          name="confirmar"
+          value="filtros"
+          className={buttonVariants()}
+        >
+          {reply.applyExclusion(excluded)}
+        </button>
       </div>
     </div>
   )

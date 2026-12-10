@@ -77,7 +77,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     await snap(anonymous, info, 'profile-public')
 
     // She closes it on Meu gosto.
-    await page.goto('/meu-gosto?aba=conta')
+    await page.goto('/meu-gosto/conta')
     const toggle = page.getByRole('switch', { name: 'Perfil público' })
     await expect(toggle).toBeChecked()
     await snap(
@@ -92,9 +92,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
       notice(page).filter({ hasText: 'Seu Perfil está fechado' }),
     ).toBeVisible()
     // It stays on the Conta tab (#1041).
-    await expect(page).toHaveURL(
-      /\/meu-gosto\?aba=conta&perfil=fechado#perfil$/,
-    )
+    await expect(page).toHaveURL(/\/meu-gosto\/conta\?perfil=fechado#perfil$/)
     await expect(
       page.getByRole('switch', { name: 'Perfil público' }),
     ).not.toBeChecked()
@@ -124,7 +122,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
   } finally {
     await visitor.close()
     // Opened again, as a retry expects to find it.
-    await page.goto('/meu-gosto?aba=conta')
+    await page.goto('/meu-gosto/conta')
     const toggle = page.getByRole('switch', { name: 'Perfil público' })
     if ((await toggle.getAttribute('aria-checked')) === 'false') {
       await toggle.click()

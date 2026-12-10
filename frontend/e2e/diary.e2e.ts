@@ -1,5 +1,5 @@
 // The Diário (#593), over the build and on the fixture copy: a Dono opens it
-// from Meu gosto, registers a film with a Nota and a Resenha, sees it in the
+// from Você, registers a film with a Nota and a Resenha, sees it in the
 // list, edits it and removes it. Each project logs in as a Dono of its own,
 // so the phone's Diário and the desktop's never meet on the shared server.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
@@ -10,6 +10,7 @@ import {
   expect,
   loginAs,
   notice,
+  openVia,
   section,
   snap,
   test,
@@ -24,9 +25,8 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   await addOwner(`Diário ${info.project.name}`, email)
   await loginAs(page, email)
 
-  await page.goto('/meu-gosto')
-  await snap(page, info, 'meu-gosto-notas', section(page, 'Notas'))
-  await page.getByRole('link', { name: 'Diário', exact: true }).click()
+  // The Diário is a row of Você, not a button of Meu gosto (#1419).
+  await openVia(page, 'Você', 'Diário')
   await expect(page).toHaveURL(/\/diario$/)
   await expect(entries(page)).toContainText('Nenhuma entrada ainda.')
   // Imports live in Meu gosto, not in the Diário (#1108).

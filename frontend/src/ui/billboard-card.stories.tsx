@@ -203,15 +203,16 @@ export const SwappedByStars: Story = {
   },
 }
 
-/** The Dono's Nunca mais turned the Trocar on, and the line under the
- * buttons says why (#400). */
+/** The Dono's Nunca mais, the first item of the card's ⋯ (#1409), turned
+ * the Trocar on, and the line under the buttons says why (#400). */
 export const NeverAgain: Story = {
   args: { marks: { ...NO_MARKS, swap: true, swapWhy: 'never', never: true } },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByLabelText(/^Mais opções para /u))
     await expect(
-      canvas.getByRole('button', { name: 'Nunca mais' }),
+      canvas.getByRole('button', { name: /^Nunca mais/u }),
     ).toHaveAttribute('aria-pressed', 'true')
     await expect(canvas.getByText(/^Trocar marcado: nunca mais/u)).toBeVisible()
   },
@@ -453,7 +454,6 @@ export const ManyPresentes: Story = {
     film: {
       ...FILM,
       withoutFact: ['quim'],
-      coverage: 'motivo para 5 dos 6',
       predictedRatings: [
         { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
         { person: 'iara', value: 10, text: '10,0', raters: 3 },
@@ -473,6 +473,80 @@ export const ManyPresentes: Story = {
       await expect(box.left).toBeGreaterThanOrEqual(card.left)
       await expect(box.right).toBeLessThanOrEqual(card.right)
     }
+  },
+}
+
+/** Three Presentes (#1405): Bruno's only line weighs against it, Iara
+ * has a reason and Teo only a Nota prevista. Each has a row, Teo's "sem
+ * fato", and the count counts Iara alone. */
+export const ThreePresentes: Story = {
+  args: {
+    people: [BRUNO!, IARA!, MORE[3]!],
+    film: {
+      ...FILM,
+      lines: [
+        {
+          people: ['iara'],
+          strength: 'strong',
+          text: 'deu 10 de 10 a Maré Baixa',
+          source: null,
+          against: false,
+        },
+        {
+          people: ['bruno'],
+          strength: 'strong',
+          text: 'já viu',
+          source: 'Letterboxd do Bruno',
+          against: true,
+        },
+      ],
+      withoutFact: ['teo'],
+      seen: ['bruno'],
+      predictedRatings: [
+        { person: 'iara', value: 8.31, text: '8,3', raters: 12 },
+        { person: 'teo', value: 7.06, text: '7,1', raters: 4 },
+      ],
+    },
+  },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const rows = within(
+      canvas.getByRole('list', { name: 'Por que cada um vai gostar' }),
+    ).getAllByRole('listitem')
+    await expect(rows).toHaveLength(3)
+    await expect(
+      canvas.getByText('Teo: sem fato sobre este filme'),
+    ).toBeVisible()
+    await expect(canvas.getByText('motivo para 1 de 3')).toBeVisible()
+  },
+}
+
+/** A Presente alone (#1405): "Por que você vai gostar", with no count. */
+export const Alone: Story = {
+  args: {
+    people: [BRUNO!],
+    film: {
+      ...FILM,
+      lines: [
+        {
+          people: ['bruno'],
+          strength: 'strong',
+          text: 'deu 10 de 10 a Maré Baixa',
+          source: null,
+          against: false,
+        },
+      ],
+      predictedRatings: [
+        { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
+      ],
+    },
+  },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Por que você vai gostar')).toBeVisible()
+    await expect(canvas.queryByText(/^motivo para/)).toBeNull()
   },
 }
 
@@ -521,26 +595,52 @@ export const SeenBeforeByTwo: Story = {
   },
 }
 
-/** Four Presentes: the Já vi row keeps the shape of three, the label,
- * Todos, then the names (#272). On a phone the group takes the line under
- * Trocar; no name is clipped and nothing scrolls sideways (#1218). */
+/** Four Presentes: the card's actions stay in one row, Trocar, "Já vi ▾"
+ * and the ⋯ (#1409), inside the card on a phone; "Já vi ▾" opens the
+ * sheet with Todos first, then each name (#272). */
 export const FourPresentes: Story = {
   args: { people: [BRUNO!, IARA!, ...MORE.slice(2)] },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const all = canvas.getByRole('button', { name: 'Todos' })
-    const you = canvas.getByRole('button', { name: 'Você' })
-    const a = all.getBoundingClientRect()
-    const b = you.getBoundingClientRect()
-    await expect(a.top).toBe(b.top)
-    await expect(a.left).toBeLessThan(b.left)
+    const row = [
+      canvas.getByRole('button', { name: 'Trocar' }),
+      canvas.getByRole('button', { name: 'Já vi' }),
+      canvas.getByLabelText(/^Mais opções para /u),
+    ].map((el) => el.getBoundingClientRect())
     const card = canvasElement.querySelector('article')!.getBoundingClientRect()
-    for (const name of ['Trocar', 'Todos', 'Você', 'Iara', 'Quim', 'Teo']) {
-      const box = canvas.getByRole('button', { name }).getBoundingClientRect()
+    for (const box of row) {
+      await expect(Math.abs(box.top - row[0]!.top)).toBeLessThan(4)
       await expect(box.left).toBeGreaterThanOrEqual(card.left)
       await expect(box.right).toBeLessThanOrEqual(card.right)
     }
+    await userEvent.click(canvas.getByRole('button', { name: 'Já vi' }))
+    const sheet = within(canvas.getByRole('dialog'))
+    const names = sheet.getAllByRole('button', { pressed: false })
+    await expect(names.map((b) => b.textContent)).toEqual([
+      'Todos',
+      'Você',
+      'Iara',
+      'Quim',
+      'Teo',
+    ])
+  },
+}
+
+/** A film that came in with this version: NOVO on the title's row, before
+ * the title, clear of the poster (#1409). */
+export const NewOnTitle: Story = {
+  args: { film: { ...FILM, new: true } },
+  render: (args) => <Marked {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const sticker = canvas.getByText('novo').getBoundingClientRect()
+    const title = canvas.getByRole('heading').getBoundingClientRect()
+    const poster = canvasElement
+      .querySelector('article > div')!
+      .getBoundingClientRect()
+    await expect(sticker.left).toBeGreaterThanOrEqual(poster.right)
+    await expect(sticker.right).toBeLessThanOrEqual(title.left)
   },
 }
 
