@@ -103,8 +103,8 @@ const nameAndTiles = async (canvasElement: HTMLElement) => {
     }),
   ).toBeTruthy()
   await expect(
-    screen.getByRole('link', { name: 'Sessões' }).getAttribute('href'),
-  ).toBe('/sessoes')
+    screen.getByRole('link', { name: 'Você' }).getAttribute('href'),
+  ).toBe('/voce')
   for (const [value, label] of [
     ['4', 'Sessões'],
     ['3', 'contadas'],

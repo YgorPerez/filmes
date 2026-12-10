@@ -1,6 +1,6 @@
 import type { GroupChosenFilm, GroupStats } from '@filmes/engine'
 import { groupYearInReviewPath } from '#/content/paths'
-import { sessionPath, SESSIONS_PATH } from '#/content/session-paths'
+import { sessionPath } from '#/content/session-paths'
 import type { GroupStatsPage } from '#/platform/group-stats'
 import { shortDate } from './dates'
 import { BarList } from './kit/bar-list'
@@ -16,6 +16,8 @@ import { NewSessionLink } from './session-parts'
 import { capitalized, GROUP_STATS, percent, YOU } from './group-stats.copy'
 import { membersOf, nameIn, type Member } from './group-members'
 import { GROUP_YEAR_IN_REVIEW } from './group-year-in-review.copy'
+import { useBack } from './came-from'
+import { YOU_BACK } from './tab-landings.copy'
 
 // A group's Estatísticas (#623, map #586), at `/estatisticas/grupo?p=a,b`:
 // over the Sessions every Pessoa asked was in, the tiles (Sessions, told,
@@ -42,11 +44,14 @@ export function GroupStatsScreen({
     viewer,
   )
   const names = viewerFirst(members, viewer)
+  // Where she came from (a Pessoa, a Casa, the Compatibilidade), else
+  // Você, the tab the page is under (#1039, #1372).
+  const back = useBack(YOU_BACK)
   return (
     <Screen
       title={GROUP_STATS.title(names)}
       lead={GROUP_STATS.lead(names)}
-      back={{ href: SESSIONS_PATH, label: GROUP_STATS.back }}
+      back={back}
       wide
     >
       {page && (

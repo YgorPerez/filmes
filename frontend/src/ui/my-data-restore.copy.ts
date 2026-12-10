@@ -32,7 +32,7 @@ export const MY_DATA_RESTORE = {
   ignored: {
     title: 'Fica de fora',
     sessions: (n: number) =>
-      `${count('Sessão', 'Sessões')(n)}: ${n === 1 ? 'tem' : 'têm'} outras pessoas, e o gosto delas não vira o seu.`,
+      `${count('Sessão', 'Sessões')(n)}: Sessões não voltam num pacote.`,
     people: (n: number) =>
       `${count('Pessoa de que você cuidava', 'Pessoas de que você cuidava')(n)}: o gosto de cada uma é dela, não seu.`,
     mine: (diary: number, lists: number) =>

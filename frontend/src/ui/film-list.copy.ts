@@ -8,7 +8,9 @@ export const FILM_LIST = {
   films,
   ranked: 'numerada',
   private: 'privada',
-  by: 'Lista de',
+  /** The way back names where it goes, her Perfil (#1372). */
+  back: (name: string | null) =>
+    name === null ? 'Seu Perfil' : `Perfil de ${name}`,
   empty: 'Nenhum filme nesta Lista ainda.',
   emptyHint: 'Os filmes aparecem aqui quando entrarem na Lista.',
   position: (n: number) => `${n}º`,
