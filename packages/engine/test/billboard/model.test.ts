@@ -10,6 +10,7 @@ import {
   billboard,
   billboardModel,
   billboardPeople,
+  chosenReactions,
   filmDetails,
   parseYaml,
   personSeen,
@@ -1022,6 +1023,34 @@ describe('the closed Cartaz (#264)', () => {
     expect(
       model.films.filter((f) => f.reactions !== undefined).map((f) => f.id),
     ).toEqual([film.id])
+  })
+
+  test('chosenReactions gives the same lines without the cards (#1459)', async () => {
+    const fixture = useFixture()
+    const { id, film } = await closed(fixture, {
+      ratings: ['bruno=3'],
+      reports: ['teo=gostou'],
+    })
+
+    const model = await fixture.ok(billboardModel({ session: id }))
+    const lines = await fixture.ok(chosenReactions({ session: id }))
+
+    expect(lines).toEqual(model.films.find((f) => f.id === film.id)?.reactions)
+    expect(lines?.map((r) => [r.person, r.predicted, r.rating])).toEqual([
+      ['bruno', '8,8', '6'],
+      ['teo', null, null],
+    ])
+  })
+
+  test('chosenReactions is null while open and for "não vimos nada"', async () => {
+    const fixture = useFixture()
+    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+    const id = session.session.id
+    const open = await fixture.ok(chosenReactions({ session: id }))
+    await fixture.ok(recordFeedback({ session: id, film: null }))
+    const none = await fixture.ok(chosenReactions({ session: id }))
+
+    expect([open, none]).toEqual([null, null])
   })
 
   test('a Presente with neither a Nota prevista nor a Reação is left out', async () => {
