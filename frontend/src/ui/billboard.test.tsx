@@ -186,6 +186,35 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     )
   })
 
+  it('the toast goes with her next send, and the line stays (#1286)', () => {
+    const post = { onSubmit: () => {}, busy: false, sending: false }
+    const { rerender } = render(
+      <Billboard billboard={MODEL} justSent post={post} />,
+    )
+    expect(screen.getByRole('button', { name: 'Fechar aviso' })).toBeTruthy()
+    rerender(
+      <Billboard billboard={MODEL} justSent post={{ ...post, busy: true }} />,
+    )
+    rerender(<Billboard billboard={MODEL} justSent post={post} />)
+    expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
+    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
+  })
+
+  it('the toast that closes with the focus in it hands the focus to the Refeito line (#1286)', () => {
+    render(<Billboard billboard={MODEL} justSent />)
+    expect(document.activeElement?.getAttribute('role')).toBe('status')
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar aviso' }))
+    expect(screen.queryByRole('status', { name: '' })).toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement?.textContent).toMatch(/^Refeito:/)
+  })
+
+  it('a send that made no new version says no Refeito (#1286)', () => {
+    render(<Billboard billboard={MODEL} justSent since={MODEL.version} />)
+    expect(screen.queryByText(/^Refeito:/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
+  })
+
   it('before the script, the line says Refeito and no toast does (#1217)', () => {
     const html = renderToString(<Billboard billboard={MODEL} justSent />)
     expect(html.match(/Refeito:/g)).toHaveLength(1)
