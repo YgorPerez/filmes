@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readAdjustmentPreview } from '#/content/adjustment-preview'
 import { readQueue } from '#/content/imports'
 import { moderationSearch } from '#/content/moderation-form'
 import {
@@ -37,7 +36,7 @@ import { pendingShape } from '#/ui/page-pending'
 
 // Meu gosto: the logged-in Dono's own Pessoa page (map #218), in five tabs
 // (#926): Gosto (her glance, Favoritos, Notas, taste and Programas),
-// Ajustes (her Ajustes, Declarados and Relatos, #1044), Dados e apps (the connector and the setup guide's leftovers,
+// O que você disse (her Vetos, Declarados and Relatos, #1300), Dados e apps (the connector and the setup guide's leftovers,
 // Stremio, "Seus dados" with its download, #605, and restore, #642),
 // Avisos (#582) and Conta (her name, her Perfil's switch, #594, who keeps
 // her, whom she blocks, #604, and Excluir minha conta). Each tab loads only
@@ -93,8 +92,8 @@ async function loadTab(tab: MyTasteTab, person: string, restaurar?: string) {
       ])
       return { ...none, start, stremio, restore }
     }
-    // Her Ajustes, Declarados and Relatos are in her page (#1044).
-    case 'afinar':
+    // Her Vetos, Declarados and Relatos are in her page (#1300).
+    case 'disse':
       return none
     case 'avisos':
       return { ...none, push: await readPushSettings() }
@@ -200,9 +199,6 @@ function MyTasteRoute() {
           panel={stremio}
           answer={search.stremio}
         />
-      }
-      previewAdjustment={(link, level) =>
-        readAdjustmentPreview({ data: { person: owner.person, link, level } })
       }
       myData={
         <MyDataDownload>

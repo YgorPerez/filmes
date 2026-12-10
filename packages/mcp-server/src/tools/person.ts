@@ -1,10 +1,9 @@
 import { Effect } from 'effect'
 import {
+  choiceSettings,
+  choiceSettingsSet,
   EDITABLE,
-  LEVELS,
-  LINKS,
   markEpisodes,
-  personAdjust,
   personCreate,
   personEdit,
   personQuestions,
@@ -36,7 +35,8 @@ const ACTIONS = [
   'report',
   'veto',
   'seen',
-  'adjust',
+  'settings',
+  'set_settings',
   'skip',
   'questions',
   'remove',
@@ -60,7 +60,8 @@ const NEEDS: Readonly<Record<(typeof ACTIONS)[number], readonly string[]>> = {
   report: ['person', 'text'],
   veto: ['person', 'text'],
   seen: ['person', 'film'],
-  adjust: ['person', 'link', 'level'],
+  settings: ['person'],
+  set_settings: ['person', 'settings'],
   skip: ['person', 'text'],
   questions: ['person'],
   remove: ['person', 'remove'],
@@ -128,7 +129,7 @@ const input = z.object({
     .enum(ACTIONS)
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
-        'adjust (ajustar), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
+        'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
         'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
         'program_restore (restaurar os Programas fixos), ' +
@@ -202,17 +203,13 @@ const input = z.object({
   source: word('fonte')
     .optional()
     .describe('state, report, seen: de onde veio, ex.: "questionário"'),
-  link: z
-    .enum(LINKS)
+  settings: z
+    .record(z.string(), z.record(z.string(), z.number()))
     .optional()
     .describe(
-      'adjust: o elo, director (diretor), writer (roteiro), cast (elenco), series (série), genre (gênero), cinematography (fotografia), producer (produtor) ou creator (criador de série)',
-    ),
-  level: z
-    .enum(LEVELS)
-    .optional()
-    .describe(
-      'adjust: none (nada), low (pouco), high (muito); normal desfaz o Ajuste',
+      'set_settings: Como o app escolhe inteiro, como `settings` o devolve: film e show ({min_rating, min_votes}), ' +
+        'links (o peso de cada elo: director, writer, cast, cinematography, producer, series, creator, genre) e ' +
+        'bonuses (imdb_rating, awards, curated_lists, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
     ),
   date: z
     .string()
@@ -388,13 +385,13 @@ const run = (i: Input) =>
           source: i.source,
           ...dated,
         })
-      case 'adjust':
-        return yield* personAdjust({
+      case 'settings':
+        return yield* choiceSettings({ person })
+      case 'set_settings':
+        return yield* choiceSettingsSet({
           author,
           person,
-          link: i.link!,
-          level: i.level!,
-          ...dated,
+          settings: i.settings!,
         })
       case 'skip':
         return yield* personSkip({
@@ -476,15 +473,16 @@ export default defineTool({
   },
   description:
     'As Pessoas no repo de dados e o gosto delas. create: nome, apelidos, slug, owner (Dono) com o email do Google dele. view: tudo o que se sabe da ' +
-    'Pessoa (Vetos, Ajustes, Declarados, Relatos com Força, Já vistos, Notas, perguntas abertas, imports). ' +
+    'Pessoa (Vetos, Declarados, Relatos com Força, Já vistos, Notas, perguntas abertas, imports). ' +
     'state (Declarado): o que a própria Pessoa disse do gosto dela; report (Relato): o que o Dono sabe do gosto de outra ' +
     'Pessoa; veto: um tipo de filme que ela nunca vê. Alvo por ID: film (tt...) ou entity (Q... de diretor, ator ou gênero). ' +
     'Sobre um filme, reaction love vira Nota 5 e hate vira Nota 1. Sem alvo, o texto fica guardado mas não muda a ordem. ' +
     'O Veto precisa de alvo: film, entity ou group (silly_comedy para "não quer comédia boba", slow para "nada lento", violent para "nada violento"). ' +
     'seen: a Pessoa já viu o filme; com rating, grava também a Nota (de 0,5 a 5, ou de 1 a 10 escrita "8/10"). ' +
-    'adjust: quanto um elo do caminho de conteúdo pesa para a Pessoa ("pra ele ator não importa" é link cast, level none); ' +
-    'none tira as Evidências do elo, low vale metade e desce a Força um nível, high vale 1,5 vez, normal desfaz; o ' +
-    'Declarado sobre um ator ou diretor nomeado continua valendo. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
+    'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
+    'set_settings: grava Como o app escolhe inteiro; o peso de um elo ("pra ele ator não importa" é links.cast 0) vale só ' +
+    'para as Evidências dela, também em grupo: 0 é Não conta, metade do padrão é Menos, 1,5 vez é Mais, 2 vezes Bem mais; ' +
+    'o Declarado sobre um ator ou diretor nomeado continua valendo. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
     '(text, com o assunto em entity ou group quando houver); pulada de novo, soma e, na segunda vez, sai (dropped: true). ' +
     'questions: as perguntas abertas. remove: tira um item gravado por engano (remove.kind e remove.id, o factId que view ' +
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +

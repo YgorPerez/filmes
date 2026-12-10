@@ -1,5 +1,6 @@
-// The preview of an Ajuste (#544): the Pessoa's solo top list now and with
-// the new level, the films that enter or leave marked, and nothing written.
+// The preview of an elo weight (#544, #1300): the Pessoa's solo top list
+// now and with the new weight, the films that enter or leave marked, and
+// nothing written.
 //
 // In the fixture (see its LEIAME), Voo Noturno reaches Bruno only through
 // Rita Lobo in the cast; it is 13th in her solo list, and without the cast
@@ -7,31 +8,27 @@
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
-  personAdjust,
-  previewAdjustment,
-  type AdjustmentPreview,
+  choiceSettings,
+  choiceSettingsSet,
+  previewLinkWeight,
+  type LinkWeightPreview,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 
-const titles = (films: AdjustmentPreview['now']) => films.map((f) => f.title)
+const titles = (films: LinkWeightPreview['now']) => films.map((f) => f.title)
 
-describe('previewing an Ajuste', () => {
-  test('cast → none drops a film carried only by a cast link', async () => {
+describe('previewing an elo weight', () => {
+  test('cast at Não conta drops a film carried only by a cast link', async () => {
     const fixture = useFixture()
     const preview = await fixture.ok(
-      previewAdjustment({
-        person: 'bruno',
-        link: 'cast',
-        level: 'none',
-        count: 13,
-      }),
+      previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0, count: 13 }),
     )
 
     expect(preview).toMatchObject({
       person: 'bruno',
       link: 'cast',
-      from: 'normal',
-      level: 'none',
+      from: 0.5,
+      weight: 0,
     })
     expect(titles(preview.now)).toContain('Voo Noturno')
     expect(titles(preview.after)).not.toContain('Voo Noturno')
@@ -43,39 +40,39 @@ describe('previewing an Ajuste', () => {
     )
   })
 
-  test('writes nothing: the Ajuste stays as it was', async () => {
+  test('writes nothing: her weight stays as it was', async () => {
     const fixture = useFixture()
     await fixture.ok(
-      previewAdjustment({ person: 'bruno', link: 'cast', level: 'none' }),
+      previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0 }),
     )
 
-    // Recording `none` now is a new Ajuste, so the preview did not.
     expect(
-      await fixture.ok(
-        personAdjust({ person: 'bruno', link: 'cast', level: 'none' }),
-      ),
-    ).toMatchObject({ new: true })
+      (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
+    ).toEqual({})
   })
 
   test('a solo top 10 by default', async () => {
     const preview = await useFixture().ok(
-      previewAdjustment({ person: 'bruno', link: 'cast', level: 'high' }),
+      previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0.75 }),
     )
 
     expect(preview.now).toHaveLength(10)
     expect(preview.after).toHaveLength(10)
   })
 
-  test('the level she already has changes nothing', async () => {
+  test('the weight she already has changes nothing', async () => {
     const fixture = useFixture()
     await fixture.ok(
-      personAdjust({ person: 'bruno', link: 'cast', level: 'low' }),
+      choiceSettingsSet({
+        person: 'bruno',
+        settings: { links: { cast: 0.25 } },
+      }),
     )
     const preview = await fixture.ok(
-      previewAdjustment({ person: 'bruno', link: 'cast', level: 'low' }),
+      previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0.25 }),
     )
 
-    expect(preview.from).toBe('low')
+    expect(preview.from).toBe(0.25)
     expect(titles(preview.after)).toEqual(titles(preview.now))
     expect(
       [...preview.now, ...preview.after].every((f) => f.change === null),

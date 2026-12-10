@@ -101,18 +101,19 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   )
 }
 
-/** Meu gosto's Ajustes tab, with the Ajustes, Declarados and Relatos. */
+/** Meu gosto's O que você disse tab, with the Vetos, Declarados and
+ * Relatos (#1300). */
 const ownRefine = (page: Page) =>
   page
     .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Ajustes' })
+    .getByRole('link', { name: 'O que você disse' })
     .click()
 
 async function writeOwnTaste(page: Page, dono: Dono) {
   // Taste on her own page, Meu gosto.
   await page.goto(`/pessoas/${dono.slug}`)
   await expect(page).toHaveURL(/\/meu-gosto$/)
-  // Declarados is in the Ajustes tab (#1044).
+  // Declarados is in the O que você disse tab (#1300).
   await ownRefine(page)
   const area = section(page, 'Declarados')
   await area.getByText('Acrescentar Declarado', { exact: true }).click()
@@ -190,7 +191,7 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
 
   // On Vera's, a Dono too, he tells what he saw her like.
   await bruno.goto('/pessoas/vera')
-  // On another Pessoa's page, the Ajustes, Declarados and Relatos fold.
+  // On another Pessoa's page, the Declarados and Relatos fold.
   await bruno.locator('#afinar > summary').click()
   const told = section(bruno, 'Relatos')
   await told.getByText('Acrescentar Relato', { exact: true }).click()
@@ -318,7 +319,7 @@ test('the admin gives a Pessoa access and takes it away', async ({
   await addPerson('Odete')
   await loginAs(page, 'bruno@example.org')
   await page.goto('/pessoas/odete')
-  // Acesso is in the Ajustes fold (#273, #1044).
+  // Acesso is in the Afinar fold (#273, #1044).
   await page.locator('#afinar > summary').click()
   const access = section(page, 'Acesso')
   await expect(access).toContainText('Sem acesso.')
@@ -348,7 +349,7 @@ test("the admin's own page offers no way out", async ({ page }, info) => {
   makeBrunoAdmin()
   await loginAs(page, 'bruno@example.org')
   await page.goto('/pessoas/bruno')
-  // Her own page has no Acesso at all (#273), even in the Ajustes tab.
+  // Her own page has no Acesso at all (#273), even in the O que você disse tab.
   await ownRefine(page)
   await expect(section(page, 'Acesso')).toHaveCount(0)
   await expect(
@@ -424,9 +425,9 @@ test('a Dona edits and excludes the app’s Programas, and restores them', async
 })
 
 // Você and Meu gosto at 390px (#1098, #1230): Você names each place once
-// (Programas, Ajustes and the Trakt live in Meu gosto, not in rows of their
-// own), the five Meu gosto tabs fit with no edge hidden, and each level of
-// an Ajuste keeps its name on one line.
+// (Programas and the Trakt live in Meu gosto, not in rows of their own),
+// the five Meu gosto tabs fit with no edge hidden, and O que você disse
+// (#1300) scrolls no sideways.
 test(
   'Você and Meu gosto fit a 390px phone',
   { tag: '@layout' },
@@ -454,21 +455,12 @@ test(
     await expect(tabs).not.toHaveAttribute('data-more', /./u)
     await snap(page, info, 'my-taste-tabs-390', tabs)
 
-    await page.goto('/meu-gosto?aba=afinar')
-    const none = page.getByText('Não conta', { exact: true }).first()
-    // Marked, bold and ringed, it wrapped (#1098): one line, one text box.
-    await none.click()
-    await expect(page.getByRole('button', { name: 'Cancelar' })).toBeVisible()
-    const lines = await none.evaluate((el) => {
-      const range = document.createRange()
-      range.selectNodeContents(el)
-      return range.getClientRects().length
-    })
-    expect(lines).toBe(1)
+    await page.goto('/meu-gosto?aba=disse')
+    await expect(page.getByRole('region', { name: 'Vetos' })).toBeVisible()
     const page390 = await page.evaluate(
       () => document.documentElement.scrollWidth,
     )
     expect(page390).toBeLessThanOrEqual(390)
-    await snap(page, info, 'adjustments-390')
+    await snap(page, info, 'said-390')
   },
 )

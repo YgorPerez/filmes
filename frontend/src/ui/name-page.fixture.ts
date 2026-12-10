@@ -71,7 +71,7 @@ export const NAME_PAGE_SAMPLE: NamePage = {
   ],
   viewer: {
     person: 'bruno',
-    adjustments: [{ role: 'director', level: 'high' }],
+    links: [{ role: 'director', factor: 1.5 }],
     statements: [
       { text: 'adoro os filmes dela', date: '2026-11-02', source: 'conversa' },
     ],

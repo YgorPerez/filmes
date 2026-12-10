@@ -2,7 +2,7 @@
 // newest first, with the viewer's own mark on each and what she said of
 // the name.
 import { expect, test } from 'vite-plus/test'
-import { namePage, personAdjust, personState } from '../src/index.ts'
+import { choiceSettingsSet, namePage, personState } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
 
 test('a director’s films, newest first, with the Catálogo’s data', async () => {
@@ -69,18 +69,19 @@ test('the viewer’s Nota and Já visto on each film', async () => {
   expect(marks.get('tt9000105')).toEqual({ rating: null, seen: false })
   expect(page.viewer).toEqual({
     person: 'bruno',
-    adjustments: [],
+    links: [],
     statements: [],
   })
 })
 
-test('the viewer’s Ajuste on the name’s roles and her Declarado on it', async () => {
+test('the viewer’s elo weight on the name’s roles and her Declarado on it', async () => {
   const fixture = useFixture()
+  // Helena Prado directs; the cast weight is not one of her roles here.
   await fixture.ok(
-    personAdjust({ person: 'bruno', link: 'director', level: 'high' }),
-  )
-  await fixture.ok(
-    personAdjust({ person: 'bruno', link: 'cast', level: 'none' }),
+    choiceSettingsSet({
+      person: 'bruno',
+      settings: { links: { director: 1.5, cast: 0 } },
+    }),
   )
   await fixture.ok(
     personState({
@@ -97,7 +98,7 @@ test('the viewer’s Ajuste on the name’s roles and her Declarado on it', asyn
 
   expect(page.viewer).toEqual({
     person: 'bruno',
-    adjustments: [{ role: 'director', level: 'high' }],
+    links: [{ role: 'director', factor: 1.5 }],
     statements: [
       { text: 'adoro os filmes dela', date: '2026-11-02', source: 'conversa' },
     ],

@@ -74,7 +74,6 @@ describe('formProblem', () => {
     { acao: 'declarar', texto: 'x', alvo: 'tt1', reacao: 'love' },
     { acao: 'responder', texto: 'sim', pergunta: 'p' },
     { acao: 'dar-acesso', email: 'a@b.c' },
-    { acao: 'ajustar', elo: 'cast', nivel: 'low' },
     { acao: 'nada' },
   ])('passes %j', (fields) => {
     expect(formProblem(formOf(fields))).toBeNull()

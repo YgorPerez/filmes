@@ -85,44 +85,33 @@ describe('person', () => {
     )
   })
 
-  test('records an Ajuste and undoes it', async () => {
+  test('sets an elo weight through Como o app escolhe and undoes it', async () => {
     const c = await connect(useFixture())
 
-    const adjusted = await person(c, {
-      action: 'adjust',
+    const set = await person(c, {
+      action: 'set_settings',
       person: 'teo',
-      link: 'cast',
-      level: 'none',
+      settings: { links: { cast: 0 } },
     })
-    assert.deepEqual(
-      [adjusted.adjustment.link, adjusted.adjustment.level, adjusted.new],
-      ['cast', 'none', true],
-    )
-    assert.deepEqual(
-      (await person(c, { action: 'view', person: 'teo' })).adjustments.map(
-        (a: { level: string }) => a.level,
-      ),
-      ['none'],
+    assert.deepEqual([set.settings, set.new], [{ links: { cast: 0 } }, true])
+    assert.equal(
+      (await person(c, { action: 'settings', person: 'teo' })).values.links
+        .cast,
+      0,
     )
 
-    await person(c, {
-      action: 'adjust',
-      person: 'teo',
-      link: 'cast',
-      level: 'normal',
-    })
+    await person(c, { action: 'set_settings', person: 'teo', settings: {} })
     assert.deepEqual(
-      (await person(c, { action: 'view', person: 'teo' })).adjustments,
-      [],
+      (await person(c, { action: 'settings', person: 'teo' })).settings,
+      {},
     )
     const missing = await c.error('person', {
-      action: 'adjust',
+      action: 'set_settings',
       person: 'teo',
-      link: 'cast',
     })
     assert.deepEqual(missing.error, {
       code: 'invalid_usage',
-      message: 'person adjust precisa de: level',
+      message: 'person set_settings precisa de: settings',
     })
   })
 
