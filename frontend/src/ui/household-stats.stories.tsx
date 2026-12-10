@@ -1,5 +1,5 @@
 // A Casa's Estatísticas (#626): the group stats of its members over its own
-// Sessions, a Casa with no Session yet, and the engine out.
+// Sessions, a Casa with no Session yet (no section), and the engine out.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { NEVER, TWO } from './group-stats.fixture'
@@ -34,14 +34,15 @@ export const Stats: Story = {
   },
 }
 
+/** No Session yet: no section (#1461), Sessões da Casa says it. */
 export const NoSession: Story = {
   args: { stats: NEVER },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByText(
-        'Nenhuma Sessão saiu desta Casa ainda: as estatísticas começam na primeira.',
-      ),
-    ).toBeVisible()
+      within(canvasElement).queryByRole('region', {
+        name: 'Estatísticas da Casa',
+      }),
+    ).toBeNull()
   },
 }
 

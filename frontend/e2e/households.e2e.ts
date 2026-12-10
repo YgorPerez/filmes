@@ -50,6 +50,9 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
   await expect(members.getByRole('listitem')).toHaveCount(3)
   await snap(page, info, 'casa')
 
+  // Renomear and Excluir wait in the ⋯ by the name (#1461).
+  const menu = page.getByLabel('Renomear ou excluir a Casa')
+  await menu.click()
   await page.getByText('Renomear', { exact: true }).click()
   await page.getByRole('textbox', { name: 'Nome da Casa' }).fill(`${name} 2`)
   await page.getByRole('button', { name: 'Salvar nome' }).click()
@@ -66,6 +69,7 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
   await expect(members.getByRole('listitem')).toHaveCount(2)
   await expect(members.getByRole('list')).not.toContainText('Quim')
 
+  await menu.click()
   await page.getByText('Excluir Casa', { exact: true }).click()
   await page.getByRole('button', { name: `Excluir “${name} 2” de vez` }).click()
   await expect(page).toHaveURL(/\/casas\?feito=excluida$/)
