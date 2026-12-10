@@ -13,7 +13,12 @@
 // this file alone her Acesso (#166), she logs in, and once it is taken
 // away her next request goes to the login. Only the desktop runs it.
 
-import { consult, personRate, recommendSession } from '@filmes/engine'
+import {
+  consult,
+  personRate,
+  programSave,
+  recommendSession,
+} from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import {
   addOwner,
@@ -155,7 +160,9 @@ test('a Dono among the Presentes, not the opener, votes, calls and nominates (#1
     await engineRun((engine) =>
       engine.run(
         recommendSession({ attendees: ['bruno', 'vera', 'lara'], count: 3 }),
-        { owner: 'bruno' },
+        {
+          owner: 'bruno',
+        },
       ),
     )
   ).session
@@ -376,59 +383,79 @@ test('a Dono who is not admin sees no Acesso', async ({ page }, info) => {
 })
 
 // The Programas the app comes with are hers to change (#1154): Meu gosto
-// lists them with hers, Editar makes her version of one, Excluir hides
-// one, and Restaurar padrões brings both back.
-test('a Dona edits and excludes the app’s Programas, and restores them', async ({
+// lists them with hers, Editar makes her version of one, and Restaurar
+// padrões brings it back as it came. Only her own have Excluir (#1364).
+test('a Dona edits an app Programa and restores it, and excludes her own', async ({
   page,
 }, info) => {
   // A Dona of each project: what she changes is hers alone.
+  const name = `Programas ${info.project.name}`
   const email = `programas-${info.project.name}@example.org`
-  await addOwner(`Programas ${info.project.name}`, email)
+  await addOwner(name, email)
+  await engineRun((engine) =>
+    engine.run(
+      programSave({ name: 'Sexta leve', fields: { moods: ['leve'] } }),
+      {
+        owner: `programas-${info.project.name}`,
+      },
+    ),
+  ).catch((error: Error) => {
+    // A repeat over the same copy: she has it already.
+    if (!/program_name_taken/.test(error.message)) throw error
+  })
   await loginAs(page, email)
   await page.goto('/meu-gosto')
   const mine = page.getByRole('region', { name: 'Programas' })
+  // A row by its Programa's name, and the line under the name that says
+  // whose it is and what it marks (the row holds the edit form too).
   const row = (name: string) =>
-    mine.getByRole('listitem').filter({ hasText: name })
-  await expect(row('Encontro')).toContainText('do app · romântico')
+    mine
+      .getByRole('listitem')
+      .filter({ has: page.getByText(name, { exact: true }) })
+  const meta = (name: string) => row(name).getByText(/^do app/u)
+  await expect(meta('Encontro')).toHaveText(/^do app · romântico/u)
+  await expect(
+    mine.getByRole('button', { name: 'Excluir o Programa Encontro' }),
+  ).toHaveCount(0)
   await expect(
     mine.getByRole('button', { name: 'Restaurar padrões' }),
   ).toHaveCount(0)
   await snap(page, info, 'meu-gosto-programas-do-app')
 
-  await row('Encontro').getByText('Editar', { exact: true }).click()
   const edit = mine.getByRole('form', { name: 'Editar o Programa Encontro' })
+  await row('Encontro').getByText('Editar', { exact: true }).click()
   await reactHydrated(edit)
   await edit.getByLabel('Duração máxima', { exact: false }).fill('95')
   await snap(page, info, 'meu-gosto-programa-editar')
   await edit.getByRole('button', { name: 'Salvar Programa' }).click()
   await expect(mine.getByRole('status')).toHaveText('Programa salvo.')
-  await expect(row('Encontro')).toContainText(
-    'do app, mudado por você · romântico',
+  await expect(meta('Encontro')).toHaveText(
+    /^do app, mudado por você · romântico.* · até 1h35/u,
   )
-  await expect(row('Encontro')).toContainText('até 1h35')
-
-  await mine
-    .getByRole('button', { name: 'Excluir o Programa Noite com as crianças' })
-    .click()
-  await expect(mine.getByRole('status')).toHaveText('Programa excluído.')
-  await expect(row('Noite com as crianças')).toHaveCount(0)
+  // Changed, it still goes back by Restaurar padrões, never away.
+  await expect(
+    mine.getByRole('button', { name: 'Excluir o Programa Encontro' }),
+  ).toHaveCount(0)
   await snap(page, info, 'meu-gosto-programas-mudados')
 
-  // Nova Sessão's chips are her list: her Encontro, no Noite com as crianças.
+  // Nova Sessão's chips are her list: her Encontro among them.
   await page.goto('/sessoes/nova')
   const chips = page.getByRole('region', { name: 'Programa, Clima e tempo' })
   await expect(chips.getByRole('button', { name: /^Encontro/u })).toBeVisible()
-  await expect(
-    chips.getByRole('button', { name: /^Noite com as crianças/u }),
-  ).toHaveCount(0)
 
   await page.goto('/meu-gosto')
   await mine.getByRole('button', { name: 'Restaurar padrões' }).click()
   await expect(mine.getByRole('status')).toHaveText(
     'Programas do app restaurados.',
   )
-  await expect(row('Encontro')).toContainText('do app · romântico')
-  await expect(row('Noite com as crianças')).toBeVisible()
+  await expect(meta('Encontro')).toHaveText(/^do app · romântico/u)
+
+  // Her own Programa has Excluir.
+  await mine
+    .getByRole('button', { name: 'Excluir o Programa Sexta leve' })
+    .click()
+  await expect(mine.getByRole('status')).toHaveText('Programa excluído.')
+  await expect(mine.getByText('Sexta leve', { exact: true })).toHaveCount(0)
 })
 
 // Você and Meu gosto at 390px (#1098, #1230): Você names each place once
