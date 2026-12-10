@@ -116,7 +116,9 @@ export const Own: Story = {
     const wind = within(canvasElement).getByRole('region', {
       name: 'Vento Norte (2020)',
     })
-    await expect(within(wind).getByText('Nota 7 no Letterboxd')).toBeVisible()
+    await expect(
+      within(wind).getByText('Você deu 7 · do Letterboxd'),
+    ).toBeVisible()
     await expect(
       within(wind).getByText('Conta no seu gosto quando você resolver.'),
     ).toBeVisible()

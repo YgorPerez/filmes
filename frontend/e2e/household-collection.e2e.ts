@@ -86,11 +86,8 @@ test('"Tirar" takes a film out of the Coleção', async ({ page }, info) => {
   await collection.getByRole('button', { name: 'Pôr na Coleção' }).click()
   await expect(notice(page)).toHaveText('Filme na Coleção.')
 
-  // A quiet "Tirar" opens the danger step that removes (#1428).
-  await collection
-    .locator('summary')
-    .filter({ hasText: 'Noite de Estreia' })
-    .click()
+  // The row's Tirar is quiet; its confirmation removes (#1428).
+  await collection.locator('summary', { hasText: 'Noite de Estreia' }).click()
   await collection
     .getByRole('button', { name: 'Tirar Noite de Estreia da Coleção' })
     .click()

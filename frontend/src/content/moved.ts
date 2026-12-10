@@ -16,8 +16,8 @@ export const MOVED_TO = {
   ratings: RATINGS_PATH,
   queue: QUEUE_PATH,
   // The export page became the download in Meu gosto's Notas (#222), and
-  // then Importar e exportar (#1301).
-  export: `${MY_TASTE}/importar`,
+  // then Importar e exportar (#1301), then Levar daqui (#1421).
+  export: `${MY_TASTE}/levar`,
   imports: `${MY_TASTE}/importar`,
   personImports: (person: string) => importsPath(person, false),
   feedback: feedbackPath,

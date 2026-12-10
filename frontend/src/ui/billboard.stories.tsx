@@ -132,7 +132,7 @@ const sendBar = async (canvasElement: HTMLElement) => {
   })
   await userEvent.click(swap)
   await expect(send).toBeEnabled()
-  await expect(bar.getByText('1 Trocar')).toBeVisible()
+  await expect(bar.getByText('1 trocado')).toBeVisible()
   // Unmarked again, so the mark kept in the browser reaches no other story.
   await userEvent.click(swap)
   await expect(send).toBeDisabled()
@@ -304,8 +304,15 @@ export const ClosedChosenWithoutCard: Story = {
 export const Show: Story = {
   args: { billboard: { ...LOCAL, kind: 'show' } },
   play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // In the Já vi sheet (#1409).
+    await userEvent.click(
+      within(canvas.getAllByRole('article')[0]!).getByRole('button', {
+        name: 'Já vi',
+      }),
+    )
     await expect(
-      within(canvasElement).getByRole('group', { name: 'Já vi a série 1' }),
+      canvas.getByRole('group', { name: 'Já vi a série 1' }),
     ).toBeVisible()
   },
 }
