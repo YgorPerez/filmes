@@ -60,5 +60,6 @@ export function galleryViewOf(
     ...(last?.streaming !== undefined && { streaming: last.streaming }),
     ...(warnings.length > 0 && { warnings }),
     options: first.options,
+    ...(first.people !== undefined && { people: first.people }),
   }
 }

@@ -8,11 +8,10 @@ import {
 import type { ReleasesPage } from '#/platform/releases'
 import { shortDate } from './dates'
 import { EmptyState } from './ds/empty-state'
-import { PageHeader } from './ds/page-header'
 import { PosterCard } from './ds/poster-card'
 import { SegmentedLinks } from './ds/segmented-links'
 import { RELEASES } from './releases.copy'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { ExploreTabs } from './explore-tabs'
 
 // The Lançamentos page (#641): what is in Brazil's cinemas (released on
 // Today or before) and what is coming, each one grid of posters in the
@@ -144,18 +143,22 @@ function ReleasesBody({
 export function Releases({
   page,
   order,
+  arrivals = false,
 }: {
   page: ReleasesPage | null
   order: ReleasesOrder
+  /** Explorar's Chegou tab: one of her Casas has Serviços (#1478). */
+  arrivals?: boolean
 }) {
   return (
     <div className="bg-canvas font-ui text-fg">
       <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
-        <PageHeader
-          title={RELEASES.title}
-          lead={RELEASES.lead}
-          back={BACK_TO_EXPLORE}
-        />
+        <div className="flex flex-col gap-3">
+          <ExploreTabs current="releases" arrivals={arrivals} />
+          <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+            {RELEASES.lead}
+          </p>
+        </div>
         {page === null ? (
           <div role="alert">
             <EmptyState icon="alert" title={RELEASES.failed}>

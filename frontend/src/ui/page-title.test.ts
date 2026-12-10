@@ -37,12 +37,6 @@ it('takes a Session’s day and a Pessoa’s name from the page', () => {
     'Estação Norte · filmes',
   )
   expect(
-    titleOf(at('/_owner/buscar', { answer: { query: 'fronteira' } })),
-  ).toBe('Buscar “fronteira” · filmes')
-  expect(titleOf(at('/_owner/buscar', { answer: null }))).toBe(
-    'Buscar · filmes',
-  )
-  expect(
     titleOf(at('/u/$handle/lista/$id', { list: { title: 'Faróis' } })),
   ).toBe('Faróis · filmes')
   expect(titleOf(at('/_owner/listas/', null))).toBe('Suas Listas · filmes')

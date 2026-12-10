@@ -1,23 +1,19 @@
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
-import { ARRIVALS_PATH } from '#/content/arrivals'
 import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/my-taste-tabs'
-import { RELEASES_PATH } from '#/content/releases-address'
-import { galleryHref } from '#/content/gallery-search'
 import { buttonClass } from './ds/button-class'
 import { LinkList } from './ds/link-list'
 import { InstallRow } from './install-row'
-import { shelvesOf } from './editorial-shelves'
 import { TAB_LANDINGS } from './tab-landings.copy'
 
-// The tab landings (#987, map #985): Explorar, Amigos and Você open on the
+// The tab landings (#987, map #985): Amigos and Você open on the
 // list of what lives under them, one row per screen (`ds/link-list.tsx`),
 // so every screen is one tap from its tab's landing and there is no other
 // menu. Hoje is the home, which keeps its own screen and ends with the
-// same list (`TodayMore`). Built from the design system's pieces; the
+// same list (`TodayMore`). Explorar is the Galeria's grid (#1478). Built from the design system's pieces; the
 // screens they lead to move in their own tickets (#991–#994).
 
-const { today, explore, friends, you } = TAB_LANDINGS
+const { today, friends, you } = TAB_LANDINGS
 
 /** A landing's column and room: the design system's canvas under it.
  * From 900px the wide column, with the lists two by two beside each other
@@ -84,41 +80,6 @@ export function TodayMore({
         />
       </div>
     </div>
-  )
-}
-
-/** Explorar: the Catálogo search, the places to browse, and the
- * Galeria's editorial shelves, each one tap from here (#992). The search
- * box is the way to Buscar, not a row too; Chegou only for a Dono with a
- * Casa that has Serviços (#1419). */
-export function ExploreLanding({
-  search,
-  arrivals,
-}: {
-  /** The Catálogo search box (`global-search.tsx`). */
-  search: ReactNode
-  /** Whether one of her Casas has Serviços: Chegou has something to say. */
-  arrivals: boolean
-}) {
-  return (
-    <Landing title={explore.title} top={search}>
-      <LinkList
-        title={explore.places}
-        items={[
-          { href: '/galeria', ...explore.gallery, preload: true },
-          { href: RELEASES_PATH, ...explore.releases },
-          ...(arrivals ? [{ href: ARRIVALS_PATH, ...explore.arrivals }] : []),
-          { href: '/galeria/avaliar', ...explore.rate },
-        ]}
-      />
-      <LinkList
-        title={explore.shelves}
-        items={shelvesOf(explore.topRated).map((shelf) => ({
-          href: galleryHref(shelf.search),
-          label: shelf.label,
-        }))}
-      />
-    </Landing>
   )
 }
 
