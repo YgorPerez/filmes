@@ -72,26 +72,9 @@ export function MyTastePage({
       stremio={
         <StremioSection slug={person} panel={stremio} answer={search.stremio} />
       }
-      myData={
-        <MyDataDownload>
-          <RestorePackage
-            token={search.restaurar}
-            preview={restore}
-            done={search.restauro === 'feito'}
-            refusal={search['restauro-erro']}
-          />
-        </MyDataDownload>
-      }
+      myData={<MyDataPart search={search} restore={restore} />}
       banner={
-        <>
-          {moderation.hidden && <HiddenNotice hidden={moderation.hidden} />}
-          {search.reivindicada === 1 && (
-            <GuestTasteInvite
-              href={importsPath(person, true)}
-              lead={GUEST_IMPORT.claimedLead}
-            />
-          )}
-        </>
+        <Banner person={person} search={search} hidden={moderation.hidden} />
       }
     >
       <ModerationStatus
@@ -100,5 +83,49 @@ export function MyTastePage({
       />
       <BlockedPeople count={moderation.blocked?.length ?? null} />
     </PersonScreen>
+  )
+}
+
+/** "Seus dados": the download, with the restore under it (#605, #642). */
+function MyDataPart({
+  search,
+  restore,
+}: {
+  search: MyTasteSearch
+  restore: MyTasteData['restore']
+}) {
+  return (
+    <MyDataDownload>
+      <RestorePackage
+        token={search.restaurar}
+        preview={restore}
+        done={search.restauro === 'feito'}
+        refusal={search['restauro-erro']}
+      />
+    </MyDataDownload>
+  )
+}
+
+/** On top of every part: her hidden Perfil's notice, and the invite to
+ * bring her history right after she claimed a Pessoa. */
+function Banner({
+  person,
+  search,
+  hidden,
+}: {
+  person: string
+  search: MyTasteSearch
+  hidden: MyTasteData['moderation']['hidden']
+}) {
+  return (
+    <>
+      {hidden && <HiddenNotice hidden={hidden} />}
+      {search.reivindicada === 1 && (
+        <GuestTasteInvite
+          href={importsPath(person, true)}
+          lead={GUEST_IMPORT.claimedLead}
+        />
+      )}
+    </>
   )
 }

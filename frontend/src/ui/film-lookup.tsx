@@ -417,7 +417,6 @@ export function TargetField({
   onPick,
 }: TargetFieldProps) {
   const live = useHydrated()
-  const film = name === 'filme'
   // One or the other (#330): picking a result lets the group go, and
   // marking a group lets the result go, so the form never shows both.
   const [picked, setPicked] = useState<Target | null>(initial)
@@ -442,14 +441,7 @@ export function TargetField({
           }}
         />
       ) : (
-        <ActionTextField
-          name={name}
-          label={label}
-          hint={film ? PERSON.filmHint : PERSON.idHint}
-          pattern={film ? 'tt[0-9]+' : '(tt|Q)[0-9]+'}
-          required={film}
-          defaultValue={initial?.id}
-        />
+        <PlainTargetField name={name} label={label} initial={initial} />
       )}
       {groups.length > 0 && (
         <GroupPills
@@ -473,6 +465,29 @@ export function TargetField({
 }
 
 export type Target = { id: string; label: string }
+
+/** The target before the JavaScript: a plain field for the tt or Q id. */
+function PlainTargetField({
+  name,
+  label,
+  initial,
+}: {
+  name: TargetFieldProps['name']
+  label: TargetFieldProps['label']
+  initial: TargetFieldProps['initial']
+}) {
+  const film = name === 'filme'
+  return (
+    <ActionTextField
+      name={name}
+      label={label}
+      hint={film ? PERSON.filmHint : PERSON.idHint}
+      pattern={film ? 'tt[0-9]+' : '(tt|Q)[0-9]+'}
+      required={film}
+      defaultValue={initial?.id}
+    />
+  )
+}
 
 /** The target with the JavaScript: the Catálogo combobox (#924); the
  * picked result fills the hidden field and shows as a chip. */
