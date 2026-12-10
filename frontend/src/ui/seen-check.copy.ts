@@ -80,6 +80,16 @@ export const SEEN_CHECK = {
   ratingsLead: 'Quer dar nota aos que marcou? É opcional.',
   marked: (n: number) =>
     n === 0 ? 'Nenhum marcado' : n === 1 ? '1 marcado' : `${n} marcados`,
+  /** A saga's one cover in the grid (#1491): "Saga Trilogia do Cais: 4
+   * filmes", all its films, not only the grid's. */
+  saga: (label: string, count: number) =>
+    `Saga ${label}: ${count === 1 ? '1 filme' : `${count} filmes`}`,
+  /** Under a marked saga cover, the way to its list under the grid. */
+  sagaTile: (checked: number, of: number) => `${checked} de ${of} · mudar`,
+  /** Over a marked saga's list: all checked, she unchecks what she missed. */
+  sagaLead: (label: string) => `${label}: desmarque o que não viu.`,
+  /** A saga's film she already has a Já visto of: checked, not posted. */
+  sagaSeen: 'já visto',
   send: 'Pronto',
   sending: 'Salvando…',
   failed: 'Não deu para salvar. Confira as notas e tente de novo.',

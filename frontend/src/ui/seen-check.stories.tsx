@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { LinkSeenCheck, SeenCheck } from './seen-check'
 import { SEEN_CHECK } from './seen-check.copy'
-import { IARA, TEO } from './seen-check.fixture'
+import { IARA, ROSA, TEO } from './seen-check.fixture'
 
 const meta = {
   component: SeenCheck,
@@ -133,5 +133,28 @@ export const Shows: Story = {
       canvas.getByText(SEEN_CHECK.summary('Iara', 3, 'show')),
     ).toBeVisible()
     await expect(canvas.getByText(/toque nas séries/u)).toBeVisible()
+  },
+}
+
+/** Two films of one saga are one cover (#1491); marked, the whole saga
+ * opens under the grid, checked, to uncheck what she didn't see. */
+export const BySaga: Story = {
+  args: { people: [ROSA] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByText(SEEN_CHECK.folded(['Rosa'])))
+    const cover = canvas.getByRole('checkbox', {
+      name: SEEN_CHECK.saga('Trilogia do Cais', 4),
+    })
+    await userEvent.click(cover)
+    await expect(
+      canvas.getByRole('checkbox', { name: /Cais 3/u }),
+    ).toBeChecked()
+    await expect(
+      canvas.getByRole('checkbox', { name: /Cais 2/u }),
+    ).toBeDisabled()
+    await expect(canvas.getByText(SEEN_CHECK.marked(3))).toBeVisible()
+    await userEvent.click(canvas.getByRole('checkbox', { name: /Cais 3/u }))
+    await expect(canvas.getByText(SEEN_CHECK.marked(2))).toBeVisible()
   },
 }
