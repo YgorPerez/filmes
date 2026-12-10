@@ -121,15 +121,22 @@ type CsvMapperProps = {
   preview: CsvPreviewer
   /** The server's refusal of the last post of this form. */
   refused?: string
+  /** Inside a fold of the import page (#1421): no card. */
+  plain?: boolean
 }
 
 /** "Outro CSV": the file, the mapping, the preview and the import. */
-export function CsvMapper({ slug, preview, refused }: CsvMapperProps) {
+export function CsvMapper({
+  slug,
+  preview,
+  refused,
+  plain = false,
+}: CsvMapperProps) {
   const state = useMapping(slug, preview)
   const { picked, answer } = state
   const film = state.columns.imdb !== '' || state.columns.title !== ''
   return (
-    <Section id="outro-csv" title={COPY.title} lead={COPY.lead}>
+    <Section id="outro-csv" title={COPY.title} lead={COPY.lead} plain={plain}>
       <PostForm
         action={`/importar/${encodeURIComponent(slug)}/acao?de=csv`}
         upload

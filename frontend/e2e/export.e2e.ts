@@ -30,15 +30,17 @@ const LINKS: Record<ExportFormat, string> = {
   'letterboxd-watchlist': 'Baixar o CSV da watchlist',
 }
 
-/** Opens Importar e exportar from the Notas section of the page on screen
- * (#1301). */
-const openImportExport = (page: Page) =>
-  section(page, 'Notas')
+/** Opens Levar daqui from the Notas section of the page on screen:
+ * Importar e exportar (#1301), then its link at the foot (#1421). */
+async function openImportExport(page: Page) {
+  await section(page, 'Notas')
     .getByRole('link', { name: 'Importar e exportar' })
     .click()
+  await page.getByRole('link', { name: 'Levar daqui para outro app' }).click()
+}
 
-/** Downloads the CSV from Importar e exportar, reached from the page on
- * screen, and checks it is the engine's, byte for byte. */
+/** Downloads the CSV from Levar daqui, reached from the page on screen,
+ * and checks it is the engine's, byte for byte. */
 async function download(
   page: Page,
   slug: string,
@@ -61,12 +63,12 @@ test('the Dono downloads her own IMDb CSV and a Pessoa’s, equal to the engine�
   await loginAsBruno(page)
   await openVia(page, 'Você', 'Meu gosto')
   await download(page, 'bruno')
-  await expect(page).toHaveURL(/\/meu-gosto\/importar$/)
+  await expect(page).toHaveURL(/\/meu-gosto\/levar$/)
 
   await openVia(page, 'Amigos', 'Pessoas')
   await page.getByRole('link', { name: /Iara/ }).click()
   await download(page, 'iara')
-  await expect(page).toHaveURL(/\/pessoas\/iara\/importar$/)
+  await expect(page).toHaveURL(/\/pessoas\/iara\/levar$/)
 })
 
 test('the Dono downloads a Pessoa’s Letterboxd CSV, equal to the engine’s', async ({
@@ -76,7 +78,7 @@ test('the Dono downloads a Pessoa’s Letterboxd CSV, equal to the engine’s', 
   await openVia(page, 'Amigos', 'Pessoas')
   await page.getByRole('link', { name: /Iara/ }).click()
   await download(page, 'iara', 'letterboxd')
-  await expect(page).toHaveURL(/\/pessoas\/iara\/importar$/)
+  await expect(page).toHaveURL(/\/pessoas\/iara\/levar$/)
 })
 
 test('a Pessoa that is gone sends the Dono back to Pessoas with the reason', async ({
@@ -109,10 +111,10 @@ test('a download that fails shows the page with the reason, not a file', async (
   ).toBeVisible()
 })
 
-test('the old export page is Importar e exportar', async ({ page }) => {
+test('the old export page is Levar daqui', async ({ page }) => {
   await loginAsBruno(page)
   await page.goto('/exportar')
-  await expect(page).toHaveURL(/\/meu-gosto\/importar$/)
+  await expect(page).toHaveURL(/\/meu-gosto\/levar$/)
 })
 
 test('the download needs a Dono', async ({ request }) => {

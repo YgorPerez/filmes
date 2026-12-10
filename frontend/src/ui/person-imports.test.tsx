@@ -12,6 +12,7 @@ import {
 import { PERSON_IMPORTS } from './imports.copy'
 import { TRAKT_SYNC } from './trakt-sync.copy'
 import { IMPORT_EXPORT } from './import-export.copy'
+import { PersonExportScreen } from './import-export'
 import { PersonImportsScreen, type PersonImportsView } from './person-imports'
 
 afterEach(cleanup)
@@ -132,7 +133,7 @@ const OTHER = COPY.other.title
 const form = (name: string) => screen.getByRole('form', { name })
 
 describe('PersonImportsScreen', () => {
-  it('puts what came in first, then the files, and keeps the forms open (#932)', () => {
+  it('puts what came in first, then asks where the Notas come from (#1421)', () => {
     show()
     const results = section(COPY.results.title)
     expect(results.textContent).toContain('Letterboxd: 10 filmes')
@@ -157,17 +158,29 @@ describe('PersonImportsScreen', () => {
     const headings = screen
       .getAllByRole('heading', { level: 2 })
       .map((h) => h.textContent)
-    expect(headings.slice(0, 2)).toEqual([COPY.results.title, COPY.files.title])
-    // The forms wait under "Importar de novo", open, each site in sight
-    // (#932).
-    const again = section(COPY.results.again)
-    expect(again.closest('details')).toBeNull()
+    expect(headings.slice(0, 2)).toEqual([
+      COPY.results.title,
+      COPY.sources.title('Quim', false),
+    ])
+    // One row per source, each opening its own steps, one at a time.
+    const sources = section(COPY.sources.title('Quim', false))
+    const rows = [...sources.querySelectorAll('details')].filter(
+      (fold) => fold.getAttribute('name') === 'fonte',
+    )
     expect(
-      within(again).getByRole('form', { name: COPY.letterboxd.send.title }),
-    ).toBeTruthy()
+      rows.map((row) => row.querySelector('summary')?.textContent),
+    ).toEqual([COPY.sources.letterboxd, COPY.sources.trakt, COPY.sources.other])
+    expect(rows.every((row) => !row.open)).toBe(true)
     expect(
-      within(again).getByRole('heading', { name: 'Do Trakt' }),
+      within(rows[0]!).getByRole('form', { name: COPY.letterboxd.send.title }),
     ).toBeTruthy()
+    // Levar daqui, linked once at the foot (#1421); Seus dados is in Dados.
+    expect(
+      screen
+        .getByRole('link', { name: COPY.sources.toExport })
+        .getAttribute('href'),
+    ).toBe('/pessoas/quim/levar')
+    expect(screen.queryByRole('region', { name: 'Seus dados' })).toBeNull()
     // Every file field has a label of its own (#932).
     for (const field of document.querySelectorAll('input[type=file]')) {
       const label = document.querySelector(`label[for="${field.id}"]`)
@@ -175,6 +188,27 @@ describe('PersonImportsScreen', () => {
     }
     expect(
       screen.getByLabelText(COPY.trakt.file, { selector: 'input' }),
+    ).toBeTruthy()
+  })
+
+  it('folds the sources under “Importar mais” right after an import (#1421)', () => {
+    render(
+      <PersonImportsScreen
+        slug="quim"
+        page={QUIM}
+        done={{ notice: 'trakt', facts: 2, ratings: 2, seen: 0 }}
+      />,
+    )
+    expect(screen.getByRole('status')).toBeTruthy()
+    expect(section(COPY.results.title)).toBeTruthy()
+    const more = screen
+      .getByText(COPY.sources.more)
+      .closest('details') as HTMLDetailsElement
+    expect(more.open).toBe(false)
+    expect(
+      within(more).getByRole('region', {
+        name: COPY.sources.title('Quim', false),
+      }),
     ).toBeTruthy()
   })
 
@@ -238,8 +272,6 @@ describe('PersonImportsScreen', () => {
       COPY.letterboxd.export.title,
       COPY.letterboxd.send.title,
       COPY.letterboxd.profile.title,
-      // The way out, under the way in (#1301).
-      IMPORT_EXPORT.title('Letterboxd'),
     ])
     expect(
       within(guide)
@@ -298,8 +330,6 @@ describe('PersonImportsScreen', () => {
       'https://www.imdb.com/list/ratings',
       'https://docs.simkl.org/how-to-use-simkl/advanced-usage/import-export-data/exporting-from-simkl/export-data-formats',
       'https://www.netflix.com/viewingactivity',
-      // The IMDb CSV, which Simkl and MovieLens read (#1301).
-      '/exportar/imdb.csv?pessoa=quim',
     ])
     expect(within(other).getByText(COPY.other.how('Netflix'))).toBeTruthy()
     const upload = form(OTHER)
@@ -391,9 +421,11 @@ describe('PersonImportsScreen', () => {
         refusedIn="outro"
       />,
     )
-    // Under "Importar de novo", open, the refused form shows its alert.
+    // Its source row opens, and the refused form shows its alert.
     const other = form(OTHER)
-    expect(other.closest('details')).toBeNull()
+    expect(
+      (other.closest('details[name="fonte"]') as HTMLDetailsElement).open,
+    ).toBe(true)
     expect(within(other).getByRole('alert').textContent).toBe(
       COPY.refusals.origem,
     )
@@ -1212,14 +1244,21 @@ describe('pass 5 of the critique (#348), a file another one covers', () => {
   })
 })
 
-describe('the export side of each app (#1301)', () => {
+describe('Levar daqui (#1301, #1421)', () => {
+  const showExport = (page: PersonImportsView) =>
+    render(<PersonExportScreen slug={page.person} page={page} />)
+
   it('gives her own Letterboxd files, Listas too, and sends all to her Trakt', async () => {
-    show({
+    const own = {
       ...QUIM,
       own: true,
       traktLink: { available: true, connected: true },
       lists: [{ id: 'abc0123456', title: 'Faróis', films: 3 }],
-    })
+    }
+    showExport(own)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      IMPORT_EXPORT.screen.title('Quim', true),
+    )
     const letterboxd = section(IMPORT_EXPORT.title('Letterboxd'))
     expect(
       within(letterboxd)
@@ -1237,17 +1276,32 @@ describe('the export side of each app (#1301)', () => {
         name: IMPORT_EXPORT.letterboxd.list.download('Faróis'),
       }),
     ).toBeTruthy()
+    expect(
+      within(section(IMPORT_EXPORT.title(IMPORT_EXPORT.imdb.app)))
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/exportar/imdb.csv?pessoa=quim'])
     const send = form(IMPORT_EXPORT.trakt.submit)
     expect(new URL((send as HTMLFormElement).action).search).toBe('?de=trakt')
     expect(await posted(send, true)).toEqual({ kind: 'trakt-send' })
     // Not from another Pessoa's page.
     expect(await posted(send, false)).toBe('pedido')
-    // Everything her Conta holds, at the end.
-    expect(screen.getByRole('link', { name: 'Baixar meus dados' })).toBeTruthy()
+    // None of it on the import page, nor Seus dados, which is in Dados.
+    cleanup()
+    show(own)
+    expect(
+      screen.queryByRole('region', { name: IMPORT_EXPORT.title('Letterboxd') }),
+    ).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Baixar meus dados' })).toBeNull()
+    expect(
+      screen
+        .getByRole('link', { name: COPY.sources.toExport })
+        .getAttribute('href'),
+    ).toBe('/meu-gosto/levar')
   })
 
   it('asks to connect before a send, and keeps Listas and the send to her own page', () => {
-    show({
+    showExport({
       ...QUIM,
       own: true,
       traktLink: { available: true, connected: false },
@@ -1256,7 +1310,7 @@ describe('the export side of each app (#1301)', () => {
       IMPORT_EXPORT.trakt.connect,
     )
     cleanup()
-    show({
+    showExport({
       ...QUIM,
       traktLink: { available: true, connected: true },
       lists: [{ id: 'abc0123456', title: 'Faróis', films: 3 }],
@@ -1265,7 +1319,19 @@ describe('the export side of each app (#1301)', () => {
       screen.queryByRole('region', { name: IMPORT_EXPORT.title('Trakt') }),
     ).toBeNull()
     expect(screen.queryByText(/Faróis/)).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Baixar meus dados' })).toBeNull()
+  })
+
+  it('says what the send did, back on Levar daqui', () => {
+    render(
+      <PersonExportScreen
+        slug="quim"
+        page={{ ...QUIM, own: true }}
+        done={{ notice: 'enviado', facts: 0, ratings: 2, seen: 3 }}
+      />,
+    )
+    expect(screen.getByRole('status').textContent).toBe(
+      'Enviado ao Trakt: 3 filmes no histórico e 2 Notas.',
+    )
   })
 
   it('says what a send did', () => {

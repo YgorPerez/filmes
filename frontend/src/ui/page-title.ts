@@ -48,6 +48,10 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
     const name = text(read(data, 'name'))
     return name && `Importar para ${name}`
   },
+  '/_owner/pessoas/$pessoa/levar': (data) => {
+    const name = text(read(data, 'name'))
+    return name && `Levar daqui: ${name}`
+  },
   '/_owner/casas/': 'Casas',
   '/_owner/casas/nova': 'Nova Casa',
   '/_owner/casas/$casa/': (data) => text(read(data, 'household', 'name')),
@@ -61,7 +65,8 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/meu-gosto/': 'Meu gosto',
   '/_owner/meu-gosto/notas': 'Dar notas',
   '/_owner/meu-gosto/importar': 'Importar',
-  '/_owner/meu-gosto/fila': 'Fila de resolução',
+  '/_owner/meu-gosto/levar': 'Levar daqui',
+  '/_owner/meu-gosto/fila': 'Filmes para confirmar',
   '/trakt': 'Trakt',
   '/creditos': 'Créditos',
   '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
