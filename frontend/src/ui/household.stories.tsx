@@ -1,7 +1,7 @@
 // A Casa's page (#487): who is in it, putting one more in and taking one
 // out, and renaming and deleting it at the bottom.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { POPULARITY } from './dj-panel.fixture'
 import { HouseholdScreen } from './household'
 import { HOUSEHOLD } from './households.fixture'
@@ -21,6 +21,8 @@ type Story = StoryObj<typeof meta>
 export const Members: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // Iara's Tirar is quiet; its confirmation removes (#1428).
+    await userEvent.click(canvas.getAllByText('Tirar')[0] as HTMLElement)
     const remove = canvas.getByRole('button', {
       name: HOUSEHOLDS.page.removeLabel('Iara'),
     })
