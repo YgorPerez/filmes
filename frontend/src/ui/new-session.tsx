@@ -60,7 +60,7 @@ import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { MarkText, Option } from './kit/option'
+import { MarkText, Option, OptionHint } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
 import { ChildSelect, PresentChild } from './present-child'
 import {
@@ -1234,9 +1234,11 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
           >
             {form.seriesOrders[value]}
             {value === DEFAULT_SERIES_ORDER_CHOICE && (
-              <span className="text-caption font-normal text-fg-2">
-                {' · '}
-                {form.seriesOrderDefault}
+              <span className="text-caption">
+                <OptionHint>
+                  {' · '}
+                  {form.seriesOrderDefault}
+                </OptionHint>
               </span>
             )}
           </Option>

@@ -25,7 +25,7 @@ import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
 import { KitIcon as Icon } from './kit/icon'
 import { useBeforeUnload } from './kit/leave-guard'
-import { Option } from './kit/option'
+import { Option, OptionHint } from './kit/option'
 import { Screen } from './ds/screen'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -484,7 +484,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
         >
           <span className="flex flex-col">
             <span>{fields.public}</span>
-            <span className="font-normal text-fg-2">{fields.publicHint}</span>
+            <OptionHint>{fields.publicHint}</OptionHint>
           </span>
         </Option>
         <Option
@@ -496,7 +496,7 @@ function Details({ list, ranked, onRanked }: DetailsProps) {
         >
           <span className="flex flex-col">
             <span>{fields.private}</span>
-            <span className="font-normal text-fg-2">{fields.privateHint}</span>
+            <OptionHint>{fields.privateHint}</OptionHint>
           </span>
         </Option>
       </fieldset>
