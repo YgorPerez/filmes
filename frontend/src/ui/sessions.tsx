@@ -754,8 +754,15 @@ function Said({ page, noted }: { page: CartazPage; noted: boolean }) {
 }
 
 /** The Avisos as a list, each on its own line (#1293), with no heading:
- * each line says what it is about (#1332). */
+ * each line says what it is about (#1332). One alone is a line, not a
+ * one-item list (#1358). */
 function PageWarnings({ warnings }: { warnings: readonly string[] }) {
+  if (warnings.length === 1)
+    return (
+      <Notice as="div">
+        <p className="text-fg-2">{warnings[0]}</p>
+      </Notice>
+    )
   return (
     <Notice as="div">
       <ul className="ml-5 list-disc text-fg-2">
@@ -783,9 +790,11 @@ function KeptLeft({ lines }: { lines: readonly string[] }) {
 }
 
 /** The notices the page still says in words: the rest show on the
- * Cartaz itself (a new Session, a redo, a told one). */
+ * Cartaz itself (a new Session, a redo). */
 const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'anotada',
+  // Right after Contar, the film told and each Nota in (#1358).
+  'contada',
   'perguntas-gravadas',
   'perguntas-descartadas',
   // A correction changes what the tape says, so it is said (#344).
@@ -1117,6 +1126,15 @@ function SpokenNotice({
   // Quem já viu? says what left the list (#1291).
   if (notice === 'vistos' && seenLeft !== undefined)
     return <Notice tone="ok">{SEEN_CHECK.done(seenLeft, false)}</Notice>
+  if (notice === 'contada')
+    return (
+      <Notice tone="ok">
+        {SESSIONS.session.toldNotice(
+          page.session.chosen,
+          page.session.attendees.length === 1,
+        )}
+      </Notice>
+    )
   // The one look of a post that went through on the Cartaz (#1238).
   return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
 }

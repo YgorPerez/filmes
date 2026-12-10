@@ -41,7 +41,7 @@ const PAGE: FeedbackPage = {
       person: 'iara',
       name: 'Iara',
       satisfaction: 0.1111,
-      line: 'Iara: 11% nas últimas Sessões (deu 2 de 10 a Casa Cheia); você e Quim, 100%',
+      line: 'Nas últimas noites, Iara gostou menos (deu 2 de 10 a Casa Cheia). A escolha puxa para o lado de Iara.',
     },
     { person: 'quim', name: 'Quim', satisfaction: 1, line: null },
   ],
