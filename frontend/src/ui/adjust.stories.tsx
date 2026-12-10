@@ -9,6 +9,7 @@ import { DJ_PANEL } from './dj-panel.copy'
 import { DISCOVERY, ERA, POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { Option } from './kit/option'
+import { pressArrowRight } from './press-key.fixture'
 import { startingTags } from './tag-chips'
 import { POPULAR_TAGS, searchFixtureTags } from './tag-picker.fixture'
 
@@ -128,6 +129,31 @@ export const Open: Story = {
         hidden: true,
       }),
     ).toHaveAccessibleDescription(ADJUST.offDefault(1))
+  },
+}
+
+/** Each régua of the Painel moves a step with ArrowRight (#1450): the
+ * form's read at each input no longer puts the old step back. The
+ * Descoberta says it in films of the list. */
+export const ArrowKeys: Story = {
+  args: { show: true },
+  play: async ({ canvasElement }) => {
+    const next = [
+      ['Conhecido ou Desconhecido', 'Desconhecido', 'painel-popularity=4'],
+      ['Novo ou Clássico', 'Clássico', 'painel-era=4'],
+      [
+        'Conhecido do gosto ou Descoberta',
+        'Arriscar: 2 de 5 filmes',
+        'painel-discovery=4',
+      ],
+    ] as const
+    for (const [name, label, field] of next) {
+      const range = sheet().getByRole<HTMLInputElement>('slider', { name })
+      await pressArrowRight(range)
+      await expect(range).toHaveAttribute('aria-valuetext', label)
+      await expect(posted(canvasElement)).toContain(field)
+    }
+    await expect(sheet().getByText('Arriscar: 2 de 5 filmes')).toBeVisible()
   },
 }
 
