@@ -120,6 +120,11 @@ describe('with the JavaScript', () => {
     const router = routed(DRAWN)
     const sheet = await screen.findByRole('dialog', { name: SURPRISE.heading })
     expect((sheet as HTMLDialogElement).open).toBe(true)
+    // Outro beside Hoje é este, and the X the one way out (#1457).
+    expect(
+      screen.getByRole('link', { name: SURPRISE.other }).closest('form'),
+    ).toBe(screen.getByRole('form', { name: SURPRISE.heading }))
+    expect(screen.queryByRole('link', { name: SURPRISE.drop })).toBeNull()
     fireEvent.click(screen.getByRole('link', { name: SURPRISE.other }))
     await waitFor(() =>
       expect(router.state.location.search).toEqual({

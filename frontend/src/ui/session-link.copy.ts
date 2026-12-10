@@ -76,14 +76,9 @@ export const PARTICIPATION = {
   mine: (vote: 'yes' | 'no') =>
     vote === 'yes' ? 'Você topou' : 'Você recusou',
   /** A film that came in after her Votos, on a list where she voted the
-   * rest: a quiet tag on its row (#1413), the line above the list says
-   * the rest. */
+   * rest: a quiet tag on its row (#1413); the "Se quiser" row to vote on
+   * it says the rest, once (#1457). */
   arrived: 'novo',
-  /** Above the list, once, when films came in after her Votos (#1413). */
-  arrivedLead: (n: number) =>
-    n === 1
-      ? '1 filme entrou depois do seu voto. Votar nele é opcional.'
-      : `${n} filmes entraram depois do seu voto. Votar neles é opcional.`,
   /** What her não and her "vi" took out, each said apart (#1288). */
   leftNo: (titles: readonly string[]) =>
     `${titles.length === 1 ? 'Saiu' : 'Saíram'} da noite pelo seu não: ${titles.join(', ')}.`,

@@ -100,7 +100,7 @@ export function VoteRanking({
             ref={(row) => {
               rows.current[i] = row
             }}
-            className={`flex items-center gap-md border-b border-line py-sm last:border-b-0 ${dragging === i ? 'bg-raised' : ''}`}
+            className={`flex items-center gap-xs border-b border-line py-sm last:border-b-0 ${dragging === i ? 'bg-raised' : ''}`}
           >
             <RankFilm film={film} place={i + 1} onOpen={setOpen} />
             <StepButtons
@@ -183,32 +183,29 @@ function StepButtons({
   )
 }
 
-/** The Ordem's title, focused when the step opens, and how to move a
- * row. */
+/** How to move a row, under the page's one title, "Sua ordem" (#1457:
+ * a second heading here said the same twice). It takes the focus when
+ * the step opens, so a screen reader starts from it. */
 function RankHeading() {
-  const heading = useRef<HTMLHeadingElement>(null)
+  const hint = useRef<HTMLParagraphElement>(null)
   const live = useHydrated()
-  useEffect(() => heading.current?.focus(), [])
+  useEffect(() => hint.current?.focus(), [])
   return (
-    <div className="flex flex-col gap-xs">
-      <h2 ref={heading} tabIndex={-1} className="text-title-m">
-        {VOTES.rankTitle}
-      </h2>
-      {/* Nothing drags before the JavaScript: no drag to promise
-          (#1238). */}
-      <p className="text-caption text-fg-2">
-        {live ? (
-          <>
-            <span className="keyboard:hidden">{VOTES.rankHint.touch}</span>
-            <span className="hidden keyboard:inline">
-              {VOTES.rankHint.keys}
-            </span>
-          </>
-        ) : (
-          VOTES.rankHint.plain
-        )}
-      </p>
-    </div>
+    // Nothing drags before the JavaScript: no drag to promise (#1238).
+    <p
+      ref={hint}
+      tabIndex={-1}
+      className="max-w-[60ch] text-pretty text-fg-2 outline-none"
+    >
+      {live ? (
+        <>
+          <span className="keyboard:hidden">{VOTES.rankHint.touch}</span>
+          <span className="hidden keyboard:inline">{VOTES.rankHint.keys}</span>
+        </>
+      ) : (
+        VOTES.rankHint.plain
+      )}
+    </p>
   )
 }
 
@@ -226,7 +223,7 @@ function RankFilm({
     <button
       type="button"
       onClick={() => onOpen(film.id)}
-      className="grid min-w-0 flex-1 cursor-pointer grid-cols-[48px_1fr] items-center gap-md text-left"
+      className="grid min-w-[9rem] flex-1 cursor-pointer grid-cols-[48px_1fr] items-center gap-sm text-left"
     >
       <FilmCover
         poster={film.card?.poster ?? null}
@@ -241,7 +238,9 @@ function RankFilm({
             <span className="text-fg-2 tabular-nums">{`${place}.`}</span>{' '}
           </>
         }
-        titleClassName="text-title-s text-balance"
+        // Pretty, not balanced: balance split "Green Book" in two beside
+        // the arrows (#1457).
+        titleClassName="text-title-s text-pretty"
       />
     </button>
   )

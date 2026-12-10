@@ -451,7 +451,7 @@ it('keeps the votes on screen when the server could not record them', async () =
   expect((await screen.findByRole('alert')).textContent).toBe(
     VOTES.refusals.indisponivel(),
   )
-  expect(screen.getByText(VOTES.rankTitle)).toBeTruthy()
+  expect(screen.getByRole('list', { name: VOTES.rankList })).toBeTruthy()
   expect(posted()).toEqual(fields)
   expect(
     screen.getByRole<HTMLButtonElement>('button', { name: VOTES.send })
@@ -585,19 +585,27 @@ it('the arrow keys vote, the next title takes the focus and is announced; the re
     screen.getByRole('heading', { name: VOTES.summary(2, 1) }),
   )
 
+  // A row shows only her answer and "mudar" (#1457).
   const row = within(
     screen.getByRole('group', { name: VOTES.voteOn('Pequenos Milagres') }),
   )
-  expect(
-    row.getByRole('button', { name: VOTES.no }).getAttribute('aria-pressed'),
-  ).toBe('true')
-  // The side already chosen changes nothing.
+  const change = VOTES.changeOn('Pequenos Milagres')
+  expect(row.getByText(VOTES.no)).toBeTruthy()
+  expect(row.getAllByRole('button')).toHaveLength(1)
+  await user.click(row.getByRole('button', { name: change }))
+  // Open, the four sides, the focus on hers.
+  expect(row.getAllByRole('button')).toHaveLength(4)
+  expect(document.activeElement).toBe(
+    row.getByRole('button', { name: VOTES.no }),
+  )
+  expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true')
+  // The side already chosen changes nothing, and closes the switch.
   await user.click(row.getByRole('button', { name: VOTES.no }))
   expect(screen.getByText(VOTES.summary(2, 1))).toBeTruthy()
+  expect(document.activeElement).toBe(row.getByRole('button', { name: change }))
+  await user.click(row.getByRole('button', { name: change }))
   await user.click(row.getByRole('button', { name: VOTES.yes }))
-  expect(
-    row.getByRole('button', { name: VOTES.yes }).getAttribute('aria-pressed'),
-  ).toBe('true')
+  expect(row.getByText(VOTES.yes)).toBeTruthy()
   expect(posted()).toEqual([
     ['versao', '2'],
     ['sim', 'tt9000101'],
@@ -733,6 +741,11 @@ it('a standing não goes again, the original title shows, and the recap turns a 
   )
   expect(screen.getByText('Little Miracles')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(
+    screen.getByRole('button', {
+      name: VOTES.changeOn('Pequenos Milagres'),
+    }),
+  )
   await user.click(
     within(
       screen.getByRole('group', { name: VOTES.voteOn('Pequenos Milagres') }),
@@ -920,9 +933,8 @@ it('Nunca mais in the sheet is her não; the recap says it, and Não leaves it a
   const row = within(
     screen.getByRole('group', { name: VOTES.voteOn('O Farol de Areia') }),
   )
-  expect(
-    row.getByRole('button', { name: VOTES.no }).getAttribute('aria-pressed'),
-  ).toBe('true')
+  // Her Nunca mais shows as the Não side.
+  expect(row.getByText(VOTES.no)).toBeTruthy()
   expect(posted()).toEqual([
     ['versao', '2'],
     ['nuncamais', 'tt9000101'],
@@ -930,6 +942,9 @@ it('Nunca mais in the sheet is her não; the recap says it, and Não leaves it a
     ['sim', 'tt9000701'],
   ])
 
+  await user.click(
+    row.getByRole('button', { name: VOTES.changeOn('O Farol de Areia') }),
+  )
   await user.click(row.getByRole('button', { name: VOTES.no }))
   expect(screen.queryByText(NEVER_AGAIN.label)).toBeNull()
   expect(posted()).toContainEqual(['nao', 'tt9000101'])
@@ -987,6 +1002,9 @@ it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts
   ).toBeTruthy()
   const row = within(
     screen.getByRole('group', { name: VOTES.voteOn('Pequenos Milagres') }),
+  )
+  await user.click(
+    row.getByRole('button', { name: VOTES.changeOn('Pequenos Milagres') }),
   )
   expect(
     row
@@ -1112,7 +1130,9 @@ it('her yes films start in the engine’s order; the handle moves a film with �
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
     VOTES.rankPage,
   )
-  expect(document.activeElement?.textContent).toBe(VOTES.rankTitle)
+  // One title, the page's; the focus starts on how to move a row (#1457).
+  expect(screen.getAllByRole('heading')).toHaveLength(1)
+  expect(document.activeElement?.textContent).toContain(VOTES.rankHint.touch)
   expect(order()).toEqual([
     '1. O Farol de Areia',
     '2. Pequenos Milagres',

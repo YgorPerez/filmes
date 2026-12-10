@@ -18,7 +18,6 @@ import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, PostFailed } from './kit/status'
 import { CHOSEN_PRESSED } from './ds/chosen'
-import { Notice } from './ds/notice'
 import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
 import { ContentNotesLoader } from './content-notes-loader'
@@ -1630,10 +1629,32 @@ const CHOICES = [
   },
 ] as const
 
-/** A film of the recap with her answer as a four-way switch under its
- * title, across the row: the chosen one is filled in its colour, and a
- * tap on another changes it. Each option is the glyph over its word, so
- * the four fit a 360px phone (#420). */
+const SWITCH_OPEN =
+  'grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1'
+
+/** A recap row's switch, open or closed, and where the focus goes once
+ * she opened or closed it: open, the chosen side; closed, "mudar". */
+function useRecapSwitch() {
+  const [open, setOpen] = useState(false)
+  const group = useRef<HTMLDivElement>(null)
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current) return
+    const target = open ? '[aria-pressed="true"]' : 'button'
+    group.current?.querySelector<HTMLElement>(target)?.focus()
+  }, [open])
+  const turn = (to: boolean) => {
+    moved.current = true
+    setOpen(to)
+  }
+  return { open, group, turn }
+}
+
+/** A film of the recap with only her answer beside its title, in the
+ * chosen look, and "mudar", which opens the four-way switch under the
+ * title (#1457): a full switch on every row made the review a wall of
+ * buttons. A tap on a side changes it and closes the switch; the focus
+ * goes to the chosen side as it opens and back to "mudar" as it closes. */
 function RecapRow({
   title,
   vote,
@@ -1649,35 +1670,99 @@ function RecapRow({
   sending: boolean
   onChange: (to: Vote) => void
 }) {
+  const { open, group, turn } = useRecapSwitch()
+  const chosen = (choice: (typeof CHOICES)[number]) =>
+    choice.vote === vote || (choice.vote === 'no' && vote === 'never')
   return (
     <li className="flex flex-col gap-xs border-b border-line py-md last:border-b-0">
-      <span className="flex min-w-0 flex-col">
-        <span className="">{title}</span>
-        {vote === 'never' && (
-          <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>
-        )}
-        {rewatch && (
-          <span className="text-caption text-fg-2">{REWATCH.label}</span>
-        )}
-      </span>
+      <RecapTitle title={title} never={vote === 'never'} rewatch={rewatch} />
       <div
+        ref={group}
         role="group"
         aria-label={VOTES.voteOn(title)}
-        className="grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1"
+        className={open ? SWITCH_OPEN : 'flex flex-wrap items-center gap-sm'}
       >
-        {CHOICES.map((choice) => (
-          <RecapChoice
-            key={choice.vote}
-            choice={choice}
-            chosen={
-              choice.vote === vote || (choice.vote === 'no' && vote === 'never')
-            }
+        {open ? (
+          CHOICES.map((choice) => (
+            <RecapChoice
+              key={choice.vote}
+              choice={choice}
+              chosen={chosen(choice)}
+              sending={sending}
+              onChange={(to) => {
+                turn(false)
+                onChange(to)
+              }}
+            />
+          ))
+        ) : (
+          <RecapAnswer
+            answer={CHOICES.find(chosen) ?? CHOICES[3]}
+            title={title}
             sending={sending}
-            onChange={onChange}
+            change={() => turn(true)}
           />
-        ))}
+        )}
       </div>
     </li>
+  )
+}
+
+/** A recap row's title, and under it her Nunca mais or her reveria. */
+function RecapTitle({
+  title,
+  never,
+  rewatch,
+}: {
+  title: string
+  never: boolean
+  rewatch: boolean
+}) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="text-pretty">{title}</span>
+      {never && (
+        <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>
+      )}
+      {rewatch && (
+        <span className="text-caption text-fg-2">{REWATCH.label}</span>
+      )}
+    </span>
+  )
+}
+
+/** A closed recap row: her answer, its glyph beside its word in the
+ * chosen look, and "mudar". */
+function RecapAnswer({
+  answer,
+  title,
+  sending,
+  change,
+}: {
+  answer: (typeof CHOICES)[number]
+  title: string
+  sending: boolean
+  change: () => void
+}) {
+  return (
+    <>
+      <span className="inline-flex min-h-touch items-center gap-2xs rounded-md border-2 border-brand bg-brand-tint px-sm font-bold text-fg">
+        <Icon name={answer.icon} className="size-[18px]" />
+        {answer.label}
+      </span>
+      <button
+        type="button"
+        aria-label={VOTES.changeOn(title)}
+        disabled={sending}
+        onClick={change}
+        className={buttonVariants({
+          variant: 'link',
+          className: 'min-h-touch',
+        })}
+      >
+        {VOTES.change}
+      </button>
+    </>
   )
 }
 
@@ -1732,9 +1817,6 @@ function VoteResults({
   const unvoted = deck.films.filter((f) => !f.mine).length
   return (
     <div className="flex flex-col gap-lg">
-      {/* Under "Votos enviados", the same status the link's list opens
-          with on her return (#1355). */}
-      <p className="text-fg-2">{VOTES.after}</p>
       <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
         {VOTES.lineup}
       </h2>
@@ -1893,7 +1975,14 @@ function statusOf(
   if (!done && !refusal && !lost) return null
   return (
     <>
-      {done && <Notice tone="ok">{VOTES.notices[done]}</Notice>}
+      {/* Sent, the screen's status is its heading and the one line
+          under it, as on her return to the link (#1457): no box over
+          them. A screen reader still hears what the post did. */}
+      {done && (
+        <p role="status" className="sr-only">
+          {VOTES.notices[done]}
+        </p>
+      )}
       {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
       <PostFailed failed={lost} />
     </>
@@ -1959,12 +2048,19 @@ export function VoteScreen({
   const status = statusOf(sent ? feito : undefined, refusal, lost, owner)
   const header = (step: Step) => (
     <>
-      <h1
-        id="votar"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {stepTitle(step) ?? screenTitle(screen, deck, erro)}
-      </h1>
+      <div className="flex flex-col gap-xs">
+        <h1
+          id="votar"
+          className="text-display font-stretch-condensed text-balance"
+        >
+          {stepTitle(step) ?? screenTitle(screen, deck, erro)}
+        </h1>
+        {/* Under "Votos enviados", the same one line the link's list
+            opens with on her return (#1355, #1457). */}
+        {screen === 'results' && (
+          <p className="max-w-[60ch] text-pretty text-fg-2">{VOTES.after}</p>
+        )}
+      </div>
       {status}
     </>
   )
