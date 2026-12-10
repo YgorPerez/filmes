@@ -849,25 +849,48 @@ type NotesProps = {
  * once she has a Nota. The list itself opens on demand: it can be long. */
 function Notes({ slug, own, page, pending, trakt }: NotesProps) {
   const { notes } = PERSON
-  const { ratings, predictionError } = page
-  // The count is her scale's, as the glance and the Notas screen say it
-  // (#923, #1044); the rest of her Notas in force say why they are apart.
-  const scale = page.progress?.rated
-  const apart =
-    ratings === null || scale === undefined ? 0 : ratings.length - scale
+  const { ratings } = page
   return (
     <Panel
       id="notas"
       title={notes.title}
-      aside={ratings === null ? undefined : String(scale ?? ratings.length)}
-      lead={
-        apart > 0 && ratings !== null && scale !== undefined
-          ? notes.apart(ratings.length, scale, own)
-          : undefined
-      }
+      aside={notesCount(page)}
+      lead={notesApart(page, own)}
     >
-      {ratings === null && <p className="text-ink-2">{notes.noDatabase}</p>}
       {pending > 0 && <Pending pending={pending} />}
+      <NotesStatus page={page} own={own} />
+      <NotesLinks slug={slug} own={own} page={page} />
+      {trakt && <TraktStatus state={trakt} />}
+      {ratings !== null && ratings.length > 0 && (
+        <NotesList slug={slug} own={own} page={page} ratings={ratings} />
+      )}
+    </Panel>
+  )
+}
+
+/** The count beside Notas: her scale's, as the glance and the Notas
+ * screen say it (#923, #1044). */
+function notesCount(page: PersonPage) {
+  if (page.ratings === null) return undefined
+  return String(page.progress?.rated ?? page.ratings.length)
+}
+
+/** Why the rest of her Notas in force are apart from her scale's. */
+function notesApart(page: PersonPage, own: boolean) {
+  const scale = page.progress?.rated
+  if (page.ratings === null || scale === undefined) return undefined
+  if (page.ratings.length - scale <= 0) return undefined
+  return PERSON.notes.apart(page.ratings.length, scale, own)
+}
+
+/** What her Notas say before the list: no database, none yet, and how far
+ * off the prediction is for her. */
+function NotesStatus({ page, own }: { page: PersonPage; own: boolean }) {
+  const { notes } = PERSON
+  const { ratings, predictionError } = page
+  return (
+    <>
+      {ratings === null && <p className="text-ink-2">{notes.noDatabase}</p>}
       {ratings?.length === 0 && (
         <p className="text-ink-2">{notes.empty(own, page.name)}</p>
       )}
@@ -880,12 +903,7 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
           )}
         </p>
       )}
-      <NotesLinks slug={slug} own={own} page={page} />
-      {trakt && <TraktStatus state={trakt} />}
-      {ratings !== null && ratings.length > 0 && (
-        <NotesList slug={slug} own={own} page={page} ratings={ratings} />
-      )}
-    </Panel>
+    </>
   )
 }
 
