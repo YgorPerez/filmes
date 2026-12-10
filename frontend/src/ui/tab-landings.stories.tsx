@@ -6,11 +6,7 @@ import { FeedList } from './feed'
 import { FEED_ITEMS } from './feed.fixture'
 import { FEED } from './follow.copy'
 import { ProfileSearch } from './profile-search'
-import {
-  FriendsLanding,
-  TodayMore,
-  YouLanding,
-} from './tab-landings'
+import { FriendsLanding, TodayMore, YouLanding } from './tab-landings'
 
 const meta = {
   component: YouLanding,

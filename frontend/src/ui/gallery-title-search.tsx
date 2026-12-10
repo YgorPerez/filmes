@@ -86,6 +86,12 @@ export function GalleryTitleSearch({
             clearTimeout(timer.current)
             timer.current = setTimeout(() => send(value), TYPE_DELAY)
           }}
+          onKeyDown={(event) => {
+            // Enter searches at once, without waiting for the pause.
+            if (!go || event.key !== 'Enter') return
+            event.preventDefault()
+            send(event.currentTarget.value)
+          }}
         />
       </div>
       {go && text !== '' && (

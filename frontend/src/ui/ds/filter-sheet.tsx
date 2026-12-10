@@ -339,6 +339,9 @@ type FilterSheetProps = {
   title?: string
   /** `full` by default; Explorar's sits in the middle (#1478). */
   size?: 'full' | 'center'
+  /** An uncounted filter is on that the sheet does not show (Explorar's
+   * Onde assistir chip): the count is "até". */
+  upTo?: boolean
 }
 
 export function FilterSheet({
@@ -355,11 +358,14 @@ export function FilterSheet({
   use = false,
   title = FILTER_SHEET.title,
   size = 'full',
+  upTo: hidden = false,
 }: FilterSheetProps) {
   const none = activeCount(filters) === 0
-  const upTo = groups.some(
-    (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
-  )
+  const upTo =
+    hidden ||
+    groups.some(
+      (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
+    )
   return (
     <Sheet
       open={open}

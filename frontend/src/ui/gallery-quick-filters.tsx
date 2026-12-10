@@ -204,7 +204,7 @@ export function QuickMenu({
       </summary>
       <div
         className={cx(
-          'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 shadow-lg min-[560px]:inset-x-auto min-[560px]:w-72',
+          'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
           text ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
         )}
       >
@@ -217,8 +217,7 @@ export function QuickMenu({
                 onClick={
                   go &&
                   ((event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey)
-                      return
+                    if (event.metaKey || event.ctrlKey || event.shiftKey) return
                     event.preventDefault()
                     if (details.current) details.current.open = false
                     go(choice.next)

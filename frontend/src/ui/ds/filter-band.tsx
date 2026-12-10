@@ -51,20 +51,20 @@ export function FilterBand({
   return (
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-2 font-ui [scrollbar-width:none]">
       {button && (
-      <button
-        type="button"
-        onClick={onOpen}
-        className={cx(
-          'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-          on > 0
-            ? 'border-brand-ink bg-brand-tint text-brand-ink'
-            : 'border-line-strong bg-raised text-fg',
-        )}
-      >
-        <Icon name="filter" size={18} />
-        Filtros
-        {on > 0 && <span className="tabular-nums">· {on}</span>}
-      </button>
+        <button
+          type="button"
+          onClick={onOpen}
+          className={cx(
+            'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
+            on > 0
+              ? 'border-brand-ink bg-brand-tint text-brand-ink'
+              : 'border-line-strong bg-raised text-fg',
+          )}
+        >
+          <Icon name="filter" size={18} />
+          Filtros
+          {on > 0 && <span className="tabular-nums">· {on}</span>}
+        </button>
       )}
       {values.map(({ group, value, state }) => {
         const label = labelOf(group, value)

@@ -8,6 +8,7 @@ import { ArrivalsScreen, ArrivalsSkeleton } from './arrivals'
 import { ARRIVALS } from './arrivals.copy'
 import { ARRIVAL_ITEMS, ARRIVALS_PAGE, emptyArrivals } from './arrivals.fixture'
 import { dark } from './ds/theme-decorators'
+import { EXPLORE_TABS } from './explore-tabs.copy'
 
 const meta = {
   component: ArrivalsScreen,
@@ -22,9 +23,13 @@ type Story = StoryObj<typeof meta>
 export const Items: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
+    // Explorar's head, with Chegou the tab it is on (#1478).
     await expect(
-      page.getByRole('heading', { level: 1, name: ARRIVALS.title }),
+      page.getByRole('heading', { level: 1, name: EXPLORE_TABS.title }),
     ).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: EXPLORE_TABS.arrivals }),
+    ).toHaveAttribute('aria-current', 'page')
     // Two days, the newest first; the second film shares the first's day.
     await expect(
       page.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
@@ -152,7 +157,7 @@ export const Loading: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('heading', { name: ARRIVALS.title }),
+      page.getByRole('heading', { name: EXPLORE_TABS.title }),
     ).toBeVisible()
     await expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'true')
   },

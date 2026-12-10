@@ -43,7 +43,10 @@ export const On: Story = {
     const page = within(canvasElement)
     await expect(page.getByText('Gênero · 2')).toBeVisible()
     await expect(page.getByText('Nota 7,5+')).toBeVisible()
-    await expect(page.getByText('Não vi')).toBeVisible()
+    // The chip's words, not the menu's choice of the same name.
+    await expect(
+      page.getByText('Não vi', { selector: 'summary span' }),
+    ).toBeVisible()
     await expect(page.getByText('Onde assistir: Netflix')).toBeVisible()
   },
 }

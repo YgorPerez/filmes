@@ -46,8 +46,8 @@ test('with nothing left, “Buscar sem os filtros” keeps only the title', asyn
   page,
 }) => {
   await loginAsBruno(page)
-  // Bruno gave a Nota to O Farol de Areia: "Não vi" leaves it out.
-  await page.goto('/explorar?q=farol&visto=nao')
+  // Today is 2026 and the fixture's newest film is of 2024.
+  await page.goto('/explorar?q=farol&ano=passado')
   await page.getByRole('link', { name: 'Buscar sem os filtros' }).click()
   await expect(page).toHaveURL(/\/explorar\?q=farol$/)
   await expect(

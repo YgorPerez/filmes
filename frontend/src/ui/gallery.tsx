@@ -318,7 +318,9 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 text-control-s text-fg no-underline hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
               <span className="font-bold">{person.name}</span>
-              <span className="text-fg-2">{CATALOG_SEARCH.links[person.role]}</span>
+              <span className="text-fg-2">
+                {CATALOG_SEARCH.links[person.role]}
+              </span>
             </a>
           </li>
         ))}
@@ -498,11 +500,7 @@ function Results({
       </div>
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
-        <Empty
-          search={search}
-          stopped={stopped}
-          go={go}
-        />
+        <Empty search={search} stopped={stopped} go={go} />
       ) : (
         <Grid
           films={gallery.films}
