@@ -20,7 +20,7 @@ export const Card: Story = {
   play: async ({ canvasElement }) => {
     const card = within(canvasElement).getByRole('link')
     await expect(card).toHaveTextContent('Ainda Estou Aqui')
-    await expect(card).toHaveTextContent('8,9 previsto para você')
+    await expect(card).toHaveTextContent('previsto 8,9 para você')
   },
 }
 

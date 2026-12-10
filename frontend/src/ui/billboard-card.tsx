@@ -438,12 +438,13 @@ export function BillboardEvidence({
 }
 
 /** Each Presente's Nota prevista, in the people's order, under the title
- * of "Por que": "previsto · Ana 8,3 · Iara 7,1". Her name carries the hint
- * of how many taste neighbours back it, when the version kept it; where
- * the page gives a loader (#651), it opens "Como chegamos nisso" instead.
- * Who has none comes last, all in one line, "Iara e Teo: ninguém de gosto
- * parecido viu ainda" (#1093, #1228), so a missing number is said rather than left to
- * guess (#326) without repeating it per Presente. */
+ * of "Por que": "previsto · Ana 8,3 · Iara 7,1", the numbers in the aisle
+ * light's ink. Her name carries the hint of how many taste neighbours back
+ * it, when the version kept it; where the page gives a loader (#651), it
+ * opens "Como chegamos nisso" instead. A Presente with no Nota prevista is
+ * left out of the line (#263), and with nobody to name there is no line
+ * (#1349): "ninguém de gosto parecido viu ainda" on every card said
+ * nothing. */
 export function Predicted({
   ratings,
   people,
@@ -461,17 +462,7 @@ export function Predicted({
     const rating = predicted.get(person.slug)
     return rating ? [{ person, rating }] : []
   })
-  const without = people.filter((person) => !predicted.has(person.slug))
-  const missing =
-    without.length === 0
-      ? []
-      : [
-          <span key="none" className="text-fg-2">
-            {' · '}
-            {card.predictedNone(BILLBOARD.names(without))}
-          </span>,
-        ]
-  if (people.length === 0) return null
+  if (shown.length === 0) return null
   if (load !== null && film !== undefined)
     return (
       <ExplainedPredicted
@@ -483,7 +474,6 @@ export function Predicted({
         }))}
         film={film}
         load={load}
-        missing={missing}
       />
     )
   return (
@@ -502,11 +492,10 @@ export function Predicted({
                 {person.label}
               </Hint>
             )}{' '}
-            {rating.text}
+            <span className="font-semibold text-mark-ink">{rating.text}</span>
           </span>
         )
       })}
-      {missing}
     </p>
   )
 }
@@ -566,6 +555,9 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
         ? film.lines.slice(REASON_LINES)
         : film.lines
   const showWithout = part !== 'rest' && without.length > 0
+  // An Aposta nobody has a Nota prevista for says so in one sentence
+  // (#1349), not "sem fato sobre este filme" after the line of who has none.
+  const betNone = film.bet && film.predictedRatings.length === 0
   if (part === 'rest' && lines.length === 0) return null
   return (
     <div
@@ -604,7 +596,7 @@ function Why({ film, people, open, part = 'all' }: WhyProps) {
         ))}
         {showWithout && (
           <li className="text-body-m text-fg-2">
-            {card.withoutFact(namesOf(without), kind)}
+            {betNone ? card.betNone : card.withoutFact(namesOf(without), kind)}
           </li>
         )}
       </ul>

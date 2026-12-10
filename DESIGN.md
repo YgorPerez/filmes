@@ -202,7 +202,7 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 ### Secondary
 
 - **Luz do corredor** (mark; dark-mark): o que o app pensa do filme. O selo "Escolha do app", "novo". Texto em on-mark.
-- **Luz como texto** (mark-ink): a nota prevista ("8,9 pra você") e a estrela dela. Nunca em botão nem em link.
+- **Luz como texto** (mark-ink): a nota prevista ("8,9 pra você", "previsto 8,9"), sem estrela, que a faria ler como nota. Nunca em botão nem em link.
 
 ### Neutral
 
@@ -328,7 +328,7 @@ Um `radiogroup`. Trilho sunken; o escolhido erguido (lifted) e em negrito. Para 
 
 ### Pôster e card do filme: `poster.tsx`, `poster-card.tsx`
 
-A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink com a estrela ("previsto para você" para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
+A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink, escrita "previsto 8,9", sem estrela ("para você" a mais para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
 
 ### Cabeçalho da tela: `page-header.tsx`
 
