@@ -14,9 +14,15 @@ export type Redone = {
   readonly arrived: number
 }
 
+/** Nothing changed: her reply made no new version (#1286). */
+const UNCHANGED: Redone = { left: 0, dropped: [], arrived: 0 }
+
 /** What changed since version `since` (the one she replied to); without
- * it, or when it is the version before, what this version changed. */
+ * it, or when it is the version before, what this version changed. When
+ * it is this very version ("Enviar assim", a comment that redid nothing),
+ * nothing did: the Refeito of the last redo is not said again (#1286). */
 export const redoneSince = (billboard: Billboard, since?: number): Redone => {
+  if (since !== undefined && since >= billboard.version) return UNCHANGED
   const earlier = billboard.earlier ?? []
   const base =
     since === undefined || since >= billboard.version - 1
