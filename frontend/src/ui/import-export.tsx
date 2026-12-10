@@ -73,7 +73,6 @@ function FileRow({
       </p>
       <a
         href={href}
-        download
         aria-label={label}
         className={buttonClass({
           variant: 'secondary',
@@ -191,7 +190,6 @@ export function ImdbExport({ slug }: { slug: string }) {
     <ExportPart id="exportar-imdb" app={imdb.app} lead={imdb.lead}>
       <a
         href={imdbCsvPath(slug)}
-        download
         className={buttonClass({
           variant: 'secondary',
           className: 'self-start',
