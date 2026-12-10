@@ -37,7 +37,7 @@ export function ProfileFavorites({
                 title={favorite.title}
                 sizes="(min-width: 720px) 166px, 25vw"
               />
-              <span className="line-clamp-2 text-caption text-pretty break-words">
+              <span className="line-clamp-2 text-caption text-pretty">
                 {PROFILE.favorites.titled(favorite.title, favorite.year)}
               </span>
             </a>

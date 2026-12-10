@@ -147,7 +147,7 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
         // (#1105).
         <span
           aria-hidden="true"
-          className="mb-[40%] max-w-full min-w-0 px-2xl text-display font-stretch-condensed text-balance break-words hyphens-auto text-fg-2"
+          className="mb-[40%] max-w-full min-w-0 px-2xl text-display font-stretch-condensed text-balance text-fg-2"
         >
           {film.title}
         </span>
