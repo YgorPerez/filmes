@@ -7,6 +7,10 @@
 // Pages follow an opaque cursor: the sort, the last film's sort key and its
 // id, so a page starts right after the last one with no repeat and no gap
 // (keyset paging: `id` breaks every tie).
+//
+// A title query `q` (#1477) keeps the films one of whose titles has it, by
+// the Catálogo search's index and rules, ANDed with every other filter, and
+// the page also names the people the search finds.
 
 import { Effect } from 'effect'
 import { cachedRead } from '../runtime/ResultCache.ts'
@@ -51,6 +55,8 @@ import {
   type ListFilters,
 } from './list-filters.ts'
 import { displayTitleSql } from './title.ts'
+import { titleClause } from './search.ts'
+import { browsePeople, type BrowsePerson } from './browse-people.ts'
 
 export const BROWSE_SORTS = ['votes', 'rating', 'year', 'title'] as const
 export type BrowseSort = (typeof BROWSE_SORTS)[number]
@@ -69,6 +75,10 @@ export interface BrowseRequest extends ShelfRequest {
   /** Films (the default) or Séries de TV (#531), as a Recomendação: one
    * kind a page. */
   readonly kind?: TitleKind
+  /** A title, as the Dono types it (#1477): only the titles one of whose
+   * titles (Brazilian, original, akas) has it, folded as `searchCatalog`
+   * folds it; under 2 letters, ignored. */
+  readonly q?: string
   /** IMDb genres as `generos_imdb` names them ("Drama"): any of them. */
   readonly genres?: ReadonlyArray<string>
   /** Climas of `moods.toml`, by name: a film of any of them, by the test of
@@ -149,6 +159,9 @@ export interface BrowsePage {
   readonly streaming?: BrowseStreaming
   /** With `services` asked: the source's warnings (no key, a failure). */
   readonly warnings?: ReadonlyArray<string>
+  /** With a title query of 2 letters or more (#1477): up to 6 people the
+   * Catálogo search finds for it, each with their main role. */
+  readonly people?: ReadonlyArray<BrowsePerson>
 }
 
 export interface BrowseOption {
@@ -492,6 +505,19 @@ const releaseYearClauses = (shortcut: ReleaseYear | undefined) =>
     return [clause]
   })
 
+/** The title query's clause (#1477), none under 2 letters. */
+const titleClauses = (q: string | undefined): Clause[] => {
+  const clause = q === undefined ? null : titleClause(q)
+  return clause === null ? [] : [clause]
+}
+
+/** The people row of a title query, absent with none. */
+const peopleOf = (q: string | undefined) =>
+  Effect.gen(function* () {
+    if (q === undefined || titleClause(q) === null) return {}
+    return { people: yield* browsePeople(q) }
+  })
+
 /** The WHERE of the request's filters, with its parameters, and the
  * services part, which no WHERE can hold. */
 const whereOf = (request: BrowseRequest) =>
@@ -507,6 +533,7 @@ const whereOf = (request: BrowseRequest) =>
       ...lists.clauses,
       ...(yield* shelfClauses({ topRated: request.topRated })),
       ...(yield* releaseYearClauses(request.releaseYear)),
+      ...titleClauses(request.q),
     ])
     const services: ServiceFilter | null =
       lists.services === null || request.offerTypes === undefined
@@ -543,11 +570,18 @@ const computeBrowseCatalog = (
       limit,
       after,
     }
-    if (services === null) return { ...(yield* plainPage(pager)), total }
+    const people = yield* peopleOf(request.q)
+    if (services === null)
+      return { ...(yield* plainPage(pager)), total, ...people }
     const page = (yield* streamingOn)
       ? yield* servicesPage(services, pager)
       : yield* plainPage(pager)
-    return { ...page, total, warnings: yield* (yield* Run).warnings }
+    return {
+      ...page,
+      total,
+      warnings: yield* (yield* Run).warnings,
+      ...people,
+    }
   })
 
 export interface BrowseCountRequest extends Omit<

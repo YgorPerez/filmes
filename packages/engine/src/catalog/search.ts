@@ -294,7 +294,7 @@ const imdbGenreAliases = (key: string): ReadonlyArray<[string, string]> =>
     return name.includes(key) ? [[entity, name] as [string, string]] : []
   })
 
-const searchEntities = (
+export const searchEntities = (
   db: Connection,
   query: string,
   kind: EntityKind,
@@ -373,6 +373,30 @@ const entityMatch = (
       exact: num(row, 'posicao') === 0,
     }
   })
+
+/** The films (or shows) one of whose titles has `query`, folded, as a
+ * WHERE clause on `filmes f` (the Galeria's title search, #1477): the
+ * trigram index, or below a trigram the keys that start with it, as
+ * `searchCatalog` matches. Null when the query is under
+ * `SEARCH_MIN_LENGTH`. */
+export const titleClause = (
+  query: string,
+): { readonly sql: string; readonly params: string[] } | null => {
+  const key = searchKey(query.trim())
+  if (key.length < SEARCH_MIN_LENGTH) return null
+  return key.length >= TRIGRAM
+    ? {
+        sql: `f.id IN (SELECT r.filme_id FROM titulos_busca_fts
+               JOIN titulos_busca r ON r.rowid = titulos_busca_fts.rowid
+               WHERE titulos_busca_fts MATCH ?)`,
+        params: [matchOf(key)],
+      }
+    : {
+        sql: `f.id IN (SELECT filme_id FROM titulos_busca
+               WHERE chave >= ? AND chave < ? || char(1114111))`,
+        params: [key, key],
+      }
+}
 
 /** Searches the Catálogo for `query` (a name, "Título (ano)", a tt… or a
  * Q…). Fails `invalid_usage` on a query too short or a limit out of range. */
