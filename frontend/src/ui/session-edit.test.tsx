@@ -63,12 +63,14 @@ const adjust = () => screen.queryByRole('dialog', { name: ADJUST.title })
 
 /** How many things "Ajustar" holds off their default: the count on its
  * button (#1166). */
-const adjustCount = () =>
-  Number(
-    /\d+/u.exec(
-      screen.getByRole('button', { name: ADJUST.title }).textContent ?? '',
-    )?.[0] ?? 0,
-  )
+const adjustCount = () => {
+  // The button names the change (#1353); its description counts them.
+  const said = screen
+    .getByRole('button', { name: ADJUST.title })
+    .getAttribute('aria-describedby')
+  const text = said ? document.getElementById(said)?.textContent : ''
+  return Number(/\d+/u.exec(text ?? '')?.[0] ?? 0)
+}
 
 it('is filled with the current version and posts to the Session’s edit', () => {
   render(<SessionEditScreen id={ID} page={PAGE} />)
