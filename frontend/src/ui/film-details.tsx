@@ -9,6 +9,13 @@ import { FichaAgeRating } from './age-rating'
 import { fichaRating } from './ficha-rating'
 import { FILM_DETAILS } from './film-details.copy'
 import { FoldRow } from './kit/fold-row'
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from './shadcn/carousel'
 
 // The Ficha técnica (#561): what the Catalog knows of a film beyond its
 // card, from the engine's `filmDetails` (#558). A row only for what is
@@ -179,28 +186,31 @@ function CastItem({ member }: { member: CastMember }) {
     </>
   )
   return (
-    <li className="flex w-22 shrink-0 flex-col items-center gap-2xs text-center">
-      {member.id ? (
-        <a
-          href={personHref(member.id)}
-          className="flex flex-col items-center gap-2xs rounded-cover hover:underline"
-        >
-          {body}
-        </a>
-      ) : (
-        body
-      )}
-      {member.character && (
-        <span className="text-source break-words text-ink-2">
-          {member.character}
-        </span>
-      )}
-    </li>
+    <CarouselItem className="w-22">
+      <div className="flex flex-col items-center gap-2xs text-center">
+        {member.id ? (
+          <a
+            href={personHref(member.id)}
+            className="flex flex-col items-center gap-2xs rounded-cover hover:underline"
+          >
+            {body}
+          </a>
+        ) : (
+          body
+        )}
+        {member.character && (
+          <span className="text-source break-words text-ink-2">
+            {member.character}
+          </span>
+        )}
+      </div>
+    </CarouselItem>
   )
 }
 
-/** The cast, a row that scrolls sideways. In the compact form, inside a
- * card whose title is an h3, its label is no heading (#572). */
+/** The cast, a row that scrolls sideways, that a mouse drags or pages
+ * with the arrows (#1337). In the compact form, inside a card whose title
+ * is an h3, its label is no heading (#572). */
 function Cast({
   cast,
   density,
@@ -212,19 +222,27 @@ function Cast({
   if (cast.length === 0) return null
   const Label = density === 'full' ? 'h3' : 'p'
   return (
-    <div className="flex flex-col gap-xs">
-      <Label id={heading} className="font-display text-meta-strong text-ink-2">
-        {FILM_DETAILS.cast}
-      </Label>
-      <ul
-        aria-labelledby={heading}
-        className="-mx-2xs flex gap-md overflow-x-auto px-2xs pb-xs"
-      >
-        {cast.map((member) => (
-          <CastItem key={member.id || member.name} member={member} />
-        ))}
-      </ul>
-    </div>
+    <Carousel>
+      <div className="flex flex-col gap-xs">
+        <div className="flex items-center justify-between gap-md">
+          <Label
+            id={heading}
+            className="font-display text-meta-strong text-ink-2"
+          >
+            {FILM_DETAILS.cast}
+          </Label>
+          <div className="flex gap-1">
+            <CarouselPrevious />
+            <CarouselNext />
+          </div>
+        </div>
+        <CarouselContent aria-labelledby={heading} variant="compact">
+          {cast.map((member) => (
+            <CastItem key={member.id || member.name} member={member} />
+          ))}
+        </CarouselContent>
+      </div>
+    </Carousel>
   )
 }
 

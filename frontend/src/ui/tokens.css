@@ -279,6 +279,14 @@
 /* Where there is a keyboard to read a key hint for: a mouse or a trackpad
  * that hovers (#922). A phone, a tablet without one, a TV remote: no. */
 @custom-variant keyboard (@media (hover: hover) and (pointer: fine));
+/* A table or a chart wider than the page scrolls sideways; with a mouse,
+ * the scrollbar shows that it does (#1337). A finger swipes. */
+@utility scrollbar-pointer {
+  @media (pointer: fine) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-rule-strong) transparent;
+  }
+}
 /* The browser runs scripts: what waits for the hydration (#968). */
 @custom-variant scripting (@media (scripting: enabled));
 

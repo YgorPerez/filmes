@@ -96,7 +96,7 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
   switch (block.kind) {
     case 'table':
       return (
-        <div className="overflow-x-auto">
+        <div className="scrollbar-pointer overflow-x-auto">
           <table className={REPORT_TABLE}>
             <thead>
               <tr className="border-b border-rule font-display">
