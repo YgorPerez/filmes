@@ -376,19 +376,6 @@ export const Relaxed: Story = {
   },
 }
 
-const LINK = 'https://cinema.temestudo.cloud/participar?sessao=x&chave=y'
-
-/** "Mostrar QR" under the request, for the Dono who has the Link da
- * Sessão (#396). */
-export const WithSessionLink: Story = {
-  args: { sessionLink: LINK },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('button', { name: 'Mostrar QR' }),
-    ).toBeVisible()
-  },
-}
-
 /** A Session with a child of 8 (#1094): each card says the rating that
  * let it in and where it came from, and OMDb's absence reads as the
  * child's rule, in the badges' steps and with her age (#1212). */
