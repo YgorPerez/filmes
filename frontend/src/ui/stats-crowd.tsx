@@ -65,14 +65,21 @@ function Strip({
   )
 }
 
-export function CrowdSlip({ crowd }: { crowd: StatsCrowd }) {
+export function CrowdSlip({
+  crowd,
+  who,
+}: {
+  crowd: StatsCrowd
+  /** Whose Notas, by name; null is the one looking (#1428). */
+  who: string | null
+}) {
   const copy = STATS.crowd
   if (crowd.mean === null || crowd.shareAbove === null) return null
   return (
     <Panel
       id="imdb"
       title={copy.title}
-      lead={copy.lead(crowd.count, crowd.mean, crowd.shareAbove)}
+      lead={copy.lead(who, crowd.mean, crowd.shareAbove)}
     >
       <div className="grid gap-lg sm:grid-cols-2">
         <Strip title={copy.above} films={crowd.mostAbove} />

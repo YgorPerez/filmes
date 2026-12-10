@@ -14,6 +14,8 @@ export interface BarItem {
   readonly value: number
   /** Where the label goes: the Pessoa's, the film's page. */
   readonly href?: string
+  /** A line under the label: who swapped the film (#1428). */
+  readonly detail?: string
   /** A film's poster, or `null` for its title on the tape. Left out, the
    * row has no tape. */
   readonly poster?: string | null
@@ -84,6 +86,9 @@ function Row({
             {formatNumber(item.value)}
           </span>
         </span>
+        {item.detail === undefined ? null : (
+          <span className="text-meta text-ink-2">{item.detail}</span>
+        )}
         {bar && <Bar share={max > 0 ? item.value / max : 0} color={color} />}
       </div>
     </li>

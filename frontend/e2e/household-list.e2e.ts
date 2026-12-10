@@ -63,6 +63,8 @@ test('a Dono puts a film on the Lista da Casa from the Cartaz and takes it off o
   await expect(list.getByRole('listitem')).toContainText('Bruno pôs em')
   await snap(page, info, 'casa-lista')
 
+  // The row's Tirar is quiet; its confirmation removes (#1428).
+  await list.getByRole('listitem').locator('summary').click()
   await list
     .getByRole('button', { name: new RegExp(`^Tirar .+ da lista$`) })
     .click()
