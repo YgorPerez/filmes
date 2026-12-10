@@ -10,10 +10,16 @@ const andNames = (names: readonly string[]) =>
 
 export const NOMINATE = {
   invite: 'Indicar um filme',
-  inviteLead:
-    'Tem um filme que você quer ver hoje? Indique: se passar nos Vetos e no pedido, ele entra na lista.',
+  /** The invitation asks; the page's one lead explains (#1298). */
+  inviteLead: 'Tem um filme que você quer ver hoje?',
+  /** Once hers is in (#1298): what another one does. */
+  invitedLead: (title: string) =>
+    `Você indicou ${title}. Outra indicação entra no lugar dela.`,
+  inviteAgain: 'Trocar a indicação',
   title: 'Indicar um filme',
-  lead: 'Busque pelo título. Uma indicação sua por Sessão: a nova substitui a anterior.',
+  /** The one lead of the Indicação, on the link's page and the Cartaz's
+   * sheet (#1298). */
+  lead: 'Busque pelo título. Se passar nos Vetos e no pedido, o filme entra na lista com o seu nome. Uma indicação por Sessão: a nova substitui a anterior.',
   label: 'Título ou IMDb',
   submit: 'Buscar',
   nominate: 'Indicar',
@@ -24,6 +30,8 @@ export const NOMINATE = {
   /** The engine's refusal, the same on every screen (#1077): "Não deu
    * para indicar Cais 3: Veto de Iara a terror." */
   refused: (reason: string) => `Não deu para indicar ${reason}.`,
+  /** The film she nominated, in a search (#1298). */
+  yours: 'Já é a sua indicação',
   /** A film of the search the check refused (#1077). */
   wontEnter: (why: string) => `Não entra: ${why}`,
   failed: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
@@ -33,9 +41,6 @@ export const NOMINATE = {
   by: (names: readonly string[]) => `indicado por ${andNames(names)}`,
   /** After her Indicação went in (#935). */
   done: (title: string) => `Pronto: ${title} está na lista, indicado por você.`,
-  /** The Cartaz's sheet (#935). */
-  sheetLead:
-    'Busque pelo título. Se passar nos Vetos e no pedido, o filme entra na lista com o seu nome.',
   searching: 'Buscando…',
   sending: 'Salvando…',
   close: 'Fechar',

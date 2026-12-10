@@ -526,12 +526,13 @@ export const OwnPrograms: Story = {
         .map((b) => b.textContent)
         .slice(0, 3),
     ).toEqual(['Noite com as crianças', 'Encontro', 'Sexta com a Iaraseu'])
-    // The Climas after them, and "Salvar como Programa" last (#1157).
-    const group = choices
-      .getByRole('checkbox', { name: 'leve' })
-      .closest('label')?.parentElement
+    // The Climas after them, and "Salvar como Programa" closes the card,
+    // apart from the Climas' chips (#1157, #1298).
+    const climas = choices.getByRole('group', { name: copy.moods })
+    await expect(climas.querySelector('summary')).toBeNull()
     await expect(
-      group?.lastElementChild?.querySelector('summary'),
+      canvas.getByRole('region', { name: copy.choices }).lastElementChild
+        ?.firstElementChild,
     ).toHaveTextContent('Salvar como Programa')
   },
 }

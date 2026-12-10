@@ -21,7 +21,8 @@ import { useHydrated } from './kit/fetch-form'
 // The Ordem (#379): after the deck, with two or more yes films, she puts her
 // sim films in the order she wants them, the one she wants most first. A
 // list with the tape and a handle on each row: the handle drags the row
-// (pointer) or moves it with ↑ ↓ (keyboard), and a tap on the film opens
+// (pointer) or moves it with ↑ ↓ (keyboard), the arrows beside it move it
+// one step with a tap (#1298), and a tap on the film opens
 // its full sheet, where a Não is the swipe's não, and Nunca mais is hers
 // (#400). Enviar votos sends the
 // order as it is, so the step can be skipped.
@@ -102,6 +103,12 @@ export function VoteRanking({
             className={`flex items-center gap-md border-b border-line py-sm last:border-b-0 ${dragging === i ? 'bg-raised' : ''}`}
           >
             <RankFilm film={film} place={i + 1} onOpen={setOpen} />
+            <StepButtons
+              title={film.title}
+              disabled={sending}
+              up={i > 0 ? () => move(i, i - 1) : undefined}
+              down={i < films.length - 1 ? () => move(i, i + 1) : undefined}
+            />
             <button
               type="button"
               aria-label={VOTES.rankMove(film.title, i + 1, films.length)}
@@ -138,6 +145,41 @@ export function VoteRanking({
         </FilmSheet>
       )}
     </>
+  )
+}
+
+/** One step up or down, beside the handle (#1298): a tap moves the film
+ * without a drag, which the handle alone did not tell. */
+function StepButtons({
+  title,
+  disabled,
+  up,
+  down,
+}: {
+  title: string
+  disabled: boolean
+  /** None on the first row. */
+  up: (() => void) | undefined
+  /** None on the last row. */
+  down: (() => void) | undefined
+}) {
+  const live = useHydrated()
+  const step = (label: string, turn: string, onClick?: () => void) => (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled || !live || !onClick}
+      onClick={onClick}
+      className="grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg hover:bg-sunken disabled:cursor-default disabled:text-line-strong disabled:hover:bg-transparent"
+    >
+      <Icon name="arrow" className={`size-5 ${turn}`} />
+    </button>
+  )
+  return (
+    <div className="flex shrink-0">
+      {step(VOTES.rankUp(title), '-rotate-90', up)}
+      {step(VOTES.rankDown(title), 'rotate-90', down)}
+    </div>
   )
 }
 

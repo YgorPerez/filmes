@@ -266,9 +266,12 @@ export const SESSIONS = {
     read: 'Ler',
     /** The bar's who while only the Dono is checked (#272). */
     alone: 'Só você',
-    /** "vocês dois", "vocês três": the bar's who (#272). */
+    /** "Para vocês dois", "Para vocês três": the bar's who (#272), as a
+     * phrase, not a stray caption (#1298). */
     together: (n: number) =>
-      `vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
+      `Para vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
+    /** "Para Iara": one Presente who is not the Dono (#1298). */
+    forOne: (name: string) => `Para ${name}`,
     /** The bar's Restrições, as the Cartaz's label says them (#272). */
     night: {
       /** A Session of Séries de TV (#512). */

@@ -4,6 +4,10 @@ import { sessionLinkSearch } from './session-link-address'
 // The Indicação's address (#506), `/participar/indicar`, shared by the
 // pages and the server, so nothing here imports the engine.
 
+/** The check's mark of the film she already nominated (#1298): no
+ * refusal, and no Indicar either. */
+export const YOUR_NOMINATION = 'sua-indicacao'
+
 /** Where a nomination posts. */
 export const NOMINATE_POST = '/participar/indicar/enviar'
 

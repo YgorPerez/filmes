@@ -122,7 +122,13 @@ export const BehindWithoutPoster: Story = {
   },
 }
 
-/** The card behind the top one, waiting smaller. */
+/** The card behind the top one, waiting smaller, its words out of sight
+ * until it comes up (#1298). */
 export const Behind: Story = {
   args: { film: second, top: undefined, behind: { progress: 0 } },
+  play: async ({ canvasElement }) => {
+    const words = canvasElement.querySelector('article > div[style]')
+    await expect(words).toHaveTextContent(second.title)
+    await expect(words).toHaveStyle({ opacity: '0' })
+  },
 }

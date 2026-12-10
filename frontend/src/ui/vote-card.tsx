@@ -126,11 +126,17 @@ export function VoteCard({
         if (event.target === event.currentTarget) onTransitionEnd?.()
       }}
       style={style}
-      className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center text-display font-stretch-condensed text-balance text-fg-2 select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
+      className={`relative grid aspect-[2/3] touch-none place-items-center overflow-hidden rounded-md bg-sunken text-center select-none [grid-area:1/1] ${top ? 'cursor-grab active:cursor-grabbing' : 'motion-reduce:invisible'}`}
     >
       <CardPoster film={film} top={top !== undefined} />
       {top?.stamp && <Stamp vote={top.stamp} near={top.near} />}
-      <div className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-fg">
+      {/* The card behind keeps its words out of sight until it comes up:
+          a drag shows its poster at the edge, not a second title and
+          reason through the gap (#1298). */}
+      <div
+        style={behind ? { opacity: behind.progress } : undefined}
+        className="absolute inset-x-0 bottom-0 flex items-end gap-md bg-linear-to-b from-transparent via-case/85 via-40% to-case px-2xl pt-28 pb-2xl text-left text-fg"
+      >
         <CardText
           film={film}
           titleId={titleId}
@@ -159,7 +165,7 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
         // (#1105).
         <span
           aria-hidden="true"
-          className="mb-[40%] max-w-full min-w-0 px-2xl break-words hyphens-auto"
+          className="mb-[40%] max-w-full min-w-0 px-2xl text-display font-stretch-condensed text-balance break-words hyphens-auto text-fg-2"
         >
           {film.title}
         </span>
@@ -250,7 +256,9 @@ function CardText({
           {synopsis}
         </p>
       )}
-      {reason && <p className="line-clamp-2 text-caption text-fg">{reason}</p>}
+      {/* Her reason is the card's Evidência: read as body text, in the
+          normal width, never a condensed caption (#1298). */}
+      {reason && <p className="line-clamp-2 text-body-m text-fg">{reason}</p>}
     </div>
   )
 }
