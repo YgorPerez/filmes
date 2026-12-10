@@ -31,7 +31,7 @@ import type { PageReading } from '#/platform/reading'
 import type { SessionItem } from '#/platform/sessions'
 import { Billboard, BillboardRequest } from './billboard'
 import { BillboardKind } from './billboard-kind'
-import { titleKind } from './billboard.copy'
+import { BILLBOARD, titleKind } from './billboard.copy'
 import { Dropped, Legend } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
@@ -1437,8 +1437,14 @@ function surpriseLook(
   const section = billboard.sections.find((s) => s.films.includes(draw.film))
   return {
     poster: billboard.films.find((f) => f.id === draw.film)?.poster ?? null,
+    // The Aposta's section is titled just "Aposta": the draw says why it
+    // is one, as the Aposta's card does (#1457).
     reason:
-      section === undefined || section.kind === 'other' ? null : section.title,
+      section === undefined || section.kind === 'other'
+        ? null
+        : section.kind === 'bet'
+          ? BILLBOARD.card.betHint
+          : section.title,
   }
 }
 

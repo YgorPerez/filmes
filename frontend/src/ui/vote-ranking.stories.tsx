@@ -45,9 +45,11 @@ type Story = StoryObj<typeof meta>
 export const Order: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    // One title, the page's: no heading of its own (#1457).
+    await expect(canvas.queryByRole('heading')).toBeNull()
     await expect(
-      canvas.getByRole('heading', { name: VOTES.rankTitle }),
-    ).toBeVisible()
+      canvasElement.ownerDocument.activeElement?.textContent,
+    ).toContain(VOTES.rankHint.touch)
     canvas
       .getByRole('button', { name: VOTES.rankMove('Noite de Estreia', 3, 3) })
       .focus()

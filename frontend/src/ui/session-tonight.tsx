@@ -245,6 +245,7 @@ export function ConfirmForm({
   film,
   label,
   button = TONIGHT.confirm,
+  beside = null,
 }: {
   confirm: Confirm
   film: string
@@ -252,6 +253,8 @@ export function ConfirmForm({
   /** The button's words: "Confirmar", or Surpreenda-me's "Hoje é este"
    * (#935). */
   button?: string
+  /** On the button's row, after it: Surpreenda-me's "Outro" (#1457). */
+  beside?: ReactNode
 }) {
   return (
     <form
@@ -271,6 +274,7 @@ export function ConfirmForm({
       >
         {button}
       </button>
+      {beside}
       {confirm.post?.busy === 'hoje' && (
         <p role="status">{TONIGHT.confirming}</p>
       )}
