@@ -44,6 +44,18 @@
   --color-ok: #1c7a46;
   /* The dimmed house lights behind a sheet. */
   --color-scrim: rgb(19 12 16 / 0.62);
+  /* The swipe's four sides (#1340): the screen takes the colour of the
+   * side the card goes to, and the card's stamp wears it, with its
+   * `on-` text at 4.5:1 or more. Não red, Sim green, Vi e gostei blue,
+   * Vi e não gostei amber. */
+  --color-swipe-no: #c22d2d;
+  --color-on-swipe-no: #ffffff;
+  --color-swipe-yes: #1c7a46;
+  --color-on-swipe-yes: #ffffff;
+  --color-swipe-like: #2259b8;
+  --color-on-swipe-like: #ffffff;
+  --color-swipe-dislike: #b85c00;
+  --color-on-swipe-dislike: #ffffff;
 
   /* One family (Archivo, variable in weight and width): the width axis
    * carries the hierarchy, condensed for titles, normal for reading. */
@@ -146,6 +158,14 @@
     --color-error: #ff8a5c;
     --color-ok: #6fd39a;
     --color-scrim: rgb(0 0 0 / 0.7);
+    --color-swipe-no: #ff7a6e;
+    --color-on-swipe-no: #130c10;
+    --color-swipe-yes: #6fd39a;
+    --color-on-swipe-yes: #130c10;
+    --color-swipe-like: #7fb2ff;
+    --color-on-swipe-like: #130c10;
+    --color-swipe-dislike: #f59a3c;
+    --color-on-swipe-dislike: #130c10;
   }
 }
 
@@ -173,6 +193,14 @@
   --color-error: #a83a0a;
   --color-ok: #1c7a46;
   --color-scrim: rgb(19 12 16 / 0.62);
+  --color-swipe-no: #c22d2d;
+  --color-on-swipe-no: #ffffff;
+  --color-swipe-yes: #1c7a46;
+  --color-on-swipe-yes: #ffffff;
+  --color-swipe-like: #2259b8;
+  --color-on-swipe-like: #ffffff;
+  --color-swipe-dislike: #b85c00;
+  --color-on-swipe-dislike: #ffffff;
 }
 
 /* The durations, named once and read by the pieces: `state` for a chip or
