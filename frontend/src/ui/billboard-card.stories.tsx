@@ -387,7 +387,7 @@ export const WithoutPredictedRating: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText(/^previsto/).textContent,
-    ).toMatch(/· Você e Iara: ninguém de gosto parecido deu nota$/)
+    ).toMatch(/· Você e Iara: ninguém de gosto parecido viu ainda$/)
   },
 }
 

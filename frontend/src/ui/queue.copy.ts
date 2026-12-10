@@ -100,7 +100,7 @@ export const QUEUE = {
   discard: 'Tirar da fila',
   /** What both reasons do, said once over them (#932). */
   discardLead:
-    'Os dois tiram o filme da fila sem contar a Nota, para todas as Pessoas que o têm. Desfazer traz de volta.',
+    'Os dois tiram o filme da fila de todas as Pessoas que o têm, e a Nota dele não conta. Dá para desfazer.',
   /** The reasons, one button each: what the engine records, and what each
    * one is for (#932). */
   reasons: [
