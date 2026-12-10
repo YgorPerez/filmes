@@ -53,6 +53,13 @@
     color: var(--color-ink);
   }
 
+  /* A button whose post is on the way (`BusyLabel`, #1285) keeps its
+   * words and dims; a disabled one is dimmed by its own classes already. */
+  :is(button, [role='button'])[aria-busy='true']:not(:disabled) {
+    opacity: 0.6;
+    cursor: progress;
+  }
+
   input,
   textarea {
     caret-color: var(--color-ink);
