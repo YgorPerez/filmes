@@ -1448,8 +1448,8 @@ function Vetoes({ slug, page }: Part) {
             <TextField
               name="texto"
               label={vetoes.text}
+              hint={vetoes.textHint}
               placeholder={vetoes.placeholder}
-              required
             />
             <TargetField
               name="alvo"
@@ -1459,7 +1459,7 @@ function Vetoes({ slug, page }: Part) {
             />
             {/* Below a rule, apart from the group pills (#273). */}
             <div className="border-t border-rule pt-xl">
-              <Submit variant="commit">{vetoes.save}</Submit>
+              <Submit variant="primary">{vetoes.save}</Submit>
             </div>
           </ActionForm>
         </FoldRow>
@@ -2409,7 +2409,7 @@ function VetoFields({
       <TextField
         name="texto"
         label={vetoes.text}
-        required
+        hint={vetoes.textHint}
         defaultValue={v.text}
       />
       <TargetField
