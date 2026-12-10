@@ -176,12 +176,16 @@ function jumpTo(row: HTMLElement | null, id: string) {
   const section = document.getElementById(id)
   const body = row?.parentElement
   if (section === null || !row || !body) return
+  // A section ruled off the one before lands with its rule under the
+  // row's own, one hairline under the jumps (#1451); its padding is the
+  // room. The first, with no rule, lands a gap under the row.
+  const ruled = getComputedStyle(section).borderTopWidth !== '0px'
   const top =
     section.getBoundingClientRect().top -
     body.getBoundingClientRect().top +
     body.scrollTop -
-    row.offsetHeight -
-    LANDING_GAP
+    row.offsetHeight +
+    (ruled ? 1 : -LANDING_GAP)
   body.scrollTo({ top: Math.max(0, top) })
 }
 
@@ -241,9 +245,17 @@ function useCurrentJump(key: string) {
  * marked (#1227). The five fit a phone at 390px, sharing the row (#1424);
  * narrower, the row scrolls sideways to keep it in sight, its hidden
  * ends faded rather than cut. */
-function Jumps({ shown }: { shown: ReadonlySet<(typeof JUMPS)[number]> }) {
+function Jumps({
+  shown,
+  onCurrent,
+}: {
+  shown: ReadonlySet<(typeof JUMPS)[number]>
+  /** The section in view changed: the foot's button follows it. */
+  onCurrent: (jump: Jump | null) => void
+}) {
   const jumps = JUMPS.filter((jump) => shown.has(jump))
   const { row, current } = useCurrentJump(jumps.join(' '))
+  useEffect(() => onCurrent(current), [current, onCurrent])
   const { ref: track, edges } = useHiddenEdges<HTMLDivElement>(true)
   return (
     <nav
@@ -285,7 +297,8 @@ const jumpClass = (here: boolean) =>
 
 /** Pronto, at the sheet's foot: it says how many films the filters leave
  * ("Usar filtros · 9 filmes", #1424), counted live, the skeleton while
- * it counts; with no list filters to count, Pronto. */
+ * it counts; with no list filters to count, or on the Painel, whose
+ * réguas are no filters (#1451), Pronto. */
 function Foot({
   count,
   onClose,
@@ -362,6 +375,10 @@ function tooFewOf(
   state: ListState,
   context: SheetContext,
 ) {
+  // The count the foot says, and only when it is few (#1451): beside
+  // "Usar filtros · 10.392 filmes", "poucos filmes" was a contradiction.
+  const { left } = context
+  if (left === null || left === undefined || left > TOO_FEW) return undefined
   const asked = [
     ...picked,
     ...Object.keys(state.moods ?? {}).filter(
@@ -381,13 +398,19 @@ function tooFewOf(
   return ADJUST.tooFew(
     askedBy.get(genre) ?? '',
     label ?? genre,
+    left,
     context.kind === 'show',
   )
 }
 
+/** Up to how many films left the warning about a Clima's genre speaks. */
+const TOO_FEW = 50
+
 type SheetContext = {
   moodGenres?: ListOptions['moodGenres']
   kind: 'film' | 'show'
+  /** What the filters leave, as the foot counts it. */
+  left?: number | null
 }
 
 /** The groups of the sheet: the Climas said as the Session's (#1040), and
@@ -571,7 +594,7 @@ function useAdjust({
     lists ? listGroups(lists, state, learned) : [],
     data?.getAll('climas').map(String) ?? [],
     state,
-    { moodGenres: lists?.moodGenres, kind },
+    { moodGenres: lists?.moodGenres, kind, left },
   )
   const apply = (next: FilterState) => {
     setState(next)
@@ -727,6 +750,7 @@ export function Adjust(given: AdjustProps) {
   }
   const body = <Sections adjust={props} sheet={sheet} live={live} />
   const line = useLineOf(props, sheet)
+  const [jump, setJump] = useState<Jump | null>(null)
   if (!live)
     return (
       <section
@@ -740,6 +764,7 @@ export function Adjust(given: AdjustProps) {
       </section>
     )
   const close = () => setOpen(false)
+  const onPanel = jump === 'panel'
   return (
     <div ref={attach} className="flex flex-col gap-sm">
       <Hidden state={state} />
@@ -756,7 +781,7 @@ export function Adjust(given: AdjustProps) {
         footer={
           <Foot
             count={
-              lists
+              lists && !onPanel
                 ? {
                     n: sheet.left,
                     noun: props.kind === 'show' ? SHOWS : FILMS,
@@ -768,7 +793,10 @@ export function Adjust(given: AdjustProps) {
           />
         }
       >
-        <Jumps shown={jumpsOf(groups, props.seenAndRating !== undefined)} />
+        <Jumps
+          shown={jumpsOf(groups, props.seenAndRating !== undefined)}
+          onCurrent={setJump}
+        />
         {body}
       </Sheet>
     </div>
