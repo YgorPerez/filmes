@@ -83,6 +83,18 @@ describe('FilmActions', () => {
     ).toBe('tirar-da-lista')
   })
 
+  it('has one Veto path: the quiet Nunca mais leads to the form with its reason (#1454)', () => {
+    render(<FilmScreen page={FILM_PAGE_RATED} />)
+    expect(
+      actions().queryByRole('button', { name: FILM_ACTIONS.veto }),
+    ).toBeNull()
+    const never = actions().getByRole('link', { name: FILM_ACTIONS.veto })
+    const target = document.getElementById(never.getAttribute('href')!.slice(1))
+    expect(target?.querySelector('button')?.textContent).toContain(
+      FILM_ACTIONS.vetoWithReason,
+    )
+  })
+
   it('does not take off a film only an import listed', () => {
     render(<FilmScreen page={FILM_PAGE_SAMPLE} />)
     expect(
