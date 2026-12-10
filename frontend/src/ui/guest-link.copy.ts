@@ -109,7 +109,7 @@ export const GUEST_IMPORT = {
     title: 'IMDb, Netflix, TV Time, Simkl ou uma planilha',
     file: {
       title: 'O arquivo de outro site',
-      send: 'Enviar arquivo',
+      send: 'Enviar arquivo do site',
     },
     refusals: {
       arquivo: 'Escolha o arquivo que o site te mandou.',
