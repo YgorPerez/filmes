@@ -90,7 +90,7 @@ test('the Dono marks what Teo has seen and the Session is redone without it', as
       ['filme', shown[1]!],
       [`nota-${shown[1]}`, ''],
     ])
-    expect(done.headers.get('location')).toBe(`${page}?feito=vistos`)
+    expect(done.headers.get('location')).toBe(`${page}?feito=vistos&saiu=2`)
     const after = await sessionSeenCheck(session, engine)
     const left = after.find((p) => p.person === 'teo')!.films.map((f) => f.id)
     expect(left).not.toContain(shown[0])
