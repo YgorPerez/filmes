@@ -28,6 +28,7 @@ import { cx } from './ds/cx'
 import { Button } from './ds/button'
 import { Select } from './ds/field'
 import { EmptyState } from './ds/empty-state'
+import { Notice } from './ds/notice'
 import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
 import { Panel } from './ds/panel'
@@ -304,12 +305,7 @@ function Answer({ search }: { search: RatingModeSearch }) {
         : null
   if (text === null) return null
   return (
-    <p
-      role="status"
-      className="rounded-md border border-line bg-raised px-4 py-3 text-body-m font-semibold"
-    >
-      {text}
-    </p>
+    <Notice tone={search.erro !== undefined ? 'alert' : 'ok'}>{text}</Notice>
   )
 }
 

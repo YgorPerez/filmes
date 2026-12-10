@@ -36,23 +36,24 @@ const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
 
 type Mark = number | 'seen' | null
 
-/** Her own mark over the poster's corner: neutral, not the app's light
- * (amber) nor a choice to act on (red). */
+/** Her own mark over the poster's foot: neutral, not the app's light
+ * (amber) nor a choice to act on (red). At the foot, never the top, where
+ * a poster without art sets its title (#1297). */
 export function SeenSeal({ children }: { children: string }) {
   return (
-    <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline text-fg">
+    <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline text-fg">
       <Icon name="check" size={12} />
       {children}
     </span>
   )
 }
 
-/** "Na minha lista" over the poster's other corner (#1043): a seal like
+/** "Na minha lista" over the poster's other foot corner (#1043, #1297): a seal like
  * "Já vi", never a line that pushes the card's row down. The words are
  * for a screen reader; the bookmark is the mark. */
 function ListSeal() {
   return (
-    <span className="absolute top-1.5 left-1.5 inline-flex items-center rounded-xs border border-line bg-raised p-1 text-brand-ink">
+    <span className="absolute bottom-1.5 left-1.5 inline-flex items-center rounded-xs border border-line bg-raised p-1 text-brand-ink">
       <Icon name="bookmark" size={12} filled />
       <span className="sr-only">{GALLERY.onMyList}</span>
     </span>
@@ -208,7 +209,9 @@ function Row({
   nominate,
 }: RowProps) {
   return (
-    <div className="-mx-1 flex flex-wrap items-center">
+    // At the card's foot: a one-line title and a two-line one leave the
+    // row's actions on one line across the grid (#1297).
+    <div className="-mx-1 mt-auto flex flex-wrap items-center pt-1">
       {onSeen && (
         <button
           type="button"
@@ -274,7 +277,7 @@ export function GalleryPoster({
   return (
     <div
       id={anchor}
-      className="flex min-w-0 flex-col font-ui text-fg min-[560px]:relative"
+      className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
     >
       <a
         href={filmPath(film.id)}

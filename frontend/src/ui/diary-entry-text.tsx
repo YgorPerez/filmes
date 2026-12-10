@@ -1,6 +1,7 @@
 import type { DiaryEntryJson } from '@filmes/engine'
 import { shortDate } from './dates'
 import { PROFILE } from './profile.copy'
+import { SpoilerFold } from './kit/spoiler-fold'
 
 // What an entry of the Diário says to whoever reads it (#594, #602; on the
 // design system in #993): the day she watched it (or that she does not
@@ -41,12 +42,12 @@ export function DiaryEntryWriteup({ entry }: { entry: DiaryEntryJson }) {
   if (entry.writeup === null) return null
   if (!entry.spoiler) return <Writeup text={entry.writeup} />
   return (
-    <details className="font-ui text-body-m">
-      <summary className="flex min-h-11 cursor-pointer items-center text-fg-2 underline underline-offset-3">
-        {PROFILE.diary.spoiler}
-      </summary>
+    <SpoilerFold
+      className="font-ui text-body-m"
+      summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
+    >
       <Writeup text={entry.writeup} />
-    </details>
+    </SpoilerFold>
   )
 }
 

@@ -234,7 +234,8 @@ describe('GalleryRatingScreen: answers and refusals', () => {
         search={{ pessoa: 'teo', erro: 'alvo' }}
       />,
     )
-    expect(screen.getByRole('status').textContent).toBe(
+    // A refusal is an alert, not a status (#1297).
+    expect(screen.getByRole('alert').textContent).toBe(
       'Um dos filmes não está no Catálogo. Nada foi salvo.',
     )
   })
