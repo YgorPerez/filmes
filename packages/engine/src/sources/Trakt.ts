@@ -172,6 +172,74 @@ type TraktShowList = (typeof TRAKT_SHOW_LISTS)[number]
  * username, lower case. */
 const recordingUser = (user: string) => user.toLowerCase()
 
+/** The GETs of a Trakt profile: `user` is `me` with the Pessoa's `token`,
+ * or a public username with the client id alone. `list` answers a list or
+ * `'private'` (a 401 or 403); `paged` reads every page of a paged list, or
+ * gives the first page's failure. Recorded as
+ * `get-<user>-<key>[-<page>].json`. */
+const traktGets = (user: string, clientId: string, token: string | null) => {
+  const headers = {
+    'trakt-api-key': clientId,
+    'trakt-api-version': '2',
+    ...(token !== null && { Authorization: `Bearer ${token}` }),
+  }
+  const base = `https://api.trakt.tv/users/${encodeURIComponent(user)}`
+  const name = recordingUser(user)
+  const list = (path: string, key: string) =>
+    Effect.flatMap(Transport, (transport) =>
+      transport.answer(
+        PROFILE,
+        `get-${name}-${key}`,
+        getJson(`${base}${path}`, headers),
+      ),
+    ).pipe(
+      Effect.catchTag('SourceFailure', (failure) =>
+        /^HTTP 40[13]$/.test(failure.reason)
+          ? Effect.succeed('private' as const)
+          : Effect.fail(failure),
+      ),
+    )
+  const outcome = (
+    answer: unknown,
+  ): ReadonlyArray<unknown> | TraktReadFailure =>
+    answer === 'private'
+      ? 'private'
+      : Array.isArray(answer)
+        ? answer
+        : 'missing'
+  /** Every page of a paged list, or the first page's failure. */
+  const paged = (path: string, key: string) =>
+    Effect.gen(function* () {
+      const items: unknown[] = []
+      for (let page = 1; page <= PAGES; page++) {
+        const answer = outcome(
+          yield* list(`${path}?page=${page}&limit=${PAGE}`, `${key}-${page}`),
+        )
+        if (typeof answer === 'string') {
+          if (page === 1) return answer
+          break
+        }
+        items.push(...answer)
+        if (answer.length < PAGE) break
+      }
+      return items
+    })
+  return { list, outcome, paged }
+}
+
+/** The films her own Trakt account has (#1301): its whole movie history
+ * and its movie ratings, read with her `token`, as `readTraktLists` reads
+ * them (the same recordings). */
+export const readOwnTraktFilms = (clientId: string, token: string) =>
+  Effect.gen(function* () {
+    const { list, outcome, paged } = traktGets('me', clientId, token)
+    const history = yield* paged('/history/movies', 'history')
+    if (typeof history === 'string') return history
+    const ratings = outcome(yield* list('/ratings/movies', 'ratings'))
+    if (typeof ratings === 'string') return ratings
+    return { history, ratings }
+  })
+
 /** Reads the films of a Trakt profile (#269): its whole history, page by
  * page, its ratings and its watchlist; and its Séries de TV (#515): the
  * episode history, page by page, the show and episode ratings and the show
@@ -186,53 +254,7 @@ export const readTraktLists = (
   token: string | null,
 ) =>
   Effect.gen(function* () {
-    const transport = yield* Transport
-    const headers = {
-      'trakt-api-key': clientId,
-      'trakt-api-version': '2',
-      ...(token !== null && { Authorization: `Bearer ${token}` }),
-    }
-    const base = `https://api.trakt.tv/users/${encodeURIComponent(user)}`
-    const name = recordingUser(user)
-    const list = (path: string, key: string) =>
-      transport
-        .answer(
-          PROFILE,
-          `get-${name}-${key}`,
-          getJson(`${base}${path}`, headers),
-        )
-        .pipe(
-          Effect.catchTag('SourceFailure', (failure) =>
-            /^HTTP 40[13]$/.test(failure.reason)
-              ? Effect.succeed('private' as const)
-              : Effect.fail(failure),
-          ),
-        )
-    const outcome = (
-      answer: unknown,
-    ): ReadonlyArray<unknown> | TraktReadFailure =>
-      answer === 'private'
-        ? 'private'
-        : Array.isArray(answer)
-          ? answer
-          : 'missing'
-    /** Every page of a paged list, or the first page's failure. */
-    const paged = (path: string, key: string) =>
-      Effect.gen(function* () {
-        const items: unknown[] = []
-        for (let page = 1; page <= PAGES; page++) {
-          const answer = outcome(
-            yield* list(`${path}?page=${page}&limit=${PAGE}`, `${key}-${page}`),
-          )
-          if (typeof answer === 'string') {
-            if (page === 1) return answer
-            break
-          }
-          items.push(...answer)
-          if (answer.length < PAGE) break
-        }
-        return items
-      })
+    const { list, outcome, paged } = traktGets(user, clientId, token)
     const history = yield* paged('/history/movies', 'history')
     if (typeof history === 'string') return history
     const ratings = outcome(yield* list('/ratings/movies', 'ratings'))
@@ -246,7 +268,7 @@ export const readTraktLists = (
         Effect.Effect<
           ReadonlyArray<unknown> | TraktReadFailure,
           SourceFailure,
-          Run
+          Run | Transport
         >,
       ]
     > = [

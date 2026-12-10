@@ -33,6 +33,7 @@ const failure = (code: ErrorCode): Outcome<never> => ({
 function exporter(outcome: Outcome<string>) {
   const asked: string[] = []
   const fake: Exporter = {
+    list: async () => failure('not_found'),
     file: async (person, format) => {
       asked.push(`${person} ${format}`)
       return outcome.exitCode === 0
@@ -42,6 +43,7 @@ function exporter(outcome: Outcome<string>) {
               person,
               format,
               ratings: 1,
+              films: 1,
               outsideCatalog: 0,
               content: outcome.output,
             },

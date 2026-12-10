@@ -66,6 +66,10 @@ const NOT_ON_LINK = [
   'trakt-fonte',
   // The link runs with no Conta, so no quota (#527).
   'limite-imports',
+  // Importar e exportar only (#1301): the link neither sends nor exports.
+  'trakt-recusou',
+  'trakt-envio',
+  'exportar',
 ] as const
 
 /** Why an import from the link did not run: the import page's refusals,
