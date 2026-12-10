@@ -17,14 +17,15 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // The film page (#472), `/filme/<id>`, and a Série de TV's (#529),
 // `/serie/<id>`: the room's canvas around `FilmView` (#990), the same view
 // the Galeria's sheet shows. The column is the phone's first, 16px
-// gutters, and keeps the tab bar's room at the foot. Over it, the way back:
+// gutters, the wide one from 900px (#1290), and keeps the tab bar's room
+// at the foot. Over it, the way back:
 // to the page she came from in the app (the Galeria, the Cartaz, a
 // search), else to Explorar (#1039). Anyone opens it (#1175): a visitor
 // reads the Catálogo's part in the outside shell, with no way back into
 // the app.
 
 const MAIN =
-  'mx-auto flex w-full max-w-[720px] flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:pt-6'
+  'mx-auto flex w-full max-w-page flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
 
 /** The page, or the block that says the engine failed (`null`), with what
  * the last action did (`notice`) or why not (`refusal`); without `friends`

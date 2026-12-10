@@ -55,7 +55,7 @@ function FirstVisit({
   shows: ReactNode
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:pt-10">
+    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
       <StaleSessions sessions={home.stale} today={home.today} back="/" />
       <Guide
         setup={setup}
@@ -127,7 +127,7 @@ export function Home({
   const told = setup === null || hasNotas(setup)
   return (
     <>
-      <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:pt-10">
+      <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
         <StaleSessions sessions={home.stale} today={home.today} back="/" />
         <Ask />
         {reminder}

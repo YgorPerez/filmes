@@ -41,3 +41,20 @@ export const Row: Story = {
 export const Dark: Story = { decorators: [dark] }
 
 export const Loading: Story = { render: () => <ShelfRowSkeleton /> }
+
+/** A card that takes the focus shows whole in the row, not cut at its
+ * edge (#1290). */
+export const FocusShowsTheCard: Story = {
+  play: async ({ canvasElement }) => {
+    const links = within(canvasElement).getAllByRole('link')
+    const last = links.at(-1)
+    last?.focus()
+    const row = canvasElement.querySelector('ul')
+    const slot = last?.closest('li')
+    if (!row || !slot) throw new Error('the shelf has no row')
+    const inRow = row.getBoundingClientRect()
+    const card = slot.getBoundingClientRect()
+    await expect(card.left).toBeGreaterThanOrEqual(Math.floor(inRow.left))
+    await expect(card.right).toBeLessThanOrEqual(Math.ceil(inRow.right))
+  },
+}
