@@ -1700,7 +1700,7 @@ function RecapChoice({
       aria-pressed={chosen}
       disabled={sending}
       onClick={() => onChange(choice.vote)}
-      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 border-transparent px-2xs py-xs text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 aria-pressed:hover:text-on-brand ${CHOSEN_PRESSED}`}
+      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 border-transparent px-2xs py-xs text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 aria-pressed:hover:text-fg ${CHOSEN_PRESSED}`}
     >
       <Icon name={choice.icon} className="size-[18px]" />
       {choice.label}

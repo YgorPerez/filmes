@@ -93,6 +93,33 @@ export const Empty: Story = {
   },
 }
 
+/** A chosen Nota is the velvet outline on the light velvet (#1350), so the
+ * form's submit stays the screen's one filled velvet; axe checks the text
+ * in both rooms. */
+export const ChosenIsTint: Story = {
+  parameters: { axe: true },
+  args: { name: 'nota', defaultValue: 7 },
+  decorators: [
+    (Story) => (
+      <form>
+        <Story />
+        <span data-probe className="bg-brand-tint" />
+      </form>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const seven = within(canvasElement).getByRole('radio', {
+      name: RATING_SCALE.option(7),
+    })
+    const probe = canvasElement.querySelector('[data-probe]')
+    if (!probe) throw new Error('no probe')
+    await expect(seven).toBeChecked()
+    await expect(
+      getComputedStyle(seven.closest('label')!).backgroundColor,
+    ).toBe(getComputedStyle(probe).backgroundColor)
+  },
+}
+
 /** The group named as the screen says it, the name unseen. */
 export const OwnLabel: Story = {
   args: { label: 'Sua nota, de 1 a 10', showLabel: false },
