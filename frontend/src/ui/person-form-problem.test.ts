@@ -32,7 +32,7 @@ describe('formProblem', () => {
       { acao: 'visto', filme: 'tt1', nota: '11/10' },
       { field: 'nota', problem: 'rating' },
     ],
-    [{ acao: 'vetar' }, { field: 'texto', problem: 'required' }],
+    [{ acao: 'vetar' }, { field: 'alvo', problem: 'target' }],
     [
       { acao: 'vetar', texto: 'x' },
       { field: 'alvo', problem: 'target' },
@@ -47,7 +47,7 @@ describe('formProblem', () => {
     ],
     [
       { acao: 'editar', tipo: 'veto', id: 'vetos:1', texto: '' },
-      { field: 'texto', problem: 'required' },
+      { field: 'alvo', problem: 'target' },
     ],
     [
       { acao: 'editar', tipo: 'seen', id: 'vistos:1', nota: '11/10' },
@@ -69,6 +69,8 @@ describe('formProblem', () => {
     { acao: 'visto', filme: 'tt1', nota: '4,5' },
     { acao: 'vetar', texto: 'x', grupo: 'slow' },
     { acao: 'vetar', texto: 'x', alvo: 'Q1' },
+    // The phrase is optional once the target is there (#1275).
+    { acao: 'vetar', alvo: 'Q1' },
     { acao: 'declarar', texto: 'x', alvo: 'tt1', reacao: 'love' },
     { acao: 'responder', texto: 'sim', pergunta: 'p' },
     { acao: 'dar-acesso', email: 'a@b.c' },

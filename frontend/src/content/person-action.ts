@@ -3,6 +3,7 @@
 // the page and the server (`platform/people.ts`), so nothing here imports
 // the engine.
 
+import { NEVER_AGAIN } from './film-action'
 import { field, oneOf, within } from './form-fields'
 import { isStremioAnswer } from './stremio'
 
@@ -149,12 +150,13 @@ const seen: Reader = (form) => {
 }
 
 /** A Veto to a tag group (`grupo`) or to an id (`alvo`), never both: the
- * form would not say which one it means (#330). */
+ * form would not say which one it means (#330). The phrase is optional once
+ * the target is there (#1275): without it, the Veto says "nunca mais", as
+ * on the film's page. */
 const veto: Reader = (form) => {
-  const text = field(form, 'texto')
+  const text = field(form, 'texto') ?? NEVER_AGAIN
   const group = field(form, 'grupo')
   const target = field(form, 'alvo')
-  if (!text) return null
   if (group !== undefined && target !== undefined) return null
   if (group !== undefined)
     return { kind: 'veto', text, target: group, group: true }
@@ -340,7 +342,6 @@ const PROBLEMS: Partial<
   },
   vetar: (form) => {
     const target = field(form, 'alvo')
-    if (!field(form, 'texto')) return { field: 'texto', problem: 'required' }
     if (field(form, 'grupo') !== undefined)
       return target === undefined ? null : { field: 'alvo', problem: 'both' }
     if (target === undefined) return { field: 'alvo', problem: 'target' }

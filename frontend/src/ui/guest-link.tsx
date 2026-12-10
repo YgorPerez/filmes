@@ -165,45 +165,49 @@ function ProfileForm({
     <PostForm
       action={action}
       label={copy.title}
+      fieldMessages
       className="flex flex-col gap-sm"
     >
-      {(busy) => (
-        <>
-          <h2 className="text-title-s">{copy.title}</h2>
-          <input type="hidden" name="acao" value={kind} />
-          <FieldLabel
-            label={copy.user}
-            hint={copy.hint}
-            error={refused ? { id: problem, text: refused } : undefined}
-          >
-            <input
-              type="text"
-              name="usuario"
-              required
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-invalid={refused ? true : undefined}
-              aria-describedby={refused ? problem : undefined}
-              className={FIELD}
-            />
-          </FieldLabel>
-          <button
-            type="submit"
-            disabled={busy}
-            className={buttonVariants({
-              variant: 'option',
-              className: 'self-start',
-            })}
-          >
-            <BusyLabel
-              busy={busy}
-              label={copy.send}
-              pending={GUEST_IMPORT.sending}
-            />
-          </button>
-        </>
-      )}
+      {(busy, said) => {
+        const error = said('usuario') ?? refused
+        return (
+          <>
+            <h2 className="text-title-s">{copy.title}</h2>
+            <input type="hidden" name="acao" value={kind} />
+            <FieldLabel
+              label={copy.user}
+              hint={copy.hint}
+              error={error ? { id: problem, text: error } : undefined}
+            >
+              <input
+                type="text"
+                name="usuario"
+                required
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? problem : undefined}
+                className={FIELD}
+              />
+            </FieldLabel>
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonVariants({
+                variant: 'option',
+                className: 'self-start',
+              })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={copy.send}
+                pending={GUEST_IMPORT.sending}
+              />
+            </button>
+          </>
+        )
+      }}
     </PostForm>
   )
 }
@@ -216,9 +220,10 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
       action={action}
       label={file.title}
       upload
+      fieldMessages
       className="flex flex-col gap-sm"
     >
-      {(busy) => (
+      {(busy, said) => (
         <>
           <h2 className="text-title-s">{file.title}</h2>
           <input type="hidden" name="acao" value="arquivo" />
@@ -229,7 +234,7 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
             extensions={['.zip']}
             wrongType={file.wrongType}
             copy={file.copy}
-            error={refused}
+            error={said('arquivo') ?? refused}
           />
           <button
             type="submit"

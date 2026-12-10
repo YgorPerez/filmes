@@ -406,6 +406,8 @@ export const PERSON = {
     add: 'Acrescentar Veto',
     text: 'O Veto, como foi dito',
     placeholder: 'ex.: nunca vê terror',
+    /** The phrase is optional once the target is there (#1275). */
+    textHint: 'Opcional. Sem ela, o Veto fica “nunca mais”.',
     /** The new Veto's button names what it saves (#1239). */
     save: 'Salvar Veto',
   },
