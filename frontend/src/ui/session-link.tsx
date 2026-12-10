@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { sessionDay, weekdayDate } from './dates'
 import { buttonVariants } from './session-actions'
 import { FactsAgeRating } from './age-rating'
 import { Chip } from './kit/chip'
+import { Icon as DsIcon } from './ds/icons'
+import { GUEST_IMPORT } from './guest-link.copy'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './session-marks'
@@ -319,7 +321,7 @@ function LinkFilmRow({
         )}
         {film.nomination && (
           <p className="text-caption text-fg">
-            {NOMINATE.by(film.nomination.by)}
+            {NOMINATE.by(film.nomination.by, film.nomination.notMoods)}
           </p>
         )}
         {film.mine ? (
@@ -393,14 +395,28 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
   )
 }
 
+/** What the link adds once her Votos are in, beside the films' own
+ * steps: an Indicação until Hoje é este (#506) and, for a guest, her own
+ * Letterboxd or Trakt (#399). */
+export type LinkInvites = {
+  nominate: { href: string; yours?: string } | null
+  taste: string | null
+}
+
+/** Her Votos are in once any film has one (#939). */
+export const hasVoted = (films: readonly Pick<Film, 'mine'>[]) =>
+  films.some((f) => f.mine !== null)
+
 /** The chosen Presente's home on the link: the night's shelf label, the
- * films in order with their tapes, Votar as the one orange button (or the
- * way back to her Votos), and the questions in a quiet block after. */
+ * films in order with their tapes, Votar as the one orange button; once
+ * she voted, one status at the top and what she may still do, rows of one
+ * weight (#1355). */
 export function LinkFilms({
   view,
   vote,
   questions,
   seenCheck,
+  invites = { nominate: null, taste: null },
 }: {
   view: SessionLinkView
   /** The deck's address; `revote` is the deck over every film. */
@@ -410,36 +426,49 @@ export function LinkFilms({
   /** Quem já viu?, folded above the films (#543, #967): what she marks
    * there leaves the list before she votes. */
   seenCheck?: ReactNode
+  /** Shown in the "Se quiser" rows once she voted. */
+  invites?: LinkInvites
 }) {
   const { films } = view
-  const unvoted = awaitingVote(films)
-  // Her Votos are in once any film has one (#939).
-  const done = films.some((f) => f.mine !== null)
+  const done = hasVoted(films)
+  const open = !view.tonight?.confirmed
   return (
     <section
       aria-labelledby="filmes-da-sessao"
       className="group/link flex flex-col gap-lg"
     >
-      <LinkFilmsHead view={view} />
+      <LinkFilmsHead view={view} done={done} />
       <LinkTonight view={view} />
       {seenCheck}
       {films.length === 0 ? (
         <p>{PARTICIPATION.empty}</p>
       ) : (
         <>
+          {done && (
+            <h2 id="lista-da-noite" className="text-title-m">
+              {VOTES.lineup}
+            </h2>
+          )}
           <LinkFilmList
             films={films}
             left={view.left}
             arrived={done}
-            labelledBy="filmes-da-sessao"
+            labelledBy={done ? 'lista-da-noite' : 'filmes-da-sessao'}
           />
           {/* Hoje é este closed the Votos (#398). */}
-          {!view.tonight?.confirmed && (
-            <VoteCall
-              view={view}
-              vote={vote}
-              questions={questions}
-              unvoted={done ? unvoted : null}
+          {open && !done && <VoteInvite deck={vote.deck} />}
+          {done && (
+            <VotedOptions
+              owner={view.owner}
+              dona={view.selected?.dono === true}
+              unvoted={open ? awaitingVote(films) : 0}
+              links={{
+                deck: vote.deck,
+                revote: open ? vote.revote : null,
+                questions: view.questions > 0 ? questions : null,
+                nominate: open ? invites.nominate : null,
+                taste: invites.taste,
+              }}
             />
           )}
         </>
@@ -456,8 +485,20 @@ export function LinkFilms({
 }
 
 /** The link's date and shelf over its title, and the lead once it has
- * films. */
-function LinkFilmsHead({ view }: { view: SessionLinkView }) {
+ * films. Once she voted, the title is her status, the same as the deck's
+ * page after sending (#1355). */
+function LinkFilmsHead({
+  view,
+  done,
+}: {
+  view: SessionLinkView
+  done: boolean
+}) {
+  const lead = done
+    ? VOTES.after
+    : view.selected?.child
+      ? PARTICIPATION.childLead(view.films.length)
+      : PARTICIPATION.lead(view.films.length, view.nominated)
   return (
     <>
       {/* The Cartaz's words for the request (#939). */}
@@ -469,14 +510,10 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
           id="filmes-da-sessao"
           className="text-display font-stretch-condensed text-balance"
         >
-          {PARTICIPATION.films}
+          {done ? VOTES.sent : PARTICIPATION.films}
         </h1>
         {view.films.length > 0 && (
-          <p className="max-w-[60ch] text-pretty text-fg-2">
-            {view.selected?.child
-              ? PARTICIPATION.childLead(view.films.length)
-              : PARTICIPATION.lead(view.films.length, view.nominated)}
-          </p>
+          <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>
         )}
       </div>
     </>
@@ -485,63 +522,9 @@ function LinkFilmsHead({ view }: { view: SessionLinkView }) {
 
 /** How many films still wait for her Voto: her own Indicação does not,
  * it counts as her sim (#967). */
-const awaitingVote = (films: readonly Pick<Film, 'mine' | 'nomination'>[]) =>
-  films.filter((f) => f.mine === null && !f.nomination?.yours).length
-
-/** Under the films: the call to vote until her first Votos; after them
- * she is done, and films that came in later are an optional extra, not a
- * new to-do (#939). */
-function VoteCall({
-  view,
-  vote,
-  questions,
-  unvoted,
-}: {
-  view: SessionLinkView
-  vote: { deck: string; revote: string }
-  questions: string
-  /** Films still waiting for her Voto, or null before her first. */
-  unvoted: number | null
-}) {
-  if (unvoted === null) return <VoteInvite deck={vote.deck} />
-  return (
-    <div className="flex flex-col gap-sm">
-      <p className="font-bold">{PARTICIPATION.voted}</p>
-      {unvoted > 0 && <ArrivedLater unvoted={unvoted} deck={vote.deck} />}
-      <VotedActions
-        owner={view.owner}
-        dona={view.selected?.dono === true}
-        questions={view.questions > 0 ? questions : null}
-        revote={vote.revote}
-      />
-    </div>
-  )
-}
-
-/** Films that came in after her Votos: a quiet line and a link, which
- * she may skip. */
-export function ArrivedLater({
-  unvoted,
-  deck,
-}: {
-  unvoted: number
-  deck: string
-}) {
-  return (
-    <p className="flex flex-wrap items-baseline gap-x-md text-fg-2">
-      {PARTICIPATION.arrivedLead(unvoted)}
-      <a
-        href={deck}
-        className={buttonVariants({
-          variant: 'link',
-          className: 'min-h-touch',
-        })}
-      >
-        {PARTICIPATION.voteNew(unvoted)}
-      </a>
-    </p>
-  )
-}
+export const awaitingVote = (
+  films: readonly Pick<Film, 'mine' | 'nomination'>[],
+) => films.filter((f) => f.mine === null && !f.nomination?.yours).length
 
 /** The call to vote before her first Votos. */
 function VoteInvite({ deck }: { deck: string }) {
@@ -561,50 +544,139 @@ function VoteInvite({ deck }: { deck: string }) {
   )
 }
 
-/** With every film voted, on the film list and on the deck's page alike
- * (pass 5 F2): Mudar votos, then the Perguntas par a par as a quiet link,
- * when some are left, with who sees the answers. She is done, so no velvet
- * calls her to more (The One Velvet Rule, #1214). */
-export function VotedActions({
+/** With her Votos in, on the film list and on the deck's page alike: "Se
+ * quiser", what she may still do as rows of one weight (the films that
+ * came in later, the Perguntas par a par, an Indicação, her own taste),
+ * then Mudar votos as a quiet link. She is done, so nothing is a button
+ * (The One Velvet Rule, #1214, #1355). */
+export function VotedOptions({
   owner,
   dona = false,
-  questions,
-  revote,
+  unvoted,
+  links,
 }: {
   owner: string | null
   /** She is a Dona: she decides herself whether her answers become taste. */
   dona?: boolean
-  /** The Perguntas par a par's address, when some are left for her. */
-  questions: string | null
-  /** The deck over every film. */
-  revote: string
+  /** Films that came in after her Votos, still without one. */
+  unvoted: number
+  links: {
+    /** The deck over the films she has not voted on. */
+    deck: string
+    /** The deck over every film; null once the Votos closed. */
+    revote: string | null
+    /** The Perguntas par a par, when some are left for her. */
+    questions: string | null
+  } & Partial<LinkInvites>
 }) {
+  const items: OptionItem[] = [
+    ...(unvoted > 0
+      ? [{ href: links.deck, label: PARTICIPATION.voteNew(unvoted) }]
+      : []),
+    ...(links.questions
+      ? [
+          {
+            href: links.questions,
+            label: VOTES.questions,
+            hint: PARTICIPATION.questionsLead(owner, dona),
+          },
+        ]
+      : []),
+    ...(links.nominate ? [nominateRow(links.nominate)] : []),
+    ...(links.taste
+      ? [
+          {
+            href: links.taste,
+            label: GUEST_IMPORT.invite,
+            hint: GUEST_IMPORT.inviteLead,
+          },
+        ]
+      : []),
+  ]
   return (
     <div className="flex flex-col gap-sm">
-      <div className="flex flex-wrap items-center gap-md">
-        <a href={revote} className={buttonVariants({ variant: 'option' })}>
+      {items.length > 0 && <OptionRows items={items} />}
+      {links.revote && (
+        <a
+          href={links.revote}
+          className={buttonVariants({
+            variant: 'link',
+            className: 'min-h-touch self-start',
+          })}
+        >
           {VOTES.revote}
         </a>
-        {questions && (
-          <a
-            href={questions}
-            className={buttonVariants({
-              variant: 'link',
-              className: 'min-h-touch',
-            })}
-          >
-            {VOTES.questions}
-          </a>
-        )}
-      </div>
-      {questions && (
-        <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
-          {PARTICIPATION.questionsLead(owner, dona)}
-        </p>
       )}
     </div>
   )
 }
+
+type OptionItem = { href: string; label: string; hint?: string }
+
+/** The "Se quiser" rows, drawn as the lists of places (`ds/link-list`):
+ * one whole-width link each, of one weight, the hint under the label. The
+ * link is named by its label and described by its hint, so "Responder
+ * perguntas" stays its name. */
+function OptionRows({ items }: { items: readonly OptionItem[] }) {
+  return (
+    <section className="flex flex-col gap-xs">
+      <h2 className="px-1 text-overline text-fg-2 uppercase">
+        {PARTICIPATION.optional}
+      </h2>
+      <ul className="overflow-hidden rounded-md border border-line bg-raised">
+        {items.map((item) => (
+          <li
+            key={item.href}
+            className="not-first:border-t not-first:border-line"
+          >
+            <OptionRow item={item} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function OptionRow({ item }: { item: OptionItem }) {
+  const hint = useId()
+  return (
+    <a
+      href={item.href}
+      aria-label={item.label}
+      aria-describedby={item.hint ? hint : undefined}
+      className="flex min-h-14 items-center gap-3 px-4 py-2.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-title-s">{item.label}</span>
+        {item.hint && (
+          <span
+            id={hint}
+            className="mt-0.5 block text-caption text-pretty text-fg-2"
+          >
+            {item.hint}
+          </span>
+        )}
+      </span>
+      <DsIcon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
+    </a>
+  )
+}
+
+/** Indicar, or Trocar a indicação once hers is in (#1298). */
+const nominateRow = ({
+  href,
+  yours,
+}: {
+  href: string
+  yours?: string | undefined
+}): OptionItem =>
+  yours === undefined
+    ? { href, label: NOMINATE.invite, hint: NOMINATE.inviteLead }
+    : {
+        href,
+        label: NOMINATE.inviteAgain,
+        hint: NOMINATE.invitedLead(yours),
+      }
 
 /** The quiet way to the Perguntas par a par, after the films. */
 function QuestionsInvite({
