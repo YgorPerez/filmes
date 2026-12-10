@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type FocusEvent,
@@ -22,15 +23,25 @@ import { cx } from '../ds/cx'
 // finger keeps the browser's own scroll and its snap, and so does the row
 // before the JavaScript, so nothing waits for Embla to be read. The
 // content bleeds past its column; the first card starts at the column's
-// edge and the last ends there.
+// edge and the last ends there. Embla snaps a card to the viewport's edge,
+// which is the bleed's, so each snap moves by the list's padding: every
+// page starts at the column's edge, aligned with the row's title, and the
+// next cards peek only on the right (#1479; before, a card past the first
+// page started in the gutter, cut by the screen's edge).
 
 const FINE_POINTER = '(pointer: fine)'
 const NARROW_FINE_POINTER = '(pointer: fine) and (max-width: 899.98px)'
 
 type Api = ReturnType<typeof useEmblaCarousel>[1]
 
+/** The list's left padding: the bleed a snap leaves before the card. */
+function bleedOf(list: Element | null | undefined): number {
+  if (!list) return 0
+  return Number.parseFloat(getComputedStyle(list).paddingLeft) || 0
+}
+
 type CarouselState = {
-  viewport: ReturnType<typeof useEmblaCarousel>[0]
+  viewport: (node: HTMLElement | null) => void
   on: boolean
   canPrev: boolean
   canNext: boolean
@@ -138,15 +149,27 @@ export function Carousel({
   children: ReactNode
 }) {
   const on = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
+  // The viewport, for the snap's offset: Embla measures it when it starts
+  // and on each resize, once the viewport is in place. Embla tells two
+  // options apart by their source, so the function stays one.
+  const root = useRef<HTMLElement | null>(null)
+  const [align] = useState(() => () => bleedOf(root.current?.firstElementChild))
   // Embla gets the viewport only where it runs: elsewhere it never starts.
-  const [viewport, api] = useEmblaCarousel({
-    align: 'start',
+  const [emblaViewport, api] = useEmblaCarousel({
+    align,
     containScroll: 'trimSnaps',
     slidesToScroll: 'auto',
     watchFocus: false,
   })
   const { canPrev, canNext } = useEnds(api, on)
   useWheel(api, on)
+  const viewport = useCallback(
+    (node: HTMLElement | null) => {
+      root.current = node
+      emblaViewport(node)
+    },
+    [emblaViewport],
+  )
   const prev = useCallback(() => api?.scrollPrev(), [api])
   const next = useCallback(() => api?.scrollNext(), [api])
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {

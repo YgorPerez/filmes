@@ -6,7 +6,8 @@ import {
   showSearch,
   type ShowSearch,
 } from '#/content/show-progress'
-import { readHomeShelves } from '#/content/shelves'
+import { ROW_PAGE } from '#/content/shelf-address'
+import { readHomeShelves, readShelfPage } from '#/content/shelves'
 import { isStremioAnswer, type StremioAnswer } from '#/content/stremio'
 import { readStremioQuestions } from '#/content/stremio-page'
 import { nameSearch, readProblemParam } from '#/content/person-action'
@@ -68,6 +69,7 @@ function HomePage() {
       }
       home={home}
       shelves={shelves}
+      loadShelf={loadShelf}
       shows={shows}
       showDone={readShowDone(search)}
       reminder={
@@ -81,3 +83,7 @@ function HomePage() {
     />
   )
 }
+
+/** A page of a shelf's row as it nears its end (#1479). */
+const loadShelf = (slug: string, cursor: number) =>
+  readShelfPage({ data: { slug, cursor, size: ROW_PAGE } })

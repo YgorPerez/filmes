@@ -94,8 +94,12 @@ export {
   type ReleasesRequest,
 } from './catalog/releases.ts'
 export {
+  shelfPage,
   shelves,
+  SHELF_PAGE_SIZES,
   type Shelf,
+  type ShelfPage,
+  type ShelfPageRequest,
   type ShelfKey,
   type Shelves,
   type ShelvesRequest,

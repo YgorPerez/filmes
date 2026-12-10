@@ -52,7 +52,7 @@ test('Para você on the home, and a tap opens the film', async ({
   }))
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 
-  const first = forYou.getByRole('link').first()
+  const first = forYou.locator('a[href^="/filme/"]').first()
   const href = await first.getAttribute('href')
   expect(href).toMatch(/^\/filme\/tt\d+$/)
   await first.click()
@@ -67,6 +67,31 @@ async function inView(row: Locator, card: Locator): Promise<boolean> {
   return box.x >= view.x - 1 && box.x + box.width <= view.x + view.width + 1
 }
 
+test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
+  // Each shelf keeps more than its row (#1479): "Ver todos" beside the
+  // arrows opens every film of it, in her taste order.
+  await homeWithShelves(page)
+
+  const forYou = page.getByRole('region', { name: 'Para você' })
+  await forYou
+    .getByRole('link', { name: 'Ver todos de Para você' })
+    .first()
+    .click()
+
+  await expect(page).toHaveURL(/\/prateleiras\/para-voce$/u)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Para você' }),
+  ).toBeVisible()
+  const grid = page.getByRole('list', { name: 'Filmes de Para você' })
+  await expect(grid.getByRole('link').first()).toHaveAttribute(
+    'href',
+    /^\/filme\/tt\d+$/u,
+  )
+  expect(await grid.getByRole('link').count()).toBeGreaterThan(12)
+  await expect(tab(page, 'Hoje')).toHaveAttribute('aria-current', 'page')
+  await snap(page, info, 'shelf-page')
+})
+
 test('with a mouse, the next arrow moves Para você', async ({ page }, info) => {
   // On a desktop, the shelf is shadcn's Carousel (#1337): the arrow beside
   // the title brings in a card that was out of view.
@@ -76,7 +101,7 @@ test('with a mouse, the next arrow moves Para você', async ({ page }, info) => 
   const forYou = page.getByRole('region', { name: 'Para você' })
   const next = forYou.getByRole('button', { name: 'Próximos' })
   await expect(next).toBeEnabled()
-  const cards = forYou.getByRole('link')
+  const cards = forYou.locator('a[href^="/filme/"]')
   let hidden: Locator | null = null
   for (const card of await cards.all()) {
     if (!(await inView(forYou, card))) {
