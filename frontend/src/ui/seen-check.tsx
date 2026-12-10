@@ -160,7 +160,7 @@ function PersonGrid({
         className={
           row
             ? 'flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
-            : 'flex min-h-touch cursor-pointer items-center gap-sm font-bold text-fg'
+            : 'flex min-h-touch cursor-pointer list-none items-center gap-sm font-bold text-fg [&::-webkit-details-marker]:hidden'
         }
       >
         {row ? (
@@ -177,6 +177,12 @@ function PersonGrid({
               {SEEN_CHECK.hideOwn(count, kind)}
             </span>
           </>
+        )}
+        {!row && (
+          <Icon
+            name="chevron"
+            className="ml-auto size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+          />
         )}
       </summary>
       {failed && (
@@ -234,8 +240,8 @@ function RowSummary({ count, kind }: { count: number; kind: TitleKind }) {
         </span>
       </span>
       <Icon
-        name="plus"
-        className="size-[18px] shrink-0 text-fg-2 transition-transform group-open:rotate-45 motion-reduce:transition-none"
+        name="chevron"
+        className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
       />
     </>
   )
@@ -458,8 +464,8 @@ function FoldedSeenCheck({
             </span>
           </span>
           <Icon
-            name="plus"
-            className="size-[18px] shrink-0 text-fg-2 transition-transform group-open/seen:rotate-45 motion-reduce:transition-none"
+            name="chevron"
+            className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open/seen:rotate-180 motion-reduce:transition-none"
           />
         </summary>
         <div className="flex flex-col gap-lg pb-lg">

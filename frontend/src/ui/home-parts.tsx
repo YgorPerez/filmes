@@ -78,7 +78,7 @@ const repeatPath = (id: string) =>
 /** Before the first Sessão: where it will show. */
 export function NoSession() {
   return (
-    <p className="rounded-md border border-dashed border-line-strong px-4 py-6 text-center text-body-m text-fg-2">
+    <p className="rounded-md border border-line-strong px-4 py-6 text-center text-body-m text-fg-2">
       {HOME.latest.none}
     </p>
   )
@@ -345,7 +345,7 @@ function LatestAgain({
 // --- the guide -------------------------------------------------------------------
 
 /** The step's mark: its number in a ring while pending, a violet check
- * when done, its number in a dashed ring when skipped. */
+ * when done, its number in a faint ring when skipped. */
 type StepState = keyof typeof HOME.guide.state
 
 function Mark({ state, n }: { state: StepState; n: number }) {
@@ -356,7 +356,7 @@ function Mark({ state, n }: { state: StepState; n: number }) {
         state === 'done'
           ? 'border-2 border-ok text-ok'
           : state === 'skipped'
-            ? 'border border-dashed border-line-strong text-fg-2'
+            ? 'border border-line-strong text-fg-2'
             : 'border border-fg text-fg'
       }`}
     >
@@ -731,7 +731,7 @@ function StepFrame({
   children: ReactNode
 }) {
   return (
-    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-dashed [&+li]:border-line">
+    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-line">
       <Mark state={state} n={n} />
       <div className="flex min-w-0 flex-1 flex-col gap-sm">{children}</div>
     </li>

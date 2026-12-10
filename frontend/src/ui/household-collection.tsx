@@ -75,7 +75,7 @@ function AddForm({ household }: { household: string }) {
     <PostForm
       action={householdCollectionPath(household)}
       label={COLLECTION.addLabel}
-      className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg"
+      className="flex flex-col gap-lg border-t border-rule pt-lg"
     >
       {(busy) => (
         <>

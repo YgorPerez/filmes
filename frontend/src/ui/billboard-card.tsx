@@ -45,7 +45,7 @@ import { titlePath } from '#/content/paths'
 // vai gostar", opened by each Presente's Nota prevista (#326), and, while
 // the Session takes a reply, the marks (`billboard-card-marks.tsx`). A grid:
 // the case on the left (112px, 160px from 560px), the header on the right;
-// "Por que" and the marks across below, each opened by a dashed rule, "Por
+// "Por que" and the marks across below, each opened by a rule, "Por
 // que" going up under the chips from 560px. The state is the Cartaz's (`billboard.tsx`). Inside a
 // section by Motivo (#183) the title is a level below the section's.
 //
@@ -557,7 +557,7 @@ function Why({ film, people, open, shared = [], first = false }: WhyProps) {
   const betNone = film.bet && film.predictedRatings.length === 0
   const label = people.length === 1 ? card.whyAlone : card.why
   return (
-    <div className="col-span-2 flex flex-col gap-sm border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+    <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
       <WhyHead
         film={film}
         people={people}
@@ -795,7 +795,7 @@ function Extras({ film }: { film: BillboardFilm }) {
       )}
       <CardWantedToggle film={film.id} />
       {film.watchProviders && (
-        <div className="col-span-2 border-t border-dashed border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
+        <div className="col-span-2 border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
           <WatchProvidersBlock providers={film.watchProviders} />
         </div>
       )}

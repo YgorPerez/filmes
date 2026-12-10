@@ -13,7 +13,8 @@ import { useHydrated } from './kit/fetch-form'
  * its labels and its three tapes side by side; the titles are for the
  * screen reader, which hears the tapes as the group. The whole card is the
  * checkbox's label, so a tap anywhere on it marks the group; marked, it
- * takes the 2px `ink` outline on `sunken`, as an Opção (DESIGN.md). */
+ * takes the one chosen look (`ds/chosen.ts`): the velvet outline, 2px, on
+ * the light velvet (#1423). Its weight stays, so the card never reflows. */
 function GroupCard({
   group,
   checked,
@@ -27,7 +28,7 @@ function GroupCard({
   onToggle: (checked: boolean) => void
 }) {
   return (
-    <label className="flex min-w-0 cursor-pointer flex-col gap-xs rounded-md border border-line bg-raised p-sm has-checked:border-2 has-checked:border-fg has-checked:bg-sunken has-disabled:cursor-default has-disabled:opacity-60">
+    <label className="flex min-w-0 cursor-pointer flex-col gap-xs rounded-md border border-line bg-raised p-sm has-checked:border-2 has-checked:border-brand has-checked:bg-brand-tint has-disabled:cursor-default has-disabled:opacity-60">
       <span className="flex items-start gap-xs">
         <input
           type="checkbox"

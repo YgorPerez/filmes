@@ -42,7 +42,7 @@ export function FoldSection({
         'scroll-mt-2xl',
         boxed
           ? 'rounded-card border border-rule bg-surface'
-          : 'border-t border-dashed border-rule',
+          : 'border-t border-rule',
       )}
     >
       <details open={open}>

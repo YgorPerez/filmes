@@ -195,7 +195,7 @@ export function ClaimLinkRow({ slug, name }: { slug: string; name: string }) {
   return (
     <a
       href={claimKeeperPath(slug)}
-      className="flex min-h-touch items-center justify-between gap-md border-t border-dashed border-rule font-display text-row-title text-ink no-underline"
+      className="flex min-h-touch items-center justify-between gap-md border-t border-rule font-display text-row-title text-ink no-underline"
     >
       {CLAIM_KEEPER.title(name)}
       <RowArrow />

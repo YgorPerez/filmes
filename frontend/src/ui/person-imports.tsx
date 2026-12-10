@@ -238,7 +238,7 @@ function Again({ children }: { children: ReactNode }) {
     >
       <h2
         id="importar-de-novo"
-        className="font-display text-step-title border-t border-dashed border-rule pt-2xl"
+        className="font-display text-step-title border-t border-rule pt-2xl"
       >
         {COPY.results.again}
       </h2>
@@ -734,7 +734,7 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
       {rss && <RssSync slug={slug} own={page.own} rss={rss} />}
       {lines.length > 0 && (
         <div
-          className={`flex flex-col gap-xs ${letterboxd ? 'border-t border-dashed border-rule pt-lg' : ''}`}
+          className={`flex flex-col gap-xs ${letterboxd ? 'border-t border-rule pt-lg' : ''}`}
         >
           <p className="text-meta text-ink-2">{results.siteLead}</p>
           <ul className="flex flex-col gap-xs">
@@ -781,7 +781,7 @@ function Step({
   children: ReactNode
 }) {
   return (
-    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-dashed [&+li]:border-rule">
+    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-rule">
       <span
         aria-hidden="true"
         className="grid size-7 shrink-0 place-items-center rounded-round border-(length:--border-width-stroke) border-ink font-display text-price-compact text-ink"

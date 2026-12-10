@@ -245,7 +245,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
       slug={household.household}
       action="por"
       label={page.add}
-      className="flex flex-wrap items-end gap-md border-t border-dashed border-rule pt-lg"
+      className="flex flex-wrap items-end gap-md border-t border-rule pt-lg"
     >
       {(busy) => (
         <>

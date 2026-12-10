@@ -110,7 +110,7 @@ function AddForm({
     <PostForm
       action={householdListPath(household)}
       label={t.addForm}
-      className="flex flex-col gap-lg border-t border-dashed border-rule pt-lg"
+      className="flex flex-col gap-lg border-t border-rule pt-lg"
     >
       {(busy) => (
         <>
