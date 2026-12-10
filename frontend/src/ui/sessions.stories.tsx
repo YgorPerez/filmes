@@ -470,9 +470,8 @@ export const SessionInvite: Story = {
     await expect(
       page.getByRole('button', { name: 'Compartilhar' }),
     ).toBeVisible()
-    const code = within(
-      page.getByRole('form', { name: 'Cartaz' }),
-    ).getByLabelText('Código da Sessão: K 7 Q 2 M X')
+    // The way in sits in the page's head, beside Pessoas (#1453).
+    const code = page.getByLabelText('Código da Sessão: K 7 Q 2 M X')
     await expect(code).toBeVisible()
     await expect(code.textContent).toBe('Código K7Q2MX')
     // Indicar sits in the ⋯ menu while the Votos are open.
