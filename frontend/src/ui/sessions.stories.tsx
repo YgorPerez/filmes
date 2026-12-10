@@ -334,9 +334,13 @@ export const SessionAfterReply: Story = {
     // Cartaz's own line, which its "por quê" opens.
     await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
     const [warnings, addition] = page.getAllByRole('status')
-    await expect(warnings!.textContent).toBe(
-      `${SESSIONS.session.warnings}: só 2 passaram nas Restrições`,
-    )
+    // The Avisos as a list, one per line (#1293).
+    await expect(warnings).toHaveTextContent(SESSIONS.session.warnings)
+    await expect(
+      within(warnings!)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['só 2 passaram nas Restrições'])
     // The reading as a sentence (#272).
     await expect(addition!.textContent).toBe(
       'Iara entrou na Sessão. Acrescentei ao pedido até 1h50. ' +
