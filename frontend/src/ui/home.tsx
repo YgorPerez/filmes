@@ -39,6 +39,25 @@ function LoadedShelves({
   return <Shelves shelves={use(shelves)} goal={goal} />
 }
 
+/** Her shelves: streamed in while the engine ranks them, or drawn at
+ * once when the server already has them (#1280, the page without the
+ * script). */
+function HomeShelvesRows({
+  shelves,
+  goal,
+}: {
+  shelves: Promise<HomeShelves> | HomeShelves
+  goal: ShelvesGoal | null
+}) {
+  if (!(shelves instanceof Promise))
+    return <Shelves shelves={shelves} goal={goal} />
+  return (
+    <Suspense fallback={<ShelvesLoading />}>
+      <LoadedShelves shelves={shelves} goal={goal} />
+    </Suspense>
+  )
+}
+
 /** Before her first Nota (#1109): only the guide, and what has content
  * under it (#1128). */
 function FirstVisit({
@@ -85,7 +104,8 @@ function LatestOrNone({ home }: { home: HomeData }) {
 }
 
 /** The home page, for the Dono who is logged in. `shelves` come later
- * than the rest; without them, no row. `reminder`: her Perguntas do
+ * than the rest, or with it when the server waited for them; without
+ * them, no row. `reminder`: her Perguntas do
  * Stremio (#698), under the counter. */
 export function Home({
   home,
@@ -97,7 +117,7 @@ export function Home({
   toTell,
 }: {
   home: HomeData
-  shelves?: Promise<HomeShelves>
+  shelves?: Promise<HomeShelves> | HomeShelves
   reminder?: ReactNode
   /** Her shows; null when the engine cannot say. */
   shows?: ShowsView | null
@@ -132,12 +152,10 @@ export function Home({
         <Ask />
         {reminder}
         {shelves && (
-          <Suspense fallback={<ShelvesLoading />}>
-            <LoadedShelves
-              shelves={shelves}
-              goal={setup && { ratings: setup.ratings, needed: setup.needed }}
-            />
-          </Suspense>
+          <HomeShelvesRows
+            shelves={shelves}
+            goal={setup && { ratings: setup.ratings, needed: setup.needed }}
+          />
         )}
         <LatestOrNone home={home} />
         {showRow}
