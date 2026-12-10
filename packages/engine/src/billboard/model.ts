@@ -1178,6 +1178,48 @@ const likedBy = (
   })
 }
 
+/** A run of neighbours with the same Motivo, while `sectionsOf` reads it. */
+type SectionRun = {
+  key: string
+  kind: BillboardSection['kind']
+  name: string
+  who: Set<string>
+  reads: Set<string>
+  shown: Array<readonly [string, BodyEvidence, boolean]>
+  films: string[]
+}
+
+const newRun = (
+  key: string,
+  kind: SectionRun['kind'],
+  name: string,
+): SectionRun => ({
+  key,
+  kind,
+  name,
+  who: new Set<string>(),
+  reads: new Set<string>(),
+  shown: [],
+  films: [],
+})
+
+/** Who a run's title names: only through the lines her cards show
+ * (#1348); none, or only weak Notas below 8, and the title says the link
+ * alone. */
+const runWho = (
+  run: SectionRun,
+  people: ReadonlyArray<BillboardPerson>,
+): BillboardPerson[] =>
+  people.filter((p) => {
+    if (!run.who.has(p.slug)) return false
+    if (run.kind === 'taste') return true
+    const own = run.shown.flatMap(([person, line, shown]) =>
+      person === p.slug && shown ? [line] : [],
+    )
+    if (own.length === 0) return !run.reads.has(p.slug)
+    return run.kind === 'entity' ? likesThrough(own) : own.some(likedLine)
+  })
+
 /** The films in sections: a run of neighbours with the same Motivo is one;
  * the Aposta is always its own. Its title follows the lines its films
  * show through the Motivo (#1220), a genre in the screen words. */
@@ -1189,70 +1231,38 @@ const sectionsOf = (
   words: GenreWords = new Map(),
 ): BillboardSection[] => {
   const body = new Map(bodies.map((f) => [f.id, f]))
-  type Run = {
-    key: string
-    kind: BillboardSection['kind']
-    name: string
-    who: Set<string>
-    reads: Set<string>
-    shown: Array<readonly [string, BodyEvidence, boolean]>
-    films: string[]
-  }
-  const runs: Run[] = []
+  const runs: SectionRun[] = []
   for (const film of films) {
     const reason = film.bet ? null : (reasons.get(film.id) ?? null)
-    const kind: Run['kind'] = film.bet ? 'bet' : (reason?.kind ?? 'other')
+    const kind: SectionRun['kind'] = film.bet
+      ? 'bet'
+      : (reason?.kind ?? 'other')
     const said = reason?.name ?? ''
     const key = JSON.stringify([kind, said])
     const last = runs.at(-1)
-    const name = words.get(film.id)?.get(said) ?? said
-    const run: Run =
+    const run =
       last !== undefined && last.key === key && kind !== 'bet'
         ? last
-        : {
-            key,
-            kind,
-            name,
-            who: new Set<string>(),
-            reads: new Set<string>(),
-            shown: [],
-            films: [],
-          }
+        : newRun(key, kind, words.get(film.id)?.get(said) ?? said)
     if (run !== last) runs.push(run)
     run.films.push(film.id)
-    if (reason !== null) {
-      for (const slug of likedBy(body.get(film.id), reason)) run.who.add(slug)
-      for (const slug of readingAs(body.get(film.id), reason))
-        run.reads.add(slug)
-      run.shown.push(...shownLines(body.get(film.id), reason))
-    }
+    if (reason === null) continue
+    const shown = body.get(film.id)
+    for (const slug of likedBy(shown, reason)) run.who.add(slug)
+    for (const slug of readingAs(shown, reason)) run.reads.add(slug)
+    run.shown.push(...shownLines(shown, reason))
   }
-  return runs.map((run, i) => {
-    const linesOfRun = (slug: string) =>
-      run.shown.flatMap(([person, line, shown]) =>
-        person === slug && shown ? [line] : [],
-      )
-    // The title names her only through the lines her cards show (#1348):
-    // none, or only weak Notas below 8, and the title says the link alone.
-    const who = people.filter((p) => {
-      if (!run.who.has(p.slug)) return false
-      if (run.kind === 'taste') return true
-      const own = linesOfRun(p.slug)
-      if (own.length === 0) return !run.reads.has(p.slug)
-      return run.kind === 'entity' ? likesThrough(own) : own.some(likedLine)
-    })
-    return {
-      kind: run.kind,
-      title: sectionTitle(
-        run.kind,
-        run.name,
-        who,
-        runLink(run.shown.map(([, line]) => line)),
-      ),
-      again: runs.slice(0, i).some((r) => r.key === run.key),
-      films: run.films,
-    }
-  })
+  return runs.map((run, i) => ({
+    kind: run.kind,
+    title: sectionTitle(
+      run.kind,
+      run.name,
+      runWho(run, people),
+      runLink(run.shown.map(([, line]) => line)),
+    ),
+    again: runs.slice(0, i).some((r) => r.key === run.key),
+    films: run.films,
+  }))
 }
 
 /** The saved "indicado por Teo" (#506) as whoever looks reads it: her own
@@ -1527,6 +1537,41 @@ const notesOf = (front: YamlMapping): Map<string, BillboardNotes> => {
   return notes
 }
 
+/** A Fonte as whoever looks reads it: her own import as hers, and who
+ * relayed the reaction by name, "você" for her (#1219). */
+const relayingFor =
+  (
+    owner: string | null,
+    relayedByYou: boolean,
+    relayers: ReadonlyMap<string, string>,
+    names: ReadonlyMap<string, string>,
+  ): Relaying =>
+  (person, source) => {
+    if (person === owner) {
+      const own = yourSource(source, names.get(person))
+      if (own !== source) return own
+    }
+    const by =
+      relayers.get(relayKey(person, source)) ?? (relayedByYou ? owner : null)
+    if (by === null || !RELAYED.test(source)) return source
+    if (by === owner) return source.replace(RELAYED, ', repassado por você')
+    const name = names.get(by)
+    return name === undefined
+      ? source
+      : source.replace(RELAYED, `, repassado por ${name}`)
+  }
+
+/** A counted Session's Feedback as the Cartaz shows it; none while open. */
+const feedbackOf = (id: string, front: YamlMapping) => {
+  const chosen = front.get('chosen')
+  if (isOpen(front) || !pyTruthy(chosen ?? null)) return null
+  return {
+    chosen: pyStrValue(chosen ?? null),
+    given: readableReactions(id, front),
+    comments: feedbackComments(front),
+  }
+}
+
 /** The Cartaz of a Session (`cartaz.gerar`), as data. Reads only. */
 export const billboardModel = (
   input: BillboardRequestInput,
@@ -1559,15 +1604,7 @@ export const billboardModel = (
         storedReason(item.get('reason')),
       ]),
     )
-    const chosen = front.get('chosen')
-    const feedback =
-      isOpen(front) || !pyTruthy(chosen ?? null)
-        ? null
-        : {
-            chosen: pyStrValue(chosen ?? null),
-            given: readableReactions(id, front),
-            comments: feedbackComments(front),
-          }
+    const feedback = feedbackOf(id, front)
     const model = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const names = new Map(
@@ -1577,22 +1614,7 @@ export const billboardModel = (
           ]),
         )
         const people = billboardPeople(attendees, names, owner)
-        const relaying: Relaying = (person, source) => {
-          if (person === owner) {
-            const own = yourSource(source, names.get(person))
-            if (own !== source) return own
-          }
-          const by =
-            relayers.get(relayKey(person, source)) ??
-            (relayedByYou ? owner : null)
-          if (by === null || !RELAYED.test(source)) return source
-          if (by === owner)
-            return source.replace(RELAYED, ', repassado por você')
-          const name = names.get(by)
-          return name === undefined
-            ? source
-            : source.replace(RELAYED, `, repassado por ${name}`)
-        }
+        const relaying = relayingFor(owner, relayedByYou, relayers, names)
         const notes = notesOf(front)
         const nominators = nominatedBy(storedNominations(front))
         const picked = appPick(currentVersion(front))
