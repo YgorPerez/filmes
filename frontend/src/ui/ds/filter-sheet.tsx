@@ -36,6 +36,9 @@ export type FilterGroup = {
   options: readonly FilterOption[]
   /** A line under the title: what the group counts, a source. */
   hint?: string
+  /** A line under the chips about what is on: a genre excluded that the
+   * night asked (#1424). */
+  note?: string
   /** What a value's chip says when it is on, when the group's two states
    * are words of their own ("só leve", "nada de leve", #1294); the chip
    * then shows them in place of the strike. */
@@ -257,6 +260,11 @@ export function FilterGroupSection({
           />
         ))}
       </div>
+      {group.note && (
+        <p role="status" className="mt-2 text-caption font-semibold text-fg">
+          {group.note}
+        </p>
+      )}
       <GroupSearch {...props} search={search} />
       {long && (
         <Button

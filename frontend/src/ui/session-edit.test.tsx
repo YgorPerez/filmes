@@ -82,7 +82,7 @@ it('is filled with the current version and posts to the Session’s edit', () =>
   )
   expect(
     screen.getByLabelText(new RegExp(SESSION_EDIT.form.durationOther)),
-  ).toHaveProperty('value', '120')
+  ).toHaveProperty('value', '2h')
   expect(
     screen.getByLabelText(new RegExp(SESSION_EDIT.form.minDuration)),
   ).toHaveProperty('value', '90')

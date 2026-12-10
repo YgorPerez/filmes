@@ -130,7 +130,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
     page.getByRole('checkbox', { name: 'Nada triste', includeHidden: true }),
   ).toBeChecked()
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
-    '100',
+    '1h40',
   )
   await expect(casa.getByRole('button', { name })).toHaveAttribute(
     'aria-pressed',

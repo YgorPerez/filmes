@@ -31,6 +31,10 @@ export type ListOptions = {
   readonly awards: readonly AwardOption[]
   readonly curatedLists: readonly CuratedListOption[]
   readonly tags: readonly PopularTag[]
+  /** The IMDb genres each Clima stands on (`imdb_genres` of moods.toml),
+   * for the warning when the filters exclude a genre the night asked
+   * (#1424). */
+  readonly moodGenres?: Readonly<Record<string, readonly string[]>>
 }
 
 /** The fields of each group: what it includes and what it excludes. */
