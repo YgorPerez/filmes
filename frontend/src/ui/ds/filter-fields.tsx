@@ -17,7 +17,7 @@ import { Icon } from './icons'
 // searches lists the values on.
 
 /** How many values a group shows before it folds. */
-export const FOLD_AFTER = 8
+const FOLD_AFTER = 8
 
 /** The look of the seat, by the radio that is on inside it. */
 const SEAT = cx(

@@ -6,7 +6,7 @@
 // the provider. JustWatch's terms ask for `JUSTWATCH_ATTRIBUTION` wherever
 // this shows, beside TMDB's.
 
-import { field, list, text } from './json.ts'
+import { field, list, jsonText } from './json.ts'
 
 export const JUSTWATCH_NAME = 'JustWatch'
 export const JUSTWATCH_ATTRIBUTION = {
@@ -84,9 +84,9 @@ const onePerName = <T extends WatchProvider>(
 
 const providerOf = (offer: unknown): WatchProvider | undefined => {
   const id = field(offer, 'provider_id')
-  const name = serviceName(text(field(offer, 'provider_name')))
+  const name = serviceName(jsonText(field(offer, 'provider_name')))
   if (!Number.isSafeInteger(id) || name === '') return undefined
-  const logo = text(field(offer, 'logo_path'))
+  const logo = jsonText(field(offer, 'logo_path'))
   return {
     id: id as number,
     name,
@@ -109,7 +109,7 @@ export const watchProvidersOf = (
   checkedOn: string,
 ): WatchProviders => {
   const brazil = field(field(body, 'results'), 'BR')
-  const link = text(field(brazil, 'link'))
+  const link = jsonText(field(brazil, 'link'))
   return {
     link: link.startsWith('https://') ? link : null,
     checkedOn,

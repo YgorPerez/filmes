@@ -25,7 +25,7 @@ export function PostAnswers({
 
 /** The field the browser would have stopped on, and what to say of it in
  * Portuguese (#1275). */
-export type InvalidField = { name: string; label: string; text: string }
+type InvalidField = { name: string; label: string; text: string }
 
 type Checked = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
@@ -35,7 +35,7 @@ const checkable = (el: Element): el is Checked =>
   el instanceof HTMLTextAreaElement
 
 /** What a field's `validity` says, in Portuguese and how to fix it. */
-export function invalidText(el: Checked): string {
+function invalidText(el: Checked): string {
   const { validity } = el
   const input = el instanceof HTMLInputElement ? el : null
   // The page's own message, already in Portuguese (`setCustomValidity`).

@@ -10,7 +10,7 @@ import { usePostedFeedback } from './kit/posted-feedback'
 import { Screen } from './ds/screen'
 import { KitIcon as Icon } from './kit/icon'
 import { PosterCover, TapeCase } from './kit/tape-case'
-import { Alert, PlainNotice, Submit, TextField } from './person-parts'
+import { Alert, PlainNotice, Submit, ActionTextField } from './person-parts'
 import { Button } from './ds/button'
 import type { FilmMatch } from '@filmes/engine'
 import { CatalogCombobox } from './catalog-combobox'
@@ -632,7 +632,7 @@ function Confirm({ id, title }: { id: string; title: string }) {
       {(busy) => (
         <>
           <div className="min-w-0 flex-1">
-            <TextField
+            <ActionTextField
               name="filme"
               label={QUEUE.film}
               hint={QUEUE.filmHint}

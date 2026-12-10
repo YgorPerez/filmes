@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { FieldProblem } from '#/content/person-action'
 import { Panel } from './ds/panel'
-import { ActionForm, Submit, TextField } from './person-parts'
+import { ActionForm, Submit, ActionTextField } from './person-parts'
 import { PERSON_CHILD_AGE } from './person-child-age.copy'
 
 // Idade (#1116): the year a child was born, on her page, for who cares
@@ -45,7 +45,7 @@ export function ChildAgeSlip({
         problem={problem}
         className="flex flex-col gap-md"
       >
-        <TextField
+        <ActionTextField
           name="ano"
           type="number"
           min={1900}
