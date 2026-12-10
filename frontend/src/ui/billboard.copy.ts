@@ -258,6 +258,12 @@ export const BILLBOARD = {
       ]
         .filter((part): part is string => typeof part === 'string')
         .join(' '),
+    /** The acrescentar's only unread part is an exclusion the app
+     * understood (#1411): the button applies it. */
+    understoodFilters: (filters: readonly string[]) =>
+      `Entendi ${quoted(filters)}.`,
+    applyExclusion: (names: readonly string[]) =>
+      `Tirar ${andList(names)} e refazer`,
     editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',

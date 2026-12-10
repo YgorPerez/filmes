@@ -347,9 +347,9 @@ export const SESSIONS = {
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',
     durationHint: 'em minutos',
-    /** Under the other maximum, said as the chips say it (#1353):
-     * "em minutos: até 1h40". */
-    durationSaid: (time: string) => `em minutos: até ${time}`,
+    /** Under the other maximum, which takes the time as the chips say it
+     * (#1424). */
+    durationTyped: 'ex.: 1h40 ou 100 minutos',
     /** The chips' "no limit" (#1043). */
     durationAny: 'tanto faz',
     /** The minutes field under the chips, for any other time. */

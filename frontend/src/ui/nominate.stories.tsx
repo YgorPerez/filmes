@@ -83,10 +83,10 @@ export const Marked: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      await page.findByText('Não entra: Veto de Simigu a animação'),
+      await page.findByText('Veto de Simigu a animação'),
     ).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Indicar Cais 3' }),
+      page.getByRole('button', { name: 'Cais 3 não entra' }),
     ).toBeDisabled()
   },
 }

@@ -61,7 +61,7 @@ export const Keyboard: Story = {
     const list = await page.findByRole('listbox')
     await expect(within(list).getAllByRole('option')).toHaveLength(2)
     await expect(list).not.toHaveTextContent('tt9000401')
-    await expect(list).toHaveTextContent('Rui Tavares · 40.000 votos')
+    await expect(list).toHaveTextContent('Rui Tavares · 40 mil votos')
     await userEvent.keyboard('{ArrowDown}{ArrowDown}')
     await expect(box).toHaveAttribute('aria-activedescendant')
     await userEvent.keyboard('{Enter}')
