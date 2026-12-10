@@ -25,6 +25,8 @@ export const TASTE_ANALYSIS = {
     decades: 'Décadas',
   },
   decade: (year: string) => `Anos ${year}`,
+  /** The fold of the items past the first five (#1364). */
+  seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
   /** An item's fold: "Drama · média 9 em 3 filmes". */
   item: (label: string, mean: number, count: number) =>
     `${label} · média ${tenScale(mean)} em ${films(count)}`,

@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { myTastePath, myTasteTab } from './my-taste-tabs'
+import { myTastePath, myTasteTab, myTasteTabParam } from './my-taste-tabs'
 
 describe('Meu gosto’s tabs (#926)', () => {
   it('opens on Gosto, or the tab the query names', () => {
     expect(myTasteTab({})).toBe('gosto')
-    expect(myTasteTab({ aba: 'avisos' })).toBe('avisos')
+    expect(myTasteTab({ aba: 'dados' })).toBe('dados')
     expect(myTasteTab({ aba: 'outra' })).toBe('gosto')
   })
 
   it('an old Ajustes link lands on O que você disse (#1300)', () => {
     expect(myTasteTab({ aba: 'afinar' })).toBe('disse')
+  })
+
+  it('an old Avisos link lands on Conta, which holds them (#1364)', () => {
+    expect(myTasteTab({ aba: 'avisos' })).toBe('conta')
+    expect(myTasteTabParam('avisos')).toBe('conta')
+    expect(myTasteTabParam('outra')).toBeUndefined()
   })
 
   it('comes back to the tab of the form that posted', () => {

@@ -210,7 +210,7 @@ export function YouLanding({
 /** Her account and devices, and Operações for an admin. */
 const settingsLinks = (admin: boolean, pushFailing: boolean) => [
   { href: '/meu-gosto?aba=dados', ...you.data },
-  { href: '/meu-gosto?aba=avisos', ...you.notifications },
+  { href: '/meu-gosto?aba=conta#avisos', ...you.notifications },
   { href: '/meu-gosto?aba=conta', ...you.account },
   ...(admin
     ? [

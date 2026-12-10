@@ -68,6 +68,10 @@ export const Filled: Story = {
         name: 'Excluir o Programa Sexta com a Iara',
       }),
     ).toBeEnabled()
+    // The app's Programas have no Excluir (#1364).
+    await expect(
+      canvas.queryByRole('button', { name: 'Excluir o Programa Encontro' }),
+    ).toBeNull()
     await expect(canvas.getByText('leve · até 2h · nada triste')).toBeVisible()
   },
 }
