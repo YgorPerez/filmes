@@ -48,14 +48,18 @@ async function openSheet(page: Page, name = 'Filtros') {
 /** A chip of Explorar's bar opens its menu, whose choice is a link (#1478):
  * it works before the page hydrates too. */
 async function pick(page: Page, menu: string, choice: string) {
-  await page
+  const summary = page
     .locator('details[name="explorar-filtros"] > summary')
     .filter({ hasText: new RegExp(`^${menu}`) })
-    .click()
-  await page
+  const link = page
     .getByRole('list', { name: menu })
     .getByRole('link', { name: choice, exact: true })
-    .click()
+  await reactHydrated(summary)
+  await expect(async () => {
+    if (!(await link.isVisible())) await summary.click()
+    await expect(link).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await link.click()
 }
 
 /** A plain form's way of a value (`Incluir Drama`, a three-way radio,
