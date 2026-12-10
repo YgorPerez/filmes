@@ -262,27 +262,26 @@ function Satisfaction({
   members: readonly Member[]
 }) {
   const copy = GROUP_STATS.satisfaction
+  // No told Session with a reaction: no line to draw, no section (#1362).
+  if (points.length === 0) return null
   return (
     <Panel id="satisfacao" title={copy.title} lead={copy.lead}>
-      {points.length === 0 ? (
-        <p className="text-ink-2">{copy.none}</p>
-      ) : (
-        <LineChart
-          caption={copy.caption}
-          head={copy.head}
-          labels={pointLabels(points.map((p) => p.date))}
-          max={1}
-          format={percent}
-          series={members.map((person) => ({
-            person,
-            values: points.map(
-              (p) =>
-                p.people.find((one) => one.person === person.slug)
-                  ?.satisfaction ?? null,
-            ),
-          }))}
-        />
-      )}
+      <LineChart
+        caption={copy.caption}
+        head={copy.head}
+        labels={pointLabels(points.map((p) => p.date))}
+        max={1}
+        format={percent}
+        ticks
+        series={members.map((person) => ({
+          person,
+          values: points.map(
+            (p) =>
+              p.people.find((one) => one.person === person.slug)
+                ?.satisfaction ?? null,
+          ),
+        }))}
+      />
     </Panel>
   )
 }
@@ -296,6 +295,8 @@ export function Bets({
   members: readonly Member[]
 }) {
   const copy = GROUP_STATS.bets
+  // No Aposta with a result: nothing to say, no section (#1362).
+  if (!bets.some((bet) => bet.rate !== null)) return null
   return (
     <Panel id="apostas" title={copy.title} lead={copy.lead}>
       <ul className="flex flex-col gap-sm">
@@ -326,6 +327,8 @@ function Compatibility({
   members: readonly Member[]
 }) {
   const copy = GROUP_STATS.compatibility
+  // A grid where every pair reads "poucos filmes" says nothing (#1362).
+  if (pairs.length === 0) return null
   const cell = (a: Member, b: Member) => {
     if (a.slug === b.slug) return '—'
     const pair = pairs.find(

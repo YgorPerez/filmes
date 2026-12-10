@@ -165,7 +165,7 @@ Filmes `tt90165NN`, sem diretor, com 1.000 votos, para `series-order.test.ts`. A
 | Cais 3 (9016503) | Trilogia do Cais | 2014-07-04 | ninguém |
 | Cais: Origens (9016504) | Trilogia do Cais | sem data: não vem antes nem depois de nenhum | ninguém |
 | Estelar (9016511) e Estelar: Retorno (9016512) | Universo Estelar (Q9016502), franquia | 2001 e 2005 | ninguém: a franquia não conta |
-| Lado A (9016521) e Lado B (9016522) | Díptico dos Lados (Q9016503), classe Q9016504 sob série de filmes | os dois 2018-03-10 | ninguém: mesma data, nenhum vem antes |
+| Lado A (9016521) e Lado B (9016522) | Sides diptych (Q9016503), classe Q9016504 sob série de filmes, só com o rótulo em inglês (o Progresso a chama "Lado A e sequências", #1362) | os dois 2018-03-10 | ninguém: mesma data, nenhum vem antes |
 
 Na regra padrão, para quem não viu nada (o Teo, o Bruno) saem Cais 2 e Cais 3; para a Rosa sai só Cais 2, porque ela viu Cais 2, o anterior de Cais 3. Com "todos os anteriores", Cais 3 também sai para ela, que nunca viu Cais.
 

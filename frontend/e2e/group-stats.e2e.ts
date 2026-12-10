@@ -45,9 +45,11 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
       .getByRole('listitem')
       .filter({ has: page.locator(`a[href="/sessoes/${opened.session.id}"]`) }),
   ).toContainText('Você 8 de 10 · Rosa 6 de 10')
+  // No pair of the fixture shares enough rated films: a grid of "poucos
+  // filmes" says nothing, and the section stays out (#1362).
   await expect(
-    page.getByRole('region', { name: 'Compatibilidade' }).getByRole('table'),
-  ).toBeVisible()
+    page.getByRole('region', { name: 'Compatibilidade' }),
+  ).toHaveCount(0)
   // The fixture has no TMDB key: each film's tape is its initial, every
   // one the same 40×60px whatever the letter (#1105).
   const tapes = await chosen
