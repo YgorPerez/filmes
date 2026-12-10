@@ -71,10 +71,8 @@ export const Lists: Story = {
       '2000BBruno: 0%QQuim: 21%',
       '2010BBruno: 57%QQuim: 0%',
     ])
-    await expect(items(within(region('Diretores')).getByRole('list'))).toEqual([
-      'Helena PradoBBruno: 3%QQuim: –fora dos mais vistos',
-      'Rui TavaresBBruno: 1%QQuim: –fora dos mais vistos',
-    ])
+    // Directors at 3% and 1%: nothing stands out, no section (#1428).
+    await expect(canvas.queryByRole('region', { name: 'Diretores' })).toBeNull()
     await expect(within(region('Notas')).getByRole('table')).toHaveTextContent(
       'Quim',
     )
@@ -90,9 +88,9 @@ export const FewInCommon: Story = {
     await expect(
       canvas.getByRole('link', { name: 'Meu gosto' }),
     ).toHaveAttribute('href', '/meu-gosto')
-    await expect(canvas.getAllByText('–')[0]?.nextSibling?.textContent).toBe(
-      'de acordo a partir de 10 filmes com nota em comum',
-    )
+    // No agreement yet, and Iara without Notas: no "–" tile (#1428).
+    await expect(canvas.queryByText('de acordo')).toBeNull()
+    await expect(canvas.getAllByText('média das Notas')).toHaveLength(1)
     await expect(
       within(region('Onde mais discordam')).getByText(
         'Aparece a partir de 10 filmes com nota em comum.',

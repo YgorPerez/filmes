@@ -45,8 +45,14 @@ export const GROUP_STATS = {
     sessions: (n: number) => (n === 1 ? 'Sessão' : 'Sessões'),
     told: (n: number) => (n === 1 ? 'contada' : 'contadas'),
     chosen: (n: number) => (n === 1 ? 'filme escolhido' : 'filmes escolhidos'),
-    /** A mean, said once with one decimal ("4,3"), not "4,33" (#1296). */
-    versions: 'listas por Sessão, em média',
+    /** The lists per Sessão as the redos after the first, in whole
+     * numbers (#1428): "4,3 listas por Sessão" was the app's word. */
+    redos: (versionsPerSession: number) => {
+      const n = Math.max(0, Math.round(versionsPerSession - 1))
+      return n === 0
+        ? 'Em média, cada Sessão ficou com a primeira lista.'
+        : `Cada Sessão precisou, em média, de ${count(n)} ${n === 1 ? 'refazer' : 'refazeres'}.`
+    },
   },
   chosen: {
     title: 'Filmes escolhidos',
@@ -73,7 +79,7 @@ export const GROUP_STATS = {
     title: 'Mais trocados',
     lead: 'Os filmes trocados em mais Sessões.',
     caption: 'Filmes trocados, em quantas Sessões',
-    by: (names: readonly string[]) => `por ${together(names)}`,
+    by: (names: readonly string[]) => `trocado por ${together(names)}`,
   },
   moods: {
     title: 'Climas pedidos',

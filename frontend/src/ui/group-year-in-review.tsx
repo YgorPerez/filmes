@@ -167,7 +167,8 @@ function Story({ review, covers, members }: StoryProps) {
           <BarList
             caption={COPY.swapped.caption}
             items={review.mostSwapped.map((s) => ({
-              label: `${s.title ?? COPY.chosen.untitled} (${COPY.swapped.by(s.by.map((b) => name(b.name)))})`,
+              label: s.title ?? COPY.chosen.untitled,
+              detail: COPY.swapped.by(s.by.map((b) => name(b.name))),
               value: s.count,
               poster: covers[s.film] ?? null,
             }))}
