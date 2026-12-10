@@ -195,6 +195,9 @@ export interface Person {
   /** The year she was born (`birth_year:`, #1116), set for a child by
    * who cares for her; absent on everyone else. */
   readonly birthYear?: number
+  /** The day she finished or skipped the swipe's first-time tutorial
+   * (`swipe_tutorial:`, #1341); absent until then. */
+  readonly swipeTutorial?: string
   readonly body: string
 }
 
