@@ -537,7 +537,7 @@ describe('correcting a told Session (#344)', () => {
     const correction = await feedbackCorrection(SESSION.id, partial)
     expect(correction).toMatchObject({
       partial: true,
-      page: { theirOwn: ['bruno', 'quim'] },
+      page: { theirOwn: ['bruno', 'quim'], partialFilm: told.output.chosen },
     })
     expect(await feedbackCorrection(SESSION.id, feedback)).not.toHaveProperty(
       'partial',
