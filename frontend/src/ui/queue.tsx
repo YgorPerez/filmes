@@ -250,8 +250,9 @@ function BlankTape({ title }: { title: string }) {
   )
 }
 
-/** The Nota each file gave the film (#932): "Nota 8 no Letterboxd" when
- * it is one Pessoa's, else each with her name, "Você" for the viewer. */
+/** The Nota each file gave the film (#932), who first (#1421): "Você
+ * deu 6 · da planilha", "Você" for the viewer and the others by name, and
+ * a CSV's file name after it, quieter. */
 function Ratings({
   item,
   names,
@@ -262,26 +263,26 @@ function Ratings({
   viewer?: string
 }) {
   if (item.ratings.length === 0) return null
-  const one = item.people.length === 1
   return (
-    <ul className="flex flex-col font-display text-row-title">
-      {item.ratings.map(({ person, rating, source }) => (
-        <li key={person}>
-          {/* The source may be a file name: it breaks at its
-              separators only (#1363). */}
-          <Breakable
-            text={QUEUE.rating(
+    <ul className="flex flex-col gap-2xs text-evidence">
+      {item.ratings.map(({ person, rating, source }) => {
+        const file = QUEUE.ratingFile(source)
+        return (
+          <li key={person}>
+            {QUEUE.rating(
               rating,
               source,
-              one
-                ? null
-                : person === viewer
-                  ? QUEUE.you
-                  : (names[person] ?? person),
+              person === viewer ? QUEUE.you : (names[person] ?? person),
             )}
-          />
-        </li>
-      ))}
+            {file !== null && (
+              // A file name breaks at its separators only (#1363).
+              <span className="block text-meta text-ink-2">
+                <Breakable text={file} />
+              </span>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }

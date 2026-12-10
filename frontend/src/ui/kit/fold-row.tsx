@@ -11,6 +11,7 @@ import { KitIcon as Icon } from './icon'
 
 export function FoldRow({
   id,
+  name,
   summary,
   open,
   rule = true,
@@ -20,6 +21,8 @@ export function FoldRow({
 }: {
   /** For a link to the fold (`#id`). */
   id?: string
+  /** Folds of the same name open one at a time (#1421). */
+  name?: string
   summary: string
   /** Open from the start: what it holds came back refused. */
   open?: boolean
@@ -33,6 +36,7 @@ export function FoldRow({
   return (
     <details
       id={id}
+      name={name}
       open={open}
       onToggle={(event) => {
         if (event.currentTarget.open) onOpen?.()

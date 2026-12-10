@@ -1,23 +1,29 @@
 import type { ReactNode } from 'react'
+import type { ImportRefusal } from '#/content/import-action'
 import {
   imdbCsvPath,
+  importsPath,
   letterboxdCsvPath,
   letterboxdListCsvPath,
   letterboxdWatchlistCsvPath,
 } from '#/content/paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { buttonClass } from './ds/button-class'
+import { Notice } from './ds/notice'
+import { Screen } from './ds/screen'
+import { PERSON_IMPORTS } from './imports.copy'
+import type { ImportDoneView, PersonImportsView } from './person-imports'
 import { IMPORT_EXPORT as COPY } from './import-export.copy'
 import { BusyLabel } from './kit/busy-label'
 import { PostForm } from './kit/post-form'
 import { RowArrow } from './kit/row-arrow'
-import { Submit } from './person-parts'
+import { Alert, Submit } from './person-parts'
 
 /** One of her Listas, as the export part names it. */
 export type ExportList = { id: string; title: string; films: number }
 
-/** The export half of an app's card on Importar e exportar (#1301): under
- * the import, apart by a rule, its own heading. */
+/** One app's part of Levar daqui (#1421): a card with its heading, what
+ * it takes and how. */
 function ExportPart({
   id,
   app,
@@ -32,12 +38,12 @@ function ExportPart({
   return (
     <section
       aria-labelledby={id}
-      className="flex flex-col gap-lg border-t border-rule pt-xl"
+      className="flex flex-col gap-xl rounded-card border border-rule bg-surface p-xl"
     >
       <div className="flex flex-col gap-xs">
-        <h3 id={id} className="font-display text-step-title">
+        <h2 id={id} className="font-display text-title">
           {COPY.title(app)}
-        </h3>
+        </h2>
         <p className="text-meta text-ink-2">{lead}</p>
       </div>
       {children}
@@ -219,5 +225,61 @@ export function ImdbExport({ slug }: { slug: string }) {
         ))}
       </ol>
     </ExportPart>
+  )
+}
+
+/** What Levar daqui reads of her import page: her name, whether she is the
+ * Dono looking, her Listas and whether her Trakt is connected. */
+type ExportView = Pick<PersonImportsView, 'name' | 'own' | 'lists'> & {
+  traktLink?: { connected: boolean }
+}
+
+/** Levar daqui (#1421): her Notas and Já vistos for other apps, apart
+ * from the import, which links here once at its foot. The Letterboxd
+ * files, the send to her Trakt (her own page only) and the IMDb CSV for
+ * Simkl and MovieLens. The send comes back here, with what it did. */
+export function PersonExportScreen({
+  slug,
+  page,
+  done,
+  refusal,
+}: {
+  slug: string
+  page: ExportView | 'unknown' | null
+  done?: ImportDoneView
+  refusal?: ImportRefusal
+}) {
+  const known = typeof page === 'object' && page !== null
+  const own = known && page.own
+  const name = known ? page.name : slug
+  return (
+    <Screen
+      title={COPY.screen.title(name, own)}
+      lead={known ? COPY.screen.lead(name, own) : undefined}
+      back={{ href: importsPath(slug, own), label: COPY.screen.back }}
+    >
+      {known ? (
+        <div className="flex flex-col gap-3xl">
+          {refusal && <Alert>{PERSON_IMPORTS.refusals[refusal]}</Alert>}
+          {done && (
+            <Notice tone="ok">
+              {PERSON_IMPORTS.notices[done.notice](done)}
+            </Notice>
+          )}
+          <LetterboxdExport slug={slug} lists={own ? (page.lists ?? []) : []} />
+          {own && (
+            <TraktSend
+              slug={slug}
+              connected={page.traktLink?.connected === true}
+            />
+          )}
+          <ImdbExport slug={slug} />
+        </div>
+      ) : (
+        <Alert>
+          {page === null ? PERSON_IMPORTS.unavailable : PERSON_IMPORTS.unknown}
+        </Alert>
+      )}
+    </Screen>
   )
 }
