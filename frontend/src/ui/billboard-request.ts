@@ -27,6 +27,24 @@ export const joinDurations = (parts: readonly string[]): string[] => {
   })
 }
 
+const fold = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
+
+/** An acrescentar the label already says (#1352): its words are one of
+ * the label's items ("leve"), or each time in it ("mais curto, até 1h40")
+ * is in a duration item ("até 1h40"), so the label would say it twice. */
+export const echoes = (words: string, items: readonly string[]): boolean => {
+  if (items.map(fold).includes(fold(words))) return true
+  const times = fold(words).match(new RegExp(TIME, 'gu')) ?? []
+  const durations = items.filter(isDuration).map(fold)
+  return (
+    times.length > 0 &&
+    times.every((time) =>
+      durations.some((item) => item.split(/\s+/u).includes(time)),
+    )
+  )
+}
+
 /** The parts of the request the Dono asked for, in order: all but the
  * floor (`floor`), the duration said once. */
 export const askedParts = (request: {

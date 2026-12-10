@@ -143,8 +143,11 @@ export const SESSIONS = {
       `${quoted(text)} ficou como anotação; a lista não mudou.`,
     /** The acrescentar as the Leitura do pedido read it (#200). */
     additionRead: (text: string) => `Você acrescentou “${text}”.`,
+    /** What the acrescentar put in the request, as it is now (#1352). */
     additionAdded: (labels: readonly string[]) =>
-      `Acrescentei ao pedido ${labels.join(', ')}.`,
+      `O pedido agora é ${labels.join(', ')}.`,
+    /** The kept films a redo took out, under one heading (#1352). */
+    keptLeft: 'Saíram da lista',
     /** Who the acrescentar brought in (#272): "Rosa entrou na Sessão." */
     additionPeople: (names: readonly string[]) =>
       names.length === 1
