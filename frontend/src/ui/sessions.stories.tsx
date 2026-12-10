@@ -330,10 +330,10 @@ export const SessionAfterReply: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    // The redo is said once (#1217): in the toast (#934), not again in the
-    // Cartaz's own line, which its "por quê" opens.
-    await expect(page.getAllByText(/^Refeito:/)).toHaveLength(1)
-    const [warnings, addition] = page.getAllByRole('status')
+    // One redo, one message (#1407): the notice says who came in, and
+    // neither the toast nor the Cartaz's line says Refeito.
+    await expect(page.queryByText(/^Refeito:/)).toBeNull()
+    const [addition, warnings] = page.getAllByRole('status')
     // One Aviso alone is a line, not a one-item list (#1358), with no
     // heading (#1332).
     await expect(within(warnings!).queryAllByRole('listitem')).toHaveLength(0)

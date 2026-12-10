@@ -117,3 +117,20 @@ export const Dialog: Story = {
     ).toBeVisible()
   },
 }
+
+/** Someone besides the Dono is in already (#1407): the way in is one
+ * quiet row, "Chamar · K7P3XM", that opens the same dialog. */
+export const Joined: Story = {
+  args: { joined: true, code: 'K7P3XM' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('button', {
+        name: 'Chamar, Código da Sessão: K 7 P 3 X M',
+      }),
+    ).toHaveTextContent('Chamar · K7P3XM')
+    await expect(
+      canvas.queryByRole('button', { name: 'Mostrar QR' }),
+    ).toBeNull()
+  },
+}

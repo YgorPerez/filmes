@@ -618,7 +618,8 @@ describe('a Session’s page, its warnings (#1036)', () => {
     const left = 'Cais 3 saiu: passa de 1h40.'
     const other = 'só 2 passaram nas Restrições'
     render(<SessionScreen page={{ ...PAGE, warnings: [left, other] }} />)
-    const item = screen.getByText(left)
+    // The heading says they left: the line does not say it again (#1407).
+    const item = screen.getByText('Cais 3 · passa de 1h40')
     const notice = item.closest('[role="status"]') as HTMLElement
     expect(within(notice).getByText(SESSIONS.session.keptLeft)).toBeTruthy()
     expect(within(notice).queryByText(other)).toBeNull()
@@ -766,8 +767,13 @@ describe('a Session’s page, an acrescentar all understood', () => {
         notice="regerada"
       />,
     )
+    // One redo, one notice (#1407): who came in, then the Refeito, and no
+    // other Refeito on the page.
     const [addition] = screen.getAllByRole('status')
-    expect(addition!.textContent).toBe('Rosa e Iara entraram na Sessão.')
+    expect(addition!.textContent).toMatch(
+      /^Rosa e Iara entraram na Sessão\.Refeito: /u,
+    )
+    expect(screen.getAllByText(/^Refeito:/u)).toHaveLength(1)
     expect(within(addition!).queryByRole('link')).toBeNull()
   })
 })
@@ -866,12 +872,17 @@ describe('a Session’s page, a told Session', () => {
             ...CLOSED,
             chosen: { id: 'tt9000104', title: 'As Horas Lentas' },
           },
-          billboard: TOLD,
+          // A note that says more than the label: one that only repeats
+          // it is left out (#1407).
+          billboard: {
+            ...TOLD,
+            request: { ...TOLD.request, speech: 'algo leve pra ver com a vó' },
+          },
         }}
       />,
     )
     const label = screen.getByRole('img', { name: /^Vocês dois/ })
-    const note = screen.getByText(TOLD.request.speech!)
+    const note = screen.getByText('algo leve pra ver com a vó')
     const tape = screen.getByRole('region', { name: SESSIONS.session.returned })
     for (const top of [label, note]) {
       expect(top.closest('details')).toBeNull()

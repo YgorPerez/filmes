@@ -18,6 +18,10 @@ import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 // that opens the same dialog, so a guest who is not a Pessoa yet can still
 // join by the code without the Cartaz talking like a group (#966).
 //
+// Once someone besides the Dono is in (`joined`), the way in is one quiet
+// row, "Chamar · QH63Z6", that opens the same dialog (#1407): the films
+// come first on a phone's screen.
+//
 // Before the JavaScript (#1090), the dialog cannot open nor the share
 // sheet: "Mostrar QR" and "Chamar alguém" are links to the Link da Sessão
 // itself, and Compartilhar opens the link in a field to copy by hand.
@@ -33,6 +37,7 @@ export function SessionQr({
   url,
   code = null,
   solo = false,
+  joined = false,
   open,
   onOpen,
   onClose,
@@ -42,6 +47,8 @@ export function SessionQr({
   code?: string | null
   /** Only the Dono is in the Session: one quiet button. */
   solo?: boolean
+  /** Someone else is in already: one quiet row with the code. */
+  joined?: boolean
   open: boolean
   onOpen: () => void
   onClose: () => void
@@ -52,10 +59,15 @@ export function SessionQr({
       <QrDialog url={url} code={code} onClose={onClose} />
     </Suspense>
   )
-  if (solo)
+  if (solo || joined)
     return (
       <>
-        <InviteButton url={url} hydrated={hydrated} onOpen={onOpen} />
+        <InviteButton
+          url={url}
+          hydrated={hydrated}
+          onOpen={onOpen}
+          code={solo ? null : code}
+        />
         {dialog}
       </>
     )
@@ -153,15 +165,18 @@ function ShareByHand({ url }: { url: string }) {
   )
 }
 
-/** Alone, one quiet "Chamar alguém" that opens the same dialog. */
+/** Alone, one quiet "Chamar alguém" that opens the same dialog; with
+ * someone in already, "Chamar · QH63Z6", the code in sight (#1407). */
 function InviteButton({
   url,
   hydrated,
   onOpen,
+  code,
 }: {
   url: string
   hydrated: boolean
   onOpen: () => void
+  code: string | null
 }) {
   return (
     <QrOpener
@@ -171,7 +186,21 @@ function InviteButton({
       className={buttonVariants({ variant: 'link', className: 'self-start' })}
     >
       <Icon name="people" />
-      {SESSION_QR.invite}
+      {code === null ? (
+        SESSION_QR.invite
+      ) : (
+        <>
+          <span aria-hidden="true">
+            {SESSION_QR.call} ·{' '}
+            <span className="font-bold tracking-widest tabular-nums">
+              {code}
+            </span>
+          </span>
+          <span className="sr-only">
+            {`${SESSION_QR.call}, ${SESSION_QR.code}: ${code.split('').join(' ')}`}
+          </span>
+        </>
+      )}
     </QrOpener>
   )
 }

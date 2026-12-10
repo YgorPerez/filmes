@@ -361,8 +361,9 @@ test(
     await expect(
       page.getByRole('status').filter({ hasText: redone }),
     ).toBeVisible()
-    // The request as it is now: the last acrescentar, the earlier folded.
-    await expect(page.getByText('anotação: “nada longo”')).toBeVisible()
+    // The redo's notice says the last acrescentar; the earlier one folds
+    // under it (#1407), never on the label.
+    await expect(page.getByText('anotação: “nada longo”')).toHaveCount(0)
     await expect(page.getByText('anotação: “nada de terror”')).toBeHidden()
     await page.getByText('pedido anterior').click()
     await expect(page.getByText('anotação: “nada de terror”')).toBeVisible()

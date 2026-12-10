@@ -78,3 +78,11 @@ export const childLimitOf = (request?: {
  * lists these under their own heading. */
 export const isKeptLeft = (warning: string) =>
   / saiu(?: mesmo mantido)?: |, apesar de mantido: /u.test(warning)
+
+/** A kept film that left, under "Saíram da lista" (#1407): the heading
+ * says it left, so the line says only the film and why ("Cais 3 · passa
+ * de 1h40"). */
+export const keptLeftLine = (warning: string) =>
+  warning
+    .replace(/ saiu(?: mesmo mantido)?: |, apesar de mantido: /u, ' · ')
+    .replace(/\.$/u, '')
