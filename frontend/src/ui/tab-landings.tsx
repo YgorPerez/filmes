@@ -6,6 +6,7 @@ import { galleryHref } from '#/content/gallery-search'
 import { buttonClass } from './ds/button-class'
 import { TextField } from './ds/field'
 import { LinkList } from './ds/link-list'
+import { InstallRow } from './install-row'
 import { shelvesOf } from './editorial-shelves'
 import { TAB_LANDINGS } from './tab-landings.copy'
 
@@ -149,7 +150,8 @@ export function FriendsLanding({ handle }: { handle: string }) {
 }
 
 /** Você: her name and e-mail, her taste, her record, her account and
- * devices, Operações for an admin, and Sair. Each place once (#1230): what
+ * devices (with "Instalar o app" on a phone's browser, #1302), Operações
+ * for an admin, and Sair. Each place once (#1230): what
  * lives in Meu gosto (Ajustes, Programas, Como o app escolhe, the queue,
  * the Trakt, in her Notas and Importar) is reached from there, not from a row of its own. */
 export function YouLanding({
@@ -198,10 +200,9 @@ export function YouLanding({
           { href: '/casas', ...you.households },
         ]}
       />
-      <LinkList
-        title={you.settings}
-        items={settingsLinks(admin, pushFailing)}
-      />
+      <LinkList title={you.settings} items={settingsLinks(admin, pushFailing)}>
+        <InstallRow />
+      </LinkList>
       <Logout />
     </Landing>
   )
