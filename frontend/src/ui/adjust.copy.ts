@@ -9,8 +9,13 @@ export const ADJUST = {
   /** The button's count, said whole to the screen reader (#1166). */
   offDefault: (n: number) =>
     n === 1 ? '1 ajuste fora do padrão' : `${number(n)} ajustes fora do padrão`,
-  /** The same count on the button, in a word (#1299): "· 3 mudanças". */
-  changed: (n: number) => `· ${number(n)} ${n === 1 ? 'mudança' : 'mudanças'}`,
+  /** What is off its default, on the button: the one change named
+   * ("· até 1h40", #1353), or the first and how many more ("· até 1h40 e
+   * mais 2"). */
+  changed: (items: readonly string[]) =>
+    items.length > 1
+      ? `· ${items[0]} e mais ${number(items.length - 1)}`
+      : `· ${items[0]}`,
   /** A value the filters take out. */
   excluded: (label: string) => `sem ${label}`,
   /** What "Mais opções" held that the bar's night does not say: how many
