@@ -306,7 +306,10 @@ function BillboardBody({
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
   const { marks, qr } = reply
-  const redone = useRedone(billboard, justSent, since, post?.busy)
+  const redone = useRedone(billboard, justSent, since, {
+    busy: post?.busy,
+    addition: marks.addition,
+  })
   const panelLine = replying && (
     <BillboardPanelSummary
       billboard={billboard}
@@ -401,14 +404,14 @@ const noStore = () => () => {}
  * toast shows (before the script, after Fechar, or through the toast's
  * "por quê", which opens the line's fold). The toast belongs to the
  * version that made it (#1286): it closes by itself after a few seconds,
- * or as soon as she sends again, so it never stays over the bar, the
- * acrescentar she types or Surpreenda-me; the line stays for who wants
- * it. */
+ * as soon as she types in the acrescentar or sends again (#1351), so it
+ * never stays over the bar, the acrescentar she types or Surpreenda-me;
+ * the line stays for who wants it. */
 function useRedone(
   billboard: BillboardModel,
   justSent: boolean,
   since: number | undefined,
-  busy: boolean | undefined,
+  { busy, addition }: { busy: boolean | undefined; addition: string },
 ) {
   const [state, setState] = useState<{
     version: number
@@ -417,8 +420,13 @@ function useRedone(
   const toast = state.version === billboard.version ? state.toast : 'shown'
   const set = (next: 'closed' | 'why' | 'focus') =>
     setState({ version: billboard.version, toast: next })
+  // The acrescentar as the toast found it: her typing closes it (#1351).
+  const [typed, setTyped] = useState(addition)
+  const typing = addition !== typed
+  if (typing) setTyped(addition)
   // Her next send closes it: what it said is about the list she answers.
-  if (busy && toast === 'shown') set(focusInToast() ? 'focus' : 'closed')
+  if ((busy || typing) && toast === 'shown')
+    set(focusInToast() ? 'focus' : 'closed')
   const scripted = useSyncExternalStore(
     noStore,
     () => true,
