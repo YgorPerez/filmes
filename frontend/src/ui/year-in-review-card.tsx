@@ -3,18 +3,21 @@ import { formatNumber } from './kit/format-number'
 import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
 import { cardFilms, type CardFormat } from './year-in-review-card-films'
 
-// The Retrospectiva's share image (#628, map #586): her year on the tape's
-// black case, as one SVG the server turns into a PNG
-// (`platform/year-in-review-image.ts`) and the stories draw as it is. Two
-// formats: `story` (1080×1920, a phone's story) and `og` (1200×630, the
-// link's preview in WhatsApp). Only what her Perfil shows of the year: the
-// numbers, her highest Notas (or the first and the last film, without
-// Notas), the posters from TMDB with its name under them, once one came.
+// The Retrospectiva's share image (#628, map #586): her year as one SVG the
+// server turns into a PNG (`platform/year-in-review-image.ts`) and the
+// stories draw as it is. Two formats: `story` (1080×1920, a phone's story)
+// and `og` (1200×630, the link's preview in WhatsApp). Only what her Perfil
+// shows of the year: the numbers, her highest Notas (or the first and the
+// last film, without Notas), the posters from TMDB with its name under
+// them, once one came.
 //
-// The colours are the DESIGN.md tokens as `var(--color-*)`: the browser
-// reads them from `tokens.css`, the server writes the light values in
-// before rendering. Text never wraps in an SVG, so each line is cut to its
-// width by an estimate of Rubik's letters.
+// It is the app's room (DESIGN.md, "Sala de cinema", #1370): ink on the
+// paper canvas, the velvet for the one accent, Archivo condensed for the
+// year, the numbers and the titles, Archivo for the words, in the app's
+// type scale grown to the card. The colours are the tokens as
+// `var(--color-*)`: the browser reads them from `ds/tokens.css`, the server
+// writes the same light values in before rendering. Text never wraps in an SVG,
+// so each line is cut to its width by an estimate of Archivo's letters.
 
 const CARD_SIZE: Readonly<
   Record<CardFormat, { readonly width: number; readonly height: number }>
@@ -23,12 +26,15 @@ const CARD_SIZE: Readonly<
   og: { width: 1200, height: 630 },
 }
 
-const RUBIK = 'Rubik'
-const MARKER = 'Permanent Marker'
+/** Archivo at the display's width (titles, numbers) and at the reading
+ * one (words), the two TTFs the server hands to resvg. */
+const CONDENSED = 'Archivo Condensed'
+const ARCHIVO = 'Archivo'
 
-/** Rubik's mean letter width, in ems: enough to cut a title before the
- * card's edge, never exact. */
-const EM = 0.52
+/** Archivo's mean letter width, in ems, by width: enough to cut a title
+ * before the card's edge, never exact. */
+const EM = { [CONDENSED]: 0.41, [ARCHIVO]: 0.52 } as const
+type Family = keyof typeof EM
 
 const GRAPHEMES = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' })
 
@@ -38,8 +44,13 @@ const lettersOf = (text: string) =>
   Array.from(GRAPHEMES.segment(text), (part) => part.segment)
 
 /** `text` cut with "…" to fit `width` pixels at `size`. */
-const fitText = (text: string, width: number, size: number): string => {
-  const letters = Math.floor(width / (size * EM))
+const fitText = (
+  text: string,
+  width: number,
+  size: number,
+  family: Family = ARCHIVO,
+): string => {
+  const letters = Math.floor(width / (size * EM[family]))
   const chars = lettersOf(text)
   return chars.length <= letters
     ? text
@@ -90,17 +101,19 @@ function Poster({
         y={y}
         width={width}
         height={height}
-        rx={8}
-        fill="var(--color-case-ink-2)"
+        rx={6}
+        fill="var(--color-sunken)"
+        stroke="var(--color-line)"
+        strokeWidth={2}
       />
       <text
         x={x + width / 2}
         y={y + height / 2 + width / 9}
         textAnchor="middle"
-        fontFamily={RUBIK}
+        fontFamily={CONDENSED}
         fontWeight={800}
         fontSize={width / 3}
-        fill="var(--color-case)"
+        fill="var(--color-fg-2)"
       >
         {lettersOf(titleOf(film))[0]?.toLocaleUpperCase('pt-BR')}
       </text>
@@ -117,6 +130,47 @@ function Poster({
     </g>
   )
 }
+
+/** One line of the card, in the app's type roles. */
+function Line({
+  x,
+  y,
+  role,
+  size,
+  children,
+  fill = 'var(--color-fg)',
+}: {
+  x: number
+  y: number
+  role: 'display' | 'title' | 'body' | 'overline'
+  size: number
+  children: React.ReactNode
+  fill?: string
+}) {
+  const type = ROLES[role]
+  return (
+    <text
+      x={x}
+      y={y}
+      fontFamily={type.family}
+      fontWeight={type.weight}
+      fontSize={size}
+      letterSpacing={type.tracking * size}
+      fill={fill}
+    >
+      {children}
+    </text>
+  )
+}
+
+/** DESIGN.md's roles: display condensed 800 tracked in, titles 650,
+ * words 500, the overline 650 tracked out. */
+const ROLES = {
+  display: { family: CONDENSED, weight: 800, tracking: -0.01 },
+  title: { family: ARCHIVO, weight: 650, tracking: 0 },
+  body: { family: ARCHIVO, weight: 500, tracking: 0 },
+  overline: { family: ARCHIVO, weight: 650, tracking: 0.08 },
+} as const
 
 export function YearInReviewCard({
   review,
@@ -141,9 +195,18 @@ export function YearInReviewCard({
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={copy.label(review)}
+      // The image is always the light room, as the PNG: a dark page
+      // around it does not darken the card.
+      data-theme="light"
       className="h-auto max-w-full"
     >
-      <rect width={width} height={height} fill="var(--color-case)" />
+      <rect width={width} height={height} fill="var(--color-canvas)" />
+      {/* The velvet seat's edge, the card's one accent. */}
+      <rect
+        width={width}
+        height={format === 'story' ? 24 : 16}
+        fill="var(--color-brand)"
+      />
       <g aria-hidden="true">
         {format === 'story' ? (
           <Story review={review} posters={posters} address={address} />
@@ -179,73 +242,55 @@ function Story({ review, posters, address }: Part) {
   ]
   return (
     <>
-      <text
+      <Line
         x={80}
         y={170}
-        fontFamily={RUBIK}
-        fontWeight={800}
-        fontSize={52}
-        letterSpacing={6}
-        fill="var(--color-case-ink-2)"
+        role="overline"
+        size={40}
+        fill="var(--color-brand-ink)"
       >
         {copy.heading}
-      </text>
-      <text
-        x={72}
-        y={430}
-        fontFamily={MARKER}
-        fontSize={250}
-        fill="var(--color-sticker-yellow)"
-      >
+      </Line>
+      <Line x={72} y={410} role="display" size={260}>
         {review.year}
-      </text>
-      <text
-        x={80}
-        y={540}
-        fontFamily={RUBIK}
-        fontWeight={800}
-        fontSize={72}
-        fill="var(--color-case-ink)"
-      >
-        {fitText(review.name, 920, 72)}
-      </text>
+      </Line>
+      <Line x={80} y={520} role="display" size={84}>
+        {fitText(review.name, 920, 84, CONDENSED)}
+      </Line>
+      <rect x={80} y={590} width={920} height={2} fill="var(--color-line)" />
       {numbers.map((number, i) => (
         <g key={number.label}>
-          <text
-            x={80 + i * 320}
-            y={700}
-            fontFamily={RUBIK}
-            fontWeight={800}
-            fontSize={96}
-            fill="var(--color-case-ink)"
-          >
+          <Line x={80 + i * 320} y={730} role="display" size={120}>
             {formatNumber(number.value)}
-          </text>
-          <text
+          </Line>
+          <Line
             x={80 + i * 320}
-            y={756}
-            fontFamily={RUBIK}
-            fontWeight={500}
-            fontSize={34}
-            fill="var(--color-case-ink-2)"
+            y={786}
+            role="body"
+            size={34}
+            fill="var(--color-fg-2)"
           >
             {number.label}
-          </text>
+          </Line>
         </g>
       ))}
+      <rect x={80} y={850} width={920} height={2} fill="var(--color-line)" />
       {films.length > 0 && (
-        <text
+        <Line
           x={80}
-          y={900}
-          fontFamily={MARKER}
-          fontSize={60}
-          fill="var(--color-sticker-yellow)"
+          y={950}
+          role="overline"
+          size={34}
+          fill="var(--color-brand-ink)"
         >
-          {review.top.length > 0 ? copy.top : copy.firstAndLast}
-        </text>
+          {(review.top.length > 0
+            ? copy.top
+            : copy.firstAndLast
+          ).toLocaleUpperCase('pt-BR')}
+        </Line>
       )}
       {films.map((film, i) => {
-        const y = 950 + i * 160
+        const y = 1000 + i * 160
         return (
           <g key={film.filmId}>
             <Poster
@@ -256,50 +301,28 @@ function Story({ review, posters, address }: Part) {
               width={96}
               height={144}
             />
-            <text
-              x={208}
-              y={y + 62}
-              fontFamily={RUBIK}
-              fontWeight={800}
-              fontSize={44}
-              fill="var(--color-case-ink)"
-            >
-              {fitText(titleOf(film), 792, 44)}
-            </text>
-            <text
+            <Line x={208} y={y + 62} role="display" size={52}>
+              {fitText(titleOf(film), 792, 52, CONDENSED)}
+            </Line>
+            <Line
               x={208}
               y={y + 116}
-              fontFamily={RUBIK}
-              fontWeight={500}
-              fontSize={34}
-              fill="var(--color-case-ink-2)"
+              role="body"
+              size={34}
+              fill="var(--color-fg-2)"
             >
               {detailOf(film)}
-            </text>
+            </Line>
           </g>
         )
       })}
-      <text
-        x={80}
-        y={1820}
-        fontFamily={RUBIK}
-        fontWeight={500}
-        fontSize={34}
-        fill="var(--color-case-ink)"
-      >
+      <Line x={80} y={1820} role="title" size={34}>
         {fitText(address, 920, 34)}
-      </text>
+      </Line>
       {withPoster(films, posters) && (
-        <text
-          x={80}
-          y={1866}
-          fontFamily={RUBIK}
-          fontWeight={500}
-          fontSize={26}
-          fill="var(--color-case-ink-2)"
-        >
+        <Line x={80} y={1866} role="body" size={26} fill="var(--color-fg-2)">
           {copy.posters}
-        </text>
+        </Line>
       )}
     </>
   )
@@ -314,71 +337,35 @@ function Preview({ review, posters, address }: Part) {
   const right = 1140
   return (
     <>
-      <text
+      <Line
         x={60}
         y={110}
-        fontFamily={RUBIK}
-        fontWeight={800}
-        fontSize={34}
-        letterSpacing={4}
-        fill="var(--color-case-ink-2)"
+        role="overline"
+        size={28}
+        fill="var(--color-brand-ink)"
       >
         {copy.heading}
-      </text>
-      <text
-        x={54}
-        y={290}
-        fontFamily={MARKER}
-        fontSize={170}
-        fill="var(--color-sticker-yellow)"
-      >
+      </Line>
+      <Line x={54} y={290} role="display" size={180}>
         {review.year}
-      </text>
-      <text
-        x={60}
-        y={370}
-        fontFamily={RUBIK}
-        fontWeight={800}
-        fontSize={52}
-        fill="var(--color-case-ink)"
-      >
-        {fitText(review.name, 480, 52)}
-      </text>
-      <text
-        x={60}
-        y={450}
-        fontFamily={RUBIK}
-        fontWeight={800}
-        fontSize={36}
-        fill="var(--color-case-ink)"
-      >
+      </Line>
+      <Line x={60} y={370} role="display" size={60}>
+        {fitText(review.name, 480, 60, CONDENSED)}
+      </Line>
+      <Line x={60} y={450} role="title" size={36}>
         {fitText(
           copy.summary(review.totals.films, hours),
           films.length > 0 ? 480 : 1080,
           36,
         )}
-      </text>
-      <text
-        x={60}
-        y={556}
-        fontFamily={RUBIK}
-        fontWeight={500}
-        fontSize={26}
-        fill="var(--color-case-ink)"
-      >
+      </Line>
+      <Line x={60} y={556} role="title" size={26}>
         {fitText(address.split('/')[0] ?? address, 480, 26)}
-      </text>
+      </Line>
       {withPoster(films, posters) && (
-        <text
-          x={60}
-          y={592}
-          fontFamily={RUBIK}
-          fontWeight={500}
-          fontSize={20}
-          fill="var(--color-case-ink-2)"
-        >
+        <Line x={60} y={592} role="body" size={20} fill="var(--color-fg-2)">
           {copy.posters}
-        </text>
+        </Line>
       )}
       {films.map((film, i) => {
         const x = right - (films.length - i) * 200 + 20
@@ -392,26 +379,12 @@ function Preview({ review, posters, address }: Part) {
               width={180}
               height={270}
             />
-            <text
-              x={x}
-              y={462}
-              fontFamily={RUBIK}
-              fontWeight={500}
-              fontSize={22}
-              fill="var(--color-case-ink)"
-            >
-              {fitText(titleOf(film), 180, 22)}
-            </text>
-            <text
-              x={x}
-              y={494}
-              fontFamily={RUBIK}
-              fontWeight={500}
-              fontSize={20}
-              fill="var(--color-case-ink-2)"
-            >
+            <Line x={x} y={462} role="display" size={26}>
+              {fitText(titleOf(film), 180, 26, CONDENSED)}
+            </Line>
+            <Line x={x} y={494} role="body" size={20} fill="var(--color-fg-2)">
               {detailOf(film)}
-            </text>
+            </Line>
           </g>
         )
       })}
