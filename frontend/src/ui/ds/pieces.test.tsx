@@ -18,7 +18,7 @@ import { Specimen } from './specimen'
 import { TabBar } from './tab-bar'
 import { ThemeFrame } from './theme-frame'
 import { dark, light } from './theme-decorators'
-import { Toast } from './toast'
+import { Toast, ToastRegion } from './toast'
 
 afterEach(cleanup)
 
@@ -187,6 +187,27 @@ describe('design system pieces', () => {
       vi.advanceTimersByTime(5999)
       expect(onClose).not.toHaveBeenCalled()
       vi.advanceTimersByTime(1)
+      expect(onClose).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('holds the toast while the focus is parked on its region, and runs once it leaves (#1286)', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const onClose = vi.fn<() => void>()
+      render(
+        <ToastRegion focusOnMount>
+          <Toast message="Refeito." onClose={onClose} closeAfter={6000} />
+        </ToastRegion>,
+      )
+      const region = screen.getByRole('status')
+      expect(document.activeElement).toBe(region)
+      vi.advanceTimersByTime(10_000)
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.blur(region)
+      vi.advanceTimersByTime(6000)
       expect(onClose).toHaveBeenCalledOnce()
     } finally {
       vi.useRealTimers()

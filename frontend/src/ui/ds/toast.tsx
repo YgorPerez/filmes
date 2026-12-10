@@ -1,4 +1,6 @@
 import {
+  createContext,
+  use,
   useEffect,
   useEffectEvent,
   useRef,
@@ -15,7 +17,12 @@ import { Icon } from './icons'
 // decides when it goes; the region keeps one at a time. With `closeAfter`,
 // it closes by itself after that many milliseconds, held while the
 // pointer is over it or the focus is in it (#1043); a new toast keyed
-// apart starts its own time.
+// apart starts its own time. The focus anywhere in its region holds it
+// too, the region itself included, where `focusOnMount` parks a screen
+// reader (#1286): the time runs once the focus leaves.
+
+/** Whether the focus is in the toast's region (#1286). */
+const RegionFocus = createContext(false)
 
 export function ToastRegion({
   children,
@@ -28,6 +35,7 @@ export function ToastRegion({
   focusOnMount?: boolean
 }) {
   const region = useRef<HTMLDivElement>(null)
+  const [focused, setFocused] = useState(false)
   useEffect(() => {
     if (focusOnMount) region.current?.focus({ preventScroll: true })
   }, [focusOnMount])
@@ -38,9 +46,14 @@ export function ToastRegion({
       role="status"
       aria-live="polite"
       tabIndex={focusOnMount ? -1 : undefined}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setFocused(false)
+      }}
       className="ds-toast-region pointer-events-none fixed inset-x-0 bottom-toast-lift z-20 flex justify-center px-4 outline-none min-[900px]:bottom-6"
     >
-      {children}
+      <RegionFocus value={focused}>{children}</RegionFocus>
     </div>
   )
 }
@@ -62,12 +75,14 @@ export function Toast({
   closeAfter?: number
 }) {
   const held = useHeld()
+  const inRegion = use(RegionFocus)
+  const holding = held.on || inRegion
   const close = useEffectEvent(() => onClose?.())
   useEffect(() => {
-    if (closeAfter === undefined || held.on) return
+    if (closeAfter === undefined || holding) return
     const timer = setTimeout(close, closeAfter)
     return () => clearTimeout(timer)
-  }, [closeAfter, held.on])
+  }, [closeAfter, holding])
   return (
     <div
       {...held.handlers}
