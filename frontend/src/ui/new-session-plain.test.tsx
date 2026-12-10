@@ -109,8 +109,8 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
     )?.value,
   ).toBe('3')
   // No sheet and no button yet: "Ajustar" is a section of the page, with
-  // the Painel, "Parecido com" and the Restrições one after the other
-  // (#1157).
+  // the Painel, the Filtros and the Restrições one after the other (#1157);
+  // "Parecido com" is a step of its own (#1480).
   expect(doc.querySelector('dialog')).toBeNull()
   const adjust = doc.getElementById('ajustar')
   expect(adjust?.contains(range)).toBe(true)
@@ -122,7 +122,6 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
     DJ_PANEL.title,
     // "Já viram?" and the rating are the Filtros' (#1294).
     ADJUST.filters,
-    SESSIONS.form.searchFold,
     SESSIONS.form.constraints,
     SESSIONS.form.rule,
     SESSIONS.form.seriesOrder,

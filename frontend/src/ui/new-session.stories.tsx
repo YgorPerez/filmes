@@ -1,5 +1,6 @@
-// The "Nova Sessão" form: empty, with a Catálogo search, with a sentence
-// "Ler" read, refused, and without the engine.
+// The "Nova Sessão" form, a step per screen (#1480): empty on the first
+// step, with a Catálogo search, with a sentence "Ler" read (on the
+// summary), refused, and without the engine.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { parseSessionRequest } from '#/content/session-request'
@@ -8,6 +9,7 @@ import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { FROM_HOUSEHOLD, OFFERED } from './only-ours.fixture'
+import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
 
 const meta = {
@@ -78,13 +80,30 @@ const posted = (canvasElement: HTMLElement) => {
   return parseSessionRequest(new FormData(form))
 }
 
+/** The first step's shortcuts (#1480): the region under "Quem". */
+const shortcutsOf = (canvasElement: HTMLElement) =>
+  within(
+    within(canvasElement).getByRole('region', {
+      name: REQUEST_STEPS.shortcuts.title,
+    }),
+  )
+
+/** From the summary, a tap on a step's line opens that step (#1480). */
+async function openStep(canvasElement: HTMLElement, line: string) {
+  await userEvent.click(
+    within(canvasElement).getByRole('button', {
+      name: new RegExp(`^${line}: `, 'u'),
+    }),
+  )
+}
+
 /** The Programas' chips post the form by themselves, each saying what it
  * marks before the tap (#402, #1166); "Salvar como Programa" is a fold
- * under the form, and "Ler" a button of it. */
+ * of the summary, and "Ler" a button of the first step's shortcuts. */
 async function programsAndRead(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
   const form = formOf(canvasElement)
-  const choices = within(canvas.getByRole('region', { name: copy.choices }))
+  const choices = shortcutsOf(canvasElement)
   const chip = choices.getByRole<HTMLButtonElement>('button', {
     name: 'Noite com as crianças',
   })
@@ -126,6 +145,11 @@ export const Empty: Story = {
     await expect(
       canvas.getByRole('form', { name: SESSIONS.form.label }),
     ).toBeVisible()
+    // The first step, and her alone on it (#1480).
+    await expect(canvas.getByText(REQUEST_STEPS.place(1, 7))).toBeVisible()
+    await expect(
+      canvas.getByRole('heading', { name: REQUEST_STEPS.steps.quem.title }),
+    ).toBeVisible()
     // No Casa yet: only the Dono is a chip, and the rest waits in the
     // combobox (#1156).
     await expect(
@@ -166,6 +190,13 @@ export const Empty: Story = {
       canvas.queryByRole('combobox', { name: copy.child, hidden: true }),
     ).toBeNull()
     await programsAndRead(canvasElement)
+    // Continuar goes one step on.
+    await userEvent.click(
+      canvas.getByRole('button', { name: REQUEST_STEPS.next }),
+    )
+    await expect(
+      canvas.getByRole('heading', { name: REQUEST_STEPS.steps.tipo.title }),
+    ).toBeVisible()
   },
 }
 
@@ -174,13 +205,17 @@ export const FromShowPage: Story = {
   args: { similar: 'tt9050703', kind: 'show' },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByRole('radio', { name: copy.kinds.serie }),
+      within(canvasElement).getByRole('radio', {
+        name: copy.kinds.serie,
+        hidden: true,
+      }),
     ).toBeChecked()
   },
 }
 
-/** Opened on the Casa of her last Session (#1156): its members are the
- * chips, and a friend called in the combobox becomes one more, marked. */
+/** Filled from a Casa (#1156): its members are the chips, and a friend
+ * called in the combobox becomes one more, marked. It opens on the summary
+ * (#1480), whose "Quem" line goes back to the first step. */
 export const FromHousehold: Story = {
   args: {
     draft: {
@@ -195,6 +230,10 @@ export const FromHousehold: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { name: REQUEST_STEPS.summary.title }),
+    ).toBeVisible()
+    await openStep(canvasElement, REQUEST_STEPS.steps.quem.line)
     await expect(
       canvas.getByRole('button', { name: 'Casa do Bruno' }),
     ).toHaveAttribute('aria-pressed', 'true')
@@ -301,8 +340,9 @@ export const TodayOpen: Story = {
     await expect(posted(canvasElement)).toEqual({
       ok: { attendees: ['bruno', 'iara'], rule: 'default', moods: [] },
     })
+    // "Recomendar já", on the first step (#1480).
     await userEvent.click(
-      canvas.getByRole('button', { name: SESSIONS.form.submit }),
+      canvas.getByRole('button', { name: REQUEST_STEPS.now }),
     )
     await expect(canvas.getByRole('alert')).toHaveTextContent(
       SESSIONS.form.todayAsk,
@@ -430,6 +470,7 @@ export const Show: Story = {
     await expect(
       within(canvasElement).getByRole('radio', {
         name: SESSIONS.form.kinds.serie,
+        hidden: true,
       }),
     ).toBeChecked()
   },
@@ -463,16 +504,13 @@ export const OnlyOursFromHousehold: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // In "Ajustar", with the Restrições (#1157).
-    await userEvent.click(canvas.getByRole('button', { name: 'Ajustar' }))
-    const sheet = within(
-      within(document.body).getByRole('dialog', { name: 'Ajustar' }),
-    )
+    // On its own step, "Onde" (#1480).
+    await openStep(canvasElement, REQUEST_STEPS.steps.onde.line)
     await expect(
-      sheet.getByRole('checkbox', { name: 'Só o que temos' }),
+      canvas.getByRole('checkbox', { name: 'Só o que temos' }),
     ).toBeChecked()
     await expect(
-      sheet.getByText('Netflix e Max, da Casa do Bruno'),
+      canvas.getByText('Netflix e Max, da Casa do Bruno'),
     ).toBeVisible()
   },
 }
@@ -519,26 +557,20 @@ export const OwnPrograms: Story = {
     await expect(
       canvas.getByRole('button', { name: 'Sexta com a Iara seu' }),
     ).toBeEnabled()
-    const choices = within(canvas.getByRole('region', { name: copy.choices }))
+    const choices = shortcutsOf(canvasElement)
     await expect(
       choices
-        .getAllByRole('button')
-        .map((b) => b.textContent)
-        .slice(0, 3),
+        .getAllByRole<HTMLButtonElement>('button')
+        .filter((b) => b.name === 'programa')
+        .map((b) => b.textContent),
     ).toEqual(['Noite com as crianças', 'Encontro', 'Sexta com a Iaraseu'])
-    // The Climas after them, and "Salvar como Programa" closes the card,
-    // apart from the Climas' chips (#1157, #1298).
-    const climas = choices.getByRole('group', { name: copy.moods })
-    await expect(climas.querySelector('summary')).toBeNull()
-    await expect(
-      canvas.getByRole('region', { name: copy.choices }).lastElementChild
-        ?.firstElementChild,
-    ).toHaveTextContent('Salvar como Programa')
+    // The Climas are a step of their own (#1480), not a shortcut.
+    await expect(choices.queryByRole('group', { name: copy.moods })).toBeNull()
   },
 }
 
 /** Back from the child Programa's chip (#1103): it stays marked, and
- * the child's age is right under it, as chips. */
+ * the child's age is on the Limites step, as chips (#1480). */
 export const ChildProgram: Story = {
   args: {
     draft: {
@@ -556,11 +588,15 @@ export const ChildProgram: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const chip = canvas.getByRole('button', { name: 'Noite com as crianças' })
+    const chip = canvas.getByRole('button', {
+      name: 'Noite com as crianças',
+      hidden: true,
+    })
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
     await expect(
-      canvas.getByRole('button', { name: 'Encontro' }),
+      canvas.getByRole('button', { name: 'Encontro', hidden: true }),
     ).toHaveAttribute('aria-pressed', 'false')
+    await openStep(canvasElement, REQUEST_STEPS.steps.limites.line)
     const ages = within(
       canvas.getByRole('radiogroup', { name: SESSIONS.form.youngestAge }),
     )
@@ -577,12 +613,8 @@ export const ChildProgram: Story = {
     await expect(ages.getByRole('radio', { name: '10' })).toBeChecked()
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
     await expect(posted(canvasElement)).toMatchObject({ ok: { child: 10 } })
-    // Taking one of its Restrições off unmarks it.
-    await userEvent.click(canvas.getByRole('button', { name: ADJUST.title }))
-    const sheet = within(
-      within(document.body).getByRole('dialog', { name: ADJUST.title }),
-    )
-    await userEvent.click(sheet.getByRole('checkbox', { name: copy.noSad }))
+    // Taking one of its Restrições off, on the same step, unmarks it.
+    await userEvent.click(canvas.getByRole('checkbox', { name: copy.noSad }))
     await expect(chip).toHaveAttribute('aria-pressed', 'false')
   },
 }

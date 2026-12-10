@@ -29,8 +29,8 @@ const velvet = (canvasElement: HTMLElement) =>
     (a) => a.textContent,
   )
 
-/** Opens on the question and "Pedir filme", the one velvet button, with
- * the Dica under it (#1179). */
+/** Opens on the question and "Pedir filme", the one velvet button and
+ * the one way in: the Dica's link went (#1480). */
 const asksFirst = async (canvasElement: HTMLElement) => {
   const ask = within(canvasElement).getByRole('region', {
     name: 'O que vai ser hoje?',
@@ -39,7 +39,9 @@ const asksFirst = async (canvasElement: HTMLElement) => {
     'O que vai ser hoje?',
   )
   await expect(hrefOf(canvasElement, 'Pedir filme')).toBe('/sessoes/nova')
-  await expect(hrefOf(canvasElement, 'Me dá uma dica')).toBe('/dica')
+  await expect(
+    within(canvasElement).queryByRole('link', { name: 'Me dá uma dica' }),
+  ).toBeNull()
   await expect(velvet(canvasElement)).toEqual(['Pedir filme'])
 }
 

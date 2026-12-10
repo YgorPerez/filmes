@@ -11,6 +11,7 @@ import {
   call,
   copy,
   DRAFT,
+  goTo,
   night,
   notice,
   onSheet,
@@ -22,6 +23,7 @@ import {
   type RequestOptions,
 } from './new-session.fixture'
 import { OFFERED } from './only-ours.fixture'
+import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
 
 vi.mock('#/content/sessions', () => ({
@@ -74,6 +76,7 @@ describe('the bar by Recomendar (#272)', () => {
 describe('the bar by Recomendar (#272), the Restrições', () => {
   it('says the minimum duration, alone and with the maximum (#540)', async () => {
     const { user, form } = show()
+    await goTo(user, 'resumo')
     await user.type(
       screen.getByLabelText(copy.minDuration, { exact: false }),
       '90',
@@ -91,6 +94,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
 
   it('fills the maximum from a chip, with no typing (#1043)', async () => {
     const { user, form } = show()
+    await goTo(user, 'tempo')
     const chips = screen.getByRole('group', { name: copy.time })
     await user.click(within(chips).getByRole('button', { name: '2h' }))
     expect(
@@ -105,11 +109,14 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
         .getByRole('button', { name: '2h' })
         .getAttribute('aria-pressed'),
     ).toBe('true')
-    expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
     expect(posted(form)).toMatchObject({ ok: { maxDuration: 120 } })
+    await goTo(user, 'resumo')
+    expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
+    await goTo(user, 'tempo')
     await user.click(
       within(chips).getByRole('button', { name: copy.durationAny }),
     )
+    await goTo(user, 'resumo')
     expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()
     // The minimum is in Ajustar.
     expect(
@@ -121,6 +128,7 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
 
   it('opens the minutes field in place from "outra" (#1157)', async () => {
     const { user, form } = show()
+    await goTo(user, 'tempo')
     const chips = screen.getByRole('group', { name: copy.time })
     const field = () =>
       screen.getByLabelText(copy.durationOther, {
@@ -157,7 +165,9 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
       reading: null,
     })
     expect(
-      screen.getByRole('button', { name: '1h50' }).getAttribute('aria-pressed'),
+      screen
+        .getByRole('button', { name: '1h50', hidden: true })
+        .getAttribute('aria-pressed'),
     ).toBe('true')
     expect(
       screen.getByLabelText(copy.durationOther, { exact: false }),
@@ -214,7 +224,8 @@ describe('Só o que temos (#500)', () => {
     render(<NewSession options={{ ...OPTIONS, services: OFFERED }} />)
     const form = screen.getByRole('form', { name: SESSIONS.form.label })
     const user = userEvent.setup({ delay: null })
-    await openAdjust(user)
+    // Onde assistir is a step (#1480).
+    await goTo(user, 'onde')
     await user.click(chip())
     await user.click(screen.getByRole('checkbox', { name: 'Globoplay' }))
     await user.click(screen.getByRole('checkbox', { name: 'MUBI' }))
@@ -227,12 +238,12 @@ describe('Só o que temos (#500)', () => {
 describe('Só o que temos (#500), from a draft', () => {
   it('with no Casa and no service marked, refuses it', async () => {
     const { user, form } = show()
-    await openAdjust(user)
+    await goTo(user, 'onde')
     await user.click(chip())
     expect(posted(form)).toEqual({ refused: 'servicos' })
   })
 
-  it('comes on, counted on Ajustar and said on the bar, for a draft that asked it', () => {
+  it('comes on, said on the bar and on the summary’s Onde line, for a draft that asked it', () => {
     render(
       <NewSession
         options={{ ...OPTIONS, services: OFFERED }}
@@ -243,8 +254,12 @@ describe('Só o que temos (#500), from a draft', () => {
       />,
     )
     expect(chip()).toHaveProperty('checked', true)
-    expect(adjustCount()).toBe(1)
+    // A step's, not Ajustar's (#1480).
+    expect(adjustCount()).toBe(0)
     expect(night()).toContain('só no que vocês têm')
+    expect(
+      screen.getByRole('button', { name: /^Onde: só em Netflix/ }),
+    ).toBeTruthy()
     expect(
       screen.getByRole('checkbox', { name: 'Netflix', hidden: true }),
     ).toHaveProperty('checked', true)
@@ -284,7 +299,7 @@ describe('today’s open Session (#548)', () => {
     await call(user, 'Iara')
     expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
     expect(screen.queryByRole('button', { name: copy.another })).toBeNull()
-    await user.click(screen.getByRole('button', { name: copy.submit }))
+    await user.click(screen.getByRole('button', { name: REQUEST_STEPS.now }))
     expect(screen.getByRole('alert').textContent).toContain(
       copy.today(['Iara'], '20h05'),
     )
@@ -295,7 +310,7 @@ describe('today’s open Session (#548)', () => {
     expect(
       screen.getByRole('button', { name: copy.another }).getAttribute('type'),
     ).toBe('button')
-    expect(screen.queryByRole('button', { name: copy.submit })).toBeNull()
+    expect(screen.queryByRole('button', { name: REQUEST_STEPS.now })).toBeNull()
   })
 
   it('adds a Pessoa with Enter in “Mais alguém?”, asking nothing about it (#971)', async () => {
@@ -327,7 +342,7 @@ describe('today’s open Session (#548)', () => {
       render(<NewSession options={{ ...OPTIONS, today: TODAY }} />)
       const user = userEvent.setup({ delay: null })
       await call(user, 'Quim')
-      await user.click(screen.getByRole('button', { name: copy.submit }))
+      await user.click(screen.getByRole('button', { name: REQUEST_STEPS.now }))
       expect(screen.queryByText(copy.today(['Iara'], '20h05'))).toBeNull()
       expect(
         screen.queryByRole('button', { name: copy.continueToday }),
@@ -343,6 +358,6 @@ describe('today’s open Session (#548)', () => {
     expect(
       screen.queryByRole('button', { name: copy.continueToday }),
     ).toBeNull()
-    expect(screen.getByRole('button', { name: copy.submit })).toBeTruthy()
+    expect(screen.getByRole('button', { name: REQUEST_STEPS.now })).toBeTruthy()
   })
 })
