@@ -154,10 +154,16 @@ export const guestImportResult = (search: Record<string, unknown>) => ({
   vistos: count(search.vistos),
 })
 
+/** `inicio` as the address gives it: `1` from the server's redirect, and
+ * `true` once the router wrote the validated search back to the address,
+ * so validating it again keeps it (#1490). */
+const isStart = (value: unknown) =>
+  value === true || value === 1 || value === '1' || value === 'true'
+
 /** The import page's search: the link's, and what the last post did. */
 export const guestImportSearch = (search: Record<string, unknown>) => ({
   ...sessionLinkSearch(search),
   ...guestImportResult(search),
-  inicio: search.inicio === '1' || search.inicio === 1 ? true : undefined,
+  inicio: isStart(search.inicio) ? true : undefined,
   de: isImportForm(search.de) ? search.de : undefined,
 })
