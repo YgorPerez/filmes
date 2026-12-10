@@ -124,6 +124,44 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
   expect([...edges]).toHaveLength(1)
 })
 
+test("every tab's page starts on the bar's edge, wide page or narrow", async ({
+  page,
+}, info) => {
+  // #1360: the 720px pages sat centred under the 1040px bar, so the left
+  // edge of the content jumped between Hoje and Explorar. Each page's title
+  // starts where "filmes" does, and no button of these pages is wider than
+  // 400px.
+  test.skip(info.project.name === 'mobile', 'the phone has one column')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await loginAsBruno(page)
+  for (const path of [
+    '/',
+    '/explorar',
+    '/amigos',
+    '/voce',
+    '/galeria',
+    '/diario',
+    '/listas',
+    '/sessoes/nova',
+  ]) {
+    await page.goto(path)
+    const brand = await page
+      .getByRole('navigation', { name: 'Principal' })
+      .getByText('filmes', { exact: true })
+      .boundingBox()
+    const title = await page.getByRole('heading', { level: 1 }).boundingBox()
+    expect(title?.x, path).toBe(brand?.x)
+  }
+  for (const path of ['/', '/filme/tt9000101']) {
+    await page.goto(path)
+    const widths = await page
+      .locator('main a[class~="bg-brand"], main button[class~="bg-brand"]')
+      .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().width))
+    expect(widths.length, path).toBeGreaterThan(0)
+    for (const width of widths) expect(width, path).toBeLessThanOrEqual(400)
+  }
+})
+
 test(
   'a tapped tab is marked at once, before its page arrives',
   { tag: '@layout' },
