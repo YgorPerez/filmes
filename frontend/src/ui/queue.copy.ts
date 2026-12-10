@@ -21,9 +21,8 @@ const displayName = (type: 'region' | 'language', code: string) => {
   }
 }
 
-/** "no Letterboxd", "no TV Time", "no CSV notas.csv", "na Netflix". */
-const sourceIn = (source: string) =>
-  source === 'Netflix' ? `na ${source}` : `no ${source}`
+/** A CSV's source names its file: "CSV notas.csv". */
+const CSV = 'CSV '
 
 const names = (people: readonly string[]) =>
   people.length === 1
@@ -34,7 +33,7 @@ export const QUEUE = {
   back: 'Importar',
   /** Back to the import of the Pessoa that sent her here (#274). */
   backFrom: (name: string) => `Importar · ${name}`,
-  title: 'Fila de resolução',
+  title: 'Filmes para confirmar',
   lead: 'Filmes dos arquivos importados que o filmes não achou sozinho no Catálogo. As Notas deles só contam no gosto depois que você disser qual filme é. A decisão vale para todas as Pessoas que têm o filme.',
   unavailable: 'Não deu para abrir a fila. O erro ficou registrado.',
   empty: 'Nenhum filme esperando. Tudo resolvido.',
@@ -46,10 +45,19 @@ export const QUEUE = {
         ? 'Conta no seu gosto quando você resolver.'
         : `Conta no seu gosto e no de ${names(people)} quando você resolver.`
       : `Conta no gosto de ${names(people)} quando você resolver.`,
-  /** The Nota the file gave (#932): "Nota 8 no Letterboxd", with the
-   * name before it when the film is in more than one Pessoa's file. */
-  rating: (rating: number, source: string, who: string | null) =>
-    `${who === null ? '' : `${who}: `}Nota ${rating} ${sourceIn(source)}`,
+  /** The Nota the file gave, who first (#1421): "Você deu 6 · da
+   * planilha", "Quim deu 7 · do Letterboxd", "· da Netflix". */
+  rating: (rating: number, source: string, who: string) =>
+    `${who} deu ${rating} · ${
+      source.startsWith(CSV)
+        ? 'da planilha'
+        : source === 'Netflix'
+          ? 'da Netflix'
+          : `do ${source}`
+    }`,
+  /** The file a CSV's Nota came from, after the line, if any. */
+  ratingFile: (source: string) =>
+    source.startsWith(CSV) ? source.slice(CSV.length) : null,
   you: 'Você',
   candidates: 'Pode ser um destes',
   pick: 'É este',
