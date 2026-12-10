@@ -252,38 +252,38 @@ export function PersonScreen({
           value={{ spot, notice, refusal, problem, name: page.name, own }}
         >
           <ActionForms name={page.name}>
-              <EditingItem initial={editing} saved={saved}>
-                <PersonHeader slug={slug} page={page} own={own} />
-                {own && <MyTasteTabs current={tab} />}
-                <PersonColumns
-                  slug={slug}
-                  page={page}
-                  own={own}
-                  tab={tab}
-                  start={start}
-                  trakt={trakt}
-                  pending={pending}
-                  taste={taste}
-                  shows={
-                    shows && (
-                      <ShowProgress
-                        shows={shows}
-                        where="pessoa"
-                        done={showDone}
-                        finished
-                        slip={own}
-                      />
-                    )
-                  }
-                  programs={programs}
-                  stremio={stremio}
-                  profile={profile}
-                  myData={myData}
-                  push={push}
-                >
-                  {own && children}
-                </PersonColumns>
-              </EditingItem>
+            <EditingItem initial={editing} saved={saved}>
+              <PersonHeader slug={slug} page={page} own={own} />
+              {own && <MyTasteTabs current={tab} />}
+              <PersonColumns
+                slug={slug}
+                page={page}
+                own={own}
+                tab={tab}
+                start={start}
+                trakt={trakt}
+                pending={pending}
+                taste={taste}
+                shows={
+                  shows && (
+                    <ShowProgress
+                      shows={shows}
+                      where="pessoa"
+                      done={showDone}
+                      finished
+                      slip={own}
+                    />
+                  )
+                }
+                programs={programs}
+                stremio={stremio}
+                profile={profile}
+                myData={myData}
+                push={push}
+              >
+                {own && children}
+              </PersonColumns>
+            </EditingItem>
           </ActionForms>
         </PostedAt.Provider>
       )}

@@ -21,7 +21,12 @@ describe('previewing an elo weight', () => {
   test('cast at Não conta drops a film carried only by a cast link', async () => {
     const fixture = useFixture()
     const preview = await fixture.ok(
-      previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0, count: 13 }),
+      previewLinkWeight({
+        person: 'bruno',
+        link: 'cast',
+        weight: 0,
+        count: 13,
+      }),
     )
 
     expect(preview).toMatchObject({

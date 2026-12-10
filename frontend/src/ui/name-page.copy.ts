@@ -34,7 +34,7 @@ export const NAME_PAGE = {
    * Como o app escolhe (#1300); a value off the steps as the number. */
   weight: (factor: number) =>
     (
-      ({ 0: 'não conta', 0.5: 'menos', 1.5: 'mais', 2: 'bem mais' }) as Record<
+      { 0: 'não conta', 0.5: 'menos', 1.5: 'mais', 2: 'bem mais' } as Record<
         number,
         string
       >

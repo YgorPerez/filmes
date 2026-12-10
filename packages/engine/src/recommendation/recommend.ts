@@ -1531,9 +1531,7 @@ export const rank = (
     // config's, merged, and each one's elo weights for her own Evidências
     // (#1300); the list says the ones off the default.
     const env = yield* Environment
-    const { values, defaults, links } = yield* attendeeValues(
-      options.attendees,
-    )
+    const { values, defaults, links } = yield* attendeeValues(options.attendees)
     const linkWeights = withOverride(links, options.linkWeight)
     const settings = usedSettings(offDefault(values, defaults), linkWeights)
     const withLinks = { ...options, linkWeights }

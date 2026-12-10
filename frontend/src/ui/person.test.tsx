@@ -872,16 +872,12 @@ it('shows the empty Já vistos as a slip with its add fold, and the Vetos in O q
   expect(within(seen).getByText(PERSON.seen.add)).toBeTruthy()
   // The Vetos, Declarados and Relatos are their own tab (#1300), with the
   // way to Como o app escolhe, where the Ajustes went.
-  expect(
-    screen.queryByRole('region', { name: PERSON.vetoes.title }),
-  ).toBeNull()
+  expect(screen.queryByRole('region', { name: PERSON.vetoes.title })).toBeNull()
   cleanup()
   render(<PersonScreen slug="bruno" page={MY_PAGE} tab="disse" />)
   expect(section(PERSON.vetoes.title)).toBeTruthy()
   expect(
-    screen
-      .getByRole('link', { name: PERSON.choice.link })
-      .getAttribute('href'),
+    screen.getByRole('link', { name: PERSON.choice.link }).getAttribute('href'),
   ).toBe('/meu-gosto/como-escolhe')
   expect(screen.getByText(PERSON.choice.ownText)).toBeTruthy()
 })

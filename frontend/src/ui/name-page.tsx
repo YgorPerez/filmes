@@ -102,8 +102,7 @@ function ViewerPart({
   viewer: NamePageViewer
   name: string
 }) {
-  if (viewer.statements.length === 0 && viewer.links.length === 0)
-    return null
+  if (viewer.statements.length === 0 && viewer.links.length === 0) return null
   return (
     <section
       aria-label={NAME_PAGE.you}

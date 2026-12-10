@@ -287,7 +287,9 @@ describe('the old Ajuste (#1300)', () => {
       (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
     ).toEqual({ links: { writer: 0.4, cast: 0 } })
 
-    await fixture.ok(personVeto({ person: 'bruno', text: 'nada', target: FAROL }))
+    await fixture.ok(
+      personVeto({ person: 'bruno', text: 'nada', target: FAROL }),
+    )
 
     expect(frontmatter(fixture, 'bruno')).not.toHaveProperty('adjustments')
     expect(plain(frontmatter(fixture, 'bruno').settings)).toEqual({
