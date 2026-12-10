@@ -413,7 +413,10 @@ export const OneOfTwoPredicted: Story = {
   },
   play: async ({ canvasElement }) => {
     const line = within(canvasElement).getByText(/^previsto/)
-    await expect(line.textContent).toBe('previsto · Você 8,3')
+    // Only the one with a prediction is named (the name's hint, how many
+    // raters, is in the DOM for the tooltip and the screen reader).
+    await expect(line.textContent).toMatch(/^previsto · Você.* 8,3$/u)
+    await expect(line.textContent).not.toContain('Iara')
     await expect(within(line).getByText('8,3')).toHaveClass('text-mark-ink')
   },
 }
