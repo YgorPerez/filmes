@@ -1,4 +1,5 @@
 import type { ClassIndRating, FilmDetails } from '@filmes/engine'
+import { fichaRating } from './ficha-rating'
 import { ageRatingLabel } from './film-details.copy'
 
 // The ClassInd badge (#561): L, 10, 12, 14, 16 or 18 on the square of the
@@ -30,11 +31,6 @@ export function AgeRating({ rating }: { rating: ClassIndRating }) {
 }
 
 type Rated = Pick<FilmDetails, 'ageRating' | 'convertedRating'>
-
-/** The badge a Ficha shows: ClassInd's, else another country's converted
- * (#1222); null with neither. */
-export const fichaRating = (details: Rated): ClassIndRating | null =>
-  details.ageRating ?? details.convertedRating?.rating ?? null
 
 /** The Ficha's Classificação: the badge and, for one converted from
  * another country, where it came from ("convertida do FSK 6
