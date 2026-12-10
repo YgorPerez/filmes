@@ -202,7 +202,7 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   await snap(page, info, 'sessoes-nova-filtros')
   await closeAdjust(page)
   await expect(nightLine(page)).toContainText('sem Anos 1970')
-  await expect(adjustButton(page)).toContainText(/· \d+$/u)
+  await expect(adjustButton(page)).toContainText(/· \d+ mudanças?$/u)
   await ask(page)
 
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)

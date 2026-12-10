@@ -42,9 +42,9 @@ export const SeenByAnother: Story = {
     )
     const row = (name: string) =>
       within(section.getByRole('link', { name }).closest('li')!)
-    const [iara, quim] = [row('Iara'), row('Quim')]
-    // Iara is the Dono logged in: her link is Meu gosto.
-    await expect(iara.getByRole('link', { name: 'Iara' })).toHaveAttribute(
+    const [iara, quim] = [row('Você'), row('Quim')]
+    // Iara is the Dono logged in: "Você", her link Meu gosto (#1299).
+    await expect(iara.getByRole('link', { name: 'Você' })).toHaveAttribute(
       'href',
       '/meu-gosto',
     )
