@@ -32,7 +32,7 @@ export function useStepFlow(asked: StepScreenId | null, start: StepScreenId) {
   const [local, setLocal] = useState(asked ?? start)
   const screen = router ? (asked ?? start) : local
   const [seen, setSeen] = useState(screen)
-  const [direction, setDirection] = useState<'forward' | 'back'>('forward')
+  const [direction, setDirection] = useState<'forward' | 'back' | null>(null)
   if (seen !== screen) {
     setDirection(order(screen) < order(seen) ? 'back' : 'forward')
     setSeen(screen)
@@ -199,7 +199,7 @@ export function StepScreen({
       id={`passo-${id}`}
       hidden={flow.screen !== id}
       aria-labelledby={titleId(id)}
-      data-direction={flow.direction}
+      data-direction={flow.direction ?? undefined}
       className="step-screen flex flex-col gap-xl"
     >
       <StepHead screen={id} title={title} lead={lead} />

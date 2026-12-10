@@ -301,24 +301,25 @@ html:has([data-action-bar]) .ds-toast-region {
   }
 }
 
-/* A screen of Pedir filme step by step (#1480) comes in from the side
- * she moves to, in the sheet's time and curve: forward from the right,
- * back from the left. A screen shown again replays it, as `hidden` gives
- * it a box again. Reduced motion: it just appears. */
+/* A screen of Pedir filme step by step (#1480) slides 24px in from the
+ * side she moves to, in the sheet's time and curve: forward from the
+ * right, back from the left. A slide, no fade: the screen is there from
+ * its first frame. A screen shown again replays it, as `hidden` gives it
+ * a box again; the page's first screen, with no move yet (no
+ * `data-direction`), stays still. Reduced motion: it just appears. */
 @keyframes step-in {
   from {
-    opacity: 0;
     translate: var(--step-from, 24px) 0;
   }
 }
-.step-screen:not([hidden]) {
+.step-screen[data-direction]:not([hidden]) {
   animation: step-in var(--duration-sheet) var(--ease-house);
 }
 .step-screen[data-direction='back'] {
   --step-from: -24px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .step-screen:not([hidden]) {
+  .step-screen[data-direction]:not([hidden]) {
     animation: none;
   }
 }

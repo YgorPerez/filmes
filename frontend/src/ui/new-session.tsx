@@ -39,7 +39,8 @@ import { seedLoaders } from '#/content/seed-grid'
 import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
 import { Adjust, AdjustSection } from './adjust'
-import { knownLabelIn, listGroups } from './list-filter-groups'
+import { type Learned, knownLabelIn, listGroups } from './list-filter-groups'
+import { useLearned } from './list-filters'
 import {
   SESSION_PARAMS,
   fieldsOf,
@@ -698,6 +699,7 @@ function linesOf(
   data: FormData | null,
   options: RequestOptions,
   state: RequestForm,
+  learned: Learned,
 ) {
   const { asked } = state
   const household = options.households?.find(
@@ -719,6 +721,7 @@ function linesOf(
               listGroups(
                 options.lists,
                 listStateOf(fieldsOf(data), SESSION_PARAMS),
+                learned,
               ),
             )
           : undefined,
@@ -1043,7 +1046,14 @@ function SummaryBody({
 }: StepsProps & { adjust: ReactNode }) {
   const { options, flow, draft } = form
   const { post, live, films } = state
-  const lines = linesOf(state.heard.data, options, state)
+  // A person the link brought (`?com=`) is named as the sheet names her,
+  // once her name comes back from the search.
+  const { learned } = useLearned(
+    state.heard.data
+      ? listStateOf(fieldsOf(state.heard.data), SESSION_PARAMS)
+      : {},
+  )
+  const lines = linesOf(state.heard.data, options, state, learned)
   const { summary } = REQUEST_STEPS
   return (
     <>
