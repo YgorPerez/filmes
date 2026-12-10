@@ -46,6 +46,7 @@ import {
   Meta,
   PlainNotice,
   RemoveForm,
+  ROW_ACTION,
   SelectField,
   Submit,
   ActionTextField,
@@ -935,14 +936,17 @@ function NotesLinks({
 }) {
   const { notes } = PERSON
   const option = buttonClass({ variant: 'secondary' })
-  // Meu gosto keeps only Dar notas (#1419): the Diário, the import and
-  // the Estatísticas are rows of Você.
+  // Meu gosto keeps Dar notas and the import (#1419, #1456): the Diário
+  // and the Estatísticas are rows of Você, which has one door here.
   if (own)
     return (
       <div className="flex flex-wrap items-center gap-xs">
         {/* An option: the glance's next step is the page's own button. */}
         <a href={RATINGS_PATH} className={option}>
           {notes.rate}
+        </a>
+        <a href={importsPath(slug, true)} className={option}>
+          {notes.import}
         </a>
       </div>
     )
@@ -1275,20 +1279,24 @@ function RefineParts({ slug, page }: Part) {
 type Part = { slug: string; page: PersonPage }
 
 /** The way to Como o app escolhe, where the elo weights took the place of
- * the Ajustes (#1300): hers on Meu gosto, another Pessoa's on her page. */
+ * the Ajustes (#1300): hers on Meu gosto, another Pessoa's on her page.
+ * The link is its own line after the text, which an inline 44px link
+ * broke around (#1456). */
 function ChoiceSettingsRow({ page }: { page: PersonPage }) {
   const own = page.person === page.viewer.person
   const { choice } = PERSON
   return (
-    <p className="text-meta text-ink-2">
-      {own ? choice.ownText : choice.text(page.name)}{' '}
+    <div className="flex flex-col items-start">
+      <p className="text-meta text-pretty text-ink-2">
+        {own ? choice.ownText : choice.text(page.name)}
+      </p>
       <a
         href={own ? CHOICE_PATH : choicePathOf(page.person)}
-        className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+        className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
       >
         {choice.link}
       </a>
-    </p>
+    </div>
   )
 }
 
@@ -2073,6 +2081,7 @@ function EditableItem({
             label={label}
             onAsking={setAsking}
             mayAsk={() => editing.free(id)}
+            quiet
           />
         </span>
       }
@@ -2089,11 +2098,11 @@ const firstField = (item: HTMLElement | null) =>
     'input:not([type=hidden]):not([type=radio]), input[type=radio]:checked, select, textarea',
   ) ?? null
 
-const OPTION = buttonClass({ variant: 'secondary' })
 const LINK = buttonClass({ variant: 'quiet' })
 
 /** "Editar": opens the item's form. Before the JavaScript, a link the
- * server opens it for (`?editar=`). */
+ * server opens it for (`?editar=`). A small text button, as "Tirar"
+ * beside it (#1456). */
 function EditOpen({ id, label }: { id: string; label: string }) {
   const hydrated = useHydrated()
   const editing = useContext(Editing)
@@ -2107,7 +2116,7 @@ function EditOpen({ id, label }: { id: string; label: string }) {
       <a
         href={`?editar=${encodeURIComponent(id)}#${itemAnchor(id)}`}
         aria-label={PERSON.edit.label(label)}
-        className={OPTION}
+        className={ROW_ACTION}
       >
         {PERSON.edit.open}
       </a>
@@ -2118,7 +2127,7 @@ function EditOpen({ id, label }: { id: string; label: string }) {
       type="button"
       aria-label={PERSON.edit.label(label)}
       onClick={() => editing.open(id)}
-      className={OPTION}
+      className={ROW_ACTION}
     >
       {PERSON.edit.open}
     </button>

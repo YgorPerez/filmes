@@ -1310,6 +1310,7 @@ export {
 export {
   billboard,
   billboardModel,
+  chosenReactions,
   billboardPeople,
   imdbRatingLabel,
   showFilms,

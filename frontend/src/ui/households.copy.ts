@@ -57,6 +57,8 @@ export const HOUSEHOLDS = {
     choose: 'Escolha uma Pessoa',
     adding: 'Salvando…',
     everyone: 'Todas as Pessoas já estão nesta Casa.',
+    /** The ⋯ of the head, for a screen reader (#1461). */
+    menu: 'Renomear ou excluir a Casa',
     rename: 'Renomear',
     renameField: 'Nome da Casa',
     renameSubmit: 'Salvar nome',

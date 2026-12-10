@@ -69,8 +69,8 @@ export const AllDrawn: Story = {
   },
 }
 
-/** The first draw on its way (#1041): the sheet's shape, and "Deixa pra
- * lá" already there. */
+/** The first draw on its way (#1041): the sheet's shape, and its X the
+ * one way out (#1457). */
 export const Drawing: Story = {
   args: { surprise: { after: [], draw: null, drawing: true } },
   play: async ({ canvasElement }) => {
@@ -78,8 +78,11 @@ export const Drawing: Story = {
     const sheet = page.getByRole('dialog', { name: 'Surpresa' })
     await expect(within(sheet).getByText('Sorteando…')).toBeInTheDocument()
     await expect(
-      within(sheet).getByRole('link', { name: 'Deixa pra lá' }),
+      within(sheet).getByRole('button', { name: 'Fechar' }),
     ).toBeVisible()
+    await expect(
+      within(sheet).queryByRole('link', { name: 'Deixa pra lá' }),
+    ).toBeNull()
   },
 }
 

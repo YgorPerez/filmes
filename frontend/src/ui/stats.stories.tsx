@@ -88,6 +88,8 @@ const crewAndUnknownSections = async (canvasElement: HTMLElement) => {
   await expect(
     screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
   ).toEqual([
+    // Progresso under the totals, not buried at the end (#1455).
+    'Progresso',
     'Calendário',
     'Notas',
     'Contra o IMDb',
@@ -95,13 +97,21 @@ const crewAndUnknownSections = async (canvasElement: HTMLElement) => {
     'Gêneros',
     'Países',
     'Idiomas',
-    'Diretores',
-    'Elenco',
+    // The crew's lists in one card, a switch over them (#1455).
+    'Elenco e equipe',
     'Temas',
     'Climas',
     'Filmes mais vistos',
-    'Progresso',
   ])
+  const crew = within(region('Elenco e equipe'))
+  await expect(crew.getByRole('radio', { name: 'Diretores' })).toBeChecked()
+  await expect(
+    crew.getByRole('list', { name: 'Diretores mais vistos, por filmes' }),
+  ).toBeVisible()
+  await userEvent.click(crew.getByRole('radio', { name: 'Elenco' }))
+  await expect(
+    crew.getByRole('list', { name: 'Elenco mais vistos, por filmes' }),
+  ).toBeVisible()
   await expect(
     within(region('Filmes mais vistos'))
       .getAllByRole('listitem')

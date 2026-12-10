@@ -10,6 +10,7 @@ import {
   FilmActionStatus,
   FilmLinks,
   FilmTaste,
+  FILM_VETO_ID,
 } from './film-actions'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { RATING_SCALE } from './rating-scale.copy'
@@ -36,7 +37,8 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** A film with nothing yet: one tap rates (#970), each number its form's
- * submit, beside Já vi, Reveria, Nunca mais and a Sessão like it. */
+ * submit, beside Já vi, Reveria, the quiet Nunca mais and a Sessão like
+ * it. */
 const everyOffer = async (canvasElement: HTMLElement) => {
   const part = within(canvasElement)
   const seven = part.getByRole('button', { name: RATING_SCALE.option(7) })
@@ -76,7 +78,8 @@ const offHerList = async (canvasElement: HTMLElement) => {
 }
 
 /** A Nota changes in place, and Já vi is out once seen; her Veto is on a
- * genre, taken out on Meu gosto, so Nunca mais stays. */
+ * genre, taken out on Meu gosto, so the quiet Nunca mais stays, a link to
+ * the Veto with its reason (#1454). */
 const ratedInPlace = async (canvasElement: HTMLElement) => {
   const part = within(canvasElement)
   const ten = part.getByRole('button', { name: RATING_SCALE.option(10) })
@@ -94,8 +97,12 @@ const ratedInPlace = async (canvasElement: HTMLElement) => {
     part.queryByRole('button', { name: FILM_ACTIONS.seen }),
   ).toBeNull()
   await expect(
-    part.getByRole('button', { name: FILM_ACTIONS.veto }),
-  ).toBeTruthy()
+    part.getByRole('link', { name: FILM_ACTIONS.veto }),
+  ).toHaveAttribute('href', `#${FILM_VETO_ID}`)
+  // No danger button at the top: the Veto's one path is its form (#1454).
+  await expect(
+    part.queryByRole('button', { name: FILM_ACTIONS.veto }),
+  ).toBeNull()
 }
 
 /** A Veto on the film itself comes out here, and Reveria is out once
@@ -108,9 +115,7 @@ const vetoOnTheFilm = async (canvasElement: HTMLElement) => {
   await expect(
     unveto.closest('form')?.querySelector<HTMLInputElement>('[name=id]')?.value,
   ).toBe('vetos:c0ffee123456')
-  await expect(
-    part.queryByRole('button', { name: FILM_ACTIONS.veto }),
-  ).toBeNull()
+  await expect(part.queryByRole('link', { name: FILM_ACTIONS.veto })).toBeNull()
   await expect(
     part.queryByRole('button', { name: FILM_ACTIONS.rewatch }),
   ).toBeNull()
@@ -136,7 +141,7 @@ export const NothingYet: Story = {
       'submit',
     )
     await expect(
-      part.getByRole('button', { name: FILM_ACTIONS.veto }),
+      part.getByRole('link', { name: FILM_ACTIONS.veto }),
     ).toBeVisible()
     await everyOffer(canvasElement)
   },

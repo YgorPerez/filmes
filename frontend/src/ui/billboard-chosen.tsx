@@ -27,16 +27,6 @@ import { FilmTitle } from './kit/film-title'
 /** The film's title level: 2 alone, 3 under a section's title. */
 type Level = 2 | 3
 
-/** One Presente's line: her name, then what was predicted and what came. */
-const lineOf = (name: string, reaction: BillboardReaction) => {
-  const parts = [
-    reaction.predicted !== null && CHOSEN.predicted(reaction.predicted),
-    reaction.rating !== null && CHOSEN.rating(reaction.rating),
-    reaction.reaction !== null && CHOSEN.reaction[reaction.reaction],
-  ].filter((part): part is string => typeof part === 'string')
-  return CHOSEN.line(name, parts)
-}
-
 /** The Presentes' lines, under a title of the caller's, each with her
  * avatar in the Session's colour. */
 function Lines({
@@ -65,7 +55,12 @@ function Lines({
               </span>
             )}
             <span className="flex flex-col gap-2xs">
-              <span>{lineOf(person?.label ?? reaction.person, reaction)}</span>
+              <span>
+                {CHOSEN.reactionLine(
+                  person?.label ?? reaction.person,
+                  reaction,
+                )}
+              </span>
               {reaction.comment && (
                 <span className="text-body-m text-fg">
                   {CHOSEN.comment(reaction.comment)}

@@ -86,6 +86,10 @@ export type FeedbackPage = FeedbackSession & {
    * their own reaction there. Their rows show it as theirs, and the form
    * keeps it (the engine merges). */
   theirOwn?: ReadonlyArray<string>
+  /** The film that Feedback holds (#1074): with another one chosen, only
+   * the form counts, and the form warns before the Como foi Notas go
+   * (#1452). */
+  partialFilm?: string
 }
 
 /** A Presente's Como foi link. */
@@ -340,6 +344,9 @@ export async function feedbackCorrection(
         ? {
             ...page,
             theirOwn: told.output.reactions.map((r) => r.person),
+            ...(told.output.chosen !== null && {
+              partialFilm: told.output.chosen,
+            }),
           }
         : page,
     film: told.output.chosen,

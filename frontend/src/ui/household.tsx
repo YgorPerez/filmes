@@ -18,6 +18,7 @@ import { HouseholdListPanel } from './household-list'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonClass } from './ds/button-class'
 import { RemoveFold } from './remove-fold'
+import { RowMenu } from './kit/row-menu'
 import { Icon } from './ds/icons'
 import { Screen } from './ds/screen'
 import { FIELD } from './kit/field'
@@ -284,7 +285,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
 /** "Excluir a Casa", folded, with what it takes away. */
 function DeleteRow({ household }: { household: HouseholdPage }) {
   return (
-    <FoldRow id="excluir" summary={page.delete}>
+    <FoldRow id="excluir" name="casa-gerir" summary={page.delete}>
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {page.deleteLead}
       </p>
@@ -316,8 +317,9 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
   )
 }
 
-/** Renaming and deleting, folded at the bottom: rare, and the delete asks
- * first. The rename fold opens when its name came back refused. */
+/** Renaming and deleting, in the ⋯ of the head: rare, and the delete
+ * asks first. The menu and the rename fold open when its name came back
+ * refused. */
 function Manage({
   household,
   refusal,
@@ -328,8 +330,18 @@ function Manage({
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   const problem = useId()
   return (
-    <div className="flex flex-col">
-      <FoldRow id="renomear" summary={page.rename} open={nameRefused}>
+    <RowMenu
+      label={page.menu}
+      open={nameRefused}
+      panelClassName="w-72 max-w-[calc(100vw-2rem)] px-3"
+    >
+      <FoldRow
+        id="renomear"
+        name="casa-gerir"
+        summary={page.rename}
+        open={nameRefused}
+        rule={false}
+      >
         <ActionForm
           slug={household.household}
           action="renomear"
@@ -377,7 +389,7 @@ function Manage({
         </ActionForm>
       </FoldRow>
       <DeleteRow household={household} />
-    </div>
+    </RowMenu>
   )
 }
 
@@ -450,6 +462,11 @@ export function HouseholdScreen({
             )
       }
       back={{ href: '/casas', label: page.back }}
+      actions={
+        household === null ? undefined : (
+          <Manage household={household} refusal={refusal} />
+        )
+      }
     >
       {household === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
@@ -484,7 +501,6 @@ export function HouseholdScreen({
             history={household.history}
           />
           {stats !== undefined && <HouseholdStatsSection stats={stats} />}
-          <Manage household={household} refusal={refusal} />
         </>
       )}
     </Screen>
