@@ -2,6 +2,10 @@
 // the end of Hoje. Every row is one tap to its screen.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { FeedList } from './feed'
+import { FEED_ITEMS } from './feed.fixture'
+import { FEED } from './follow.copy'
+import { ProfileSearch } from './profile-search'
 import {
   ExploreLanding,
   FriendsLanding,
@@ -34,23 +38,21 @@ export const You: Story = {
       page.getByRole('heading', { level: 1, name: 'Bruno' }),
     ).toBeVisible()
     await expect(page.getByText('bruno@example.org')).toBeVisible()
-    await expect(page.getByRole('link', { name: /^Notas/ })).toHaveAttribute(
-      'href',
-      '/meu-gosto/notas',
-    )
+    // One door to her taste (#1456): Meu gosto holds Notas and Importar.
+    await expect(
+      page.getByRole('link', { name: /^Meu gosto/ }),
+    ).toHaveAttribute('href', '/meu-gosto')
+    await expect(page.queryByRole('link', { name: /^Notas/ })).toBeNull()
+    await expect(page.queryByRole('link', { name: /^Importar/ })).toBeNull()
     await expect(page.queryByRole('link', { name: /^Operações/ })).toBeNull()
     await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
     // The landing is the page's one `main` (#1060).
     await expect(page.getAllByRole('main')).toHaveLength(1)
     // Each place once (#1230): what Meu gosto holds (Programas,
-    // the Trakt) has no row of its own; eleven rows, not sixteen.
+    // the Trakt) has no row of its own; nine rows, not sixteen.
     await expect(page.queryByRole('link', { name: /^Programas/u })).toBeNull()
     await expect(page.queryByRole('link', { name: /^Ajustes/u })).toBeNull()
-    await expect(
-      page
-        .getAllByRole('link', { name: /Trakt/u })
-        .map((link) => link.getAttribute('href')),
-    ).toEqual(['/meu-gosto/importar'])
+    await expect(page.queryByRole('link', { name: /Trakt/u })).toBeNull()
     // Dados and Conta are pages of their own (#1419).
     await expect(page.getByRole('link', { name: /^Dados/ })).toHaveAttribute(
       'href',
@@ -62,7 +64,7 @@ export const You: Story = {
     )
     await expect(
       page.getAllByRole('link').filter((link) => link.closest('li') !== null),
-    ).toHaveLength(11)
+    ).toHaveLength(9)
   },
 }
 
@@ -129,21 +131,65 @@ export const ExploreWithoutServices: Story = {
   },
 }
 
+/** Amigos opens on the Feed (#1456), her other places a row over it. */
 export const Friends: Story = {
-  render: () => <FriendsLanding handle="bruno" />,
+  render: () => (
+    <FriendsLanding
+      handle="bruno"
+      people={
+        <ProfileSearch
+          action="/amigos"
+          query=""
+          results={[]}
+          suggestions={[]}
+          suggest={false}
+        />
+      }
+    >
+      <FeedList page={{ items: FEED_ITEMS, next: null }} />
+    </FriendsLanding>
+  ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
       page.getByRole('heading', { level: 1, name: 'Amigos' }),
     ).toBeVisible()
     await expect(page.getAllByRole('main')).toHaveLength(1)
-    await expect(
-      page.getByRole('searchbox', { name: 'Encontrar pessoas' }),
-    ).toBeVisible()
-    await expect(page.getByRole('link', { name: /^Seguindo/ })).toHaveAttribute(
-      'href',
-      '/u/bruno/seguindo',
+    await expect(page.getByRole('searchbox')).toBeVisible()
+    await expect(page.getByRole('search').getAttribute('action')).toBe(
+      '/amigos',
     )
+    // The Feed is on the screen, not a row to it.
+    await expect(
+      page.getByRole('heading', { level: 2, name: FEED.title }),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Caio reviu' })).toBeVisible()
+    await expect(page.queryByRole('link', { name: /^Feed/u })).toBeNull()
+    const places = within(
+      page.getByRole('navigation', { name: 'Mais em Amigos' }),
+    )
+    await expect(
+      places.getAllByRole('link').map((link) => link.getAttribute('href')),
+    ).toEqual([
+      '/u/bruno/seguindo',
+      '/u/bruno/seguidores',
+      '/pessoas',
+      '/amigos/bloqueados',
+    ])
+  },
+}
+
+/** An empty Feed on Amigos says how to follow someone. */
+export const FriendsEmpty: Story = {
+  render: () => (
+    <FriendsLanding handle="bruno" people={null}>
+      <FeedList page={{ items: [], next: null }} />
+    </FriendsLanding>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('heading', { name: FEED.empty.title }),
+    ).toBeVisible()
   },
 }
 
