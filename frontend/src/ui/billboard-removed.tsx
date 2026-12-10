@@ -31,14 +31,14 @@ export function RemovedStrip({ billboard, bringBack, onChange }: Props) {
       {billboard.removed.map((group) => (
         <details
           key={group.constraint}
-          className="group/removed rounded-md border border-line bg-raised px-md py-xs text-caption text-fg"
+          className="rounded-md border border-line bg-raised px-md py-xs text-caption text-fg"
         >
-          {/* The Cartaz's fold: 44px, the drawn +, a × open (#1238). */}
+          {/* The Cartaz's fold: 44px, the chevron turned up open (#1359). */}
           <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-pretty [&::-webkit-details-marker]:hidden">
             {REMOVED.line(group.text, group.films)}
             <Icon
-              name="plus"
-              className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open/removed:rotate-45 motion-reduce:transition-none"
+              name="chevron"
+              className="size-[18px] shrink-0 text-fg-2 transition-[rotate] [details[open]>summary>&]:rotate-180 motion-reduce:transition-none"
             />
           </summary>
           <ul className="mt-xs flex flex-col gap-xs">

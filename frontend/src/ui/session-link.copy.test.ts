@@ -36,8 +36,6 @@ describe('the Link da Sessão copy', () => {
     expect(PARTICIPATION.questionsLead(null)).toMatch(
       /Quem abriu a Sessão decide/u,
     )
-    expect(PARTICIPATION.invited(null, 'sexta')).toBe(
-      'Escolha o filme da noite · sexta',
-    )
+    expect(PARTICIPATION.invited(null)).toBe('Escolha o filme da noite · ')
   })
 })
