@@ -301,7 +301,7 @@ function Answer({ search }: { search: RatingModeSearch }) {
     search.erro !== undefined
       ? GALLERY_RATING.refusals[search.erro]
       : search.feito !== undefined
-        ? GALLERY_RATING.written(search.feito)
+        ? GALLERY_RATING.written(search.feito, search.vistos)
         : null
   if (text === null) return null
   return (
