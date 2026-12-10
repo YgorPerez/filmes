@@ -317,7 +317,7 @@ function BillboardBody({
       onOpen={reply.panel.show}
     />
   )
-  // What was marked, in a sentence ("1 Trocar e 1 Já vi"); the Clima
+  // What was marked, in a sentence ("1 trocado e 1 já visto"); the Clima
   // apart, in bold.
   const bar = replying && (
     <ReplyBar
