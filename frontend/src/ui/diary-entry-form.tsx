@@ -198,7 +198,7 @@ export function DiaryEntryForm({
  * is the one that removes. No JavaScript needed. */
 function RemoveEntry({ id, page }: { id: string; page: number }) {
   return (
-    <details className="border-t border-dashed border-rule pt-sm">
+    <details className="border-t border-rule pt-sm">
       <summary className="flex min-h-touch cursor-pointer list-none items-center text-link text-ink-2 underline underline-offset-3 [&::-webkit-details-marker]:hidden">
         {DIARY.remove}
       </summary>

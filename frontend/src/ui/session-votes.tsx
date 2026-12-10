@@ -832,7 +832,7 @@ function DeckSheet({
     >
       {/* At the end of the sheet's scroll, never a bar fixed over the
           sheet (#1342). */}
-      <div className="flex flex-col gap-md border-t border-dashed border-rule pt-lg">
+      <div className="flex flex-col gap-md border-t border-rule pt-lg">
         <RewatchToggle on={rewatch} onChange={onRewatch} />
         <SheetWantedToggle film={film.id} />
         <VoteButtons labelled cast={cast} />

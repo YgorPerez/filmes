@@ -181,7 +181,7 @@ function Reprocess() {
     <QueueForm
       action="reprocessar"
       label={QUEUE.reprocess}
-      className="flex flex-col gap-md border-t border-dashed border-rule pt-2xl"
+      className="flex flex-col gap-md border-t border-rule pt-2xl"
     >
       {(busy) => (
         <>
@@ -340,7 +340,7 @@ function Card({
           open={lost || search !== null}
         >
           <FindInCatalog item={item} title={title} search={search} />
-          <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
+          <div className="flex flex-col gap-sm border-t border-rule pt-lg">
             <p className="font-display text-field-label">{QUEUE.link}</p>
             <Confirm id={item.id} title={title} />
           </div>
@@ -351,7 +351,7 @@ function Card({
   )
 }
 
-/** The card's fold: a row under a dashed rule with the drawn +, not a
+/** The card's fold: a row under a rule with the drawn chevron, not a
  * bordered box inside the card (#274, no card in a card). */
 function Fold({
   summary,
@@ -363,10 +363,7 @@ function Fold({
   children: ReactNode
 }) {
   return (
-    <details
-      open={open}
-      className="group/fold border-t border-dashed border-rule pt-xs"
-    >
+    <details open={open} className="group/fold border-t border-rule pt-xs">
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
         <Icon
@@ -383,7 +380,7 @@ function Fold({
  * confirmed with one tap. */
 function Suggestions({ item, first }: { item: QueueEntry; first: boolean }) {
   return (
-    <div className="flex flex-col gap-xs border-t border-dashed border-rule pt-lg">
+    <div className="flex flex-col gap-xs border-t border-rule pt-lg">
       <h3 className="font-display text-label text-ink-2 uppercase">
         {QUEUE.candidates}
       </h3>
@@ -668,7 +665,7 @@ function Discard({ id, title }: { id: string; title: string }) {
       action="descartar"
       id={id}
       label={`${QUEUE.discard}: ${title}`}
-      className="flex flex-col gap-xs border-t border-dashed border-rule pt-lg"
+      className="flex flex-col gap-xs border-t border-rule pt-lg"
     >
       {(busy) => (
         <>

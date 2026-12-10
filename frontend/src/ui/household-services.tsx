@@ -94,7 +94,7 @@ function Others({ rest, picked, toggle }: OthersProps) {
   const matches = found.filter((s) => !kept.has(s.id)).slice(0, MATCHES)
   const shown = [...rest.filter((s) => kept.has(s.id)), ...matches]
   return (
-    <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
+    <div className="flex flex-col gap-sm border-t border-rule pt-lg">
       <FieldLabel label={SERVICES.search} hint={SERVICES.searchHint}>
         <input
           type="search"

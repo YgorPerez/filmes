@@ -3,7 +3,7 @@ import { mergeClasses } from './class-merge'
 import { KitIcon as Icon } from './icon'
 
 // A fold with no box of its own (#274): a row of the touch height, its
-// label and the drawn chevron, turned up while open, with a dashed rule above it, as
+// label and the drawn chevron, turned up while open, with a rule above it, as
 // the import page's "Como baixar" rows and the queue's cards. For more of
 // what a slip already shows, or a way that is not the recommended one,
 // inside a slip, where a bordered fold would be a card inside a card. The
@@ -26,7 +26,7 @@ export function FoldRow({
   summary: string
   /** Open from the start: what it holds came back refused. */
   open?: boolean
-  /** The dashed rule above: off for the first row of a list. */
+  /** The rule above: off for the first row of a list. */
   rule?: boolean
   className?: string
   /** Each time it opens: what it holds loads then. */
@@ -43,7 +43,7 @@ export function FoldRow({
       }}
       className={mergeClasses(
         'scroll-mt-2xl',
-        rule ? 'border-t border-dashed border-rule' : undefined,
+        rule ? 'border-t border-rule' : undefined,
         className,
       )}
     >

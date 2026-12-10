@@ -183,7 +183,7 @@ export function RestorePackage({
 }) {
   const copy = MY_DATA_RESTORE
   return (
-    <div className="flex flex-col gap-sm border-t border-dashed border-rule pt-lg">
+    <div className="flex flex-col gap-sm border-t border-rule pt-lg">
       <h3 className="font-display text-step-title-small">{copy.title}</h3>
       <p className="text-ink-2">{copy.lead}</p>
       {done && <PlainNotice>{copy.done}</PlainNotice>}
