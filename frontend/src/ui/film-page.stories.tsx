@@ -92,7 +92,9 @@ const letterboxdTagsAndReview = async (canvasElement: HTMLElement) => {
 /** Shows the strongest 5 lines and folds the rest behind "Mais N motivos" (#1086). */
 const strongestFive = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
-  const shown = screen.getByRole('list', { name: FILM_PAGE.why })
+  // A line weighs against the film, so the list is "O que o filmes sabe"
+  // (#1348), not "Por que pode ser para você".
+  const shown = screen.getByRole('list', { name: FILM_PAGE.whyNeutral })
   await expect(within(shown).getAllByRole('listitem')).toHaveLength(5)
   const fold = canvasElement.querySelector('details')
   await expect(fold?.querySelector('summary')?.textContent).toContain(
