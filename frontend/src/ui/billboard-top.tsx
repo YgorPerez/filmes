@@ -121,10 +121,14 @@ export function Dropped({
   )
 }
 
+/** How long the Refeito stays on its own (#1286), as the Filtros' toast. */
+const REDONE_MS = 6000
+
 /** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in the house
  * toast (`ds/toast.tsx`), above the tabs or the Cartaz's own bar, so the
- * Dono sees the list changed wherever the page lands; it stays until
- * closed. While it shows, the line on the Cartaz does not (#1217): its
+ * Dono sees the list changed wherever the page lands; it closes by itself
+ * after a few seconds, held while the pointer or the focus is on it
+ * (#1286). While it shows, the line on the Cartaz does not (#1217): its
  * "por quê" closes the toast and opens that line's fold. The focus comes
  * to it once, so a screen reader hears it (#1091). */
 export function RedoneToast({
@@ -147,6 +151,7 @@ export function RedoneToast({
         action={dropped.length > 0 ? BILLBOARD.redoneWhy : undefined}
         onAction={onWhy}
         onClose={onClose}
+        closeAfter={REDONE_MS}
       />
     </ToastRegion>
   )
