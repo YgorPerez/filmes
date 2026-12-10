@@ -165,16 +165,17 @@ it('drops a cover that fails to load, keeping the slot so the numbers line up', 
   )
 })
 
-it('on the night it was made, leads back to the Cartaz first, and the Feedback is a link', () => {
+it('on the night it was made, is the Sessão de hoje, with only the way back to it', () => {
   show({ latest: SESSION, today: '2026-11-21' })
-  expect(card().textContent).toContain('Hoje · Você e Teo')
+  const tonight = screen.getByRole('region', { name: 'Sessão de hoje' })
+  expect(tonight.textContent).toContain('Hoje · Você e Teo')
   expect(
-    within(card()).getByRole('link', { name: 'Ver o Cartaz' }),
+    within(tonight).getByRole('link', { name: 'Voltar para a Sessão' }),
   ).toHaveProperty('pathname', '/sessoes/2026-11-21-1')
-  expect(card().textContent).not.toContain('Falta contar como foi')
+  expect(tonight.textContent).not.toContain('Falta contar como foi')
   expect(
-    within(card()).getByRole('link', { name: 'Contar como foi' }),
-  ).toBeTruthy()
+    within(tonight).queryByRole('link', { name: 'Contar como foi' }),
+  ).toBeNull()
 })
 
 describe('Home, the latest Sessão, its date and what comes next', () => {
