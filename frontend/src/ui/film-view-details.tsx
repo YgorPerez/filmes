@@ -1,6 +1,7 @@
 import type { CastMember, DetailEntity, FilmDetails } from '@filmes/engine'
 import { useId, type ReactNode } from 'react'
-import { FichaAgeRating, fichaRating } from './age-rating'
+import { FichaAgeRating } from './age-rating'
+import { fichaRating } from './ficha-rating'
 import { FILM_DETAILS } from './film-details.copy'
 import {
   CREW_ROLES,
