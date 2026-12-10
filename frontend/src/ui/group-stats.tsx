@@ -47,6 +47,7 @@ export function GroupStatsScreen({
       title={GROUP_STATS.title(names)}
       lead={GROUP_STATS.lead(names)}
       back={{ href: SESSIONS_PATH, label: GROUP_STATS.back }}
+      wide
     >
       {page && (
         <ReviewYears
