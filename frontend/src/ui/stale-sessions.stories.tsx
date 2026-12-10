@@ -19,7 +19,7 @@ export const TwoSessions: Story = {
       canvas.getByRole('heading', { name: 'Como foi O Farol de Areia?' }),
     ).toBeVisible()
     await expect(
-      canvas.getAllByRole('button', { name: 'Não vimos nada' }),
+      canvas.getAllByRole('button', { name: /^Não vimos nada/ }),
     ).toHaveLength(2)
     await expect(
       canvas.getAllByRole('link', { name: 'Contar como foi' })[0],
@@ -29,7 +29,7 @@ export const TwoSessions: Story = {
     )
     // "Não vimos nada" deletes the Sessão keeping taste, and comes back.
     const form = canvas
-      .getAllByRole('button', { name: 'Não vimos nada' })[0]!
+      .getAllByRole('button', { name: /^Não vimos nada/ })[0]!
       .closest('form')!
     await expect(form).toHaveAttribute(
       'action',

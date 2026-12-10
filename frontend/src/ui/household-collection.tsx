@@ -51,7 +51,8 @@ function FilmRow({
               type="submit"
               disabled={busy}
               aria-label={busy ? undefined : COLLECTION.removeLabel(film.title)}
-              className={buttonClass({ variant: 'secondary' })}
+              // Takes the film off: danger, the one destructive colour (#1366).
+              className={buttonClass({ variant: 'danger' })}
             >
               <BusyLabel
                 busy={busy}
