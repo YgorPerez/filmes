@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/join-code'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
@@ -6,6 +6,7 @@ import { FieldLabel } from './kit/field-label'
 import { PostForm } from './kit/post-form'
 import { JOIN_CODE } from './join-code.copy'
 import { BusyLabel } from './kit/busy-label'
+import { useHydrated } from './kit/fetch-form'
 
 // "Tenho um código" (#646): on a TV browser or a borrowed phone, the
 // Session's six characters from under the Cartaz's QR instead of the long
@@ -14,13 +15,42 @@ import { BusyLabel } from './kit/busy-label'
 
 type JoinCodeFormProps = {
   refusal?: JoinCodeRefusal
+  /** With `espera`, the seconds the field stays off (#1425). */
+  wait?: number
   page?: boolean
+}
+
+/** A minute, when the address does not say the wait. */
+const MINUTE_S = 60
+
+/** Whether the wait of `espera` still runs: on from the page's first
+ * paint after the JavaScript, off when its seconds are up. Before the
+ * JavaScript, never: a field left off would stay off, and the server
+ * says the wait again anyway. */
+function useWaiting(refusal: JoinCodeRefusal | undefined, wait?: number) {
+  const hydrated = useHydrated()
+  const [over, setOver] = useState(false)
+  const seconds = refusal === 'espera' ? (wait ?? MINUTE_S) : 0
+  useEffect(() => {
+    if (seconds === 0) return
+    const timer = window.setTimeout(() => setOver(true), seconds * 1000)
+    return () => window.clearTimeout(timer)
+  }, [seconds])
+  return { waiting: hydrated && seconds > 0 && !over, over }
 }
 
 /** The field, with why the server sent the last code back. `page`: it is
  * the whole page (no link at all), so its title is the page's. */
-export function JoinCodeForm({ refusal, page = false }: JoinCodeFormProps) {
+export function JoinCodeForm({
+  refusal,
+  wait,
+  page = false,
+}: JoinCodeFormProps) {
   const heading = useId()
+  // Too many wrong codes (#1425): the field and Entrar stay off for the
+  // rest of the minute, and the words go once it is up.
+  const { waiting, over } = useWaiting(refusal, wait)
+  const said = refusal === 'espera' && over ? undefined : refusal
   const problem = useId()
   const Title = page ? 'h1' : 'h2'
   return (
@@ -42,9 +72,7 @@ export function JoinCodeForm({ refusal, page = false }: JoinCodeFormProps) {
             <FieldLabel
               label={JOIN_CODE.label}
               hint={JOIN_CODE.hint}
-              error={
-                refusal && { id: problem, text: JOIN_CODE.refusals[refusal] }
-              }
+              error={said && { id: problem, text: JOIN_CODE.refusals[said] }}
             >
               <input
                 type="text"
@@ -57,14 +85,15 @@ export function JoinCodeForm({ refusal, page = false }: JoinCodeFormProps) {
                 enterKeyHint="go"
                 autoCorrect="off"
                 spellCheck={false}
-                aria-invalid={refusal ? true : undefined}
-                aria-describedby={refusal ? problem : undefined}
+                disabled={waiting}
+                aria-invalid={said ? true : undefined}
+                aria-describedby={said ? problem : undefined}
                 className={`${FIELD} w-[280px] max-w-full text-display font-stretch-condensed tracking-widest uppercase`}
               />
             </FieldLabel>
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || waiting}
               className={buttonVariants({ className: 'self-start' })}
             >
               <BusyLabel

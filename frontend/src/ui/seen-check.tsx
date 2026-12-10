@@ -160,7 +160,11 @@ function PersonGrid({
         className={
           row
             ? 'flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
-            : 'flex min-h-touch cursor-pointer list-none items-center gap-sm font-bold text-fg [&::-webkit-details-marker]:hidden'
+            : named
+              ? 'flex min-h-touch cursor-pointer list-none items-center gap-sm font-bold text-fg [&::-webkit-details-marker]:hidden'
+              : // The link's own line is a link that folds (#1425), not a
+                // heading: body weight, underlined, with the chevron.
+                'flex min-h-touch cursor-pointer list-none items-center gap-xs self-start text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden'
         }
       >
         {row ? (
@@ -176,9 +180,13 @@ function PersonGrid({
             <span className="hidden group-open:inline">
               {SEEN_CHECK.hideOwn(count, kind)}
             </span>
+            <Icon
+              name="chevron"
+              className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+            />
           </>
         )}
-        {!row && (
+        {!row && named && (
           <Icon
             name="chevron"
             className="ml-auto size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
@@ -280,7 +288,13 @@ function SendBar({
           pending={SEEN_CHECK.sending}
         />
       </span>
-      <button type="submit" disabled={busy} className={buttonVariants()}>
+      {/* Off until a film is marked (#1425): at "Nenhum marcado" there is
+          nothing to send, and the velvet fill is for the one action. */}
+      <button
+        type="submit"
+        disabled={busy || marked === 0}
+        className={buttonVariants()}
+      >
         {SEEN_CHECK.send}
       </button>
     </div>

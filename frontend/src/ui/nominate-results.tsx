@@ -61,7 +61,8 @@ export function useNominationCheck(
 }
 
 /** The Indicar that posts in the background: off while one posts, and
- * on a film the check refused. */
+ * on a film the check refused, where it reads "Não entra" (#1425); the
+ * one she tapped says "Indicando…" while it posts. */
 export function NominateButton({
   film,
   busy,
@@ -76,25 +77,20 @@ export function NominateButton({
   return (
     <button
       type="button"
-      aria-label={NOMINATE.nominateFilm(foundTitle(film).title)}
+      aria-label={NOMINATE.buttonName(foundTitle(film).title, wontEnter)}
       disabled={busy !== null || wontEnter}
       onClick={() => onNominate(film)}
       className={buttonVariants({ variant: 'commit' })}
     >
       <BusyLabel
         busy={busy === film.id}
-        label={NOMINATE.nominate}
+        label={
+          busy === film.id ? NOMINATE.sending : NOMINATE.buttonLabel(wontEnter)
+        }
         pending={NOMINATE.sending}
       />
     </button>
   )
-}
-
-/** Why the film would not enter, after the row's meta: a fact of the
- * film in the explaining tone, not an error of hers (#1238; DESIGN.md,
- * Erro is only for a field's message, a notice and danger). */
-function RefusedMark({ why }: { why: string }) {
-  return <span className="text-fg-2">{NOMINATE.wontEnter(why)}</span>
 }
 
 /** Her own Indicação, already in: its button says so, off (#1298,
@@ -154,10 +150,11 @@ export function NominateResults({
             <SearchResultRow
               item={filmItem(film)}
               poster={covers[film.id] ?? null}
-              aside={
-                why === undefined || why === YOUR_NOMINATION ? undefined : (
-                  <RefusedMark why={why} />
-                )
+              below={
+                // Why it would not enter, on a line of its own (#1425): a
+                // fact of the film, not an error of hers (#1238), and the
+                // button beside it says "Não entra".
+                why === undefined || why === YOUR_NOMINATION ? undefined : why
               }
             />
             {why === YOUR_NOMINATION ? (

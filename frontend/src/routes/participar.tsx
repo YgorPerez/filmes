@@ -93,7 +93,7 @@ export const Route = createFileRoute('/participar')({
 
 function SessionLinkRoute() {
   const { participation, closed, asked, typing } = Route.useRouteContext()
-  const { chave, presente, entrada, quem, codigo } = Route.useSearch()
+  const { chave, presente, entrada, quem, codigo, segundos } = Route.useSearch()
   return (
     // `overflow-x-clip`: the card dragged at 390px turns past the edge,
     // and the page must not grow sideways mid-swipe (pass 4 F6).
@@ -101,7 +101,7 @@ function SessionLinkRoute() {
       <BrandBar column="max-w-page" />
       <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-6 pb-10">
         {typing ? (
-          <JoinCodeForm refusal={codigo} page />
+          <JoinCodeForm refusal={codigo} wait={segundos} page />
         ) : !participation || !chave ? (
           <>
             <LinkUnavailable closed={closed} />
