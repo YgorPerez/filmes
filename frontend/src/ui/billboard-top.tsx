@@ -139,7 +139,8 @@ export function Dropped({
 const REDONE_MS = 6000
 
 /** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in the house
- * toast (`ds/toast.tsx`), above the tabs or the Cartaz's own bar, so the
+ * toast (`ds/toast.tsx`), in the ok Notice's look (#1351), docked above
+ * the tabs or the Cartaz's own bar, never over it, so the
  * Dono sees the list changed wherever the page lands; it closes by itself
  * after a few seconds, held while the pointer or the focus is on it
  * (#1286). While it shows, the line on the Cartaz does not (#1217): its
@@ -162,6 +163,7 @@ export function RedoneToast({
   return (
     <ToastRegion focusOnMount>
       <Toast
+        tone="ok"
         message={BILLBOARD.redone(left, arrived)}
         action={dropped.length > 0 ? BILLBOARD.redoneWhy : undefined}
         onAction={onWhy}
