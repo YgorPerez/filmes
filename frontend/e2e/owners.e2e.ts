@@ -242,8 +242,11 @@ test.describe('without JavaScript', () => {
 test('a new Dono sees the setup guide, and a skipped step stays skipped', async ({
   page,
 }, info) => {
-  const email = `nova-${info.project.name}@example.org`
-  await addOwner(`Nova ${info.project.name}`, email)
+  // A Dona of each run of the test: a retry finds her guide already skipped
+  // (#1346).
+  const run = `${info.project.name} ${info.repeatEachIndex} ${info.retry}`
+  const email = `nova-${run.replaceAll(' ', '-')}@example.org`
+  await addOwner(`Nova ${run}`, email)
   await loginAs(page, email)
   const guide = page.getByRole('region', { name: 'Para começar', exact: true })
   await expect(guide).toBeVisible()
@@ -266,8 +269,12 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
     },
     { times: 1 },
   )
+  const skip = guide.getByRole('button', { name: SKIP_TASTE })
+  // Before hydration the click posts the form itself, a page load with no
+  // "Pulando…" (#1346).
+  await reactHydrated(skip)
   try {
-    await guide.getByRole('button', { name: SKIP_TASTE }).click()
+    await skip.click()
     await expect(guide.getByRole('button', { name: 'Pulando…' })).toBeDisabled()
     await snap(page, info, 'home-guide-pulando')
   } finally {
