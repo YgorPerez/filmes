@@ -412,9 +412,11 @@ export const TheirOwnAnotherFilm: Story = {
     draft: { iara: { reaction: 'nota:7' } },
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+    // In the bar, above its button; the closed sheet holds it too.
+    const bar = canvasElement.querySelector<HTMLElement>('[data-action-bar]')
+    if (!bar) throw new Error('no action bar')
     await expect(
-      canvas.getByText(
+      within(bar).getByText(
         FEEDBACK.form.dropsTheirOwn(
           'Iara',
           7,
