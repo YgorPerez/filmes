@@ -1,10 +1,11 @@
 // Meu gosto's tabs (#926, map #919): the page was one 3,800 px column, so it
-// splits in five, each a link (`?aba=`) that works without the JavaScript.
+// splits in four, each a link (`?aba=`) that works without the JavaScript.
 // Gosto is the page as it opens; O que você disse holds what she said of
 // her taste (the Vetos, the Declarados and the Relatos), where the Ajustes
 // were until they went into Como o app escolhe (#1300); Dados e apps holds the connector, Stremio and her package;
-// Avisos, her browsers; Conta, her name, her Perfil, who keeps her, whom she
-// blocks and, last, Excluir minha conta.
+// Conta, her name, her Perfil, her browsers' Avisos (a tab of their own
+// until #1364: DESIGN.md's segmented control has 2 to 4 options), who keeps
+// her, whom she blocks and, last, Excluir minha conta.
 //
 // A form comes back to the tab that posted it without naming it: the
 // query it comes back with already says which ficha it was (`em`) or what
@@ -12,13 +13,7 @@
 
 import { MY_TASTE } from './paths'
 
-export const MY_TASTE_TABS = [
-  'gosto',
-  'disse',
-  'dados',
-  'avisos',
-  'conta',
-] as const
+export const MY_TASTE_TABS = ['gosto', 'disse', 'dados', 'conta'] as const
 export type MyTasteTab = (typeof MY_TASTE_TABS)[number]
 
 const isTab = (value: unknown): value is MyTasteTab =>
@@ -40,8 +35,15 @@ const isSaidItem = (value: unknown) =>
   typeof value === 'string' && /^(vetos|declarados|relatos):/.test(value)
 
 /** The tabs that went away, and where their links land: the Ajustes tab
- * became O que você disse (#1300). */
-const OLD_TABS: Partial<Record<string, MyTasteTab>> = { afinar: 'disse' }
+ * became O que você disse (#1300), and Avisos went into Conta (#1364). */
+const OLD_TABS: Partial<Record<string, MyTasteTab>> = {
+  afinar: 'disse',
+  avisos: 'conta',
+}
+
+/** The tab an `aba` names, an old name too; undefined for none. */
+export const myTasteTabParam = (value: unknown): MyTasteTab | undefined =>
+  isTab(value) ? value : typeof value === 'string' ? OLD_TABS[value] : undefined
 
 /** What a query that is not a spot says of the tab it came from. */
 const ANSWER_TABS: ReadonlyArray<readonly [string, MyTasteTab]> = [
@@ -57,9 +59,8 @@ const ANSWER_TABS: ReadonlyArray<readonly [string, MyTasteTab]> = [
 /** The tab the query opens: `aba` when it names one, else the one the last
  * form posted from, else Gosto. */
 export function myTasteTab(search: Record<string, unknown>): MyTasteTab {
-  if (isTab(search.aba)) return search.aba
-  const old = typeof search.aba === 'string' ? OLD_TABS[search.aba] : undefined
-  if (old) return old
+  const named = myTasteTabParam(search.aba)
+  if (named) return named
   if (typeof search.em === 'string') return SPOT_TABS[search.em] ?? 'gosto'
   if (isSaidItem(search.editar) || isSaidItem(search.item)) return 'disse'
   if (search.erro === 'meus-dados') return 'dados'
