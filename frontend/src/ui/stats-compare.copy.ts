@@ -75,4 +75,12 @@ export const COMPARE = {
     value > 0 && value < 0.005 ? '<1%' : `${Math.round(value * 100)}%`,
   /** A genre or director outside her most watched, for a screen reader. */
   outside: 'fora dos mais vistos',
+  /** A decade without her films, for a screen reader. */
+  noFilm: 'nenhum filme',
+  /** The one mark of an empty cell, wherever the page has one (#1455). */
+  emptyMark: '–',
+  /** An empty list as one line (#1455): "Onde mais discordam: aparece a
+   * partir de 10 filmes com nota em comum." */
+  emptyLine: (title: string, none: string) =>
+    `${title}: ${none.charAt(0).toLowerCase()}${none.slice(1)}`,
 } as const

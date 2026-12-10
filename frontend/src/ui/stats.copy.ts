@@ -139,6 +139,10 @@ export const STATS = {
     { section: 'themes', part: 'moods', title: 'Climas' },
   ] as ReadonlyArray<{ section: string; part?: string; title: string }>,
   toggle: { watched: 'Vistos', rated: 'Nota' },
+  /** The crew's lists in one card, a switch over them (#1455). */
+  crewTitle: 'Elenco e equipe',
+  /** The switch over the crew's lists, for the screen reader. */
+  crewLabel: 'Que parte do elenco e da equipe',
   /** The page's one switch over every ranking (#1289), for the screen
    * reader. */
   toggleLabel: 'Ordem das listas',
