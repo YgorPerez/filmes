@@ -4,8 +4,12 @@
 import { makeEngine } from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { seedExpansionParams, seedGridParams } from '#/content/seed-grid'
-import { seedExpansion, seedTiles } from './seed-grid'
+import {
+  seedCoversParams,
+  seedExpansionParams,
+  seedGridParams,
+} from '#/content/seed-grid'
+import { seedCovers, seedExpansion, seedTiles } from './seed-grid'
 
 const withEngine = async <A>(
   vars: Record<string, string | undefined>,
@@ -20,7 +24,7 @@ const withEngine = async <A>(
 }
 
 describe('seedTiles', () => {
-  it('gives the Presentes’ tiles with title, year and cover', async () => {
+  it('gives the Presentes’ tiles with title and year, the covers apart (#1507)', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (run) => {
       const answer = await seedTiles(run, { attendees: ['bruno'] })
@@ -42,6 +46,18 @@ describe('seedTiles', () => {
     await withEngine(fixture.vars, async (run) => {
       expect(await seedTiles(run, { attendees: ['ninguem'] })).toEqual({
         refused: true,
+      })
+    })
+  })
+})
+
+describe('seedCovers', () => {
+  it('gives each film its cover, null without one', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (run) => {
+      expect(await seedCovers(run, ['tt9000101', 'tt9000102'])).toEqual({
+        tt9000101: null,
+        tt9000102: null,
       })
     })
   })
@@ -97,6 +113,11 @@ describe('the server functions’ input', () => {
       filmId: 'tt9000101',
       shown: ['tt9000102'],
     })
+    expect(seedCoversParams({ films: ['tt9000101'] })).toEqual({
+      films: ['tt9000101'],
+    })
+    const many = Array.from({ length: 25 }, (_, i) => `tt10000${i + 10}`)
+    expect(() => seedCoversParams({ films: many })).toThrow('bad list')
     const six = Array.from({ length: 6 }, (_, i) => `tt100000${i}`)
     expect(() => seedGridParams({ attendees: ['bruno'], picked: six })).toThrow(
       'bad list',
