@@ -454,7 +454,7 @@ function Declared({
         <summary
           className={buttonClass({
             variant: 'quiet',
-            className: 'w-fit cursor-pointer list-none px-0',
+            className: 'w-fit min-w-11 cursor-pointer list-none px-0',
           })}
         >
           {FILM_ACTIONS.edit}

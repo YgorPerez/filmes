@@ -63,7 +63,10 @@ const herVetoAndDeclarado = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   const you = screen.getByRole('region', { name: FILM_PAGE.you })
   await expect(within(you).getByText(/nunca vê terror/)).toBeTruthy()
-  await expect(within(you).getByText(/odiei o final/)).toBeTruthy()
+  // Once on the page; the closed Editar's field holds it too.
+  await expect(
+    within(you).getByText(/odiei o final/, { ignore: 'textarea' }),
+  ).toBeTruthy()
 }
 
 /** Says a Sessão’s Fonte by its day, without "repassado pelo Dono". */

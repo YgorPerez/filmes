@@ -5,7 +5,7 @@
 // in a series' words. Under a Nota, what she says of it (#1542), and the
 // film elsewhere.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { FilmActions, FilmActionStatus, FilmLinks } from './film-actions'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { RATING_SCALE } from './rating-scale.copy'
@@ -255,8 +255,10 @@ export const AskedWhy: Story = {
     await expect(
       within(sheet).getByText(FILM_ACTIONS.vetoAsk.film),
     ).toBeVisible()
-    within(sheet).getByRole('button', { name: FILM_ACTIONS.skip }).click()
-    await expect(sheet).not.toBeVisible()
+    await userEvent.click(
+      within(sheet).getByRole('button', { name: FILM_ACTIONS.skip }),
+    )
+    await waitFor(() => expect(sheet).not.toBeInTheDocument())
   },
 }
 
