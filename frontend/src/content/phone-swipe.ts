@@ -3,7 +3,7 @@ import { ownerMiddleware, requireOwner } from './owner'
 
 /** What the phone asks the next turn of: the Session, whose turn came
  * before (null at the start), whether she goes again, and who is away. */
-export type PhoneDealInput = {
+type PhoneDealInput = {
   session: string
   after: string | null
   again: boolean

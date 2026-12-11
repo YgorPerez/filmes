@@ -459,7 +459,7 @@ export function ExactYears({
  * but Novo ↔ Clássico, which the Década of Gênero e época says now. A
  * request that has it off its default (Editar o pedido, a Casa's Padrões)
  * keeps it, as it came. */
-export const PANEL_LEFT_OUT = 'era'
+const PANEL_LEFT_OUT = 'era'
 
 export function PanelSliders({
   sliders,

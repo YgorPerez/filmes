@@ -16,6 +16,31 @@ import { presetSummary } from './preset-summary'
 
 const copy = HOUSEHOLD_DEFAULTS.chips
 
+/** One Casa's pill: pressed, it is the Casa the form was filled from. */
+function HouseholdPill({
+  household,
+  pressed,
+  busy,
+}: {
+  household: SessionHouseholdChoice
+  pressed: boolean
+  busy: boolean
+}) {
+  return (
+    <button
+      type="submit"
+      name="usar-casa"
+      value={household.household}
+      disabled={busy}
+      aria-pressed={pressed}
+      className={CHOICE_PILL}
+    >
+      {pressed && <Icon name="check" className="size-4 shrink-0" />}
+      <MarkText>{household.name}</MarkText>
+    </button>
+  )
+}
+
 export function HouseholdChips({
   households,
   chosen,
@@ -40,23 +65,14 @@ export function HouseholdChips({
       </span>
       {current && <input type="hidden" name="casa" value={current.household} />}
       <div className="flex flex-wrap gap-sm">
-        {households.map((h) => {
-          const pressed = h.household === current?.household
-          return (
-            <button
-              key={h.household}
-              type="submit"
-              name="usar-casa"
-              value={h.household}
-              disabled={busy}
-              aria-pressed={pressed}
-              className={CHOICE_PILL}
-            >
-              {pressed && <Icon name="check" className="size-4 shrink-0" />}
-              <MarkText>{h.name}</MarkText>
-            </button>
-          )
-        })}
+        {households.map((h) => (
+          <HouseholdPill
+            key={h.household}
+            household={h}
+            pressed={h.household === current?.household}
+            busy={busy}
+          />
+        ))}
         {current && (
           <button
             type="submit"

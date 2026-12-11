@@ -106,7 +106,9 @@ describe('Nota prevista', () => {
     )
     expect(Math.max(...off)).toBeLessThan(0.006)
   })
+})
 
+describe('Nota prevista, its reach', () => {
   test('ranks only among the films that pass the filters, and says how many', async () => {
     const fixture = useFixture()
     const vars = tasteWeights(fixture, 3, 5)

@@ -7,7 +7,7 @@ import {
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
 import { titlePath } from '#/content/paths'
-import { BillboardEvidence, Predicted } from './billboard-card'
+import { BillboardEvidence, Predicted } from './billboard-evidence'
 import { ContentNotesSection } from './content-notes'
 import { useContentNotesLoader } from './content-notes-loader'
 import { buttonClass } from './ds/button-class'
@@ -15,7 +15,7 @@ import { cx } from './ds/cx'
 import { EmptyState } from './ds/empty-state'
 import { EvidenceKey } from './ds/evidence-line'
 import { Sheet } from './ds/sheet'
-import { onNameClick } from './film-sheet-back'
+import { nameClicks } from './film-sheet-back'
 import { FILM_PAGE } from './film-page.copy'
 import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
 import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
@@ -46,7 +46,7 @@ import { TrailerPlayer } from './kit/trailer-player'
 // under it gives (`keep`).
 
 /** The night's people and their part of the film. */
-export type SheetPresentes = {
+type SheetPresentes = {
   people: readonly BillboardPerson[]
   sheet: SheetData | null
   /** A guest's own line when nothing is known of her (#1100). */
@@ -129,19 +129,7 @@ export function SessionFilmSheetView({
   const shown = page !== null && page !== 'unknown' ? page.kind : kind
   const ready = page !== null && page !== 'unknown'
   useOpenOn(section, ready)
-  // The trailer plays in place, as the swipe's sheet had it (#636); the
-  // page keeps its link out, among the film elsewhere.
-  const film = ready ? page : null
-  const trailer = film?.trailer ?? null
-  const top =
-    actions || trailer ? (
-      <div className="flex flex-col gap-md">
-        {actions}
-        {film && trailer && (
-          <TrailerPlayer trailer={trailer} title={film.title} />
-        )}
-      </div>
-    ) : null
+  const top = <SheetTop actions={actions} film={ready ? page : null} />
   const people = <PresentesSection film={id} presentes={presentes} />
   return (
     <Sheet
@@ -162,47 +150,94 @@ export function SessionFilmSheetView({
     >
       <div
         className="flex flex-col gap-8 pb-lg"
-        onClickCapture={onNameClick(() => ({
+        ref={nameClicks(() => ({
           film: id,
           ...(section && { section }),
           ...(keep && { state: keep() }),
         }))}
       >
-        {ready && state.status === 'ready' ? (
-          <FilmView
-            page={own ? page : { ...page, viewer: null }}
-            friends={own ? state.data.friends : null}
-            providers={state.data.providers}
-            social={own ? (state.data.social ?? null) : null}
-            heading="h2"
-            session={{ top, people }}
-            {...after}
-          />
-        ) : (
-          <>
-            {state.status === 'loading' ? (
-              <FilmViewSkeleton />
-            ) : (
-              <EmptyState
-                icon={page === 'unknown' ? 'film' : 'alert'}
-                title={
-                  page === 'unknown'
-                    ? FILM_PAGE.unknown.title
-                    : FILM_PAGE.unavailableTitle
-                }
-              >
-                {page === 'unknown'
-                  ? FILM_PAGE.unknown.lead
-                  : FILM_PAGE.unavailable}
-              </EmptyState>
-            )}
-            {top}
-            {people}
-          </>
-        )}
+        <SheetFilm
+          state={state}
+          own={own}
+          session={{ top, people }}
+          after={after}
+        />
         <NotesOf film={id} />
       </div>
     </Sheet>
+  )
+}
+
+/** The film as `state` has it, with the night's `session` parts; while
+ * it comes, or when there is none, the skeleton or why, and the parts. */
+function SheetFilm({
+  state,
+  own,
+  session,
+  after,
+}: {
+  state: SessionSheetState
+  own: boolean
+  session: { top: ReactNode; people: ReactNode }
+  after: Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
+}) {
+  const page = state.status === 'ready' ? state.data.page : null
+  if (state.status !== 'ready' || page === null || page === 'unknown')
+    return (
+      <>
+        {state.status === 'loading' ? (
+          <FilmViewSkeleton />
+        ) : (
+          <NoFilm unknown={page === 'unknown'} />
+        )}
+        {session.top}
+        {session.people}
+      </>
+    )
+  return (
+    <FilmView
+      page={own ? page : { ...page, viewer: null }}
+      friends={own ? state.data.friends : null}
+      providers={state.data.providers}
+      social={own ? (state.data.social ?? null) : null}
+      heading="h2"
+      session={session}
+      {...after}
+    />
+  )
+}
+
+/** Above the film: the marks the Cartaz gives, then the trailer, played
+ * in place as the swipe's sheet had it (#636); the page keeps its link
+ * out, among the film elsewhere. */
+function SheetTop({
+  actions,
+  film,
+}: {
+  actions?: ReactNode
+  film: { trailer: string | null; title: string } | null
+}) {
+  const trailer = film?.trailer ?? null
+  if (!actions && !trailer) return null
+  return (
+    <div className="flex flex-col gap-md">
+      {actions}
+      {film && trailer && (
+        <TrailerPlayer trailer={trailer} title={film.title} />
+      )}
+    </div>
+  )
+}
+
+/** No film to show: one the Catálogo does not know, or a failed read. */
+function NoFilm({ unknown }: { unknown: boolean }) {
+  return (
+    <EmptyState
+      icon={unknown ? 'film' : 'alert'}
+      title={unknown ? FILM_PAGE.unknown.title : FILM_PAGE.unavailableTitle}
+    >
+      {unknown ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
+    </EmptyState>
   )
 }
 
@@ -232,7 +267,7 @@ const firstOf = (people: readonly BillboardPerson[]) =>
 /** "Fatos de cada um": one tab per Presente, each with her Nota prevista
  * and every line of her Evidência, or that there is no Fato. The arrows
  * move between the tabs, as a tab list does. */
-export function PresentesSection({
+function PresentesSection({
   film,
   presentes,
 }: {

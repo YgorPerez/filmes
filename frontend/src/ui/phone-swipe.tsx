@@ -6,7 +6,6 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import type { BillboardPerson } from '@filmes/engine'
 import type { DealAsk, PhoneDeal, PhoneFilm } from '#/platform/phone-swipe'
 import type { LinkPerson } from '#/platform/session-link'
 import { sessionPath } from '#/content/session-paths'
@@ -31,7 +30,7 @@ import {
   type Turns,
 } from './phone-turns'
 import { WatchProvidersBlock } from './watch-providers'
-import { peekSheet } from './film-sheet-back'
+import type { KeptPhone, SavedTurns } from './phone-saved'
 import type { Vote } from './vote-swipe'
 
 // The same-phone swipe (#1482, #1530): the Session's Votar opens it over
@@ -51,38 +50,6 @@ import type { Vote } from './vote-swipe'
 // browser: "Voltar à votação" reopens them where they stopped. A name in
 // a film's sheet leads to `/nome/<QID>`, and Back comes to the same card
 // with its sheet open (#1534).
-
-/** The turns as this browser keeps them while the flow is closed. */
-export type SavedTurns = {
-  turns: Turns<PhoneFilm>
-  rewatch: string[]
-  people: BillboardPerson[]
-  voters: LinkPerson[]
-}
-
-const SCREENS = new Set(['deal', 'handoff', 'cards'])
-
-/** `saved`, when it is turns this version of the app kept and the voting
- * was still going; else null. */
-export function savedTurnsOf(saved: unknown): SavedTurns | null {
-  if (typeof saved !== 'object' || saved === null) return null
-  const s = saved as Partial<SavedTurns>
-  const t = s.turns as Partial<Turns<PhoneFilm>> | undefined
-  if (
-    !t ||
-    !Array.isArray(t.people) ||
-    !Array.isArray(t.away) ||
-    !Array.isArray(t.deck) ||
-    !Array.isArray(t.answers) ||
-    typeof t.ask !== 'object' ||
-    !SCREENS.has(String(t.screen)) ||
-    !Array.isArray(s.rewatch) ||
-    !Array.isArray(s.people) ||
-    !Array.isArray(s.voters)
-  )
-    return null
-  return s as SavedTurns
-}
 
 type PhoneSwipeProps = {
   session: string
@@ -132,16 +99,6 @@ function usePosts(send: PhoneSwipeProps['send']) {
     },
     settled: () => chain.current ?? Promise.resolve(),
   }
-}
-
-/** What the swipe marks for Back from a name in a film's sheet (#1534):
- * the Session; the turns themselves are the ones this browser keeps. */
-type KeptPhone = { phone: string }
-
-/** Whether Back from a name comes to `session`'s swipe. */
-export function keptPhone(session: string): KeptPhone | null {
-  const kept = peekSheet()?.state as Partial<KeptPhone> | undefined
-  return kept?.phone === session ? { phone: session } : null
 }
 
 /** Asks for the next turn whenever the turns wait for one, once the posts
@@ -254,7 +211,6 @@ function PhoneScreen({
   const { turns, setTurns, posts, meta } = state
   const person = meta.voters.find((p) => p.person === turns.person)
   const cartaz = sessionPath(session)
-  const toCartaz = <ToCartaz close={close} />
   const status = posts.failed ? <Alert>{PHONE_SWIPE.failed}</Alert> : null
   switch (turns.screen) {
     case 'cards':
@@ -265,14 +221,7 @@ function PhoneScreen({
           voter={person}
           cartaz={cartaz}
           close={close}
-          status={
-            status ??
-            (turns.again ? (
-              <p role="status" className="text-caption">
-                {PHONE_SWIPE.again(turns.deck.length)}
-              </p>
-            ) : null)
-          }
+          status={status ?? <Again turns={turns} />}
         />
       ) : null
     case 'handoff':
@@ -283,7 +232,7 @@ function PhoneScreen({
           voter={person}
           start={() => setTurns(begin)}
           away={together(turns) ? () => setTurns(skip) : null}
-          out={toCartaz}
+          out={<ToCartaz close={close} />}
         />
       ) : null
     case 'match':
@@ -300,34 +249,53 @@ function PhoneScreen({
         />
       )
     case 'deal':
-      return turns.person === null ? (
-        <PhoneLoading close={close} />
-      ) : (
-        <Between
-          title={PHONE_SWIPE.more.title}
-          lead={PHONE_SWIPE.more.lead}
-          busy
-        >
-          {toCartaz}
-        </Between>
-      )
+      return <Dealing first={turns.person === null} close={close} />
     case 'out':
     case 'closed':
-      return (
-        <Between
-          title={PHONE_SWIPE[turns.screen].title}
-          lead={PHONE_SWIPE[turns.screen].lead}
-        >
-          <button
-            type="button"
-            onClick={close}
-            className={buttonVariants({ variant: 'big' })}
-          >
-            {PHONE_SWIPE.cartaz}
-          </button>
-        </Between>
-      )
+      return <Ended screen={turns.screen} close={close} />
   }
+}
+
+/** The engine deals the turns: the first time, the loading screen; then,
+ * "more films" on the way. */
+function Dealing({ first, close }: { first: boolean; close: () => void }) {
+  if (first) return <PhoneLoading close={close} />
+  return (
+    <Between title={PHONE_SWIPE.more.title} lead={PHONE_SWIPE.more.lead} busy>
+      <ToCartaz close={close} />
+    </Between>
+  )
+}
+
+/** The line of a deck dealt again, on more films (`again`). */
+function Again({ turns }: { turns: Turns<PhoneFilm> }) {
+  if (!turns.again) return null
+  return (
+    <p role="status" className="text-caption">
+      {PHONE_SWIPE.again(turns.deck.length)}
+    </p>
+  )
+}
+
+/** The voting is over, or closed under her: back to the Cartaz. */
+function Ended({
+  screen,
+  close,
+}: {
+  screen: 'out' | 'closed'
+  close: () => void
+}) {
+  return (
+    <Between title={PHONE_SWIPE[screen].title} lead={PHONE_SWIPE[screen].lead}>
+      <button
+        type="button"
+        onClick={close}
+        className={buttonVariants({ variant: 'big' })}
+      >
+        {PHONE_SWIPE.cartaz}
+      </button>
+    </Between>
+  )
 }
 
 /** The names of who takes turns tonight. */

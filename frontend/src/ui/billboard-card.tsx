@@ -3,7 +3,6 @@ import type {
   BillboardLine,
   BillboardNotes,
   BillboardPerson,
-  BillboardPrediction,
 } from '@filmes/engine'
 import { useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -13,7 +12,6 @@ import { FilmDetails } from './film-details'
 import { ratedSeen, type FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
 import { FilmTitle } from './kit/film-title'
-import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
 import { NewSticker, PriceSticker, Sticker } from './session-marks'
 import { TapeCase } from './kit/tape-case'
@@ -25,18 +23,11 @@ import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls, SheetMarks } from './billboard-card-marks'
 import { useHydrated } from './kit/fetch-form'
+import { usePageBody } from './kit/page-body'
 import { SessionFilmSheet } from './session-film-sheet'
-import { ExplainedPredicted } from './prediction-breakdown'
-import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { CartazIcon } from './billboard-icons'
-import {
-  AgainstMark,
-  EvidenceDetails,
-  EvidenceText,
-  StrengthMark,
-} from './ds/evidence-line'
+import { BillboardEvidence, Predicted } from './billboard-evidence'
 import { Icon } from './ds/icons'
-import { sessionSourceText } from './source-text'
 import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
 import { titlePath } from '#/content/paths'
@@ -67,9 +58,9 @@ import { titlePath } from '#/content/paths'
 
 /** The outlined chips that leave the app: the IMDb and the trailer. The
  * link is 44px tall and the chip drawn inside it (#272, #277). */
-export const LINK_CHIP =
+const LINK_CHIP =
   'inline-flex min-h-touch items-center text-control-s font-bold text-fg tabular-nums no-underline'
-export const LINK_CHIP_FACE = 'rounded-full border border-line px-2.25 py-1'
+const LINK_CHIP_FACE = 'rounded-full border border-line px-2.25 py-1'
 
 /** The film's title level: 2 alone, 3 under a section's title. */
 type Level = 2 | 3
@@ -403,118 +394,6 @@ function Header({
   )
 }
 
-/** One line of "Por que": the Força, then whose it is and the engine's
- * text, with the Fonte below. A line against the film (a Já visto) says
- * "pesa contra" after it, never read as a reason to like it (#272). */
-export function BillboardEvidence({
-  line,
-  people,
-}: {
-  line: BillboardLine
-  people: ReadonlyMap<string, BillboardPerson>
-}) {
-  const who = line.people.flatMap((slug) => people.get(slug) ?? [])
-  return (
-    <li className="grid grid-cols-[28px_1fr] gap-xs text-body-m">
-      <span className="flex h-lh items-center">
-        <StrengthMark strength={line.strength} against={line.against} />
-      </span>
-      <span>
-        {who.length > 0 && (
-          <>
-            <span className="font-semibold">{namesOf(who)}:</span>{' '}
-          </>
-        )}
-        <EvidenceText text={line.text} />
-        {line.against && (
-          <>
-            {' '}
-            <AgainstMark />
-          </>
-        )}
-        {line.source && (
-          <span className="block text-caption text-fg-2">
-            {sessionSourceText(line.source)}
-          </span>
-        )}
-        {line.details && line.details.length > 0 && (
-          <EvidenceDetails
-            details={line.details}
-            sourceText={sessionSourceText}
-          />
-        )}
-      </span>
-    </li>
-  )
-}
-
-/** Each Presente's Nota prevista, in the people's order, under the title
- * of "Por que": "previsto · Ana 8,3 · Iara 7,1", the numbers in the aisle
- * light's ink. Her name carries the hint of how many taste neighbours back
- * it, when the version kept it; where the page gives a loader (#651), it
- * opens "Como chegamos nisso" instead. A Presente with no Nota prevista is
- * left out of the line (#263), and with nobody to name there is no line
- * (#1349): "ninguém de gosto parecido viu ainda" on every card said
- * nothing. */
-export function Predicted({
-  ratings,
-  people,
-  film,
-  invite = true,
-}: {
-  ratings: readonly BillboardPrediction[]
-  people: readonly BillboardPerson[]
-  /** The film's id, for the breakdown. */
-  film?: string
-  /** Says "Toque no nome.": on the Cartaz, its first card only (#1405). */
-  invite?: boolean
-}) {
-  const { card } = BILLBOARD
-  const load = usePredictionBreakdownLoader()
-  const predicted = new Map(ratings.map((p) => [p.person, p]))
-  const shown = people.flatMap((person) => {
-    const rating = predicted.get(person.slug)
-    return rating ? [{ person, rating }] : []
-  })
-  if (shown.length === 0) return null
-  if (load !== null && film !== undefined)
-    return (
-      <ExplainedPredicted
-        title={card.predicted}
-        entries={shown.map(({ person, rating }) => ({
-          slug: person.slug,
-          label: person.label,
-          text: rating.text,
-        }))}
-        film={film}
-        load={load}
-        invite={invite}
-      />
-    )
-  return (
-    <p className="text-caption text-fg-2 tabular-nums">
-      {card.predicted}
-      {shown.map(({ person, rating }) => {
-        const hint =
-          rating.raters === undefined ? null : card.predictedHint(rating.raters)
-        return (
-          <span key={person.slug}>
-            {' · '}
-            {hint === null ? (
-              person.label
-            ) : (
-              <Hint label={card.predictedLabel(person.label, hint)} hint={hint}>
-                {person.label}
-              </Hint>
-            )}{' '}
-            <span className="font-semibold text-mark-ink">{rating.text}</span>
-          </span>
-        )
-      })}
-    </p>
-  )
-}
-
 /** Whether a film has any reason of its own to show. */
 const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
   film.lines.length > 0 ||
@@ -724,6 +603,7 @@ export function BillboardCard({
   // um" (#1533); only while the card takes marks.
   const [sheet, setSheet] = useState<'top' | 'people' | null>(null)
   const hydrated = useHydrated()
+  const body = usePageBody()
   const open =
     marking && hydrated
       ? (event: MouseEvent<HTMLAnchorElement>) => {
@@ -759,6 +639,7 @@ export function BillboardCard({
             onFacts={() => setSheet('people')}
           />
           {sheet !== null &&
+            body !== null &&
             // Out of the Cartaz's form: the page in it posts forms of its
             // own, never nested in the reply's.
             createPortal(
@@ -779,7 +660,7 @@ export function BillboardCard({
                   </>
                 }
               />,
-              document.body,
+              body,
             )}
         </>
       ) : (

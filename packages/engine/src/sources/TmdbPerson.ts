@@ -37,7 +37,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** The biography's first paragraph, cut at a sentence (or a word) when it
  * runs past `SUMMARY_MAX`; null when it is empty. */
-export const firstLines = (biography: string): string | null => {
+const firstLines = (biography: string): string | null => {
   const paragraph = biography
     .split(/\n+/)
     .map((p) => pyStrip(p))

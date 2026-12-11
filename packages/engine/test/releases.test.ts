@@ -71,7 +71,9 @@ describe('releases', () => {
 
     expect(out.items.map((item) => item.tmdbId)).toEqual([64001, 64002])
   })
+})
 
+describe('releases by Nota prevista', () => {
   test("gives the viewer's Nota prevista, the Recomendação's, and sorts by it", async () => {
     const fixture = useFixture()
     const vars = { ...RECORDED, ...tasteWeights(fixture, 3, 5) }

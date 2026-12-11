@@ -16,7 +16,7 @@ import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
 import { answerOf, filmViewQuery, type FilmViewData } from './film-view-query'
 import { PostAnswers } from './kit/post-form'
-import { onNameClick, takeSheet } from './film-sheet-back'
+import { nameClicks, takeSheet } from './film-sheet-back'
 
 // The Galeria's film sheet (#990): a tap on a poster opens the film's page
 // over the grid, the same `FilmView` as `/filme/<id>`, in the design
@@ -73,7 +73,7 @@ export function FilmViewSheet({
         </a>
       }
     >
-      <div onClickCapture={onNameClick(() => ({ film: id }))}>
+      <div ref={nameClicks(() => ({ film: id }))}>
         <SheetContent state={state} after={after} />
       </div>
     </Sheet>

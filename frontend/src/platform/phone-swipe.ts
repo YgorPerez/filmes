@@ -37,6 +37,7 @@ import {
   oneAtATime,
   redoKeeping,
   type DeckFilm,
+  type FilmSheet,
 } from './session-votes'
 
 /** A film of a turn: the link's, its sheet, and who said yes to it. */
@@ -94,22 +95,14 @@ function turnOrder(turns: readonly string[], ask: DealAsk): string[] {
   )
 }
 
-/** The next turn of the open `session` on the phone of `owner`, a Dono
- * among its Presentes; null when the Session does not open for her. */
-export async function phoneDeal(
-  session: string,
-  owner: string,
-  ask: DealAsk,
-  engine: Engine,
-  database: string,
-): Promise<PhoneDeal | null> {
-  const link = await ownerLink(session, owner, engine, database)
-  const read = await engine.run(readSession(session))
-  if (!link || read.exitCode !== 0) return null
-  const front = read.output.frontmatter
-  const { people, sheets } = await filmSheets(engine, session, 'all')
-  const cards = new Map(link.films.map((film) => [film.id, film]))
-  const asFilm = (
+/** A film of the phone's decks: its card on the Link da Sessão (a bare
+ * one for a film the Link has no card for), its sheet and who said sim. */
+const phoneFilmOf =
+  (
+    cards: ReadonlyMap<string, SessionLinkView['films'][number]>,
+    sheets: ReadonlyMap<string, FilmSheet>,
+  ) =>
+  (
     film: { id: string; title?: string | null },
     yes: readonly string[] = [],
   ): PhoneFilm => ({
@@ -124,6 +117,25 @@ export async function phoneDeal(
     sheet: sheets.get(film.id) ?? null,
     yes,
   })
+
+/** The next turn of the open `session` on the phone of `owner`, a Dono
+ * among its Presentes; null when the Session does not open for her. */
+export async function phoneDeal(
+  session: string,
+  owner: string,
+  ask: DealAsk,
+  engine: Engine,
+  database: string,
+): Promise<PhoneDeal | null> {
+  const [link, read] = await Promise.all([
+    ownerLink(session, owner, engine, database),
+    engine.run(readSession(session)),
+  ])
+  if (!link || read.exitCode !== 0) return null
+  const front = read.output.frontmatter
+  const { people, sheets } = await filmSheets(engine, session, 'all')
+  const cards = new Map(link.films.map((film) => [film.id, film]))
+  const asFilm = phoneFilmOf(cards, sheets)
   const turns = [
     ...link.attendees.filter((p) => p.person === owner),
     ...link.attendees.filter((p) => p.person !== owner),

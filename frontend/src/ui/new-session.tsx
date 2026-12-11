@@ -70,7 +70,6 @@ import {
   Triggers,
 } from './request-fields'
 export {
-  ExactYears,
   Duration,
   ListCount,
   ListsOnly,
@@ -82,6 +81,7 @@ export {
   Triggers,
 } from './request-fields'
 import {
+  ORIGIN_GROUPS,
   STEPS,
   refusalStep,
   stepLines,
@@ -1014,14 +1014,6 @@ function ListSteps({ form, state }: StepsProps) {
     </>
   )
 }
-
-/** The groups of Origem e prêmios. */
-export const ORIGIN_GROUPS = [
-  'countries',
-  'languages',
-  'awards',
-  'curatedLists',
-] as const
 
 /** Gênero e época: the genres and the Década, the Galeria's three-state
  * chips (#1556: a decade in or out, as in Explorar's Mais filtros), then

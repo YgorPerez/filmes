@@ -28,12 +28,8 @@ import {
   phoneAsked,
   savedVoting,
 } from '#/ui/phone-ask'
-import {
-  keptPhone,
-  PhoneSwipe,
-  savedTurnsOf,
-  type SavedTurns,
-} from '#/ui/phone-swipe'
+import { PhoneSwipe } from '#/ui/phone-swipe'
+import { keptPhone, savedTurnsOf, type SavedTurns } from '#/ui/phone-saved'
 import type { TurnPost } from '#/ui/phone-turns'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)

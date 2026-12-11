@@ -1,8 +1,8 @@
 import { useId, useState, type ReactNode } from 'react'
+import { declaredOf } from './film-declared'
 import type { FilmPageViewer } from '@filmes/engine'
 import {
   filmActionPath,
-  REWATCH_STATEMENT,
   sideOfRating,
   sideOfReaction,
   STATEMENT_SIDES,
@@ -272,13 +272,6 @@ function RatingForm({
     </PostForm>
   )
 }
-
-/** The Declarado she wrote of the film herself, the latest; the
- * Reveria's line is not one she wrote. */
-export const declaredOf = (viewer: FilmPageViewer) =>
-  viewer.statements.findLast(
-    (s) => s.kind === 'said' && s.text !== REWATCH_STATEMENT,
-  ) ?? null
 
 type FilmActionsProps = {
   film: string

@@ -21,7 +21,6 @@ import {
   MinDuration,
   NightNo,
   OfferTypes,
-  ORIGIN_GROUPS,
   OriginExtras,
   PanelSliders,
   Popularity,
@@ -62,6 +61,7 @@ import {
 } from '#/content/list-filter-params'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
+  ORIGIN_GROUPS,
   refusalStep,
   STEPS,
   stepLines,

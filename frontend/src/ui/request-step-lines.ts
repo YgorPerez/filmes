@@ -92,8 +92,9 @@ function filtersIn(
   groups: readonly string[],
   context: StepContext,
 ): string[] {
+  const wanted = new Set(groups)
   const on = activeFilters(listStateOf(fieldsOf(data), SESSION_PARAMS)).filter(
-    (filter) => groups.includes(filter.group),
+    (filter) => wanted.has(filter.group),
   )
   const named: string[] = []
   let unnamed = 0
@@ -169,16 +170,20 @@ function eraLine(data: FormData, context: StepContext): string[] {
   ].filter((item): item is string => item !== null)
 }
 
+/** The groups of Origem e prêmios. */
+export const ORIGIN_GROUPS = [
+  'countries',
+  'languages',
+  'awards',
+  'curatedLists',
+] as const
+
 /** Origem e prêmios: country, language, prize, curated list, the top 250
  * and the Classificação indicativa. */
 function originLine(data: FormData, context: StepContext): string[] {
   const { topRated, ageRating } = galleryParts(data)
   return [
-    ...filtersIn(
-      data,
-      ['countries', 'languages', 'awards', 'curatedLists'],
-      context,
-    ),
+    ...filtersIn(data, ORIGIN_GROUPS, context),
     ...[topRated, ageRating].filter((line) => line !== null),
   ]
 }

@@ -189,7 +189,8 @@ export function FilterGroups({
   filters: RequestFilters
   ids: readonly string[]
 }) {
-  const groups = filters.all.filter((group) => ids.includes(group.id))
+  const wanted = new Set(ids)
+  const groups = filters.all.filter((group) => wanted.has(group.id))
   if (groups.length === 0) return null
   if (!filters.live)
     return (

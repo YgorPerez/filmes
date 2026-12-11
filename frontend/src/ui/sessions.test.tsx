@@ -539,12 +539,13 @@ describe('a Session’s page, Hoje é este by whom (#398)', () => {
   })
 })
 
-describe('a Session’s page, Surpreenda-me (#652)', () => {
-  const drawn = {
-    after: ['tt9000101'],
-    draw: { film: 'tt9000403', title: 'A Volta do Mar', left: 1 },
-  }
+/** The film Surpreenda-me drew. */
+const drawn = {
+  after: ['tt9000101'],
+  draw: { film: 'tt9000403', title: 'A Volta do Mar', left: 1 },
+}
 
+describe('a Session’s page, Surpreenda-me (#652)', () => {
   it('offers the draw to a Dono among the Presentes, in the ⋯ (#1533)', async () => {
     const user = userEvent.setup()
     render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
@@ -568,7 +569,9 @@ describe('a Session’s page, Surpreenda-me (#652)', () => {
     // In the sheet its X is Deixa pra lá: no link says it again (#1457).
     expect(screen.queryByRole('link', { name: 'Deixa pra lá' })).toBeNull()
   })
+})
 
+describe('a Session’s page, Surpreenda-me at the end (#652)', () => {
   it('has no Outro for the last film, and says when all came out', () => {
     const last = { ...drawn, draw: { ...drawn.draw, left: 0 } }
     const { unmount } = render(

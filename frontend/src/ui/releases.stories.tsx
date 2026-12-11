@@ -15,7 +15,7 @@ const meta = {
   component: Releases,
   // Each link and button a finger can hit (#922).
   parameters: { tapTargets: true },
-  args: { page: RELEASES_BOTH, search: {}, go: fn() },
+  args: { page: RELEASES_BOTH, search: {}, onSearch: fn() },
 } satisfies Meta<typeof Releases>
 
 export default meta
@@ -92,7 +92,7 @@ export const ByPredicted: Story = {
     const data = within(menu).getByRole('link', { name: 'Data' })
     await expect(data).toHaveAttribute('href', '/lancamentos')
     await userEvent.click(data)
-    await expect(args.go).toHaveBeenCalledWith({})
+    await expect(args.onSearch).toHaveBeenCalledWith({})
   },
 }
 
@@ -114,7 +114,7 @@ export const Listed: Story = {
       'true',
     )
     await userEvent.click(seen.getByRole('link', { name: 'Tanto faz' }))
-    await expect(args.go).toHaveBeenCalledWith({ lista: 'sim' })
+    await expect(args.onSearch).toHaveBeenCalledWith({ lista: 'sim' })
   },
 }
 

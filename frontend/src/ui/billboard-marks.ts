@@ -90,10 +90,7 @@ export function otherMoods(model: Billboard, marks: Marks): string[] | null {
 
 /** Each slider's step: the Dono's, else the version's, else its
  * default. */
-export function chosenPanel(
-  model: Billboard,
-  marks: Marks,
-): Record<string, number> {
+function chosenPanel(model: Billboard, marks: Marks): Record<string, number> {
   const steps: Record<string, number> = {}
   for (const slider of model.panelSliders)
     steps[slider.name] =
