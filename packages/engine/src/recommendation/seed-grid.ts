@@ -254,6 +254,7 @@ const similarRanking = (
         similar,
         model_tags,
         pool.eligible,
+        { forOrder: true },
       )
       return [...pairs]
         .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
@@ -352,6 +353,30 @@ const computeExpandSeed = (
       return films.map((film) => tileOf(pool, film, 'similar', request.filmId))
     }),
   )
+
+/** The Pessoas with a seed, the one who rated or listed a film last at the
+ * end: the memo lets the least recently used value go first. */
+const WITH_SEEDS = `SELECT pessoa FROM (
+    SELECT pessoa, data FROM notas_vigentes WHERE tipo = 'nota' AND NOT par_a_par
+    UNION ALL SELECT pessoa, data FROM watchlist
+  ) GROUP BY pessoa ORDER BY max(data), pessoa`
+
+/** Measures, once after the app starts (#1557), the seeds of each Pessoa
+ * with a Nota or a watchlist: her own grid of films. A group's grid takes
+ * turns over its members' seeds, the best first, so it mostly reads seeds
+ * her own grid already measured (`similarRanking` keeps them by the file),
+ * and the first Pedir filme after a restart does not measure them. A
+ * Pessoa whose grid fails is skipped. Gives how many grids it made. */
+export const warmSeedGrids: GridEffect<number> = Effect.gen(function* () {
+  const sqlite = yield* Sqlite
+  const people = yield* sqlite.read((db) => db.all(WITH_SEEDS))
+  let warmed = 0
+  for (const row of people) {
+    const grid = computeSeedGrid({ attendees: [text(row, 'pessoa')] })
+    if (yield* Effect.isSuccess(grid)) warmed++
+  }
+  return warmed
+})
 
 /** The grid for the Presentes, from the cache of results when the data did
  * not change (#890). */
