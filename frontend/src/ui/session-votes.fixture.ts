@@ -1,10 +1,13 @@
 import type { BillboardPerson } from '@filmes/engine'
+import { QueryClient } from '@tanstack/react-query'
 import type { DeckFilm, FilmSheet, VoteDeck } from '#/platform/session-votes'
 import farol from './fixture-posters/tt9000101.svg?url'
 import milagres from './fixture-posters/tt9000601.svg?url'
 import estreia from './fixture-posters/tt9000701.svg?url'
 import ponte from './fixture-posters/tt9000801.svg?url'
 import { FILMS, VIEW, VOTED } from './session-link.fixture'
+import { FILM_PAGE_SAMPLE } from './film-page.fixture'
+import { filmViewQuery } from './film-view-query'
 
 // The swipe's deck as the stories and tests see it (#377): the link's
 // films with their full sheets, as Iara (a guest: only her own Evidence
@@ -136,4 +139,31 @@ export const GUEST_AFTER: VoteDeck = {
   films: withSheets(VOTED.films, 'iara'),
   left: VOTED.left,
   people: IARA_SEES,
+}
+
+/** Each film's page as the sheet reads it (#1534): the sample page, named
+ * and drawn as the link's film. */
+const pageOf = (film: (typeof FILMS)[number]) => ({
+  ...FILM_PAGE_SAMPLE,
+  id: film.id,
+  title: film.title,
+  originalTitle: film.card?.originalTitle ?? null,
+  poster: POSTERS[film.id] ?? null,
+  synopsis: film.card?.synopsis ?? null,
+  details: film.card?.details ?? FILM_PAGE_SAMPLE.details,
+})
+
+/** A query cache that already has each film's page, so the sheet reads
+ * nothing (stories and tests have no server). */
+export function filmPagesClient(): QueryClient {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  })
+  for (const film of [...FILMS, ...VOTED.films])
+    client.setQueryData(filmViewQuery(film.id).queryKey, {
+      page: pageOf(film),
+      friends: null,
+      providers: null,
+    })
+  return client
 }

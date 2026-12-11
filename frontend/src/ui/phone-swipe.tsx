@@ -28,6 +28,7 @@ import {
   type Turns,
 } from './phone-turns'
 import { WatchProvidersBlock } from './watch-providers'
+import { peekSheet } from './film-sheet-back'
 import type { Vote } from './vote-swipe'
 
 // The same-phone swipe (#1482): Recomendar opens it over the new Cartaz,
@@ -41,7 +42,8 @@ import type { Vote } from './vote-swipe'
 // vibration. The match is tonight's film at once (Hoje é este), and the
 // voting ends; a Dono undoes it from the Cartaz's ⋯. Alone, the light
 // version: "Hoje é este!" with no names. With no match, the Ordem of the
-// link is the fallback.
+// link is the fallback. A name in a film's sheet leads to `/nome/<QID>`,
+// and Back comes to the same card with its sheet open (#1534).
 
 type PhoneSwipeProps = {
   deck: PhoneDeck
@@ -91,18 +93,35 @@ function usePosts(send: PhoneSwipeProps['send']) {
   }
 }
 
+/** What the swipe keeps for Back from a name in a film's sheet (#1534):
+ * the turns as they were, on the card she was on, and the reveria. */
+type KeptPhone = { phone: string; turns: Turns; rewatch: string[] }
+
+/** The turns kept for Back to `session`'s swipe, if any. */
+export function keptPhone(session: string): KeptPhone | null {
+  const kept = peekSheet()?.state as Partial<KeptPhone> | undefined
+  return kept?.phone === session && kept.turns && Array.isArray(kept.rewatch)
+    ? (kept as KeptPhone)
+    : null
+}
+
 /** The turns, the films they name and her reveria (#401) per turn. */
-function usePhoneTurns({ deck, send, more }: PhoneSwipeProps) {
-  const [turns, setTurns] = useState(() =>
-    startTurns(
-      deck.turns.map((p) => p.person),
-      deck.films.map((f) => f.id),
-    ),
+function usePhoneTurns({ deck, send, more, session }: PhoneSwipeProps) {
+  const [kept] = useState(() => keptPhone(session))
+  const [turns, setTurns] = useState(
+    () =>
+      kept?.turns ??
+      startTurns(
+        deck.turns.map((p) => p.person),
+        deck.films.map((f) => f.id),
+      ),
   )
   const [films, setFilms] = useState(
     () => new Map(deck.films.map((f) => [f.id, f])),
   )
-  const [rewatch, setRewatch] = useState<ReadonlySet<string>>(new Set())
+  const [rewatch, setRewatch] = useState<ReadonlySet<string>>(
+    () => new Set(kept?.rewatch),
+  )
   const posts = usePosts(send)
   const apply = (step: { turns: Turns; post: TurnPost | null }) => {
     setTurns(step.turns)
@@ -171,6 +190,7 @@ function PhoneScreen({
     case 'cards':
       return person ? (
         <PhoneCards
+          session={session}
           state={state}
           deck={deck}
           voter={person}
@@ -235,6 +255,7 @@ const hereNames = (deck: PhoneDeck, turns: Turns) => {
 }
 
 type PhoneCardsProps = {
+  session: string
   state: PhoneState
   deck: PhoneDeck
   voter: Voter & { person: string }
@@ -245,6 +266,7 @@ type PhoneCardsProps = {
 
 /** Her deck: the Link's card, named for her. */
 function PhoneCards({
+  session,
   state,
   deck,
   voter,
@@ -287,6 +309,11 @@ function PhoneCards({
       status={status}
       again={null}
       tutorial={tutorial}
+      keep={(): KeptPhone => ({
+        phone: session,
+        turns,
+        rewatch: [...rewatch],
+      })}
     />
   )
 }

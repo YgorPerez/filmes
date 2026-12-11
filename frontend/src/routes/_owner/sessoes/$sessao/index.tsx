@@ -23,7 +23,7 @@ import { pendingShape } from '#/ui/page-pending'
 import { phoneVotesPath, readPhoneDeck } from '#/content/phone-swipe'
 import { sessionPath } from '#/content/session-paths'
 import { forgetPhoneAsk, phoneAsked } from '#/ui/phone-ask'
-import { PhoneLoading, PhoneSwipe } from '#/ui/phone-swipe'
+import { keptPhone, PhoneLoading, PhoneSwipe } from '#/ui/phone-swipe'
 import type { TurnPost } from '#/ui/phone-turns'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
@@ -255,7 +255,8 @@ function PhoneSwipeOver({
   const deck = useQuery({ ...phoneDeckQuery(session), enabled: asked })
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      const requested = phoneAsked(session)
+      // Back from a name in a film's sheet (#1534) opens the turns again.
+      const requested = phoneAsked(session) || keptPhone(session) !== null
       setOn(requested)
       if (requested) forgetPhoneAsk()
     })
