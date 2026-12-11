@@ -381,10 +381,10 @@ test('the rating mode asks before a tab takes the draft away', async ({
     ),
   ).toBeVisible()
 
-  // Leaving by a link (the footer's: the tabs hide under the action bar
-  // on a phone): the route asks (the link goes through the router, #995),
-  // and staying keeps the draft.
-  const away = page.getByRole('link', { name: 'Créditos das fontes' })
+  // Leaving by a link (the way back: the tabs hide under the action bar on
+  // a phone, and the app has no footer, #1537): the route asks (the link
+  // goes through the router, #995), and staying keeps the draft.
+  const away = page.locator('a[data-back]')
   const asked: string[] = []
   page.once('dialog', (dialog) => {
     asked.push(dialog.type())
@@ -403,7 +403,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
 
   page.once('dialog', (dialog) => void dialog.accept())
   await away.click()
-  await expect(page).toHaveURL(/\/creditos$/)
+  await expect(page).toHaveURL(new RegExp(`/pessoas/${slug}$`))
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
   await expect(buttons.first()).toBeVisible()
   await expect(page.getByRole('button', { name: first })).toHaveCount(0)

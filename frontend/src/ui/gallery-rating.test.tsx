@@ -24,6 +24,7 @@ const TEO: RatingModeView = {
   self: false,
   rated: 8,
   needed: 20,
+  imported: false,
   gallery: {
     films: GALLERY_PAGE.films,
     total: GALLERY_PAGE.total,
@@ -72,6 +73,40 @@ describe('GalleryRatingScreen', () => {
       screen.getByText('Mais filtros', { selector: 'summary' }),
     ).toBeTruthy()
     expect(pronto()).toHaveProperty('disabled', true)
+  })
+
+  it('starts with "Traga o gosto de Teo" while she has no Nota nor import, and is a line after (#1538)', () => {
+    const { rerender } = render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={{ ...TEO, rated: 0 }}
+        search={{ pessoa: 'teo' }}
+      />,
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Traga o gosto de Teo' }),
+    ).toBeTruthy()
+    expect(
+      within(screen.getByRole('list', { name: 'De onde trazer' }))
+        .getByRole('link', { name: /Trakt/ })
+        .getAttribute('href'),
+    ).toBe('/pessoas/teo/importar?fonte=trakt')
+
+    for (const view of [TEO, { ...TEO, rated: 0, imported: true }]) {
+      rerender(
+        <GalleryRatingScreen
+          gallery={GALLERY_PAGE}
+          view={view}
+          search={{ pessoa: 'teo' }}
+        />,
+      )
+      expect(
+        screen.queryByRole('heading', { name: /Traga o gosto/ }),
+      ).toBeNull()
+      expect(
+        screen.getByRole('link', { name: 'Importar' }).getAttribute('href'),
+      ).toBe('/pessoas/teo/importar')
+    }
   })
 
   it('counts the opened saga’s films in the Pronto bar (#1513)', () => {

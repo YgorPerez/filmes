@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
-import { CREDITS_PATH, SiteFooter } from './kit/site-footer'
 import { SHELL } from './shell.copy'
 import { SkipLink, SkipTarget } from './skip-link'
 
@@ -42,16 +41,14 @@ export function BrandBar({ column }: { column: string }) {
 
 /** A page with no Dono (the 404 and the error outside the shell,
  * `/creditos` logged out, the public Perfil for a visitor): the design
- * system's raised bar (#993) with "filmes" leading home,
- * over the page, in the 720px column, and the footer. The page carries its
- * own way in, so the bar has no Entrar. `path` is the page's, so the
- * footer knows when it is on the credits. */
+ * system's raised bar (#993) with "filmes" leading home, over the page, in
+ * the 720px column. No footer: the credits link lives only in Você,
+ * `/entrar` and the Session link's pages (#1537). The page carries its own
+ * way in, so the bar has no Entrar. */
 export function OutsideShell({
-  path = '',
   signIn = false,
   children,
 }: {
-  path?: string
   /** "Entrar" at the bar's right, for a public page a visitor reads
    * (the Perfil, #594); a path is where it leads, when the login comes
    * back to the page (a title's, #1175). */
@@ -75,7 +72,6 @@ export function OutsideShell({
         </div>
       </header>
       <SkipTarget>{children}</SkipTarget>
-      <SiteFooter current={path === CREDITS_PATH} />
     </div>
   )
 }
