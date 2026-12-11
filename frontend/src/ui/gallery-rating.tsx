@@ -21,7 +21,6 @@ import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
-import { GallerySortMenu } from './gallery-quick-filters'
 import { GalleryShelves } from './gallery-shelves'
 import { GalleryTitleSearch } from './gallery-title-search'
 import { GALLERY } from './gallery.copy'
@@ -740,9 +739,6 @@ function RatingPage({
         sagas
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <GallerySortMenu search={filters} go={go} hrefOf={hrefFor(keep)} />
-          </div>
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}
             state={state}

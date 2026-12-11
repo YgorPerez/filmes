@@ -48,6 +48,7 @@ export {
   BROWSE_LIMIT,
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
+  PREDICTED_AMONG,
   RELEASE_YEARS,
   type ReleaseYear,
   browseCatalog,
@@ -86,6 +87,8 @@ export {
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   releases,
+  RELEASE_MIN_PREDICTED,
+  TMDB_GENRES,
   RELEASES_AFTER,
   RELEASES_BEFORE,
   type Release,

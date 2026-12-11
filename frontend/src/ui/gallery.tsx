@@ -10,7 +10,6 @@ import {
 import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilterBar } from './gallery-filter-bar'
-import { GallerySortMenu } from './gallery-quick-filters'
 import { GalleryShelves } from './gallery-shelves'
 import { GalleryTitleSearch } from './gallery-title-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
@@ -44,10 +43,11 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // tabs (Catálogo, Lançamentos, Chegou). On top, the title search, which
 // adds to the filters, and Filmes · Séries beside it (below it on the
 // phone); then the Destaques, a row of chips; then the bar that sticks to
-// the top, with the five quick filters, Mais filtros and the chips of
-// what is on. The filters live in the address, so a filtered Galeria is a
-// link, and a change applies at once. Over the covers, the people the
-// search finds; beside the count, the order and Dar notas. The grid grows
+// the top, with the five quick filters, Mais filtros, Ordenar (#1543) and
+// the chips of what is on. The filters live in the address, so a filtered
+// Galeria is a link, and a change applies at once. Over the covers, the
+// people the search finds; beside the count, Dar notas, and under the
+// Nota prevista order, which films it ranks. The grid grows
 // as it scrolls (#894): the next page comes when its end nears the
 // screen, and only the rows near the screen are drawn. "Mais filmes" at
 // the foot asks for the page by hand, by keyboard, and puts the focus on
@@ -244,6 +244,11 @@ function CountBar({
       {gallery.streaming === undefined
         ? wordsOf(search).count(gallery.total)
         : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
+      {search.ordem === 'prevista' && (
+        <span className="block text-caption text-fg-2">
+          {GALLERY.predictedAmong}
+        </span>
+      )}
     </p>
   )
 }
@@ -468,7 +473,6 @@ function Results({
       <PeopleRow people={gallery.people} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <CountBar gallery={gallery} search={search} />
-        <GallerySortMenu search={search} go={go} />
         <RateLink search={search} />
       </div>
       <Warnings warnings={gallery.warnings ?? []} />

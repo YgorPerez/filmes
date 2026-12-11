@@ -551,6 +551,11 @@ export class Tmdb extends Context.Service<
     readonly watchProviders: (
       tconst: string,
     ) => Effect.Effect<WatchProviders | null, SourceError, Run>
+    /** Where to watch a Lançamento in Brazil, by its TMDB movie id
+     * (#1543), the same entry as `watchProviders`; null with no answer. */
+    readonly releaseWatchProviders: (
+      tmdbId: number,
+    ) => Effect.Effect<WatchProviders | null, SourceError, Run>
     /** The streaming services of Brazil, the most common first; null with
      * no answer. Cached 7 days, as where to watch. */
     readonly streamingServices: Effect.Effect<
@@ -716,6 +721,21 @@ export class Tmdb extends Context.Service<
               ? null
               : watchProvidersOf(answer.body, answer.fetchedOn)
           }),
+        releaseWatchProviders: (tmdbId) => {
+          const id = String(tmdbId)
+          if (!TMDB_ID.test(id)) return Effect.succeed(null)
+          return Effect.map(
+            ask(
+              PROVIDERS,
+              `provedores-${id}-BR`,
+              `/movie/${id}/watch/providers`,
+            ),
+            (answer) =>
+              answer === undefined
+                ? null
+                : watchProvidersOf(answer.body, answer.fetchedOn),
+          )
+        },
         streamingServices: Effect.map(
           ask(PROVIDERS, 'provedores-filme-BR', '/watch/providers/movie', {
             watch_region: 'BR',

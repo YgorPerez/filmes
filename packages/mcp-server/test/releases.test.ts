@@ -27,6 +27,17 @@ describe('releases', () => {
     assert.deepEqual(out.warnings, [])
   })
 
+  test('takes the filters (#1543): a genre and where to watch', async () => {
+    const c = await connect(useFixture(), 'bruno', RECORDED)
+
+    const out = await c.ok('releases', { genres: ['Drama'], where: ['cinema'] })
+
+    assert.deepEqual(
+      out.items.map((item: { tmdbId: number }) => item.tmdbId),
+      [64001],
+    )
+  })
+
   test('without the TMDB key, an empty list and the warning', async () => {
     const c = await connect(useFixture(), 'bruno', {
       ...RECORDED,
