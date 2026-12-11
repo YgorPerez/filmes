@@ -22,13 +22,15 @@ export function SkipLink() {
 }
 
 /** Where the link lands: the page, past the bars. It takes the focus from
- * the link, so the next Tab goes on from there. */
+ * the link, so the next Tab goes on from there. A page marked `data-fill`
+ * (`SessionFrame`) takes the window's height left, so its action bar can
+ * sit at the foot on a short page (#1532). */
 export function SkipTarget({ children }: { children: ReactNode }) {
   return (
     <div
       id={TARGET}
       tabIndex={-1}
-      className="outline-none min-[900px]:scroll-mt-16"
+      className="outline-none has-[>[data-fill]]:flex has-[>[data-fill]]:flex-1 has-[>[data-fill]]:flex-col min-[900px]:scroll-mt-16"
     >
       {children}
     </div>

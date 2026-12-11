@@ -743,7 +743,7 @@ function NewSessionForm(props: NewSessionFormProps) {
       onSubmit={choice.onSubmit}
       onChange={heard.listen}
       onKeyDown={stepEnter(flow)}
-      className="flex flex-col gap-3xl"
+      className={STEP_FORM}
     >
       <EnterSends note={note} />
       {/* The step she posts from, to come back to (#1504). */}
@@ -1266,10 +1266,15 @@ function useTodayChoice(
   }
 }
 
+/** The form of Pedir filme and Editar o pedido: it fills `SessionFrame`'s
+ * column, so its bar's `mt-auto` reaches the window's foot (#1532). */
+export const STEP_FORM = 'flex flex-1 flex-col gap-3xl'
+
 /** A form's bar at the window's foot (`data-action-bar`): Nova Sessão's
- * Recomendar and Editar o pedido's Salvar (#1166). */
+ * Recomendar and Editar o pedido's Salvar (#1166). `sticky` pins it on a
+ * long step; `mt-auto`, in a `STEP_FORM`, on a short one (#1532). */
 export const ACTION_BAR =
-  'sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot'
+  'sticky bottom-0 z-10 mt-auto -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot'
 
 /** The bar's line: the room the button leaves, on two lines at most. */
 export const ACTION_BAR_LINE =
