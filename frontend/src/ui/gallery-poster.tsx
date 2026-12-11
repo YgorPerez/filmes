@@ -25,10 +25,12 @@ import { useFilmLinkClick } from './film-view-sheet'
 // the poster opens the film's sheet over the grid (#990, `FilmSheetHost`);
 // without it, the page. Since #1368 every card has the same three slots,
 // icons whatever its state, so a row of the grid lines its actions up on
-// one line, 38px wide each to fit a phone's third: Já vi (an eye; a check
-// once she said it), which "Desfazer" takes the place of while there is
-// something to take back; the bookmark (a film only an imported list has
-// keeps its filled bookmark, which does nothing); and the "…".
+// one line, 38px wide each to fit a phone's third: Já vi (the eye in every
+// view since #1651; her Nota is the seal's), which "Desfazer" takes the
+// place of while there is something to take back; the bookmark, filled
+// while the film is on a list and the only mark of it (#1651: no seal on
+// the poster repeats it; a film only an imported list has keeps its
+// filled bookmark, which does nothing); and the "…".
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -63,18 +65,6 @@ export function SeenSeal({
   )
 }
 
-/** "Na minha lista" over the poster's other foot corner (#1043, #1297): a seal like
- * "Já vi", never a line that pushes the card's row down. The words are
- * for a screen reader; the bookmark is the mark. */
-function ListSeal() {
-  return (
-    <span className="absolute bottom-1.5 left-1.5 inline-flex items-center rounded-xs border border-line bg-raised p-1 text-brand-ink">
-      <Icon name="bookmark" size={12} filled />
-      <span className="sr-only">{GALLERY.onMyList}</span>
-    </span>
-  )
-}
-
 /** A film only an imported list has (#566): the menu says the service to
  * remove it at. */
 function ImportedList({ list }: { list: string | null }) {
@@ -93,8 +83,9 @@ const SLOT =
   'inline-flex h-11 w-9.5 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink'
 
 /** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
- * beside "Já vi", a toggle for her Lista do filmes. A film only an
- * imported list has gets none: the menu says where to take it off. */
+ * beside "Já vi", a toggle for her Lista do filmes, filled while on it.
+ * A film only an imported list has gets none: the menu says where to
+ * take it off. */
 function WantToWatch({
   list,
   rated,
@@ -106,27 +97,32 @@ function WantToWatch({
   rated: boolean
   onList?: () => void
 }) {
-  if (list !== null && list !== 'filmes')
-    // An imported list's film: the slot stays, the bookmark filled, and
-    // the "…" says where to take it off.
+  const on = list === 'filmes'
+  if ((list !== null && !on) || (on && !onList))
+    // An imported list's film, or hers before the script: the slot stays,
+    // the bookmark filled, the only mark of the list on the card (#1651),
+    // and the "…" says where to take an imported one off.
     return (
-      <span aria-hidden className={cx(SLOT, 'cursor-default text-fg-2')}>
+      <span className={cx(SLOT, 'cursor-default text-fg-2')}>
         <Icon name="bookmark" size={20} filled />
+        <span className="sr-only">{GALLERY.onMyList}</span>
       </span>
     )
   if (!onList) return null
-  const on = list === 'filmes'
   if (rated && !on) return null
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      aria-label={GALLERY.wantToWatch}
-      onClick={onList}
-      className={cx(SLOT, 'text-brand-ink')}
-    >
-      <Icon name="bookmark" size={20} filled={on} />
-    </button>
+    <>
+      <button
+        type="button"
+        aria-pressed={on}
+        aria-label={GALLERY.wantToWatch}
+        onClick={onList}
+        className={cx(SLOT, 'text-brand-ink')}
+      >
+        <Icon name="bookmark" size={20} filled={on} />
+      </button>
+      {on && <span className="sr-only">{GALLERY.onMyList}</span>}
+    </>
   )
 }
 
@@ -260,7 +256,7 @@ function Row({
             onClick={onSeen}
             className={cx(SLOT, mark === null ? 'text-fg-2' : 'text-fg')}
           >
-            <Icon name={mark === null ? 'eye' : 'check'} size={20} />
+            <Icon name="eye" size={20} />
           </button>
         )
       )}
@@ -339,7 +335,6 @@ export function GalleryPoster({
           {mark !== null && (
             <SeenSeal mark={mark}>{GALLERY.stamp(mark)}</SeenSeal>
           )}
-          {list !== null && <ListSeal />}
         </div>
         <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
           {film.title}

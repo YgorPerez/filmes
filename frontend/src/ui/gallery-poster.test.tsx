@@ -87,6 +87,21 @@ it('stamps the films she has seen, with the Nota', () => {
   )
 })
 
+it('draws Já vi the same on a film she rated and one she has not seen (#1651)', () => {
+  render(
+    <GalleryScreen
+      gallery={GALLERY}
+      search={{}}
+      sendSeen={vi.fn<(form: FormData) => Promise<SeenAnswer>>()}
+    />,
+  )
+  const drawing = (title: string) =>
+    seenButton(title).querySelector('svg')!.innerHTML
+
+  expect(drawing('O Farol de Areia')).toBe(drawing('As Horas Lentas'))
+  expect(drawing('Sal & Ferrugem')).toBe(drawing('As Horas Lentas'))
+})
+
 it('rates a film with one tap on the strip, stamps it, and Desfazer takes it back', async () => {
   const send = answering(
     { mark: 8, undo: ['seen:vistos:abc123abc123'] },
