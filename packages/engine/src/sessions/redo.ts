@@ -375,8 +375,6 @@ const prepareRedo = (
       newMood,
       bringBack: start.bringBack,
       newPanel,
-      // An edit of the Session keeps each Mantido at its own number.
-      preservePositions: start.expectedVersion !== undefined,
       nominations: start.nominations,
     })
     warnings.push(...prepared.warnings)
