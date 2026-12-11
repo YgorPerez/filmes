@@ -203,7 +203,6 @@ it('a flick casts a short drag; the same drag held still before it lifts does no
   finger('pointerDown', 200, 400, 2000)
   finger('pointerMove', 200, 360, 2030)
   finger('pointerUp', 200, 350, 2040)
-  fireEvent.click(screen.getByRole('button', { name: VOTES.again.no }))
   expect(posted()).toEqual([
     ['versao', '2'],
     ['nao', 'tt9000101'],
@@ -258,7 +257,6 @@ it('a Voto flies the card off its way and the next one comes from behind; the bu
   expect(behind().join()).toContain('Noite de Estreia')
 
   await user.click(screen.getByRole('button', { name: VOTES.like }))
-  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
   onFilm('Pequenos Milagres')
   expect(offBy().y).toBeLessThan(-window.innerHeight)
   // While it flies, nothing else answers.
@@ -964,7 +962,6 @@ it('Já vi, mas reveria in the sheet goes with her Voto; a vi on the film wins o
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   await user.click(sheetOf().getByRole('button', { name: REWATCH.sheet }))
   await user.click(sheetOf().getByRole('button', { name: VOTES.like }))
-  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
 
   expect(posted()).toEqual([
     ['versao', '2'],
@@ -979,13 +976,11 @@ it('★ and ↑ are vi e gostei, 👎 and ↓ vi e não gostei; the recap counts
   render(<VoteCards deck={DECK} action="/participar/votos" />)
 
   await user.click(screen.getByRole('button', { name: VOTES.like }))
-  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
   expect(screen.getByRole('status').textContent).toBe(
     VOTES.now(2, 3, 'Pequenos Milagres'),
   )
   await user.keyboard('{ArrowDown}')
   await user.keyboard('{ArrowUp}')
-  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
 
   expect(screen.getByRole('status').textContent).toBe(VOTES.end)
   expect(
@@ -1034,9 +1029,6 @@ it('a drag up is vi e gostei and down vi e não gostei, with their stickers', ()
   expect(screen.getByText(VOTES.stampLike, STAMP)).toBeTruthy()
   expect(card().style.transform).toBe('translate(0px, -60px) rotate(0deg)')
   fireEvent.pointerUp(card(), { clientX: 210, clientY: 250 })
-  // Vi e gostei asks first: the card waits where it was (#1100).
-  expect(card().style.transform).toBe('')
-  fireEvent.click(screen.getByRole('button', { name: VOTES.again.no }))
   fireEvent.transitionEnd(card())
 
   fireEvent.pointerDown(card(), { clientX: 200, clientY: 300 })
@@ -1052,36 +1044,25 @@ it('a drag up is vi e gostei and down vi e não gostei, with their stickers', ()
   ])
 })
 
-it('Vi e gostei asks "Veria de novo hoje?": Sim is her reveria and a sim, marked on the recap (#1100)', async () => {
+it('Vi e gostei records the Voto at once, as no rewatch; the reveria lives only in the sheet (#1510)', async () => {
   const user = userEvent.setup()
   render(<VoteCards deck={DECK} action="/participar/votos" />)
 
   await user.click(screen.getByRole('button', { name: VOTES.like }))
-  // The question takes the buttons' place and the focus; the card stays.
-  expect(document.activeElement?.textContent).toBe(VOTES.again.ask)
-  expect(screen.queryByRole('button', { name: VOTES.like })).toBeNull()
-  onFilm('O Farol de Areia')
-  // Voltar puts the buttons back, on the same card.
-  await user.click(screen.getByRole('button', { name: VOTES.again.cancel }))
-  onFilm('O Farol de Areia')
-
-  await user.keyboard('{ArrowUp}')
-  await user.click(screen.getByRole('button', { name: VOTES.again.yes }))
+  // No question in between: the next card is up.
   onFilm('Pequenos Milagres')
-  await user.click(screen.getByRole('button', { name: VOTES.like }))
-  await user.click(screen.getByRole('button', { name: VOTES.again.no }))
+  await user.keyboard('{ArrowUp}')
+  onFilm('Noite de Estreia')
   await user.click(screen.getByRole('button', { name: VOTES.no }))
 
   const row = (title: string) =>
     screen.getByRole('group', { name: VOTES.voteOn(title) }).parentElement!
-  expect(within(row('O Farol de Areia')).getByText(REWATCH.label)).toBeTruthy()
-  expect(within(row('Pequenos Milagres')).queryByText(REWATCH.label)).toBeNull()
+  expect(within(row('O Farol de Areia')).queryByText(REWATCH.label)).toBeNull()
   expect(posted()).toEqual([
     ['versao', '2'],
-    ['sim', 'tt9000101'],
+    ['gostei', 'tt9000101'],
     ['gostei', 'tt9000601'],
     ['nao', 'tt9000701'],
-    ['reveria', 'tt9000101'],
   ])
 })
 
@@ -1330,8 +1311,9 @@ it('a reload keeps her reveria with the Voto, as the recap showed it (#1211)', a
     <VoteCards deck={DECK} action="/participar/votos?sessao=s" draft={draft} />
   )
   const first = render(deck())
-  await user.click(screen.getByRole('button', { name: VOTES.like }))
-  await user.click(screen.getByRole('button', { name: VOTES.again.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  await user.click(sheetOf().getByRole('button', { name: REWATCH.sheet }))
+  await user.click(sheetOf().getByRole('button', { name: VOTES.yes }))
   first.unmount()
 
   render(deck())

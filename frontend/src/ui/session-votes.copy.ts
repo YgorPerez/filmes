@@ -19,14 +19,6 @@ export const VOTES = {
      * that starts with "Não" read as a negation (#967, #1037). */
     noDoes: 'Um não já tira o filme da noite, pra todo mundo.',
   },
-  /** Vi e gostei asks first whether she would watch it again tonight
-   * (#1100): Sim is her reveria and a sim (#401), the film stays. */
-  again: {
-    ask: 'Veria de novo hoje?',
-    yes: 'Sim, veria',
-    no: 'Não, já basta',
-    cancel: 'Voltar',
-  },
   /** Her own line on the guest's sheet, in place of "sem fato" (#1100). */
   unknownTaste: 'Ainda não sabemos do seu gosto',
   /** Opens the film's full sheet (#377): the card's "i" button and the

@@ -266,7 +266,9 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   await loginAs(page, email)
   const guide = page.getByRole('region', { name: 'Para começar', exact: true })
   await expect(guide).toBeVisible()
-  await expect(guide.getByRole('heading', { name: 'Meu gosto' })).toBeVisible()
+  await expect(
+    guide.getByRole('heading', { name: 'Traga o seu gosto' }),
+  ).toBeVisible()
   // Before her first Nota, the home is the guide alone (#1109).
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)

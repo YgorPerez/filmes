@@ -1,8 +1,8 @@
 import {
-  useCallback,
   useEffect,
   useEffectEvent,
   useId,
+  useReducer,
   useRef,
   useState,
 } from 'react'
@@ -31,35 +31,18 @@ import {
 // changes. Above the grid, "Sua escolha" with a badge to let each pick go. A film the search took and
 // the grid does not show comes first, with its title on the cover. It
 // needs the JavaScript: before it, "Parecido com" is the field of ids.
-// The grid asks the server only once its section comes near the screen
-// (#888): it is the end of the Painel, which a phone keeps in a closed
-// sheet, and the engine takes seconds to measure it.
+// The grid asks the server as soon as the form opens (#1507), not when
+// its step comes near the screen: the engine takes seconds to measure a
+// cold grid, and the Dono spends them on the first steps. The covers come
+// apart, a few per call, so the titles show while TMDB answers. The form
+// keeps each grid by Presentes and kind, and each cover, while the page
+// lives: back to Presentes already asked for, the grid is there at once.
 
-/** How near the screen the section is when the grid asks for its tiles. */
-const NEAR_SCREEN = '400px'
-
-/** Whether the element `watch` is given has come near the screen once:
- * true from the start where the browser cannot tell. */
-function useNearScreen() {
-  const [near, setNear] = useState(
-    () => typeof IntersectionObserver === 'undefined',
-  )
-  const watch = useCallback((element: HTMLElement | null) => {
-    if (element === null || typeof IntersectionObserver === 'undefined')
-      return undefined
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        observer.disconnect()
-        setNear(true)
-      },
-      { rootMargin: NEAR_SCREEN },
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-  return { near, watch }
-}
+/** How many covers one call asks for: a phone's first row and a piece of
+ * the next, so the first covers do not wait for the last. */
+const COVERS_PER_CALL = 6
+/** How many grids the form keeps, the least recently shown going first. */
+const GRIDS_KEPT = 12
 
 /** The picks' label, as the search writes it: "Title (year)". */
 const tileLabel = (tile: Pick<GridTile, 'title' | 'year'>) =>
@@ -99,44 +82,146 @@ type Kind = 'film' | 'show'
 /** The kind as the server functions take it: nothing for films. */
 const kindParam = (kind: Kind) => (kind === 'show' ? { kind } : {})
 
+/** A grid as the server answered it: its tiles, or refused. */
+type Grid = Loaded | 'refused'
+
 /** The grid as the server answered it for the Presentes and kind `key`. */
-type Answered = { key: string; grid: Loaded | 'refused' }
+type Answered = { key: string; grid: Grid }
+
+/** An answer asked for, and what it was once it came. */
+type Kept<A> = { readonly asked: Promise<A>; value?: A }
+
+/** What the form keeps of the server's answers while the page lives: the
+ * grids by Presentes and kind, the covers by film. A refused or failed
+ * answer is not kept: the next time asks again. */
+type Memory = {
+  readonly grids: Map<string, Kept<Grid>>
+  readonly covers: Map<string, Kept<string | null>>
+}
+
+const memories = new WeakMap<SeedLoaders, Memory>()
+
+const memoryOf = (loaders: SeedLoaders): Memory => {
+  const kept = memories.get(loaders)
+  if (kept !== undefined) return kept
+  const memory: Memory = { grids: new Map(), covers: new Map() }
+  memories.set(loaders, memory)
+  return memory
+}
+
+/** The grid for `key`, kept or asked for now. */
+function rememberedGrid(
+  loaders: SeedLoaders,
+  key: string,
+  request: Parameters<SeedLoaders['grid']>[0],
+): Promise<Grid> {
+  const { grids } = memoryOf(loaders)
+  const kept = grids.get(key)
+  if (kept !== undefined) {
+    grids.delete(key)
+    grids.set(key, kept)
+    return kept.asked
+  }
+  const asked = loaders.grid(request).then(
+    (answer): Grid => ('tiles' in answer ? answer : 'refused'),
+    (): Grid => 'refused',
+  )
+  const entry: Kept<Grid> = { asked }
+  grids.set(key, entry)
+  for (const oldest of grids.keys()) {
+    if (grids.size <= GRIDS_KEPT) break
+    grids.delete(oldest)
+  }
+  return asked.then((grid) => {
+    if (grid === 'refused') {
+      if (grids.get(key) === entry) grids.delete(key)
+    } else entry.value = grid
+    return grid
+  })
+}
+
+/** The covers of `films` not yet kept or asked for, `COVERS_PER_CALL` per
+ * call; `came` hears of each call's covers as they come. */
+function rememberCovers(
+  loaders: SeedLoaders,
+  films: readonly string[],
+  came: () => void,
+) {
+  const { covers } = memoryOf(loaders)
+  const missing = films.filter((id) => !covers.has(id))
+  for (let at = 0; at < missing.length; at += COVERS_PER_CALL) {
+    const chunk = missing.slice(at, at + COVERS_PER_CALL)
+    const asked = loaders.covers({ films: chunk }).catch(() => null)
+    for (const id of chunk) {
+      const entry: Kept<string | null> = {
+        asked: asked.then((posters) => {
+          if (posters === null) covers.delete(id)
+          else entry.value = posters[id] ?? null
+          return entry.value ?? null
+        }),
+      }
+      covers.set(id, entry)
+    }
+  }
+  for (const id of films) void covers.get(id)?.asked.then(came)
+}
+
+/** A tile with the cover kept for it, when it came without one. */
+const withKeptCover = (memory: Memory, tile: GridTile): GridTile => {
+  const poster = tile.poster ?? memory.covers.get(tile.id)?.value ?? null
+  return poster === tile.poster ? tile : { ...tile, poster }
+}
 
 /** The grid for the Presentes `attendees`, the picks `chosen` first,
- * loaded again when the Presentes change (null while it loads); and the
- * tiles already opened, which start again with each grid. */
+ * loaded again when the Presentes change (null while it loads), each
+ * tile with its cover as it comes; and the tiles already opened, which
+ * start again with each grid. */
 function useLoaded(
   attendees: readonly string[],
   chosen: readonly ChosenFilm[],
   loaders: SeedLoaders,
   kind: Kind,
-  near: boolean,
 ) {
   const [answered, setAnswered] = useState<Answered | null>(null)
+  const [, coversCame] = useReducer((n: number) => n + 1, 0)
   const expanded = useRef(new Set<string>())
   const people = attendees.join(',')
   const key = people === '' ? '' : `${kind}:${people}`
   const picks = useEffectEvent(() => chosen.slice(0, 5).map((film) => film.id))
   useEffect(() => {
-    if (key === '' || !near) return
+    if (key === '') return
     const stale = new AbortController()
-    const show = (grid: Answered['grid']) => {
+    const [asked = 'film', names = ''] = key.split(':')
+    void rememberedGrid(loaders, key, {
+      attendees: names.split(','),
+      picked: picks(),
+      ...kindParam(asked as Kind),
+    }).then((grid) => {
       if (stale.signal.aborted) return
       expanded.current = new Set()
       setAnswered({ key, grid })
-    }
-    const [asked = 'film', names = ''] = key.split(':')
-    loaders
-      .grid({
-        attendees: names.split(','),
-        picked: picks(),
-        ...kindParam(asked as Kind),
-      })
-      .then((answer) => show('tiles' in answer ? answer : 'refused'))
-      .catch(() => show('refused'))
+      if (grid === 'refused') return
+      const bare = grid.tiles.filter((tile) => tile.poster === null)
+      rememberCovers(
+        loaders,
+        bare.map((tile) => tile.id),
+        () => !stale.signal.aborted && coversCame(),
+      )
+    })
     return () => stale.abort()
-  }, [key, loaders, near])
-  const loaded = answered?.key === key ? answered.grid : null
+  }, [key, loaders])
+  const memory = memoryOf(loaders)
+  const grid =
+    answered?.key === key
+      ? answered.grid
+      : (memory.grids.get(key)?.value ?? null)
+  const loaded =
+    grid === null || grid === 'refused'
+      ? grid
+      : {
+          ...grid,
+          tiles: grid.tiles.map((tile) => withKeptCover(memory, tile)),
+        }
   const setTiles = (tiles: (now: readonly GridTile[]) => GridTile[]) =>
     setAnswered((now) =>
       now && typeof now.grid === 'object'
@@ -175,13 +260,11 @@ export function useSeedGrid({
   loaders,
   kind = 'film',
 }: SeedGridAsk) {
-  const { near, watch } = useNearScreen()
   const { loaded, setTiles, key, expanded } = useLoaded(
     attendees,
     chosen,
     loaders,
     kind,
-    near,
   )
   const tiles = typeof loaded === 'object' && loaded ? loaded.tiles : []
   const maxPicks = typeof loaded === 'object' && loaded ? loaded.maxPicks : 5
@@ -219,7 +302,6 @@ export function useSeedGrid({
     solo: attendees.length === 1,
     onToggle,
     onRemove: drop,
-    watch,
   }
 }
 
@@ -360,7 +442,6 @@ export function SeedGrid({
   maxPicks,
   onToggle,
   onRemove,
-  watch,
   kind,
   solo = false,
 }: Omit<ReturnType<typeof useSeedGrid>, 'solo'> & {
@@ -372,7 +453,7 @@ export function SeedGrid({
   const picked = new Set(chosen.map((film) => film.id))
   const full = chosen.length >= maxPicks
   return (
-    <section ref={watch} aria-labelledby={heading}>
+    <section aria-labelledby={heading}>
       <Carousel>
         <div className="flex flex-col gap-lg">
           <div className="flex items-start justify-between gap-md">

@@ -160,15 +160,26 @@ export const LatestSessionNothing: Story = {
   },
 }
 
-/** The guide, the first visit's whole home (#1109): Meu gosto alone, its
- * one call to action; the connector waits in Meu gosto (#1223). */
+/** The guide, the first visit's whole home (#1109): "Traga o seu gosto",
+ * one card per source, then the rating mode (#1512); the connector waits
+ * in Meu gosto (#1223). */
 export const GuideFromZero: Story = {
   render: () => (
     <Guide setup={setupOf({}, 0)} person="bruno" mcpUrl={MCP_URL} />
   ),
   play: async ({ canvasElement }) => {
     const guide = within(canvasElement)
-    await expect(guide.getByText('Leva uns 2 minutos.')).toBeVisible()
+    await expect(
+      guide.getByRole('heading', { name: /Traga o seu gosto/ }),
+    ).toBeVisible()
+    const sources = within(guide.getByRole('list', { name: 'De onde trazer' }))
+    await expect(sources.getAllByRole('link')).toHaveLength(7)
+    await expect(
+      sources.getByRole('link', { name: /Netflix/ }),
+    ).toHaveAttribute('href', '/meu-gosto/importar?fonte=netflix')
+    await expect(
+      guide.getByRole('link', { name: 'Avaliar o que já vi' }),
+    ).toBeVisible()
     await expect(guide.queryByText('Conector no Claude')).toBeNull()
   },
 }
