@@ -1,3 +1,4 @@
+import { isRedirect } from '@tanstack/react-router'
 import { describe, expect, it } from 'vite-plus/test'
 import { Route as Send } from '#/routes/notas/enviar'
 import { Route as Screen } from '#/routes/_owner/meu-gosto/notas'
@@ -19,6 +20,25 @@ describe('the rating screen routes', () => {
       buscar: undefined,
       filme: undefined,
     })
+  })
+
+  it('sends Dar notas with no film nor search to the rating mode (#1508)', () => {
+    const beforeLoad = Screen.options.beforeLoad as (ctx: {
+      search: Record<string, unknown>
+    }) => unknown
+    const target = (search: Record<string, unknown>) => {
+      try {
+        beforeLoad({ search })
+      } catch (thrown) {
+        if (isRedirect(thrown)) return thrown.options.href
+        throw thrown
+      }
+      return null
+    }
+    expect(target({})).toBe('/galeria/avaliar')
+    expect(target({ feito: 2 })).toBe('/galeria/avaliar?feito=2')
+    expect(target({ filme: 'tt9000102' })).toBeNull()
+    expect(target({ buscar: 'mare' })).toBeNull()
   })
 
   it('sends Pronto with no Dono session to the login', async () => {

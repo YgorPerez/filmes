@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RATINGS_PATH, SHELVES_NOW_PATH } from '#/content/paths'
+import { RATING_MODE_PATH } from '#/content/gallery-rating'
+import { SHELVES_NOW_PATH } from '#/content/paths'
 import { filmPath } from '#/content/releases-address'
 import { ROW_MAX, shelfPath } from '#/content/shelf-address'
 import type {
@@ -73,7 +74,10 @@ function NoShelf({
       <p className="text-body-m text-pretty text-fg-2">
         {SHELVES.few(goal?.ratings ?? null, goal?.needed ?? null)}
       </p>
-      <a href={RATINGS_PATH} className={buttonClass({ variant: 'secondary' })}>
+      <a
+        href={RATING_MODE_PATH}
+        className={buttonClass({ variant: 'secondary' })}
+      >
         {SHELVES.rate}
       </a>
     </section>

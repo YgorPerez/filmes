@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
-import { importsPath, RATINGS_PATH } from '#/content/paths'
+import { importsPath } from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
@@ -636,8 +636,8 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
   )
 }
 
-/** Where her Notas get done: below the ruler's minimum, the Galeria's
- * rating mode (#571); else the rating screen. `lead`: the page's one
+/** Where her Notas get done: the Galeria's rating mode, Dar notas
+ * (#571, #1508); the words say whether she is below the minimum. `lead`: the page's one
  * velvet button, on the first visit (#1109). */
 function RateLink({
   fewRatings,
@@ -649,7 +649,7 @@ function RateLink({
   const { taste } = HOME.guide.steps
   return (
     <a
-      href={fewRatings ? RATING_MODE_PATH : RATINGS_PATH}
+      href={RATING_MODE_PATH}
       className={
         lead
           ? buttonClass({ size: 'lg', className: PAGE_ACTION })

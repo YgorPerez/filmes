@@ -273,13 +273,13 @@ describe('Home, the latest Sessão, its date and what comes next', () => {
 
 // Home, the setup guide:
 
-it('sends the first visit below the minimum of the ruler to the rating mode, and from it on to Dar notas (#571)', () => {
+it('sends the first visit below the minimum of the ruler to the rating mode, and from it on to Dar notas, the same page (#571, #1508)', () => {
   show(guiding({}, 0))
   expect(href(HOME.guide.steps.taste.ratingMode)).toBe('/galeria/avaliar')
   expect(screen.queryByRole('link', { name: 'Dar notas' })).toBeNull()
   cleanup()
   show(guiding({}, 0, false))
-  expect(href('Dar notas')).toBe('/meu-gosto/notas')
+  expect(href('Dar notas')).toBe('/galeria/avaliar')
   expect(
     screen.queryByRole('link', { name: HOME.guide.steps.taste.ratingMode }),
   ).toBeNull()

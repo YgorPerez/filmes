@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
 import {
-  GALLERY_SORTS,
   filtersOn,
   galleryHref,
   gallerySearch,
@@ -11,7 +10,7 @@ import {
 import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilterBar } from './gallery-filter-bar'
-import { QuickMenu } from './gallery-quick-filters'
+import { GallerySortMenu } from './gallery-quick-filters'
 import { GalleryShelves } from './gallery-shelves'
 import { GalleryTitleSearch } from './gallery-title-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
@@ -329,32 +328,6 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
   )
 }
 
-/** "Ordenar: Mais votados" beside the count (#1478): a menu of links. */
-function SortMenu({
-  search,
-  go,
-}: {
-  search: GallerySearch
-  go?: (next: GallerySearch) => void
-}) {
-  const now = search.ordem ?? 'votos'
-  const { ordem: _o, ...rest } = search
-  return (
-    <QuickMenu
-      name={GALLERY.sort}
-      single
-      words={GALLERY.sortBy(GALLERY.sorts[now])}
-      go={go}
-      choices={GALLERY_SORTS.map((sort) => ({
-        key: sort,
-        label: GALLERY.sorts[sort],
-        on: sort === now,
-        next: sort === 'votos' ? rest : { ...rest, ordem: sort },
-      }))}
-    />
-  )
-}
-
 /** Dar notas (#1478): the rating mode of the same filters. */
 function RateLink({ search }: { search: GallerySearch }) {
   const { visto: _v, ...filters } = search
@@ -495,7 +468,7 @@ function Results({
       <PeopleRow people={gallery.people} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <CountBar gallery={gallery} search={search} />
-        <SortMenu search={search} go={go} />
+        <GallerySortMenu search={search} go={go} />
         <RateLink search={search} />
       </div>
       <Warnings warnings={gallery.warnings ?? []} />

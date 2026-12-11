@@ -1,10 +1,12 @@
 // The Galeria's rating mode (#569): a Pessoa with no Nota yet, the strip a
-// tap opens, twelve films in the draft, and the page after Pronto.
+// tap opens, twelve films in the draft, the page after Pronto, and the
+// Sagas shelf (#1508).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { GALLERY_PAGE } from './gallery.fixture'
 import { GalleryRatingScreen } from './gallery-rating'
+import { SagaPicker } from './saga-picker'
 
 const ALEX: RatingModeView = {
   kind: 'page',
@@ -107,6 +109,36 @@ export const AfterPronto: Story = {
     await expect(
       page.getByText('Mais 14 notas e a gente começa a acertar'),
     ).toBeVisible()
+  },
+}
+
+/** The Sagas shelf on (#1508): "Já vi a saga inteira" in place of the
+ * grid, under the same search, shelves and quick filters. */
+export const SagasShelf: Story = {
+  args: {
+    search: { pessoa: 'alex', sagas: 'sim' },
+    sagas: (
+      <SagaPicker
+        sagas={[
+          { id: 'Q1', label: 'Trilogia da Fronteira', films: 3, poster: null },
+          { id: 'Q2', label: 'Trilogia do Cais', films: 4, poster: null },
+        ]}
+        readers={{ search: async () => [], films: async () => null }}
+        action="/sagas/enviar?pessoa=alex"
+        name="Alex"
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: 'Já vi a saga inteira' }),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: /Sagas/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(page.queryByRole('list', { name: 'Filmes' })).toBeNull()
   },
 }
 
