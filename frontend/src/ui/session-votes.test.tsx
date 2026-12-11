@@ -878,7 +878,8 @@ it('a tap on the card opens the film’s whole page, with only her own Evidence 
   )
   // Hers alone: no tabs.
   expect(people.queryByRole('tablist')).toBeNull()
-  const why = within(people.getByRole('list', { name: 'Por que' }))
+  // Grouped by elo (#1591).
+  const why = within(people.getByRole('list', { name: 'Direção · 1' }))
   expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     'deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
   ])
@@ -900,8 +901,9 @@ it('the Dono’s sheet has a tab per Presente with each one’s Evidence and Not
   const tabs = people.getAllByRole('tab')
   expect(tabs.map((tab) => tab.textContent)).toEqual(['Você', 'Iara', 'Quim'])
   expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
+  // Every line of the tab, whatever elo groups it (#1591).
   const lines = () =>
-    within(people.getByRole('list', { name: 'Por que' }))
+    within(people.getByRole('tabpanel'))
       .getAllByRole('listitem')
       .map((li) => li.textContent)
   expect(lines()).toEqual([
