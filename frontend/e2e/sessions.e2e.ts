@@ -657,7 +657,7 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await ask(page)
   await expect(page.getByRole('alert')).toContainText('Parecido com')
   // The refusal is of the Parecido: the form comes back on that step.
-  await page.getByRole('button', { name: 'Tirar tt0000001' }).click()
+  await page.getByRole('button', { name: 'Desmarcar tt0000001' }).click()
 
   await callPresente(page, 'Quim')
   await toStep(page, 'grupo')
