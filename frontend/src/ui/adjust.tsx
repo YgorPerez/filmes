@@ -1,4 +1,11 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   SESSION_PARAMS,
   listFieldsOf,
@@ -133,14 +140,19 @@ export function useRequestFilters({
   const attach = useCallback((node: HTMLElement | null) => {
     form.current = node?.closest('form') ?? null
   }, [])
-  const all = namedGroups(
-    lists ? listGroups(lists, state, learned) : [],
-    moods,
-  )
+  const all = namedGroups(lists ? listGroups(lists, state, learned) : [], moods)
   const apply = (next: FilterState) => {
     setState(next)
     if (form.current !== null) onChange?.(formDataWith(form.current, next))
   }
+  // The hidden fields come with the hydration: the form's data is read
+  // again once they are there, or the summary misses what a link asked.
+  const changed = useRef(onChange)
+  changed.current = onChange
+  useEffect(() => {
+    if (live && lists && form.current !== null)
+      changed.current?.(new FormData(form.current))
+  }, [live, lists])
   const decades: DecadeBinding = {
     chosen: chosenDecades(state),
     choose: (chosen) => apply(withDecades(state, chosen)),

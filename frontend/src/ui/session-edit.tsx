@@ -670,7 +670,10 @@ function EditFields({
   const asked = page.fields
   const { panel, films, similarLabels, now, base } = useAsked(page, data)
   const lines = useLines(page, data, similarLabels, {
-    panel: movedSteps(withListSize(page.sliders, listSizeOf(data)), panel.steps),
+    panel: movedSteps(
+      withListSize(page.sliders, listSizeOf(data)),
+      panel.steps,
+    ),
     tags: tagsSummary(panel.chips.chips),
   })
   const filters = useRequestFilters({

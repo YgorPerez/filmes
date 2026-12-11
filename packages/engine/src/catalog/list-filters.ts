@@ -128,9 +128,9 @@ export const isEmptyListFilters = (filters: ListFilters | undefined) =>
   (filters.topRated !== true &&
     filters.maxAgeRating === undefined &&
     LIST_FILTER_FIELDS.every(
-    (field) =>
-      valuesOf(filters.include, field).length === 0 &&
-      valuesOf(filters.exclude, field).length === 0,
+      (field) =>
+        valuesOf(filters.include, field).length === 0 &&
+        valuesOf(filters.exclude, field).length === 0,
     ))
 
 /** Whether a service is asked, on either side. */

@@ -240,7 +240,10 @@ export const SESSION_OFFERS = {
   gratis: 'free',
   aluguel: 'rent',
   compra: 'buy',
-} as const satisfies Record<string, NonNullable<ListFilters['offerTypes']>[number]>
+} as const satisfies Record<
+  string,
+  NonNullable<ListFilters['offerTypes']>[number]
+>
 
 export type SessionOffer = keyof typeof SESSION_OFFERS
 
