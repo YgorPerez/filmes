@@ -564,6 +564,63 @@ const sessionIdOf =
           return reused?.id ?? (yield* nextSessionId(db, attendees))
         })
 
+/** The request `given` with its Casa (#489), the Casa's Coleção (#656)
+ * and the child among the Presentes (#1116), read from `front`, the open
+ * Session's, which a redo reads when not given. */
+const householdRequest = (
+  given: RecommendSessionRequest,
+  front?: YamlMapping,
+) =>
+  Effect.gen(function* () {
+    const fromHousehold = yield* withHousehold(given)
+    const { household } = fromHousehold
+    const request = yield* withPresentChild(
+      yield* withHouseholdCollection(fromHousehold.request, household?.slug),
+      front ??
+        (given.session ? yield* openSessionFront(given.session) : undefined),
+    )
+    return { household, request }
+  })
+
+type SessionAsk = Effect.Success<ReturnType<typeof sessionRequest>>
+
+/** The ranked list of the request the Session asks, with the Session an
+ * open repeats (#547), if any. */
+const rankingOf = (
+  ask: Pick<
+    SessionAsk,
+    'asking' | 'asked' | 'regenerate' | 'refillMoods' | 'refillOnly'
+  >,
+  household: string | undefined,
+  count: number,
+  session: string | undefined,
+) =>
+  Effect.gen(function* () {
+    const { asking, asked, regenerate, refillMoods, refillOnly } = ask
+    // An open that repeats a Session returns it (#547), so it draws as
+    // that Session did.
+    let reused: ReusedSession | undefined
+    // The Aposta's draws come from the Session id (#178).
+    const ranked = yield* rankRequest(
+      {
+        ...asking,
+        // The Casa by its slug; a redo carries its Session's.
+        ...(household !== undefined && { household }),
+        ...(refillMoods !== undefined && { refillMoods }),
+        relax: true,
+        directorCap: true,
+        recordRemoved: true,
+      },
+      count,
+      refillOnly === undefined ? asked : [...asked, ...refillOnly],
+      regenerate,
+      sessionIdOf(session, asking, (found) => {
+        reused = found
+      }),
+    )
+    return { ranked, reused: reused as ReusedSession | undefined }
+  })
+
 /** The Recomendação of `given` before anything is written: the request as
  * the Session reads it and the ranked list. A new Session reads the
  * Presentes' Trakt first (#269), but not in a dry run (`dry`), which writes
@@ -575,12 +632,7 @@ const rankInSession = (
   dry: boolean,
 ) =>
   Effect.gen(function* () {
-    const fromHousehold = yield* withHousehold(given)
-    const { household } = fromHousehold
-    const request = yield* withPresentChild(
-      yield* withHouseholdCollection(fromHousehold.request, household?.slug),
-      given.session ? yield* openSessionFront(given.session) : undefined,
-    )
+    const { household, request } = yield* householdRequest(given)
     const requested = yield* requestCount(request)
     const { keep, session } = yield* checkSessionRequest(request)
     if (dry && session !== undefined)
@@ -591,63 +643,41 @@ const rankInSession = (
     const { today } = yield* Run
     const synced =
       session === undefined && !dry
-        ? yield* syncAttendeesTrakt(
-            request.attendees ?? [],
-            yield* authorFor((yield* Owner) ?? undefined),
-          )
+        ? yield* syncedTrakt(request.attendees ?? [])
         : []
-    const {
-      asking,
-      asked,
-      regenerate,
-      warnings,
-      refillMoods,
-      refillOnly,
-      nominations,
-    } = yield* sessionRequest(request, session, keep, expectedVersion, today)
-    const count = asking.count ?? requested
-    const ranking = Effect.gen(function* () {
-      // An open that repeats a Session returns it (#547), so it draws as
-      // that Session did.
-      let reused: ReusedSession | undefined
-      // The Aposta's draws come from the Session id (#178).
-      const ranked = yield* rankRequest(
-        {
-          ...asking,
-          // The Casa by its slug; a redo carries its Session's.
-          ...(household !== undefined && { household: household.slug }),
-          ...(refillMoods !== undefined && { refillMoods }),
-          relax: true,
-          directorCap: true,
-          recordRemoved: true,
-        },
-        count,
-        refillOnly === undefined ? asked : [...asked, ...refillOnly],
-        regenerate,
-        sessionIdOf(session, asking, (found) => {
-          reused = found
-        }),
-      )
-      return { ranked, reused: reused as ReusedSession | undefined }
-    })
+    const ask = yield* sessionRequest(
+      request,
+      session,
+      keep,
+      expectedVersion,
+      today,
+    )
+    const count = ask.asking.count ?? requested
+    const ranking = rankingOf(ask, household?.slug, count, session)
     const { ranked, reused } =
       session === undefined
         ? yield* sharedRead('openSession', request, ranking)
         : yield* ranking
     return {
+      ...ask,
       request,
       household,
       session,
       synced,
-      asking,
-      asked,
-      regenerate,
-      warnings,
-      nominations,
       count,
       ranked,
       reused,
     }
+  })
+
+/** The warnings of reading the Presentes' Trakt before a new Session
+ * (#269), signed by the Dono logado. */
+const syncedTrakt = (attendees: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    return yield* syncAttendeesTrakt(
+      attendees,
+      yield* authorFor((yield* Owner) ?? undefined),
+    )
   })
 
 /** `recomendar`: the Recomendação, and the Session it opens or, with
@@ -828,14 +858,12 @@ export const nominationRefusalsFor = (
     const [first] = films
     if (first === undefined) return []
     const base = yield* sessionRedoRequest(id)
-    const fromHousehold = yield* withHousehold({
-      ...base,
-      keep: shownFilms(currentVersion(front)).map((film) => film.id),
-      nominate: { person, film: first },
-    })
-    const { household } = fromHousehold
-    const request = yield* withPresentChild(
-      yield* withHouseholdCollection(fromHousehold.request, household?.slug),
+    const { household, request } = yield* householdRequest(
+      {
+        ...base,
+        keep: shownFilms(currentVersion(front)).map((film) => film.id),
+        nominate: { person, film: first },
+      },
       front,
     )
     const requested = yield* requestCount(request)
