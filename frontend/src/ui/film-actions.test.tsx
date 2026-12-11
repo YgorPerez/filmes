@@ -114,7 +114,9 @@ describe('FilmActions', () => {
     // Nothing to say why before a Nota.
     expect(screen.queryByRole('radiogroup')).toBeNull()
   })
+})
 
+describe('FilmActions, second part', () => {
   it('after a low Nota asks why alone, "contra" first, and the Veto only after "Agora não" (#1542, #1592)', () => {
     render(<FilmScreen page={FILM_PAGE_RATED_LOW} notice="nota" />)
     const sheet = screen.getByRole('dialog', {
@@ -162,7 +164,9 @@ describe('FilmActions', () => {
       screen.queryByRole('textbox', { name: /O que você acha deste filme/ }),
     ).toBeNull()
   })
+})
 
+describe('FilmActions, third part', () => {
   it('offers Nunca mais under what she said, after a low Nota (#1592)', () => {
     render(
       <FilmScreen
@@ -212,7 +216,9 @@ describe('FilmActions', () => {
       actions().queryByRole('button', { name: FILM_ACTIONS.unwant }),
     ).toBeNull()
   })
+})
 
+describe('FilmActions, fourth part', () => {
   it('speaks of a series on a show’s page, with no Letterboxd (#930)', () => {
     // Rated: what she says of it sits under her Nota (#1542).
     render(

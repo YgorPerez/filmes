@@ -105,7 +105,9 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
     expect(came).toMatchObject({ screen: 'cards', person: 'iara' })
     expect(loading(came)).toBe(false)
   })
+})
 
+describe('the same-phone swipe’s turns (#1482, #1530), second part', () => {
   it('the server skipped the one the hand-off named: it names whoever was dealt (#1584)', () => {
     const three = ['bruno', 'iara', 'quim']
     const first = dealt(startTurns(three), deal('bruno', [f('tt1')]))
@@ -159,7 +161,9 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
       film: { id: 'tt2' },
     })
   })
+})
 
+describe('the same-phone swipe’s turns (#1482, #1530), third part', () => {
   it('only nãos: she goes again, on a batch of 5, with no hand-off', () => {
     const turns = dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')]))
     const played = play(turns, ['no'])
@@ -212,7 +216,9 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
     expect(undoneNo(back)).toBe('tt1')
     expect(undoneNo(undo(back))).toBeNull()
   })
+})
 
+describe('the same-phone swipe’s turns (#1482, #1530), fourth part', () => {
   it('skips who is not here and asks for the next one', () => {
     const handoff = dealt(
       { ...startTurns(PEOPLE), person: 'bruno' },

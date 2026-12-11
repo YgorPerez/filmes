@@ -319,7 +319,9 @@ describe('the filter row (#1582)', () => {
       }),
     )
   })
+})
 
+describe('the filter row (#1582), second part', () => {
   it('a pick still goes to Parecido and opens 3 after it with a filter on', async () => {
     render(<Held lists={SEED_LISTS} startFilters={{ seen: 'seen' }} />)
     await userEvent.click(
@@ -370,7 +372,9 @@ describe('the filter row (#1582)', () => {
       within(seen).getByRole('link', { name: GALLERY.seenYes }),
     ).toHaveProperty('ariaCurrent', 'true')
   })
+})
 
+describe('the filter row (#1582), third part', () => {
   it('says so when no film passes', async () => {
     const loaders = {
       ...spied(),

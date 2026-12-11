@@ -160,7 +160,9 @@ describe('the twelve steps, the filters and the Painel (#1531)', () => {
       }),
     ).toBeTruthy()
   })
+})
 
+describe('the twelve steps, the filters and the Painel (#1531), second part', () => {
   it('leaves Novo ↔ Clássico out of the Painel, and keeps a step a draft had', () => {
     render(
       <NewSession

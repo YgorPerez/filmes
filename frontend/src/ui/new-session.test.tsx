@@ -49,7 +49,9 @@ describe('the Nova Sessão form, what it posts', () => {
       ok: { attendees: ['bruno'], rule: 'default', moods: [], kind: 'show' },
     })
   })
+})
 
+describe('the Nova Sessão form, what it posts, second part', () => {
   it('posts the Presentes, the Regra, the Climas and every Restrição', async () => {
     const { user, form } = show()
     await call(user, 'Iara')
@@ -128,7 +130,9 @@ describe('the Nova Sessão form, what it posts', () => {
       },
     })
   })
+})
 
+describe('the Nova Sessão form, what it posts, third part', () => {
   it('offers the Nota mínima from 7,5 to 9,5 and says it on the bar', async () => {
     const { user } = show()
     await goTo(user, 'limites')
@@ -148,7 +152,9 @@ describe('the Nova Sessão form, what it posts', () => {
       screen.getByRole('button', { name: /^Limites: .*nota 8,5\+/ }),
     ).toBeTruthy()
   })
+})
 
+describe('the Nova Sessão form, what it posts, fourth part', () => {
   it('takes decades in or out, the Galeria’s three-state chips, and three taps back to normal (#1506, #1556, #1579)', async () => {
     const { user, form } = show()
     // In Gênero e época (#1531), out of the Limites.
@@ -206,7 +212,9 @@ describe('the Nova Sessão form, what it posts', () => {
       (posted(form) as { ok: { filters?: unknown } }).ok.filters,
     ).toBeUndefined()
   })
+})
 
+describe('the Nova Sessão form, what it posts, fifth part', () => {
   it('comes open with a Nota mínima or votes asked, and keeps an odd vote count', () => {
     render(
       <NewSession

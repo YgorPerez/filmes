@@ -79,7 +79,9 @@ describe('design system pieces', () => {
     expect(screen.getByText('Parasita')).toBeTruthy()
     expect(formatNota(8)).toBe('8,0')
   })
+})
 
+describe('design system pieces, second part', () => {
   it('shows a card with its seal, and its skeleton', () => {
     render(
       <PosterCard
@@ -117,7 +119,9 @@ describe('design system pieces', () => {
     expect(screen.getByText('IMDb')).toBeTruthy()
     render(<FilmHeaderSkeleton />)
   })
+})
 
+describe('design system pieces, third part', () => {
   it('describes a field by its hint, or by its error', () => {
     render(<TextField label="Nome" hint="Até 100 letras." />)
     const field = screen.getByRole('textbox', { name: 'Nome' })
@@ -167,7 +171,9 @@ describe('design system pieces', () => {
     expect(onAction).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
   })
+})
 
+describe('design system pieces, fourth part', () => {
   it('closes the toast by itself, held while the focus is in it (#1043)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -213,7 +219,9 @@ describe('design system pieces', () => {
       vi.useRealTimers()
     }
   })
+})
 
+describe('design system pieces, fifth part', () => {
   it('closes a sheet on Esc and on a tap in the dimmed room, not inside', () => {
     const onClose = vi.fn<() => void>()
     render(
@@ -266,7 +274,9 @@ describe('design system pieces', () => {
     const dialog = screen.getByRole('dialog', { hidden: true })
     expect(dialog.contains(document.activeElement)).toBe(true)
   })
+})
 
+describe('design system pieces, sixth part', () => {
   it('gives the focus back to what opened it once it closes (#1342)', () => {
     const sheet = (open: boolean) => (
       <>

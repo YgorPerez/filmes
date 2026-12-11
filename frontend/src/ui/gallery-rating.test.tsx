@@ -91,7 +91,9 @@ describe('GalleryRatingScreen', () => {
       screen.getByText('Mais filtros', { selector: 'summary' }),
     ).toBeTruthy()
   })
+})
 
+describe('GalleryRatingScreen, second part', () => {
   it('starts with the folded "Trazer de outro site" while she has no Nota nor import, and is a line after (#1538, #1596)', () => {
     const { rerender } = render(
       <GalleryRatingScreen
@@ -138,7 +140,9 @@ describe('GalleryRatingScreen', () => {
     expect(screen.getByText('22 filmes da saga a gravar')).toBeTruthy()
     expect(screen.queryByText('Nenhuma nota a gravar')).toBeNull()
   })
+})
 
+describe('GalleryRatingScreen, third part', () => {
   it('rates by tap and by the digits, and Pronto posts the draft with the page’s query', async () => {
     render(
       <GalleryRatingScreen
@@ -228,7 +232,9 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
     )
     expect(poster('Pequenos Milagres (2019)')).toBeTruthy()
   })
+})
 
+describe('GalleryRatingScreen: “Não vi” and leaving, second part', () => {
   it('asks before the page goes away with a draft, and not once Pronto is on its way', async () => {
     const onUnsaved = vi.fn<(unsaved: boolean) => void>()
     render(
@@ -312,7 +318,9 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       'Um dos filmes não está no Catálogo. Nada foi salvo.',
     )
   })
+})
 
+describe('GalleryRatingScreen: answers and refusals, second part', () => {
   it('rates for herself, and the filters stay on the rating mode', async () => {
     const more = vi.fn<() => void>()
     render(
@@ -364,7 +372,9 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Mais filmes' }))
     expect(more).toHaveBeenCalled()
   })
+})
 
+describe('GalleryRatingScreen: answers and refusals, third part', () => {
   it('opens the Sagas shelf in place of the grid (#1508)', () => {
     render(
       <GalleryRatingScreen
