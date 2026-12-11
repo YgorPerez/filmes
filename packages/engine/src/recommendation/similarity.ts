@@ -20,6 +20,8 @@
 //   rarity over the films with keywords (IDF: ln(films / films with it));
 // - tmdb_recommendations: reciprocal rank in the TMDB list, only when
 //   neither film appears in the MovieLens neighbourhood;
+// - plot_embedding: cosine of the dequantized plot embeddings of the same
+//   model, weighted more when either film has no Tag Genome;
 // - genre: Jaccard of the IMDb genres;
 // - people: 1 if it shares the director; else how many of the first 3
 //   actors it shares, over 3.
@@ -28,8 +30,8 @@
 // similarity is the mean of the present ones with the `[similar.weight]`
 // weights (the missing one's weight spreads over the others). Only a film
 // with genome, tags, keywords, neighbours or a TMDB recommendation above
-// 0, or the same director, comes in: genre and actors in common, alone, do
-// not make a film similar.
+// 0, the same director, or a plot cosine above the configured minimum
+// comes in: genre and actors in common, alone, do not make a film similar.
 //
 // The tag means, the tag rarities and each film's vector norm are ready
 // from the rebuild (`banco/etapas/70_parecenca.py`).
@@ -44,6 +46,7 @@ import { pySum } from '../compat/number.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
+import { plotEmbeddingCosines } from './plot-embedding-similarity.ts'
 
 /** The similarity sources, by their `[similar.weight]` key. */
 export type SimilaritySource =
@@ -52,6 +55,8 @@ export type SimilaritySource =
   | 'neighbors'
   | 'tmdb_keywords'
   | 'tmdb_recommendations'
+  | 'plot_embedding'
+  | 'plot_embedding_without_genome'
   | 'genre'
   | 'people'
 
@@ -138,8 +143,7 @@ const RECOMMENDATION_DATA: ReadonlyArray<SimilaritySource> = [
   'tmdb_recommendations',
 ]
 
-/** Genome, tags, keywords, neighbours or a TMDB recommendation above 0, or
- * the same director
+/** Shared themes or neighbours, or the same director
  * (`_tem_algo_em_comum`). */
 const hasSomethingInCommon = (pair: Pair): boolean =>
   RECOMMENDATION_DATA.some((source) => (pair.sources.get(source) ?? 0) > 0) ||
@@ -188,15 +192,18 @@ const WITH_DATA: ReadonlyArray<readonly [SimilaritySource, string]> = [
 /** Limits a query to some films: `AND <column> IN (...)` and its
  * parameter, or nothing when every film counts. */
 interface Among {
+  readonly ids: ReadonlySet<string> | undefined
   readonly sql: (column: string) => string
   readonly params: ReadonlyArray<string>
   readonly has: (filmId: string) => boolean
 }
 
 const amongOf = (films: Iterable<string> | undefined): Among => {
-  if (films === undefined) return { sql: () => '', params: [], has: () => true }
+  if (films === undefined)
+    return { ids: undefined, sql: () => '', params: [], has: () => true }
   const set = new Set(films)
   return {
+    ids: set,
     sql: (column) => ` AND ${column} IN (SELECT value FROM json_each(?))`,
     params: [jsonList(set)],
     has: (filmId) => set.has(filmId),
@@ -239,6 +246,19 @@ export const measure = (
     ])
     pairs.delete(reference)
     pairs = new Map([...pairs].filter(([, pair]) => hasSomethingInCommon(pair)))
+    const minCosine = config.plot_embedding_min_cosine
+    if (minCosine !== undefined)
+      for (const { id, cosine, bothHaveGenome } of yield* plotEmbeddingCosines(
+        db,
+        reference,
+        limit.ids,
+      )) {
+        const pair = cosine > minCosine ? pairOf(id) : pairs.get(id)
+        pair?.sources.set(
+          bothHaveGenome ? 'plot_embedding' : 'plot_embedding_without_genome',
+          cosine,
+        )
+      }
     for (const [source, sql] of WITH_DATA) {
       if (!present.get(source)) continue
       const missing = [...pairs]
