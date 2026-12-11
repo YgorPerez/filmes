@@ -9,7 +9,9 @@ import { NewSession } from './new-session'
 import { DRAFT, goTo, OPTIONS, showDraft } from './new-session.fixture'
 import { PREPARE_PATH } from './request-steps'
 
-const fetched = vi.fn(async () => new Response(null, { status: 204 }))
+const fetched = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+  async () => new Response(null, { status: 204 }),
+)
 
 beforeEach(() => {
   fetched.mockClear()
@@ -34,7 +36,9 @@ describe('the Resumo prepares the Recomendação (#1583)', () => {
     const [sent, ...more] = prepared()
     expect(more).toEqual([])
     expect(sent?.method).toBe('POST')
-    expect((sent?.body as FormData).getAll('presentes')).toEqual(['iara'])
+    expect((sent?.body as FormData | undefined)?.getAll('presentes')).toEqual([
+      'iara',
+    ])
   })
 
   it('posts nothing on a step', () => {

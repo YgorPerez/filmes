@@ -41,7 +41,7 @@ export class ResultCache extends Context.Service<
     /** Keeps a copy of `value` under `key`, when it fits. */
     readonly set: (key: string, value: unknown) => void
     /** The computations of `sharedRead` still running, by key. */
-    readonly running: Map<string, Deferred.Deferred<unknown, unknown>>
+    readonly running: Map<string, Deferred.Deferred<unknown, 'failed'>>
   }
 >()('@filmes/engine/runtime/ResultCache') {
   static readonly layer: Layer.Layer<ResultCache, never, Environment> =
@@ -156,7 +156,7 @@ export const sharedRead = <A, E, R>(
     }
     const kept = cache.get(key)
     if (kept !== undefined) return kept.value as A
-    const deferred = Deferred.makeUnsafe<unknown, unknown>()
+    const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
     cache.running.set(key, deferred)
     const before = yield* run.failedSources
     return yield* effect.pipe(
@@ -172,7 +172,7 @@ export const sharedRead = <A, E, R>(
             deferred,
             Exit.isSuccess(exit)
               ? Exit.succeed(structuredClone(exit.value) as unknown)
-              : Exit.fail('failed' as unknown),
+              : Exit.fail('failed' as const),
           )
         }),
       ),
