@@ -73,8 +73,9 @@ const sortsByVotes = async (canvasElement: HTMLElement) => {
   await expect(titles(canvasElement)[0]).toBe('Sal e Ferrugem')
 }
 
-/** Marks the Dono’s Nota and Já visto, shows her Declarado, and says her
- * elo weight holds for every name, with the way to change it (#1232). */
+/** Marks the Dono’s Nota and Já visto, shows her Declarado, and her elo
+ * weights that change this name's films, with the way to change them
+ * (#1232, #1598). */
 const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   await openAll(canvasElement)
@@ -84,11 +85,20 @@ const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   await expect(
     you.getAllByRole('listitem').map((li) => li.textContent),
   ).toEqual(['Você disse: “adoro os filmes dela”'])
+  // Only the weights that change her films here, and how (#1598).
   await expect(
     screen.getByText(
-      /^Seus pesos valem para todo nome, não só para Helena Prado: direção mais\./u,
+      'Direção conta mais para você: sua nota em 1 filme dirigido por Helena Prado pesa mais na escolha dos outros.',
     ),
   ).toBeTruthy()
+  await expect(
+    screen.getByText(
+      'Elenco não conta para você: sua nota em 1 filme com Helena Prado no elenco não pesa na escolha dos outros.',
+    ),
+  ).toBeTruthy()
+  // The Roteiro shelf heading stays: look for the line only in her part.
+  const yours = within(screen.getByRole('region', { name: NAME_PAGE.you }))
+  await expect(yours.queryByText(/^Roteiro/u)).toBeNull()
   await expect(
     screen.getByRole('link', { name: NAME_PAGE.changeLinks }),
   ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
@@ -145,6 +155,22 @@ const noViewerPart: Story['play'] = async ({ canvasElement }) => {
 
 export const WithoutViewer: Story = {
   args: { page: { ...NAME_PAGE_SAMPLE, viewer: null } },
+  play: noViewerPart,
+}
+
+/** A weight on a role she rated no film of the name in changes nothing
+ * here, so the page does not say it (#1598). */
+export const WeightChangesNothing: Story = {
+  args: {
+    page: {
+      ...NAME_PAGE_SAMPLE,
+      viewer: {
+        person: 'bruno',
+        links: [{ role: 'writer', factor: 0.5 }],
+        statements: [],
+      },
+    },
+  },
   play: noViewerPart,
 }
 

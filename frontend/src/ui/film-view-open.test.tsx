@@ -2,16 +2,28 @@
 // The film page open to anyone (#1175): the shortcuts to the sections the
 // page has, the share link, the day the offers were checked, and, for a
 // visitor, the way in where her part would be, with nothing of a Pessoa.
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import type { FilmPage } from '@filmes/engine'
 import { EMPTY_DETAILS } from './film-details.fixture'
 import { FilmScreen, FilmScreenSkeleton } from './film-page'
+import { FILM_PAGE } from './film-page.copy'
+import { SessionFilmSheetView } from './session-film-sheet'
+import { OWNER_DECK } from './session-votes.fixture'
 import { FILM_PAGE_SAMPLE, SHOW_PAGE_SAMPLE } from './film-page.fixture'
 import { fichaOf, sectionsOf } from './film-sections'
 import { WITH_LOGOS } from './watch-providers.fixture'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  sessionStorage.clear()
+})
 
 const ADDRESS = 'https://cinema.example/filme/tt9016502'
 const VISITOR: FilmPage = { ...FILM_PAGE_SAMPLE, viewer: null }
@@ -125,4 +137,41 @@ it('a series says série, and the skeleton has no way back for a visitor', () =>
   cleanup()
   render(<FilmScreenSkeleton />)
   expect(document.querySelector('[data-back]')).not.toBeNull()
+})
+
+it('opened from a vote’s card, leads back to it, for a guest too (#1585)', () => {
+  const stay = (event: Event) => event.preventDefault()
+  document.addEventListener('click', stay)
+  try {
+    render(
+      <SessionFilmSheetView
+        id={FILM_PAGE_SAMPLE.id}
+        onClose={() => {}}
+        presentes={{ people: OWNER_DECK.people, sheet: null }}
+        vote
+        state={{
+          status: 'ready',
+          data: { page: FILM_PAGE_SAMPLE, friends: null, providers: null },
+        }}
+      />,
+    )
+    fireEvent.click(
+      screen.getByRole('link', { hidden: true, name: FILM_PAGE.openPage }),
+    )
+  } finally {
+    document.removeEventListener('click', stay)
+  }
+  cleanup()
+
+  render(<FilmScreen page={VISITOR} visitor />)
+  expect(
+    screen
+      .getByRole('link', { name: FILM_PAGE.backToVote })
+      .getAttribute('href'),
+  ).toBe(`${location.pathname}${location.search}`)
+})
+
+it('opened from anywhere else, has no way back to a vote (#1585)', () => {
+  render(<FilmScreen page={FILM_PAGE_SAMPLE} />)
+  expect(screen.queryByRole('link', { name: FILM_PAGE.backToVote })).toBeNull()
 })

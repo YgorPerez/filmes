@@ -19,6 +19,7 @@ import { openStorage } from './billboard-marks'
 import { saveVoting } from './phone-ask'
 import {
   answer,
+  asking,
   begin,
   dealt,
   skip,
@@ -26,6 +27,7 @@ import {
   together,
   undo,
   unfinished,
+  loading,
   type TurnPost,
   type Turns,
 } from './phone-turns'
@@ -110,10 +112,10 @@ function useDeal(
   take: (deal: PhoneDeal | null) => void,
 ) {
   // The turn asked for: a new one asks again; null while none is asked.
-  const asked =
-    turns.screen === 'deal'
-      ? `${turns.ask.after}:${turns.ask.again}:${turns.away.join(',')}`
-      : null
+  // The hand-off shows meanwhile: nobody waits for it (#1584).
+  const asked = asking(turns)
+    ? `${turns.ask.after}:${turns.ask.again}:${turns.away.join(',')}`
+    : null
   const ask = useEffectEvent((on: () => boolean) => {
     void settled()
       .then(() =>
@@ -214,6 +216,9 @@ function PhoneScreen({
   const status = posts.failed ? <Alert>{PHONE_SWIPE.failed}</Alert> : null
   switch (turns.screen) {
     case 'cards':
+      // "Começar" before her deck came (#1584).
+      if (loading(turns))
+        return <CardsLoading name={person?.name ?? null} close={close} />
       return person ? (
         <PhoneCards
           session={session}
@@ -228,7 +233,7 @@ function PhoneScreen({
       return person ? (
         <HandOff
           name={person.name}
-          films={turns.deck.length}
+          films={turns.waiting === true ? null : turns.deck.length}
           voter={person}
           start={() => setTurns(begin)}
           away={together(turns) ? () => setTurns(skip) : null}
@@ -249,19 +254,29 @@ function PhoneScreen({
         />
       )
     case 'deal':
-      return <Dealing first={turns.person === null} close={close} />
+      return <PhoneLoading close={close} />
     case 'out':
     case 'closed':
       return <Ended screen={turns.screen} close={close} />
   }
 }
 
-/** The engine deals the turns: the first time, the loading screen; then,
- * "more films" on the way. */
-function Dealing({ first, close }: { first: boolean; close: () => void }) {
-  if (first) return <PhoneLoading close={close} />
+/** Her cards, asked and not here yet: she tapped "Começar" before they
+ * came (#1584). */
+function CardsLoading({
+  name,
+  close,
+}: {
+  name: string | null
+  close: () => void
+}) {
+  const { cards } = PHONE_SWIPE.loading
   return (
-    <Between title={PHONE_SWIPE.more.title} lead={PHONE_SWIPE.more.lead} busy>
+    <Between
+      title={name ? cards.title(name) : PHONE_SWIPE.title}
+      lead={cards.lead}
+      busy
+    >
       <ToCartaz close={close} />
     </Between>
   )
@@ -408,8 +423,8 @@ const HEADING = 'text-display text-balance outline-none'
 
 type HandOffProps = {
   name: string
-  /** How many films her turn has. */
-  films: number
+  /** How many films her turn has; null while her deck is on the way. */
+  films: number | null
   voter: Voter
   start: () => void
   /** "Iara não está aqui", while someone else is here. */
@@ -431,7 +446,9 @@ function HandOff({ name, films, voter, start, away, out }: HandOffProps) {
       <h2 tabIndex={-1} className={HEADING}>
         {handoff.title(name)}
       </h2>
-      <p className="text-body-l text-balance">{handoff.task(films)}</p>
+      {films !== null && (
+        <p className="text-body-l text-balance">{handoff.task(films)}</p>
+      )}
       <p className="text-body-l text-fg-2">{handoff.lead}</p>
       <div className="flex w-full flex-col gap-sm">
         <button

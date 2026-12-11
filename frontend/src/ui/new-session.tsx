@@ -956,7 +956,6 @@ function FirstSteps({ form, state }: StepsProps) {
         flow={flow}
         title={steps.quem.title}
         lead={steps.quem.lead}
-        any={false}
       >
         <Who
           options={options}
@@ -1073,9 +1072,6 @@ function ListSteps({ form, state }: StepsProps) {
         flow={flow}
         title={steps.tags.title}
         lead={steps.tags.lead}
-        onAny={() => {
-          for (const chip of panel.chips.chips) panel.chips.remove(chip.name)
-        }}
       >
         <TagPicker
           popular={options.popularTags}
@@ -1092,7 +1088,7 @@ function ListSteps({ form, state }: StepsProps) {
 
 /** Gênero e época: the genres and the Década, the Galeria's three-state
  * chips (#1556: a decade in or out, as in Explorar's Mais filtros), then
- * "Ano exato"; the step's "Tanto faz" takes them all out. */
+ * "Ano exato". */
 export function GenreAndEra({
   asked,
   filters,
@@ -1146,18 +1142,15 @@ function LastSteps({ form, state }: StepsProps) {
 }
 
 /** The Limites step's first row: "Só filmes que ninguém viu" (on by
- * default, and so after "Tanto faz", `data-step-on`; unchecked, the
- * request carries `unseen: false`, #996, #1505), then nada triste, lento
+ * default; unchecked, the request carries `unseen: false`, #996, #1505), then nada triste, lento
  * or violento; Editar o pedido's too (#1481). */
 export function NightNo({ asked }: { asked: Asked }) {
   return (
     <div className={pills}>
       <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
-      <span data-step-on="" className="contents">
-        <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
-          {SESSIONS.form.unseen}
-        </Option>
-      </span>
+      <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
+        {SESSIONS.form.unseen}
+      </Option>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {SESSIONS.form.noSad}
       </Option>
@@ -1218,9 +1211,6 @@ function SimilarStep({ form, state }: StepsProps) {
       flow={flow}
       title={steps.parecido.title}
       lead={steps.parecido.lead}
-      onAny={() => {
-        for (const film of films.chosen) films.drop(film.id)
-      }}
     >
       <Similar
         search={form.search}
