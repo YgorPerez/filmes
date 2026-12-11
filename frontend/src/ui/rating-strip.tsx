@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { GALLERY_RATING } from './gallery-rating.copy'
-import { IconButton } from './ds/button'
+import { SheetHeader } from './ds/sheet'
 import { RatingEnds } from './rating-scale'
 import { buttonVariants } from './session-actions'
 
@@ -37,8 +37,9 @@ function useKeys(onRate: (n: number) => void, onClose: () => void) {
   }, [onRate, onClose])
 }
 
-/** The film's title, the dialog's heading and name (#1600), and the
- * sheets' ✕ (#1035). */
+/** The film's title, the dialog's heading and name (#1600), in the
+ * sheets' own header (#1650): the handle, then the ✕ at the start. Pulled
+ * out to the foot bar's edges, where a sheet's header sits. */
 function Head({
   id,
   title,
@@ -49,12 +50,18 @@ function Head({
   onClose: () => void
 }) {
   return (
-    <div className="flex items-center justify-between gap-md">
-      <h2 id={id} className="line-clamp-1 text-title-s">
-        <span className="sr-only">{GALLERY_RATING.stripLead} </span>
-        {title}
-      </h2>
-      <IconButton icon="close" label={GALLERY_RATING.close} onClick={onClose} />
+    <div className="-mx-3 -mt-2">
+      <SheetHeader
+        heading={id}
+        closeLabel={GALLERY_RATING.close}
+        onClose={onClose}
+        title={
+          <>
+            <span className="sr-only">{GALLERY_RATING.stripLead} </span>
+            {title}
+          </>
+        }
+      />
     </div>
   )
 }
