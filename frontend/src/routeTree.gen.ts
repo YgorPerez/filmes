@@ -128,6 +128,7 @@ import { Route as SessoesSessaoHojeRouteImport } from './routes/sessoes/$sessao/
 import { Route as SessoesSessaoPerguntasRouteImport } from './routes/sessoes/$sessao/perguntas'
 import { Route as SessoesSessaoReabrirRouteImport } from './routes/sessoes/$sessao/reabrir'
 import { Route as SessoesSessaoResponderRouteImport } from './routes/sessoes/$sessao/responder'
+import { Route as SessoesNovaContarRouteImport } from './routes/sessoes/nova/contar'
 import { Route as SessoesNovaEnviarRouteImport } from './routes/sessoes/nova/enviar'
 import { Route as SessoesNovaPrepararRouteImport } from './routes/sessoes/nova/preparar'
 import { Route as StremioTokenSplatRouteImport } from './routes/stremio/$token/$'
@@ -765,6 +766,11 @@ const SessoesSessaoResponderRoute = SessoesSessaoResponderRouteImport.update({
   path: '/sessoes/$sessao/responder',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SessoesNovaContarRoute = SessoesNovaContarRouteImport.update({
+  id: '/sessoes/nova/contar',
+  path: '/sessoes/nova/contar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessoesNovaEnviarRoute = SessoesNovaEnviarRouteImport.update({
   id: '/sessoes/nova/enviar',
   path: '/sessoes/nova/enviar',
@@ -1036,6 +1042,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1185,6 +1192,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1337,6 +1345,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1489,6 +1498,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/nova/contar'
     | '/sessoes/nova/enviar'
     | '/sessoes/nova/preparar'
     | '/stremio/$token/$'
@@ -1638,6 +1648,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/nova/contar'
     | '/sessoes/nova/enviar'
     | '/sessoes/nova/preparar'
     | '/stremio/$token/$'
@@ -1789,6 +1800,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/nova/contar'
     | '/sessoes/nova/enviar'
     | '/sessoes/nova/preparar'
     | '/stremio/$token/$'
@@ -1903,6 +1915,7 @@ export interface RootRouteChildren {
   SessoesSessaoPerguntasRoute: typeof SessoesSessaoPerguntasRoute
   SessoesSessaoReabrirRoute: typeof SessoesSessaoReabrirRoute
   SessoesSessaoResponderRoute: typeof SessoesSessaoResponderRoute
+  SessoesNovaContarRoute: typeof SessoesNovaContarRoute
   SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
   SessoesNovaPrepararRoute: typeof SessoesNovaPrepararRoute
   StremioTokenSplatRoute: typeof StremioTokenSplatRoute
@@ -2760,6 +2773,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessoesSessaoResponderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessoes/nova/contar': {
+      id: '/sessoes/nova/contar'
+      path: '/sessoes/nova/contar'
+      fullPath: '/sessoes/nova/contar'
+      preLoaderRoute: typeof SessoesNovaContarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessoes/nova/enviar': {
       id: '/sessoes/nova/enviar'
       path: '/sessoes/nova/enviar'
@@ -3187,6 +3207,7 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesSessaoPerguntasRoute: SessoesSessaoPerguntasRoute,
   SessoesSessaoReabrirRoute: SessoesSessaoReabrirRoute,
   SessoesSessaoResponderRoute: SessoesSessaoResponderRoute,
+  SessoesNovaContarRoute: SessoesNovaContarRoute,
   SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,
   SessoesNovaPrepararRoute: SessoesNovaPrepararRoute,
   StremioTokenSplatRoute: StremioTokenSplatRoute,

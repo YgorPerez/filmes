@@ -135,6 +135,7 @@ import {
   type ChosenFilm,
 } from './film-lookup'
 import { listSizeOf, withListSize } from './discovery-steps'
+import { StepCount } from './live-count'
 import { movedSteps, presetSummary } from './preset-summary'
 import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
@@ -859,6 +860,7 @@ function NewSessionForm(props: NewSessionFormProps) {
       >
         <SummaryBody form={props} state={state} />
       </StepScreen>
+      <StepCount screen={flow.screen} data={heard.data} />
       <RecommendBar
         night={night}
         busy={post.busy}
