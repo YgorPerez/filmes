@@ -644,6 +644,7 @@ export {
   type TurnAnswers,
   type VoteValue,
 } from './sessions/votes.ts'
+export { undoNo, type UndoNo, type UndoNoRequest } from './sessions/undo-no.ts'
 export { dueNotifications } from './notifications/due.ts'
 export {
   markNotified,

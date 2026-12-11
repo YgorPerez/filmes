@@ -28,9 +28,8 @@ import {
   phoneAsked,
   savedVoting,
 } from '#/ui/phone-ask'
-import { PhoneSwipe } from '#/ui/phone-swipe'
+import { PhoneSwipe, type PhonePost } from '#/ui/phone-swipe'
 import { keptPhone, savedTurnsOf, type SavedTurns } from '#/ui/phone-saved'
-import type { TurnPost } from '#/ui/phone-turns'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
 
@@ -200,10 +199,7 @@ function SessionRoute() {
 
 /** One turn's answers to `/sessoes/<id>/escolher`, as the link's deck
  * posts them; false when they were not kept. */
-async function sendTurn(
-  session: string,
-  post: TurnPost & { rewatch: string[] },
-): Promise<boolean> {
+async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
   const form = new FormData()
   form.set('presente', post.person)
   const fields = [
@@ -217,6 +213,10 @@ async function sendTurn(
   ] as const
   for (const [name, films] of fields)
     for (const film of films) form.append(name, film)
+  // A não's Desfazer and the Nada agradou? (#1586).
+  if (post.undo) form.set('desfazer', post.undo)
+  for (const mood of post.moods ?? []) form.append('pedir-clima', mood)
+  if (post.request) form.set('pedido', post.request)
   // The hand-off does not wait for it (#1584): a reload or a link away
   // must not drop it.
   const sent = await fetch(phoneVotesPath(session), {
