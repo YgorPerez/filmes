@@ -43,6 +43,11 @@ export const TAB_LANDINGS = {
     notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
     account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
     operations: { label: 'Operações', hint: 'Só para admin' },
+    /** The sources' credits, here and not under every page (#1537). */
+    credits: {
+      label: 'Créditos das fontes',
+      hint: 'De onde vêm os dados do filmes',
+    },
     pushFailing: 'envio falhando',
     logout: 'Sair',
   },

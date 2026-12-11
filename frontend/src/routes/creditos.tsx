@@ -5,11 +5,9 @@ import { CREDITS_PATH } from '#/ui/kit/site-footer'
 import { OutsideShell } from '#/ui/outside-shell'
 import { AppShell } from '#/ui/shell'
 
-// The sources' credits (#292), open to anyone: the footer of every page
-// links here. A Dono reads them in the app shell, with no tab marked, so
-// following the footer does not look like signing out; anyone else gets
-// the bar with "filmes" alone. Either way the footer's link to here is
-// marked as the current page.
+// The sources' credits (#292), open to anyone: Você, `/entrar` and the
+// Session link's pages link here (#1537). A Dono reads them in the app
+// shell, under Você; anyone else gets the bar with "filmes" alone.
 export const Route = createFileRoute('/creditos')({
   loader: () => readCredits(),
   component: CreditsPage,
@@ -18,7 +16,7 @@ export const Route = createFileRoute('/creditos')({
 function CreditsPage() {
   const { owner } = Route.useRouteContext()
   const page = <Credits credits={Route.useLoaderData()} />
-  if (!owner) return <OutsideShell path={CREDITS_PATH}>{page}</OutsideShell>
+  if (!owner) return <OutsideShell>{page}</OutsideShell>
   return (
     <AppShell owner={owner} path={CREDITS_PATH} alert={null}>
       {page}
