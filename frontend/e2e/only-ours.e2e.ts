@@ -58,8 +58,11 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await expect(casa).toHaveAttribute('aria-pressed', 'true')
   // Só o que temos is the Onde step (#1480).
   await toStep(page, 'onde')
-  // Tanto faz until she picks Só o que temos (#1581).
-  await page.getByRole('radio', { name: 'Só o que temos' }).check()
+  // Tanto faz until she picks Só o que temos (#1581). The radio is hidden
+  // under its label, which takes the tap.
+  const ours = page.getByRole('radio', { name: 'Só o que temos' })
+  await page.locator('label').filter({ has: ours }).click()
+  await expect(ours).toBeChecked()
   await expect(page.getByText(`Netflix, da ${name}`)).toBeVisible()
   await snap(page, info, 'sessoes-nova-so-o-que-temos')
   await recommendNew(page)
