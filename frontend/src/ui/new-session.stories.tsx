@@ -175,7 +175,9 @@ export const Empty: Story = {
     await expect(posted(canvasElement)).toEqual({
       ok: { attendees: ['bruno'], rule: 'default', moods: [] },
     })
-    await expect(canvas.getByText(copy.similarNone)).toBeInTheDocument()
+    // No empty "Parecido com" line over the grid: its "Sua escolha" shows
+    // the picks (#1646).
+    await expect(canvas.queryByText(copy.similarNone)).toBeNull()
     await expect(new FormData(formOf(canvasElement)).get('parecido')).toBe('')
     await expect(within(document.body).queryByRole('dialog')).toBeNull()
     // With no child Programa nor an age asked, no child control: a child

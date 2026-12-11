@@ -657,7 +657,7 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await ask(page)
   await expect(page.getByRole('alert')).toContainText('Parecido com')
   // The refusal is of the Parecido: the form comes back on that step.
-  await page.getByRole('button', { name: 'Tirar tt0000001' }).click()
+  await page.getByRole('button', { name: 'Desmarcar tt0000001' }).click()
 
   await callPresente(page, 'Quim')
   await toStep(page, 'grupo')
@@ -750,6 +750,10 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
       .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
       .getByRole('link', { name: 'Já vi' }),
   ).toHaveAttribute('aria-current', 'true')
+  // The line over the tiles says what Já vi shows (#1646).
+  await expect(
+    page.getByText('Filmes que alguém de quem vai assistir já viu.'),
+  ).toBeVisible()
   const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
   await farol.click()
   await expect(farol).toHaveAttribute('aria-pressed', 'true')
@@ -765,6 +769,10 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   await expect(next).toContainText('Novo pra você')
   await next.getByRole('button').first().click()
   await expect(page.getByText('Sua escolha · 2')).toBeVisible()
+  // A pick shows once, in "Sua escolha" (#1646).
+  await expect(
+    page.getByRole('button', { name: 'Desmarcar O Farol de Areia (2012)' }),
+  ).toHaveCount(1)
   await snap(page, info, 'sessoes-nova-sementes')
   await toStep(page, 'resumo')
   await expect(nightLine(page)).toContainText(
@@ -808,12 +816,12 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await page
     .getByRole('heading', { name: 'Séries como a de hoje' })
     .scrollIntoViewIfNeeded()
-  // Bruno has seen no show: the grid opens on Tanto faz, not on an empty
+  // Bruno has seen no show: the grid opens on Todos, not on an empty
   // Já vi (#1582).
   await expect(
     page
       .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
-      .getByRole('link', { name: 'Tanto faz' }),
+      .getByRole('link', { name: 'Todos' }),
   ).toHaveAttribute('aria-current', 'true')
   const grid = page.getByRole('list', { name: 'Séries como a de hoje' })
   const vila = grid.getByRole('button', { name: /^Vila Serena/u })
