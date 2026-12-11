@@ -118,7 +118,11 @@ describe('tagSearch (#588)', () => {
       expect(await tagSearch(run, 'enemies')).toEqual({
         query: 'enemies',
         found: [
-          { name: 'enemies to lovers', label: null, sources: ['movielens'] },
+          {
+            name: 'enemies to lovers',
+            label: 'de inimigos a amantes',
+            sources: ['movielens'],
+          },
         ],
       })
       expect(await tagSearch(run, 'e')).toEqual({
