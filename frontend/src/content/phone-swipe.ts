@@ -8,6 +8,8 @@ type PhoneDealInput = {
   after: string | null
   again: boolean
   away: string[]
+  /** Her deck before had no sim: a batch of 5 (#1586). */
+  batch: boolean
 }
 
 const SLUG = /^[\w-]{1,80}$/u
@@ -24,6 +26,7 @@ function dealInput(value: unknown): PhoneDealInput {
     after: slug(v.after) ? (v.after as string) : null,
     again: v.again === true,
     away: away as string[],
+    batch: v.batch === true,
   }
 }
 

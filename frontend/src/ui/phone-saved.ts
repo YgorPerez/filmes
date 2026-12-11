@@ -16,7 +16,7 @@ export type SavedTurns = {
   voters: LinkPerson[]
 }
 
-const SCREENS = new Set(['deal', 'handoff', 'cards'])
+const SCREENS = new Set(['deal', 'handoff', 'cards', 'ask'])
 
 /** `saved`, when it is turns this version of the app kept and the voting
  * was still going; else null. */
