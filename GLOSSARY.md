@@ -217,7 +217,7 @@ Uma tag ou subgênero fora dos Climas que o pedido nomeia ("tipo enemies to love
 _Evitar_: palavra-chave, etiqueta
 
 **Palavra-chave do TMDB** [TMDB keyword, `TmdbKeyword`, `palavras_chave_tmdb`]:
-Um termo que o TMDB põe no filme ("dystopia", "found family"), em inglês, pedido junto com os extras de cada Candidato (#1403). É uma Fonte de tags, não a Tag pedida.
+Um termo que o TMDB põe no filme ("dystopia", "found family"), em inglês, pedido junto com os extras de cada Candidato (#1403). É uma Fonte de tags, não a Tag pedida: entra no vocabulário de tags pelo nome, e num filme sem genoma é uma Tag própria dele, sempre fraca (#1404).
 
 **Recomendação do TMDB** [TMDB recommendation, `recommendations`, `recomendacoes_tmdb`]:
 Os filmes que o TMDB recomenda a partir de um filme, na ordem dele e sem contagens, pedidos junto com os extras de cada Candidato (#1403). Ficam só os que têm ID do IMDb e estão no Catálogo. Não é a Recomendação do filmes.

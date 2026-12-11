@@ -41,7 +41,9 @@ export const tagMembership = (
       ? ''
       : ' AND +filme_id IN (SELECT value FROM json_each(?))'
   const at = within === undefined ? [] : [within]
-  const names = [...new Set(tags.flatMap((t) => [...t.genome, ...t.movielens]))]
+  const names = [
+    ...new Set(tags.flatMap((t) => [...t.genome, ...t.movielens, ...t.tmdb])),
+  ]
   const genres = [...new Set(tags.flatMap((t) => t.genres))]
   const imdb = [...new Set(tags.flatMap((t) => t.imdbGenres))]
   const queries = [...ownTagQueries(names, within, weights)]

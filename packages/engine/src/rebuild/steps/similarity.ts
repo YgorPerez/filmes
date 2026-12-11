@@ -1,7 +1,8 @@
 // `70_parecenca`: the similarity precompute (schema in `51_parecenca.sql`):
 // each tag's mean over the genome, each MovieLens tag's rarity, the norm
-// of each film's MovieLens tag vector, and each film's own tags for the
-// Clima (#439). `ln` is the connection's function
+// of each film's MovieLens tag vector, each film's own tags for the Clima
+// (#439), and each TMDB keyword's search key and rarity with the norm of
+// each film's keyword vector (#1404). `ln` is the connection's function
 // (`sqlite/functions.ts`), as Python registered `math.log`.
 
 import { Effect } from 'effect'
@@ -48,5 +49,14 @@ export const similarity: Step = {
           film,
           Math.sqrt(square),
         )
+      yield* db.run(`
+        INSERT INTO palavras_tmdb_no_catalogo (palavra, chave, raridade)
+        SELECT palavra, search_key(palavra), ln((SELECT count(DISTINCT filme_id) FROM palavras_chave_tmdb) * 1.0 / count(*))
+        FROM palavras_chave_tmdb GROUP BY palavra`)
+      yield* db.run(`
+        INSERT INTO normas_palavras_tmdb (filme_id, norma)
+        SELECT k.filme_id, sqrt(sum(r.raridade * r.raridade)) FROM palavras_chave_tmdb k
+        JOIN palavras_tmdb_no_catalogo r ON r.palavra = k.palavra
+        GROUP BY k.filme_id`)
     }),
 }
