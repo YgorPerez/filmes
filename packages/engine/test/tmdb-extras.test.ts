@@ -108,15 +108,10 @@ const extras = (
     },
   })
 
-/** An empty catalog, the recordings copied, Matrix with the TMDB BR
- * certification `matrix` and Schindler's List (which has Wikidata's
- * ClassInd) with a TMDB 18. */
-function useExtras(
-  matrix: string,
-  similarity: Similarity | null = MATRIX_SIMILARITY,
-) {
-  const fixture = useFixture()
-  const recordings = join(fixture.root, 'recordings')
+/** The recordings copied, with Schindler's List's TMDB 18 and the Matrix
+ * trilogy's collection (#1408); the folder of the TMDB answers. */
+const writeRecordings = (root: string) => {
+  const recordings = join(root, 'recordings')
   for (const folder of ['catalogo', 'tmdb'])
     cpSync(join(RECORDED, folder), join(recordings, folder), {
       recursive: true,
@@ -145,6 +140,19 @@ function useExtras(
     join(tmdb, 'externos-64003.json'),
     JSON.stringify({ id: 64003, imdb_id: MISS_JERRY }),
   )
+  return tmdb
+}
+
+/** An empty catalog, the recordings copied, Matrix with the TMDB BR
+ * certification `matrix` and Schindler's List (which has Wikidata's
+ * ClassInd) with a TMDB 18. */
+function useExtras(
+  matrix: string,
+  similarity: Similarity | null = MATRIX_SIMILARITY,
+) {
+  const fixture = useFixture()
+  const tmdb = writeRecordings(fixture.root)
+  const recordings = join(fixture.root, 'recordings')
   const writeMatrix = (with_: Similarity | null) =>
     writeFileSync(
       join(tmdb, 'extras-603.json'),

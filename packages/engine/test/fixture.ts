@@ -288,17 +288,8 @@ export function suiteFixture<A>(
   return () => prepared
 }
 
-function copyFixture(
-  onCleanup: (dispose: () => void | Promise<void>) => void,
-  shareEngine = false,
-): Fixture {
-  const built = process.env[FIXTURE_ENV]
-  if (!built)
-    throw new Error(`${FIXTURE_ENV} is not set: is test/global-setup.ts on?`)
-  const root = mkdtempSync(join(tmpdir(), 'filmes-engine-test-'))
-  onCleanup(() => rmSync(root, { recursive: true, force: true }))
-  cpSync(built, root, { recursive: true })
-
+/** The paths of a fixture copy and the variables that point at them. */
+const fixtureVars = (root: string) => {
   const data = join(root, 'data')
   const database = join(root, 'filmes.sqlite')
   const config = join(root, 'config')
@@ -316,6 +307,21 @@ function copyFixture(
     // A local.toml that does not exist: the machine's never reaches a test.
     FILMES_LOCAL: join(root, 'no-local.toml'),
   }
+  return { data, database, config, usersDb, vars }
+}
+
+function copyFixture(
+  onCleanup: (dispose: () => void | Promise<void>) => void,
+  shareEngine = false,
+): Fixture {
+  const built = process.env[FIXTURE_ENV]
+  if (!built)
+    throw new Error(`${FIXTURE_ENV} is not set: is test/global-setup.ts on?`)
+  const root = mkdtempSync(join(tmpdir(), 'filmes-engine-test-'))
+  onCleanup(() => rmSync(root, { recursive: true, force: true }))
+  cpSync(built, root, { recursive: true })
+
+  const { data, database, config, usersDb, vars } = fixtureVars(root)
 
   const sharedEngine = shareEngine ? makeEngine(vars) : undefined
   if (sharedEngine !== undefined) onCleanup(() => sharedEngine.dispose())

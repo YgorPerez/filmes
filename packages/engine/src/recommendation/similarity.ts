@@ -248,6 +248,62 @@ export interface MeasureOptions {
   readonly forOrder?: boolean
 }
 
+/** The pairs with something in common, then the plot cosine of each film;
+ * one close enough comes back with what it had (#1414). */
+const withPlots = (
+  db: Connection,
+  reference: string,
+  config: Weights['similar'],
+  ids: Parameters<typeof plotEmbeddingCosines>[2],
+  measured: Pairs,
+) =>
+  Effect.gen(function* () {
+    const pairs: Pairs = new Map(
+      [...measured].filter(([, pair]) => hasSomethingInCommon(pair)),
+    )
+    for (const { id, cosine, bothHaveGenome } of yield* plotEmbeddingCosines(
+      db,
+      reference,
+      ids,
+    )) {
+      let pair = pairs.get(id)
+      if (!pair && cosine > config.plot_embedding_min_cosine) {
+        pair = measured.get(id) ?? newPair()
+        pairs.set(id, pair)
+      }
+      pair?.sources.set(
+        bothHaveGenome ? 'plot_embedding' : 'plot_embedding_without_genome',
+        cosine,
+      )
+    }
+    return pairs
+  })
+
+/** A source the reference has: the film with data in it and nothing in
+ * common gets 0. */
+const zeroWithoutCommon = (
+  db: Connection,
+  reference: string,
+  model: Weights['model_tags'],
+  present: ReadonlyMap<SimilaritySource, boolean>,
+  pairs: Pairs,
+) =>
+  Effect.gen(function* () {
+    for (const { source, sql, params } of WITH_DATA) {
+      if (!present.get(source)) continue
+      const missing = jsonList(
+        [...pairs]
+          .filter(([, pair]) => !pair.sources.has(source))
+          .map(([filmId]) => filmId),
+      )
+      for (const row of yield* db.all(
+        sql,
+        ...params({ missing, reference, model }),
+      ))
+        pairs.get(text(row, 'filme_id'))?.sources.set(source, 0)
+    }
+  })
+
 /** The similarity of every film that has something in common with the
  * reference (`medir`), or only of the films `among` when given: each
  * film's pair is the same either way, and the limited one reads far fewer
@@ -262,12 +318,12 @@ export const measure = (
 ): Effect.Effect<Pairs, SqliteError> =>
   Effect.gen(function* () {
     const limit = amongOf(among)
-    let pairs: Pairs = new Map()
+    const measured: Pairs = new Map()
     const pairOf = (filmId: string): Pair => {
-      const found = pairs.get(filmId)
+      const found = measured.get(filmId)
       if (found) return found
       const created = newPair()
-      pairs.set(filmId, created)
+      measured.set(filmId, created)
       return created
     }
     // A source the reference has: the film with data in it and nothing in
@@ -286,39 +342,11 @@ export const measure = (
       ],
       ['people', yield* people(db, reference, limit, pairOf)],
     ])
-    pairs.delete(reference)
+    measured.delete(reference)
     // A film with nothing in common leaves; one whose plot is close enough
     // comes back with what it had (the cast it shares, #1414).
-    const measured = pairs
-    pairs = new Map([...pairs].filter(([, pair]) => hasSomethingInCommon(pair)))
-    for (const { id, cosine, bothHaveGenome } of yield* plotEmbeddingCosines(
-      db,
-      reference,
-      limit.ids,
-    )) {
-      let pair = pairs.get(id)
-      if (!pair && cosine > config.plot_embedding_min_cosine) {
-        pair = measured.get(id) ?? newPair()
-        pairs.set(id, pair)
-      }
-      pair?.sources.set(
-        bothHaveGenome ? 'plot_embedding' : 'plot_embedding_without_genome',
-        cosine,
-      )
-    }
-    for (const { source, sql, params } of WITH_DATA) {
-      if (!present.get(source)) continue
-      const missing = jsonList(
-        [...pairs]
-          .filter(([, pair]) => !pair.sources.has(source))
-          .map(([filmId]) => filmId),
-      )
-      for (const row of yield* db.all(
-        sql,
-        ...params({ missing, reference, model }),
-      ))
-        pairs.get(text(row, 'filme_id'))?.sources.set(source, 0)
-    }
+    const pairs = yield* withPlots(db, reference, config, limit.ids, measured)
+    yield* zeroWithoutCommon(db, reference, model, present, pairs)
     yield* genres(db, reference, pairs)
     return pairs
   })

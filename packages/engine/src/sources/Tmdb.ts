@@ -541,6 +541,46 @@ const extrasOf = (
   }
 }
 
+/** The `extras-<id>` request (#563, #1403): one page, asked again when
+ * the cached answer is from before #1403. */
+const extrasRequest = (id: string) =>
+  [
+    POSTERS,
+    `extras-${id}`,
+    `/movie/${id}`,
+    {
+      language: 'pt-BR',
+      append_to_response:
+        'credits,release_dates,images,alternative_titles,keywords,recommendations',
+      include_image_language: 'pt,null,en',
+    },
+    1,
+    isCurrentExtras,
+  ] as const
+
+/** The TMDB ids of a collection's films (`parts`), in TMDB's order. */
+const partsOf = (answer: CachedAnswer | undefined) =>
+  answer === undefined || !truthy(answer.body)
+    ? null
+    : list(field(answer.body, 'parts'))
+        .map((film) => Number(field(film, 'id')))
+        .filter((part) => Number.isInteger(part) && part > 0)
+
+/** Whether the cache holds the film's extras from before #1403; never asks
+ * TMDB nor creates the cache. */
+const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
+  Effect.gen(function* () {
+    if (!TCONST.test(tconst)) return false
+    const { today } = yield* Run
+    const found = foundOf(
+      yield* cache.peek(POSTERS.folder, `find-${tconst}-pt-BR`, today),
+    )
+    const id = idOf(found)
+    if (found?.path !== '/movie' || id === undefined) return false
+    const cached = yield* cache.peek(POSTERS.folder, `extras-${id}`, today)
+    return cached !== undefined && !isCurrentExtras(cached)
+  })
+
 export class Tmdb extends Context.Service<
   Tmdb,
   {
@@ -874,22 +914,7 @@ export class Tmdb extends Context.Service<
             const found = foundOf(yield* find(tconst))
             const id = idOf(found)
             if (found?.path !== '/movie' || id === undefined) return null
-            return extrasOf(
-              Number(id),
-              yield* ask(
-                POSTERS,
-                `extras-${id}`,
-                `/movie/${id}`,
-                {
-                  language: 'pt-BR',
-                  append_to_response:
-                    'credits,release_dates,images,alternative_titles,keywords,recommendations',
-                  include_image_language: 'pt,null,en',
-                },
-                1,
-                isCurrentExtras,
-              ),
-            )
+            return extrasOf(Number(id), yield* ask(...extrasRequest(id)))
           }),
         collectionParts: (id) =>
           TMDB_ID.test(String(id))
@@ -897,30 +922,10 @@ export class Tmdb extends Context.Service<
                 ask(POSTERS, `colecao-${id}`, `/collection/${id}`, {
                   language: 'pt-BR',
                 }),
-                (answer) =>
-                  answer === undefined || !truthy(answer.body)
-                    ? null
-                    : list(field(answer.body, 'parts'))
-                        .map((film) => Number(field(film, 'id')))
-                        .filter((part) => Number.isInteger(part) && part > 0),
+                partsOf,
               )
             : Effect.succeed(null),
-        staleExtras: (tconst) =>
-          Effect.gen(function* () {
-            if (!TCONST.test(tconst)) return false
-            const { today } = yield* Run
-            const found = foundOf(
-              yield* cache.peek(POSTERS.folder, `find-${tconst}-pt-BR`, today),
-            )
-            const id = idOf(found)
-            if (found?.path !== '/movie' || id === undefined) return false
-            const cached = yield* cache.peek(
-              POSTERS.folder,
-              `extras-${id}`,
-              today,
-            )
-            return cached !== undefined && !isCurrentExtras(cached)
-          }),
+        staleExtras: (tconst) => staleExtrasIn(cache, tconst),
       })
     }),
   )

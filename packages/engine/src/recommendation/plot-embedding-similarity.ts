@@ -11,9 +11,9 @@ interface Vector {
   readonly hasGenome: boolean
 }
 
-const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
+/** Each model's scales, squared, by model name. */
+const readModels = (db: Connection) =>
   Effect.gen(function* () {
-    const vectors = new Map<string, Vector>()
     const models = new Map<string, Float64Array>()
     for (const row of yield* db.all(
       'SELECT modelo, dimensoes, escalas FROM modelos_de_vetor',
@@ -35,6 +35,33 @@ const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
         ),
       )
     }
+    return models
+  })
+
+/** One stored vector with its norm, or undefined when it does not fit its
+ * model or has no length. */
+const toVector = (
+  bytes: unknown,
+  squaredScales: Float64Array | undefined,
+  hasGenome: boolean,
+): Vector | undefined => {
+  if (
+    !(bytes instanceof Uint8Array) ||
+    squaredScales?.length !== bytes.byteLength
+  )
+    return undefined
+  const values = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let squaredNorm = 0
+  for (let i = 0; i < values.length; i++)
+    squaredNorm += values[i]! ** 2 * squaredScales[i]!
+  if (!(squaredNorm > 0 && Number.isFinite(squaredNorm))) return undefined
+  return { squaredScales, values, norm: Math.sqrt(squaredNorm), hasGenome }
+}
+
+const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const vectors = new Map<string, Vector>()
+    const models = yield* readModels(db)
     if (models.size === 0) return vectors
 
     const limit = ids
@@ -47,28 +74,12 @@ const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
         ORDER BY e.filme_id`,
       ...(ids ? [JSON.stringify(ids)] : []),
     )) {
-      const squaredScales = models.get(text(row, 'modelo'))
-      const bytes = row['vetor']
-      if (
-        !(bytes instanceof Uint8Array) ||
-        squaredScales?.length !== bytes.byteLength
+      const vector = toVector(
+        row['vetor'],
+        models.get(text(row, 'modelo')),
+        num(row, 'has_genome') === 1,
       )
-        continue
-      const values = new Int8Array(
-        bytes.buffer,
-        bytes.byteOffset,
-        bytes.byteLength,
-      )
-      let squaredNorm = 0
-      for (let i = 0; i < values.length; i++)
-        squaredNorm += values[i]! ** 2 * squaredScales[i]!
-      if (squaredNorm > 0 && Number.isFinite(squaredNorm))
-        vectors.set(text(row, 'filme_id'), {
-          squaredScales,
-          values,
-          norm: Math.sqrt(squaredNorm),
-          hasGenome: num(row, 'has_genome') === 1,
-        })
+      if (vector) vectors.set(text(row, 'filme_id'), vector)
     }
     return vectors
   })

@@ -290,6 +290,60 @@ interface EmbeddingsMerged {
   readonly sha256: string
 }
 
+/** The kept films of the pinned dump, dequantized, without the ones the
+ * new vectors replace, then the new vectors dated today. */
+const mergedFilms = (
+  kept: ReturnType<typeof readPinned> | undefined,
+  vectors: ReadonlyArray<EmbeddingVector>,
+  today: string,
+) => {
+  const incoming = new Set(vectors.map((v) => v.tconst))
+  return [
+    ...(kept?.films ?? [])
+      .filter((film) => !incoming.has(film.tconst))
+      .map((film) => ({
+        tconst: film.tconst,
+        textHash: film.textHash,
+        date: film.date,
+        floats: Array.from(
+          film.values,
+          (value, d) => (value / 127) * kept!.scales[d]!,
+        ),
+      })),
+    ...vectors.map((vector) => ({
+      tconst: vector.tconst,
+      textHash: vector.textHash,
+      date: today,
+      floats: vector.vector,
+    })),
+  ]
+}
+
+/** Writes the dump under its SHA-256 in the catalog and pins it. */
+const writeAndPin = (dump: {
+  readonly catalog: string
+  readonly versions: string
+  readonly bytes: Buffer
+  readonly sha256: string
+  readonly today: string
+  readonly model: string
+}) => {
+  const file = join(dump.catalog, dump.sha256, EMBEDDINGS)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, dump.bytes)
+  const pin: PinnedDump = {
+    date: dump.today,
+    sha256: dump.sha256,
+    bytes: dump.bytes.length,
+    source: dump.model,
+    url: `https://huggingface.co/${dump.model}`,
+  }
+  writeManifest(dump.versions, {
+    ...manifestDumps(dump.versions),
+    [EMBEDDINGS]: pin,
+  })
+}
+
 /** Merges the vectors with the pinned dump, writes the new dump under its
  * SHA-256 in the catalog and pins it in the manifest. */
 export const mergeEmbeddings = (request: {
@@ -311,26 +365,7 @@ export const mergeEmbeddings = (request: {
       return yield* invalid(
         `${request.model} tem ${kept.dims} dimensões no dump, e os vetores têm ${dims}`,
       )
-    const incoming = new Set(request.vectors.map((v) => v.tconst))
-    const films = [
-      ...(kept?.films ?? [])
-        .filter((film) => !incoming.has(film.tconst))
-        .map((film) => ({
-          tconst: film.tconst,
-          textHash: film.textHash,
-          date: film.date,
-          floats: Array.from(
-            film.values,
-            (value, d) => (value / 127) * kept!.scales[d]!,
-          ),
-        })),
-      ...request.vectors.map((vector) => ({
-        tconst: vector.tconst,
-        textHash: vector.textHash,
-        date: today,
-        floats: vector.vector,
-      })),
-    ]
+    const films = mergedFilms(kept, request.vectors, today)
     const bytes = gzipSync(
       formatDump({
         model: request.model,
@@ -341,22 +376,15 @@ export const mergeEmbeddings = (request: {
     )
     const sha256 = createHash('sha256').update(bytes).digest('hex')
     yield* Effect.try({
-      try: () => {
-        const file = join(catalog, sha256, EMBEDDINGS)
-        mkdirSync(dirname(file), { recursive: true })
-        writeFileSync(file, bytes)
-        const pin: PinnedDump = {
-          date: today,
+      try: () =>
+        writeAndPin({
+          catalog,
+          versions,
+          bytes,
           sha256,
-          bytes: bytes.length,
-          source: request.model,
-          url: `https://huggingface.co/${request.model}`,
-        }
-        writeManifest(versions, {
-          ...manifestDumps(versions),
-          [EMBEDDINGS]: pin,
-        })
-      },
+          today,
+          model: request.model,
+        }),
       catch: (error) => engineError('update_failed', String(error)),
     })
     return {

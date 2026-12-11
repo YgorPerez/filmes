@@ -173,6 +173,35 @@ const orderBySimilarity = (
     return { pairs, ordered }
   })
 
+/** A film's lines, one per reference it is close to; the closest
+ * reference's line carries the order bonus (#534): its contribution is
+ * `order_weight` × that Parecença. */
+const verdictOf = (
+  filmId: string,
+  references: ReadonlyMap<string, Row>,
+  pairs: ReadonlyMap<string, ReadonlyMap<string, Pair>>,
+  weights: Weights,
+  keywordLabel: (keyword: string) => string | undefined,
+): Pass => {
+  const ofFilm = [...references].flatMap(([referenceId, reference]) => {
+    const pair = pairs.get(referenceId)?.get(filmId)
+    return pair ? [{ referenceId, reference, pair }] : []
+  })
+  const value = ({ pair }: { pair: Pair }) =>
+    pairValue(pair, weights.similar.weight)
+  const closest = ofFilm.reduce((a, b) => (value(b) > value(a) ? b : a))
+  const bonus = (similar: Pair) =>
+    similar === closest.pair
+      ? (weights.similar.order_weight * value(closest)) /
+        weights.strength.multiplier[similarStrength()]
+      : 0
+  return pass(
+    ofFilm.map(({ referenceId, reference, pair }) =>
+      line(reference, referenceId, filmId, pair, bonus(pair), keywordLabel),
+    ),
+  )
+}
+
 const similar = (films: ReadonlyArray<string>): Constraint => {
   // The titles are known once `evaluate` has read the references, as in
   // Python, where `avaliar` fills `self.titulos`.
@@ -204,37 +233,11 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
         const { weights } = context
         const keywordLabel = yield* keywordLabels
         const verdicts = new Map<string, Pass>()
-        for (const filmId of ordered) {
-          const ofFilm = [...references].flatMap(([referenceId, reference]) => {
-            const pair = pairs.get(referenceId)?.get(filmId)
-            return pair ? [{ referenceId, reference, pair }] : []
-          })
-          const value = ({ pair }: { pair: Pair }) =>
-            pairValue(pair, weights.similar.weight)
-          const closest = ofFilm.reduce((a, b) => (value(b) > value(a) ? b : a))
-          // The closest reference's line carries the order bonus (#534):
-          // its contribution is `order_weight` × that Parecença.
-          const bonus = (similar: Pair) =>
-            similar === closest.pair
-              ? (weights.similar.order_weight * value(closest)) /
-                weights.strength.multiplier[similarStrength()]
-              : 0
+        for (const filmId of ordered)
           verdicts.set(
             filmId,
-            pass(
-              ofFilm.map(({ referenceId, reference, pair }) =>
-                line(
-                  reference,
-                  referenceId,
-                  filmId,
-                  pair,
-                  bonus(pair),
-                  keywordLabel,
-                ),
-              ),
-            ),
+            verdictOf(filmId, references, pairs, weights, keywordLabel),
           )
-        }
         return verdicts
       }),
     listWarning: (found, count) => {
