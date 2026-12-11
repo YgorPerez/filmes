@@ -1260,6 +1260,12 @@ export {
   type ModelTagsRecord,
 } from './catalog/model-tags.ts'
 export {
+  EMBEDDINGS_MODEL,
+  embeddingsPlan,
+  mergeEmbeddings,
+  type EmbeddingVector,
+} from './catalog/embeddings.ts'
+export {
   tagLabels,
   tagLabelsPlan,
   type TagLabels,

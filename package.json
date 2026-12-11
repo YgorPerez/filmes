@@ -8,6 +8,7 @@
     "build": "pnpm --filter frontend build",
     "start": "pnpm --filter frontend start",
     "catalog:update": "node frontend/scripts/catalog-update.ts",
+    "embeddings": "node frontend/scripts/embeddings.ts",
     "model-tags": "node frontend/scripts/model-tags.ts",
     "tag-labels": "node frontend/scripts/tag-labels.ts",
     "db:publish": "node frontend/scripts/db-publish.ts",

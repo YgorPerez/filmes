@@ -81,9 +81,12 @@ export interface Item {
 }
 
 /** One line of `inputs.jsonl`: an item, or a film with no text. */
-type Input = Item | (Omit<Item, 'input' | 'text'> & { readonly input: null })
+export type Input =
+  | Item
+  | (Omit<Item, 'input' | 'text'> & { readonly input: null })
 
-interface Film {
+/** A film whose text `fetchInputs` looks for. */
+export interface Film {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -303,7 +306,7 @@ const tmdbOverview = async (
 
 // The database.
 
-const readLines = (file: string): ReadonlyArray<string> =>
+export const readLines = (file: string): ReadonlyArray<string> =>
   existsSync(file)
     ? readFileSync(file, 'utf8')
         .split('\n')
@@ -368,8 +371,10 @@ const rubricText = (vocabulary: ReadonlyArray<string>): string =>
     .replace('{{count}}', String(vocabulary.length))
     .replace('{{vocabulary}}', vocabulary.join(', '))
 
-/** Fetches the text of each film not yet in `<out>/inputs.jsonl`. */
-const fetchInputs = async (
+/** Fetches the text of each film not yet in `<out>/inputs.jsonl`: the
+ * English Wikipedia plot, else the TMDB overview. The plot embeddings
+ * (`embeddings.ts`, #1412) read the same texts. */
+export const fetchInputs = async (
   context: Context,
   out: string,
   films: ReadonlyArray<Film>,

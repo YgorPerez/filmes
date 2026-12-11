@@ -2,7 +2,9 @@
 // no Python or uv file, nothing that runs Python or uv, and no mention of
 // either in what builds the image or runs CI. History stays: `docs/` (ADRs,
 // dated reports) and the comments that name the Python rule the engine
-// follows are not checked.
+// follows are not checked. One folder is Python on purpose: the plot
+// embeddings' model runs on a GPU machine, outside the engine, the image
+// and CI (#1412, ADR 0009), from `frontend/scripts/embeddings/`.
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -43,8 +45,11 @@ const NAMES = new RegExp(
 /** History and data recorded from the Python engine, read as they are. */
 const HISTORY = /^docs\/|\.(gz|png|jpg|ico|woff2?)$/
 
+/** What runs on the GPU machine, never in the image or CI (ADR 0009). */
+const GPU_MACHINE = /^frontend\/scripts\/embeddings\//
+
 describe('the repository without Python', () => {
-  const files = tracked()
+  const files = tracked().filter((file) => !GPU_MACHINE.test(file))
 
   it('has no Python or uv file', () => {
     expect(files.filter((file) => PYTHON_FILE.test(file))).toEqual([])
