@@ -339,12 +339,15 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await page.getByLabel('Em uma frase', { exact: false }).fill(sentence)
   await page.getByRole('button', { name: 'Ler' }).click()
   // The sentence travels in a note, never in the URL.
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
 
   await expect(page.getByLabel('Em uma frase', { exact: false })).toHaveValue(
     sentence,
   )
-  // Back on the summary (#1480): the steps hold what it read.
+  // Back on Quem (#1504): the steps hold what it read.
+  await expect(
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
+  ).toBeVisible()
   await expect(
     page.getByRole('checkbox', { name: /Bruno/, includeHidden: true }),
   ).toBeChecked()
@@ -353,11 +356,10 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   ).toBeChecked()
   await expect(mood(page, 'pra rir')).toBeChecked()
   await expect(mood(page, 'leve')).toBeChecked()
-  // The Limites are a step, and the bar says them (#1166).
+  // The Limites are a step.
   await expect(
     page.getByRole('checkbox', { name: 'Nada lento', includeHidden: true }),
   ).toBeChecked()
-  await expect(nightLine(page)).toContainText('nada lento')
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
     '2h',
   )
@@ -373,8 +375,11 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   // "Usar" on one of the films takes it for "Parecido com" in place, and
   // the form keeps what "Ler" filled.
   await page.getByRole('button', { name: 'Usar Reprise (2004)' }).click()
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
+  // The summary's bar says the night (#1166).
+  await toStep(page, 'resumo')
+  await expect(nightLine(page)).toContainText('nada lento')
   await expect(nightLine(page)).toContainText('parecidos com Reprise (2004)')
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   await snap(page, info, 'sessoes-nova-parecido')
   await expect(mood(page, 'pra rir')).toBeChecked()
   await expect(childAge(page, '7')).toBeChecked()
@@ -442,12 +447,14 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await page.getByText('Salvar como Programa', { exact: true }).click()
   await page.getByLabel('Nome do Programa', { exact: false }).fill(name)
   await page.getByRole('button', { name: 'Salvar Programa' }).click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?programa=salvo&nota=[\w-]+$/)
+  await expect(page).toHaveURL(
+    /\/sessoes\/nova\?programa=salvo&nota=[\w-]+&passo=resumo$/,
+  )
   await expect(page.getByText(/Programa salvo/)).toBeVisible()
   await snap(page, info, 'sessoes-nova-programa-salvo')
 
   // A fresh form: her Programa is a shortcut of the first step after the
-  // fixed ones, and it fills the steps and opens the summary (#1480).
+  // fixed ones, and it fills the steps and stays on Quem (#1504).
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
   const chip = page
@@ -455,12 +462,11 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
     .getByRole('button', { name, includeHidden: true })
   await expect(chip).toContainText('seu')
   await chip.click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
   await expect(
-    page.getByRole('heading', { name: 'Resumo da noite' }),
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   // Under the chip, before and after the tap, what it holds (#1166).
-  await toStep(page, 'quem')
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('leve · até 1h40', { exact: true })).toBeVisible()
   await expect(mood(page, 'leve')).toBeChecked()
@@ -494,7 +500,7 @@ test('the child Programa stays marked and asks the child’s age on the Limites 
   })
   await expect(chip).toHaveAttribute('aria-pressed', 'false')
   await chip.click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
   const limits = await toStep(page, 'limites')
   const ages = limits.getByRole('radiogroup', {
@@ -572,7 +578,7 @@ test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', a
     .getByLabel('Em uma frase', { exact: false })
     .fill('algo leve, nota 8 ou mais')
   await page.getByRole('button', { name: 'Ler' }).click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
 
   const select = page.getByLabel('Nota mínima no IMDb')
   await expect(select).toHaveValue('8')
@@ -2243,12 +2249,16 @@ const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
 
 /** The edit form, reached from the Session page's ⋯ menu ("Editar
  * pedido", #548, #1509), filled with what Session `id` asked: Pedir
- * filme's summary (#1481). */
+ * filme's first step (#1504), then its summary (#1481). */
 async function editForm(page: Page, id: string) {
   await page.goto(`/sessoes/${id}`)
   await page.getByLabel('Mais ações da Sessão').click()
   await page.getByRole('link', { name: 'Editar pedido' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
+  await expect(
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
+  ).toBeVisible()
+  await toStep(page, 'resumo')
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
   await expect(form.getByRole('textbox', { name: /^O pedido/u })).toHaveValue(
     'algo bom',
@@ -2333,13 +2343,11 @@ test('Quem vai assistir: the Casa gives the chips and opens the summary, the com
   await snap(page, info, 'sessoes-nova-quem')
 
   await pill.click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
-  // A Casa is a shortcut: it fills the steps and opens the summary
-  // (#1480), whose Quem line goes back to the chips.
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
+  // A Casa is a shortcut: it fills the steps and stays on Quem (#1504).
   await expect(
-    page.getByRole('heading', { name: 'Resumo da noite' }),
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
-  await toStep(page, 'quem')
   await expect(pill).toHaveAttribute('aria-pressed', 'true')
   await expect(who.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
   // Teo is in no Casa of hers: he comes through the combobox, by name.
@@ -2401,6 +2409,8 @@ test('a new Session offers to continue today’s open one, which gets a new vers
 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
+  // The edit opens on step 1 (#1504); the words are on its summary.
+  await toStep(page, 'resumo')
   await expect(form.getByRole('textbox', { name: /^O pedido/u })).toHaveValue(
     'algo leve',
   )

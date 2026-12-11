@@ -19,7 +19,6 @@ import {
   snap,
   tab,
   test,
-  toStep,
 } from './support'
 
 test.beforeEach(async ({ page }, info) => {
@@ -126,13 +125,14 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
     .getByRole('region', { name: 'Quem vai assistir?' })
     .getByRole('group', { name: 'Casa' })
   await casa.getByRole('button', { name }).click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
-  // A Casa fills the steps and opens the summary (#1480); its Quem line
-  // goes back to the chips.
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
+  // A Casa fills the steps and stays on Quem (#1504), saying so.
   await expect(
-    page.getByRole('heading', { name: 'Resumo da noite' }),
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
-  await toStep(page, 'quem')
+  await expect(
+    page.getByText(`${name} preencheu os passos.`, { exact: false }),
+  ).toBeVisible()
   await expect(casa).toContainText(`Começando da ${name} · leve · até 1h40`)
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
   // The Clima and the Limites are steps of their own (#1480).

@@ -22,6 +22,7 @@ import {
 import { similarParam } from '#/content/catalog-search'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { OnlyOursChoice } from '#/platform/only-ours'
+import type { FormFilled } from '#/platform/notes'
 import type { PageReading } from '#/platform/reading'
 import type {
   NewSessionDraft,
@@ -263,7 +264,6 @@ function Sentence({
   onPick,
   busy,
   owner,
-  said = true,
 }: {
   text?: string
   reading: PageReading | null
@@ -271,9 +271,6 @@ function Sentence({
   onPick?: (film: ChosenFilm & { label: string }) => void
   busy: string | null
   owner?: string
-  /** What the reading said, under the field; false when the summary says
-   * it (Pedir filme, #1480: "Ler" leads there). */
-  said?: boolean
 }) {
   const { form } = SESSIONS
   return (
@@ -304,7 +301,7 @@ function Sentence({
       {reading && text !== undefined && (
         <input type="hidden" name={READ_SENTENCE} value={text} />
       )}
-      {said && reading && (
+      {reading && (
         <ReadingSaid
           reading={reading}
           pick={pick}
@@ -415,9 +412,10 @@ type NewSessionProps = {
 }
 
 /** The screen the page opens on with no `?passo=` (#1480): a Pessoa just
- * made is on Quem, a search on Parecido, and a form filled (a sentence
- * read, a Programa, a Casa, "Refazer com", a film or a name to start
- * from, a refusal) on the summary; else the first step. */
+ * made is on Quem, a search on Parecido, a refusal on its step, and a
+ * form filled ("Refazer com", a Casa's page, a film or a name to start
+ * from) on the summary; else the first step. A sentence read, a Programa
+ * and a Casa's chip come back with the step they were tapped on (#1504). */
 function startOf(props: NewSessionProps): StepScreenId {
   if (props.added?.person || props.added?.refusal) return 'quem'
   if (props.search) return 'parecido'
@@ -767,6 +765,8 @@ function NewSessionForm(props: NewSessionFormProps) {
       className="flex flex-col gap-3xl"
     >
       <EnterSends note={note} />
+      {/* The step she posts from, to come back to (#1504). */}
+      <input type="hidden" name="passo" value={flow.screen} />
       {post.refused && (
         <div ref={alert}>
           <Alert>{SESSIONS.refusals[post.refused]}</Alert>
@@ -866,7 +866,6 @@ function RequestShortcuts({
         onPick={live ? films.take : undefined}
         busy={post.busy}
         owner={ownerName}
-        said={false}
       />
       {options.presets.length > 0 && (
         <div className="flex flex-wrap gap-x-sm gap-y-md">
@@ -893,10 +892,9 @@ function FirstSteps({ form, state }: StepsProps) {
         flow={flow}
         title={steps.quem.title}
         lead={steps.quem.lead}
-        keep={(input) =>
-          input.name === 'presentes' && input.value === owner?.person
-        }
+        any={false}
       >
+        {form.draft?.filled && <FilledBy filled={form.draft.filled} />}
         <Who
           options={options}
           asked={asked}
@@ -914,6 +912,16 @@ function FirstSteps({ form, state }: StepsProps) {
         <Kind kind={asked.kind === 'show' ? 'show' : 'film'} fixed={false} />
       </StepScreen>
     </>
+  )
+}
+
+/** What filled the steps, on the step she stays on (#1504): a Casa's
+ * chip or a Programa's. */
+function FilledBy({ filled }: { filled: FormFilled }) {
+  return (
+    <p role="status" className="text-body-m text-pretty text-fg-2">
+      {REQUEST_STEPS.filled[filled.by](filled.name)}
+    </p>
   )
 }
 
@@ -1057,8 +1065,8 @@ function SummaryBody({
   state,
   adjust,
 }: StepsProps & { adjust: ReactNode }) {
-  const { options, flow, draft } = form
-  const { post, live, films } = state
+  const { options, flow } = form
+  const { post } = state
   // A person the link brought (`?com=`) is named as the sheet names her,
   // once her name comes back from the search.
   const { learned } = useLearned(
@@ -1070,14 +1078,6 @@ function SummaryBody({
   const { summary } = REQUEST_STEPS
   return (
     <>
-      {draft?.reading && (
-        <ReadingSaid
-          reading={draft.reading}
-          pick={form.pick}
-          onPick={live ? films.take : undefined}
-          owner={options.people.find((p) => p.owner)?.name}
-        />
-      )}
       {lines && <StepSummary lines={lines} onGo={flow.go} />}
       <section aria-labelledby="ajuste-fino" className="flex flex-col gap-md">
         <div className="flex flex-col gap-2xs">

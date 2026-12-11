@@ -79,7 +79,7 @@ import {
 } from './session-edit'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
-import { appNotes, type Notes } from './notes'
+import { appNotes, type FormFilled, type Notes } from './notes'
 import { appPeople, createRefusalOf, type People } from './people'
 import { inviteAttendees } from './notifications'
 import { pageReading, type PageReading } from './reading'
@@ -451,6 +451,22 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
   }
 }
 
+/** The step of Pedir filme the form was posted from (`passo`, #1504), as
+ * a query parameter after `sep` to come back to it; none without one. The
+ * page's route checks the step. */
+function stepParam(form: FormData, sep: '?' | '&'): string {
+  const step = field(form, 'passo')
+  return step && /^[a-z]+$/.test(step) ? `${sep}passo=${step}` : ''
+}
+
+/** Back to Nova Sessão with the note `token`, on the step the form was
+ * posted from (#1504): a Casa, a Programa or "Ler" fill the steps and
+ * leave her where she was. */
+function backToStep(form: FormData, token: string | undefined): Response {
+  const note = token ? `?nota=${token}` : ''
+  return seeOther(`/sessoes/nova${note}${stepParam(form, note ? '&' : '?')}`)
+}
+
 /** "Salvar como Programa" (#635): saves the form's Climas and Restrições
  * under the name in `programa-nome`, and goes back to `path` with the form
  * as the Dono left it (a note) and `?programa=salvo`, or `?erro=` saying
@@ -464,12 +480,16 @@ async function saveProgramAndBack(
 ): Promise<Response> {
   const draft = draftOf(form)
   const token = notes.remember({ warnings: [], addition: null, form: draft })
-  const back = (query: string) =>
-    seeOther(`${path}?${query}${token ? `&nota=${token}` : ''}`)
+  // Saved, back on the step it was saved from (#1504); a refusal opens
+  // the step of its field.
+  const back = (query: string, step = '') =>
+    seeOther(`${path}?${query}${token ? `&nota=${token}` : ''}${step}`)
   const parsed = parseSessionEdit(form)
   if ('refused' in parsed) return back(`erro=${parsed.refused}`)
   const refused = await saveProgramFrom(form, parsed.ok, owner, programs)
-  return back(refused === null ? 'programa=salvo' : `erro=${refused}`)
+  return refused === null
+    ? back('programa=salvo', stepParam(form, '&'))
+    : back(`erro=${refused}`)
 }
 
 /** What the sentence `text` asks, as the form's fields: the Casa it
@@ -530,7 +550,7 @@ async function readSentence(
     form: mergeReadFields(draftOf(form), read.fields),
     reading: read.reading,
   })
-  return seeOther(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
+  return backToStep(form, token)
 }
 
 /** The request Recomendar opens (#1071). A sentence "Ler" did not read
@@ -594,19 +614,22 @@ async function applyHousehold(
   notes: Notes,
 ): Promise<Response> {
   const draft = draftOf(form)
-  let filled: Partial<SessionRequestForm> = { ...draft, household: undefined }
+  let fields: Partial<SessionRequestForm> = { ...draft, household: undefined }
+  let name: string | undefined
   if (slug !== '') {
     const household = await householdOf(sessions, owner, slug)
     if (household instanceof Response) return household
-    filled = household ? fillFromHousehold(draft, household) : draft
+    fields = household ? fillFromHousehold(draft, household) : draft
+    name = household?.name
   }
   const token = notes.remember({
     warnings: [],
     addition: null,
-    form: filled,
+    form: fields,
     reading: notes.recall(field(form, 'nota'))?.reading,
+    ...(name !== undefined && { filled: { by: 'household', name } }),
   })
-  return seeOther(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
+  return backToStep(form, token)
 }
 
 type HouseholdChoice = Extract<
@@ -676,8 +699,9 @@ async function applyPreset(
     addition: null,
     form: preset ? withPreset(form, draft, preset.fields) : draft,
     reading: notes.recall(field(form, 'nota'))?.reading,
+    ...(preset && { filled: { by: 'preset', name: preset.name } }),
   })
-  return seeOther(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
+  return backToStep(form, token)
 }
 
 /** `draft` with the Programa on top; a child Programa keeps the child's
@@ -843,6 +867,8 @@ export async function sessionRequestAction(
 export type NewSessionDraft = {
   fields: Partial<SessionRequestForm>
   reading: PageReading | null
+  /** The Casa or the Programa that filled them (#1504). */
+  filled?: FormFilled
 }
 
 /** The draft the note `token` holds; null when there is none (gone after
@@ -853,7 +879,11 @@ export function newSessionDraft(
 ): NewSessionDraft | null {
   const note = notes.recall(token)
   return note?.form
-    ? { fields: note.form, reading: note.reading ?? null }
+    ? {
+        fields: note.form,
+        reading: note.reading ?? null,
+        ...(note.filled && { filled: note.filled }),
+      }
     : null
 }
 

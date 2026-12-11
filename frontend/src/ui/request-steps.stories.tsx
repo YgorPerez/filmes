@@ -34,7 +34,7 @@ function Flow({
         flow={flow}
         title={steps.quem.title}
         lead={steps.quem.lead}
-        keep={(input) => input.value === 'bruno'}
+        any={false}
       >
         <label className="flex min-h-11 items-center gap-sm">
           <input
@@ -99,7 +99,8 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The first step: "Passo 1 de 7", no way back, "Tanto faz" keeps her. */
+/** The first step: "Passo 1 de 7", no way back and no "Tanto faz"
+ * (#1504); the next one has it. */
 export const FirstStep: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -107,18 +108,18 @@ export const FirstStep: Story = {
     await expect(
       canvas.queryByRole('button', { name: REQUEST_STEPS.back }),
     ).toBeNull()
+    await expect(
+      canvas.queryByRole('button', { name: REQUEST_STEPS.any }),
+    ).toBeNull()
     await userEvent.click(
-      canvas.getByRole('button', { name: REQUEST_STEPS.any }),
+      canvas.getByRole('button', { name: REQUEST_STEPS.next }),
     )
     await expect(
       canvas.getByRole('heading', { name: steps.tipo.title }),
     ).toBeVisible()
     await expect(
-      canvas.getByRole('checkbox', { name: 'Bruno', hidden: true }),
-    ).toBeChecked()
-    await expect(
-      canvas.getByRole('checkbox', { name: 'Iara', hidden: true }),
-    ).not.toBeChecked()
+      canvas.getByRole('button', { name: REQUEST_STEPS.any }),
+    ).toBeVisible()
     await userEvent.click(
       canvas.getByRole('button', { name: REQUEST_STEPS.back }),
     )

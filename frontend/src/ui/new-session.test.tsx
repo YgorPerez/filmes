@@ -678,25 +678,46 @@ describe('the form “Ler” filled', () => {
   })
 })
 
+describe('a chip that fills the steps (#1504)', () => {
+  it('stays on its step and says what filled them, with no “Tanto faz” on Quem', () => {
+    showDraft(
+      { ...DRAFT, filled: { by: 'household', name: 'Casa do Bruno' } },
+      undefined,
+      'quem',
+    )
+    const quem = within(document.getElementById('passo-quem') as HTMLElement)
+    expect(document.getElementById('passo-quem')?.hidden).toBe(false)
+    expect(
+      quem.getByText(REQUEST_STEPS.filled.household('Casa do Bruno')),
+    ).toBeTruthy()
+    expect(quem.queryByRole('button', { name: REQUEST_STEPS.any })).toBeNull()
+  })
+})
+
 describe('the form “Ler” filled, unclear titles and nothing understood', () => {
   it('lists the films of an unclear title, each with “Usar”', async () => {
-    const form = showDraft({
-      fields: { similar: ['tt9000101'] },
-      reading: {
-        understood: [],
-        notUnderstood: [],
-        ambiguities: [
-          {
-            field: 'similar',
-            words: 'Reprise',
-            candidates: [
-              { id: 'tt9012601', label: 'Reprise (2011)' },
-              { id: 'tt9012602', label: 'Reprise (2004)' },
-            ],
-          },
-        ],
+    const form = showDraft(
+      {
+        fields: { similar: ['tt9000101'] },
+        reading: {
+          understood: [],
+          notUnderstood: [],
+          ambiguities: [
+            {
+              field: 'similar',
+              words: 'Reprise',
+              candidates: [
+                { id: 'tt9012601', label: 'Reprise (2011)' },
+                { id: 'tt9012602', label: 'Reprise (2004)' },
+              ],
+            },
+          ],
+        },
       },
-    })
+      undefined,
+      // "Ler" comes back on the step it was tapped on (#1504).
+      'quem',
+    )
     expect(
       screen.getByText(copy.reading.similarAmbiguous('Reprise')),
     ).toBeTruthy()
@@ -708,10 +729,18 @@ describe('the form “Ler” filled, unclear titles and nothing understood', () 
   })
 
   it('says when it understood nothing', () => {
-    showDraft({
-      fields: {},
-      reading: { understood: [], notUnderstood: ['pipoca'], ambiguities: [] },
-    })
+    showDraft(
+      {
+        fields: {},
+        reading: {
+          understood: [],
+          notUnderstood: ['pipoca'],
+          ambiguities: [],
+        },
+      },
+      undefined,
+      'quem',
+    )
     const said = notice().textContent
     expect(said).toContain(copy.reading.nothing)
     expect(said).toContain(copy.reading.notUnderstood(['pipoca']))
