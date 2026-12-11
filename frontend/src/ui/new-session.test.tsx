@@ -1,43 +1,24 @@
 // @vitest-environment happy-dom
 // The "Nova Sessão" form as the Dono fills it: what it posts is what the
 // server reads (`parseSessionRequest`, the same reader the route uses).
-// Here stay the cases no story plays: the form filled through "Ajustar"
-// (its count is a mocked server function, and its filters come from options
-// no story has), the Painel's slider, and the drafts a story does not set
-// up. What the form shows and posts as it opens is in `new-session.stories`.
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { readSessionFilterCount } from '#/content/sessions'
-import { ADJUST } from './adjust.copy'
-import { DJ_PANEL } from './dj-panel.copy'
+// Here stay the cases no story plays: the Restrições and the drafts a
+// story does not set up. The twelve steps of #1531 are in
+// `new-session-steps.test`. What the form shows and posts as it opens is in `new-session.stories`.
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { NewSession } from './new-session'
 import { REQUEST_STEPS } from './request-steps.copy'
 
 import {
-  adjustCount,
   call,
   copy,
   goTo,
-  DRAFT,
   night,
   openAdjust,
   OPTIONS,
   posted,
-  sheet,
   show,
-  showDraft,
 } from './new-session.fixture'
-
-vi.mock('#/content/sessions', () => ({
-  readSessionFilterCount: vi.fn<() => Promise<number>>(async () => 12),
-}))
 
 afterEach(cleanup)
 
@@ -51,6 +32,14 @@ describe('the Nova Sessão form, what it posts', () => {
         name: copy.kinds.filme,
       }).checked,
     ).toBe(true)
+    // Two choices and nothing under them (#1579).
+    expect(within(kinds).getAllByRole('radio')).toHaveLength(2)
+    expect(
+      within(document.getElementById('passo-tipo') as HTMLElement).queryByRole(
+        'button',
+        { name: REQUEST_STEPS.any },
+      ),
+    ).toBeNull()
 
     await user.click(
       within(kinds).getByRole('radio', { name: copy.kinds.serie }),
@@ -60,18 +49,22 @@ describe('the Nova Sessão form, what it posts', () => {
       ok: { attendees: ['bruno'], rule: 'default', moods: [], kind: 'show' },
     })
   })
+})
 
+describe('the Nova Sessão form, what it posts, second part', () => {
   it('posts the Presentes, the Regra, the Climas and every Restrição', async () => {
     const { user, form } = show()
     await call(user, 'Iara')
     await openAdjust(user)
-    await user.click(screen.getByRole('radio', { name: copy.rules.de }))
+    await user.click(
+      screen.getByRole('radio', { name: copy.rules.de, hidden: true }),
+    )
     await user.selectOptions(
-      screen.getByRole('combobox', { name: /^De quem/ }),
+      screen.getByRole('combobox', { name: /^De quem/, hidden: true }),
       'iara',
     )
     await user.click(
-      screen.getByRole('checkbox', { name: 'pra rir', hidden: true }),
+      screen.getByRole('button', { name: /^pra rir/u, hidden: true }),
     )
     await user.type(screen.getByLabelText(copy.count, { exact: false }), '3')
     await user.type(
@@ -108,7 +101,10 @@ describe('the Nova Sessão form, what it posts', () => {
     await user.selectOptions(screen.getByLabelText(copy.minRating), '8')
     await user.selectOptions(screen.getByLabelText(copy.minVotes), '100000')
     await user.click(
-      screen.getByRole('radio', { name: copy.seriesOrders.todos }),
+      screen.getByRole('radio', {
+        name: copy.seriesOrders.todos,
+        hidden: true,
+      }),
     )
 
     expect(posted(form)).toEqual({
@@ -134,7 +130,9 @@ describe('the Nova Sessão form, what it posts', () => {
       },
     })
   })
+})
 
+describe('the Nova Sessão form, what it posts, third part', () => {
   it('offers the Nota mínima from 7,5 to 9,5 and says it on the bar', async () => {
     const { user } = show()
     await goTo(user, 'limites')
@@ -147,48 +145,52 @@ describe('the Nova Sessão form, what it posts', () => {
 
     await user.selectOptions(select, '8.5')
 
-    // On the bar and on the summary's Limites line, not on "Ajustar":
-    // it is a step's (#1480).
+    // On the bar and on the summary's Limites line (#1480).
     await goTo(user, 'resumo')
     expect(night()).toContain('nota 8,5+')
-    expect(adjustCount()).toBe(0)
     expect(
-      screen.getByRole('button', { name: /^Limites: nota 8,5\+/ }),
+      screen.getByRole('button', { name: /^Limites: .*nota 8,5\+/ }),
     ).toBeTruthy()
   })
+})
 
-  it('takes any number of decades, with the group’s own Tanto faz (#1506)', async () => {
+describe('the Nova Sessão form, what it posts, fourth part', () => {
+  it('takes decades in or out, the Galeria’s three-state chips, and three taps back to normal (#1506, #1556, #1579)', async () => {
     const { user, form } = show()
-    await goTo(user, 'limites')
-    const step = within(document.getElementById('passo-limites') as HTMLElement)
-    const chip = (name: string) => step.getByRole('button', { name })
-    const any = () =>
-      within(
-        step.getByRole('group', { name: REQUEST_STEPS.decades }),
-      ).getByRole('button', { name: REQUEST_STEPS.any })
-    expect(any().getAttribute('aria-pressed')).toBe('true')
+    // In Gênero e época (#1531), out of the Limites.
+    await goTo(user, 'genero')
+    const box = document.getElementById('passo-genero') as HTMLElement
+    const step = within(box)
+    const chip = (name: string) =>
+      step.getByRole('button', { name: new RegExp(`^${name}(?![0-9])`, 'u') })
+    // No "Tanto faz" on the step (#1579).
+    expect(step.queryByRole('button', { name: REQUEST_STEPS.any })).toBeNull()
 
     await user.click(chip('anos 80'))
     await user.click(chip('anos 90'))
-    expect(any().getAttribute('aria-pressed')).toBe('false')
+    // A second tap excludes, as in Explorar's Mais filtros.
+    await user.click(chip('anos 2000'))
+    await user.click(chip('anos 2000'))
+    expect(chip('anos 2000').getAttribute('data-state')).toBe('exclude')
     expect(posted(form)).toMatchObject({
-      ok: { filters: { include: { decades: [1980, 1990] } } },
+      ok: {
+        filters: {
+          include: { decades: [1980, 1990] },
+          exclude: { decades: [2000] },
+        },
+      },
     })
     await goTo(user, 'resumo')
     expect(
-      screen.getByRole('button', { name: /^Limites: anos 80 e 90/ }),
+      screen.getByRole('button', {
+        name: /^Gênero: anos 80 e 90 · sem anos 2000/,
+      }),
     ).toBeTruthy()
 
-    // The last one off turns Tanto faz back on.
-    await goTo(user, 'limites')
-    await user.click(chip('anos 80'))
-    await user.click(chip('anos 90'))
-    expect(any().getAttribute('aria-pressed')).toBe('true')
-
     // A year typed clears the decades; a decade chosen clears the years.
-    await user.click(chip('anos 2000'))
+    await goTo(user, 'genero')
     await user.type(step.getByLabelText(copy.since, { exact: false }), '1975')
-    expect(chip('anos 2000').getAttribute('aria-pressed')).toBe('false')
+    expect(chip('anos 80').getAttribute('data-state')).toBe('none')
     expect(posted(form)).toMatchObject({ ok: { since: 1975 } })
     expect(
       (posted(form) as { ok: { filters?: unknown } }).ok.filters,
@@ -202,13 +204,17 @@ describe('the Nova Sessão form, what it posts', () => {
       ok: { filters: { include: { decades: [1970] } } },
     })
 
-    // Tanto faz clears them.
-    await user.click(any())
+    // Three taps bring a chip back to normal.
+    await user.click(chip('Drama'))
+    for (const name of ['Drama', 'Drama', 'anos 70', 'anos 70'])
+      await user.click(chip(name))
     expect(
       (posted(form) as { ok: { filters?: unknown } }).ok.filters,
     ).toBeUndefined()
   })
+})
 
+describe('the Nova Sessão form, what it posts, fifth part', () => {
   it('comes open with a Nota mínima or votes asked, and keeps an odd vote count', () => {
     render(
       <NewSession
@@ -226,128 +232,5 @@ describe('the Nova Sessão form, what it posts', () => {
     )
     expect(screen.getByLabelText(copy.minRating)).toHaveProperty('value', '9')
     expect(screen.getByLabelText(copy.minVotes)).toHaveProperty('value', '2500')
-  })
-})
-
-describe('“Ajustar” (#1157)', () => {
-  const open = () => screen.queryByRole('dialog', { name: ADJUST.title })
-
-  it('stays shut, with no count, for a draft that set nothing in it', () => {
-    showDraft({
-      ...DRAFT,
-      fields: {
-        attendees: ['bruno', 'iara'],
-        moods: ['leve'],
-        rule: 'default',
-      },
-    })
-    expect(open()).toBeNull()
-    expect(adjustCount()).toBe(0)
-  })
-
-  it('counts what a draft set in it, and the bar names it: a limit, the Regra, the Série', () => {
-    showDraft(DRAFT)
-    expect(open()).toBeNull()
-    // Only what the sheet holds: the steps hold the limits, the triggers
-    // and the Parecido (#1480, #1505).
-    expect(adjustCount()).toBe(3)
-    expect(night().slice(3)).toEqual([
-      'parecidos com tt9001904',
-      'nada lento',
-      'nada violento',
-      'nada triste',
-      'com criança de 7 anos',
-      'entre 1990 e 1999',
-      'idioma original: pt',
-      'sem “aranha”',
-      'lista de 3',
-      'pelo gosto de uma Pessoa',
-    ])
-    cleanup()
-    showDraft({ ...DRAFT, fields: { seriesOrder: 'all' } })
-    expect(adjustCount()).toBe(1)
-    expect(night()).toEqual([copy.alone, ADJUST.seriesOrders.todos])
-    cleanup()
-    showDraft({ ...DRAFT, fields: { watchlistOnly: true } })
-    expect(night()).toEqual([copy.alone, 'só das listas'])
-    expect(
-      screen.getByRole('checkbox', { name: copy.watchlistOnly, hidden: true }),
-    ).toHaveProperty('checked', true)
-  })
-
-  it('comes open for a refusal about a field in it, and only then', () => {
-    render(<NewSession options={OPTIONS} refusal="quantos" />)
-    expect(open()).toBeTruthy()
-    cleanup()
-    // The years are the Limites step's (#1480): the form comes on it.
-    render(<NewSession options={OPTIONS} refusal="anos" />)
-    expect(open()).toBeNull()
-    expect(
-      screen.getByRole('heading', {
-        level: 1,
-        name: REQUEST_STEPS.steps.limites.title,
-      }),
-    ).toBeTruthy()
-    cleanup()
-    // The duration is on the page (#272): its refusal leaves it shut.
-    render(<NewSession options={OPTIONS} refusal="duracao" />)
-    expect(open()).toBeNull()
-    cleanup()
-    render(<NewSession options={OPTIONS} refusal="presentes" />)
-    expect(open()).toBeNull()
-  })
-
-  it('counts the films the filters leave on the foot’s button, which closes it (#1424)', async () => {
-    const { user } = show()
-    await openAdjust(user)
-    await user.click(sheet().getByRole('button', { name: /^Drama/ }))
-    const use = await sheet().findByRole('button', {
-      name: 'Usar filtros · 12 filmes',
-    })
-    await user.click(use)
-    expect(open()).toBeNull()
-    expect(adjustCount()).toBe(1)
-    expect(night()).toContain('Drama')
-  })
-
-  it('counts séries for a Sessão of séries, and says no number when the count fails', async () => {
-    const count = vi.mocked(readSessionFilterCount)
-    count.mockClear()
-    render(<NewSession options={OPTIONS} kind="show" />)
-    const user = userEvent.setup({ delay: null })
-    await openAdjust(user)
-    await user.click(sheet().getByRole('button', { name: /^Drama/ }))
-    expect(
-      await sheet().findByRole('button', { name: 'Usar filtros · 12 séries' }),
-    ).toBeTruthy()
-    expect(count.mock.calls.at(-1)).toMatchObject([{ data: { tipo: 'serie' } }])
-    // The count that fails leaves the foot waiting, with no number.
-    count.mockRejectedValueOnce(new Error('offline'))
-    await user.click(sheet().getByRole('button', { name: /^Comédia/ }))
-    await waitFor(() => expect(count).toHaveBeenCalledTimes(2))
-    expect(sheet().getByText(ADJUST.counting)).toBeTruthy()
-    expect(
-      sheet().queryByRole('button', { name: 'Usar filtros · 12 séries' }),
-    ).toBeNull()
-  })
-
-  it('has its sections in the order of use', async () => {
-    const { user } = show()
-    await openAdjust(user)
-    expect(
-      sheet()
-        .getAllByRole('heading')
-        .map((h) => h.textContent)
-        .filter((title) =>
-          [
-            DJ_PANEL.title,
-            ADJUST.filters,
-            copy.searchFold,
-            ADJUST.people,
-            copy.constraints,
-          ].includes(title ?? ''),
-        ),
-      // "Parecido com" and the people are the last step's (#1480).
-    ).toEqual([DJ_PANEL.title, ADJUST.filters, copy.constraints])
   })
 })

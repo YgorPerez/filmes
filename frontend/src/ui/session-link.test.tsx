@@ -4,7 +4,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmCover } from './session-marks'
-import { APP_PICK } from './session-marks.copy'
 import { LinkFilms, LinkHeader, LinkPicker } from './session-link'
 import { buttonVariants } from './session-actions'
 import { PARTICIPATION } from './session-link.copy'
@@ -223,7 +222,7 @@ it('suggests tonight’s film once everyone voted (#398)', () => {
   const view = { ...VOTED, tonight: FIRST }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
   expect(screen.getByRole('heading', { name: 'Hoje é este?' })).toBeTruthy()
-  const reason = '1º na ordem do grupo · Porque você gosta de Rui Tavares'
+  const reason = 'O que teve mais sins · Porque você gosta de Rui Tavares'
   expect(screen.getByText(reason)).toBeTruthy()
   expect(screen.getByText('Bruno confirma o filme.')).toBeTruthy()
   expect(link(VOTES.revote)).toBeTruthy()
@@ -246,14 +245,14 @@ it('says one film’s link in the singular (#1043)', () => {
   }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
   expect(
-    screen.getByText('1º na ordem do grupo · Ligado a Eric Stoltz'),
+    screen.getByText('O que teve mais sins · Ligado a Eric Stoltz'),
   ).toBeTruthy()
 })
 
 it('a film below one nobody voted on is not called the first (#1075)', () => {
   const view = { ...VOTED, tonight: { ...FIRST, film: VOTED.films[1]!.id } }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
-  expect(screen.queryByText(/1º na ordem do grupo/u)).toBeNull()
+  expect(screen.queryByText(/O que teve mais sins/u)).toBeNull()
   expect(screen.getByText('Porque você gosta de Rui Tavares')).toBeTruthy()
 })
 
@@ -263,6 +262,27 @@ it('closes the Votos once a Dono confirmed tonight’s film (#398)', () => {
   expect(screen.getByRole('heading', { name: 'Hoje é este' })).toBeTruthy()
   expect(screen.getByText(/Os Votos fecharam/u)).toBeTruthy()
   expect(screen.queryByRole('link', { name: VOTES.revote })).toBeNull()
+})
+
+it('after a match, the night’s film leads, without “ainda pode mudar” nor “novo” (#1587)', () => {
+  const view = {
+    ...VOTED,
+    tonight: { ...TONIGHT_FILM, confirmed: true, match: true as const },
+  }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  const card = screen.getByRole('region', { name: 'Deu match' })
+  const title = screen.getByRole('heading', { level: 1, name: VOTES.sent })
+  expect(
+    card.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(screen.queryByText(VOTES.after)).toBeNull()
+  expect(screen.queryByText(PARTICIPATION.arrived)).toBeNull()
+})
+
+it('before tonight’s film, a film that came in after her Votos is “novo” (#1413)', () => {
+  render(<LinkFilms view={VOTED} vote={VOTE} questions="/q" />)
+  expect(screen.getByText(VOTES.after)).toBeTruthy()
+  expect(screen.getByText(PARTICIPATION.arrived)).toBeTruthy()
 })
 
 it('names the film every Presente said yes to (#647)', () => {
@@ -299,19 +319,4 @@ it('says Todos toparam and Hoje é este in one card when they name the same film
     within(card).getAllByRole('button', { name: 'Confirmar' }),
   ).toHaveLength(1)
   expect(screen.queryByText('Um Dono entre os Presentes confirma.')).toBeNull()
-})
-
-it('seals the film the app would have put first, and says why (#1001)', () => {
-  const films = VOTED.films.map((f, i) =>
-    i === 1 ? { ...f, appPick: true as const } : f,
-  )
-  render(
-    <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
-  )
-  const rows = within(
-    screen.getByRole('list', { name: VOTES.lineup }),
-  ).getAllByRole('listitem')
-  expect(within(rows[1]!).getByText(APP_PICK.seal)).toBeTruthy()
-  expect(within(rows[1]!).getByText(APP_PICK.hint)).toBeTruthy()
-  expect(within(rows[0]!).queryByText(APP_PICK.seal)).toBeNull()
 })

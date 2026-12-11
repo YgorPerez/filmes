@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   GALLERY_AGE_RATINGS,
   GALLERY_PATH,
@@ -25,11 +25,16 @@ import { cx } from './ds/cx'
 import { buttonClass } from './ds/button-class'
 import { Select } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
+import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { Icon } from './ds/icons'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
 import { GalleryOfferFilters } from './gallery-offer-filters'
-import { GalleryQuickFilters, type HrefOf } from './gallery-quick-filters'
+import {
+  GalleryQuickFilters,
+  GallerySortMenu,
+  type HrefOf,
+} from './gallery-quick-filters'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
@@ -351,8 +356,13 @@ function chipLabel(
 const otherChips = (
   search: GallerySearch,
   topRated: number,
+  quick: boolean,
 ): ReadonlyArray<OtherFilterChip<GallerySearch>> =>
-  OTHER_FILTERS.filter((key) => search[key] !== undefined).map((key) => {
+  OTHER_FILTERS.filter(
+    // Explorar's Já vi toggle says it in the row already (#1594): a chip
+    // too showed the same filter twice.
+    (key) => search[key] !== undefined && !(quick && key === 'visto'),
+  ).map((key) => {
     const { [key]: _gone, ...without } = search
     return {
       key,
@@ -379,13 +389,54 @@ function moreOn(search: GallerySearch): number {
   return filtersOn(search) - quick
 }
 
-/** Explorar's row of chips: it wraps, so a chip's menu is never clipped
- * by a row that scrolls. */
-const QuickRow = ({ children }: { children: ReactNode }) => (
-  <div className="relative flex flex-wrap items-start gap-2 py-2">
-    {children}
-  </div>
-)
+/** Explorar's row of chips. On the phone it is one row that scrolls
+ * sideways (#1558), so the first posters come up; from 560px it wraps.
+ * The scroller is not positioned: a chip's menu, absolute, takes the
+ * outer box as its containing block, so the scroller never clips it.
+ * An edge that hides more chips fades (#1594, the segmented links' mask),
+ * so a chip cut there reads as more to scroll; while a menu is open the
+ * mask comes off, since it would cut the menu too. Before the script
+ * (`wrap`: the server's page, and the first render) it wraps only where
+ * the browser runs no script, so the plain form opens under its
+ * disclosure, in the row; with the script on, the phone's row is one line
+ * from the first paint, and the posters under it do not jump up when the
+ * page hydrates (#1599: the wrapped row put the first poster 47px lower,
+ * below the middle of the screen). */
+function QuickRow({
+  children,
+  wrap = false,
+}: {
+  children: ReactNode
+  wrap?: boolean
+}) {
+  const { ref, edges } = useHiddenEdges<HTMLDivElement>(!wrap)
+  const [menu, setMenu] = useState(false)
+  useEffect(() => {
+    const row = ref.current
+    if (wrap || !row) return
+    // `toggle` does not bubble: listen in the capture phase.
+    const toggled = () => setMenu(row.querySelector('details[open]') !== null)
+    row.addEventListener('toggle', toggled, true)
+    return () => row.removeEventListener('toggle', toggled, true)
+  }, [ref, wrap])
+  return (
+    <div className="relative">
+      <div
+        ref={ref}
+        data-more={edges ?? undefined}
+        style={menu ? undefined : fadeOf(edges)}
+        className={cx(
+          'flex items-start gap-2 py-2',
+          wrap
+            ? 'flex-wrap max-[559px]:scripting:-mx-4 max-[559px]:scripting:flex-nowrap max-[559px]:scripting:overflow-x-auto max-[559px]:scripting:px-4 max-[559px]:scripting:[scrollbar-width:none] max-[559px]:scripting:[&>*]:shrink-0'
+            : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
 
 /** "Mais filtros": the sheet with everything the chips do not hold. */
 function MoreFilters({ on, onOpen }: { on: number; onOpen: () => void }) {
@@ -425,9 +476,12 @@ export type GalleryFilterBarProps = {
    * module's function, so the count is not asked again each render. */
   countOf?: (draft: GallerySearch) => GallerySearch
   noun?: { one: string; many: string; none?: string }
-  /** Explorar's bar (#1478): the five quick chips and Mais filtros, which
-   * opens the sheet in the middle with everything else. */
+  /** Explorar's bar (#1478): Mais filtros first (#1558), which opens the
+   * sheet in the middle with everything else, then the five quick chips. */
   quick?: boolean
+  /** Ordenar (#1543) at the row's end: the rating mode's. Explorar puts
+   * it beside the count (#1558). */
+  sort?: boolean
   /** The address of a quick chip's choice: the rating mode's (#1508). */
   hrefOf?: HrefOf
 }
@@ -444,6 +498,7 @@ export function GalleryFilterBar({
   countOf = asItIs,
   noun,
   quick = false,
+  sort = false,
   hrefOf,
 }: GalleryFilterBarProps): ReactNode {
   const live = useHydrated() && onSearch !== undefined
@@ -489,14 +544,15 @@ export function GalleryFilterBar({
     )
     if (!quick) return plain
     return (
-      <QuickRow>
+      <QuickRow wrap>
+        {plain}
         <GalleryQuickFilters
           options={options}
           search={search}
           hrefOf={hrefOf}
           marks={marks}
         />
-        {plain}
+        {sort && <GallerySortMenu search={search} hrefOf={hrefOf} />}
       </QuickRow>
     )
   }
@@ -509,6 +565,7 @@ export function GalleryFilterBar({
         quick
           ? (open) => (
               <QuickRow>
+                <MoreFilters on={moreOn(search)} onOpen={open} />
                 <GalleryQuickFilters
                   options={options}
                   search={search}
@@ -516,7 +573,13 @@ export function GalleryFilterBar({
                   hrefOf={hrefOf}
                   marks={marks}
                 />
-                <MoreFilters on={moreOn(search)} onOpen={open} />
+                {sort && (
+                  <GallerySortMenu
+                    search={search}
+                    go={onSearch}
+                    hrefOf={hrefOf}
+                  />
+                )}
               </QuickRow>
             )
           : undefined
@@ -538,7 +601,7 @@ export function GalleryFilterBar({
       onFound={learn}
       noun={noun}
       on={filtersOn}
-      others={(applied) => otherChips(applied, options.topRated.size)}
+      others={(applied) => otherChips(applied, options.topRated.size, quick)}
       extra={(draft, set) => (
         <>
           <Extras search={draft} set={set} marks={flags} />

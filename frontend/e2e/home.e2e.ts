@@ -141,10 +141,7 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
     const bar = page.getByRole('navigation', { name: 'Principal' })
     const brand = await bar.getByText('filmes', { exact: true }).boundingBox()
     const tabs = await bar.getByRole('link').first().boundingBox()
-    const footer = await page
-      .getByRole('link', { name: 'Créditos das fontes' })
-      .boundingBox()
-    edges.add(`${brand?.x} ${tabs?.x} ${footer?.x}`)
+    edges.add(`${brand?.x} ${tabs?.x}`)
   }
   expect([...edges]).toHaveLength(1)
 })
@@ -177,7 +174,8 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
     expect(title?.x, path).toBe(brand?.x)
   }
-  for (const path of ['/', '/filme/tt9000101']) {
+  // A film Bruno hasn't rated: a rated one has no primary (#1592).
+  for (const path of ['/', '/filme/tt9000601']) {
     await page.goto(path)
     const widths = await page
       .locator('main a[class~="bg-brand"], main button[class~="bg-brand"]')

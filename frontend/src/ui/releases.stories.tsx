@@ -1,11 +1,13 @@
 // The Lançamentos page (#641): Nos cinemas and Chegando by date, then by
-// Nota prevista; empty; and without TMDB.
+// Nota prevista; with a filter about her on (#1543); empty; and without
+// TMDB.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { Releases } from './releases'
 import {
   RELEASES_BOTH,
   RELEASES_EMPTY,
+  RELEASES_LISTED,
   RELEASES_NO_KEY,
 } from './releases.fixture'
 
@@ -13,7 +15,7 @@ const meta = {
   component: Releases,
   // Each link and button a finger can hit (#922).
   parameters: { tapTargets: true },
-  args: { page: RELEASES_BOTH, order: 'data' },
+  args: { page: RELEASES_BOTH, search: {}, onSearch: fn() },
 } satisfies Meta<typeof Releases>
 
 export default meta
@@ -66,7 +68,7 @@ export const BothSections: Story = {
 
 export const ByPredicted: Story = {
   args: {
-    order: 'nota',
+    search: { ordem: 'nota' },
     page: {
       ...RELEASES_BOTH,
       items: RELEASES_BOTH.items.toSorted(
@@ -74,20 +76,62 @@ export const ByPredicted: Story = {
       ),
     },
   },
-  // The page keeps the order it was given, and says which it is.
-  play: async ({ canvasElement }) => {
+  // The page keeps the order it was given, and its Ordenar button says
+  // which it is; the menu goes back to Data.
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const [first] = within(
       canvas.getByRole('region', { name: 'Chegando' }),
     ).getAllByRole('listitem')
     await expect(first).toHaveTextContent('Deserto Branco')
+    await userEvent.click(canvas.getByText('Ordenar: Nota prevista'))
+    const menu = canvas.getByRole('list', { name: 'Ordenar' })
     await expect(
-      canvas.getByRole('link', { name: 'Nota prevista' }),
-    ).toHaveAttribute('aria-current', 'page')
-    await expect(canvas.getByRole('link', { name: 'Data' })).toHaveAttribute(
-      'href',
-      '/lancamentos',
+      within(menu).getByRole('link', { name: 'Nota prevista' }),
+    ).toHaveAttribute('aria-current', 'true')
+    const data = within(menu).getByRole('link', { name: 'Data' })
+    await expect(data).toHaveAttribute('href', '/lancamentos')
+    await userEvent.click(data)
+    await expect(args.onSearch).toHaveBeenCalledWith({})
+  },
+}
+
+/** Na minha lista on (#1543): the chip on the velvet's tint, and a line
+ * says how many films outside the Catálogo it left out. */
+export const Listed: Story = {
+  args: { page: RELEASES_LISTED, search: { lista: 'sim', visto: 'nao' } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      '2 filmes fora do Catálogo ficaram de fora',
     )
+    await expect(
+      canvas.getByRole('link', { name: 'Na minha lista' }),
+    ).toHaveAttribute('aria-current', 'true')
+    const seen = within(canvas.getByRole('group', { name: 'Já vi' }))
+    await expect(seen.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await userEvent.click(seen.getByRole('link', { name: 'Tanto faz' }))
+    await expect(args.onSearch).toHaveBeenCalledWith({ lista: 'sim' })
+  },
+}
+
+/** A filter that leaves nothing: the way back without it. */
+export const FilteredEmpty: Story = {
+  args: {
+    page: { ...RELEASES_EMPTY, genres: ['Drama'] },
+    search: { genero: 'Drama', onde: 'cinema' },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('Nenhum lançamento com esses filtros'),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('link', { name: 'Tirar os filtros' }),
+    ).toHaveAttribute('href', '/lancamentos')
   },
 }
 

@@ -10,13 +10,17 @@ const tasteOf = (self: boolean) => (self ? 'no seu gosto' : 'no gosto')
 
 export const GALLERY_RATING = {
   title: 'Dar notas',
-  /** The shelf that opens "Já vi a saga inteira" (#1508). */
+  /** The shelf that opens the Sagas picker (#1508). */
   sagas: 'Sagas',
-  lead: 'Os filmes mais votados que ainda não foram vistos. Escolha uma capa e dê a nota.',
+  /** The grid's lead, whatever the filters and the order (#1558). */
+  lead: 'Escolha uma capa e dê a nota.',
+  /** The Sagas shelf's lead (#1558). */
+  sagasLead: 'Escolha uma saga e marque o que você viu.',
   /** Only where there is a keyboard, and not at a phone's width (#922, #968). */
   keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
-  as: (name: string, self: boolean) =>
-    self ? 'Avaliando o seu gosto' : `Avaliando como ${name}`,
+  /** Whose taste, for another Pessoa; her own page is just "Dar notas"
+   * (#1558): "Avaliando o seu gosto" read as a judgment of her taste. */
+  as: (name: string, self: boolean) => (self ? null : `Avaliando como ${name}`),
   /** The count and the goal as every screen says them (#923): the written
    * Notas, and apart the ones that wait for Pronto (#968). */
   progress: (rated: number, needed: number, self: boolean, waiting = 0) =>
@@ -25,13 +29,14 @@ export const GALLERY_RATING = {
       : `Mais ${notes(needed - rated)} e a gente começa a acertar`) +
     (waiting > 0 ? `. ${notes(waiting)} esperando o Pronto` : ''),
   strip: (title: string) => `Nota de ${title}`,
+  /** Before the film's title in the strip's heading, for the screen
+   * reader: the dialog's name is the heading, "Nota de <título>" (#1600). */
+  stripLead: 'Nota de',
   ratingOf: (n: number) => `Nota ${n}`,
-  seen: 'Vi, sem nota',
   /** A cover's own form, without the script, when the Dono rates for
    * another Pessoa (#1280). */
   plain: { choose: 'Escolha', save: 'Gravar' },
   notSeen: 'Não vi',
-  rewatch: 'Já vi, mas reveria',
   close: 'Fechar',
   /** The mark on a poster with something in the draft, as the Galeria
    * writes a Já vi (#1035). */

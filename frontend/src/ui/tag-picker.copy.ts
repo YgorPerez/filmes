@@ -4,7 +4,12 @@
 export const TAG_PICKER = {
   label: 'Subgênero ou tag',
   placeholder: 'assalto, loop temporal, distopia…',
-  hint: 'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, use os Filtros.',
+  /** Under the field: what a tag picked here does. */
+  hint: 'Puxa a ordem.',
+  /** In Pedir filme's Tags step (#1556), over the Tag group of the list
+   * filters, which keeps only a tag or takes one out. */
+  stepHint:
+    'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, toque nela em Tag, logo abaixo.',
   popular: 'Populares',
   searching: 'buscando…',
   none: 'Nenhuma tag com esse nome.',

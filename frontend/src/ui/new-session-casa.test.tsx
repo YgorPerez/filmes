@@ -7,7 +7,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { NewSession } from './new-session'
 import {
-  adjustCount,
   call,
   copy,
   DRAFT,
@@ -15,20 +14,17 @@ import {
   night,
   notice,
   onSheet,
-  openAdjust,
   OPTIONS,
   posted,
   show,
   showDraft,
   type RequestOptions,
 } from './new-session.fixture'
+import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
+import { ONLY_OURS } from './only-ours.copy'
 import { OFFERED } from './only-ours.fixture'
 import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
-
-vi.mock('#/content/sessions', () => ({
-  readSessionFilterCount: vi.fn<() => Promise<number>>(async () => 12),
-}))
 
 afterEach(cleanup)
 
@@ -60,6 +56,13 @@ describe('the bar by Recomendar (#272)', () => {
   it('says só de a Clima (#444)', async () => {
     const { user } = show()
     await onSheet(user, [['tenso', 1]])
+    await user.click(
+      screen.getByRole('switch', {
+        name: REQUEST_STEPS.clima.only,
+        hidden: true,
+      }),
+    )
+    await goTo(user, 'resumo')
     const bar = screen
       .getAllByText(/só tenso/u)
       .find((el) => el.closest('[data-action-bar]'))
@@ -68,8 +71,8 @@ describe('the bar by Recomendar (#272)', () => {
 
   it('says só das listas (#504)', async () => {
     const { user } = show()
-    // In the Onde assistir step (#1505).
-    await goTo(user, 'onde')
+    // In the Limites step (#1531).
+    await goTo(user, 'limites')
     await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
     await goTo(user, 'resumo')
     expect(night()).toContain('só das listas')
@@ -77,7 +80,7 @@ describe('the bar by Recomendar (#272)', () => {
 })
 
 describe('the bar by Recomendar (#272), the Restrições', () => {
-  it('carries unseen: false with "Só filmes que ninguém viu" unchecked, and Tanto faz turns it back on (#1505)', async () => {
+  it('carries unseen: false with "Só filmes que ninguém viu" unchecked, and a second tap turns it back on (#1505)', async () => {
     const { user, form } = show()
     await goTo(user, 'limites')
     const chip = screen.getByRole('checkbox', { name: copy.unseen })
@@ -85,11 +88,13 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     expect(posted(form)).not.toMatchObject({ ok: { unseen: false } })
     await user.click(chip)
     expect(posted(form)).toMatchObject({ ok: { unseen: false } })
-    // The step's own, the last: the Década has its own (#1506).
-    const any = within(
-      document.getElementById('passo-limites') as HTMLElement,
-    ).getAllByRole('button', { name: REQUEST_STEPS.any })
-    await user.click(any.at(-1) as HTMLElement)
+    // No "Tanto faz" on the step (#1579): a second tap.
+    expect(
+      within(
+        document.getElementById('passo-limites') as HTMLElement,
+      ).queryByRole('button', { name: REQUEST_STEPS.any }),
+    ).toBeNull()
+    await user.click(chip)
     expect((chip as HTMLInputElement).checked).toBe(true)
     expect(posted(form)).not.toMatchObject({ ok: { unseen: false } })
   })
@@ -115,7 +120,9 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
       ok: { minDuration: 90, maxDuration: 120 },
     })
   })
+})
 
+describe('the bar by Recomendar (#272), the Restrições, second part', () => {
   it('fills the maximum from a chip, with no typing (#1043)', async () => {
     const { user, form } = show()
     await goTo(user, 'tempo')
@@ -137,9 +144,19 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     await goTo(user, 'resumo')
     expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
     await goTo(user, 'tempo')
-    await user.click(
-      within(chips).getByRole('button', { name: copy.durationAny }),
-    )
+    // No "Tanto faz" (#1579): a second tap on the chip takes the time out.
+    expect(
+      within(document.getElementById('passo-tempo') as HTMLElement).queryByRole(
+        'button',
+        { name: /tanto faz/iu },
+      ),
+    ).toBeNull()
+    await user.click(within(chips).getByRole('button', { name: '2h' }))
+    expect(
+      within(chips)
+        .getByRole('button', { name: '2h' })
+        .getAttribute('aria-pressed'),
+    ).toBe('false')
     await goTo(user, 'resumo')
     expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()
     // The minimum is in the Tempo step, out of Ajustar (#1505).
@@ -147,7 +164,9 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     expect(minimum.closest('dialog')).toBeNull()
     expect(minimum.closest('#passo-tempo')).toBeTruthy()
   })
+})
 
+describe('the bar by Recomendar (#272), the Restrições, third part', () => {
   it('opens the minutes field in place from "outra" (#1157)', async () => {
     const { user, form } = show()
     await goTo(user, 'tempo')
@@ -218,7 +237,11 @@ const WITH_CASA: RequestOptions = {
   services: OFFERED,
 }
 const chip = () =>
-  screen.getByRole('checkbox', { name: 'Só o que temos', hidden: true })
+  screen.getByRole('radio', { name: 'Só o que temos', hidden: true })
+const anyWhere = () =>
+  within(
+    screen.getByRole('radiogroup', { name: ONLY_OURS.where, hidden: true }),
+  ).getByRole('radio', { name: 'Tanto faz', hidden: true })
 
 describe('Só o que temos (#500)', () => {
   it('from a Casa with services, names them and leaves them to the Casa', async () => {
@@ -233,27 +256,188 @@ describe('Só o que temos (#500)', () => {
     )
     const form = screen.getByRole('form', { name: SESSIONS.form.label })
     const user = userEvent.setup({ delay: null })
-    await openAdjust(user)
-    expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
+    await goTo(user, 'onde')
+    // The step opens on Tanto faz, the Casa's services under Só o que
+    // temos (#1581).
+    expect(anyWhere()).toHaveProperty('checked', true)
+    const line = () => screen.getByText('Netflix e Max, da Casa do Bruno')
+    expect(line().closest('[hidden]')).not.toBeNull()
     await user.click(chip())
+    expect(line().closest('[hidden]')).toBeNull()
     expect(posted(form as HTMLFormElement)).toMatchObject({
       ok: { household: 'casa-do-bruno', onlyOurs: {} },
     })
+    await goTo(user, 'resumo')
     expect(night()).toContain('só no que vocês têm')
   })
+})
 
+describe('Só o que temos (#500), second part', () => {
   it('with no Casa, posts the services marked for this Session', async () => {
     render(<NewSession options={{ ...OPTIONS, services: OFFERED }} />)
     const form = screen.getByRole('form', { name: SESSIONS.form.label })
     const user = userEvent.setup({ delay: null })
     // Onde assistir is a step (#1480).
     await goTo(user, 'onde')
+    // Nothing to mark on Tanto faz, and nothing asked (#1581).
+    expect(anyWhere()).toHaveProperty('checked', true)
+    expect(screen.queryByRole('checkbox', { name: 'Globoplay' })).toBeNull()
+    expect(
+      screen.queryByRole('group', { name: REQUEST_STEPS.gallery.offers }),
+    ).toBeNull()
+    expect(
+      (posted(form as HTMLFormElement) as { ok: { onlyOurs?: unknown } }).ok
+        .onlyOurs,
+    ).toBeUndefined()
     await user.click(chip())
     await user.click(screen.getByRole('checkbox', { name: 'Globoplay' }))
     await user.click(screen.getByRole('checkbox', { name: 'MUBI' }))
     expect(posted(form as HTMLFormElement)).toMatchObject({
       ok: { onlyOurs: { services: [307, 11] } },
     })
+    // Back on Tanto faz: no Só o que temos, and the offer types go off.
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: REQUEST_STEPS.gallery.offerNames.aluguel,
+      }),
+    )
+    await user.click(anyWhere())
+    const ok = (
+      posted(form as HTMLFormElement) as { ok: Record<string, unknown> }
+    ).ok
+    expect(ok.onlyOurs).toBeUndefined()
+    expect(ok.filters).toBeUndefined()
+    await goTo(user, 'resumo')
+    expect(
+      screen.getByRole('button', { name: /^Onde: Tanto faz\./u }),
+    ).toBeTruthy()
+  })
+})
+
+describe('Só o que temos (#500), third part', () => {
+  it('opens on Só o que temos for a Casa whose Padrões have it (#1581)', async () => {
+    render(
+      <NewSession
+        options={WITH_CASA}
+        draft={{
+          fields: {
+            attendees: ['bruno'],
+            household: 'casa-do-bruno',
+            onlyOurs: {},
+          },
+          reading: null,
+          filled: { by: 'household', name: 'Casa do Bruno' },
+        }}
+      />,
+    )
+    const form = screen.getByRole('form', { name: SESSIONS.form.label })
+    const user = userEvent.setup({ delay: null })
+    await goTo(user, 'onde')
+    expect(chip()).toHaveProperty('checked', true)
+    expect(
+      screen
+        .getByText('Netflix e Max, da Casa do Bruno')
+        .closest('#passo-onde [hidden]'),
+    ).toBeNull()
+    expect(posted(form as HTMLFormElement)).toMatchObject({
+      ok: { household: 'casa-do-bruno', onlyOurs: {} },
+    })
+  })
+})
+
+describe('a Casa’s chip (#1578)', () => {
+  it('fills Quem, the Padrões and the line on the tap, posting nothing', async () => {
+    const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', sent)
+    try {
+      render(
+        <NewSession
+          options={{
+            ...WITH_CASA,
+            households: [{ ...CASA, defaults: { moods: ['leve'] } }],
+          }}
+        />,
+      )
+      // The form remounts on the filled draft: read it again each time.
+      const form = () =>
+        screen.getByRole('form', {
+          name: SESSIONS.form.label,
+        }) as HTMLFormElement
+      const user = userEvent.setup({ delay: null })
+      await user.click(screen.getByRole('button', { name: 'Casa do Bruno' }))
+      expect(sent).not.toHaveBeenCalled()
+      expect(
+        screen.getByText(REQUEST_STEPS.filled.household('Casa do Bruno')),
+      ).toBeTruthy()
+      expect(
+        screen
+          .getByRole('button', { name: 'Casa do Bruno' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true')
+      expect(document.activeElement?.textContent).toBe('Casa do Bruno')
+      expect(posted(form())).toMatchObject({
+        ok: {
+          attendees: ['bruno', 'iara'],
+          moods: ['leve'],
+          household: 'casa-do-bruno',
+        },
+      })
+      // "Sem Casa" takes the Casa away, keeping who came with it.
+      await user.click(
+        screen.getByRole('button', {
+          name: HOUSEHOLD_DEFAULTS.chips.clear,
+        }),
+      )
+      expect(sent).not.toHaveBeenCalled()
+      expect(
+        screen
+          .getByRole('button', { name: 'Casa do Bruno' })
+          .getAttribute('aria-pressed'),
+      ).toBe('false')
+      expect(posted(form())).not.toMatchObject({
+        ok: { household: 'casa-do-bruno' },
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('a Casa’s chip (#1578), second part', () => {
+  it('turns Onde to Só o que temos with the Casa’s Serviços when its Padrões have it, as the server did (#1581)', async () => {
+    const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', sent)
+    try {
+      render(
+        <NewSession
+          options={{
+            ...WITH_CASA,
+            households: [{ ...CASA, defaults: { onlyOurs: {} } }],
+          }}
+        />,
+      )
+      const user = userEvent.setup({ delay: null })
+      await user.click(screen.getByRole('button', { name: 'Casa do Bruno' }))
+      expect(sent).not.toHaveBeenCalled()
+      await goTo(user, 'onde')
+      expect(chip()).toHaveProperty('checked', true)
+      expect(
+        screen
+          .getByText('Netflix e Max, da Casa do Bruno')
+          .closest('#passo-onde [hidden]'),
+      ).toBeNull()
+      expect(
+        posted(
+          screen.getByRole('form', {
+            name: SESSIONS.form.label,
+          }) as HTMLFormElement,
+        ),
+      ).toMatchObject({
+        ok: { household: 'casa-do-bruno', onlyOurs: {} },
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
@@ -276,8 +460,6 @@ describe('Só o que temos (#500), from a draft', () => {
       />,
     )
     expect(chip()).toHaveProperty('checked', true)
-    // A step's, not Ajustar's (#1480).
-    expect(adjustCount()).toBe(0)
     expect(night()).toContain('só no que vocês têm')
     expect(
       screen.getByRole('button', { name: /^Onde: só em Netflix/ }),

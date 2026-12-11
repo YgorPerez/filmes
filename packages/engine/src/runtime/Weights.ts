@@ -47,10 +47,13 @@ export const Weights = Schema.Struct({
     weak_against: Weight,
     moderate_against: Weight,
   }),
-  /** `decay`: the i-th strongest contribution weighs decay^(i−1) (#997). */
+  /** `decay`: the i-th strongest contribution weighs decay^(i−1) (#997);
+   * `same_link_weight`: what an Evidence through an elo already counted
+   * weighs (#1535). */
   utility: Schema.Struct({
     k: Weight,
     decay: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan(1)),
+    same_link_weight: Weight,
   }),
   catalog: Schema.Struct({ min_votes: Count, min_imdb_rating: Weight }),
   recommendation: Schema.Struct({ size: Count }),

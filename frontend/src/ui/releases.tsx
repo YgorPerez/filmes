@@ -1,16 +1,17 @@
 import type { Release } from '@filmes/engine'
 import {
   filmPath,
-  releasesPath,
+  RELEASES_PATH,
   tmdbFilmUrl,
-  type ReleasesOrder,
+  type ReleasesSearch,
 } from '#/content/releases-address'
 import type { ReleasesPage } from '#/platform/releases'
 import { shortDate } from './dates'
+import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { PosterCard } from './ds/poster-card'
-import { SegmentedLinks } from './ds/segmented-links'
 import { RELEASES } from './releases.copy'
+import { ReleasesFilters } from './releases-filters'
 import { ExploreTabs } from './explore-tabs'
 
 // The Lançamentos page (#641): what is in Brazil's cinemas (released on
@@ -22,7 +23,9 @@ import { ExploreTabs } from './explore-tabs'
 // the engine's order. A film the Catálogo has leads to its page (#472)
 // and carries the Dono's Nota prevista in the aisle light; one it does not
 // is a card with no link and TMDB's credit under it. Redrawn on the design
-// system's poster cards in #992, with the order as a segmented control.
+// system's poster cards in #992. Over the sections, the filter row of
+// #1543 with the order in its Ordenar button; a line says how many films
+// outside the Catálogo a filter about her left out.
 
 type Section = 'now' | 'coming'
 
@@ -106,12 +109,18 @@ function ReleaseSection({
   )
 }
 
+/** Whether the query turns a filter on; the order is none. */
+const filtered = (search: ReleasesSearch) =>
+  Object.keys(search).some((key) => key !== 'ordem')
+
 function ReleasesBody({
   page,
-  order,
+  search,
+  go,
 }: {
   page: ReleasesPage
-  order: ReleasesOrder
+  search: ReleasesSearch
+  go?: (next: ReleasesSearch) => void
 }) {
   if (page.items.length === 0 && page.warnings.length > 0)
     return (
@@ -126,27 +135,72 @@ function ReleasesBody({
   const coming = page.items.filter((item) => item.date > page.today)
   return (
     <>
-      <SegmentedLinks
-        label={RELEASES.sort.label}
-        options={(['data', 'nota'] as const).map((value) => ({
-          href: releasesPath(value),
-          label: RELEASES.sort[value],
-          current: value === order,
-        }))}
-      />
-      <ReleaseSection section="now" items={now} year={year} />
-      <ReleaseSection section="coming" items={coming} year={year} />
+      <ReleasesFilters page={page} search={search} go={go} />
+      {page.outside !== undefined && page.outside > 0 && (
+        <p role="status" className="text-caption text-fg-2">
+          {RELEASES.outside(page.outside)}
+        </p>
+      )}
+      {page.items.length === 0 && filtered(search) ? (
+        <FilteredEmpty search={search} go={go} />
+      ) : (
+        <>
+          <ReleaseSection section="now" items={now} year={year} />
+          <ReleaseSection section="coming" items={coming} year={year} />
+        </>
+      )}
     </>
+  )
+}
+
+/** No film passed the filters: "Tirar os filtros" keeps the order. */
+function FilteredEmpty({
+  search,
+  go,
+}: {
+  search: ReleasesSearch
+  go?: (next: ReleasesSearch) => void
+}) {
+  return (
+    <EmptyState
+      icon="filter"
+      title={RELEASES.filteredEmpty}
+      action={
+        <a
+          href={
+            search.ordem === undefined
+              ? RELEASES_PATH
+              : `${RELEASES_PATH}?ordem=nota`
+          }
+          onClick={
+            go &&
+            ((event) => {
+              event.preventDefault()
+              go(search.ordem === undefined ? {} : { ordem: search.ordem })
+            })
+          }
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {RELEASES.clearFilters}
+        </a>
+      }
+    >
+      {RELEASES.filteredEmptyHint}
+    </EmptyState>
   )
 }
 
 export function Releases({
   page,
-  order,
+  search = {},
+  onSearch,
   arrivals = false,
 }: {
   page: ReleasesPage | null
-  order: ReleasesOrder
+  /** The order and the filters of the address (#1543). */
+  search?: ReleasesSearch
+  /** With the JavaScript, goes to the page of `next` in place. */
+  onSearch?: (next: ReleasesSearch) => void
   /** Explorar's Chegou tab: one of her Casas has Serviços (#1478). */
   arrivals?: boolean
 }) {
@@ -166,7 +220,7 @@ export function Releases({
             </EmptyState>
           </div>
         ) : (
-          <ReleasesBody page={page} order={order} />
+          <ReleasesBody page={page} search={search} go={onSearch} />
         )}
       </main>
     </div>

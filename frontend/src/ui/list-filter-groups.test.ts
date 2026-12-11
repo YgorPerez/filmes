@@ -34,12 +34,35 @@ const OPTIONS: ListOptions = {
   ],
 } as unknown as ListOptions
 
+it('says a language of "idioma", in the masculine (#1556)', () => {
+  const labels = (names: readonly string[]) =>
+    listGroups(
+      {
+        ...OPTIONS,
+        languages: names.map((label, i) => ({ id: `Q${i}`, label, films: 1 })),
+      },
+      {},
+      {},
+      ['languages'],
+    )[0]?.options.map((o) => o.label)
+  expect(
+    labels([
+      'língua turca',
+      'Língua alemã',
+      'língua espanhola',
+      'língua persa',
+      'Língua tâmil',
+      'hindi',
+    ]),
+  ).toEqual(['turco', 'alemão', 'espanhol', 'persa', 'tâmil', 'hindi'])
+})
+
 const group = (id: string, state = {}, learned = {}) =>
   listGroups(OPTIONS, state, learned).find((g) => g.id === id)!
 
 it('offers each group, the language without its "língua" and the tags another group has left out', () => {
   expect(group('languages').options.map((o) => o.label)).toEqual([
-    'portuguesa',
+    'português',
     'inglês',
   ])
   expect(group('tags').options).toEqual([

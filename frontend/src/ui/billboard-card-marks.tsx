@@ -12,28 +12,28 @@ import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
 import { CartazIcon } from './billboard-icons'
 import { SkipToSend } from './billboard-reply'
-import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
 import { Avatar } from './kit/person'
-import { RowMenu } from './kit/row-menu'
 import { KitIcon } from './kit/icon'
-import { MENU_ROW } from './ds/menu-row'
 import { Sheet } from './ds/sheet'
 import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './never-again.copy'
+import { SESSION_SHEET } from './session-film-sheet.copy'
+import { titlePath } from '#/content/paths'
 
 // The marks of one film of the Cartaz (DESIGN.md, Opções, Escala de nota,
-// Estrelas). On the closed card, one row (#934, #1409): Trocar, "Já vi ▾"
+// Estrelas). On the card, one row (#934, #1409, #1533): Trocar, "Já vi ▾"
 // (her own Já vi when she is alone; else a sheet with Todos and each
-// Presente) and the ⋯, whose first item is her Nunca mais (#400). Each
+// Presente) and "Fatos de cada um", which opens the film's sheet. Each
 // Já vi opens her note (the 1 to 10 scale and what she thought) under the
-// row. In the card's fold: the stars; Já vi, mas reveria per Presente
-// (`billboard-rewatch.tsx`, #401); last Comentar, whose field opens in its
-// place, so a card carries no empty field. A Trocar that came on by itself
-// (a Já vi with "Só filmes que ninguém viu", 1 to 3 stars or a Nunca mais:
-// `withSwap` in `billboard-marks.ts`) says why under the row (#326).
+// row, and without a number nothing is marked (#1542). In the film's
+// sheet: the stars, then Comentar, whose field opens in its place, so the
+// sheet carries no empty field. Nunca mais and Já vi, mas reveria are only
+// the swipe's (#1542). A Trocar that came on by itself (a Já vi with its
+// Nota and "Só filmes que ninguém viu", or 1 to 3 stars: `withSwap` in
+// `billboard-marks.ts`) says why under the row (#326).
 
 /** An option that stays pressed, with the ✓ before the word, the same
  * width pressed or not (`kit/option.tsx`): pressing never wraps the row. */
@@ -75,7 +75,8 @@ function Toggle({
   )
 }
 
-/** Her Nota and what she thought, once she marked Já vi. */
+/** Her Nota and what she thought, once she marked Já vi: without the
+ * Nota her Já vi is not marked, and the note says so (#1542). */
 function SeenNote({
   person,
   position,
@@ -98,6 +99,9 @@ function SeenNote({
         {copy.note(person.owner ? null : person.name)}
       </span>
       {/* The one Nota scale (#1215); the same again takes the Nota off. */}
+      {rating === '' && (
+        <p className="text-caption text-fg-2">{copy.needsRating(who)}</p>
+      )}
       <RatingScale
         label={copy.ratingLabel(who, position, kind)}
         showLabel={false}
@@ -232,8 +236,7 @@ function SwapWhy({
   return why && <p className="text-caption text-fg-2">{why}</p>
 }
 
-/** The stars, in the card's fold (#934); Nunca mais is in the ⋯
- * (#1409). */
+/** The stars, in the film's sheet (#1533). */
 function MoreRow({
   film,
   marks,
@@ -389,53 +392,37 @@ function SeenGroup(props: MarksProps) {
   )
 }
 
-/** The card's ⋯ (#1409): Nunca mais first, with what it records, then
- * the way to the stars and the comment, in the card's fold. */
-function MoreMenu({
+/** "Fatos de cada um" (#1533): the film's sheet, opened on each
+ * Presente's tab. Before the script, the film's page. */
+function FactsButton({
   film,
-  marks,
-  onChange,
-  onMore,
-}: Omit<MarksProps, 'people'> & { onMore: () => void }) {
-  const { marks: copy } = BILLBOARD
-  const close = (target: HTMLElement) => {
-    const menu = target.closest('details')
-    if (menu) menu.open = false
-  }
+  onFacts,
+}: {
+  film: BillboardFilm
+  onFacts: () => void
+}) {
+  const kind = useTitleKind()
+  const scripted = useScripted()
+  const className = buttonVariants({
+    variant: 'link',
+    className: 'ml-auto px-xs',
+  })
+  if (!scripted)
+    return (
+      <a href={titlePath(film.id, kind)} className={className}>
+        {SESSION_SHEET.people}
+      </a>
+    )
   return (
-    <div className="ml-auto">
-      <RowMenu label={copy.moreMenu(film.title)}>
-        <button
-          type="button"
-          aria-pressed={marks.never}
-          onClick={(e) => {
-            onChange({ ...marks, never: !marks.never })
-            close(e.currentTarget)
-          }}
-          className={`${MENU_ROW} flex-col items-start gap-2xs`}
-        >
-          <span
-            className={`inline-flex items-center gap-xs ${marks.never ? 'font-bold' : ''}`}
-          >
-            {marks.never && <CartazIcon name="check" className="size-4" />}
-            {NEVER_AGAIN.label}
-          </span>
-          <span className="text-caption text-fg-2">
-            {marks.never ? copy.neverUndo : NEVER_AGAIN.before}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            close(e.currentTarget)
-            onMore()
-          }}
-          className={MENU_ROW}
-        >
-          {copy.starsOrComment}
-        </button>
-      </RowMenu>
-    </div>
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={BILLBOARD.marks.factsOf(film.title)}
+      onClick={onFacts}
+      className={className}
+    >
+      {SESSION_SHEET.people}
+    </button>
   )
 }
 
@@ -484,18 +471,18 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
   )
 }
 
-/** The marks a closed card shows (#934), in one row (#1409): Trocar,
- * Já vi ▾ and the ⋯ with Nunca mais; under it the reason of a Trocar the
+/** The marks a card shows (#934), in one row (#1409, #1533): Trocar,
+ * Já vi ▾ and "Fatos de cada um"; under it the reason of a Trocar the
  * Cartaz turned on, then each one's note. */
 export function FilmMarksControls({
   film,
   people,
   marks,
   onChange,
-  onMore,
+  onFacts,
 }: MarksProps & {
-  /** Opens the card's fold, from the ⋯. */
-  onMore: () => void
+  /** Opens the film's sheet on "Fatos de cada um". */
+  onFacts: () => void
 }) {
   const seen = new Set(marks.seen)
   return (
@@ -514,12 +501,7 @@ export function FilmMarksControls({
           marks={marks}
           onChange={onChange}
         />
-        <MoreMenu
-          film={film}
-          marks={marks}
-          onChange={onChange}
-          onMore={onMore}
-        />
+        <FactsButton film={film} onFacts={onFacts} />
       </div>
       <SwapWhy marks={marks} people={people} />
       {people
@@ -538,24 +520,13 @@ export function FilmMarksControls({
   )
 }
 
-/** The marks in the card's fold (#934): the stars, Já vi,
- * mas reveria per Presente (#401) and last Comentar, whose field opens in
- * its place. */
-export function FoldedMarksControls({
-  film,
-  people,
-  marks,
-  onChange,
-}: MarksProps) {
+/** The marks in the film's sheet (#1533): the stars and last Comentar,
+ * whose field opens in its place (#1542 took Nunca mais and Já vi, mas
+ * reveria to the swipe alone). */
+export function SheetMarks({ film, marks, onChange }: MarksProps) {
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-md">
       <MoreRow film={film} marks={marks} onChange={onChange} />
-      <RewatchMarks
-        film={film}
-        people={people}
-        marks={marks}
-        onChange={onChange}
-      />
       <CommentField film={film} marks={marks} onChange={onChange} />
     </div>
   )

@@ -381,7 +381,7 @@ describe('sessoes-abertas', () => {
           position: 1,
           id: 'tt9000403',
           title: 'A Volta do Mar',
-          utility: { bruno: 0.729, iara: 0.6784 },
+          utility: { bruno: 0.6751, iara: 0.6414 },
           reason: {
             kind: 'entity',
             name: 'Rui Tavares',
@@ -390,12 +390,12 @@ describe('sessoes-abertas', () => {
         },
         {
           position: 2,
-          id: 'tt9001903',
-          title: 'Fronteira II',
-          utility: { bruno: 0.6403, iara: 0.6784 },
+          id: 'tt9001004',
+          title: 'Luz de Inverno',
+          utility: { bruno: 0.6177, iara: 0.624 },
           reason: {
-            kind: 'entity',
-            name: 'Trilogia da Fronteira',
+            kind: 'film',
+            name: 'Fronteira (2008)',
             people: ['bruno', 'iara'],
           },
         },

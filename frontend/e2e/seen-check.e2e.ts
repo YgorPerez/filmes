@@ -29,7 +29,7 @@ const filmsOf = async (session: string) =>
 const label = (film: { title: string; year: number | null }) =>
   film.year === null ? film.title : `${film.title} (${film.year})`
 
-/** Marks the films in `grid`, the first with a Nota, and sends them. */
+/** Marks the films in `grid`, each with a Nota, and sends them. */
 async function markAndSend(
   grid: Locator,
   films: ReadonlyArray<{ title: string; year: number | null }>,
@@ -42,11 +42,13 @@ async function markAndSend(
       await expect(box).toBeChecked({ timeout: 1000 })
     }).toPass()
   }
-  // The shared Escala de nota, under the grid (#1226).
-  await grid
-    .getByRole('group', { name: `Nota para ${label(films[0]!)}` })
-    .getByRole('radio', { name: 'Nota 9' })
-    .check({ force: true })
+  // The shared Escala de nota, under the grid (#1226): a film counts once
+  // it has its Nota (#1542).
+  for (const film of films)
+    await grid
+      .getByRole('group', { name: `Nota para ${label(film)}` })
+      .getByRole('radio', { name: 'Nota 9' })
+      .check({ force: true })
   await expect(grid.getByText('3 marcados')).toBeVisible()
   await grid.getByRole('button', { name: 'Pronto' }).click()
 }

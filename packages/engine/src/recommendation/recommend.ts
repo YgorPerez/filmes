@@ -94,12 +94,10 @@ import {
   byMinRating,
   byVeto,
   droppedFilms,
-  engineOrderOf,
   isKept,
   isNew,
   keptWarning,
   place,
-  rankKept,
   type Dropped,
   type RemovalCause,
   type Regenerate,
@@ -234,9 +232,6 @@ export interface Recommendation {
   readonly kept?: ReadonlyArray<string>
   /** Only when regenerating: what left the previous version, and why. */
   readonly dropped?: ReadonlyArray<Dropped>
-  /** Only when the Ordens of the group swipe moved the kept films (#397):
-   * the films' ids in the order without them. */
-  readonly engineOrder?: ReadonlyArray<string>
   /** Only when the list came up short and a Restrição was relaxed to fill
    * it (#358): which, and how many of the films came in by it. */
   readonly relaxed?: ReadonlyArray<RelaxedConstraint>
@@ -928,8 +923,6 @@ interface Placement {
   readonly placed: ReadonlyArray<readonly [number, Ordered]>
   readonly betIds: ReadonlySet<string>
   readonly cautiousBets: ReadonlySet<string>
-  /** When the Ordens moved the kept films (#397): the order without them. */
-  readonly engineOrder?: ReadonlyArray<string>
 }
 
 interface Bets {
@@ -1002,20 +995,6 @@ const withBetsAt = (
   ]),
 })
 
-/** The placed films and the order they had before the Ordens moved them. */
-function regeneratedOrder(
-  at: Regenerate,
-  stay: ReadonlyArray<Ordered>,
-  regular: ReadonlyArray<Ordered>,
-  count: number,
-) {
-  const engineOrder = engineOrderOf(at, stay, regular, count, idOf)
-  return {
-    placed: place(at, stay, regular, count, idOf),
-    ...(engineOrder !== null && { engineOrder }),
-  }
-}
-
 const placeRegenerated = (
   r: Ranking,
   asked: Regenerate,
@@ -1026,7 +1005,7 @@ const placeRegenerated = (
   Effect.gen(function* () {
     const { count } = r.options
     const fixed = yield* keptThatPass(r, ordered, removed)
-    const regenerate = rankKept(asked, fixed, idOf)
+    const regenerate = asked
     const others = ordered.filter((item) => !r.kept(item.film.id))
     const places = Math.max(count - fixed.length, 0)
     // A kept bet stays a bet; the bet places no kept film holds take new
@@ -1046,11 +1025,12 @@ const placeRegenerated = (
     const first = open[0]
     if (first === undefined)
       return {
-        ...regeneratedOrder(
+        placed: place(
           regenerate,
           fixed,
           yield* fill(r, others, places, fixed),
           count,
+          idOf,
         ),
         betIds: new Set(keptBets),
         cautiousBets: new Set(keptCautious),
@@ -1072,11 +1052,12 @@ const placeRegenerated = (
       fixed,
     )
     return {
-      ...regeneratedOrder(
+      placed: place(
         withBetsAt(regenerate, bets, open),
         [...fixed, ...bets],
         regular,
         count,
+        idOf,
       ),
       betIds: new Set([...keptBets, ...bets.map(idOf)]),
       cautiousBets: new Set([...keptCautious, ...cautious]),
@@ -1342,7 +1323,6 @@ const recommendation = (
     readonly removed: ReadonlyMap<string, RemovalCause>
     readonly group: GroupSatisfaction | null
     readonly warningsBefore: number
-    readonly engineOrder: ReadonlyArray<string> | undefined
     readonly tagRemoved: ReadonlyArray<RemovedFilm>
   },
 ): RankEffect<Recommendation> =>
@@ -1386,9 +1366,6 @@ const recommendation = (
           new Set(films.map((f) => f.id)),
           done.removed,
         ),
-      }),
-      ...(done.engineOrder !== undefined && {
-        engineOrder: done.engineOrder,
       }),
       ...relaxedIn(r, films),
       ...(yield* refusedIn(r, done.removed)),
@@ -1633,7 +1610,6 @@ const rankWith = (
       removed,
       group,
       warningsBefore,
-      engineOrder: placement.engineOrder,
       tagRemoved,
     })
   })

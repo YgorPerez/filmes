@@ -14,6 +14,7 @@ import {
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
+  draftOf,
   readSessionContext,
   PRESENT_CHILD_SHOWN,
   UNSEEN_SHOWN,
@@ -21,6 +22,7 @@ import {
   type SessionRequestRefusal,
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
+import { fillFromHousehold } from '#/content/household-fill'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { OnlyOursChoice } from '#/platform/only-ours'
 import type { FormFilled } from '#/platform/notes'
@@ -35,7 +37,12 @@ import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
 import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
-import { Adjust, AdjustSection } from './adjust'
+import {
+  AdjustSection,
+  FilterGroups,
+  useRequestFilters,
+  type RequestFilters,
+} from './adjust'
 import { type Learned, knownLabelIn, listGroups } from './list-filter-groups'
 import { useLearned } from './list-filters'
 import {
@@ -49,32 +56,36 @@ import {
   requestOf,
   type NightExtras,
 } from './request-summary'
-import { CHOICE_TITLE, Kind, MoodChips } from './request-choices'
+import { MoodStep } from './mood-step'
+import { CHOICE_TITLE, Kind } from './request-choices'
 import { chipMoods } from './dj-panel-moods'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
-  DecadeGroup,
-  Decades,
+  ExactYears,
   Duration,
-  FineConstraints,
+  ListCount,
   ListsOnly,
   MinDuration,
+  OfferTypes,
+  OriginExtras,
+  PanelSliders,
   Popularity,
   Triggers,
 } from './request-fields'
 export {
-  DecadeGroup,
-  Decades,
   Duration,
-  FineConstraints,
+  ListCount,
   ListsOnly,
   MinDuration,
+  OfferTypes,
+  OriginExtras,
+  PanelSliders,
   Popularity,
   Triggers,
 } from './request-fields'
 import {
+  ORIGIN_GROUPS,
   STEPS,
-  fineRefused,
   refusalStep,
   stepLines,
   type StepScreenId,
@@ -84,15 +95,19 @@ import {
   StepNav,
   StepScreen,
   StepSummary,
+  usePrepareOnSummary,
   useStepFlow,
   type StepFlow,
 } from './request-steps'
 import { stepEnter } from './request-step-events'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags, tagsSummary } from './tag-chips'
+import { TagPicker } from './tag-picker'
+import { TAG_PICKER } from './tag-picker.copy'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
 import { OnlyOurs } from './only-ours'
+import { oursOpen } from './only-ours-open'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -335,8 +350,7 @@ const ruleChoice = (rule: Asked['rule']) =>
   )
 
 /** The night the form asks for so far: who ("Só você", "Para vocês
- * dois"), then the request. It is the one summary of the request (#1166): the "Ajustar"
- * button only counts. */
+ * dois"), then the request. It is the one summary of the request (#1166). */
 function nightOf(
   data: FormData,
   options: RequestOptions,
@@ -449,9 +463,11 @@ export function NewSession(props: NewSessionProps) {
     stale = NO_STALE,
   } = props
   const { form } = SESSIONS
+  const casa = useHouseholdTap(options, draft, `${note ?? ''} ${similar ?? ''}`)
+  const shown = casa.draft
   // The films of the draft, then the ones "Usar" took since.
   const films = similarParam(
-    [...(draft?.fields.similar ?? []), similar ?? ''].join(','),
+    [...(shown?.fields.similar ?? []), similar ?? ''].join(','),
   )
   const pick = similarHref(films, search?.query, note, kind)
   const flow = useStepFlow(props.step ?? null, startOf(props))
@@ -478,12 +494,13 @@ export function NewSession(props: NewSessionProps) {
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
         <NewSessionForm
-          key={`${note ?? ''} ${films ?? ''}`}
+          key={`${note ?? ''} ${films ?? ''} ${casa.taps}`}
           options={options}
           similar={films}
           withPeople={withPeople}
           kind={kind}
-          draft={draft}
+          draft={shown}
+          onHousehold={casa.tap}
           pick={pick}
           search={search}
           note={note}
@@ -557,6 +574,64 @@ type NewSessionFormProps = {
   added?: PersonAdded
   /** The step flow (#1480): the screen shown and the way between. */
   flow: StepFlow
+  /** A Casa's chip tapped (#1578): the form filled in the browser. */
+  onHousehold?: (form: HTMLFormElement, slug: string) => void
+}
+
+/** A Casa's chip, tapped with the script (#1578): the form is filled at
+ * once from the Casa the page already has (its members and Padrões, by
+ * the server's rule), with no post, no redirect and no page read again;
+ * the form remounts on the new draft, and what follows the Presentes (the
+ * Grade de sementes) loads behind it. Without the script the chip still
+ * posts `usar-casa`. The draft filled holds until the page comes with
+ * another (`base`: a post's note, a film taken). */
+function useHouseholdTap(
+  options: RequestOptions | null,
+  draft: NewSessionDraft | null,
+  base: string,
+) {
+  const [filled, setFilled] = useState<{
+    base: string
+    draft: NewSessionDraft
+    slug: string
+    taps: number
+  } | null>(null)
+  const current = filled?.base === base ? filled : null
+  const shown = current?.draft ?? draft
+  // The pill tapped keeps the focus across the remount, or the first
+  // pill after "Sem Casa", which goes away.
+  useEffect(() => {
+    if (current === null) return
+    const pills = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        'button[name="usar-casa"]',
+      ),
+    ]
+    ;(pills.find((pill) => pill.value === current.slug) ?? pills[0])?.focus()
+  }, [current])
+  const tap = (form: HTMLFormElement, slug: string) => {
+    const now = draftOf(new FormData(form))
+    const household = options?.households?.find((h) => h.household === slug)
+    const fields =
+      slug === ''
+        ? { ...now, household: undefined }
+        : household
+          ? fillFromHousehold(now, household)
+          : now
+    setFilled({
+      base,
+      slug,
+      taps: (current?.taps ?? 0) + 1,
+      draft: {
+        fields,
+        reading: shown?.reading ?? null,
+        ...(household && {
+          filled: { by: 'household' as const, name: household.name },
+        }),
+      },
+    })
+  }
+  return { draft: shown, tap, taps: current?.taps ?? 0 }
 }
 
 /** The post in place: a refusal comes back on the form, in an alert. */
@@ -581,11 +656,14 @@ function Who({
   asked,
   added,
   busy,
+  filled,
 }: {
   options: RequestOptions
   asked: ReturnType<typeof startingFields>
   added: PersonAdded
   busy: string | null
+  /** What filled the steps: a Casa's says so under the Casas (#1556). */
+  filled?: FormFilled
 }) {
   const households = options.households ?? []
   return (
@@ -594,12 +672,15 @@ function Who({
       selected={asked.attendees}
       chips={households.find((h) => h.household === asked.household)?.members}
       household={
-        <HouseholdChips
-          households={households}
-          chosen={asked.household}
-          sliders={options.sliders}
-          busy={busy !== null}
-        />
+        <>
+          <HouseholdChips
+            households={households}
+            chosen={asked.household}
+            sliders={options.sliders}
+            busy={busy !== null}
+          />
+          {filled?.by === 'household' && <FilledBy filled={filled} />}
+        </>
       }
       add={added}
       busy={busy === 'acrescentar-pessoa'}
@@ -608,17 +689,15 @@ function Who({
   )
 }
 
+/** The Grade de sementes opens on Já vi: films anyone in Quem has seen
+ * (#1582). */
+const SEED_START = { seen: 'seen' } as const
+
 /** The form's state: the fields it starts with, the post in place, the
  * films of the Parecido, the night as the Dono changes it, the Sessão de
  * hoje it may continue, the Grade de sementes and the Painel. */
-function useRequestForm({
-  options,
-  similar,
-  kind: startKind,
-  draft,
-  refusal,
-  attendees,
-}: NewSessionFormProps) {
+function useRequestForm(props: NewSessionFormProps) {
+  const { options, similar, kind: startKind, draft, refusal, attendees } = props
   const asked = startingFields(draft, attendees, startKind)
   const live = useHydrated()
   const { alert, ...post } = useRequestPost(refusal)
@@ -636,6 +715,8 @@ function useRequestForm({
     drop: films.drop,
     loaders: seedLoaders,
     kind: heard.kind,
+    // Pedir filme opens on the films the group has seen (#1582).
+    startFilters: SEED_START,
   })
   const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, options.popularTags),
@@ -646,7 +727,27 @@ function useRequestForm({
   // "por causa de" box.
   const childChips = childUp !== null || typeof asked.child === 'number'
   const similarLabels = films.chosen.map((film) => film.label ?? film.id)
-  const state = { asked, live, post, films, heard, today, choice, grid, panel }
+  const filters = useRequestFilters({
+    lists: options.lists,
+    initial: sessionListState({
+      ...asked,
+      withPeople: peopleOf(asked, props.withPeople),
+    }),
+    moods: heard.data?.getAll('climas').map(String) ?? asked.moods ?? [],
+    onChange: heard.read,
+  })
+  const state = {
+    asked,
+    live,
+    post,
+    films,
+    heard,
+    today,
+    choice,
+    grid,
+    panel,
+    filters,
+  }
   // The refs apart: the alert's and the form's.
   return {
     state: { ...state, childUp, childChips, similarLabels },
@@ -656,53 +757,6 @@ function useRequestForm({
 }
 
 type RequestForm = ReturnType<typeof useRequestForm>['state']
-
-/** "Ajustar" with Nova Sessão's sections: "Parecido com" over the Grade
- * de sementes, and the Restrições with the Regra and the Série na ordem.
- * It comes open with a search or a refusal about one of its fields. */
-function RequestAdjust({
-  form,
-  state,
-  peopleIn,
-  decadesIn,
-}: {
-  form: NewSessionFormProps
-  state: RequestForm
-  /** Where "Com um diretor ou ator?" shows: the Parecido step (#1480). */
-  peopleIn: HTMLElement | null
-  /** Where the Década shows: the Limites step (#1506). */
-  decadesIn: HTMLElement | null
-}) {
-  const { options } = form
-  const { asked, heard } = state
-  return (
-    <Adjust
-      sliders={options.sliders}
-      tags={{ popular: options.popularTags, search: searchTagsFor }}
-      panel={state.panel}
-      lists={options.lists}
-      initial={sessionListState({
-        ...asked,
-        withPeople: peopleOf(asked, form.withPeople),
-      })}
-      kind={heard.kind}
-      onChange={heard.read}
-      show={fineRefused(state.post.refused)}
-      peopleIn={peopleIn}
-      decadesIn={{
-        box: decadesIn,
-        render: (binding) => <DecadeGroup asked={asked} {...binding} />,
-      }}
-      constraints={
-        <>
-          <FineConstraints asked={asked} />
-          <Rule options={options} asked={asked} />
-          <SeriesOrder asked={asked} />
-        </>
-      }
-    />
-  )
-}
 
 /** The words of each step for the summary, as the form holds it now. */
 function linesOf(
@@ -726,6 +780,11 @@ function linesOf(
           (s) => s.name ?? String(s.id),
         ),
         similar: state.similarLabels,
+        panel: movedSteps(
+          withListSize(options.sliders, listSizeOf(data)),
+          state.panel.steps,
+        ),
+        tags: tagsSummary(state.panel.chips.chips),
         label: options.lists
           ? knownLabelIn(
               listGroups(
@@ -744,8 +803,7 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, today, choice, live } = state
   useRefusedStep(post.refused, flow)
-  const [peopleBox, setPeopleBox] = useState<HTMLElement | null>(null)
-  const [decadesBox, setDecadesBox] = useState<HTMLElement | null>(null)
+  usePrepareOnSummary(flow.screen)
   const night =
     heard.data &&
     nightOf(heard.data, options, {
@@ -762,10 +820,22 @@ function NewSessionForm(props: NewSessionFormProps) {
       method="post"
       action="/sessoes/nova/enviar"
       aria-label={SESSIONS.form.label}
-      onSubmit={choice.onSubmit}
+      onSubmit={(event) => {
+        const { submitter } = event.nativeEvent as SubmitEvent
+        if (
+          props.onHousehold &&
+          submitter instanceof HTMLButtonElement &&
+          submitter.name === 'usar-casa'
+        ) {
+          event.preventDefault()
+          props.onHousehold(event.currentTarget, submitter.value)
+          return
+        }
+        choice.onSubmit(event)
+      }}
       onChange={heard.listen}
       onKeyDown={stepEnter(flow)}
-      className="flex flex-col gap-3xl"
+      className={STEP_FORM}
     >
       <EnterSends note={note} />
       {/* The step she posts from, to come back to (#1504). */}
@@ -776,27 +846,18 @@ function NewSessionForm(props: NewSessionFormProps) {
         </div>
       )}
       <PostFailed failed={post.failed} />
+      {state.filters.fields}
       <FirstSteps form={props} state={state} />
-      <MiddleSteps form={props} state={state} onDecadesBox={setDecadesBox} />
-      <SimilarStep form={props} state={state} onPeopleBox={setPeopleBox} />
+      <MiddleSteps form={props} state={state} />
+      <ListSteps form={props} state={state} />
+      <LastSteps form={props} state={state} />
       <StepScreen
         id="resumo"
         flow={flow}
         title={REQUEST_STEPS.summary.title}
         lead={REQUEST_STEPS.summary.lead}
       >
-        <SummaryBody
-          form={props}
-          state={state}
-          adjust={
-            <RequestAdjust
-              form={props}
-              state={state}
-              peopleIn={peopleBox}
-              decadesIn={decadesBox}
-            />
-          }
-        />
+        <SummaryBody form={props} state={state} />
       </StepScreen>
       <RecommendBar
         night={night}
@@ -876,12 +937,17 @@ function RequestShortcuts({
         owner={ownerName}
       />
       {options.presets.length > 0 && (
-        <div className="flex flex-wrap gap-x-sm gap-y-md">
-          <PresetChips
-            presets={options.presets}
-            fields={state.heard.fields}
-            busy={post.busy}
-          />
+        <div className="flex flex-col gap-sm">
+          <div className="flex flex-wrap gap-x-sm gap-y-md">
+            <PresetChips
+              presets={options.presets}
+              fields={state.heard.fields}
+              busy={post.busy}
+            />
+          </div>
+          {form.draft?.filled?.by === 'preset' && (
+            <FilledBy filled={form.draft.filled} />
+          )}
         </div>
       )}
     </section>
@@ -900,14 +966,13 @@ function FirstSteps({ form, state }: StepsProps) {
         flow={flow}
         title={steps.quem.title}
         lead={steps.quem.lead}
-        any={false}
       >
-        {form.draft?.filled && <FilledBy filled={form.draft.filled} />}
         <Who
           options={options}
           asked={asked}
           added={form.added ?? {}}
           busy={post.busy}
+          filled={form.draft?.filled}
         />
         <RequestShortcuts form={form} state={state} ownerName={owner?.name} />
       </StepScreen>
@@ -924,7 +989,7 @@ function FirstSteps({ form, state }: StepsProps) {
 }
 
 /** What filled the steps, on the step she stays on (#1504): a Casa's
- * chip or a Programa's. */
+ * chip or a Programa's, under the chip she tapped (#1556). */
 function FilledBy({ filled }: { filled: FormFilled }) {
   return (
     <p role="status" className="text-body-m text-pretty text-fg-2">
@@ -933,14 +998,10 @@ function FilledBy({ filled }: { filled: FormFilled }) {
   )
 }
 
-/** Clima, Onde assistir, Quanto tempo and the Limites. */
-function MiddleSteps({
-  form,
-  state,
-  onDecadesBox,
-}: StepsProps & { onDecadesBox: (box: HTMLElement | null) => void }) {
+/** Clima, Parecido, Quanto tempo, Onde assistir and the Limites. */
+function MiddleSteps({ form, state }: StepsProps) {
   const { options, flow } = form
-  const { asked } = state
+  const { asked, filters } = state
   const { steps } = REQUEST_STEPS
   return (
     <>
@@ -950,20 +1011,14 @@ function MiddleSteps({
         title={steps.clima.title}
         lead={steps.clima.lead}
       >
-        <MoodChips
+        <MoodStep
           moods={chipMoods(options.sliders, options.moods)}
           chosen={asked.moods}
+          filters={filters.state}
+          onFilters={filters.apply}
         />
       </StepScreen>
-      <StepScreen
-        id="onde"
-        flow={flow}
-        title={steps.onde.title}
-        lead={steps.onde.lead}
-      >
-        <OnlyOurs choice={oursOf(options, asked)} asked={asked.onlyOurs} />
-        <ListsOnly asked={asked} />
-      </StepScreen>
+      <SimilarStep form={form} state={state} />
       <StepScreen
         id="tempo"
         flow={flow}
@@ -977,30 +1032,142 @@ function MiddleSteps({
         <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
       <StepScreen
+        id="onde"
+        flow={flow}
+        title={steps.onde.title}
+        lead={steps.onde.lead}
+      >
+        <OnlyOurs
+          choice={oursOf(options, asked)}
+          asked={asked.onlyOurs}
+          open={oursOpen(filters, asked)}
+          onAny={() => filters.clear(['services'])}
+        >
+          <FilterGroups filters={filters} ids={['services']} />
+          <OfferTypes asked={asked} />
+        </OnlyOurs>
+      </StepScreen>
+      <StepScreen
         id="limites"
         flow={flow}
         title={steps.limites.title}
         lead={steps.limites.lead}
       >
-        <Limits options={options} state={state} onDecadesBox={onDecadesBox} />
+        <Limits options={options} state={state} />
+      </StepScreen>
+    </>
+  )
+}
+
+/** Gênero e época, Origem e prêmios and Tags: the Galeria's filters
+ * (#1531), with its pieces. */
+function ListSteps({ form, state }: StepsProps) {
+  const { options, flow } = form
+  const { asked, filters, panel, live } = state
+  const { steps } = REQUEST_STEPS
+  return (
+    <>
+      <StepScreen
+        id="genero"
+        flow={flow}
+        title={steps.genero.title}
+        lead={steps.genero.lead}
+      >
+        <GenreAndEra asked={asked} filters={filters} />
+      </StepScreen>
+      <StepScreen
+        id="origem"
+        flow={flow}
+        title={steps.origem.title}
+        lead={steps.origem.lead}
+      >
+        <FilterGroups filters={filters} ids={ORIGIN_GROUPS} />
+        <OriginExtras asked={asked} />
+      </StepScreen>
+      <StepScreen
+        id="tags"
+        flow={flow}
+        title={steps.tags.title}
+        lead={steps.tags.lead}
+      >
+        <TagPicker
+          popular={options.popularTags}
+          chips={panel.chips}
+          search={searchTagsFor}
+          live={live}
+          hint={TAG_PICKER.stepHint}
+        />
+        <FilterGroups filters={filters} ids={['tags']} />
+      </StepScreen>
+    </>
+  )
+}
+
+/** Gênero e época: the genres and the Década, the Galeria's three-state
+ * chips (#1556: a decade in or out, as in Explorar's Mais filtros), then
+ * "Ano exato". */
+export function GenreAndEra({
+  asked,
+  filters,
+}: {
+  asked: Asked
+  filters: RequestFilters
+}) {
+  return (
+    <>
+      <FilterGroups filters={filters} ids={['genres', 'decades']} />
+      <ExactYears asked={asked} filters={filters} />
+    </>
+  )
+}
+
+/** The Painel without Novo ↔ Clássico, and the Grupo: how many films, the
+ * Regra and the Série na ordem (#1531). */
+function LastSteps({ form, state }: StepsProps) {
+  const { options, flow } = form
+  const { asked, panel, heard } = state
+  const { steps } = REQUEST_STEPS
+  return (
+    <>
+      <StepScreen
+        id="painel"
+        flow={flow}
+        title={steps.painel.title}
+        lead={steps.painel.lead}
+      >
+        <PanelSliders
+          sliders={withListSize(
+            options.sliders,
+            listSizeOf(heard.data ?? null),
+          )}
+          steps={panel.steps}
+          onStep={panel.setStep}
+        />
+      </StepScreen>
+      <StepScreen
+        id="grupo"
+        flow={flow}
+        title={steps.grupo.title}
+        lead={steps.grupo.lead}
+      >
+        <ListCount asked={asked} />
+        <Rule options={options} asked={asked} />
+        <SeriesOrder asked={asked} />
       </StepScreen>
     </>
   )
 }
 
 /** The Limites step's first row: "Só filmes que ninguém viu" (on by
- * default, and so after "Tanto faz", `data-step-on`; unchecked, the
- * request carries `unseen: false`, #996, #1505), then nada triste, lento
+ * default; unchecked, the request carries `unseen: false`, #996, #1505), then nada triste, lento
  * or violento; Editar o pedido's too (#1481). */
 export function NightNo({ asked }: { asked: Asked }) {
   return (
     <div className={pills}>
       <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
-      <span data-step-on="" className="contents">
-        <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
-          {SESSIONS.form.unseen}
-        </Option>
-      </span>
+      <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
+        {SESSIONS.form.unseen}
+      </Option>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {SESSIONS.form.noSad}
       </Option>
@@ -1014,16 +1181,15 @@ export function NightNo({ asked }: { asked: Asked }) {
   )
 }
 
-/** The Limites step: nada triste, lento or violento, the child's age, the
- * Nota mínima and the votes, and the decade. */
+/** The Limites step: what takes films out for the night's reasons (#1531):
+ * só não vistos, nada triste, lento or violento, the child's age, the Nota
+ * mínima and the votes, the triggers and Só das nossas listas. */
 function Limits({
   options,
   state,
-  onDecadesBox,
 }: {
   options: RequestOptions
   state: RequestForm
-  onDecadesBox: (box: HTMLElement | null) => void
 }) {
   const { asked, childUp, childChips } = state
   const { fields } = state.heard
@@ -1045,18 +1211,14 @@ function Limits({
       )}
       <Popularity asked={asked} />
       <Triggers asked={asked} />
-      <Decades asked={asked} onBox={onDecadesBox} />
+      <ListsOnly asked={asked} />
     </>
   )
 }
 
 /** The Parecido step: "Parecido com um filme?" with the Grade de
- * sementes, and "Com um diretor ou ator?", whose state is Ajustar's. */
-function SimilarStep({
-  form,
-  state,
-  onPeopleBox,
-}: StepsProps & { onPeopleBox: (box: HTMLElement | null) => void }) {
+ * sementes, and "Com um diretor ou ator?", a list filters' group. */
+function SimilarStep({ form, state }: StepsProps) {
   const { flow } = form
   const { live, films } = state
   const { steps } = REQUEST_STEPS
@@ -1066,30 +1228,29 @@ function SimilarStep({
       flow={flow}
       title={steps.parecido.title}
       lead={steps.parecido.lead}
-      onAny={() => {
-        for (const film of films.chosen) films.drop(film.id)
-      }}
     >
       <Similar
         search={form.search}
         similar={form.similar}
         pick={form.pick}
         films={live ? films : null}
-        seeds={live && <SeedGrid {...state.grid} chosen={films.chosen} />}
+        seeds={
+          live && (
+            <SeedGrid
+              {...state.grid}
+              chosen={films.chosen}
+              lists={form.options.lists ?? null}
+            />
+          )
+        }
       />
-      <div ref={onPeopleBox} className="flex flex-col empty:hidden" />
+      <FilterGroups filters={state.filters} ids={['people']} />
     </StepScreen>
   )
 }
 
-/** The summary's body: a line per step, what the sentence read, then the
- * Ajuste fino (the Painel's réguas and the rest of Ajustar) and "Salvar
- * como Programa". */
-function SummaryBody({
-  form,
-  state,
-  adjust,
-}: StepsProps & { adjust: ReactNode }) {
+/** The summary's body: a line per step and "Salvar como Programa". */
+function SummaryBody({ form, state }: StepsProps) {
   const { options, flow } = form
   const { post } = state
   // A person the link brought (`?com=`) is named as the sheet names her,
@@ -1100,24 +1261,23 @@ function SummaryBody({
       : {},
   )
   const lines = linesOf(state.heard.data, options, state, learned)
-  const { summary } = REQUEST_STEPS
+  // Above the pinned bar, after the steps she set (#1593).
+  const save = (
+    <SaveProgram
+      refusal={post.refused}
+      saved={form.programSaved}
+      busy={post.busy !== null}
+    />
+  )
   return (
     <>
-      {lines && <StepSummary lines={lines} onGo={flow.go} />}
-      <section aria-labelledby="ajuste-fino" className="flex flex-col gap-md">
-        <div className="flex flex-col gap-2xs">
-          <h2 id="ajuste-fino" className="font-display text-title">
-            {summary.fine}
-          </h2>
-          <p className="text-meta text-fg-2">{summary.fineLead}</p>
-        </div>
-        {adjust}
-      </section>
-      <SaveProgram
-        refusal={post.refused}
-        saved={form.programSaved}
-        busy={post.busy !== null}
-      />
+      {lines ? (
+        <StepSummary lines={lines} onGo={flow.go}>
+          {save}
+        </StepSummary>
+      ) : (
+        save
+      )}
     </>
   )
 }
@@ -1209,10 +1369,15 @@ function useTodayChoice(
   }
 }
 
+/** The form of Pedir filme and Editar o pedido: it fills `SessionFrame`'s
+ * column, so its bar's `mt-auto` reaches the window's foot (#1532). */
+export const STEP_FORM = 'flex flex-1 flex-col gap-3xl'
+
 /** A form's bar at the window's foot (`data-action-bar`): Nova Sessão's
- * Recomendar and Editar o pedido's Salvar (#1166). */
+ * Recomendar and Editar o pedido's Salvar (#1166). `sticky` pins it on a
+ * long step; `mt-auto`, in a `STEP_FORM`, on a short one (#1532). */
 export const ACTION_BAR =
-  'sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot'
+  'sticky bottom-0 z-10 mt-auto -mx-4 flex flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot'
 
 /** The bar's line: the room the button leaves, on two lines at most. */
 export const ACTION_BAR_LINE =
@@ -1370,7 +1535,7 @@ export function useChosenFilms(similar: string | undefined) {
   return { chosen, take, drop, name }
 }
 
-/** "Parecido com um filme?", a section of "Ajustar" (#1157): the Catálogo
+/** "Parecido com um filme?", the Parecido step's (#1157, #1480): the Catálogo
  * search, the films taken, then the Grade de sementes. `films` is null
  * before the JavaScript: a field of ids, and "Usar" a link (`pick`). */
 function Similar({
@@ -1507,8 +1672,9 @@ type PresetChipsProps = {
  * the Programa's Climas and Restrições marked on top of what the Dono had
  * set; the Dono's own come last (#635). A Programa whose fields the form
  * still asks stays marked (#1103). Under each chip, what it marks, read
- * before the tap, on a phone too (#1166), in one cut line, whole once marked (#1460); the chip is the pill of a Clima
- * or of the time, marked the same way. */
+ * before the tap, on a phone too (#1166), whole (#1556: the one cut line of
+ * #1460 said "c…" on a phone); on a phone each Programa is a row. The chip
+ * is the pill of a Clima or of the time, marked the same way. */
 function PresetChips({ presets, fields, busy }: PresetChipsProps) {
   const id = useId()
   return presets.map((preset, index) => {
@@ -1516,7 +1682,7 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
     return (
       <div
         key={preset.name}
-        className="flex max-w-72 min-w-0 flex-col items-start gap-2xs"
+        className="flex w-full min-w-0 flex-col items-start gap-2xs min-[560px]:w-auto min-[560px]:max-w-72"
       >
         <button
           type="submit"
@@ -1533,12 +1699,9 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
             <span className="text-caption font-normal">{PROGRAMS.own}</span>
           )}
         </button>
-        {/* One cut line under the chip (#1460), so the Programas do not
-            double the card's height; the whole of it once the chip is
-            marked, and always for the screen reader. */}
         <p
           id={`${id}-${index}`}
-          className={`w-full px-sm text-caption text-fg-2 ${marked ? '' : 'truncate'}`}
+          className="w-full px-sm text-caption text-pretty text-fg-2"
         >
           {presetSummary(preset.fields)}
         </p>

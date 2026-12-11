@@ -288,9 +288,6 @@ export const recommendationFields = (
   // Its warnings, for the Cartaz's strip (#550).
   if (recommendation.warnings.length > 0)
     fields.push(['warnings', toYaml(recommendation.warnings)])
-  // The order without the Ordens, for the Session link (#397).
-  if (recommendation.engineOrder !== undefined)
-    fields.push(['engine_order', toYaml(recommendation.engineOrder)])
   return fields
 }
 

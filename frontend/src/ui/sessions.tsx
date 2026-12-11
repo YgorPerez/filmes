@@ -5,7 +5,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -37,6 +36,7 @@ import { Dropped, LegendKey } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { usePageBody } from './kit/page-body'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
 import { buttonVariants } from './session-actions'
@@ -44,7 +44,11 @@ import { Alert, PostFailed } from './kit/status'
 import { Notice } from './ds/notice'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
-import { SessionQr } from './session-qr'
+import { CallTrigger, QrLayer } from './session-qr'
+import { Sheet } from './ds/sheet'
+import { panelWords } from './billboard-marks'
+import { DJ_PANEL } from './dj-panel.copy'
+import { SURPRISE } from './session-tonight.copy'
 import { ChosenReactions } from './billboard-chosen'
 import { CHOSEN_CURRENT } from './ds/chosen'
 import { KitIcon as Icon } from './kit/icon'
@@ -59,7 +63,6 @@ import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
-import { VOTES } from './session-votes.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import {
   SessionSurprise,
@@ -72,6 +75,7 @@ import { SessionTonight } from './session-tonight'
 import { SessionFrame } from './session-frame'
 import { sessionNoteQuery } from './session-queries'
 import { SESSIONS, spoken } from './sessions.copy'
+import { openVoting, useVotingKept } from './phone-ask'
 import { FilmTitle } from './kit/film-title'
 
 /** "Contar como foi": the Session's Feedback form. */
@@ -406,12 +410,16 @@ const isSolo = (billboard: { attendees: readonly unknown[] }) =>
 const voting = (page: CartazPage) =>
   page.session.attendees.length > 1 && !isConfirmed(page.billboard)
 
-/** The page's head (#272), one row on top (#1509): the day and, under
- * it, who was there, each name a link to her page (#1090); at the right,
- * the Dono's Votar (#376: the group swipe, as her), the screen's one
- * primary (#1453), and the ⋯ menu, which holds the rest. "Chamar", the
- * way in of an open Session (#1037), sits after the names, quiet, so
- * film 1 starts in the phone's first half (#1453). */
+/** What the head's ⋯ opens over the page: the menu itself, or a layer
+ * one of its rows opened (#1533). The head keeps it, so the layer outlives
+ * the menu that closed. */
+type HeadLayer = 'menu' | 'call' | 'nominate' | null
+
+/** The page's head (#272): one row on top, the day, Votar (#376: the
+ * group swipe, as her; "Voltar à votação" while turns are kept, #1530),
+ * the screen's one primary (#1453), and the ⋯, which holds everything
+ * else (#1533); under it, who was there, each name a link to her page
+ * (#1090). */
 function SessionHead({
   page,
   onNominated,
@@ -420,6 +428,10 @@ function SessionHead({
   onNominated: (reply: string) => void
 }) {
   const s = page.session
+  const [layer, setLayer] = useState<HeadLayer>(null)
+  const body = usePageBody()
+  const router = useRouter({ warn: false })
+  const close = () => setLayer(null)
   return (
     <header className="flex flex-col gap-2xs">
       <div className="flex items-start justify-between gap-md">
@@ -428,20 +440,63 @@ function SessionHead({
         </h1>
         <div className="flex shrink-0 items-center gap-sm">
           {page.voteLink && voting(page) && (
-            <a href={page.voteLink} className={buttonVariants()}>
-              {page.voted ? VOTES.revote : SESSIONS.session.vote}
-            </a>
+            <VoteButton session={s.id} href={page.voteLink} />
           )}
-          <SessionMenu page={page} onNominated={onNominated} />
+          <SessionMenu
+            page={page}
+            open={layer === 'menu'}
+            onOpen={() => setLayer('menu')}
+            onClose={close}
+            onCall={() => setLayer('call')}
+            onNominate={() => setLayer('nominate')}
+          />
         </div>
       </div>
-      {/* Under the date (#1090): every name whole, wrapping, and Chamar
-          after them, on the same row. */}
-      <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
-        <SessionPeople people={headPeople(page)} pages={page.personPages} />
-        <HeadInvite page={page} />
-      </div>
+      <SessionPeople people={headPeople(page)} pages={page.personPages} />
+      {layer === 'call' && page.sessionLink && (
+        <QrLayer
+          url={page.sessionLink}
+          code={page.joinCode ?? null}
+          onClose={close}
+        />
+      )}
+      {layer === 'nominate' &&
+        body !== null &&
+        createPortal(
+          <Suspense fallback={null}>
+            <NominateSheet
+              session={s.id}
+              onClose={close}
+              onDone={(reply) => {
+                onNominated(reply)
+                void router?.invalidate()
+              }}
+            />
+          </Suspense>,
+          body,
+        )}
     </header>
+  )
+}
+
+/** Votar (#1530): with the JavaScript, the same-phone turns over the
+ * Cartaz, and "Voltar à votação" while this browser keeps unfinished
+ * ones, which it reopens where they stopped; before it, her swipe on the
+ * link. "Voltar à votação" is an outline, not the velvet (#1589): the
+ * films are what the page leads with. */
+function VoteButton({ session, href }: { session: string; href: string }) {
+  const kept = useVotingKept(session)
+  return (
+    <a
+      href={href}
+      onClick={(event) => {
+        event.preventDefault()
+        openVoting(session)
+      }}
+      className={buttonVariants(kept ? { variant: 'option' } : {})}
+    >
+      {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
+    </a>
   )
 }
 
@@ -460,66 +515,89 @@ const headPeople = (page: CartazPage): HeadPerson[] =>
     }
   })
 
-/** "Chamar", the way in to an open Session (#1037, #1509), until Hoje é
- * este is confirmed (#966): the dialog with the QR, the code and
- * Compartilhar. The head keeps the dialog's state. */
-function HeadInvite({ page }: { page: CartazPage }) {
-  const [open, setOpen] = useState(false)
-  const shelf = page.billboard
-  if (!page.sessionLink || !page.session.open || !shelf || isConfirmed(shelf))
-    return null
+/** Chamar opens the way in to an open Session (#1037, #1509) until Hoje
+ * é este is confirmed (#966). */
+const invitable = (page: CartazPage) =>
+  Boolean(page.sessionLink) &&
+  page.session.open &&
+  page.billboard !== null &&
+  !isConfirmed(page.billboard)
+
+type MenuProps = {
+  page: CartazPage
+  open: boolean
+  onOpen: () => void
+  onClose: () => void
+  onCall: () => void
+  onNominate: () => void
+}
+
+/** The head's ⋯ (#1509, #1533): everything the head no longer shows.
+ * Too many rows for a menu, so with the JavaScript it is a sheet (the
+ * drawer, `ds/sheet.tsx`); before it, a menu under the ⋯, whose rows are
+ * links. */
+function SessionMenu(props: MenuProps) {
+  const hydrated = useHydrated()
+  const face = <span aria-hidden="true">⋯</span>
+  const button =
+    'grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg [&::-webkit-details-marker]:hidden'
+  if (!hydrated)
+    return (
+      <details
+        ref={closeOnOutside}
+        name={HEAD_POPOVERS}
+        className="relative shrink-0"
+      >
+        <summary aria-label={SESSIONS.session.menu} className={button}>
+          {face}
+        </summary>
+        <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-md border border-line bg-raised p-xs">
+          <MenuRows {...props} />
+        </div>
+      </details>
+    )
   return (
-    <SessionQr
-      url={page.sessionLink}
-      code={page.joinCode ?? null}
-      open={open}
-      onOpen={() => setOpen(true)}
-      onClose={() => setOpen(false)}
-    />
+    <>
+      <button
+        type="button"
+        aria-label={SESSIONS.session.menu}
+        aria-haspopup="dialog"
+        aria-expanded={props.open}
+        onClick={props.onOpen}
+        className={button}
+      >
+        {face}
+      </button>
+      {props.open && (
+        <Sheet open onClose={props.onClose} title={SESSIONS.session.menuTitle}>
+          <MenuRows {...props} />
+        </Sheet>
+      )}
+    </>
   )
 }
 
-/** The head's ⋯ menu: the Session's actions and, last before Excluir,
- * what the Forças' dots say (#1509). The Link para os Presentes is behind
- * Chamar (#1037). */
-function SessionMenu({
-  page,
-  onNominated,
-}: {
-  page: CartazPage
-  onNominated: (reply: string) => void
-}) {
-  const s = page.session
+/** The ⋯'s rows: the actions, the key of the Forças and, last past a
+ * rule in danger's red, Excluir (#934). */
+function MenuRows(props: MenuProps) {
+  const { page } = props
   return (
-    <details
-      ref={closeOnOutside}
-      name={HEAD_POPOVERS}
-      className="relative shrink-0"
-    >
-      <summary
-        aria-label={SESSIONS.session.menu}
-        className="grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg [&::-webkit-details-marker]:hidden"
-      >
-        <span aria-hidden="true">⋯</span>
-      </summary>
-      <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-md border border-line bg-raised p-xs">
-        <HeadActions page={page} onNominated={onNominated} />
-        {page.billboard && (
-          <BillboardKind value={titleKind(page.billboard)}>
-            <LegendRow />
-          </BillboardKind>
-        )}
-        {page.deletion && (
-          // Last, past a rule and in danger's red (#934).
-          <div className="mt-xs border-t border-line pt-xs">
-            <SessionDelete
-              action={sessionDeletePath(s.id)}
-              hasFacts={page.deletion.hasFacts}
-            />
-          </div>
-        )}
-      </div>
-    </details>
+    <div className="flex flex-col">
+      <HeadActions {...props} />
+      {page.billboard && (
+        <BillboardKind value={titleKind(page.billboard)}>
+          <LegendRow />
+        </BillboardKind>
+      )}
+      {page.deletion && (
+        <div className="mt-xs border-t border-line pt-xs">
+          <SessionDelete
+            action={sessionDeletePath(page.session.id)}
+            hasFacts={page.deletion.hasFacts}
+          />
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -527,50 +605,81 @@ const NominateSheet = lazy(async () => ({
   default: (await import('./session-nominate')).NominateSheet,
 }))
 
-/** "Indicar um filme" (#935): the sheet over the Cartaz once the
- * JavaScript is in, the link's Indicação page before it. The sheet goes
- * to the page's body: the menu that holds the row closes. Once a film went
- * in, the Cartaz loads again with its "indicado por você". */
-function NominateRow({
-  session,
+/** A row that, with the JavaScript, opens a layer of the head's instead
+ * of its page: the menu gives way to it (#935, #1533). */
+function LayerRow({
   href,
-  onNominated,
+  icon,
+  onOpen,
+  children,
 }: {
-  session: string
   href: string
-  onNominated: (reply: string) => void
+  icon: Parameters<typeof Icon>[0]['name']
+  onOpen: () => void
+  children: ReactNode
 }) {
   const hydrated = useHydrated()
-  const router = useRouter({ warn: false })
-  const [open, setOpen] = useState(false)
-  const openSheet = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!hydrated) return
-    event.preventDefault()
-    event.currentTarget.closest('details')?.removeAttribute('open')
-    setOpen(true)
-  }
   return (
-    <>
-      <a href={href} onClick={openSheet} className={MENU_ROW}>
-        {/* Not Contar como foi's film (#1037). */}
-        <Icon name="plus" />
-        {NOMINATE.invite}
-      </a>
-      {open &&
-        createPortal(
-          <Suspense fallback={null}>
-            <NominateSheet
-              session={session}
-              onClose={() => setOpen(false)}
-              onDone={(reply) => {
-                onNominated(reply)
-                void router?.invalidate()
-              }}
-            />
-          </Suspense>,
-          document.body,
-        )}
-    </>
+    <a
+      href={href}
+      onClick={(event) => {
+        if (!hydrated) return
+        event.preventDefault()
+        onOpen()
+      }}
+      className={MENU_ROW}
+    >
+      <Icon name={icon} />
+      {children}
+    </a>
+  )
+}
+
+/** Surpreenda-me (#652), in the ⋯ since #1533: with the JavaScript the
+ * draw opens in its sheet without reloading the page (#935). */
+function SurpriseRow({ page, onClose }: { page: string; onClose: () => void }) {
+  const router = useRouter({ warn: false })
+  const href = `${page}?surpresa=sim`
+  return (
+    <LayerRow
+      href={href}
+      icon="star"
+      onOpen={() => {
+        onClose()
+        void router?.navigate({ href, resetScroll: false })
+      }}
+    >
+      {SURPRISE.ask}
+    </LayerRow>
+  )
+}
+
+/** The Painel's steps off the default (#495), in the ⋯ since #1533:
+ * "Painel: Até 1999", which Editar o pedido changes. */
+function PanelRow({
+  billboard,
+  edit,
+}: {
+  billboard: NonNullable<CartazPage['billboard']>
+  edit: string | null
+}) {
+  const words = panelWords(billboard, billboard.panel)
+  if (words.length === 0) return null
+  const text = DJ_PANEL.summary(words.join(' · '))
+  return (
+    <li>
+      {edit === null ? (
+        <p className={`${MENU_ROW} cursor-default hover:bg-transparent`}>
+          <Icon name="sliders" />
+          {text}
+        </p>
+      ) : (
+        <a href={edit} className={MENU_ROW}>
+          <Icon name="sliders" />
+          {text}
+        </a>
+      )}
+    </li>
   )
 }
 
@@ -592,21 +701,34 @@ function LegendRow() {
   )
 }
 
-/** The ⋯ menu's actions: "Contar como foi" while open; for a Dono who was
- * there, "Editar Presentes" (#371) and, while open, "Editar o pedido"
- * (#548), out of the head since #1509; "Indicar"; and "Estatísticas deste
- * grupo" (#623). "Excluir" (#370) comes after the key, last. */
-function HeadActions({
-  page,
-  onNominated,
-}: {
-  page: CartazPage
-  onNominated: (reply: string) => void
-}) {
+/** Surpreenda-me draws for a Dono among the Presentes while the Votos
+ * are open (#652). */
+const drawable = (page: CartazPage) =>
+  page.session.open &&
+  page.billboard?.tonight !== undefined &&
+  page.billboard.tonight !== null &&
+  !isConfirmed(page.billboard) &&
+  page.billboard.attendees.some((person) => person.owner)
+
+/** The ⋯'s actions (#1533): Chamar (#1037), "Contar como foi" while
+ * open; for a Dono who was there, "Editar Presentes" (#371) and, while
+ * open, "Editar o pedido" (#548) with the Painel's line under it;
+ * "Desfazer o filme de hoje" (#1511), "Indicar", Surpreenda-me (#652)
+ * and "Estatísticas deste grupo" (#623). "Excluir" (#370) comes after the
+ * key, last. */
+function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
   const s = page.session
-  const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   return (
     <ul className="flex flex-col">
+      {invitable(page) && page.sessionLink && (
+        <li>
+          <CallTrigger
+            url={page.sessionLink}
+            onOpen={onCall}
+            className={MENU_ROW}
+          />
+        </li>
+      )}
       {s.open && (
         <li>
           <a href={feedbackPath(s.id)} className={MENU_ROW}>
@@ -615,6 +737,29 @@ function HeadActions({
           </a>
         </li>
       )}
+      <EditRows page={page} />
+      <NightRows page={page} onClose={onClose} onNominate={onNominate} />
+      <li>
+        <a
+          href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
+          className={MENU_ROW}
+        >
+          <Icon name="chart" />
+          {SESSIONS.session.groupStats}
+        </a>
+      </li>
+    </ul>
+  )
+}
+
+/** The ⋯'s rows for a Dono who was there: Editar Presentes, Editar o
+ * pedido with the Painel's line, and Desfazer o filme de hoje. */
+function EditRows({ page }: { page: CartazPage }) {
+  const s = page.session
+  const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
+  const edit = canEditAttendees && s.open ? sessionEditPath(s.id) : null
+  return (
+    <>
       {canEditAttendees && (
         <li>
           <a
@@ -626,13 +771,16 @@ function HeadActions({
           </a>
         </li>
       )}
-      {canEditAttendees && s.open && (
+      {edit !== null && (
         <li>
-          <a href={sessionEditPath(s.id)} className={MENU_ROW}>
+          <a href={edit} className={MENU_ROW}>
             <Icon name="tools" />
             {SESSION_EDIT.menu}
           </a>
         </li>
+      )}
+      {page.billboard && s.open && (
+        <PanelRow billboard={page.billboard} edit={edit} />
       )}
       {canEditAttendees && s.open && isConfirmed(page.billboard) && (
         <li>
@@ -646,25 +794,32 @@ function HeadActions({
           </form>
         </li>
       )}
+    </>
+  )
+}
+
+/** The ⋯'s rows for the night still open: Indicar and Surpreenda-me. */
+function NightRows({
+  page,
+  onClose,
+  onNominate,
+}: Pick<MenuProps, 'page' | 'onClose' | 'onNominate'>) {
+  return (
+    <>
       {page.nominateLink && !isConfirmed(page.billboard) && (
         <li>
-          <NominateRow
-            session={s.id}
-            href={page.nominateLink}
-            onNominated={onNominated}
-          />
+          {/* Not Contar como foi's film (#1037). */}
+          <LayerRow href={page.nominateLink} icon="plus" onOpen={onNominate}>
+            {NOMINATE.invite}
+          </LayerRow>
         </li>
       )}
-      <li>
-        <a
-          href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
-          className={MENU_ROW}
-        >
-          <Icon name="chart" />
-          {SESSIONS.session.groupStats}
-        </a>
-      </li>
-    </ul>
+      {drawable(page) && (
+        <li>
+          <SurpriseRow page={sessionPath(page.session.id)} onClose={onClose} />
+        </li>
+      )}
+    </>
   )
 }
 
@@ -1236,7 +1391,8 @@ function unreadOf(
   if (!asking || editing) return undefined
   const onEdit = () => {
     setEditing(true)
-    const field = document.getElementById('acrescentar')
+    // The acrescentar is the "Nada agradou?" box's, the one left (#1533).
+    const field = document.getElementById('pedido-novo')
     field?.scrollIntoView({ block: 'center' })
     field?.focus()
   }
@@ -1347,19 +1503,8 @@ function SessionBillboard({
         legend={false}
         justSent={justSent}
         since={since}
-        after={
-          <>
-            {/* Under the last film, before the bar: the bar's own room
-                no longer opens a band above them (#1359). */}
-            {votes}
-            {open && (
-              <p className="flex flex-wrap items-center gap-sm text-fg-2">
-                {SESSIONS.session.seenIt(isSolo(shelf))}{' '}
-                <FeedbackLink session={id} />
-              </p>
-            )}
-          </>
-        }
+        // Under the last film, only who still owes Votos (#1533).
+        after={votes}
       />
     </PredictionBreakdownLoader>
   )
@@ -1461,37 +1606,23 @@ function TonightTop(props: TonightProps) {
   )
 }
 
-/** After the list, in one quiet row (#934): who still owes Votos with
- * "Sugerir" for a Dono, and Surpreenda-me (#652), both secondary to the
- * head's Votar and the films. A Sessão of one has no Votos to wait for
- * (#966): only Surpreenda-me. */
+/** After the list, only "Faltam os Votos de …" (#1533): Sugerir and
+ * Surpreenda-me left the page, the draw for the ⋯. A Sessão of one has no
+ * Votos to wait for (#966). */
 function TonightAfter(props: TonightProps) {
-  const { id, billboard, tonight, surprise } = props
-  const { attends, waiting, confirm, shown, voted } = tonightOf(props)
-  const drawable = confirm !== null && !tonight.confirmed && surprise === null
-  const voting = !shown && !isSolo(billboard)
-  if (!voting && !drawable) return null
+  const { id, billboard, tonight } = props
+  const { waiting, confirm, shown, voted } = tonightOf(props)
+  if (shown || isSolo(billboard)) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-      {voting && (
-        <SessionTonight
-          tonight={tonight}
-          waiting={waiting}
-          shown={false}
-          confirm={confirm}
-          ask={attends ? `${sessionPath(id)}?sugestao=sim` : null}
-          feedback={feedbackPath(id)}
-          voted={voted}
-        />
-      )}
-      {drawable && (
-        <SessionSurprise
-          page={sessionPath(id)}
-          surprise={null}
-          confirm={confirm}
-        />
-      )}
-    </div>
+    <SessionTonight
+      tonight={tonight}
+      waiting={waiting}
+      shown={false}
+      confirm={confirm}
+      ask={null}
+      feedback={feedbackPath(id)}
+      voted={voted}
+    />
   )
 }
 

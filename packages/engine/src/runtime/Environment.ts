@@ -107,6 +107,7 @@ export type ConfigName =
   | 'content_notes'
   | 'popular_tags'
   | 'official_languages'
+  | 'saga_labels'
 
 const LocalToml = Schema.Struct({
   paths: Schema.optionalKey(

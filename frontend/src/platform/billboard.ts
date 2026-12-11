@@ -63,7 +63,15 @@ import {
   joinCodeFor,
   resolveSessionLink,
 } from './session-link'
-import { swipeTutorialDoneByLink, voteAction, voteDeck } from './session-votes'
+import {
+  saveNoByLink,
+  settledWrites,
+  swipeTutorialDoneByLink,
+  undoNoByLink,
+  voteAction,
+  voteBatch,
+  voteDeck,
+} from './session-votes'
 import { sessionPage, sessionsFromEngine, type Sessions } from './sessions'
 import type { SessionItem } from './sessions'
 
@@ -235,10 +243,10 @@ export type CartazPage = {
   /** The code typed on `/participar` instead of the link (#646), with it. */
   joinCode?: string | null
   /** Her own swipe on the link, for the Cartaz's Votar (#376): only for
-   * the Dono who opened the Session and is among the Presentes. Once she
-   * voted, the swipe over every film, as Mudar votos (#1288). */
+   * a Dono among the Presentes. With the JavaScript, Votar opens the
+   * same-phone turns instead (#1530); the link is the way before it. */
   voteLink?: string | null
-  /** She sent her Votos: the head says Mudar votos, not Votar (#1288). */
+  /** She sent her Votos. */
   voted?: boolean
   /** Her own Indicação on the link (#506), as `voteLink`. */
   nominateLink?: string | null
@@ -392,6 +400,8 @@ export async function appCartazPage(
   viewer: string,
 ): Promise<CartazPage | 'unknown' | null> {
   const engine = appEngine()
+  // The phone's Votos still in flight land first (#1584).
+  await settledWrites(id)
   const made = await cartazPage(
     id,
     note,
@@ -433,8 +443,7 @@ export async function appCartazPage(
     ...page,
     sessionLink,
     joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
-    voteLink:
-      sessionLink && attends ? ownVotePath(sessionLink, viewer, voted) : null,
+    voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
     voted,
     nominateLink:
       sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
@@ -475,6 +484,28 @@ export const appSwipeTutorialDone = (
     serverEnv().AUTH_DATABASE_PATH,
     viewer,
   )
+
+/** Her não saved at once (#1586), or its Desfazer, for the app. */
+export const appVoteNo = (
+  search: SessionLinkSearch,
+  film: string,
+  undo: boolean,
+  viewer: string | null,
+) =>
+  (undo ? undoNoByLink : saveNoByLink)(
+    search,
+    film,
+    appLinkEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    viewer,
+  )
+
+/** Her next batch (#1586), after the redos queued before it, for the
+ * app. */
+export const appVoteBatch = (
+  search: SessionLinkSearch,
+  viewer: string | null,
+) => voteBatch(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */

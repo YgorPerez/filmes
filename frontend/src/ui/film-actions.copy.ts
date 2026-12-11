@@ -1,6 +1,10 @@
 // The words of the film page's actions (#473), and of the series page's
 // (#930): each that names the title has a film's and a show's.
-import type { FilmNotice, FilmRefusal } from '#/content/film-action'
+import type {
+  FilmNotice,
+  FilmRefusal,
+  StatementSide,
+} from '#/content/film-action'
 import { ratingText } from './ds/nota'
 
 type ByKind = { readonly film: string; readonly show: string }
@@ -21,9 +25,24 @@ export const FILM_ACTIONS = {
   want: 'Quero ver',
   unwant: 'Tirar da minha lista',
   logDiary: 'Registrar no diário',
-  /** Under the Nota (#1043), as in Avaliar. */
-  seen: 'Vi, sem nota',
-  rewatch: 'Já vi, mas reveria',
+  /** After a Nota (#1542): the sheet's name, and the field's under the
+   * Nota. */
+  why: 'Quer dizer por quê?',
+  whyHint: 'É opcional: a nota já está salva.',
+  skip: 'Agora não',
+  /** The Declarado she wrote, under her Nota (#1542). */
+  declared: (text: string) => `Você disse: “${text}”.`,
+  counts: {
+    'a-favor': 'Conta a favor.',
+    misto: 'Misto: só a nota conta.',
+    contra: 'Conta contra.',
+  } satisfies Record<StatementSide, string>,
+  edit: 'Editar',
+  /** After a Nota from 1 to 3 (#1542). */
+  vetoAsk: {
+    film: 'Nunca mais quer ver este filme?',
+    show: 'Nunca mais quer ver esta série?',
+  } satisfies ByKind,
   veto: 'Nunca mais',
   vetoText: 'Por quê? (opcional)',
   /** Under the reason (#990): an empty one is still a Veto. */
@@ -31,18 +50,19 @@ export const FILM_ACTIONS = {
     film: 'Sem motivo, fica “nunca mais”. O filme sai das suas Sessões.',
     show: 'Sem motivo, fica “nunca mais”. A série sai das suas Sessões.',
   } satisfies ByKind,
-  vetoWithReason: 'Vetar com o motivo',
-  /** Where she writes what she thinks (#990). */
-  tasteTitle: 'No seu gosto',
   unveto: (text: string) => `Tirar o Veto “${text}”`,
   statement: {
     film: 'O que você acha deste filme?',
     show: 'O que você acha desta série?',
   } satisfies ByKind,
-  statementHint: 'fica no seu gosto e pesa nas próximas Sessões',
+  statementHint:
+    'fica no seu gosto; a favor ou contra pesa nas próximas Sessões',
   side: 'Isso conta',
-  inFavour: 'a favor',
-  against: 'contra',
+  sides: {
+    'a-favor': 'a favor',
+    misto: 'misto',
+    contra: 'contra',
+  } satisfies Record<StatementSide, string>,
   state: 'Gravar no meu gosto',
   similar: {
     film: 'Nova Sessão parecida com este',
@@ -55,8 +75,6 @@ export const FILM_ACTIONS = {
   newTab: '(abre em outra aba)',
   notices: {
     nota: 'Nota salva.',
-    visto: 'Já vi salvo.',
-    reveria: 'Gravado: você já viu e reveria.',
     vetado: 'Veto gravado: o filme não aparece mais nas suas Sessões.',
     'veto-removido': 'Veto tirado.',
     declarado: 'Gravado no seu gosto.',

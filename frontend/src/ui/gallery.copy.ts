@@ -1,5 +1,6 @@
 // The Galeria's words (#556).
 
+import { LIST_FILTERS } from './list-filters.copy'
 import { NOMINATE } from './nominate.copy'
 import { ratingText } from './ds/nota'
 
@@ -12,8 +13,12 @@ const andList = (items: readonly string[]) =>
 
 const LOOKED_IN = {
   votos: 'mais votados',
+  prevista: 'de maior Nota prevista',
   nota: 'de nota mais alta',
   ano: 'mais novos',
+  antigos: 'mais antigos',
+  curtos: 'mais curtos',
+  longos: 'mais longos',
   titulo: 'primeiros de A a Z',
 } as const
 
@@ -46,11 +51,12 @@ export const GALLERY = {
   moreFilters: 'Mais filtros',
   apply: 'Aplicar filtros',
   clear: 'Tirar os filtros',
-  any: 'Todos',
+  /** A filter off, the same word as in Pedir filme (#1556). */
+  any: 'Qualquer',
   genre: 'Gênero',
   mood: 'Clima',
   decade: 'Década',
-  decadeOf: (year: number) => `Anos ${year}`,
+  decadeOf: LIST_FILTERS.decadeOf,
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
@@ -91,6 +97,8 @@ export const GALLERY = {
   },
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
+  /** Gênero's and Década's quick menus, first: the group off (#1556). */
+  listAny: 'Tanto faz',
   seenYes: 'Já vi',
   seenNo: 'Não vi',
   watchlist: 'Na minha lista',
@@ -118,17 +126,27 @@ export const GALLERY = {
   /** "Este ano" and "Ano passado" (#1177), from the engine's Today. */
   year: 'Lançamento',
   yearAny: 'Qualquer ano',
+  /** Under it (#1556): what it says that a decade's chip cannot. */
+  yearHint:
+    'Este ano e o passado andam com a data. Para uma época, use a Década.',
   years: { este: 'Este ano', passado: 'Ano passado' },
   /** Under a service, in place of the count: how far the pages looked, in
    * the order of the page. */
-  looked: (n: number, sort: 'votos' | 'nota' | 'ano' | 'titulo') =>
+  looked: (n: number, sort: keyof typeof LOOKED_IN) =>
     `Procurei nos ${thousands(n)} ${LOOKED_IN[sort]} com esses filtros`,
   lookMore: 'Procurar mais',
   emptySoFar: 'Nenhum filme nesses serviços até aqui',
   emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
   sort: 'Ordem',
-  /** Beside the count (#1478): the order on, which opens the choice. */
+  /** The button in the filter row (#1543): the order on, which opens the
+   * choice. */
   sortBy: (order: string) => `Ordenar: ${order}`,
+  /** Under the Nota prevista order (#1543, #1588): the count is the ranked
+   * pool, at most the 500 most voted (`PREDICTED_AMONG`), and the films
+   * she already rated stay out of it. */
+  predictedCount: (count: string, show: boolean) =>
+    `${count}, ${show ? 'as mais votadas' : 'os mais votados'} com esses filtros`,
+  predictedRated: 'Ordem pela Nota prevista, sem os que já têm Nota.',
   /** Explorar's search box (#1478). */
   search: 'Buscar no Catálogo',
   searchPlaceholder: 'Buscar um título',
@@ -143,8 +161,12 @@ export const GALLERY = {
   rate: 'Dar notas',
   sorts: {
     votos: 'Mais votados',
+    prevista: 'Nota prevista',
     nota: 'Nota do IMDb',
     ano: 'Mais novos',
+    antigos: 'Mais antigos',
+    curtos: 'Mais curtos',
+    longos: 'Mais longos',
     titulo: 'Título (A–Z)',
   },
   imdb: (rating: string) => `${rating} IMDb`,

@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
 import { importsPath } from '#/content/paths'
-import { IMPORT_SOURCES, sourcePath } from '#/content/imports-search'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { Icon as DsIcon } from './ds/icons'
 import { HOME } from './home.copy'
+import { BringTasteSources } from './bring-taste'
+import { BRING_TASTE } from './bring-taste.copy'
 import { CHOSEN } from './billboard-chosen.copy'
 import { PostForm } from './kit/post-form'
 import { useHydrated } from './kit/fetch-form'
@@ -463,7 +464,8 @@ function Mark({ state, n }: { state: StepState; n: number }) {
   )
 }
 
-function Skip({ step }: { step: GuideStep['step'] }) {
+/** Pular, named for the step it skips by the title the step shows (#1560). */
+function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
   const { guide } = HOME
   return (
     <PostForm action="/inicio/pular">
@@ -472,9 +474,7 @@ function Skip({ step }: { step: GuideStep['step'] }) {
           <input type="hidden" name="passo" value={step} />
           <button
             type="submit"
-            aria-label={
-              skipping ? undefined : guide.skipLabel(guide.steps[step].name)
-            }
+            aria-label={skipping ? undefined : guide.skipLabel(name)}
             disabled={skipping}
             className={buttonVariants({ variant: 'link', className: 'px-sm' })}
           >
@@ -685,40 +685,6 @@ function TasteActions({
   )
 }
 
-/** The first visit's "Traga o seu gosto" (#1512): every source the
- * import reads as its own card, each opening its row of the import page,
- * then, for whoever uses none, the rating mode. */
-function BringTaste({ person }: { person: string }) {
-  const { bring } = HOME.guide.steps.taste
-  const imports = importsPath(person, true)
-  return (
-    <>
-      <ul
-        aria-label={bring.sourcesLabel}
-        className="grid grid-cols-2 gap-xs min-[560px]:grid-cols-3"
-      >
-        {IMPORT_SOURCES.map((source) => {
-          const { name, hint } = bring.sources[source]
-          return (
-            <li key={source} className="flex">
-              <a
-                href={sourcePath(imports, source)}
-                className="flex min-h-14 w-full flex-col justify-center gap-2xs rounded-md border border-line px-md py-sm text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-              >
-                <span className="text-title-s">{name}</span>
-                <span className="text-caption text-pretty text-fg-2">
-                  {hint}
-                </span>
-              </a>
-            </li>
-          )
-        })}
-      </ul>
-      <p className="text-body-m text-pretty text-fg-2">{bring.orRate}</p>
-    </>
-  )
-}
-
 type StepProps = {
   step: GuideStep
   n: number
@@ -752,10 +718,12 @@ function StepContent({
 }) {
   return step.step === 'taste' && lead ? (
     <>
-      <BringTaste person={person} />
+      <BringTasteSources person={person} self orRate={BRING_TASTE.orRate} />
       <div className="flex flex-wrap items-center gap-xs">
         <RateLink fewRatings={fewRatings} lead />
-        {skip && <Skip step="taste" />}
+        {skip && (
+          <Skip step="taste" name={HOME.guide.steps.taste.bring.title} />
+        )}
       </div>
     </>
   ) : step.step === 'taste' ? (
@@ -763,7 +731,7 @@ function StepContent({
       <Counter ratings={ratings} needed={needed} />
       <div className="flex flex-wrap items-center gap-xs">
         <TasteActions person={person} fewRatings={fewRatings} />
-        {skip && <Skip step="taste" />}
+        {skip && <Skip step="taste" name={HOME.guide.steps.taste.name} />}
       </div>
     </>
   ) : (
@@ -771,7 +739,9 @@ function StepContent({
       {mcpUrl && <ConnectorBody url={mcpUrl} />}
       <div className="flex flex-wrap items-center gap-xs">
         {mcpUrl && <CopyAddress url={mcpUrl} label={HOME.guide.copyAddress} />}
-        {skip && <Skip step="connector" />}
+        {skip && (
+          <Skip step="connector" name={HOME.guide.steps.connector.name} />
+        )}
       </div>
     </>
   )

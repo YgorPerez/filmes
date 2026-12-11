@@ -42,12 +42,16 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // Explorar is the Galeria (#556, map #452; #1478): the whole Catálogo as
 // a grid of tapes, each opening the film's sheet (#990), under Explorar's
 // tabs (Catálogo, Lançamentos, Chegou). On top, the title search, which
-// adds to the filters, and Filmes · Séries beside it (below it on the
-// phone); then the Destaques, a row of chips; then the bar that sticks to
-// the top, with the five quick filters, Mais filtros and the chips of
-// what is on. The filters live in the address, so a filtered Galeria is a
-// link, and a change applies at once. Over the covers, the people the
-// search finds; beside the count, the order and Dar notas. The grid grows
+// adds to the filters, and Filmes · Séries beside it (on the phone too,
+// #1599, with the phone's tighter gaps, so the first poster sits in the
+// first half of a 390×844 screen); then the Destaques, a row of chips; then the bar that sticks to
+// the top, with Mais filtros first and the five quick filters, one row
+// that scrolls sideways on the phone (#1558), and the chips of what is
+// on. Ordenar (#1543) sits beside the count, so the first posters come up
+// on a phone's first screen. The filters live in the address, so a filtered
+// Galeria is a link, and a change applies at once. Over the covers, the
+// people the search finds; beside the count, Dar notas, and under the
+// Nota prevista order, which films it ranks. The grid grows
 // as it scrolls (#894): the next page comes when its end nears the
 // screen, and only the rows near the screen are drawn. "Mais filmes" at
 // the foot asks for the page by hand, by keyboard, and puts the focus on
@@ -241,9 +245,19 @@ function CountBar({
       aria-live="polite"
       className="font-ui text-control-m text-fg tabular-nums"
     >
-      {gallery.streaming === undefined
-        ? wordsOf(search).count(gallery.total)
-        : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
+      {gallery.streaming !== undefined
+        ? GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')
+        : search.ordem === 'prevista'
+          ? GALLERY.predictedCount(
+              wordsOf(search).count(gallery.total),
+              search.tipo === 'serie',
+            )
+          : wordsOf(search).count(gallery.total)}
+      {search.ordem === 'prevista' && (
+        <span className="block text-caption text-fg-2">
+          {GALLERY.predictedRated}
+        </span>
+      )}
     </p>
   )
 }
@@ -334,7 +348,7 @@ function RateLink({ search }: { search: GallerySearch }) {
   return (
     <a
       href={ratingModeHref(filters, RATING_MODE_PATH)}
-      className={buttonClass({ variant: 'quiet', className: 'ml-auto' })}
+      className="inline-flex min-h-11 items-center text-control-s text-brand-ink underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       {GALLERY.rate}
     </a>
@@ -356,7 +370,7 @@ function Unavailable({ arrivals }: { arrivals: boolean }) {
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-3 px-4 pt-2 pb-10 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>
@@ -464,12 +478,20 @@ function Results({
   // that failed: those wait for the button.
   const auto = more && !stopped && !more.failed ? more.more : undefined
   return (
-    <section aria-label={words.list} className="flex min-w-0 flex-col gap-4">
+    <section
+      aria-label={words.list}
+      className="flex min-w-0 flex-col gap-3 min-[560px]:gap-4"
+    >
       <PeopleRow people={gallery.people} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {/* The count, Dar notas beside it (#1594), and Ordenar at the end
+          of the line (#1558), the chips' row above kept to the filters.
+          Positioned: on the phone, Ordenar's menu spans this line. */}
+      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1">
         <CountBar gallery={gallery} search={search} />
-        <GallerySortMenu search={search} go={go} />
         <RateLink search={search} />
+        <div className="ml-auto">
+          <GallerySortMenu search={search} go={go} end />
+        </div>
       </div>
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
@@ -555,12 +577,15 @@ function CatalogFilters({
   return (
     <>
       <ExploreTabs current="catalog" arrivals={arrivals} />
-      <div className="flex flex-col gap-2 min-[900px]:flex-row min-[900px]:items-end min-[900px]:gap-4">
+      {/* The search and Filmes · Séries on one row, also on the phone
+          (#1599), so the first posters come into the first half of the
+          screen. */}
+      <div className="flex items-end gap-2 min-[900px]:gap-4">
         <GalleryTitleSearch
           search={search}
           go={onSearch && ((next) => onSearch(next, true))}
         />
-        <div className="min-[900px]:w-64 min-[900px]:shrink-0">
+        <div className="w-40 shrink-0 min-[900px]:w-64">
           <KindSwitch search={search} go={onSearch} />
         </div>
       </div>
@@ -642,7 +667,7 @@ export function GalleryScreen({
           onSearch={onSearch}
           arrivals={arrivals}
         />
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
             <PendingResults label={wordsOf(search).list} />
           ) : (

@@ -90,10 +90,7 @@ export function otherMoods(model: Billboard, marks: Marks): string[] | null {
 
 /** Each slider's step: the Dono's, else the version's, else its
  * default. */
-export function chosenPanel(
-  model: Billboard,
-  marks: Marks,
-): Record<string, number> {
+function chosenPanel(model: Billboard, marks: Marks): Record<string, number> {
   const steps: Record<string, number> = {}
   for (const slider of model.panelSliders)
     steps[slider.name] =
@@ -140,14 +137,19 @@ export function panelWords(
 export const marksOf = (marks: Marks, id: string): FilmMarks =>
   marks.films[id] ?? NO_MARKS
 
+/** Who marked Já vi with a Nota (#1542): without a number, nothing is
+ * marked. */
+export const ratedSeen = (marks: FilmMarks): string[] =>
+  marks.seen.filter((slug) => rating(marks.ratings[slug]) !== undefined)
+
 /** What turns the Trocar on by itself: her Nunca mais, 1 to 3 stars, or,
- * with "Só filmes que ninguém viu" (`unseen`), a Já vi. */
+ * with "Só filmes que ninguém viu" (`unseen`), a Já vi with its Nota. */
 const autoSwap = (marks: FilmMarks, unseen: boolean): SwapWhy =>
   marks.never
     ? 'never'
     : marks.stars >= 1 && marks.stars <= 3
       ? 'stars'
-      : unseen && marks.seen.length > 0
+      : unseen && ratedSeen(marks).length > 0
         ? 'seen'
         : null
 
@@ -175,13 +177,13 @@ export function withSwap(
 }
 
 /** A Nota of 1 to 10, the Feedback's scale; anything else is none. */
-const rating = (text: string | undefined): number | undefined => {
+function rating(text: string | undefined): number | undefined {
   const value = Math.round(Number(text))
   return text && value >= 1 && value <= 10 ? value : undefined
 }
 
-/** What `billboardText` reads. Only who marked Já vi has a Nota or a
- * thought. */
+/** What `billboardText` reads. Only who marked Já vi with a Nota is seen
+ * (#1542), with her Nota and thought. */
 function billboardState(model: Billboard, marks: Marks): BillboardState {
   return {
     session: model.session,
@@ -195,7 +197,8 @@ function billboardState(model: Billboard, marks: Marks): BillboardState {
       const m = marksOf(marks, film.id)
       const ratings: Record<string, number> = {}
       const thoughts: Record<string, string> = {}
-      for (const slug of m.seen) {
+      const seen = ratedSeen(m)
+      for (const slug of seen) {
         const value = rating(m.ratings[slug])
         if (value !== undefined) ratings[slug] = value
         thoughts[slug] = m.thoughts[slug] ?? ''
@@ -203,7 +206,7 @@ function billboardState(model: Billboard, marks: Marks): BillboardState {
       return {
         position: film.position,
         id: film.id,
-        seen: m.seen,
+        seen,
         rewatch: m.rewatch,
         ratings,
         thoughts,
@@ -230,7 +233,7 @@ export function markCounts(model: Billboard, marks: Marks) {
   return {
     swap: films.filter((m) => m.swap && !m.never).length,
     never: films.filter((m) => m.never).length,
-    seen: films.filter((m) => m.seen.length > 0).length,
+    seen: films.filter((m) => ratedSeen(m).length > 0).length,
     rewatch: films.filter((m) => m.rewatch.length > 0).length,
     stars: films.filter((m) => m.stars > 0).length,
     comments: films.filter((m) => m.comment.trim() !== '').length,
@@ -300,39 +303,27 @@ const strings = (value: unknown): Record<string, string> =>
       )
     : {}
 
-/** One film's stored marks, kept only for the Presentes of the Cartaz. */
+/** One film's stored marks, kept only for the Presentes of the Cartaz.
+ * A mark whose control left the page is dropped, so it never goes out on
+ * the next Enviar unseen (#1542): Já vi, mas reveria and Nunca mais are
+ * only the swipe's, and the Trocar a Nunca mais turned on goes with it. */
 function filmFrom(value: unknown, attendees: readonly string[]): FilmMarks {
   if (!isRecord(value)) return NO_MARKS
   const seen = new Set(Array.isArray(value.seen) ? value.seen : [])
-  const rewatch = new Set(Array.isArray(value.rewatch) ? value.rewatch : [])
   const stars = Number(value.stars)
+  const swapWhy = SWAP_WHY.find((why) => why === value.swapWhy) ?? null
+  const byNever = swapWhy === 'never'
   return {
     seen: attendees.filter((slug) => seen.has(slug)),
-    rewatch: attendees.filter((slug) => rewatch.has(slug) && !seen.has(slug)),
+    rewatch: [],
     ratings: strings(value.ratings),
     thoughts: strings(value.thoughts),
-    swap: value.swap === true,
-    swapWhy: SWAP_WHY.find((why) => why === value.swapWhy) ?? null,
-    never: value.never === true,
+    swap: value.swap === true && !byNever,
+    swapWhy: byNever ? null : swapWhy,
+    never: false,
     stars: Number.isInteger(stars) && stars >= 1 && stars <= 5 ? stars : 0,
     comment: typeof value.comment === 'string' ? value.comment : '',
   }
-}
-
-/** The stored Painel, its sliders and steps the Cartaz has; null when
- * none is. */
-function panelFrom(
-  value: unknown,
-  model: Billboard,
-): Record<string, number> | null {
-  if (!isRecord(value)) return null
-  const steps: Record<string, number> = {}
-  for (const slider of model.panelSliders) {
-    const step = value[slider.name]
-    if (slider.steps.some((s) => s.step === step))
-      steps[slider.name] = step as number
-  }
-  return Object.keys(steps).length > 0 ? steps : null
 }
 
 /** The marks kept for this Cartaz, as stored; null when there are none or
@@ -341,7 +332,9 @@ export const storedMarks = (model: Billboard): string | null =>
   openStorage()?.getItem(storageKey(model)) ?? null
 
 /** The stored marks, for the Cartaz's films only; none when there are none
- * or they do not read. */
+ * or they do not read. A saved Painel is dropped (#1542): the Cartaz has
+ * no Painel since #1533, and the change would go out on the next Enviar
+ * with nothing on the page to see or undo it. */
 export function parseMarks(stored: string | null, model: Billboard): Marks {
   let saved: unknown
   try {
@@ -360,7 +353,7 @@ export function parseMarks(stored: string | null, model: Billboard): Marks {
   return {
     addition: typeof saved.addition === 'string' ? saved.addition : '',
     moods: moods === null ? null : inChipOrder(model, moods),
-    panel: panelFrom(saved.panel, model),
+    panel: null,
     films: Object.fromEntries(
       model.films
         .filter((f) => f.id in films)
@@ -391,8 +384,3 @@ export function forgetMarks(store: Storage | null, model: Billboard): void {
     // Blocked: nothing was kept either.
   }
 }
-
-/** Whether a film has a mark in the card's fold (#934): it opens with
- * the card, so a mark is never out of sight. */
-export const hasFoldedMarks = (marks: FilmMarks) =>
-  marks.stars > 0 || marks.rewatch.length > 0 || marks.comment.trim() !== ''

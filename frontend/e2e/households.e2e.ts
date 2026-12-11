@@ -124,8 +124,14 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   const casa = page
     .getByRole('region', { name: 'Quem vai assistir?' })
     .getByRole('group', { name: 'Casa' })
+  // The chip fills the form in the browser (#1578): no post of the form,
+  // and the address stays.
+  const posts: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/sessoes/nova/enviar'))
+      posts.push(request.url())
+  })
   await casa.getByRole('button', { name }).click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
   // A Casa fills the steps and stays on Quem (#1504), saying so.
   await expect(
     page.getByRole('heading', { name: 'Quem vai assistir?' }),
@@ -137,12 +143,8 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
   // The Clima and the Limites are steps of their own (#1480).
   await expect(
-    page
-      .getByRole('region', {
-        name: 'Qual o clima de hoje?',
-        includeHidden: true,
-      })
-      .getByRole('checkbox', { name: 'leve', includeHidden: true }),
+    // The Clima puxa: the step's hidden box (#1580).
+    page.locator('#passo-clima input[name="climas"][value="leve"]'),
   ).toBeChecked()
   await expect(
     page.getByRole('checkbox', { name: 'Nada triste', includeHidden: true }),
@@ -154,6 +156,8 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
     'aria-pressed',
     'true',
   )
+  await expect(page).toHaveURL(/\/sessoes\/nova$/)
+  expect(posts).toEqual([])
   await snap(page, info, 'sessoes-nova-casa')
 
   await recommendNew(page)

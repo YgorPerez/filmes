@@ -86,19 +86,19 @@ export const SESSIONS = {
     toNew: 'Pedir filme',
     /** The ⋯ menu of the page's head (#272). */
     menu: 'Mais ações da Sessão',
+    /** The ⋯'s sheet, its title (#1533). */
+    menuTitle: 'Sessão',
     /** Its group's Estatísticas (#623). */
     groupStats: 'Estatísticas deste grupo',
     /** The ⋯'s undo of tonight's film, the match too (#1511). */
     reopen: 'Desfazer o filme de hoje',
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
+    /** Unfinished turns kept in this browser (#1530). */
+    voteBack: 'Voltar à votação',
     /** Before the Presentes' names in the head, for the screen reader
      * (#1090). */
     attendeesLabel: 'Presentes:',
-    /** After the last film, while the Session is open. */
-    /** Before "Contar como foi": "Já viu" to one Presente alone (#966). */
-    seenIt: (solo: boolean) =>
-      solo ? 'Já viu um filme?' : 'Já viram um filme?',
     notices: {
       aberta: 'Sessão aberta.',
       regerada:
@@ -351,7 +351,6 @@ export const SESSIONS = {
      * (#1424). */
     durationTyped: 'ex.: 1h40 ou 100 minutos',
     /** The chips' "no limit" (#1043). */
-    durationAny: 'tanto faz',
     /** The minutes field under the chips, for any other time. */
     durationOther: 'Outra duração máxima',
     /** The chip that opens it (#1157). */
@@ -409,11 +408,11 @@ export const SESSIONS = {
     onlyMoodsHint: 'deixa só os filmes do gênero dos Climas marcados',
     /** The Nota mínima (#648): its select and choices ("8+"). */
     minRating: 'Nota mínima no IMDb',
-    minRatingNone: 'qualquer (7+)',
+    minRatingNone: 'Qualquer',
     minRatingChoice: (rating: number) => `${String(rating).replace('.', ',')}+`,
     /** The fewest IMDb votes (#648): "50.000+". */
     minVotes: 'Votos no IMDb',
-    minVotesNone: 'qualquer (1.000+)',
+    minVotesNone: 'Qualquer',
     minVotesChoice: (votes: number) => `${votes.toLocaleString('pt-BR')}+`,
     seriesOrder: 'Série na ordem',
     seriesOrderLead:
@@ -440,7 +439,7 @@ export const SESSIONS = {
     continueToday: 'Continuar nela',
     another: 'Abrir outra',
     searchFold: 'Parecido com um filme?',
-    searchLabel: 'Buscar pelo título ou ID do IMDb',
+    searchLabel: 'Buscar um filme',
     details: 'Mais opções',
   },
 

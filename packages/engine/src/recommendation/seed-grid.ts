@@ -11,7 +11,8 @@
 // the 3 most similar Candidatos the grid does not show yet (`expandSeed`).
 // The grid is of one kind, films unless it asks for Séries de TV (#531),
 // as the Recomendação it seeds. Nothing reads the clock: the same data
-// gives the same grid.
+// gives the same grid. Its filters (#1582) narrow the Candidatos the grid
+// draws from: seen by a Presente or by none of them, IMDb genres, decades.
 
 import { Effect } from 'effect'
 import { cachedRead } from '../runtime/ResultCache.ts'
@@ -72,6 +73,19 @@ export interface SeedGridRequest {
   /** Films (the default) or Séries de TV (#531): the tiles are of the
    * kind the Recomendação will be. */
   readonly kind?: TitleKind
+  /** What narrows the tiles (#1582); the picked tiles lead regardless. */
+  readonly filters?: SeedGridFilters
+}
+
+/** The Grade de sementes' filters (#1582), each optional, all together. */
+export interface SeedGridFilters {
+  /** `seen`: a film some Presente has seen (a Nota or a Já visto);
+   * `unseen`: one none of them has. */
+  readonly seen?: 'seen' | 'unseen'
+  /** IMDb genres as `generos_imdb` names them ("Drama"): any of them. */
+  readonly genres?: ReadonlyArray<string>
+  /** Decades by their first year (1990): any of them. */
+  readonly decades?: ReadonlyArray<number>
 }
 
 export interface ExpandSeedRequest {
@@ -97,6 +111,9 @@ interface Pool {
   readonly weights: Weights
   readonly attendees: ReadonlyArray<string>
   readonly candidates: ReadonlyMap<string, Candidate>
+  /** The Candidatos after the Vetos, before the filters: a picked tile
+   * leads the grid even when a filter leaves it out. */
+  readonly vetted: ReadonlyMap<string, Candidate>
   /** Every Candidato, before the Vetos. */
   readonly eligible: ReadonlyArray<string>
   readonly seen: ReadonlySet<string>
@@ -105,24 +122,58 @@ interface Pool {
 const SEEN =
   'SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa IN (SELECT value FROM json_each(?))'
 
+const IN_GENRES =
+  'SELECT DISTINCT filme_id FROM generos_imdb WHERE genero IN (SELECT value FROM json_each(?))'
+
+/** The Candidatos that pass the filters, in their order. */
+const filtered = (
+  db: Connection,
+  candidates: ReadonlyMap<string, Candidate>,
+  seen: ReadonlySet<string>,
+  filters: SeedGridFilters,
+): GridEffect<ReadonlyMap<string, Candidate>> =>
+  Effect.gen(function* () {
+    const { genres = [], decades = [] } = filters
+    const ofGenre =
+      genres.length === 0
+        ? null
+        : new Set(
+            (yield* db.all(IN_GENRES, JSON.stringify(genres))).map((row) =>
+              text(row, 'filme_id'),
+            ),
+          )
+    const ofDecade = (year: number | null) =>
+      decades.length === 0 ||
+      (year !== null && decades.some((d) => year >= d && year < d + 10))
+    const passes = (film: Candidate) =>
+      (filters.seen === undefined ||
+        (filters.seen === 'seen') === seen.has(film.id)) &&
+      (ofGenre === null || ofGenre.has(film.id)) &&
+      ofDecade(film.year)
+    return new Map([...candidates].filter(([, film]) => passes(film)))
+  })
+
 const openPool = (
   db: Connection,
   names: ReadonlyArray<string>,
   kind: TitleKind,
+  filters: SeedGridFilters,
 ): GridEffect<Pool> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const attendees = yield* resolveAttendees(db, names)
     const eligible = yield* chooseCandidates(db, weights, kind)
     const { remaining } = yield* applyVetoes(db, attendees, eligible, weights)
-    const seen = yield* db.all(SEEN, JSON.stringify(attendees))
+    const seenRows = yield* db.all(SEEN, JSON.stringify(attendees))
+    const seen = new Set(seenRows.map((row) => text(row, 'filme_id')))
     return {
       db,
       weights,
       attendees,
-      candidates: remaining,
+      candidates: yield* filtered(db, remaining, seen, filters),
+      vetted: remaining,
       eligible: [...eligible.keys()],
-      seen: new Set(seen.map((row) => text(row, 'filme_id'))),
+      seen,
     }
   })
 
@@ -130,6 +181,7 @@ const withPool = <A>(
   request: {
     readonly attendees: ReadonlyArray<string>
     readonly kind?: TitleKind
+    readonly filters?: SeedGridFilters
   },
   use: (pool: Pool) => GridEffect<A>,
 ): GridEffect<A> =>
@@ -137,7 +189,12 @@ const withPool = <A>(
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
       Effect.flatMap(
-        openPool(db, request.attendees, request.kind ?? 'film'),
+        openPool(
+          db,
+          request.attendees,
+          request.kind ?? 'film',
+          request.filters ?? {},
+        ),
         use,
       ),
     )
@@ -224,6 +281,8 @@ const mostSimilar = (
   count: number,
 ): GridEffect<ReadonlyArray<Candidate>> =>
   Effect.gen(function* () {
+    // Nothing to find (the grid of films they have seen): no measuring.
+    if (among.length === 0 || count <= 0) return []
     const amongSet = new Set(among)
     const ranked = yield* similarRanking(pool, reference)
     const films: Candidate[] = []
@@ -254,6 +313,7 @@ const similarRanking = (
         similar,
         model_tags,
         pool.eligible,
+        { forOrder: true },
       )
       return [...pairs]
         .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
@@ -274,7 +334,9 @@ class Tiles {
     return this.list.length >= SEED_GRID_SIZE
   }
   add(id: string, origin: SeedTileOrigin, seedOf?: string): boolean {
-    const film = this.pool.candidates.get(id)
+    const film = (
+      origin === 'picked' ? this.pool.vetted : this.pool.candidates
+    ).get(id)
     if (film === undefined || this.ids.has(id) || this.full) return false
     this.list.push(tileOf(this.pool, film, origin, seedOf))
     this.ids.add(id)
@@ -352,6 +414,30 @@ const computeExpandSeed = (
       return films.map((film) => tileOf(pool, film, 'similar', request.filmId))
     }),
   )
+
+/** The Pessoas with a seed, the one who rated or listed a film last at the
+ * end: the memo lets the least recently used value go first. */
+const WITH_SEEDS = `SELECT pessoa FROM (
+    SELECT pessoa, data FROM notas_vigentes WHERE tipo = 'nota' AND NOT par_a_par
+    UNION ALL SELECT pessoa, data FROM watchlist
+  ) GROUP BY pessoa ORDER BY max(data), pessoa`
+
+/** Measures, once after the app starts (#1557), the seeds of each Pessoa
+ * with a Nota or a watchlist: her own grid of films. A group's grid takes
+ * turns over its members' seeds, the best first, so it mostly reads seeds
+ * her own grid already measured (`similarRanking` keeps them by the file),
+ * and the first Pedir filme after a restart does not measure them. A
+ * Pessoa whose grid fails is skipped. Gives how many grids it made. */
+export const warmSeedGrids: GridEffect<number> = Effect.gen(function* () {
+  const sqlite = yield* Sqlite
+  const people = yield* sqlite.read((db) => db.all(WITH_SEEDS))
+  let warmed = 0
+  for (const row of people) {
+    const grid = computeSeedGrid({ attendees: [text(row, 'pessoa')] })
+    if (yield* Effect.isSuccess(grid)) warmed++
+  }
+  return warmed
+})
 
 /** The grid for the Presentes, from the cache of results when the data did
  * not change (#890). */

@@ -11,6 +11,7 @@ import {
   expect,
   loginAsBruno,
   notice,
+  reactHydrated,
   toStep,
   recommendNew,
   snap,
@@ -45,20 +46,25 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await snap(page, info, 'casa-padroes-so-o-que-temos')
 
   await page.goto('/sessoes/nova')
+  await reactHydrated(page.getByRole('form', { name: 'Nova Sessão' }))
   const casa = page
     .getByRole('group', { name: 'Casa', includeHidden: true })
     .getByRole('button', { name, exact: true, includeHidden: true })
   await casa.click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
-  // The URL changes before the loader answers: the form filled from the
-  // Casa takes the old one's place, on Quem (#1504), only then.
+  // The chip fills the form in the browser (#1578), on Quem (#1504): the
+  // address stays.
   await expect(
     page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   await expect(casa).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/\/sessoes\/nova$/)
   // Só o que temos is the Onde step (#1480).
   await toStep(page, 'onde')
-  await page.getByRole('checkbox', { name: 'Só o que temos' }).check()
+  // Tanto faz until she picks Só o que temos (#1581). The radio is hidden
+  // under its label, which takes the tap.
+  const ours = page.getByRole('radio', { name: 'Só o que temos' })
+  await page.locator('label').filter({ has: ours }).click()
+  await expect(ours).toBeChecked()
   await expect(page.getByText(`Netflix, da ${name}`)).toBeVisible()
   await snap(page, info, 'sessoes-nova-so-o-que-temos')
   await recommendNew(page)

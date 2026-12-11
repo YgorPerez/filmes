@@ -1,20 +1,20 @@
 // @vitest-environment happy-dom
-// The Nova Sessão form's filter sheet (#989) and Mais opções (#346), split
+// The Nova Sessão form's list filters (#989), in their steps (#1531), and Mais opções (#346), split
 // from `new-session.test.tsx` to keep each file under its time ceiling.
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { NewSession } from './new-session'
 
 import {
-  adjustCount,
   copy,
   night,
   onSheet,
-  openAdjust,
+  goTo,
   OPTIONS,
   posted,
   show,
 } from './new-session.fixture'
+import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
 
 afterEach(cleanup)
@@ -49,7 +49,9 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       ok: { withPeople: ['Q9000001'] },
     })
   })
+})
 
+describe('the Nova Sessão form, the filter sheet (#989), second part', () => {
   it('posts Só de and Nada de a Clima and the list filters, each included or excluded', async () => {
     const { user, form } = show()
     await onSheet(user, [
@@ -57,8 +59,17 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       ['Terror', 2],
       ['tenso', 1],
       ['pra rir', 2],
-      ['Anos 1990', 1],
     ])
+    // "Só esses climas": the Climas that puxam keep only theirs (#1580).
+    await user.click(
+      screen.getByRole('switch', {
+        name: REQUEST_STEPS.clima.only,
+        hidden: true,
+      }),
+    )
+    // The decades are Gênero e época's own chips (#1506, #1531).
+    await goTo(user, 'genero')
+    await user.click(screen.getByRole('button', { name: 'anos 90' }))
 
     expect(posted(form)).toEqual({
       ok: {
@@ -73,14 +84,9 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
         },
       },
     })
-    // The decade included is the Limites step's (#1506): Ajustar counts
-    // the four others.
-    expect(adjustCount()).toBe(4)
-    // The bar names each filter as the sheet does (#1239).
-    await user.keyboard('{Escape}')
-    expect(night()).toEqual(
-      expect.arrayContaining(['Drama', 'sem Terror', 'Anos 1990']),
-    )
+    // The bar names each filter as the steps do (#1239).
+    await goTo(user, 'resumo')
+    expect(night()).toEqual(expect.arrayContaining(['Drama', 'sem Terror']))
   })
 
   it('keeps only a tag’s films, or turns one away', async () => {
@@ -98,7 +104,9 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       },
     })
   })
+})
 
+describe('the Nova Sessão form, the filter sheet (#989), third part', () => {
   it('starts with what a draft asked, Nada de a Clima excluded', async () => {
     render(
       <NewSession
@@ -110,9 +118,7 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       />,
     )
     const form = screen.getByRole('form', { name: SESSIONS.form.label })
-    // What is off the default is counted on "Ajustar", and said on the
-    // bar (#1166).
-    expect(adjustCount()).toBe(1)
+    // Said on the bar (#1166).
     expect(night()).toContain(copy.night.noMoods(['tenso']))
     expect(posted(form as HTMLFormElement)).toMatchObject({
       ok: { noMoods: ['tenso'] },
@@ -123,7 +129,7 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
 describe('the Nova Sessão form, Mais opções (#346)', () => {
   it('gives the on/off Restrições one pill shape', async () => {
     const { user } = show()
-    await openAdjust(user)
+    await goTo(user, 'limites')
     const shapes = [
       copy.noSlow,
       copy.noViolence,

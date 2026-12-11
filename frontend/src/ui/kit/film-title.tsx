@@ -4,7 +4,7 @@
 // heading, so a screen reader names the film once, by the title she reads.
 // The engine already drops an original equal to the title; no screen picks
 // a title of its own.
-import type { ReactNode, Ref } from 'react'
+import type { MouseEvent, ReactNode, Ref } from 'react'
 import { mergeClasses } from './class-merge'
 
 type TitleTag = 'h1' | 'h2' | 'h3' | 'p' | 'span'
@@ -28,6 +28,8 @@ type FilmTitleProps = {
   href?: string
   /** The link opens in a new tab (a page outside the site). */
   newTab?: boolean
+  /** A tap on the link, which may open the film over the page instead. */
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void
   id?: string
   titleRef?: Ref<HTMLHeadingElement>
   tabIndex?: number
@@ -49,6 +51,7 @@ export function FilmTitle({
   as: Tag = 'span',
   href,
   newTab = false,
+  onClick,
   id,
   titleRef,
   tabIndex,
@@ -74,6 +77,7 @@ export function FilmTitle({
         {href ? (
           <a
             href={href}
+            onClick={onClick}
             className="underline"
             {...(newTab && { target: '_blank', rel: 'noreferrer' })}
           >

@@ -24,14 +24,28 @@ import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { text } from '../sqlite/row.ts'
+import { LIST_FILTER_FIELDS } from './list-filter-fields.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { browseServices, type ServiceFilter } from './browse-streaming.ts'
+import {
+  browseServices,
+  OFFER_TYPES,
+  type OfferType,
+  type ServiceFilter,
+} from './browse-streaming.ts'
 import {
   AWARD_STATUSES,
   predicatesOf,
   readShelves,
+  topRatedClause,
   type AwardStatus,
 } from './browse-shelves.ts'
+import {
+  AGE_RATING_SQL,
+  CLASSIND_BADGES,
+  CLASSIND_PROPERTIES,
+  ratingAge,
+  type ClassIndRating,
+} from './age-rating.ts'
 import { genreInPortuguese } from './genres.ts'
 
 /** The values of each list filter. */
@@ -65,18 +79,7 @@ export interface ListFilter {
   readonly people?: ReadonlyArray<string>
 }
 
-export const LIST_FILTER_FIELDS = [
-  'genres',
-  'moods',
-  'tags',
-  'countries',
-  'languages',
-  'decades',
-  'services',
-  'awards',
-  'curatedLists',
-  'people',
-] as const satisfies ReadonlyArray<keyof ListFilter>
+export { LIST_FILTER_FIELDS }
 export type ListFilterField = (typeof LIST_FILTER_FIELDS)[number]
 
 export interface ListFilters {
@@ -84,6 +87,16 @@ export interface ListFilters {
   readonly include?: ListFilter
   /** A film with any of these values is out. */
   readonly exclude?: ListFilter
+  /** The offers a service counts by (#1177), as the Galeria's; the
+   * default ones (subscription, free) when absent. Only with a service
+   * (#1531). */
+  readonly offerTypes?: ReadonlyArray<OfferType>
+  /** Only the `[stats] top_rated_size` films of the highest IMDb rating,
+   * the Galeria's "Os 250 de maior nota" (#658, #1531). */
+  readonly topRated?: boolean
+  /** Only the films rated up to this ClassInd badge by the stored chain,
+   * the Galeria's "Classificação até" (#1102, #1531). */
+  readonly maxAgeRating?: ClassIndRating
 }
 
 export interface Clause {
@@ -98,14 +111,22 @@ const invalid = (message: string) => engineError('invalid_usage', message)
 const valuesOf = (filter: ListFilter | undefined, field: ListFilterField) =>
   (filter?.[field] ?? []) as ReadonlyArray<string | number>
 
-/** Whether neither side names a value. */
+/** Whether neither side names a value, and neither the top 250 nor an
+ * age rating is asked. */
 export const isEmptyListFilters = (filters: ListFilters | undefined) =>
   filters === undefined ||
-  LIST_FILTER_FIELDS.every(
-    (field) =>
-      valuesOf(filters.include, field).length === 0 &&
-      valuesOf(filters.exclude, field).length === 0,
-  )
+  (filters.topRated !== true &&
+    filters.maxAgeRating === undefined &&
+    LIST_FILTER_FIELDS.every(
+      (field) =>
+        valuesOf(filters.include, field).length === 0 &&
+        valuesOf(filters.exclude, field).length === 0,
+    ))
+
+/** Whether a service is asked, on either side. */
+const servicesAsked = (filters: ListFilters) =>
+  valuesOf(filters.include, 'services').length > 0 ||
+  valuesOf(filters.exclude, 'services').length > 0
 
 /** The filters with each list once and the empty ones left out, as a
  * Session stores them. */
@@ -121,9 +142,15 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
   }
   const include = side(filters.include)
   const exclude = side(filters.exclude)
+  const offers = [...new Set(filters.offerTypes ?? [])]
   return {
     ...(include !== undefined && { include }),
     ...(exclude !== undefined && { exclude }),
+    ...(offers.length > 0 && servicesAsked(filters) && { offerTypes: offers }),
+    ...(filters.topRated === true && { topRated: true }),
+    ...(filters.maxAgeRating !== undefined && {
+      maxAgeRating: filters.maxAgeRating,
+    }),
   }
 }
 
@@ -135,6 +162,17 @@ export const checkListFilters = (
   filters: ListFilters,
 ): Effect.Effect<void, EngineError> =>
   Effect.gen(function* () {
+    if (filters.offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
+      return yield* invalid(
+        `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`,
+      )
+    if (
+      filters.maxAgeRating !== undefined &&
+      !CLASSIND_BADGES.includes(filters.maxAgeRating)
+    )
+      return yield* invalid(
+        `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
+      )
     for (const side of [filters.include, filters.exclude]) {
       if (side === undefined) continue
       for (const field of LIST_FILTER_FIELDS) {
@@ -329,6 +367,15 @@ export const listFilterClauses = (
         clauses.push({ sql: `NOT (${clause.sql})`, params: clause.params })
       }
     }
+    if (filters.topRated === true) {
+      const { weights } = yield* Environment
+      clauses.push(topRatedClause(weights))
+    }
+    if (filters.maxAgeRating !== undefined)
+      clauses.push({
+        sql: AGE_RATING_SQL,
+        params: [...CLASSIND_PROPERTIES, ratingAge(filters.maxAgeRating)],
+      })
     const services = (filter: ListFilter | undefined) => {
       const ids = (filter?.services ?? []).map(Number)
       return ids.length === 0 ? null : new Set(ids)
@@ -338,7 +385,15 @@ export const listFilterClauses = (
     return {
       clauses,
       services:
-        include === null && exclude === null ? null : { include, exclude },
+        include === null && exclude === null
+          ? null
+          : {
+              include,
+              exclude,
+              ...(filters.offerTypes !== undefined && {
+                types: filters.offerTypes,
+              }),
+            },
     }
   })
 
@@ -408,6 +463,16 @@ const valueText = (
   return names[String(value)] ?? String(value)
 }
 
+const TOP_RATED_LABEL = 'os 250 de maior nota'
+
+/** How the label says an offer type. */
+const OFFER_LABELS: Readonly<Record<OfferType, string>> = {
+  subscription: 'assinatura',
+  free: 'grátis',
+  rent: 'aluguel',
+  buy: 'compra',
+}
+
 /** "só Drama ou Comédia, anos 1990; sem Terror, Netflix": the included
  * fields (each one's values with "ou"), then the excluded values. */
 export const listFiltersLabel = (
@@ -422,10 +487,18 @@ export const listFiltersLabel = (
       if (values.length === 0) return []
       return or ? [values.join(' ou ')] : values
     })
-  const include = side(filters.include, true)
+  const include = [
+    ...side(filters.include, true),
+    ...(filters.topRated === true ? [TOP_RATED_LABEL] : []),
+    ...(filters.maxAgeRating !== undefined
+      ? [`classificação até ${filters.maxAgeRating}`]
+      : []),
+  ]
   const exclude = side(filters.exclude, false)
+  const offers = (filters.offerTypes ?? []).map((type) => OFFER_LABELS[type])
   return [
     ...(include.length > 0 ? [`só ${include.join(', ')}`] : []),
     ...(exclude.length > 0 ? [`sem ${exclude.join(', ')}`] : []),
+    ...(offers.length > 0 ? [`conta ${offers.join(' ou ')}`] : []),
   ].join('; ')
 }

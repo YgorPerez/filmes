@@ -5,7 +5,6 @@
 // with the JavaScript off, is `e2e/catalog-search.e2e.ts`.
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vite-plus/test'
-import { ADJUST } from './adjust.copy'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import { POPULARITY } from './dj-panel.fixture'
@@ -13,6 +12,11 @@ import { GALLERY_OPTIONS } from './gallery.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
+import {
+  MOOD_SEAT,
+  ONLY_THESE_MOODS,
+  parseSessionRequest,
+} from '#/content/session-request'
 
 const OPTIONS = {
   people: [{ person: 'bruno', name: 'Bruno', owner: true }],
@@ -108,24 +112,11 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
       'input[name="painel-popularity-padrao"]',
     )?.value,
   ).toBe('3')
-  // No sheet and no button yet: "Ajustar" is a section of the page, with
-  // the Painel, the Filtros and the Restrições one after the other (#1157);
-  // "Parecido com" is a step of its own (#1480).
+  // No sheet: the Painel is a step of its own (#1531), without Novo ↔
+  // Clássico.
   expect(doc.querySelector('dialog')).toBeNull()
-  const adjust = doc.getElementById('ajustar')
-  expect(adjust?.contains(range)).toBe(true)
-  expect(
-    [...(adjust?.querySelectorAll('h2, h3') ?? [])].map((h) => h.textContent),
-  ).toEqual([
-    // The section says what it is (#1158): there is no button to say it.
-    ADJUST.title,
-    DJ_PANEL.title,
-    // No Filtros without list filters: "Já viram?" is the Limites step's
-    // chip (#1505), and the child's rating is that step's too.
-    SESSIONS.form.constraints,
-    SESSIONS.form.rule,
-    SESSIONS.form.seriesOrder,
-  ])
+  expect(doc.getElementById('ajustar')).toBeNull()
+  expect(doc.getElementById('passo-painel')?.contains(range)).toBe(true)
   expect(doc.body.textContent).not.toContain(DJ_PANEL.done)
 })
 
@@ -141,14 +132,24 @@ it('has the list filters as three-way seats, a person asked among them, before t
       />,
     ),
   )
-  const adjust = doc.getElementById('ajustar')
+  // Each group in its step (#1531).
   const seat = (name: string) =>
     [
-      ...(adjust?.querySelectorAll<HTMLInputElement>(
+      ...(doc.querySelectorAll<HTMLInputElement>(
         `input[type="radio"][name="${name}"]`,
       ) ?? []),
     ].map((way) => [way.value, way.checked])
   // A value never touched has no way on: it sends nothing.
+  expect(
+    doc
+      .getElementById('passo-genero')
+      ?.querySelector('input[name="genero~Drama"]'),
+  ).toBeTruthy()
+  expect(
+    doc
+      .getElementById('passo-parecido')
+      ?.querySelector('input[name="com~Q9000001"]'),
+  ).toBeTruthy()
   expect(seat('genero~Drama')).toEqual([
     ['', false],
     ['so', false],
@@ -157,7 +158,7 @@ it('has the list filters as three-way seats, a person asked among them, before t
   // Who the link asked for is a seat too, on "só".
   expect(seat('com~Q9000001')).toContainEqual(['so', true])
   // The seats post the filters: no hidden field repeats them.
-  expect(adjust?.querySelector('input[type="hidden"][name="com"]')).toBeNull()
+  expect(doc.querySelector('input[type="hidden"][name="com"]')).toBeNull()
 })
 
 it('offers the popular tags as checkboxes before the JavaScript (#588)', () => {
@@ -217,4 +218,47 @@ it("offers no Continuar nela when the Presentes share only the Dono with today's
     />,
   )
   expect(submits(other)).not.toContain(SESSIONS.form.continueToday)
+})
+
+it('has the Climas as three-way seats and “Só esses climas” as a box, before the JavaScript (#1580)', () => {
+  const doc = page(
+    renderToString(
+      <NewSession
+        options={{ ...OPTIONS, moods: ['leve', 'pra rir', 'tenso'] }}
+        draft={{
+          fields: {
+            attendees: ['bruno'],
+            moods: ['leve'],
+            onlyMoods: ['pra rir'],
+            noMoods: ['tenso'],
+          },
+          reading: null,
+        }}
+      />,
+    ),
+  )
+  const step = doc.getElementById('passo-clima') as HTMLElement
+  const on = (mood: string) =>
+    step.querySelector<HTMLInputElement>(
+      `input[name="${MOOD_SEAT}${mood}"]:checked`,
+    )?.value
+  expect([on('leve'), on('pra rir'), on('tenso')]).toEqual(['so', 'so', 'sem'])
+  const only = step.querySelector<HTMLInputElement>(
+    `input[name="${ONLY_THESE_MOODS}"]`,
+  )
+  expect(only?.checked).toBe(true)
+  const form = doc.querySelector('form') as HTMLFormElement
+  const data = new FormData(form)
+  expect(parseSessionRequest(data)).toMatchObject({
+    ok: {
+      moods: ['leve', 'pra rir'],
+      onlyMoods: expect.arrayContaining(['leve', 'pra rir']),
+      noMoods: ['tenso'],
+    },
+  })
+  // Off, only what the page asked before stays Só de.
+  data.delete(ONLY_THESE_MOODS)
+  expect(
+    (parseSessionRequest(data) as { ok: { onlyMoods?: unknown } }).ok.onlyMoods,
+  ).not.toContain('leve')
 })

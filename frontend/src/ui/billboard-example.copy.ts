@@ -118,7 +118,7 @@ export const EXAMPLE = {
   tonight: {
     label: 'Hoje é este',
     title: FILMS[0]!.title,
-    reason: '1º na ordem do grupo: Iara e Teo votaram sim e o puseram em 1º.',
+    reason: 'O que teve mais sins: Iara e Teo votaram sim.',
   },
   filmsLabel: 'Os filmes da noite',
   predicted: 'previsto',

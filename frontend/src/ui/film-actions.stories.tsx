@@ -2,22 +2,18 @@
 // first button by what she did with the film (#970: "Quero ver" on one she
 // has not met, a new Sessão on one she wants, the Diário on one she saw),
 // the one-tap actions two by two, and the Nota in one tap. A show's (#930)
-// in a series' words. Then what takes typing, and the film elsewhere.
+// in a series' words. Under a Nota, what she says of it (#1542), and the
+// film elsewhere.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
-import {
-  FilmActions,
-  FilmActionStatus,
-  FilmLinks,
-  FilmTaste,
-  FILM_VETO_ID,
-} from './film-actions'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { FilmActions, FilmActionStatus, FilmLinks } from './film-actions'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { RATING_SCALE } from './rating-scale.copy'
 import { dark, light } from './ds/theme-decorators'
 import {
   FILM_PAGE_ON_MY_LIST,
   FILM_PAGE_RATED,
+  FILM_PAGE_RATED_LOW,
   FILM_PAGE_SAMPLE,
   FILM_PAGE_UNSEEN,
   FILM_PAGE_VETOED,
@@ -37,8 +33,8 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** A film with nothing yet: one tap rates (#970), each number its form's
- * submit, beside Já vi, Reveria, the quiet Nunca mais and a Sessão like
- * it. */
+ * submit, beside a Sessão like it. Seen is said with a Nota (#1542): no
+ * Vi sem nota, no Reveria, no Nunca mais, and nothing to say why yet. */
 const everyOffer = async (canvasElement: HTMLElement) => {
   const part = within(canvasElement)
   const seven = part.getByRole('button', { name: RATING_SCALE.option(7) })
@@ -54,12 +50,12 @@ const everyOffer = async (canvasElement: HTMLElement) => {
   await expect(
     part.queryByRole('button', { name: FILM_ACTIONS.unwant }),
   ).toBeNull()
+  await expect(part.queryByRole('button', { name: /sem nota/ })).toBeNull()
+  await expect(part.queryByRole('button', { name: /reveria/ })).toBeNull()
   await expect(
-    part.getByRole('button', { name: FILM_ACTIONS.seen }),
-  ).toBeTruthy()
-  await expect(
-    part.getByRole('button', { name: FILM_ACTIONS.rewatch }),
-  ).toBeTruthy()
+    part.queryByRole('button', { name: FILM_ACTIONS.veto }),
+  ).toBeNull()
+  await expect(part.queryByText(FILM_ACTIONS.why)).toBeNull()
   await expect(
     part
       .getByRole('link', { name: FILM_ACTIONS.similar.film })
@@ -77,9 +73,8 @@ const offHerList = async (canvasElement: HTMLElement) => {
   ).toBe('tirar-da-lista')
 }
 
-/** A Nota changes in place, and Já vi is out once seen; her Veto is on a
- * genre, taken out on Meu gosto, so the quiet Nunca mais stays, a link to
- * the Veto with its reason (#1454). */
+/** A Nota changes in place, and what she said of the film sits under it
+ * with Editar, which opens the form with it, on its side (#1542). */
 const ratedInPlace = async (canvasElement: HTMLElement) => {
   const part = within(canvasElement)
   const ten = part.getByRole('button', { name: RATING_SCALE.option(10) })
@@ -92,21 +87,21 @@ const ratedInPlace = async (canvasElement: HTMLElement) => {
     ten.closest('form')!.querySelector<HTMLInputElement>('[name=substitui]')
       ?.value,
   ).toBe('vistos:4a1c9e2b7d30')
-  await expect(part.getByText(FILM_ACTIONS.rateHint)).toBeTruthy()
   await expect(
-    part.queryByRole('button', { name: FILM_ACTIONS.seen }),
-  ).toBeNull()
+    part.getByText(FILM_ACTIONS.declared('odiei o final')),
+  ).toBeVisible()
+  await expect(part.getByText(FILM_ACTIONS.counts.contra)).toBeVisible()
+  const edit = part.getByText(FILM_ACTIONS.edit)
+  const form = edit.closest('details')!.querySelector('form')!
   await expect(
-    part.getByRole('link', { name: FILM_ACTIONS.veto }),
-  ).toHaveAttribute('href', `#${FILM_VETO_ID}`)
-  // No danger button at the top: the Veto's one path is its form (#1454).
+    form.querySelector<HTMLInputElement>('[name=substitui]')?.value,
+  ).toBe('declarados:5e7a10c3d9f2')
   await expect(
-    part.queryByRole('button', { name: FILM_ACTIONS.veto }),
-  ).toBeNull()
+    form.querySelector<HTMLInputElement>('[name=lado]:checked')?.value,
+  ).toBe('contra')
 }
 
-/** A Veto on the film itself comes out here, and Reveria is out once
- * marked. */
+/** A Veto on the film itself comes out here. */
 const vetoOnTheFilm = async (canvasElement: HTMLElement) => {
   const part = within(canvasElement)
   const unveto = part.getByRole('button', {
@@ -115,19 +110,32 @@ const vetoOnTheFilm = async (canvasElement: HTMLElement) => {
   await expect(
     unveto.closest('form')?.querySelector<HTMLInputElement>('[name=id]')?.value,
   ).toBe('vetos:c0ffee123456')
-  await expect(part.queryByRole('link', { name: FILM_ACTIONS.veto })).toBeNull()
   await expect(
-    part.queryByRole('button', { name: FILM_ACTIONS.rewatch }),
+    part.queryByRole('button', { name: FILM_ACTIONS.veto }),
   ).toBeNull()
 }
 
-/** What she thinks takes typing: the Declarado and the Veto's text. */
-const whatTakesTyping = async (canvasElement: HTMLElement) => {
+/** A low Nota and nothing said (#1542): the field is open under the Nota,
+ * "contra" first, three sides; "Nunca mais quer ver?" comes only after
+ * "Agora não", with its reason, in the why's place (#1592). */
+const lowAndQuiet = async (canvasElement: HTMLElement) => {
   const part = within(canvasElement)
+  const sides = part.getAllByRole('radiogroup', { name: FILM_ACTIONS.side })
+  await expect(sides.length).toBeGreaterThan(0)
+  const radios = sides[0]!.querySelectorAll<HTMLInputElement>('[name=lado]')
+  await expect([...radios].map((r) => r.value)).toEqual([
+    'a-favor',
+    'misto',
+    'contra',
+  ])
   await expect(
-    part.getByRole('button', { name: FILM_ACTIONS.state }),
-  ).toBeTruthy()
-  await expect(part.getByLabelText(FILM_ACTIONS.vetoText)).toBeTruthy()
+    sides[0]!.querySelector<HTMLInputElement>('[name=lado]:checked')?.value,
+  ).toBe('contra')
+  await expect(part.queryByText(FILM_ACTIONS.vetoAsk.film)).toBeNull()
+  await userEvent.click(part.getByRole('button', { name: FILM_ACTIONS.skip }))
+  await expect(part.getByText(FILM_ACTIONS.vetoAsk.film)).toBeVisible()
+  await expect(part.getAllByLabelText(FILM_ACTIONS.vetoText).length).toBe(1)
+  await expect(part.queryByRole('radiogroup')).toBeNull()
 }
 
 export const NothingYet: Story = {
@@ -140,9 +148,6 @@ export const NothingYet: Story = {
       'type',
       'submit',
     )
-    await expect(
-      part.getByRole('link', { name: FILM_ACTIONS.veto }),
-    ).toBeVisible()
     await everyOffer(canvasElement)
   },
 }
@@ -159,6 +164,7 @@ export const OnHerList: Story = {
   },
 }
 
+/** Rated: no velvet first button, the Diário a compact one (#1592). */
 export const Rated: Story = {
   args: { film: FILM_PAGE_RATED.id, viewer: FILM_PAGE_RATED.viewer! },
   play: async ({ canvasElement }) => {
@@ -166,6 +172,9 @@ export const Rated: Story = {
     await expect(
       part.getByRole('link', { name: FILM_ACTIONS.logDiary }),
     ).toBeVisible()
+    await expect(
+      part.getByRole('link', { name: FILM_ACTIONS.logDiary }).className,
+    ).not.toContain('w-full')
     await expect(part.getByRole('button', { name: 'Nota 10' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -224,27 +233,67 @@ export const Refused: Story = {
   decorators: [dark],
 }
 
-/** What takes typing, and the film elsewhere. */
-export const Taste: Story = {
-  render: (args) => (
-    <div className="flex flex-col gap-8">
-      <FilmTaste film={args.film} viewer={args.viewer} />
-      <FilmLinks film={args.film} trailer={FILM_PAGE_SAMPLE.trailer} />
-    </div>
-  ),
+/** A Nota of 2 and nothing said: why, and the Veto (#1542). */
+export const RatedLow: Story = {
+  args: { film: FILM_PAGE_RATED_LOW.id, viewer: FILM_PAGE_RATED_LOW.viewer! },
   play: async ({ canvasElement }) => {
-    const part = within(canvasElement)
     await expect(
-      part.getByRole('textbox', { name: /O que você acha deste filme/ }),
+      within(canvasElement).getByRole('textbox', {
+        name: /O que você acha deste filme/,
+      }),
     ).toBeVisible()
-    await expect(
-      part.getByRole('radiogroup', { name: FILM_ACTIONS.side }),
-    ).toBeVisible()
-    await expect(
-      part.getByRole('link', { name: /Abrir no Letterboxd/ }),
-    ).toHaveAttribute('href', 'https://letterboxd.com/imdb/tt9016502/')
-    await whatTakesTyping(canvasElement)
+    await lowAndQuiet(canvasElement)
   },
 }
 
-export const TasteDark: Story = { ...Taste, decorators: [dark] }
+/** Right after the Nota: "Quer dizer por quê?" opens as a sheet, alone
+ * (#1542); its "Agora não" gives the sheet to "Nunca mais quer ver?",
+ * whose "Agora não" closes it (#1592). */
+export const AskedWhy: Story = {
+  args: {
+    film: FILM_PAGE_RATED_LOW.id,
+    viewer: FILM_PAGE_RATED_LOW.viewer!,
+    notice: 'nota',
+  },
+  play: async ({ canvasElement }) => {
+    const sheet = within(canvasElement.ownerDocument.body).getByRole('dialog', {
+      name: FILM_ACTIONS.why,
+    })
+    await expect(sheet).toBeVisible()
+    await expect(
+      within(sheet).queryByRole('button', { name: FILM_ACTIONS.veto }),
+    ).toBeNull()
+    await userEvent.click(
+      within(sheet).getByRole('button', { name: FILM_ACTIONS.skip }),
+    )
+    const body = within(canvasElement.ownerDocument.body)
+    const veto = await body.findByRole('dialog', {
+      name: FILM_ACTIONS.vetoAsk.film,
+    })
+    await expect(
+      within(veto).getByRole('button', { name: FILM_ACTIONS.veto }),
+    ).toBeVisible()
+    await userEvent.click(
+      within(veto).getByRole('button', { name: FILM_ACTIONS.skip }),
+    )
+    await waitFor(() =>
+      expect(
+        body.queryByRole('dialog', { name: FILM_ACTIONS.vetoAsk.film }),
+      ).toBeNull(),
+    )
+  },
+}
+
+export const AskedWhyDark: Story = { ...AskedWhy, decorators: [dark] }
+
+/** The film elsewhere. */
+export const Elsewhere: Story = {
+  render: (args) => (
+    <FilmLinks film={args.film} trailer={FILM_PAGE_SAMPLE.trailer} />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: /Abrir no Letterboxd/ }),
+    ).toHaveAttribute('href', 'https://letterboxd.com/imdb/tt9016502/')
+  },
+}

@@ -302,6 +302,7 @@ const weightsOf = (pesos: Weighted) => {
     utility: {
       k: num(u['k'] ?? null),
       decay: DECAY,
+      same_link_weight: 0.25,
     },
   }
 }

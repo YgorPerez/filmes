@@ -2,6 +2,7 @@
 // Catálogo, listed by votes or searched by label, one saga's films in
 // release order with what a Pessoa has seen, and the Já vi em lote with the
 // saga as the Fonte.
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import { personView, recordSeenBatch, sagaFilms, sagas } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
@@ -13,11 +14,13 @@ describe('sagas', () => {
   test('without a query, the sagas of 2 or more films by the sum of their votes', async () => {
     const fixture = useFixture()
     const list = await fixture.ok(sagas())
-    // Fronteira 40.000 + 8.000; Cais 4 × 1.000; Lados and Estelar tie on
-    // 2.000 and go by label. The BBC-like list (Q9004901) is no saga.
+    // Fronteira 40.000 + 8.000; Cais 4 × 1.000; Briga 3 × 900; Lados and
+    // Estelar tie on 2.000 and go by label. The BBC-like list (Q9004901) is
+    // no saga.
     expect(labels(list)).toEqual([
       'Trilogia da Fronteira',
       'Trilogia do Cais',
+      'Universo da Briga',
       'Díptico dos Lados',
       'Universo Estelar',
     ])
@@ -49,6 +52,73 @@ describe('sagas', () => {
     expect(labels(await fixture.ok(sagas({ query: 'nada disso' })))).toEqual([])
     const short = await fixture.run(sagas({ query: 'c' }))
     expect(short.exitCode).toBe(2)
+  })
+})
+
+describe('the names and the parts of a saga (#1559)', () => {
+  test('config/saga_labels.toml names a saga Wikidata has only in English, and the search finds both', async () => {
+    const fixture = useFixture()
+    expect(labels(await fixture.ok(sagas({ query: 'briga' })))).toEqual([
+      'Universo da Briga',
+    ])
+    expect(labels(await fixture.ok(sagas({ query: 'brawl' })))).toEqual([
+      'Universo da Briga',
+    ])
+    const saga = await fixture.ok(sagaFilms({ saga: 'Q9016505' }))
+    expect(saga.label).toBe('Universo da Briga')
+  })
+
+  test('a saga that is a part of another ("X: Phase One", all its films in X) is offered once, as the whole', async () => {
+    const fixture = useFixture()
+    const all = await fixture.ok(sagas({ limit: 100 }))
+    expect(all.sagas.map((s) => s.id)).not.toContain('Q9016506')
+    // Still a saga by its id, for a link made before.
+    const part = await fixture.ok(sagaFilms({ saga: 'Q9016506' }))
+    expect(part.films.map((f) => f.id)).toEqual(['tt9053901', 'tt9053902'])
+  })
+
+  test('a saga whose films are all in a bigger one, or the same films as another, is offered once (#1595)', async () => {
+    const fixture = useFixture()
+    // Two franchises over the Briga films, in this test's copy only: in the
+    // fixture CSVs they would change the hashes the recorded evaluate
+    // reports echo.
+    const db = new DatabaseSync(fixture.database)
+    db.exec(`
+      INSERT INTO entidades VALUES ('Q9016507', 'Duologia do Tiro'), ('Q9016508', 'Briga Total');
+      INSERT INTO series_de_filmes VALUES ('Q9016507', 'Q196600', 'Q196600'), ('Q9016508', 'Q196600', 'Q196600');
+      INSERT INTO arestas VALUES
+        ('teste-1595-1', 'tt9053902', 'serie', 'Q9016507', 'Wikidata', '2026-11-20'),
+        ('teste-1595-2', 'tt9053903', 'serie', 'Q9016507', 'Wikidata', '2026-11-20'),
+        ('teste-1595-3', 'tt9053901', 'serie', 'Q9016508', 'Wikidata', '2026-11-20'),
+        ('teste-1595-4', 'tt9053902', 'serie', 'Q9016508', 'Wikidata', '2026-11-20'),
+        ('teste-1595-5', 'tt9053903', 'serie', 'Q9016508', 'Wikidata', '2026-11-20');
+    `)
+    db.close()
+    const all = await fixture.ok(sagas({ limit: 100 }))
+    const ids = all.sagas.map((s) => s.id)
+    // Duologia do Tiro: 2 of the Universo da Briga's 3 films, another name.
+    expect(ids).not.toContain('Q9016507')
+    // Briga Total: the same 3 films; the smaller QID stays.
+    expect(ids).not.toContain('Q9016508')
+    expect(ids).toContain('Q9016505')
+    expect(labels(await fixture.ok(sagas({ query: 'tiro' })))).toEqual([])
+    const hidden = await fixture.ok(sagaFilms({ saga: 'Q9016508' }))
+    expect(hidden.films).toHaveLength(3)
+  })
+
+  test('the Já vistos of a renamed saga take its Portuguese name as the Fonte', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      recordSeenBatch({
+        person: 'teo',
+        films: [{ film: 'tt9053901' }],
+        saga: 'Q9016505',
+      }),
+    )
+    const view = await fixture.ok(personView('teo'))
+    expect(view.seen.find((s) => s.film === 'tt9053901')?.source).toBe(
+      'saga Universo da Briga',
+    )
   })
 })
 

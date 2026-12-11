@@ -11,7 +11,6 @@ import {
   RATING_MODE_PATH,
   RATING_MODE_SEND,
   ratingModeHref,
-  seenField,
   unseenSearch,
   type RatingModeSearch,
 } from '#/content/gallery-rating'
@@ -19,9 +18,10 @@ import type { GallerySearch } from '#/content/gallery-search'
 import { filmRatingPath } from '#/content/releases-address'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
+import { BringTaste } from './bring-taste'
+import { FoldRow } from './kit/fold-row'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
-import { GallerySortMenu } from './gallery-quick-filters'
 import { GalleryShelves } from './gallery-shelves'
 import { GalleryTitleSearch } from './gallery-title-search'
 import { GALLERY } from './gallery.copy'
@@ -34,7 +34,6 @@ import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'
 import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
-import { Panel } from './ds/panel'
 import { Poster as PosterImage } from './ds/poster'
 import { useBeforeUnload } from './kit/leave-guard'
 import { FOOT, GALLERY_SIZES, SeenSeal } from './gallery-poster'
@@ -61,7 +60,8 @@ import { RatingStrip } from './rating-strip'
 
 // The Galeria's rating mode (#569, map #452): the films a Pessoa has not
 // seen, most voted first, with the Galeria's filters. A tap on a poster
-// opens the 1–10 strip at the foot of the screen; a Nota or "Vi, sem nota"
+// opens the 1–10 strip at the foot of the screen; a Nota (seen is said
+// with one, #1542)
 // goes to the draft, which "Pronto" writes in one commit. "Não vi" is no
 // Fact: the film leaves the grid for that Pessoa in this browser only
 // (localStorage, so the page works without it). When the Dono rates for
@@ -77,7 +77,7 @@ import { RatingStrip } from './rating-strip'
 // for another Pessoa, opens a form that writes hers (#1280). Dar notas
 // is this page (#1508): Explorar in rating mode, with its title search,
 // shelves, quick filters and order, every link to this page. Its own
-// shelf, Sagas, opens "Já vi a saga inteira" (`sagas`, the SagaPicker) in
+// shelf, Sagas, opens the Sagas picker (`sagas`, the SagaPicker) in
 // place of the grid; any other filter or shelf goes back to the grid.
 
 type Film = GalleryView['films'][number]
@@ -178,8 +178,9 @@ const NOTA_OPTIONS = [
 ]
 
 /** Without the script, for another Pessoa (#1280): the cover opens her own
- * small forms, posting to Pronto's address with her `pessoa`, a Nota or
- * "Vi, sem nota". The film page's scale would write the Dono's. */
+ * small form, posting to Pronto's address with her `pessoa`, a Nota (seen
+ * is said with one, #1542). The film page's scale would write the
+ * Dono's. */
 function PlainRate({
   film,
   action,
@@ -212,16 +213,6 @@ function PlainRate({
           className={buttonClass({ variant: 'secondary', className: 'px-2' })}
         >
           {GALLERY_RATING.plain.save}
-        </button>
-      </form>
-      <form method="post" action={action} className="mt-1 flex">
-        <button
-          type="submit"
-          name={seenField(film.id)}
-          value="sim"
-          className={buttonClass({ variant: 'quiet', className: 'px-0' })}
-        >
-          {GALLERY_RATING.seen}
         </button>
       </form>
     </details>
@@ -283,7 +274,7 @@ function Poster({
 function Column({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-3 px-4 pt-2 pb-10 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>
@@ -416,20 +407,26 @@ function Grid({
   )
 }
 
-/** Whose taste, and how far her Notas are from the ruler's minimum. */
-function Whose({
-  view,
-  given,
-}: {
-  view: Page
-  /** The Notas of the draft, said apart from the written ones (#968). */
-  given: number
-}) {
+/** How far her Notas are from the ruler's minimum. */
+const progressOf = (view: Page, given: number) =>
+  GALLERY_RATING.progress(view.rated, view.needed, view.self, given)
+
+/** Whose taste, for another Pessoa (her own page is just "Dar notas",
+ * #1558), and the count of her Notas while nothing waits for Pronto:
+ * with a draft, the count goes into the bar at the foot. Its line keeps
+ * its room, hidden: with the grid in the first screen (#1596) the page
+ * sits at its top, where scroll anchoring cannot hold the poster she just
+ * graded in place (#968). */
+function Whose({ view, drafting }: { view: Page; drafting: boolean }) {
+  const as = GALLERY_RATING.as(view.name, view.self)
   return (
     <div className="flex min-w-0 flex-col">
-      <p className="text-title-m">{GALLERY_RATING.as(view.name, view.self)}</p>
-      <p className="text-body-m text-fg-2 tabular-nums">
-        {GALLERY_RATING.progress(view.rated, view.needed, view.self, given)}
+      {as !== null && <p className="text-title-m">{as}</p>}
+      <p
+        className={`text-body-m text-fg-2 tabular-nums ${drafting ? 'invisible' : ''}`}
+        aria-hidden={drafting || undefined}
+      >
+        {drafting ? '\u00a0' : progressOf(view, 0)}
       </p>
     </div>
   )
@@ -452,11 +449,12 @@ function useNotChild(person: string) {
   return [shut, shutNow] as const
 }
 
-/** "Luna é criança?" (#1222, #1278): open above the grid, so a child's
+/** "Luna é criança?" (#1222, #1278): one folded line above the grid
+ * (#1596: open, its form pushed the first poster down), so a child's
  * first look is not the adult canon. Her birth year goes on her page's
  * form (`nascimento`), which comes back here at her age's "Classificação
  * até". "Não é criança" shuts it for her in this browser; without the
- * script, it stays open. */
+ * script, it stays. */
 function AgeAsk({ view }: { view: Page }) {
   const { ageAsk } = GALLERY_RATING
   const live = useHydrated()
@@ -464,11 +462,10 @@ function AgeAsk({ view }: { view: Page }) {
   if (shut) return null
   return (
     <div className={live ? '' : 'scripting:invisible'}>
-      <Panel
-        id="idade-avaliar"
-        title={ageAsk.summary(view.name)}
-        lead={ageAsk.lead(view.name)}
-      >
+      <FoldRow id="idade-avaliar" summary={ageAsk.summary(view.name)}>
+        <p className="text-body-m text-pretty text-fg-2">
+          {ageAsk.lead(view.name)}
+        </p>
         <ActionForm
           slug={view.person}
           action="nascimento"
@@ -494,7 +491,7 @@ function AgeAsk({ view }: { view: Page }) {
             )}
           </div>
         </ActionForm>
-      </Panel>
+      </FoldRow>
     </div>
   )
 }
@@ -519,13 +516,20 @@ function Foot({
   action,
   hide,
   sagaPending,
+  progress,
 }: {
   state: ReturnType<typeof useDraft>
   action: string
   hide: (film: string) => void
   sagaPending: number
+  /** Her Notas against the ruler's minimum, with the draft's apart. */
+  progress: string
 }) {
   const { draft, open, setOpen, mark, send } = state
+  // The bar shows only with something to save, or an open strip (#1558):
+  // no dead Pronto over the grid's last row.
+  const drafting = Object.keys(draft).length > 0 || sagaPending > 0
+  if (!open && !drafting) return null
   return (
     <div data-action-bar="" className={FOOT}>
       {open && (
@@ -534,7 +538,6 @@ function Foot({
           title={open.title}
           value={draft[open.id]}
           onRate={(n) => mark(open, n)}
-          onSeen={() => mark(open, 'seen')}
           onSkip={() => {
             mark(open, null)
             hide(open.id)
@@ -542,12 +545,15 @@ function Foot({
           onClose={() => setOpen(null)}
         />
       )}
-      <RatingPending
-        draft={draft}
-        action={action}
-        onSend={send}
-        saga={sagaPending}
-      />
+      {drafting && (
+        <RatingPending
+          draft={draft}
+          action={action}
+          onSend={send}
+          saga={sagaPending}
+          progress={progress}
+        />
+      )}
     </div>
   )
 }
@@ -619,14 +625,15 @@ type RatingPageProps = {
   sagaPending?: number
 }
 
-/** The mode's title, its lead and, on a keyboard, its keys. */
-function RatingHeader({ view }: { view: Page }) {
+/** The mode's title, its lead (the shelf's: the grid's or the
+ * Sagas', #1558) and, on a keyboard, its keys. */
+function RatingHeader({ view, sagas }: { view: Page; sagas: boolean }) {
   const back = useBack(ratingBack(view))
   return (
     <div className="flex flex-col">
       <PageHeader
         title={GALLERY_RATING.title}
-        lead={GALLERY_RATING.lead}
+        lead={sagas ? GALLERY_RATING.sagasLead : GALLERY_RATING.lead}
         back={back}
       />
       <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
@@ -662,9 +669,14 @@ function RatingFilters({
 }) {
   const hrefOf = hrefFor(keep)
   const sagasOn = search.sagas === 'sim'
+  // On the Sagas shelf only the shelves row stays (#1595): the title
+  // search and the filter rows read films, never sagas, and the Sagas
+  // picker has its own search.
   return (
     <>
-      <GalleryTitleSearch search={filters} go={go} hrefOf={hrefOf} />
+      {!sagasOn && (
+        <GalleryTitleSearch search={filters} go={go} hrefOf={hrefOf} />
+      )}
       <GalleryShelves
         search={sagasOn ? {} : filters}
         topRated={gallery.options.topRated.size}
@@ -677,21 +689,24 @@ function RatingFilters({
           go: onSearch && (() => onSearch({ ...keep, sagas: 'sim' })),
         }}
       />
-      <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
-        <GalleryFilterBar
-          options={gallery.options}
-          search={filters}
-          onSearch={go}
-          path={RATING_MODE_PATH}
-          keep={keep}
-          person={person}
-          countOf={unseenOnly}
-          marks={false}
-          shelves
-          quick
-          hrefOf={hrefOf}
-        />
-      </div>
+      {!sagasOn && (
+        <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
+          <GalleryFilterBar
+            options={gallery.options}
+            search={filters}
+            onSearch={go}
+            path={RATING_MODE_PATH}
+            keep={keep}
+            person={person}
+            countOf={unseenOnly}
+            marks={false}
+            shelves
+            quick
+            sort
+            hrefOf={hrefOf}
+          />
+        </div>
+      )}
     </>
   )
 }
@@ -713,6 +728,7 @@ function RatingPage({
     onUnsaved,
   )
   const [hidden, hide] = useHidden(view.person)
+  const drafting = Object.keys(state.draft).length > 0 || sagaPending > 0
   const { keep, filters } = queryOf(search)
   const action = ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)
   const go =
@@ -723,8 +739,14 @@ function RatingPage({
     })
   return (
     <Column>
-      <RatingHeader view={view} />
-      <Whose view={view} given={state.given} />
+      <RatingHeader view={view} sagas={search.sagas === 'sim'} />
+      <Whose view={view} drafting={drafting} />
+      <BringTaste
+        person={view.person}
+        name={view.name}
+        self={view.self}
+        open={view.rated === 0 && !view.imported}
+      />
       {view.askAge && <AgeAsk view={view} />}
       <Answer search={search} />
       <RatingFilters
@@ -740,9 +762,6 @@ function RatingPage({
         sagas
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <GallerySortMenu search={filters} go={go} hrefOf={hrefFor(keep)} />
-          </div>
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}
             state={state}
@@ -757,6 +776,7 @@ function RatingPage({
         action={action}
         hide={hide}
         sagaPending={sagaPending}
+        progress={progressOf(view, state.given)}
       />
     </Column>
   )

@@ -11,7 +11,6 @@ import {
 } from '@tanstack/react-router'
 import {
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -19,8 +18,9 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
-import { ADJUST } from './adjust.copy'
 import { CATALOG_SEARCH } from './catalog-search.copy'
+import { GALLERY } from './gallery.copy'
+import { SEED_GRID } from './seed-grid.copy'
 import { POST_FAILED } from './kit/status'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
@@ -307,28 +307,6 @@ it('finds a film by its Brazilian title and shows it over the original', async (
   ).toBeTruthy()
 })
 
-it('opens the sheet from "Ajustar", and Pronto at its foot or Esc closes it (#1157)', async () => {
-  render(<NewSession options={OPTIONS} />)
-  const user = userEvent.setup()
-  const sheet = () => screen.queryByRole('dialog', { name: ADJUST.title })
-  expect(sheet()).toBeNull()
-  // In the summary's Ajuste fino (#1480).
-  await goTo(user, 'resumo')
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
-  // Full height, as the Galeria's Filtros.
-  expect(sheet()?.dataset.size).toBe('full')
-  // Pronto says what the filters leave (#1424): the foot's one button.
-  const done = within(
-    sheet()?.querySelector('footer') as HTMLElement,
-  ).getByRole('button')
-  expect(sheet()?.querySelector('footer')?.contains(done)).toBe(true)
-  await user.click(done)
-  expect(sheet()).toBeNull()
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
-  fireEvent(sheet() as HTMLElement, new Event('cancel', { cancelable: true }))
-  expect(sheet()).toBeNull()
-})
-
 it('two tiles of the grid go to "Parecido com", and the Painel’s line names them (#499)', async () => {
   // happy-dom lays nothing out: in a browser the grid is near the screen
   // once the Dono scrolls to it (#888).
@@ -354,7 +332,14 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   await user.click(
     await screen.findByRole('button', { name: /^O Farol de Areia/u }),
   )
-  await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
+  // The grid opens on Já vi (#1582): "Tanto faz" brings the unseen ones.
+  await user.click(
+    within(screen.getByRole('group', { name: SEED_GRID.seenLabel })).getByRole(
+      'link',
+      { name: GALLERY.seenAny },
+    ),
+  )
+  await user.click(await screen.findByRole('button', { name: /^Maré Baixa/u }))
   expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
   // Named on the summary's Parecido line (#1480) and on the bar (#1166).
   await goTo(user, 'resumo')

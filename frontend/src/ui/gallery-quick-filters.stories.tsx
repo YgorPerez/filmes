@@ -1,8 +1,9 @@
-// Explorar's quick filters (#1478): Gênero, Década, Nota mínima, Onde
-// assistir and Já vi, each a chip whose menu is a list of links.
+// Explorar's quick filters (#1478): Gênero, Década, Nota mínima and Onde
+// assistir, each a chip whose menu is a list of links, and Já vi, the
+// toggle triplo (#1543).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { GalleryQuickFilters } from './gallery-quick-filters'
+import { GalleryQuickFilters, GallerySortMenu } from './gallery-quick-filters'
 import { GALLERY_PAGE } from './gallery.fixture'
 
 const meta = {
@@ -43,10 +44,45 @@ export const On: Story = {
     const page = within(canvasElement)
     await expect(page.getByText('Gênero · 2')).toBeVisible()
     await expect(page.getByText('Nota 7,5+')).toBeVisible()
-    // The chip's words, not the menu's choice of the same name.
+    // Já vi is the toggle triplo, right in the row (#1543).
     await expect(
-      page.getByText('Não vi', { selector: 'summary span' }),
-    ).toBeVisible()
+      within(page.getByRole('group', { name: 'Já vi' })).getByRole('link', {
+        name: 'Não vi',
+      }),
+    ).toHaveAttribute('aria-current', 'true')
     await expect(page.getByText('Onde assistir: Netflix')).toBeVisible()
+  },
+}
+
+/** Gênero and Década open on "Tanto faz", as Já vi does (#1556): it is
+ * the group off, never counted on the chip, and a tap takes the group's
+ * values out. */
+export const GroupAny: Story = {
+  args: { search: { genero: 'Drama', decada: '1990' } },
+  play: async ({ canvasElement, args }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('Gênero: Drama')).toBeVisible()
+    await userEvent.click(page.getByText('Década: anos 90'))
+    const menu = page.getByRole('list', { name: 'Década' })
+    const any = within(menu).getAllByRole('link')[0]
+    await expect(any).toHaveAccessibleName('Tanto faz')
+    await userEvent.click(any as HTMLElement)
+    await expect(args.go).toHaveBeenCalledWith({ genero: 'Drama' })
+  },
+}
+
+/** The Ordenar button (#1543): a chip of the row, its menu the orders,
+ * Nota prevista and the new ones among them. */
+export const Sort: Story = {
+  render: (args) => <GallerySortMenu search={args.search} go={args.go} />,
+  args: { search: { ordem: 'curtos' } },
+  play: async ({ canvasElement, args }) => {
+    const page = within(canvasElement)
+    await userEvent.click(page.getByText('Ordenar: Mais curtos'))
+    const menu = page.getByRole('list', { name: 'Ordem' })
+    await userEvent.click(
+      within(menu).getByRole('link', { name: 'Nota prevista' }),
+    )
+    await expect(args.go).toHaveBeenCalledWith({ ordem: 'prevista' })
   },
 }

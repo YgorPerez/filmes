@@ -73,8 +73,9 @@ const sortsByVotes = async (canvasElement: HTMLElement) => {
   await expect(titles(canvasElement)[0]).toBe('Sal e Ferrugem')
 }
 
-/** Marks the Dono’s Nota and Já visto, shows her Declarado, and says her
- * elo weight holds for every name, with the way to change it (#1232). */
+/** Marks the Dono’s Nota and Já visto, shows her Declarado, and her elo
+ * weights that change this name's films, with the way to change them
+ * (#1232, #1598). */
 const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   await openAll(canvasElement)
@@ -84,11 +85,20 @@ const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   await expect(
     you.getAllByRole('listitem').map((li) => li.textContent),
   ).toEqual(['Você disse: “adoro os filmes dela”'])
+  // Only the weights that change her films here, and how (#1598).
   await expect(
     screen.getByText(
-      /^Seus pesos valem para todo nome, não só para Helena Prado: direção mais\./u,
+      'Direção conta mais para você: sua nota em 1 filme dirigido por Helena Prado pesa mais na escolha dos outros.',
     ),
   ).toBeTruthy()
+  await expect(
+    screen.getByText(
+      'Elenco não conta para você: sua nota em 1 filme com Helena Prado no elenco não pesa na escolha dos outros.',
+    ),
+  ).toBeTruthy()
+  // The Roteiro shelf heading stays: look for the line only in her part.
+  const yours = within(screen.getByRole('region', { name: NAME_PAGE.you }))
+  await expect(yours.queryByText(/^Roteiro/u)).toBeNull()
   await expect(
     screen.getByRole('link', { name: NAME_PAGE.changeLinks }),
   ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
@@ -145,6 +155,22 @@ const noViewerPart: Story['play'] = async ({ canvasElement }) => {
 
 export const WithoutViewer: Story = {
   args: { page: { ...NAME_PAGE_SAMPLE, viewer: null } },
+  play: noViewerPart,
+}
+
+/** A weight on a role she rated no film of the name in changes nothing
+ * here, so the page does not say it (#1598). */
+export const WeightChangesNothing: Story = {
+  args: {
+    page: {
+      ...NAME_PAGE_SAMPLE,
+      viewer: {
+        person: 'bruno',
+        links: [{ role: 'writer', factor: 0.5 }],
+        statements: [],
+      },
+    },
+  },
   play: noViewerPart,
 }
 
@@ -227,5 +253,72 @@ export const Unknown: Story = {
     await expect(
       page.getByRole('link', { name: NAME_PAGE.unknown.home }),
     ).toBeVisible()
+  },
+}
+
+const PHOTO =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Crect width='1' height='1' fill='%23476'/%3E%3C/svg%3E"
+
+/** The person from TMDB (#1536): no photo, so her initials, beside the
+ * birth line and the pt-BR biography. */
+export const BirthAndBiography: Story = {
+  play: async ({ canvasElement }) => {
+    const about = within(
+      within(canvasElement).getByRole('region', { name: NAME_PAGE.about }),
+    )
+    await expect(
+      about.getByText(
+        'Nasceu em 3 de novembro de 1971, em Ouro Preto, Minas Gerais, Brasil.',
+      ),
+    ).toBeVisible()
+    await expect(
+      about.getByText(/^Helena Prado é uma diretora/),
+    ).toHaveAttribute('lang', 'pt')
+    await expect(about.getByText('HP')).toBeVisible()
+    await expect(about.queryByRole('img')).toBeNull()
+  },
+}
+
+/** Her photo, and the English biography marked as English. */
+export const PhotoAndEnglish: Story = {
+  args: {
+    page: {
+      ...NAME_PAGE_SAMPLE,
+      person: {
+        photo: PHOTO,
+        birthday: null,
+        placeOfBirth: 'Recife, Pernambuco, Brasil',
+        biography: {
+          text: 'Helena Prado is a Brazilian director.',
+          language: 'en',
+        },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const about = within(
+      within(canvasElement).getByRole('region', { name: NAME_PAGE.about }),
+    )
+    await expect(
+      about.getByRole('img', { name: 'Foto de Helena Prado' }),
+    ).toHaveAttribute('src', PHOTO)
+    await expect(
+      about.getByText('Nasceu em Recife, Pernambuco, Brasil.'),
+    ).toBeVisible()
+    await expect(
+      about.getByText('Helena Prado is a Brazilian director.'),
+    ).toHaveAttribute('lang', 'en')
+  },
+}
+
+/** Nothing from TMDB: only her initials, no birth nor biography. */
+export const WithoutPerson: Story = {
+  args: { page: { ...NAME_PAGE_SAMPLE, person: null } },
+  play: async ({ canvasElement }) => {
+    const about = within(
+      within(canvasElement).getByRole('region', { name: NAME_PAGE.about }),
+    )
+    await expect(about.getByText('HP')).toBeVisible()
+    await expect(about.queryByText(/^Nasceu/)).toBeNull()
   },
 }

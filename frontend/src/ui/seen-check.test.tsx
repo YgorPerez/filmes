@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Quem já viu? (#543) on the Link da Sessão: her poster grid, one tap per
-// film and an optional Nota, posted as a plain form with the link.
+// film and its Nota (#1542), posted as a plain form with the link.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
@@ -12,7 +12,7 @@ afterEach(cleanup)
 
 const LINK = { sessao: 's', chave: 'k' }
 
-it('posts her marks with the link, and a Nota only once marked', async () => {
+it('posts her marks with the link, each with its Nota, asked once marked (#1542)', async () => {
   const user = userEvent.setup()
   render(<LinkSeenCheck person={TEO} link={LINK} />)
   const form = screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })
@@ -37,15 +37,17 @@ it('posts her marks with the link, and a Nota only once marked', async () => {
   expect(send).toHaveProperty('disabled', true)
 
   await user.click(farol)
-  expect(send).toHaveProperty('disabled', false)
-  // The shared Escala de nota under the grid, "Sem nota" chosen (#1226).
+  // Marked without a Nota is not marked yet: nothing to send (#1542).
+  expect(send).toHaveProperty('disabled', true)
+  expect(within(form).getByText(SEEN_CHECK.marked(0))).toBeTruthy()
+  // The shared Escala de nota under the grid, with no "Sem nota" (#1226).
   const scale = within(form).getByRole('group', {
     name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
   })
-  const none = within(scale).getByRole('radio', { name: SEEN_CHECK.noRating })
-  expect(none.getAttribute('name')).toBe('nota-tt9000101')
-  expect((none as HTMLInputElement).checked).toBe(true)
-  expect(within(form).getByText(SEEN_CHECK.marked(1))).toBeTruthy()
+  expect(within(scale).queryByRole('radio', { name: 'Sem nota' })).toBeNull()
+  expect(
+    within(scale).getByRole('radio', { name: 'Nota 8' }).getAttribute('name'),
+  ).toBe('nota-tt9000101')
   // The marked tile links to its Nota and says the one chosen (#1291).
   const toRating = within(form).getByRole('link', {
     name: SEEN_CHECK.tileRating(undefined),
@@ -57,10 +59,12 @@ it('posts her marks with the link, and a Nota only once marked', async () => {
   ).toBe(true)
   await user.click(within(scale).getByRole('radio', { name: 'Nota 8' }))
   expect(toRating.textContent).toBe(SEEN_CHECK.tileRating('8'))
-  await user.click(within(form).getByRole('checkbox', { name: /Maré Baixa/u }))
-  expect(within(form).getByText(SEEN_CHECK.marked(2))).toBeTruthy()
-  await user.click(farol)
   expect(within(form).getByText(SEEN_CHECK.marked(1))).toBeTruthy()
+  expect(send).toHaveProperty('disabled', false)
+  await user.click(within(form).getByRole('checkbox', { name: /Maré Baixa/u }))
+  expect(within(form).getByText(SEEN_CHECK.marked(1))).toBeTruthy()
+  await user.click(farol)
+  expect(within(form).getByText(SEEN_CHECK.marked(0))).toBeTruthy()
   expect(
     within(form).queryByRole('group', {
       name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
@@ -105,8 +109,12 @@ it('folds two films of a saga into one cover that posts the whole saga, unchecke
   })
   expect(within(form).getAllByRole('checkbox')).toHaveLength(3)
   await user.click(cover)
-  // The whole saga, checked; Cais 2, already seen, is not posted.
-  const posted = () => new FormData(form).getAll('filme')
+  // The whole saga, checked; Cais 2, already seen, is not posted. A
+  // saga's films go apart from the single ones, which need a Nota (#1542).
+  const posted = () => [
+    ...new FormData(form).getAll('filme'),
+    ...new FormData(form).getAll('saga-filme'),
+  ]
   expect(posted()).toEqual(['tt9016501', 'tt9016503', 'tt9016504'])
   expect(within(form).getByText(SEEN_CHECK.marked(3))).toBeTruthy()
   expect(

@@ -1,7 +1,17 @@
-import { useId, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { MIN_RATINGS, type SessionRequestForm } from '#/content/session-request'
-import { AdjustSection } from './adjust'
+import type { PanelSlider } from '@filmes/engine'
+import {
+  MIN_RATINGS,
+  SESSION_AGE_RATINGS,
+  SESSION_OFFERS,
+  panelDefaultField,
+  panelField,
+  type SessionOffer,
+  type SessionRequestForm,
+} from '#/content/session-request'
+import { SliderRow } from './dj-panel-parts'
+import { Select } from './ds/field'
 import { CHOICE_PILL } from './kit/choice-pill'
 import { useHydrated } from './kit/fetch-form'
 import { FoldRow } from './kit/fold-row'
@@ -9,7 +19,7 @@ import { KitIcon as Icon } from './kit/icon'
 import { MarkText, Option } from './kit/option'
 import { ActionTextField, SelectField } from './person-parts'
 import { minutesOf, timeOf } from './preset-summary'
-import { DECADES, toggleDecade, type DecadeBinding } from './decade-choice'
+import type { FilterState } from './ds/filter-state'
 import { CHOICE_TITLE } from './request-choices'
 import { REQUEST_STEPS } from './request-steps.copy'
 import { ADJUST_IDS } from './request-summary'
@@ -22,12 +32,12 @@ const inputValue = (value: number | string | undefined) =>
   value === undefined ? undefined : String(value)
 
 /** The maximum's common answers (#1043): a tap fills the minutes, so a
- * phone in one hand never types "120". "Tanto faz" empties the field. */
+ * phone in one hand never types "120". A second tap on the chip pressed
+ * empties the field (#1579). */
 const DURATION_CHIPS: readonly { minutes: string; label: string }[] = [
   { minutes: '90', label: '1h30' },
   { minutes: '120', label: '2h' },
   { minutes: '150', label: '2h30' },
-  { minutes: '', label: SESSIONS.form.durationAny },
 ]
 
 /** Writes a value into a field as a typing would: the form's `onChange`
@@ -44,19 +54,15 @@ const fill = (input: HTMLInputElement, value: string) => {
 function TimeChip({
   pressed,
   onClick,
-  any = false,
   children,
 }: {
   pressed: boolean
   onClick: () => void
-  /** The chip of "tanto faz", which a step's "Tanto faz" presses (#1480). */
-  any?: boolean
   children: string
 }) {
   return (
     <button
       type="button"
-      data-step-any={any ? '' : undefined}
       aria-pressed={pressed}
       onClick={onClick}
       className={CHOICE_PILL}
@@ -88,7 +94,6 @@ function TimeChips({
           key={chip.label}
           pressed={pressed === chip.minutes}
           onClick={() => onChip(chip.minutes)}
-          any={chip.minutes === ''}
         >
           {chip.label}
         </TimeChip>
@@ -103,7 +108,7 @@ function TimeChips({
 /** "Quanto tempo vocês têm?", the last group of the request's card
  * (#1166): chips for the maximum, and "outra", which opens the minutes
  * field in place (#1157); the field is all there is before the JavaScript,
- * and comes open with a time no chip says. The minimum is in Ajustar. */
+ * and comes open with a time no chip says. The minimum is under it. */
 /** The minutes of "Quanto tempo vocês têm?": the chip's or the field's.
  * The field says the time as the chips do ("1h40", #1424); a hidden field
  * posts its minutes, and says so to the form's listeners. */
@@ -187,7 +192,9 @@ export function Duration({
   const { form } = SESSIONS
   const { field, posted, minutes, typed } = useMinutes(maxDuration)
   const [other, setOther] = useState(
-    () => !DURATION_CHIPS.some((chip) => chip.minutes === minutes),
+    () =>
+      minutes !== '' &&
+      !DURATION_CHIPS.some((chip) => chip.minutes === minutes),
   )
   const live = useHydrated()
   const title = useId()
@@ -208,10 +215,18 @@ export function Duration({
           pressed={other ? null : minutes}
           other={timeOf(Number(minutes))}
           onChip={(chip) => {
-            if (field.current) fill(field.current, timeOf(Number(chip)) ?? '')
+            // A second tap on the chip pressed takes the time out (#1579).
+            const again = !other && minutes === chip
+            if (field.current)
+              fill(field.current, again ? '' : (timeOf(Number(chip)) ?? ''))
             setOther(false)
           }}
           onOther={() => {
+            if (other) {
+              if (field.current) fill(field.current, '')
+              setOther(false)
+              return
+            }
             // Shown before the tap ends: the field takes the typing.
             flushSync(() => setOther(true))
             field.current?.focus()
@@ -296,34 +311,30 @@ export function Popularity({ asked }: { asked: Asked }) {
   )
 }
 
-/** The Restrições of the summary's Ajuste fino (#1480): what no step
- * asks (how many films), with the language an old request rode along
- * with. Só das listas, the Duração mínima and the triggers moved to their
- * steps (#1505). */
-export function FineConstraints({ asked }: { asked: Asked }) {
+/** How many films, the Grupo step's first (#1531), with the language an
+ * old request rode along with. */
+export function ListCount({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
-    <AdjustSection id={ADJUST_IDS.constraints} title={form.constraints}>
+    <div id={ADJUST_IDS.constraints} className={grid}>
       {asked.language && (
         <input type="hidden" name="idioma" value={asked.language} />
       )}
-      <div className={grid}>
-        <ActionTextField
-          name="quantos"
-          type="number"
-          min={1}
-          max={50}
-          label={form.count}
-          hint={form.countHint}
-          defaultValue={inputValue(asked.count)}
-        />
-      </div>
-    </AdjustSection>
+      <ActionTextField
+        name="quantos"
+        type="number"
+        min={1}
+        max={50}
+        label={form.count}
+        hint={form.countHint}
+        defaultValue={inputValue(asked.count)}
+      />
+    </div>
   )
 }
 
-/** "Só das nossas listas" (#504), in the Onde assistir step (#1505): the
- * films come from the Presentes' lists, wherever they stream. */
+/** "Só das nossas listas" (#504), in the Limites step (#1531): the films
+ * come from the Presentes' lists, wherever they stream. */
 export function ListsOnly({ asked }: { asked: Asked }) {
   return (
     <div className={pills}>
@@ -384,78 +395,171 @@ function YearFields({
   )
 }
 
-/** The decade, the Limites step's last (#1480). With the script, its
- * place (`onBox`), where Ajustar puts `DecadeGroup`: the decades are the
- * list filters', which Ajustar holds (#1506). Before it, only the years. */
-export function Decades({
+/** The list filters "Ano exato" works beside: their state, and the way
+ * to take a group out (`useRequestFilters`). */
+type DecadeFilters = {
+  state: FilterState
+  clear: (groups: readonly string[]) => void
+}
+
+/** "Ano exato" of Gênero e época (#1506, #1531): any range the Década's
+ * chips do not say, folded under them. The Década itself is the list
+ * filters' group, the Galeria's three-state chips (#1556): a decade in
+ * or out. A year typed takes the decades out; a decade chosen clears the
+ * years. Before the script, the years in a fieldset of their own. */
+export function ExactYears({
   asked,
-  onBox,
+  filters,
 }: {
   asked: Asked
-  onBox: (box: HTMLElement | null) => void
+  filters: DecadeFilters
 }) {
   const live = useHydrated()
-  if (live) return <div ref={onBox} className="contents" />
+  const since = useRef<HTMLInputElement>(null)
+  const until = useRef<HTMLInputElement>(null)
+  const decades = JSON.stringify(filters.state.decades ?? {})
+  const before = useRef(decades)
+  useEffect(() => {
+    if (before.current === decades) return
+    before.current = decades
+    if (decades === '{}') return
+    for (const field of [since.current, until.current])
+      if (field && field.value !== '') fill(field, '')
+  }, [decades])
+  const read = () => {
+    const typed = Boolean(since.current?.value || until.current?.value)
+    if (typed) filters.clear(['decades'])
+  }
+  const years = (
+    <YearFields asked={asked} since={since} until={until} onInput={read} />
+  )
+  if (!live)
+    return (
+      <fieldset className="flex flex-col gap-sm">
+        <legend className={CHOICE_TITLE}>{REQUEST_STEPS.exactYear}</legend>
+        {years}
+      </fieldset>
+    )
+  return (
+    <FoldRow
+      summary={REQUEST_STEPS.exactYear}
+      open={asked.since !== undefined || asked.until !== undefined}
+    >
+      {years}
+    </FoldRow>
+  )
+}
+
+/** The Painel's réguas of Pedir filme's Painel step (#1531): every one
+ * but Novo ↔ Clássico, which the Década of Gênero e época says now. A
+ * request that has it off its default (Editar o pedido, a Casa's Padrões)
+ * keeps it, as it came. */
+const PANEL_LEFT_OUT = 'era'
+
+export function PanelSliders({
+  sliders,
+  steps,
+  onStep,
+}: {
+  sliders: readonly PanelSlider[]
+  steps: Readonly<Record<string, number>>
+  onStep: (slider: string, step: number) => void
+}) {
+  const era = sliders.find((slider) => slider.name === PANEL_LEFT_OUT)
+  const kept = era ? steps[era.name] : undefined
+  return (
+    <>
+      {sliders
+        .filter((slider) => slider.name !== PANEL_LEFT_OUT)
+        .map((slider) => (
+          <SliderRow
+            key={slider.name}
+            slider={slider}
+            step={steps[slider.name] ?? slider.defaultStep}
+            onStep={onStep}
+          />
+        ))}
+      {era && kept !== undefined && kept !== era.defaultStep && (
+        <>
+          <input type="hidden" name={panelField(era.name)} value={kept} />
+          <input
+            type="hidden"
+            name={panelDefaultField(era.name)}
+            value={era.defaultStep}
+          />
+        </>
+      )}
+    </>
+  )
+}
+
+/** "O que conta no serviço", the Galeria's offer types (#1177), in Onde
+ * assistir under the services (#1531): assinatura and grátis count when
+ * none is chosen. */
+export function OfferTypes({ asked }: { asked: Asked }) {
+  const { gallery } = REQUEST_STEPS
+  const chosen = new Set(
+    (asked.filters?.offerTypes ?? []).map(
+      (type) =>
+        (Object.keys(SESSION_OFFERS) as SessionOffer[]).find(
+          (offer) => SESSION_OFFERS[offer] === type,
+        ) ?? '',
+    ),
+  )
   return (
     <fieldset className="flex flex-col gap-sm">
-      <legend className={CHOICE_TITLE}>{REQUEST_STEPS.decades}</legend>
-      <YearFields asked={asked} />
+      <legend className={CHOICE_TITLE}>{gallery.offers}</legend>
+      <p className="text-caption text-fg-2">{gallery.offersHint}</p>
+      <div className={pills}>
+        {(Object.keys(SESSION_OFFERS) as SessionOffer[]).map((offer) => (
+          <Option
+            key={offer}
+            name="oferta"
+            value={offer}
+            defaultChecked={chosen.has(offer)}
+          >
+            {gallery.offerNames[offer]}
+          </Option>
+        ))}
+      </div>
     </fieldset>
   )
 }
 
-/** The Década (#1506, map #1503): any number of decades, its own "Tanto
- * faz", on while no decade nor year is, and the years in "Ano exato". A
- * year typed clears the decades; a decade chosen clears the years. */
-export function DecadeGroup({
-  asked,
-  chosen,
-  choose,
-}: DecadeBinding & { asked: Asked }) {
-  const since = useRef<HTMLInputElement>(null)
-  const until = useRef<HTMLInputElement>(null)
-  const askedYears = asked.since !== undefined || asked.until !== undefined
-  const [typed, setTyped] = useState(askedYears)
-  const read = () => {
-    const now = Boolean(since.current?.value || until.current?.value)
-    setTyped(now)
-    if (now && chosen.length > 0) choose([])
-  }
-  const clearYears = () => {
-    for (const field of [since.current, until.current])
-      if (field && field.value !== '') fill(field, '')
-    setTyped(false)
-  }
+/** "Os 250 de maior nota", the Galeria's filter (#658), in Origem e
+ * prêmios (#1531): a chip of the house, a box under it. */
+function TopRated({ on }: { on: boolean }) {
   return (
-    <fieldset className="flex flex-col gap-sm">
-      <legend className={CHOICE_TITLE}>{REQUEST_STEPS.decades}</legend>
-      <div className="flex flex-wrap gap-sm">
-        <TimeChip
-          any
-          pressed={chosen.length === 0 && !typed}
-          onClick={() => {
-            clearYears()
-            if (chosen.length > 0) choose([])
-          }}
-        >
-          {REQUEST_STEPS.any}
-        </TimeChip>
-        {DECADES.map((start) => (
-          <TimeChip
-            key={start}
-            pressed={chosen.includes(start)}
-            onClick={() => {
-              clearYears()
-              choose(toggleDecade(chosen, start))
-            }}
-          >
-            {REQUEST_STEPS.decade(start)}
-          </TimeChip>
-        ))}
-      </div>
-      <FoldRow summary={REQUEST_STEPS.exactYear} open={askedYears}>
-        <YearFields asked={asked} since={since} until={until} onInput={read} />
-      </FoldRow>
-    </fieldset>
+    <div className={pills}>
+      <Option name="maior-nota" defaultChecked={on}>
+        {REQUEST_STEPS.gallery.topRated}
+      </Option>
+    </div>
+  )
+}
+
+const AGE_RATING_OPTIONS = [
+  { value: '', label: REQUEST_STEPS.gallery.ageRatingAny },
+  ...SESSION_AGE_RATINGS.map((badge) => ({
+    value: badge,
+    label: REQUEST_STEPS.gallery.ageRatingOf(badge),
+  })),
+]
+
+/** The top 250 and the "Classificação indicativa", the Galeria's
+ * "Classificação até" (#1102), in Origem e prêmios (#1531). */
+export function OriginExtras({ asked }: { asked: Asked }) {
+  const { gallery } = REQUEST_STEPS
+  return (
+    <div className="flex flex-col gap-lg">
+      <TopRated on={asked.filters?.topRated === true} />
+      <Select
+        name="classificacao"
+        label={gallery.ageRating}
+        hint={gallery.ageRatingHint}
+        options={AGE_RATING_OPTIONS}
+        defaultValue={asked.filters?.maxAgeRating ?? ''}
+      />
+    </div>
   )
 }

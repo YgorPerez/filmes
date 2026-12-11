@@ -14,6 +14,7 @@ import { Poster } from './poster'
 import { formatNota } from './nota'
 import { PosterCard, PosterCardSkeleton } from './poster-card'
 import { Sheet } from './sheet'
+import { scrollSheetTo } from './sheet-scroll'
 import { Specimen } from './specimen'
 import { TabBar } from './tab-bar'
 import { ThemeFrame } from './theme-frame'
@@ -79,7 +80,9 @@ describe('design system pieces', () => {
     expect(screen.getByText('Parasita')).toBeTruthy()
     expect(formatNota(8)).toBe('8,0')
   })
+})
 
+describe('design system pieces, second part', () => {
   it('shows a card with its seal, and its skeleton', () => {
     render(
       <PosterCard
@@ -117,7 +120,9 @@ describe('design system pieces', () => {
     expect(screen.getByText('IMDb')).toBeTruthy()
     render(<FilmHeaderSkeleton />)
   })
+})
 
+describe('design system pieces, third part', () => {
   it('describes a field by its hint, or by its error', () => {
     render(<TextField label="Nome" hint="Até 100 letras." />)
     const field = screen.getByRole('textbox', { name: 'Nome' })
@@ -167,7 +172,9 @@ describe('design system pieces', () => {
     expect(onAction).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
   })
+})
 
+describe('design system pieces, fourth part', () => {
   it('closes the toast by itself, held while the focus is in it (#1043)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -213,7 +220,9 @@ describe('design system pieces', () => {
       vi.useRealTimers()
     }
   })
+})
 
+describe('design system pieces, fifth part', () => {
   it('closes a sheet on Esc and on a tap in the dimmed room, not inside', () => {
     const onClose = vi.fn<() => void>()
     render(
@@ -228,6 +237,27 @@ describe('design system pieces', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     fireEvent.click(dialog)
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('scrolls only the sheet’s body to a section: the X stays on top (#1590)', () => {
+    render(
+      <Sheet open onClose={() => {}} title="Filme">
+        <section id="alvo">Fatos de cada um</section>
+      </Sheet>,
+    )
+    const dialog = screen.getByRole('dialog', { hidden: true })
+    const target = document.getElementById('alvo')!
+    const body = target.closest<HTMLElement>('[data-sheet-body]')!
+    const top = (y: number) => () => ({ top: y }) as DOMRect
+    body.getBoundingClientRect = top(100)
+    target.getBoundingClientRect = top(700)
+    scrollSheetTo(target)
+    // Down by the section's distance, less the body's own padding.
+    expect(body.scrollTop).toBe(584)
+    expect(dialog.scrollTop).toBe(0)
+    expect(
+      screen.getByRole('button', { hidden: true, name: 'Fechar' }),
+    ).toBeTruthy()
   })
 
   it('takes the focus into the sheet when it opens (#1060)', () => {
@@ -245,7 +275,9 @@ describe('design system pieces', () => {
     const dialog = screen.getByRole('dialog', { hidden: true })
     expect(dialog.contains(document.activeElement)).toBe(true)
   })
+})
 
+describe('design system pieces, sixth part', () => {
   it('gives the focus back to what opened it once it closes (#1342)', () => {
     const sheet = (open: boolean) => (
       <>

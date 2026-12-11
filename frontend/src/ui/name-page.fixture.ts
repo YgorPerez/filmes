@@ -25,6 +25,16 @@ const film = (
 export const NAME_PAGE_SAMPLE: NamePage = {
   id: 'Q9000001',
   name: 'Helena Prado',
+  person: {
+    photo: null,
+    birthday: '1971-11-03',
+    placeOfBirth: 'Ouro Preto, Minas Gerais, Brasil',
+    biography: {
+      text: 'Helena Prado é uma diretora e roteirista brasileira, conhecida pelos dramas de família filmados no interior.',
+      language: 'pt',
+    },
+  },
+  attributions: [],
   roles: [
     {
       role: 'director',
@@ -71,7 +81,13 @@ export const NAME_PAGE_SAMPLE: NamePage = {
   ],
   viewer: {
     person: 'bruno',
-    links: [{ role: 'director', factor: 1.5 }],
+    // Direção and elenco change her films here (she rated O Farol de
+    // Areia); roteiro does not, she rated none Helena wrote (#1598).
+    links: [
+      { role: 'director', factor: 1.5 },
+      { role: 'writer', factor: 0.5 },
+      { role: 'cast', factor: 0 },
+    ],
     statements: [
       { text: 'adoro os filmes dela', date: '2026-11-02', source: 'conversa' },
     ],

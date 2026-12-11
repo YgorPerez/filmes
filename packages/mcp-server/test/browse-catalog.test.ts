@@ -36,6 +36,21 @@ describe('browse_catalog', () => {
     assert.deepEqual(ids(byId), ['tt9000105', 'tt9053003'])
   })
 
+  test('takes the orders of #1543: shortest, and predicted with how many it ranked', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const short = await c.ok('browse_catalog', { sort: 'shortest', limit: 3 })
+    const predicted = await c.ok('browse_catalog', { sort: 'predicted' })
+
+    const runtimes = short.films.map((f: { runtime: number }) => f.runtime)
+    assert.deepEqual(
+      runtimes,
+      runtimes.toSorted((a: number, b: number) => a - b),
+    )
+    // Bruno's rated films are out of the ranked pool (#1588).
+    assert.deepEqual(predicted.predicted, { among: 109 })
+  })
+
   test('kind show browses the Séries de TV; films otherwise (#531)', async () => {
     const c = await connect(useFixture(), 'bruno')
 

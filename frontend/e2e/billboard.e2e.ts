@@ -61,16 +61,28 @@ async function send(page: Page, id: string, done: string, says: string) {
   await expect(page.locator('html')).toHaveAttribute('data-cartaz', 'original')
 }
 
-/** The note on keeping the marks shows once the page has hydrated: a click
- * before that is lost when the machine is busy. */
+/** "Fatos de cada um" turns from a link into a button once the page has
+ * hydrated: a click before that is lost when the machine is busy. */
 const hydrated = (page: Page) =>
-  expect(page.getByText('ficam salvas neste navegador')).toBeVisible()
+  expect(
+    card(page, 1).getByRole('button', { name: /^Fatos de cada um sobre/ }),
+  ).toBeVisible()
 
 const cards = (page: Page) => page.getByRole('article')
-/** Opens a closed card's fold (#934): the stars, Nunca mais, reveria and
- * Comentar live there. */
-const openFold = (page: Page, n: number) =>
-  card(page, n).getByText('Mais sobre o filme e opções').click()
+/** Opens film `n`'s sheet from its "Fatos de cada um" (#1533): the stars
+ * and Comentar live there. */
+async function openSheet(page: Page, n: number) {
+  await card(page, n)
+    .getByRole('button', { name: /^Fatos de cada um sobre/ })
+    .click()
+  return page.getByRole('dialog', { name: 'Filme' })
+}
+/** Closes the film sheet. */
+const closeSheet = (page: Page) =>
+  page
+    .getByRole('dialog', { name: 'Filme' })
+    .getByRole('button', { name: 'Fechar' })
+    .click()
 const card = (page: Page, n: number) => cards(page).nth(n - 1)
 /** Someone's option in film `n`'s Já vi sheet, opened by "Já vi ▾"
  * (#1409). */
@@ -80,10 +92,17 @@ async function seenOption(page: Page, n: number, name: string) {
     .click()
   return page.getByRole('dialog').getByRole('button', { name, exact: true })
 }
-/** Marks `name`'s Já vi on film `n` and closes the sheet. */
-async function markSeen(page: Page, n: number, name: string) {
+/** Marks `name`'s Já vi on film `n`, closes the sheet and gives her Nota,
+ * without which nothing is marked (#1542). */
+async function markSeen(page: Page, n: number, name: string, nota = '7') {
   await (await seenOption(page, n, name)).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click()
+  await page
+    .getByRole('group', {
+      name: `nota de ${name} para o filme ${n}, de 1 a 10`,
+    })
+    .getByRole('button', { name: `Nota ${nota}`, exact: true })
+    .click()
 }
 const titleOf = async (page: Page, n: number) =>
   (await card(page, n).getByRole('heading', { level: 3 }).innerText())
@@ -91,14 +110,10 @@ const titleOf = async (page: Page, n: number) =>
     .split('\n')[0]!
     .trim()
 
-/** Marks a Já vi with a Nota and a comment, a Trocar, stars, a comment
- * and the acrescentar; gives the bar at the foot. */
+/** Marks a Já vi with a Nota and a comment, a Trocar, stars and a
+ * comment; gives the bar at the foot. */
 async function markEveryKind(page: Page) {
-  await markSeen(page, 1, 'Nina')
-  await page
-    .getByRole('group', { name: 'nota de Nina para o filme 1, de 1 a 10' })
-    .getByRole('button', { name: 'Nota 8', exact: true })
-    .click()
+  await markSeen(page, 1, 'Nina', '8')
   await page.getByLabel('o que Nina achou do filme 1').fill('lindo')
   await card(page, 2).getByRole('button', { name: 'Trocar' }).click()
   // The stamp on the poster, beside the cover link since #263.
@@ -108,18 +123,18 @@ async function markEveryKind(page: Page) {
       .locator('span:not([data-text])')
       .filter({ hasText: /^Trocar$/ }),
   ).toBeVisible()
-  await openFold(page, 3)
-  await card(page, 3).getByRole('button', { name: '4 de 5' }).click()
-  await card(page, 3).getByRole('button', { name: 'Comentar' }).click()
-  await page.getByLabel('comentário sobre o filme 3').fill('longo')
-  await page.getByLabel(/Acrescentar/).fill('na próxima vez')
+  const sheet = await openSheet(page, 3)
+  await sheet.getByRole('button', { name: '4 de 5' }).click()
+  await sheet.getByRole('button', { name: 'Comentar' }).click()
+  await sheet.getByLabel('comentário sobre o filme 3').fill('longo')
+  await closeSheet(page)
   // What was marked goes with Enviar, in the bar at the foot.
   const bar = page.getByRole('region', { name: 'O que você marcou' })
   await expect(
     bar.getByText(
       // The Já vi marks the Trocar too: "Só filmes que ninguém viu" is on
       // by default (#996).
-      '2 trocados, 1 já visto, 1 filme com estrelas, 1 comentário e 1 acréscimo ao pedido',
+      '2 trocados, 1 já visto, 1 filme com estrelas e 1 comentário',
     ),
   ).toBeVisible()
   await expect(bar.getByRole('button', { name: 'Enviar' })).toBeInViewport()
@@ -138,10 +153,11 @@ async function expectMarksBack(page: Page, info: TestInfo) {
   await expect(
     card(page, 2).getByRole('button', { name: 'Trocar' }),
   ).toHaveAttribute('aria-pressed', 'true')
+  await hydrated(page)
   await expect(
-    card(page, 3).getByRole('button', { name: '4 de 5' }),
+    (await openSheet(page, 3)).getByRole('button', { name: '4 de 5' }),
   ).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('ficam salvas neste navegador')).toBeVisible()
+  await closeSheet(page)
   await snap(page, info, 'cartaz-marcado')
 }
 
@@ -176,9 +192,10 @@ async function refusedPostKeepsReply(
   await expect(page.getByLabel('o que Nina achou do filme 1')).toHaveValue(
     'lindo',
   )
-  await expect(page.getByLabel('comentário sobre o filme 3')).toHaveValue(
-    'longo',
-  )
+  await expect(
+    (await openSheet(page, 3)).getByLabel('comentário sobre o filme 3'),
+  ).toHaveValue('longo')
+  await closeSheet(page)
 }
 
 async function sendAndSeeRedone(
@@ -188,21 +205,12 @@ async function sendAndSeeRedone(
   bar: Locator,
   [seen, swapped, third, fourth]: string[],
 ) {
-  // The reading does not take "na próxima vez": the bar asks before
-  // anything is recorded, and "Enviar assim" sends it as a note (#272).
-  await page.getByRole('button', { name: 'Enviar' }).click()
-  await expect(bar.getByRole('alert')).toContainText('“próxima vez”')
-  await expect(page).toHaveURL(new RegExp(`/sessoes/${id}$`))
-  await bar.getByRole('button', { name: 'Enviar assim' }).click()
+  await bar.getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(
     new RegExp(
       `/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?(&desde=\\d+)?$`,
     ),
   )
-  // The notice says it; the hand note under the request shows it (#272).
-  await expect(
-    page.getByRole('status').filter({ hasText: /na próxima vez/ }),
-  ).toBeVisible()
   // A toast above the bar says what changed, wherever the page lands
   // (#934); its "por quê" opens the line on the Cartaz, with why each left
   // (#1217).
@@ -244,15 +252,16 @@ test('the Dono marks, reloads, sends, and the Cartaz comes back redone', async (
   await loginAsBruno(page)
   await page.goto(`/sessoes/${id}`)
   await expect(cards(page)).toHaveCount(4)
-  await expect(page.getByText('Vocês dois', { exact: false })).toBeVisible()
+  // Who came is in the head, never on the shelf label (#1589).
+  await expect(page.getByText('Vocês dois', { exact: false })).toHaveCount(0)
   await hydrated(page)
   await snap(page, info, 'cartaz')
   const [seen, swapped, third, fourth] = await Promise.all(
     [1, 2, 3, 4].map((n) => titleOf(page, n)),
   )
 
-  // Nothing marked: Enviar is off (#934).
-  await expect(page.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+  // Nothing marked: no bar, no Enviar (#1533).
+  await expect(page.getByRole('button', { name: 'Enviar' })).toHaveCount(0)
 
   const bar = await markEveryKind(page)
   await expectMarksBack(page, info)
@@ -308,20 +317,12 @@ test('by keyboard, a mark reaches Enviar in a few Tabs, and focus lands on Refei
   await snap(page, info, 'cartaz-teclado-refeito')
 })
 
-/** `guest`'s Já vi on film `n`, with `words` in the acrescentar, and
- * Enviar: the page comes back redone. A Já vi, not a Trocar: a Trocado
- * weighs on Bruno's other Sessions for 60 days (#522), and this file's
- * other tests share his data. */
-async function seenAndSend(
-  page: Page,
-  id: string,
-  guest: string,
-  n: number,
-  words: string,
-) {
+/** `guest`'s Já vi on film `n` and Enviar: the page comes back redone. A
+ * Já vi, not a Trocar: a Trocado weighs on Bruno's other Sessions for 60
+ * days (#522), and this file's other tests share his data. */
+async function seenAndSend(page: Page, id: string, guest: string, n: number) {
   await hydrated(page)
   await markSeen(page, n, guest)
-  await page.getByLabel(/Acrescentar/).fill(words)
   await page.getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(
     new RegExp(`/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?&desde=1$`),
@@ -331,7 +332,7 @@ async function seenAndSend(
 }
 
 test(
-  'two replies to the same version: Refeito counts both, only after her own Enviar, and the earlier acrescentar folds (#1092)',
+  'two replies to the same version: Refeito counts both, only after her own Enviar (#1092)',
   { tag: '@layout' },
   async ({ page, browser }, info) => {
     // Two redoes of the whole list.
@@ -355,11 +356,11 @@ test(
     const other = await elsewhere.newPage()
     await loginAsBruno(other)
     await other.goto(`/sessoes/${id}`)
-    await seenAndSend(other, id, name, 1, 'nada de terror')
+    await seenAndSend(other, id, name, 1)
     await elsewhere.close()
 
     // This page still shows v1, and answers it too.
-    await seenAndSend(page, id, name, 2, 'nada longo')
+    await seenAndSend(page, id, name, 2)
     const { billboard: now } = await engineRun((engine) =>
       engine.run(billboard({ session: id }), { owner: 'bruno' }),
     )
@@ -371,16 +372,9 @@ test(
     const redone = new RegExp(
       `^Refeito: ${left} saíram, ${arrived} ${arrived === 1 ? 'novo' : 'novos'}\\.`,
     )
-    // One redo, one notice (#1407): what the acrescentar did, then the
-    // Refeito, said once on the page.
+    // One redo, one notice (#1407): the Refeito, said once on the page.
     await expect(page.getByRole('status').getByText(redone)).toBeVisible()
     await expect(page.getByText(/^Refeito:/)).toHaveCount(1)
-    // The redo's notice says the last acrescentar; the earlier one folds
-    // under it (#1407), never on the label.
-    await expect(page.getByText('anotação: “nada longo”')).toHaveCount(0)
-    await expect(page.getByText('anotação: “nada de terror”')).toBeHidden()
-    await page.getByText('pedido anterior').click()
-    await expect(page.getByText('anotação: “nada de terror”')).toBeVisible()
     await snap(page, info, 'cartaz-refeito-duas-respostas')
 
     // Back later, with no send of hers: nothing says Refeito.
@@ -411,7 +405,7 @@ test(
     await loginAsBruno(page)
     await page.goto(`/sessoes/${opened.session.id}`)
     await expect(
-      page.getByRole('img', { name: /^Vocês dois · nota 8\+ no IMDb/ }),
+      page.getByRole('img', { name: /^nota 8\+ no IMDb/ }),
     ).toBeVisible()
     await snap(page, info, 'cartaz-nota-minima')
   },
@@ -434,8 +428,12 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
     .getAttribute('href')
   const imdb = /tt\d+/.exec(film ?? '')?.[0]
 
-  await openFold(page, 1)
-  await card(page, 1).getByRole('button', { name: '5 de 5' }).click()
+  await (
+    await openSheet(page, 1)
+  )
+    .getByRole('button', { name: '5 de 5' })
+    .click()
+  await closeSheet(page)
   // The web sends the reply itself: no Copiar pro chat (#272).
   await expect(
     page.getByRole('button', { name: 'Copiar pro chat' }),
@@ -446,56 +444,15 @@ test('in the dark, stars alone only note, and stay on the card (#272)', async ({
   await send(page, id, 'anotada', 'A lista não mudou')
   await expect(page.getByText('Saiu da prateleira:')).toHaveCount(0)
   // The stars it was given fill its controls, never a second row (#272).
+  await hydrated(page)
   await expect(
-    card(page, 1).getByRole('button', { name: '5 de 5' }),
+    (await openSheet(page, 1)).getByRole('button', { name: '5 de 5' }),
   ).toHaveAttribute('aria-pressed', 'true')
+  await closeSheet(page)
   await expect(
     card(page, 1).getByRole('img', { name: /estrelas/ }),
   ).toHaveCount(0)
   await snap(page, info, 'cartaz-anotado')
-})
-
-test('a slider moved on the Cartaz redoes the Session with that Painel (#495)', async ({
-  page,
-}, info) => {
-  test.skip(info.project.name !== 'desktop', 'one Pessoa per project')
-  await addPerson('Tito')
-  const id = await openSession('tito', 4)
-  await loginAsBruno(page)
-  await page.goto(`/sessoes/${id}`)
-  await expect(cards(page)).toHaveCount(4)
-  await hydrated(page)
-  // Every step at its default: no line on top.
-  await expect(page.getByRole('link', { name: /^Painel:/ })).toHaveCount(0)
-  await snap(page, info, 'cartaz-painel-padrao')
-
-  await page.getByText('Mexer no Painel').click()
-  await page
-    .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
-    .fill('5')
-  await expect(
-    page.getByRole('link', { name: /^Painel: Bem desconhecido/ }),
-  ).toBeVisible()
-  await snap(page, info, 'cartaz-painel')
-
-  await page.getByRole('button', { name: 'Enviar' }).click()
-  await expect(page).toHaveURL(
-    new RegExp(
-      `/sessoes/${id}\\?feito=regerada(&nota=[\\w-]+)?(&desde=\\d+)?$`,
-    ),
-  )
-  await expect(
-    page.getByRole('status').filter({ hasText: /^Refeito:/ }),
-  ).toBeVisible()
-  const { billboard: redone } = await engineRun((engine) =>
-    engine.run(billboard({ session: id }), { owner: 'bruno' }),
-  )
-  expect(redone.version).toBe(2)
-  expect(redone.panel).toEqual({ popularity: 5 })
-  await expect(
-    page.getByRole('link', { name: /^Painel: Bem desconhecido/ }),
-  ).toBeVisible()
-  await snap(page, info, 'cartaz-painel-refeito')
 })
 
 // Pequenos Milagres, which Bruno's taste neighbours in the fixture's sample

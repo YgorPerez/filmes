@@ -7,6 +7,8 @@ const NAMES: readonly IconName[] = [
   'home',
   'film',
   'people',
+  'invite',
+  'sliders',
   'taste',
   'logout',
   'tools',

@@ -3,11 +3,13 @@ import { makeEngine, recommendSession } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture'
 import { issueSessionLink } from './session-link'
-import { phoneDeck, phoneVoteAction } from './phone-swipe'
+import { phoneDeal, phoneVoteAction } from './phone-swipe'
 
 const ORIGIN = 'https://cinema.example'
 
-test('the Dono’s phone takes turns from her, and a Presente’s no swaps the film; other forms are refused', async () => {
+const START = { after: null, again: false, away: [] }
+
+test('the Dono’s phone deals turns from her, the others’ sins first; a não swaps the film; other forms are refused', async () => {
   const fixture = useFixture()
   const engine = makeEngine(fixture.vars)
   const database = join(fixture.root, 'auth.sqlite')
@@ -20,11 +22,12 @@ test('the Dono’s phone takes turns from her, and a Presente’s no swaps the f
     const session = first.session.id
     // The link's key, which the phone signs her link with.
     await issueSessionLink(session, 'bruno', engine, database, ORIGIN)
-    const deck = await phoneDeck(session, 'bruno', engine, database)
-    expect(deck?.turns.map((p) => p.person)).toEqual(['bruno', 'iara'])
-    const [a] = deck?.films.map((f) => f.id) ?? []
-    if (!a) throw new Error('Expected a film')
-    const post = (body: Record<string, string>, origin = ORIGIN) =>
+    const deal = await phoneDeal(session, 'bruno', START, engine, database)
+    expect(deal?.turns.map((p) => p.person)).toEqual(['bruno', 'iara'])
+    expect(deal?.person).toBe('bruno')
+    const [a, b] = deal?.films.map((f) => f.id) ?? []
+    if (!a || !b) throw new Error('Expected two films')
+    const post = (body: string[][], origin = ORIGIN) =>
       phoneVoteAction(
         new Request(`${ORIGIN}/sessoes/${session}/escolher`, {
           method: 'POST',
@@ -40,14 +43,44 @@ test('the Dono’s phone takes turns from her, and a Presente’s no swaps the f
         database,
         ORIGIN,
       )
-    expect((await post({ presente: 'iara', nao: a }, 'https://x')).status).toBe(
-      403,
+    const bruno = [
+      ['presente', 'bruno'],
+      ['nao', a],
+      ['sim', b],
+    ]
+    expect((await post(bruno, 'https://x')).status).toBe(403)
+    expect(
+      (
+        await post([
+          ['presente', 'lara'],
+          ['nao', a],
+        ])
+      ).status,
+    ).toBe(404)
+    expect((await post(bruno)).status).toBe(204)
+
+    // Iara's turn starts with Bruno's sim; his não is out of every deck.
+    const next = await phoneDeal(
+      session,
+      'bruno',
+      { after: 'bruno', again: false, away: [] },
+      engine,
+      database,
     )
-    expect((await post({ presente: 'lara', nao: a })).status).toBe(404)
-    expect((await post({ presente: 'iara', nao: a })).status).toBe(204)
-    const after = await phoneDeck(session, 'bruno', engine, database)
-    expect(after?.films.map((f) => f.id)).not.toContain(a)
-    expect(after?.version).toBeGreaterThan(deck?.version ?? 0)
+    expect(next?.person).toBe('iara')
+    expect(next?.films[0]).toMatchObject({ id: b, yes: ['bruno'] })
+    expect(next?.films.map((f) => f.id)).not.toContain(a)
+
+    // Iara away: Bruno is the one here, and his sim is the match.
+    const alone = await phoneDeal(
+      session,
+      'bruno',
+      { after: 'iara', again: false, away: ['iara'] },
+      engine,
+      database,
+    )
+    expect(alone?.person).toBe('bruno')
+    expect(alone?.films.map((f) => f.id)).not.toContain(b)
   } finally {
     await engine.dispose()
   }

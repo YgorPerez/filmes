@@ -95,7 +95,7 @@ it('rates a film with one tap on the strip, stamps it, and Desfazer takes it bac
   render(<GalleryScreen gallery={GALLERY} search={{}} sendSeen={send} />)
 
   await userEvent.click(seenButton('As Horas Lentas'))
-  const strip = screen.getByRole('group', { name: 'Nota de As Horas Lentas' })
+  const strip = screen.getByRole('dialog', { name: 'Nota de As Horas Lentas' })
   await userEvent.click(within(strip).getByRole('button', { name: 'Nota 8' }))
 
   expect(sent(send)).toEqual([
@@ -104,7 +104,7 @@ it('rates a film with one tap on the strip, stamps it, and Desfazer takes it bac
       ['nota', '8'],
     ],
   ])
-  expect(screen.queryByRole('group', { name: /^Nota de / })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: /^Nota de / })).toBeNull()
   expect(
     within(item('As Horas Lentas')).getByText('Já vi · 8 de 10'),
   ).toBeTruthy()
@@ -125,26 +125,15 @@ it('rates a film with one tap on the strip, stamps it, and Desfazer takes it bac
   ).toBeNull()
 })
 
-it('sends "Vi, sem nota" and "Já vi, mas reveria"', async () => {
-  const send = answering({ mark: 'seen', undo: [] }, { mark: 'seen', undo: [] })
+it('offers no "Vi, sem nota" nor "Já vi, mas reveria": seen is said with a Nota (#1542)', async () => {
+  const send = answering({ mark: 8, undo: [] })
   render(<GalleryScreen gallery={GALLERY} search={{}} sendSeen={send} />)
 
   await userEvent.click(seenButton('As Horas Lentas'))
-  await userEvent.click(screen.getByRole('button', { name: 'Vi, sem nota' }))
-  await userEvent.click(seenButton('As Horas Lentas'))
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Já vi, mas reveria' }),
-  )
-
-  expect(sent(send).map((fields) => fields[1])).toEqual([
-    ['nota', 'sem'],
-    ['nota', 'reveria'],
-  ])
+  expect(screen.queryByRole('button', { name: 'Vi, sem nota' })).toBeNull()
   expect(
-    within(item('As Horas Lentas')).getByText('Já vi', { selector: 'span' }),
-  ).toBeTruthy()
-  // Nothing new was written: nothing to take back.
-  expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull()
+    screen.queryByRole('button', { name: 'Já vi, mas reveria' }),
+  ).toBeNull()
 })
 
 it('says why when nothing was written, and leaves the poster as it was', async () => {

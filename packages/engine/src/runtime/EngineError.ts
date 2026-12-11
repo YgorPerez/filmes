@@ -129,6 +129,8 @@ const ERROR_REASONS = [
   // Reopening the Votos of a Session with no film of tonight (#1511,
   // `invalid_usage`).
   'votes_open',
+  // Desfazer on a swipe card that is no saved não (#1586, `invalid_usage`).
+  'not_a_no',
   // A guest joining by the Link da Sessão (#399, `invalid_usage`): no
   // name, a name too long, and an import by someone who is no guest of the
   // open Session.

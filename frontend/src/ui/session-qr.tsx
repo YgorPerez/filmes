@@ -5,7 +5,7 @@ import { buttonVariants } from './session-actions'
 import { SESSION_QR } from './session-link.copy'
 
 // The way in to an open Session from the Cartaz's head (#396, #1037): one
-// quiet "Chamar" (#1509) that opens the Link da Sessão as a QR code, full
+// "Chamar" (#1509), in the Session's ⋯ since #1533, that opens the Link da Sessão as a QR code, full
 // screen, so the Presentes in the TV room join from their phones, with the
 // six-character code (#646) and Compartilhar for whoever is not in the
 // room. The code is drawn in the page (`session-qr-dialog.tsx`), from the
@@ -19,27 +19,22 @@ const QrDialog = lazy(async () => ({
   default: (await import('./session-qr-dialog')).QrDialog,
 }))
 
-/** "Chamar" and, while `open`, the full-screen dialog. The owner keeps
- * `open`, so the dialog outlives a change of layout. */
-export function SessionQr({
+/** "Chamar" (#1509), a quiet link or, in the Session's ⋯, a row
+ * (`className`, #1533). With the JavaScript it opens the dialog through
+ * `onOpen`; before it, it is the Link da Sessão itself. */
+export function CallTrigger({
   url,
-  code = null,
-  open,
   onOpen,
-  onClose,
+  className = buttonVariants({ variant: 'link', className: 'px-xs' }),
 }: {
   url: string
-  /** The join code (#646), typed on `/participar` instead of the link. */
-  code?: string | null
-  open: boolean
   onOpen: () => void
-  onClose: () => void
+  className?: string
 }) {
   const hydrated = useHydrated()
-  const className = buttonVariants({ variant: 'link', className: 'px-xs' })
   const label = (
     <>
-      <Icon name="people" />
+      <Icon name="invite" />
       {SESSION_QR.call}
     </>
   )
@@ -50,20 +45,32 @@ export function SessionQr({
       </a>
     )
   return (
-    <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        className={className}
-        onClick={onOpen}
-      >
-        {label}
-      </button>
-      {open && (
-        <Suspense fallback={null}>
-          <QrDialog url={url} code={code} onClose={onClose} />
-        </Suspense>
-      )}
-    </>
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      className={className}
+      onClick={onOpen}
+    >
+      {label}
+    </button>
+  )
+}
+
+/** The full-screen dialog, loaded on the first "Chamar". Its owner keeps
+ * whether it is open, so it outlives the menu that opened it (#1533). */
+export function QrLayer({
+  url,
+  code = null,
+  onClose,
+}: {
+  url: string
+  /** The join code (#646), typed on `/participar` instead of the link. */
+  code?: string | null
+  onClose: () => void
+}) {
+  return (
+    <Suspense fallback={null}>
+      <QrDialog url={url} code={code} onClose={onClose} />
+    </Suspense>
   )
 }

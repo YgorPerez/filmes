@@ -11,24 +11,20 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { ADJUST } from './adjust.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import { NewSession } from './new-session'
 import { LIST_FILTERS } from './list-filters.copy'
 import { REQUEST_STEPS } from './request-steps.copy'
 
 import {
-  adjustCount,
   copy,
   goTo,
   DRAFT,
   NOTE,
   night,
   notice,
-  openAdjust,
   OPTIONS,
   posted,
-  sheet,
   show,
   showDraft,
 } from './new-session.fixture'
@@ -80,39 +76,82 @@ it('names each slider by its régua and inks the track from the default, not the
   expect(fill()).toEqual(['0.5', '1'])
 })
 
-it('puts the Climas on the page, counts on "Ajustar" what is off the default and names it on the bar (#933, #1166)', async () => {
+it('puts the Climas on the page, and names them and the Painel on the bar (#933, #1166)', async () => {
   const { user } = show()
-  expect(adjustCount()).toBe(0)
   fireEvent.change(slider(), { target: { value: '4' } })
   await goTo(user, 'clima')
-  await user.click(screen.getByRole('checkbox', { name: 'leve' }))
-  // A Clima is a step's, not of the sheet: it does not count.
+  await user.click(screen.getByRole('button', { name: /^leve/u }))
   await goTo(user, 'resumo')
-  expect(adjustCount()).toBe(1)
-  expect(
-    document.getElementById(
-      screen
-        .getByRole('button', { name: ADJUST.title })
-        .getAttribute('aria-describedby') ?? '',
-    )?.textContent,
-  ).toBe(ADJUST.offDefault(1))
   expect(night()).toEqual([copy.alone, 'leve', 'Desconhecido'])
 })
 
-it('names the sheet’s Climas Só de or Nada de, with the page’s picks beside them (#1040)', async () => {
-  const { user } = show()
+it('has one list of Climas, three states each, and “Só esses climas” (#1580)', async () => {
+  const { user, form } = show()
   await goTo(user, 'clima')
-  await user.click(screen.getByRole('checkbox', { name: 'leve' }))
-  await user.click(screen.getByRole('checkbox', { name: 'pra rir' }))
-  await openAdjust(user)
-  const group = sheet().getByRole('region', {
-    name: LIST_FILTERS.sessionMoods,
-  })
-  expect(group.textContent).toContain('Na página: leve, pra rir')
-  // Nothing on the page is a Só de: the chips are free.
+  const chip = (mood: string) =>
+    screen.getByRole('button', { name: new RegExp(`^(nada de )?${mood}`, 'u') })
+  const only = () =>
+    screen.queryByRole('switch', { name: REQUEST_STEPS.clima.only })
+  // One list: no "Só de um Clima, ou nada de um" any more.
   expect(
-    within(group).getByRole('button', { name: /^leve/ }).dataset.state,
-  ).toBe('none')
+    screen.queryByRole('region', { name: LIST_FILTERS.sessionMoods }),
+  ).toBeNull()
+  expect(only()).toBeNull()
+  // A tap puxa.
+  await user.click(chip('leve'))
+  expect(chip('leve').dataset.state).toBe('include')
+  expect(posted(form)).toMatchObject({ ok: { moods: ['leve'] } })
+  expect(posted(form)).not.toMatchObject({
+    ok: { onlyMoods: expect.anything() },
+  })
+  // The switch shows once a Clima puxa, off; on, the Climas are Só de.
+  expect(only()?.getAttribute('aria-checked')).toBe('false')
+  await user.click(only() as HTMLElement)
+  await user.click(chip('pra rir'))
+  expect(posted(form)).toMatchObject({
+    ok: { moods: ['leve', 'pra rir'], onlyMoods: ['leve', 'pra rir'] },
+  })
+  await goTo(user, 'resumo')
+  expect(
+    screen.getByRole('button', { name: /^Clima: só leve e pra rir\./u }),
+  ).toBeTruthy()
+  // A second tap is nada de, a third back to normal.
+  await goTo(user, 'clima')
+  await user.click(chip('pra rir'))
+  expect(chip('pra rir').dataset.state).toBe('exclude')
+  expect(posted(form)).toMatchObject({
+    ok: { moods: ['leve'], onlyMoods: ['leve'], noMoods: ['pra rir'] },
+  })
+  await user.click(chip('pra rir'))
+  expect(chip('pra rir').dataset.state).toBe('none')
+  // No Clima puxando: the switch goes, and with it the Só de.
+  await user.click(chip('leve'))
+  expect(only()).toBeNull()
+  const ok = (posted(form) as { ok: Record<string, unknown> }).ok
+  expect(ok.onlyMoods).toBeUndefined()
+  expect(ok.noMoods).toEqual(['leve'])
+})
+
+it('turns the switch on for a draft’s Só de, its Climas puxando (#1580)', () => {
+  const form = showDraft(
+    {
+      fields: { attendees: ['bruno'], moods: ['leve'], onlyMoods: ['pra rir'] },
+      reading: null,
+    },
+    undefined,
+    'clima',
+  )
+  expect(
+    screen
+      .getByRole('switch', { name: REQUEST_STEPS.clima.only })
+      .getAttribute('aria-checked'),
+  ).toBe('true')
+  expect(screen.getByRole('button', { name: /^pra rir/u }).dataset.state).toBe(
+    'include',
+  )
+  expect(posted(form)).toMatchObject({
+    ok: { moods: ['leve', 'pra rir'], onlyMoods: ['pra rir'] },
+  })
 })
 
 it('has no chip for conhecido or desconhecido, the slider’s steps (#933)', () => {

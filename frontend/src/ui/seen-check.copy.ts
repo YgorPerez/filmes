@@ -34,8 +34,8 @@ export const SEEN_CHECK = {
     const tap = `Toque ${kind === 'show' ? 'nas' : 'nos'} ${w.many}`
     const [one] = names
     return names.length === 1 && one !== undefined
-      ? `${tap} que ${one === VOCE ? 'você' : one} já viu. ${w.them} da lista desta Sessão; a nota é opcional.`
-      : `Quem tem poucas notas: ${tap.toLowerCase()} que cada um já viu. ${w.them} da lista, e o resto fica no lugar. A nota é opcional.`
+      ? `${tap} que ${one === VOCE ? 'você' : one} já viu e dê a nota. ${w.them} da lista desta Sessão.`
+      : `Quem tem poucas notas: ${tap.toLowerCase()} que cada um já viu e dê a nota. ${w.them} da lista, e o resto fica no lugar.`
   },
   /** Her grid as a row of the link's "Se quiser" (#1413). */
   markOwn: (count: number, kind: TitleKind = 'film') =>
@@ -54,16 +54,14 @@ export const SEEN_CHECK = {
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   rating: (title: string) => `Nota para ${title}`,
-  noRating: 'Sem nota',
   /** Under a marked tile, the way to its Nota under the grid (#1291). */
   tileRating: (rating: string | undefined) =>
-    rating === undefined
+    rating === undefined || rating === ''
       ? 'Dar nota'
-      : rating === ''
-        ? 'Sem nota · mudar'
-        : `Nota ${rating} · mudar`,
-  /** Over the marked films' Notas, under the grid (#1226). */
-  ratingsLead: 'Quer dar nota aos que marcou? É opcional.',
+      : `Nota ${rating} · mudar`,
+  /** Over the marked films' Notas, under the grid (#1226): a film goes
+   * with its Nota only (#1542). */
+  ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o filme não vai.',
   marked: (n: number) =>
     n === 0 ? 'Nenhum marcado' : n === 1 ? '1 marcado' : `${n} marcados`,
   /** A saga's one cover in the grid (#1491): "Saga Trilogia do Cais: 4

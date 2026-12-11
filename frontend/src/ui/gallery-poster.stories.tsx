@@ -70,11 +70,12 @@ export const StripOpen: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('group', { name: 'Nota de Pequenos Milagres' }),
+      page.getByRole('dialog', { name: 'Nota de Pequenos Milagres' }),
     ).toBeVisible()
+    // Seen is said with a Nota (#1542).
     await expect(
-      page.getByRole('button', { name: 'Já vi, mas reveria' }),
-    ).toBeVisible()
+      page.queryByRole('button', { name: 'Já vi, mas reveria' }),
+    ).toBeNull()
   },
 }
 

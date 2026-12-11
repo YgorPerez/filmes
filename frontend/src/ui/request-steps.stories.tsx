@@ -1,5 +1,5 @@
 // The pieces of Pedir filme step by step (#1480): a step's screen with
-// "Passo N de 7" and "Tanto faz", the way on and back, and the summary,
+// "Passo N de 12" and no "Tanto faz" (#1579), the way on and back, and the summary,
 // a line per step that goes back to it.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
@@ -34,7 +34,6 @@ function Flow({
         flow={flow}
         title={steps.quem.title}
         lead={steps.quem.lead}
-        any={false}
       >
         <label className="flex min-h-11 items-center gap-sm">
           <input
@@ -99,12 +98,12 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The first step: "Passo 1 de 7", no way back and no "Tanto faz"
- * (#1504); the next one has it. */
+/** The first step: "Passo 1 de 12" and no way back; no step has a
+ * "Tanto faz" of its own (#1579). */
 export const FirstStep: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(REQUEST_STEPS.place(1, 7))).toBeVisible()
+    await expect(canvas.getByText(REQUEST_STEPS.place(1, 12))).toBeVisible()
     await expect(
       canvas.queryByRole('button', { name: REQUEST_STEPS.back }),
     ).toBeNull()
@@ -118,8 +117,8 @@ export const FirstStep: Story = {
       canvas.getByRole('heading', { name: steps.tipo.title }),
     ).toBeVisible()
     await expect(
-      canvas.getByRole('button', { name: REQUEST_STEPS.any }),
-    ).toBeVisible()
+      canvas.queryByRole('button', { name: REQUEST_STEPS.any }),
+    ).toBeNull()
     await userEvent.click(
       canvas.getByRole('button', { name: REQUEST_STEPS.back }),
     )
@@ -131,8 +130,8 @@ export const FirstStep: Story = {
 
 export const FirstStepDark: Story = { decorators: [dark] }
 
-/** The summary: a line per step, "tanto faz" where nothing was asked, and
- * a tap goes back to that step. */
+/** The summary: the steps set first, the ones left as "tanto faz" folded
+ * in one line (#1593), and a tap goes back to that step. */
 export const Summary: Story = {
   args: { start: 'resumo' },
   play: async ({ canvasElement, args }) => {
@@ -141,8 +140,17 @@ export const Summary: Story = {
     await expect(
       canvas.getByRole('heading', { name: REQUEST_STEPS.summary.title }),
     ).toBeVisible()
-    const lines = canvas.getAllByRole('button', { name: /\. Mudar$/u })
-    await expect(lines).toHaveLength(STEPS.length)
+    // The query counts the lines in the closed fold too: Chromium hides
+    // them with content-visibility, which the role query does not read.
+    const shown = () =>
+      canvas
+        .getAllByRole('button', { name: /\. Mudar$/u })
+        .filter((line) => line.closest('details:not([open])') === null)
+    await expect(shown()).toHaveLength(1)
+    await userEvent.click(
+      canvas.getByText(REQUEST_STEPS.summary.more(STEPS.length - 1)),
+    )
+    await expect(shown()).toHaveLength(STEPS.length)
     await userEvent.click(
       canvas.getByRole('button', {
         name: REQUEST_STEPS.summary.change(steps.quem.line, 'Você e Iara'),

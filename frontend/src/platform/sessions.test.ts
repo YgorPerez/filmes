@@ -23,6 +23,7 @@ import {
   requestOptions,
   sessionList,
   sessionPage,
+  sessionPrepareAction,
   sessionRequestAction,
   sessionsFromEngine,
   type Invite,
@@ -77,14 +78,19 @@ function fake(
         output: { id: '2026-11-20-iara', warnings: [] },
       },
   )
+  const prepare = vi.fn<NonNullable<Sessions['prepare']>>(async () => ({
+    exitCode: 0,
+    output: { films: 5 },
+  }))
   const sessions: Sessions = {
     list: async () => outcomes.list ?? { exitCode: 0, output: [SESSION] },
     options: async () => failure('missing_database'),
     presets: async () => failure('missing_database'),
     open,
+    prepare,
     read: async () => failure('missing_database'),
   }
-  return { sessions, open }
+  return { sessions, open, prepare }
 }
 
 const form = (fields: [string, string][]) => {
@@ -373,6 +379,40 @@ describe('sessionRequestAction', () => {
   })
 })
 
+describe('sessionPrepareAction (#1583)', () => {
+  const prepareAs = (request: Request, sessions: Sessions, owner = BRUNO) =>
+    sessionPrepareAction(request, owner, sessions, ORIGIN)
+
+  it('prepares the request the Recomendar would open, as the Dono', async () => {
+    const { sessions, open, prepare } = fake()
+    const fields: [string, string][] = [...BASIC, ['sem-lento', 'sim']]
+
+    const response = await prepareAs(post(fields), sessions)
+    await act(post(fields), sessions)
+
+    expect(response.status).toBe(204)
+    expect(prepare).toHaveBeenCalledWith(...open.mock.calls[0]!)
+  })
+
+  it('prepares nothing for a form the open would refuse', async () => {
+    const { sessions, prepare } = fake()
+
+    const response = await prepareAs(post([]), sessions)
+
+    expect(response.status).toBe(204)
+    expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it('refuses a form from another site', async () => {
+    const { sessions, prepare } = fake()
+
+    const response = await prepareAs(post(BASIC, 'https://outro'), sessions)
+
+    expect(response.status).toBe(403)
+    expect(prepare).not.toHaveBeenCalled()
+  })
+})
+
 describe('“Continuar nela” in sessionRequestAction (#548)', () => {
   it('opens nothing: goes to the edit of today’s Session with the form in a note', async () => {
     const { sessions, open } = fake()
@@ -494,7 +534,7 @@ describe('“Ler” in sessionRequestAction', () => {
       ['passo', 'quem'],
       [
         'pedido',
-        'eu e o Quim, algo leve, até 2h, 3 filmes, com pipoca, nada de terror',
+        'eu e o Quim, algo leve, dos anos 90, até 2h, 3 filmes, com pipoca, nada de terror',
       ],
     ])
 
@@ -507,16 +547,19 @@ describe('“Ler” in sessionRequestAction', () => {
         moods: ['tenso', 'leve'],
         count: 3,
         request:
-          'eu e o Quim, algo leve, até 2h, 3 filmes, com pipoca, nada de terror',
+          'eu e o Quim, algo leve, dos anos 90, até 2h, 3 filmes, com pipoca, nada de terror',
         maxDuration: 120,
         noSad: true,
         noMoods: ['assustador'],
+        // A whole decade is the Década's chip, not "Ano exato" (#1556).
+        filters: { include: { decades: [1990] } },
       },
       reading: {
         understood: [
           'Presente: Bruno',
           'Presente: Quim',
           'Clima: leve',
+          'entre 1990 e 1999',
           'até 2h',
           '3 filmes',
           'nada assustador',
@@ -526,7 +569,9 @@ describe('“Ler” in sessionRequestAction', () => {
       },
     })
   })
+})
 
+describe('“Ler” in sessionRequestAction, second part', () => {
   it('keeps the Parecido “Usar” took, and adds the one the sentence names', async () => {
     const { draft } = await readForm(useFixture(), [
       ...BASIC,

@@ -1,5 +1,5 @@
 // Explorar, the Galeria (#556, #1478), over the build and the fixture's 120
-// films, as Bruno: a genre and "Não vi" from the chip menus narrow it and go
+// films, as Bruno: a genre from the chip menus and "Não vi" narrow it and go
 // into the address, the grid grows as
 // it scrolls and draws only the rows near the screen (#894), and a poster
 // opens the film's page. The filters also work without the JavaScript. The rating mode (#569) and the poster's
@@ -115,11 +115,23 @@ test(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toBeVisible()
     await snap(page, info, 'galeria')
+    // On the phone, the first poster sits in the first half of the screen
+    // (#1599).
+    if (info.project.name === 'mobile') {
+      const first = await posters(page).first().boundingBox()
+      const screen = page.viewportSize()
+      expect(first!.y).toBeLessThan(screen!.height / 2)
+    }
 
     // The chip menus (#1478): each choice applies at once.
     await pick(page, 'Gênero', 'Drama')
     await expect(page).toHaveURL(/[?&]genero=Drama$/)
-    await pick(page, 'Já vi', 'Não vi')
+    // Já vi is the toggle triplo, right in the row (#1543).
+    const unseen = page
+      .getByRole('group', { name: 'Já vi' })
+      .getByRole('link', { name: 'Não vi', exact: true })
+    await reactHydrated(unseen)
+    await unseen.click()
     await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
     await snap(page, info, 'galeria-filtros')
     await expect(
@@ -246,8 +258,9 @@ test('a logo turns its service on, and the offer type says what counts', async (
 
 // The rating mode (#569): Bruno rates for a Pessoa of this test alone, who
 // has no Nota (each project has its own, as they share the server): five
-// Notas and one "Vi, sem nota", written by one Pronto, show on her page.
-test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto', async ({
+// Notas, written by one Pronto, show on her page. Seen is said with a Nota
+// (#1542): the strip has no "Vi, sem nota".
+test('the rating mode writes five Notas in one Pronto', async ({
   page,
 }, info) => {
   const name = ownName('Alex')
@@ -268,27 +281,23 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
     titles.push(label.replace(/ \(\d{4}\)$/, ''))
     await expect(async () => {
       await buttons.nth(i).click()
-      await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
-        timeout: 1000,
-      })
+      await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible(
+        {
+          timeout: 1000,
+        },
+      )
     }).toPass()
     await page.keyboard.press(key)
   }
-  const seen = (
-    (await buttons.nth(5).getAttribute('aria-label')) ?? ''
-  ).replace(/ \(\d{4}\)$/, '')
-  await buttons.nth(5).click()
-  await page.getByRole('button', { name: 'Vi, sem nota' }).click()
-  await expect(
-    page.getByText('5 notas · 1 vista sem nota, a gravar'),
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Vi, sem nota' })).toHaveCount(
+    0,
+  )
+  await expect(page.getByText('5 notas a gravar')).toBeVisible()
   await snap(page, info, 'galeria-avaliar')
 
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(
-    page
-      .getByRole('status')
-      .filter({ hasText: '5 notas salvas e 1 filme visto sem nota.' }),
+    page.getByRole('status').filter({ hasText: '5 notas salvas.' }),
   ).toBeVisible()
   await expect(
     page.getByText('Mais 15 notas e a gente começa a acertar'),
@@ -298,7 +307,6 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
   for (const title of titles)
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
-  await expect(section(page, 'Já vistos').getByText(seen)).toBeVisible()
 })
 
 // Rating for a child (#1102): from her page, the parent narrows the
@@ -365,15 +373,21 @@ test('the rating mode asks before a tab takes the draft away', async ({
   await loginAsBruno(page)
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
-  const strip = page.getByRole('group', { name: /^Nota de / })
+  const strip = page.getByRole('dialog', { name: /^Nota de / })
   await expect(async () => {
     await buttons.nth(1).click()
     await expect(strip).toBeVisible({ timeout: 1000 })
   }).toPass()
-  const before = await page.evaluate(() => window.scrollY)
+  // The poster stays where it was on the screen (#968). The page's own
+  // scroll may change: the count above the grid moves into the bar with
+  // the first Nota of the draft (#1558), and the browser's scroll
+  // anchoring keeps the posters in place.
+  const before = (await buttons.nth(1).boundingBox())?.y ?? 0
   await strip.getByRole('button', { name: 'Nota 8' }).click()
   await expect(buttons.nth(1)).toHaveAccessibleName(/, Já vi · 8 de 10$/)
-  expect(await page.evaluate(() => window.scrollY)).toBe(before)
+  expect(
+    Math.abs(((await buttons.nth(1).boundingBox())?.y ?? 0) - before),
+  ).toBeLessThan(2)
   await expect(buttons.nth(1)).toContainText(/\S/)
   await expect(
     page.getByText(
@@ -381,10 +395,10 @@ test('the rating mode asks before a tab takes the draft away', async ({
     ),
   ).toBeVisible()
 
-  // Leaving by a link (the footer's: the tabs hide under the action bar
-  // on a phone): the route asks (the link goes through the router, #995),
-  // and staying keeps the draft.
-  const away = page.getByRole('link', { name: 'Créditos das fontes' })
+  // Leaving by a link (the way back: the tabs hide under the action bar on
+  // a phone, and the app has no footer, #1537): the route asks (the link
+  // goes through the router, #995), and staying keeps the draft.
+  const away = page.locator('a[data-back]')
   const asked: string[] = []
   page.once('dialog', (dialog) => {
     asked.push(dialog.type())
@@ -403,7 +417,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
 
   page.once('dialog', (dialog) => void dialog.accept())
   await away.click()
-  await expect(page).toHaveURL(/\/creditos$/)
+  await expect(page).toHaveURL(new RegExp(`/pessoas/${slug}$`))
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
   await expect(buttons.first()).toBeVisible()
   await expect(page.getByRole('button', { name: first })).toHaveCount(0)
@@ -428,7 +442,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   // Before the page hydrates, the poster has no Já vi yet.
   await expect(async () => {
     await poster.getByRole('button', { name: /^Já vi/ }).click()
-    await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
       timeout: 1000,
     })
   }).toPass()
@@ -478,7 +492,7 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
 
   await expect(async () => {
     await vila.getByRole('button', { name: /^Já vi/ }).click()
-    await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
       timeout: 1000,
     })
   }).toPass()
@@ -624,7 +638,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
     page.getByText('Mais 20 notas e a gente começa a acertar'),
   ).toBeVisible()
   // The Sagas are a shelf of the page (#1508), not a block on top.
-  await expect(section(page, 'Já vi a saga inteira')).toHaveCount(0)
+  await expect(section(page, 'Viu uma saga? Marque de uma vez')).toHaveCount(0)
   await page
     .getByRole('navigation', { name: 'Destaques' })
     .getByRole('link', { name: 'Sagas' })
@@ -632,7 +646,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await expect(page).toHaveURL(
     new RegExp(`/galeria/avaliar\\?pessoa=${slug}&sagas=sim$`),
   )
-  const picker = section(page, 'Já vi a saga inteira')
+  const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',
   })
@@ -655,8 +669,8 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
   await expect(sheet).toBeHidden()
   await expect(
-    page.getByRole('status').filter({ hasText: 'da Trilogia do Cais' }),
-  ).toHaveText('2 filmes da Trilogia do Cais marcados')
+    page.getByRole('status').filter({ hasText: 'de Trilogia do Cais' }),
+  ).toHaveText('2 filmes de Trilogia do Cais marcados como vistos.')
   await expect(
     page.getByText('Mais 19 notas e a gente começa a acertar'),
   ).toBeVisible()

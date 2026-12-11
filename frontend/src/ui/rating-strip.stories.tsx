@@ -8,7 +8,6 @@ const meta = {
   args: {
     title: 'Pequenos Milagres',
     onRate: fn(),
-    onSeen: fn(),
     onSkip: fn(),
     onClose: fn(),
   },
@@ -18,9 +17,17 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The digits rate: 0 is 10. */
+/** A dialog named by its heading, "Nota de" and the film (#1600); the
+ * digits rate: 0 is 10. */
 export const Open: Story = {
-  play: async ({ args }) => {
+  play: async ({ args, canvasElement }) => {
+    const page = within(canvasElement)
+    const heading = page.getByRole('heading', {
+      name: 'Nota de Pequenos Milagres',
+    })
+    await expect(
+      page.getByRole('dialog', { name: 'Nota de Pequenos Milagres' }),
+    ).toHaveAttribute('aria-labelledby', heading.id)
     await userEvent.keyboard('0')
     await expect(args.onRate).toHaveBeenCalledWith(10)
   },

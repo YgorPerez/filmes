@@ -13,8 +13,6 @@ import { ShelfLabel } from './session-marks'
 import { SessionDate } from './session-parts'
 import { joinDurations } from './billboard-request'
 import { FilmCover } from './session-marks'
-import { AppPickSeal } from './session-marks'
-import { APP_PICK } from './session-marks.copy'
 import { NOMINATE } from './nominate.copy'
 import { PARTICIPATION } from './session-link.copy'
 import { sessionPath } from '#/content/session-paths'
@@ -249,15 +247,11 @@ function LinkFilmRow({
         />
       </div>
       <div className="flex min-w-0 flex-col gap-xs">
-        {film.appPick && <AppPickSeal className="self-start" />}
         <p className="text-title-s text-balance">
           <span className="text-fg-2 tabular-nums">{`${film.position}. `}</span>
           {film.title}
         </p>
         <FilmFacts film={film} />
-        {film.appPick && (
-          <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
-        )}
         {film.nomination && (
           <p className="text-caption text-fg">
             {NOMINATE.by(film.nomination.by, film.nomination.notMoods)}
@@ -371,18 +365,23 @@ export function LinkFilms({
   const { films } = view
   const done = hasVoted(films)
   const open = !view.tonight?.confirmed
+  // Tonight's film leads once there is one (#1587): the list no longer
+  // "may change", and nothing on it is "novo".
+  const night = view.tonight !== undefined
   return (
     <section
       aria-labelledby="filmes-da-sessao"
       className="group/link flex flex-col gap-lg"
     >
-      <LinkFilmsHead view={view} done={done} />
-      <LinkTonight view={view} />
+      {night && <LinkTonight view={view} />}
+      <LinkFilmsHead view={view} done={done} night={night} />
+      {!night && <LinkTonight view={view} />}
       {seenCheck}
       <LinkLineup
         view={view}
         done={done}
         open={open}
+        night={night}
         vote={vote}
         questions={questions}
         seenRow={seenRow}
@@ -410,11 +409,14 @@ function LinkLineup({
   questions,
   seenRow,
   invites,
+  night,
 }: Required<
   Pick<LinkFilmsProps, 'view' | 'vote' | 'questions' | 'seenRow' | 'invites'>
 > & {
   done: boolean
   open: boolean
+  /** Tonight's film is set: no film on the list is "novo" (#1587). */
+  night: boolean
 }) {
   const { films } = view
   if (films.length === 0) return <p>{PARTICIPATION.empty}</p>
@@ -428,7 +430,7 @@ function LinkLineup({
       <LinkFilmList
         films={films}
         left={view.left}
-        arrived={done}
+        arrived={done && !night}
         labelledBy={done ? 'lista-da-noite' : 'filmes-da-sessao'}
       />
       {/* Hoje é este closed the Votos (#398). */}
@@ -454,14 +456,18 @@ function LinkLineup({
 
 /** The link's date and shelf over its title, and the lead once it has
  * films. Once she voted, the title is her status, the same as the deck's
- * page after sending (#1355). */
+ * page after sending (#1355). With tonight's film set (`night`), the film
+ * leads above it and no "ainda pode mudar" follows (#1587). */
 function LinkFilmsHead({
   view,
   done,
+  night,
 }: {
   view: SessionLinkView
   done: boolean
+  night: boolean
 }) {
+  if (done && night) return <SentHeading />
   const lead = done
     ? VOTES.after
     : view.selected?.child
@@ -485,6 +491,16 @@ function LinkFilmsHead({
         )}
       </div>
     </>
+  )
+}
+
+/** Her status once tonight's film leads the page (#1587): a screen
+ * reader still hears it, the card above already says what matters. */
+function SentHeading() {
+  return (
+    <h1 id="filmes-da-sessao" className="sr-only">
+      {VOTES.sent}
+    </h1>
   )
 }
 

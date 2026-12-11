@@ -5,9 +5,19 @@
 import { within } from './form-fields'
 
 /** `votado`: the Votos were recorded and the screen stayed as is;
- * `atualizada`: yes votes prompted a redo; `regerada`: a no prompted it. */
-const VOTE_NOTICES = ['votado', 'atualizada', 'regerada'] as const
+ * `atualizada`: yes votes prompted a redo; `regerada`: a no prompted it;
+ * `mais`: her round had no sim, and she is dealt more films (#1529). */
+const VOTE_NOTICES = [
+  'votado',
+  'atualizada',
+  'regerada',
+  'mais',
+  'pedido',
+] as const
 export type VoteNotice = (typeof VOTE_NOTICES)[number]
+
+/** The films of the batch a deck with no sim brings at its end (#1586). */
+export const VOTE_BATCH_SIZE = 5
 
 /** `regerar`: the Votos were recorded, but the redo failed;
  * `indisponivel`: nothing was recorded; `falha`: nothing was recorded, and

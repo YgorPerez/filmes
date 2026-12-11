@@ -1,0 +1,17 @@
+// The fields of the Filtros de lista (#988), apart from `list-filters.ts`
+// so a pure module (and the browser, #1578) reads them without Effect.
+
+import type { ListFilter } from './list-filters.ts'
+
+export const LIST_FILTER_FIELDS = [
+  'genres',
+  'moods',
+  'tags',
+  'countries',
+  'languages',
+  'decades',
+  'services',
+  'awards',
+  'curatedLists',
+  'people',
+] as const satisfies ReadonlyArray<keyof ListFilter>

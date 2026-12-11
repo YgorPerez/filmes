@@ -122,7 +122,7 @@ ORDER BY s.entidade_id, n.nota DESC, f.titulo, f.ano, n.filme_id
 /** The TMDB collection link (`colecao_tmdb`) uses the series path with its
  * own catalog rows. Wikidata takes precedence for each candidate-seed pair. */
 const TMDB_COLLECTION_SEEDS = `
-SELECT c.filme_id AS candidato, c.nome AS entidade, c.fato_id, c.fonte, c.data,
+SELECT c.filme_id AS candidato, c.nome AS entidade, c.colecao_id, c.fato_id, c.fonte, c.data,
        ${SEED_COLUMNS}, NULL AS generos
 FROM notas_vigentes n
 JOIN colecoes_tmdb s ON s.filme_id = n.filme_id
@@ -248,6 +248,8 @@ interface Edge {
   readonly linked: ReadonlyArray<Row>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
+  /** The elo, the link and the entity id (#1535). */
+  readonly link: string
 }
 
 interface EvidenceOutput {
@@ -295,6 +297,7 @@ const seedEvidence = (
     ),
     kind,
     factId: text(s, 'nota_fato'),
+    link: edge.link,
     base:
       weight * direction * seedDecay(kind, date, today, weights.rating_decay),
   })
@@ -338,6 +341,7 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
         strength: edge.adjust(genreStrength(nodeStrength, path.link, shares)),
         kind: 'metadata',
         factId: text(edge.row, 'fato_id'),
+        link: edge.link,
         base: path.weight,
       }),
     )
@@ -383,6 +387,7 @@ const linkEvidence = (path: LinkPath, into: EvidenceOutput) =>
           linked,
           genres: genresOf(row),
           adjust,
+          link: `${path.link}:${text(row, 'entidade_id')}`,
         },
         into,
       )
@@ -418,6 +423,9 @@ const collectionEvidence = Effect.fnUntraced(function* (
         linked,
         genres: [],
         adjust: (strength) => strength,
+        // One count per TMDB collection, apart from the Wikidata series
+        // (#1535).
+        link: `${path.link}:tmdb:${String(row['colecao_id'])}`,
       },
       into,
     )

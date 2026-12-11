@@ -2,7 +2,7 @@
 // The Galeria's rating mode before the JavaScript (#1280): for herself a
 // cover is a link to the film page's Nota scale; for another Pessoa it
 // never is, since that scale writes the Dono's Nota: it opens a form that
-// posts hers to Pronto's address.
+// posts hers to Pronto's address, a Nota only (#1542).
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vite-plus/test'
 import { ratingField } from '#/content/rating-form'
@@ -17,6 +17,7 @@ const viewOf = (self: boolean): RatingModeView => ({
   self,
   rated: 8,
   needed: 20,
+  imported: false,
   gallery: {
     films: GALLERY_PAGE.films,
     total: GALLERY_PAGE.total,
@@ -53,5 +54,6 @@ it('never sends a cover for another Pessoa to the film page’s scale', () => {
   expect(form?.getAttribute('action')).toBe(
     '/galeria/avaliar/enviar?pessoa=teo',
   )
-  expect(doc.querySelector(`button[name="visto.${film.id}"]`)).toBeTruthy()
+  // Seen is said with a Nota (#1542): no "Vi, sem nota" form.
+  expect(doc.querySelector(`button[name="visto.${film.id}"]`)).toBeNull()
 })

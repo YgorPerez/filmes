@@ -3,6 +3,7 @@ import { hasMore, shelfOf } from '#/content/name-shelves'
 import type {
   NameFilm,
   NamePage,
+  NamePerson,
   NamePageViewer,
   NameRole,
 } from '@filmes/engine'
@@ -10,6 +11,7 @@ import { BILLBOARD } from './billboard.copy'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
+import { initialsOf } from './initials'
 import { PageHeader } from './ds/page-header'
 import { PosterCard } from './ds/poster-card'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
@@ -23,14 +25,17 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // films, newest first or, by the switch, the most voted first: one list,
 // each film once with its roles (#1232). Each film links to its page (`/filme/<id>`) and carries the
 // Dono's Nota or Já visto. What she said of the name shows above, and her
-// elo weight on its roles (#1300), which holds for every name, says so. "Nova Sessão com <nome>" opens the
+// elo weight on a role of it (#1300) only when it changes the name's films
+// for her, saying how (#1598). "Nova Sessão com <nome>" opens the
 // new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
 // the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the
 // design system in #992: the Sessão is the screen's one red button, the
 // order a segmented control, and each film a row the whole width. Since
 // #1368 each role opens as a shelf of its 6 newest films, with posters,
 // and the one list of them all is folded under "Todos os N filmes", which
-// a role's "Ver todos" opens.
+// a role's "Ver todos" opens. Since #1536 the name opens with her photo
+// from TMDB (her initials without one), her birth and the first lines of
+// her biography, the English one marked `lang="en"`.
 
 /** The fold of the whole list, which "Ver todos" opens. */
 const ALL_ID = 'todos-os-filmes'
@@ -88,13 +93,14 @@ function NameBody({ page, covers }: { page: NamePage; covers: Covers }) {
         lead={roles.length > 1 ? roles.join(' · ') : undefined}
         back={back}
       />
+      <PersonPart name={page.name} person={page.person} />
       <a
         href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
         className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
       >
         {NAME_PAGE.newSession(page.name)}
       </a>
-      {page.viewer && <ViewerPart viewer={page.viewer} name={page.name} />}
+      {page.viewer && <ViewerPart page={page} viewer={page.viewer} />}
       {page.roles.map((role) => (
         <RoleShelf
           key={role.role}
@@ -138,16 +144,92 @@ function NameBody({ page, covers }: { page: NamePage; covers: Covers }) {
   )
 }
 
-/** Her Declarados on the name, and her elo weights on its roles (#1300), said as what
- * it is: one setting per role, for every name. */
-function ViewerPart({
-  viewer,
+/** "3 de novembro de 1971", of "1971-11-03". */
+const birthday = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('pt-BR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+
+/** The photo, or the initials, beside the birth line and the first lines
+ * of the biography (#1536). Without anything from TMDB, the initials
+ * alone. */
+function PersonPart({
   name,
+  person,
 }: {
-  viewer: NamePageViewer
   name: string
+  person: NamePerson | null
 }) {
-  if (viewer.statements.length === 0 && viewer.links.length === 0) return null
+  const born =
+    person !== null &&
+    (person.birthday !== null || person.placeOfBirth !== null)
+      ? NAME_PAGE.born(
+          person.birthday === null ? null : birthday(person.birthday),
+          person.placeOfBirth,
+        )
+      : null
+  const face = 'size-24 shrink-0 rounded-full border border-line'
+  return (
+    <section aria-label={NAME_PAGE.about} className="flex items-start gap-4">
+      {person?.photo ? (
+        <img
+          src={person.photo}
+          alt={NAME_PAGE.photo(name)}
+          width={96}
+          height={96}
+          loading="lazy"
+          className={`${face} bg-sunken object-cover`}
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          data-initials=""
+          className={`${face} inline-flex items-center justify-center bg-sunken text-title-m text-fg-2 font-stretch-condensed`}
+        >
+          {initialsOf(name)}
+        </span>
+      )}
+      {(born !== null || person?.biography) && (
+        <div className="flex min-w-0 flex-col gap-1">
+          {born !== null && <p className="text-body-m text-fg">{born}</p>}
+          {person?.biography && (
+            <p
+              lang={person.biography.language}
+              className="line-clamp-5 max-w-[60ch] text-body-m text-pretty text-fg-2"
+            >
+              {person.biography.text}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Her Declarados on the name, and her elo weight on each of its roles
+ * that changes its films for her (#1300, #1598): a role she rated a film
+ * of the name in, said with how the weight moves her Nota. A weight on a
+ * role she rated nothing in changes nothing here, and is not said. */
+function ViewerPart({
+  page,
+  viewer,
+}: {
+  page: NamePage
+  viewer: NamePageViewer
+}) {
+  const weights = viewer.links.flatMap(({ role, factor }) => {
+    const rated =
+      page.roles
+        .find((r) => r.role === role)
+        ?.films.filter((f) => f.viewer?.rating != null).length ?? 0
+    return rated === 0
+      ? []
+      : [NAME_PAGE.weightLine(role, page.name, rated, factor)]
+  })
+  if (viewer.statements.length === 0 && weights.length === 0) return null
   return (
     <section
       aria-label={NAME_PAGE.you}
@@ -163,24 +245,18 @@ function ViewerPart({
           ))}
         </ul>
       )}
-      {viewer.links.length > 0 && (
-        <p className="text-body-m text-fg-2">
-          {NAME_PAGE.links(
-            name,
-            viewer.links.map((l) =>
-              NAME_PAGE.link(
-                NAME_PAGE.roles[l.role],
-                NAME_PAGE.weight(l.factor),
-              ),
-            ),
-          )}{' '}
-          <a
-            href={CHOICE_PATH}
-            className="text-brand-ink underline underline-offset-2"
-          >
-            {NAME_PAGE.changeLinks}
-          </a>
+      {weights.map((line) => (
+        <p key={line} className="text-body-m text-fg-2">
+          {line}
         </p>
+      ))}
+      {weights.length > 0 && (
+        <a
+          href={CHOICE_PATH}
+          className="text-body-m text-brand-ink underline underline-offset-2"
+        >
+          {NAME_PAGE.changeLinks}
+        </a>
       )}
     </section>
   )

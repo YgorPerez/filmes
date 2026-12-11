@@ -1,5 +1,14 @@
 import { PRESENT_CHILD, UNSEEN_SHOWN } from '#/content/session-request'
-import type { FilterLabel } from './request-limits'
+import {
+  SESSION_PARAMS,
+  fieldsOf,
+  listStateOf,
+} from '#/content/list-filter-params'
+import { ADJUST } from './adjust.copy'
+import { LIST_FILTERS } from './list-filters.copy'
+import { activeFilters } from './ds/filter-state'
+import { galleryParts, type FilterLabel } from './request-limits'
+import { choicesOf } from './request-summary'
 import { decadesLine } from './decade-choice'
 import { durationOf } from './preset-summary'
 import { REQUEST_STEPS } from './request-steps.copy'
@@ -7,8 +16,10 @@ import { presentOf } from './request-summary'
 import { SEED_GRID } from './seed-grid.copy'
 import { SESSIONS } from './sessions.copy'
 
-// Pedir filme step by step (#1480, map #1209): the request's form as seven
-// questions, one per screen, then the summary, a line per step. The steps
+// Pedir filme step by step (#1480, map #1209): the request's form as twelve
+// questions, one per screen, then the summary, a line per step (#1531,
+// map #1503: every Galeria filter but the order has a step, and there
+// is no Ajustar). The steps
 // are only where a field shows: every field is still the one form's, under
 // the name it always posted, so the summary of Editar o pedido (#1481)
 // reads the same lines from its own form.
@@ -18,10 +29,15 @@ export const STEPS = [
   'quem',
   'tipo',
   'clima',
-  'onde',
-  'tempo',
-  'limites',
   'parecido',
+  'tempo',
+  'onde',
+  'limites',
+  'genero',
+  'origem',
+  'tags',
+  'painel',
+  'grupo',
 ] as const
 
 export type Step = (typeof STEPS)[number]
@@ -50,6 +66,10 @@ export type StepContext = {
   householdServices?: readonly string[]
   similar: readonly string[]
   label?: FilterLabel
+  /** The Painel's steps off their default, as the bar says them. */
+  panel?: readonly string[]
+  /** The tag picker's chips, as the bar says them. */
+  tags?: readonly string[]
 }
 
 const text = (data: FormData, name: string) => {
@@ -65,47 +85,127 @@ function whoOf(data: FormData, context: StepContext): string | null {
   return names.length === 0 ? null : REQUEST_STEPS.people(names)
 }
 
-function whereOf(data: FormData, context: StepContext): string | null {
-  const lists = data.has('so-das-listas')
-    ? SESSIONS.form.night.watchlistOnly
-    : null
-  if (!data.has('so-o-que-temos')) return lists
+/** The list filters of `groups` as the Galeria names them ("Drama",
+ * "sem Terror"); the ones the page has no name for, counted. */
+function filtersIn(
+  data: FormData,
+  groups: readonly string[],
+  context: StepContext,
+): string[] {
+  const wanted = new Set(groups)
+  const on = activeFilters(listStateOf(fieldsOf(data), SESSION_PARAMS)).filter(
+    (filter) => wanted.has(filter.group),
+  )
+  const named: string[] = []
+  let unnamed = 0
+  for (const filter of on) {
+    const name = context.label?.(filter.group, filter.value) ?? null
+    if (name === null) unnamed += 1
+    else if (filter.group === 'moods')
+      // The Clima step's words (#1556): "só leve", "nada de assustador".
+      named.push(LIST_FILTERS.sessionMoodOf(name, filter.state))
+    else named.push(filter.state === 'exclude' ? ADJUST.excluded(name) : name)
+  }
+  return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
+}
+
+/** Clima: the Climas that puxam, or "só leve e pra rir" with "Só esses
+ * climas" on (#1580), then each nada de. */
+function climaLine(data: FormData): string[] {
+  const sides = listStateOf(fieldsOf(data), SESSION_PARAMS).moods ?? {}
+  const of = (side: 'include' | 'exclude') =>
+    Object.entries(sides)
+      .filter(([, said]) => said === side)
+      .map(([mood]) => mood)
+  const only = of('include')
+  const onlySet = new Set(only)
+  const pulled = [...new Set(data.getAll('climas').map(String))].filter(
+    (mood) => !onlySet.has(mood),
+  )
+  return [
+    ...(only.length > 0 ? [REQUEST_STEPS.clima.onlyLine(only)] : []),
+    ...pulled,
+    ...of('exclude').map((mood) => LIST_FILTERS.sessionMoodOf(mood, 'exclude')),
+  ]
+}
+
+function whereOf(data: FormData, context: StepContext): string[] {
+  const streaming = filtersIn(data, ['services'], context)
+  const { offers } = galleryParts(data)
+  const extra = offers === null ? [] : [offers]
+  if (data.get('so-o-que-temos') !== 'sim') return [...streaming, ...extra]
   const chosen = data.getAll('servico').map(Number)
   const names =
     context.householdServices ??
     chosen.map(
       (id) => context.services.find((s) => s.id === id)?.name ?? String(id),
     )
-  const where = REQUEST_STEPS.where(names)
-  return lists ? `${where} · ${lists}` : where
+  return [REQUEST_STEPS.where(names), ...streaming, ...extra]
 }
 
 function limitsLine(data: FormData): string[] {
   const { night } = SESSIONS.form
   const child = text(data, 'crianca') || text(data, PRESENT_CHILD)
-  const year = (name: string) =>
-    text(data, name) === '' ? null : Number(text(data, name))
-  const [since, until] = [year('desde'), year('ate')]
   const rating = text(data, 'nota-minima')
   const votes = text(data, 'votos-minimos')
   const triggers = text(data, 'gatilhos')
     .split(',')
     .map((t) => t.trim())
     .filter((t) => t !== '')
+  const unseen = data.get('sem-ja-visto') === 'sim'
   return [
-    data.has(UNSEEN_SHOWN) && data.get('sem-ja-visto') !== 'sim'
-      ? night.seenToo
-      : null,
+    // On by default, and named when on (#1556): the line never says
+    // "tanto faz" with a chip on.
+    data.has(UNSEEN_SHOWN) ? (unseen ? night.unseen : night.seenToo) : null,
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-violencia') ? night.noViolence : null,
     child === '' ? null : night.child(child),
     rating === '' ? null : night.minRating(Number(rating)),
     votes === '' ? null : night.minVotes(Number(votes)),
-    since === null && until === null ? null : night.years(since, until),
-    decadesLine(data.getAll('decada').map(Number)),
     triggers.length > 0 ? night.triggers(triggers) : null,
+    data.has('so-das-listas') ? night.watchlistOnly : null,
   ].filter((item): item is string => item !== null)
+}
+
+/** Gênero e época: the genres, the decades and the years. */
+function eraLine(data: FormData, context: StepContext): string[] {
+  const year = (name: string) =>
+    text(data, name) === '' ? null : Number(text(data, name))
+  const [since, until] = [year('desde'), year('ate')]
+  const state = listStateOf(fieldsOf(data), SESSION_PARAMS)
+  const decades = Object.entries(state.decades ?? {})
+    .filter(([, side]) => side === 'include')
+    .map(([decade]) => Number(decade))
+  const excluded = Object.entries(state.decades ?? {})
+    .filter(([, side]) => side === 'exclude')
+    .map(([decade]) => ADJUST.excluded(REQUEST_STEPS.decade(Number(decade))))
+  return [
+    ...filtersIn(data, ['genres'], context),
+    decadesLine(decades),
+    ...excluded,
+    since === null && until === null
+      ? null
+      : SESSIONS.form.night.years(since, until),
+  ].filter((item): item is string => item !== null)
+}
+
+/** The groups of Origem e prêmios. */
+export const ORIGIN_GROUPS = [
+  'countries',
+  'languages',
+  'awards',
+  'curatedLists',
+] as const
+
+/** Origem e prêmios: country, language, prize, curated list, the top 250
+ * and the Classificação indicativa. */
+function originLine(data: FormData, context: StepContext): string[] {
+  const { topRated, ageRating } = galleryParts(data)
+  return [
+    ...filtersIn(data, ORIGIN_GROUPS, context),
+    ...[topRated, ageRating].filter((line) => line !== null),
+  ]
 }
 
 function similarLine(data: FormData, context: StepContext): string[] {
@@ -131,21 +231,30 @@ export function stepLines(
   return {
     quem: whoOf(data, context),
     tipo: SESSIONS.form.kinds[data.get('tipo') === 'serie' ? 'serie' : 'filme'],
-    clima: joined(data.getAll('climas').map(String)),
-    onde: whereOf(data, context),
+    clima: joined(climaLine(data)),
+    parecido: joined(similarLine(data, context)),
+    onde: joined(whereOf(data, context)),
     tempo:
       durationOf(
         Number(data.get('duracao')),
         Number(data.get('duracao-min')),
       ) || null,
     limites: joined(limitsLine(data)),
-    parecido: joined(similarLine(data, context)),
+    genero: joined(eraLine(data, context)),
+    origem: joined(originLine(data, context)),
+    tags: joined([
+      ...(context.tags ?? []),
+      ...filtersIn(data, ['tags'], context).filter((tag) =>
+        tag.startsWith(ADJUST.excluded('')),
+      ),
+    ]),
+    painel: joined(context.panel ?? []),
+    grupo: joined(choicesOf(data)),
   }
 }
 
 /** The step of the field a refusal is about, so the form comes back on
- * it; the summary for the rest (Ajuste fino's fields, a Programa, the
- * engine). */
+ * it; the summary for the rest (a Programa, the engine). */
 const REFUSAL_STEPS: Readonly<Record<string, Step>> = {
   frase: 'quem',
   'frase-longa': 'quem',
@@ -153,7 +262,9 @@ const REFUSAL_STEPS: Readonly<Record<string, Step>> = {
   pessoa: 'quem',
   duracao: 'tempo',
   'duracao-min': 'tempo',
-  anos: 'limites',
+  anos: 'genero',
+  de: 'grupo',
+  quantos: 'grupo',
   crianca: 'limites',
   nota: 'limites',
   votos: 'limites',
@@ -164,10 +275,3 @@ const REFUSAL_STEPS: Readonly<Record<string, Step>> = {
 
 export const refusalStep = (refusal: string): StepScreenId =>
   REFUSAL_STEPS[refusal] ?? 'resumo'
-
-/** The refusals about a field of the summary's Ajuste fino, which opens
- * "Ajustar" on it. */
-export const fineRefused = (refusal: string | undefined) =>
-  refusal !== undefined &&
-  refusalStep(refusal) === 'resumo' &&
-  ['de', 'quantos'].includes(refusal)

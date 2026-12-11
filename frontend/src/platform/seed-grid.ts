@@ -12,6 +12,7 @@ import {
   filmCovers,
   seedGrid,
   type Engine,
+  type SeedGridFilters,
   type SeedTile,
 } from '@filmes/engine'
 
@@ -84,6 +85,8 @@ export async function seedTiles(
     attendees: readonly string[]
     picked?: readonly string[]
     kind?: 'show'
+    /** The filters over the grid (#1582). */
+    filters?: SeedGridFilters
   },
 ): Promise<SeedAnswer> {
   const outcome = await run(seedGrid(request))

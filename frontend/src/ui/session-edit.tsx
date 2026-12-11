@@ -12,24 +12,37 @@ import { SessionFrame } from './session-frame'
 import { useHydrated } from './kit/fetch-form'
 import {
   ACTION_BAR,
+  STEP_FORM,
   ACTION_BAR_LINE,
-  DecadeGroup,
-  Decades,
   Duration,
-  FineConstraints,
+  GenreAndEra,
+  ListCount,
   ListsOnly,
   MinDuration,
   NightNo,
+  OfferTypes,
+  OriginExtras,
+  PanelSliders,
   Popularity,
   SeriesOrder,
   Triggers,
   useChosenFilms,
 } from './new-session'
-import { Adjust, AdjustSection } from './adjust'
+import {
+  AdjustSection,
+  FilterGroups,
+  useRequestFilters,
+  type RequestFilters,
+} from './adjust'
+import { TagPicker } from './tag-picker'
+import { TAG_PICKER } from './tag-picker.copy'
+import { listSizeOf, withListSize } from './discovery-steps'
 import { ADJUST_IDS, presentOf, requestOf } from './request-summary'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
-import { Kind, MoodChips } from './request-choices'
+import { MoodStep } from './mood-step'
+import { Kind } from './request-choices'
 import { OnlyOurs } from './only-ours'
+import { oursOpen } from './only-ours-open'
 import { PresentChild } from './present-child'
 import { SessionSeenAndRating } from './session-seen-and-rating'
 import { youngestPresent } from './youngest-present'
@@ -50,7 +63,7 @@ import {
 } from '#/content/list-filter-params'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
-  fineRefused,
+  ORIGIN_GROUPS,
   refusalStep,
   STEPS,
   stepLines,
@@ -70,8 +83,8 @@ import { SESSION_EDIT } from './session-edit.copy'
 /** `/sessoes/<id>/pedido`: the Presentes, the request and Restrições of
  * an open Session, filled with its current version (#372), or with a new
  * Session's choices that "Continuar nela" brought (#548). It opens on
- * Pedir filme's summary (#1481, map #1209): a line per step, each back to
- * its step's screen, and the Ajuste fino. Saving is a plain POST to
+ * Pedir filme's first step (#1504), its twelve steps filled (#1531), then
+ * the summary, a line per step, each back to its step's screen. Saving is a plain POST to
  * `/sessoes/<id>/pedido/enviar`, which redoes the Session with the films
  * that still pass, or comes back here with the refusal in `?erro=`, on
  * the step of its field. `page` is null when the engine cannot run here. */
@@ -183,7 +196,7 @@ function SessionEditForm({
       method="post"
       action={`${path}/enviar`}
       aria-label={SESSION_EDIT.label}
-      className="flex flex-col gap-3xl"
+      className={STEP_FORM}
       onSubmit={onSubmit}
       onChange={listen}
       onKeyDown={stepEnter(flow)}
@@ -389,7 +402,12 @@ type Asked = ReturnType<typeof useAsked>
 
 /** The summary's lines, as the form holds it now: Pedir filme's, with the
  * kind the Session keeps (it is shown, not posted). */
-function useLines(page: Page, data: FormData | null, similar: string[]) {
+function useLines(
+  page: Page,
+  data: FormData | null,
+  similar: string[],
+  extras: { panel: readonly string[]; tags: readonly string[] },
+) {
   const { learned } = useLearned(
     data ? listStateOf(fieldsOf(data), SESSION_PARAMS) : {},
   )
@@ -400,6 +418,7 @@ function useLines(page: Page, data: FormData | null, similar: string[]) {
     services: (offered ?? []).map((s) => ({ id: s.id, name: s.name ?? null })),
     householdServices: household?.services.map((s) => s.name ?? String(s.id)),
     similar,
+    ...extras,
     label: page.lists
       ? knownLabelIn(
           listGroups(
@@ -416,17 +435,30 @@ function useLines(page: Page, data: FormData | null, similar: string[]) {
   }
 }
 
-/** Quem, Filme ou série (the Session's, read only), Clima, Onde assistir
- * and Quanto tempo: Pedir filme's first steps (#1480), filled. */
-function FirstSteps({ page, flow }: { page: Page; flow: StepFlow }) {
+type StepsProps = {
+  page: Page
+  flow: StepFlow
+  filters: RequestFilters
+}
+
+/** Quem, Filme ou série (the Session's, read only), Clima, Parecido,
+ * Quanto tempo and Onde assistir: Pedir filme's first steps (#1480,
+ * #1531), filled. */
+function FirstSteps({
+  page,
+  flow,
+  filters,
+  films,
+}: StepsProps & { films: Asked['films'] }) {
   const asked = page.fields
+  const live = useHydrated()
   const { steps } = REQUEST_STEPS
   return (
     <>
-      <StepScreen id="quem" flow={flow} title={steps.quem.title} any={false}>
+      <StepScreen id="quem" flow={flow} title={steps.quem.title}>
         <AttendeeOptions people={page.people} selected={page.attendees} bare />
       </StepScreen>
-      <StepScreen id="tipo" flow={flow} title={steps.tipo.title} any={false}>
+      <StepScreen id="tipo" flow={flow} title={steps.tipo.title}>
         <Kind kind={page.kind} fixed />
       </StepScreen>
       <StepScreen
@@ -435,19 +467,21 @@ function FirstSteps({ page, flow }: { page: Page; flow: StepFlow }) {
         title={steps.clima.title}
         lead={steps.clima.lead}
       >
-        <MoodChips
+        <MoodStep
           moods={chipMoods(page.sliders, page.moods)}
           chosen={asked.moods}
+          filters={filters.state}
+          onFilters={filters.apply}
         />
       </StepScreen>
       <StepScreen
-        id="onde"
+        id="parecido"
         flow={flow}
-        title={steps.onde.title}
-        lead={steps.onde.lead}
+        title={steps.parecido.title}
+        lead={steps.parecido.lead}
       >
-        <OnlyOurs choice={page.ours} asked={asked.onlyOurs} sendHousehold />
-        <ListsOnly asked={asked} />
+        <EditSimilar similar={asked.similar} films={live ? films : null} />
+        <FilterGroups filters={filters} ids={['people']} />
       </StepScreen>
       <StepScreen
         id="tempo"
@@ -461,24 +495,35 @@ function FirstSteps({ page, flow }: { page: Page; flow: StepFlow }) {
         />
         <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
+      <StepScreen
+        id="onde"
+        flow={flow}
+        title={steps.onde.title}
+        lead={steps.onde.lead}
+      >
+        <OnlyOurs
+          choice={page.ours}
+          asked={asked.onlyOurs}
+          open={oursOpen(filters, asked)}
+          sendHousehold
+          onAny={() => filters.clear(['services'])}
+        >
+          <FilterGroups filters={filters} ids={['services']} />
+          <OfferTypes asked={asked} />
+        </OnlyOurs>
+      </StepScreen>
     </>
   )
 }
 
-/** The Limites and the Parecido, the last steps. */
-function LastSteps({
+/** The Limites, and the Galeria's filters: Gênero e época, Origem e
+ * prêmios and Tags (#1531). */
+function MiddleSteps({
   page,
   flow,
-  films,
-  onPeopleBox,
-  onDecadesBox,
-}: {
-  page: Page
-  flow: StepFlow
-  films: Asked['films']
-  onPeopleBox: (box: HTMLElement | null) => void
-  onDecadesBox: (box: HTMLElement | null) => void
-}) {
+  filters,
+  panel,
+}: StepsProps & { panel: Asked['panel'] }) {
   const asked = page.fields
   const live = useHydrated()
   const { steps } = REQUEST_STEPS
@@ -496,42 +541,114 @@ function LastSteps({
           selected={page.attendees}
           off={asked.child === false}
         />
+        <SessionSeenAndRating
+          asked={asked}
+          seen={false}
+          child={{ people: page.people, attendees: page.attendees }}
+        />
         <Popularity asked={asked} />
         <Triggers asked={asked} />
-        <Decades asked={asked} onBox={onDecadesBox} />
+        <ListsOnly asked={asked} />
       </StepScreen>
       <StepScreen
-        id="parecido"
+        id="genero"
         flow={flow}
-        title={steps.parecido.title}
-        lead={steps.parecido.lead}
-        onAny={() => {
-          for (const film of films.chosen) films.drop(film.id)
-        }}
+        title={steps.genero.title}
+        lead={steps.genero.lead}
       >
-        <EditSimilar similar={asked.similar} films={live ? films : null} />
-        <div ref={onPeopleBox} className="flex flex-col empty:hidden" />
+        <GenreAndEra asked={asked} filters={filters} />
+      </StepScreen>
+      <StepScreen
+        id="origem"
+        flow={flow}
+        title={steps.origem.title}
+        lead={steps.origem.lead}
+      >
+        <FilterGroups filters={filters} ids={ORIGIN_GROUPS} />
+        <OriginExtras asked={asked} />
+      </StepScreen>
+      <StepScreen
+        id="tags"
+        flow={flow}
+        title={steps.tags.title}
+        lead={steps.tags.lead}
+      >
+        <TagPicker
+          popular={page.popularTags}
+          chips={panel.chips}
+          search={searchTagsFor}
+          live={live}
+          hint={TAG_PICKER.stepHint}
+        />
+        <FilterGroups filters={filters} ids={['tags']} />
       </StepScreen>
     </>
   )
 }
 
-/** The summary: the line the Cartaz's words filled, a line per step, the
- * words, the Ajuste fino and "Salvar como Programa". */
+/** The Painel without Novo ↔ Clássico, and the Grupo: how many films and
+ * the Série na ordem (#1531). */
+function LastSteps({
+  page,
+  flow,
+  panel,
+  data,
+}: Omit<StepsProps, 'filters'> & {
+  panel: Asked['panel']
+  data: FormData | null
+}) {
+  const asked = page.fields
+  const { steps } = REQUEST_STEPS
+  return (
+    <>
+      <StepScreen
+        id="painel"
+        flow={flow}
+        title={steps.painel.title}
+        lead={steps.painel.lead}
+      >
+        <PanelSliders
+          sliders={withListSize(page.sliders, listSizeOf(data))}
+          steps={panel.steps}
+          onStep={panel.setStep}
+        />
+      </StepScreen>
+      <StepScreen
+        id="grupo"
+        flow={flow}
+        title={steps.grupo.title}
+        lead={steps.grupo.lead}
+      >
+        <ListCount asked={asked} />
+        <SeriesOrder asked={asked} />
+      </StepScreen>
+    </>
+  )
+}
+
+/** The summary: the line the Cartaz's words filled, the steps she set,
+ * the words and "Salvar como Programa", then the steps left folded. */
 function Summary({
   page,
   flow,
   lines,
-  adjust,
   save,
 }: {
   page: Page
   flow: StepFlow
   lines: ReturnType<typeof useLines>
-  adjust: ReactNode
   save: ReactNode
 }) {
-  const { summary } = REQUEST_STEPS
+  // The words and "Salvar como Programa" after the steps she set, above
+  // the pinned bar (#1593).
+  const words = (
+    <ActionTextField
+      name="pedido"
+      label={SESSION_EDIT.words}
+      hint={SESSION_EDIT.wordsHint}
+      defaultValue={page.fields.request}
+    />
+  )
   return (
     <StepScreen
       id="resumo"
@@ -544,31 +661,23 @@ function Summary({
           {SESSION_EDIT.filled(page.filled.words)}
         </p>
       )}
-      {lines && <StepSummary lines={lines} onGo={flow.go} />}
-      <ActionTextField
-        name="pedido"
-        label={SESSION_EDIT.words}
-        hint={SESSION_EDIT.wordsHint}
-        defaultValue={page.fields.request}
-      />
-      <section aria-labelledby="ajuste-fino" className="flex flex-col gap-md">
-        <div className="flex flex-col gap-2xs">
-          <h2 id="ajuste-fino" className="font-display text-title">
-            {summary.fine}
-          </h2>
-          <p className="text-meta text-fg-2">{summary.fineLead}</p>
-        </div>
-        {adjust}
-      </section>
-      {save}
+      {lines ? (
+        <StepSummary lines={lines} onGo={flow.go}>
+          {words}
+          {save}
+        </StepSummary>
+      ) : (
+        <>
+          {words}
+          {save}
+        </>
+      )}
     </StepScreen>
   )
 }
 
-/** The request as Pedir filme's steps (#1480), each filled, then the
- * summary with the Ajuste fino: the Painel, the filters, who made the film
- * and the rest of the Restrições; and the save bar. The sheet comes open
- * when a refusal is about a field in it. */
+/** The request as Pedir filme's twelve steps (#1480, #1531), each filled,
+ * then the summary; and the save bar. */
 function EditFields({
   page,
   refusal,
@@ -580,55 +689,29 @@ function EditFields({
 }: EditFieldsProps) {
   const asked = page.fields
   const { panel, films, similarLabels, now, base } = useAsked(page, data)
-  const lines = useLines(page, data, similarLabels)
-  const [peopleBox, setPeopleBox] = useState<HTMLElement | null>(null)
-  const [decadesBox, setDecadesBox] = useState<HTMLElement | null>(null)
-  const adjust = (
-    <Adjust
-      sliders={page.sliders}
-      tags={{ popular: page.popularTags, search: searchTagsFor }}
-      panel={panel}
-      lists={page.lists}
-      initial={sessionListState(asked)}
-      kind={page.kind}
-      onChange={onData}
-      show={fineRefused(refusal)}
-      fromStart
-      peopleIn={peopleBox}
-      decadesIn={{
-        box: decadesBox,
-        render: (binding) => <DecadeGroup asked={asked} {...binding} />,
-      }}
-      seenAndRating={
-        <SessionSeenAndRating
-          asked={asked}
-          seen={false}
-          child={{ people: page.people, attendees: page.attendees }}
-        />
-      }
-      constraints={
-        <>
-          <FineConstraints asked={asked} />
-          <SeriesOrder asked={asked} />
-        </>
-      }
-    />
-  )
+  const lines = useLines(page, data, similarLabels, {
+    panel: movedSteps(
+      withListSize(page.sliders, listSizeOf(data)),
+      panel.steps,
+    ),
+    tags: tagsSummary(panel.chips.chips),
+  })
+  const filters = useRequestFilters({
+    lists: page.lists,
+    initial: sessionListState(asked),
+    moods: data?.getAll('climas').map(String) ?? asked.moods ?? [],
+    onChange: onData,
+  })
   return (
     <>
-      <FirstSteps page={page} flow={flow} />
-      <LastSteps
-        page={page}
-        flow={flow}
-        films={films}
-        onPeopleBox={setPeopleBox}
-        onDecadesBox={setDecadesBox}
-      />
+      {filters.fields}
+      <FirstSteps page={page} flow={flow} filters={filters} films={films} />
+      <MiddleSteps page={page} flow={flow} filters={filters} panel={panel} />
+      <LastSteps page={page} flow={flow} panel={panel} data={data} />
       <Summary
         page={page}
         flow={flow}
         lines={lines}
-        adjust={adjust}
         save={<SaveProgram refusal={refusal} saved={programSaved} />}
       />
       <SaveBar asked={now} base={base} redoing={redoing} flow={flow} />

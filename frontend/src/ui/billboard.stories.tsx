@@ -73,8 +73,9 @@ const cardsUnderTheirMotivo = async (canvasElement: HTMLElement) => {
   await expect(within(hours!).queryByText(BILLBOARD.card.bet)).toBeNull()
 }
 
-/** The cover and the title open the film page, and the Ficha técnica
- * sits in "Mais sobre", with no fold of its own (#572, #1039). */
+/** The cover and the title are the film page's links, which open the
+ * film's sheet with the script (#1533); the card has no fold, and its
+ * "Fatos de cada um" opens the sheet on each Presente (#572, #1039). */
 const coverAndFicha = async (canvasElement: HTMLElement) => {
   const [first, second] = within(canvasElement).getAllByRole('article')
   const hours = within(first!)
@@ -95,47 +96,39 @@ const coverAndFicha = async (canvasElement: HTMLElement) => {
   await expect(
     hours.getByRole('img', { name: 'Classificação indicativa: 12 anos' }),
   ).toBeVisible()
-  const more = within(
-    hours.getByText(BILLBOARD.marks.more('film')).closest('details')!,
-  )
   await expect(
-    more.getByText('Brasil · português · Marta Lume, Caio Pena, Lia Torres'),
-  ).toBeInTheDocument()
-  await expect(more.getByText('Helena Prado')).toBeInTheDocument()
-  await expect(more.getByText('Nuno Brás')).toBeInTheDocument()
+    hours.getByRole('button', { name: /^Fatos de cada um sobre/ }),
+  ).toBeVisible()
   await expect(hours.queryByText('Ficha técnica')).toBeNull()
+  await expect(hours.queryByText(/^Mais sobre/)).toBeNull()
   // A film with nothing known has neither badge nor Ficha.
   const salt = within(second!)
   await expect(salt.queryByRole('img', { name: /Classificação/ })).toBeNull()
   await expect(salt.queryByText('Ficha técnica')).toBeNull()
 }
 
-/** Enviar and the summary sit in the bar at the foot, apart from the
- * acrescentar, and Enviar is off until the first mark (#934). */
+/** No Responder box, and the bar with Enviar at the foot only once
+ * something is marked (#1533). */
 const sendBar = async (canvasElement: HTMLElement) => {
   const canvas = within(canvasElement)
-  const bar = within(canvas.getByRole('region', { name: BILLBOARD.reply.bar }))
-  const box = canvas.getByRole('region', { name: BILLBOARD.reply.title })
-  const send = bar.getByRole('button', { name: BILLBOARD.reply.send })
+  await expect(canvas.queryByRole('region', { name: 'Responder' })).toBeNull()
   await expect(
-    within(box).queryByRole('button', { name: BILLBOARD.reply.send }),
+    canvas.queryByRole('region', { name: BILLBOARD.reply.bar }),
   ).toBeNull()
-  await expect(
-    box.compareDocumentPosition(
-      canvas.getByRole('region', { name: BILLBOARD.reply.bar }),
-    ) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
-  await expect(send).toBeDisabled()
-  await expect(bar.getByText(BILLBOARD.reply.hint)).toBeVisible()
   const swap = within(canvas.getAllByRole('article')[1]!).getByRole('button', {
     name: 'Trocar',
   })
   await userEvent.click(swap)
-  await expect(send).toBeEnabled()
+  const bar = within(canvas.getByRole('region', { name: BILLBOARD.reply.bar }))
+  await expect(
+    bar.getByRole('button', { name: BILLBOARD.reply.send }),
+  ).toBeEnabled()
   await expect(bar.getByText('1 trocado')).toBeVisible()
   // Unmarked again, so the mark kept in the browser reaches no other story.
   await userEvent.click(swap)
-  await expect(send).toBeDisabled()
+  await expect(
+    canvas.queryByRole('region', { name: BILLBOARD.reply.bar }),
+  ).toBeNull()
 }
 
 export const Page: Story = {
@@ -149,7 +142,7 @@ export const Page: Story = {
     await expect(
       canvas.getByRole('heading', { name: '1 As Horas Lentas' }),
     ).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Enviar' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Enviar' })).toBeNull()
   },
 }
 
@@ -226,24 +219,6 @@ export const AgainstOnlySection: Story = {
     )
     await expect(within(section).getByText('seu Letterboxd')).toBeVisible()
     await expect(canvas.queryByText(/gosta de Helena Prado/u)).toBeNull()
-  },
-}
-
-/** A step off the default: its line on top, which opens the Painel's
- * fold above Enviar (#495). With every step at the default, `Page` has no
- * line. */
-export const PanelOffDefault: Story = {
-  args: { billboard: { ...LOCAL, panel: { popularity: 4, era: 5 } } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const line = canvas.getByRole('link', { name: /^Painel:/ })
-    await expect(line).toHaveTextContent('Desconhecido · Bem clássico')
-    const fold = canvasElement.querySelector<HTMLDetailsElement>('#painel')!
-    await expect(fold.open).toBe(false)
-    await userEvent.click(line)
-    await expect(
-      canvas.getByRole('slider', { name: 'Conhecido ou Desconhecido' }),
-    ).toBeVisible()
   },
 }
 
@@ -423,10 +398,9 @@ export const WithChild: Story = {
 }
 
 /** Right after Enviar, in the app's shell on a 390×844 phone (#1351): the
- * Refeito, in the ok Notice's look, sits at the top of the Enviar bar,
- * never a second bar stacked on it (#1449), and goes as soon as she types
- * in the acrescentar. */
-export const RedoneInTheBar: Story = {
+ * Refeito, in the ok Notice's look; with nothing marked yet, no Enviar
+ * bar under it (#1533). */
+export const RedoneNothingMarked: Story = {
   args: { justSent: true },
   parameters: {
     layout: 'fullscreen',
@@ -454,16 +428,10 @@ export const RedoneInTheBar: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const bar = canvasElement.querySelector('[data-action-bar]') as Element
     const toast = canvasElement.querySelector('.ds-toast') as Element
     await expect(toast).toHaveTextContent(/^Refeito:/)
-    // Inside the bar, not floating over the page above it.
-    await expect(bar.contains(toast)).toBe(true)
-    await userEvent.type(
-      canvas.getByRole('textbox', { name: /Acrescentar/ }),
-      'c',
-    )
-    await expect(canvasElement.querySelector('.ds-toast')).toBeNull()
-    await userEvent.clear(canvas.getByRole('textbox', { name: /Acrescentar/ }))
+    await expect(
+      canvas.queryByRole('region', { name: BILLBOARD.reply.bar }),
+    ).toBeNull()
   },
 }

@@ -5,7 +5,7 @@ import type {
   RelatedFilm,
   WatchProviders,
 } from '@filmes/engine'
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import { titlePath } from '#/content/paths'
 import type { ShowDone } from '#/content/show-progress'
@@ -16,12 +16,9 @@ import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { shortDate } from './dates'
 import { ownSourceText } from './source-text'
-import {
-  FilmActions,
-  FilmActionStatus,
-  FilmLinks,
-  FilmTaste,
-} from './film-actions'
+import { EloGroups } from './billboard-evidence'
+import { declaredOf } from './film-declared'
+import { FilmActions, FilmActionStatus, FilmLinks } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
 import {
   fichaOf,
@@ -76,6 +73,10 @@ export type FilmViewProps = {
   address?: string
   /** Nobody is logged in (#1175): the way in where her part would be. */
   visitor?: boolean
+  /** Opened from a Session (#1534): the night's actions (`top`), right
+   * under the head, and each Presente's Evidência (`people`), after "Por
+   * que". */
+  session?: { top?: ReactNode; people?: ReactNode }
 }
 
 const factsOf = (page: FilmPage) =>
@@ -137,6 +138,7 @@ export function FilmView({
   heading = 'h1',
   address,
   visitor = false,
+  session,
 }: FilmViewProps) {
   const { viewer } = page
   return (
@@ -154,6 +156,7 @@ export function FilmView({
           title={page.title}
         />
       )}
+      {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>
           <OwnPart
@@ -175,12 +178,10 @@ export function FilmView({
             </p>
           )}
           {viewer && <WhyLines viewer={viewer} />}
+          {session?.people}
           {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
           {friends && <FriendsWatched friends={friends} kind={page.kind} />}
           {social && <FilmSocial social={social} kind={page.kind} />}
-          {viewer && (
-            <FilmTaste film={page.id} viewer={viewer} kind={page.kind} />
-          )}
           {page.series.map((series) => (
             <RelatedFilms
               key={series.id}
@@ -256,6 +257,7 @@ function ViewerPart({
         film={page.id}
         viewer={viewer}
         kind={page.kind}
+        notice={notice}
         status={
           <FilmActionStatus
             notice={notice}
@@ -285,6 +287,8 @@ function ViewerPart({
 /** Her Já visto (her Nota is over the scale), watchlist, Vetos, Declarados and Letterboxd
  * tags, as lines; her reviews are `Reviews`. */
 function viewerFacts(viewer: FilmPageViewer): string[] {
+  // The Declarado under her Nota is said there, with Editar (#1542).
+  const under = viewer.rating ? declaredOf(viewer) : null
   const tags = viewer.statements
     .filter((s) => s.kind === 'tag')
     .map((s) => s.text)
@@ -305,7 +309,7 @@ function viewerFacts(viewer: FilmPageViewer): string[] {
       : []),
     ...viewer.vetoes.map((v) => FILM_PAGE.veto(v.text, v.target)),
     ...viewer.statements
-      .filter((s) => s.kind === 'said')
+      .filter((s) => s.kind === 'said' && s.id !== under?.id)
       .map((s) => FILM_PAGE.statement(s.text)),
     ...(tags.length > 0 ? [FILM_PAGE.tags([...new Set(tags)])] : []),
   ]
@@ -339,15 +343,14 @@ const whyTitle = (viewer: FilmPageViewer) =>
     ? FILM_PAGE.whyNeutral
     : FILM_PAGE.why
 
-/** How many lines show before the fold (#1086): the strongest. */
-const SHOWN_LINES = 5
-
 function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
   return (
     <EvidenceLine
       strength={line.strength}
       against={line.against}
       source={ownSourceText(line.source)}
+      details={line.details}
+      sourceText={ownSourceText}
     >
       {line.text}
     </EvidenceLine>
@@ -358,15 +361,14 @@ const lineKey = (line: FilmPageViewer['lines'][number]) =>
   `${line.text}:${line.source ?? ''}`
 
 /** "Por que": her Nota prevista with how many back it, and every
- * Evidência line, or "sem fato". The strongest 5 show; the rest fold behind
- * "Mais N motivos", a `<details>` that opens without JavaScript (#1086):
- * every line is still there, as "Página do filme" (#472) asks. */
+ * Evidência line, or "sem fato", grouped by elo (#1591): the lines through
+ * no elo first, then "Elenco · 2" and the others, each folding its rest in
+ * a `<details>` that opens without JavaScript (#1086): every line is still
+ * there, as "Página do filme" (#472) asks. */
 function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
   const id = useId()
   const { lines } = viewer
   const title = whyTitle(viewer)
-  const shown = lines.slice(0, SHOWN_LINES)
-  const folded = lines.slice(SHOWN_LINES)
   return (
     <section
       id={SECTION_IDS.why}
@@ -389,35 +391,14 @@ function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
       {lines.length === 0 ? (
         <p className="text-body-m text-fg-2">{FILM_PAGE.withoutFact}</p>
       ) : (
-        <EvidenceKey />
-      )}
-      {lines.length > 0 && (
-        <ul aria-label={title} className="flex flex-col gap-3">
-          {shown.map((line) => (
-            <Line key={lineKey(line)} line={line} />
-          ))}
-        </ul>
-      )}
-      {folded.length > 0 && (
-        <details className="group flex flex-col">
-          <summary className="flex min-h-touch cursor-pointer list-none items-center gap-sm text-control-s text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
-            <span
-              aria-hidden
-              className="inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none"
-            >
-              ›
-            </span>
-            {FILM_PAGE.moreLines(folded.length)}
-          </summary>
-          <ul
-            aria-label={FILM_PAGE.moreLines(folded.length)}
-            className="mt-3 flex flex-col gap-3"
-          >
-            {folded.map((line) => (
-              <Line key={lineKey(line)} line={line} />
-            ))}
-          </ul>
-        </details>
+        <>
+          <EvidenceKey />
+          <EloGroups
+            lines={lines}
+            label={title}
+            render={(line) => <Line key={lineKey(line)} line={line} />}
+          />
+        </>
       )}
     </section>
   )

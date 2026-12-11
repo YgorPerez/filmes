@@ -78,8 +78,27 @@ export const BILLBOARD = {
   againstLegend: (kind: TitleKind = 'film') =>
     `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
   /** The Evidência every film of a section shares, said once under its
-   * title (#272). */
-  shared: 'Vale para todos desta seção',
+   * title (#272), folded behind one line (#1589). */
+  shared: 'Fatos de cada um',
+  sharedCount: (n: number) => `Fatos de cada um · ${n}`,
+  /** The lines of a film's sheet by elo (#1591): "Elenco · 2". */
+  elo: {
+    director: 'Direção',
+    series: 'Série',
+    creator: 'Criação',
+    writer: 'Roteiro',
+    cast: 'Elenco',
+    cinematography: 'Fotografia',
+    producer: 'Produção',
+    genre: 'Gênero',
+    tmdbCollection: 'Coleção',
+  },
+  eloCount: (label: string, n: number) => `${label} · ${n}`,
+  /** What an elo's fold keeps: "Mais 2 em elenco". */
+  eloMore: (n: number, label: string) =>
+    `Mais ${n} em ${label.toLocaleLowerCase('pt-BR')}`,
+  /** The lines through no elo, past the first few. */
+  more: (n: number) => `Mais ${plural(n, 'motivo', 'motivos')}`,
   /** Who has no Fato about any film of the section, said there once. */
   sharedWithoutFact: (names: string, kind: TitleKind = 'film') =>
     `${names}: sem fato sobre ${NOUN[kind].these}`,
@@ -172,6 +191,11 @@ export const BILLBOARD = {
       `nota de ${who} para ${NOUN[kind].the} ${n}, de 1 a 10`,
     note: (name: string | null) =>
       name === null ? 'Sua nota' : `Nota de ${name}`,
+    /** Over the scale while her Já vi has no Nota (#1542). */
+    needsRating: (who: string) =>
+      who === 'você'
+        ? 'Dê a sua nota: sem ela, o Já vi não vale.'
+        : `Dê a nota de ${who}: sem ela, o Já vi não vale.`,
     /** The Já vi note's field: "o que Iara achou (opcional)". */
     thought: (who: string) => `o que ${who} achou (opcional)`,
     thoughtLabel: (who: string, n: number, kind: TitleKind = 'film') =>
@@ -191,41 +215,20 @@ export const BILLBOARD = {
     seenCount: (n: number) => (n === 0 ? 'Já vi' : `Já vi · ${n}`),
     /** The Já vi sheet's title (#1409). */
     seenSheet: (title: string) => `Quem já viu ${title}?`,
-    /** The card's ⋯, for a screen reader (#1409). */
-    moreMenu: (title: string) => `Mais opções para ${title}`,
-    /** Under a pressed Nunca mais in the ⋯ (#1409). */
-    neverUndo: 'Toque de novo para desfazer.',
-    /** The ⋯'s way to the card's fold (#1409). */
-    starsOrComment: 'Dar estrelas ou comentar',
+    /** "Fatos de cada um" of a card, for a screen reader (#1533). */
+    factsOf: (title: string) => `Fatos de cada um sobre ${title}`,
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',
-    /** The fold under a card's Trocar and Já vi (#934): the synopsis, the
-     * Ficha, the trailer, where to watch, every reason and the other
-     * marks. */
-    more: (kind: TitleKind = 'film') =>
-      kind === 'show'
-        ? 'Mais sobre a série e opções'
-        : 'Mais sobre o filme e opções',
     commentLabel: (n: number, kind: TitleKind = 'film') =>
       `comentário sobre ${NOUN[kind].the} ${n}`,
   },
 
   reply: {
-    title: 'Responder',
     bar: 'O que você marcou',
-    addition: 'Acrescentar',
-    additionHint: 'contexto da noite ou gosto: “chegou a Ana”, “só 1h30”',
-    moods: 'Clima',
-    moodsHint: 'outro Clima refaz a lista inteira',
-    /** The fold the Clima chips sit in (#277). */
-    moodsOpen: 'Mudar o Clima (refaz a lista)',
     /** The Climas chosen, in bold in the bar: "Clima: leve, pra rir". */
     moodsChosen: (moods: readonly string[]) =>
       `Clima: ${moods.length > 0 ? moods.join(', ') : 'nenhum'}`,
-    /** The fold the Painel sits in (#495). */
-    panelOpen: 'Mexer no Painel (refaz a lista)',
-    panelHint: 'outro Painel refaz a lista inteira',
     /** The Painel chosen, in bold in the bar: "Painel: Desconhecido". */
     panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
@@ -267,8 +270,6 @@ export const BILLBOARD = {
     editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
-    kept: 'Suas marcas ficam salvas neste navegador até você enviar.',
-    noScript: 'Para enviar as marcações, ative o JavaScript.',
     /** What was marked, in a sentence: "2 trocados, 1 nunca mais e 1 já
      * visto" (#1409), "2 filmes com estrelas": each part a number and its
      * noun (#1449). Empty with nothing marked. */

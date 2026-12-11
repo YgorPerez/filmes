@@ -19,12 +19,17 @@ import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { parseMarks } from './billboard-marks'
 import { BILLBOARD } from './billboard.copy'
-import { APP_PICK } from './session-marks.copy'
 import { CHOSEN as CHOSEN_COPY } from './billboard-chosen.copy'
 
 const KEY = 'filmes-cartaz:2026-11-20-iara:v2'
 
-beforeEach(() => localStorage.clear())
+/** The card whose film's sheet is open, if any. */
+let sheetOf: number | null = null
+
+beforeEach(() => {
+  localStorage.clear()
+  sheetOf = null
+})
 afterEach(cleanup)
 
 const cards = () => screen.getAllByRole('article')
@@ -47,6 +52,23 @@ async function seenAs(
   if (card(n).queryByRole('dialog') === null)
     await user.click(card(n).getByRole('button', { name: /^Já vi( · \d+)?$/ }))
   return within(card(n).getByRole('dialog')).getByRole('button', { name })
+}
+/** Film `n`'s sheet (#1533), opened by its "Fatos de cada um" first; the
+ * marks that left the card (Nunca mais, the stars, reveria, Comentar) are
+ * on top of it. Another film's sheet closes first. */
+async function sheet(user: ReturnType<typeof userEvent.setup>, n: number) {
+  const open = () => screen.getByRole('dialog', { name: 'Filme' })
+  if (sheetOf !== null && sheetOf !== n) {
+    await user.click(within(open()).getByRole('button', { name: 'Fechar' }))
+    sheetOf = null
+  }
+  if (sheetOf === null) {
+    await user.click(
+      card(n).getByRole('button', { name: /^Fatos de cada um sobre/ }),
+    )
+    sheetOf = n
+  }
+  return within(open())
 }
 /** An element's text as the eye reads it, without the hints' popovers. */
 const visibleText = (element: HTMLElement) => {
@@ -158,16 +180,6 @@ describe('the Cartaz shows', () => {
 })
 
 describe('the Cartaz shows, the Aposta and the shelf label', () => {
-  it('the seal of the app’s first pick on that film only, with its words (#1001)', () => {
-    const films = MODEL.films.map((f, i) =>
-      i === 1 ? { ...f, appPick: true as const } : f,
-    )
-    render(<Billboard billboard={{ ...MODEL, films }} />)
-    expect(card(2).getByText(APP_PICK.seal)).toBeTruthy()
-    expect(card(2).getByText(APP_PICK.hint)).toBeTruthy()
-    expect(card(1).queryByText(APP_PICK.seal)).toBeNull()
-  })
-
   it('the request on the shelf label, the legend and, right after her send, what left', () => {
     const { unmount } = render(<Billboard billboard={MODEL} />)
     // Not sent from here: the line does not stay (#1092).
@@ -175,10 +187,10 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     unmount()
     render(<Billboard billboard={MODEL} justSent />)
     expect(
-      screen
-        .getByRole('img', { name: /^Vocês dois/ })
-        .getAttribute('aria-label'),
-    ).toBe('Vocês dois · até 2h05 · leve')
+      screen.getByRole('img', { name: /^até 2h05/ }).getAttribute('aria-label'),
+    ).toBe('até 2h05 · leve')
+    // Who came is the head's, never the label's (#1589).
+    expect(screen.queryByText('Vocês dois')).toBeNull()
     // Her note says only what the label does: said once (#1407).
     expect(screen.queryByText('algo leve pra hoje')).toBeNull()
     for (const level of ['forte', 'moderada', 'fraca'])
@@ -214,16 +226,6 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
   })
 
-  it('the toast goes as she types in the acrescentar (#1351)', () => {
-    render(<Billboard billboard={MODEL} justSent />)
-    expect(screen.getByRole('button', { name: 'Fechar aviso' })).toBeTruthy()
-    fireEvent.change(screen.getByRole('textbox', { name: /Acrescentar/ }), {
-      target: { value: 'c' },
-    })
-    expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
-    expect(screen.getAllByText(/^Refeito:/)).toHaveLength(1)
-  })
-
   it('the toast that closes with the focus in it hands the focus to the Refeito line (#1286)', () => {
     render(<Billboard billboard={MODEL} justSent />)
     expect(document.activeElement?.getAttribute('role')).toBe('status')
@@ -232,7 +234,9 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(document.activeElement).not.toBe(document.body)
     expect(document.activeElement?.textContent).toMatch(/^Refeito:/)
   })
+})
 
+describe('the Cartaz shows, the Aposta and the shelf label, second part', () => {
   it('a send that made no new version says no Refeito (#1286)', () => {
     render(<Billboard billboard={MODEL} justSent since={MODEL.version} />)
     expect(screen.queryByText(/^Refeito:/)).toBeNull()
@@ -247,8 +251,12 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
 })
 
 describe('the Cartaz shows, the header and the trailer', () => {
+  // An open Session's card keeps the synopsis, the Ficha and the trailer
+  // for the film's sheet (#1533): a told one shows them.
+  const told = { ...MODEL, open: false }
+
   it('the header: the w500 poster, the IMDb chip, the synopsis', () => {
-    render(<Billboard billboard={MODEL} />)
+    render(<Billboard billboard={told} />)
     const horas = card(1)
     expect(
       horas
@@ -306,7 +314,7 @@ describe('the Cartaz shows, the header and the trailer', () => {
     render(
       <Billboard
         billboard={{
-          ...MODEL,
+          ...told,
           films: [
             horas!,
             { ...sal!, synopsis: english, synopsisLanguage: 'en' },
@@ -323,7 +331,7 @@ describe('the Cartaz shows, the header and the trailer', () => {
   })
 
   it('the trailer: a button that plays it in place and a link to YouTube, only when the film has one (#636)', () => {
-    render(<Billboard billboard={MODEL} />)
+    render(<Billboard billboard={told} />)
     expect(card(1).queryByRole('link', { name: 'trailer' })).toBeNull()
     expect(
       card(1)
@@ -397,7 +405,9 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     )
     expect(within(without!).queryByLabelText(/Força/)).toBeNull()
   })
+})
 
+describe('the Cartaz shows, shared Evidence and the Nota prevista, second part', () => {
   it('the Nota prevista of each Presente who has one, in a line under "Por que", with the neighbours in the hint of her name', () => {
     const [hours] = MODEL.films
     const film = {
@@ -604,11 +614,21 @@ describe('the Cartaz shows, section lines', () => {
     )
     const together = screen.getByRole('list', { name: BILLBOARD.shared })
     expect(together.textContent).toContain(shared.text)
+    // Folded behind one line that opens it (#1589).
+    expect(together.closest('details')?.open).toBe(false)
+    expect(screen.getByText(BILLBOARD.sharedCount(1))).toBeTruthy()
+    expect(screen.queryByText('Vale para todos desta seção')).toBeNull()
     expect(card(1).queryByText(shared.text)).toBeNull()
+    // The section's title gives its reason: no "motivo para" block on a
+    // card with none of its own (#1589).
+    expect(card(1).queryByText(/^motivo para/)).toBeNull()
+    expect(card(1).queryByText(BILLBOARD.card.why)).toBeNull()
     expect(card(2).getByText('deu 10 de 10 a Maré Baixa')).toBeTruthy()
     expect(card(1).queryByRole('list', { name: 'Filme escolhido' })).toBeNull()
   })
+})
 
+describe('the Cartaz shows, section lines, second part', () => {
   it('a card whose own line only weighs against repeats its Motivo’s reason (#346)', () => {
     const [hours, salt] = MODEL.films
     const shared = hours!.lines[0]!
@@ -703,23 +723,19 @@ describe('the marks', () => {
       'lindo · demais',
     )
     await user.click(card(2).getByRole('button', { name: 'Trocar' }))
-    await user.click(card(2).getByRole('button', { name: '4 de 5' }))
-    await user.click(card(2).getByRole('button', { name: 'Comentar' }))
-    await user.type(
-      screen.getByLabelText('comentário sobre o filme 2'),
-      'longo',
-    )
-    await user.type(screen.getByLabelText(/Acrescentar/), 'chegou a Ana')
+    const two = await sheet(user, 2)
+    await user.click(two.getByRole('button', { name: '4 de 5' }))
+    await user.click(two.getByRole('button', { name: 'Comentar' }))
+    await user.type(two.getByLabelText('comentário sobre o filme 2'), 'longo')
 
     expect(text()).toBe(
       '#cartaz 2026-11-20-iara v2\n' +
-        'acrescentar: chegou a Ana\n' +
         '1 tt9000104 · já vi: iara=8 · achou iara: lindo - demais\n' +
         '2 tt9000105 · trocar · estrelas: 4 · comentário: longo\n',
     )
     expect(
       screen.getByText(
-        '1 trocado, 1 já visto, 1 filme com estrelas, 1 comentário e 1 acréscimo ao pedido',
+        '1 trocado, 1 já visto, 1 filme com estrelas e 1 comentário',
       ),
     ).toBeTruthy()
     // Trocar stamps the poster.
@@ -727,46 +743,30 @@ describe('the marks', () => {
   })
 })
 
-describe('Já vi, mas reveria (#401)', () => {
-  const unseen = { ...MODEL, request: { ...MODEL.request, unseen: true } }
-  const open = (n: number) =>
-    userEvent.click(
-      card(n).getByRole('button', { name: 'Já vi, mas reveria…' }),
-    )
-
-  it('goes in the text, takes no Trocar and replaces that Presente’s Já vi', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={unseen} action="/x" />)
-    await user.click(await seenAs(user, 1, 'Iara'))
-    expect(text()).toContain('1 tt9000104 · já vi: iara · trocar: já vi\n')
-
-    await open(1)
-    await user.click(card(1).getByRole('button', { name: 'Iara reveria' }))
-    expect(text()).toBe(
-      '#cartaz 2026-11-20-iara v2\n1 tt9000104 · reveria: iara\n',
-    )
-    expect(pressed(card(1).getByRole('button', { name: 'Trocar' }))).toBe(false)
-    expect(screen.getByText('1 Reveria')).toBeTruthy()
-
-    await user.click(await seenAs(user, 1, 'Iara'))
-    expect(text()).toContain('1 tt9000104 · já vi: iara · trocar: já vi\n')
-    expect(text()).not.toContain('reveria')
-  })
-})
-
 describe('the marks, Trocar marked for them', () => {
   const unseen = { ...MODEL, request: { ...MODEL.request, unseen: true } }
   const swap = (n: number) => card(n).getByRole('button', { name: 'Trocar' })
+  /** A star of film `n`, in its sheet. */
+  const star = async (
+    user: ReturnType<typeof userEvent.setup>,
+    n: number,
+    name: string,
+  ) => (await sheet(user, n)).getByRole('button', { name })
 
-  it('with "Só filmes que ninguém viu", a Já vi marks the Trocar, says why, and the Dono can take it off', async () => {
+  it('with "Só filmes que ninguém viu", a Já vi with its Nota marks the Trocar, says why, and the Dono can take it off', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={unseen} action="/x" />)
     await user.click(await seenAs(user, 1, 'Iara'))
+    // Without a number nothing is marked (#1542).
+    expect(pressed(swap(1))).toBe(false)
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+    await user.click(rating('Iara', 1, '6'))
     expect(pressed(swap(1))).toBe(true)
     expect(card(1).getByText('Trocar marcado: Iara já viu')).toBeTruthy()
-    expect(text()).toContain('1 tt9000104 · já vi: iara · trocar: já vi\n')
+    expect(text()).toContain('1 tt9000104 · já vi: iara=6 · trocar: já vi\n')
 
     await user.click(await seenAs(user, 1, 'Você'))
+    await user.click(rating('você', 1, '8'))
     expect(
       card(1).getByText('Trocar marcado: você e Iara já viram'),
     ).toBeTruthy()
@@ -774,7 +774,7 @@ describe('the marks, Trocar marked for them', () => {
     await user.click(swap(1))
     expect(pressed(swap(1))).toBe(false)
     expect(card(1).queryByText(/^Trocar marcado/)).toBeNull()
-    expect(text()).toContain('1 tt9000104 · já vi: todos\n')
+    expect(text()).toContain('1 tt9000104 · já vi: bruno=8, iara=6\n')
   })
 
   it('without it, a Já vi leaves the Trocar alone', async () => {
@@ -797,20 +797,20 @@ describe('the marks, Trocar marked for them', () => {
   it('1 to 3 stars mark the Trocar; 4 or more, or none, take it off again', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(card(1).getByRole('button', { name: '2 de 5' }))
+    await user.click(await star(user, 1, '2 de 5'))
     expect(pressed(swap(1))).toBe(true)
     expect(card(1).getByText('Trocar marcado: 2 estrelas')).toBeTruthy()
     expect(text()).toContain('1 tt9000104 · trocar · estrelas: 2\n')
 
-    await user.click(card(1).getByRole('button', { name: '1 de 5' }))
+    await user.click(await star(user, 1, '1 de 5'))
     expect(card(1).getByText('Trocar marcado: 1 estrela')).toBeTruthy()
 
-    await user.click(card(1).getByRole('button', { name: '4 de 5' }))
+    await user.click(await star(user, 1, '4 de 5'))
     expect(pressed(swap(1))).toBe(false)
     expect(card(1).queryByText(/^Trocar marcado/)).toBeNull()
 
-    await user.click(card(1).getByRole('button', { name: '3 de 5' }))
-    await user.click(card(1).getByRole('button', { name: '3 de 5' }))
+    await user.click(await star(user, 1, '3 de 5'))
+    await user.click(await star(user, 1, '3 de 5'))
     expect(pressed(swap(1))).toBe(false)
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
   })
@@ -819,109 +819,47 @@ describe('the marks, Trocar marked for them', () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
     await user.click(swap(1))
-    await user.click(card(1).getByRole('button', { name: '2 de 5' }))
+    await user.click(await star(user, 1, '2 de 5'))
     expect(card(1).queryByText(/^Trocar marcado/)).toBeNull()
-    await user.click(card(1).getByRole('button', { name: '5 de 5' }))
+    await user.click(await star(user, 1, '5 de 5'))
     expect(pressed(swap(1))).toBe(true)
   })
 
   it('a Trocar taken off by hand comes back with a new reason', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={unseen} action="/x" />)
-    await user.click(card(1).getByRole('button', { name: '2 de 5' }))
+    await user.click(await star(user, 1, '2 de 5'))
     await user.click(swap(1))
-    await user.click(card(1).getByRole('button', { name: '3 de 5' }))
+    await user.click(await star(user, 1, '3 de 5'))
     expect(pressed(swap(1))).toBe(false)
     await user.click(await seenAs(user, 1, 'Iara'))
+    await user.click(rating('Iara', 1, '7'))
     expect(pressed(swap(1))).toBe(false)
-    await user.click(card(1).getByRole('button', { name: '3 de 5' }))
+    await user.click(await star(user, 1, '3 de 5'))
     expect(pressed(swap(1))).toBe(true)
     expect(card(1).getByText('Trocar marcado: Iara já viu')).toBeTruthy()
   })
 })
 
-describe('the marks, Nunca mais (#400)', () => {
-  const swap = (n: number) => card(n).getByRole('button', { name: 'Trocar' })
-  /** The first item of the card's ⋯ (#1409), the ⋯ opened first. */
-  const never = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
-    const menu = card(n).getByLabelText(/^Mais opções para /)
-    if (!menu.closest('details')?.open) await user.click(menu)
-    return card(n).getByRole('button', { name: /^Nunca mais/ })
-  }
-
-  it('marks the Trocar, says why and goes in the text in its place', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    // The Veto is said before the tap (#1043).
-    await never(user, 2)
-    expect(card(2).getByText(/^Grava um Veto/)).toBeTruthy()
-    await user.click(await never(user, 2))
-    expect(pressed(await never(user, 2))).toBe(true)
-    expect(card(2).queryByText(/^Grava um Veto/)).toBeNull()
-    expect(pressed(swap(2))).toBe(true)
-    expect(card(2).getByText(/^Trocar marcado: nunca mais/)).toBeTruthy()
-    expect(text()).toBe(
-      '#cartaz 2026-11-20-iara v2\n2 tt9000105 · nunca mais\n',
-    )
-    // The bar's count (#1409).
-    expect(screen.getByText('1 nunca mais')).toBeTruthy()
-
-    await user.click(await never(user, 2))
-    expect(pressed(swap(2))).toBe(false)
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
-  })
-
-  it('taking the Trocar off takes the Nunca mais off too', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(await never(user, 2))
-    await user.click(swap(2))
-    expect(pressed(await never(user, 2))).toBe(false)
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
-  })
-})
-
 describe('the Painel on the Cartaz (#495)', () => {
-  const slider = (name: RegExp) => screen.getByRole('slider', { name })
   const summary = () => screen.queryByRole('link', { name: /^Painel:/ })
 
-  it('a step off the default puts the line on top, and a slider moved goes in the text', () => {
+  it('has no slider nor line: the Painel is in the page’s ⋯, and Editar o pedido changes it (#1533)', () => {
     render(
       <Billboard
         billboard={{ ...MODEL, panel: { popularity: 4 } }}
         action="/x"
       />,
     )
-    // Named, so it reads as a setting (#966).
-    expect(summary()?.textContent).toBe('Painel: Desconhecido')
-    expect(slider(/Conhecido ou Desconhecido/)).toHaveProperty('value', '4')
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
-
-    fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '5' } })
-    expect(text()).toBe(
-      '#cartaz 2026-11-20-iara v2\npainel: popularity 4, era 5\n',
-    )
-    expect(summary()?.textContent).toBe('Painel: Desconhecido · Bem clássico')
-    // The bar says the Painel in bold, since it redoes the whole list.
-    expect(
-      screen
-        .getAllByText('Painel: Desconhecido · Bem clássico')
-        .map((node) => node.tagName),
-    ).toContain('STRONG')
-
-    // Every slider back to its default is another Painel too.
-    fireEvent.change(slider(/Conhecido ou Desconhecido/), {
-      target: { value: '3' },
-    })
-    fireEvent.change(slider(/Novo ou Clássico/), { target: { value: '3' } })
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: padrão\n')
     expect(summary()).toBeNull()
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
   })
 
-  it('the moved Painel comes back after a reload', () => {
+  it('a Painel saved before #1533 does not come back on a reload: nothing on the page would show it (#1542)', () => {
     localStorage.setItem(KEY, JSON.stringify({ panel: { era: 5, volume: 2 } }))
     render(<Billboard billboard={MODEL} action="/x" />)
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\npainel: era 5\n')
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
   })
 
   it('a closed Session shows no Painel', () => {
@@ -937,110 +875,34 @@ describe('the Painel on the Cartaz (#495)', () => {
 })
 
 describe('the marks, Climas and Todos', () => {
-  it('the Clima chips start at the version’s and ask for another in the text', async () => {
-    const user = userEvent.setup()
+  it('has no Responder box: no acrescentar, no Clima chips (#1533)', () => {
     render(<Billboard billboard={MODEL} action="/x" />)
-    const chip = (name: string) =>
-      within(screen.getByRole('group', { name: /^Clima/ })).getByRole(
-        'checkbox',
-        { name },
-      )
-    expect(chip('leve')).toHaveProperty('checked', true)
-    expect(chip('pra rir')).toHaveProperty('checked', false)
-
-    await user.click(chip('tenso'))
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\nclima: leve, tenso\n')
-    // The bar says the Clima in bold, since it redoes the whole list.
-    expect(screen.getByText('Clima: leve, tenso').tagName).toBe('STRONG')
-
-    await user.click(chip('leve'))
-    await user.click(chip('tenso'))
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\nclima: nenhum\n')
-
-    // Back to the version's: nothing to ask.
-    await user.click(chip('leve'))
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+    expect(screen.queryByRole('region', { name: 'Responder' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: /Acrescentar/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: /^Clima/ })).toBeNull()
+    expect(screen.queryByText(/ficam salvas neste navegador/)).toBeNull()
   })
 
-  it('Todos marks every Presente and stamps Já vi; the same Nota again takes it off', async () => {
+  it('Todos opens every Presente’s Nota; each Já vi counts with its Nota, and the same Nota again takes it off (#1542)', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
     await user.click(await seenAs(user, 1, 'Todos'))
     expect(pressed(await seenAs(user, 1, 'Você'))).toBe(true)
-    // The stamp: the row's "Já vi ▾" counts who is marked (#1409).
+    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
+    await user.click(rating('você', 1, '9'))
+    expect(text()).toContain('1 tt9000104 · já vi: bruno=9\n')
+    await user.click(rating('Iara', 1, '7'))
+    expect(text()).toContain('1 tt9000104 · já vi: bruno=9, iara=7\n')
+    // The stamp, once a Já vi has its Nota.
     expect(card(1).getAllByText(BILLBOARD.card.seenStamp)).toHaveLength(1)
-    expect(text()).toContain('1 tt9000104 · já vi: todos\n')
     await user.click(rating('você', 1, '9'))
-    expect(text()).toContain('1 tt9000104 · já vi: bruno=9, iara\n')
-    await user.click(rating('você', 1, '9'))
-    expect(text()).toContain('1 tt9000104 · já vi: todos\n')
+    expect(text()).toContain('1 tt9000104 · já vi: iara=7\n')
     await user.click(await seenAs(user, 1, 'Você'))
-    expect(text()).toContain('1 tt9000104 · já vi: iara\n')
+    expect(text()).toContain('1 tt9000104 · já vi: iara=7\n')
     expect(screen.queryByLabelText(/nota de você/)).toBeNull()
     await user.click(await seenAs(user, 1, 'Todos'))
     await user.click(await seenAs(user, 1, 'Todos'))
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
-  })
-})
-
-describe('the marks, comments and stars', () => {
-  it('the comment opens from Comentar, focused, and stays open with text', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(screen.queryByLabelText('comentário sobre o filme 1')).toBeNull()
-    const open = card(1).getByRole('button', { name: 'Comentar' })
-    expect(open.getAttribute('aria-expanded')).toBe('false')
-    await user.click(open)
-    const box = screen.getByLabelText('comentário sobre o filme 1')
-    expect(document.activeElement).toBe(box)
-    await user.type(box, 'curto')
-    expect(text()).toContain('1 tt9000104 · comentário: curto\n')
-    expect(card(1).queryByRole('button', { name: 'Comentar' })).toBeNull()
-  })
-
-  it('the same star again takes the stars off', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    const three = card(1).getByRole('button', { name: '3 de 5' })
-    await user.click(three)
-    expect(three.getAttribute('aria-pressed')).toBe('true')
-    await user.click(three)
-    expect(three.getAttribute('aria-pressed')).toBe('false')
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
-  })
-})
-
-describe('the marks, what the card keeps of them (#272)', () => {
-  it('a Já vi of one Presente stamps who saw it on the case', async () => {
-    const user = userEvent.setup()
-    render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(await seenAs(user, 1, 'Iara'))
-    expect(
-      card(1).getByText(BILLBOARD.card.seenStampWho(['Iara'])),
-    ).toBeTruthy()
-  })
-
-  it('the stars of an earlier version fill the controls, never a second row (#272)', async () => {
-    const user = userEvent.setup()
-    const [hours, salt] = MODEL.films
-    render(
-      <Billboard
-        billboard={{
-          ...MODEL,
-          films: [
-            { ...hours!, notes: { stars: 4, comments: ['lindo'] } },
-            salt!,
-          ],
-        }}
-        action="/x"
-      />,
-    )
-    expect(pressed(card(1).getByRole('button', { name: '4 de 5' }))).toBe(true)
-    expect(card(1).queryByRole('img', { name: /estrelas/u })).toBeNull()
-    expect(card(1).getByText(BILLBOARD.card.notesComments)).toBeTruthy()
-    expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
-    await user.click(card(1).getByRole('button', { name: '5 de 5' }))
-    expect(text()).toContain('1 tt9000104 · estrelas: 5\n')
   })
 })
 
@@ -1119,7 +981,7 @@ describe('Enviar, the status and the bar', () => {
     expect(onEdit).toHaveBeenCalled()
   })
 
-  it('with nothing marked, sends nothing (#934: Enviar is off)', async () => {
+  it('shows only once something is marked (#1533)', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn<(event: FormEvent<HTMLFormElement>) => void>()
     render(
@@ -1128,7 +990,21 @@ describe('Enviar, the status and the bar', () => {
         post={{ onSubmit, busy: false, sending: false }}
       />,
     )
-    await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
+    expect(
+      screen.queryByRole('region', { name: BILLBOARD.reply.bar }),
+    ).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: BILLBOARD.reply.send }),
+    ).toBeNull()
+    const swap = card(1).getByRole('button', { name: 'Trocar' })
+    await user.click(swap)
+    expect(
+      screen.getByRole('button', { name: BILLBOARD.reply.send }),
+    ).toBeTruthy()
+    await user.click(swap)
+    expect(
+      screen.queryByRole('region', { name: BILLBOARD.reply.bar }),
+    ).toBeNull()
     expect(onSubmit).not.toHaveBeenCalled()
   })
 })
@@ -1158,7 +1034,9 @@ describe('while the reply runs (#1084)', () => {
     const { rerender } = render(
       <Billboard billboard={MODEL} post={post(false)} />,
     )
-    await user.click(card(2).getByRole('button', { name: '5 de 5' }))
+    await user.click(
+      (await sheet(user, 2)).getByRole('button', { name: '5 de 5' }),
+    )
     rerender(<Billboard billboard={MODEL} post={post(true)} />)
     expect(bar().queryByText(BILLBOARD.reply.redoing)).toBeNull()
   })
@@ -1171,10 +1049,6 @@ describe('the marks kept in the browser', () => {
     await user.click(await seenAs(user, 1, 'Iara'))
     await user.click(rating('Iara', 1, '8'))
     await user.click(card(2).getByRole('button', { name: 'Trocar' }))
-    await user.type(screen.getByLabelText(/Acrescentar/), 'chegou a Ana')
-    expect(
-      screen.getByText(BILLBOARD.reply.kept).getAttribute('aria-hidden'),
-    ).toBeNull()
     expect(Object.keys(localStorage)).toEqual([KEY])
     const before = text()
     cleanup()
@@ -1192,12 +1066,17 @@ describe('the marks kept in the browser', () => {
   it('a Trocar the stars marked comes back with its reason', async () => {
     const user = userEvent.setup()
     render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(card(1).getByRole('button', { name: '2 de 5' }))
+    await user.click(
+      (await sheet(user, 1)).getByRole('button', { name: '2 de 5' }),
+    )
     cleanup()
+    sheetOf = null
 
     render(<Billboard billboard={MODEL} action="/x" />)
     expect(card(1).getByText('Trocar marcado: 2 estrelas')).toBeTruthy()
-    await user.click(card(1).getByRole('button', { name: '5 de 5' }))
+    await user.click(
+      (await sheet(user, 1)).getByRole('button', { name: '5 de 5' }),
+    )
     expect(pressed(card(1).getByRole('button', { name: 'Trocar' }))).toBe(false)
   })
 
@@ -1207,15 +1086,9 @@ describe('the marks kept in the browser', () => {
     expect(localStorage.getItem(KEY)).toBeNull()
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
   })
+})
 
-  it('the server holds the keeping line in place, unseen, until the page hydrates (#984)', () => {
-    const html = renderToString(<Billboard billboard={MODEL} action="/x" />)
-    const box = document.createElement('div')
-    box.innerHTML = html
-    const line = within(box).getByText(BILLBOARD.reply.kept)
-    expect(line.classList.contains('invisible')).toBe(true)
-  })
-
+describe('the marks kept in the browser, second part', () => {
   it('without storage, the Cartaz works and says nothing about keeping', async () => {
     const user = userEvent.setup()
     const blocked = vi
@@ -1223,14 +1096,13 @@ describe('the marks kept in the browser', () => {
       .mockImplementation(() => {
         throw new Error('bloqueado')
       })
-    render(<Billboard billboard={MODEL} action="/x" />)
-    await user.click(card(1).getByRole('button', { name: 'Trocar' }))
-    expect(text()).toContain('1 tt9000104 · trocar')
-    // Its room stays, unread, so nothing below it moves (#1054).
-    expect(
-      screen.getByText(BILLBOARD.reply.kept).getAttribute('aria-hidden'),
-    ).toBe('true')
-    blocked.mockRestore()
+    try {
+      render(<Billboard billboard={MODEL} action="/x" />)
+      await user.click(card(1).getByRole('button', { name: 'Trocar' }))
+      expect(text()).toContain('1 tt9000104 · trocar')
+    } finally {
+      blocked.mockRestore()
+    }
   })
 
   it('a full storage goes on without keeping', async () => {
@@ -1303,7 +1175,9 @@ describe('parseMarks', () => {
       },
     })
   })
+})
 
+describe('parseMarks, second part', () => {
   it('keeps the chosen Climas that are chips of the Cartaz, in their order', () => {
     const marks = (moods: unknown) =>
       parseMarks(store(JSON.stringify({ moods, films: {} })), MODEL).moods
@@ -1375,6 +1249,8 @@ describe('the Cartaz, what weighs against a film (#272)', () => {
     const user = userEvent.setup()
     render(<Billboard billboard={seen} action="/x" />)
     await user.click(await seenAs(user, 1, 'Iara'))
+    // A Já vi counts with its Nota (#1542).
+    await user.click(rating('Iara', 1, '8'))
     // The stamp (the row's "Já vi ▾" counts who is marked, #1409); both
     // saw it, so no initials.
     expect(card(1).getAllByText(BILLBOARD.card.seenStamp)).toHaveLength(1)
