@@ -342,7 +342,7 @@ function RateLink({ search }: { search: GallerySearch }) {
   return (
     <a
       href={ratingModeHref(filters, RATING_MODE_PATH)}
-      className={buttonClass({ variant: 'quiet', className: 'ml-auto' })}
+      className="inline-flex min-h-11 items-center text-control-s text-brand-ink underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       {GALLERY.rate}
     </a>
@@ -474,13 +474,15 @@ function Results({
   return (
     <section aria-label={words.list} className="flex min-w-0 flex-col gap-4">
       <PeopleRow people={gallery.people} />
-      {/* The count and Ordenar on one line (#1558), the chips' row above
-          kept to the filters. Positioned: on the phone, Ordenar's menu
-          spans this line. */}
+      {/* The count, Dar notas beside it (#1594), and Ordenar at the end
+          of the line (#1558), the chips' row above kept to the filters.
+          Positioned: on the phone, Ordenar's menu spans this line. */}
       <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1">
         <CountBar gallery={gallery} search={search} />
-        <GallerySortMenu search={search} go={go} />
         <RateLink search={search} />
+        <div className="ml-auto">
+          <GallerySortMenu search={search} go={go} end />
+        </div>
       </div>
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (

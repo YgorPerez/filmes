@@ -355,8 +355,13 @@ function chipLabel(
 const otherChips = (
   search: GallerySearch,
   topRated: number,
+  quick: boolean,
 ): ReadonlyArray<OtherFilterChip<GallerySearch>> =>
-  OTHER_FILTERS.filter((key) => search[key] !== undefined).map((key) => {
+  OTHER_FILTERS.filter(
+    // Explorar's Já vi toggle says it in the row already (#1594): a chip
+    // too showed the same filter twice.
+    (key) => search[key] !== undefined && !(quick && key === 'visto'),
+  ).map((key) => {
     const { [key]: _gone, ...without } = search
     return {
       key,
@@ -387,8 +392,10 @@ function moreOn(search: GallerySearch): number {
  * sideways (#1558), so the first posters come up; from 560px it wraps.
  * The scroller is not positioned: a chip's menu, absolute, takes the
  * outer box as its containing block, so the scroller never clips it.
- * Without the script (`wrap`), it wraps everywhere: the plain form opens
- * under its disclosure, in the row. */
+ * On the phone the right edge fades into the canvas (#1594), so a chip
+ * cut there reads as more to scroll, and the row's end leaves room for
+ * the fade. Without the script (`wrap`), it wraps everywhere: the plain
+ * form opens under its disclosure, in the row. */
 const QuickRow = ({
   children,
   wrap = false,
@@ -402,11 +409,18 @@ const QuickRow = ({
         'flex items-start gap-2 py-2',
         wrap
           ? 'flex-wrap'
-          : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
+          : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:pr-10 max-[559px]:pl-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
       )}
     >
       {children}
     </div>
+    {!wrap && (
+      <div
+        aria-hidden="true"
+        data-edge-fade=""
+        className="pointer-events-none absolute inset-y-0 -right-4 z-[1] w-10 bg-linear-to-l from-canvas to-transparent min-[560px]:hidden"
+      />
+    )}
   </div>
 )
 
@@ -573,7 +587,7 @@ export function GalleryFilterBar({
       onFound={learn}
       noun={noun}
       on={filtersOn}
-      others={(applied) => otherChips(applied, options.topRated.size)}
+      others={(applied) => otherChips(applied, options.topRated.size, quick)}
       extra={(draft, set) => (
         <>
           <Extras search={draft} set={set} marks={flags} />
