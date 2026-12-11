@@ -12,11 +12,15 @@ export const GALLERY_RATING = {
   title: 'Dar notas',
   /** The shelf that opens the Sagas picker (#1508). */
   sagas: 'Sagas',
-  lead: 'Os filmes mais votados que ainda não foram vistos. Escolha uma capa e dê a nota.',
+  /** The grid's lead, whatever the filters and the order (#1558). */
+  lead: 'Escolha uma capa e dê a nota.',
+  /** The Sagas shelf's lead (#1558). */
+  sagasLead: 'Escolha uma saga e marque o que você viu.',
   /** Only where there is a keyboard, and not at a phone's width (#922, #968). */
   keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
-  as: (name: string, self: boolean) =>
-    self ? 'Avaliando o seu gosto' : `Avaliando como ${name}`,
+  /** Whose taste, for another Pessoa; her own page is just "Dar notas"
+   * (#1558): "Avaliando o seu gosto" read as a judgment of her taste. */
+  as: (name: string, self: boolean) => (self ? null : `Avaliando como ${name}`),
   /** The count and the goal as every screen says them (#923): the written
    * Notas, and apart the ones that wait for Pronto (#968). */
   progress: (rated: number, needed: number, self: boolean, waiting = 0) =>

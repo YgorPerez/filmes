@@ -592,7 +592,7 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   await page.goto('/meu-gosto/notas')
   await expect(page).toHaveURL(/\/galeria\/avaliar$/)
   const grid = page.getByRole('list', { name: 'Filmes' })
-  const strip = page.getByRole('group', { name: /^Nota de / })
+  const strip = page.getByRole('dialog', { name: /^Nota de / })
   const rate = async (film: string, rating: number) => {
     const cover = grid.getByRole('button', { name: film })
     await expect(async () => {

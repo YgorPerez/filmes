@@ -77,12 +77,12 @@ describe('the Motivo of each film, in the Session file', () => {
 
     expect(reasons).toEqual([
       { kind: 'entity', name: 'Rui Tavares', people: ['bruno', 'iara'] },
+      { kind: 'film', name: 'Fronteira (2008)', people: ['bruno', 'iara'] },
       {
-        kind: 'entity',
-        name: 'Trilogia da Fronteira',
+        kind: 'film',
+        name: 'O Farol de Areia (2012)',
         people: ['bruno', 'iara'],
       },
-      { kind: 'film', name: 'Fronteira (2008)', people: ['bruno', 'iara'] },
       {
         kind: 'film',
         name: 'O Farol de Areia (2012)',
@@ -216,15 +216,13 @@ describe('the Cartaz by Motivo', () => {
 
     expect(sections(model)).toEqual([
       ['Porque você e Iara gostam de Rui Tavares', false, [1]],
-      ['Porque você e Iara gostam de Trilogia da Fronteira', false, [2]],
-      ['Porque você e Iara gostaram de Fronteira (2008)', false, [3]],
+      ['Porque você e Iara gostaram de Fronteira (2008)', false, [2]],
       // Iara's 6 of 10 is no Nota she liked: the title names only who did
       // (#272).
-      ['Porque você gostou de O Farol de Areia (2012)', false, [4]],
+      ['Porque você gostou de O Farol de Areia (2012)', false, [3, 4]],
       ['Aposta', false, [5]],
     ])
     expect(model.sections.map((s) => s.kind)).toEqual([
-      'entity',
       'entity',
       'film',
       'film',
@@ -233,8 +231,9 @@ describe('the Cartaz by Motivo', () => {
   })
 
   test('order and size stay: a Motivo that comes back after another opens a section again', async () => {
-    // Eleven films: O Farol de Areia comes back last (#440 moved Bruno's
-    // Já vistos, Helena Prado's among them, out of the first five).
+    // Eleven films: O Farol de Areia and Helena Prado come back (#440
+    // moved Bruno's Já vistos, Helena Prado's among them, out of the first
+    // five).
     const fixture = useFixture()
     const session = await recommend(fixture, { attendees: ['dono'], count: 11 })
 
@@ -245,18 +244,18 @@ describe('the Cartaz by Motivo', () => {
     expect(sections(model)).toEqual([
       ['Porque você gosta de Helena Prado', false, [1]],
       ['Porque você gosta de Otávio Lins', false, [2]],
-      ['Porque você gosta de Rui Tavares', false, [3]],
-      ['Porque você gostou de O Farol de Areia (2012)', false, [4]],
+      ['Porque você gostou de O Farol de Areia (2012)', false, [3]],
+      ['Porque você gosta de Rui Tavares', false, [4]],
       ['Aposta', false, [5]],
       ['Porque você gosta de Marta Quintal', false, [6]],
+      ['Porque você gostou de Fronteira (2008)', false, [7]],
       // Sal e Ferrugem shares no IMDb genre with Bruno's Helena dramas: her
       // link is weak there (#535), and it comes after the others.
-      ['Porque você gosta de Helena Prado', true, [7]],
+      ['Porque você gosta de Helena Prado', true, [8]],
       // A screenplay link is capped at moderate: no "gosta de" (#1088).
-      ['Escrito por Ana Ruiz', false, [8]],
-      ['Porque você gosta de Trilogia da Fronteira', false, [9]],
-      ['Porque você gostou de Fronteira (2008)', false, [10]],
-      ['Porque você gostou de O Farol de Areia (2012)', true, [11]],
+      ['Escrito por Ana Ruiz', false, [9]],
+      ['Porque você gostou de O Farol de Areia (2012)', true, [10]],
+      ['Porque você gosta de Trilogia da Fronteira', false, [11]],
     ])
     expect(model.sections.flatMap((s) => s.films)).toEqual(
       model.films.map((f) => f.id),
@@ -267,7 +266,7 @@ describe('the Cartaz by Motivo', () => {
 describe('the Cartaz by Motivo', () => {
   test('the shown films are grouped in the order the Dono sees them', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'], count: 7 })
+    const session = await recommend(fixture, { attendees: ['dono'], count: 8 })
     // Sal e Ferrugem is Helena Prado's like the first.
     const [first, second] = session.films
     const fourth = session.films.find((f) => f.id === 'tt9000105')
@@ -524,10 +523,11 @@ describe('the Cartaz by Motivo, a title that follows the line it shows (#1220)',
     )
 
     expect(model.sections[0]?.title).toBe('Dirigido por Wes Anderson')
-    // Iara's moderate line about Rui Tavares is stronger, and comes after.
+    // Iara's moderate line about Rui Tavares is stronger, and comes after:
+    // one line with her other one through his direction (#1535).
     expect(model.films[0]?.lines.map((l) => l.text)).toEqual([
       'deu 6 de 10 a Rushmore (1998), também de Wes Anderson',
-      'deu 8 de 10 a Fronteira (2008), também de Rui Tavares',
+      'dirigido por Rui Tavares, como 1 filme a que deu nota alta: Fronteira (2008)',
     ])
   })
 

@@ -42,6 +42,7 @@ import {
   type ShelfRequest,
 } from './browse-shelves.ts'
 import {
+  AGE_RATING_SQL,
   CLASSIND_BADGES,
   CLASSIND_PROPERTIES,
   ratingAge,
@@ -257,15 +258,6 @@ const invalid = (message: string) => engineError('invalid_usage', message)
 
 const isCount = (n: number | undefined) =>
   n === undefined || (Number.isInteger(n) && n >= 0)
-
-/** The film's age by the stored `child` chain is at most `?`: the ClassInd
- * rows' when it has any, else every row's highest; none is NULL, so out. */
-const AGE_RATING_SQL = `f.id NOT IN (SELECT filme_id FROM adultos)
-  AND coalesce(
-    (SELECT max(x.idade) FROM faixas_etarias x
-     WHERE x.filme_id = f.id AND x.propriedade IN (${[...CLASSIND_PROPERTIES].map(() => '?').join(', ')})),
-    (SELECT max(x.idade) FROM faixas_etarias x WHERE x.filme_id = f.id)
-  ) <= ?`
 
 /** The WHERE clause of the filters, with its parameters. */
 function filtersOf(

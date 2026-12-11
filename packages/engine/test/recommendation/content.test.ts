@@ -393,14 +393,87 @@ describe('every Evidence counts, with diminishing returns', () => {
       .reduce((sum, v, i) => sum + v * decay ** i, 0)
   const withDecay = (fixture: Fixture, decay: number) =>
     weightsWith(fixture, '\ndecay = 0.8\n', `\ndecay = ${decay}\n`)
+  // #1535: the lines through one elo (the entity and the predicate) are one
+  // count, the strongest whole and the others at `same_link_weight`; the
+  // decay runs over the counts. The elo is read from the line's words.
+  const ELO =
+    /, também (de|escrito por|com fotografia de|produzido por|criada por|com|da série) (.+)$|^(dirigido por|escrito por|da série|do gênero|com fotografia de|produzido por|criada por) (.+?), como |^com (.+?) no elenco, como /u
+  const LINK: Readonly<Record<string, string>> = {
+    de: 'director',
+    'dirigido por': 'director',
+    'escrito por': 'writer',
+    'com fotografia de': 'cinematography',
+    'produzido por': 'producer',
+    'criada por': 'creator',
+    com: 'cast',
+    'da série': 'series',
+    'do gênero': 'genre',
+  }
+  const eloOf = (text: string): string | null => {
+    const m = ELO.exec(text)
+    if (m === null) return null
+    if (m[5] !== undefined) return `cast:${m[5]}`
+    return `${LINK[m[1] ?? m[3] ?? '']}:${m[2] ?? m[4]}`
+  }
+  type Line = { readonly text: string; readonly contribution: number }
+  const counted = (lines: ReadonlyArray<Line>, same = 0.25): number[] => {
+    const counts: number[] = []
+    const at = new Map<string, number>()
+    for (const line of [...lines].sort(
+      (a, b) => Math.abs(b.contribution) - Math.abs(a.contribution),
+    )) {
+      const elo = eloOf(line.text)
+      const i = elo === null ? undefined : at.get(elo)
+      if (i === undefined) {
+        if (elo !== null) at.set(elo, counts.length)
+        counts.push(line.contribution)
+      } else counts[i] = counts[i]! + line.contribution * same
+    }
+    return counts
+  }
+  const withSameLink = (fixture: Fixture, weight: number) =>
+    weightsWith(
+      fixture,
+      'same_link_weight = 0.25',
+      `same_link_weight = ${weight}`,
+    )
 
   test('the strongest counts whole and each one after counts less', async () => {
     const fixture = useFixture()
-    const f = film(await all(fixture, 60), 'As Horas Lentas')
-    const contributions = (f.evidence['bruno'] ?? []).map((e) => e.contribution)
-    expect(contributions.length).toBeGreaterThan(1)
+    const out = await all(fixture, 60)
+    // A film with more than one count: As Horas Lentas has only Helena
+    // Prado's elo (#1535).
+    const f = out.films.find(
+      (g) => counted(g.evidence['bruno'] ?? []).length > 2,
+    )!
+    const lines = f.evidence['bruno'] ?? []
 
-    expect(f.utility['bruno']).toBe(sigmoid(decayed(contributions, 0.8)))
+    expect(f.utility['bruno']).toBe(sigmoid(decayed(counted(lines), 0.8)))
+  })
+
+  test('the lines through one elo are one count (#1535)', async () => {
+    const fixture = useFixture()
+    const f = film(await all(fixture, 60), 'As Horas Lentas')
+    const lines = f.evidence['bruno'] ?? []
+    const helena = lines.filter(
+      (e) => eloOf(e.text) === 'director:Helena Prado',
+    )
+    expect(helena.length).toBeGreaterThan(1)
+    const each = lines.map((e) => e.contribution)
+
+    expect(f.utility['bruno']).toBe(sigmoid(decayed(counted(lines), 0.8)))
+    expect(f.utility['bruno']).toBeLessThan(sigmoid(decayed(each, 0.8)))
+  })
+
+  test('the weight of the rest of an elo is the config’s: 0 leaves the strongest alone', async () => {
+    const fixture = useFixture()
+    const f = film(
+      await all(fixture, 60, withSameLink(fixture, 0)),
+      'As Horas Lentas',
+    )
+    const lines = f.evidence['bruno'] ?? []
+
+    expect(f.utility['bruno']).toBe(sigmoid(decayed(counted(lines, 0), 0.8)))
   })
 
   test('a weaker Evidence still raises the utility', async () => {
@@ -420,9 +493,9 @@ describe('every Evidence counts, with diminishing returns', () => {
       await all(fixture, 60, withDecay(fixture, 0.5)),
       'As Horas Lentas',
     )
-    const contributions = (f.evidence['bruno'] ?? []).map((e) => e.contribution)
+    const lines = f.evidence['bruno'] ?? []
 
-    expect(f.utility['bruno']).toBe(sigmoid(decayed(contributions, 0.5)))
+    expect(f.utility['bruno']).toBe(sigmoid(decayed(counted(lines), 0.5)))
   })
 
   test('a Já visto is outside the decay and always counts whole', async () => {
@@ -432,14 +505,12 @@ describe('every Evidence counts, with diminishing returns', () => {
     const seen = evidence
       .filter((e) => e.text === 'já viu')
       .map((e) => e.contribution)
-    const others = evidence
-      .filter((e) => e.text !== 'já viu')
-      .map((e) => e.contribution)
+    const others = evidence.filter((e) => e.text !== 'já viu')
     expect(seen).toHaveLength(1)
     expect(others.length).toBeGreaterThan(0)
 
     expect(f.utility['bruno']).toBe(
-      sigmoid((seen[0] ?? 0) + decayed(others, 0.8)),
+      sigmoid((seen[0] ?? 0) + decayed(counted(others), 0.8)),
     )
   })
 })

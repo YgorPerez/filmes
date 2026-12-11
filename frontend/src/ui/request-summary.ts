@@ -5,7 +5,7 @@ import { limitsOf, type FilterLabel } from './request-limits'
 import { SEED_GRID } from './seed-grid.copy'
 
 // What the request's form says in words: the pieces of the night line by
-// Recomendar and of the "Ajustar" count, read from the form's data.
+// Recomendar and of the summary, read from the form's data.
 
 /** The count, the Regra and the Série na ordem off their defaults. */
 export function choicesOf(data: FormData): string[] {
@@ -23,24 +23,11 @@ export function choicesOf(data: FormData): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-/** The sections the jump row names, in the sheet's order. */
-export const JUMPS = [
-  'panel',
-  'filters',
-  'similar',
-  'people',
-  'constraints',
-] as const
-
-/** Where each lands: the section's id (the people's group is a filter
- * group, named by its heading). */
+/** Where a section of the steps lands: its id. */
 export const ADJUST_IDS = {
-  panel: 'ajustar-painel',
-  filters: 'ajustar-filtros',
   similar: 'ajustar-parecido',
-  people: 'filtro-people',
   constraints: 'ajustar-restricoes',
-} as const satisfies Record<(typeof JUMPS)[number], string>
+} as const
 
 /** The Presentes the form holds: the chips marked, and never the select
  * of "Chamar mais alguém" left on "Escolha" (#1156). */
@@ -62,7 +49,7 @@ export type NightExtras = {
 }
 
 /** What the form asks besides who: the kind, the Climas (on the page
- * since #933), the duration, what "Ajustar" holds off its default and the
+ * since #933), the duration, the Painel and the tags off their default and the
  * Restrições, as the shelf label would say them. */
 export function requestOf(data: FormData, extras: NightExtras): string[] {
   return [

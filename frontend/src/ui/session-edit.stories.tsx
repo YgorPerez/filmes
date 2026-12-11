@@ -76,10 +76,10 @@ export const Filled: Story = {
     await expect(
       page.getByRole('button', { name: 'Salvar e refazer' }),
     ).toBeVisible()
-    // "Ajustar" under the Ajuste fino, and "Salvar como Programa" (#1298).
-    await expect(page.getByRole('button', { name: /^Ajustar/u })).toBeVisible()
+    // No Ajustar (#1531), and "Salvar como Programa" (#1298).
+    await expect(page.queryByRole('button', { name: /^Ajustar/u })).toBeNull()
     const folds = [...canvasElement.querySelectorAll('details > summary')]
-    // "Ano exato" is the Limites step's (#1506).
+    // "Ano exato" is the Gênero e época step's (#1506, #1531).
     await expect(folds.map((fold) => fold.textContent)).toEqual([
       'Ano exato',
       'Salvar como Programa',
@@ -190,7 +190,7 @@ export const OnlyOursFromHousehold: Story = {
 export const ProgramSaved: Story = { args: { programSaved: true } }
 
 /** A child among the Presentes (#1116): the box with her birth year on
- * the Limites step, and in Ajustar another age in place of hers
+ * the Limites step, and another age in place of hers beside it
  * (#1212). */
 export const WithChild: Story = {
   args: {
@@ -221,13 +221,8 @@ export const WithChild: Story = {
       page.getByRole('checkbox', { name: 'Criança de 8 anos' }),
     ).toBeChecked()
     await expect(page.getByText(/^Nasceu em 2017: conta 8 anos/)).toBeVisible()
-    await userEvent.click(page.getByRole('button', { name: 'Voltar' }))
-    await userEvent.click(page.getByRole('button', { name: /^Ajustar/ }))
-    const sheet = within(
-      within(document.body).getByRole('dialog', { name: 'Ajustar' }),
-    )
     await expect(
-      sheet.getByRole('combobox', { name: /Outra idade/ }),
+      page.getByRole('combobox', { name: /Outra idade/ }),
     ).toHaveValue('')
   },
 }

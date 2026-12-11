@@ -61,7 +61,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
           },
           "people": {},
         },
-        "coverageTop5": 0.8124,
+        "coverageTop5": 0.8654,
         "filmsTop5": 5000,
         "heldOut4Plus": 264,
         "people": 1000,
@@ -72,8 +72,8 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         },
         "recall50": 0,
         "retrieved": 0,
-        "similarityTop5": 0.34986581138517525,
-        "withEvidence": 4062,
+        "similarityTop5": 0.357670220338443,
+        "withEvidence": 4327,
       },
       "people": {
         "calibration": {
@@ -428,6 +428,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "utility": {
         "decay": 0.8,
         "k": 1,
+        "sameLinkWeight": 0.25,
       },
       "watchProviders": {
         "reach": 200,
@@ -522,7 +523,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
           },
           "people": {},
         },
-        "coverageTop5": 0.8,
+        "coverageTop5": 0.9,
         "filmsTop5": 10,
         "heldOut4Plus": 1,
         "people": 2,
@@ -533,8 +534,8 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         },
         "recall50": 1,
         "retrieved": 1,
-        "similarityTop5": 0.4875,
-        "withEvidence": 8,
+        "similarityTop5": 0.38749999999999996,
+        "withEvidence": 9,
       },
       "people": {
         "calibration": {
@@ -890,6 +891,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "utility": {
         "decay": 0.8,
         "k": 1,
+        "sameLinkWeight": 0.25,
       },
       "watchProviders": {
         "reach": 200,
@@ -1350,6 +1352,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "utility": {
         "decay": 0.8,
         "k": 1,
+        "sameLinkWeight": 0.25,
       },
       "watchProviders": {
         "reach": 200,

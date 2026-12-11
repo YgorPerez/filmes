@@ -1,12 +1,12 @@
 import type { ListState } from '#/content/list-filter-params'
 import { REQUEST_STEPS } from './request-steps.copy'
 
-// The Década of Pedir filme's Limites step (#1506, map #1503): the chips
+// The Década of Pedir filme's Gênero e época step (#1506, #1531, map #1503): the chips
 // are the decades the list filters include (`filters.include.decades`,
 // #988), any number of them, and the group's own "Tanto faz" is on while
-// none is. The decades Ajustar excludes stay Ajustar's.
+// none is. The decades a draft excludes stay excluded.
 
-/** The decades of the list filters, as Ajustar hands them to the step. */
+/** The decades of the list filters, as the step reads and sets them. */
 export type DecadeBinding = {
   chosen: readonly number[]
   choose: (decades: readonly number[]) => void
@@ -33,7 +33,7 @@ export const toggleDecade = (
     : [...chosen, decade].sort((a, b) => a - b)
 
 /** The list filters with `decades` as the ones included: a decade
- * Ajustar excluded and now chosen is included; the other exclusions
+ * excluded and now chosen is included; the other exclusions
  * stay. */
 export function withDecades(
   state: ListState,

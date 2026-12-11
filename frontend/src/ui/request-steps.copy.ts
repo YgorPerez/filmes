@@ -2,7 +2,7 @@
 // screen, then the summary.
 
 export const REQUEST_STEPS = {
-  /** "Passo 3 de 7", over each question. */
+  /** "Passo 3 de 12", over each question. */
   place: (n: number, of: number) => `Passo ${n} de ${of}`,
   summaryPlace: 'Resumo',
   back: 'Voltar',
@@ -41,6 +41,31 @@ export const REQUEST_STEPS = {
       lead: 'Só entram os filmes que esses serviços têm.',
       line: 'Onde',
     },
+    genero: {
+      title: 'Gênero e época',
+      lead: 'Só os filmes destes gêneros e destas décadas.',
+      line: 'Gênero',
+    },
+    origem: {
+      title: 'Origem e prêmios',
+      lead: 'País, idioma, prêmios, listas e a classificação.',
+      line: 'Origem',
+    },
+    tags: {
+      title: 'Algum subgênero ou tag?',
+      lead: 'Uma tag puxa a lista; no "só", fica só ela.',
+      line: 'Tags',
+    },
+    painel: {
+      title: 'O Painel',
+      lead: 'Cada régua empurra a ordem para um lado; não tira filme.',
+      line: 'Painel',
+    },
+    grupo: {
+      title: 'Como o grupo escolhe',
+      lead: 'Quantos filmes, a Regra e a ordem das séries.',
+      line: 'Grupo',
+    },
     tempo: {
       title: 'Quanto tempo vocês têm?',
       lead: 'O filme mais longo que cabe na noite.',
@@ -48,7 +73,7 @@ export const REQUEST_STEPS = {
     },
     limites: {
       title: 'Algum limite?',
-      lead: 'O que não pode entrar hoje.',
+      lead: 'O que não pode entrar hoje, e por quê.',
       line: 'Limites',
     },
     parecido: {
@@ -67,8 +92,6 @@ export const REQUEST_STEPS = {
     lead: 'Toque numa linha para mudar.',
     /** Each line's button, for the screen reader. */
     change: (step: string, value: string) => `${step}: ${value}. Mudar`,
-    fine: 'Ajuste fino',
-    fineLead: 'As réguas do Painel, os filtros e o resto, se quiser.',
   },
   /** "Você, Iara e Teo". */
   people: (names: readonly string[]) =>
@@ -88,4 +111,35 @@ export const REQUEST_STEPS = {
   decade: (start: number) =>
     start < 2000 ? `anos ${String(start).slice(2)}` : `anos ${start}`,
   rating: 'Nota no IMDb',
+  /** The Galeria's filters of the steps (#1531). */
+  gallery: {
+    offers: 'O que conta no serviço',
+    offersHint:
+      'Vale para os serviços escolhidos acima. Sem escolher, contam assinatura e grátis.',
+    offerNames: {
+      assinatura: 'Assinatura',
+      gratis: 'Grátis ou com anúncios',
+      aluguel: 'Aluguel',
+      compra: 'Compra',
+    },
+    offersLine: (offers: readonly string[]) => {
+      const words: Readonly<Record<string, string>> = {
+        assinatura: 'assinatura',
+        gratis: 'grátis',
+        aluguel: 'aluguel',
+        compra: 'compra',
+      }
+      const said = offers.map((offer) => words[offer] ?? offer)
+      return `conta ${said.length <= 1 ? (said[0] ?? '') : `${said.slice(0, -1).join(', ')} e ${said.at(-1)}`}`
+    },
+    topRated: 'Só os 250 de maior nota no IMDb',
+    topRatedLine: 'os 250 de maior nota',
+    ageRating: 'Classificação indicativa',
+    ageRatingHint: 'Filme sem classificação fica de fora.',
+    ageRatingAny: 'Tanto faz',
+    ageRatingOf: (badge: string) =>
+      badge === 'L' ? 'Livre' : `Até ${badge} anos`,
+    ageRatingLine: (badge: string) =>
+      badge === 'L' ? 'só livres' : `classificação até ${badge}`,
+  },
 } as const

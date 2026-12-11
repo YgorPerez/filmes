@@ -35,7 +35,12 @@ import { searchTagsFor } from '#/content/tag-search'
 import { seedLoaders } from '#/content/seed-grid'
 import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
-import { Adjust, AdjustSection } from './adjust'
+import {
+  AdjustSection,
+  FilterGroups,
+  useRequestFilters,
+  type RequestFilters,
+} from './adjust'
 import { type Learned, knownLabelIn, listGroups } from './list-filter-groups'
 import { useLearned } from './list-filters'
 import {
@@ -53,28 +58,31 @@ import { CHOICE_TITLE, Kind, MoodChips } from './request-choices'
 import { chipMoods } from './dj-panel-moods'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
-  DecadeGroup,
   Decades,
   Duration,
-  FineConstraints,
+  ListCount,
   ListsOnly,
   MinDuration,
+  OfferTypes,
+  OriginExtras,
+  PanelSliders,
   Popularity,
   Triggers,
 } from './request-fields'
 export {
-  DecadeGroup,
   Decades,
   Duration,
-  FineConstraints,
+  ListCount,
   ListsOnly,
   MinDuration,
+  OfferTypes,
+  OriginExtras,
+  PanelSliders,
   Popularity,
   Triggers,
 } from './request-fields'
 import {
   STEPS,
-  fineRefused,
   refusalStep,
   stepLines,
   type StepScreenId,
@@ -90,6 +98,7 @@ import {
 import { stepEnter } from './request-step-events'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags, tagsSummary } from './tag-chips'
+import { TagPicker } from './tag-picker'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
 import { OnlyOurs } from './only-ours'
@@ -335,8 +344,7 @@ const ruleChoice = (rule: Asked['rule']) =>
   )
 
 /** The night the form asks for so far: who ("Só você", "Para vocês
- * dois"), then the request. It is the one summary of the request (#1166): the "Ajustar"
- * button only counts. */
+ * dois"), then the request. It is the one summary of the request (#1166). */
 function nightOf(
   data: FormData,
   options: RequestOptions,
@@ -611,14 +619,8 @@ function Who({
 /** The form's state: the fields it starts with, the post in place, the
  * films of the Parecido, the night as the Dono changes it, the Sessão de
  * hoje it may continue, the Grade de sementes and the Painel. */
-function useRequestForm({
-  options,
-  similar,
-  kind: startKind,
-  draft,
-  refusal,
-  attendees,
-}: NewSessionFormProps) {
+function useRequestForm(props: NewSessionFormProps) {
+  const { options, similar, kind: startKind, draft, refusal, attendees } = props
   const asked = startingFields(draft, attendees, startKind)
   const live = useHydrated()
   const { alert, ...post } = useRequestPost(refusal)
@@ -646,7 +648,27 @@ function useRequestForm({
   // "por causa de" box.
   const childChips = childUp !== null || typeof asked.child === 'number'
   const similarLabels = films.chosen.map((film) => film.label ?? film.id)
-  const state = { asked, live, post, films, heard, today, choice, grid, panel }
+  const filters = useRequestFilters({
+    lists: options.lists,
+    initial: sessionListState({
+      ...asked,
+      withPeople: peopleOf(asked, props.withPeople),
+    }),
+    moods: heard.data?.getAll('climas').map(String) ?? asked.moods ?? [],
+    onChange: heard.read,
+  })
+  const state = {
+    asked,
+    live,
+    post,
+    films,
+    heard,
+    today,
+    choice,
+    grid,
+    panel,
+    filters,
+  }
   // The refs apart: the alert's and the form's.
   return {
     state: { ...state, childUp, childChips, similarLabels },
@@ -656,53 +678,6 @@ function useRequestForm({
 }
 
 type RequestForm = ReturnType<typeof useRequestForm>['state']
-
-/** "Ajustar" with Nova Sessão's sections: "Parecido com" over the Grade
- * de sementes, and the Restrições with the Regra and the Série na ordem.
- * It comes open with a search or a refusal about one of its fields. */
-function RequestAdjust({
-  form,
-  state,
-  peopleIn,
-  decadesIn,
-}: {
-  form: NewSessionFormProps
-  state: RequestForm
-  /** Where "Com um diretor ou ator?" shows: the Parecido step (#1480). */
-  peopleIn: HTMLElement | null
-  /** Where the Década shows: the Limites step (#1506). */
-  decadesIn: HTMLElement | null
-}) {
-  const { options } = form
-  const { asked, heard } = state
-  return (
-    <Adjust
-      sliders={options.sliders}
-      tags={{ popular: options.popularTags, search: searchTagsFor }}
-      panel={state.panel}
-      lists={options.lists}
-      initial={sessionListState({
-        ...asked,
-        withPeople: peopleOf(asked, form.withPeople),
-      })}
-      kind={heard.kind}
-      onChange={heard.read}
-      show={fineRefused(state.post.refused)}
-      peopleIn={peopleIn}
-      decadesIn={{
-        box: decadesIn,
-        render: (binding) => <DecadeGroup asked={asked} {...binding} />,
-      }}
-      constraints={
-        <>
-          <FineConstraints asked={asked} />
-          <Rule options={options} asked={asked} />
-          <SeriesOrder asked={asked} />
-        </>
-      }
-    />
-  )
-}
 
 /** The words of each step for the summary, as the form holds it now. */
 function linesOf(
@@ -726,6 +701,11 @@ function linesOf(
           (s) => s.name ?? String(s.id),
         ),
         similar: state.similarLabels,
+        panel: movedSteps(
+          withListSize(options.sliders, listSizeOf(data)),
+          state.panel.steps,
+        ),
+        tags: tagsSummary(state.panel.chips.chips),
         label: options.lists
           ? knownLabelIn(
               listGroups(
@@ -744,8 +724,6 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, today, choice, live } = state
   useRefusedStep(post.refused, flow)
-  const [peopleBox, setPeopleBox] = useState<HTMLElement | null>(null)
-  const [decadesBox, setDecadesBox] = useState<HTMLElement | null>(null)
   const night =
     heard.data &&
     nightOf(heard.data, options, {
@@ -776,27 +754,18 @@ function NewSessionForm(props: NewSessionFormProps) {
         </div>
       )}
       <PostFailed failed={post.failed} />
+      {state.filters.fields}
       <FirstSteps form={props} state={state} />
-      <MiddleSteps form={props} state={state} onDecadesBox={setDecadesBox} />
-      <SimilarStep form={props} state={state} onPeopleBox={setPeopleBox} />
+      <MiddleSteps form={props} state={state} />
+      <ListSteps form={props} state={state} />
+      <LastSteps form={props} state={state} />
       <StepScreen
         id="resumo"
         flow={flow}
         title={REQUEST_STEPS.summary.title}
         lead={REQUEST_STEPS.summary.lead}
       >
-        <SummaryBody
-          form={props}
-          state={state}
-          adjust={
-            <RequestAdjust
-              form={props}
-              state={state}
-              peopleIn={peopleBox}
-              decadesIn={decadesBox}
-            />
-          }
-        />
+        <SummaryBody form={props} state={state} />
       </StepScreen>
       <RecommendBar
         night={night}
@@ -933,14 +902,10 @@ function FilledBy({ filled }: { filled: FormFilled }) {
   )
 }
 
-/** Clima, Onde assistir, Quanto tempo and the Limites. */
-function MiddleSteps({
-  form,
-  state,
-  onDecadesBox,
-}: StepsProps & { onDecadesBox: (box: HTMLElement | null) => void }) {
+/** Clima, Parecido, Quanto tempo, Onde assistir and the Limites. */
+function MiddleSteps({ form, state }: StepsProps) {
   const { options, flow } = form
-  const { asked } = state
+  const { asked, filters } = state
   const { steps } = REQUEST_STEPS
   return (
     <>
@@ -954,16 +919,9 @@ function MiddleSteps({
           moods={chipMoods(options.sliders, options.moods)}
           chosen={asked.moods}
         />
+        <FilterGroups filters={filters} ids={['moods']} />
       </StepScreen>
-      <StepScreen
-        id="onde"
-        flow={flow}
-        title={steps.onde.title}
-        lead={steps.onde.lead}
-      >
-        <OnlyOurs choice={oursOf(options, asked)} asked={asked.onlyOurs} />
-        <ListsOnly asked={asked} />
-      </StepScreen>
+      <SimilarStep form={form} state={state} />
       <StepScreen
         id="tempo"
         flow={flow}
@@ -977,12 +935,132 @@ function MiddleSteps({
         <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
       <StepScreen
+        id="onde"
+        flow={flow}
+        title={steps.onde.title}
+        lead={steps.onde.lead}
+      >
+        <OnlyOurs choice={oursOf(options, asked)} asked={asked.onlyOurs} />
+        <FilterGroups filters={filters} ids={['services']} />
+        <OfferTypes asked={asked} />
+      </StepScreen>
+      <StepScreen
         id="limites"
         flow={flow}
         title={steps.limites.title}
         lead={steps.limites.lead}
       >
-        <Limits options={options} state={state} onDecadesBox={onDecadesBox} />
+        <Limits options={options} state={state} />
+      </StepScreen>
+    </>
+  )
+}
+
+/** Gênero e época, Origem e prêmios and Tags: the Galeria's filters
+ * (#1531), with its pieces. */
+function ListSteps({ form, state }: StepsProps) {
+  const { options, flow } = form
+  const { asked, filters, panel, live } = state
+  const { steps } = REQUEST_STEPS
+  return (
+    <>
+      <StepScreen
+        id="genero"
+        flow={flow}
+        title={steps.genero.title}
+        lead={steps.genero.lead}
+      >
+        <GenreAndEra asked={asked} filters={filters} />
+      </StepScreen>
+      <StepScreen
+        id="origem"
+        flow={flow}
+        title={steps.origem.title}
+        lead={steps.origem.lead}
+      >
+        <FilterGroups filters={filters} ids={ORIGIN_GROUPS} />
+        <OriginExtras asked={asked} />
+      </StepScreen>
+      <StepScreen
+        id="tags"
+        flow={flow}
+        title={steps.tags.title}
+        lead={steps.tags.lead}
+        onAny={() => {
+          for (const chip of panel.chips.chips) panel.chips.remove(chip.name)
+        }}
+      >
+        <TagPicker
+          popular={options.popularTags}
+          chips={panel.chips}
+          search={searchTagsFor}
+          live={live}
+        />
+        <FilterGroups filters={filters} ids={['tags']} />
+      </StepScreen>
+    </>
+  )
+}
+
+/** The groups of Origem e prêmios. */
+export const ORIGIN_GROUPS = [
+  'countries',
+  'languages',
+  'awards',
+  'curatedLists',
+] as const
+
+/** Gênero e época: the genres, then the Década (#1506) with its own
+ * "Tanto faz" and "Ano exato"; before the script, the decades' plain
+ * fields too. */
+export function GenreAndEra({
+  asked,
+  filters,
+}: {
+  asked: Asked
+  filters: RequestFilters
+}) {
+  return (
+    <>
+      <FilterGroups filters={filters} ids={['genres']} />
+      {!filters.live && <FilterGroups filters={filters} ids={['decades']} />}
+      <Decades asked={asked} binding={filters.decades} />
+    </>
+  )
+}
+
+/** The Painel without Novo ↔ Clássico, and the Grupo: how many films, the
+ * Regra and the Série na ordem (#1531). */
+function LastSteps({ form, state }: StepsProps) {
+  const { options, flow } = form
+  const { asked, panel, heard } = state
+  const { steps } = REQUEST_STEPS
+  return (
+    <>
+      <StepScreen
+        id="painel"
+        flow={flow}
+        title={steps.painel.title}
+        lead={steps.painel.lead}
+      >
+        <PanelSliders
+          sliders={withListSize(
+            options.sliders,
+            listSizeOf(heard.data ?? null),
+          )}
+          steps={panel.steps}
+          onStep={panel.setStep}
+        />
+      </StepScreen>
+      <StepScreen
+        id="grupo"
+        flow={flow}
+        title={steps.grupo.title}
+        lead={steps.grupo.lead}
+      >
+        <ListCount asked={asked} />
+        <Rule options={options} asked={asked} />
+        <SeriesOrder asked={asked} />
       </StepScreen>
     </>
   )
@@ -1014,16 +1092,15 @@ export function NightNo({ asked }: { asked: Asked }) {
   )
 }
 
-/** The Limites step: nada triste, lento or violento, the child's age, the
- * Nota mínima and the votes, and the decade. */
+/** The Limites step: what takes films out for the night's reasons (#1531):
+ * só não vistos, nada triste, lento or violento, the child's age, the Nota
+ * mínima and the votes, the triggers and Só das nossas listas. */
 function Limits({
   options,
   state,
-  onDecadesBox,
 }: {
   options: RequestOptions
   state: RequestForm
-  onDecadesBox: (box: HTMLElement | null) => void
 }) {
   const { asked, childUp, childChips } = state
   const { fields } = state.heard
@@ -1045,18 +1122,14 @@ function Limits({
       )}
       <Popularity asked={asked} />
       <Triggers asked={asked} />
-      <Decades asked={asked} onBox={onDecadesBox} />
+      <ListsOnly asked={asked} />
     </>
   )
 }
 
 /** The Parecido step: "Parecido com um filme?" with the Grade de
- * sementes, and "Com um diretor ou ator?", whose state is Ajustar's. */
-function SimilarStep({
-  form,
-  state,
-  onPeopleBox,
-}: StepsProps & { onPeopleBox: (box: HTMLElement | null) => void }) {
+ * sementes, and "Com um diretor ou ator?", a list filters' group. */
+function SimilarStep({ form, state }: StepsProps) {
   const { flow } = form
   const { live, films } = state
   const { steps } = REQUEST_STEPS
@@ -1077,19 +1150,13 @@ function SimilarStep({
         films={live ? films : null}
         seeds={live && <SeedGrid {...state.grid} chosen={films.chosen} />}
       />
-      <div ref={onPeopleBox} className="flex flex-col empty:hidden" />
+      <FilterGroups filters={state.filters} ids={['people']} />
     </StepScreen>
   )
 }
 
-/** The summary's body: a line per step, what the sentence read, then the
- * Ajuste fino (the Painel's réguas and the rest of Ajustar) and "Salvar
- * como Programa". */
-function SummaryBody({
-  form,
-  state,
-  adjust,
-}: StepsProps & { adjust: ReactNode }) {
+/** The summary's body: a line per step and "Salvar como Programa". */
+function SummaryBody({ form, state }: StepsProps) {
   const { options, flow } = form
   const { post } = state
   // A person the link brought (`?com=`) is named as the sheet names her,
@@ -1100,19 +1167,9 @@ function SummaryBody({
       : {},
   )
   const lines = linesOf(state.heard.data, options, state, learned)
-  const { summary } = REQUEST_STEPS
   return (
     <>
       {lines && <StepSummary lines={lines} onGo={flow.go} />}
-      <section aria-labelledby="ajuste-fino" className="flex flex-col gap-md">
-        <div className="flex flex-col gap-2xs">
-          <h2 id="ajuste-fino" className="font-display text-title">
-            {summary.fine}
-          </h2>
-          <p className="text-meta text-fg-2">{summary.fineLead}</p>
-        </div>
-        {adjust}
-      </section>
       <SaveProgram
         refusal={post.refused}
         saved={form.programSaved}
@@ -1370,7 +1427,7 @@ export function useChosenFilms(similar: string | undefined) {
   return { chosen, take, drop, name }
 }
 
-/** "Parecido com um filme?", a section of "Ajustar" (#1157): the Catálogo
+/** "Parecido com um filme?", the Parecido step's (#1157, #1480): the Catálogo
  * search, the films taken, then the Grade de sementes. `films` is null
  * before the JavaScript: a field of ids, and "Usar" a link (`pick`). */
 function Similar({

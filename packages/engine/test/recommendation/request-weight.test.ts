@@ -5,7 +5,8 @@
 // it weakly (0.09 over a utility of 0.56) and Vento Norte (0.71) does not;
 // Dia de Feira holds it strongly (0.3). From the default step up, a film the
 // Clima backs comes before every film it does not (#937); on the taste
-// side, the bonus only pulls, and utility puts Vento Norte first.
+// side, the bonus only pulls, and utility puts A Volta do Mar (0.68) above
+// Dia de Feira (0.56).
 
 import { describe, expect, test } from 'vite-plus/test'
 import { panelSliders, type RecommendRequest } from '../../src/index.ts'
@@ -83,8 +84,8 @@ describe('the slider Pedido ↔ Gosto', () => {
     const plain = await ask(fixture, {})
     const out = await ask(fixture, { panel: { request: 5 } })
 
-    expect(above(titles(plain), 'Dia de Feira', 'Vento Norte')).toBe(true)
-    expect(above(titles(out), 'Vento Norte', 'Dia de Feira')).toBe(true)
+    expect(above(titles(plain), 'Dia de Feira', 'A Volta do Mar')).toBe(true)
+    expect(above(titles(out), 'A Volta do Mar', 'Dia de Feira')).toBe(true)
     expect(film(out, 'Dia de Feira').filmLines).toContainEqual(
       expect.objectContaining({
         text: expect.stringMatching(/^Clima leve/),

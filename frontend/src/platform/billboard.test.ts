@@ -627,8 +627,8 @@ describe('billboardsFromEngine reads the acrescentar into the request', () => {
       expect(redone.films.filter((f) => !f.new).map((f) => f.id)).toEqual([
         'tt9000104',
         'tt9000203',
-        'tt9000403',
         'tt9001001',
+        'tt9000403',
       ])
     } finally {
       await engine.dispose()
