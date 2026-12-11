@@ -86,7 +86,7 @@ function Moods({
 
 /** A chip each Clima (`climas`): the card's group, and the Clima step of
  * Pedir filme (#1480). */
-export function MoodChips({
+function MoodChips({
   moods,
   chosen,
 }: {
