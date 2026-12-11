@@ -8,6 +8,7 @@ import {
   fireEvent,
   render as plainRender,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -880,7 +881,8 @@ it('a tap on the card opens the film’s whole page, with only her own Evidence 
   )
   // Hers alone: no tabs.
   expect(people.queryByRole('tablist')).toBeNull()
-  const why = within(people.getByRole('list', { name: 'Por que' }))
+  // Grouped by elo (#1591).
+  const why = within(people.getByRole('list', { name: 'Direção · 1' }))
   expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     'deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
   ])
@@ -902,8 +904,9 @@ it('the Dono’s sheet has a tab per Presente with each one’s Evidence and Not
   const tabs = people.getAllByRole('tab')
   expect(tabs.map((tab) => tab.textContent)).toEqual(['Você', 'Iara', 'Quim'])
   expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
+  // Every line of the tab, whatever elo groups it (#1591).
   const lines = () =>
-    within(people.getByRole('list', { name: 'Por que' }))
+    within(people.getByRole('tabpanel'))
       .getAllByRole('listitem')
       .map((li) => li.textContent)
   expect(lines()).toEqual([
@@ -1206,11 +1209,13 @@ it('“Abrir página” and Back land on the same card, with the earlier Votos (
   expect(keptVote()).toBe(`${location.pathname}${location.search}`)
   first.unmount()
 
-  // Back: the same card, its sheet open, her first Voto kept.
+  // Back: the same card, its sheet open, her first Voto kept. The deck
+  // opens the kept sheet on the next frame, after the card is up.
   render(deck())
   expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
+  const sheet = await waitFor(sheetOf)
   expect(
-    await sheetOf().findByRole('heading', { name: 'Pequenos Milagres' }),
+    await sheet.findByRole('heading', { name: 'Pequenos Milagres' }),
   ).toBeTruthy()
   await user.click(sheetOf().getByRole('button', { name: VOTES.no }))
   await user.click(screen.getByRole('button', { name: VOTES.no }))

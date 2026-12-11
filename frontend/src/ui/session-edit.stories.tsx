@@ -179,7 +179,7 @@ export const OnlyOursFromHousehold: Story = {
     const page = within(canvasElement)
     await openStep(canvasElement, REQUEST_STEPS.steps.onde.line)
     await expect(
-      page.getByRole('checkbox', { name: 'Só o que temos' }),
+      page.getByRole('radio', { name: 'Só o que temos' }),
     ).toBeChecked()
     await expect(
       page.getByText('Netflix e Max, da Casa do Bruno'),

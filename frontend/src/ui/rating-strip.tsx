@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { IconButton } from './ds/button'
 import { RatingEnds } from './rating-scale'
@@ -8,8 +8,8 @@ import { buttonVariants } from './session-actions'
 // the Dono tapped, and "Não vi". Seen is said with a Nota (#1542): "Vi,
 // sem nota" and "Já vi, mas reveria" are only the swipe's. While it is open the
 // digits rate (1 to 9, and 0 for 10) and Esc closes it, unless the focus
-// is in a field. It is a dialog (#1558), named by its film, and closing
-// it gives the focus back to the poster. A piece of its own, so the per-Session "Quem já viu?"
+// is in a field. It is a dialog (#1558), named by its heading, "Nota de"
+// and the film (#1600), and closing it gives the focus back to the poster. A piece of its own, so the per-Session "Quem já viu?"
 // grid (#543) can take it.
 
 /** A digit key's Nota: 1 to 9, and 0 for 10. */
@@ -37,11 +37,23 @@ function useKeys(onRate: (n: number) => void, onClose: () => void) {
   }, [onRate, onClose])
 }
 
-/** The film's title and the sheets' ✕ (#1035). */
-function Head({ title, onClose }: { title: string; onClose: () => void }) {
+/** The film's title, the dialog's heading and name (#1600), and the
+ * sheets' ✕ (#1035). */
+function Head({
+  id,
+  title,
+  onClose,
+}: {
+  id: string
+  title: string
+  onClose: () => void
+}) {
   return (
     <div className="flex items-center justify-between gap-md">
-      <p className="line-clamp-1 text-title-s">{title}</p>
+      <h2 id={id} className="line-clamp-1 text-title-s">
+        <span className="sr-only">{GALLERY_RATING.stripLead} </span>
+        {title}
+      </h2>
       <IconButton icon="close" label={GALLERY_RATING.close} onClick={onClose} />
     </div>
   )
@@ -139,6 +151,7 @@ export function RatingStrip({
   onClose: () => void
 }) {
   const group = useFocusOnOpen()
+  const heading = useId()
   useKeys(onRate, onClose)
   return (
     // Open in place, not modal: the strip sits on the poster or the bar
@@ -147,10 +160,10 @@ export function RatingStrip({
       open
       ref={group}
       tabIndex={-1}
-      aria-label={GALLERY_RATING.strip(title)}
+      aria-labelledby={heading}
       className="static m-0 flex w-full max-w-none flex-col gap-sm border-0 bg-transparent p-0 text-inherit outline-none"
     >
-      <Head title={title} onClose={onClose} />
+      <Head id={heading} title={title} onClose={onClose} />
       <div className="flex flex-col gap-1">
         <Digits value={value} onRate={onRate} />
         <RatingEnds />

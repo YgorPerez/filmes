@@ -148,6 +148,9 @@ describe('the head’s ⋯ (#272, #1509, #1533)', () => {
       SESSIONS.session.groupStats,
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
+    // Each row its own icon: Chamar is no Editar Presentes (#1597).
+    const icons = rows.map((row) => row.querySelector('svg')!.innerHTML)
+    expect(new Set(icons).size).toBe(icons.length)
     // The Painel's line leads to Editar o pedido, which changes it.
     expect(
       within(menu)

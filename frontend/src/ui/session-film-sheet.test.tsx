@@ -131,3 +131,61 @@ describe('Back from a name in the Galeria', () => {
     expect(peekSheet()).toBeNull()
   })
 })
+
+describe('a Presente’s facts in the sheet', () => {
+  it('group by elo, each folding past its first two (#1591)', () => {
+    const base = OWNER_DECK.films[0]!.sheet!
+    const who = (OWNER_DECK.people.find((p) => p.owner) ??
+      OWNER_DECK.people[0])!.slug
+    const line = (text: string) => ({
+      people: [who],
+      strength: 'weak' as const,
+      text,
+      source: null,
+      against: false,
+    })
+    const cast = (name: string) =>
+      line(
+        `com ${name} no elenco, como 2 filmes a que deu nota alta: Cais (2010) e Poeira (2019)`,
+      )
+    render(
+      <SessionFilmSheetView
+        id={FILM_PAGE_SAMPLE.id}
+        onClose={() => {}}
+        presentes={{
+          people: OWNER_DECK.people,
+          sheet: {
+            ...base,
+            withoutFact: [],
+            lines: [
+              cast('Ana Brito'),
+              line('está na lista do Letterboxd'),
+              line(
+                'produzido por Caio Reis, como 2 filmes a que deu nota alta: Poeira (2019) e Cais (2010)',
+              ),
+              cast('Rui Teles'),
+              cast('Davi Couto'),
+            ],
+          },
+        }}
+        section="people"
+        state={{
+          status: 'ready',
+          data: { page: FILM_PAGE_SAMPLE, friends: null, providers: null },
+        }}
+      />,
+    )
+    const listed = (name: string) =>
+      screen
+        .getByRole('list', { hidden: true, name })
+        .querySelectorAll(':scope > li')
+    expect(screen.getAllByText('Elenco · 3').length).toBeGreaterThan(0)
+    expect(listed('Elenco · 3')).toHaveLength(2)
+    expect(listed('Produção · 1')).toHaveLength(1)
+    // The third of the elo is folded inside its group, never dropped.
+    const more = listed('Mais 1 em elenco')
+    expect(more).toHaveLength(1)
+    expect(more[0]!.textContent).toContain('Davi Couto')
+    expect(more[0]!.closest('details')?.open).toBe(false)
+  })
+})

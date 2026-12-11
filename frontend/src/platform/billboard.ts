@@ -63,7 +63,12 @@ import {
   joinCodeFor,
   resolveSessionLink,
 } from './session-link'
-import { swipeTutorialDoneByLink, voteAction, voteDeck } from './session-votes'
+import {
+  settledWrites,
+  swipeTutorialDoneByLink,
+  voteAction,
+  voteDeck,
+} from './session-votes'
 import { sessionPage, sessionsFromEngine, type Sessions } from './sessions'
 import type { SessionItem } from './sessions'
 
@@ -392,6 +397,8 @@ export async function appCartazPage(
   viewer: string,
 ): Promise<CartazPage | 'unknown' | null> {
   const engine = appEngine()
+  // The phone's Votos still in flight land first (#1584).
+  await settledWrites(id)
   const made = await cartazPage(
     id,
     note,

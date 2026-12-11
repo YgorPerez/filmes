@@ -12,6 +12,11 @@ import { GALLERY_OPTIONS } from './gallery.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { SESSIONS } from './sessions.copy'
+import {
+  MOOD_SEAT,
+  ONLY_THESE_MOODS,
+  parseSessionRequest,
+} from '#/content/session-request'
 
 const OPTIONS = {
   people: [{ person: 'bruno', name: 'Bruno', owner: true }],
@@ -213,4 +218,47 @@ it("offers no Continuar nela when the Presentes share only the Dono with today's
     />,
   )
   expect(submits(other)).not.toContain(SESSIONS.form.continueToday)
+})
+
+it('has the Climas as three-way seats and “Só esses climas” as a box, before the JavaScript (#1580)', () => {
+  const doc = page(
+    renderToString(
+      <NewSession
+        options={{ ...OPTIONS, moods: ['leve', 'pra rir', 'tenso'] }}
+        draft={{
+          fields: {
+            attendees: ['bruno'],
+            moods: ['leve'],
+            onlyMoods: ['pra rir'],
+            noMoods: ['tenso'],
+          },
+          reading: null,
+        }}
+      />,
+    ),
+  )
+  const step = doc.getElementById('passo-clima') as HTMLElement
+  const on = (mood: string) =>
+    step.querySelector<HTMLInputElement>(
+      `input[name="${MOOD_SEAT}${mood}"]:checked`,
+    )?.value
+  expect([on('leve'), on('pra rir'), on('tenso')]).toEqual(['so', 'so', 'sem'])
+  const only = step.querySelector<HTMLInputElement>(
+    `input[name="${ONLY_THESE_MOODS}"]`,
+  )
+  expect(only?.checked).toBe(true)
+  const form = doc.querySelector('form') as HTMLFormElement
+  const data = new FormData(form)
+  expect(parseSessionRequest(data)).toMatchObject({
+    ok: {
+      moods: ['leve', 'pra rir'],
+      onlyMoods: expect.arrayContaining(['leve', 'pra rir']),
+      noMoods: ['tenso'],
+    },
+  })
+  // Off, only what the page asked before stays Só de.
+  data.delete(ONLY_THESE_MOODS)
+  expect(
+    (parseSessionRequest(data) as { ok: { onlyMoods?: unknown } }).ok.onlyMoods,
+  ).not.toContain('leve')
 })
