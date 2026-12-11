@@ -138,16 +138,16 @@ describe('GalleryRatingScreen', () => {
     )
     await userEvent.click(poster('Noite de Estreia (2022)'))
     await userEvent.keyboard('0')
+    // Seen is said with a Nota (#1542): no "Vi, sem nota" in the strip.
     await userEvent.click(poster('A Ponte (2016)'))
-    await userEvent.click(
-      within(strip()).getByRole('button', { name: 'Vi, sem nota' }),
-    )
+    expect(
+      within(strip()).queryByRole('button', { name: /sem nota/ }),
+    ).toBeNull()
+    await userEvent.keyboard('{Escape}')
 
     expect(poster('Pequenos Milagres (2019), Já vi · 8 de 10')).toBeTruthy()
     expect(poster('Noite de Estreia (2022), Já vi · 10 de 10')).toBeTruthy()
-    expect(
-      screen.getByText('2 notas · 1 vista sem nota, a gravar'),
-    ).toBeTruthy()
+    expect(screen.getByText('2 notas a gravar')).toBeTruthy()
     // The goal counts the written Notas, and says the others wait (#968),
     // in the bar at the foot while something waits (#1558).
     expect(
@@ -163,7 +163,7 @@ describe('GalleryRatingScreen', () => {
         { film: 'tt9000601', rating: 8 },
         { film: 'tt9000701', rating: 10 },
       ],
-      seen: ['tt9000801'],
+      seen: [],
     })
   })
 })

@@ -16,10 +16,10 @@ import { Skeleton, SkeletonText } from './ds/skeleton'
 import { shortDate } from './dates'
 import { ownSourceText } from './source-text'
 import {
+  declaredOf,
   FilmActions,
   FilmActionStatus,
   FilmLinks,
-  FilmTaste,
 } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
 import {
@@ -184,9 +184,6 @@ export function FilmView({
           {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
           {friends && <FriendsWatched friends={friends} kind={page.kind} />}
           {social && <FilmSocial social={social} kind={page.kind} />}
-          {viewer && (
-            <FilmTaste film={page.id} viewer={viewer} kind={page.kind} />
-          )}
           {page.series.map((series) => (
             <SeriesList key={series.id} series={series} />
           ))}
@@ -252,6 +249,7 @@ function ViewerPart({
         film={page.id}
         viewer={viewer}
         kind={page.kind}
+        notice={notice}
         status={
           <FilmActionStatus
             notice={notice}
@@ -281,6 +279,8 @@ function ViewerPart({
 /** Her Já visto (her Nota is over the scale), watchlist, Vetos, Declarados and Letterboxd
  * tags, as lines; her reviews are `Reviews`. */
 function viewerFacts(viewer: FilmPageViewer): string[] {
+  // The Declarado under her Nota is said there, with Editar (#1542).
+  const under = viewer.rating ? declaredOf(viewer) : null
   const tags = viewer.statements
     .filter((s) => s.kind === 'tag')
     .map((s) => s.text)
@@ -301,7 +301,7 @@ function viewerFacts(viewer: FilmPageViewer): string[] {
       : []),
     ...viewer.vetoes.map((v) => FILM_PAGE.veto(v.text, v.target)),
     ...viewer.statements
-      .filter((s) => s.kind === 'said')
+      .filter((s) => s.kind === 'said' && s.id !== under?.id)
       .map((s) => FILM_PAGE.statement(s.text)),
     ...(tags.length > 0 ? [FILM_PAGE.tags([...new Set(tags)])] : []),
   ]

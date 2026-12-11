@@ -1,11 +1,11 @@
-// The film page's actions (#473): a Nota, a Já vi (or Já vi, mas
-// reveria), a Veto on the film or one taken out, a Declarado about it, the
-// film on her Lista do filmes or off it (#970).
+// The film page's actions (#473): a Nota, a Veto on the film or one taken
+// out, a Declarado about it (or a change to one, #1542), the film on her
+// Lista do filmes or off it (#970).
 // Each is a `pessoa` action the engine already has, run through `People`
 // as the logged-in Dono on herself, who signs the commit; then back to
 // `/filme/<id>`, which reads the change. Server only.
 
-import { REWATCH_TEXT, type ErrorOutput, type Outcome } from '@filmes/engine'
+import type { ErrorOutput, Outcome } from '@filmes/engine'
 import {
   parseFilmAction,
   type FilmAction,
@@ -23,8 +23,6 @@ const SOURCE = 'página do filme'
 
 const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
   rate: 'nota',
-  seen: 'visto',
-  rewatch: 'reveria',
   veto: 'vetado',
   unveto: 'veto-removido',
   state: 'declarado',
@@ -55,27 +53,34 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
               source: SOURCE,
             },
           ]
-    case 'seen':
-      return [{ kind: 'seen', film, source: SOURCE }]
-    case 'rewatch':
-      return [
-        { kind: 'seen', film, source: SOURCE },
-        { kind: 'state', text: REWATCH_TEXT, target: film, source: SOURCE },
-      ]
     case 'veto':
       return [{ kind: 'veto', text: action.text, target: film, group: false }]
     case 'unveto':
       return [{ kind: 'remove', what: 'veto', id: action.id }]
     case 'state':
-      return [
-        {
-          kind: 'state',
-          text: action.text,
-          target: film,
-          reaction: action.reaction,
-          source: SOURCE,
-        },
-      ]
+      return action.replaces === undefined
+        ? [
+            {
+              kind: 'state',
+              text: action.text,
+              target: film,
+              ...(action.reaction === null
+                ? {}
+                : { reaction: action.reaction }),
+              source: SOURCE,
+            },
+          ]
+        : [
+            {
+              kind: 'edit',
+              what: 'stated',
+              id: action.replaces,
+              text: action.text,
+              target: film,
+              reaction: action.reaction,
+              source: SOURCE,
+            },
+          ]
     case 'want':
       return [{ kind: 'want', film }]
     case 'unwant':

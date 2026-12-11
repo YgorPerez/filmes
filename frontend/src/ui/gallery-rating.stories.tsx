@@ -100,24 +100,21 @@ export const StripCloses: Story = {
   },
 }
 
-/** Twelve films in the draft, not written yet: eleven Notas by the digits,
- * one seen. Each tapped poster keeps its title (#968). */
+/** Twelve films in the draft, not written yet, each a Nota by the digits
+ * (seen is said with one, #1542). Each tapped poster keeps its title
+ * (#968). */
 export const TwelvePending: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    for (const [i, button] of posters(canvasElement).slice(0, 11).entries()) {
+    for (const [i, button] of posters(canvasElement).slice(0, 12).entries()) {
       await userEvent.click(button)
       await userEvent.keyboard(String((i % 9) + 1))
     }
-    await userEvent.click(posters(canvasElement)[11]!)
-    await userEvent.click(page.getByRole('button', { name: 'Vi, sem nota' }))
-    await expect(
-      page.getByText('11 notas · 1 vista sem nota, a gravar'),
-    ).toBeVisible()
+    await expect(page.getByText('12 notas a gravar')).toBeVisible()
     // The goal counts only what is written, and says the rest waits (#968).
     await expect(
       page.getByText(
-        'Mais 20 notas e a gente começa a acertar. 11 notas esperando o Pronto',
+        'Mais 20 notas e a gente começa a acertar. 12 notas esperando o Pronto',
       ),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeEnabled()

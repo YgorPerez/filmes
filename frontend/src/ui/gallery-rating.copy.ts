@@ -30,12 +30,10 @@ export const GALLERY_RATING = {
     (waiting > 0 ? `. ${notes(waiting)} esperando o Pronto` : ''),
   strip: (title: string) => `Nota de ${title}`,
   ratingOf: (n: number) => `Nota ${n}`,
-  seen: 'Vi, sem nota',
   /** A cover's own form, without the script, when the Dono rates for
    * another Pessoa (#1280). */
   plain: { choose: 'Escolha', save: 'Gravar' },
   notSeen: 'Não vi',
-  rewatch: 'Já vi, mas reveria',
   close: 'Fechar',
   /** The mark on a poster with something in the draft, as the Galeria
    * writes a Já vi (#1035). */

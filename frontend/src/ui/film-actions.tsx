@@ -1,15 +1,21 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { FilmPageViewer } from '@filmes/engine'
 import {
   filmActionPath,
   REWATCH_STATEMENT,
+  sideOfRating,
+  sideOfReaction,
+  STATEMENT_SIDES,
+  VETO_OFFER_MAX,
   type FilmNotice,
   type FilmRefusal,
+  type StatementSide,
 } from '#/content/film-action'
 import { FILM_RATING_ID } from '#/content/releases-address'
 import { buttonClass } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
+import { Sheet } from './ds/sheet'
 import { CHOSEN_CHECKED } from './ds/chosen'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
@@ -17,9 +23,9 @@ import { FILM_ACTIONS } from './film-actions.copy'
 import { shortDate } from './dates'
 
 // The film page's actions (#473): the logged-in Dono gives or changes her
-// Nota, marks Já vi (or Já vi, mas reveria), vetoes the film ("nunca
-// mais") or takes the Veto out, says what she thinks of it (a Declarado
-// for or against), opens a new Sessão of films like it, or the film on
+// Nota, says why (a Declarado for, against or misto, #1542), vetoes the
+// film after a Nota from 1 to 3 or takes the Veto out, opens a new Sessão
+// of films like it, or the film on
 // IMDb and Letterboxd. A Série de TV's page (#529) has the same actions
 // in a series' words, without Letterboxd, which has no TV (#930). Each
 // form posts to `/filme/<id>/acao`, which runs the `pessoa` action the
@@ -35,14 +41,14 @@ import { shortDate } from './dates'
 // The redesign (#990): what she does most sits together under the head,
 // within the thumb's reach on a phone: the first button, the one velvet of
 // the screen, across the width; the other one-tap actions in one row of
-// compact outline buttons under it (#1454: a column of four full-width
-// buttons and the scale filled the phone's first screen, and "O que o
-// filmes sabe" started under the tab bar). The 1 to 10 scale under them.
-// The Veto has one path, the form with its reason in `FilmTaste` (an empty
-// reason is "nunca mais"); at the top, "Nunca mais" is only a quiet link
-// to it, beside the other answers under the scale (#1454: a danger button
-// right under the first one, even on a film she gave 8, and the same Veto
-// twice on the page).
+// compact outline buttons under it (#1454). The 1 to 10 scale under them.
+//
+// Seen only in the swipe (#1542): "Vi, sem nota", "Já vi, mas reveria"
+// and "Nunca mais" left the page, so seeing a film is saying a Nota. A
+// tap on a number records it and opens "Quer dizer por quê?": the
+// Declarado, its side preset from the Nota, and with a Nota from 1 to 3
+// the Veto of the film. The same field sits under the Nota, open, while
+// she has a Nota and no Declarado; with one, it shows it with Editar.
 
 type Kind = 'film' | 'show'
 
@@ -101,9 +107,6 @@ const leadOf = (viewer: FilmPageViewer): Lead =>
  * it (the engine's Fonte "filmes", or "filmes, por <slug>"). */
 const onOwnList = (viewer: FilmPageViewer) =>
   viewer.watchlist !== null && /^filmes(?:,|$)/.test(viewer.watchlist.source)
-
-/** Where the Veto with its reason is, the quiet "Nunca mais" goes. */
-export const FILM_VETO_ID = 'vetar'
 
 /** A one-tap action: a form that is only its button, or a link. */
 type Tap = {
@@ -188,13 +191,7 @@ function LeadAction({
   )
 }
 
-/** Whether she already said she saw it and would see it again. */
-const rewatched = (viewer: FilmPageViewer) =>
-  viewer.statements.some((s) => s.text === REWATCH_STATEMENT)
-
-/** The one-tap actions under the first one, by what she already did. The
- * ways to say she saw it are not here but under the Nota, together
- * (#1239). */
+/** The one-tap actions under the first one, by what she already did. */
 function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
   const lead = leadOf(viewer)
   return [
@@ -231,8 +228,8 @@ function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
   ]
 }
 
-/** One "tirar o Veto" for each Veto on the film itself; vetoing is the
- * form further down. */
+/** One "tirar o Veto" for each Veto on the film itself; vetoing comes
+ * with a low Nota (#1542). */
 function vetoTaps(viewer: FilmPageViewer): Tap[] {
   return viewer.vetoes
     .filter((v) => v.onFilm)
@@ -276,38 +273,12 @@ function RatingForm({
   )
 }
 
-/** One more answer to the Nota, a quiet button under the scale: Já vi
- * with no Nota (#1043) and Já vi, mas reveria (#1239), the ways to say
- * she saw it in one place, never buttons of their own above. */
-function SeenAnswer({
-  action,
-  kind,
-  label,
-  icon,
-}: {
-  action: string
-  kind: 'visto' | 'reveria'
-  label: string
-  icon?: IconName
-}) {
-  return (
-    <PostForm action={action} className="flex">
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value={kind} />
-          <button
-            type="submit"
-            disabled={busy}
-            className={buttonClass({ variant: 'quiet', className: 'px-0' })}
-          >
-            {icon && <Icon name={icon} size={20} className="shrink-0" />}
-            {label}
-          </button>
-        </>
-      )}
-    </PostForm>
-  )
-}
+/** The Declarado she wrote of the film herself, the latest; the
+ * Reveria's line is not one she wrote. */
+export const declaredOf = (viewer: FilmPageViewer) =>
+  viewer.statements.findLast(
+    (s) => s.kind === 'said' && s.text !== REWATCH_STATEMENT,
+  ) ?? null
 
 type FilmActionsProps = {
   film: string
@@ -315,15 +286,22 @@ type FilmActionsProps = {
   kind?: Kind
   /** What the last form did, under the buttons that did it. */
   status?: ReactNode
+  /** What the last form did: after a Nota, "Quer dizer por quê?" opens
+   * (#1542). */
+  notice?: FilmNotice
 }
 
 /** What she does most with film (or show) `film`, for her: the first
- * button, the one-tap actions and her Nota. */
+ * button, the one-tap actions and her Nota, with what she says of it
+ * under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and
+ * Nunca mais are not here: seen is said with a Nota, and the Veto comes
+ * with a low one. */
 export function FilmActions({
   film,
   viewer,
   kind = 'film',
   status,
+  notice,
 }: FilmActionsProps) {
   const action = filmActionPath(film)
   const taps = tapsOf(film, kind, viewer)
@@ -346,134 +324,183 @@ export function FilmActions({
         </div>
       )}
       {status}
-      <div id={FILM_RATING_ID} className="flex scroll-mt-4 flex-col gap-1 pt-2">
+      <div id={FILM_RATING_ID} className="flex scroll-mt-4 flex-col gap-3 pt-2">
         <RatingForm action={action} rating={viewer.rating} />
-        <div className="flex flex-wrap gap-x-5">
-          {!viewer.seen && (
-            <SeenAnswer
-              action={action}
-              kind="visto"
-              label={FILM_ACTIONS.seen}
-              icon="eye"
-            />
-          )}
-          {!rewatched(viewer) && (
-            <SeenAnswer
-              action={action}
-              kind="reveria"
-              label={FILM_ACTIONS.rewatch}
-            />
-          )}
-          {!viewer.vetoes.some((v) => v.onFilm) && (
-            <a
-              href={`#${FILM_VETO_ID}`}
-              className={buttonClass({ variant: 'quiet', className: 'px-0' })}
-            >
-              <Icon name="exclude" size={20} className="shrink-0" />
-              {FILM_ACTIONS.veto}
-            </a>
-          )}
-        </div>
+        {viewer.rating && (
+          <FilmWhy
+            action={action}
+            kind={kind}
+            viewer={viewer}
+            rating={viewer.rating.value}
+            notice={notice}
+          />
+        )}
       </div>
     </section>
   )
 }
 
-/** What takes typing: a Declarado about the film, for or against it, and
- * a Veto with its reason while none is on the film itself. */
-export function FilmTaste({
-  film,
+/** Under her Nota (#1542): the Declarado she wrote, with Editar, or the
+ * field to write one, open; and right after a Nota, the same in the sheet
+ * "Quer dizer por quê?", which closing skips. */
+function FilmWhy({
+  action,
+  kind,
   viewer,
-  kind = 'film',
+  rating,
+  notice,
 }: {
-  film: string
+  action: string
+  kind: Kind
   viewer: FilmPageViewer
-  kind?: Kind
+  rating: number
+  notice?: FilmNotice
 }) {
-  const heading = useId()
-  const action = filmActionPath(film)
+  const declared = declaredOf(viewer)
   const vetoed = viewer.vetoes.some((v) => v.onFilm)
+  // Each new Nota opens the sheet once; the answer that comes back from it
+  // (a Declarado, a Veto) is another notice, which closes it. Set while
+  // rendering, when what the page says changes, not in an effect.
+  const shouldAsk = notice === 'nota' && declared === null
+  const key = `${notice ?? ''}|${rating}|${declared?.id ?? ''}`
+  const [asked, setAsked] = useState(shouldAsk)
+  const [askedFor, setAskedFor] = useState(key)
+  if (askedFor !== key) {
+    setAskedFor(key)
+    setAsked(shouldAsk)
+  }
+  if (declared)
+    return <Declared action={action} kind={kind} declared={declared} />
+  const why = (
+    <WhyForms action={action} kind={kind} rating={rating} vetoed={vetoed} />
+  )
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-5">
-      <h2 id={heading} className="text-title-m">
-        {FILM_ACTIONS.tasteTitle}
-      </h2>
-      <StatementForm action={action} kind={kind} />
-      {!vetoed && (
-        // A rule and room between the two forms: "Gravar no meu gosto"
-        // ran into the Veto's "Por quê?" (#1297).
-        <div
-          id={FILM_VETO_ID}
-          className="scroll-mt-4 border-t border-line pt-5"
+    <>
+      <div className="flex flex-col gap-3">
+        <h3 className="text-title-s">{FILM_ACTIONS.why}</h3>
+        {why}
+      </div>
+      {/* Only while asked: closed, its forms would be the page's twice. */}
+      {asked && (
+        <Sheet
+          open
+          onClose={() => setAsked(false)}
+          title={FILM_ACTIONS.why}
+          description={FILM_ACTIONS.whyHint}
         >
-          <PostForm action={action} className="flex flex-col gap-3">
-            {(busy) => (
-              <>
-                <input type="hidden" name="acao" value="vetar" />
-                <TextField
-                  name="texto"
-                  maxLength={200}
-                  label={FILM_ACTIONS.vetoText}
-                  hint={FILM_ACTIONS.vetoHint[kind]}
-                />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className={buttonClass({
-                    variant: 'danger',
-                    className: 'self-start',
-                  })}
-                >
-                  <Icon name="exclude" size={20} />
-                  {FILM_ACTIONS.vetoWithReason}
-                </button>
-              </>
-            )}
-          </PostForm>
-        </div>
+          <div className="flex flex-col gap-5">
+            <WhyForms
+              action={action}
+              kind={kind}
+              rating={rating}
+              vetoed={vetoed}
+              onSkip={() => setAsked(false)}
+            />
+          </div>
+        </Sheet>
       )}
-    </section>
+    </>
   )
 }
 
-/** A Declarado about the film: what she thinks, and whether it counts for
- * or against it. */
-function StatementForm({ action, kind }: { action: string; kind: Kind }) {
-  const side = useId()
+/** The Declarado, and with a Nota from 1 to 3 "Nunca mais quer ver?". */
+function WhyForms({
+  action,
+  kind,
+  rating,
+  vetoed,
+  onSkip,
+}: {
+  action: string
+  kind: Kind
+  rating: number
+  vetoed: boolean
+  onSkip?: () => void
+}) {
   return (
-    <PostForm action={action} className="flex flex-col gap-3">
+    <>
+      <StatementForm
+        action={action}
+        kind={kind}
+        side={sideOfRating(rating)}
+        onSkip={onSkip}
+      />
+      {rating <= VETO_OFFER_MAX && !vetoed && (
+        <VetoOffer action={action} kind={kind} />
+      )}
+    </>
+  )
+}
+
+/** The Declarado she wrote, how it counts, and Editar, which opens the
+ * form with it. */
+function Declared({
+  action,
+  kind,
+  declared,
+}: {
+  action: string
+  kind: Kind
+  declared: NonNullable<ReturnType<typeof declaredOf>>
+}) {
+  const side = sideOfReaction(declared.reaction)
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-body-m">
+        {FILM_ACTIONS.declared(declared.text)}{' '}
+        <span className="text-fg-2">{FILM_ACTIONS.counts[side]}</span>
+      </p>
+      <details className="group">
+        <summary
+          className={buttonClass({
+            variant: 'quiet',
+            className: 'w-fit min-w-11 cursor-pointer list-none px-0',
+          })}
+        >
+          {FILM_ACTIONS.edit}
+        </summary>
+        <div className="pt-2">
+          <StatementForm
+            action={action}
+            kind={kind}
+            side={side}
+            text={declared.text}
+            replaces={declared.id}
+          />
+        </div>
+      </details>
+    </div>
+  )
+}
+
+/** "Nunca mais quer ver?", after a Nota from 1 to 3: the Veto of the
+ * film, with its reason, as the Nunca mais was (#400). */
+function VetoOffer({ action, kind }: { action: string; kind: Kind }) {
+  return (
+    <PostForm
+      action={action}
+      className="flex flex-col gap-3 border-t border-line pt-4"
+    >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="declarar" />
-          <TextArea
+          <input type="hidden" name="acao" value="vetar" />
+          <p className="text-title-s">{FILM_ACTIONS.vetoAsk[kind]}</p>
+          <TextField
             name="texto"
-            required
-            rows={2}
-            label={FILM_ACTIONS.statement[kind]}
-            hint={FILM_ACTIONS.statementHint}
+            maxLength={200}
+            label={FILM_ACTIONS.vetoText}
+            hint={FILM_ACTIONS.vetoHint[kind]}
           />
-          <div
-            role="radiogroup"
-            aria-labelledby={side}
-            className="flex flex-wrap items-center gap-2"
-          >
-            <span id={side} className="text-caption text-fg-2">
-              {FILM_ACTIONS.side}
-            </span>
-            <Side value="a-favor" defaultChecked>
-              {FILM_ACTIONS.inFavour}
-            </Side>
-            <Side value="contra">{FILM_ACTIONS.against}</Side>
-          </div>
           <button
             type="submit"
             disabled={busy}
             className={buttonClass({
-              variant: 'secondary',
+              variant: 'danger',
               className: 'self-start',
             })}
           >
-            {FILM_ACTIONS.state}
+            <Icon name="exclude" size={20} />
+            {FILM_ACTIONS.veto}
           </button>
         </>
       )}
@@ -481,10 +508,81 @@ function StatementForm({ action, kind }: { action: string; kind: Kind }) {
   )
 }
 
-/** For or against: a radio whose box is the whole 44px pill, the chosen
- * one in bold and with the check, never the colour alone, in the one chosen
- * look (`ds/chosen.ts`), "a favor" too while it is only where the form
- * starts (#1423). */
+/** A Declarado about the film: what she thinks, and whether it counts for
+ * it, against it or neither (misto). `replaces` edits one she wrote. */
+function StatementForm({
+  action,
+  kind,
+  side,
+  text,
+  replaces,
+  onSkip,
+}: {
+  action: string
+  kind: Kind
+  side: StatementSide
+  text?: string
+  replaces?: string
+  onSkip?: () => void
+}) {
+  const sideId = useId()
+  return (
+    <PostForm action={action} className="flex flex-col gap-3">
+      {(busy) => (
+        <>
+          <input type="hidden" name="acao" value="declarar" />
+          {replaces && (
+            <input type="hidden" name="substitui" value={replaces} />
+          )}
+          <TextArea
+            name="texto"
+            required
+            rows={2}
+            defaultValue={text}
+            label={FILM_ACTIONS.statement[kind]}
+            hint={FILM_ACTIONS.statementHint}
+          />
+          <div
+            role="radiogroup"
+            aria-labelledby={sideId}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <span id={sideId} className="text-caption text-fg-2">
+              {FILM_ACTIONS.side}
+            </span>
+            {STATEMENT_SIDES.map((value) => (
+              <Side key={value} value={value} defaultChecked={value === side}>
+                {FILM_ACTIONS.sides[value]}
+              </Side>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'secondary' })}
+            >
+              {FILM_ACTIONS.state}
+            </button>
+            {onSkip && (
+              <button
+                type="button"
+                onClick={onSkip}
+                className={buttonClass({ variant: 'quiet' })}
+              >
+                {FILM_ACTIONS.skip}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </PostForm>
+  )
+}
+
+/** For, misto or against: a radio whose box is the whole 44px pill, the
+ * chosen one in bold and with the check, never the colour alone, in the
+ * one chosen look (`ds/chosen.ts`, #1423). */
 function Side({
   value,
   defaultChecked,

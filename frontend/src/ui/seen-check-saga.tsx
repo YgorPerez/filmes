@@ -1,14 +1,16 @@
 // Quem já viu? by saga (#1491): 2 or more of a Presente's films of one Saga
 // are one cover in her grid, "Saga Trilogia do Cais: 4 filmes"; marked, the
 // whole saga opens under the grid as a checked list, to uncheck what she
-// didn't see. The checked films post as `filme` with the single ones, so
-// "Pronto" records them together through `answerSeenCheck`. Its own piece,
+// didn't see. The checked films post as `saga-filme` beside the single
+// ones, so "Pronto" records them together through `answerSeenCheck`; a
+// saga's film needs no Nota, a single one does (#1542). Its own piece,
 // beside the saga picker of #1490, so the two lists can become one.
 import { useState } from 'react'
 import type { SeenCheckFilm, SeenCheckSaga } from '@filmes/engine'
 import { FilmCover } from './session-marks'
 import { SEEN_CHECK } from './seen-check.copy'
 import { CHOSEN_CHECKED } from './ds/chosen'
+import { SAGA_FILM_FIELD } from '#/content/seen-check-form'
 
 const sagaAnchor = (person: string, saga: string) => `saga-${person}-${saga}`
 
@@ -126,7 +128,7 @@ function SagaList({
             <label className="flex min-h-touch cursor-pointer items-center gap-sm">
               <input
                 type="checkbox"
-                name={film.seen ? undefined : 'filme'}
+                name={film.seen ? undefined : SAGA_FILM_FIELD}
                 value={film.id}
                 checked={film.seen || !marks.off.has(film.id)}
                 disabled={film.seen}

@@ -72,9 +72,10 @@ export const StripOpen: Story = {
     await expect(
       page.getByRole('dialog', { name: 'Nota de Pequenos Milagres' }),
     ).toBeVisible()
+    // Seen is said with a Nota (#1542).
     await expect(
-      page.getByRole('button', { name: 'Já vi, mas reveria' }),
-    ).toBeVisible()
+      page.queryByRole('button', { name: 'Já vi, mas reveria' }),
+    ).toBeNull()
   },
 }
 

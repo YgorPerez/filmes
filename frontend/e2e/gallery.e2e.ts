@@ -251,8 +251,9 @@ test('a logo turns its service on, and the offer type says what counts', async (
 
 // The rating mode (#569): Bruno rates for a Pessoa of this test alone, who
 // has no Nota (each project has its own, as they share the server): five
-// Notas and one "Vi, sem nota", written by one Pronto, show on her page.
-test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto', async ({
+// Notas, written by one Pronto, show on her page. Seen is said with a Nota
+// (#1542): the strip has no "Vi, sem nota".
+test('the rating mode writes five Notas in one Pronto', async ({
   page,
 }, info) => {
   const name = ownName('Alex')
@@ -281,21 +282,15 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
     }).toPass()
     await page.keyboard.press(key)
   }
-  const seen = (
-    (await buttons.nth(5).getAttribute('aria-label')) ?? ''
-  ).replace(/ \(\d{4}\)$/, '')
-  await buttons.nth(5).click()
-  await page.getByRole('button', { name: 'Vi, sem nota' }).click()
-  await expect(
-    page.getByText('5 notas · 1 vista sem nota, a gravar'),
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Vi, sem nota' })).toHaveCount(
+    0,
+  )
+  await expect(page.getByText('5 notas a gravar')).toBeVisible()
   await snap(page, info, 'galeria-avaliar')
 
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(
-    page
-      .getByRole('status')
-      .filter({ hasText: '5 notas salvas e 1 filme visto sem nota.' }),
+    page.getByRole('status').filter({ hasText: '5 notas salvas.' }),
   ).toBeVisible()
   await expect(
     page.getByText('Mais 15 notas e a gente começa a acertar'),
@@ -305,7 +300,6 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
   for (const title of titles)
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
-  await expect(section(page, 'Já vistos').getByText(seen)).toBeVisible()
 })
 
 // Rating for a child (#1102): from her page, the parent narrows the

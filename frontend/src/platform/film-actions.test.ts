@@ -72,17 +72,17 @@ describe('filmAction', () => {
     expect(changed.viewer?.rating).toMatchObject({ value: 9 })
   })
 
-  it('records a Já vi, and a Já vi mas reveria with its Declarado', async () => {
-    const seen = await act(useFixture(), { acao: 'visto' })
-    expect(seen.viewer?.seen).not.toBeNull()
-    expect(seen.viewer?.rating).toBeNull()
-
-    const rewatch = await act(useFixture(), { acao: 'reveria' })
-    expect(rewatch.locations).toEqual([`/filme/${FILM}?feito=reveria`])
-    expect(rewatch.viewer?.seen).not.toBeNull()
-    expect(rewatch.viewer?.statements).toMatchObject([
-      { text: 'já vi, mas reveria' },
+  it('no longer records a Já vi with no Nota nor a Já vi mas reveria: only the swipe does (#1542)', async () => {
+    const { locations, viewer } = await act(
+      useFixture(),
+      { acao: 'visto' },
+      { acao: 'reveria' },
+    )
+    expect(locations).toEqual([
+      `/filme/${FILM}?erro=pedido`,
+      `/filme/${FILM}?erro=pedido`,
     ])
+    expect(viewer?.seen).toBeNull()
   })
 
   it('vetoes the film, "nunca mais" by default, and takes the Veto out', async () => {
@@ -107,7 +107,35 @@ describe('filmAction', () => {
       lado: 'contra',
     })
     expect(stated.locations).toEqual([`/filme/${FILM}?feito=declarado`])
-    expect(stated.viewer?.statements).toMatchObject([{ text: 'odiei o final' }])
+    expect(stated.viewer?.statements).toMatchObject([
+      { text: 'odiei o final', reaction: 'dislike' },
+    ])
+  })
+
+  it('records the misto with no side, and Editar changes the Declarado in place (#1542)', async () => {
+    const misto = await act(useFixture(), {
+      acao: 'declarar',
+      texto: 'bonito, mas longo',
+      lado: 'misto',
+    })
+    expect(misto.locations).toEqual([`/filme/${FILM}?feito=declarado`])
+    const [said] = misto.viewer!.statements
+    expect(said).toMatchObject({ text: 'bonito, mas longo', reaction: null })
+
+    const edited = await act(
+      useFixture(),
+      { acao: 'declarar', texto: 'bonito, mas longo', lado: 'misto' },
+      {
+        acao: 'declarar',
+        texto: 'longo, e valeu cada minuto',
+        lado: 'a-favor',
+        substitui: said!.id,
+      },
+    )
+    expect(edited.locations[1]).toBe(`/filme/${FILM}?feito=declarado`)
+    expect(edited.viewer?.statements).toMatchObject([
+      { text: 'longo, e valeu cada minuto', reaction: 'like' },
+    ])
   })
 
   it('puts the film on her Lista do filmes, again changes nothing, and takes it off (#970)', async () => {
@@ -153,14 +181,14 @@ describe('filmAction', () => {
   it('sends whoever is not a Dono to the login, and refuses another site', async () => {
     const people = peopleFromEngine(makeEngine({}))
     const login = await filmAction(
-      post({ acao: 'visto' }),
+      post({ acao: 'quero-ver' }),
       FILM,
       null,
       people,
       ORIGIN,
     )
     const other = await filmAction(
-      post({ acao: 'visto' }, 'https://outro.example'),
+      post({ acao: 'quero-ver' }, 'https://outro.example'),
       FILM,
       BRUNO,
       people,
