@@ -38,7 +38,7 @@ export async function tonightAction(
 /** `POST /sessoes/<id>/reabrir`: a Dono among the Presentes undoes
  * tonight's film from the Cartaz's ⋯ (#1511), which opens the Votos again.
  * Back to the Session's page. */
-export async function reopenAction(
+async function reopenAction(
   request: Request,
   owner: { readonly person: string } | null,
   id: string,

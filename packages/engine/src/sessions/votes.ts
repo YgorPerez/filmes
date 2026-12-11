@@ -434,7 +434,7 @@ export const undoneMatches = (front: YamlMapping): ReadonlySet<string> =>
 
 /** The match among `keep` (#1511): its first film every Presente's
  * standing Votos say yes to, but one whose match a Dono undid. */
-export const matchOf = (
+const matchOf = (
   front: YamlMapping,
   keep: ReadonlyArray<string>,
 ): string | undefined => {
