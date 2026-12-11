@@ -81,6 +81,26 @@ function useFocusOnMove(screen: StepScreenId) {
 
 const titleId = (screen: StepScreenId) => `passo-${screen}-titulo`
 
+/** Where Pedir filme's Resumo posts its form as it opens (#1583). */
+export const PREPARE_PATH = '/sessoes/nova/preparar'
+
+/** Each time the Resumo opens, its form goes to the server, which computes
+ * the Recomendação its Recomendar would open and writes nothing (#1583):
+ * Recomendar then takes that list instead of waiting for one. A step she
+ * changed is another request, which the Resumo asks again on its way back.
+ * Nothing waits on the answer, and a failure only leaves Recomendar to
+ * compute, as before. */
+export function usePrepareOnSummary(screen: StepScreenId) {
+  useEffect(() => {
+    if (screen !== 'resumo') return
+    const form = document.getElementById('passo-resumo')?.closest('form')
+    if (!form) return
+    fetch(PREPARE_PATH, { method: 'POST', body: new FormData(form) }).catch(
+      () => undefined,
+    )
+  }, [screen])
+}
+
 /** The place of a screen: seven marks, those done in velvet. */
 function Progress({ n }: { n: number }) {
   return (

@@ -31,6 +31,7 @@ import {
   readMoods,
   presets,
   readRequest,
+  prepareSession,
   recommendSession,
   type Engine,
   type ErrorOutput,
@@ -185,6 +186,10 @@ export interface Sessions {
     form: SessionRequestForm,
     owner: string,
   ): Promise<Outcome<{ id: string; warnings: string[] }>>
+  /** Computes the Recomendação `open` would make for the same request and
+   * writes nothing (#1583): the open that follows takes it. A Sessions
+   * without it prepares nothing. */
+  prepare?(form: SessionRequestForm, owner: string): Promise<Outcome<unknown>>
   /** Reads `text` into the fields of a request (the Leitura do pedido),
    * with "eu" as the Dono `owner`. Writes nothing. */
   read(text: string, owner: string): Promise<Outcome<RequestReading>>
@@ -361,11 +366,12 @@ export function sessionsFromEngine(
       })
     },
     presets: () => run(presets({ viewer })),
+    prepare: (form, owner) =>
+      run(prepareSession(openingRequest(form)), { owner }),
     async open(form, owner) {
-      // The form was filled from the Casa already, as the Dono left it.
-      const request =
-        form.household === undefined ? form : { ...form, householdFilled: true }
-      const opened = await run(recommendSession(request), { owner })
+      const opened = await run(recommendSession(openingRequest(form)), {
+        owner,
+      })
       if (opened.exitCode !== 0) return opened
       const { id } = opened.output.session
       invite?.(id, owner)
@@ -374,6 +380,12 @@ export function sessionsFromEngine(
     read: (text, owner) => run(readRequest({ text }), { owner }),
   }
 }
+
+/** The engine's request for the form's: a form filled from the Casa
+ * already carries it as the Dono left it. The open and its preparation
+ * (#1583) ask the same. */
+const openingRequest = (form: SessionRequestForm) =>
+  form.household === undefined ? form : { ...form, householdFilled: true }
 
 /** The Pessoas below the ruler's minimum whom `viewer` may rate for in the
  * rating mode: herself, and whoever is no Dono (#571). */
@@ -877,6 +889,29 @@ export async function sessionRequestAction(
   )
 }
 
+/** `POST /sessoes/nova/preparar` (#1583): Pedir filme's Resumo posts the
+ * form here as it opens, and the Recomendação its Recomendar would open is
+ * computed now, written nowhere, for that open to take. Always 204: a
+ * request the form would refuse, or a failed preparation, leaves the open
+ * to compute (and refuse) as before. Only a Dono, from this site. */
+export async function sessionPrepareAction(
+  request: Request,
+  owner: Owner | null,
+  sessions: Sessions,
+  origin: string | undefined,
+): Promise<Response> {
+  const poster = formPoster(request, owner, origin)
+  if (poster instanceof Response) return poster
+  const asked = await requestToOpen(
+    await request.formData(),
+    poster.person,
+    sessions,
+  )
+  if (!(asked instanceof Response))
+    await sessions.prepare?.(asked.request, poster.person)
+  return new Response(null, { status: 204 })
+}
+
 // --- "Ler" ---------------------------------------------------------------------
 
 /** Nova Sessão as "Ler" left it: the form's fields, and what the page says
@@ -968,6 +1003,17 @@ export const serveSessionRequest = async (request: Request) => {
     owner,
     appSessions(owner?.person ?? null),
     appNotes(),
+    origin,
+  )
+}
+
+/** The Resumo's preparation for the app (#1583). */
+export const serveSessionPrepare = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
+  return sessionPrepareAction(
+    request,
+    owner,
+    appSessions(owner?.person ?? null),
     origin,
   )
 }

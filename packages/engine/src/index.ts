@@ -479,6 +479,7 @@ export {
 } from './sessions/attendee-options.ts'
 export {
   openSessionFront,
+  prepareSession,
   recommendSession,
   redoSession,
   editSessionAttendees,
