@@ -30,14 +30,12 @@ import {
   answerBillboard,
   billboard,
   readRequest,
-  readSession,
   recommendSession,
   sessionRedoRequest,
   withAddition,
   type Billboard,
   type Engine,
   sessionDeletion,
-  type SeenCheckPerson,
   type WaitingAnswers,
   type ErrorOutput,
   type Outcome,
@@ -58,7 +56,6 @@ import {
   pairwiseWaiting,
 } from './pairwise'
 import { pageReading, type PageReading } from './reading'
-import { sessionSeenCheck } from './seen-check'
 import { serverEnv } from './server-env'
 import {
   closedSessionLink,
@@ -248,8 +245,6 @@ export type CartazPage = {
   deletion?: { hasFacts: boolean }
   /** The Presentes' Perguntas par a par that wait for the Dono (#181). */
   pairwise?: ReadonlyArray<WaitingAnswers>
-  /** Quem já viu? for the Presentes with few Notas (#543). */
-  seenCheck?: ReadonlyArray<SeenCheckPerson>
   /** The Presentes whose page the Conta opens (#1090, #516): the head
    * links only these. Absent, every one. */
   personPages?: ReadonlyArray<string>
@@ -408,8 +403,6 @@ export async function appCartazPage(
   const deletion = made.session.attendees.some((person) => person.owner)
     ? await engine.run(sessionDeletion(id), { owner: viewer })
     : null
-  // Quem já viu? is a Recomendação of its own: the screen reads it apart
-  // (`appSessionSeenCheck`), so the page never waits for it (#1059).
   const visible = await engine.run(readVisiblePeople, { owner: viewer })
   const page = {
     ...made,
@@ -446,19 +439,6 @@ export async function appCartazPage(
     nominateLink:
       sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
   }
-}
-
-/** Quem já viu? of Session `id` for the app (#543), read apart from its
- * page, which never waits for it (#1059): none for a Session the logged-in
- * Dono `viewer` does not see. */
-export async function appSessionSeenCheck(
-  id: string,
-  viewer: string,
-): Promise<ReadonlyArray<SeenCheckPerson>> {
-  const engine = appEngine()
-  const seen = await engine.run(readSession(id), { owner: viewer })
-  if (seen.exitCode !== 0) return []
-  return sessionSeenCheck(id, engine)
 }
 
 /** The public page of a Link da Sessão, for the app, as `viewer` (the

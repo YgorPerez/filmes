@@ -1,5 +1,5 @@
-// "Mostrar QR" (#396): the Link da Sessão full screen, for the phones in
-// the TV room.
+// "Chamar" (#396, #1509): the Link da Sessão full screen, for the phones
+// in the TV room, with the code and Compartilhar.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
@@ -10,12 +10,10 @@ import { QrDialog } from './session-qr-dialog'
 function Owned({
   url,
   code,
-  joined,
   open,
 }: {
   url: string
   code?: string | null
-  joined?: boolean
   open: boolean
 }) {
   const [shown, setShown] = useState(open)
@@ -23,7 +21,6 @@ function Owned({
     <SessionQr
       url={url}
       code={code ?? null}
-      joined={joined}
       open={shown}
       onOpen={() => setShown(true)}
       onClose={() => setShown(false)}
@@ -32,7 +29,7 @@ function Owned({
 }
 
 const meta = {
-  title: 'Sessões/Mostrar QR',
+  title: 'Sessões/Chamar',
   component: SessionQr,
   args: {
     url: 'https://cinema.temestudo.cloud/participar?sessao=2026-11-20-iara&chave=Xq3v9b0WmT1yRk7cJp2LsZ8nHd4eGa6uVf5oBi_Nw-Y',
@@ -40,9 +37,7 @@ const meta = {
     onOpen: fn(),
     onClose: fn(),
   },
-  render: ({ url, code, joined, open }) => (
-    <Owned url={url} code={code} joined={joined} open={open} />
-  ),
+  render: ({ url, code, open }) => <Owned url={url} code={code} open={open} />,
 } satisfies Meta<typeof SessionQr>
 
 export default meta
@@ -52,7 +47,7 @@ type Story = StoryObj<typeof meta>
 export const Closed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Mostrar QR' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Chamar' }))
     const dialog = await canvas.findByRole('dialog', {
       name: 'Entrem pelo celular',
     })
@@ -109,7 +104,7 @@ export const WithCode: Story = {
   },
 }
 
-/** The dialog alone, as "Mostrar QR" loads it (#898). */
+/** The dialog alone, as "Chamar" loads it (#898). */
 export const Dialog: Story = {
   render: ({ url }) => (
     <QrDialog url={url} code="K7P3XM" onClose={() => undefined} />
@@ -120,22 +115,5 @@ export const Dialog: Story = {
         name: 'Entrem pelo celular',
       }),
     ).toBeVisible()
-  },
-}
-
-/** Someone besides the Dono is in already (#1407): the way in is one
- * quiet row, "Chamar · K7P3XM", that opens the same dialog. */
-export const Joined: Story = {
-  args: { joined: true, code: 'K7P3XM' },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(
-      canvas.getByRole('button', {
-        name: 'Chamar, Código da Sessão: K 7 P 3 X M',
-      }),
-    ).toHaveTextContent('Chamar · K7P3XM')
-    await expect(
-      canvas.queryByRole('button', { name: 'Mostrar QR' }),
-    ).toBeNull()
   },
 }

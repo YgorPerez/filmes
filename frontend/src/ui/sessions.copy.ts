@@ -90,13 +90,9 @@ export const SESSIONS = {
     groupStats: 'Estatísticas deste grupo',
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
-    /** The head's edit buttons of an open Session (#548): Editar Presentes
-     * and Editar pedido, out of the ⋯ menu too. */
-    editPeople: 'Pessoas',
     /** Before the Presentes' names in the head, for the screen reader
      * (#1090). */
     attendeesLabel: 'Presentes:',
-    editRequest: 'Pedido',
     /** After the last film, while the Session is open. */
     /** Before "Contar como foi": "Já viu" to one Presente alone (#966). */
     seenIt: (solo: boolean) =>
@@ -112,8 +108,6 @@ export const SESSIONS = {
       contada: 'Feedback salvo e Sessão fechada.',
       corrigida: 'Correção salva.',
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
-      vistos: 'Já vistos salvos. A lista foi refeita sem eles.',
-      'vistos-nenhum': 'Nenhum filme marcado: a lista ficou como estava.',
       'ja-contada':
         'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
     } satisfies Record<SessionNotice, string>,

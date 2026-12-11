@@ -23,13 +23,6 @@ export const TEO: SeenCheckPerson = {
   sagas: [],
 }
 
-export const IARA: SeenCheckPerson = {
-  person: 'iara',
-  name: 'Iara',
-  films: TEO.films.slice(0, 3),
-  sagas: [],
-}
-
 /** Two films of the Trilogia do Cais in Rosa's grid, folded into its
  * saga (#1491); she saw the second one already. */
 export const ROSA: SeenCheckPerson = {

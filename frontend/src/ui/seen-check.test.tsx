@@ -1,37 +1,36 @@
 // @vitest-environment happy-dom
-// Quem já viu? (#543): a poster grid per Presente with few Notas, one tap
-// per film and an optional Nota, posted as a plain form.
+// Quem já viu? (#543) on the Link da Sessão: her poster grid, one tap per
+// film and an optional Nota, posted as a plain form with the link.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
-import { LinkSeenCheck, SeenCheck } from './seen-check'
+import { LinkSeenCheck } from './seen-check'
 import { SEEN_CHECK, VOCE } from './seen-check.copy'
-import { IARA, ROSA, TEO } from './seen-check.fixture'
+import { ROSA, TEO } from './seen-check.fixture'
 
 afterEach(cleanup)
 
-it("posts each Presente's marks with her slug, and a Nota only once marked", async () => {
+const LINK = { sessao: 's', chave: 'k' }
+
+it('posts her marks with the link, and a Nota only once marked', async () => {
   const user = userEvent.setup()
-  render(<SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" />)
+  render(<LinkSeenCheck person={TEO} link={LINK} />)
   const form = screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })
-  expect(form.getAttribute('action')).toBe('/sessoes/s/vistos')
-  // Folded under her line until the Dono opens it.
-  const fold = form.closest('details')!
-  expect(fold.open).toBe(false)
-  expect(fold.querySelector('summary')?.textContent).toBe(
-    SEEN_CHECK.summary('Teo', 5),
-  )
+  expect(form.getAttribute('action')).toBe('/participar/vistos')
+  expect(
+    form.querySelector<HTMLInputElement>('input[name="chave"]')?.value,
+  ).toBe('k')
   expect(
     form.querySelector<HTMLInputElement>('input[name="presente"]')?.value,
   ).toBe('teo')
-  expect(
-    screen.getByRole('form', { name: SEEN_CHECK.legend('Iara') }),
-  ).toBeTruthy()
+  // Folded under her line until she opens it.
+  expect(form.closest('details')?.open).toBe(false)
+  expect(screen.getByText(SEEN_CHECK.showOwn(5))).toBeTruthy()
+  expect(screen.getByText(SEEN_CHECK.lead([VOCE]))).toBeTruthy()
   const farol = within(form).getByRole('checkbox', {
     name: 'O Farol de Areia (2012)',
   })
   expect(farol.getAttribute('name')).toBe('filme')
-  expect(within(form).getByRole('checkbox', { name: 'Sem Ano' })).toBeTruthy()
   expect(within(form).queryByRole('radio')).toBeNull()
   // Nothing marked, nothing to send (#1425).
   const send = within(form).getByRole('button', { name: SEEN_CHECK.send })
@@ -69,98 +68,33 @@ it("posts each Presente's marks with her slug, and a Nota only once marked", asy
   ).toBeNull()
 })
 
-it('on the link, her own grid carries the link and no name over it', () => {
-  render(
-    <SeenCheck
-      people={[TEO]}
-      action="/participar/vistos"
-      fields={{ sessao: 's', chave: 'k' }}
-      self
-      failed
-    />,
-  )
-  const form = screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })
-  expect(
-    form.querySelector<HTMLInputElement>('input[name="chave"]')?.value,
-  ).toBe('k')
-  expect(screen.getByText(SEEN_CHECK.showOwn(5))).toBeTruthy()
-  // Open, the line says it folds (#1291).
-  expect(screen.getByText(SEEN_CHECK.hideOwn(5))).toBeTruthy()
-  // A failed post comes back open.
-  expect(form.closest('details')?.open).toBe(true)
-  expect(screen.getByText(SEEN_CHECK.lead([VOCE]))).toBeTruthy()
-  expect(screen.getByText(SEEN_CHECK.failed)).toBeTruthy()
-})
-
-it('shows nothing when no one has films to mark', () => {
+it('shows nothing when she has no films to mark', () => {
   const { container } = render(
-    <SeenCheck people={[{ ...TEO, films: [] }]} action="/x" />,
+    <LinkSeenCheck person={{ ...TEO, films: [] }} link={LINK} />,
   )
   expect(container.textContent).toBe('')
 })
 
-it('on the link, after Pronto, says the marks were kept instead of the grid', () => {
-  const link = { sessao: 's', chave: 'k' }
+it('after Pronto, says the marks were kept instead of the grid', () => {
   const { rerender } = render(
-    <LinkSeenCheck person={TEO} link={link} answered="feito" left={2} />,
+    <LinkSeenCheck person={TEO} link={LINK} answered="feito" left={2} />,
   )
   expect(screen.getByRole('status').textContent).toBe(SEEN_CHECK.done(2))
   expect(SEEN_CHECK.done(2)).toBe('2 filmes saíram: você já viu.')
-  // The Cartaz's Pronto says it too, for anyone's marks (#1291).
-  expect(SEEN_CHECK.done(2, false)).toBe('Já vistos salvos. 2 saíram da lista.')
   expect(screen.queryByRole('form')).toBeNull()
-  rerender(<LinkSeenCheck person={TEO} link={link} answered="erro" />)
-  expect(screen.getByText(SEEN_CHECK.failed)).toBeTruthy()
-  expect(
-    screen
-      .getByRole('form', { name: SEEN_CHECK.legend('Teo') })
-      .getAttribute('action'),
-  ).toBe('/participar/vistos')
-  rerender(<LinkSeenCheck person={null} link={link} />)
+  rerender(<LinkSeenCheck person={TEO} link={LINK} answered="erro" />)
+  // A failed post comes back open.
+  expect(screen.getAllByText(SEEN_CHECK.failed).length).toBeGreaterThan(0)
+  const form = screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })
+  expect(form.closest('details')?.open).toBe(true)
+  expect(screen.getByText(SEEN_CHECK.hideOwn(5))).toBeTruthy()
+  rerender(<LinkSeenCheck person={null} link={LINK} />)
   expect(screen.queryByRole('form')).toBeNull()
-})
-
-it('on the Cartaz, folds every grid under one line (#1036)', () => {
-  render(<SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" />)
-  const line = screen.getByText(SEEN_CHECK.folded(['Teo', 'Iara']))
-  const fold = line.closest('details')!
-  expect(fold.open).toBe(false)
-  expect(
-    fold.contains(screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })),
-  ).toBe(true)
-})
-
-it('names the Dono who looks as “Você”, first (#1096)', () => {
-  render(
-    <SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" viewer="iara" />,
-  )
-  expect(screen.getByText('Você e Teo têm filmes para marcar')).toBeTruthy()
-  const own = screen.getByRole('form', { name: 'Filmes que você já viu' })
-  expect(own.closest('details')?.querySelector('summary')?.textContent).toMatch(
-    /^Você: \d+ filmes? para marcar$/u,
-  )
-  expect(
-    own.querySelector<HTMLInputElement>('input[name="presente"]')?.value,
-  ).toBe('iara')
-  expect(
-    screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') }),
-  ).toBeTruthy()
-})
-
-it('on a Cartaz with one Presente to ask, names her, never “cada um” (#1354)', () => {
-  const { rerender } = render(
-    <SeenCheck people={[TEO]} action="/sessoes/s/vistos" viewer="teo" />,
-  )
-  expect(screen.getByText(/^Toque nos filmes que você já viu\./u)).toBeTruthy()
-  rerender(<SeenCheck people={[TEO]} action="/sessoes/s/vistos" />)
-  expect(screen.getByText(/^Toque nos filmes que Teo já viu\./u)).toBeTruthy()
-  rerender(<SeenCheck people={[TEO, IARA]} action="/sessoes/s/vistos" />)
-  expect(screen.getByText(/que cada um já viu/u)).toBeTruthy()
 })
 
 it('folds two films of a saga into one cover that posts the whole saga, unchecked ones out (#1491)', async () => {
   const user = userEvent.setup()
-  render(<SeenCheck people={[ROSA]} action="/sessoes/s/vistos" />)
+  render(<LinkSeenCheck person={ROSA} link={LINK} />)
   const form = screen.getByRole<HTMLFormElement>('form', {
     name: SEEN_CHECK.legend('Rosa'),
   })

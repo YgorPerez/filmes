@@ -1,11 +1,10 @@
-// Quem já viu? on the web (#543). For each Presente with fewer Notas than
-// the minimum, the Session's page shows the films most likely to reach
-// its list (`seenCheck`), and the Dono marks what each one has seen,
-// posting to `/sessoes/<id>/vistos`; on the Link da Sessão the Presente
-// marks her own, posting to `/participar/vistos`, and they are recorded
-// at once, as she speaks for herself (like her Nunca mais). Either way
-// "Pronto" records them (`answerSeenCheck`) and the Session is redone with
-// the Mantidos. The link's post takes the Session and the Presente from the
+// Quem já viu? on the web (#543). For a Presente with fewer Notas than the
+// minimum, the Link da Sessão shows the films most likely to reach its
+// list (`seenCheck`), and she marks her own, posting to
+// `/participar/vistos`; they are recorded at once, as she speaks for
+// herself (like her Nunca mais). "Pronto" records them (`answerSeenCheck`)
+// and the Session is redone with the Mantidos. The Cartaz has no grid
+// (#1509): the swipe's Vi e gostei and Vi e não gostei say who saw what. The link's post takes the Session and the Presente from the
 // link, never from the form. Server only.
 
 import {
@@ -21,7 +20,7 @@ import {
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
+import { seeOther } from './form-post'
 import { fromThisSite } from './same-site'
 import { resolveSessionLink, type SessionLinkView } from './session-link'
 import { serverEnv } from './server-env'
@@ -103,42 +102,6 @@ function markedFilms(form: FormData): SeenFilm[] {
     })
 }
 
-/** `POST /sessoes/<id>/vistos`: the Dono records what Presente `presente`
- * marked and the Session is redone; back to the Session's page with
- * `feito=vistos` and `saiu`, how many marked films left the list (#1291),
- * `feito=vistos-nenhum` when nothing was marked, or why not. Only a Dono, and only a form of this site. */
-export async function seenCheckAction(
-  request: Request,
-  owner: { readonly person: string } | null,
-  session: string,
-  engine: Engine,
-  origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const page = `/sessoes/${encodeURIComponent(session)}`
-  const form = await request.formData()
-  const person = field(form, 'presente')
-  const films = markedFilms(form)
-  if (!person) return seeOther(`${page}?erro=indisponivel`)
-  if (films.length === 0) return seeOther(`${page}?feito=vistos-nenhum`)
-  const done = await engine.run(answerSeenCheck({ session, person, films }), {
-    owner: poster.person,
-  })
-  if (done.exitCode === 0) {
-    // What left the list (#1291): the marked films the redo dropped.
-    const marked = new Set(films.map((f) => f.film))
-    const left = (done.output.redone?.dropped ?? []).filter((f) =>
-      marked.has(f.id),
-    ).length
-    return seeOther(`${page}?feito=vistos&saiu=${left}`)
-  }
-  const { code } = done.output.error
-  if (code === 'closed_session') return seeOther(`${page}?erro=fechada`)
-  if (code !== 'invalid_usage') logEngineError(done)
-  return seeOther(`${page}?erro=${failureOf(done)}`)
-}
-
 /** `POST /participar/vistos`: the Presente the link chose records what she
  * marked and the Session is redone; back to her film list with
  * `vistos=feito` and `saiu`, how many of them were on the list, or `vistos=erro` when it was not kept. A link that no
@@ -183,12 +146,6 @@ export async function linkSeenCheckAction(
 /** `seenCheckOfLink` for the app. */
 export const appSeenCheckOfLink = (link: SessionLinkView) =>
   seenCheckOfLink(link, appEngine())
-
-/** The route of the Dono's marks, for the app. */
-export const serveSeenCheck = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
-  return seenCheckAction(request, owner, id, appEngine(), origin)
-}
 
 /** The route of a Presente's own marks on the link, for the app. */
 export const serveLinkSeenCheck = (request: Request) => {

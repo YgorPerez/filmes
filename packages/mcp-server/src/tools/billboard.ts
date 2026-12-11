@@ -39,7 +39,7 @@ export default defineTool({
     'embaixo, o acrescentar. O texto que o Dono cola no chat começa com `#cartaz <sessao> v<n>` e vai para `answer_billboard`. ' +
     '`billboard.panel` traz o Painel da versão, só as réguas fora do padrão ({régua: passo}), e `billboard.panelSliders` as réguas com os passos (`name`, `label`, `defaultStep`, `steps` com `step` e `label`); ' +
     'Devolve também `session`, `films` (quantos cards) e `warnings`; com a Sessão aberta e aberta por você, `sessionLink`, o Link da Sessão: mande-o ao Dono, que abre o Cartaz no app, ' +
-    'e os Presentes votam pelo celular com ele (o Cartaz o mostra como QR code em "Mostrar QR"), e `joinCode`, o código de 6 letras e números que se digita em /participar no lugar do link (na TV, num celular emprestado). ' +
+    'e os Presentes votam pelo celular com ele (o Cartaz o mostra como QR code em "Chamar"), e `joinCode`, o código de 6 letras e números que se digita em /participar no lugar do link (na TV, num celular emprestado). ' +
     'Depois de duas versões seguidas com todos os filmes Trocados ou Já vi, `askRequest: true` (e `billboard.askRequest`, com os Programas): ' +
     'o Cartaz abre com "Nada agradou? O que vocês querem hoje?" acima da lista; no chat, pergunte ao Dono o que eles querem hoje antes de refazer. ' +
     'Com um Presente abaixo do mínimo de Notas, `seenCheck` traz a lista Quem já viu? dele, como em `recommend`; grave a resposta com `record_seen`. ' +
