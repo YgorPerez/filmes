@@ -166,5 +166,7 @@ export function useVoteBack(): string | null {
   const came = useCameFrom()
   const vote = useSyncExternalStore(subscribe, keptVote, () => null)
   if (vote === null) return null
-  return came === null || came.href === vote ? vote : null
+  // By the path: the router may write the vote's query its own way.
+  const path = (href: string) => href.split(/[?#]/)[0]
+  return came === null || path(came.href) === path(vote) ? vote : null
 }
