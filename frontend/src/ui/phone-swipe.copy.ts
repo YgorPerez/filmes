@@ -58,6 +58,14 @@ export const PHONE_SWIPE = {
     title: 'A votação acabou',
     lead: 'O filme de hoje já foi escolhido. Veja no Cartaz.',
   },
+  /** Nada agradou? while someone still waits for her turn (#1643): the
+   * turn goes on, and the last one here asks for another list. */
+  pass: {
+    title: 'Nada agradou?',
+    lead: (name: string) =>
+      `Nenhum sim nos filmes que vieram. ${name} ainda vai votar: quem votar por último pode pedir outra lista.`,
+    button: (name: string) => `Passar a vez para ${name}`,
+  },
   cartaz: 'Ver o Cartaz',
   failed: 'Não deu para guardar os votos. Tente de novo pelo Cartaz.',
   /** What a screen reader hears on a card: her name and where she is. */

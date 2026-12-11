@@ -19,7 +19,10 @@ import type { Vote } from './vote-swipe'
 // - Her turn needs at least one sim: with only nãos (or Vis), she goes
 //   again, on a batch of 5 more films, with no hand-off (`again`); a batch
 //   with no sim either asks Nada agradou? (`ask`, #1586), and her request
-//   deals her a fresh turn.
+//   deals her a fresh turn. While someone here still waits for a turn
+//   after hers, Nada agradou? passes the turn on instead (`pass`, #1643):
+//   her turn ends with no sim, and only the last one here asks for
+//   another list, which redoes it for everyone.
 // - Each não is saved the moment she taps it (#1586: `no` of the step),
 //   her Trocado at once, and Desfazer takes it back (`undoneNo`); the
 //   turn's post carries the rest.
@@ -267,6 +270,34 @@ export const asked = <F extends TurnFilm>(t: Turns<F>): Turns<F> =>
         waiting: true,
       }
     : t
+
+/** Who waits for a turn after hers, around the sofa from the Dono:
+ * Nada agradou? passes the turn on to her (#1643). Null for the last one
+ * here, whose Nada agradou? asks for another list. */
+export function waitingAfter(t: Turns<TurnFilm>): string | null {
+  if (t.person === null) return null
+  const people = here(t)
+  const at = people.indexOf(t.person)
+  return at === -1 ? null : (people[at + 1] ?? null)
+}
+
+/** "Passar a vez" on Nada agradou? (#1643): her turn ends with no sim,
+ * her answers already sent, and the hand-off goes to whoever waits after
+ * her, as after a turn. */
+export function pass<F extends TurnFilm>(t: Turns<F>): Turns<F> {
+  const next = t.screen === 'ask' ? waitingAfter(t) : null
+  if (next === null || t.person === null) return t
+  return {
+    ...t,
+    person: next,
+    deck: [],
+    answers: [],
+    again: false,
+    screen: 'handoff',
+    ask: { after: t.person, again: false },
+    waiting: true,
+  }
+}
 
 /** Desfazer: takes back her last answer of this turn. */
 export function undo<F extends TurnFilm>(t: Turns<F>): Turns<F> {

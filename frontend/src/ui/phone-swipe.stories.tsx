@@ -240,13 +240,17 @@ export const StartsBeforeHerCards: Story = {
   },
 }
 
-/** Her deck and her batch with no sim: Nada agradou? (#1586). Each não
- * went the moment she tapped it. */
+/** Her deck and her batch with no sim, and nobody waits after her:
+ * Nada agradou? (#1586). Each não went the moment she tapped it. */
 export const NothingPleased: Story = {
   args: {
     deal: dealing(
-      { ...turn('bruno', [film(0)]), moods: ['leve', 'tenso'] },
-      turn('bruno', [film(1)]),
+      {
+        ...turn('bruno', [film(0)]),
+        turns: PEOPLE.slice(0, 1),
+        moods: ['leve', 'tenso'],
+      },
+      { ...turn('bruno', [film(1)]), turns: PEOPLE.slice(0, 1) },
     ),
   },
   play: async ({ canvasElement, args }) => {
@@ -266,6 +270,35 @@ export const NothingPleased: Story = {
         expect.objectContaining({ person: 'bruno', no: ['tt9000601'] }),
       ),
     )
+  },
+}
+
+/** Nada agradou? while Iara still waits for her turn: Bruno passes it on
+ * (#1643), and only the last one asks for another list. */
+export const PassTheTurn: Story = {
+  args: {
+    deal: dealing(
+      turn('bruno', [film(0)]),
+      turn('bruno', [film(1)]),
+      turn('iara', [film(2)]),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = page(canvasElement)
+    await answer(canvas, ['O Farol de Areia'], ['Não'])
+    await answer(canvas, ['Pequenos Milagres'], ['Não'])
+    await expect(
+      await canvas.findByRole('heading', { name: PHONE_SWIPE.pass.title }),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('button', { name: VOTE_ASK.send }),
+    ).not.toBeInTheDocument()
+    await tap(canvas, PHONE_SWIPE.pass.button('Iara'))
+    await expect(
+      await canvas.findByRole('heading', {
+        name: PHONE_SWIPE.handoff.title('Iara'),
+      }),
+    ).toBeVisible()
   },
 }
 
