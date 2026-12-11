@@ -30,14 +30,12 @@ import {
 } from '@playwright/test'
 import {
   callPresente,
-  closeAdjust,
   engineRoot,
   engineRun,
   expect,
   loginAs,
   loginAsBruno,
   notice,
-  openAdjust,
   onSteps,
   toStep,
   openVia,
@@ -71,14 +69,9 @@ const mood = (page: Page, name: string) =>
     })
     .getByRole('checkbox', { name, includeHidden: true })
 
-/** The night on the bar by Recomendar: the request's one summary, which
- * names what "Ajustar" only counts (#1166). */
+/** The night on the bar by Recomendar: the request's one summary
+ * (#1166). */
 const nightLine = (page: Page) => page.locator('[data-action-bar] p').last()
-
-/** The "Ajustar" button: it names what is off the default, and its
- * description counts it (#1353). */
-const adjustButton = (page: Page) =>
-  page.getByRole('button', { name: 'Ajustar', exact: true })
 
 /** The Tempo's own minutes: "outra" opens the field in place (#1157). */
 async function maxDuration(page: Page, minutes: string) {
@@ -165,9 +158,9 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await maxDuration(page, '130')
   await toStep(page, 'limites')
   await page.getByRole('checkbox', { name: 'Nada lento' }).check()
-  await openAdjust(page)
+  await toStep(page, 'grupo')
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  await snap(page, info, 'sessoes-nova-ajustar')
+  await snap(page, info, 'sessoes-nova-grupo')
   await ask(page)
 
   // The sentence is read on Recomendar (#1071): its note comes along.
@@ -200,32 +193,24 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await findInList(page, info, id)
 })
 
-test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (#989, #1157)', async ({
+test('the Clima and Gênero steps keep only a Clima and turn a genre away (#989, #1531)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const sheet = await openAdjust(page)
-  // One scroll, a title per section, and the count on the foot's button
-  // (#1424).
-  const titles = await sheet.getByRole('heading').allTextContents()
-  // "Parecido com" and the Com fulano are a step of their own (#1480).
-  const sections = ['Painel', 'Filtros', 'Restrições']
-  expect(titles.filter((title) => sections.includes(title))).toEqual(sections)
-  await sheet.getByRole('button', { name: /^leve/ }).click()
-  await sheet.getByRole('button', { name: /^Anos 1970/ }).click()
-  await sheet.getByRole('button', { name: /^Anos 1970/ }).click()
-  await expect(
-    sheet.getByRole('button', { name: /^Usar filtros · \d+ filmes?$/u }),
-  ).toBeInViewport()
-  await snap(page, info, 'sessoes-nova-filtros')
-  await closeAdjust(page)
-  await expect(nightLine(page)).toContainText('sem Anos 1970')
-  await expect(adjustButton(page)).toHaveAccessibleDescription(
-    /ajustes? fora do padrão$/u,
-  )
+  // The Climas' Só de and Nada de are the Clima step's (#1531).
+  const clima = await toStep(page, 'clima')
+  await clima.getByRole('button', { name: /^leve/ }).click()
+  // The genres, a tap includes and two exclude, as in the Galeria.
+  const genero = await toStep(page, 'genero')
+  await genero.getByRole('button', { name: /^Drama/ }).click()
+  await genero.getByRole('button', { name: /^(só )?Drama/ }).click()
+  await snap(page, info, 'sessoes-nova-genero')
+  await toStep(page, 'resumo')
+  await expect(nightLine(page)).toContainText('sem Drama')
+  await expect(page.getByRole('button', { name: /^Ajustar/ })).toHaveCount(0)
   await ask(page)
 
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
@@ -236,15 +221,15 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   )
 })
 
-test('two decades on the Limites step reach the request (#1506)', async ({
+test('two decades on the Gênero e época step reach the request (#1506, #1531)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const limits = await toStep(page, 'limites')
-  const decades = limits.getByRole('group', { name: 'Década' })
+  const era = await toStep(page, 'genero')
+  const decades = era.getByRole('group', { name: 'Década' })
   await decades.getByRole('button', { name: 'anos 80' }).click()
   await decades.getByRole('button', { name: 'anos 90' }).click()
   await expect(
@@ -253,7 +238,7 @@ test('two decades on the Limites step reach the request (#1506)', async ({
   await snap(page, info, 'sessoes-nova-decadas')
   await toStep(page, 'resumo')
   await expect(
-    page.getByRole('button', { name: /^Limites: anos 80 e 90/ }),
+    page.getByRole('button', { name: /^Gênero: anos 80 e 90/ }),
   ).toBeVisible()
   await ask(page)
 
@@ -317,11 +302,11 @@ test('“Nova Sessão com” a director opens a Session of her films only (#650)
   await expect(
     page.getByRole('button', { name: /^Parecido: .*Helena Prado/u }),
   ).toBeVisible()
-  await toStep(page, 'parecido')
+  // The people are a group of the Parecido step (#1531).
   await expect(
-    page
-      .getByRole('region', { name: 'Com um diretor ou ator?' })
-      .getByRole('button', { name: /^Helena Prado.*incluído$/u }),
+    (await toStep(page, 'parecido')).getByRole('button', {
+      name: /^Helena Prado.*incluído$/u,
+    }),
   ).toBeVisible()
   await snap(page, info, 'sessoes-nova-com')
   await ask(page)
@@ -581,8 +566,8 @@ test('the Continuar bar names a Presente of another Conta and says every limit (
   // The bar comes only with a Presente in common besides Dora (#1117):
   // Lia is no one Dora's Conta can check, Iara is.
   await callPresente(page, 'Iara')
-  // The years are a Limite (#1480); Recomendar from the summary.
-  await toStep(page, 'limites')
+  // The years are Gênero e época's (#1531); Recomendar from the summary.
+  await toStep(page, 'genero')
   // The years are in "Ano exato" (#1506).
   await page.getByText('Ano exato', { exact: true }).click()
   await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
@@ -614,12 +599,11 @@ test('the Nota mínima: “Ler” sets the select and the bar says it (#648)', a
   const select = page.getByLabel('Nota mínima no IMDb')
   await expect(select).toHaveValue('8')
   await expect(notice(page)).toContainText('nota 8+ no IMDb')
-  // A Limite (#1480): on its step, and in the summary, not in "Ajustar".
+  // A Limite (#1480): on its step, and in the summary.
   await toStep(page, 'limites')
   await select.selectOption('9')
   await toStep(page, 'resumo')
   await expect(nightLine(page)).toContainText('nota 9+')
-  await expect(adjustButton(page)).toHaveText('Ajustar')
 })
 
 test('the form says why it refused, and “o gosto de uma Pessoa” orders', async ({
@@ -650,7 +634,7 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await page.getByRole('button', { name: 'Tirar tt0000001' }).click()
 
   await callPresente(page, 'Quim')
-  await openAdjust(page)
+  await toStep(page, 'grupo')
   await page.getByRole('radio', { name: 'O gosto de uma Pessoa' }).check()
   await page.getByRole('combobox', { name: /^De quem/ }).selectOption('quim')
   await ask(page)
@@ -668,25 +652,20 @@ test(
     await loginAsBruno(page)
     await page.goto('/sessoes/nova')
     await newSessionReady(page)
-    await toStep(page, 'resumo')
-    await expect(adjustButton(page)).toHaveText('Ajustar')
-    const sheet = await openAdjust(page)
-    // Full height on the phone, as the Galeria's Filtros (#1157).
-    const box = await sheet.boundingBox()
-    expect(box?.height).toBeCloseTo(page.viewportSize()?.height ?? 0, 0)
-    const slider = page.getByRole('slider', {
+    // The Painel is a step of its own (#1531), without Novo ↔ Clássico.
+    const painel = await toStep(page, 'painel')
+    await expect(
+      painel.getByRole('slider', { name: 'Novo ou Clássico' }),
+    ).toHaveCount(0)
+    const slider = painel.getByRole('slider', {
       name: 'Conhecido ou Desconhecido',
     })
     await slider.focus()
     await page.keyboard.press('ArrowRight')
     await expect(slider).toHaveAttribute('aria-valuetext', 'Desconhecido')
     await snap(page, info, 'sessoes-nova-painel')
-    await page.keyboard.press('Escape')
-    await expect(sheet).toBeHidden()
+    await toStep(page, 'resumo')
     await expect(nightLine(page)).toContainText('Desconhecido')
-    await expect(adjustButton(page)).toHaveAccessibleDescription(
-      '1 ajuste fora do padrão',
-    )
     await ask(page)
     await expect(page).toHaveURL(
       /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
@@ -706,13 +685,13 @@ test('a tag the picker finds goes into the Session’s version (#588)', async ({
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  await openAdjust(page)
+  await toStep(page, 'tags')
   await page
     .getByRole('searchbox', { name: 'Subgênero ou tag' })
     .fill('enemies')
   await page.getByRole('button', { name: 'Pôr enemies to lovers' }).click()
   await snap(page, info, 'sessoes-nova-tags')
-  await closeAdjust(page)
+  await toStep(page, 'resumo')
   await expect(nightLine(page)).toContainText('enemies to lovers')
   await ask(page)
   await expect(page).toHaveURL(
@@ -2196,18 +2175,18 @@ test('the Dono edits the request from the Session page and the Session is redone
     (await toStep(page, 'tipo')).getByText('para trocar, abra outra Sessão'),
   ).toBeVisible()
   await toStep(page, 'resumo')
-  // "Ano exato" is the Limites step's (#1506).
+  // "Ano exato" is the Gênero e época step's (#1506, #1531).
   await expect(form.locator('details > summary')).toHaveText([
     'Ano exato',
     'Salvar como Programa',
   ])
   await snap(page, info, 'sessao-editar-pedido')
-  await openAdjust(page)
-  await form
+  await (
+    await toStep(page, 'painel')
+  )
     .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
     .fill('4')
-  await snap(page, info, 'sessao-editar-pedido-ajustar')
-  await closeAdjust(page)
+  await snap(page, info, 'sessao-editar-pedido-painel')
   // Nada lento is the Limites step's (#1481), with Salvar in its bar.
   await (
     await toStep(page, 'limites')

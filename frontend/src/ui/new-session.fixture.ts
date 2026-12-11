@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event'
 import { createElement, type ComponentProps } from 'react'
 import { expect } from 'vite-plus/test'
 import { parseSessionRequest } from '#/content/session-request'
-import { ADJUST } from './adjust.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { NewSession } from './new-session'
@@ -75,20 +74,27 @@ export const notice = () => {
   return said
 }
 
-export const sheet = () =>
-  within(screen.getByRole('dialog', { name: ADJUST.title, hidden: true }))
+/** The queries over every step of the flow (#1531): each screen is in
+ * the form at once, the ones not shown hidden, so a role query looks in
+ * the hidden ones too. */
+export const sheet = () => {
+  const all = within(document.body)
+  return new Proxy(all, {
+    get(target, key: string) {
+      const query = target[key as keyof typeof target]
+      if (typeof query !== 'function' || !key.includes('ByRole')) return query
+      return (role: string, options: object = {}) =>
+        (query as (r: string, o: object) => unknown)(role, {
+          hidden: true,
+          ...options,
+        })
+    },
+  })
+}
 
-/** Opens "Ajustar" (#1157), the sheet with everything but the Climas and
- * the time. */
-/** How many things "Ajustar" holds off their default: the count on its
- * button (#1166). */
-export const adjustCount = () => {
-  // The button names the change (#1353); its description counts them.
-  const said = screen
-    .getByRole('button', { name: ADJUST.title, hidden: true })
-    .getAttribute('aria-describedby')
-  const text = said ? document.getElementById(said)?.textContent : ''
-  return Number(/\d+/u.exec(text ?? '')?.[0] ?? 0)
+/** Opens the summary (#1480). */
+export const openAdjust = async (user: ReturnType<typeof userEvent.setup>) => {
+  await goTo(user, 'resumo')
 }
 
 /** The night on the bar by Recomendar, the request's one summary (#1166). */
@@ -98,20 +104,12 @@ export const night = () =>
     ''
   ).split(' · ')
 
-/** Opens "Ajustar", in the summary's Ajuste fino (#1480). */
-export const openAdjust = async (user: ReturnType<typeof userEvent.setup>) => {
-  await goTo(user, 'resumo')
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
-}
-
-/** Sets values on the sheet's filters (#989): a tap includes, two
- * exclude; then the foot's button ("Usar filtros · 9 filmes", #1424)
- * closes it. */
+/** Sets values on the list filters' groups (#989), wherever their step
+ * is: a tap includes, two exclude. */
 export async function onSheet(
   user: ReturnType<typeof userEvent.setup>,
   taps: ReadonlyArray<readonly [string, 1 | 2]>,
 ) {
-  await openAdjust(user)
   for (const [name, times] of taps)
     for (let i = 0; i < times; i++)
       await user.click(
@@ -120,10 +118,6 @@ export async function onSheet(
           name: new RegExp(`^(só |nada de )?${name}`),
         }),
       )
-  const foot = document.querySelector<HTMLButtonElement>(
-    'dialog[open] footer button',
-  )
-  if (foot) await user.click(foot)
 }
 
 /** Calls whoever is not a chip of "Quem vai assistir?" (#1156): her name

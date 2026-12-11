@@ -1,5 +1,5 @@
 // The pieces of Pedir filme step by step (#1480): a step's screen with
-// "Passo N de 7" and "Tanto faz", the way on and back, and the summary,
+// "Passo N de 12" and "Tanto faz", the way on and back, and the summary,
 // a line per step that goes back to it.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
@@ -99,12 +99,12 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The first step: "Passo 1 de 7", no way back and no "Tanto faz"
+/** The first step: "Passo 1 de 12", no way back and no "Tanto faz"
  * (#1504); the next one has it. */
 export const FirstStep: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(REQUEST_STEPS.place(1, 7))).toBeVisible()
+    await expect(canvas.getByText(REQUEST_STEPS.place(1, 12))).toBeVisible()
     await expect(
       canvas.queryByRole('button', { name: REQUEST_STEPS.back }),
     ).toBeNull()

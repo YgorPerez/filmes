@@ -3,7 +3,8 @@
 // the values to include (OR within a field, AND across fields) and to
 // exclude (any of them takes the film out): IMDb genre, Clima, tag, country,
 // original language, decade, streaming service, prize, curated list and
-// person. Like any Restrição it never relaxes, and in a Session the version
+// person; with the services, the offers that count, and the Galeria's top
+// 250 and "Classificação até" (#1531). Like any Restrição it never relaxes, and in a Session the version
 // stores it: a refazer without `filters` keeps it (`inherit`), new filters
 // replace it, and empty ones (`filters: {}`) drop it. Other filters do not
 // replace the list: the Mantidos they break leave, as with any new
@@ -103,9 +104,18 @@ const storedSide = (value: unknown): ListFilter | undefined =>
 const storedFilters = (stored: StoredConstraint): ListFilters => {
   const include = storedSide(stored['include'])
   const exclude = storedSide(stored['exclude'])
+  const offers = stored['offerTypes']
+  const age = stored['maxAgeRating']
   return {
     ...(include !== undefined && { include }),
     ...(exclude !== undefined && { exclude }),
+    ...(Array.isArray(offers) && {
+      offerTypes: offers as ListFilters['offerTypes'],
+    }),
+    ...(stored['topRated'] === true && { topRated: true }),
+    ...(typeof age === 'string' && {
+      maxAgeRating: age as ListFilters['maxAgeRating'],
+    }),
   }
 }
 

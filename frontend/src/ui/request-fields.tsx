@@ -1,7 +1,17 @@
 import { useId, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { MIN_RATINGS, type SessionRequestForm } from '#/content/session-request'
-import { AdjustSection } from './adjust'
+import type { PanelSlider } from '@filmes/engine'
+import {
+  MIN_RATINGS,
+  SESSION_AGE_RATINGS,
+  SESSION_OFFERS,
+  panelDefaultField,
+  panelField,
+  type SessionOffer,
+  type SessionRequestForm,
+} from '#/content/session-request'
+import { SliderRow } from './dj-panel-parts'
+import { Select } from './ds/field'
 import { CHOICE_PILL } from './kit/choice-pill'
 import { useHydrated } from './kit/fetch-form'
 import { FoldRow } from './kit/fold-row'
@@ -103,7 +113,7 @@ function TimeChips({
 /** "Quanto tempo vocês têm?", the last group of the request's card
  * (#1166): chips for the maximum, and "outra", which opens the minutes
  * field in place (#1157); the field is all there is before the JavaScript,
- * and comes open with a time no chip says. The minimum is in Ajustar. */
+ * and comes open with a time no chip says. The minimum is under it. */
 /** The minutes of "Quanto tempo vocês têm?": the chip's or the field's.
  * The field says the time as the chips do ("1h40", #1424); a hidden field
  * posts its minutes, and says so to the form's listeners. */
@@ -296,34 +306,30 @@ export function Popularity({ asked }: { asked: Asked }) {
   )
 }
 
-/** The Restrições of the summary's Ajuste fino (#1480): what no step
- * asks (how many films), with the language an old request rode along
- * with. Só das listas, the Duração mínima and the triggers moved to their
- * steps (#1505). */
-export function FineConstraints({ asked }: { asked: Asked }) {
+/** How many films, the Grupo step's first (#1531), with the language an
+ * old request rode along with. */
+export function ListCount({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
-    <AdjustSection id={ADJUST_IDS.constraints} title={form.constraints}>
+    <div id={ADJUST_IDS.constraints} className={grid}>
       {asked.language && (
         <input type="hidden" name="idioma" value={asked.language} />
       )}
-      <div className={grid}>
-        <ActionTextField
-          name="quantos"
-          type="number"
-          min={1}
-          max={50}
-          label={form.count}
-          hint={form.countHint}
-          defaultValue={inputValue(asked.count)}
-        />
-      </div>
-    </AdjustSection>
+      <ActionTextField
+        name="quantos"
+        type="number"
+        min={1}
+        max={50}
+        label={form.count}
+        hint={form.countHint}
+        defaultValue={inputValue(asked.count)}
+      />
+    </div>
   )
 }
 
-/** "Só das nossas listas" (#504), in the Onde assistir step (#1505): the
- * films come from the Presentes' lists, wherever they stream. */
+/** "Só das nossas listas" (#504), in the Limites step (#1531): the films
+ * come from the Presentes' lists, wherever they stream. */
 export function ListsOnly({ asked }: { asked: Asked }) {
   return (
     <div className={pills}>
@@ -384,18 +390,18 @@ function YearFields({
   )
 }
 
-/** The decade, the Limites step's last (#1480). With the script, its
- * place (`onBox`), where Ajustar puts `DecadeGroup`: the decades are the
- * list filters', which Ajustar holds (#1506). Before it, only the years. */
+/** The decade of Gênero e época (#1531). With the script, `DecadeGroup`
+ * over the list filters' decades (#1506); before it, the years, beside
+ * the decades' plain fields. */
 export function Decades({
   asked,
-  onBox,
+  binding,
 }: {
   asked: Asked
-  onBox: (box: HTMLElement | null) => void
+  binding: DecadeBinding
 }) {
   const live = useHydrated()
-  if (live) return <div ref={onBox} className="contents" />
+  if (live) return <DecadeGroup asked={asked} {...binding} />
   return (
     <fieldset className="flex flex-col gap-sm">
       <legend className={CHOICE_TITLE}>{REQUEST_STEPS.decades}</legend>
@@ -457,5 +463,119 @@ export function DecadeGroup({
         <YearFields asked={asked} since={since} until={until} onInput={read} />
       </FoldRow>
     </fieldset>
+  )
+}
+
+/** The Painel's réguas of Pedir filme's Painel step (#1531): every one
+ * but Novo ↔ Clássico, which the Década of Gênero e época says now. A
+ * request that has it off its default (Editar o pedido, a Casa's Padrões)
+ * keeps it, as it came. */
+export const PANEL_LEFT_OUT = 'era'
+
+export function PanelSliders({
+  sliders,
+  steps,
+  onStep,
+}: {
+  sliders: readonly PanelSlider[]
+  steps: Readonly<Record<string, number>>
+  onStep: (slider: string, step: number) => void
+}) {
+  const era = sliders.find((slider) => slider.name === PANEL_LEFT_OUT)
+  const kept = era ? steps[era.name] : undefined
+  return (
+    <>
+      {sliders
+        .filter((slider) => slider.name !== PANEL_LEFT_OUT)
+        .map((slider) => (
+          <SliderRow
+            key={slider.name}
+            slider={slider}
+            step={steps[slider.name] ?? slider.defaultStep}
+            onStep={onStep}
+          />
+        ))}
+      {era && kept !== undefined && kept !== era.defaultStep && (
+        <>
+          <input type="hidden" name={panelField(era.name)} value={kept} />
+          <input
+            type="hidden"
+            name={panelDefaultField(era.name)}
+            value={era.defaultStep}
+          />
+        </>
+      )}
+    </>
+  )
+}
+
+/** "O que conta no serviço", the Galeria's offer types (#1177), in Onde
+ * assistir under the services (#1531): assinatura and grátis count when
+ * none is chosen. */
+export function OfferTypes({ asked }: { asked: Asked }) {
+  const { gallery } = REQUEST_STEPS
+  const chosen = new Set(
+    (asked.filters?.offerTypes ?? []).map(
+      (type) =>
+        (Object.keys(SESSION_OFFERS) as SessionOffer[]).find(
+          (offer) => SESSION_OFFERS[offer] === type,
+        ) ?? '',
+    ),
+  )
+  return (
+    <fieldset className="flex flex-col gap-sm">
+      <legend className={CHOICE_TITLE}>{gallery.offers}</legend>
+      <p className="text-caption text-fg-2">{gallery.offersHint}</p>
+      <div className={pills}>
+        {(Object.keys(SESSION_OFFERS) as SessionOffer[]).map((offer) => (
+          <Option
+            key={offer}
+            name="oferta"
+            value={offer}
+            defaultChecked={chosen.has(offer)}
+          >
+            {gallery.offerNames[offer]}
+          </Option>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+/** "Os 250 de maior nota", the Galeria's filter (#658), in Origem e
+ * prêmios (#1531): a chip of the house, a box under it. */
+function TopRated({ on }: { on: boolean }) {
+  return (
+    <div className={pills}>
+      <Option name="maior-nota" defaultChecked={on}>
+        {REQUEST_STEPS.gallery.topRated}
+      </Option>
+    </div>
+  )
+}
+
+const AGE_RATING_OPTIONS = [
+  { value: '', label: REQUEST_STEPS.gallery.ageRatingAny },
+  ...SESSION_AGE_RATINGS.map((badge) => ({
+    value: badge,
+    label: REQUEST_STEPS.gallery.ageRatingOf(badge),
+  })),
+]
+
+/** The top 250 and the "Classificação indicativa", the Galeria's
+ * "Classificação até" (#1102), in Origem e prêmios (#1531). */
+export function OriginExtras({ asked }: { asked: Asked }) {
+  const { gallery } = REQUEST_STEPS
+  return (
+    <div className="flex flex-col gap-lg">
+      <TopRated on={asked.filters?.topRated === true} />
+      <Select
+        name="classificacao"
+        label={gallery.ageRating}
+        hint={gallery.ageRatingHint}
+        options={AGE_RATING_OPTIONS}
+        defaultValue={asked.filters?.maxAgeRating ?? ''}
+      />
+    </div>
   )
 }

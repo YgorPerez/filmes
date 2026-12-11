@@ -11,24 +11,20 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { ADJUST } from './adjust.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import { NewSession } from './new-session'
 import { LIST_FILTERS } from './list-filters.copy'
 import { REQUEST_STEPS } from './request-steps.copy'
 
 import {
-  adjustCount,
   copy,
   goTo,
   DRAFT,
   NOTE,
   night,
   notice,
-  openAdjust,
   OPTIONS,
   posted,
-  sheet,
   show,
   showDraft,
 } from './new-session.fixture'
@@ -80,32 +76,21 @@ it('names each slider by its régua and inks the track from the default, not the
   expect(fill()).toEqual(['0.5', '1'])
 })
 
-it('puts the Climas on the page, counts on "Ajustar" what is off the default and names it on the bar (#933, #1166)', async () => {
+it('puts the Climas on the page, and names them and the Painel on the bar (#933, #1166)', async () => {
   const { user } = show()
-  expect(adjustCount()).toBe(0)
   fireEvent.change(slider(), { target: { value: '4' } })
   await goTo(user, 'clima')
   await user.click(screen.getByRole('checkbox', { name: 'leve' }))
-  // A Clima is a step's, not of the sheet: it does not count.
   await goTo(user, 'resumo')
-  expect(adjustCount()).toBe(1)
-  expect(
-    document.getElementById(
-      screen
-        .getByRole('button', { name: ADJUST.title })
-        .getAttribute('aria-describedby') ?? '',
-    )?.textContent,
-  ).toBe(ADJUST.offDefault(1))
   expect(night()).toEqual([copy.alone, 'leve', 'Desconhecido'])
 })
 
-it('names the sheet’s Climas Só de or Nada de, with the page’s picks beside them (#1040)', async () => {
+it('names the Clima step’s Climas Só de or Nada de, with the page’s picks beside them (#1040, #1531)', async () => {
   const { user } = show()
   await goTo(user, 'clima')
   await user.click(screen.getByRole('checkbox', { name: 'leve' }))
   await user.click(screen.getByRole('checkbox', { name: 'pra rir' }))
-  await openAdjust(user)
-  const group = sheet().getByRole('region', {
+  const group = screen.getByRole('region', {
     name: LIST_FILTERS.sessionMoods,
   })
   expect(group.textContent).toContain('Na página: leve, pra rir')

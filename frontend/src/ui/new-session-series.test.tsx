@@ -10,7 +10,7 @@ import { NewSession } from './new-session'
 
 import {
   copy,
-  openAdjust,
+  goTo,
   OPTIONS,
   posted,
   show,
@@ -24,7 +24,7 @@ afterEach(cleanup)
 describe('the Nova Sessão form, the Série and refusals', () => {
   it('starts the Série na ordem at its default, marked, and offers the other two', async () => {
     const { user, form } = show()
-    await openAdjust(user)
+    await goTo(user, 'grupo')
     const group = screen.getByRole('region', { name: copy.seriesOrder })
     const radios = within(group).getAllByRole('radio')
 
@@ -63,7 +63,7 @@ describe('the Nova Sessão form, the Série and refusals', () => {
 
   it('refuses “o gosto de uma Pessoa” for someone who is not a Presente', async () => {
     const { user, form } = show()
-    await openAdjust(user)
+    await goTo(user, 'grupo')
     await user.click(screen.getByRole('radio', { name: copy.rules.de }))
     await user.selectOptions(
       screen.getByRole('combobox', { name: /^De quem/ }),
