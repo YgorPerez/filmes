@@ -130,8 +130,8 @@ export const FirstStep: Story = {
 
 export const FirstStepDark: Story = { decorators: [dark] }
 
-/** The summary: a line per step, "tanto faz" where nothing was asked, and
- * a tap goes back to that step. */
+/** The summary: the steps set first, the ones left as "tanto faz" folded
+ * in one line (#1593), and a tap goes back to that step. */
 export const Summary: Story = {
   args: { start: 'resumo' },
   play: async ({ canvasElement, args }) => {
@@ -140,8 +140,15 @@ export const Summary: Story = {
     await expect(
       canvas.getByRole('heading', { name: REQUEST_STEPS.summary.title }),
     ).toBeVisible()
-    const lines = canvas.getAllByRole('button', { name: /\. Mudar$/u })
-    await expect(lines).toHaveLength(STEPS.length)
+    await expect(
+      canvas.getAllByRole('button', { name: /\. Mudar$/u }),
+    ).toHaveLength(1)
+    await userEvent.click(
+      canvas.getByText(REQUEST_STEPS.summary.more(STEPS.length - 1)),
+    )
+    await expect(
+      canvas.getAllByRole('button', { name: /\. Mudar$/u }),
+    ).toHaveLength(STEPS.length)
     await userEvent.click(
       canvas.getByRole('button', {
         name: REQUEST_STEPS.summary.change(steps.quem.line, 'Você e Iara'),

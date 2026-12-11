@@ -106,6 +106,9 @@ export const REQUEST_STEPS = {
   summary: {
     title: 'Resumo da noite',
     lead: 'Toque numa linha para mudar.',
+    /** The fold of the steps left as they were (#1593). */
+    more: (n: number) =>
+      n === 1 ? 'Mais 1 sem escolha' : `Mais ${n} sem escolha`,
     /** Each line's button, for the screen reader. */
     change: (step: string, value: string) => `${step}: ${value}. Mudar`,
   },
