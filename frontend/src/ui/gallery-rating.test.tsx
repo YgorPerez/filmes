@@ -53,6 +53,23 @@ const posted = () =>
   parseRatingMode(new FormData(pronto().closest('form') as HTMLFormElement))
 
 describe('GalleryRatingScreen', () => {
+  it('opens the strip as a dialog named by its heading, the film’s Nota (#1600)', async () => {
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo' }}
+      />,
+    )
+    const [first] = within(
+      screen.getByRole('list', { name: 'Filmes' }),
+    ).getAllByRole('button')
+    await userEvent.click(first as HTMLElement)
+    const dialog = strip()
+    const heading = within(dialog).getByRole('heading', { name: /^Nota de / })
+    expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id)
+  })
+
   it('says whose taste and how many Notas of the ruler’s minimum she has', () => {
     render(
       <GalleryRatingScreen
