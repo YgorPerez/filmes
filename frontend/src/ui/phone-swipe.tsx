@@ -403,20 +403,26 @@ function buzz() {
 /** The match is tonight's film (#1511): once every turn's Votos are
  * kept, the phone confirms it too, for the night one Presente was away and
  * the engine's match waited for her. A failure leaves the Votos as they
- * are; the Cartaz still has Hoje é este. */
+ * are; the Cartaz still has Hoje é este. Gives the way back to the
+ * Cartaz, which waits for both. */
 function useConfirmMatch(
   film: string | undefined,
   settled: () => Promise<unknown>,
   confirm: (film: string) => Promise<unknown>,
+  close: () => void,
 ) {
+  const done = useRef<Promise<unknown>>(Promise.resolve())
   const send = useEffectEvent((id: string) => {
-    void settled()
+    done.current = settled()
       .then(() => confirm(id))
       .catch(() => undefined)
   })
   useEffect(() => {
     if (film) send(film)
   }, [film])
+  // The Cartaz is read again on the way back: only after the Votos and
+  // the confirmation are kept, or it would show the list before the match.
+  return () => void done.current.then(close)
 }
 
 /** The match: "Deu match!", the poster, who said sim (none alone), where
@@ -439,7 +445,7 @@ function Match({
 }) {
   const { match } = PHONE_SWIPE
   useEffect(buzz, [film?.id])
-  useConfirmMatch(film?.id, settled, confirm)
+  const leave = useConfirmMatch(film?.id, settled, confirm, close)
   if (!film) return null
   return (
     <PhoneDialog>
@@ -468,7 +474,7 @@ function Match({
       <p className="text-caption text-fg-2">{match.closed}</p>
       <button
         type="button"
-        onClick={close}
+        onClick={leave}
         className={buttonVariants({ variant: 'big' })}
       >
         {PHONE_SWIPE.cartaz}

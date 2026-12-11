@@ -2108,15 +2108,17 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
   ).films.find((film) => film.id === second)!.title
   for (const who of ['iara', 'teo', 'bruno'])
     await castYes(session, who, [second], false)
-  await castYes(session, person, [first, second], false)
-
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
+  // The Link before the match: a confirmed Cartaz has no Chamar (#1037).
+  const href = await sessionLinkFor(page, person)
+  await castYes(session, person, [first, second], false)
+
+  await page.reload()
   const matched = page.getByRole('region', { name: 'Deu match', exact: true })
   await expect(matched).toContainText(title)
   await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
   await snap(page, info, 'sessao-deu-match')
-  const href = await sessionLinkFor(page, person)
   await asParticipant(browser, href, async (participant) => {
     await expect(
       participant.getByRole('region', { name: 'Deu match', exact: true }),
