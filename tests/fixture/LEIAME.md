@@ -445,7 +445,7 @@ Filmes `tt90539NN`, Action no IMDb, para `no-violence.test.ts`. Têm 900 votos, 
 
 ### Sagas por nome e por parte (#1559)
 
-Os três filmes acima são também a franquia Q9016505 ("Brawl Universe" no Wikidata, "Universo da Briga" em `config/saga_labels.toml` da fixture), e Tiro Cego e Troca de Tiros, a parte dela Q9016506 ("Brawl Universe: Phase One"), que a lista das Sagas não oferece. Troca de Tiros e Briga de Rua são também a franquia Q9016507 ("Duologia do Tiro"), com todos os filmes dentro do Universo da Briga, e os três, a franquia Q9016508 ("Briga Total"), com os mesmos filmes dele: a lista também não as oferece (#1595), e no empate fica o QID menor. Franquia não entra na Série na ordem, e com 900 votos eles só são Candidatos no teste que baixa o `min_votes`: a aresta de série não muda as saídas gravadas.
+Os três filmes acima são também a franquia Q9016505 ("Brawl Universe" no Wikidata, "Universo da Briga" em `config/saga_labels.toml` da fixture), e Tiro Cego e Troca de Tiros, a parte dela Q9016506 ("Brawl Universe: Phase One"), que a lista das Sagas não oferece. Franquia não entra na Série na ordem, e com 900 votos eles só são Candidatos no teste que baixa o `min_votes`: a aresta de série não muda as saídas gravadas.
 
 ### Época do grupo (#536)
 
