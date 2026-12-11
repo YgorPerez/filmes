@@ -11,8 +11,10 @@ import {
   Sqlite,
   withAddition,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { suiteFixture, useFixture, type Fixture } from '../fixture.ts'
 import { titledCatalog } from '../titled-catalog.ts'
+
+const readingFixture = suiteFixture((fixture) => fixture)
 
 const change = (sql: string) =>
   Effect.gen(function* () {
@@ -23,7 +25,7 @@ const change = (sql: string) =>
 const read = (fixture: Fixture, text: string, owner?: string) =>
   fixture.ok(
     readRequest({ text }),
-    {},
+    undefined,
     owner === undefined ? undefined : { owner },
   )
 
@@ -39,7 +41,7 @@ const fields = async (fixture: Fixture, text: string) =>
 
 describe('each kind of field alone', () => {
   test('a Série de TV: "série", "seriado" ask for shows (#512)', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'eu e a Iara, uma série leve', 'bruno')
 
@@ -60,7 +62,7 @@ describe('each kind of field alone', () => {
   })
 
   test('Presentes by name, in the order named', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'a Iara e o Quim')
 
@@ -84,7 +86,7 @@ describe('each kind of field alone', () => {
   })
 
   test('Clima by its name and by a synonym', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'algo leve e engraçado')
 
@@ -101,7 +103,7 @@ describe('each kind of field alone', () => {
     ['algo pouco conhecido', 'desconhecido'],
     ['desconhecido', 'desconhecido'],
   ])('Clima of popularity: "%s" is %s', async (text, mood) => {
-    expect(await fields(useFixture(), text)).toEqual({ moods: [mood] })
+    expect(await fields(readingFixture(), text)).toEqual({ moods: [mood] })
   })
 
   test.each([
@@ -111,7 +113,9 @@ describe('each kind of field alone', () => {
     ['até uma hora e meia', 90],
     ['curto', 100],
   ])('duration: "%s" is %i minutes', async (text, minutes) => {
-    expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
+    expect(await fields(readingFixture(), text)).toEqual({
+      maxDuration: minutes,
+    })
   })
 
   // #540: "umas 2h30" is about that, so a quarter of an hour more.
@@ -122,7 +126,9 @@ describe('each kind of field alone', () => {
     ['por volta de 90 minutos', 105],
     ['mais ou menos 1h30', 105],
   ])('approximate duration: "%s" is %i minutes', async (text, minutes) => {
-    expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
+    expect(await fields(readingFixture(), text)).toEqual({
+      maxDuration: minutes,
+    })
   })
 
   test.each([
@@ -133,7 +139,9 @@ describe('each kind of field alone', () => {
     ['pelo menos 2h', 120],
     ['no mínimo 100 minutos', 100],
   ])('minimum duration: "%s" is %i minutes', async (text, minutes) => {
-    expect(await fields(useFixture(), text)).toEqual({ minDuration: minutes })
+    expect(await fields(readingFixture(), text)).toEqual({
+      minDuration: minutes,
+    })
   })
 
   // #1072: a long film denied is a maximum, never the Duração mínima.
@@ -146,7 +154,9 @@ describe('each kind of field alone', () => {
   ])(
     'a long film denied: "%s" is at most %i minutes',
     async (text, minutes) => {
-      expect(await fields(useFixture(), text)).toEqual({ maxDuration: minutes })
+      expect(await fields(readingFixture(), text)).toEqual({
+        maxDuration: minutes,
+      })
     },
   )
 
@@ -157,7 +167,7 @@ describe('each kind of field alone', () => {
     ['nada muito longo, no máximo 1h30', { maxDuration: 90 }, 'até 1h30'],
     ['filme longo, pelo menos 2h', { minDuration: 120 }, 'pelo menos 2h'],
   ])('"%s" reads only the time', async (text, request, label) => {
-    const reading = await read(useFixture(), text)
+    const reading = await read(readingFixture(), text)
 
     expect(reading.request).toEqual(request)
     expect(reading.understood.map((i) => i.label)).toEqual([label])
@@ -165,7 +175,7 @@ describe('each kind of field alone', () => {
   })
 
   test('"entre 1h30 e 2h" is both ends', async () => {
-    const reading = await read(useFixture(), 'entre 1h30 e 2h')
+    const reading = await read(readingFixture(), 'entre 1h30 e 2h')
 
     expect(reading.request).toEqual({ minDuration: 90, maxDuration: 120 })
     expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
@@ -181,11 +191,11 @@ describe('each kind of field alone', () => {
     ['bem avaliado', 8],
     ['filmes bem avaliados', 8],
   ])('Nota mínima: "%s" is %d', async (text, rating) => {
-    expect(await fields(useFixture(), text)).toEqual({ minRating: rating })
+    expect(await fields(readingFixture(), text)).toEqual({ minRating: rating })
   })
 
   test('a Nota mínima reads as its Restrição, and one off the steps is not read', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'nota 8 ou mais')
     expect(reading.understood).toEqual([
@@ -207,11 +217,11 @@ describe('each kind of field alone', () => {
     ['com a Rita Lobo', 'Q9001902'],
     ['dirigido por Helena Prado', 'Q9000001'],
   ])('Com fulano: "%s" is %s', async (text, id) => {
-    expect(await fields(useFixture(), text)).toEqual({ withPeople: [id] })
+    expect(await fields(readingFixture(), text)).toEqual({ withPeople: [id] })
   })
 
   test('Com fulano reads as its Restrição, beside the other items', async () => {
-    const reading = await read(useFixture(), 'um da Helena Prado até 2h')
+    const reading = await read(readingFixture(), 'um da Helena Prado até 2h')
 
     expect(reading.request).toEqual({
       withPeople: ['Q9000001'],
@@ -227,7 +237,7 @@ describe('each kind of field alone', () => {
 
   test('a name of two people of the Catálogo is not understood, never guessed', async () => {
     // Two directors are called Lia Moura in the fixture.
-    const reading = await read(useFixture(), 'um da Lia Moura')
+    const reading = await read(readingFixture(), 'um da Lia Moura')
 
     expect(reading.request).toEqual({})
     expect(reading.ambiguities).toEqual([])
@@ -235,13 +245,13 @@ describe('each kind of field alone', () => {
   })
 
   test("a Pessoa's name stays a Presente", async () => {
-    expect(await fields(useFixture(), 'com a Iara')).toEqual({
+    expect(await fields(readingFixture(), 'com a Iara')).toEqual({
       attendees: ['iara'],
     })
   })
 
   test('"muito conhecido" stays the Clima of popularity', async () => {
-    expect(await fields(useFixture(), 'muito conhecido')).toEqual({
+    expect(await fields(readingFixture(), 'muito conhecido')).toEqual({
       moods: ['conhecido'],
     })
   })
@@ -252,13 +262,13 @@ describe('each kind of field alone', () => {
     ['criança de sete anos', 7],
     ['com criança', 0],
   ])('child: "%s" is %i', async (text, age) => {
-    expect(await fields(useFixture(), text)).toEqual({ child: age })
+    expect(await fields(readingFixture(), text)).toEqual({ child: age })
   })
 })
 
 describe('each kind of field alone', () => {
   test('a child older than 17 is not read', async () => {
-    const reading = await read(useFixture(), 'criança de 30 anos')
+    const reading = await read(readingFixture(), 'criança de 30 anos')
 
     expect(reading.request).toEqual({})
     expect(reading.notUnderstood).toEqual(['criança de 30 anos'])
@@ -274,11 +284,11 @@ describe('each kind of field alone', () => {
     ['depois de 2000 e antes de 2015', { since: 2001, until: 2014 }],
     ['entre 1990 e 2000', { since: 1990, until: 2000 }],
   ])('year: "%s"', async (text, range) => {
-    expect(await fields(useFixture(), text)).toEqual(range)
+    expect(await fields(readingFixture(), text)).toEqual(range)
   })
 
   test('the year item reads as the Restrição does', async () => {
-    const reading = await read(useFixture(), 'dos anos 90')
+    const reading = await read(readingFixture(), 'dos anos 90')
 
     expect(reading.understood).toEqual([
       {
@@ -295,11 +305,11 @@ describe('each kind of field alone', () => {
     ['em português', 'pt'],
     ['francês', 'fr'],
   ])('language: "%s" is %s', async (text, language) => {
-    expect(await fields(useFixture(), text)).toEqual({ language })
+    expect(await fields(readingFixture(), text)).toEqual({ language })
   })
 
   test('"dublado" is not the original language', async () => {
-    const reading = await read(useFixture(), 'dublado')
+    const reading = await read(readingFixture(), 'dublado')
 
     expect(reading.request).toEqual({})
     expect(reading.notUnderstood).toEqual(['dublado'])
@@ -308,14 +318,14 @@ describe('each kind of field alone', () => {
   test.each(['que ninguém viu', 'nada repetido'])(
     'unseen: "%s"',
     async (text) => {
-      expect(await fields(useFixture(), text)).toEqual({ unseen: true })
+      expect(await fields(readingFixture(), text)).toEqual({ unseen: true })
     },
   )
 })
 
 describe('each kind of field alone', () => {
   test('nada lento and nada triste', async () => {
-    const reading = await read(useFixture(), 'nada lento, nada triste')
+    const reading = await read(readingFixture(), 'nada lento, nada triste')
 
     expect(reading.request).toEqual({ noSlow: true, noSad: true })
     expect(reading.understood.map((i) => i.label)).toEqual([
@@ -327,7 +337,7 @@ describe('each kind of field alone', () => {
   test.each(['nada violento', 'sem violência', 'sem tiroteio', 'sem sangue'])(
     '"%s" is nada violento (#539)',
     async (text) => {
-      const reading = await read(useFixture(), `algo pra hoje, ${text}`)
+      const reading = await read(readingFixture(), `algo pra hoje, ${text}`)
 
       expect(reading.request).toEqual({ noViolence: true })
       expect(reading.understood.map((i) => i.label)).toEqual(['nada violento'])
@@ -340,7 +350,7 @@ describe('each kind of field alone', () => {
     'só da nossa lista',
     'da lista de quem quer ver',
   ])('só das listas: "%s"', async (text) => {
-    const reading = await read(useFixture(), text)
+    const reading = await read(readingFixture(), text)
 
     expect(reading.request).toEqual({ watchlistOnly: true })
     expect(reading.understood.map((i) => i.label)).toEqual(['só das listas'])
@@ -351,17 +361,17 @@ describe('each kind of field alone', () => {
     ['só 3', 3],
     ['três filmes', 3],
   ])('count: "%s" is %i', async (text, count) => {
-    expect(await fields(useFixture(), text)).toEqual({ count })
+    expect(await fields(readingFixture(), text)).toEqual({ count })
   })
 
   test('"um filme" is an article, not a count', async () => {
-    expect(await fields(useFixture(), 'um filme leve')).toEqual({
+    expect(await fields(readingFixture(), 'um filme leve')).toEqual({
       moods: ['leve'],
     })
   })
 
   test('"pelo gosto da Iara" is the Regra de with her among the Presentes', async () => {
-    const reading = await read(useFixture(), 'pelo gosto da Iara')
+    const reading = await read(readingFixture(), 'pelo gosto da Iara')
 
     expect(reading.request).toEqual({
       rule: 'by',
@@ -381,7 +391,7 @@ describe('each kind of field alone', () => {
 
 describe('Presentes', () => {
   test('"eu" is the logged-in Dono', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     expect((await read(fixture, 'eu e a Iara')).request).toEqual({
       attendees: ['bruno', 'iara'],
@@ -408,7 +418,7 @@ describe('Presentes', () => {
   })
 
   test('a name that matches no Pessoa is not understood, never guessed', async () => {
-    const reading = await read(useFixture(), 'eu e a Ana')
+    const reading = await read(readingFixture(), 'eu e a Ana')
 
     expect(reading.request).toEqual({ attendees: ['bruno'] })
     expect(reading.notUnderstood).toEqual(['Ana'])
@@ -451,7 +461,7 @@ describe('Presentes', () => {
 
 describe('Parecido', () => {
   test('a title with one match', async () => {
-    const reading = await read(useFixture(), 'parecido com Poeira')
+    const reading = await read(readingFixture(), 'parecido com Poeira')
 
     expect(reading.request).toEqual({ similar: ['tt9001904'] })
     expect(reading.understood).toEqual([
@@ -494,19 +504,19 @@ describe('Parecido', () => {
   })
 
   test('the whole title wins over one that starts with it', async () => {
-    expect(await fields(useFixture(), 'igual Fronteira')).toEqual({
+    expect(await fields(readingFixture(), 'igual Fronteira')).toEqual({
       similar: ['tt9000401'],
     })
   })
 
   test('a leading article the title does not have is left out', async () => {
-    expect(await fields(useFixture(), 'igual ao Poeira')).toEqual({
+    expect(await fields(readingFixture(), 'igual ao Poeira')).toEqual({
       similar: ['tt9001904'],
     })
   })
 
   test('a title of several films is ambiguous, with its candidates', async () => {
-    const reading = await read(useFixture(), 'parecido com Reprise')
+    const reading = await read(readingFixture(), 'parecido com Reprise')
 
     expect(reading.request).toEqual({})
     expect(reading.ambiguities).toEqual([
@@ -522,7 +532,7 @@ describe('Parecido', () => {
   })
 
   test('"Título (ano)" picks the film of that year', async () => {
-    const reading = await read(useFixture(), 'parecido com Reprise (2004)')
+    const reading = await read(readingFixture(), 'parecido com Reprise (2004)')
 
     expect(reading.request).toEqual({ similar: ['tt9012602'] })
     expect(reading.understood[0]?.words).toBe('Reprise (2004)')
@@ -531,7 +541,7 @@ describe('Parecido', () => {
 
 describe('Parecido', () => {
   test('a title with no film is ambiguous with no candidate', async () => {
-    const reading = await read(useFixture(), 'tipo Amélie')
+    const reading = await read(readingFixture(), 'tipo Amélie')
 
     expect(reading.request).toEqual({})
     expect(reading.ambiguities).toEqual([
@@ -541,7 +551,7 @@ describe('Parecido', () => {
   })
 
   test('"entre X e Y" is Parecido with both, even when a title has "e"', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     expect((await read(fixture, 'entre Poeira e Coxia')).request).toEqual({
       similar: ['tt9001904', 'tt9005504'],
@@ -552,7 +562,7 @@ describe('Parecido', () => {
   })
 
   test('"entre X e Y" with one title unclear keeps the other', async () => {
-    const reading = await read(useFixture(), 'entre Reprise e Poeira')
+    const reading = await read(readingFixture(), 'entre Reprise e Poeira')
 
     expect(reading.request).toEqual({ similar: ['tt9001904'] })
     expect(reading.ambiguities).toMatchObject([
@@ -561,7 +571,9 @@ describe('Parecido', () => {
   })
 
   test('the title ends where the next understood item starts', async () => {
-    expect(await fields(useFixture(), 'parecido com Poeira até 2h')).toEqual({
+    expect(
+      await fields(readingFixture(), 'parecido com Poeira até 2h'),
+    ).toEqual({
       similar: ['tt9001904'],
       maxDuration: 120,
     })
@@ -571,7 +583,7 @@ describe('Parecido', () => {
 describe('the whole sentence', () => {
   test('several fields at once', async () => {
     const reading = await read(
-      useFixture(),
+      readingFixture(),
       'eu e a Iara, algo leve, até 2h, tem criança de 7, 3 filmes',
     )
 
@@ -594,25 +606,27 @@ describe('the whole sentence', () => {
   })
 
   test('case and accents do not matter', async () => {
-    expect(await fields(useFixture(), 'A IARA, ROMANTICO, Nada Lento')).toEqual(
-      {
-        attendees: ['iara'],
-        moods: ['romântico'],
-        noSlow: true,
-      },
-    )
+    expect(
+      await fields(readingFixture(), 'A IARA, ROMANTICO, Nada Lento'),
+    ).toEqual({
+      attendees: ['iara'],
+      moods: ['romântico'],
+      noSlow: true,
+    })
   })
 
   test('a longer phrase wins over a shorter one it contains', async () => {
     // "triste" alone is the Clima "pra chorar".
-    expect(await fields(useFixture(), 'triste')).toEqual({
+    expect(await fields(readingFixture(), 'triste')).toEqual({
       moods: ['pra chorar'],
     })
-    expect(await fields(useFixture(), 'nada triste')).toEqual({ noSad: true })
+    expect(await fields(readingFixture(), 'nada triste')).toEqual({
+      noSad: true,
+    })
   })
 
   test('a clause about taste gives nothing and comes back whole', async () => {
-    const reading = await read(useFixture(), 'a Iara odeia terror')
+    const reading = await read(readingFixture(), 'a Iara odeia terror')
 
     expect(reading).toEqual({
       text: 'a Iara odeia terror',
@@ -626,7 +640,7 @@ describe('the whole sentence', () => {
 
 describe('the whole sentence', () => {
   test('a Clima right after a negation is the Clima turned away', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'algo leve, nada de terror')
 
@@ -648,7 +662,7 @@ describe('the whole sentence', () => {
   })
 
   test('"só" right before a Clima is the only Clima, and it pulls too', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'só filme de terror, nada lento')
 
@@ -671,7 +685,7 @@ describe('the whole sentence', () => {
   })
 
   test('a tag of the vocabulary after "tipo", "com a tag" or "só" (#587)', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'tipo enemies to lovers, nada lento')
     expect(reading.request).toEqual({
@@ -696,7 +710,7 @@ describe('the whole sentence', () => {
   })
 
   test('"só o que temos" asks for the Casa’s services; "só na Netflix", for that one (#496)', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const ours = await read(fixture, 'só o que temos, nada lento')
     expect(ours.request).toEqual({ onlyOurs: {}, noSlow: true })
@@ -718,7 +732,7 @@ describe('the whole sentence', () => {
   })
 
   test('"nada de" an IMDb genre or a tag excludes it, as the Filtros de lista (#1073)', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'nada de animação, nada lento')
     expect(reading.request).toEqual({
@@ -742,7 +756,7 @@ describe('the whole sentence', () => {
   })
 
   test('an IMDb genre or a tag as the head of its clause is the core of the request (#1073)', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'um noir dos anos 40')
     expect(reading.request).toEqual({
@@ -783,7 +797,7 @@ describe('the whole sentence', () => {
   })
 
   test('a genre noun as the head of its clause is the only Clima', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(
       fixture,
@@ -813,7 +827,7 @@ describe('the whole sentence', () => {
   })
 
   test('the genre noun after a Clima adjective still heads the request', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     expect(await fields(fixture, 'Filme leve, de romance')).toEqual({
       moods: ['leve', 'romântico'],
@@ -830,7 +844,7 @@ describe('the whole sentence', () => {
   })
 
   test('a Clima as an adjective or a hedged noun only pulls the order', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     expect(await fields(fixture, 'algo meio romântico')).toEqual({
       moods: ['romântico'],
@@ -848,7 +862,7 @@ describe('the whole sentence', () => {
   })
 
   test('a Clima of popularity turned away is its opposite', async () => {
-    const fixture = useFixture()
+    const fixture = readingFixture()
 
     const reading = await read(fixture, 'nada muito conhecido')
 
@@ -865,27 +879,30 @@ describe('the whole sentence', () => {
   })
 
   test('a negation with other words before the Clima is not understood', async () => {
-    const reading = await read(useFixture(), 'nada mesmo de terror')
+    const reading = await read(readingFixture(), 'nada mesmo de terror')
 
     expect(reading.request).toEqual({})
     expect(reading.notUnderstood).toEqual(['nada mesmo de terror'])
   })
 
   test('"nada triste" stays the Restrição no_sad', async () => {
-    expect(await fields(useFixture(), 'nada de chorar')).toEqual({
+    expect(await fields(readingFixture(), 'nada de chorar')).toEqual({
       noSad: true,
     })
   })
 
   test('a negation in another clause does not deny the Clima', async () => {
-    expect(await fields(useFixture(), 'nada de terror; leve')).toEqual({
+    expect(await fields(readingFixture(), 'nada de terror; leve')).toEqual({
       noMoods: ['assustador'],
       moods: ['leve'],
     })
   })
 
   test('the clauses around one about taste are still read', async () => {
-    const reading = await read(useFixture(), 'chegou a Iara; ela adora terror')
+    const reading = await read(
+      readingFixture(),
+      'chegou a Iara; ela adora terror',
+    )
 
     expect(reading.request).toEqual({ attendees: ['iara'] })
     expect(reading.notUnderstood).toEqual(['ela adora terror'])
@@ -893,7 +910,7 @@ describe('the whole sentence', () => {
 
   test('the words not understood come back as typed, a run each', async () => {
     const reading = await read(
-      useFixture(),
+      readingFixture(),
       'algo leve com pipoca, e a Iara traz o vinho',
     )
 
@@ -908,8 +925,8 @@ describe('the whole sentence', () => {
       notUnderstood: [],
       ambiguities: [],
     }
-    expect(await read(useFixture(), '')).toEqual({ text: '', ...empty })
-    expect(await read(useFixture(), '  ,  ')).toEqual({
+    expect(await read(readingFixture(), '')).toEqual({ text: '', ...empty })
+    expect(await read(readingFixture(), '  ,  ')).toEqual({
       text: '  ,  ',
       ...empty,
     })
@@ -1034,7 +1051,7 @@ describe('the Painel in words', () => {
       'Justo com o grupo ↔ Maioria: a maioria',
     ],
   ])('"%s" puts the slider on its step', async (text, panel, label) => {
-    const reading = await read(useFixture(), text)
+    const reading = await read(readingFixture(), text)
 
     expect(reading.request).toEqual({ panel })
     expect(reading.understood.map((i) => i.label)).toEqual([label])
@@ -1042,7 +1059,7 @@ describe('the Painel in words', () => {
   })
 
   test('the Climas keep their own words', async () => {
-    const reading = await read(useFixture(), 'algo desconhecido e leve')
+    const reading = await read(readingFixture(), 'algo desconhecido e leve')
 
     expect(reading.request).toEqual({ moods: ['desconhecido', 'leve'] })
   })
@@ -1050,7 +1067,7 @@ describe('the Painel in words', () => {
   test.each(['nada clássico', 'não quero nada pesado', 'sem nada recente'])(
     '"%s" is not read as that end',
     async (text) => {
-      const reading = await read(useFixture(), text)
+      const reading = await read(readingFixture(), text)
 
       expect(reading.request).toEqual({})
       expect(reading.understood).toEqual([])
@@ -1060,7 +1077,7 @@ describe('the Painel in words', () => {
   test('several sliders in one sentence, the last step of each', async () => {
     expect(
       await fields(
-        useFixture(),
+        readingFixture(),
         'um clássico mais desconhecido, bem pesado, ou melhor, bem antigo',
       ),
     ).toEqual({ panel: { era: 5, popularity: 4, tone: 5 } })
@@ -1098,11 +1115,11 @@ describe('the Painel in words', () => {
 
 describe('the Acrescentar', () => {
   const add = (fixture: Fixture, text: string) =>
-    fixture.ok(readRequest({ text, fields: ADDITION_FIELDS }), {})
+    fixture.ok(readRequest({ text, fields: ADDITION_FIELDS }))
 
   test('applies Presentes, Climas, Restrições and Parecido', async () => {
     const reading = await add(
-      useFixture(),
+      readingFixture(),
       'chegou a Iara, leve, até 2h, nada lento, parecido com Poeira',
     )
 

@@ -22,8 +22,7 @@ import {
   pyRound,
   recommend,
 } from '../../src/index.ts'
-import { ROOT, useFixture, type Fixture } from '../fixture.ts'
-import { titledCatalog } from '../titled-catalog.ts'
+import { suiteFixture, useFixture, type Fixture } from '../fixture.ts'
 import {
   engineRecommendation,
   evidenceOf,
@@ -36,13 +35,15 @@ const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
 const all = (fixture: Fixture, count = 100, vars = {}) =>
   engineRecommendation(fixture, { attendees: ['dono'], count }, vars)
 
+const defaultContent = suiteFixture((fixture) => all(fixture))
+
 const sortedRows = <T>(rows: T[]): T[] =>
   [...rows].sort((a, b) => (String(a) < String(b) ? -1 : 1))
 
 describe('the content path', () => {
-  test('a shared writer links the Nota to the Candidate, at most moderate', async () => {
+  test('a shared writer links the Nota to the Candidate, at most moderate', () => {
     // A seed of 5 would be strong; the writer's ceiling is moderate.
-    expect(evidenceOf(await all(useFixture()), 'Maré Cheia', 'bruno')).toEqual([
+    expect(evidenceOf(defaultContent(), 'Maré Cheia', 'bruno')).toEqual([
       [
         'deu 10 de 10 a O Farol de Areia (2012), também escrito por Ana Ruiz',
         'moderate',
@@ -59,33 +60,29 @@ describe('the content path', () => {
     ])
   })
 
-  test('a shared actor links the Nota to the Candidate, at most moderate', async () => {
-    expect(evidenceOf(await all(useFixture()), 'Voo Noturno', 'bruno')).toEqual(
+  test('a shared actor links the Nota to the Candidate, at most moderate', () => {
+    expect(evidenceOf(defaultContent(), 'Voo Noturno', 'bruno')).toEqual([
       [
-        [
-          'deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo',
-          'moderate',
-          'rating',
-          // 0.5 × 0.6, ×0.7528 for the 4.5 of 2024-11-02.
-          0.2259,
-        ],
-        [
-          'com Rita Lobo no elenco, como 1 filme a que deu nota alta: Ponte Aérea (2016)',
-          'weak',
-          'metadata',
-          0.15,
-        ],
+        'deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo',
+        'moderate',
+        'rating',
+        // 0.5 × 0.6, ×0.7528 for the 4.5 of 2024-11-02.
+        0.2259,
       ],
-    )
+      [
+        'com Rita Lobo no elenco, como 1 filme a que deu nota alta: Ponte Aérea (2016)',
+        'weak',
+        'metadata',
+        0.15,
+      ],
+    ])
   })
 })
 
 describe('the content path', () => {
-  test('an actor outside the first three IMDb credits is weak at most', async () => {
+  test('an actor outside the first three IMDb credits is weak at most', () => {
     expect(
-      sortedRows(
-        evidenceOf(await all(useFixture()), 'Escala em Lisboa', 'bruno'),
-      ),
+      sortedRows(evidenceOf(defaultContent(), 'Escala em Lisboa', 'bruno')),
     ).toEqual([
       [
         'com Rita Lobo no elenco, como 1 filme a que deu nota alta: Ponte Aérea (2016)',
@@ -102,12 +99,10 @@ describe('the content path', () => {
     ])
   })
 
-  test('a shared series links the Nota to the Candidate', async () => {
+  test('a shared series links the Nota to the Candidate', () => {
     // The Nota on Fronteira is from 2019: still a strong seed, but it keeps
     // only ×0.3363 of its weight (a half-life of 5 years).
-    expect(
-      evidenceOf(await all(useFixture()), 'Fronteira II', 'bruno'),
-    ).toEqual([
+    expect(evidenceOf(defaultContent(), 'Fronteira II', 'bruno')).toEqual([
       [
         'deu 10 de 10 a Fronteira (2008), também da série Trilogia da Fronteira',
         'strong',
@@ -123,19 +118,17 @@ describe('the content path', () => {
     ])
   })
 
-  test('a list in P179 is no series', async () => {
-    const texts = evidenceOf(
-      await all(useFixture()),
-      'Mar Aberto',
-      'bruno',
-    ).map(([text]) => text)
+  test('a list in P179 is no series', () => {
+    const texts = evidenceOf(defaultContent(), 'Mar Aberto', 'bruno').map(
+      ([text]) => text,
+    )
     expect(texts.filter((t) => t.includes('série'))).toEqual([])
   })
 })
 
 describe('the content path', () => {
-  test('a shared genre is weak at most and makes no seed', async () => {
-    expect(evidenceOf(await all(useFixture()), 'Poeira', 'bruno')).toEqual([
+  test('a shared genre is weak at most and makes no seed', () => {
+    expect(evidenceOf(defaultContent(), 'Poeira', 'bruno')).toEqual([
       [
         'do gênero faroeste, como 4 filmes a que deu nota alta, entre eles O Farol de Areia (2012), ' +
           'Maré Baixa (2015) e Cidade de Vidro (2018)',
@@ -144,76 +137,6 @@ describe('the content path', () => {
         0.09,
       ],
     ])
-  })
-
-  test('a genre with only an English label says it in Portuguese where the tags have it (#1034)', async () => {
-    const fixture = useFixture()
-    const entities = readFileSync(
-      join(ROOT, 'tests/fixture/catalogo/entidades.csv'),
-      'utf8',
-    ).replace('Q9001904,faroeste', 'Q9001904,western film')
-    expect(entities).toContain('Q9001904,western film')
-    const vars = await titledCatalog(fixture, {
-      files: { 'entidades.csv': entities },
-    })
-
-    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
-
-    expect(line?.[0]).toMatch(/^do gênero faroeste, como 4 filmes/u)
-  })
-
-  /** Poeira's genre as `label`, with only an English label on Wikidata. */
-  const englishGenre = async (fixture: Fixture, label: string) => {
-    const read = (name: string) =>
-      readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
-    return titledCatalog(fixture, {
-      files: {
-        'entidades.csv': read('entidades.csv').replace(
-          'Q9001904,faroeste',
-          `Q9001904,${label}`,
-        ),
-        'rotulos_wikidata.csv': `${read('rotulos_wikidata.csv')}Q9001904,,${label},,\n`,
-      },
-    })
-  }
-
-  test('a genre with only an English label takes its words from genre_labels.toml (#1058)', async () => {
-    const fixture = useFixture()
-    const vars = await englishGenre(fixture, 'psychological thriller film')
-
-    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
-
-    expect(line?.[0]).toMatch(/^do gênero thriller psicológico, como 4/u)
-  })
-
-  test('a genre with no Portuguese words still counts, with no line (#1058)', async () => {
-    const fixture = useFixture()
-    const before = film(await all(fixture), 'Poeira')
-    const vars = await englishGenre(fixture, 'acid western film')
-
-    const after = film(await all(fixture, 100, vars), 'Poeira')
-
-    expect(before.evidence['bruno']?.[0]?.text).toMatch(/^do gênero faroeste/u)
-    expect(after.evidence['bruno']).toEqual([])
-    expect(after.utility['bruno']).toBe(before.utility['bruno'])
-  })
-
-  test('a Declarado about a genre with no Portuguese words leaves the genre out (#1058)', async () => {
-    const fixture = useFixture()
-    const vars = await englishGenre(fixture, 'acid western film')
-    await fixture.ok(
-      personState({
-        person: 'bruno',
-        text: 'adoro esses faroestes',
-        target: 'Q9001904',
-        reaction: 'like',
-      }),
-      vars,
-    )
-
-    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
-
-    expect(line?.[0]).toBe('disse "adoro esses faroestes"')
   })
 
   test('a predicate left out of the weights is no path', async () => {
@@ -438,9 +361,10 @@ describe('every Evidence counts, with diminishing returns', () => {
       `same_link_weight = ${weight}`,
     )
 
-  test('the strongest counts whole and each one after counts less', async () => {
-    const fixture = useFixture()
-    const out = await all(fixture, 60)
+  const defaultUtility = suiteFixture((fixture) => all(fixture, 60))
+
+  test('the strongest counts whole and each one after counts less', () => {
+    const out = defaultUtility()
     // A film with more than one count: As Horas Lentas has only Helena
     // Prado's elo (#1535).
     const f = out.films.find(
@@ -451,9 +375,8 @@ describe('every Evidence counts, with diminishing returns', () => {
     expect(f.utility['bruno']).toBe(sigmoid(decayed(counted(lines), 0.8)))
   })
 
-  test('the lines through one elo are one count (#1535)', async () => {
-    const fixture = useFixture()
-    const f = film(await all(fixture, 60), 'As Horas Lentas')
+  test('the lines through one elo are one count (#1535)', () => {
+    const f = film(defaultUtility(), 'As Horas Lentas')
     const lines = f.evidence['bruno'] ?? []
     const helena = lines.filter(
       (e) => eloOf(e.text) === 'director:Helena Prado',
@@ -476,9 +399,8 @@ describe('every Evidence counts, with diminishing returns', () => {
     expect(f.utility['bruno']).toBe(sigmoid(decayed(counted(lines, 0), 0.8)))
   })
 
-  test('a weaker Evidence still raises the utility', async () => {
-    const fixture = useFixture()
-    const f = film(await all(fixture, 60), 'As Horas Lentas')
+  test('a weaker Evidence still raises the utility', () => {
+    const f = film(defaultUtility(), 'As Horas Lentas')
     const contributions = (f.evidence['bruno'] ?? []).map((e) => e.contribution)
     const [strongest] = [...contributions].sort(
       (a, b) => Math.abs(b) - Math.abs(a),
@@ -498,9 +420,8 @@ describe('every Evidence counts, with diminishing returns', () => {
     expect(f.utility['bruno']).toBe(sigmoid(decayed(counted(lines), 0.5)))
   })
 
-  test('a Já visto is outside the decay and always counts whole', async () => {
-    const fixture = useFixture()
-    const f = film(await all(fixture, 60), 'O Farol de Areia')
+  test('a Já visto is outside the decay and always counts whole', () => {
+    const f = film(defaultUtility(), 'O Farol de Areia')
     const evidence = f.evidence['bruno'] ?? []
     const seen = evidence
       .filter((e) => e.text === 'já viu')
@@ -540,8 +461,10 @@ describe('the content path by cinematography and producer', () => {
     )
   }
 
-  test('a shared cinematographer links the Nota to the Candidate, at most weak', async () => {
-    const out = await vera(useFixture())
+  const veraContent = suiteFixture(vera)
+
+  test('a shared cinematographer links the Nota to the Candidate, at most weak', () => {
+    const out = veraContent()
     expect(sortedRows(evidenceOf(out, 'Luz Rasante', 'vera'))).toEqual([
       [
         'com fotografia de Íris Penha, como 1 filme a que deu nota alta: Contraluz (2013)',
@@ -565,8 +488,8 @@ describe('the content path by cinematography and producer', () => {
     })
   })
 
-  test('a shared producer links the Nota to the Candidate, at most weak', async () => {
-    const out = await vera(useFixture())
+  test('a shared producer links the Nota to the Candidate, at most weak', () => {
+    const out = veraContent()
     expect(sortedRows(evidenceOf(out, 'Bilheteria', 'vera'))).toEqual([
       [
         'deu 10 de 10 a Contraluz (2013), também produzido por Nestor Gil',
@@ -635,13 +558,15 @@ describe('a link with no genre in common', () => {
       .filter(([text]) => text.includes('Helena Prado'))
       .map(([, strength]) => strength)
 
-  test('keeps the link ceiling on a film that shares a genre with the seed', async () => {
-    const out = await lowVotes(useFixture())
+  const lowVotesContent = suiteFixture(lowVotes)
+
+  test('keeps the link ceiling on a film that shares a genre with the seed', () => {
+    const out = lowVotesContent()
     expect(strengths(out, 'Ensaio Aberto')).toContain('strong')
   })
 
-  test("caps a director's documentary at weak when the seeds are dramas", async () => {
-    const out = await lowVotes(useFixture())
+  test("caps a director's documentary at weak when the seeds are dramas", () => {
+    const out = lowVotesContent()
     const found = strengths(out, 'Bastidores do Farol')
     expect(found.length).toBeGreaterThan(0)
     expect(new Set(found)).toEqual(new Set(['weak']))

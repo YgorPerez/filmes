@@ -14,7 +14,7 @@ import {
   type Recommendation,
   type RecommendRequest,
 } from '../../src/index.ts'
-import { ROOT, useFixture, type Fixture } from '../fixture.ts'
+import { ROOT, suiteFixture, type Fixture } from '../fixture.ts'
 import { engineRecommendation, film, titles } from './support.ts'
 
 /** The fixture rebuilt over a catalog copy with the films of
@@ -37,6 +37,8 @@ const withKeywords = async (fixture: Fixture): Promise<Fixture> => {
   return fixture
 }
 
+const keywords = suiteFixture(withKeywords)
+
 /** The Dono's list of the recent films (2022 on: only the four). */
 const recent = (
   fixture: Fixture,
@@ -57,7 +59,7 @@ const linesOf = (out: Recommendation, title: string, start: string) =>
 
 describe('the tag vocabulary', () => {
   test('a keyword joins the tag of the same name in the other sources, and a keyword only the TMDB has is a tag too', async () => {
-    const fixture = await withKeywords(useFixture())
+    const fixture = keywords()
 
     const feelGood = await fixture.ok(searchTags({ query: 'feel good' }))
     const loop = await fixture.ok(searchTags({ query: 'time loop' }))
@@ -73,7 +75,7 @@ describe('the tag vocabulary', () => {
   })
 
   test('a hidden keyword is not a tag', async () => {
-    const fixture = await withKeywords(useFixture())
+    const fixture = keywords()
 
     const { tags } = await fixture.ok(searchTags({ query: 'stinger' }))
 
@@ -81,7 +83,7 @@ describe('the tag vocabulary', () => {
   })
 
   test('a keyword with no entry in tag_labels.toml is not a tag', async () => {
-    const fixture = await withKeywords(useFixture())
+    const fixture = keywords()
 
     const { tags } = await fixture.ok(searchTags({ query: 'pocket universe' }))
 
@@ -91,7 +93,7 @@ describe('the tag vocabulary', () => {
 
 describe('a keyword backs a film with no genome', () => {
   test('a recent film gains a Clima through a keyword; the film with a genome keeps the genome', async () => {
-    const out = await recent(await withKeywords(useFixture()), {
+    const out = await recent(keywords(), {
       moods: ['leve'],
     })
 
@@ -103,7 +105,7 @@ describe('a keyword backs a film with no genome', () => {
   })
 
   test('a tag asked for pulls the films whose keyword it is', async () => {
-    const out = await recent(await withKeywords(useFixture()), {
+    const out = await recent(keywords(), {
       tags: ['loop temporal'],
     })
 
@@ -115,7 +117,7 @@ describe('a keyword backs a film with no genome', () => {
   })
 
   test('onlyTags keeps only the films whose keyword it is', async () => {
-    const out = await recent(await withKeywords(useFixture()), {
+    const out = await recent(keywords(), {
       onlyTags: ['heist'],
     })
 
@@ -126,7 +128,7 @@ describe('a keyword backs a film with no genome', () => {
   })
 
   test('only a Clima keeps the film whose keyword backs it, not the one with a genome', async () => {
-    const out = await recent(await withKeywords(useFixture()), {
+    const out = await recent(keywords(), {
       onlyMoods: ['leve'],
     })
 
@@ -136,7 +138,7 @@ describe('a keyword backs a film with no genome', () => {
 
 describe('the keywords in the Parecença', () => {
   test('films with no genome are similar by their keywords, the rarer in common first', async () => {
-    const fixture = await withKeywords(useFixture())
+    const fixture = keywords()
 
     const tiles = await fixture.ok(
       expandSeed({ attendees: ['dono'], filmId: 'tt9140401', shown: [] }),
@@ -149,7 +151,7 @@ describe('the keywords in the Parecença', () => {
   })
 
   test('a Parecido with a recent film brings the films with its keywords', async () => {
-    const out = await recent(await withKeywords(useFixture()), {
+    const out = await recent(keywords(), {
       similar: ['tt9140401'],
     })
 
@@ -157,7 +159,7 @@ describe('the keywords in the Parecença', () => {
   })
 
   test('the Parecido names the keywords in common by their label, never an unlabelled or hidden one', async () => {
-    const out = await recent(await withKeywords(useFixture()), {
+    const out = await recent(keywords(), {
       similar: ['tt9140401'],
     })
 
@@ -173,7 +175,7 @@ describe('the keywords in the Parecença', () => {
 
 describe('the keywords in the Ficha técnica', () => {
   test('a film with no genome and no MovieLens tags shows its labelled keywords, the rarest first; a film with a genome, its genome', async () => {
-    const fixture = await withKeywords(useFixture())
+    const fixture = keywords()
 
     const details = await fixture.ok(
       filmDetails({ films: ['tt9140401', 'tt9140404'] }),
