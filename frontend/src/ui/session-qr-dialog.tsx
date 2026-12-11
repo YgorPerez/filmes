@@ -4,7 +4,7 @@ import { buttonVariants } from './session-actions'
 import { ShareButton } from './kit/share-button'
 import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 
-// The "Mostrar QR" dialog (#396), with the QR encoder: `session-qr` loads
+// The "Chamar" dialog (#396, #1509), with the QR encoder: `session-qr` loads
 // it only when the Dono opens it, so the Cartaz does not carry the encoder
 // (#898).
 

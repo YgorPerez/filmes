@@ -1,55 +1,25 @@
 // Quem já viu? (#543): the films a Presente with few Notas has already
-// seen, marked on the Session's page or on the Link da Sessão.
+// seen, marked by her on the Link da Sessão. The Cartaz has none (#1509).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { LinkSeenCheck, SeenCheck } from './seen-check'
+import { LinkSeenCheck } from './seen-check'
 import { SEEN_CHECK } from './seen-check.copy'
-import { IARA, ROSA, TEO } from './seen-check.fixture'
+import { ROSA, TEO } from './seen-check.fixture'
 
 const meta = {
-  component: SeenCheck,
-  args: { people: [TEO, IARA], action: '/sessoes/2026-11-20-teo/vistos' },
-} satisfies Meta<typeof SeenCheck>
+  component: LinkSeenCheck,
+  args: {
+    person: TEO,
+    link: { sessao: '2026-11-20-teo', chave: 'k'.repeat(43) },
+  },
+} satisfies Meta<typeof LinkSeenCheck>
 
 export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The Dono's page: one line over the Cartaz (#1036) that opens to one
- * grid per Presente. */
-export const ForEachPresente: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const line = canvas.getByText(SEEN_CHECK.folded(['Teo', 'Iara']))
-    await expect(line).toBeVisible()
-    for (const box of canvas.getAllByRole('checkbox', { hidden: true }))
-      await expect(box).not.toBeVisible()
-    await userEvent.click(line)
-    // Each Presente's grid folded under her own line.
-    await expect(canvas.getByText(SEEN_CHECK.summary('Iara', 3))).toBeVisible()
-    for (const box of canvas.getAllByRole('checkbox', { hidden: true }))
-      await expect(box).not.toBeVisible()
-  },
-}
-
-/** The Dono who looks is "Você", first (#1096). */
-export const WithTheViewer: Story = {
-  args: { viewer: 'iara' },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText(SEEN_CHECK.folded(['Você', 'Teo'])),
-    ).toBeVisible()
-  },
-}
-
-/** On the link she marks her own; a marked film offers her Nota. */
+/** She marks her own; a marked film offers her Nota. */
 export const OnTheLink: Story = {
-  args: {
-    people: [TEO],
-    action: '/participar/vistos',
-    fields: { sessao: '2026-11-20-teo', chave: 'k'.repeat(43) },
-    self: true,
-  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByText(SEEN_CHECK.showOwn(5)))
@@ -77,19 +47,12 @@ export const OnTheLink: Story = {
 }
 
 export const Failed: Story = {
-  args: { people: [TEO], self: true, failed: true },
+  args: { answered: 'erro' },
 }
 
-/** The link after Pronto: only what happened. */
+/** After Pronto: only what happened. */
 export const LinkAnswered: Story = {
-  render: () => (
-    <LinkSeenCheck
-      person={TEO}
-      link={{ sessao: '2026-11-20-teo', chave: 'k'.repeat(43) }}
-      answered="feito"
-      left={2}
-    />
-  ),
+  args: { answered: 'feito', left: 2 },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
       SEEN_CHECK.done(2),
@@ -100,14 +63,11 @@ export const LinkAnswered: Story = {
 /** Once her Votos are in (#1413): a row of "Se quiser" that opens her
  * grid in place. */
 export const LinkRow: Story = {
-  render: () => (
+  args: { row: true },
+  render: (args) => (
     <ul>
       <li>
-        <LinkSeenCheck
-          person={TEO}
-          link={{ sessao: '2026-11-20-teo', chave: 'k'.repeat(43) }}
-          row
-        />
+        <LinkSeenCheck {...args} />
       </li>
     </ul>
   ),
@@ -120,29 +80,13 @@ export const LinkRow: Story = {
   },
 }
 
-/** A Session of Séries de TV (#934): the lines say séries, and the grid
- * has two columns on a phone, each title clamped under its poster. */
-export const Shows: Story = {
-  args: { kind: 'show' },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(
-      canvas.getByText(SEEN_CHECK.folded(['Teo', 'Iara'], 'show')),
-    )
-    await expect(
-      canvas.getByText(SEEN_CHECK.summary('Iara', 3, 'show')),
-    ).toBeVisible()
-    await expect(canvas.getByText(/toque nas séries/u)).toBeVisible()
-  },
-}
-
 /** Two films of one saga are one cover (#1491); marked, the whole saga
  * opens under the grid, checked, to uncheck what she didn't see. */
 export const BySaga: Story = {
-  args: { people: [ROSA] },
+  args: { person: ROSA },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByText(SEEN_CHECK.folded(['Rosa'])))
+    await userEvent.click(canvas.getByText(SEEN_CHECK.showOwn(4)))
     const cover = canvas.getByRole('checkbox', {
       name: SEEN_CHECK.saga('Trilogia do Cais', 4),
     })

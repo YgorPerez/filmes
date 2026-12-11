@@ -12,7 +12,6 @@ import { sessionLinkSearch } from '#/content/session-link-address'
 import {
   linkSeenCheck,
   linkSeenCheckAction,
-  seenCheckAction,
   sessionSeenCheck,
 } from './seen-check'
 import { issueSessionLink } from './session-link'
@@ -44,72 +43,20 @@ async function openSession(fixture: Fixture) {
   }
 }
 
-test('the Dono marks what Teo has seen and the Session is redone without it', async () => {
+test('the Quem já viu? of an open Session, by Presente, and none once told', async () => {
   const fixture = useFixture()
-  const { engine, session, shown } = await openSession(fixture)
+  const { engine, session } = await openSession(fixture)
   try {
     const before = await sessionSeenCheck(session, engine)
     const teo = before.find((p) => p.person === 'teo')!
     expect(teo.name).toBe('Teo')
     expect(teo.films[0]).toHaveProperty('poster')
-    const page = `/sessoes/${session}`
-    const answer = (
-      fields: ReadonlyArray<[string, string]>,
-      owner: { person: string } | null = { person: 'bruno' },
-    ) =>
-      seenCheckAction(
-        post(`${page}/vistos`, fields),
-        owner,
-        session,
-        engine,
-        ORIGIN,
-      )
-
-    expect(
-      (await answer([['presente', 'teo']], null)).headers.get('location'),
-    ).toBe('/entrar')
-    // Pronto with nothing marked records nothing.
-    expect((await answer([['presente', 'teo']])).headers.get('location')).toBe(
-      `${page}?feito=vistos-nenhum`,
-    )
-    // A Nota off the scale refuses the whole list.
-    expect(
-      (
-        await answer([
-          ['presente', 'teo'],
-          ['filme', shown[0]!],
-          [`nota-${shown[0]}`, '11'],
-        ])
-      ).headers.get('location'),
-    ).toBe(`${page}?erro=indisponivel`)
-
-    const done = await answer([
-      ['presente', 'teo'],
-      ['filme', shown[0]!],
-      [`nota-${shown[0]}`, '8'],
-      ['filme', shown[1]!],
-      [`nota-${shown[1]}`, ''],
-    ])
-    expect(done.headers.get('location')).toBe(`${page}?feito=vistos&saiu=2`)
-    const after = await sessionSeenCheck(session, engine)
-    const left = after.find((p) => p.person === 'teo')!.films.map((f) => f.id)
-    expect(left).not.toContain(shown[0])
-    expect(left).not.toContain(shown[1])
-
     await fixture.ok(
       recordFeedback({ session, film: null }),
       {},
       { owner: 'bruno' },
     )
     expect(await sessionSeenCheck(session, engine)).toEqual([])
-    expect(
-      (
-        await answer([
-          ['presente', 'teo'],
-          ['filme', shown[2]!],
-        ])
-      ).headers.get('location'),
-    ).toBe(`${page}?erro=fechada`)
   } finally {
     await engine.dispose()
   }

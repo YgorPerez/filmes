@@ -1,6 +1,6 @@
 // The whole Cartaz: on the page, open and closed (the chosen film with its
 // reactions, on its card or, without one, in a block above the cards),
-// without sections, empty, short of films (#357); "Mostrar QR" with the
+// without sections, empty, short of films (#357); "Chamar" with the
 // Link da Sessão (#396); the Painel off its default on top (#495); a
 // Session with a child, each card with the rating that let it in (#1094);
 // the Refeito toast docked above the Enviar bar on a 390×844 phone (#1351).

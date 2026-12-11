@@ -1,4 +1,4 @@
-// The loaders of Nova Sessão (#272, #650, #930), a Session's page (#1059)
+// The loaders of Nova Sessão (#272, #650, #930), a Session's page (#1509)
 // and the Fila (#274): the query each page keeps, and what each reads. The server functions are
 // faked: their own tests run the engine.
 import { QueryClient } from '@tanstack/react-query'
@@ -23,10 +23,6 @@ vi.mock('#/content/sessions', async (original) => ({
       session: { id: 's1', open: true, version: 2, attendees: [] },
       billboard: null,
     }),
-  readSessionSeenCheck: (input: { data: string }) => {
-    calls.list.push(`seen ${input.data}`)
-    return Promise.resolve([])
-  },
 }))
 vi.mock('#/content/catalog-search', async (original) => ({
   ...(await original<object>()),
@@ -136,19 +132,10 @@ describe('a Session’s page', () => {
       context: { queryClient: new QueryClient() },
     })
 
-  it('reads Quem já viu? on the server, in the data the hydration has, for the first load and the page without the JavaScript', async () => {
-    expect(await load()).toMatchObject({ seenCheck: [] })
-    expect(calls.list).toEqual(['seen s1'])
-  })
-
-  it('leaves Quem já viu? to the screen in the browser, so the Cartaz comes first (#1059)', async () => {
-    vi.stubGlobal('window', {})
-    try {
-      expect(await load()).toMatchObject({ seenCheck: undefined })
-      expect(calls.list).toEqual([])
-    } finally {
-      vi.unstubAllGlobals()
-    }
+  it('reads no Quem já viu?: the Cartaz has no grid (#1509)', async () => {
+    const loaded = (await load()) as Record<string, unknown>
+    expect(loaded).not.toHaveProperty('seenCheck')
+    expect(calls.list).toEqual([])
   })
 })
 

@@ -25,9 +25,6 @@ import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
 import { SESSION_EDIT } from './session-edit.copy'
 import { SESSIONS } from './sessions.copy'
-import { SEEN_CHECK } from './seen-check.copy'
-import { TEO } from './seen-check.fixture'
-import { SESSION_QR } from './session-link.copy'
 import { VOTES } from './session-votes.copy'
 
 afterEach(() => {
@@ -111,66 +108,70 @@ const PAGE: CartazPage = {
   addition: null,
 }
 
-describe('the head’s ⋯ menu and "?" legend (#272)', () => {
-  const opened = () => {
-    const menu = screen
-      .getByLabelText(SESSIONS.session.menu)
-      .closest('details')!
-    const legend = screen.getByLabelText(BILLBOARD.legend).closest('details')!
-    return { menu, legend }
-  }
+describe('the head’s ⋯ menu (#272, #1509)', () => {
+  const menu = () =>
+    screen.getByLabelText(SESSIONS.session.menu).closest('details')!
 
-  it('lists its actions as rows with an icon, as the account menu (#346)', async () => {
+  it('lists its actions as rows with an icon, as the account menu (#346), and the key of the Forças', async () => {
     const user = userEvent.setup()
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
     await user.click(screen.getByLabelText(SESSIONS.session.menu))
-    const { menu } = opened()
-    const rows = within(menu).getAllByRole('listitem')
-    // Pessoas and Pedido are in the head of an open Session: the menu
-    // does not repeat them (#934); the Link is by the QR (#1037).
+    const rows = [...menu().querySelector('ul')!.children] as HTMLElement[]
+    // Editar Presentes and Editar pedido left the head (#1509); the
+    // Link is behind Chamar (#1037).
     expect(rows.map((row) => row.textContent)).toEqual([
       SESSIONS.list.feedback,
+      SESSIONS.editAttendees.title,
+      SESSION_EDIT.menu,
       SESSIONS.session.groupStats,
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
     expect(
-      within(menu)
+      within(menu())
         .getByRole('link', { name: SESSIONS.session.groupStats })
         .getAttribute('href'),
     ).toBe(
       `/estatisticas/grupo?p=${PAGE.session.attendees.map((a) => a.person).join(',')}`,
     )
+    // The Forças' "?" left the head for a row of the menu that opens the
+    // key in place.
+    const key = within(menu()).getByText(BILLBOARD.legend).closest('details')!
+    expect(key.open).toBe(false)
+    await user.click(within(menu()).getByText(BILLBOARD.legend))
+    expect(key.open).toBe(true)
+    expect(within(key).getByText(BILLBOARD.legendLead)).toBeTruthy()
   })
 
-  it('close on a tap outside and on Esc, and one opening closes the other', async () => {
+  it('closes on a tap outside and on Esc', async () => {
     const user = userEvent.setup()
     render(<SessionScreen page={PAGE} />)
-    const { menu, legend } = opened()
-
     await user.click(screen.getByLabelText(SESSIONS.session.menu))
-    expect(menu.open).toBe(true)
+    expect(menu().open).toBe(true)
     await user.click(screen.getByRole('heading', { level: 1 }))
-    expect(menu.open).toBe(false)
-
-    await user.click(screen.getByLabelText(BILLBOARD.legend))
-    expect(legend.open).toBe(true)
-    await user.keyboard('{Escape}')
-    expect(legend.open).toBe(false)
-    expect(document.activeElement).toBe(screen.getByLabelText(BILLBOARD.legend))
-
+    expect(menu().open).toBe(false)
     await user.click(screen.getByLabelText(SESSIONS.session.menu))
-    await user.click(screen.getByLabelText(BILLBOARD.legend))
-    await waitFor(() => expect(menu.open).toBe(false))
-    expect(legend.open).toBe(true)
-    // A tap inside keeps it open.
-    await user.click(screen.getByText(BILLBOARD.legendLead))
-    expect(legend.open).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(menu().open).toBe(false)
   })
 })
 
-describe('the head’s edit buttons (#548)', () => {
-  it('has none for a Dono who was not there, nor on a told Session', () => {
+describe('the head, one row on top (#1509)', () => {
+  it('has no Pessoas, Pedido nor "?" of its own: they are in the ⋯ menu', () => {
+    const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
+    render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
+    const head = screen.getByRole('banner')
+    const menu = screen.getByLabelText(SESSIONS.session.menu).closest('details')
+    expect(within(head).queryByLabelText(BILLBOARD.legend)).toBeNull()
+    for (const name of [SESSION_EDIT.menu, SESSIONS.editAttendees.title])
+      expect(within(head).getByRole('link', { name }).closest('details')).toBe(
+        menu,
+      )
+    expect(within(head).getByRole('button', { name: 'Chamar' })).toBeTruthy()
+  })
+
+  it('leaves Editar pedido out of the menu for a Dono who was not there, and on a told Session', async () => {
+    const user = userEvent.setup()
     const absent = {
       ...PAGE.session,
       attendees: PAGE.session.attendees.map((a) => ({ ...a, owner: false })),
@@ -178,9 +179,8 @@ describe('the head’s edit buttons (#548)', () => {
     const told = { ...PAGE.session, open: false }
     for (const session of [absent, told]) {
       render(<SessionScreen page={{ ...PAGE, session }} />)
-      expect(
-        screen.queryByRole('link', { name: SESSIONS.session.editRequest }),
-      ).toBeNull()
+      await user.click(screen.getByLabelText(SESSIONS.session.menu))
+      expect(screen.queryByRole('link', { name: SESSION_EDIT.menu })).toBeNull()
       cleanup()
     }
   })
@@ -203,30 +203,14 @@ describe('the Link da Sessão without the JavaScript (#1090)', () => {
     document.body.innerHTML = ''
   })
 
-  it('makes Mostrar QR a link to it and Compartilhar its field', () => {
+  it('makes Chamar a link to it', () => {
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
     document.body.innerHTML = renderToString(
       <SessionScreen page={{ ...PAGE, sessionLink }} />,
     )
     expect(
-      screen.getByRole('link', { name: 'Mostrar QR' }).getAttribute('href'),
+      screen.getByRole('link', { name: 'Chamar' }).getAttribute('href'),
     ).toBe(sessionLink)
-    const field = screen.getByLabelText(SESSION_QR.linkField)
-    expect(field.closest('details')).toBeTruthy()
-    expect((field as HTMLInputElement).value).toBe(sessionLink)
-  })
-})
-
-describe('the head’s ⋯ menu, “Editar pedido” (#372)', () => {
-  it('offers "Editar pedido" only to a Dono who was there (#372)', async () => {
-    const user = userEvent.setup()
-    const session = {
-      ...PAGE.session,
-      attendees: PAGE.session.attendees.map((a) => ({ ...a, owner: false })),
-    }
-    render(<SessionScreen page={{ ...PAGE, session }} />)
-    await user.click(screen.getByLabelText(SESSIONS.session.menu))
-    expect(screen.queryByRole('link', { name: SESSION_EDIT.menu })).toBeNull()
   })
 })
 
@@ -323,7 +307,12 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
-    await user.click(screen.getByRole('button', { name: 'Compartilhar' }))
+    // Behind Chamar, in its dialog (#1509).
+    await user.click(screen.getByRole('button', { name: 'Chamar' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Compartilhar' }),
+    )
     expect(await navigator.clipboard.readText()).toBe(
       `Vem escolher o filme de hoje: ${sessionLink}`,
     )
@@ -332,7 +321,7 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     ).toBeTruthy()
     // The word takes the button's place, not a line under it (#1238).
     expect(
-      screen.getByRole('button', { name: 'Compartilhar' }).textContent,
+      within(dialog).getByRole('button', { name: 'Compartilhar' }).textContent,
     ).toContain('Copiado')
   })
 
@@ -367,9 +356,9 @@ describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
 
   // The dialog itself opens in Chrome: session-qr.stories.tsx.
 
-  it('has no QR without the link or once the Session is told', () => {
+  it('has no Chamar without the link or once the Session is told', () => {
     render(<SessionScreen page={PAGE} />)
-    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Chamar' })).toBeNull()
     cleanup()
     render(
       <SessionScreen
@@ -381,7 +370,7 @@ describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
         }}
       />,
     )
-    expect(screen.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Chamar' })).toBeNull()
   })
 })
 
@@ -627,14 +616,10 @@ describe('a Session’s page, its warnings (#1036)', () => {
   })
 })
 
-describe('a Session’s page, Quem já viu? (#543, #966)', () => {
-  it('comes above the Cartaz, not after the films', () => {
-    render(<SessionScreen page={{ ...PAGE, seenCheck: [TEO] }} />)
-    const seen = screen.getByRole('region', { name: SEEN_CHECK.title })
-    const cartaz = screen.getByRole('form', { name: BILLBOARD.label })
-    expect(
-      seen.compareDocumentPosition(cartaz) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+describe('a Session’s page, no Quem já viu? (#1509)', () => {
+  it('has no grid over the Cartaz', () => {
+    render(<SessionScreen page={PAGE} />)
+    expect(screen.queryByText('Quem já viu?')).toBeNull()
   })
 })
 
@@ -698,7 +683,11 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     )
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
-    await user.click(screen.getByRole('button', { name: 'Compartilhar' }))
+    await user.click(screen.getByRole('button', { name: 'Chamar' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Compartilhar' }),
+    )
     expect(
       screen
         .getByText('Selecione o link abaixo para copiar.')
