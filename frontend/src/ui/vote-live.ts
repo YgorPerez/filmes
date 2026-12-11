@@ -25,6 +25,9 @@ type LiveState<F extends { id: string }> = {
   votes: readonly Vote[]
 }
 
+/** A promise already settled: nothing waits yet. */
+const SETTLED: Promise<unknown> = Promise.resolve()
+
 /** Saves and takes back her nãos as she answers, and deals her batch once
  * her deck ends with no sim. `saved`: the nãos the server has, which the
  * form leaves out; `asking`: Nada agradou?; `dealing`: the batch is on
@@ -33,7 +36,7 @@ export function useLiveVotes<F extends { id: string }>(
   live: LiveVotes<F> | null,
   { films, setFilms, votes }: LiveState<F>,
 ) {
-  const chain = useRef<Promise<unknown>>(Promise.resolve())
+  const chain = useRef<Promise<unknown>>(SETTLED)
   const wanted = useRef<ReadonlySet<string>>(new Set())
   const dealt = useRef(false)
   const [saved, setSaved] = useState<ReadonlySet<string>>(new Set())
@@ -59,8 +62,9 @@ export function useLiveVotes<F extends { id: string }>(
       if (!live) return
       const { save, undo } = noChanges(deck, answers, wanted.current)
       if (save.length === 0 && undo.length === 0) return
+      const undoing = new Set(undo)
       wanted.current = new Set(
-        [...wanted.current, ...save].filter((f) => !undo.includes(f)),
+        [...wanted.current, ...save].filter((f) => !undoing.has(f)),
       )
       for (const film of save)
         queue(async () => {

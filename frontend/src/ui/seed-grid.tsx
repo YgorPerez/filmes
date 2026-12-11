@@ -410,8 +410,9 @@ function groupChoices(
   if (lists === null) return []
   const [listed] = listGroups(lists, {}, {}, [group])
   const values = (filters[group] ?? []).map(String)
+  const chosen = new Set(values)
   const choices = (listed?.options ?? []).map((option) => {
-    const on = values.includes(option.value)
+    const on = chosen.has(option.value)
     return {
       key: option.value,
       label: option.label,

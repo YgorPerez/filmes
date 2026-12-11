@@ -366,11 +366,60 @@ function FilmWhy({
 }) {
   const live = useHydrated()
   const declared = declaredOf(viewer)
-  const vetoed = viewer.vetoes.some((v) => v.onFilm)
-  const vetoPending = rating <= VETO_OFFER_MAX && !vetoed
-  // Each new Nota opens the sheet once; the answer that comes back from it
-  // (a Declarado, a Veto) is another notice, which closes it. Set while
-  // rendering, when what the page says changes, not in an effect.
+  const vetoPending =
+    rating <= VETO_OFFER_MAX && !viewer.vetoes.some((v) => v.onFilm)
+  const { asked, setAsked, skipped, skipWhy } = useWhyAsk(
+    notice,
+    rating,
+    declared,
+    vetoPending,
+  )
+  // Without the JavaScript, "Agora não" does nothing: both stay.
+  const showVeto = vetoPending && (declared !== null || skipped || !live)
+  const side = sideOfRating(rating)
+  return (
+    <>
+      {declared ? (
+        <Declared action={action} kind={kind} declared={declared} />
+      ) : (
+        (!skipped || !vetoPending) && (
+          <div className="flex flex-col gap-3">
+            <h3 className="text-title-s">{FILM_ACTIONS.why}</h3>
+            <StatementForm
+              action={action}
+              kind={kind}
+              side={side}
+              onSkip={live && vetoPending ? skipWhy : undefined}
+            />
+          </div>
+        )
+      )}
+      {/* While the sheet asks, the page's Veto would be the same form twice. */}
+      {showVeto && asked === null && <VetoOffer action={action} kind={kind} />}
+      {/* Only while asked: closed, its forms would be the page's twice. */}
+      {asked && (
+        <WhyAskSheet
+          asked={asked}
+          action={action}
+          kind={kind}
+          side={side}
+          skipWhy={skipWhy}
+          close={() => setAsked(null)}
+        />
+      )}
+    </>
+  )
+}
+
+/** Each new Nota opens the sheet once; the answer that comes back from it
+ * (a Declarado, a Veto) is another notice, which closes it. Set while
+ * rendering, when what the page says changes, not in an effect. */
+function useWhyAsk(
+  notice: FilmNotice | undefined,
+  rating: number,
+  declared: ReturnType<typeof declaredOf>,
+  vetoPending: boolean,
+) {
   const shouldAsk = notice === 'nota' && declared === null
   const key = `${notice ?? ''}|${rating}|${declared?.id ?? ''}`
   const [asked, setAsked] = useState<'why' | 'veto' | null>(
@@ -388,57 +437,46 @@ function FilmWhy({
     setSkipped(true)
     setAsked((now) => (now === 'why' && vetoPending ? 'veto' : null))
   }
-  // Without the JavaScript, "Agora não" does nothing: both stay.
-  const showVeto = vetoPending && (declared !== null || skipped || !live)
-  const veto = <VetoOffer action={action} kind={kind} />
+  return { asked, setAsked, skipped, skipWhy }
+}
+
+/** The sheet after a Nota: "Quer dizer por quê?", then the Veto's turn. */
+function WhyAskSheet({
+  asked,
+  action,
+  kind,
+  side,
+  skipWhy,
+  close,
+}: {
+  asked: 'why' | 'veto'
+  action: string
+  kind: Kind
+  side: ReturnType<typeof sideOfRating>
+  skipWhy: () => void
+  close: () => void
+}) {
+  const why = asked === 'why'
   return (
-    <>
-      {declared ? (
-        <Declared action={action} kind={kind} declared={declared} />
-      ) : (
-        (!skipped || !vetoPending) && (
-          <div className="flex flex-col gap-3">
-            <h3 className="text-title-s">{FILM_ACTIONS.why}</h3>
-            <StatementForm
-              action={action}
-              kind={kind}
-              side={sideOfRating(rating)}
-              onSkip={live && vetoPending ? skipWhy : undefined}
-            />
-          </div>
-        )
-      )}
-      {/* While the sheet asks, the page's Veto would be the same form twice. */}
-      {showVeto && asked === null && veto}
-      {/* Only while asked: closed, its forms would be the page's twice. */}
-      {asked && (
-        <Sheet
-          open
-          onClose={asked === 'why' ? skipWhy : () => setAsked(null)}
-          title={
-            asked === 'why' ? FILM_ACTIONS.why : FILM_ACTIONS.vetoAsk[kind]
-          }
-          description={asked === 'why' ? FILM_ACTIONS.whyHint : undefined}
-        >
-          <div className="flex flex-col gap-5">
-            {asked === 'why' ? (
-              <StatementForm
-                action={action}
-                kind={kind}
-                side={sideOfRating(rating)}
-                onSkip={skipWhy}
-              />
-            ) : (
-              <VetoOffer
-                action={action}
-                kind={kind}
-                onSkip={() => setAsked(null)}
-              />
-            )}
-          </div>
-        </Sheet>
-      )}
-    </>
+    <Sheet
+      open
+      onClose={why ? skipWhy : close}
+      title={why ? FILM_ACTIONS.why : FILM_ACTIONS.vetoAsk[kind]}
+      description={why ? FILM_ACTIONS.whyHint : undefined}
+    >
+      <div className="flex flex-col gap-5">
+        {why ? (
+          <StatementForm
+            action={action}
+            kind={kind}
+            side={side}
+            onSkip={skipWhy}
+          />
+        ) : (
+          <VetoOffer action={action} kind={kind} onSkip={close} />
+        )}
+      </div>
+    </Sheet>
   )
 }
 

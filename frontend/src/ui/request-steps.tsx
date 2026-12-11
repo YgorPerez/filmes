@@ -90,15 +90,20 @@ export const PREPARE_PATH = '/sessoes/nova/preparar'
  * Recomendar then takes that list instead of waiting for one. A step she
  * changed is another request, which the Resumo asks again on its way back.
  * Nothing waits on the answer, and a failure only leaves Recomendar to
- * compute, as before. */
+ * compute, as before. Leaving the Resumo stops waiting for its answer:
+ * the server, which never reads the signal, computes all the same. */
 export function usePrepareOnSummary(screen: StepScreenId) {
   useEffect(() => {
     if (screen !== 'resumo') return
     const form = document.getElementById('passo-resumo')?.closest('form')
     if (!form) return
-    fetch(PREPARE_PATH, { method: 'POST', body: new FormData(form) }).catch(
-      () => undefined,
-    )
+    const controller = new AbortController()
+    fetch(PREPARE_PATH, {
+      method: 'POST',
+      body: new FormData(form),
+      signal: controller.signal,
+    }).catch(() => undefined)
+    return () => controller.abort()
   }, [screen])
 }
 
