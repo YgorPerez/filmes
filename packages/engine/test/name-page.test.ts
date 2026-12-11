@@ -4,6 +4,7 @@
 import { expect, test } from 'vite-plus/test'
 import { choiceSettingsSet, namePage, personState } from '../src/index.ts'
 import { useFixture } from './fixture.ts'
+import { RECORDINGS } from './sources/support.ts'
 
 test('a director’s films, newest first, with the Catálogo’s data', async () => {
   const fixture = useFixture()
@@ -119,4 +120,47 @@ test.each([
       error: { code: 'unknown_target', message: `${id} não está no Catálogo` },
     },
   })
+})
+
+// #1536: the person's photo and short summary from TMDB.
+const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+
+test('the photo, the birth and the pt-BR biography, found by the Wikidata id', async () => {
+  const page = await useFixture().ok(namePage({ id: 'Q9000001' }), TMDB)
+
+  expect(page.person).toEqual({
+    photo: null,
+    birthday: '1971-11-03',
+    placeOfBirth: 'Ouro Preto, Minas Gerais, Brasil',
+    biography: {
+      text: 'Helena Prado é uma diretora e roteirista brasileira, conhecida pelos dramas de família filmados no interior.',
+      language: 'pt',
+    },
+  })
+  expect(page.attributions.map((a) => a.source)).toEqual(['TMDB'])
+})
+
+test('an actor by her IMDb id, with the English biography when TMDB has no pt-BR one', async () => {
+  const page = await useFixture().ok(namePage({ id: 'Q9001902' }), TMDB)
+
+  expect(page.person).toEqual({
+    photo: 'https://image.tmdb.org/t/p/w185/rItAlObO77001.jpg',
+    birthday: '1984-07-02',
+    placeOfBirth: 'Recife, Pernambuco, Brasil',
+    biography: {
+      text: 'Rita Lobo is a Brazilian actress who began on the stage in Recife.',
+      language: 'en',
+    },
+  })
+})
+
+test('no person when TMDB does not know the name, nor without its key', async () => {
+  const fixture = useFixture()
+
+  const unknown = await fixture.ok(namePage({ id: 'Q9005501' }), TMDB)
+  const offline = await fixture.ok(namePage({ id: 'Q9000001' }))
+
+  expect(unknown.person).toBeNull()
+  expect(unknown.attributions).toEqual([])
+  expect(offline.person).toBeNull()
 })

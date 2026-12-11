@@ -25,6 +25,16 @@ const film = (
 export const NAME_PAGE_SAMPLE: NamePage = {
   id: 'Q9000001',
   name: 'Helena Prado',
+  person: {
+    photo: null,
+    birthday: '1971-11-03',
+    placeOfBirth: 'Ouro Preto, Minas Gerais, Brasil',
+    biography: {
+      text: 'Helena Prado é uma diretora e roteirista brasileira, conhecida pelos dramas de família filmados no interior.',
+      language: 'pt',
+    },
+  },
+  attributions: [],
   roles: [
     {
       role: 'director',

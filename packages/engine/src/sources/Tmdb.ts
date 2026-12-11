@@ -50,6 +50,16 @@
 //     find-tvdb-<id>               GET /find/<id>?external_source=tvdb_id, for the TMDB tv id
 //     externos-tv-<id>             GET /tv/<id>/external_ids, for the show's imdb_id
 //
+// A name's page (#1536) asks for the person, by her IMDb id when the
+// Catálogo has one, else by her Wikidata id:
+//
+//     find-<nm...>-pt-BR           GET /find/<nm>?external_source=imdb_id&language=pt-BR
+//     find-<Q...>-pt-BR            GET /find/<Q>?external_source=wikidata_id&language=pt-BR
+//     pessoa-<id>-pt-BR            GET /person/<id>?language=pt-BR, the photo, the birth
+//                                  and the biography (`TmdbPerson.ts`)
+//     pessoa-<id>-en-US            GET /person/<id>?language=en-US, the English biography
+//                                  when the pt-BR one is empty
+//
 // Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs
 // anyway gives the same id.
 //
@@ -85,6 +95,7 @@ import {
   type StreamingService,
   type WatchProviders,
 } from './WatchProviders.ts'
+import { foundPersonId, personOf, type TmdbPerson } from './TmdbPerson.ts'
 
 export const TMDB_NAME = 'TMDB'
 export const TMDB_ATTRIBUTION = {
@@ -114,6 +125,12 @@ const POSTERS: SourceProfile = {
   withoutIt: 'os filmes saem sem capa, sem título em português e sem sinopse',
 }
 
+const PEOPLE: SourceProfile = {
+  ...SEARCH,
+  id: 'tmdb-people',
+  withoutIt: 'a página do nome sai sem foto e sem resumo',
+}
+
 const RELEASES: SourceProfile = {
   ...SEARCH,
   id: 'tmdb-releases',
@@ -137,6 +154,8 @@ const searchKey = (kind: 'filme' | 'serie', title: string, year: number) => {
 
 const TMDB_ID = /^[0-9]+$/
 const TCONST = /^tt[0-9]+$/
+const NCONST = /^nm[0-9]+$/
+const QID = /^Q[0-9]+$/
 const YOUTUBE_KEY = /^[\w-]+$/
 
 /** What the card shows of a film; each one `null` with no answer, no film
@@ -558,6 +577,13 @@ export class Tmdb extends Context.Service<
       SourceError,
       Run
     >
+    /** A name's photo, birth and short biography (#1536), found by her
+     * IMDb id (nm...), else by her Wikidata id; `null` when TMDB does not
+     * know her or is out. */
+    readonly person: (ids: {
+      readonly imdb: string | null
+      readonly wikidata: string
+    }) => Effect.Effect<TmdbPerson | null, SourceError, Run>
     /** Cast, BR certification, backdrop and BR titles, from the card's
      * lookup and the film's extras; `null` with no answer. */
     readonly extras: (
@@ -724,6 +750,47 @@ export class Tmdb extends Context.Service<
           (answer) =>
             answer === undefined ? null : streamingServicesOf(answer.body),
         ),
+        person: ({ imdb, wikidata }) =>
+          Effect.gen(function* () {
+            const findBy = (id: string, source: string) =>
+              Effect.map(
+                ask(PEOPLE, `find-${id}-pt-BR`, `/find/${id}`, {
+                  external_source: source,
+                  language: 'pt-BR',
+                }),
+                (answer) => foundPersonId(answer?.body),
+              )
+            const byImdb =
+              imdb !== null && NCONST.test(imdb)
+                ? yield* findBy(imdb, 'imdb_id')
+                : undefined
+            const id =
+              byImdb ??
+              (QID.test(wikidata)
+                ? yield* findBy(wikidata, 'wikidata_id')
+                : undefined)
+            if (id === undefined) return null
+            const pt = yield* ask(
+              PEOPLE,
+              `pessoa-${id}-pt-BR`,
+              `/person/${id}`,
+              {
+                language: 'pt-BR',
+              },
+            )
+            if (pt === undefined) return null
+            const ptPerson = personOf(pt.body, undefined)
+            if (ptPerson.biography !== null) return ptPerson
+            const en = yield* ask(
+              PEOPLE,
+              `pessoa-${id}-en-US`,
+              `/person/${id}`,
+              {
+                language: 'en-US',
+              },
+            )
+            return personOf(pt.body, en?.body)
+          }),
         extras: (tconst) =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(tconst))

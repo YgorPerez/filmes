@@ -50,6 +50,13 @@ export const NAME_PAGE = {
     `Seus pesos valem para todo nome, não só para ${name}: ${parts.join(' · ')}.`,
   link: (role: string, weight: string) => `${role.toLowerCase()} ${weight}`,
   changeLinks: 'Mudar em Como o app escolhe',
+  /** The person from TMDB (#1536): the photo's text and the birth line. */
+  photo: (name: string) => `Foto de ${name}`,
+  born: (date: string | null, place: string | null) =>
+    date !== null && place !== null
+      ? `Nasceu em ${date}, em ${place}.`
+      : `Nasceu em ${date ?? place}.`,
+  about: 'Sobre',
   statement: (text: string) => `Você disse: “${text}”`,
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
