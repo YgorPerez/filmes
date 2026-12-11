@@ -170,7 +170,7 @@ type QuickMenuProps = {
  * "Tanto faz") is the filter off, so it never counts as on. `words` in
  * place of the chip's own, as plain text (the order, "Ordenar: Mais
  * votados"), with the menu at the right on a wide screen. */
-export function QuickMenu({
+function QuickMenu({
   name,
   choices,
   single,
