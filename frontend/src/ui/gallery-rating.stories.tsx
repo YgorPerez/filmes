@@ -7,6 +7,7 @@ import type { RatingModeView } from '#/platform/gallery-rating'
 import { GALLERY_PAGE } from './gallery.fixture'
 import { GalleryRatingScreen } from './gallery-rating'
 import { SagaPicker } from './saga-picker'
+import { SAGA_PICKER } from './saga-picker.copy'
 
 const ALEX: RatingModeView = {
   kind: 'page',
@@ -122,7 +123,7 @@ export const AfterPronto: Story = {
   },
 }
 
-/** The Sagas shelf on (#1508): "Já vi a saga inteira" in place of the
+/** The Sagas shelf on (#1508): the saga covers in place of the
  * grid, under the same search, shelves and quick filters. */
 export const SagasShelf: Story = {
   args: {
@@ -142,7 +143,7 @@ export const SagasShelf: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('heading', { name: 'Já vi a saga inteira' }),
+      page.getByRole('heading', { name: SAGA_PICKER.title }),
     ).toBeVisible()
     await expect(page.getByRole('link', { name: /Sagas/ })).toHaveAttribute(
       'aria-current',
