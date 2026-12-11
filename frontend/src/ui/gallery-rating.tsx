@@ -518,10 +518,12 @@ function Foot({
   state,
   action,
   hide,
+  sagaPending,
 }: {
   state: ReturnType<typeof useDraft>
   action: string
   hide: (film: string) => void
+  sagaPending: number
 }) {
   const { draft, open, setOpen, mark, send } = state
   return (
@@ -540,7 +542,12 @@ function Foot({
           onClose={() => setOpen(null)}
         />
       )}
-      <RatingPending draft={draft} action={action} onSend={send} />
+      <RatingPending
+        draft={draft}
+        action={action}
+        onSend={send}
+        saga={sagaPending}
+      />
     </div>
   )
 }
@@ -609,6 +616,7 @@ type RatingPageProps = {
   onSearch?: (next: RatingModeSearch) => void
   onUnsaved?: (unsaved: boolean) => void
   sagas?: ReactNode
+  sagaPending?: number
 }
 
 /** The mode's title, its lead and, on a keyboard, its keys. */
@@ -696,6 +704,7 @@ function RatingPage({
   onSearch,
   onUnsaved,
   sagas,
+  sagaPending = 0,
 }: RatingPageProps) {
   const state = useDraft(
     view.person,
@@ -743,7 +752,12 @@ function RatingPage({
           />
         </div>
       )}
-      <Foot state={state} action={action} hide={hide} />
+      <Foot
+        state={state}
+        action={action}
+        hide={hide}
+        sagaPending={sagaPending}
+      />
     </Column>
   )
 }
@@ -756,6 +770,7 @@ export function GalleryRatingScreen({
   onSearch,
   onUnsaved,
   sagas,
+  sagaPending,
 }: {
   /** The first page's: whose taste, or why not. */
   view: RatingModeView
@@ -769,6 +784,8 @@ export function GalleryRatingScreen({
   /** Whether the draft holds anything, for the route's leave question. */
   onUnsaved?: (unsaved: boolean) => void
   sagas?: ReactNode
+  /** The opened saga's films waiting for its Gravar (#1513). */
+  sagaPending?: number
 }) {
   if (view.kind === 'refused')
     return <Plain title={GALLERY_RATING.refusals[view.reason]} />
@@ -788,6 +805,7 @@ export function GalleryRatingScreen({
       onSearch={onSearch}
       onUnsaved={onUnsaved}
       sagas={sagas}
+      sagaPending={sagaPending}
     />
   )
 }

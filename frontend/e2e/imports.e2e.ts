@@ -686,12 +686,13 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   ).toBeVisible()
   await snap(page, info, 'dar-notas-saga-capas')
   await cover.click()
-  await picker.getByText('Dar nota', { exact: true }).first().click()
-  await picker.getByRole('radio', { name: 'Nota 8' }).click()
-  await picker.getByRole('button', { name: 'Pronto', exact: true }).click()
-  await expect(picker.getByRole('status')).toHaveText(
-    'Trilogia do Cais: filmes guardados no seu gosto.',
-  )
+  const sheet = page.getByRole('dialog', { name: 'Trilogia do Cais' })
+  await sheet.getByRole('button', { name: 'Próximo' }).click()
+  await sheet.getByRole('button', { name: 'Nota 8' }).click()
+  await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'da Trilogia do Cais' }),
+  ).toHaveText('4 filmes da Trilogia do Cais marcados')
   await expect(
     page.getByText('Mais 19 notas e a gente começa a acertar'),
   ).toBeVisible()
@@ -700,5 +701,9 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   await reactHydrated(cover)
   await snap(page, info, 'importar-saga-capas')
   await cover.click()
-  await expect(picker.getByText('já está no seu gosto')).toHaveCount(4)
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Trilogia do Cais' })
+      .getByRole('button', { name: /, já visto$/u }),
+  ).toHaveCount(4)
 })

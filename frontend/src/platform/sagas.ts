@@ -45,6 +45,28 @@ export async function sagaChoice(
   return { id, label, films }
 }
 
+/** `sagaChoice` with each film's poster, for the sheet that shows the
+ * saga's covers (#1513). */
+export async function sagaSheetChoice(
+  engine: Engine,
+  saga: string,
+  person: string,
+): Promise<SagaChoice | null> {
+  const choice = await sagaChoice(engine, saga, person)
+  if (choice === null) return null
+  const covers = await engine.run(
+    filmCovers({ films: choice.films.map((film) => film.id) }),
+  )
+  const posters = covers.exitCode === 0 ? covers.output : {}
+  return {
+    ...choice,
+    films: choice.films.map((film) => ({
+      ...film,
+      poster: posters[film.id] ?? null,
+    })),
+  }
+}
+
 /** The checked films (`filme`), each with its Nota (`nota-<id>`) when one
  * was chosen. */
 export function checkedSagaFilms(form: FormData): SeenFilm[] {

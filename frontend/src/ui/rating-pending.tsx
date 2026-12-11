@@ -16,8 +16,11 @@ export function RatingPending({
   draft,
   action,
   onSend,
+  saga = 0,
 }: {
   draft: PendingDraft
+  /** The opened saga's films, waiting for the saga's own Gravar (#1513). */
+  saga?: number
   /** Where Pronto posts, with the page's query. */
   action: string
   /** Pronto is on its way: leaving no longer loses anything. */
@@ -48,7 +51,7 @@ export function RatingPending({
         aria-live="polite"
         className="font-display text-row-title tabular-nums"
       >
-        {GALLERY_RATING.pending(entries.length - seen, seen)}
+        {GALLERY_RATING.pending(entries.length - seen, seen, saga)}
       </p>
       <Button type="submit" disabled={entries.length === 0}>
         {GALLERY_RATING.done}

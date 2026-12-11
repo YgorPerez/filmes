@@ -639,16 +639,24 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await reactHydrated(cover)
   await snap(page, info, 'avaliar-saga-capas')
   await cover.click()
-  const boxes = picker.getByRole('checkbox')
-  await expect(boxes).toHaveCount(4)
-  await boxes.last().uncheck()
-  await picker.getByText('Dar nota', { exact: true }).first().click()
-  await picker.getByRole('radio', { name: 'Nota 8' }).click()
+  // The saga opens in its sheet (#1513): the covers all marked, two
+  // unmarked, then one Nota and one Pular.
+  const sheet = page.getByRole('dialog', { name: 'Trilogia do Cais' })
+  await expect(sheet.getByText('4 de 4 marcados')).toBeVisible()
+  await sheet.getByRole('button', { name: /^Cais 3 \(/u }).click()
+  await sheet.getByRole('button', { name: /^Cais: Origens/u }).click()
+  await expect(sheet.getByText('2 de 4 marcados')).toBeVisible()
+  await expect(page.getByText('2 filmes da saga a gravar')).toBeAttached()
+  await snap(page, info, 'avaliar-saga-folha')
+  await sheet.getByRole('button', { name: 'Próximo' }).click()
+  await sheet.getByRole('button', { name: 'Nota 8' }).click()
   await snap(page, info, 'avaliar-saga-nota')
-  await picker.getByRole('button', { name: 'Pronto', exact: true }).click()
-  await expect(picker.getByRole('status')).toHaveText(
-    `Trilogia do Cais: filmes guardados no gosto de ${name}.`,
-  )
+  await sheet.getByRole('button', { name: 'Pular' }).click()
+  await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'da Trilogia do Cais' }),
+  ).toHaveText('2 filmes da Trilogia do Cais marcados')
   await expect(
     page.getByText('Mais 19 notas e a gente começa a acertar'),
   ).toBeVisible()
