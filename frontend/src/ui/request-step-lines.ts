@@ -1,5 +1,6 @@
 import { PRESENT_CHILD, UNSEEN_SHOWN } from '#/content/session-request'
 import type { FilterLabel } from './request-limits'
+import { decadesLine } from './decade-choice'
 import { durationOf } from './preset-summary'
 import { REQUEST_STEPS } from './request-steps.copy'
 import { presentOf } from './request-summary'
@@ -102,6 +103,7 @@ function limitsLine(data: FormData): string[] {
     rating === '' ? null : night.minRating(Number(rating)),
     votes === '' ? null : night.minVotes(Number(votes)),
     since === null && until === null ? null : night.years(since, until),
+    decadesLine(data.getAll('decada').map(Number)),
     triggers.length > 0 ? night.triggers(triggers) : null,
   ].filter((item): item is string => item !== null)
 }

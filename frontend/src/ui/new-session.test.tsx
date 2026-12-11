@@ -165,6 +165,58 @@ describe('the Nova Sessão form, what it posts', () => {
     ).toBeTruthy()
   })
 
+  it('takes any number of decades, with the group’s own Tanto faz (#1506)', async () => {
+    const { user, form } = show()
+    await goTo(user, 'limites')
+    const step = within(document.getElementById('passo-limites') as HTMLElement)
+    const chip = (name: string) => step.getByRole('button', { name })
+    const any = () =>
+      within(
+        step.getByRole('group', { name: REQUEST_STEPS.decades }),
+      ).getByRole('button', { name: REQUEST_STEPS.any })
+    expect(any().getAttribute('aria-pressed')).toBe('true')
+
+    await user.click(chip('anos 80'))
+    await user.click(chip('anos 90'))
+    expect(any().getAttribute('aria-pressed')).toBe('false')
+    expect(posted(form)).toMatchObject({
+      ok: { filters: { include: { decades: [1980, 1990] } } },
+    })
+    await goTo(user, 'resumo')
+    expect(
+      screen.getByRole('button', { name: /^Limites: anos 80 e 90/ }),
+    ).toBeTruthy()
+
+    // The last one off turns Tanto faz back on.
+    await goTo(user, 'limites')
+    await user.click(chip('anos 80'))
+    await user.click(chip('anos 90'))
+    expect(any().getAttribute('aria-pressed')).toBe('true')
+
+    // A year typed clears the decades; a decade chosen clears the years.
+    await user.click(chip('anos 2000'))
+    await user.type(step.getByLabelText(copy.since, { exact: false }), '1975')
+    expect(chip('anos 2000').getAttribute('aria-pressed')).toBe('false')
+    expect(posted(form)).toMatchObject({ ok: { since: 1975 } })
+    expect(
+      (posted(form) as { ok: { filters?: unknown } }).ok.filters,
+    ).toBeUndefined()
+    await user.click(chip('anos 70'))
+    expect(
+      (step.getByLabelText(copy.since, { exact: false }) as HTMLInputElement)
+        .value,
+    ).toBe('')
+    expect(posted(form)).toMatchObject({
+      ok: { filters: { include: { decades: [1970] } } },
+    })
+
+    // Tanto faz clears them.
+    await user.click(any())
+    expect(
+      (posted(form) as { ok: { filters?: unknown } }).ok.filters,
+    ).toBeUndefined()
+  })
+
   it('comes open with a Nota mínima or votes asked, and keeps an odd vote count', () => {
     render(
       <NewSession
@@ -239,7 +291,9 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
         },
       },
     })
-    expect(adjustCount()).toBe(5)
+    // The decade included is the Limites step's (#1506): Ajustar counts
+    // the four others.
+    expect(adjustCount()).toBe(4)
     // The bar names each filter as the sheet does (#1239).
     await user.keyboard('{Escape}')
     expect(night()).toEqual(

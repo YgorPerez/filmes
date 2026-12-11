@@ -13,6 +13,7 @@ import { useHydrated } from './kit/fetch-form'
 import {
   ACTION_BAR,
   ACTION_BAR_LINE,
+  DecadeGroup,
   Decades,
   Duration,
   FineConstraints,
@@ -470,11 +471,13 @@ function LastSteps({
   flow,
   films,
   onPeopleBox,
+  onDecadesBox,
 }: {
   page: Page
   flow: StepFlow
   films: Asked['films']
   onPeopleBox: (box: HTMLElement | null) => void
+  onDecadesBox: (box: HTMLElement | null) => void
 }) {
   const asked = page.fields
   const live = useHydrated()
@@ -495,7 +498,7 @@ function LastSteps({
         />
         <Popularity asked={asked} />
         <Triggers asked={asked} />
-        <Decades asked={asked} />
+        <Decades asked={asked} onBox={onDecadesBox} />
       </StepScreen>
       <StepScreen
         id="parecido"
@@ -579,6 +582,7 @@ function EditFields({
   const { panel, films, similarLabels, now, base } = useAsked(page, data)
   const lines = useLines(page, data, similarLabels)
   const [peopleBox, setPeopleBox] = useState<HTMLElement | null>(null)
+  const [decadesBox, setDecadesBox] = useState<HTMLElement | null>(null)
   const adjust = (
     <Adjust
       sliders={page.sliders}
@@ -591,6 +595,10 @@ function EditFields({
       show={fineRefused(refusal)}
       fromStart
       peopleIn={peopleBox}
+      decadesIn={{
+        box: decadesBox,
+        render: (binding) => <DecadeGroup asked={asked} {...binding} />,
+      }}
       seenAndRating={
         <SessionSeenAndRating
           asked={asked}
@@ -614,6 +622,7 @@ function EditFields({
         flow={flow}
         films={films}
         onPeopleBox={setPeopleBox}
+        onDecadesBox={setDecadesBox}
       />
       <Summary
         page={page}

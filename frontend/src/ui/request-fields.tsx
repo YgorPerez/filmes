@@ -4,10 +4,12 @@ import { MIN_RATINGS, type SessionRequestForm } from '#/content/session-request'
 import { AdjustSection } from './adjust'
 import { CHOICE_PILL } from './kit/choice-pill'
 import { useHydrated } from './kit/fetch-form'
+import { FoldRow } from './kit/fold-row'
 import { KitIcon as Icon } from './kit/icon'
 import { MarkText, Option } from './kit/option'
 import { ActionTextField, SelectField } from './person-parts'
 import { minutesOf, timeOf } from './preset-summary'
+import { DECADES, toggleDecade, type DecadeBinding } from './decade-choice'
 import { CHOICE_TITLE } from './request-choices'
 import { REQUEST_STEPS } from './request-steps.copy'
 import { ADJUST_IDS } from './request-summary'
@@ -345,65 +347,115 @@ export function Triggers({ asked }: { asked: Asked }) {
   )
 }
 
-/** The decades a chip says, the most asked first. */
-const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960] as const
+/** The years of "Ano exato" (#1506): any range the chips do not say. */
+function YearFields({
+  asked,
+  since,
+  until,
+  onInput,
+}: {
+  asked: Asked
+  since?: RefObject<HTMLInputElement | null>
+  until?: RefObject<HTMLInputElement | null>
+  onInput?: () => void
+}) {
+  const year = { type: 'number', min: 1870, max: 2100 } as const
+  return (
+    <div className={grid}>
+      <ActionTextField
+        name="desde"
+        {...year}
+        label={SESSIONS.form.since}
+        hint={SESSIONS.form.yearHint}
+        defaultValue={inputValue(asked.since)}
+        inputRef={since}
+        onInput={onInput}
+      />
+      <ActionTextField
+        name="ate"
+        {...year}
+        label={SESSIONS.form.until}
+        hint={SESSIONS.form.yearHint}
+        defaultValue={inputValue(asked.until)}
+        inputRef={until}
+        onInput={onInput}
+      />
+    </div>
+  )
+}
 
-/** The decade, the Limites step's last (#1480): a chip fills the years
- * ("anos 90" is 1990 to 1999), and the fields under it take any other. */
-export function Decades({ asked }: { asked: Asked }) {
+/** The decade, the Limites step's last (#1480). With the script, its
+ * place (`onBox`), where Ajustar puts `DecadeGroup`: the decades are the
+ * list filters', which Ajustar holds (#1506). Before it, only the years. */
+export function Decades({
+  asked,
+  onBox,
+}: {
+  asked: Asked
+  onBox: (box: HTMLElement | null) => void
+}) {
+  const live = useHydrated()
+  if (live) return <div ref={onBox} className="contents" />
+  return (
+    <fieldset className="flex flex-col gap-sm">
+      <legend className={CHOICE_TITLE}>{REQUEST_STEPS.decades}</legend>
+      <YearFields asked={asked} />
+    </fieldset>
+  )
+}
+
+/** The Década (#1506, map #1503): any number of decades, its own "Tanto
+ * faz", on while no decade nor year is, and the years in "Ano exato". A
+ * year typed clears the decades; a decade chosen clears the years. */
+export function DecadeGroup({
+  asked,
+  chosen,
+  choose,
+}: DecadeBinding & { asked: Asked }) {
   const since = useRef<HTMLInputElement>(null)
   const until = useRef<HTMLInputElement>(null)
-  const [years, setYears] = useState(() => ({
-    since: inputValue(asked.since) ?? '',
-    until: inputValue(asked.until) ?? '',
-  }))
-  const read = () =>
-    setYears({
-      since: since.current?.value ?? '',
-      until: until.current?.value ?? '',
-    })
-  const choose = (start: number) => {
-    if (since.current) fill(since.current, String(start))
-    if (until.current) fill(until.current, String(start + 9))
-    read()
+  const askedYears = asked.since !== undefined || asked.until !== undefined
+  const [typed, setTyped] = useState(askedYears)
+  const read = () => {
+    const now = Boolean(since.current?.value || until.current?.value)
+    setTyped(now)
+    if (now && chosen.length > 0) choose([])
   }
-  const year = { type: 'number', min: 1870, max: 2100 } as const
+  const clearYears = () => {
+    for (const field of [since.current, until.current])
+      if (field && field.value !== '') fill(field, '')
+    setTyped(false)
+  }
   return (
     <fieldset className="flex flex-col gap-sm">
       <legend className={CHOICE_TITLE}>{REQUEST_STEPS.decades}</legend>
       <div className="flex flex-wrap gap-sm">
+        <TimeChip
+          any
+          pressed={chosen.length === 0 && !typed}
+          onClick={() => {
+            clearYears()
+            if (chosen.length > 0) choose([])
+          }}
+        >
+          {REQUEST_STEPS.any}
+        </TimeChip>
         {DECADES.map((start) => (
           <TimeChip
             key={start}
-            pressed={
-              years.since === String(start) && years.until === String(start + 9)
-            }
-            onClick={() => choose(start)}
+            pressed={chosen.includes(start)}
+            onClick={() => {
+              clearYears()
+              choose(toggleDecade(chosen, start))
+            }}
           >
             {REQUEST_STEPS.decade(start)}
           </TimeChip>
         ))}
       </div>
-      <div className={grid}>
-        <ActionTextField
-          name="desde"
-          {...year}
-          label={SESSIONS.form.since}
-          hint={SESSIONS.form.yearHint}
-          defaultValue={years.since}
-          inputRef={since}
-          onInput={read}
-        />
-        <ActionTextField
-          name="ate"
-          {...year}
-          label={SESSIONS.form.until}
-          hint={SESSIONS.form.yearHint}
-          defaultValue={years.until}
-          inputRef={until}
-          onInput={read}
-        />
-      </div>
+      <FoldRow summary={REQUEST_STEPS.exactYear} open={askedYears}>
+        <YearFields asked={asked} since={since} until={until} onInput={read} />
+      </FoldRow>
     </fieldset>
   )
 }
