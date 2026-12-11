@@ -6,7 +6,8 @@
     ".": "./src/index.ts",
     "./billboard-text": "./src/billboard/text.ts",
     "./reading-limits": "./src/reading/limits.ts",
-    "./person-colors": "./src/people/colors.ts"
+    "./person-colors": "./src/people/colors.ts",
+    "./merge-fields": "./src/reading/merge-fields.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

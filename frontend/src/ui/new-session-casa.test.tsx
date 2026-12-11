@@ -20,6 +20,7 @@ import {
   showDraft,
   type RequestOptions,
 } from './new-session.fixture'
+import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import { OFFERED } from './only-ours.fixture'
 import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
@@ -257,6 +258,64 @@ describe('Só o que temos (#500)', () => {
     expect(posted(form as HTMLFormElement)).toMatchObject({
       ok: { onlyOurs: { services: [307, 11] } },
     })
+  })
+})
+
+describe('a Casa’s chip (#1578)', () => {
+  it('fills Quem, the Padrões and the line on the tap, posting nothing', async () => {
+    const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', sent)
+    try {
+      render(
+        <NewSession
+          options={{
+            ...WITH_CASA,
+            households: [{ ...CASA, defaults: { moods: ['leve'] } }],
+          }}
+        />,
+      )
+      // The form remounts on the filled draft: read it again each time.
+      const form = () =>
+        screen.getByRole('form', {
+          name: SESSIONS.form.label,
+        }) as HTMLFormElement
+      const user = userEvent.setup({ delay: null })
+      await user.click(screen.getByRole('button', { name: 'Casa do Bruno' }))
+      expect(sent).not.toHaveBeenCalled()
+      expect(
+        screen.getByText(REQUEST_STEPS.filled.household('Casa do Bruno')),
+      ).toBeTruthy()
+      expect(
+        screen
+          .getByRole('button', { name: 'Casa do Bruno' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true')
+      expect(document.activeElement?.textContent).toBe('Casa do Bruno')
+      expect(posted(form())).toMatchObject({
+        ok: {
+          attendees: ['bruno', 'iara'],
+          moods: ['leve'],
+          household: 'casa-do-bruno',
+        },
+      })
+      // "Sem Casa" takes the Casa away, keeping who came with it.
+      await user.click(
+        screen.getByRole('button', {
+          name: HOUSEHOLD_DEFAULTS.chips.clear,
+        }),
+      )
+      expect(sent).not.toHaveBeenCalled()
+      expect(
+        screen
+          .getByRole('button', { name: 'Casa do Bruno' })
+          .getAttribute('aria-pressed'),
+      ).toBe('false')
+      expect(posted(form())).not.toMatchObject({
+        ok: { household: 'casa-do-bruno' },
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

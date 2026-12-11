@@ -14,6 +14,7 @@ import {
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
+  draftOf,
   readSessionContext,
   PRESENT_CHILD_SHOWN,
   UNSEEN_SHOWN,
@@ -21,6 +22,7 @@ import {
   type SessionRequestRefusal,
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
+import { fillFromHousehold } from '#/content/household-fill'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { OnlyOursChoice } from '#/platform/only-ours'
 import type { FormFilled } from '#/platform/notes'
@@ -458,9 +460,11 @@ export function NewSession(props: NewSessionProps) {
     stale = NO_STALE,
   } = props
   const { form } = SESSIONS
+  const casa = useHouseholdTap(options, draft, `${note ?? ''} ${similar ?? ''}`)
+  const shown = casa.draft
   // The films of the draft, then the ones "Usar" took since.
   const films = similarParam(
-    [...(draft?.fields.similar ?? []), similar ?? ''].join(','),
+    [...(shown?.fields.similar ?? []), similar ?? ''].join(','),
   )
   const pick = similarHref(films, search?.query, note, kind)
   const flow = useStepFlow(props.step ?? null, startOf(props))
@@ -487,12 +491,13 @@ export function NewSession(props: NewSessionProps) {
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
         <NewSessionForm
-          key={`${note ?? ''} ${films ?? ''}`}
+          key={`${note ?? ''} ${films ?? ''} ${casa.taps}`}
           options={options}
           similar={films}
           withPeople={withPeople}
           kind={kind}
-          draft={draft}
+          draft={shown}
+          onHousehold={casa.tap}
           pick={pick}
           search={search}
           note={note}
@@ -566,6 +571,64 @@ type NewSessionFormProps = {
   added?: PersonAdded
   /** The step flow (#1480): the screen shown and the way between. */
   flow: StepFlow
+  /** A Casa's chip tapped (#1578): the form filled in the browser. */
+  onHousehold?: (form: HTMLFormElement, slug: string) => void
+}
+
+/** A Casa's chip, tapped with the script (#1578): the form is filled at
+ * once from the Casa the page already has (its members and Padrões, by
+ * the server's rule), with no post, no redirect and no page read again;
+ * the form remounts on the new draft, and what follows the Presentes (the
+ * Grade de sementes) loads behind it. Without the script the chip still
+ * posts `usar-casa`. The draft filled holds until the page comes with
+ * another (`base`: a post's note, a film taken). */
+function useHouseholdTap(
+  options: RequestOptions | null,
+  draft: NewSessionDraft | null,
+  base: string,
+) {
+  const [filled, setFilled] = useState<{
+    base: string
+    draft: NewSessionDraft
+    slug: string
+    taps: number
+  } | null>(null)
+  const current = filled?.base === base ? filled : null
+  const shown = current?.draft ?? draft
+  // The pill tapped keeps the focus across the remount, or the first
+  // pill after "Sem Casa", which goes away.
+  useEffect(() => {
+    if (current === null) return
+    const pills = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        'button[name="usar-casa"]',
+      ),
+    ]
+    ;(pills.find((pill) => pill.value === current.slug) ?? pills[0])?.focus()
+  }, [current])
+  const tap = (form: HTMLFormElement, slug: string) => {
+    const now = draftOf(new FormData(form))
+    const household = options?.households?.find((h) => h.household === slug)
+    const fields =
+      slug === ''
+        ? { ...now, household: undefined }
+        : household
+          ? fillFromHousehold(now, household)
+          : now
+    setFilled({
+      base,
+      slug,
+      taps: (current?.taps ?? 0) + 1,
+      draft: {
+        fields,
+        reading: shown?.reading ?? null,
+        ...(household && {
+          filled: { by: 'household' as const, name: household.name },
+        }),
+      },
+    })
+  }
+  return { draft: shown, tap, taps: current?.taps ?? 0 }
 }
 
 /** The post in place: a refusal comes back on the form, in an alert. */
@@ -747,7 +810,19 @@ function NewSessionForm(props: NewSessionFormProps) {
       method="post"
       action="/sessoes/nova/enviar"
       aria-label={SESSIONS.form.label}
-      onSubmit={choice.onSubmit}
+      onSubmit={(event) => {
+        const { submitter } = event.nativeEvent as SubmitEvent
+        if (
+          props.onHousehold &&
+          submitter instanceof HTMLButtonElement &&
+          submitter.name === 'usar-casa'
+        ) {
+          event.preventDefault()
+          props.onHousehold(event.currentTarget, submitter.value)
+          return
+        }
+        choice.onSubmit(event)
+      }}
       onChange={heard.listen}
       onKeyDown={stepEnter(flow)}
       className={STEP_FORM}
