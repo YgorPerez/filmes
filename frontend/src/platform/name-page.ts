@@ -12,14 +12,18 @@ import { shelfFilmIds } from '#/content/name-shelves'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 
-/** The page of name `id` for `viewer`; `unknown` when the Catálogo does
- * not have it, null when the engine failed (logged). */
+/** The page of name `id` for `viewer`, or the Catálogo's part alone
+ * without one (#1633); `unknown` when the Catálogo does not have it, null
+ * when the engine failed (logged). */
 export async function namePageFor(
   run: Engine['run'],
   id: string,
-  viewer: string,
+  viewer: string | null,
 ): Promise<NamePage | 'unknown' | null> {
-  const outcome = await run(namePage({ id, viewer }), { owner: viewer })
+  const outcome =
+    viewer === null
+      ? await run(namePage({ id }))
+      : await run(namePage({ id, viewer }), { owner: viewer })
   if (outcome.exitCode === 0) return outcome.output
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
   logEngineError(outcome)
@@ -37,7 +41,7 @@ export interface NameRead {
 export async function nameReadFor(
   run: Engine['run'],
   id: string,
-  viewer: string,
+  viewer: string | null,
 ): Promise<NameRead | 'unknown'> {
   const page = await namePageFor(run, id, viewer)
   if (page === 'unknown') return page
@@ -46,6 +50,7 @@ export async function nameReadFor(
   return { page, covers: covers.exitCode === 0 ? covers.output : {} }
 }
 
-/** The page for the app: the process's engine, the logged-in Dono. */
-export const appNamePage = (id: string, owner: Owner) =>
-  nameReadFor(appEngine().run, id, owner.person)
+/** The page for the app: the process's engine, the logged-in Dono or
+ * nobody. */
+export const appNamePage = (id: string, owner: Owner | null) =>
+  nameReadFor(appEngine().run, id, owner?.person ?? null)

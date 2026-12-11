@@ -360,7 +360,7 @@ describe('the filter row (#1582), second part', () => {
     })
     const seen = screen.getByRole('group', { name: SEED_GRID.seenLabel })
     expect(
-      within(seen).getByRole('link', { name: GALLERY.seenAny }),
+      within(seen).getByRole('link', { name: SEED_GRID.seenAny }),
     ).toHaveProperty('ariaCurrent', 'true')
     expect(screen.queryByText(SEED_GRID.empty(true))).toBeNull()
 
@@ -391,5 +391,30 @@ describe('the filter row (#1582), third part', () => {
     render(<Held />)
     await screen.findByRole('button', { name: /^O Farol de Areia/u })
     expect(screen.queryByRole('group', { name: SEED_GRID.filters })).toBeNull()
+  })
+})
+
+describe('the row on one line (#1646)', () => {
+  it('says over the tiles what Já vi shows, and the closed chip names the genre', async () => {
+    render(<Held lists={SEED_LISTS} startFilters={{ seen: 'seen' }} />)
+    const tile = await screen.findByRole('button', {
+      name: /^O Farol de Areia/u,
+    })
+    const hint = screen.getByText(SEED_GRID.seenHint.seen)
+    expect(
+      hint.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    await userEvent.click(screen.getByText(GALLERY.genre))
+    await userEvent.click(screen.getByRole('link', { name: 'Drama' }))
+    const chips = () =>
+      [...document.querySelectorAll('summary')].map((s) => s.textContent)
+    await waitFor(() => expect(chips()).toEqual(['Drama', GALLERY.decade]))
+
+    const seen = screen.getByRole('group', { name: SEED_GRID.seenLabel })
+    await userEvent.click(
+      within(seen).getByRole('link', { name: GALLERY.seenNo }),
+    )
+    expect(await screen.findByText(SEED_GRID.seenHint.unseen)).toBeTruthy()
   })
 })

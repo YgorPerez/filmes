@@ -5,7 +5,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { CATALOG_SEARCH } from './catalog-search.copy'
+import { SEED_GRID } from './seed-grid.copy'
 import { NewSession } from './new-session'
 
 import {
@@ -125,7 +125,7 @@ describe('the Catálogo search', () => {
     await user.click(screen.getByRole('option', { name: /^Maré Baixa/ }))
     await user.click(
       screen.getByRole('button', {
-        name: CATALOG_SEARCH.remove('Maré Baixa (2015)'),
+        name: SEED_GRID.remove('Maré Baixa (2015)'),
       }),
     )
     expect(new FormData(form).get('parecido')).toBe('tt9000101')

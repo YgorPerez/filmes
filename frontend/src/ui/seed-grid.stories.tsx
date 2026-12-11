@@ -147,8 +147,9 @@ export const NoAttendees: Story = {
   },
 }
 
-/** Pedir filme's grid (#1582): Já vi, Gênero and Década over it, opening
- * on the films the group has seen. */
+/** Pedir filme's grid (#1582): Já vi, Gênero and Década over it on one
+ * line, opening on the films the group has seen, and the line that says
+ * so (#1646). */
 export const Filtered: Story = {
   args: { filtered: true },
   play: async ({ canvasElement }) => {
@@ -160,11 +161,13 @@ export const Filtered: Story = {
     await expect(
       within(seen).getByRole('link', { name: GALLERY.seenYes }),
     ).toHaveAttribute('aria-current', 'true')
+    await expect(canvas.getByText(SEED_GRID.seenHint.seen)).toBeVisible()
     await userEvent.click(
       within(seen).getByRole('link', { name: GALLERY.seenNo }),
     )
     await expect(
       await canvas.findByRole('button', { name: /^Maré Baixa/u }),
     ).toBeVisible()
+    await expect(canvas.getByText(SEED_GRID.seenHint.unseen)).toBeVisible()
   },
 }

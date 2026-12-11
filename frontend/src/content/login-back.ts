@@ -1,10 +1,11 @@
 // Where a login goes back to (#1175): a title's page, which anyone opens,
 // sends a visitor to `/entrar?voltar=<its path>`, and the login lands her
-// there again. Only a film's or a series' own page is a way back: the
-// value travels in a link anyone can write, so it is never an address.
+// there again. Only a film's or a series' own page, or a name's (#1633), is
+// a way back: the value travels in a link anyone can write, so it is never
+// an address.
 // Client-safe and tiny: `/entrar` reads it in the entry chunk.
 
-const TITLE_PAGE = /^\/(?:filme|serie)\/tt\d{1,12}$/
+const TITLE_PAGE = /^\/(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}$/
 
 /** `voltar` when it is a title's page; anything else is no way back. */
 export const loginBack = (value: unknown): string | undefined =>

@@ -8,6 +8,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { FilmActions, FilmActionStatus, FilmLinks } from './film-actions'
 import { FILM_ACTIONS } from './film-actions.copy'
+import { FILM_PAGE } from './film-page.copy'
 import { RATING_SCALE } from './rating-scale.copy'
 import { dark, light } from './ds/theme-decorators'
 import {
@@ -161,6 +162,28 @@ export const OnHerList: Story = {
       within(canvasElement).getByRole('button', { name: FILM_ACTIONS.unwant }),
     ).toBeVisible()
     await offHerList(canvasElement)
+  },
+}
+
+/** Opened from a vote's card (#1648): the velvet leads back to the vote,
+ * and the new Sessão, first on a film on her list, joins the row. */
+export const FromTheVote: Story = {
+  args: {
+    film: FILM_PAGE_ON_MY_LIST.id,
+    viewer: FILM_PAGE_ON_MY_LIST.viewer!,
+    vote: '/participar/sessao?pessoa=bruno',
+  },
+  play: async ({ canvasElement }) => {
+    const first = canvasElement.querySelector<HTMLElement>('a, button')!
+    await expect(first.textContent).toBe(FILM_PAGE.backToVote)
+    await expect(first.getAttribute('href')).toBe(
+      '/participar/sessao?pessoa=bruno',
+    )
+    await expect(
+      within(canvasElement).getAllByRole('link', {
+        name: FILM_ACTIONS.similar.film,
+      }),
+    ).toHaveLength(1)
   },
 }
 

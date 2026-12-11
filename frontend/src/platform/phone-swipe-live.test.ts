@@ -49,6 +49,9 @@ test('a não alone counts at once, Desfazer brings the film back, and a batch is
     const a = start?.films[0]?.id
     if (!a) throw new Error('Expected a film')
     expect(start?.moods?.length).toBeGreaterThan(0)
+    // Conhecido and desconhecido are Painel steps, not Climas (#1647).
+    expect(start?.moods).not.toContain('conhecido')
+    expect(start?.moods).not.toContain('desconhecido')
 
     expect(
       (

@@ -1,12 +1,10 @@
-import { useId, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SagaCard, SagaChoice, SagaReaders } from '#/content/sagas'
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
+import { TextField } from './ds/field'
 import { PostAnswers } from './kit/post-form'
 import { Alert } from './kit/status'
-import { BusyLabel } from './kit/busy-label'
 import { Notice } from './ds/notice'
 import { SagaSheet, useSagaMarks } from './saga-sheet'
 import { SAGA_SHEET as SHEET } from './saga-sheet.copy'
@@ -22,23 +20,48 @@ import { SAGA_PICKER as COPY } from './saga-picker.copy'
 
 type Search = { query: string; found: ReadonlyArray<SagaCard> | null }
 
-/** The covers she can open: the best known, or a search's. */
+/** How long the search waits after the last key, as Explorar's. */
+const TYPE_DELAY = 300
+
+/** The covers she can open: the best known, or a search's. It searches
+ * as she types, a beat after the last key (#1653); Enter at once. Only
+ * the last search typed shows, whatever order the answers come in. */
 function useSagaList(readers: SagaReaders) {
+  const [typed, setTyped] = useState('')
   const [search, setSearch] = useState<Search | null>(null)
   const [busy, setBusy] = useState(false)
   const [short, setShort] = useState(false)
-  const find = async (typed: string) => {
-    const query = typed.trim()
-    setShort(query.length < 2)
-    if (query.length < 2) return
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const latest = useRef('')
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const find = async (text: string, now: boolean) => {
+    clearTimeout(timer.current)
+    const query = text.trim()
+    latest.current = query
+    // A letter is too few: said on Enter; while she types, the best known.
+    setShort(now && query.length === 1)
+    if (query.length < 2) {
+      setBusy(false)
+      setSearch(null)
+      return
+    }
     setBusy(true)
-    await readers
-      .search(query)
-      .catch(() => null)
-      .then((found) => setSearch({ query, found }))
-      .finally(() => setBusy(false))
+    const found = await readers.search(query).catch(() => null)
+    if (latest.current !== query) return
+    setSearch({ query, found })
+    setBusy(false)
   }
-  return { search, busy, short, find, reset: () => setSearch(null) }
+  const type = (text: string) => {
+    setTyped(text)
+    setShort(false)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void find(text, false), TYPE_DELAY)
+  }
+  const reset = () => {
+    setTyped('')
+    void find('', false)
+  }
+  return { typed, search, busy, short, find, type, reset }
 }
 
 /** The saga she tapped, read for her. */
@@ -100,49 +123,40 @@ function SagaCover({
   )
 }
 
-/** The name search above the covers: Enter or "Buscar", never the form
- * around it. */
+/** The name search above the covers (#1653): the design system's
+ * rounded field with its icon, that searches as she types; Enter at once,
+ * never the form around it. "Buscar" is only for a browser without the
+ * script. */
 function SagaSearch({ list }: { list: ReturnType<typeof useSagaList> }) {
-  const [typed, setTyped] = useState('')
-  const problem = useId()
-  const error = list.short ? COPY.short : undefined
   return (
     <div className="flex flex-col gap-sm">
-      <FieldLabel
+      <TextField
+        type="search"
+        icon="search"
         label={COPY.search}
-        hint={COPY.searchHint}
-        error={error ? { id: problem, text: error } : undefined}
-      >
-        <input
-          type="search"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return
-            e.preventDefault()
-            void list.find(typed)
-          }}
-          enterKeyHint="search"
-          autoComplete="off"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? problem : undefined}
-          className={FIELD}
-        />
-      </FieldLabel>
+        hideLabel
+        placeholder={COPY.searchPlaceholder}
+        error={list.short ? COPY.short : undefined}
+        value={list.typed}
+        onChange={(e) => list.type(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return
+          e.preventDefault()
+          void list.find(e.currentTarget.value, true)
+        }}
+        enterKeyHint="search"
+        autoComplete="off"
+        aria-busy={list.busy || undefined}
+      />
       <button
         type="button"
-        onClick={() => void list.find(typed)}
-        disabled={list.busy}
+        onClick={() => void list.find(list.typed, true)}
         className={buttonVariants({
           variant: 'option',
-          className: 'self-start',
+          className: 'self-start scripting:hidden',
         })}
       >
-        <BusyLabel
-          busy={list.busy}
-          label={COPY.searchButton}
-          pending={COPY.searching}
-        />
+        {COPY.searchButton}
       </button>
     </div>
   )

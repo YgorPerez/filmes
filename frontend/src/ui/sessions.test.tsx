@@ -475,7 +475,7 @@ describe('a Session’s page, Hoje é este (#398)', () => {
     expect(film.value).toBe(first)
     expect(within(form).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
     const reason =
-      'O que teve mais sins · Porque você e Iara gostam de Rui Tavares'
+      'O que teve mais sins. Porque você e Iara gostam de Rui Tavares.'
     expect(screen.getByText(reason)).toBeTruthy()
   })
 
@@ -483,7 +483,7 @@ describe('a Session’s page, Hoje é este (#398)', () => {
     render(<SessionScreen page={withTonight({})} />)
     expect(screen.queryByText(/O que teve mais sins/u)).toBeNull()
     expect(
-      screen.getByText('Porque você e Iara gostam de Rui Tavares'),
+      screen.getByText('Porque você e Iara gostam de Rui Tavares.'),
     ).toBeTruthy()
   })
 

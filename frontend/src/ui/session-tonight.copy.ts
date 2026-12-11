@@ -36,6 +36,10 @@ export const TONIGHT = {
   /** The mark beside it, once confirmed (#1359). */
   confirmedMark: 'Confirmado',
   first: 'O que teve mais sins',
+  /** Why it comes first, each part its own sentence (#1649): "O que teve
+   * mais sins. Porque você gosta de Rui Tavares." */
+  why: (parts: readonly string[]) =>
+    parts.map((part) => (/[.!?]$/u.test(part) ? part : `${part}.`)).join(' '),
   /** The Cartaz section title of one film, in the singular: "Ligados a
    * X" is "Ligado a X" here (#1043). The Aposta's title, a bare word
    * under the film, says what the bet is (#1298). */

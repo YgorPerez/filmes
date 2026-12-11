@@ -50,6 +50,21 @@ describe('Nada agradou?', () => {
     expect(text?.value).toContain('acrescentar: Encontro, algo leve')
   })
 
+  it('offers the Climas, not the Painel steps conhecido and desconhecido (#1647)', () => {
+    render(
+      <Billboard
+        billboard={{
+          ...ASKING,
+          moodChoices: ['leve', 'conhecido', 'desconhecido', 'tenso'],
+        }}
+      />,
+    )
+    expect(screen.getByRole('checkbox', { name: 'leve' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'tenso' })).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: 'conhecido' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'desconhecido' })).toBeNull()
+  })
+
   it('says nothing without askRequest or once the Session is closed', () => {
     render(<Billboard billboard={MODEL} />)
     expect(screen.queryByRole('heading', { name: ASK.title })).toBeNull()

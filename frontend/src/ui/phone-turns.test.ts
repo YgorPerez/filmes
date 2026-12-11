@@ -8,9 +8,11 @@ import {
   skip,
   startTurns,
   loading,
+  pass,
   undo,
   undoneNo,
   unfinished,
+  waitingAfter,
   type Deal,
   type TurnFilm,
   type Turns,
@@ -203,6 +205,24 @@ describe('the same-phone swipe’s turns (#1482, #1530), third part', () => {
       screen: 'cards',
       again: false,
     })
+  })
+
+  it('Nada agradou? passes the turn to whoever waits after her; the last one asks (#1643)', () => {
+    const turns = dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')]))
+    const batch = dealt(play(turns, ['no']).turns, deal('bruno', [f('tt5')]))
+    const nothing = play(batch, ['no']).turns
+    expect(waitingAfter(nothing)).toBe('iara')
+    expect(pass(nothing)).toMatchObject({
+      screen: 'handoff',
+      person: 'iara',
+      waiting: true,
+      ask: { after: 'bruno', again: false },
+    })
+    // Iara is the last one here: her Nada agradou? asks for another list.
+    expect(waitingAfter({ ...nothing, person: 'iara' })).toBeNull()
+    expect(pass({ ...nothing, person: 'iara' }).screen).toBe('ask')
+    // Who is away waits for nothing.
+    expect(waitingAfter({ ...nothing, away: ['iara'] })).toBeNull()
   })
 
   it('Desfazer on a não names the film to take back (#1586)', () => {

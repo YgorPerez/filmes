@@ -50,6 +50,7 @@ import { Route as ListaExcluirRouteImport } from './routes/lista/excluir'
 import { Route as ListaSalvarRouteImport } from './routes/lista/salvar'
 import { Route as MeusDadosRestaurarRouteImport } from './routes/meus-dados/restaurar'
 import { Route as ModeracaoAcaoRouteImport } from './routes/moderacao/acao'
+import { Route as NomeIdRouteImport } from './routes/nome/$id'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
 import { Route as NotasEnviarRouteImport } from './routes/notas/enviar'
 import { Route as OperacoesAcaoRouteImport } from './routes/operacoes/acao'
@@ -88,7 +89,6 @@ import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
 import { Route as OwnerMeuGostoLevarRouteImport } from './routes/_owner/meu-gosto/levar'
 import { Route as OwnerMeuGostoNotasRouteImport } from './routes/_owner/meu-gosto/notas'
-import { Route as OwnerNomeIdRouteImport } from './routes/_owner/nome/$id'
 import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/index'
 import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/prateleiras/$nome'
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
@@ -128,6 +128,7 @@ import { Route as SessoesSessaoHojeRouteImport } from './routes/sessoes/$sessao/
 import { Route as SessoesSessaoPerguntasRouteImport } from './routes/sessoes/$sessao/perguntas'
 import { Route as SessoesSessaoReabrirRouteImport } from './routes/sessoes/$sessao/reabrir'
 import { Route as SessoesSessaoResponderRouteImport } from './routes/sessoes/$sessao/responder'
+import { Route as SessoesNovaContarRouteImport } from './routes/sessoes/nova/contar'
 import { Route as SessoesNovaEnviarRouteImport } from './routes/sessoes/nova/enviar'
 import { Route as SessoesNovaPrepararRouteImport } from './routes/sessoes/nova/preparar'
 import { Route as StremioTokenSplatRouteImport } from './routes/stremio/$token/$'
@@ -148,6 +149,7 @@ import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/se
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
 import { Route as ComoFoiSessaoPessoaIndexRouteImport } from './routes/como-foi/$sessao/$pessoa/index'
 import { Route as ComoFoiSessaoPessoaEnviarRouteImport } from './routes/como-foi/$sessao/$pessoa/enviar'
+import { Route as SessoesSessaoPedidoContarRouteImport } from './routes/sessoes/$sessao/pedido/contar'
 import { Route as SessoesSessaoPedidoEnviarRouteImport } from './routes/sessoes/$sessao/pedido/enviar'
 import { Route as UHandleDiarioIdRouteImport } from './routes/u/$handle/diario/$id'
 import { Route as UHandleListaIdRouteImport } from './routes/u/$handle/lista/$id'
@@ -366,6 +368,11 @@ const ModeracaoAcaoRoute = ModeracaoAcaoRouteImport.update({
   path: '/moderacao/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NomeIdRoute = NomeIdRouteImport.update({
+  id: '/nome/$id',
+  path: '/nome/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotasIndexRoute = NotasIndexRouteImport.update({
   id: '/notas/',
   path: '/notas/',
@@ -556,11 +563,6 @@ const OwnerMeuGostoLevarRoute = OwnerMeuGostoLevarRouteImport.update({
 const OwnerMeuGostoNotasRoute = OwnerMeuGostoNotasRouteImport.update({
   id: '/meu-gosto/notas',
   path: '/meu-gosto/notas',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerNomeIdRoute = OwnerNomeIdRouteImport.update({
-  id: '/nome/$id',
-  path: '/nome/$id',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerPessoasIndexRoute = OwnerPessoasIndexRouteImport.update({
@@ -765,6 +767,11 @@ const SessoesSessaoResponderRoute = SessoesSessaoResponderRouteImport.update({
   path: '/sessoes/$sessao/responder',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SessoesNovaContarRoute = SessoesNovaContarRouteImport.update({
+  id: '/sessoes/nova/contar',
+  path: '/sessoes/nova/contar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessoesNovaEnviarRoute = SessoesNovaEnviarRouteImport.update({
   id: '/sessoes/nova/enviar',
   path: '/sessoes/nova/enviar',
@@ -873,6 +880,12 @@ const ComoFoiSessaoPessoaEnviarRoute =
     path: '/como-foi/$sessao/$pessoa/enviar',
     getParentRoute: () => rootRouteImport,
   } as any)
+const SessoesSessaoPedidoContarRoute =
+  SessoesSessaoPedidoContarRouteImport.update({
+    id: '/sessoes/$sessao/pedido/contar',
+    path: '/sessoes/$sessao/pedido/contar',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const SessoesSessaoPedidoEnviarRoute =
   SessoesSessaoPedidoEnviarRouteImport.update({
     id: '/sessoes/$sessao/pedido/enviar',
@@ -969,6 +982,7 @@ export interface FileRoutesByFullPath {
   '/lista/salvar': typeof ListaSalvarRoute
   '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
+  '/nome/$id': typeof NomeIdRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -1004,7 +1018,6 @@ export interface FileRoutesByFullPath {
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
-  '/nome/$id': typeof OwnerNomeIdRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
@@ -1036,6 +1049,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1067,6 +1081,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
+  '/sessoes/$sessao/pedido/contar': typeof SessoesSessaoPedidoContarRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
@@ -1117,6 +1132,7 @@ export interface FileRoutesByTo {
   '/lista/salvar': typeof ListaSalvarRoute
   '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
+  '/nome/$id': typeof NomeIdRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -1153,7 +1169,6 @@ export interface FileRoutesByTo {
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
-  '/nome/$id': typeof OwnerNomeIdRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
@@ -1185,6 +1200,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1216,6 +1232,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
+  '/sessoes/$sessao/pedido/contar': typeof SessoesSessaoPedidoContarRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
@@ -1269,6 +1286,7 @@ export interface FileRoutesById {
   '/lista/salvar': typeof ListaSalvarRoute
   '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
+  '/nome/$id': typeof NomeIdRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -1305,7 +1323,6 @@ export interface FileRoutesById {
   '/_owner/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/_owner/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
-  '/_owner/nome/$id': typeof OwnerNomeIdRoute
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
@@ -1337,6 +1354,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
   '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
+  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1368,6 +1386,7 @@ export interface FileRoutesById {
   '/_owner/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/_owner/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
   '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
+  '/sessoes/$sessao/pedido/contar': typeof SessoesSessaoPedidoContarRoute
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
@@ -1422,6 +1441,7 @@ export interface FileRouteTypes {
     | '/lista/salvar'
     | '/meus-dados/restaurar'
     | '/moderacao/acao'
+    | '/nome/$id'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -1457,7 +1477,6 @@ export interface FileRouteTypes {
     | '/meu-gosto/importar'
     | '/meu-gosto/levar'
     | '/meu-gosto/notas'
-    | '/nome/$id'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
@@ -1489,6 +1508,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/nova/contar'
     | '/sessoes/nova/enviar'
     | '/sessoes/nova/preparar'
     | '/stremio/$token/$'
@@ -1520,6 +1540,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
+    | '/sessoes/$sessao/pedido/contar'
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
@@ -1570,6 +1591,7 @@ export interface FileRouteTypes {
     | '/lista/salvar'
     | '/meus-dados/restaurar'
     | '/moderacao/acao'
+    | '/nome/$id'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -1606,7 +1628,6 @@ export interface FileRouteTypes {
     | '/meu-gosto/importar'
     | '/meu-gosto/levar'
     | '/meu-gosto/notas'
-    | '/nome/$id'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
@@ -1638,6 +1659,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/nova/contar'
     | '/sessoes/nova/enviar'
     | '/sessoes/nova/preparar'
     | '/stremio/$token/$'
@@ -1669,6 +1691,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
+    | '/sessoes/$sessao/pedido/contar'
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
@@ -1721,6 +1744,7 @@ export interface FileRouteTypes {
     | '/lista/salvar'
     | '/meus-dados/restaurar'
     | '/moderacao/acao'
+    | '/nome/$id'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -1757,7 +1781,6 @@ export interface FileRouteTypes {
     | '/_owner/meu-gosto/importar'
     | '/_owner/meu-gosto/levar'
     | '/_owner/meu-gosto/notas'
-    | '/_owner/nome/$id'
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
     | '/casas/$casa/acao'
@@ -1789,6 +1812,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/perguntas'
     | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
+    | '/sessoes/nova/contar'
     | '/sessoes/nova/enviar'
     | '/sessoes/nova/preparar'
     | '/stremio/$token/$'
@@ -1820,6 +1844,7 @@ export interface FileRouteTypes {
     | '/_owner/sessoes/$sessao/contar'
     | '/_owner/sessoes/$sessao/pedido'
     | '/como-foi/$sessao/$pessoa/enviar'
+    | '/sessoes/$sessao/pedido/contar'
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
@@ -1865,6 +1890,7 @@ export interface RootRouteChildren {
   ListaSalvarRoute: typeof ListaSalvarRoute
   MeusDadosRestaurarRoute: typeof MeusDadosRestaurarRoute
   ModeracaoAcaoRoute: typeof ModeracaoAcaoRoute
+  NomeIdRoute: typeof NomeIdRoute
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
@@ -1903,6 +1929,7 @@ export interface RootRouteChildren {
   SessoesSessaoPerguntasRoute: typeof SessoesSessaoPerguntasRoute
   SessoesSessaoReabrirRoute: typeof SessoesSessaoReabrirRoute
   SessoesSessaoResponderRoute: typeof SessoesSessaoResponderRoute
+  SessoesNovaContarRoute: typeof SessoesNovaContarRoute
   SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
   SessoesNovaPrepararRoute: typeof SessoesNovaPrepararRoute
   StremioTokenSplatRoute: typeof StremioTokenSplatRoute
@@ -1915,6 +1942,7 @@ export interface RootRouteChildren {
   ImportarPessoaIndexRoute: typeof ImportarPessoaIndexRoute
   UHandleIndexRoute: typeof UHandleIndexRoute
   ComoFoiSessaoPessoaEnviarRoute: typeof ComoFoiSessaoPessoaEnviarRoute
+  SessoesSessaoPedidoContarRoute: typeof SessoesSessaoPedidoContarRoute
   SessoesSessaoPedidoEnviarRoute: typeof SessoesSessaoPedidoEnviarRoute
   UHandleDiarioIdRoute: typeof UHandleDiarioIdRoute
   UHandleListaIdRoute: typeof UHandleListaIdRoute
@@ -2214,6 +2242,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ModeracaoAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/nome/$id': {
+      id: '/nome/$id'
+      path: '/nome/$id'
+      fullPath: '/nome/$id'
+      preLoaderRoute: typeof NomeIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notas/': {
       id: '/notas/'
       path: '/notas'
@@ -2478,13 +2513,6 @@ declare module '@tanstack/react-router' {
       path: '/meu-gosto/notas'
       fullPath: '/meu-gosto/notas'
       preLoaderRoute: typeof OwnerMeuGostoNotasRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/nome/$id': {
-      id: '/_owner/nome/$id'
-      path: '/nome/$id'
-      fullPath: '/nome/$id'
-      preLoaderRoute: typeof OwnerNomeIdRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/pessoas/': {
@@ -2760,6 +2788,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessoesSessaoResponderRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessoes/nova/contar': {
+      id: '/sessoes/nova/contar'
+      path: '/sessoes/nova/contar'
+      fullPath: '/sessoes/nova/contar'
+      preLoaderRoute: typeof SessoesNovaContarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessoes/nova/enviar': {
       id: '/sessoes/nova/enviar'
       path: '/sessoes/nova/enviar'
@@ -2900,6 +2935,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ComoFoiSessaoPessoaEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessoes/$sessao/pedido/contar': {
+      id: '/sessoes/$sessao/pedido/contar'
+      path: '/sessoes/$sessao/pedido/contar'
+      fullPath: '/sessoes/$sessao/pedido/contar'
+      preLoaderRoute: typeof SessoesSessaoPedidoContarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessoes/$sessao/pedido/enviar': {
       id: '/sessoes/$sessao/pedido/enviar'
       path: '/sessoes/$sessao/pedido/enviar'
@@ -2996,7 +3038,6 @@ interface OwnerRouteChildren {
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
   OwnerMeuGostoLevarRoute: typeof OwnerMeuGostoLevarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
-  OwnerNomeIdRoute: typeof OwnerNomeIdRoute
   OwnerPrateleirasNomeRoute: typeof OwnerPrateleirasNomeRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
   OwnerAmigosIndexRoute: typeof OwnerAmigosIndexRoute
@@ -3046,7 +3087,6 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
   OwnerMeuGostoLevarRoute: OwnerMeuGostoLevarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
-  OwnerNomeIdRoute: OwnerNomeIdRoute,
   OwnerPrateleirasNomeRoute: OwnerPrateleirasNomeRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
   OwnerAmigosIndexRoute: OwnerAmigosIndexRoute,
@@ -3149,6 +3189,7 @@ const rootRouteChildren: RootRouteChildren = {
   ListaSalvarRoute: ListaSalvarRoute,
   MeusDadosRestaurarRoute: MeusDadosRestaurarRoute,
   ModeracaoAcaoRoute: ModeracaoAcaoRoute,
+  NomeIdRoute: NomeIdRoute,
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
@@ -3187,6 +3228,7 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesSessaoPerguntasRoute: SessoesSessaoPerguntasRoute,
   SessoesSessaoReabrirRoute: SessoesSessaoReabrirRoute,
   SessoesSessaoResponderRoute: SessoesSessaoResponderRoute,
+  SessoesNovaContarRoute: SessoesNovaContarRoute,
   SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,
   SessoesNovaPrepararRoute: SessoesNovaPrepararRoute,
   StremioTokenSplatRoute: StremioTokenSplatRoute,
@@ -3199,6 +3241,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportarPessoaIndexRoute: ImportarPessoaIndexRoute,
   UHandleIndexRoute: UHandleIndexRoute,
   ComoFoiSessaoPessoaEnviarRoute: ComoFoiSessaoPessoaEnviarRoute,
+  SessoesSessaoPedidoContarRoute: SessoesSessaoPedidoContarRoute,
   SessoesSessaoPedidoEnviarRoute: SessoesSessaoPedidoEnviarRoute,
   UHandleDiarioIdRoute: UHandleDiarioIdRoute,
   UHandleListaIdRoute: UHandleListaIdRoute,

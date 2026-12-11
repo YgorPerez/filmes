@@ -1,5 +1,7 @@
 // The Cartaz's words (#111).
 
+import type { LineLink } from '@filmes/engine/line-link'
+
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`
 
@@ -16,6 +18,34 @@ const quoted = (words: readonly string[]) =>
 
 const BILLBOARD_PANEL_CHOSEN = (steps: readonly string[]) =>
   `Painel: ${steps.length > 0 ? steps.join(' · ') : 'tudo no padrão'}`
+
+/** A section's title cut to its elo (#1644): "Por Helena Prado". */
+const SHORT: Record<LineLink, (name: string) => string> = {
+  director: (name) => `Por ${name}`,
+  series: (name) => `Da série ${name}`,
+  creator: (name) => `Criada por ${name}`,
+  writer: (name) => `Roteiro de ${name}`,
+  cast: (name) => `Com ${name}`,
+  cinematography: (name) => `Fotografia de ${name}`,
+  producer: (name) => `Produção de ${name}`,
+  genre: (name) => `Do gênero ${name}`,
+}
+
+/** The shapes of the engine's entity titles, each with the name last. */
+const TITLE_NAME = [
+  /^Porque .+? gostam? de (.+)$/u,
+  /^(?:Dirigido por|Da série|Criada por|Escrito por|Com fotografia de|Produzido por|Do gênero) (.+)$/u,
+  /^Com (.+?)(?:, de .+)?$/u,
+]
+
+/** The entity an entity section's title names, or null. */
+const sectionName = (title: string): string | null => {
+  for (const shape of TITLE_NAME) {
+    const name = shape.exec(title)?.[1]
+    if (name !== undefined) return name
+  }
+  return null
+}
 
 /** What the Cartaz's titles are: films, or Séries de TV in a show
  * Sessão (#804). */
@@ -70,9 +100,6 @@ export const BILLBOARD = {
   /** The Força key, behind its "?" (#272). */
   legend: 'O que querem dizer os pontos',
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
-  /** What "motivo para 1 de 2" counts, in the key (#1093, #1405). */
-  coverageLegend: (kind: TitleKind = 'film') =>
-    `"motivo para 1 de 2": quantos Presentes têm um motivo a favor de cada ${NOUN[kind].one}; o que pesa contra não conta.`,
   /** The mark of an Evidência against the film (#272), and its key. */
   against: 'pesa contra',
   againstLegend: (kind: TitleKind = 'film') =>
@@ -145,10 +172,6 @@ export const BILLBOARD = {
     why: 'Por que cada um vai gostar',
     /** The same, with one Presente (#1405). */
     whyAlone: 'Por que você vai gostar',
-    /** How many Presentes the card's lines give a reason (#1405): "motivo
-     * para 2 de 3". */
-    reasons: (n: number, of: number) =>
-      n === 0 ? `motivo para nenhum dos ${of}` : `motivo para ${n} de ${of}`,
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
     withoutFact: (names: string, kind: TitleKind = 'film') =>
@@ -173,6 +196,15 @@ export const BILLBOARD = {
   },
 
   section: {
+    /** The section's title cut to its elo (#1644), so it fits one display
+     * line: "Porque você e Iara gostam de Helena Prado" and "Dirigido por
+     * Helena Prado" are "Por Helena Prado" when every reason line goes
+     * through the director. Any other title stays as the engine says it. */
+    short: (title: string, link: LineLink | null) => {
+      const name = link === null ? null : sectionName(title)
+      if (link === null || name === null) return title
+      return SHORT[link](name)
+    },
     /** A Motivo that comes back after another (#346): "Também porque
      * você gostou de X", "Mais escolhas", never a title that ends in "de
      * novo" (#966). */

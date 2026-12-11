@@ -5,6 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
 import { OnlyOurs } from './only-ours'
+import { ONLY_OURS } from './only-ours.copy'
 
 const meta = {
   component: OnlyOurs,
@@ -70,5 +71,20 @@ export const NoList: Story = {
     await expect(
       within(canvasElement).getByText(/Não deu para abrir a lista de serviços/),
     ).toBeVisible()
+  },
+}
+
+/** TMDB's list did not open, but the step lists services of its own
+ * below (#1645): the picker says nothing. */
+export const NoListButListed: Story = {
+  args: {
+    choice: { household: null, offered: null },
+    asked: {},
+    listed: true,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(ONLY_OURS.lead)).toBeVisible()
+    await expect(canvas.queryByText(ONLY_OURS.noList)).toBeNull()
   },
 }

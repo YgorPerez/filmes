@@ -15,4 +15,10 @@ export const STALE_SESSIONS = {
   feedback: 'Contar como foi',
   nothing: 'Não vimos nada: excluir a Sessão',
   deleting: 'Excluindo…',
+  /** Pedir filme's thin line (#1655): Hoje has the cards. */
+  line: {
+    count: (n: number) => `${n} Sessões para contar.`,
+    tell: 'Contar',
+    all: 'Ver',
+  },
 } as const

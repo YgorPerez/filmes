@@ -253,6 +253,28 @@ test('two decades on the Gênero e época step reach the request (#1506, #1531)'
   )
 })
 
+test('the Gênero e época step counts the films that pass, fewer with a genre (#1634)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'it only reads; one project')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const genero = await toStep(page, 'genero')
+  const line = page.getByText(/^(\d[\d.]* filmes? passam?|Nenhum filme passa)/)
+  const counted = async () => {
+    const said = (await line.textContent()) ?? ''
+    return Number(/^[\d.]+/.exec(said)?.[0].replaceAll('.', '') ?? 0)
+  }
+  await expect(line).toBeVisible()
+  const before = await counted()
+  expect(before).toBeGreaterThan(0)
+
+  await genero.getByRole('button', { name: /^Drama/ }).click()
+
+  await expect.poll(counted).toBeLessThan(before)
+})
+
 test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept (#971)', async ({
   page,
 }, info) => {
@@ -635,7 +657,7 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await ask(page)
   await expect(page.getByRole('alert')).toContainText('Parecido com')
   // The refusal is of the Parecido: the form comes back on that step.
-  await page.getByRole('button', { name: 'Tirar tt0000001' }).click()
+  await page.getByRole('button', { name: 'Desmarcar tt0000001' }).click()
 
   await callPresente(page, 'Quim')
   await toStep(page, 'grupo')
@@ -729,6 +751,10 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
       .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
       .getByRole('link', { name: 'Já vi' }),
   ).toHaveAttribute('aria-current', 'true')
+  // The line over the tiles says what Já vi shows (#1646).
+  await expect(
+    page.getByText('Filmes que alguém de quem vai assistir já viu.'),
+  ).toBeVisible()
   const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
   await farol.click()
   await expect(farol).toHaveAttribute('aria-pressed', 'true')
@@ -744,6 +770,10 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   await expect(next).toContainText('Novo pra você')
   await next.getByRole('button').first().click()
   await expect(page.getByText('Sua escolha · 2')).toBeVisible()
+  // A pick shows once, in "Sua escolha" (#1646).
+  await expect(
+    page.getByRole('button', { name: 'Desmarcar O Farol de Areia (2012)' }),
+  ).toHaveCount(1)
   await snap(page, info, 'sessoes-nova-sementes')
   await toStep(page, 'resumo')
   await expect(nightLine(page)).toContainText(
@@ -787,12 +817,12 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await page
     .getByRole('heading', { name: 'Séries como a de hoje' })
     .scrollIntoViewIfNeeded()
-  // Bruno has seen no show: the grid opens on Tanto faz, not on an empty
+  // Bruno has seen no show: the grid opens on Todos, not on an empty
   // Já vi (#1582).
   await expect(
     page
       .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
-      .getByRole('link', { name: 'Tanto faz' }),
+      .getByRole('link', { name: 'Todos' }),
   ).toHaveAttribute('aria-current', 'true')
   const grid = page.getByRole('list', { name: 'Séries como a de hoje' })
   const vila = grid.getByRole('button', { name: /^Vila Serena/u })
@@ -1486,6 +1516,68 @@ test(
     })
   },
 )
+
+// A guest taps a name in a card's sheet (#1633): the name page opens with
+// no login and nothing of a Dono, and Back lands on the same card (#1585).
+test('a guest opens a name from the film sheet and Back lands on the same card', async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const { person: guest } = await guestOf(info)
+  // Films of Helena Prado's (Q9000001): the plain request's films have no
+  // director nor cast in the fixture, so their sheets have no name to tap.
+  const opened = await openAsBruno({
+    attendees: ['dono', guest],
+    count: 3,
+    withPeople: ['Q9000001'],
+  })
+  const href = await brunoSharesWith(
+    page,
+    `/sessoes/${opened.session.id}`,
+    guest,
+  )
+  await asParticipant(browser, href, async (participant) => {
+    const first = deckTitle(opened.films[0]?.title)
+    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    await pastTutorial(participant)
+    const sheet = participant.getByRole('dialog', { name: 'Filme' })
+    await expect(async () => {
+      if ((await sheet.count()) === 0)
+        await participant
+          .getByRole('button', { name: 'Mais sobre o filme' })
+          .click()
+      await expect(sheet.getByRole('heading', { name: first })).toBeVisible({
+        timeout: 1000,
+      })
+    }).toPass()
+
+    const person = sheet.locator('a[href^="/nome/"]').first()
+    const name = (await person.textContent())?.trim() ?? ''
+    await person.click()
+    await expect(participant).toHaveURL(/\/nome\/Q\d+$/u)
+    // Never indexed, and no login asked: the page itself, not /entrar.
+    const served = await participant.request.get(participant.url())
+    expect(served.status()).toBe(200)
+    expect(served.headers()['x-robots-tag']).toBe('noindex')
+    await expect(
+      participant.getByRole('heading', { level: 1, name }),
+    ).toBeVisible()
+    await expect(participant.getByText(/sua nota|você já viu/u)).toHaveCount(0)
+    await expect(
+      participant.getByRole('link', { name: /^Nova Sessão com/u }),
+    ).toHaveCount(0)
+    await expect(
+      participant.getByRole('region', { name: 'Você e este nome' }),
+    ).toHaveCount(0)
+    await expect(
+      participant.getByRole('link', { name: 'Voltar à votação' }),
+    ).toBeVisible()
+
+    await participant.goBack()
+    await expect(sheet.getByRole('heading', { name: first })).toBeVisible()
+  })
+})
 
 // Without JavaScript (#1038): each button asks for the deck again on the
 // next card, and the last one posts every Voto, as the deck does with it.
@@ -2196,6 +2288,31 @@ async function editForm(page: Page, id: string) {
   ).toBeVisible()
   return form
 }
+
+test('Editar o pedido counts the films that pass, fewer with a genre (#1640)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const id = await openIdAsBruno({ attendees: ['bruno'], count: 3 })
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${id}/pedido`)
+  await expect(
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
+  ).toBeVisible()
+  const genero = await toStep(page, 'genero')
+  const line = page.getByText(/^(\d[\d.]* filmes? passam?|Nenhum filme passa)/)
+  const counted = async () => {
+    const said = (await line.textContent()) ?? ''
+    return Number(/^[\d.]+/.exec(said)?.[0].replaceAll('.', '') ?? 0)
+  }
+  await expect(line).toBeVisible()
+  const before = await counted()
+  expect(before).toBeGreaterThan(0)
+
+  await genero.getByRole('button', { name: /^Drama/ }).click()
+
+  await expect.poll(counted).toBeLessThan(before)
+})
 
 test('the Dono edits the request from the Session page and the Session is redone', async ({
   page,

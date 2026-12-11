@@ -2,12 +2,13 @@
 // with its roles (#1232), with the Dono's marks,
 // elo weight and Declarado; the page with no viewer; the 404; and the engine
 // that failed. "Nova Sessão com" the name (#930). Each role a shelf of its
-// newest films over the folded list of them all (#1368).
+// newest films over the folded list of them all (#1368). A guest of the
+// Link da Sessão, with nobody logged in (#1633).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { NameScreen, UnknownName } from './name-page'
 import { NAME_PAGE } from './name-page.copy'
-import { NAME_PAGE_SAMPLE } from './name-page.fixture'
+import { NAME_PAGE_SAMPLE, NAME_PAGE_VISITOR } from './name-page.fixture'
 
 const meta = {
   component: NameScreen,
@@ -87,20 +88,16 @@ const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   ).toEqual(['Você disse: “adoro os filmes dela”'])
   // Only the weights that change her films here, and how (#1598).
   await expect(
-    screen.getByText(
-      'Direção conta mais para você: sua nota em 1 filme dirigido por Helena Prado pesa mais na escolha dos outros.',
-    ),
+    screen.getByText('Direção: conta mais · 1 filme com sua nota'),
   ).toBeTruthy()
   await expect(
-    screen.getByText(
-      'Elenco não conta para você: sua nota em 1 filme com Helena Prado no elenco não pesa na escolha dos outros.',
-    ),
+    screen.getByText('Elenco: não conta · 1 filme com sua nota'),
   ).toBeTruthy()
   // The Roteiro shelf heading stays: look for the line only in her part.
   const yours = within(screen.getByRole('region', { name: NAME_PAGE.you }))
   await expect(yours.queryByText(/^Roteiro/u)).toBeNull()
   await expect(
-    screen.getByRole('link', { name: NAME_PAGE.changeLinks }),
+    screen.getByRole('link', { name: NAME_PAGE.changeLinksLabel }),
   ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
 }
 
@@ -128,7 +125,7 @@ export const WithViewer: Story = {
     ).toHaveAttribute('href', '/filme/tt9000101')
     await expect(page.getByText(/sua nota: 10 de 10/)).toBeVisible()
     await expect(
-      page.getByRole('link', { name: NAME_PAGE.changeLinks }),
+      page.getByRole('link', { name: NAME_PAGE.changeLinksLabel }),
     ).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Nova Sessão com Helena Prado' }),
@@ -156,6 +153,22 @@ const noViewerPart: Story['play'] = async ({ canvasElement }) => {
 export const WithoutViewer: Story = {
   args: { page: { ...NAME_PAGE_SAMPLE, viewer: null } },
   play: noViewerPart,
+}
+
+/** A guest of the Link da Sessão (#1633): the films, with no mark, no
+ * part of hers, no "Nova Sessão com" and no way back into the app. */
+export const Visitor: Story = {
+  args: { page: NAME_PAGE_VISITOR, visitor: true },
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement)
+    await expect(
+      screen.queryByRole('link', {
+        name: NAME_PAGE.newSession(NAME_PAGE_SAMPLE.name),
+      }),
+    ).toBeNull()
+    await expect(screen.queryByText(/sua nota|você já viu/u)).toBeNull()
+    await expect(canvasElement.querySelector('[data-back]')).toBeNull()
+  },
 }
 
 /** A weight on a role she rated no film of the name in changes nothing

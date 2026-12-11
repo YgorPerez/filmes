@@ -23,7 +23,8 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // search), else to Explorar (#1039). Anyone opens it (#1175): a visitor
 // reads the Catálogo's part in the outside shell, with no way back into
 // the app. Opened from a vote's card, the way back is "Voltar à votação",
-// to that card (#1585), for a guest too.
+// to that card (#1585), for a guest too, and the velvet of her part says
+// it too (#1648).
 
 const MAIN =
   'mx-auto flex w-full max-w-page flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
@@ -85,6 +86,7 @@ export function FilmScreen({
           done={done}
           address={address}
           visitor={visitor}
+          vote={vote}
         />
       )}
     </main>

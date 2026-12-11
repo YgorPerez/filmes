@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { ASK } from './billboard-ask.copy'
 import { withPreset } from './billboard-ask-preset'
 import { chosenMoods, type Marks } from './billboard-marks'
+import { chipMoods } from './dj-panel-moods'
 import { FIELD } from './kit/field'
 import { Option } from './kit/option'
 
@@ -45,12 +46,18 @@ function Chips({
   )
 }
 
-/** The Clima chips: the version's on until the Dono taps one. */
+/** The Climas with a chip: conhecido and desconhecido are Painel steps
+ * (#1647), as on the request's Clima step. */
+const askMoods = (billboard: BillboardModel) =>
+  chipMoods(billboard.panelSliders, billboard.moodChoices)
+
+/** The Clima chips: the version's on until the Dono taps one. A Painel
+ * step the version asked for stays on, with no chip. */
 function MoodChips({ billboard, marks, onMoods }: Omit<Props, 'onAddition'>) {
   const on = chosenMoods(billboard, marks)
   return (
     <Chips legend={ASK.moods} hint={ASK.moodsHint}>
-      {billboard.moodChoices.map((mood) => (
+      {askMoods(billboard).map((mood) => (
         <Option
           key={mood}
           name="pedir-clima"
@@ -116,7 +123,7 @@ export function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
         {ASK.title}
       </h2>
       <p className="text-caption text-pretty text-fg-2">{ASK.lead}</p>
-      {billboard.moodChoices.length > 0 && (
+      {askMoods(billboard).length > 0 && (
         <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
       )}
       <PresetChips

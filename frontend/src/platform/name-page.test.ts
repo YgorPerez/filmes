@@ -31,6 +31,19 @@ it('gives the name with the Dono’s marks, and unknown out of the Catálogo', a
   })
 })
 
+it('gives the Catálogo’s part alone with nobody logged in (#1633)', async () => {
+  const fixture = useFixture()
+  await withEngine(fixture.vars, async (run) => {
+    const page = await namePageFor(run, 'Q9000001', null)
+
+    if (page === 'unknown' || page === null) throw new Error('no page')
+    expect(page).toMatchObject({ name: 'Helena Prado', viewer: null })
+    const films = page.roles.flatMap((role) => role.films)
+    expect(films.length).toBeGreaterThan(0)
+    expect(films.every((film) => film.viewer === null)).toBe(true)
+  })
+})
+
 it('an engine that cannot run is null, and the error is logged', async () => {
   const fixture = useFixture()
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})

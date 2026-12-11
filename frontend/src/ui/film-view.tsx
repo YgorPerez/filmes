@@ -77,6 +77,8 @@ export type FilmViewProps = {
    * under the head, and each Presente's Evidência (`people`), after "Por
    * que". */
   session?: { top?: ReactNode; people?: ReactNode }
+  /** Opened from a vote's card (#1648): its address, her first button. */
+  vote?: string | null
 }
 
 const factsOf = (page: FilmPage) =>
@@ -139,6 +141,7 @@ export function FilmView({
   address,
   visitor = false,
   session,
+  vote = null,
 }: FilmViewProps) {
   const { viewer } = page
   return (
@@ -164,6 +167,7 @@ export function FilmView({
             notice={notice}
             refusal={refusal}
             visitor={visitor}
+            vote={vote}
           />
           <FilmViewWatch providers={providers} />
         </div>
@@ -216,7 +220,11 @@ function OwnPart({
   notice,
   refusal,
   visitor,
-}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal'> & { visitor: boolean }) {
+  vote,
+}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal'> & {
+  visitor: boolean
+  vote: string | null
+}) {
   if (page.viewer)
     return (
       <ViewerPart
@@ -224,6 +232,7 @@ function OwnPart({
         viewer={page.viewer}
         notice={notice}
         refusal={refusal}
+        vote={vote}
       />
     )
   if (visitor)
@@ -238,11 +247,13 @@ function ViewerPart({
   viewer,
   notice,
   refusal,
+  vote,
 }: {
   page: FilmPage
   viewer: FilmPageViewer
   notice?: FilmNotice
   refusal?: FilmRefusal
+  vote: string | null
 }) {
   // On a show, her progress says what she watched, beside the seasons.
   const facts = viewerFacts(
@@ -258,6 +269,7 @@ function ViewerPart({
         viewer={viewer}
         kind={page.kind}
         notice={notice}
+        vote={vote}
         status={
           <FilmActionStatus
             notice={notice}

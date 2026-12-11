@@ -34,8 +34,10 @@ import {
 // similar films (`expandSeed`, once per tile); a second tap lets it go. At
 // the engine's maximum (5) the other tiles dim. On a night of Séries de TV
 // (the form's `tipo`, #531) the tiles are shows, loaded again when the kind
-// changes. Above the grid, "Sua escolha" with a badge to let each pick go. A film the search took and
-// the grid does not show comes first, with its title on the cover. It
+// changes. Above the grid, "Sua escolha" with a badge to let each pick go,
+// the one place a pick shows, the search's too (#1646). A film the search
+// took and the grid does not show comes first, with its title on the
+// cover. It
 // needs the JavaScript: before it, "Parecido com" is the field of ids.
 // The grid asks the server as soon as the form opens (#1507), not when
 // its step comes near the screen: the engine takes seconds to measure a
@@ -45,9 +47,10 @@ import {
 // lives: back to Presentes already asked for, the grid is there at once.
 // Above it, with the form's list options (#1582), the Galeria's quick
 // filters: Já vi (a film anyone in Quem has seen; Não vi, none of them),
-// Gênero and Década. Each narrows the engine's grid; the picks, the 5
+// Gênero and Década, one line, and under it a line that says what Já vi
+// shows (#1646). Each narrows the engine's grid; the picks, the 5
 // maximum and the 3 a pick opens stay as they are. Pedir filme opens on
-// Já vi, or on Tanto faz when Já vi would leave the grid empty.
+// Já vi, or on Todos when Já vi would leave the grid empty.
 
 /** How many covers one call asks for: a phone's first row and a piece of
  * the next, so the first covers do not wait for the last. */
@@ -371,7 +374,7 @@ export function useSeedGrid({
     open(tile)
   }
   return {
-    // The empty start is on its way to Tanto faz: it waits, not "empty".
+    // The empty start is on its way to Todos: it waits, not "empty".
     state: emptyStart ? ('loading' as const) : gridState(key, loaded),
     tiles: [...pickedTiles(chosen, tiles), ...tiles],
     maxPicks,
@@ -439,10 +442,18 @@ function groupChoices(
   ]
 }
 
+/** What a closed Gênero or Década chip says: the value on ("Drama", or
+ * "Drama +1"), or the group's name with none (#1646). */
+function chipWords<S>(name: string, choices: readonly Choice<S>[]) {
+  const on = choices.filter((choice) => choice.on && !choice.any)
+  const [first] = on
+  return first === undefined ? name : SEED_GRID.chip(first.label, on.length - 1)
+}
+
 /** Já vi's three states: anyone in Quem has seen it, none of them, or
  * either. */
 const SEEN_STATES = [
-  ['tanto-faz', undefined, GALLERY.seenAny],
+  ['tanto-faz', undefined, SEED_GRID.seenAny],
   ['sim', 'seen', GALLERY.seenYes],
   ['nao', 'unseen', GALLERY.seenNo],
 ] as const
@@ -451,7 +462,8 @@ const SEEN_STATES = [
  * a tap on the page. */
 const HERE = () => '#parecido'
 
-/** The row over the grid (#1582): Já vi, Gênero and Década. */
+/** The row over the grid (#1582): Já vi, Gênero and Década, on one line
+ * (#1646): the chips give way, their words cut short. */
 function SeedFilters({
   lists,
   filters,
@@ -463,14 +475,17 @@ function SeedFilters({
   filters: SeedGridFilters
   onChange: (next: SeedGridFilters) => void
 }) {
+  const genres = groupChoices(lists, filters, 'genres')
+  const decades = groupChoices(lists, filters, 'decades')
   return (
     <div
       role="group"
       aria-label={SEED_GRID.filters}
-      className="flex flex-wrap items-center gap-sm"
+      className="flex min-w-0 items-center gap-xs"
     >
       <TriToggle
         label={SEED_GRID.seenLabel}
+        dense
         options={SEEN_STATES.map(([key, value, label]) => ({
           key,
           label,
@@ -484,19 +499,44 @@ function SeedFilters({
       />
       <QuickMenu<SeedGridFilters>
         name={GALLERY.genre}
-        choices={groupChoices(lists, filters, 'genres')}
+        words={chipWords(GALLERY.genre, genres)}
+        choices={genres}
         single={false}
         go={onChange}
         hrefOf={HERE}
+        dense
       />
       <QuickMenu<SeedGridFilters>
         name={GALLERY.decade}
-        choices={groupChoices(lists, filters, 'decades')}
+        words={chipWords(GALLERY.decade, decades)}
+        choices={decades}
         single={false}
         go={onChange}
         hrefOf={HERE}
+        dense
       />
     </div>
+  )
+}
+
+/** The line over the tiles (#1646): what Já vi's state shows, or why no
+ * tile passes the filters. */
+function SeenHint({
+  filters,
+  empty,
+}: {
+  filters: SeedGridFilters
+  empty: boolean
+}) {
+  const { seenHint } = SEED_GRID
+  return (
+    <p className="text-caption text-fg-2">
+      {empty
+        ? SEED_GRID.empty(filters.seen === 'seen')
+        : filters.seen === undefined
+          ? seenHint.any
+          : seenHint[filters.seen]}
+    </p>
   )
 }
 
@@ -630,6 +670,72 @@ function Waiting({
   )
 }
 
+/** The tiles, a row that scrolls sideways, three covers and a piece of
+ * the next (#1158): in the sheet, a grid of 24 was eight rows between the
+ * search and the Restrições. The room around the covers keeps a pick's
+ * ring from being cut; a mouse drags the row or pages it with the arrows
+ * (#1337). */
+function Tiles({
+  tiles,
+  chosen,
+  full,
+  solo,
+  onToggle,
+  heading,
+}: {
+  tiles: readonly GridTile[]
+  chosen: readonly ChosenFilm[]
+  full: boolean
+  solo: boolean
+  onToggle: (tile: GridTile) => void
+  heading: string
+}) {
+  const picked = new Set(chosen.map((film) => film.id))
+  return (
+    <CarouselContent aria-labelledby={heading} variant="seeds">
+      {tiles.map((tile) => (
+        <Tile
+          key={tile.id}
+          tile={tile}
+          picked={picked.has(tile.id)}
+          dim={full && !picked.has(tile.id)}
+          solo={solo}
+          onToggle={onToggle}
+        />
+      ))}
+    </CarouselContent>
+  )
+}
+
+/** The grid's head: the title and its lead, the arrows once the tiles
+ * are there. */
+function Head({
+  heading,
+  kind,
+  ready,
+}: {
+  heading: string
+  kind: Kind
+  ready: boolean
+}) {
+  return (
+    <div className="flex items-start justify-between gap-md">
+      <div className="flex flex-col gap-xs">
+        <h3 id={heading} className="text-control-s">
+          {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
+        </h3>
+        <p className="text-caption text-fg-2">{SEED_GRID.lead}</p>
+      </div>
+      {ready && (
+        <div className="flex shrink-0 gap-1">
+          <CarouselPrevious />
+          <CarouselNext />
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function SeedGrid({
   state,
   tiles,
@@ -650,65 +756,47 @@ export function SeedGrid({
   lists?: ListOptions | null
 }) {
   const heading = useId()
-  if (state === 'refused') return null
-  const picked = new Set(chosen.map((film) => film.id))
+  // The picks show here alone (#1646), a refused grid's too.
+  const picks = <Picks chosen={chosen} onRemove={onRemove} />
+  if (state === 'refused') return picks
   const full = chosen.length >= maxPicks
+  const asked = state !== 'noAttendees'
   return (
     <section aria-labelledby={heading}>
       <Carousel>
-        <div className="flex flex-col gap-lg">
-          <div className="flex items-start justify-between gap-md">
-            <div className="flex flex-col gap-xs">
-              <h3 id={heading} className="text-control-s">
-                {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
-              </h3>
-              <p className="text-caption text-fg-2">{SEED_GRID.lead}</p>
-            </div>
-            {state === 'ready' && (
-              <div className="flex shrink-0 gap-1">
-                <CarouselPrevious />
-                <CarouselNext />
-              </div>
-            )}
-          </div>
-          <Picks chosen={chosen} onRemove={onRemove} />
+        <div className="flex flex-col gap-md">
+          <Head heading={heading} kind={kind} ready={state === 'ready'} />
+          {picks}
           {full && (
             <p className="text-caption font-semibold">
               {SEED_GRID.full(maxPicks)}
             </p>
           )}
-          {lists !== undefined && state !== 'noAttendees' && (
+          {lists !== undefined && asked && (
             <SeedFilters
               lists={lists}
               filters={filters}
               onChange={setFilters}
             />
           )}
-          {state === 'ready' && tiles.length === 0 ? (
-            <p className="text-caption text-fg-2">
-              {SEED_GRID.empty(filters.seen === 'seen')}
-            </p>
-          ) : state === 'ready' ? (
-            // A row that scrolls sideways, three covers and a piece of the
-            // next (#1158): in the sheet, a grid of 24 was eight rows
-            // between the search and the Restrições. The room around the
-            // covers keeps a pick's ring from being cut; a mouse drags the
-            // row or pages it with the arrows (#1337).
-            <CarouselContent aria-labelledby={heading} variant="seeds">
-              {tiles.map((tile) => (
-                <Tile
-                  key={tile.id}
-                  tile={tile}
-                  picked={picked.has(tile.id)}
-                  dim={full && !picked.has(tile.id)}
-                  solo={solo}
-                  onToggle={onToggle}
-                />
-              ))}
-            </CarouselContent>
-          ) : (
-            <Waiting state={state} kind={kind} />
+          {asked && (
+            <SeenHint
+              filters={filters}
+              empty={state === 'ready' && tiles.length === 0}
+            />
           )}
+          {state !== 'ready' ? (
+            <Waiting state={state} kind={kind} />
+          ) : tiles.length > 0 ? (
+            <Tiles
+              tiles={tiles}
+              chosen={chosen}
+              full={full}
+              solo={solo}
+              onToggle={onToggle}
+              heading={heading}
+            />
+          ) : null}
         </div>
       </Carousel>
     </section>

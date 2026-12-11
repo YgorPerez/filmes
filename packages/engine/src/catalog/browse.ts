@@ -134,6 +134,13 @@ export interface BrowseRequest extends ShelfRequest {
   /** "Este ano" or "Ano passado" (#1177): only the films of `Today`'s
    * year, or of the year before it; with `since` and `until`, all hold. */
   readonly releaseYear?: ReleaseYear
+  /** The duration, in minutes (#1639), by the rule of the Restrições: the
+   * maximum keeps a title with no duration out, as the Duração máxima
+   * does, and the minimum keeps it in, as the Duração mínima does. A Série
+   * de TV's is its episodes' (#512): the IMDb runtime of the show, else
+   * the median of its episodes'. */
+  readonly minDuration?: number
+  readonly maxDuration?: number
   /** The list filters (#988): the values to include, OR within a field
    * and AND across fields, with the single-value fields above joining
    * their field's list; and the values to exclude, any of which takes the
@@ -327,6 +334,16 @@ const checkedOffers = (
       )
   })
 
+/** The durations are whole minutes, 1 or more (#1639). */
+const checkedDurations = (
+  request: Pick<BrowseRequest, 'minDuration' | 'maxDuration'>,
+): Effect.Effect<void, EngineError> =>
+  [request.minDuration, request.maxDuration].every(
+    (n) => n === undefined || (Number.isInteger(n) && n >= 1),
+  )
+    ? Effect.void
+    : invalid('a duração é um número inteiro de minutos, 1 ou mais')
+
 /** The request's checks and its cursor. */
 const checked = (
   request: BrowseRequest,
@@ -361,6 +378,7 @@ const checked = (
         `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
       )
     yield* checkedOffers(request)
+    yield* checkedDurations(request)
     const after =
       request.cursor === undefined ? null : decodeCursor(request.cursor, sort)
     if (request.cursor !== undefined && after === null)
@@ -609,6 +627,35 @@ const releaseYearClauses = (shortcut: ReleaseYear | undefined) =>
     return [clause]
   })
 
+/** A title's duration in minutes (#512): the IMDb runtime, else, for a
+ * Série de TV, the median of its episodes' (the mean of the two middle
+ * ones rounded when their count is even), as the Candidatos read it. */
+const RUNTIME_SQL = `coalesce(f.duracao_min, CASE WHEN f.kind = 'show' THEN (
+  SELECT CAST(round(avg(d)) AS INTEGER) FROM (
+    SELECT e.duracao_min AS d,
+           row_number() OVER (ORDER BY e.duracao_min) AS r,
+           count(*) OVER () AS n
+    FROM episodios e WHERE e.serie_id = f.id AND e.duracao_min IS NOT NULL)
+  WHERE r IN ((n + 1) / 2, (n + 2) / 2)) END)`
+
+/** The duration's clauses (#1639): the maximum drops a title with no
+ * duration, the minimum keeps it. */
+const durationClauses = (
+  request: Pick<BrowseRequest, 'minDuration' | 'maxDuration'>,
+): Clause[] => [
+  ...(request.maxDuration === undefined
+    ? []
+    : [{ sql: `${RUNTIME_SQL} <= ?`, params: [request.maxDuration] }]),
+  ...(request.minDuration === undefined
+    ? []
+    : [
+        {
+          sql: `coalesce(${RUNTIME_SQL}, ?) >= ?`,
+          params: [request.minDuration, request.minDuration],
+        },
+      ]),
+]
+
 /** The title query's clause (#1477), none under 2 letters. */
 const titleClauses = (q: string | undefined): Clause[] => {
   const clause = q === undefined ? null : titleClause(q)
@@ -638,6 +685,7 @@ const whereOf = (request: BrowseRequest) =>
       ...(yield* shelfClauses({ topRated: request.topRated })),
       ...(yield* releaseYearClauses(request.releaseYear)),
       ...titleClauses(request.q),
+      ...durationClauses(request),
     ])
     const services: ServiceFilter | null =
       lists.services === null || request.offerTypes === undefined

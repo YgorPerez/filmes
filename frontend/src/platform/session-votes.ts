@@ -58,6 +58,7 @@ import { resolveSessionLink, type SessionLinkView } from './session-link'
 import { fromThisSite } from './same-site'
 import { logEngineError } from './engine'
 import { sessionOwner } from './link-push'
+import { chipMoods } from '#/ui/dj-panel-moods'
 
 /** The full sheet of a film (#377), as the Cartaz's card has it: the
  * public facts, and the Evidence and Nota prevista of whoever looks only
@@ -106,11 +107,12 @@ export async function filmSheets(
     logEngineError(made)
     return { people: [], sheets: new Map(), moods: [] }
   }
-  const { attendees, films, moodChoices } = made.output
+  const { attendees, films, moodChoices, panelSliders } = made.output
   return {
     people: attendees.filter((p) => viewer === 'all' || p.slug === viewer),
     sheets: new Map(films.map((film) => [film.id, sheetOf(film)])),
-    moods: moodChoices,
+    // Conhecido and desconhecido are Painel steps, not Climas (#1647).
+    moods: chipMoods(panelSliders, moodChoices),
   }
 }
 
