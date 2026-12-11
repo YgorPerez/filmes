@@ -1408,7 +1408,7 @@ async function voteYesNoYes(
   )
   await participant.getByRole('button', { name: 'Mais sobre o filme' }).click()
   await participant
-    .getByRole('dialog', { name: third })
+    .getByRole('dialog', { name: 'Filme' })
     .getByRole('button', { name: 'Sim', exact: true })
     .click()
   await expect(participant.getByText('2 sins · 1 não')).toBeVisible()
