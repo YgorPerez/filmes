@@ -1,5 +1,12 @@
 {
   "dumps": {
+    "embeddings.jsonl.gz": {
+      "bytes": 15646286,
+      "date": "2026-12-11",
+      "sha256": "f74db6851c1c67c86e0f51cdd471afefaa12aa6c355b38de225afa6f68348fcf",
+      "source": "Qwen/Qwen3-Embedding-4B",
+      "url": "https://huggingface.co/Qwen/Qwen3-Embedding-4B"
+    },
     "genome_2021.zip": {
       "bytes": 1928028583,
       "date": "2021-12-30",
