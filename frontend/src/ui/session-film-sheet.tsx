@@ -15,7 +15,7 @@ import { cx } from './ds/cx'
 import { EmptyState } from './ds/empty-state'
 import { EvidenceKey } from './ds/evidence-line'
 import { Sheet } from './ds/sheet'
-import { nameClicks } from './film-sheet-back'
+import { keepOnOpen, nameClicks, type KeptSheet } from './film-sheet-back'
 import { FILM_PAGE } from './film-page.copy'
 import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
 import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
@@ -68,6 +68,9 @@ type SessionFilmSheetProps = {
   dark?: boolean
   /** What the screen under the sheet keeps for Back from a name. */
   keep?: () => unknown
+  /** The sheet is a vote's card (#1585): "Abrir página" leads to a page
+   * that says "Voltar à votação". */
+  vote?: boolean
 }
 
 export type SessionSheetState =
@@ -118,6 +121,7 @@ export function SessionFilmSheetView({
   own = true,
   dark = false,
   keep,
+  vote = false,
   state,
   after = {},
 }: SessionFilmSheetProps & {
@@ -131,6 +135,14 @@ export function SessionFilmSheetView({
   useOpenOn(section, ready)
   const top = <SheetTop actions={actions} film={ready ? page : null} />
   const people = <PresentesSection film={id} presentes={presentes} />
+  // What Back from a name, or from the film's page, opens again (#1534,
+  // #1585).
+  const kept = (): KeptSheet => ({
+    film: id,
+    ...(section && { section }),
+    ...(keep && { state: keep() }),
+    ...(vote && { vote: true }),
+  })
   return (
     <Sheet
       open
@@ -142,20 +154,15 @@ export function SessionFilmSheetView({
       action={
         <a
           href={titlePath(id, shown)}
+          // From a vote, the card comes back with Back (#1585).
+          onClick={vote ? keepOnOpen(kept) : undefined}
           className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
         >
           {FILM_PAGE.openPage}
         </a>
       }
     >
-      <div
-        className="flex flex-col gap-8 pb-lg"
-        ref={nameClicks(() => ({
-          film: id,
-          ...(section && { section }),
-          ...(keep && { state: keep() }),
-        }))}
-      >
+      <div className="flex flex-col gap-8 pb-lg" ref={nameClicks(kept)}>
         <SheetFilm
           state={state}
           own={own}
