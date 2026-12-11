@@ -28,6 +28,7 @@
 // prevista and little Evidence.
 
 import { genreLabels } from '../catalog/genre-label.ts'
+import { keywordLabels } from '../catalog/tag-labels.ts'
 import { Effect } from 'effect'
 import { compareTuple, type PyOrderable } from '../compat/compare.ts'
 import { pyRound, pySum } from '../compat/number.ts'
@@ -482,6 +483,7 @@ const prepare = (db: Connection, options: RankOptions): RankEffect<Ranking> =>
         linkWeights: options.linkWeights,
       }),
       genreLabel: yield* genreLabels,
+      keywordLabel: yield* keywordLabels,
     }
     return {
       db,

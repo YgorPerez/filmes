@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { searchKey } from './search-key.ts'
 
 const TagLabelsToml = Schema.Record(
   Schema.String,
@@ -62,6 +63,34 @@ export const tagLabels: Effect.Effect<TagLabels, EngineError, Environment> =
     }
     return { labels, hidden }
   })
+
+/** A TMDB keyword's label (#1404), by the search key of its name, as the
+ * tag vocabulary joins them: "feel good" reads "feel-good"'s. Undefined for
+ * a hidden key or one with no label: such a keyword never shows. */
+export const keywordLabeller = (
+  labels: TagLabels,
+): ((keyword: string) => string | undefined) => {
+  const hidden = new Set([...labels.hidden].map(searchKey))
+  const byKey = new Map<string, string>()
+  for (const [tag, label] of labels.labels)
+    if (!byKey.has(searchKey(tag))) byKey.set(searchKey(tag), label)
+  return (keyword) => {
+    const key = searchKey(keyword)
+    return hidden.has(key) ? undefined : byKey.get(key)
+  }
+}
+
+/** `keywordLabeller` over the file, for a line's words: a file `pnpm
+ * tag-labels` would refuse labels nothing, and a line's words never stop a
+ * Recomendação (as `genreLabels`). */
+export const keywordLabels: Effect.Effect<
+  (keyword: string) => string | undefined,
+  never,
+  Environment
+> = tagLabels.pipe(
+  Effect.map(keywordLabeller),
+  Effect.orElseSucceed(() => () => undefined),
+)
 
 /** What `pnpm tag-labels` needs: the file, checked, and the database. */
 export const tagLabelsPlan: Effect.Effect<

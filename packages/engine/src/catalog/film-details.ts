@@ -25,7 +25,7 @@ import {
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
-import { tagLabels, type TagLabels } from './tag-labels.ts'
+import { keywordLabeller, tagLabels, type TagLabels } from './tag-labels.ts'
 import { storedExtras, type FilmDetailsExtras } from './tmdb-extras.ts'
 import {
   convertedRatingOf,
@@ -272,10 +272,7 @@ const keywordTags = (
   labels: TagLabels,
 ): Effect.Effect<ReadonlyArray<FilmTag>, SqliteError> =>
   Effect.gen(function* () {
-    const hidden = new Set([...labels.hidden].map(searchKey))
-    const byKey = new Map<string, string>()
-    for (const [tag, label] of labels.labels)
-      if (!byKey.has(searchKey(tag))) byKey.set(searchKey(tag), label)
+    const labelOf = keywordLabeller(labels)
     const tags: FilmTag[] = []
     for (const row of yield* db.all(
       `SELECT k.palavra FROM palavras_chave_tmdb k
@@ -284,8 +281,7 @@ const keywordTags = (
       film,
     )) {
       const tag = text(row, 'palavra')
-      const key = searchKey(tag)
-      const label = hidden.has(key) ? undefined : byKey.get(key)
+      const label = labelOf(tag)
       if (label !== undefined && !tags.some((t) => t.label === label))
         tags.push({ tag, label })
     }

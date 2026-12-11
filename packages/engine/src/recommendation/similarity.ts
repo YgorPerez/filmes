@@ -81,6 +81,9 @@ export interface Pair {
   readonly sources: Map<SimilaritySource, number>
   /** Tag in common → its weight and citation, for the explanation. */
   readonly themes: Map<string, Theme>
+  /** TMDB keyword in common → its weight and citation (#1404): shown only
+   * by its label (`mainThemes`). */
+  readonly keywords: Map<string, Theme>
   /** The reference's neighbour row, if the film is one. */
   neighbor: Neighbor | null
   /** The reference's TMDB recommendation row, if the film is one. */
@@ -92,6 +95,7 @@ export interface Pair {
 const newPair = (): Pair => ({
   sources: new Map(),
   themes: new Map(),
+  keywords: new Map(),
   neighbor: null,
   tmdbRecommendation: null,
   director: null,
@@ -119,14 +123,22 @@ export const pairValue = (
 }
 
 /** The heaviest tags in common: (tag, citation), at most `count`
- * (`Par.temas_principais`). */
+ * (`Par.temas_principais`). A TMDB keyword counts by its label, and one
+ * `keywordLabel` gives none for never shows (#1404). */
 export const mainThemes = (
   pair: Pair,
+  keywordLabel: (keyword: string) => string | undefined,
   count = 3,
-): ReadonlyArray<readonly [string, Cited]> =>
-  [...pair.themes]
+): ReadonlyArray<readonly [string, Cited]> => {
+  const themes = new Map(pair.themes)
+  for (const [keyword, theme] of pair.keywords) {
+    const label = keywordLabel(keyword)
+    if (label !== undefined) setTheme(themes, label, theme.weight, theme)
+  }
+  return [...themes]
     .sort((a, b) => compareTuple([-a[1].weight, a[0]], [-b[1].weight, b[0]]))
     .slice(0, count)
+}
 
 /** Ids as a JSON list, for `IN (SELECT value FROM json_each(?))`
  * (`lista_json`; membership only, so the order is free). */
@@ -277,14 +289,14 @@ export const measure = (
     return pairs
   })
 
-const setTheme = (
-  pair: Pair,
+function setTheme(
+  themes: Map<string, Theme>,
   tag: string,
   weight: number,
   cited: Cited,
-): void => {
-  if (weight > 0 && weight > (pair.themes.get(tag)?.weight ?? 0))
-    pair.themes.set(tag, { weight, ...cited })
+): void {
+  if (weight > 0 && weight > (themes.get(tag)?.weight ?? 0))
+    themes.set(tag, { weight, source: cited.source, date: cited.date })
 }
 
 const cited = (row: Row): Cited => ({
@@ -383,7 +395,7 @@ const genome = (
         (pair.sources.get('genome') ?? 0) + common / total,
       )
       if (num(row, 'modelo') === 0)
-        setTheme(pair, tag, common / total, cited(row))
+        setTheme(pair.themes, tag, common / total, cited(row))
     }
     return true
   })
@@ -474,7 +486,7 @@ const tags = (
       pair.sources.set('movielens_tags', product)
       for (const [row, w] of common.get(filmId) ?? []) {
         const tag = text(row, 'tag')
-        setTheme(pair, tag, valueOf(vector, tag) * w, cited(row))
+        setTheme(pair.themes, tag, valueOf(vector, tag) * w, cited(row))
       }
     }
     return true
@@ -525,7 +537,7 @@ const keywords = (
         'tmdb_keywords',
         (pair.sources.get('tmdb_keywords') ?? 0) + w,
       )
-      setTheme(pair, keyword, w, cited(row))
+      setTheme(pair.keywords, keyword, w, cited(row))
     }
     return true
   })

@@ -4,8 +4,9 @@
 // punctuation one space): the Tag Genome's tags, the MovieLens tags some
 // film has from `MOVIELENS_TAG_MIN_USERS` users, the TMDB keywords of the
 // Candidatos (#1404), the Wikidata genres (P136, the `genero` edges) and
-// the IMDb genres. "feel-good" and "feel good" are one Tag. Its pt-BR label comes from `config/tag_labels.toml` (#560) when
-// the file has one; a tag the file hides is left out.
+// the IMDb genres. "feel-good" and "feel good" are one Tag. Its pt-BR label
+// comes from `config/tag_labels.toml` (#560) when the file has one; a tag
+// the file hides is left out, and so is a TMDB keyword with no label.
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -111,6 +112,8 @@ const readVocabulary = (
     const add = (name: string, field: Field, value: string) => {
       const key = searchKey(name)
       if (key === '' || hidden.has(key)) return
+      // A TMDB keyword never shows without a label (#1404).
+      if (field === 'tmdb' && !labels.has(key)) return
       const tag = byKey.get(key) ?? {
         name,
         genome: [],

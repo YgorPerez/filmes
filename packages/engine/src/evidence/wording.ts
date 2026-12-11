@@ -153,6 +153,29 @@ export const neighborhoodText = (
   `${Math.floor((100 * both) / base)}% ` +
   (seedBelowCut ? 'deram 8 ou mais a este' : 'fizeram o mesmo com este')
 
+/** A Clima's or a tag's line from a TMDB keyword (#1404): 'Clima leve:
+ * palavra-chave "alto astral" do TMDB', the keyword by its label; one with
+ * no label is never named. */
+export const tmdbKeywordText = (
+  label: string,
+  keywordLabel: string | undefined,
+): string =>
+  keywordLabel === undefined
+    ? `${label}: palavra-chave do TMDB`
+    : `${label}: palavra-chave "${keywordLabel}" do TMDB`
+
+/** A TMDB recommendation's line after the seed (#1406): "o TMDB recomenda
+ * este a quem viu A (2023)", with no share: the list has no counts. */
+export const tmdbRecommendationText = (film: string): string =>
+  `o TMDB recomenda este a quem viu ${film}`
+
+/** How the TMDB collection link reads (#1408), as the content links of
+ * `signals/content.ts`: the seed's line and the node's. */
+export const TMDB_COLLECTION_WORDING = {
+  seed: 'da mesma coleção {}',
+  node: 'da coleção {}',
+} as const
+
 /** An Escolha de grupo's neighbourhood line (#415): "escolheu o grupo de
  * Up, Amélie e A Vida É Bela; das 3.104 pessoas que deram 8 ou mais a Up
  * (2009), 64% fizeram o mesmo com este". The group by its films' titles;

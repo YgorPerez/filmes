@@ -50,6 +50,7 @@ import {
   type StoredConstraint,
 } from '../constraints.ts'
 import { mainThemes, measure, pairValue, type Pair } from '../similarity.ts'
+import { keywordLabels } from '../../catalog/tag-labels.ts'
 import { displayTitleSql } from '../../catalog/title.ts'
 
 export interface SimilarRequest {
@@ -75,8 +76,9 @@ const line = (
   filmId: string,
   pair: Pair,
   base: number,
+  keywordLabel: (keyword: string) => string | undefined,
 ): Evidence => {
-  const themes = mainThemes(pair)
+  const themes = mainThemes(pair, keywordLabel)
   const parts: string[] = []
   if (themes.length > 0) parts.push(themes.map(([tag]) => tag).join(', '))
   if (pair.neighbor) {
@@ -200,6 +202,7 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
           alive,
         )
         const { weights } = context
+        const keywordLabel = yield* keywordLabels
         const verdicts = new Map<string, Pass>()
         for (const filmId of ordered) {
           const ofFilm = [...references].flatMap(([referenceId, reference]) => {
@@ -220,7 +223,14 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
             filmId,
             pass(
               ofFilm.map(({ referenceId, reference, pair }) =>
-                line(reference, referenceId, filmId, pair, bonus(pair)),
+                line(
+                  reference,
+                  referenceId,
+                  filmId,
+                  pair,
+                  bonus(pair),
+                  keywordLabel,
+                ),
               ),
             ),
           )

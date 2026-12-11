@@ -79,6 +79,14 @@ describe('the tag vocabulary', () => {
 
     expect(tags).toEqual([])
   })
+
+  test('a keyword with no entry in tag_labels.toml is not a tag', async () => {
+    const fixture = await withKeywords(useFixture())
+
+    const { tags } = await fixture.ok(searchTags({ query: 'pocket universe' }))
+
+    expect(tags).toEqual([])
+  })
 })
 
 describe('a keyword backs a film with no genome', () => {
@@ -88,7 +96,7 @@ describe('a keyword backs a film with no genome', () => {
     })
 
     expect(linesOf(out, 'Volta ao Começo', 'Clima leve')).toEqual([
-      ['Clima leve: palavra-chave "feel good" do TMDB', 'weak'],
+      ['Clima leve: palavra-chave "alto astral" do TMDB', 'weak'],
     ])
     expect(linesOf(out, 'Loop com Genoma', 'Clima leve')).toEqual([])
     expect(titles(out)[0]).toBe('Volta ao Começo')
@@ -146,6 +154,20 @@ describe('the keywords in the Parecença', () => {
     })
 
     expect(titles(out)).toEqual(['Mesmo Dia de Novo', 'Outro Loop'])
+  })
+
+  test('the Parecido names the keywords in common by their label, never an unlabelled or hidden one', async () => {
+    const out = await recent(await withKeywords(useFixture()), {
+      similar: ['tt9140401'],
+    })
+
+    // "pocket universe" has no entry and "great" is hidden: both weigh in
+    // the Parecença, and neither shows.
+    expect(
+      film(out, 'Mesmo Dia de Novo')
+        .filmLines.filter((l) => l.text.startsWith('parecido com'))
+        .map((l) => l.text),
+    ).toEqual(['parecido com Volta ao Começo: assalto, loop temporal'])
   })
 })
 

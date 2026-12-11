@@ -58,6 +58,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { displayTitleSql } from './title.ts'
 import { genreLabels } from './genre-label.ts'
+import { keywordLabels } from './tag-labels.ts'
 import { listText } from '../evidence/wording.ts'
 
 export interface FilmPageRequest {
@@ -379,6 +380,7 @@ const roundOf = (
       scales,
       // A genre's words as a Session says them (#1086): never in English.
       genreLabel: yield* genreLabels,
+      keywordLabel: yield* keywordLabels,
     }
   })
 

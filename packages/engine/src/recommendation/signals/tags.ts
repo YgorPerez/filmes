@@ -30,7 +30,7 @@ import {
   tmdbKeywordStrength,
 } from '../../evidence/ruler.ts'
 import { STRENGTHS } from '../../evidence/strength.ts'
-import { integerText } from '../../evidence/wording.ts'
+import { integerText, tmdbKeywordText } from '../../evidence/wording.ts'
 import { num, text } from '../../sqlite/row.ts'
 import type { Row, SqliteError } from '../../sqlite/Sqlite.ts'
 import { candidatesJson, type Round } from './Signal.ts'
@@ -163,7 +163,10 @@ const tmdbKeywords = (query: TagQuery, tags: ReadonlyArray<string>) =>
         tagLine(query, row, {
           strength: tmdbKeywordStrength(),
           kind: 'review',
-          text: `${query.label}: palavra-chave "${text(row, 'palavra')}" do TMDB`,
+          text: tmdbKeywordText(
+            query.label,
+            query.round.keywordLabel?.(text(row, 'palavra')),
+          ),
         }),
         [0.5, 0, text(row, 'palavra')],
       )
