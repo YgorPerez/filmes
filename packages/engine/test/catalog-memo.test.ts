@@ -16,6 +16,7 @@ import {
   popularTags,
   searchTags,
   seedGrid,
+  warmSeedGrids,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
 
@@ -95,6 +96,39 @@ describe('a value of the Catálogo', () => {
         ),
       ).toEqual({ exitCode: 0, output: expanded })
     })
+  })
+})
+
+/** Takes every source of the Parecença but the director out of the file,
+ * in place. */
+const dropSimilarity = (path: string) => {
+  const db = new DatabaseSync(path)
+  db.exec(
+    'DELETE FROM genoma_relevancias; DELETE FROM tags_do_modelo; DELETE FROM tags_movielens; DELETE FROM vizinhos',
+  )
+  db.close()
+}
+
+describe('warmSeedGrids', () => {
+  test('measures the seeds once after the start, and a group’s grid reads them (#1557)', async () => {
+    const fixture = useFixture()
+    const group = { attendees: ['bruno', 'iara'] }
+    const fresh = await fixture.ok(seedGrid(group))
+    await withEngine(fixture, async (engine) => {
+      const warmed = await engine.run(warmSeedGrids)
+      expect(warmed).toMatchObject({ exitCode: 0 })
+      expect(warmed.exitCode === 0 && warmed.output).toBeGreaterThan(1)
+
+      // The same file without the Parecença: the group was never asked,
+      // and its grid still has the similar films of its members' seeds.
+      dropSimilarity(fixture.database)
+      expect(await engine.run(seedGrid(group))).toEqual({
+        exitCode: 0,
+        output: fresh,
+      })
+    })
+    // A fresh engine measures again, and finds other films.
+    expect(await fixture.ok(seedGrid(group))).not.toEqual(fresh)
   })
 })
 

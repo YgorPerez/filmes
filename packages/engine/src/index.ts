@@ -1524,6 +1524,7 @@ export {
   type SeedGridRequest,
   type SeedTileOrigin,
   type SeedTile,
+  warmSeedGrids,
 } from './recommendation/seed-grid.ts'
 export {
   canSee,
