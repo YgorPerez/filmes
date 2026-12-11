@@ -42,8 +42,9 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // Explorar is the Galeria (#556, map #452; #1478): the whole Catálogo as
 // a grid of tapes, each opening the film's sheet (#990), under Explorar's
 // tabs (Catálogo, Lançamentos, Chegou). On top, the title search, which
-// adds to the filters, and Filmes · Séries beside it (below it on the
-// phone); then the Destaques, a row of chips; then the bar that sticks to
+// adds to the filters, and Filmes · Séries beside it (on the phone too,
+// #1599, with the phone's tighter gaps, so the first poster sits in the
+// first half of a 390×844 screen); then the Destaques, a row of chips; then the bar that sticks to
 // the top, with Mais filtros first and the five quick filters, one row
 // that scrolls sideways on the phone (#1558), and the chips of what is
 // on. Ordenar (#1543) sits beside the count, so the first posters come up
@@ -364,7 +365,7 @@ function Unavailable({ arrivals }: { arrivals: boolean }) {
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-3 px-4 pt-2 pb-10 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>
@@ -472,7 +473,10 @@ function Results({
   // that failed: those wait for the button.
   const auto = more && !stopped && !more.failed ? more.more : undefined
   return (
-    <section aria-label={words.list} className="flex min-w-0 flex-col gap-4">
+    <section
+      aria-label={words.list}
+      className="flex min-w-0 flex-col gap-3 min-[560px]:gap-4"
+    >
       <PeopleRow people={gallery.people} />
       {/* The count, Dar notas beside it (#1594), and Ordenar at the end
           of the line (#1558), the chips' row above kept to the filters.
@@ -568,12 +572,15 @@ function CatalogFilters({
   return (
     <>
       <ExploreTabs current="catalog" arrivals={arrivals} />
-      <div className="flex flex-col gap-2 min-[900px]:flex-row min-[900px]:items-end min-[900px]:gap-4">
+      {/* The search and Filmes · Séries on one row, also on the phone
+          (#1599), so the first posters come into the first half of the
+          screen. */}
+      <div className="flex items-end gap-2 min-[900px]:gap-4">
         <GalleryTitleSearch
           search={search}
           go={onSearch && ((next) => onSearch(next, true))}
         />
-        <div className="min-[900px]:w-64 min-[900px]:shrink-0">
+        <div className="w-40 shrink-0 min-[900px]:w-64">
           <KindSwitch search={search} go={onSearch} />
         </div>
       </div>
@@ -655,7 +662,7 @@ export function GalleryScreen({
           onSearch={onSearch}
           arrivals={arrivals}
         />
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
             <PendingResults label={wordsOf(search).list} />
           ) : (
