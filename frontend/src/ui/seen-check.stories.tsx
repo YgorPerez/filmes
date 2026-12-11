@@ -18,7 +18,7 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** She marks her own; a marked film offers her Nota. */
+/** She marks her own; a marked film asks her Nota (#1542). */
 export const OnTheLink: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -38,7 +38,10 @@ export const OnTheLink: Story = {
         name: SEEN_CHECK.rating('O Farol de Areia (2012)'),
       }),
     ).toBeVisible()
-    // "1 marcado · Pronto" stuck to the screen's foot.
+    // Marked counts once it has its Nota (#1542): "1 marcado · Pronto",
+    // stuck to the screen's foot.
+    await expect(canvas.getByText(SEEN_CHECK.marked(0))).toBeVisible()
+    await userEvent.click(canvas.getByRole('radio', { name: 'Nota 8' }))
     await expect(canvas.getByText(SEEN_CHECK.marked(1))).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: SEEN_CHECK.send }),
