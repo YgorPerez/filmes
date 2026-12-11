@@ -7,7 +7,7 @@ import {
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
 import { titlePath } from '#/content/paths'
-import { BillboardEvidence, Predicted } from './billboard-evidence'
+import { BillboardEvidence, EloGroups, Predicted } from './billboard-evidence'
 import { ContentNotesSection } from './content-notes'
 import { useContentNotesLoader } from './content-notes-loader'
 import { buttonClass } from './ds/button-class'
@@ -362,7 +362,7 @@ function PresentesSection({
 }
 
 /** One Presente's part: her Nota prevista, then each line of hers, the
- * strongest first, as the Session gave them. */
+ * strongest first, as the Session gave them, grouped by elo (#1591). */
 function PersonFacts({
   film,
   person,
@@ -389,22 +389,26 @@ function PersonFacts({
     <>
       <Predicted ratings={ratings} people={[person]} film={film} />
       {lines.length > 0 && <EvidenceKey />}
-      <ul aria-label={SESSION_SHEET.why} className="flex flex-col gap-2.25">
-        {lines.map((line) => (
+      <EloGroups
+        lines={lines}
+        label={SESSION_SHEET.why}
+        render={(line) => (
           <BillboardEvidence
             key={`${line.people.join(' ')}:${line.text}`}
             line={line}
             people={unnamed}
           />
-        ))}
-        {without && (
-          <li className="text-evidence text-ink-2">
-            {person.owner && unknownTaste
-              ? unknownTaste
-              : SESSION_SHEET.noFact(person.label)}
-          </li>
         )}
-      </ul>
+        after={
+          without && (
+            <li className="text-evidence text-ink-2">
+              {person.owner && unknownTaste
+                ? unknownTaste
+                : SESSION_SHEET.noFact(person.label)}
+            </li>
+          )
+        }
+      />
     </>
   )
 }

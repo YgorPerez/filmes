@@ -43,8 +43,6 @@ export const FILM_PAGE = {
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
   whyNeutral: 'O que o filmes sabe',
-  /** The lines past the strongest 5, folded (#1086). */
-  moreLines: (n: number) => `Mais ${n} ${n === 1 ? 'motivo' : 'motivos'}`,
   /** No Evidência yet: no "fato", an internal word (#1043). */
   withoutFact: 'Ainda não sabemos o suficiente do seu gosto.',
   /** The shortcuts under the title (#1175), and each section's name. */

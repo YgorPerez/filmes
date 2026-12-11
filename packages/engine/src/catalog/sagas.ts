@@ -53,29 +53,51 @@ SELECT s.id AS saga, s.rotulo AS rotulo, f.id, f.votos,
 const allSagas = (db: Connection) =>
   db.memo('sagas', Effect.map(db.all(SAGA_FILMS_SQL), groupSagas))
 
-/** Whether `part` is a part of `whole`: its Wikidata label is the whole's
- * followed by ":" ("Universo Cinematográfico Marvel: Fase Três") and every
- * film of it is in the whole. */
-const isPartOf = (part: KnownSaga, whole: KnownSaga) => {
-  if (part.id === whole.id || !part.label.startsWith(`${whole.label}:`))
+/** Whether `part` is covered by `whole` (#1595): every film of it is in the
+ * whole, and the whole has more films, or as many and wins the tie (a film
+ * series over a franchise, then the smaller QID). "Universo Cinematográfico
+ * Marvel: Fase Três" is in the whole universe, a hero's trilogy in the
+ * hero's saga, and two Bond sagas of the same films are offered once. */
+const isPartOf = (
+  part: KnownSaga,
+  whole: KnownSaga,
+  films: ReadonlySet<string>,
+) => {
+  if (part.id === whole.id || part.filmIds.length > whole.filmIds.length)
     return false
-  const films = new Set(whole.filmIds)
-  return part.filmIds.every((film) => films.has(film))
+  if (!part.filmIds.every((film) => films.has(film))) return false
+  if (whole.filmIds.length > part.filmIds.length) return true
+  if (whole.kind !== part.kind) return whole.kind === 'film_series'
+  return whole.id < part.id
+}
+
+/** The sagas of `known` that are no part of another: only a saga with the
+ * first film of `saga` can cover it. */
+const wholesOf = (known: ReadonlyArray<KnownSaga>): KnownSaga[] => {
+  const byFilm = new Map<string, KnownSaga[]>()
+  for (const saga of known)
+    for (const film of saga.filmIds) {
+      const sagas = byFilm.get(film)
+      if (sagas === undefined) byFilm.set(film, [saga])
+      else sagas.push(saga)
+    }
+  const films = new Map(known.map((saga) => [saga.id, new Set(saga.filmIds)]))
+  return known.filter(
+    (saga) =>
+      !(byFilm.get(saga.filmIds[0] ?? '') ?? []).some((other) =>
+        isPartOf(saga, other, films.get(other.id) ?? new Set()),
+      ),
+  )
 }
 
 /** The sagas that are no part of another, read once per database file. */
 const wholeSagas = (db: Connection) =>
-  db.memo(
-    'sagas-wholes',
-    Effect.map(allSagas(db), (known) =>
-      known.filter((saga) => !known.some((other) => isPartOf(saga, other))),
-    ),
-  )
+  db.memo('sagas-wholes', Effect.map(allSagas(db), wholesOf))
 
 /** The known sagas named in Portuguese (`config/saga_labels.toml` before
  * the Wikidata label, which the search also finds), and, with `wholes`,
- * without the sagas that are a part of another: the list offers each saga
- * once (#1559). A part is still a saga by its id. */
+ * without the sagas whose films are all in another (#1559, #1595): the list
+ * offers each saga once. A part is still a saga by its id. */
 const knownSagas = (wholes: boolean) =>
   Effect.gen(function* () {
     const labels = yield* sagaLabels

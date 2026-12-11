@@ -15,7 +15,7 @@ import { SAGA_PICKER as COPY } from './saga-picker.copy'
 // The Sagas (#1490), shared by the screens where someone
 // with few Notas says at once what she saw (the guest's "Traga o seu
 // gosto" on the Link da Sessão; Avaliar, #1492). The covers of the best
-// known Sagas and a name search under them; a tap opens the saga in its
+// known Sagas and a name search above them; a tap opens the saga in its
 // sheet (`saga-sheet.tsx`, #1513), which posts to `action`; the page says
 // what it recorded in a notice above the covers. The screen hands it its readers. Needs
 // the JavaScript (Dono, 2026-12-10).
@@ -100,7 +100,7 @@ function SagaCover({
   )
 }
 
-/** The name search under the covers: Enter or "Buscar", never the form
+/** The name search above the covers: Enter or "Buscar", never the form
  * around it. */
 function SagaSearch({ list }: { list: ReturnType<typeof useSagaList> }) {
   const [typed, setTyped] = useState('')
@@ -277,7 +277,7 @@ type SagaPickerProps = {
   onPending?: (count: number) => void
 }
 
-/** The Sagas picker: the covers and the search; a tap opens the
+/** The Sagas picker: the search and the covers; a tap opens the
  * saga in its sheet. `sagas` are the best known (null when they could not
  * be read), `loading` while they come. */
 export function SagaPicker({
@@ -303,8 +303,10 @@ export function SagaPicker({
       {/* What the last Gravar recorded, beside the sagas: a floating toast
           covered a saga's count and the Pronto bar (#1559). */}
       {saved && !chosen.chosen && <Notice tone="ok">{saved}</Notice>}
-      <SagaCovers sagas={sagas} loading={loading} list={list} chosen={chosen} />
+      {/* The search above the covers (#1595): at the bottom, past a grid
+          of sagas, nobody found it. */}
       <SagaSearch list={list} />
+      <SagaCovers sagas={sagas} loading={loading} list={list} chosen={chosen} />
       {chosen.chosen && (
         <OpenedSaga
           key={chosen.chosen.id}
