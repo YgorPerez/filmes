@@ -328,13 +328,15 @@ describe('the filter row (#1582)', () => {
     expect(screen.getByLabelText('parecido').textContent).toBe('tt9000101')
   })
 
-  it('says so when no film passes', async () => {
+  it('opens on Tanto faz when nobody in Quem has seen a film; Já vi then says so', async () => {
+    const fixture = spied()
     const loaders = {
-      ...spied(),
-      grid: vi.fn<SeedLoaders['grid']>(async () => ({
-        tiles: [],
-        maxPicks: 5,
-      })),
+      ...fixture,
+      grid: vi.fn<SeedLoaders['grid']>(async (request) =>
+        request.filters?.seen === 'seen'
+          ? { tiles: [], maxPicks: 5 }
+          : fixture.grid(request),
+      ),
     }
     render(
       <Held
@@ -343,7 +345,36 @@ describe('the filter row (#1582)', () => {
         startFilters={{ seen: 'seen' }}
       />,
     )
+    await screen.findByRole('button', { name: /^O Farol de Areia/u })
+    expect(loaders.grid).toHaveBeenLastCalledWith({
+      attendees: ['bruno'],
+      picked: [],
+    })
+    const seen = screen.getByRole('group', { name: SEED_GRID.seenLabel })
+    expect(
+      within(seen).getByRole('link', { name: GALLERY.seenAny }),
+    ).toHaveProperty('ariaCurrent', 'true')
+    expect(screen.queryByText(SEED_GRID.empty(true))).toBeNull()
+
+    await userEvent.click(
+      within(seen).getByRole('link', { name: GALLERY.seenYes }),
+    )
     expect(await screen.findByText(SEED_GRID.empty(true))).toBeTruthy()
+    expect(
+      within(seen).getByRole('link', { name: GALLERY.seenYes }),
+    ).toHaveProperty('ariaCurrent', 'true')
+  })
+
+  it('says so when no film passes', async () => {
+    const loaders = {
+      ...spied(),
+      grid: vi.fn<SeedLoaders['grid']>(async () => ({
+        tiles: [],
+        maxPicks: 5,
+      })),
+    }
+    render(<Held loaders={loaders} lists={SEED_LISTS} />)
+    expect(await screen.findByText(SEED_GRID.empty(false))).toBeTruthy()
   })
 
   it('has no row without the list options', async () => {

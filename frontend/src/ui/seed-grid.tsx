@@ -46,7 +46,8 @@ import {
 // Above it, with the form's list options (#1582), the Galeria's quick
 // filters: Já vi (a film anyone in Quem has seen; Não vi, none of them),
 // Gênero and Década. Each narrows the engine's grid; the picks, the 5
-// maximum and the 3 a pick opens stay as they are.
+// maximum and the 3 a pick opens stay as they are. Pedir filme opens on
+// Já vi, or on Tanto faz when Já vi would leave the grid empty.
 
 /** How many covers one call asks for: a phone's first row and a piece of
  * the next, so the first covers do not wait for the last. */
@@ -266,6 +267,15 @@ function useLoaded(
   return { loaded, setTiles, key, expanded }
 }
 
+/** The filters with Já vi in the state `seen`. */
+const withSeen = (
+  filters: SeedGridFilters,
+  seen: SeedGridFilters['seen'],
+): SeedGridFilters => {
+  const { seen: _gone, ...rest } = filters
+  return seen === undefined ? rest : { ...rest, seen }
+}
+
 type SeedGridAsk = {
   attendees: readonly string[]
   chosen: readonly ChosenFilm[]
@@ -299,7 +309,23 @@ export function useSeedGrid({
   kind = 'film',
   startFilters = {},
 }: SeedGridAsk) {
-  const [filters, setFilters] = useState<SeedGridFilters>(startFilters)
+  // Until the Dono touches the row, the grid stands on the start filters,
+  // or on them without Já vi where Já vi left it empty: nobody in Quem has
+  // seen a film of the kind (a night of Séries, a new account), and the
+  // grid is never empty before she asks for it.
+  const [touched, setTouched] = useState<SeedGridFilters | null>(null)
+  const [emptyStarts, addEmptyStart] = useReducer(
+    (keys: ReadonlySet<string>, key: string) =>
+      keys.has(key) ? keys : new Set([...keys, key]),
+    new Set<string>(),
+  )
+  const startKey = gridKey(attendees, kind, startFilters)
+  const filters =
+    touched ??
+    (startFilters.seen === 'seen' && emptyStarts.has(startKey)
+      ? withSeen(startFilters, undefined)
+      : startFilters)
+  const setFilters = (next: SeedGridFilters) => setTouched(next)
   const { loaded, setTiles, key, expanded } = useLoaded(
     attendees,
     chosen,
@@ -307,6 +333,16 @@ export function useSeedGrid({
     kind,
     filters,
   )
+  const emptyStart =
+    touched === null &&
+    startFilters.seen === 'seen' &&
+    key === startKey &&
+    typeof loaded === 'object' &&
+    loaded !== null &&
+    loaded.tiles.length === 0
+  useEffect(() => {
+    if (emptyStart) addEmptyStart(startKey)
+  }, [emptyStart, startKey])
   const tiles = typeof loaded === 'object' && loaded ? loaded.tiles : []
   const maxPicks = typeof loaded === 'object' && loaded ? loaded.maxPicks : 5
   const open = (tile: GridTile) => {
@@ -335,7 +371,8 @@ export function useSeedGrid({
     open(tile)
   }
   return {
-    state: gridState(key, loaded),
+    // The empty start is on its way to Tanto faz: it waits, not "empty".
+    state: emptyStart ? ('loading' as const) : gridState(key, loaded),
     tiles: [...pickedTiles(chosen, tiles), ...tiles],
     maxPicks,
     kind,
@@ -408,15 +445,6 @@ const SEEN_STATES = [
   ['sim', 'seen', GALLERY.seenYes],
   ['nao', 'unseen', GALLERY.seenNo],
 ] as const
-
-/** The filters with Já vi in the state `seen`. */
-const withSeen = (
-  filters: SeedGridFilters,
-  seen: SeedGridFilters['seen'],
-): SeedGridFilters => {
-  const { seen: _gone, ...rest } = filters
-  return seen === undefined ? rest : { ...rest, seen }
-}
 
 /** The grid's menus link here: the grid needs the JavaScript, which keeps
  * a tap on the page. */
