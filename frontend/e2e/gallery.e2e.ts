@@ -273,9 +273,11 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
     titles.push(label.replace(/ \(\d{4}\)$/, ''))
     await expect(async () => {
       await buttons.nth(i).click()
-      await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
-        timeout: 1000,
-      })
+      await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible(
+        {
+          timeout: 1000,
+        },
+      )
     }).toPass()
     await page.keyboard.press(key)
   }
@@ -370,7 +372,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
   await loginAsBruno(page)
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
-  const strip = page.getByRole('group', { name: /^Nota de / })
+  const strip = page.getByRole('dialog', { name: /^Nota de / })
   await expect(async () => {
     await buttons.nth(1).click()
     await expect(strip).toBeVisible({ timeout: 1000 })
@@ -433,7 +435,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   // Before the page hydrates, the poster has no Já vi yet.
   await expect(async () => {
     await poster.getByRole('button', { name: /^Já vi/ }).click()
-    await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
       timeout: 1000,
     })
   }).toPass()
@@ -483,7 +485,7 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
 
   await expect(async () => {
     await vila.getByRole('button', { name: /^Já vi/ }).click()
-    await expect(page.getByRole('group', { name: /^Nota de / })).toBeVisible({
+    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
       timeout: 1000,
     })
   }).toPass()
