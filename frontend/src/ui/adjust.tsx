@@ -17,10 +17,9 @@ import { ADJUST } from './adjust.copy'
 import { FilterFields } from './ds/filter-fields'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET } from './ds/filter-sheet.copy'
-import type { FilterState } from './ds/filter-state'
+import { clearGroup, type FilterState } from './ds/filter-state'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
-import { chosenDecades, withDecades, type DecadeBinding } from './decade-choice'
 import { listGroups } from './list-filter-groups'
 import { useLearned } from './list-filters'
 
@@ -141,9 +140,24 @@ export function useRequestFilters({
     form.current = node?.closest('form') ?? null
   }, [])
   const all = namedGroups(lists ? listGroups(lists, state, learned) : [], moods)
+  // What the last change left, before the redraw: two groups cleared in
+  // one tap (a step's "Tanto faz") build on each other.
+  const latest = useRef(state)
+  useEffect(() => {
+    latest.current = state
+  }, [state])
   const apply = (next: FilterState) => {
+    latest.current = next
     setState(next)
     if (form.current !== null) onChange?.(formDataWith(form.current, next))
+  }
+  /** Takes the values of `groups` out; nothing when none is on. */
+  const clear = (groups: readonly string[]) => {
+    const next = groups.reduce(
+      (filters, group) => clearGroup(filters, group),
+      latest.current,
+    )
+    if (groups.some((group) => latest.current[group] !== undefined)) apply(next)
   }
   // The hidden fields come with the hydration: the form's data is read
   // again once they are there, or the summary misses what a link asked.
@@ -155,16 +169,12 @@ export function useRequestFilters({
     if (live && lists && form.current !== null)
       changed.current?.(new FormData(form.current))
   }, [live, lists])
-  const decades: DecadeBinding = {
-    chosen: chosenDecades(state),
-    choose: (chosen) => apply(withDecades(state, chosen)),
-  }
   const fields = (
     <div ref={attach} className="contents">
       {(live || !lists) && <Hidden state={state} />}
     </div>
   )
-  return { state, all, apply, learn, live, decades, fields }
+  return { state, all, apply, clear, learn, live, fields }
 }
 
 export type RequestFilters = ReturnType<typeof useRequestFilters>
@@ -187,6 +197,15 @@ export function FilterGroups({
     )
   return (
     <div className="flex flex-col">
+      {/* A step's "Tanto faz" presses it (#1556): its groups go back to
+          tanto faz with the step's other fields. */}
+      <button
+        type="button"
+        hidden
+        tabIndex={-1}
+        data-step-any=""
+        onClick={() => filters.clear(groups.map((group) => group.id))}
+      />
       <p className="mb-2 text-caption text-fg-2">{FILTER_SHEET.hint}</p>
       {groups.map((group) => (
         <FilterGroupSection

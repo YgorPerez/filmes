@@ -17,7 +17,7 @@ export const SEED_GRID = {
   remove: (label: string) => `Desmarcar ${label}`,
   /** Under a tile no Presente has seen: "novo pra você" when she is
    * alone (#966). */
-  newTo: (solo: boolean) => (solo ? 'novo pra você' : 'novo pra vocês'),
+  newTo: (solo: boolean) => (solo ? 'Novo pra você' : 'Novo pra vocês'),
   full: (max: number) =>
     `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
   noAttendees: 'Marque quem vai assistir para ver os filmes.',
