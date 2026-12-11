@@ -115,9 +115,12 @@ export const FiltersOpen: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText('Gênero: Drama')).toBeVisible()
+    // Já vi is the toggle triplo in the row (#1543).
     await expect(
-      page.getByText('Não vi', { selector: 'summary span' }),
-    ).toBeVisible()
+      within(page.getByRole('group', { name: 'Já vi' })).getByRole('link', {
+        name: 'Não vi',
+      }),
+    ).toHaveAttribute('aria-current', 'true')
     await userEvent.click(page.getByText('Mais filtros'))
     const form = page.getByRole('search', { name: 'Filtros' })
     await expect(form).toBeVisible()
