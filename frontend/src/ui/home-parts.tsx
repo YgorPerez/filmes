@@ -474,9 +474,7 @@ function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
           <input type="hidden" name="passo" value={step} />
           <button
             type="submit"
-            aria-label={
-              skipping ? undefined : guide.skipLabel(name)
-            }
+            aria-label={skipping ? undefined : guide.skipLabel(name)}
             disabled={skipping}
             className={buttonVariants({ variant: 'link', className: 'px-sm' })}
           >
