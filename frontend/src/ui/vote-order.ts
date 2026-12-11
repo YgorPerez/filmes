@@ -92,7 +92,7 @@ export function useOrder({
   const byId = new Map(
     yesFilmsOf(deck, films, votes, standingIds, undone).map((f) => [f.id, f]),
   )
-  const ids = startingOrder([...byId.keys()], dragged ?? deck.ranking ?? [])
+  const ids = startingOrder([...byId.keys()], dragged ?? [])
   const yesFilms = ids.flatMap((id) => byId.get(id) ?? [])
   // The live region says the step she is on: the recap's count stayed
   // over her Ordem (#967).

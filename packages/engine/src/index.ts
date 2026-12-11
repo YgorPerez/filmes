@@ -385,9 +385,7 @@ export {
 } from './sessions/delete.ts'
 export { sessionOrder } from './sessions/order.ts'
 export {
-  appPick,
   currentVersion,
-  engineOrder,
   filmsInBody,
   fullLine,
   isOpen,
@@ -626,13 +624,19 @@ export {
 export {
   castVotes,
   matchWaitsOn,
+  mostYes,
+  nextDeck,
+  turnDone,
+  turnSize,
   votedBy,
+  votingRanOut,
   latestVotes,
-  latestRanking,
   newSinceVote,
   sessionVoters,
   type CastVotes,
   type CastVotesRequest,
+  type DealtFilm,
+  type TurnAnswers,
   type VoteValue,
 } from './sessions/votes.ts'
 export { dueNotifications } from './notifications/due.ts'

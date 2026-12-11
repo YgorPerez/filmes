@@ -187,40 +187,28 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
     expect(brunos?.films.map((f) => f.id)).toEqual(now)
     expect(brunos?.films.some((f) => f.new)).toBe(false)
 
-    // His Ordem (#379) goes in `ordem`, in order, and moves the films. A
-    // yes on a, hers too, would be the match (#1511): he leaves it out.
+    // His yes on c and the newcomer moves nothing: there is no Ordem
+    // (#1529), and no redo. A yes on a, hers too, would be the match
+    // (#1511): he leaves it out.
     const newcomer = now?.find((film) => film !== a && film !== c)
     expect((await deck('bruno'))?.films.find((f) => f.id === a)?.match).toBe(
       true,
     )
-    const ranked = [c, newcomer]
-      .map((film) => `sim=${film}&ordem=${film}`)
-      .join('&')
-    const yes = await post(as('bruno'), `versao=2&${ranked}`, {
+    const his = [c, newcomer].map((film) => `sim=${film}`).join('&')
+    const yes = await post(as('bruno'), `versao=2&${his}`, {
       origin: ORIGIN,
     })
     expect(
       new URL(yes.headers.get('location') ?? '', ORIGIN).searchParams.get(
         'feito',
       ),
-    ).toBe('atualizada')
-    // a has her yes, after his list's middle (#1075).
-    expect(await films()).toEqual([c, a, newcomer])
-    expect((await deck('bruno'))?.version).toBe(3)
-    expect((await deck('bruno'))?.ranking).toEqual([c, newcomer])
-    expect((await deck('iara'))?.ranking).toBeUndefined()
-
-    const repeated = await post(as('bruno'), `versao=3&${ranked}`)
-    expect(
-      new URL(repeated.headers.get('location') ?? '', ORIGIN).searchParams.get(
-        'feito',
-      ),
     ).toBe('votado')
-    expect((await deck('bruno'))?.version).toBe(3)
+    expect(await films()).toEqual(now)
+    expect((await deck('bruno'))?.version).toBe(2)
 
     // His yes on a, hers too, is the match (#1511): the Votos close on it,
     // and the post goes back to the link's list.
-    const matched = await post(as('bruno'), `versao=3&sim=${a}`, {
+    const matched = await post(as('bruno'), `versao=2&sim=${a}`, {
       origin: ORIGIN,
     })
     expect(
