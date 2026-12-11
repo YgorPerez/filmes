@@ -136,7 +136,8 @@ const collectionParts = (found: ReadonlyArray<readonly [string, Extras]>) =>
     ]
     const parts = yield* Effect.forEach(
       ids,
-      (id) => Effect.map(tmdb.collectionParts(id), (films) => [id, films] as const),
+      (id) =>
+        Effect.map(tmdb.collectionParts(id), (films) => [id, films] as const),
       { concurrency: ON_DEMAND_CONCURRENCY },
     )
     return new Map(parts)
