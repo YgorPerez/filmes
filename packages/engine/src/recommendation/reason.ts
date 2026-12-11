@@ -42,6 +42,10 @@ const HIGH = String.raw`como \d+ (?:filmes?|séries?|títulos?) a que deu nota a
 // A Nota under 8 of 10 that her percentile reads for her says so after the
 // film (`OWN_SCALE_TEXT`, #272), and its share says it whole.
 const OWN = String.raw`(?:, uma das notas mais altas que dá)?`
+const SEED_LINK_WORDS =
+  'também (?:de|escrito por|com fotografia de|produzido por|criada por|com|da série)|da mesma coleção'
+const NODE_LINK_WORDS =
+  'dirigido por|escrito por|da série|da coleção|do gênero|com fotografia de|produzido por|criada por'
 
 /** Each wording and what it is about, the more specific first. */
 const READINGS: ReadonlyArray<readonly [RegExp, ReasonKind]> = [
@@ -58,17 +62,11 @@ const READINGS: ReadonlyArray<readonly [RegExp, ReasonKind]> = [
   ],
   [/^[\d.]+ pessoas de gosto parecido deram /u, 'taste'],
   [
-    new RegExp(
-      String.raw`^${SEED} .+, também (?:de|escrito por|com fotografia de|produzido por|criada por|com|da série) (.+)$`,
-      'u',
-    ),
+    new RegExp(String.raw`^${SEED} .+, (?:${SEED_LINK_WORDS}) (.+)$`, 'u'),
     'entity',
   ],
   [
-    new RegExp(
-      String.raw`^(?:dirigido por|escrito por|da série|do gênero|com fotografia de|produzido por|criada por) (.+?), ${HIGH}`,
-      'u',
-    ),
+    new RegExp(String.raw`^(?:${NODE_LINK_WORDS}) (.+?), ${HIGH}`, 'u'),
     'entity',
   ],
   [new RegExp(String.raw`^com (.+?) no elenco, ${HIGH}`, 'u'), 'entity'],
@@ -97,6 +95,7 @@ export type ReasonLink =
   | 'stated'
   | 'director'
   | 'series'
+  | 'tmdbCollection'
   | 'creator'
   | 'writer'
   | 'cast'
@@ -112,12 +111,14 @@ const SEED_LINK: Readonly<Record<string, ReasonLink>> = {
   'criada por': 'creator',
   com: 'cast',
   'da série': 'series',
+  'da mesma coleção': 'tmdbCollection',
 }
 
 const NODE_LINK: Readonly<Record<string, ReasonLink>> = {
   'dirigido por': 'director',
   'escrito por': 'writer',
   'da série': 'series',
+  'da coleção': 'tmdbCollection',
   'do gênero': 'genre',
   'com fotografia de': 'cinematography',
   'produzido por': 'producer',
@@ -125,11 +126,11 @@ const NODE_LINK: Readonly<Record<string, ReasonLink>> = {
 }
 
 const SEED_LINE = new RegExp(
-  String.raw`^${SEED} (.+?)${OWN}, também (de|escrito por|com fotografia de|produzido por|criada por|com|da série) .+$`,
+  String.raw`^${SEED} (.+?)${OWN}, (${SEED_LINK_WORDS}) .+$`,
   'u',
 )
 const NODE_LINE = new RegExp(
-  String.raw`^(dirigido por|escrito por|da série|do gênero|com fotografia de|produzido por|criada por) .+?, ${HIGH}`,
+  String.raw`^(${NODE_LINK_WORDS}) .+?, ${HIGH}`,
   'u',
 )
 const CAST_LINE = new RegExp(String.raw`^com .+? no elenco, ${HIGH}`, 'u')
@@ -143,7 +144,7 @@ export const readLink = (
   if (STATED_LINE.test(text)) return { link: 'stated' }
   const seed = SEED_LINE.exec(text)
   if (seed !== null) {
-    const link = SEED_LINK[seed[2] ?? '']
+    const link = SEED_LINK[(seed[2] ?? '').replace('também ', '')]
     return link === undefined ? null : { link, seed: seed[1] ?? '' }
   }
   const node = NODE_LINE.exec(text)
