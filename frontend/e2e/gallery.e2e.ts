@@ -377,10 +377,16 @@ test('the rating mode asks before a tab takes the draft away', async ({
     await buttons.nth(1).click()
     await expect(strip).toBeVisible({ timeout: 1000 })
   }).toPass()
-  const before = await page.evaluate(() => window.scrollY)
+  // The poster stays where it was on the screen (#968). The page's own
+  // scroll may change: the count above the grid moves into the bar with
+  // the first Nota of the draft (#1558), and the browser's scroll
+  // anchoring keeps the posters in place.
+  const before = (await buttons.nth(1).boundingBox())?.y ?? 0
   await strip.getByRole('button', { name: 'Nota 8' }).click()
   await expect(buttons.nth(1)).toHaveAccessibleName(/, Já vi · 8 de 10$/)
-  expect(await page.evaluate(() => window.scrollY)).toBe(before)
+  expect(
+    Math.abs(((await buttons.nth(1).boundingBox())?.y ?? 0) - before),
+  ).toBeLessThan(2)
   await expect(buttons.nth(1)).toContainText(/\S/)
   await expect(
     page.getByText(
