@@ -1493,8 +1493,21 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
   browser,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one Session per project')
-  await asSharedGuest({ page, browser }, info, async (participant, guest) => {
-    const first = deckTitle(guest.titles[0])
+  const { person: guest } = await guestOf(info)
+  // Films of Helena Prado's (Q9000001): the plain request's films have no
+  // director nor cast in the fixture, so their sheets have no name to tap.
+  const opened = await openAsBruno({
+    attendees: ['dono', guest],
+    count: 3,
+    withPeople: ['Q9000001'],
+  })
+  const href = await brunoSharesWith(
+    page,
+    `/sessoes/${opened.session.id}`,
+    guest,
+  )
+  await asParticipant(browser, href, async (participant) => {
+    const first = deckTitle(opened.films[0]?.title)
     await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
     await pastTutorial(participant)
     const sheet = participant.getByRole('dialog', { name: 'Filme' })
