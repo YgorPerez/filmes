@@ -9,7 +9,7 @@ import type { BillboardPerson } from '@filmes/engine'
 import type { VoteDeck } from '#/platform/session-votes'
 import { buttonVariants } from './session-actions'
 import { KitIcon as Icon } from './kit/icon'
-import { FilmSheet } from './film-sheet'
+import { SessionFilmSheet } from './session-film-sheet'
 import { NeverAgainButton } from './never-again'
 import { FilmCover } from './session-marks'
 import type { Undone } from './vote-order'
@@ -126,25 +126,20 @@ export function VoteRanking({
       </ol>
       <RankFoot sending={sending} back={back} />
       {sheet && (
-        <FilmSheet
-          film={{
-            id: sheet.id,
-            title: sheet.title,
-            originalTitle: sheet.card?.originalTitle ?? null,
-            poster: sheet.card?.poster ?? null,
-            details: sheet.card?.details ?? null,
-          }}
-          sheet={sheet.sheet}
-          people={people}
+        <SessionFilmSheet
+          id={sheet.id}
+          presentes={{ people, sheet: sheet.sheet }}
+          own={false}
           onClose={() => setOpen(null)}
-        >
-          <RankSheetActions
-            drop={(to) => {
-              setOpen(null)
-              drop(sheet.id, to)
-            }}
-          />
-        </FilmSheet>
+          actions={
+            <RankSheetActions
+              drop={(to) => {
+                setOpen(null)
+                drop(sheet.id, to)
+              }}
+            />
+          }
+        />
       )}
     </>
   )
@@ -271,11 +266,11 @@ function RankFoot({ sending, back }: { sending: boolean; back: () => void }) {
   )
 }
 
-/** The foot of a film's sheet in the Ordem: a Não, which is the swipe's
- * não, and her Nunca mais (#400). */
+/** The top of a film's sheet in the Ordem (#1534): a Não, which is the
+ * swipe's não, and her Nunca mais (#400). */
 function RankSheetActions({ drop }: { drop: (to: Undone) => void }) {
   return (
-    <div className="sticky bottom-0 flex flex-col gap-xs rounded-md bg-raised py-md">
+    <div className="flex flex-col gap-xs rounded-md bg-raised py-md">
       <button
         type="button"
         onClick={() => drop('no')}
