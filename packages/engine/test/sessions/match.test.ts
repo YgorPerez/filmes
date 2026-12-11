@@ -99,7 +99,9 @@ describe('the match', () => {
     )
     expect(late.output).toMatchObject({ error: { reason: 'votes_closed' } })
   })
+})
 
+describe('the match, alone or confirmed', () => {
   test('alone, her first yes is the match', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture, ['dono'])
@@ -124,7 +126,9 @@ describe('the match', () => {
       match: true,
     })
   })
+})
 
+describe('undoing the match', () => {
   test('a Dono undoes the match: the Votos open, and that film is never a match again', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)

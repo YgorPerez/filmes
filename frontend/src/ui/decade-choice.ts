@@ -39,8 +39,9 @@ export function withDecades(
   state: ListState,
   decades: readonly number[],
 ): ListState {
+  const chosen = new Set(decades)
   const kept = Object.entries(state.decades ?? {}).filter(
-    ([value, side]) => side === 'exclude' && !decades.includes(Number(value)),
+    ([value, side]) => side === 'exclude' && !chosen.has(Number(value)),
   )
   const next = Object.fromEntries([
     ...kept,

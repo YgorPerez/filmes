@@ -98,7 +98,9 @@ describe('Todos toparam', () => {
 
     expect(await allYes(fixture, id)).toEqual([])
   })
+})
 
+describe('Todos toparam, confirmed', () => {
   test('confirmed: the Votos closed, none shows', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)
