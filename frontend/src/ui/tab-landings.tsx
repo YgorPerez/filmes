@@ -4,6 +4,7 @@ import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import { buttonClass } from './ds/button-class'
 import { LinkList } from './ds/link-list'
 import { InstallRow } from './install-row'
+import { CREDITS_PATH } from './kit/site-footer'
 import { TAB_LANDINGS } from './tab-landings.copy'
 
 // The tab landings (#987, map #985): Amigos and Você open on the
@@ -155,7 +156,8 @@ function PlacesRow({
 /** Você, the one menu of her own places (#1419): her name and e-mail,
  * her taste (one door, Meu gosto, which holds Notas and Importar, #1456),
  * her record, her account and devices (with "Instalar o app"
- * on a phone's browser, #1302), Operações for an admin, and Sair. Each
+ * on a phone's browser, #1302), Operações for an admin, the sources'
+ * credits (#1537), and Sair. Each
  * place once (#1230): what lives in Meu gosto (Programas, Como o app
  * escolhe, Importar, the queue, the Trakt) is reached from there, and
  * Meu gosto has no row of Você's (its Diário, Estatísticas, Dados and
@@ -219,7 +221,8 @@ export function YouLanding({
   )
 }
 
-/** Her account and devices, and Operações for an admin. */
+/** Her account and devices, Operações for an admin, and the sources'
+ * credits, last (#1537). */
 const settingsLinks = (admin: boolean, pushFailing: boolean) => [
   { href: MY_DATA_PAGE, ...you.data },
   { href: `${ACCOUNT_PAGE}#avisos`, ...you.notifications },
@@ -233,6 +236,7 @@ const settingsLinks = (admin: boolean, pushFailing: boolean) => [
         },
       ]
     : []),
+  { href: CREDITS_PATH, ...you.credits },
 ]
 
 function Logout() {
