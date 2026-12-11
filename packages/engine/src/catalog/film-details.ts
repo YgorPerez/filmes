@@ -15,7 +15,7 @@ import {
   GENOME_MIN_RELEVANCE,
   MOVIELENS_TAG_MIN_USERS,
 } from '../evidence/ruler.ts'
-import { Tmdb, TMDB_ATTRIBUTION, type Extras } from '../sources/Tmdb.ts'
+import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -26,7 +26,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
 import { tagLabels, type TagLabels } from './tag-labels.ts'
-import { storedExtras } from './tmdb-extras.ts'
+import { storedExtras, type FichaExtras } from './tmdb-extras.ts'
 import {
   convertedRatingOf,
   type ChildRating,
@@ -314,7 +314,7 @@ const catalogDetails = (
  * the same folded name (the first one, in the Catálogo's order). */
 const tmdbCast = (
   catalog: ReadonlyArray<DetailEntity>,
-  extras: Extras,
+  extras: FichaExtras,
 ): ReadonlyArray<CastMember> => {
   const byName = new Map<string, DetailEntity>()
   for (const member of catalog) {
@@ -342,7 +342,7 @@ const catalogCast = (
 /** The Catálogo's Ficha with TMDB's extras over it. */
 const withExtras = (
   details: CatalogDetails,
-  extras: Extras | null,
+  extras: FichaExtras | null,
 ): FilmDetails => {
   const cast =
     extras !== null && extras.cast.length > 0
