@@ -26,7 +26,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
 import { tagLabels, type TagLabels } from './tag-labels.ts'
-import { storedExtras, type FichaExtras } from './tmdb-extras.ts'
+import { storedExtras, type FilmDetailsExtras } from './tmdb-extras.ts'
 import {
   convertedRatingOf,
   type ChildRating,
@@ -346,7 +346,7 @@ const catalogDetails = (
  * the same folded name (the first one, in the Catálogo's order). */
 const tmdbCast = (
   catalog: ReadonlyArray<DetailEntity>,
-  extras: FichaExtras,
+  extras: FilmDetailsExtras,
 ): ReadonlyArray<CastMember> => {
   const byName = new Map<string, DetailEntity>()
   for (const member of catalog) {
@@ -374,7 +374,7 @@ const catalogCast = (
 /** The Catálogo's Ficha with TMDB's extras over it. */
 const withExtras = (
   details: CatalogDetails,
-  extras: FichaExtras | null,
+  extras: FilmDetailsExtras | null,
 ): FilmDetails => {
   const cast =
     extras !== null && extras.cast.length > 0

@@ -6,7 +6,7 @@
 // (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
 // `api_key`, or the v4 read token, sent in the header).
 //
-// Fourteen requests, each one cache entry and one recording file:
+// Fifteen requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -31,6 +31,8 @@
 //                                  films (#1403: keywords, recommendations, collection),
 //                                  with the id the /find gave; an entry cached before
 //                                  #1403, with no `keywords`, is asked again
+//     colecao-<id>                 GET /collection/<id>?language=pt-BR, the films of a
+//                                  Candidato's collection (#1408), asked once per collection
 //     provedores-<id>-BR           GET /movie/<id>/watch/providers, where to watch it,
 //                                  with the same id (`WatchProviders.ts`)
 //     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
@@ -614,6 +616,11 @@ export class Tmdb extends Context.Service<
     readonly staleExtras: (
       tconst: string,
     ) => Effect.Effect<boolean, SourceError, Run>
+    /** The TMDB ids of a collection's films (`parts`), in TMDB's order;
+     * `null` with no answer. */
+    readonly collectionParts: (
+      id: number,
+    ) => Effect.Effect<ReadonlyArray<number> | null, SourceError, Run>
   }
 >()('@filmes/engine/sources/Tmdb') {
   static readonly layer: Layer.Layer<
@@ -797,6 +804,20 @@ export class Tmdb extends Context.Service<
               ),
             )
           }),
+        collectionParts: (id) =>
+          TMDB_ID.test(String(id))
+            ? Effect.map(
+                ask(POSTERS, `colecao-${id}`, `/collection/${id}`, {
+                  language: 'pt-BR',
+                }),
+                (answer) =>
+                  answer === undefined || !truthy(answer.body)
+                    ? null
+                    : list(field(answer.body, 'parts'))
+                        .map((film) => Number(field(film, 'id')))
+                        .filter((part) => Number.isInteger(part) && part > 0),
+              )
+            : Effect.succeed(null),
         staleExtras: (tconst) =>
           Effect.gen(function* () {
             if (!TCONST.test(tconst)) return false
