@@ -83,6 +83,16 @@ it('marks the films on her lists', () => {
   ).toBeNull()
 })
 
+it('marks a film on a list once, with the bookmark beside Já vi (#1651)', () => {
+  screenWith(answering())
+  const bookmarks = (title: string) =>
+    item(title).querySelectorAll('svg[fill="currentColor"]').length
+
+  expect(bookmarks('Sal & Ferrugem')).toBe(1)
+  expect(bookmarks('Jardim Suspenso')).toBe(1)
+  expect(bookmarks('As Horas Lentas')).toBe(0)
+})
+
 it('puts a film on her list and takes it off, from the bookmark beside Já vi (#1043)', async () => {
   const send = answering({ watchlist: 'filmes' }, { watchlist: null })
   screenWith(send)

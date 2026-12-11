@@ -119,7 +119,8 @@ export const WantToWatchOff: Story = {
   },
 }
 
-/** On her Lista do filmes: the toggle on, and the mark on the poster. */
+/** On her Lista do filmes: the toggle on, its filled bookmark the only
+ * mark of the list (#1651), no seal on the poster. */
 export const WantToWatchOn: Story = {
   args: { list: 'filmes' },
   play: async ({ canvasElement }) => {
