@@ -702,6 +702,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Voto after Hoje é este (#398).
   votes_closed: 'indisponivel',
   votes_open: 'indisponivel',
+  not_a_no: 'indisponivel',
   // Not met on create: a guest joining by the Session's link (#399).
   name_required: 'nome',
   name_too_long: 'nome',

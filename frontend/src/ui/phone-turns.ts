@@ -17,7 +17,12 @@ import type { Vote } from './vote-swipe'
 // - The first turn is the Dono's who holds the phone (the server puts her
 //   first), with no hand-off; anyone else's first turn has one.
 // - Her turn needs at least one sim: with only nãos (or Vis), she goes
-//   again, on more films, with no hand-off (`again`).
+//   again, on a batch of 5 more films, with no hand-off (`again`); a batch
+//   with no sim either asks Nada agradou? (`ask`, #1586), and her request
+//   deals her a fresh turn.
+// - Each não is saved the moment she taps it (#1586: `no` of the step),
+//   her Trocado at once, and Desfazer takes it back (`undoneNo`); the
+//   turn's post carries the rest.
 // - The first film every Presente here said yes to is the match, the
 //   moment the last of them says it; alone, her first sim. It ends the
 //   voting: tonight's film.
@@ -39,6 +44,7 @@ export type TurnsScreen =
   | 'deal'
   | 'handoff'
   | 'cards'
+  | 'ask'
   | 'match'
   | 'most'
   | 'out'
@@ -57,8 +63,8 @@ export type Turns<F extends TurnFilm = TurnFilm> = {
   /** Her turn goes on on more films: her deck before had no sim. */
   again: boolean
   /** What the next deal asks, while `waiting` (or on the `deal`
-   * screen). */
-  ask: { after: string | null; again: boolean }
+   * screen): `batch`, her deck had no sim (#1586). */
+  ask: { after: string | null; again: boolean; batch?: boolean }
   /** Her deck is asked and has not come yet: the hand-off, or her cards
    * loading, show meanwhile (#1584). Absent in turns kept before. */
   waiting?: boolean
@@ -90,7 +96,13 @@ export type Deal<F extends TurnFilm> = {
   tonight: F | null
 }
 
-type Step<F extends TurnFilm> = { turns: Turns<F>; post: TurnPost | null }
+/** A step of the turns: what they become, the turn's post when it ends,
+ * and the film of a não to save now (#1586). */
+type Step<F extends TurnFilm> = {
+  turns: Turns<F>
+  post: TurnPost | null
+  no: string | null
+}
 
 const here = (t: Turns<TurnFilm>) => {
   const away = new Set(t.away)
@@ -156,7 +168,9 @@ export function dealt<F extends TurnFilm>(
     person: deal.person,
     deck: deal.films,
     answers: [],
-    again: deal.person === t.person && t.ask.again,
+    // Only a batch is her turn going on (#1586): after her Nada agradou?
+    // she has a fresh one.
+    again: deal.person === t.person && t.ask.again && t.ask.batch === true,
   }
   // The first turn is on the Dono's phone, in her hands already (the
   // server puts her first); anyone else's has the hand-off (#1584).
@@ -173,7 +187,7 @@ export function dealt<F extends TurnFilm>(
   return { ...turn, screen: 'handoff' }
 }
 
-/** Her answers so far, to send. */
+/** Her answers so far, to send: her nãos went as she tapped them. */
 function postOf<F extends TurnFilm>(t: Turns<F>): TurnPost {
   const of = (vote: Vote) =>
     t.deck.filter((_, i) => t.answers[i] === vote).map((f) => f.id)
@@ -181,7 +195,7 @@ function postOf<F extends TurnFilm>(t: Turns<F>): TurnPost {
     person: t.person ?? '',
     deck: t.deck.map((f) => f.id),
     yes: of('yes'),
-    no: of('no'),
+    no: [],
     like: of('like'),
     dislike: of('dislike'),
     never: of('never'),
@@ -192,21 +206,26 @@ function postOf<F extends TurnFilm>(t: Turns<F>): TurnPost {
 export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   const film = t.deck[t.answers.length]
   if (t.screen !== 'cards' || film === undefined || t.person === null)
-    return { turns: t, post: null }
+    return { turns: t, post: null, no: null }
   const person = t.person
   const turns = { ...t, answers: [...t.answers, vote] }
+  const no = vote === 'no' ? film.id : null
   const others = here(t).filter((p) => p !== person)
   const yes = new Set(film.yes)
   if (vote === 'yes' && others.every((p) => yes.has(p)))
     return {
       turns: { ...turns, screen: 'match', film },
       post: postOf(turns),
+      no,
     }
-  if (turns.answers.length < turns.deck.length) return { turns, post: null }
+  if (turns.answers.length < turns.deck.length) return { turns, post: null, no }
   // Her deck is done: the next turn is dealt after her post is kept, and
   // the phone does not wait for it (#1584). With no sim she goes again,
-  // her cards loading; else the hand-off to the next one here.
+  // her cards loading, on a batch of 5 (#1586); else the hand-off to the
+  // next one here. A batch with no sim either asks what she wants.
   const again = !turns.answers.includes('yes')
+  if (again && t.again)
+    return { turns: { ...turns, screen: 'ask' }, post: postOf(turns), no }
   return {
     turns: {
       ...turns,
@@ -215,12 +234,39 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
       answers: [],
       again,
       screen: again ? 'cards' : 'handoff',
-      ask: { after: person, again },
+      ask: again
+        ? { after: person, again, batch: true }
+        : { after: person, again },
       waiting: true,
     },
     post: postOf(turns),
+    no,
   }
 }
+
+/** The film whose saved não her Desfazer takes back (#1586), or null
+ * when her last answer of this turn is no não. */
+export function undoneNo<F extends TurnFilm>(t: Turns<F>): string | null {
+  const at = t.answers.length - 1
+  return t.screen === 'cards' && !t.waiting && t.answers[at] === 'no'
+    ? (t.deck[at]?.id ?? null)
+    : null
+}
+
+/** Nada agradou? sent (#1586): her fresh turn, her cards loading from the
+ * list her request redid. */
+export const asked = <F extends TurnFilm>(t: Turns<F>): Turns<F> =>
+  t.screen === 'ask'
+    ? {
+        ...t,
+        deck: [],
+        answers: [],
+        again: false,
+        screen: 'cards',
+        ask: { after: t.person, again: true },
+        waiting: true,
+      }
+    : t
 
 /** Desfazer: takes back her last answer of this turn. */
 export function undo<F extends TurnFilm>(t: Turns<F>): Turns<F> {
@@ -253,7 +299,10 @@ export function skip<F extends TurnFilm>(t: Turns<F>): Turns<F> {
 
 /** Whether the voting is still going: "Voltar à votação" reopens it. */
 export const unfinished = (t: Turns<TurnFilm>) =>
-  t.screen === 'deal' || t.screen === 'handoff' || t.screen === 'cards'
+  t.screen === 'deal' ||
+  t.screen === 'handoff' ||
+  t.screen === 'cards' ||
+  t.screen === 'ask'
 
 /** Her cards are asked and not here yet: "Começar" came first. */
 export const loading = (t: Turns<TurnFilm>) =>

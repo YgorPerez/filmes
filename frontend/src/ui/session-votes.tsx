@@ -47,8 +47,16 @@ import {
 import { SwipeTint } from './vote-cue'
 import { SwipeTutorial } from './vote-tutorial'
 import { useTutorial } from './vote-tutorial-pose'
-import { markSwipeTutorial, readVoteDeck } from '#/content/session-link'
+import {
+  markSwipeTutorial,
+  readVoteBatch,
+  readVoteDeck,
+  saveVoteNo,
+} from '#/content/session-link'
 import { refillDeck } from './deck-refill'
+import { useLiveVotes, type LiveVotes } from './vote-live'
+import { VoteAsk } from './vote-ask'
+import { VOTE_ASK } from './vote-ask.copy'
 import { SIDE } from './vote-sides'
 import { BusyLabel } from './kit/busy-label'
 
@@ -229,11 +237,14 @@ function DeckFields({
   films,
   votes,
   rewatch,
+  saved,
 }: {
   version: number
   films: readonly Film[]
   votes: readonly Vote[]
   rewatch: ReadonlySet<string>
+  /** Her nãos the server already has (#1586): not sent again. */
+  saved: ReadonlySet<string>
 }) {
   return (
     <>
@@ -241,14 +252,16 @@ function DeckFields({
       {films.map((f) => (
         <input key={`deck-${f.id}`} type="hidden" name="deck" value={f.id} />
       ))}
-      {votes.map((vote, i) => (
-        <input
-          key={films[i]?.id}
-          type="hidden"
-          name={FIELD[vote]}
-          value={films[i]?.id}
-        />
-      ))}
+      {votes.map((vote, i) =>
+        vote === 'no' && saved.has(films[i]?.id ?? '') ? null : (
+          <input
+            key={films[i]?.id}
+            type="hidden"
+            name={FIELD[vote]}
+            value={films[i]?.id}
+          />
+        ),
+      )}
       {films
         .filter((f, i) => rewatch.has(f.id) && !isSeen(votes[i]))
         .map((f) => (
@@ -1019,6 +1032,9 @@ type VoteCardsProps = {
   /** The link the deck reads again after each card (#1511), to follow
    * the screen; null follows nothing. */
   follow?: LinkSearch | null
+  /** Saves each não at once and deals her batch (#1586); null sends the
+   * nãos with the rest. */
+  live?: LiveVotes<Film> | null
 }
 
 type LinkSearch = { sessao?: string; chave?: string; presente?: string }
@@ -1137,6 +1153,7 @@ export function VoteCards({
   answered = NONE_ANSWERED,
   tutorial = NO_TUTORIAL,
   follow = null,
+  live = null,
 }: VoteCardsProps) {
   const { films, setFilms, voting, step, rewatch } = useDeck(
     deck,
@@ -1153,6 +1170,7 @@ export function VoteCards({
     exit,
   })
   useMatchSend(form, films, votes)
+  const now = useLiveVotes(revote ? null : live, { films, setFilms, votes })
   return (
     <>
       {header?.(step)}
@@ -1173,6 +1191,7 @@ export function VoteCards({
           films={films}
           votes={votes}
           rewatch={rewatch.films}
+          saved={now.saved}
         />
         {film ? (
           <DeckCard
@@ -1187,14 +1206,23 @@ export function VoteCards({
             again={again}
             tutorial={tutorial}
           />
+        ) : now.dealing ? (
+          <p role="status" className="text-caption">
+            {VOTE_ASK.dealing}
+          </p>
         ) : (
-          <AfterCards
-            films={films}
-            voting={voting}
-            sending={sending}
-            revote={revote}
-            rewatch={rewatch.films}
-          />
+          <>
+            {now.asking && (
+              <VoteAsk moods={deck.moods ?? []} sending={sending} />
+            )}
+            <AfterCards
+              films={films}
+              voting={voting}
+              sending={sending}
+              revote={revote}
+              rewatch={rewatch.films}
+            />
+          </>
         )}
       </form>
     </>
@@ -2005,6 +2033,27 @@ function useTutorialDone(link: {
   }
 }
 
+/** Each não saved at once on the Link, and her batch from the list they
+ * rebuilt (#1586). */
+function linkLive(link: LinkSearch): LiveVotes<Film> {
+  return {
+    no: (film) =>
+      saveVoteNo({ data: { ...link, film } }).then(
+        (answer) => answer.ok,
+        () => false,
+      ),
+    undo: (film) =>
+      saveVoteNo({ data: { ...link, film, undo: true } }).then(
+        (answer) => (answer.ok ? answer.replacements : null),
+        () => null,
+      ),
+    round: () =>
+      readVoteBatch({ data: link }).then((fresh) =>
+        fresh && !fresh.closed ? fresh.round : [],
+      ),
+  }
+}
+
 /** The swipe's page under the chosen Presente's name: what the last post
  * did, and the deck, or the night's list once she voted on every film or
  * just sent her Votos. */
@@ -2084,6 +2133,7 @@ export function VoteScreen({
                 done: tutorial.done,
               }}
               follow={link}
+              live={linkLive(link)}
             />
           )}
           {screen === 'results' && deck && (

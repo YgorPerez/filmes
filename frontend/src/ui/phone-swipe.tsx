@@ -19,6 +19,7 @@ import { openStorage } from './billboard-marks'
 import { saveVoting } from './phone-ask'
 import {
   answer,
+  asked,
   asking,
   begin,
   dealt,
@@ -26,6 +27,7 @@ import {
   startTurns,
   together,
   undo,
+  undoneNo,
   unfinished,
   loading,
   type TurnPost,
@@ -34,6 +36,7 @@ import {
 import { WatchProvidersBlock } from './watch-providers'
 import type { KeptPhone, SavedTurns } from './phone-saved'
 import type { Vote } from './vote-swipe'
+import { VoteAsk } from './vote-ask'
 
 // The same-phone swipe (#1482, #1530): the Session's Votar opens it over
 // the Cartaz, and the Dono's phone goes around the sofa, one Presente at a
@@ -53,6 +56,29 @@ import type { Vote } from './vote-swipe'
 // a film's sheet leads to `/nome/<QID>`, and Back comes to the same card
 // with its sheet open (#1534).
 
+/** What the phone posts: a turn's answers, a não the moment she taps it
+ * (#1586), its Desfazer (`undo`), or her Nada agradou? (`moods`,
+ * `request`). */
+export type PhonePost = TurnPost & {
+  rewatch: string[]
+  undo?: string
+  moods?: string[]
+  request?: string
+}
+
+/** A post with nothing but `extra`, for `person`. */
+const bare = (person: string, extra: Partial<PhonePost>): PhonePost => ({
+  person,
+  deck: [],
+  yes: [],
+  no: [],
+  like: [],
+  dislike: [],
+  never: [],
+  rewatch: [],
+  ...extra,
+})
+
 type PhoneSwipeProps = {
   session: string
   /** The turns kept when the flow was left: it opens on them. */
@@ -60,7 +86,7 @@ type PhoneSwipeProps = {
   /** The next turn, after whose turn came before. */
   deal: (ask: DealAsk) => Promise<PhoneDeal | null>
   /** Sends one Presente's answers; false when they were not kept. */
-  send: (post: TurnPost & { rewatch: string[] }) => Promise<boolean>
+  send: (post: PhonePost) => Promise<boolean>
   /** Makes the match tonight's film, when the turns' Votos did not (one
    * Presente away holds the engine's match back), or the film with the
    * most sins once the films ran out. */
@@ -113,7 +139,7 @@ function useDeal(
 ) {
   // The turn asked for: a new one asks again; null while none is asked.
   // The hand-off shows meanwhile: nobody waits for it (#1584).
-  const asked = asking(turns)
+  const key = asking(turns)
     ? `${turns.ask.after}:${turns.ask.again}:${turns.away.join(',')}`
     : null
   const ask = useEffectEvent((on: () => boolean) => {
@@ -123,6 +149,7 @@ function useDeal(
           after: turns.ask.after,
           again: turns.ask.again,
           away: turns.away,
+          ...(turns.ask.batch && { batch: true }),
         }),
       )
       .catch(() => null)
@@ -131,13 +158,13 @@ function useDeal(
       })
   })
   useEffect(() => {
-    if (asked === null) return
+    if (key === null) return
     let on = true
     ask(() => on)
     return () => {
       on = false
     }
-  }, [asked])
+  }, [key])
 }
 
 /** Keeps the turns in this browser while the voting goes on, and forgets
@@ -170,9 +197,13 @@ function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
   const [rewatch, setRewatch] = useState<ReadonlySet<string>>(
     () => new Set(resume?.rewatch),
   )
+  const [moods, setMoods] = useState<readonly string[]>([])
   const posts = usePosts(send)
-  const apply = (step: { turns: Turns<PhoneFilm>; post: TurnPost | null }) => {
+  const apply = (step: ReturnType<typeof answer<PhoneFilm>>) => {
     setTurns(step.turns)
+    // Her não, saved at once (#1586), before the turn's post.
+    if (step.no && step.turns.person)
+      posts.post(bare(step.turns.person, { no: [step.no] }))
     if (step.post) {
       const { person, yes } = step.post
       posts.post({
@@ -183,6 +214,7 @@ function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
   }
   useDeal(turns, posts.settled, deal, (next) => {
     if (next) setMeta({ people: next.people, voters: next.turns })
+    if (next?.moods) setMoods(next.moods)
     setTurns((t) =>
       dealt(
         t.people.length === 0 && next
@@ -193,7 +225,7 @@ function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
     )
   })
   useKeepTurns(session, turns, rewatch, meta)
-  return { turns, setTurns, meta, rewatch, setRewatch, posts, apply }
+  return { turns, setTurns, meta, rewatch, setRewatch, posts, apply, moods }
 }
 
 type PhoneState = ReturnType<typeof usePhoneTurns>
@@ -253,6 +285,17 @@ function PhoneScreen({
           status={status}
         />
       )
+    case 'ask':
+      return (
+        <Ask
+          moods={state.moods}
+          send={(request) => {
+            if (turns.person) posts.post(bare(turns.person, request))
+            setTurns(asked)
+          }}
+          close={close}
+        />
+      )
     case 'deal':
       return <PhoneLoading close={close} />
     case 'out':
@@ -279,6 +322,39 @@ function CardsLoading({
     >
       <ToCartaz close={close} />
     </Between>
+  )
+}
+
+/** Nada agradou? (#1586): her deck and her batch had no sim. */
+function Ask({
+  moods,
+  send,
+  close,
+}: {
+  moods: readonly string[]
+  send: (request: { moods: string[]; request: string }) => void
+  close: () => void
+}) {
+  return (
+    <PhoneDialog>
+      <form
+        className="flex w-full flex-col gap-lg text-left"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const form = new FormData(event.currentTarget)
+          const words = form.get('pedido')
+          send({
+            moods: form
+              .getAll('pedir-clima')
+              .filter((v): v is string => typeof v === 'string'),
+            request: typeof words === 'string' ? words : '',
+          })
+        }}
+      >
+        <VoteAsk moods={moods} />
+      </form>
+      <ToCartaz close={close} />
+    </PhoneDialog>
   )
 }
 
@@ -357,7 +433,16 @@ function PhoneCards({
       people={meta.people}
       heading={heading}
       cast={(vote: Vote) => apply(answer(turns, vote))}
-      back={at > 0 ? () => setTurns(undo) : null}
+      back={
+        at > 0
+          ? () => {
+              // Desfazer on a saved não takes it back (#1586).
+              const film = undoneNo(turns)
+              setTurns(undo)
+              if (film) state.posts.post(bare(voter.person, { undo: film }))
+            }
+          : null
+      }
       exit={cartaz}
       close={close}
       // The phone keeps her answers until the match ("Voltar à votação"),
