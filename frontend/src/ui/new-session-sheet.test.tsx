@@ -49,7 +49,9 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       ok: { withPeople: ['Q9000001'] },
     })
   })
+})
 
+describe('the Nova Sessão form, the filter sheet (#989), second part', () => {
   it('posts Só de and Nada de a Clima and the list filters, each included or excluded', async () => {
     const { user, form } = show()
     await onSheet(user, [
@@ -102,7 +104,9 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       },
     })
   })
+})
 
+describe('the Nova Sessão form, the filter sheet (#989), third part', () => {
   it('starts with what a draft asked, Nada de a Clima excluded', async () => {
     render(
       <NewSession

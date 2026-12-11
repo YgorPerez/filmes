@@ -47,7 +47,9 @@ describe('ViewerPart', () => {
     )
     expect(viewerPart()).toBeNull()
   })
+})
 
+describe('ViewerPart, second part', () => {
   it('counts every rated film of the role, in the plural', () => {
     const director = NAME_PAGE_SAMPLE.roles[0]!
     render(

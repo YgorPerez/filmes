@@ -120,7 +120,9 @@ describe('the server functions’ input', () => {
       seedGridParams({ attendees: ['bruno'], filters: { genres: ['<x>'] } }),
     ).toThrow('bad list')
   })
+})
 
+describe('the server functions’ input, second part', () => {
   it('takes slugs and IMDb ids, at most 5 picks', () => {
     expect(seedGridParams({ attendees: ['bruno', 'iara'] })).toEqual({
       attendees: ['bruno', 'iara'],

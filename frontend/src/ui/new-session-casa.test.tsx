@@ -120,7 +120,9 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
       ok: { minDuration: 90, maxDuration: 120 },
     })
   })
+})
 
+describe('the bar by Recomendar (#272), the Restrições, second part', () => {
   it('fills the maximum from a chip, with no typing (#1043)', async () => {
     const { user, form } = show()
     await goTo(user, 'tempo')
@@ -162,7 +164,9 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     expect(minimum.closest('dialog')).toBeNull()
     expect(minimum.closest('#passo-tempo')).toBeTruthy()
   })
+})
 
+describe('the bar by Recomendar (#272), the Restrições, third part', () => {
   it('opens the minutes field in place from "outra" (#1157)', async () => {
     const { user, form } = show()
     await goTo(user, 'tempo')
@@ -266,7 +270,9 @@ describe('Só o que temos (#500)', () => {
     await goTo(user, 'resumo')
     expect(night()).toContain('só no que vocês têm')
   })
+})
 
+describe('Só o que temos (#500), second part', () => {
   it('with no Casa, posts the services marked for this Session', async () => {
     render(<NewSession options={{ ...OPTIONS, services: OFFERED }} />)
     const form = screen.getByRole('form', { name: SESSIONS.form.label })
@@ -306,7 +312,9 @@ describe('Só o que temos (#500)', () => {
       screen.getByRole('button', { name: /^Onde: Tanto faz\./u }),
     ).toBeTruthy()
   })
+})
 
+describe('Só o que temos (#500), third part', () => {
   it('opens on Só o que temos for a Casa whose Padrões have it (#1581)', async () => {
     render(
       <NewSession
@@ -393,7 +401,9 @@ describe('a Casa’s chip (#1578)', () => {
       vi.unstubAllGlobals()
     }
   })
+})
 
+describe('a Casa’s chip (#1578), second part', () => {
   it('turns Onde to Só o que temos with the Casa’s Serviços when its Padrões have it, as the server did (#1581)', async () => {
     const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
     vi.stubGlobal('fetch', sent)

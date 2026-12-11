@@ -569,7 +569,9 @@ describe('“Ler” in sessionRequestAction', () => {
       },
     })
   })
+})
 
+describe('“Ler” in sessionRequestAction, second part', () => {
   it('keeps the Parecido “Usar” took, and adds the one the sentence names', async () => {
     const { draft } = await readForm(useFixture(), [
       ...BASIC,

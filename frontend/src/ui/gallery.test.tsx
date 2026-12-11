@@ -433,7 +433,9 @@ describe('Explorar (#1478)', () => {
         .getAttribute('href'),
     ).toBe('/explorar?q=horas')
   })
+})
 
+describe('Explorar (#1478), second part', () => {
   it('opens a quick chip’s menu of links and the order beside the count', async () => {
     const onSearch = vi.fn<(next: GallerySearch, replace?: boolean) => void>()
     render(<GalleryScreen gallery={GALLERY} search={{}} onSearch={onSearch} />)

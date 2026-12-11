@@ -175,7 +175,9 @@ describe('the head’s ⋯ (#272, #1509, #1533)', () => {
     expect(key.open).toBe(true)
     expect(within(key).getByText(BILLBOARD.legendLead)).toBeTruthy()
   })
+})
 
+describe('the head’s ⋯ (#272, #1509, #1533), second part', () => {
   it('closes on Fechar', async () => {
     const user = userEvent.setup()
     render(<SessionScreen page={PAGE} />)
@@ -375,7 +377,9 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
       within(dialog).getByRole('button', { name: 'Compartilhar' }).textContent,
     ).toContain('Copiado')
   })
+})
 
+describe('a Session’s page, the marks and the Link da Sessão, second part', () => {
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
     const voteLink = '/participar/votar?sessao=x&chave=y&presente=bruno'
     render(<SessionScreen page={{ ...PAGE, voteLink }} />)
@@ -866,7 +870,9 @@ describe('a Session’s page, an acrescentar only noted and a told Session', () 
     expect(screen.queryByText(/^Refeito:/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
   })
+})
 
+describe('a Session’s page, an acrescentar only noted and a told Session, second part', () => {
   it('opens a told Session with the tape given back, and folds the shelf', () => {
     render(
       <SessionScreen
@@ -976,7 +982,9 @@ describe('a Session’s page, a told Session', () => {
       screen.getByText('Gravado: As Horas Lentas, com a nota de cada um.'),
     ).toBeTruthy()
   })
+})
 
+describe('a Session’s page, a told Session, second part', () => {
   it('a told Session with its Reações: each one on the tape, the rest of the shelf folded', () => {
     render(
       <SessionScreen
@@ -1024,7 +1032,9 @@ describe('a Session’s page, a told Session', () => {
       screen.queryByRole('link', { name: SESSIONS.session.diary }),
     ).toBeNull()
   })
+})
 
+describe('a Session’s page, a told Session, third part', () => {
   it('says Contar, not Corrigir, over a Feedback only Como foi wrote (#1076)', () => {
     const told = (partial: boolean) =>
       render(
@@ -1129,7 +1139,9 @@ describe('a Session’s page, the reading and refusals', () => {
     expect(href.pathname).toBe(`/sessoes/${PAGE.session.id}/pedido`)
     expect(href.searchParams.getAll('filtro')).toEqual(['nada de animação'])
   })
+})
 
+describe('a Session’s page, the reading and refusals, second part', () => {
   it('an exclusion it understood, and nothing else, applies in one tap: no Enviar assim (#1411)', () => {
     render(
       <SessionScreen
@@ -1155,7 +1167,9 @@ describe('a Session’s page, the reading and refusals', () => {
       }),
     ).toBeNull()
   })
+})
 
+describe('a Session’s page, the reading and refusals, third part', () => {
   it('the exclusion it read leaves the address and goes once she types new words (#1449)', () => {
     window.history.replaceState(
       null,
