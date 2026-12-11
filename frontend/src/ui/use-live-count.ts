@@ -28,16 +28,8 @@ export function countBodyOf(data: FormData): string {
 /** A failure reads as a count the engine could not give. */
 const FAILED: RequestCount = { total: null, uncounted: [], narrowing: [] }
 
-/** The server's count of `body`. */
-async function askCount(
-  body: string,
-  signal: AbortSignal,
-): Promise<RequestCount> {
-  const response = await fetch(COUNT_PATH, {
-    method: 'POST',
-    body: new URLSearchParams(body),
-    signal,
-  })
+/** The server's answer as a count. */
+async function countOf(response: Response): Promise<RequestCount> {
   return response.ok ? ((await response.json()) as RequestCount) : FAILED
 }
 
@@ -53,14 +45,20 @@ export function useLiveCount(data: FormData | null, on: boolean) {
     if (!on || key === null) return
     const stale = new AbortController()
     const timer = setTimeout(() => {
-      askCount(key, stale.signal).then(
-        (count) => {
-          if (!stale.signal.aborted) setAnswer({ key, count })
-        },
-        () => {
-          if (!stale.signal.aborted) setAnswer({ key, count: FAILED })
-        },
-      )
+      fetch(COUNT_PATH, {
+        method: 'POST',
+        body: new URLSearchParams(key),
+        signal: stale.signal,
+      })
+        .then(countOf)
+        .then(
+          (count) => {
+            if (!stale.signal.aborted) setAnswer({ key, count })
+          },
+          () => {
+            if (!stale.signal.aborted) setAnswer({ key, count: FAILED })
+          },
+        )
     }, COUNT_DELAY)
     return () => {
       stale.abort()
