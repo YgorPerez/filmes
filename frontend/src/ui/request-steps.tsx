@@ -131,16 +131,13 @@ function StepHead({
 
 /** Empties what a step holds, as a tap would: each box unchecked, each
  * group of choices on its empty one (or its first), each field cleared,
- * and the step's own "tanto faz" pressed. `keep` spares an input. */
-function clearIn(
-  box: HTMLElement,
-  keep: (input: HTMLInputElement) => boolean = () => false,
-) {
+ * and the step's own "tanto faz" pressed. */
+function clearIn(box: HTMLElement) {
   for (const any of box.querySelectorAll<HTMLElement>('[data-step-any]'))
     any.click()
   const groups = new Map<string, HTMLInputElement[]>()
   for (const input of box.querySelectorAll('input')) {
-    if (keep(input) || input.type === 'hidden') continue
+    if (input.type === 'hidden') continue
     if (input.type === 'checkbox') {
       if (input.checked) input.click()
     } else if (input.type === 'radio') {
@@ -178,7 +175,6 @@ export function StepScreen({
   flow,
   title,
   lead,
-  keep,
   onAny,
   any = true,
   children,
@@ -187,12 +183,10 @@ export function StepScreen({
   flow: Pick<StepFlow, 'screen' | 'direction' | 'next'>
   title: string
   lead?: string
-  /** "Tanto faz" spares these (Quem: the Dono herself). */
-  keep?: (input: HTMLInputElement) => boolean
   /** What "Tanto faz" empties besides the fields (the films taken). */
   onAny?: () => void
-  /** Whether the step has "Tanto faz": not a step she cannot change
-   * (Editar o pedido's kind, #1481). */
+  /** Whether the step has "Tanto faz": not Quem (#1504), nor a step she
+   * cannot change (Editar o pedido's kind, #1481). */
   any?: boolean
   children: ReactNode
 }) {
@@ -212,7 +206,7 @@ export function StepScreen({
         <button
           type="button"
           onClick={() => {
-            if (box.current) clearIn(box.current, keep)
+            if (box.current) clearIn(box.current)
             onAny?.()
             flow.next()
           }}

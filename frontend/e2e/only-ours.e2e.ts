@@ -49,11 +49,11 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
     .getByRole('group', { name: 'Casa', includeHidden: true })
     .getByRole('button', { name, exact: true, includeHidden: true })
   await casa.click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
   // The URL changes before the loader answers: the form filled from the
-  // Casa takes the old one's place, on the summary (#1480), only then.
+  // Casa takes the old one's place, on Quem (#1504), only then.
   await expect(
-    page.getByRole('heading', { name: 'Resumo da noite' }),
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   await expect(casa).toHaveAttribute('aria-pressed', 'true')
   // Só o que temos is the Onde step (#1480).

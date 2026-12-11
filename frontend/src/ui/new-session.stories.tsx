@@ -385,9 +385,11 @@ export const WithSearch: Story = {
   },
 }
 
+/** "Ler" comes back on the step it was tapped on, Quem (#1504). */
 export const ReadDraft: Story = {
   args: {
     note: '6f1c2a90-0000-4000-8000-000000000001',
+    step: 'quem',
     draft: {
       fields: {
         request:
@@ -512,6 +514,28 @@ export const OnlyOursFromHousehold: Story = {
     await expect(
       canvas.getByText('Netflix e Max, da Casa do Bruno'),
     ).toBeVisible()
+  },
+}
+
+/** A Casa's chip filled the steps: back on Quem, saying so, with no
+ * "Tanto faz" (#1504). */
+export const FilledByHousehold: Story = {
+  args: {
+    step: 'quem',
+    draft: {
+      fields: { attendees: ['bruno', 'iara'], moods: ['leve'] },
+      reading: null,
+      filled: { by: 'household', name: 'Casa do Bruno' },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(REQUEST_STEPS.filled.household('Casa do Bruno')),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('button', { name: REQUEST_STEPS.any }),
+    ).toBeNull()
   },
 }
 

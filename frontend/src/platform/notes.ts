@@ -12,6 +12,13 @@ import type { FeedbackDraft } from '#/content/feedback-form'
 import type { SessionRequestForm } from '#/content/session-request'
 import type { PageReading } from './reading'
 
+/** What filled Nova Sessão's fields at once: a Casa's chip or a
+ * Programa's, by name (#1504). */
+export type FormFilled = {
+  readonly by: 'household' | 'preset'
+  readonly name: string
+}
+
 export type Note = {
   readonly warnings: readonly string[]
   readonly addition: string | null
@@ -21,6 +28,8 @@ export type Note = {
   readonly reading?: PageReading
   /** Nova Sessão's fields as "Ler" left them (#199). */
   readonly form?: Partial<SessionRequestForm>
+  /** What filled them, for the line on the step she stays on (#1504). */
+  readonly filled?: FormFilled
   /** The Feedback form's reactions and comments as the Catálogo search
    * left them. */
   readonly feedback?: FeedbackDraft

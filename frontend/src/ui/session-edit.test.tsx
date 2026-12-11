@@ -80,7 +80,7 @@ const adjustCount = () => {
 }
 
 it('is filled with the current version and posts to the Session’s edit', () => {
-  render(<SessionEditScreen id={ID} page={PAGE} />)
+  render(<SessionEditScreen id={ID} page={PAGE} step="resumo" />)
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   expect(form.getAttribute('action')).toBe(`/sessoes/${ID}/pedido/enviar`)
   expect(screen.getByLabelText(new RegExp(SESSION_EDIT.words))).toHaveProperty(
@@ -156,6 +156,7 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
     <SessionEditScreen
       id={ID}
       page={{ ...PAGE, fields: { moods: [], withPeople: ['Q9000006'] } }}
+      step="resumo"
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
@@ -263,11 +264,22 @@ it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tag
   })
 })
 
-it('opens on Pedir filme’s summary, filled; a line opens its step (#1481)', async () => {
+it('opens on Pedir filme’s first step, with no “Tanto faz” (#1504)', () => {
+  render(<SessionEditScreen id={ID} page={PAGE} />)
+  const step = within(document.getElementById('passo-quem') as HTMLElement)
+  expect(
+    step.getByRole('heading', { name: REQUEST_STEPS.steps.quem.title }),
+  ).toBeTruthy()
+  expect(document.getElementById('passo-quem')?.hidden).toBe(false)
+  expect(step.queryByRole('button', { name: 'Tanto faz' })).toBeNull()
+})
+
+it('shows Pedir filme’s summary, filled; a line opens its step (#1481)', async () => {
   render(
     <SessionEditScreen
       id={ID}
       page={{ ...PAGE, fields: { ...PAGE.fields, similar: ['tt9006701'] } }}
+      step="resumo"
     />,
   )
   const user = userEvent.setup()
@@ -313,9 +325,13 @@ it('opens Ajustar for a refusal about a field in it, a step for one of a step', 
 })
 
 it('opens Ajustar when the page comes back refused on one of its fields', () => {
-  const { rerender } = render(<SessionEditScreen id={ID} page={PAGE} />)
+  const { rerender } = render(
+    <SessionEditScreen id={ID} page={PAGE} step="resumo" />,
+  )
   expect(adjust()).toBeNull()
-  rerender(<SessionEditScreen id={ID} page={PAGE} refusal="quantos" />)
+  rerender(
+    <SessionEditScreen id={ID} page={PAGE} refusal="quantos" step="resumo" />,
+  )
   expect(adjust()).toBeTruthy()
 })
 
@@ -409,7 +425,7 @@ it('holds the child’s age in the "por causa de" box, not in Mais opções (#11
 })
 
 it('pins the save bar to the foot, with what the edit changed in a line (#1166)', async () => {
-  render(<SessionEditScreen id={ID} page={PAGE} />)
+  render(<SessionEditScreen id={ID} page={PAGE} step="resumo" />)
   const user = userEvent.setup()
   const bar = () =>
     screen
