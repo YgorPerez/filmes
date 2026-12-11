@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { FilmPageViewer } from '@filmes/engine'
 import {
   filmActionPath,
@@ -358,12 +358,17 @@ function FilmWhy({
 }) {
   const declared = declaredOf(viewer)
   const vetoed = viewer.vetoes.some((v) => v.onFilm)
-  const [asked, setAsked] = useState(false)
   // Each new Nota opens the sheet once; the answer that comes back from it
-  // (a Declarado, a Veto) is another notice, which closes it.
-  useEffect(() => {
-    setAsked(notice === 'nota' && declared === null)
-  }, [notice, rating, declared])
+  // (a Declarado, a Veto) is another notice, which closes it. Set while
+  // rendering, when what the page says changes, not in an effect.
+  const shouldAsk = notice === 'nota' && declared === null
+  const key = `${notice ?? ''}|${rating}|${declared?.id ?? ''}`
+  const [asked, setAsked] = useState(shouldAsk)
+  const [askedFor, setAskedFor] = useState(key)
+  if (askedFor !== key) {
+    setAskedFor(key)
+    setAsked(shouldAsk)
+  }
   if (declared)
     return <Declared action={action} kind={kind} declared={declared} />
   const why = (
