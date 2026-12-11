@@ -19,6 +19,7 @@ import { filmRatingPath } from '#/content/releases-address'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { BringTaste } from './bring-taste'
+import { BRING_TASTE } from './bring-taste.copy'
 import { FoldRow } from './kit/fold-row'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
@@ -432,6 +433,27 @@ function Whose({ view, drafting }: { view: Page; drafting: boolean }) {
   )
 }
 
+/** The way to bring her taste from another site (#1538): the folded
+ * sources while she has nothing, then one line. With the ruler's minimum
+ * of Notas (#1652) the line folds too, as the sources do: she needs it
+ * less, and it pushed the grid down. */
+function BringLine({ view }: { view: Page }) {
+  const line = (
+    <BringTaste
+      person={view.person}
+      name={view.name}
+      self={view.self}
+      open={view.rated === 0 && !view.imported}
+    />
+  )
+  if (view.rated < view.needed) return line
+  return (
+    <FoldRow id="trazer-gosto" summary={BRING_TASTE.fold}>
+      {line}
+    </FoldRow>
+  )
+}
+
 const notChildKey = (person: string) => `filmes-avaliar-nao-crianca:${person}`
 
 /** Whether "Não é criança" shut the ask for `person` in this browser:
@@ -741,12 +763,7 @@ function RatingPage({
     <Column>
       <RatingHeader view={view} sagas={search.sagas === 'sim'} />
       <Whose view={view} drafting={drafting} />
-      <BringTaste
-        person={view.person}
-        name={view.name}
-        self={view.self}
-        open={view.rated === 0 && !view.imported}
-      />
+      <BringLine view={view} />
       {view.askAge && <AgeAsk view={view} />}
       <Answer search={search} />
       <RatingFilters
