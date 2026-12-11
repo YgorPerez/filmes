@@ -58,6 +58,9 @@ export interface Round {
    * #1058): null when it has no Portuguese words, and the line is left
    * out. Without it, the label as it is. */
   readonly genreLabel?: GenreLabel
+  /** A TMDB keyword's label (#1404), or undefined: a keyword with none is
+   * never named in a line. Without it, no keyword is named. */
+  readonly keywordLabel?: (keyword: string) => string | undefined
 }
 
 /** One Pessoa's elo at a weight she has not saved: the preview of an elo

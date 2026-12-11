@@ -360,6 +360,17 @@ export const genomeStrength = (relevance: number): Strength | null =>
 /** Below it, a Tag Genome relevance gives no Evidence (`genomeStrength`). */
 export const GENOME_MIN_RELEVANCE = 0.6
 
+/** A TMDB keyword that backs a tag or a Clima (#1404): weak, always. It
+ * is a yes or no with no count of users nor relevance to grade it, so it
+ * reads as the weakest tag line, the genome's from 0.6. */
+export const tmdbKeywordStrength = (): Strength => 'weak'
+
+/** A TMDB recommendation from a seed Nota (#1406): weak, always. The list
+ * has no counts, so neither a base nor a lift grades it as the MovieLens
+ * neighbourhood is (`neighborStrength`); the seed's own strength never
+ * lifts it. */
+export const tmdbRecommendationStrength = (): Strength => 'weak'
+
 /** Genre metadata that answers a Clima [mood]: weak, because genre is too
  * broad (the same reason that caps it at weak on the taste path). */
 export const moodGenreStrength = (): Strength => 'weak'

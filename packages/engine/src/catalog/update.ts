@@ -31,9 +31,8 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGzip, type Gzip } from 'node:zlib'
@@ -60,10 +59,12 @@ import {
   parseModelTags,
 } from './model-tags.ts'
 import { GROUPLENS_SOURCES, validateZip } from './review.ts'
+import { keptEmbeddings } from './embeddings.ts'
 import { gzipBytes } from './text-source.ts'
 import { prefetchTmdbExtras } from './tmdb-extras.ts'
 import { prefetchTmdbTitles } from './tmdb-titles.ts'
 import {
+  EMBEDDINGS,
   GENOME,
   IMDB_AKAS,
   IMDB_BASICS,
@@ -77,6 +78,7 @@ import {
   TMDB_EXTRAS,
   TMDB_TITLES,
   wikidataName,
+  writeManifest,
 } from './versions.ts'
 import {
   GROUPS,
@@ -120,6 +122,9 @@ export interface Updated {
   /** What was left out: the TMDB titles without the key or with TMDB
    * out. */
   readonly warnings: ReadonlyArray<string>
+  /** The Candidatos' TMDB extras cached before #1403 (no keywords) that
+   * were asked again. */
+  readonly tmdbExtrasRefreshed: number
 }
 
 /** A progress event, as `atualizar` wrote it on stderr (in English
@@ -363,32 +368,6 @@ const checkImdb = async (file: string, name: string) => {
   if (head.length < header.length) check()
 }
 
-/** Each key's keys sorted, as `json.dump(..., sort_keys=True)`. */
-const sortedKeys = (value: unknown): unknown =>
-  typeof value === 'object' && value !== null
-    ? Object.fromEntries(
-        Object.entries(value)
-          // Code-unit order, as Python sorts str keys.
-          .sort(([a], [b]) => Number(a > b) - Number(a < b))
-          .map(([key, inner]) => [key, sortedKeys(inner)]),
-      )
-    : value
-
-/** `versoes.gravar`: the manifest, replaced at once. */
-const writeManifest = (path: string, dumps: Record<string, PinnedDump>) => {
-  mkdirSync(dirname(path), { recursive: true })
-  const temporary = join(dirname(path), `.${basename(path)}.${process.pid}`)
-  try {
-    writeFileSync(
-      temporary,
-      `${JSON.stringify(sortedKeys({ dumps }), null, 2)}\n`,
-    )
-    renameSync(temporary, path)
-  } finally {
-    rmSync(temporary, { force: true })
-  }
-}
-
 const hasValue = (row: Binding, field: string): boolean => {
   const term = row[field] as unknown
   return typeof term === 'object' && term !== null && 'value' in term
@@ -445,6 +424,8 @@ interface UpdateRun {
   readonly fetch: typeof globalThis.fetch
   readonly dumps: Record<string, PinnedDump>
   readonly items: Set<string>
+  /** How many TMDB extras were asked again (`Updated`). */
+  tmdbExtrasRefreshed: number
 }
 
 const recording = (run: UpdateRun, name: string) =>
@@ -771,7 +752,8 @@ const tmdbTitles = (run: UpdateRun) =>
     const extras = yield* prefetchTmdbExtras(dumps).pipe(
       Effect.mapError((error) => failure(error.message)),
     )
-    yield* keepTmdb(run, TMDB_EXTRAS, TMDB_MOVIE_URL, extras)
+    yield* keepTmdb(run, TMDB_EXTRAS, TMDB_MOVIE_URL, extras?.text)
+    run.tmdbExtrasRefreshed = extras?.refreshed ?? 0
   })
 
 /** The dumps downloaded first, in Python's order. */
@@ -837,8 +819,12 @@ const downloadAll = (
       message: 'Buscando os títulos em português e os extras no TMDB',
     })
     yield* tmdbTitles(run)
+    // No network makes the plot embeddings (#1412): the pin `pnpm
+    // embeddings merge` wrote stays while its file is in the catalog.
+    const embeddings = keptEmbeddings(versions, run.catalog)
+    if (embeddings !== undefined) run.dumps[EMBEDDINGS] = embeddings
     yield* attempt(async () => writeManifest(versions, run.dumps))
-    return run.dumps
+    return run
   })
 
 /** `atualizar`: downloads every dump and pins the new versions. */
@@ -859,7 +845,7 @@ export const update = (
     const progress = request.onProgress ?? (() => Effect.void)
     mkdirSync(catalog, { recursive: true })
     const steps = STEPS
-    const dumps = yield* Effect.acquireUseRelease(
+    const { dumps, tmdbExtrasRefreshed } = yield* Effect.acquireUseRelease(
       Effect.sync(() => mkdtempSync(join(catalog, 'tmp'))),
       (folder) =>
         downloadAll(
@@ -875,6 +861,7 @@ export const update = (
             fetch: request.fetch ?? globalThis.fetch,
             dumps: {},
             items: new Set(),
+            tmdbExtrasRefreshed: 0,
           },
           versions,
           progress,
@@ -889,5 +876,10 @@ export const update = (
       total: steps,
       message: 'Versões do Catálogo gravadas',
     })
-    return { versions, dumps, warnings: yield* (yield* Run).warnings }
+    return {
+      versions,
+      dumps,
+      warnings: yield* (yield* Run).warnings,
+      tmdbExtrasRefreshed,
+    }
   })

@@ -6,7 +6,7 @@
 // (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
 // `api_key`, or the v4 read token, sent in the header).
 //
-// Fourteen requests, each one cache entry and one recording file:
+// Fifteen requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -24,10 +24,15 @@
 //     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  for what tells two films of the same title apart
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
-//                                  release_dates,images,alternative_titles
-//                                  &include_image_language=pt,null,en, for the Ficha técnica's
-//                                  cast photos, BR certification and backdrop (#563),
-//                                  with the id the /find gave
+//                                  release_dates,images,alternative_titles,keywords,
+//                                  recommendations&include_image_language=pt,null,en, for
+//                                  the Ficha técnica's cast photos, BR certification and
+//                                  backdrop (#563) and the similarity data of recent
+//                                  films (#1403: keywords, recommendations, collection),
+//                                  with the id the /find gave; an entry cached before
+//                                  #1403, with no `keywords`, is asked again
+//     colecao-<id>                 GET /collection/<id>?language=pt-BR, the films of a
+//                                  Candidato's collection (#1408), asked once per collection
 //     provedores-<id>-BR           GET /movie/<id>/watch/providers, where to watch it,
 //                                  with the same id (`WatchProviders.ts`)
 //     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
@@ -205,8 +210,9 @@ const askWith =
     path: string,
     params: Readonly<Record<string, string>> = {},
     maxPages = 1,
+    current?: (cached: CachedAnswer) => boolean,
   ) =>
-    obtain(profile, key, live(path, params, maxPages))
+    obtain(profile, key, live(path, params, maxPages), current)
 
 /** A search by title and year, of films or of series. */
 const searchWith =
@@ -409,14 +415,45 @@ export interface ExtrasCastMember {
   readonly photo: string | null
 }
 
-/** What the Ficha técnica takes from TMDB (#563). */
+/** What the Ficha técnica takes from TMDB (#563), and the similarity data
+ * of recent films (#1403). */
 export interface Extras {
+  /** The film's TMDB id, the one the /find gave. */
+  readonly tmdbId: number
   /** The first `EXTRAS_CAST` by billing order. */
   readonly cast: ReadonlyArray<ExtrasCastMember>
   readonly certificationBr: ClassIndRating | null
   /** The backdrop's URL, at w1280. */
   readonly backdrop: string | null
   readonly alternativeTitlesBr: ReadonlyArray<string>
+  readonly keywords: ReadonlyArray<TmdbKeyword>
+  /** The recommended films' TMDB ids, in TMDB's order. */
+  readonly recommendations: ReadonlyArray<number>
+  /** `belongs_to_collection`. */
+  readonly collection: TmdbCollection | null
+}
+
+/** A TMDB keyword. */
+export interface TmdbKeyword {
+  readonly id: number
+  readonly name: string
+}
+
+/** A TMDB collection, the films TMDB groups as one franchise. */
+export interface TmdbCollection {
+  readonly id: number
+  readonly name: string
+}
+
+/** Whether a cached `extras-<id>` answer has what #1403 asks: an entry
+ * from before it has no `keywords` and counts as missing. */
+const isCurrentExtras = (answer: CachedAnswer) =>
+  !truthy(answer.body) || field(answer.body, 'keywords') !== undefined
+
+const idAndName = (entry: unknown): TmdbKeyword | null => {
+  const id = Number(field(entry, 'id'))
+  const name = jsonText(field(entry, 'name'))
+  return Number.isInteger(id) && id > 0 && name !== '' ? { id, name } : null
 }
 
 const EXTRAS_CAST = 10
@@ -477,10 +514,14 @@ const backdropOf = (body: unknown): string | null => {
   return null
 }
 
-const extrasOf = (answer: CachedAnswer | undefined): Extras | null => {
+const extrasOf = (
+  tmdbId: number,
+  answer: CachedAnswer | undefined,
+): Extras | null => {
   const body = answer?.body
   if (!truthy(body)) return null
   return {
+    tmdbId,
     cast: castOf(body),
     certificationBr: certificationOf(body),
     backdrop: backdropOf(body),
@@ -490,8 +531,55 @@ const extrasOf = (answer: CachedAnswer | undefined): Extras | null => {
       .filter(isBr)
       .map((title) => jsonText(field(title, 'title')))
       .filter((title) => title !== ''),
+    keywords: list(field(field(body, 'keywords'), 'keywords'))
+      .map(idAndName)
+      .filter((keyword) => keyword !== null),
+    recommendations: list(field(field(body, 'recommendations'), 'results'))
+      .map((film) => Number(field(film, 'id')))
+      .filter((id) => Number.isInteger(id) && id > 0),
+    collection: idAndName(field(body, 'belongs_to_collection')),
   }
 }
+
+/** The `extras-<id>` request (#563, #1403): one page, asked again when
+ * the cached answer is from before #1403. */
+const extrasRequest = (id: string) =>
+  [
+    POSTERS,
+    `extras-${id}`,
+    `/movie/${id}`,
+    {
+      language: 'pt-BR',
+      append_to_response:
+        'credits,release_dates,images,alternative_titles,keywords,recommendations',
+      include_image_language: 'pt,null,en',
+    },
+    1,
+    isCurrentExtras,
+  ] as const
+
+/** The TMDB ids of a collection's films (`parts`), in TMDB's order. */
+const partsOf = (answer: CachedAnswer | undefined) =>
+  answer === undefined || !truthy(answer.body)
+    ? null
+    : list(field(answer.body, 'parts'))
+        .map((film) => Number(field(film, 'id')))
+        .filter((part) => Number.isInteger(part) && part > 0)
+
+/** Whether the cache holds the film's extras from before #1403; never asks
+ * TMDB nor creates the cache. */
+const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
+  Effect.gen(function* () {
+    if (!TCONST.test(tconst)) return false
+    const { today } = yield* Run
+    const found = foundOf(
+      yield* cache.peek(POSTERS.folder, `find-${tconst}-pt-BR`, today),
+    )
+    const id = idOf(found)
+    if (found?.path !== '/movie' || id === undefined) return false
+    const cached = yield* cache.peek(POSTERS.folder, `extras-${id}`, today)
+    return cached !== undefined && !isCurrentExtras(cached)
+  })
 
 export class Tmdb extends Context.Service<
   Tmdb,
@@ -594,6 +682,16 @@ export class Tmdb extends Context.Service<
     readonly extras: (
       tconst: string,
     ) => Effect.Effect<Extras | null, SourceError, Run>
+    /** Whether the cache holds the film's extras from before #1403, which
+     * `extras` asks again; never asks TMDB nor creates the cache. */
+    readonly staleExtras: (
+      tconst: string,
+    ) => Effect.Effect<boolean, SourceError, Run>
+    /** The TMDB ids of a collection's films (`parts`), in TMDB's order;
+     * `null` with no answer. */
+    readonly collectionParts: (
+      id: number,
+    ) => Effect.Effect<ReadonlyArray<number> | null, SourceError, Run>
   }
 >()('@filmes/engine/sources/Tmdb') {
   static readonly layer: Layer.Layer<
@@ -816,15 +914,18 @@ export class Tmdb extends Context.Service<
             const found = foundOf(yield* find(tconst))
             const id = idOf(found)
             if (found?.path !== '/movie' || id === undefined) return null
-            return extrasOf(
-              yield* ask(POSTERS, `extras-${id}`, `/movie/${id}`, {
-                language: 'pt-BR',
-                append_to_response:
-                  'credits,release_dates,images,alternative_titles',
-                include_image_language: 'pt,null,en',
-              }),
-            )
+            return extrasOf(Number(id), yield* ask(...extrasRequest(id)))
           }),
+        collectionParts: (id) =>
+          TMDB_ID.test(String(id))
+            ? Effect.map(
+                ask(POSTERS, `colecao-${id}`, `/collection/${id}`, {
+                  language: 'pt-BR',
+                }),
+                partsOf,
+              )
+            : Effect.succeed(null),
+        staleExtras: (tconst) => staleExtrasIn(cache, tconst),
       })
     }),
   )

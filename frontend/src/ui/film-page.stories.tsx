@@ -284,6 +284,7 @@ const BARE: FilmPage = {
   writers: [],
   cast: [],
   series: [],
+  tmdbCollection: null,
   awards: [],
   curatedLists: [],
   synopsis: null,

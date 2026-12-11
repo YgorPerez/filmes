@@ -2,7 +2,8 @@
 // Candidatos go into `tmdb_extras`, their BR certification into
 // `classificacoes` (before `60_faixas_etarias` converts it) and their BR
 // alternative titles into `titulos` (before `22_titulos` picks the
-// Brazilian title). A catalog of ready tables (the fixture's) has no dumps
+// Brazilian title), and their keywords, recommendations and collection
+// (#1403) into tables of their own. A catalog of ready tables (the fixture's) has no dumps
 // and skips it.
 
 import { Effect } from 'effect'

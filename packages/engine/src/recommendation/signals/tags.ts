@@ -11,11 +11,16 @@
 // `movielens_own_tags` by users (`posicoes_das_tags`, from the rebuild).
 // A Clima with `tag_genres` (#530) takes a tag only from a film with one of
 // those IMDb genres, or with none loaded; its genre line is not gated.
+// The Clima and the tags asked for also read the TMDB keywords (#1404), by
+// the search key of the name: on a film with no genome, a keyword is one of
+// its own tags, always weak (`tmdbKeywordStrength`).
 
 import { Effect } from 'effect'
 import { labelAsIs, portugueseLabelSql } from '../../catalog/genre-label.ts'
 import { compareTuple, type PyOrderable } from '../../compat/compare.ts'
 import { truncate2 } from '../../compat/number.ts'
+import { searchKey } from '../../catalog/search-key.ts'
+import { noGenomeSql } from '../data-guards.ts'
 import { makeEvidence, type Evidence } from '../../evidence/Evidence.ts'
 import {
   GENOME_MIN_RELEVANCE,
@@ -23,9 +28,10 @@ import {
   MOVIELENS_TAG_MIN_USERS,
   moodGenreStrength,
   movielensTagStrength,
+  tmdbKeywordStrength,
 } from '../../evidence/ruler.ts'
 import { STRENGTHS } from '../../evidence/strength.ts'
-import { integerText } from '../../evidence/wording.ts'
+import { integerText, tmdbKeywordText } from '../../evidence/wording.ts'
 import { num, text } from '../../sqlite/row.ts'
 import type { Row, SqliteError } from '../../sqlite/Sqlite.ts'
 import { candidatesJson, type Round } from './Signal.ts'
@@ -139,6 +145,34 @@ const genomeTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
     }
   })
 
+/** A TMDB keyword whose search key is a tag's backs a film with no genome
+ * (#1404): weak, with the keyword's Fato. On equal strength it wins over a
+ * genre line, which is broader, and loses to a MovieLens or genome line. */
+const tmdbKeywords = (query: TagQuery, tags: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const keys = [...new Set(tags.map(searchKey))]
+    for (const row of yield* query.round.db.all(
+      `SELECT k.* FROM palavras_chave_tmdb k JOIN palavras_tmdb_no_catalogo c ON c.palavra = k.palavra
+         WHERE c.chave IN (${marks(keys)}) AND +k.filme_id IN (SELECT value FROM json_each(?))
+           AND ${noGenomeSql('k.filme_id')}${genreGate('k', query.own?.genres)}
+         ORDER BY k.filme_id, k.palavra`,
+      ...keys,
+      query.candidates,
+      ...(query.own?.genres ?? []),
+    ))
+      query.consider(
+        tagLine(query, row, {
+          strength: tmdbKeywordStrength(),
+          kind: 'review',
+          text: tmdbKeywordText(
+            query.label,
+            query.round.keywordLabel?.(text(row, 'palavra')),
+          ),
+        }),
+        [0.5, 0, text(row, 'palavra')],
+      )
+  })
+
 /** A Tag do modelo (#390) from `[model_tags] min_confidence` pulls as a
  * genome `as_relevance` would, with no line and no Fato; on equal
  * strength, any line wins over it. Only films with no genome have one. */
@@ -209,8 +243,8 @@ export const strongest = (
   tags: ReadonlyArray<string>,
   genres: ReadonlyArray<string> = [],
   weight = 1.0,
-  /** The Clima's: the Tags do modelo, the film's own tags (#439) and its
-   * tag genres (#530). */
+  /** The Clima's: the Tags do modelo, the TMDB keywords (#1404), the
+   * film's own tags (#439) and its tag genres (#530). */
   mood?: MoodTags,
 ): Effect.Effect<ReadonlyArray<Evidence>, SqliteError> =>
   Effect.gen(function* () {
@@ -235,6 +269,7 @@ export const strongest = (
     yield* movielensTags(query, tags)
     yield* genomeTags(query, tags)
     if (genres.length > 0) yield* genreLines(query, genres)
+    if (mood !== undefined) yield* tmdbKeywords(query, tags)
     if (mood !== undefined) yield* modelTags(query, tags)
     return [...found.values()].map(([, evidence]) => evidence)
   })

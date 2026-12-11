@@ -145,6 +145,7 @@ export {
   type StatementKind,
   type FilmPerson,
   type FilmSeries,
+  type RelatedFilm,
   type SeriesFilm,
   type ViewerFact,
 } from './catalog/film-page.ts'
@@ -1270,6 +1271,12 @@ export {
   type ModelTagsInput,
   type ModelTagsRecord,
 } from './catalog/model-tags.ts'
+export {
+  EMBEDDINGS_MODEL,
+  embeddingsPlan,
+  mergeEmbeddings,
+  type EmbeddingVector,
+} from './catalog/embeddings.ts'
 export {
   tagLabels,
   tagLabelsPlan,

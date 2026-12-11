@@ -364,7 +364,8 @@ const sampleTags = (
  * closest neighbour, held-out films included. Runs after the offline views, since the seeds come from
  * the TEMP `notas_vigentes`. The similarity's tag rarities and norms, and
  * the films' own tags for the Clima (#439), are computed again over those tags (#171: the top 5's similarity reads
- * them), with the rebuild's own step, into TEMP tables. */
+ * them), with the rebuild's own step, into TEMP tables; the TMDB keywords'
+ * rarities and norms (#1404) come out the same, into TEMP tables too. */
 export const prepareSample = (
   db: Connection,
   folder: string,
@@ -408,6 +409,9 @@ export const prepareSample = (
       CREATE TEMP TABLE tags_no_catalogo AS SELECT * FROM main.tags_no_catalogo WHERE 0;
       CREATE TEMP TABLE normas_tags_movielens AS SELECT * FROM main.normas_tags_movielens WHERE 0;
       CREATE TEMP TABLE posicoes_das_tags AS SELECT * FROM main.posicoes_das_tags WHERE 0;
+      CREATE TEMP TABLE palavras_tmdb_no_catalogo AS SELECT * FROM main.palavras_tmdb_no_catalogo WHERE 0;
+      CREATE TEMP TABLE normas_palavras_tmdb AS SELECT * FROM main.normas_palavras_tmdb WHERE 0;
+      CREATE TEMP TABLE filmes_na_vizinhanca (filme_id TEXT PRIMARY KEY) WITHOUT ROWID;
     `)
     yield* similarity.load(db)
   })

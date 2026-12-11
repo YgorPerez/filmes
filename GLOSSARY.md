@@ -194,6 +194,10 @@ _Evitar_: sequência, franquia, saga (a Saga conta a franquia também)
 Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). O nome é o do Brasil (`config/saga_labels.toml`, senão o rótulo pt do Wikidata), e a parte de outra Saga ("Fase Três" do Universo Cinematográfico Marvel) não é oferecida à parte (#1559). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
 _Evitar_: coleção, franquia (no código)
 
+**Coleção do TMDB** [TMDB collection, `TmdbCollection`, `tmdbCollection`, `colecoes_tmdb`; elo `colecao_tmdb`]:
+O grupo de filmes que o TMDB junta como uma franquia (`belongs_to_collection`), pedido junto com os extras de cada Candidato (#1403). Não é a Coleção de uma Casa nem a série de filmes do Wikidata, que continua a da Série na ordem.
+_Evitar_: coleção (sozinho), série
+
 **Duração mínima** [minimum duration, `min_duration`, `minDuration`]:
 A Restrição que tira o filme mais curto que o tempo pedido ("nada curto", "filme longo", "pelo menos 2h"). O filme sem duração no Catálogo passa, ao contrário da duração máxima, e uma lista curta nunca a afrouxa.
 
@@ -211,6 +215,13 @@ _Evitar_: só clima, filtro de gênero
 **Tag pedida** [tag, `tag`, `tags`; vocabulário de tags [tag vocabulary, `searchTags`]]:
 Uma tag ou subgênero fora dos Climas que o pedido nomeia ("tipo enemies to lovers", "com a tag heist"). O vocabulário junta, pelo nome sem acento nem maiúscula, as tags do Tag Genome, as do MovieLens com usuários bastantes e os gêneros do Wikidata e do IMDb, com o rótulo em português quando há um. A tag sustenta o filme como a do Clima (Tag própria, aresta de gênero) e só puxa a ordem; nunca é Fato.
 _Evitar_: palavra-chave, etiqueta
+
+**Palavra-chave do TMDB** [TMDB keyword, `TmdbKeyword`, `palavras_chave_tmdb`]:
+Um termo que o TMDB põe no filme ("dystopia", "found family"), em inglês, pedido junto com os extras de cada Candidato (#1403). É uma Fonte de tags, não a Tag pedida: entra no vocabulário de tags pelo nome, e num filme sem genoma é uma Tag própria dele, sempre fraca (#1404).
+
+**Recomendação do TMDB** [TMDB recommendation, `recommendations`, `recomendacoes_tmdb`]:
+Os filmes que o TMDB recomenda a partir de um filme, na ordem dele e sem contagens, pedidos junto com os extras de cada Candidato (#1403). Ficam só os que têm ID do IMDb e estão no Catálogo. Não é a Recomendação do filmes.
+_Evitar_: recomendação (sozinho), vizinho
 
 **Só de uma tag** [only tag, `only_tag`, `onlyTags`]:
 A Restrição que deixa só os filmes que uma das tags pedidas sustenta ("só heist"). Nunca afrouxa: a Falta diz qual tag acabou.
@@ -242,6 +253,10 @@ _Evitar_: tag forte, tag principal
 **Tags do modelo** [model tags, `model_tags`, `tags_do_modelo`]:
 O tom de um filme que não tem genoma, lido do enredo da Wikipedia ou da sinopse do TMDB por subagentes do Claude Code, com a rubrica do #388. Cada tag traz uma confiança de 0 a 1. Entram no Clima e na Parecença como o genoma e tiram filme só com confiança alta (Veto por grupo, Nada de um Clima). Não são Fato nem Evidência: nenhuma linha do filme as cita. O motor nunca chama um modelo; o arquivo é gerado fora dele.
 _Evitar_: tags da IA, tags geradas
+
+**Vetor do enredo** [plot embedding, `vetores_do_enredo`, `EmbeddingVector`]:
+O enredo de um filme (o da Wikipedia em inglês, senão a sinopse do TMDB, com as palavras-chave do TMDB) como um vetor de 1024 números, que um modelo aberto escreve fora do motor, numa máquina com GPU (#1412). Os filmes de enredo parecido têm vetores próximos, mesmo sem genoma nem vizinhos. Não é Fato nem Evidência. O motor nunca chama o modelo; o arquivo é gerado fora dele.
+_Evitar_: embedding (sozinho, na tela), vetor da IA
 
 **Programa** [preset, `Preset`]:
 Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só ela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Um dela com o nome de um fixo é a versão dela, que fica no lugar do fixo só para ela, e ela esconde um fixo que não quer; "Restaurar padrões" desfaz os dois (#1154). Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
@@ -334,7 +349,7 @@ _Evitar_: exploração, coringa, surpresa
 Os acertos e fracassos das Apostas de cada Pessoa, lidos das Sessões em que esteve Presente. Um Filme escolhido com reação à altura da mediana dela ou um Já vi com Nota alta conta como acerto. Trocar explícito e Já vi com Nota contra contam como fracasso. A Sessão guarda as marcações da Aposta em `bet_marks` (`seen` ou `swapped`) e marca com `cautious_bet` a Aposta que exigiu Nota prevista maior. Um histórico bom reduz o mínimo da Nota prevista até o piso `min_predicted_floor`. O Decaimento da Nota dá menos peso às respostas antigas. Nas Estatísticas do grupo, a taxa de acerto [hit rate, `rate`] é acertos sobre acertos e fracassos, contados sem o Decaimento.
 
 **Parecença** [similarity, `similarity`]:
-O quanto um filme se parece com um filme de referência, de 0 a 1: genoma, tags do MovieLens, vizinhos, gênero e diretor ou atores em comum, com os pesos de `[similar.weight]`. Mede-se a partir da referência, então não é simétrica. É o que o `--parecido` usa para filtrar.
+O quanto um filme se parece com um filme de referência, de 0 a 1, pelos pesos de `[similar.weight]`. Conta o genoma, as tags e os vizinhos do MovieLens, as palavras-chave e recomendações do TMDB, o Vetor do enredo, o gênero e o diretor ou atores em comum. Mede-se a partir da referência, então não é simétrica. É o que o `--parecido` usa para filtrar.
 _Evitar_: semelhança, distância
 
 **Diversidade** [diversity, `diversity`]:

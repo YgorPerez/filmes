@@ -5,7 +5,7 @@
 // many a thriller (Seven, The Silence of the Lambs), and its Wikidata genres
 // too, which call Seven a horror film. A Clima with no IMDb genre keeps the
 // film one of its tags backs as one of the film's own, as the Clima's bonus
-// reads it (#439). The Clima asked for pulls the order and never removes a
+// reads it (#439), a TMDB keyword on a film with no genome included (#1404). The Clima asked for pulls the order and never removes a
 // film; this one only removes. A name outside `moods.toml` is a warning, as
 // for the Clima, and so is a Clima of popularity (#387), which has nothing
 // to keep by.
@@ -15,6 +15,8 @@ import {
   GENOME_MIN_RELEVANCE,
   MOVIELENS_TAG_MIN_USERS,
 } from '../../evidence/ruler.ts'
+import { searchKey } from '../../catalog/search-key.ts'
+import { noGenomeSql } from '../data-guards.ts'
 import { Run } from '../../runtime/Run.ts'
 import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
@@ -38,6 +40,20 @@ type Query = readonly [string, ReadonlyArray<string | number>]
 
 const own = (alias: string, source: string, limit: number) =>
   `EXISTS (SELECT 1 FROM posicoes_das_tags p WHERE p.fonte = '${source}' AND p.filme_id = ${alias}.filme_id AND p.tag = ${alias}.tag AND p.posicao <= ${limit})`
+
+/** The films whose TMDB keyword has the search key of one of `tags`, on a
+ * film with no genome (#1404): a keyword is one of the film's own tags. */
+const keywordQuery = (
+  tags: ReadonlyArray<string>,
+  among: string,
+  params: ReadonlyArray<string>,
+): Query => {
+  const keys = [...new Set(tags.map(searchKey))]
+  return [
+    `SELECT filme_id FROM palavras_chave_tmdb k WHERE palavra IN (SELECT palavra FROM palavras_tmdb_no_catalogo WHERE chave IN (${marks(keys)}))${among} AND ${noGenomeSql('k.filme_id')}`,
+    [...keys, ...params],
+  ]
+}
 
 /** How a membership query reads `within`: `wide` (the Candidatos, many)
  * keeps the planner off the film's key and reads the Clima's genres and
@@ -70,7 +86,7 @@ export const moodMembership = (
       ? ''
       : ` AND ${size === 'wide' ? '+' : ''}filme_id IN (SELECT value FROM json_each(?))`
   const withinParams = within === undefined ? [] : [within]
-  const queries: Array<[string, ReadonlyArray<string | number>]> = []
+  const queries: Query[] = []
   if (genres.length > 0)
     queries.push([
       `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(genres)})${among}`,
@@ -90,6 +106,7 @@ export const moodMembership = (
         `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)})${among}`,
         [weights.model_tags.min_removal, ...tags, ...withinParams],
       ],
+      keywordQuery(tags, among, withinParams),
     )
   if (queries.length === 0)
     return { sql: 'SELECT NULL AS filme_id WHERE 0', params: [] }
@@ -100,8 +117,8 @@ export const moodMembership = (
 }
 
 /** The queries for the films (among `within`, a JSON list, when given)
- * that one of `tags` backs as one of their own (#439), or as a Tag do
- * modelo from `min_removal`: what keeps a film in "só de um Clima", in "só
+ * that one of `tags` backs as one of their own (#439), as a Tag do modelo
+ * from `min_removal` or as a TMDB keyword on a film with no genome (#1404): what keeps a film in "só de um Clima", in "só
  * de uma tag" (#587) and in the list filters (#988). None without tags. */
 export const ownTagQueries = (
   tags: ReadonlyArray<string>,
@@ -127,6 +144,7 @@ export const ownTagQueries = (
       `SELECT filme_id FROM tags_do_modelo WHERE confianca >= ? AND tag IN (${marks(tags)})${among}`,
       [weights.model_tags.min_removal, ...tags, ...at],
     ],
+    keywordQuery(tags, among, at),
   ]
 }
 

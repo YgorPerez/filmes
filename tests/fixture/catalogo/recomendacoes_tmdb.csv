@@ -1,0 +1,4 @@
+filme_id,recomendado_id,posicao,fonte,data
+tt9000101,tt9000104,1,TMDB,2026-12-10
+tt9000104,tt9005605,1,TMDB,2026-12-10
+tt9000104,tt9001001,2,TMDB,2026-12-10

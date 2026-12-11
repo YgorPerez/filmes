@@ -198,6 +198,9 @@ export const Weights = Schema.Struct({
     genome_tags_considered: Count,
     movielens_tags: Count,
     order_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    plot_embedding_min_cosine: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
     /** By similarity source, in file order. */
     weight: Schema.Record(Schema.String, Weight),
   }),

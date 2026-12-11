@@ -93,43 +93,58 @@ WHERE n.pessoa = ?1 AND +v.vizinho_id IN (SELECT value FROM json_each(?2))
 ORDER BY v.vizinho_id, v.fato_id
 `
 
+/** The Nota seed of a neighbourhood row (`nota`, `nota_data`, `sessao`,
+ * `par_a_par`, `nota_tipo`, `titulo` and `ano`, which may be null): its
+ * strength, the line's opening ("deu 9 de 10 a X (2021)", with her own
+ * scale's words) and its Decaimento; null for a Nota against, which seeds
+ * nothing. The TMDB recommendations (`tmdb-recommendations.ts`) read their
+ * seeds the same way. */
+export const neighborSeed = (round: Round, person: string, row: Row) => {
+  const kind = kindOf(text(row, 'nota_tipo')) as SeedKind
+  const rating = num(row, 'nota')
+  const [strength, direction] = seedStrength(
+    kind,
+    scaleOf(round, person),
+    rating,
+    text(row, 'nota_data'),
+    round.today,
+    {
+      fromFeedback: textOrNull(row, 'sessao') !== null,
+      pairwise: num(row, 'par_a_par') === 1,
+    },
+  )
+  if (direction < 0) return null
+  const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
+  return {
+    strength,
+    film,
+    opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
+    belowCut: belowNeighborhoodCut(kind, rating),
+    decay: seedDecay(
+      kind,
+      text(row, 'nota_data'),
+      round.today,
+      round.weights.rating_decay,
+    ),
+  }
+}
+
 export const neighbors: Signal = {
   module: 'vizinhanca',
   forPerson: (round, person) =>
     Effect.gen(function* () {
-      const scale = scaleOf(round, person)
       const rows = yield* round.db.all(NEIGHBORS, person, candidatesJson(round))
       return rows.flatMap((row) => {
-        const kind = kindOf(text(row, 'nota_tipo')) as SeedKind
-        const [seed, direction] = seedStrength(
-          kind,
-          scale,
-          num(row, 'nota'),
-          text(row, 'nota_data'),
-          round.today,
-          {
-            fromFeedback: textOrNull(row, 'sessao') !== null,
-            pairwise: num(row, 'par_a_par') === 1,
-          },
-        )
-        if (direction < 0) return []
-        const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
-        const rating = num(row, 'nota')
-        const own = ownScaleText(kind, rating, [seed, direction])
+        const seed = neighborSeed(round, person, row)
+        if (seed === null) return []
         return neighborEvidence(
           round,
           person,
           row,
-          seed,
+          seed.strength,
           (base, both) =>
-            `${seedText(kind, rating, film)}${own}; ` +
-            neighborhoodText(base, both, belowNeighborhoodCut(kind, rating)),
-          seedDecay(
-            kind,
-            text(row, 'nota_data'),
-            round.today,
-            round.weights.rating_decay,
-          ),
+            `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
+          seed.decay,
         )
       })
     }),

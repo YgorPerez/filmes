@@ -2,6 +2,7 @@ import type {
   FilmPage,
   FilmPageViewer,
   FriendsWatched as FriendsWatchedData,
+  RelatedFilm,
   WatchProviders,
 } from '@filmes/engine'
 import { useId, type ReactNode } from 'react'
@@ -186,8 +187,18 @@ export function FilmView({
           {friends && <FriendsWatched friends={friends} kind={page.kind} />}
           {social && <FilmSocial social={social} kind={page.kind} />}
           {page.series.map((series) => (
-            <SeriesList key={series.id} series={series} />
+            <RelatedFilms
+              key={series.id}
+              heading={FILM_PAGE.series(series.name)}
+              films={series.films}
+            />
           ))}
+          {page.tmdbCollection && (
+            <RelatedFilms
+              heading={FILM_PAGE.tmdbCollection(page.tmdbCollection.name)}
+              films={page.tmdbCollection.films}
+            />
+          )}
           <Lines
             heading={FILM_PAGE.distinctions}
             lines={[...page.awards, ...page.curatedLists]}
@@ -405,16 +416,22 @@ function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
   )
 }
 
-/** A series of films in release order, this one marked as the current. */
-function SeriesList({ series }: { series: FilmPage['series'][number] }) {
+/** The films of a series or a TMDB collection, in release order. */
+function RelatedFilms({
+  heading,
+  films,
+}: {
+  heading: string
+  films: ReadonlyArray<RelatedFilm & { readonly current?: boolean }>
+}) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
       <h2 id={id} className="text-title-m">
-        {FILM_PAGE.series(series.name)}
+        {heading}
       </h2>
       <ol className="flex flex-col">
-        {series.films.map((film, n) => {
+        {films.map((film, n) => {
           const label = `${film.title}${film.year ? ` (${film.year})` : ''}`
           return (
             <li

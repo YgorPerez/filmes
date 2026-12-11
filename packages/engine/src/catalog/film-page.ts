@@ -60,6 +60,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { displayTitleSql } from './title.ts'
 import { genreLabels } from './genre-label.ts'
+import { keywordLabels } from './tag-labels.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 
@@ -76,11 +77,15 @@ export interface FilmPerson {
   readonly name: string
 }
 
-/** A film of a film series, in release order. */
-export interface SeriesFilm {
+/** A film the page lists: of a film series or of a TMDB collection. */
+export interface RelatedFilm {
   readonly id: string
   readonly title: string
   readonly year: number | null
+}
+
+/** A film of a film series, in release order. */
+export interface SeriesFilm extends RelatedFilm {
   /** The page's own film. */
   readonly current: boolean
 }
@@ -91,6 +96,11 @@ export interface FilmSeries {
   readonly id: string
   readonly name: string
   readonly films: ReadonlyArray<SeriesFilm>
+}
+
+interface FilmTmdbCollection {
+  readonly name: string
+  readonly films: ReadonlyArray<RelatedFilm>
 }
 
 /** A Fato of the viewer's on the film: when and from where. */
@@ -223,6 +233,7 @@ export interface FilmPage {
    * rest by name. */
   readonly cast: ReadonlyArray<FilmPerson>
   readonly series: ReadonlyArray<FilmSeries>
+  readonly tmdbCollection: FilmTmdbCollection | null
   /** "venceu o Oscar de Melhor Filme". */
   readonly awards: ReadonlyArray<string>
   /** "na Criterion Collection". */
@@ -285,6 +296,32 @@ const cast = (
     (rows) => rows.map((r) => ({ id: text(r, 'id'), name: text(r, 'rotulo') })),
   )
 
+const relatedFilm = (row: Row): RelatedFilm => ({
+  id: text(row, 'id'),
+  title: text(row, 'titulo'),
+  year: numOrNull(row, 'ano'),
+})
+
+const tmdbCollectionOf = Effect.fnUntraced(function* (
+  db: Connection,
+  id: string,
+) {
+  const rows = yield* db.all(
+    `SELECT a.nome, f.id, ${displayTitleSql('f')} AS titulo, f.ano
+       FROM colecoes_tmdb a
+       JOIN colecoes_tmdb b ON b.colecao_id = a.colecao_id
+       JOIN filmes f ON f.id = b.filme_id
+      WHERE a.filme_id = ? AND b.filme_id <> a.filme_id
+      ORDER BY coalesce((SELECT min(r.data) FROM estreias r WHERE r.filme_id = f.id), CAST(f.ano AS TEXT)) NULLS LAST,
+               f.id`,
+    id,
+  )
+  const [first] = rows
+  return first === undefined
+    ? null
+    : { name: text(first, 'nome'), films: rows.map(relatedFilm) }
+})
+
 /** The film series of the film, each with its films by release date. A
  * franchise counts too: the page tells, it does not order a Session. */
 const series = (
@@ -315,9 +352,7 @@ const series = (
         films: [],
       }
       entry.films.push({
-        id: text(row, 'id'),
-        title: text(row, 'titulo'),
-        year: numOrNull(row, 'ano'),
+        ...relatedFilm(row),
         current: text(row, 'id') === id,
       })
       out.set(key, entry)
@@ -356,6 +391,7 @@ const roundOf = (
       scales,
       // A genre's words as a Session says them (#1086): never in English.
       genreLabel: yield* genreLabels,
+      keywordLabel: yield* keywordLabels,
     }
   })
 
@@ -568,11 +604,13 @@ const catalogPage = (
           film,
           request.viewer === undefined ? [] : [request.viewer],
         )
+        const tmdbCollection = yield* tmdbCollectionOf(db, film.id)
         const fromTmdb =
           header.poster !== null ||
           header.title !== film.title ||
           synopsis !== null ||
-          trailer !== null
+          trailer !== null ||
+          tmdbCollection !== null
         return {
           id: film.id,
           ...(yield* titleKindPart(db, film)),
@@ -585,6 +623,7 @@ const catalogPage = (
           writers: yield* people(db, film.id, 'roteiro'),
           cast: yield* cast(db, film.id),
           series: yield* series(db, film.id),
+          tmdbCollection,
           awards: yield* linesOf(awards, round),
           curatedLists: yield* linesOf(curatedLists, round),
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,

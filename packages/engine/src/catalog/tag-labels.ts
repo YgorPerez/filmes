@@ -5,11 +5,12 @@
 // shown: the interface has no English tags. `pnpm tag-labels` lists the
 // tags the database needs and checks the file covers them.
 
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { searchKey } from './search-key.ts'
 
 const TagLabelsToml = Schema.Record(
   Schema.String,
@@ -40,13 +41,43 @@ const problem = (
 
 /** The file's labels and hidden tags; both empty without the file. A key
  * with an upper-case letter, or an entry without exactly one of `label`
- * and `hidden = true`, is `invalid_config`. */
+ * and `hidden = true`, is `invalid_config`. Every Recomendação asks (the
+ * keyword labels of #1404), `evaluate` hundreds of times, and the file
+ * holds a label for every TMDB keyword of a Candidato: it is read again
+ * only when it changes, as `genreLabels` does. */
 export const tagLabels: Effect.Effect<TagLabels, EngineError, Environment> =
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const file = join(env.config, 'tag_labels.toml')
+    const stamp = stampOf(file)
+    const known = cached.get(file)
+    if (known?.stamp === stamp) return known.labels
+    const labels = yield* readTagLabels(file)
+    cached.set(file, { stamp, labels })
+    return labels
+  })
+
+/** A file's modification time and size, or `-` when it is missing. */
+const stampOf = (path: string): string => {
+  try {
+    const stat = statSync(path)
+    return `${stat.mtimeMs}:${stat.size}`
+  } catch {
+    return '-'
+  }
+}
+
+/** The labels of each file, with the stamp they were read at. A file that
+ * fails is never kept, so it fails again until it is fixed. */
+const cached = new Map<string, { stamp: string; labels: TagLabels }>()
+
+const readTagLabels = (
+  file: string,
+): Effect.Effect<TagLabels, EngineError, Environment> =>
   Effect.gen(function* () {
     const env = yield* Environment
     const labels = new Map<string, string>()
     const hidden = new Set<string>()
-    const file = join(env.config, 'tag_labels.toml')
     if (!existsSync(file)) return { labels, hidden }
     for (const [tag, entry] of Object.entries(
       yield* env.readConfig('tag_labels', TagLabelsToml),
@@ -62,6 +93,50 @@ export const tagLabels: Effect.Effect<TagLabels, EngineError, Environment> =
     }
     return { labels, hidden }
   })
+
+/** A TMDB keyword's label (#1404), by the search key of its name, as the
+ * tag vocabulary joins them: "feel good" reads "feel-good"'s. Undefined for
+ * a hidden key or one with no label: such a keyword never shows. */
+export const keywordLabeller = (
+  labels: TagLabels,
+): ((keyword: string) => string | undefined) => {
+  const known = labellers.get(labels)
+  if (known !== undefined) return known
+  const labeller = makeKeywordLabeller(labels)
+  labellers.set(labels, labeller)
+  return labeller
+}
+
+/** The labeller of each labels object `tagLabels` keeps. */
+const labellers = new WeakMap<
+  TagLabels,
+  (keyword: string) => string | undefined
+>()
+
+const makeKeywordLabeller = (
+  labels: TagLabels,
+): ((keyword: string) => string | undefined) => {
+  const hidden = new Set([...labels.hidden].map(searchKey))
+  const byKey = new Map<string, string>()
+  for (const [tag, label] of labels.labels)
+    if (!byKey.has(searchKey(tag))) byKey.set(searchKey(tag), label)
+  return (keyword) => {
+    const key = searchKey(keyword)
+    return hidden.has(key) ? undefined : byKey.get(key)
+  }
+}
+
+/** `keywordLabeller` over the file, for a line's words: a file `pnpm
+ * tag-labels` would refuse labels nothing, and a line's words never stop a
+ * Recomendação (as `genreLabels`). */
+export const keywordLabels: Effect.Effect<
+  (keyword: string) => string | undefined,
+  never,
+  Environment
+> = tagLabels.pipe(
+  Effect.map(keywordLabeller),
+  Effect.orElseSucceed(() => () => undefined),
+)
 
 /** What `pnpm tag-labels` needs: the file, checked, and the database. */
 export const tagLabelsPlan: Effect.Effect<

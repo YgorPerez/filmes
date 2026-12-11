@@ -2,8 +2,8 @@
 // backs the film, by the rules of a Clima tag (`mood.ts`, `tags.ts`): one of
 // the film's own tags in the Tag Genome (`[mood] genome_own_tags`) or among
 // MovieLens's (`movielens_own_tags`), a Wikidata genre edge, a Tag do modelo
-// from `min_confidence` on a film with no genome, or, after them, an IMDb
-// genre. The weight is `[mood] weight`, per tag. The line says "tag:
+// from `min_confidence` or a TMDB keyword (#1404) on a film with no genome,
+// or, after them, an IMDb genre. The weight is `[mood] weight`, per tag. The line says "tag:
 // enemies to lovers" and is never a Fato. Born after the port: no Python
 // name, so it goes at the end of the signals.
 
@@ -38,7 +38,7 @@ const linesOf = (round: Round, tag: Tag) =>
     const found = yield* strongest(
       round,
       label,
-      [...new Set([...tag.genome, ...tag.movielens])],
+      [...new Set([...tag.genome, ...tag.movielens, ...tag.tmdb])],
       tag.genres,
       mood.weight,
       {

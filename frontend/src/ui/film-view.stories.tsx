@@ -81,6 +81,35 @@ export const View: Story = {
   render: () => <FilmView page={FILM_PAGE_SAMPLE} providers={NO_OFFER} />,
 }
 
+export const ViewTmdbCollection: Story = {
+  render: () => (
+    <FilmView
+      page={{
+        ...FILM_PAGE_SAMPLE,
+        series: [],
+        tmdbCollection: {
+          name: 'Trilogia do Cais',
+          films: [
+            { id: 'tt9016501', title: 'Cais', year: 2010 },
+            { id: 'tt9016503', title: 'Cais 3', year: 2014 },
+          ],
+        },
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const collection = within(canvasElement).getByRole('region', {
+      name: 'Da coleção Trilogia do Cais',
+    })
+    const links = within(collection).getAllByRole('link')
+    await expect(links.map((link) => link.textContent)).toEqual([
+      'Cais (2010)',
+      'Cais 3 (2014)',
+    ])
+    await expect(links[0]).toHaveAttribute('href', '/filme/tt9016501')
+  },
+}
+
 export const ViewLoading: Story = { render: () => <FilmViewSkeleton /> }
 
 export const Details: Story = {

@@ -8,6 +8,7 @@ const andList = (items: readonly string[]) =>
 
 export const FILM_PAGE = {
   series: (name: string) => `Série: ${name}`,
+  tmdbCollection: (name: string) => `Da coleção ${name}`,
   distinctions: 'Prêmios e listas',
   critics: 'Crítica',
   you: 'Você e este filme',

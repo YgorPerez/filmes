@@ -1,7 +1,7 @@
-# Rubric: pt-BR labels for Tag Genome tags (#560)
+# Rubric: pt-BR labels for Tag Genome tags and TMDB keywords (#560, #1404)
 
-You get a JSON list of tags from the MovieLens Tag Genome, in English and
-lower case. The film page shows a film's own tags as small chips, in
+You get a JSON list of tags from the MovieLens Tag Genome and keywords the
+TMDB puts on films, in English and lower case. The film page shows a film's own tags as small chips, in
 Brazilian Portuguese only. For each tag, write one line of JSONL:
 
 - `{"tag": "<the tag, exactly as given>", "label": "<pt-BR>"}`, or
@@ -45,4 +45,8 @@ else goes in the file: no comments, no blank lines, no code fences.
   tells a family what to expect.
 - Tags that only make sense to the person who wrote them ("my movies",
   "seen more than once", "dvd", "netflix queue", "to see").
+- TMDB keywords about the release or the production, not the film:
+  "aftercreditsstinger", "duringcreditsstinger", "woman director", "3d",
+  "imax". Where the story comes from stays: "based on comic" → "baseado em
+  quadrinhos".
 - When in doubt between a label and hiding, give the label.

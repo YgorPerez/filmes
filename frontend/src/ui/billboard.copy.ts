@@ -23,6 +23,7 @@ const BILLBOARD_PANEL_CHOSEN = (steps: readonly string[]) =>
 const SHORT: Record<LineLink, (name: string) => string> = {
   director: (name) => `Por ${name}`,
   series: (name) => `Da série ${name}`,
+  tmdbCollection: (name) => `Da coleção ${name}`,
   creator: (name) => `Criada por ${name}`,
   writer: (name) => `Roteiro de ${name}`,
   cast: (name) => `Com ${name}`,
@@ -34,7 +35,7 @@ const SHORT: Record<LineLink, (name: string) => string> = {
 /** The shapes of the engine's entity titles, each with the name last. */
 const TITLE_NAME = [
   /^Porque .+? gostam? de (.+)$/u,
-  /^(?:Dirigido por|Da série|Criada por|Escrito por|Com fotografia de|Produzido por|Do gênero) (.+)$/u,
+  /^(?:Dirigido por|Da série|Da coleção|Criada por|Escrito por|Com fotografia de|Produzido por|Do gênero) (.+)$/u,
   /^Com (.+?)(?:, de .+)?$/u,
 ]
 
@@ -118,6 +119,7 @@ export const BILLBOARD = {
     cinematography: 'Fotografia',
     producer: 'Produção',
     genre: 'Gênero',
+    tmdbCollection: 'Coleção',
   },
   eloCount: (label: string, n: number) => `${label} · ${n}`,
   /** What an elo's fold keeps: "Mais 2 em elenco". */
