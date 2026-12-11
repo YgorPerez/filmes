@@ -95,7 +95,7 @@ it('rates a film with one tap on the strip, stamps it, and Desfazer takes it bac
   render(<GalleryScreen gallery={GALLERY} search={{}} sendSeen={send} />)
 
   await userEvent.click(seenButton('As Horas Lentas'))
-  const strip = screen.getByRole('group', { name: 'Nota de As Horas Lentas' })
+  const strip = screen.getByRole('dialog', { name: 'Nota de As Horas Lentas' })
   await userEvent.click(within(strip).getByRole('button', { name: 'Nota 8' }))
 
   expect(sent(send)).toEqual([
@@ -104,7 +104,7 @@ it('rates a film with one tap on the strip, stamps it, and Desfazer takes it bac
       ['nota', '8'],
     ],
   ])
-  expect(screen.queryByRole('group', { name: /^Nota de / })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: /^Nota de / })).toBeNull()
   expect(
     within(item('As Horas Lentas')).getByText('Já vi · 8 de 10'),
   ).toBeTruthy()

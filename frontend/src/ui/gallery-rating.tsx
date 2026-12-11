@@ -22,7 +22,6 @@ import type { RatingModeView } from '#/platform/gallery-rating'
 import { BringTaste } from './bring-taste'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
-import { GallerySortMenu } from './gallery-quick-filters'
 import { GalleryShelves } from './gallery-shelves'
 import { GalleryTitleSearch } from './gallery-title-search'
 import { GALLERY } from './gallery.copy'
@@ -417,21 +416,24 @@ function Grid({
   )
 }
 
-/** Whose taste, and how far her Notas are from the ruler's minimum. */
-function Whose({
-  view,
-  given,
-}: {
-  view: Page
-  /** The Notas of the draft, said apart from the written ones (#968). */
-  given: number
-}) {
+/** How far her Notas are from the ruler's minimum. */
+const progressOf = (view: Page, given: number) =>
+  GALLERY_RATING.progress(view.rated, view.needed, view.self, given)
+
+/** Whose taste, for another Pessoa (her own page is just "Dar notas",
+ * #1558), and the count of her Notas while nothing waits for Pronto:
+ * with a draft, the count goes into the bar at the foot. */
+function Whose({ view, drafting }: { view: Page; drafting: boolean }) {
+  const as = GALLERY_RATING.as(view.name, view.self)
+  if (as === null && drafting) return null
   return (
     <div className="flex min-w-0 flex-col">
-      <p className="text-title-m">{GALLERY_RATING.as(view.name, view.self)}</p>
-      <p className="text-body-m text-fg-2 tabular-nums">
-        {GALLERY_RATING.progress(view.rated, view.needed, view.self, given)}
-      </p>
+      {as !== null && <p className="text-title-m">{as}</p>}
+      {!drafting && (
+        <p className="text-body-m text-fg-2 tabular-nums">
+          {progressOf(view, 0)}
+        </p>
+      )}
     </div>
   )
 }
@@ -520,13 +522,20 @@ function Foot({
   action,
   hide,
   sagaPending,
+  progress,
 }: {
   state: ReturnType<typeof useDraft>
   action: string
   hide: (film: string) => void
   sagaPending: number
+  /** Her Notas against the ruler's minimum, with the draft's apart. */
+  progress: string
 }) {
   const { draft, open, setOpen, mark, send } = state
+  // The bar shows only with something to save, or an open strip (#1558):
+  // no dead Pronto over the grid's last row.
+  const drafting = Object.keys(draft).length > 0 || sagaPending > 0
+  if (!open && !drafting) return null
   return (
     <div data-action-bar="" className={FOOT}>
       {open && (
@@ -543,12 +552,15 @@ function Foot({
           onClose={() => setOpen(null)}
         />
       )}
-      <RatingPending
-        draft={draft}
-        action={action}
-        onSend={send}
-        saga={sagaPending}
-      />
+      {drafting && (
+        <RatingPending
+          draft={draft}
+          action={action}
+          onSend={send}
+          saga={sagaPending}
+          progress={progress}
+        />
+      )}
     </div>
   )
 }
@@ -620,14 +632,15 @@ type RatingPageProps = {
   sagaPending?: number
 }
 
-/** The mode's title, its lead and, on a keyboard, its keys. */
-function RatingHeader({ view }: { view: Page }) {
+/** The mode's title, its lead (the shelf's: the grid's or the
+ * Sagas', #1558) and, on a keyboard, its keys. */
+function RatingHeader({ view, sagas }: { view: Page; sagas: boolean }) {
   const back = useBack(ratingBack(view))
   return (
     <div className="flex flex-col">
       <PageHeader
         title={GALLERY_RATING.title}
-        lead={GALLERY_RATING.lead}
+        lead={sagas ? GALLERY_RATING.sagasLead : GALLERY_RATING.lead}
         back={back}
       />
       <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
@@ -690,6 +703,7 @@ function RatingFilters({
           marks={false}
           shelves
           quick
+          sort
           hrefOf={hrefOf}
         />
       </div>
@@ -714,6 +728,7 @@ function RatingPage({
     onUnsaved,
   )
   const [hidden, hide] = useHidden(view.person)
+  const drafting = Object.keys(state.draft).length > 0 || sagaPending > 0
   const { keep, filters } = queryOf(search)
   const action = ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)
   const go =
@@ -724,8 +739,8 @@ function RatingPage({
     })
   return (
     <Column>
-      <RatingHeader view={view} />
-      <Whose view={view} given={state.given} />
+      <RatingHeader view={view} sagas={search.sagas === 'sim'} />
+      <Whose view={view} drafting={drafting} />
       <BringTaste
         person={view.person}
         name={view.name}
@@ -747,9 +762,6 @@ function RatingPage({
         sagas
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <GallerySortMenu search={filters} go={go} hrefOf={hrefFor(keep)} />
-          </div>
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}
             state={state}
@@ -764,6 +776,7 @@ function RatingPage({
         action={action}
         hide={hide}
         sagaPending={sagaPending}
+        progress={progressOf(view, state.given)}
       />
     </Column>
   )

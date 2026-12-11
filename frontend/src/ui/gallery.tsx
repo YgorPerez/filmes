@@ -44,10 +44,13 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // tabs (Catálogo, Lançamentos, Chegou). On top, the title search, which
 // adds to the filters, and Filmes · Séries beside it (below it on the
 // phone); then the Destaques, a row of chips; then the bar that sticks to
-// the top, with the five quick filters, Mais filtros and the chips of
-// what is on. The filters live in the address, so a filtered Galeria is a
-// link, and a change applies at once. Over the covers, the people the
-// search finds; beside the count, the order and Dar notas. The grid grows
+// the top, with Mais filtros first and the five quick filters, one row
+// that scrolls sideways on the phone (#1558), and the chips of what is
+// on. Ordenar (#1543) sits beside the count, so the first posters come up
+// on a phone's first screen. The filters live in the address, so a filtered
+// Galeria is a link, and a change applies at once. Over the covers, the
+// people the search finds; beside the count, Dar notas, and under the
+// Nota prevista order, which films it ranks. The grid grows
 // as it scrolls (#894): the next page comes when its end nears the
 // screen, and only the rows near the screen are drawn. "Mais filmes" at
 // the foot asks for the page by hand, by keyboard, and puts the focus on
@@ -244,6 +247,11 @@ function CountBar({
       {gallery.streaming === undefined
         ? wordsOf(search).count(gallery.total)
         : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
+      {search.ordem === 'prevista' && (
+        <span className="block text-caption text-fg-2">
+          {GALLERY.predictedAmong}
+        </span>
+      )}
     </p>
   )
 }
@@ -466,7 +474,10 @@ function Results({
   return (
     <section aria-label={words.list} className="flex min-w-0 flex-col gap-4">
       <PeopleRow people={gallery.people} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {/* The count and Ordenar on one line (#1558), the chips' row above
+          kept to the filters. Positioned: on the phone, Ordenar's menu
+          spans this line. */}
+      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1">
         <CountBar gallery={gallery} search={search} />
         <GallerySortMenu search={search} go={go} />
         <RateLink search={search} />

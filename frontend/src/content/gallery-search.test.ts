@@ -111,6 +111,16 @@ describe('browseRequestOf', () => {
       sort: 'rating',
     })
   })
+
+  it('maps the orders of #1543, Nota prevista about whoever it is for', () => {
+    expect(
+      (['prevista', 'antigos', 'curtos', 'longos'] as const).map(
+        (ordem) => browseRequestOf({ ordem }, 'iara').sort,
+      ),
+    ).toEqual(['predicted', 'oldest', 'shortest', 'longest'])
+    expect(browseRequestOf({ ordem: 'prevista' }, 'iara').person).toBe('iara')
+    expect(gallerySearch({ ordem: 'curtos' })).toEqual({ ordem: 'curtos' })
+  })
 })
 
 describe('galleryHref', () => {
