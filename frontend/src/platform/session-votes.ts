@@ -143,7 +143,7 @@ export type DeckFilm = SessionLinkView['films'][number] & {
  * Presentes the sheets name, what her no took out, and, by title, the
  * films her last sim went to after they had left the screen (`stale`: an
  * older deck, while another Presente's no redid the Session; pass 4 F3). */
-export type VoteDeck = Pick<SessionLinkView, 'version' | 'left' | 'ranking'> & {
+export type VoteDeck = Pick<SessionLinkView, 'version' | 'left'> & {
   films: DeckFilm[]
   people: BillboardPerson[]
   stale?: string[]
@@ -185,7 +185,6 @@ export async function voteDeck(
     ...(link.tonight?.confirmed && { closed: true as const }),
     people,
     left: link.left,
-    ...(link.ranking && { ranking: link.ranking }),
     ...((await tutorialDue(engine, link.selected.person)) && {
       tutorial: true,
     }),
@@ -366,7 +365,6 @@ export async function voteAction(
         seen,
         never: filmsOf(form, 'nuncamais'),
         rewatch: filmsOf(form, 'reveria'),
-        ranking: filmsOf(form, 'ordem'),
       }),
     )
     // Hoje é este closed the Votos (#398): the link's film list says so.

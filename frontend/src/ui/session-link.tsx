@@ -13,8 +13,6 @@ import { ShelfLabel } from './session-marks'
 import { SessionDate } from './session-parts'
 import { joinDurations } from './billboard-request'
 import { FilmCover } from './session-marks'
-import { AppPickSeal } from './session-marks'
-import { APP_PICK } from './session-marks.copy'
 import { NOMINATE } from './nominate.copy'
 import { PARTICIPATION } from './session-link.copy'
 import { sessionPath } from '#/content/session-paths'
@@ -249,15 +247,11 @@ function LinkFilmRow({
         />
       </div>
       <div className="flex min-w-0 flex-col gap-xs">
-        {film.appPick && <AppPickSeal className="self-start" />}
         <p className="text-title-s text-balance">
           <span className="text-fg-2 tabular-nums">{`${film.position}. `}</span>
           {film.title}
         </p>
         <FilmFacts film={film} />
-        {film.appPick && (
-          <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
-        )}
         {film.nomination && (
           <p className="text-caption text-fg">
             {NOMINATE.by(film.nomination.by, film.nomination.notMoods)}

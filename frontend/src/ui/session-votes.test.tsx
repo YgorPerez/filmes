@@ -1225,41 +1225,6 @@ it('a tap on a film opens its sheet; its Não takes the film out like the swipe�
   expect(screen.getByRole('button', { name: VOTES.send })).toBeTruthy()
 })
 
-it('the film that came in after her Ordem goes in its middle; a não on a standing sim goes as não', async () => {
-  const user = userEvent.setup()
-  const deck = {
-    version: 3,
-    films: [
-      { ...FILMS[0]!, mine: 'yes' as const },
-      { ...FILMS[1]!, mine: 'yes' as const },
-      FILMS[2]!,
-    ],
-    left: { no: [], seen: [] },
-    people: IARA_SEES,
-    ranking: ['tt9000601', 'tt9000101'],
-  }
-  render(<VoteCards deck={deck} action="/participar/votos" />)
-  expect(screen.getByText(VOTES.of(1, 1))).toBeTruthy()
-  await user.click(screen.getByRole('button', { name: VOTES.yes }))
-  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
-
-  expect(order()).toEqual([
-    '1. Pequenos Milagres',
-    '2. Noite de Estreia',
-    '3. O Farol de Areia',
-  ])
-  await user.click(screen.getByRole('button', { name: '3. O Farol de Areia' }))
-  await user.click(sheetOf().getByRole('button', { name: VOTES.rankNo }))
-  expect(posted()).toEqual([
-    ['versao', '3'],
-    ['nao', 'tt9000101'],
-    ['sim', 'tt9000601'],
-    ['sim', 'tt9000701'],
-    ['ordem', 'tt9000601'],
-    ['ordem', 'tt9000701'],
-  ])
-})
-
 it('Nunca mais from the Ordem’s sheet, on a new sim and on a standing one (#400)', async () => {
   const user = userEvent.setup()
   const deck = {
@@ -1286,24 +1251,6 @@ it('Nunca mais from the Ordem’s sheet, on a new sim and on a standing one (#40
     ['nuncamais', 'tt9000101'],
     ['nuncamais', 'tt9000601'],
     ['sim', 'tt9000701'],
-  ])
-})
-
-it('mudar opens her Ordem as she left it', async () => {
-  const user = userEvent.setup()
-  const deck = {
-    version: 3,
-    films: FILMS.map((f) => ({ ...f, mine: 'yes' as const })),
-    left: { no: [], seen: [] },
-    people: IARA_SEES,
-    ranking: ['tt9000701', 'tt9000101', 'tt9000601'],
-  }
-  render(<VoteCards deck={deck} revote action="/participar/votos" />)
-  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
-  expect(order()).toEqual([
-    '1. Noite de Estreia',
-    '2. O Farol de Areia',
-    '3. Pequenos Milagres',
   ])
 })
 

@@ -316,6 +316,7 @@ export const VERSION_EXTRAS = [
   'bet_marks',
   'shortfall',
   'warnings',
+  // The order without the Ordens, of a version of before #1529 (#397).
   'engine_order',
   'removed',
 ] as const
@@ -384,27 +385,6 @@ export interface ShownFilm {
   readonly position: number
   readonly id: string
   readonly title: string | null
-}
-
-/** The version's films in the engine's order (#397), when the Ordens of
- * the group swipe moved them: the order a Presente sees on the Session
- * link before she sends her Votos. Null when it is the screen's. */
-export const engineOrder = (
-  version: YamlMapping,
-): ReadonlyArray<string> | null => {
-  const order = version.get('engine_order')
-  return isSequence(order) && order.length > 0 ? order.map(pyStrValue) : null
-}
-
-/** Escolha do app (#1001): the film the engine would have put first,
- * when the group's Ordem put another film first on the version's screen.
- * Null when the Ordens left the engine's first on top, or did not move
- * anything. */
-export const appPick = (version: YamlMapping): string | null => {
-  const first = engineOrder(version)?.[0]
-  if (first === undefined) return null
-  const top = shownFilms(version).toSorted((x, y) => x.position - y.position)[0]
-  return top === undefined || top.id === first ? null : first
 }
 
 /** The film a Dono confirmed for tonight (Hoje é este, #398), as the

@@ -4,7 +4,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmCover } from './session-marks'
-import { APP_PICK } from './session-marks.copy'
 import { LinkFilms, LinkHeader, LinkPicker } from './session-link'
 import { buttonVariants } from './session-actions'
 import { PARTICIPATION } from './session-link.copy'
@@ -299,19 +298,4 @@ it('says Todos toparam and Hoje é este in one card when they name the same film
     within(card).getAllByRole('button', { name: 'Confirmar' }),
   ).toHaveLength(1)
   expect(screen.queryByText('Um Dono entre os Presentes confirma.')).toBeNull()
-})
-
-it('seals the film the app would have put first, and says why (#1001)', () => {
-  const films = VOTED.films.map((f, i) =>
-    i === 1 ? { ...f, appPick: true as const } : f,
-  )
-  render(
-    <LinkFilms view={{ ...VOTED, films }} vote={VOTE} questions="/perguntas" />,
-  )
-  const rows = within(
-    screen.getByRole('list', { name: VOTES.lineup }),
-  ).getAllByRole('listitem')
-  expect(within(rows[1]!).getByText(APP_PICK.seal)).toBeTruthy()
-  expect(within(rows[1]!).getByText(APP_PICK.hint)).toBeTruthy()
-  expect(within(rows[0]!).queryByText(APP_PICK.seal)).toBeNull()
 })

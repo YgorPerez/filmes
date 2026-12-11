@@ -1,7 +1,6 @@
 // The Hoje marks: the number, the state words, the cover, the request.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import {
-  AppPickSeal,
   FilmCover,
   NewSticker,
   PriceSticker,
@@ -24,7 +23,6 @@ function Marks() {
         <PriceSticker>1</PriceSticker>
         <PriceSticker compact>2</PriceSticker>
         <NewSticker />
-        <AppPickSeal />
         <Sticker kind="swap">trocar</Sticker>
         <Sticker kind="yes">sim</Sticker>
         <Sticker kind="seen">já vi</Sticker>
