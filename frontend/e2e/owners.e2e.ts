@@ -449,7 +449,8 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
 
   // Nova Sessão's chips are her list: her Encontro among them.
   await page.goto('/sessoes/nova')
-  const chips = page.getByRole('region', { name: 'Programa, Clima e tempo' })
+  // The first step's shortcuts (#1480).
+  const chips = page.getByRole('region', { name: 'Ou vá direto' })
   await expect(chips.getByRole('button', { name: /^Encontro/u })).toBeVisible()
 
   await page.goto('/meu-gosto')
@@ -484,7 +485,8 @@ test(
     await loginAs(page, email)
     await page.goto('/voce')
     await expect(page.getByRole('link', { name: /^Programas/u })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: /Trakt/u })).toHaveCount(1)
+    // One door to her taste (#1456): Meu gosto holds Notas and Importar.
+    await expect(page.getByRole('link', { name: /^Meu gosto/u })).toHaveCount(1)
     await snap(page, info, 'you-390')
 
     await page.goto('/meu-gosto')

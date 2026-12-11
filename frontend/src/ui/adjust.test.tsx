@@ -32,10 +32,12 @@ function Open({
   lists,
   similar,
   fromStart = false,
+  count,
 }: {
   lists: boolean
   similar: boolean
   fromStart?: boolean
+  count?: () => Promise<number>
 }) {
   const panel = usePanel([POPULARITY], undefined, undefined)
   return (
@@ -49,6 +51,7 @@ function Open({
         lists={lists ? LISTS : null}
         initial={sessionListState({})}
         kind="film"
+        count={count}
         show={!fromStart}
         fromStart={fromStart}
         similar={
@@ -146,16 +149,31 @@ it('counts the films on the foot’s button, and marks one section of the jump r
   expect(marked).toHaveLength(1)
 })
 
-it('warns under the genres when the filters take out the genre of a Clima asked (#1424)', async () => {
+it('warns under the genres, with the foot’s count, when the filters take out the genre of a Clima asked (#1424, #1451)', async () => {
   render(<Open lists similar={false} />)
   const user = userEvent.setup({ delay: null })
-  const warning = ADJUST.tooFew('pra rir', 'Comédia', false)
+  const warning = ADJUST.tooFew('pra rir', 'Comédia', 12, false)
+  expect(warning).toBe('Você pediu pra rir: sem Comédia, sobram só 12 filmes.')
   expect(sheet().queryByText(warning)).toBeNull()
   const comedy = () => sheet().getByRole('button', { name: /^Comédia/u })
   await user.click(comedy())
   expect(sheet().queryByText(warning)).toBeNull()
   await user.click(comedy())
-  expect(sheet().getByText(warning)).toBeTruthy()
+  expect(await sheet().findByText(warning)).toBeTruthy()
+})
+
+it('says nothing of a Clima’s genre when the filters leave many films (#1451)', async () => {
+  render(<Open lists similar={false} count={async () => 10_392} />)
+  const user = userEvent.setup({ delay: null })
+  const comedy = () => sheet().getByRole('button', { name: /^Comédia/u })
+  await user.click(comedy())
+  await user.click(comedy())
+  expect(
+    await sheet().findByRole('button', {
+      name: 'Usar filtros · 10.392 filmes',
+    }),
+  ).toBeTruthy()
+  expect(sheet().queryByText(/Você pediu pra rir/u)).toBeNull()
 })
 
 it('Pronto closes it when there are no list filters to count', () => {

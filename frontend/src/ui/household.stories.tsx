@@ -61,9 +61,9 @@ export const Members: Story = {
 }
 
 /** Putting one of the others in: no one is picked until she picks
- * (#938); and the rename starts from the name. */
+ * (#938); and the rename, in the head's ⋯ (#1461), starts from the name. */
 export const PutInAndRename: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement)
     const add = within(canvas.getByRole('form', { name: 'Pôr na Casa' }))
     await expect(add.getAllByRole('option').map((o) => o.textContent)).toEqual([
@@ -74,6 +74,8 @@ export const PutInAndRename: Story = {
     const pick = add.getByRole('combobox')
     await expect(pick).toHaveValue('')
     await expect(pick).toBeRequired()
+    await userEvent.click(canvas.getByLabelText(HOUSEHOLDS.page.menu))
+    await userEvent.click(canvas.getByText(HOUSEHOLDS.page.rename))
     const rename = canvas.getByRole('form', { name: 'Renomear' })
     await expect(within(rename).getByRole('textbox')).toHaveValue(
       'Casa do Bruno',
@@ -93,10 +95,12 @@ export const SeenByAnotherMember: Story = {
   },
 }
 
-/** The delete asks first: it sits in a fold with what stays. */
+/** The delete asks first: it sits in a fold of the head's ⋯ (#1461),
+ * with what stays. */
 export const Delete: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByLabelText(HOUSEHOLDS.page.menu))
     await userEvent.click(canvas.getByText(HOUSEHOLDS.page.delete))
     await expect(
       canvas.getByRole('button', {

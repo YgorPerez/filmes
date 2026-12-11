@@ -11,7 +11,9 @@ import {
   makeEngine,
   recommend,
   recommendSession,
+  shelfPage,
   shelves,
+  type ShelfPage,
   type Shelf,
   type Shelves,
 } from '../../src/index.ts'
@@ -284,5 +286,70 @@ describe('the shelves', () => {
     const outcome = await useFixture().run(shelves({ person: 'ninguem' }))
 
     expect(outcome.exitCode).not.toBe(0)
+  })
+})
+
+describe('the shelf pages (#1479)', () => {
+  const pageOf = async (
+    fixture: Fixture,
+    shelf: string,
+    cursor?: number,
+    size?: number,
+  ) =>
+    JSON.parse(
+      JSON.stringify(
+        await fixture.ok(shelfPage({ person: 'bruno', shelf, cursor, size })),
+      ),
+    ) as ShelfPage
+
+  test("the first page is the home's row", async () => {
+    const fixture = useFixture()
+    const out = await shelvesOf(fixture, 'bruno')
+
+    for (const row of out.shelves) {
+      const first = await pageOf(fixture, row.slug)
+      expect(first.shelf.title).toBe(row.title)
+      expect(first.films.map((f) => f.id).slice(0, row.films.length)).toEqual(
+        ids(row),
+      )
+    }
+    expect(shelf(out, 'for_you')?.slug).toBe('para-voce')
+    expect(shelf(out, 'mood', 'leve')?.slug).toBe('leve')
+  })
+
+  test('the pages walk the shelf in its order, no film twice, up to 100', async () => {
+    const fixture = useFixture()
+    const walked: string[] = []
+    let cursor: number | null = 0
+    while (cursor !== null) {
+      const page: ShelfPage = await pageOf(fixture, 'para-voce', cursor, 24)
+      walked.push(...page.films.map((f) => f.id))
+      cursor = page.next
+    }
+    const plain = await fixture.ok(
+      recommend({ attendees: ['bruno'], count: 100, unseen: true }),
+    )
+
+    expect(walked.length).toBeGreaterThan(12)
+    expect(new Set(walked).size).toBe(walked.length)
+    expect(walked).toEqual(plain.films.map((f) => f.id))
+    const out = await shelvesOf(fixture, 'bruno')
+    expect(shelf(out, 'for_you')?.total).toBe(walked.length)
+  })
+
+  test('a shelf she has none of, or a page of another size, is refused', async () => {
+    const fixture = useFixture()
+
+    const unknown = await fixture.run(
+      shelfPage({ person: 'bruno', shelf: 'nenhuma' }),
+    )
+    const size = await fixture.run(
+      shelfPage({ person: 'bruno', shelf: 'para-voce', size: 13 }),
+    )
+
+    const codeOf = (outcome: { output: unknown }) =>
+      (outcome.output as { error: { code: string } }).error.code
+    expect(codeOf(unknown)).toBe('not_found')
+    expect(codeOf(size)).toBe('invalid_usage')
   })
 })

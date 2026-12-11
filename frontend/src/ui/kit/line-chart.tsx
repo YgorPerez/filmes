@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { ChartTable } from './chart-table'
 import { formatNumber } from './format-number'
 import { Avatar } from './person'
@@ -6,7 +7,9 @@ import { Avatar } from './person'
 // "Notas por ano". Each line in her colour ends in her initial, and the
 // legend names her beside her avatar (The One Color Per Person Rule). A
 // missing point breaks her line. The drawing is for the eye; the table has
-// a column per Presente.
+// a column per Presente. The points spread over the card's width (#1455),
+// each slot at least `STEP` wide, so a few Sessions fill it and many
+// scroll sideways; the text never scales with it.
 
 interface Person {
   readonly color: number
@@ -49,18 +52,29 @@ const SIDE = 24
 const BOTTOM = 18
 
 /** Where a point goes: its slot and its height between 0 and `max`. */
-const at = (index: number, value: number, max: number, left = SIDE) => ({
-  x: left + index * STEP,
+const at = (
+  index: number,
+  value: number,
+  max: number,
+  left = SIDE,
+  step = STEP,
+) => ({
+  x: left + index * step,
   y: PAD + PLOT - (max > 0 ? (value / max) * PLOT : 0),
 })
 
 /** The line through her points, broken at each gap. */
-function pathOf(values: LineSeries['values'], max: number, left: number) {
+function pathOf(
+  values: LineSeries['values'],
+  max: number,
+  left: number,
+  step: number,
+) {
   let path = ''
   let drawing = false
   values.forEach((value, index) => {
     if (value === null) return void (drawing = false)
-    const { x, y } = at(index, value, max, left)
+    const { x, y } = at(index, value, max, left, step)
     path += `${drawing ? 'L' : 'M'}${x} ${y} `
     drawing = true
   })
@@ -72,18 +86,21 @@ function SeriesLine({
   series,
   max,
   left,
+  step,
 }: {
   series: LineSeries
   max: number
   left: number
+  step: number
 }) {
   const last = series.values.findLastIndex((value) => value !== null)
-  const end = last < 0 ? null : at(last, series.values[last] ?? 0, max, left)
+  const end =
+    last < 0 ? null : at(last, series.values[last] ?? 0, max, left, step)
   return (
     <g>
       <path
         className={`${classOf(STROKE, series.person)} fill-none`}
-        d={pathOf(series.values, max, left)}
+        d={pathOf(series.values, max, left, step)}
         strokeLinecap="round"
         strokeLinejoin="round"
         strokeWidth="2.5"
@@ -156,6 +173,22 @@ function Axis({
   )
 }
 
+/** The width the chart's box has, in px; 0 until it is measured. */
+function useRoom() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState(0)
+  useEffect(() => {
+    const box = ref.current
+    if (box === null || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) =>
+      setRoom(entry?.contentRect.width ?? 0),
+    )
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, room] as const
+}
+
 export function LineChart({
   caption,
   head,
@@ -181,13 +214,18 @@ export function LineChart({
     max ??
     Math.max(0, ...series.flatMap((one) => one.values.map((v) => v ?? 0)))
   const left = SIDE + (ticks ? AXIS : 0)
-  const width = left + SIDE + Math.max(labels.length - 1, 0) * STEP
+  const [box, room] = useRoom()
+  const gaps = Math.max(labels.length - 1, 0)
+  const step =
+    gaps > 0 ? Math.max(STEP, Math.floor((room - left - SIDE) / gaps)) : STEP
+  const width = left + SIDE + gaps * step
   const height = PAD + PLOT + PAD + BOTTOM
   return (
-    <figure className="m-0 flex flex-col gap-sm">
+    <figure className="m-0 flex w-full flex-col gap-sm">
       <div
         aria-label={caption}
         className="scrollbar-pointer overflow-x-auto"
+        ref={box}
         role="region"
         tabIndex={0}
       >
@@ -211,7 +249,7 @@ export function LineChart({
               key={index}
               className="fill-ink-2 text-tab"
               textAnchor="middle"
-              x={left + index * STEP}
+              x={left + index * step}
               y={height - 4}
             >
               {label}
@@ -223,6 +261,7 @@ export function LineChart({
               series={one}
               max={top}
               left={left}
+              step={step}
             />
           ))}
         </svg>

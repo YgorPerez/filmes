@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import type { BillboardReaction } from '@filmes/engine'
 import { importsPath, RATINGS_PATH } from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
-import { TIP_PATH } from '#/content/tip-address'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { Icon as DsIcon } from './ds/icons'
 import { HOME } from './home.copy'
+import { CHOSEN } from './billboard-chosen.copy'
 import { PostForm } from './kit/post-form'
 import { useHydrated } from './kit/fetch-form'
 import {
@@ -23,14 +24,15 @@ import { BusyLabel } from './kit/busy-label'
 
 // The home's parts in the Sala de cinema (DESIGN.md, #991): the question
 // and the screen's one velvet button, "Pedir filme"; the latest Sessão as
-// a short list of its films; and the setup guide while a step is pending.
+// a short list of its films, or once counted, a card with what they saw
+// and how it went (#1459); and the setup guide while a step is pending.
 // The guide is never in the way of asking for a film.
 
 // --- the request ---------------------------------------------------------------
 
 /** The page's title, what a request gives back, and "Pedir filme", the
- * one velvet button, full width under the thumb, with the tip a quiet link
- * under it. With tonight's Sessão above (#1417), the velvet is its way
+ * one velvet button, full width under the thumb, the one way in: the
+ * Dica's link went with the step-by-step flow (#1480). With tonight's Sessão above (#1417), the velvet is its way
  * back, and this one is an outline "Pedir outra lista". */
 export function Ask({ another = false }: { another?: boolean }) {
   const { ask } = HOME
@@ -53,17 +55,6 @@ export function Ask({ another = false }: { another?: boolean }) {
       >
         <DsIcon name="plus" size={20} />
         {another ? HOME.requestAnother : HOME.request}
-      </a>
-      {/* One start on the page (#1239): the tip is a way beside it, not a
-          second full-width button. */}
-      <a
-        href={TIP_PATH}
-        className={buttonClass({
-          variant: 'quiet',
-          className: 'self-center min-[900px]:self-start',
-        })}
-      >
-        {HOME.tip}
       </a>
     </section>
   )
@@ -157,18 +148,25 @@ export function TonightSession({
  * up: the poster, or the sunken tone when there is none or it fails to
  * load (never the broken-image glyph). An image that failed before the
  * page hydrated is caught when it mounts. */
-function RowCover({ src }: { src: string | null }) {
+function RowCover({
+  src,
+  large = false,
+}: {
+  src: string | null
+  /** The counted Sessão's one film (#1459): 56px, not a row's 36px. */
+  large?: boolean
+}) {
   const [failed, setFailed] = useState<string | null>(null)
   return (
     <span
       aria-hidden="true"
-      className="aspect-[2/3] w-9 shrink-0 overflow-hidden rounded-xs bg-sunken"
+      className={`aspect-[2/3] shrink-0 overflow-hidden rounded-xs bg-sunken ${large ? 'w-14' : 'w-9'}`}
     >
       {src !== null && failed !== src && (
         <TmdbImage
           src={src}
           kind="poster"
-          sizes="36px"
+          sizes={large ? '56px' : '36px'}
           load="lazy"
           alt=""
           onError={() => setFailed(src)}
@@ -214,27 +212,48 @@ function SessionFilm({
   )
 }
 
-/** The latest Sessão: its day and who was there (a link to the Sessão),
- * the request, its films, each a link to its card. On the night it was
- * made, the Cartaz and the Feedback; from the next day, while the
- * Feedback is open, a box asking for it. Last, the same request again. */
-export function Latest({
-  session: s,
-  person,
-  today = null,
-  covers = {},
-  asked = false,
-}: {
+type LatestProps = {
   session: LatestSession
   person: string
   today?: string | null
   covers?: Readonly<Record<string, string | null>>
   /** "Como foi?" already asks for its Feedback above (#546). */
   asked?: boolean
-}) {
+  /** The counted Sessão's chosen film, each Presente's Nota prevista
+   * beside what she gave (#1459). */
+  reactions?: readonly BillboardReaction[]
+}
+
+/** The latest Sessão: its day and who was there (a link to the Sessão),
+ * the request, its films, each a link to its card. On the night it was
+ * made, the Cartaz and the Feedback; from the next day, while the
+ * Feedback is open, a box asking for it. Once counted, the card of
+ * tonight's with what they saw and how it went (#1459). Last, the same
+ * request again. */
+export function Latest({
+  session: s,
+  person,
+  today = null,
+  covers = {},
+  asked = false,
+  reactions = [],
+}: LatestProps) {
   const { latest } = HOME
   const who = attendeesOf(s, person)
-  const tonight = s.open && today !== null && s.date === today
+  if (!s.open)
+    return (
+      <section aria-labelledby="ultima-sessao" className="flex flex-col gap-3">
+        <ToldSession
+          session={s}
+          person={person}
+          today={today}
+          cover={s.chosen ? (covers[s.chosen.id] ?? null) : null}
+          reactions={reactions}
+        />
+        <LatestAgain session={s} who={who} />
+      </section>
+    )
+  const tonight = today !== null && s.date === today
   return (
     <section aria-labelledby="ultima-sessao" className="flex flex-col gap-3">
       <a
@@ -273,10 +292,94 @@ export function Latest({
   )
 }
 
-/** What comes next for the latest Sessão: on its night, the way back to
- * it, with no Feedback yet ("para contar" starts the next day, #936;
- * #1365); from the next day, a box asking for the Feedback while it
- * is open; once told, the film they saw. */
+/** A counted Sessão in the card of tonight's (#1417, #1459): the day and
+ * who, the film they saw with its cover, each Presente's line ("Você:
+ * previsto 8,3 · deu 6 de 10", as the Cartaz says it) and the way to the
+ * Sessão, an outline: the screen's velvet is "Pedir filme". */
+function ToldSession({
+  session: s,
+  person,
+  today,
+  cover,
+  reactions,
+}: {
+  session: LatestSession
+  person: string
+  today: string | null
+  cover: string | null
+  reactions: readonly BillboardReaction[]
+}) {
+  const { latest } = HOME
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
+      <div className="flex flex-col">
+        <h2 id="ultima-sessao" className="text-title-m">
+          {latest.title}
+        </h2>
+        <span className="text-caption text-fg-2">
+          {latest.when(s.date, today, attendeesOf(s, person))}
+        </span>
+      </div>
+      {s.chosen ? (
+        <div className="flex items-start gap-3">
+          <RowCover src={cover} large />
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-title-s text-pretty font-stretch-semi-condensed">
+              {latest.chosen(s.chosen.title)}
+            </p>
+            <ReactionLines session={s} person={person} reactions={reactions} />
+          </div>
+        </div>
+      ) : (
+        <p className="text-body-m text-fg-2">{latest.nothing}</p>
+      )}
+      <a
+        href={sessionPath(s.id)}
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
+      >
+        {latest.see}
+      </a>
+    </div>
+  )
+}
+
+/** Each Presente's line on the chosen film, the viewer as "Você". */
+function ReactionLines({
+  session: s,
+  person,
+  reactions,
+}: {
+  session: LatestSession
+  person: string
+  reactions: readonly BillboardReaction[]
+}) {
+  if (reactions.length === 0) return null
+  const names = new Map(s.attendees.map((a) => [a.person, a.name]))
+  return (
+    <ul
+      aria-label={HOME.latest.reactions}
+      className="flex flex-col gap-0.5 text-body-m text-pretty text-fg-2 tabular-nums"
+    >
+      {reactions.map((r) => (
+        <li key={r.person}>
+          {CHOSEN.reactionLine(
+            r.person === person
+              ? HOME.latest.you
+              : (names.get(r.person) ?? r.person),
+            r,
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** What comes next for the open latest Sessão: on its night, the way
+ * back to it, with no Feedback yet ("para contar" starts the next day,
+ * #936; #1365); from the next day, a box asking for the Feedback. */
 function LatestNext({
   session: s,
   tonight,
@@ -297,23 +400,17 @@ function LatestNext({
         {latest.back}
       </a>
     )
-  if (s.open)
-    return (
-      <div className="flex flex-col items-start gap-2 rounded-md border border-line bg-raised p-4">
-        <p className="text-title-s">{latest.open}</p>
-        <p className="text-body-m text-pretty text-fg-2">{latest.openText}</p>
-        <a
-          href={feedbackPath(s.id)}
-          className={buttonClass({ variant: 'secondary', className: 'mt-1' })}
-        >
-          {latest.feedback}
-        </a>
-      </div>
-    )
   return (
-    <p className="text-caption text-fg-2">
-      {s.chosen ? latest.chosen(s.chosen.title) : latest.nothing}
-    </p>
+    <div className="flex flex-col items-start gap-2 rounded-md border border-line bg-raised p-4">
+      <p className="text-title-s">{latest.open}</p>
+      <p className="text-body-m text-pretty text-fg-2">{latest.openText}</p>
+      <a
+        href={feedbackPath(s.id)}
+        className={buttonClass({ variant: 'secondary', className: 'mt-1' })}
+      >
+        {latest.feedback}
+      </a>
+    </div>
   )
 }
 
@@ -395,6 +492,12 @@ function Skip({ step }: { step: GuideStep['step'] }) {
 /** How long "Copiado" stays on the button. */
 const COPIED_FOR_MS = 3000
 
+type CopyAddressProps = {
+  url: string
+  label: string
+  pasted?: string
+}
+
 /** Puts the address on the clipboard and says where to paste it
  * (`pasted`, the connector's by default); when the browser refuses, says
  * how to copy it by hand. Meu gosto's connector section and Contar como
@@ -404,11 +507,7 @@ export function CopyAddress({
   url,
   label,
   pasted = HOME.guide.pasteIt,
-}: {
-  url: string
-  label: string
-  pasted?: string
-}) {
+}: CopyAddressProps) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const live = useHydrated()
   useEffect(() => {

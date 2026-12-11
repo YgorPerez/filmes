@@ -12,6 +12,7 @@ import {
   personWatchlistOf,
   popularTags,
   type BrowseOptions,
+  type BrowsePerson,
   type BrowseStreaming,
   type Engine,
   type Outcome,
@@ -73,6 +74,9 @@ export interface GalleryPage {
   readonly warnings?: ReadonlyArray<string>
   /** The choices of the filters, on the first page only. */
   readonly options?: GalleryOptions
+  /** With a title search (#1478), on the first page: the people it finds,
+   * for the row over the covers. */
+  readonly people?: ReadonlyArray<BrowsePerson>
 }
 
 /** The pages the Galeria holds, as the screen shows them. */
@@ -85,6 +89,8 @@ export interface GalleryView {
   readonly streaming?: BrowseStreaming
   readonly warnings?: ReadonlyArray<string>
   readonly options: GalleryOptions
+  /** The people the title search finds (#1478); none without one. */
+  readonly people?: ReadonlyArray<BrowsePerson>
 }
 
 const ratingText = (rating: number | null) =>
@@ -187,6 +193,9 @@ export async function galleryPage(
     ...(page.warnings !== undefined &&
       page.warnings.length > 0 && { warnings: page.warnings }),
     ...(first !== null && { options: first }),
+    ...(cursor === undefined &&
+      page.people !== undefined &&
+      page.people.length > 0 && { people: page.people }),
   }
 }
 

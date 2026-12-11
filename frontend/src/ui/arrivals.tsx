@@ -10,7 +10,7 @@ import type { MorePages } from './kit/more-button'
 import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { ServiceLogo } from './service-logo'
 import { SocialPage } from './social-page'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { ExploreTabs } from './explore-tabs'
 
 // `/chegou` (#1176, map #1173): the films of the members' Watchlists and
 // of Queremos ver that arrived on a Serviço of one of the Dono's Casas,
@@ -32,25 +32,24 @@ const emptyOf = (page: ArrivalsScreenPage) => {
     return { ...ARRIVALS.empty.noHousehold, href: '/casas/nova' }
   if (page.withServices === 0)
     return { ...ARRIVALS.empty.noServices, href: '/casas' }
-  return { ...ARRIVALS.empty.nothing, href: '/galeria' }
+  return { ...ARRIVALS.empty.nothing, href: '/explorar' }
 }
 
-export function ArrivalsScreen({
-  page,
-  more,
-}: {
+type ArrivalsScreenProps = {
   /** The pages read so far, as one: the rows and the last one's `next`. */
   page: ArrivalsScreenPage
   /** The next page; none, the list holds what it has. */
   more?: MorePages
-}) {
+}
+
+export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
   const { items, next } = page
   const empty = emptyOf(page)
   return (
     <SocialPage
       title={ARRIVALS.title}
       lead={ARRIVALS.lead}
-      back={BACK_TO_EXPLORE}
+      head={<ExploreTabs current="arrivals" arrivals />}
     >
       {items.length === 0 ? (
         <EmptyState
@@ -99,17 +98,15 @@ export function ArrivalsScreen({
   )
 }
 
-/** One arrival, under its day when it is the day's first. */
-function Row({
-  item,
-  newDay,
-  named,
-}: {
+type RowProps = {
   item: ArrivalCard
   newDay: boolean
   /** She has more than one Casa: the row says which. */
   named: boolean
-}) {
+}
+
+/** One arrival, under its day when it is the day's first. */
+function Row({ item, newDay, named }: RowProps) {
   const href = filmPath(item.film)
   const { name, logo } = item.service
   return (
@@ -177,7 +174,7 @@ export function ArrivalsSkeleton() {
     <SocialPage
       title={ARRIVALS.title}
       lead={ARRIVALS.lead}
-      back={BACK_TO_EXPLORE}
+      head={<ExploreTabs current="arrivals" arrivals />}
       busy
     >
       <div className="flex flex-col">

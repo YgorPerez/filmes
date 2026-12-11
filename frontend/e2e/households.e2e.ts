@@ -19,6 +19,7 @@ import {
   snap,
   tab,
   test,
+  toStep,
 } from './support'
 
 test.beforeEach(async ({ page }, info) => {
@@ -50,6 +51,9 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
   await expect(members.getByRole('listitem')).toHaveCount(3)
   await snap(page, info, 'casa')
 
+  // Renomear and Excluir wait in the ⋯ by the name (#1461).
+  const menu = page.getByLabel('Renomear ou excluir a Casa')
+  await menu.click()
   await page.getByText('Renomear', { exact: true }).click()
   await page.getByRole('textbox', { name: 'Nome da Casa' }).fill(`${name} 2`)
   await page.getByRole('button', { name: 'Salvar nome' }).click()
@@ -66,6 +70,7 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
   await expect(members.getByRole('listitem')).toHaveCount(2)
   await expect(members.getByRole('list')).not.toContainText('Quim')
 
+  await menu.click()
   await page.getByText('Excluir Casa', { exact: true }).click()
   await page.getByRole('button', { name: `Excluir “${name} 2” de vez` }).click()
   await expect(page).toHaveURL(/\/casas\?feito=excluida$/)
@@ -114,7 +119,6 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await expect(defaults).toContainText('leve · até 1h40 · nada triste')
   await snap(page, info, 'casa-padroes')
 
-  // Bruno's form may open on the Casa of another test's Session (#1156).
   await page.goto('/sessoes/nova')
   await reactHydrated(page.getByRole('form', { name: 'Nova Sessão' }))
   // The Casa is at the top of "Quem vai assistir?" (#1156).
@@ -123,15 +127,23 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
     .getByRole('group', { name: 'Casa' })
   await casa.getByRole('button', { name }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
+  // A Casa fills the steps and opens the summary (#1480); its Quem line
+  // goes back to the chips.
+  await expect(
+    page.getByRole('heading', { name: 'Resumo da noite' }),
+  ).toBeVisible()
+  await toStep(page, 'quem')
   await expect(casa).toContainText(`Começando da ${name} · leve · até 1h40`)
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
-  // The Clima chips are on the page (#933).
+  // The Clima and the Limites are steps of their own (#1480).
   await expect(
     page
-      .getByRole('region', { name: 'Programa, Clima e tempo' })
+      .getByRole('region', {
+        name: 'Qual o clima de hoje?',
+        includeHidden: true,
+      })
       .getByRole('checkbox', { name: 'leve', includeHidden: true }),
   ).toBeChecked()
-  // The Restrições are in "Ajustar", closed (#1157).
   await expect(
     page.getByRole('checkbox', { name: 'Nada triste', includeHidden: true }),
   ).toBeChecked()
@@ -178,9 +190,14 @@ test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', asy
     .getByRole('link', { name: 'Abrir uma Sessão pela Casa' })
     .click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/nova\\?casa=${slug}$`))
-  await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
+  // Filled from the Casa, the page opens on the summary (#1480).
   await expect(
-    page.getByRole('group', { name: 'Casa' }).getByRole('button', { name }),
+    page.getByRole('checkbox', { name: other, includeHidden: true }),
+  ).toBeChecked()
+  await expect(
+    page
+      .getByRole('group', { name: 'Casa', includeHidden: true })
+      .getByRole('button', { name, includeHidden: true }),
   ).toHaveAttribute('aria-pressed', 'true')
 })
 

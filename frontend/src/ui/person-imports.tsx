@@ -19,6 +19,7 @@ import { PostAnswers, PostForm } from './kit/post-form'
 import { usePostedFeedback } from './kit/posted-feedback'
 import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
+import { ServiceGuides } from './service-guides'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
 import { Notice } from './ds/notice'
 import { Breakable } from './kit/breakable'
@@ -90,6 +91,7 @@ export function PersonImportsScreen({
   refusal,
   refusedIn,
   previewCsv,
+  sagas,
 }: {
   slug: string
   page: PersonImportsView | 'unknown' | null
@@ -98,6 +100,7 @@ export function PersonImportsScreen({
   refusedIn?: FormName
   /** "Outro CSV"'s preview (#645); without it, the page has no mapper. */
   previewCsv?: CsvPreviewer
+  sagas?: ReactNode
 }) {
   const own = typeof page === 'object' && page?.own === true
   const name = typeof page === 'object' && page !== null ? page.name : slug
@@ -129,6 +132,7 @@ export function PersonImportsScreen({
             refusedIn={refusedIn}
             feedback={feedback}
             previewCsv={previewCsv}
+            sagas={sagas}
           />
         )}
       </Screen>
@@ -146,6 +150,7 @@ function ImportsPage({
   refusedIn,
   feedback,
   previewCsv,
+  sagas,
 }: {
   slug: string
   page: PersonImportsView
@@ -154,6 +159,7 @@ function ImportsPage({
   refusedIn?: FormName
   feedback: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
+  sagas?: ReactNode
 }) {
   const inForm = refusal ? refusedForm(refusal, refusedIn) : undefined
   /** The refusal of `form`, when it is the one refused. */
@@ -183,6 +189,7 @@ function ImportsPage({
       ) : (
         sources
       )}
+      {sagas}
       {page.imports.length > 0 && <Files slug={slug} page={page} />}
       <a
         href={exportPath(slug, page.own)}
@@ -246,6 +253,14 @@ const SOURCE_OF: Readonly<Record<FormName, 'letterboxd' | 'trakt' | 'outro'>> =
     csv: 'outro',
   }
 
+type SourcesProps = {
+  slug: string
+  page: PersonImportsView
+  refusedOf: Refused
+  feedback?: Ref<HTMLDivElement>
+  previewCsv?: CsvPreviewer
+}
+
 /** "De onde vêm as suas notas?" (#1421): one row per source, each opening
  * its own steps, one at a time; the one whose form came back refused
  * opens. */
@@ -255,13 +270,7 @@ function Sources({
   refusedOf,
   feedback,
   previewCsv,
-}: {
-  slug: string
-  page: PersonImportsView
-  refusedOf: Refused
-  feedback?: Ref<HTMLDivElement>
-  previewCsv?: CsvPreviewer
-}) {
+}: SourcesProps) {
   const { sources } = COPY
   const refused = (Object.keys(SOURCE_OF) as FormName[]).find(
     (form) => refusedOf(form) !== undefined,
@@ -1024,40 +1033,6 @@ function OtherSites({
         )}
       </ImportForm>
     </Section>
-  )
-}
-
-/** How to get each site's file, one folded list per site; its first step
- * links to the site's data page (TV Time, closed, has none). */
-function ServiceGuides() {
-  const { other } = COPY
-  return (
-    <ul className="flex flex-col">
-      {other.services.map(({ service, href, steps }, index) => (
-        <li key={service}>
-          <FoldRow summary={other.how(service)} rule={index > 0}>
-            <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
-              {steps.map((step, index) => (
-                <li key={step}>
-                  {index === 0 && href !== null ? (
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline underline-offset-3"
-                    >
-                      {step}
-                    </a>
-                  ) : (
-                    step
-                  )}
-                </li>
-              ))}
-            </ol>
-          </FoldRow>
-        </li>
-      ))}
-    </ul>
   )
 }
 

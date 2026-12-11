@@ -324,6 +324,19 @@ function Editor({
         <Panel id="sobre-titulo" title={text.about}>
           <Details list={list} ranked={ranked} onRanked={setRanked} />
         </Panel>
+        {/* Above the rows (#1458): with 50 films, a search after them was a
+            long scroll away. A film put in goes to the end, as before. */}
+        <div id="adicionar" className="scroll-mt-4">
+          <Panel id="adicionar-titulo" title={text.add.title}>
+            <SessionFilmLookup
+              name={SEARCH_FIELD}
+              label={text.add.label}
+              answer={search}
+              onPick={add}
+              pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
+            />
+          </Panel>
+        </div>
         <div id="filmes" className="scroll-mt-4">
           <Panel
             id="filmes-titulo"
@@ -378,17 +391,6 @@ function Editor({
             <p aria-live="polite" className="sr-only">
               {said}
             </p>
-          </Panel>
-        </div>
-        <div id="adicionar" className="scroll-mt-4">
-          <Panel id="adicionar-titulo" title={text.add.title}>
-            <SessionFilmLookup
-              name={SEARCH_FIELD}
-              label={text.add.label}
-              answer={search}
-              onPick={add}
-              pickAs={{ text: text.add.pick, label: text.add.pickLabel }}
-            />
           </Panel>
         </div>
         <SaveBar dirty={dirty} />

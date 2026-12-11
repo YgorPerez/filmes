@@ -53,38 +53,50 @@ export function FeedScreen({
   /** The next page; none, the Feed holds what it has. */
   more?: MorePages
 }) {
-  const { items, next } = page
   return (
     <SocialPage title={FEED.title} lead={FEED.lead}>
       {people}
-      {items.length === 0 ? (
-        <EmptyState icon="friends" title={FEED.empty.title}>
-          {FEED.empty.body}
-        </EmptyState>
-      ) : (
-        <div>
-          <PagedList
-            items={items}
-            keyOf={keyOf}
-            itemId={(item) => `feed-${keyOf(item)}`}
-            renderItem={(item) => <Card item={item} />}
-            label={FEED.title}
-            className="flex flex-col border-b border-line"
-            itemClassName="flex gap-3 border-t border-line py-3.5"
-            estimateRow={CARD_ROW}
-            more={more}
-            hasMore={next !== null}
-            words={WORDS}
-            Foot={LoadMoreFoot}
-          />
-          {next === null && (
-            <p className="pt-4 text-center text-caption text-fg-2">
-              {FEED.end}
-            </p>
-          )}
-        </div>
-      )}
+      <FeedList page={page} more={more} />
     </SocialPage>
+  )
+}
+
+/** The Feed's cards, growing as they scroll, or the empty Feed: the
+ * screen's body, and Amigos' too, under its row of places (#1456). */
+export function FeedList({
+  page,
+  more,
+}: {
+  page: FeedScreenPage
+  more?: MorePages
+}) {
+  const { items, next } = page
+  if (items.length === 0)
+    return (
+      <EmptyState icon="friends" title={FEED.empty.title}>
+        {FEED.empty.body}
+      </EmptyState>
+    )
+  return (
+    <div>
+      <PagedList
+        items={items}
+        keyOf={keyOf}
+        itemId={(item) => `feed-${keyOf(item)}`}
+        renderItem={(item) => <Card item={item} />}
+        label={FEED.title}
+        className="flex flex-col border-b border-line"
+        itemClassName="flex gap-3 border-t border-line py-3.5"
+        estimateRow={CARD_ROW}
+        more={more}
+        hasMore={next !== null}
+        words={WORDS}
+        Foot={LoadMoreFoot}
+      />
+      {next === null && (
+        <p className="pt-4 text-center text-caption text-fg-2">{FEED.end}</p>
+      )}
+    </div>
   )
 }
 
@@ -122,7 +134,10 @@ function Card({ item }: { item: FeedCard }) {
           <When item={item} />
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
-          <a href={href} className="text-fg underline-offset-3 hover:underline">
+          <a
+            href={href}
+            className="tap-target text-fg underline-offset-3 hover:underline"
+          >
             {title}
           </a>
         </h2>

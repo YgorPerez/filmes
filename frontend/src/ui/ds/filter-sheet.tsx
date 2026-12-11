@@ -12,6 +12,7 @@ import {
   type FilterState,
   type TriState,
 } from './filter-state'
+import { Notice } from './notice'
 import { Sheet } from './sheet'
 import { Skeleton } from './skeleton'
 import { TriChip } from './tri-chip'
@@ -260,16 +261,13 @@ export function FilterGroupSection({
           />
         ))}
       </div>
-      {group.note && (
-        <p role="status" className="mt-2 text-caption font-semibold text-fg">
-          {group.note}
-        </p>
-      )}
+      {group.note && <Notice className="mt-3">{group.note}</Notice>}
       <GroupSearch {...props} search={search} />
       {long && (
         <Button
           variant="quiet"
-          className="mt-2"
+          // On its own row: the words line up with the options (#1462).
+          className="mt-2 px-0"
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >
@@ -337,6 +335,13 @@ type FilterSheetProps = {
   /** The sheet fills a form (Nova Sessão), where nothing is shown yet:
    * the button says "Usar filtros". */
   use?: boolean
+  /** The sheet's title: "Filtros", or Explorar's "Mais filtros". */
+  title?: string
+  /** `full` by default; Explorar's sits in the middle (#1478). */
+  size?: 'full' | 'center'
+  /** An uncounted filter is on that the sheet does not show (Explorar's
+   * Onde assistir chip): the count is "até". */
+  upTo?: boolean
 }
 
 export function FilterSheet({
@@ -351,17 +356,22 @@ export function FilterSheet({
   onFound,
   extra,
   use = false,
+  title = FILTER_SHEET.title,
+  size = 'full',
+  upTo: hidden = false,
 }: FilterSheetProps) {
   const none = activeCount(filters) === 0
-  const upTo = groups.some(
-    (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
-  )
+  const upTo =
+    hidden ||
+    groups.some(
+      (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
+    )
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={FILTER_SHEET.title}
-      size="full"
+      title={title}
+      size={size}
       // Nothing to clear, no Limpar tudo: disabled, it read as a pink
       // link (#1035).
       action={

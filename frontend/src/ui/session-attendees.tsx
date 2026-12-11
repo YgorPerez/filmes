@@ -14,7 +14,6 @@ import { SessionFrame } from './session-frame'
 import { buttonVariants } from './session-actions'
 import { useHydrated } from './kit/fetch-form'
 import { Option } from './kit/option'
-import { OwnerTag } from './kit/owner-tag'
 import { Alert } from './kit/status'
 import { PEOPLE } from './people.copy'
 import { Section, ActionTextField } from './person-parts'
@@ -98,7 +97,8 @@ function splitPeople(
   return { shown, rest: people.filter((p) => !chipped.has(p.person)) }
 }
 
-/** A Presente's chip: her name, and the tag of a Dono. */
+/** A Presente's chip: her name. The Dono looking gets no tag: it is her
+ * own chip, and "Dono" is jargon there (#1460). */
 function PersonChip({
   person,
   checked,
@@ -108,10 +108,7 @@ function PersonChip({
 }) {
   return (
     <Option name="presentes" value={person.person} defaultChecked={checked}>
-      <span className="flex items-center gap-sm">
-        {person.name}
-        {person.owner && <OwnerTag />}
-      </span>
+      {person.name}
     </Option>
   )
 }
@@ -128,6 +125,9 @@ type AttendeeOptionsProps = {
   add?: PersonAdded
   /** "Acrescentar" is running. */
   busy?: boolean
+  /** On Nova Sessão's first step (#1480), whose question is the title:
+   * no card nor heading of its own. */
+  bare?: boolean
 }
 
 /** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
@@ -141,6 +141,7 @@ export function AttendeeOptions({
   household,
   add,
   busy = false,
+  bare = false,
 }: AttendeeOptionsProps) {
   const live = useHydrated()
   const { starts, checked, onChange } = useChecked(people, selected)
@@ -153,8 +154,8 @@ export function AttendeeOptions({
   // account has only herself (#971).
   const asksName =
     add && (!live || creating !== null || add.refusal || rest.length === 0)
-  return (
-    <Section id="presentes" title={SESSIONS.form.attendees}>
+  const body = (
+    <>
       {household}
       <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
         {shown.map((person) => (
@@ -189,6 +190,13 @@ export function AttendeeOptions({
       <FewRatings
         people={people.filter((p) => p.ratingMode && checked.has(p.person))}
       />
+    </>
+  )
+  return bare ? (
+    <div className="flex flex-col gap-xl">{body}</div>
+  ) : (
+    <Section id="presentes" title={SESSIONS.form.attendees}>
+      {body}
     </Section>
   )
 }

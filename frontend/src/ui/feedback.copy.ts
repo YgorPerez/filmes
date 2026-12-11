@@ -31,9 +31,8 @@ export const FEEDBACK = {
     film: (alone: boolean) =>
       alone ? 'O que você viu?' : 'O que vocês viram?',
     other: 'Outro filme',
-    /** The films that left the shelf in a redo (#272). */
-    earlier: 'Também passaram pela prateleira',
-    /** Their folded line, once tonight's film is marked (#1036). */
+    /** The films that left the shelf in a redo (#272), under one folded
+     * line (#1036, #1452). */
     earlierFolded: (n: number) => `Também passaram pela prateleira (${n})`,
     /** The stars the Cartaz gave a film. */
     stars: (n: number) => `${n} de 5 ★`,
@@ -59,6 +58,18 @@ export const FEEDBACK = {
     /** Her own Nota from Como foi, kept as hers (#1074). */
     theirOwn: (name: string, rating: number) =>
       `${name} deu ${ratingText(rating)} pelo Como foi.`,
+    /** Another film chosen over a Feedback Como foi wrote (#1452): only
+     * the form counts (#1074), so her Nota goes. `film` is the film she
+     * rated, when the shelf has it; `chosen`, what the form records. */
+    dropsTheirOwn: (
+      name: string,
+      rating: number,
+      film: string | null,
+      chosen: string,
+    ) =>
+      `${name} deu ${ratingText(rating)}${film ? ` a ${film}` : ''} pelo Como foi; gravar com ${chosen} apaga essa nota.`,
+    /** What the form records when no title is at hand: "outro filme". */
+    anotherFilm: 'outro filme',
     ratingLabel: (name: string) => `Nota de ${name}, de 1 a 10`,
     reports: 'Relato',
     rating: (value: string) => `Nota ${value}`,

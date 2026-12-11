@@ -9,6 +9,7 @@ import { DJ_PANEL } from './dj-panel.copy'
 import { DISCOVERY, ERA, POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { Option } from './kit/option'
+import { pressArrowRight } from './press-key.fixture'
 import { startingTags } from './tag-chips'
 import { POPULAR_TAGS, searchFixtureTags } from './tag-picker.fixture'
 
@@ -107,6 +108,14 @@ export const FromDraft: Story = {
   },
 }
 
+/** Jumps to the Filtros section, where the foot counts. */
+const toFilters = () =>
+  userEvent.click(
+    within(
+      sheet().getByRole('navigation', { name: ADJUST.jumpsLabel }),
+    ).getByRole('button', { name: ADJUST.jumps.filters }),
+  )
+
 /** The sheet open: the sections in one scroll, a filter taken at the
  * tap, and the count on the foot's button. */
 export const Open: Story = {
@@ -115,9 +124,14 @@ export const Open: Story = {
     await expect(
       sheet().getByRole('heading', { name: DJ_PANEL.title }),
     ).toBeVisible()
+    // On the Painel, whose réguas are no filters, the foot says Pronto
+    // (#1451); at the Filtros, what they leave (#1424).
+    await expect(
+      sheet().getByRole('button', { name: ADJUST.done }),
+    ).toBeVisible()
+    await toFilters()
     await userEvent.click(sheet().getByRole('button', { name: /^leve/u }))
     await expect(posted(canvasElement)).toContain('so-climas=leve')
-    // The foot's button says what the filters leave (#1424).
     const use = await sheet().findByRole('button', {
       name: 'Usar filtros · 87 filmes',
     })
@@ -131,10 +145,36 @@ export const Open: Story = {
   },
 }
 
+/** Each régua of the Painel moves a step with ArrowRight (#1450): the
+ * form's read at each input no longer puts the old step back. The
+ * Descoberta says it in films of the list. */
+export const ArrowKeys: Story = {
+  args: { show: true },
+  play: async ({ canvasElement }) => {
+    const next = [
+      ['Conhecido ou Desconhecido', 'Desconhecido', 'painel-popularity=4'],
+      ['Novo ou Clássico', 'Clássico', 'painel-era=4'],
+      [
+        'Conhecido do gosto ou Descoberta',
+        'Arriscar: 2 de 5 filmes',
+        'painel-discovery=4',
+      ],
+    ] as const
+    for (const [name, label, field] of next) {
+      const range = sheet().getByRole<HTMLInputElement>('slider', { name })
+      await pressArrowRight(range)
+      await expect(range).toHaveAttribute('aria-valuetext', label)
+      await expect(posted(canvasElement)).toContain(field)
+    }
+    await expect(sheet().getByText('Arriscar: 2 de 5 filmes')).toBeVisible()
+  },
+}
+
 /** Séries de TV: the foot counts series. */
 export const Shows: Story = {
   args: { kind: 'show', show: true },
   play: async () => {
+    await toFilters()
     await expect(await sheet().findByText(/87 séries/u)).toBeVisible()
   },
 }

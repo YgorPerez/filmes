@@ -27,7 +27,13 @@ const KINDS = (Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => ({
 
 /** Films or Séries de TV (#512): the whole list is one kind. `fixed`, the
  * kind is the Session's, shown as words: a redo cannot change it. */
-function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
+export function Kind({
+  kind,
+  fixed,
+}: {
+  kind: 'film' | 'show'
+  fixed: boolean
+}) {
   const { form } = SESSIONS
   const [chosen, setChosen] = useState<KindChoice>(
     kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE,
@@ -65,7 +71,6 @@ function Moods({
   chosen: readonly string[] | undefined
 }) {
   const { form } = SESSIONS
-  const checked = new Set(chosen)
   return (
     <div role="group" aria-labelledby="climas" className="flex flex-col gap-sm">
       <div className="flex flex-col gap-2xs">
@@ -74,18 +79,33 @@ function Moods({
         </h2>
         <p className="text-meta text-ink-2">{form.moodsLead}</p>
       </div>
-      <div className="flex flex-wrap gap-sm">
-        {moods.map((mood) => (
-          <Option
-            key={mood}
-            name="climas"
-            value={mood}
-            defaultChecked={checked.has(mood)}
-          >
-            {mood}
-          </Option>
-        ))}
-      </div>
+      <MoodChips moods={moods} chosen={chosen} />
+    </div>
+  )
+}
+
+/** A chip each Clima (`climas`): the card's group, and the Clima step of
+ * Pedir filme (#1480). */
+export function MoodChips({
+  moods,
+  chosen,
+}: {
+  moods: readonly string[]
+  chosen: readonly string[] | undefined
+}) {
+  const checked = new Set(chosen)
+  return (
+    <div className="flex flex-wrap gap-sm">
+      {moods.map((mood) => (
+        <Option
+          key={mood}
+          name="climas"
+          value={mood}
+          defaultChecked={checked.has(mood)}
+        >
+          {mood}
+        </Option>
+      ))}
     </div>
   )
 }

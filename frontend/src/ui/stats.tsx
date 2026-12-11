@@ -19,9 +19,11 @@ import { CalendarSlip } from './stats-calendar'
 import { CrowdSlip } from './stats-crowd'
 import { ProgressSlip } from './stats-progress'
 import {
+  CrewSlip,
   RankingSlip,
   RankingViewProvider,
   RankingViewSwitch,
+  type ShownRanking,
 } from './stats-ranking'
 import { telling } from './stats-telling'
 import { hasShows } from './stats-kinds'
@@ -32,10 +34,11 @@ import { useBack } from './came-from'
 import { YOU_BACK } from './tab-landings.copy'
 
 // A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`:
-// the year tabs (#621), the tiles (films, hours, directors, countries), the
-// calendar, how her Notas spread and stand against IMDb's, the decades,
-// each ranking under the page's one "Mais vistos / Maior nota" (#1289),
-// the films she saw more than once and the progress on the lists. A section the page does not know is
+// the year tabs (#621), the tiles (films, hours, directors, countries) and
+// the progress on the lists right under them (#1455), the calendar, how
+// her Notas spread and stand against IMDb's, the decades, each ranking
+// under the page's one "Mais vistos / Maior nota" (#1289), the crew's in
+// one card (#1455), and the films she saw more than once. A section the page does not know is
 // skipped, so the engine can add one before the page shows it. Above the
 // year tabs, "Filmes / Séries / Tudo" (#629) picks what it counts, once
 // she has a Série de TV.
@@ -297,22 +300,41 @@ function StatsSections({
   return (
     <>
       <Tiles totals={stats.totals} />
-      <CalendarSlip calendar={stats.calendar} year={year} />
-      <Ratings ratings={stats.ratings} />
-      <CrowdSlip crowd={stats.crowd} who={who} />
-      <Decades decades={stats.decades} />
-      {switchHere && rankings.length > 0 && <RankingViewSwitch />}
-      {rankings.map(({ id, title, ranking }) => (
-        <RankingSlip key={id} id={id} title={title} ranking={ranking} />
-      ))}
-      <MostWatched films={stats.mostWatchedFilms} />
       <ProgressSlip
         progress={stats.progress}
         person={stats.person}
         year={year}
       />
+      <CalendarSlip calendar={stats.calendar} year={year} />
+      <Ratings ratings={stats.ratings} />
+      <CrowdSlip crowd={stats.crowd} who={who} />
+      <Decades decades={stats.decades} />
+      {switchHere && rankings.length > 0 && <RankingViewSwitch />}
+      <Rankings rankings={rankings} />
+      <MostWatched films={stats.mostWatchedFilms} />
     </>
   )
+}
+
+/** Whether a ranking is a part of the crew, which share one card. */
+const isCrew = (ranking: ShownRanking) => ranking.id.startsWith('crew-')
+
+/** The rankings in order, the crew's in one card where its first was
+ * (#1455); a lone part of the crew keeps its own. */
+function Rankings({ rankings }: { rankings: readonly ShownRanking[] }) {
+  const crew = rankings.filter(isCrew)
+  return rankings.map((one) => {
+    if (crew.length > 1 && isCrew(one))
+      return one === crew[0] ? <CrewSlip key="crew" parts={crew} /> : null
+    return (
+      <RankingSlip
+        key={one.id}
+        id={one.id}
+        title={one.title}
+        ranking={one.ranking}
+      />
+    )
+  })
 }
 
 function Tiles({ totals }: { totals: ShownStats['totals'] }) {
@@ -415,7 +437,7 @@ const spoken = (ranking: StatsRanking): StatsRanking => {
 
 /** The rankings the copy names that the engine returned with films,
  * without those where every item has one film (#1289). */
-function rankingsOf(stats: ShownStats) {
+function rankingsOf(stats: ShownStats): ShownRanking[] {
   const sections: Readonly<Record<string, unknown>> = stats
   return STATS.rankings.flatMap(({ section, part, title }) => {
     const value = sections[section]

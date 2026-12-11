@@ -156,15 +156,15 @@ test('she sees whom she follows on the film and logs it in her Diário', async (
 
 // #1039: what she does in the Galeria's sheet is on the page "Abrir
 // página" opens, though that page was read ahead while the sheet was up,
-// and its way back says the Galeria and goes there.
-test('an action in the Galeria sheet shows on the page it opens, which goes back to the Galeria', async ({
+// and its way back says Explorar, the Galeria (#1478), and goes there.
+test('an action in the Galeria sheet shows on the page it opens, which goes back to Explorar', async ({
   page,
 }, info) => {
   const project = info.project.name
   const email = `folha-${project}@example.org`
   await addOwner(`Folha ${project}`, email)
   await loginAs(page, email)
-  await page.goto('/galeria')
+  await page.goto('/explorar')
   await page
     .getByRole('link', { name: 'Pequenos Milagres (2019)' })
     .first()
@@ -184,9 +184,9 @@ test('an action in the Galeria sheet shows on the page it opens, which goes back
   await snap(page, info, 'filme-depois-da-folha')
 
   const back = page.locator('a[data-back]')
-  await expect(back).toHaveText('Galeria')
+  await expect(back).toHaveText('Explorar')
   await back.click()
-  await expect(page).toHaveURL(/\/galeria$/)
+  await expect(page).toHaveURL(/\/explorar$/)
 })
 
 test('a visitor reads the Catálogo’s part, and an action leads to Entrar and back', async ({

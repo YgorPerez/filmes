@@ -60,7 +60,6 @@ export const HOME = {
   request: 'Pedir filme',
   /** With tonight's Sessão on the page (#1417). */
   requestAnother: 'Pedir outra lista',
-  tip: 'Me dá uma dica',
   ask: {
     title: 'O que vai ser hoje?',
     lead: 'Saem 5 filmes, cada um com o motivo de quem está na sala gostar dele.',
@@ -124,6 +123,10 @@ export const HOME = {
       title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
     nothing: 'Não viram nada',
     back: 'Voltar para a Sessão',
+    /** The counted Sessão's way to its page (#1459). */
+    see: 'Ver a Sessão',
+    /** The counted Sessão's lines, one per Presente (#1459). */
+    reactions: 'O que cada um achou',
     again: 'Refazer com:',
     againWhat: (names: readonly string[], constraints: readonly string[]) =>
       [together(names), ...constraints].join(', '),

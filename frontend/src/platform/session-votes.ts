@@ -261,7 +261,7 @@ const filmsOf = (form: FormData, name: string) =>
 
 /** The Sessão redone after the votes, with `keep` kept; false when the
  * engine could not redo it. */
-async function redoKeeping(
+export async function redoKeeping(
   engine: Engine,
   session: string,
   keep: readonly string[],

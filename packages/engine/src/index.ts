@@ -75,6 +75,7 @@ export {
   OFFER_TYPES,
   type OfferType,
 } from './catalog/browse-streaming.ts'
+export { type BrowsePerson } from './catalog/browse-people.ts'
 export {
   LIST_FILTER_FIELDS,
   listFiltersLabel,
@@ -93,8 +94,12 @@ export {
   type ReleasesRequest,
 } from './catalog/releases.ts'
 export {
+  shelfPage,
   shelves,
+  SHELF_PAGE_SIZES,
   type Shelf,
+  type ShelfPage,
+  type ShelfPageRequest,
   type ShelfKey,
   type Shelves,
   type ShelvesRequest,
@@ -155,6 +160,18 @@ export {
   type NameRole,
   type NameRoleFilms,
 } from './catalog/name-page.ts'
+export {
+  SAGAS_LIMIT,
+  SAGAS_LIMIT_MAX,
+  sagaFilms,
+  sagas,
+  type Saga,
+  type SagaFilm,
+  type SagaFilms,
+  type SagaFilmsRequest,
+  type Sagas,
+  type SagasRequest,
+} from './catalog/sagas.ts'
 export {
   watchProviders,
   withWatchProviders,
@@ -1310,6 +1327,7 @@ export {
 export {
   billboard,
   billboardModel,
+  chosenReactions,
   billboardPeople,
   imdbRatingLabel,
   showFilms,
@@ -1380,6 +1398,7 @@ export {
   type SeenCheck,
   type SeenCheckFilm,
   type SeenCheckPerson,
+  type SeenCheckSaga,
 } from './sessions/seen-check.ts'
 export {
   asksRequest,

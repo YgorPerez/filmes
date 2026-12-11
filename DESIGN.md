@@ -271,11 +271,11 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 
 ## Motion
 
-Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **state** 120ms (mudança de estado de chip e botão) e **sheet** 200ms (a folha sobe ou entra pela direita, e a sala escurece atrás dela no mesmo tempo). O único momento desenhado é a folha: ela sobe enquanto as luzes baixam, e as duas coisas voltam ao fechar. Dentro de uma folha ou de um diálogo, o que se escolhe muda na hora, sem transição (**state** vale 0 ali). O diálogo pequeno de confirmação aparece de uma vez. O aviso desliza 8px e aparece. O esqueleto pulsa devagar (1,4s).
+Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **state** 120ms (mudança de estado de chip e botão) e **sheet** 200ms (a folha sobe ou entra pela direita, e a sala escurece atrás dela no mesmo tempo). O único momento desenhado é a folha: ela sobe enquanto as luzes baixam, e as duas coisas voltam ao fechar. Dentro de uma folha ou de um diálogo, o que se escolhe muda na hora, sem transição (**state** vale 0 ali). O diálogo pequeno de confirmação aparece de uma vez. O aviso desliza 8px e aparece. O esqueleto pulsa devagar (1,4s). Entre os passos do Pedir filme (#1480), a tela nova entra deslizando 24px no tempo da folha, da direita ao avançar e da esquerda ao voltar.
 
 O swipe (`vote-swipe.ts`) é o outro momento: o cartão segue o dedo e, ao votar, voa para o lado do Voto, girando, com a cor do lado e o carimbo; o botão daquele lado cresce e acende. Uma vibração curta, onde o navegador deixa, marca o ponto em que soltar vota.
 
-Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
+Com `prefers-reduced-motion`, nada se move: a folha e o passo aparecem, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
 
 ## Components
 
@@ -323,7 +323,7 @@ primary (veludo, um por tela), secondary (contorno line-strong), quiet (só text
 
 ### Campos e seleção: `field.tsx`
 
-Campo de texto, área de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção.
+Campo de texto, área de texto e seleção com rótulo em cima (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção. O foco do campo é um anel só, de 2px em fg, rente à caixa: o contorno de veludo com o anel afastado era um anel duplo que parecia a ação da tela. A busca de filme (`catalog-combobox.tsx`, a da Indicação) leva a lupa no começo e um exemplo como placeholder ("Ex.: Central do Brasil (1998)"), com o rótulo em cima do mesmo jeito (#1458).
 
 ### Segmentado: `segmented.tsx`
 
@@ -343,7 +343,7 @@ O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Not
 
 ### Prateleira: `shelf-row.tsx`
 
-Uma fileira com título de cards que rola de lado, três e um pedaço no celular, até a borda da tela. É o Carousel do shadcn (`shadcn/carousel.tsx`, sobre o Embla), como as outras fileiras de capas (o elenco, a Grade de sementes, as prateleiras e os serviços da Galeria): o dedo rola como sempre; com o mouse, a fileira se arrasta, as setas ao lado do título andam uma página (apagadas em cada ponta, sumidas quando tudo cabe) e as setas do teclado também. Carregando, o título e os cards em esqueleto.
+Uma fileira com título de cards que rola de lado, três e um pedaço no celular, até a borda da tela. É o Carousel do shadcn (`shadcn/carousel.tsx`, sobre o Embla), como as outras fileiras de capas (o elenco, a Grade de sementes, as prateleiras e os serviços da Galeria): o dedo rola como sempre; com o mouse, a fileira se arrasta, as setas ao lado do título andam uma página (apagadas em cada ponta, sumidas quando tudo cabe) e as setas do teclado também. Carregando, o título e os cards em esqueleto. Cada página começa na borda da coluna, alinhada com o título: o primeiro card inteiro, a sobra só à direita. Uma Prateleira do Hoje que guarda mais que a fileira tem "Ver todos" ao lado das setas; perto do fim a fileira traz mais cards sozinha, com um card em esqueleto enquanto vêm, e termina no card "Ver todos", do tamanho de uma capa, com quantos filmes ela tem (#1479).
 
 ### Mais da lista: `load-more.tsx`
 
@@ -403,7 +403,7 @@ Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; 
 
 ## Browser surfaces
 
-- Foco: anel de 2px em brand-ink, afastado 2px, em todo controle.
+- Foco: anel de 2px em brand-ink, afastado 2px, em todo controle; o campo de texto, um anel de 2px em fg, rente à caixa (#1458).
 - A folha usa o `::backdrop` do `<dialog>` para a sala escurecida.
 - `color-scheme` segue o tema.
 

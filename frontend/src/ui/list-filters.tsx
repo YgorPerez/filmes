@@ -142,6 +142,20 @@ type ListFilterProps<T> = {
   /** The filters on that are no list's value (#1102), each a chip in the
    * band, and the state without it. */
   others?: (value: T) => ReadonlyArray<OtherFilterChip<T>>
+  /** The screen's own way to open the sheet, over the band (Explorar's
+   * quick chips and Mais filtros, #1478): the band then has no Filtros
+   * button. `open` opens the sheet; `on`, how many filters are on. */
+  opener?: (open: () => void, on: number) => ReactNode
+  /** The groups the band names values by, when the sheet shows fewer
+   * (Explorar's quick chips hold the rest, #1478); `groups` when absent. */
+  named?: (state: ListState) => readonly FilterGroup[]
+  /** The sheet's title and size: Explorar's sits in the middle. */
+  sheet?: {
+    title: string
+    size: 'full' | 'center'
+    /** An uncounted filter of the draft is on outside the sheet. */
+    upTo?: (draft: T) => boolean
+  }
 }
 
 /** What the toast says of the first value of `list` that `next` no longer
@@ -176,7 +190,7 @@ function Band<T>({
 }) {
   const { applied, listOf, withList, onApply } = controls
   const list = listOf(applied)
-  const label = labelIn(controls.groups(list))
+  const label = labelIn((controls.named ?? controls.groups)(list))
   const otherChips = controls.others?.(applied) ?? []
   return (
     <FilterBand
@@ -184,6 +198,7 @@ function Band<T>({
       labelOf={label}
       count={controls.on?.(applied) ?? activeCount(list)}
       onOpen={onOpen}
+      button={controls.opener === undefined}
       onChange={(next) => {
         const gone = removedFrom(list, next, label)
         if (gone !== undefined) onRemoved(gone)
@@ -209,14 +224,19 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
   const sheet = useFilterSheet({ applied, count: props.count, onApply })
   const [removed, setRemoved] = useState<Removed<T> | null>(null)
   const draftList = listOf(sheet.draft)
+  const open = () => {
+    setRemoved(null)
+    sheet.openSheet()
+  }
   return (
     <>
+      {props.opener?.(
+        open,
+        props.on?.(applied) ?? activeCount(listOf(applied)),
+      )}
       <Band
         controls={props}
-        onOpen={() => {
-          setRemoved(null)
-          sheet.openSheet()
-        }}
+        onOpen={open}
         onRemoved={(label) => setRemoved({ label, before: applied })}
       />
       <FilterSheet
@@ -233,6 +253,9 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
         }}
         onFound={props.onFound}
         extra={extra?.(sheet.draft, sheet.setDraft)}
+        title={props.sheet?.title}
+        size={props.sheet?.size}
+        upTo={props.sheet?.upTo?.(sheet.draft)}
       />
       <ToastRegion>
         {removed && (

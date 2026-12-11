@@ -31,7 +31,7 @@ import type { PageReading } from '#/platform/reading'
 import type { SessionItem } from '#/platform/sessions'
 import { Billboard, BillboardRequest } from './billboard'
 import { BillboardKind } from './billboard-kind'
-import { titleKind } from './billboard.copy'
+import { BILLBOARD, titleKind } from './billboard.copy'
 import { Dropped, Legend } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
@@ -43,6 +43,7 @@ import { Alert, PostFailed } from './kit/status'
 import { Notice } from './ds/notice'
 import { Avatars, SessionDate, NewSessionLink } from './session-parts'
 import { type HeadPerson, SessionPeople } from './session-people'
+import { SessionQr } from './session-qr'
 import { ChosenReactions } from './billboard-chosen'
 import { CHOSEN_CURRENT } from './ds/chosen'
 import { KitIcon as Icon } from './kit/icon'
@@ -439,9 +440,12 @@ function SessionSeenCheck({
 }
 
 /** The page's head (#272): the day with the "?" of the Forças beside it
- * (#934), the Dono's Votar (#376: the group swipe, as her) and the ⋯ menu
- * with "Contar como foi"; under them, who was there, each name a link to
- * her page (#1090), and, for an open Session, the edit buttons (#548). */
+ * (#934), the Dono's Votar (#376: the group swipe, as her), the screen's
+ * one primary (#1453), and the ⋯ menu with "Contar como foi"; under them,
+ * one row: who was there, each name a link to her page (#1090), and, for
+ * an open Session, "Pessoas" and "Pedido" as quiet links (#548) and the
+ * way in (#1037), compact, so film 1 starts in the phone's first half
+ * and the request label below reads apart from it (#1453). */
 function SessionHead({
   page,
   onNominated,
@@ -469,19 +473,20 @@ function SessionHead({
         </div>
         <div className="flex shrink-0 items-center gap-sm">
           {page.voteLink && voting(page) && (
-            <a
-              href={page.voteLink}
-              className={buttonVariants({ variant: 'option' })}
-            >
+            <a href={page.voteLink} className={buttonVariants()}>
               {page.voted ? VOTES.revote : SESSIONS.session.vote}
             </a>
           )}
           <SessionMenu page={page} onNominated={onNominated} />
         </div>
       </div>
-      {/* Under the date, a line of its own (#1090): every name whole. */}
-      <SessionPeople people={headPeople(page)} pages={page.personPages} />
-      {s.open && canEditAttendees && <EditButtons id={s.id} />}
+      {/* Under the date (#1090): every name whole, wrapping; the edit
+          links and the way in after them, on the same row (#1453). */}
+      <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
+        <SessionPeople people={headPeople(page)} pages={page.personPages} />
+        {s.open && canEditAttendees && <EditButtons id={s.id} />}
+        <HeadInvite page={page} />
+      </div>
     </header>
   )
 }
@@ -501,13 +506,36 @@ const headPeople = (page: CartazPage): HeadPerson[] =>
     }
   })
 
+/** The way in to an open Session (#1037), until Hoje é este is confirmed
+ * (#966): alone, a quiet "Chamar alguém" beside Pessoas; with someone in,
+ * "Chamar · QH63Z6" (#1407); else Mostrar QR, Compartilhar and the code,
+ * quiet too (#1453). The head keeps the dialog's state. */
+function HeadInvite({ page }: { page: CartazPage }) {
+  const [open, setOpen] = useState(false)
+  const shelf = page.billboard
+  if (!page.sessionLink || !page.session.open || !shelf || isConfirmed(shelf))
+    return null
+  return (
+    <SessionQr
+      url={page.sessionLink}
+      code={page.joinCode ?? null}
+      solo={isSolo(shelf)}
+      joined={hasJoined(shelf)}
+      open={open}
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
+    />
+  )
+}
+
 /** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
  * an open Session in the head itself, where the Dono looks to change the
- * night instead of opening another Session; under the names (#1090). */
+ * night instead of opening another Session; beside the names (#1090),
+ * quiet links, so Votar is the head's one weight (#1453). */
 function EditButtons({ id }: { id: string }) {
-  const option = buttonVariants({ variant: 'option', className: 'px-3' })
+  const option = buttonVariants({ variant: 'link', className: 'px-xs' })
   return (
-    <p className="flex shrink-0 gap-xs">
+    <p className="flex shrink-0 gap-2xs">
       <a href={`${sessionPath(id)}?editar=presentes`} className={option}>
         <Icon name="people" />
         {SESSIONS.session.editPeople}
@@ -1048,23 +1076,29 @@ type Rejection = {
   filters: readonly string[]
   /** What those take out, when they only exclude (#1411). */
   excluded: readonly string[]
+  /** The acrescentar as it was sent (#1449). */
+  read?: string
 }
 
 /** The reply's post: a refusal comes back in place (`rejection`), and a
  * reply that went counts in `sentReplies` once the new Cartaz is in. */
-function useReplyPost(id: string, billboard: CartazPage['billboard']) {
+function useReplyPost(
+  id: string,
+  billboard: CartazPage['billboard'],
+  queried: Rejection | null,
+) {
   const [sentReplies, setSentReplies] = useState(0)
   // The version her last reply answered (`?desde=`, #1092).
   const [since, setSince] = useState<number | undefined>(undefined)
   const [editing, setEditing] = useState(false)
-  const [rejection, setRejection] = useState<Rejection | null>(null)
+  const { rejection, setRejection } = useQueriedReading(queried)
   // The app's client, through the router (none in a piece's test).
   const queryClient = (
     useRouter({ warn: false })?.options.context as
       | { queryClient?: QueryClient }
       | undefined
   )?.queryClient
-  const post = useFetchForm((to) => {
+  const post = useFetchForm((to, form) => {
     const url = new URL(to, window.location.origin)
     if (
       url.origin !== window.location.origin ||
@@ -1079,6 +1113,7 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
         words: url.searchParams.getAll('palavra'),
         filters: url.searchParams.getAll('filtro'),
         excluded: url.searchParams.getAll('tirar'),
+        read: sentAddition(form),
       })
       return true
     }
@@ -1098,6 +1133,28 @@ function useReplyPost(id: string, billboard: CartazPage['billboard']) {
     }
   })
   return { ...post, sentReplies, since, editing, setEditing, rejection }
+}
+
+/** The address's question about the acrescentar (a post sent before the
+ * script, #272): kept in place with the text it read, and taken off the
+ * address, so a reload does not ask it again nor apply its exclusion
+ * (#1449). */
+function useQueriedReading(queried: Rejection | null) {
+  const [rejection, setRejection] = useState(() => queried)
+  useEffect(() => {
+    if (!queried) return
+    const url = new URL(window.location.href)
+    for (const name of ['erro', 'palavra', 'filtro', 'tirar'])
+      url.searchParams.delete(name)
+    window.history.replaceState(window.history.state, '', url)
+  }, [queried])
+  return { rejection, setRejection }
+}
+
+/** The acrescentar the form sent (none in a form without it). */
+function sentAddition(form: HTMLFormElement): string | undefined {
+  const sent = new FormData(form).get('acrescentar')
+  return typeof sent === 'string' ? sent : undefined
 }
 
 /** The version her reply answered, "Refeito" counts from it (`?desde=`,
@@ -1127,6 +1184,7 @@ function refusalOf(
     words: rejection ? rejection.words : (queried.words ?? []),
     filters: rejection ? rejection.filters : (queried.filters ?? []),
     excluded: rejection ? rejection.excluded : (queried.excluded ?? []),
+    read: rejection?.read,
   }
   const asking =
     refused === 'leitura' &&
@@ -1195,7 +1253,9 @@ function ClosedShelf({
  * bar until the Dono goes back to edit them; a list filter it read leads
  * to Editar o pedido, filled with it (#1221), when a Dono who looks may
  * edit it (`editable`: she is among the Presentes). An exclusion that is
- * all the bar asks about applies in one tap instead (#1411). */
+ * all the bar asks about applies in one tap instead (#1411). The text it
+ * read goes along: once the acrescentar differs, the bar is Enviar again,
+ * as after Corrigir (#1449). */
 function unreadOf(
   { id, editable }: { id: string; editable: boolean },
   asking: boolean,
@@ -1210,14 +1270,17 @@ function unreadOf(
     field?.scrollIntoView({ block: 'center' })
     field?.focus()
   }
-  const { words, filters, excluded } = unread
-  if (filters.length === 0) return { words, onEdit }
-  if (!editable) return { words: [...filters, ...words], onEdit }
+  const { words, filters, excluded, read } = unread
+  // The query carries the question but no copy of the submitted field.
+  // An actual edit dismisses that question, even when the draft was kept.
+  const change = read === undefined ? () => setEditing(true) : undefined
+  if (filters.length === 0) return { words, onEdit, read, change }
+  if (!editable) return { words: [...filters, ...words], onEdit, read, change }
   if (words.length === 0 && excluded.length > 0)
-    return { words, filters, excluded, onEdit }
+    return { words, filters, excluded, onEdit, read, change }
   const query = new URLSearchParams(filters.map((f) => ['filtro', f]))
   const editRequest = `${sessionEditPath(id)}?${query.toString()}`
-  return { words, filters, editRequest, onEdit }
+  return { words, filters, editRequest, onEdit, read, change }
 }
 
 /** The notice of what the last post did, when it is one to say. */
@@ -1273,8 +1336,6 @@ type SessionBillboardProps = {
   /** The version her reply answered (#1092). */
   since: number | undefined
   shelf: CartazPage['billboard']
-  sessionLink: CartazPage['sessionLink']
-  joinCode: CartazPage['joinCode']
   post: {
     onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
     busy: string | null
@@ -1296,8 +1357,6 @@ function SessionBillboard({
   post,
   sent,
   unread,
-  sessionLink,
-  joinCode,
   justSent,
   since,
   votes,
@@ -1318,13 +1377,7 @@ function SessionBillboard({
         unread={unread}
         // Closed, the label is above the tape given back (#346).
         request={open}
-        // The way in, until Hoje é este is confirmed (#966). Alone, one
-        // quiet "Chamar alguém": a guest joining is the way out of solo
-        // (#1037).
-        sessionLink={isConfirmed(shelf) ? null : sessionLink}
-        joinCode={joinCode}
-        solo={isSolo(shelf)}
-        joined={hasJoined(shelf)}
+        // The way in is in the page's head, beside Pessoas (#1453).
         redoSaid={redoSaid}
         legend={false}
         justSent={justSent}
@@ -1397,8 +1450,14 @@ function surpriseLook(
   const section = billboard.sections.find((s) => s.films.includes(draw.film))
   return {
     poster: billboard.films.find((f) => f.id === draw.film)?.poster ?? null,
+    // The Aposta's section is titled just "Aposta": the draw says why it
+    // is one, as the Aposta's card does (#1457).
     reason:
-      section === undefined || section.kind === 'other' ? null : section.title,
+      section === undefined || section.kind === 'other'
+        ? null
+        : section.kind === 'bet'
+          ? BILLBOARD.card.betHint
+          : section.title,
   }
 }
 
@@ -1525,6 +1584,52 @@ function useJustSent(
   return send !== null && made?.send === send && made.version === version
 }
 
+function queryRejection(
+  refusal: ReplyRefusal | undefined,
+  {
+    words = [],
+    filters = [],
+    excluded = [],
+  }: {
+    words?: readonly string[]
+    filters?: readonly string[]
+    excluded?: readonly string[]
+  },
+): Rejection | null {
+  return refusal === 'leitura' && (words.length > 0 || filters.length > 0)
+    ? { reason: refusal, words, filters, excluded }
+    : null
+}
+
+function replyVersion(
+  sent: number,
+  since: number | undefined,
+  page: CartazPage,
+  notice: SessionNotice | undefined,
+) {
+  if (sent > 0) return since
+  return (
+    page.since ?? (notice === 'anotada' ? page.billboard?.version : undefined)
+  )
+}
+
+function availableTonight(
+  { session, billboard }: CartazPage,
+  suggest: boolean,
+  surprise: Surprise | null,
+  post: TonightProps['post'],
+): TonightProps | null {
+  if (!session.open || !billboard?.tonight) return null
+  return {
+    id: session.id,
+    billboard,
+    tonight: billboard.tonight,
+    suggest,
+    surprise,
+    post,
+  }
+}
+
 function SessionView({
   page,
   notice,
@@ -1557,33 +1662,24 @@ function SessionView({
     editing,
     setEditing,
     rejection,
-  } = useReplyPost(s.id, billboard)
+  } = useReplyPost(
+    s.id,
+    billboard,
+    queryRejection(refusal, { words, filters, excluded }),
+  )
   const { refused, unread, asking } = refusalOf(rejection, refusal, {
     words,
     filters,
     excluded,
   })
   const justSent = useJustSent(sentReplies, notice, billboard?.version)
-  const redoneSince =
-    sentReplies > 0
-      ? since
-      : (page.since ?? (notice === 'anotada' ? billboard?.version : undefined))
+  const redoneSince = replyVersion(sentReplies, since, page, notice)
   // What the Indicar sheet's last film said (#935).
   const [nominated, setNominated] = useState<string | null>(null)
   const closed = !s.open
   const shelf =
     closed && billboard !== null ? foldedShelf(billboard) : billboard
-  const tonight: TonightProps | null =
-    s.open && billboard?.tonight
-      ? {
-          id: s.id,
-          billboard,
-          tonight: billboard.tonight,
-          suggest,
-          surprise,
-          post: { onSubmit, busy },
-        }
-      : null
+  const tonight = availableTonight(page, suggest, surprise, { onSubmit, busy })
   return (
     <>
       <SessionHead page={page} onNominated={setNominated} />
@@ -1616,8 +1712,6 @@ function SessionView({
             unread,
             setEditing,
           )}
-          sessionLink={page.sessionLink}
-          joinCode={page.joinCode}
           justSent={justSent}
           redoSaid={saysRedo(page, notice === 'anotada')}
           votes={tonight && <TonightAfter {...tonight} />}

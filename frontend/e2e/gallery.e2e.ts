@@ -1,12 +1,13 @@
-// The Galeria (#556) over the build and the fixture's 120 films, as Bruno:
-// a genre and "Não vi" narrow it and go into the address, the grid grows as
+// Explorar, the Galeria (#556, #1478), over the build and the fixture's 120
+// films, as Bruno: a genre and "Não vi" from the chip menus narrow it and go
+// into the address, the grid grows as
 // it scrolls and draws only the rows near the screen (#894), and a poster
 // opens the film's page. The filters also work without the JavaScript. The rating mode (#569) and the poster's
 // Já vi (#562), "Quero ver" (#566) and Indicação (#567) write for Pessoas
 // of their own test.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { recommend, recommendSession } from '@filmes/engine'
+import { personView, recommend, recommendSession } from '@filmes/engine'
 import { type Locator, type Page } from '@playwright/test'
 import {
   addOwner,
@@ -16,10 +17,11 @@ import {
   loginAs,
   loginAsBruno,
   notice,
-  openVia,
+  ownName,
   reactHydrated,
   section,
   snap,
+  tab,
   test,
 } from './support'
 
@@ -29,16 +31,35 @@ const posters = (page: Page) =>
 /** The plain form of the filters, before the script (#989). */
 const filters = (page: Page) => page.getByRole('search', { name: 'Filtros' })
 
-/** The filter sheet (#989). */
-const sheet = (page: Page) => page.getByRole('dialog', { name: 'Filtros' })
+/** The filter sheet (#989): "Filtros" in the rating mode, "Mais filtros"
+ * on Explorar (#1478). */
+const sheet = (page: Page, name = 'Filtros') =>
+  page.getByRole('dialog', { name })
 
-/** The band's "Filtros" opens the sheet; a tap before the page hydrates
+/** The band's button opens the sheet; a tap before the page hydrates
  * opens nothing, so it taps again until the sheet is there. */
-async function openSheet(page: Page) {
+async function openSheet(page: Page, name = 'Filtros') {
   await expect(async () => {
-    await page.getByRole('button', { name: /^Filtros/ }).click()
-    await expect(sheet(page)).toBeVisible({ timeout: 1000 })
+    await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+    await expect(sheet(page, name)).toBeVisible({ timeout: 1000 })
   }).toPass()
+}
+
+/** A chip of Explorar's bar opens its menu, whose choice is a link (#1478):
+ * it works before the page hydrates too. */
+async function pick(page: Page, menu: string, choice: string) {
+  const summary = page
+    .locator('details[name="explorar-filtros"] > summary')
+    .filter({ hasText: new RegExp(`^${menu}`) })
+  const link = page
+    .getByRole('list', { name: menu })
+    .getByRole('link', { name: choice, exact: true })
+  await reactHydrated(summary)
+  await expect(async () => {
+    if (!(await link.isVisible())) await summary.click()
+    await expect(link).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await link.click()
 }
 
 /** A plain form's way of a value (`Incluir Drama`, a three-way radio,
@@ -86,30 +107,21 @@ test(
   { tag: '@layout' },
   async ({ page }, info) => {
     await loginAsBruno(page)
-    await openVia(page, 'Explorar', 'Galeria')
+    await tab(page, 'Explorar').click()
 
-    await expect(page).toHaveURL(/\/galeria$/)
+    await expect(page).toHaveURL(/\/explorar$/)
     await expect(page.getByText('120 filmes')).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toBeVisible()
     await snap(page, info, 'galeria')
 
-    // The sheet (#989): a tap includes a value; nothing applies until its
-    // button, which counts what the filters leave.
-    await openSheet(page)
-    await sheet(page)
-      .getByRole('button', { name: /^Drama/ })
-      .click()
-    await notSeen(sheet(page)).click()
-    await expect(
-      sheet(page).getByRole('radio', { name: 'Não vi' }),
-    ).toBeChecked()
-    const apply = sheet(page).getByRole('button', { name: /^Ver \d+ filmes$/ })
-    await expect(apply).toBeVisible()
-    await snap(page, info, 'galeria-filtros')
-    await apply.click()
+    // The chip menus (#1478): each choice applies at once.
+    await pick(page, 'Gênero', 'Drama')
+    await expect(page).toHaveURL(/[?&]genero=Drama$/)
+    await pick(page, 'Já vi', 'Não vi')
     await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
+    await snap(page, info, 'galeria-filtros')
     await expect(
       page.getByRole('button', { name: 'Tirar Drama' }),
     ).toBeVisible()
@@ -117,7 +129,7 @@ test(
     await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('120 filmes')
     await farolIsOut(page)
 
-    await page.goto('/galeria')
+    await page.goto('/explorar')
     await expect(posters(page).first()).toBeVisible()
     // Nothing loads past the screen until its end comes on it, so "Mais
     // filmes" follows the last poster drawn, with no blank gap (#931).
@@ -131,7 +143,7 @@ test(
     // Scrolling brings the pages one after the other, up to the last, with
     // nothing in the address; the grid draws only the rows near the screen.
     await scrollToTheEnd(page)
-    await expect(page).toHaveURL(/\/galeria$/)
+    await expect(page).toHaveURL(/\/explorar$/)
     await expect(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toHaveCount(0)
@@ -145,7 +157,7 @@ test(
     await expect(
       film.getByRole('heading', { name: 'Filme', exact: true }),
     ).toBeVisible()
-    await expect(page).toHaveURL(/\/galeria$/)
+    await expect(page).toHaveURL(/\/explorar$/)
     await film.getByRole('link', { name: 'Abrir página' }).click()
     await expect(page).toHaveURL(/\/(filme|serie)\/tt\d+$/)
   },
@@ -158,11 +170,11 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.goto('/galeria')
+  await page.goto('/explorar')
   const shelves = page.getByRole('navigation', { name: 'Destaques' })
 
   await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
-  await expect(page).toHaveURL(/\/galeria\?maior_nota=sim&ordem=nota$/)
+  await expect(page).toHaveURL(/\/explorar\?maior_nota=sim&ordem=nota$/)
   await expect(page.getByText('2 filmes')).toBeVisible()
   await expect(posters(page).first().getByRole('link')).toHaveAccessibleName(
     'As Horas Lentas (2021)',
@@ -173,52 +185,50 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   await snap(page, info, 'galeria-prateleira')
 
   await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
-  await expect(page).toHaveURL(/\/galeria\?premio=Q179808$/)
+  await expect(page).toHaveURL(/\/explorar\?premio=Q179808$/)
   await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Tirar Palma de Ouro' }),
   ).toBeVisible()
 })
 
-// The row of service logos, the offer types and the year shortcuts
-// (#1177). Bruno's Casa has no Serviço, so the row is the most common of
-// Brazil. The recorded TMDB offers have As Horas Lentas on Netflix by
+// The service logos, now in the "Onde assistir" chip's menu (#1478), the
+// offer types and the year shortcuts (#1177). Bruno's Casa has no Serviço,
+// so the menu has the most common of Brazil. The recorded TMDB offers have As Horas Lentas on Netflix by
 // subscription and on Google Play only for rent; Today is 2026 and the
 // fixture's newest film is of 2024.
 test('a logo turns its service on, and the offer type says what counts', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.goto('/galeria')
-  const row = page.getByRole('navigation', { name: 'Onde assistir' })
+  await page.goto('/explorar')
+  const menu = page.getByRole('list', { name: 'Onde assistir' })
   const hours = page.getByRole('link', { name: 'As Horas Lentas (2021)' })
 
-  await row.getByRole('link', { name: 'Netflix' }).click()
-  await expect(page).toHaveURL(/\/galeria\?servico=8$/)
+  await pick(page, 'Onde assistir', 'Netflix')
+  await expect(page).toHaveURL(/\/explorar\?servico=8$/)
   await expect(posters(page)).toHaveCount(1)
   await expect(hours).toBeVisible()
-  await expect(
-    row.getByRole('link', { name: 'Netflix, filtro ligado' }),
-  ).toHaveAttribute('aria-current', 'true')
   await snap(page, info, 'galeria-servicos')
-  await row.getByRole('link', { name: 'Netflix, filtro ligado' }).click()
-  await expect(page).toHaveURL(/\/galeria$/)
+  await pick(page, 'Onde assistir', 'Netflix')
+  await expect(page).toHaveURL(/\/explorar$/)
+  await expect(menu).toBeHidden()
 
   // Only for rent on Google Play: out until "Aluguel" counts.
-  await row.getByRole('link', { name: 'Google Play Filmes' }).click()
-  await expect(page).toHaveURL(/\/galeria\?servico=3$/)
+  await pick(page, 'Onde assistir', 'Google Play Filmes')
+  await expect(page).toHaveURL(/\/explorar\?servico=3$/)
   await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
-  await openSheet(page)
-  const offers = sheet(page).getByRole('group', {
+  await openSheet(page, 'Mais filtros')
+  const offers = sheet(page, 'Mais filtros').getByRole('group', {
     name: 'O que conta no serviço',
   })
   await offers.getByRole('button', { name: /^Aluguel/ }).click()
   await snap(page, info, 'galeria-oferta')
-  await sheet(page)
+  await sheet(page, 'Mais filtros')
     .getByRole('button', { name: /^Ver até \d+ filmes$/ })
     .click()
   await expect(page).toHaveURL(
-    /\/galeria\?servico=3&oferta=assinatura%2Cgratis%2Caluguel$/,
+    /\/explorar\?servico=3&oferta=assinatura%2Cgratis%2Caluguel$/,
   )
   await expect(hours).toBeVisible()
   await expect(
@@ -227,7 +237,7 @@ test('a logo turns its service on, and the offer type says what counts', async (
     }),
   ).toBeVisible()
 
-  await page.goto('/galeria?ano=passado')
+  await page.goto('/explorar?ano=passado')
   await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Tirar Lançados no ano passado' }),
@@ -240,8 +250,8 @@ test('a logo turns its service on, and the offer type says what counts', async (
 test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto', async ({
   page,
 }, info) => {
-  const name = `Alex ${info.project.name}`
-  const slug = `alex-${info.project.name}`
+  const name = ownName('Alex')
+  const slug = name.toLowerCase().replace(' ', '-')
   await addPerson(name)
   await loginAsBruno(page)
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
@@ -275,9 +285,11 @@ test('the rating mode writes five Notas and one “vi, sem nota” in one Pronto
   await snap(page, info, 'galeria-avaliar')
 
   await page.getByRole('button', { name: 'Pronto' }).click()
-  await expect(notice(page)).toHaveText(
-    '5 notas salvas e 1 filme visto sem nota.',
-  )
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: '5 notas salvas e 1 filme visto sem nota.' }),
+  ).toBeVisible()
   await expect(
     page.getByText('Mais 15 notas e a gente começa a acertar'),
   ).toBeVisible()
@@ -407,7 +419,7 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const email = `gal-${info.project.name}@example.org`
   await addOwner(`Gal ${info.project.name}`, email)
   await loginAs(page, email)
-  await page.goto('/galeria?visto=nao')
+  await page.goto('/explorar?visto=nao')
 
   const poster = posters(page).first()
   const label =
@@ -448,13 +460,13 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   const email = `gal-series-${info.project.name}@example.org`
   await addOwner(`Gal Series ${info.project.name}`, email)
   await loginAs(page, email)
-  await page.goto('/galeria')
+  await page.goto('/explorar')
 
   await page
     .getByRole('navigation', { name: 'Filmes ou séries' })
     .getByRole('link', { name: 'Séries' })
     .click()
-  await expect(page).toHaveURL(/\/galeria\?tipo=serie$/)
+  await expect(page).toHaveURL(/\/explorar\?tipo=serie$/)
   await expect(page.getByText('3 séries')).toBeVisible()
   const shows = page.getByRole('list', { name: 'Séries' }).getByRole('listitem')
   await expect(shows).toHaveCount(3)
@@ -493,7 +505,7 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
   const email = `lia-${info.project.name}@example.org`
   await addOwner(`Lia ${info.project.name}`, email)
   await loginAs(page, email)
-  await page.goto('/galeria')
+  await page.goto('/explorar')
 
   const poster = posters(page).first()
   const label =
@@ -509,7 +521,7 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
   await expect(poster.getByText('Na minha lista')).toBeVisible()
   await snap(page, info, 'galeria-quero-ver')
 
-  await page.goto('/galeria?lista=sim')
+  await page.goto('/explorar?lista=sim')
   await expect(posters(page)).toHaveCount(1)
   const listed = posters(page).first()
   await expect(listed.getByRole('link', { name: label })).toBeVisible()
@@ -548,7 +560,7 @@ test('a poster nominates a film for her open Session', async ({
   const film = wider.films.find((f) => !shown.has(f.id))
   if (!film) throw new Error('Expected a film off the Session')
   await loginAs(page, email)
-  await page.goto('/galeria')
+  await page.goto('/explorar')
 
   const poster = posters(page).filter({
     has: page.locator(`a[href="/filme/${film.id}"]`),
@@ -579,9 +591,9 @@ test.describe('without JavaScript', () => {
 
   test('the filters are a form', async ({ page }) => {
     await loginAsBruno(page)
-    await page.goto('/galeria')
+    await page.goto('/explorar')
 
-    await page.getByText('Filtros', { exact: true }).click()
+    await page.getByText('Mais filtros', { exact: true }).click()
     // A group of more than 8 values is a fold of its own (#1294).
     await filters(page).locator('summary', { hasText: 'Gênero' }).click()
     await box(page, 'Incluir Drama').click()
@@ -589,8 +601,48 @@ test.describe('without JavaScript', () => {
     await filters(page).getByRole('button', { name: 'Aplicar filtros' }).click()
 
     // Drama's own field says "só" (#1294); the Galeria reads it as genero.
-    await expect(page).toHaveURL(/\/galeria\?.*genero(~|%7E)Drama=so/)
+    await expect(page).toHaveURL(/\/explorar\?.*genero(~|%7E)Drama=so/)
     await expect(page).toHaveURL(/visto=nao/)
     await farolIsOut(page)
   })
+})
+
+test('Avaliar records a saga and refreshes the child’s Nota count', async ({
+  page,
+}, info) => {
+  const name = ownName('Luna')
+  const slug = name.toLowerCase().replace(' ', '-')
+  await addPerson(name)
+  await loginAsBruno(page)
+  await page.goto(`/pessoas/${slug}`)
+  const age = section(page, 'Idade')
+  await age.getByLabel(/Ano em que nasceu/u).fill('2016')
+  await age.getByRole('button', { name: 'Salvar' }).click()
+  await expect(age).toContainText('tem 9 anos')
+  await page.goto(`/galeria/avaliar?pessoa=${slug}`)
+  await expect(
+    page.getByText('Mais 20 notas e a gente começa a acertar'),
+  ).toBeVisible()
+  const picker = section(page, 'Já vi a saga inteira')
+  const cover = picker.getByRole('button', {
+    name: 'Trilogia do Cais, 4 filmes',
+  })
+  await reactHydrated(cover)
+  await snap(page, info, 'avaliar-saga-capas')
+  await cover.click()
+  const boxes = picker.getByRole('checkbox')
+  await expect(boxes).toHaveCount(4)
+  await boxes.last().uncheck()
+  await picker.getByText('Dar nota', { exact: true }).first().click()
+  await picker.getByRole('radio', { name: 'Nota 8' }).click()
+  await snap(page, info, 'avaliar-saga-nota')
+  await picker.getByRole('button', { name: 'Pronto', exact: true }).click()
+  await expect(picker.getByRole('status')).toHaveText(
+    `Trilogia do Cais: filmes guardados no gosto de ${name}.`,
+  )
+  await expect(
+    page.getByText('Mais 19 notas e a gente começa a acertar'),
+  ).toBeVisible()
+  const view = await engineRun((engine) => engine.run(personView(slug)))
+  expect(view.ratings).toHaveLength(1)
 })

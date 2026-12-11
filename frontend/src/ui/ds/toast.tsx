@@ -30,8 +30,12 @@ const RegionFocus = createContext(false)
 export function ToastRegion({
   children,
   focusOnMount = false,
+  docked = false,
 }: {
   children?: ReactNode
+  /** In a screen's own action bar, at its top, instead of floating over
+   * the page: a bar and a toast stacked read as two bars (#1449). */
+  docked?: boolean
   /** Takes the focus once, when it first shows, for a toast that answers
    * a send the page came back from: a screen reader hears what changed,
    * and the next Tab reaches its buttons (#1091, #1217). */
@@ -42,7 +46,8 @@ export function ToastRegion({
   useEffect(() => {
     if (focusOnMount) region.current?.focus({ preventScroll: true })
   }, [focusOnMount])
-  // `ds-toast-region` rises above a screen's own action bar (tokens.css).
+  // `ds-toast-region` rises above a screen's own action bar (tokens.css);
+  // docked, it is in that bar and does not float (#1449).
   return (
     <div
       ref={region}
@@ -54,7 +59,11 @@ export function ToastRegion({
         if (!event.currentTarget.contains(event.relatedTarget as Node | null))
           setFocused(false)
       }}
-      className="ds-toast-region pointer-events-none fixed inset-x-0 bottom-toast-lift z-20 flex justify-center px-4 outline-none min-[900px]:bottom-6"
+      className={
+        docked
+          ? 'ds-toast-region flex justify-center outline-none'
+          : 'ds-toast-region pointer-events-none fixed inset-x-0 bottom-toast-lift z-20 flex justify-center px-4 outline-none min-[900px]:bottom-6'
+      }
     >
       <RegionFocus value={focused}>{children}</RegionFocus>
     </div>

@@ -14,6 +14,7 @@ import {
   readStaleSessions,
 } from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
+import { isStepScreen } from '#/ui/request-step-lines'
 
 export const Route = createFileRoute('/_owner/sessoes/nova')({
   validateSearch: (search) => ({
@@ -36,6 +37,8 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
       typeof search.casa === 'string' && /^[\w-]{1,64}$/.test(search.casa)
         ? search.casa
         : undefined,
+    // The screen of Pedir filme step by step (#1480).
+    passo: isStepScreen(search.passo) ? search.passo : undefined,
     // "Salvar como Programa" went through (#635).
     programa: search.programa === 'salvo' ? ('salvo' as const) : undefined,
     // "Acrescentar" under "Quem vai assistir?" (#971): the Pessoa it made,
@@ -54,23 +57,19 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     nota: search.nota,
     repetir: search.repetir,
     casa: search.casa,
-    // A group asked for (#272) opens on no Casa.
-    turma: search.presentes !== undefined,
   }),
+  // A step of the flow (#1480) changes only `?passo=`: the page stays as
+  // it is, without reading it again.
+  shouldReload: ({ cause }) => cause !== 'stay',
   loader: async ({ deps }) => {
-    const [options, search, asked, stale] = await Promise.all([
+    // Every step starts empty (#1480): with nothing asked, no Casa nor
+    // anything of her last Session.
+    const [options, search, draft, stale] = await Promise.all([
       readRequestOptions(),
       searchFor(deps.buscar, 'films'),
       draftFor(deps.nota, deps.repetir, deps.casa),
       readStaleSessions(),
     ])
-    // With nothing asked, the form opens on the Casa of her last Session
-    // that had one (#1156), filled as its pill fills it.
-    const last = options?.lastHousehold
-    const draft =
-      asked === null && !deps.turma && last
-        ? await draftFor(undefined, undefined, last)
-        : asked
     return { options, search, draft, stale }
   },
   component: NewSessionPage,
@@ -96,6 +95,7 @@ function NewSessionPage() {
     repetir,
     presentes,
     programa,
+    passo,
     pessoa,
     'pessoa-erro': personRefusal,
     'pessoa-nome': personTyped,
@@ -115,6 +115,7 @@ function NewSessionPage() {
       programSaved={programa === 'salvo'}
       added={{ person: pessoa, refusal: personRefusal, typed: personTyped }}
       stale={stale}
+      step={passo}
     />
   )
 }

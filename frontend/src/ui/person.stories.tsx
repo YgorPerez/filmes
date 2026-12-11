@@ -422,14 +422,18 @@ export const MyTaste: Story = {
     await expect(
       canvas.getByRole('heading', { level: 1, name: PERSON.myTaste }),
     ).toBeVisible()
-    // Her Notas keep only Dar notas: the Diário, the import and the
-    // Estatísticas are Você's rows (#1419).
+    // Her Notas keep Dar notas and the import, Você's one door to them
+    // (#1456); the Estatísticas are Você's row (#1419).
     const notes = within(region(canvasElement, PERSON.notes.title))
     await expect(
       notes.getByRole('link', { name: PERSON.notes.rate }),
     ).toHaveAttribute('href', '/meu-gosto/notas')
-    for (const name of [PERSON.notes.import, PERSON.notes.stats])
-      await expect(notes.queryByRole('link', { name })).toBeNull()
+    await expect(
+      notes.getByRole('link', { name: PERSON.notes.import }),
+    ).toHaveAttribute('href', '/meu-gosto/importar')
+    await expect(
+      notes.queryByRole('link', { name: PERSON.notes.stats }),
+    ).toBeNull()
     // No way back to Pessoas, and no Tirar Pessoa: Meu gosto is her own.
     await expect(canvas.queryByRole('link', { name: PERSON.back })).toBeNull()
     await expect(

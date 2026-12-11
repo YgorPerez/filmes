@@ -11,6 +11,13 @@ import { RatingScale } from './rating-scale'
 import { BusyLabel } from './kit/busy-label'
 import { CHOSEN_CHECKED } from './ds/chosen'
 import { Notice } from './ds/notice'
+import {
+  MarkedSagas,
+  SagaTile,
+  useSagaMarks,
+  type SagaMarks,
+} from './seen-check-saga'
+import { gridTiles } from './seen-check-tiles'
 
 /** Where a marked film's Nota waits, under the grid: its tile links there. */
 const ratingAnchor = (person: string, film: string) => `nota-${person}-${film}`
@@ -120,6 +127,21 @@ function MarkedRatings({
   )
 }
 
+type PersonGridProps = {
+  person: SeenCheckPerson
+  action: string
+  fields: Readonly<Record<string, string>>
+  /** The Cartaz names whose grid it is; the link's is her own, and
+   * denser (#967). */
+  named: boolean
+  open: boolean
+  kind: TitleKind
+  /** A row of the link's "Se quiser", once her Votos are in (#1413). */
+  row?: boolean
+  /** The row's last Pronto failed. */
+  failed?: boolean
+}
+
 /** One Presente's grid, a form to `action` with her slug and `fields`
  * (the link's key, on the link), folded under a line with her name (or,
  * on the link, "Mostrar os filmes"): the grid is 30 posters, and the
@@ -134,22 +156,10 @@ function PersonGrid({
   kind,
   row = false,
   failed = false,
-}: {
-  person: SeenCheckPerson
-  action: string
-  fields: Readonly<Record<string, string>>
-  /** The Cartaz names whose grid it is; the link's is her own, and
-   * denser (#967). */
-  named: boolean
-  open: boolean
-  kind: TitleKind
-  /** A row of the link's "Se quiser", once her Votos are in (#1413). */
-  row?: boolean
-  /** The row's last Pronto failed. */
-  failed?: boolean
-}) {
+}: PersonGridProps) {
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const [ratings, setRatings] = useState<Readonly<Record<string, string>>>({})
+  const sagaMarks = useSagaMarks(person.sagas)
   const count = person.films.length
   return (
     <details
@@ -206,6 +216,7 @@ function PersonGrid({
         dense={!named}
         row={row}
         marked={marked}
+        sagaMarks={sagaMarks}
         ratings={ratings}
         onRate={(id, rating) => setRatings((was) => ({ ...was, [id]: rating }))}
         onToggle={(id, on) =>
@@ -227,6 +238,8 @@ type PersonFormProps = {
   fields: Readonly<Record<string, string>>
   dense: boolean
   marked: ReadonlySet<string>
+  /** The saga covers' marks (#1491). */
+  sagaMarks: SagaMarks
   ratings: Readonly<Record<string, string>>
   onRate: (id: string, rating: string) => void
   onToggle: (id: string, checked: boolean) => void
@@ -307,6 +320,7 @@ function PersonForm({
   action,
   fields,
   marked,
+  sagaMarks,
   ratings,
   onRate,
   onToggle,
@@ -340,29 +354,61 @@ function PersonForm({
                   : 'grid grid-cols-2 gap-sm min-[560px]:grid-cols-5'
               }
             >
-              {person.films.map((film) => (
-                <FilmToggle
-                  key={film.id}
-                  film={film}
-                  person={person.person}
-                  marked={marked.has(film.id)}
-                  rating={ratings[film.id]}
-                  onToggle={onToggle}
-                  dense={dense}
-                />
-              ))}
+              {gridTiles(person.films, person.sagas).map((tile) =>
+                tile.kind === 'saga' ? (
+                  <SagaTile
+                    key={tile.saga.id}
+                    saga={tile.saga}
+                    cover={tile.cover}
+                    person={person.person}
+                    marks={sagaMarks}
+                    dense={dense}
+                  />
+                ) : (
+                  <FilmToggle
+                    key={tile.film.id}
+                    film={tile.film}
+                    person={person.person}
+                    marked={marked.has(tile.film.id)}
+                    rating={ratings[tile.film.id]}
+                    onToggle={onToggle}
+                    dense={dense}
+                  />
+                ),
+              )}
             </ul>
           </fieldset>
+          <MarkedSagas
+            sagas={person.sagas}
+            person={person.person}
+            marks={sagaMarks}
+          />
           <MarkedRatings
             films={person.films.filter((f) => marked.has(f.id))}
             person={person.person}
             onRate={onRate}
           />
-          <SendBar busy={busy} marked={marked.size} dense={dense} />
+          <SendBar
+            busy={busy}
+            marked={marked.size + sagaMarks.count}
+            dense={dense}
+          />
         </>
       )}
     </PostForm>
   )
+}
+
+type SeenCheckProps = {
+  people: ReadonlyArray<SeenCheckPerson>
+  action: string
+  fields?: Readonly<Record<string, string>>
+  self?: boolean
+  /** The slug of the Dono who looks, on the Cartaz. */
+  viewer?: string
+  failed?: boolean
+  /** The Session's kind: séries says séries (#934). */
+  kind?: TitleKind
 }
 
 /** Quem já viu? (#543): for each Presente with few Notas, the films most
@@ -380,17 +426,7 @@ export function SeenCheck({
   failed = false,
   kind = 'film',
   viewer,
-}: {
-  people: ReadonlyArray<SeenCheckPerson>
-  action: string
-  fields?: Readonly<Record<string, string>>
-  self?: boolean
-  /** The slug of the Dono who looks, on the Cartaz. */
-  viewer?: string
-  failed?: boolean
-  /** The Session's kind: séries says séries (#934). */
-  kind?: TitleKind
-}) {
+}: SeenCheckProps) {
   const asked = viewerFirst(
     people.filter((p) => p.films.length > 0),
     viewer,

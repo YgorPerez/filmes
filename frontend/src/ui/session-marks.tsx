@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from './ds/cx'
+import { coverWordStyle } from './ds/cover-title'
 import { TmdbImage, type ImageLoad } from './kit/tmdb-image'
 import { echoes } from './billboard-request'
 import { ANNOTATION, APP_PICK, EARLIER_ADDITIONS } from './session-marks.copy'
@@ -139,7 +140,8 @@ export function FilmCover({
         <span
           aria-hidden="true"
           lang="pt-BR"
-          className="cover-title absolute inset-0 line-clamp-4 text-fg font-stretch-condensed"
+          className="cover-title absolute inset-0 line-clamp-3 text-fg font-stretch-condensed"
+          style={coverWordStyle(title)}
         >
           {title}
         </span>

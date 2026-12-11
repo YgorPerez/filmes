@@ -7,6 +7,7 @@
 // likely film. A Session with Feedback lists nobody.
 
 import { Effect } from 'effect'
+import { sagaFilms, sagasOfFilms, type SagaFilm } from '../catalog/sagas.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { hasFewRatings } from '../people/rating-scale.ts'
@@ -32,11 +33,26 @@ export interface SeenCheckFilm extends FilmRef {
   readonly poster: string | null
 }
 
+/** Two or more of her films that belong to one Saga (#1491): the grid
+ * shows them as one cover that opens the whole saga. */
+export interface SeenCheckSaga {
+  /** The saga's Wikidata id (Q...). */
+  readonly id: string
+  readonly label: string
+  /** Her films of the saga, in the order of `films`: 2 or more. */
+  readonly listed: ReadonlyArray<string>
+  /** All the saga's films, in release order, with what she has seen. */
+  readonly films: ReadonlyArray<SagaFilm>
+}
+
 export interface SeenCheckPerson {
   readonly person: string
   readonly name: string
   /** The top of the Regra she has no Já visto for, in its order. */
   readonly films: ReadonlyArray<SeenCheckFilm>
+  /** The sagas 2 or more of `films` belong to; a film in two sagas goes
+   * to the one with more of them. */
+  readonly sagas: ReadonlyArray<SeenCheckSaga>
 }
 
 export interface SeenCheck {
@@ -105,6 +121,49 @@ const topOf = (
     }))
   })
 
+/** Which saga each of `films` goes to: of its sagas, the one with more of
+ * `films` (a tie, the lower id); only sagas left with 2 or more. */
+const groupBySaga = (
+  films: ReadonlyArray<string>,
+  sagasOf: ReadonlyMap<string, ReadonlyArray<string>>,
+): Map<string, string[]> => {
+  const count = new Map<string, number>()
+  for (const film of films)
+    for (const saga of sagasOf.get(film) ?? [])
+      count.set(saga, (count.get(saga) ?? 0) + 1)
+  const grouped = new Map<string, string[]>()
+  for (const film of films) {
+    const [best] = [...(sagasOf.get(film) ?? [])].sort(
+      (a, b) => count.get(b)! - count.get(a)! || (a < b ? -1 : 1),
+    )
+    if (best !== undefined)
+      grouped.set(best, [...(grouped.get(best) ?? []), film])
+  }
+  for (const [saga, listed] of grouped)
+    if (listed.length < 2) grouped.delete(saga)
+  return grouped
+}
+
+/** Her sagas among `films`, each with all its films and what she saw. */
+const sagasFor = (
+  person: string,
+  films: ReadonlyArray<SeenCheckFilm>,
+  sagasOf: ReadonlyMap<string, ReadonlyArray<string>>,
+) =>
+  Effect.forEach(
+    groupBySaga(
+      films.map((f) => f.id),
+      sagasOf,
+    ),
+    ([saga, listed]) =>
+      Effect.map(sagaFilms({ saga, person }), (whole) => ({
+        id: whole.id,
+        label: whole.label,
+        listed,
+        films: whole.films,
+      })),
+  )
+
 /** The Quem já viu? list of Session `session`. */
 export const seenCheck = (
   session: string,
@@ -120,12 +179,15 @@ export const seenCheck = (
     const asked = yield* (yield* Sqlite).read((db) => askedIn(db, attendees))
     if (asked.length === 0) return { session, people: [] }
     const top = yield* topOf(session)
-    return {
-      session,
-      people: asked.map(({ person, name, seen }) => ({
+    const sagasOf = yield* sagasOfFilms(top.map((f) => f.id))
+    const people = yield* Effect.forEach(asked, ({ person, name, seen }) => {
+      const films = top.filter((film) => !seen.has(film.id))
+      return Effect.map(sagasFor(person, films, sagasOf), (sagas) => ({
         person,
         name,
-        films: top.filter((film) => !seen.has(film.id)),
-      })),
-    }
+        films,
+        sagas,
+      }))
+    })
+    return { session, people }
   })

@@ -42,6 +42,8 @@ export const GALLERY = {
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',
+  /** Explorar's sheet of what the quick chips do not hold (#1478). */
+  moreFilters: 'Mais filtros',
   apply: 'Aplicar filtros',
   clear: 'Tirar os filtros',
   any: 'Todos',
@@ -52,6 +54,8 @@ export const GALLERY = {
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
+  /** The quick bar's chip (#1478). */
+  quickRating: 'Nota mínima',
   ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
   votes: 'Votos no IMDb',
   votesOf: (n: number) =>
@@ -123,6 +127,20 @@ export const GALLERY = {
   emptySoFar: 'Nenhum filme nesses serviços até aqui',
   emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
   sort: 'Ordem',
+  /** Beside the count (#1478): the order on, which opens the choice. */
+  sortBy: (order: string) => `Ordenar: ${order}`,
+  /** Explorar's search box (#1478). */
+  search: 'Buscar no Catálogo',
+  searchPlaceholder: 'Buscar um título',
+  clearSearch: 'Limpar a busca',
+  /** With the search and filters on, nothing left: the search alone. */
+  searchWithoutFilters: 'Buscar sem os filtros',
+  searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,
+  searchEmptyHint: 'A busca soma com os filtros ligados.',
+  /** The people the search finds, over the covers (#1478). */
+  people: 'Pessoas',
+  /** The rating mode, from the grid (#1478). */
+  rate: 'Dar notas',
   sorts: {
     votos: 'Mais votados',
     nota: 'Nota do IMDb',

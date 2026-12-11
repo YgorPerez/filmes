@@ -27,6 +27,7 @@ export function FilterBand({
   count,
   others = [],
   onRemoveOther,
+  button = true,
 }: {
   filters: FilterState
   /** The value's name, as the sheet shows it. */
@@ -39,25 +40,33 @@ export function FilterBand({
   /** The other filters on, after the list's values. */
   others?: ReadonlyArray<OtherChip>
   onRemoveOther?: (key: string) => void
+  /** The "Filtros" button first; without it, the screen opens the sheet
+   * its own way (Explorar's Mais filtros, #1478), and the band is only
+   * what is on, nothing when nothing is. */
+  button?: boolean
 }) {
   const on = count ?? activeCount(filters)
+  const values = activeFilters(filters)
+  if (!button && values.length === 0 && others.length === 0) return null
   return (
     <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-2 font-ui [scrollbar-width:none]">
-      <button
-        type="button"
-        onClick={onOpen}
-        className={cx(
-          'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-          on > 0
-            ? 'border-brand-ink bg-brand-tint text-brand-ink'
-            : 'border-line-strong bg-raised text-fg',
-        )}
-      >
-        <Icon name="filter" size={18} />
-        Filtros
-        {on > 0 && <span className="tabular-nums">· {on}</span>}
-      </button>
-      {activeFilters(filters).map(({ group, value, state }) => {
+      {button && (
+        <button
+          type="button"
+          onClick={onOpen}
+          className={cx(
+            'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
+            on > 0
+              ? 'border-brand-ink bg-brand-tint text-brand-ink'
+              : 'border-line-strong bg-raised text-fg',
+          )}
+        >
+          <Icon name="filter" size={18} />
+          Filtros
+          {on > 0 && <span className="tabular-nums">· {on}</span>}
+        </button>
+      )}
+      {values.map(({ group, value, state }) => {
         const label = labelOf(group, value)
         return (
           <button

@@ -14,7 +14,8 @@ import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 // (`session-qr-dialog.tsx`), from the link alone, so nothing leaves it.
 //
 // A group (`solo` false): "Mostrar QR", Compartilhar and the code, in
-// sight on the Cartaz. A Dono alone (`solo`): one quiet "Chamar alguém"
+// sight in the Cartaz's head, quiet links on one compact row beside
+// Pessoas and Pedido, so Votar is the head's one weight (#1453). A Dono alone (`solo`): one quiet "Chamar alguém"
 // that opens the same dialog, so a guest who is not a Pessoa yet can still
 // join by the code without the Cartaz talking like a group (#966).
 //
@@ -25,6 +26,9 @@ import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 // Before the JavaScript (#1090), the dialog cannot open nor the share
 // sheet: "Mostrar QR" and "Chamar alguém" are links to the Link da Sessão
 // itself, and Compartilhar opens the link in a field to copy by hand.
+
+/** Each way in is a quiet link in the head (#1453). */
+const QUIET = buttonVariants({ variant: 'link', className: 'px-xs' })
 
 /** The dialog and its QR encoder, loaded on the first "Mostrar QR". */
 const QrDialog = lazy(async () => ({
@@ -74,7 +78,7 @@ export function SessionQr({
   // Focused, its buttons bring the code that wraps under them above the
   // Cartaz's bar too: it hid "Código" under Enviar (#1091).
   return (
-    <div className="flex flex-wrap items-center gap-sm [&_:is(a,button,summary)]:scroll-mb-10">
+    <div className="flex flex-wrap items-center gap-x-2xs [&_:is(a,button,summary)]:scroll-mb-10">
       <QrOpener url={url} hydrated={hydrated} onOpen={onOpen}>
         {SESSION_QR.show}
       </QrOpener>
@@ -84,7 +88,7 @@ export function SessionQr({
           title={PARTICIPATION.shareTitle}
           text={PARTICIPATION.shareText}
           icon={<Icon name="share" />}
-          className={buttonVariants({ variant: 'option' })}
+          className={QUIET}
         />
       ) : (
         <ShareByHand url={url} />
@@ -115,7 +119,7 @@ function QrOpener({
   url,
   hydrated,
   onOpen,
-  className = buttonVariants({ variant: 'option' }),
+  className = QUIET,
   children,
 }: {
   url: string
@@ -148,8 +152,8 @@ function ShareByHand({ url }: { url: string }) {
     <details className="group/share">
       <summary
         className={buttonVariants({
-          variant: 'option',
-          className: 'list-none [&::-webkit-details-marker]:hidden',
+          variant: 'link',
+          className: 'list-none px-xs [&::-webkit-details-marker]:hidden',
         })}
       >
         <Icon name="share" />
@@ -179,12 +183,7 @@ function InviteButton({
   code: string | null
 }) {
   return (
-    <QrOpener
-      url={url}
-      hydrated={hydrated}
-      onOpen={onOpen}
-      className={buttonVariants({ variant: 'link', className: 'self-start' })}
-    >
+    <QrOpener url={url} hydrated={hydrated} onOpen={onOpen} className={QUIET}>
       <Icon name="people" />
       {code === null ? (
         SESSION_QR.invite

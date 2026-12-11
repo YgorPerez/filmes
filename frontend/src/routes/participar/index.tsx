@@ -2,13 +2,18 @@ import type { SeenCheckPerson } from '@filmes/engine'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { createFileRoute, useRouterState } from '@tanstack/react-router'
 import { countParam, within } from '#/content/form-fields'
-import { guestImportPath, guestJoinSearch } from '#/content/guest-link'
+import {
+  guestBroughtSearch,
+  guestImportPath,
+  guestJoinSearch,
+  type GuestBrought,
+} from '#/content/guest-link'
 import { readLinkSeenCheck } from '#/content/session-link'
 import type { SessionLinkSearch } from '#/content/session-link-address'
 import { nominatePath } from '#/content/nominate-address'
 import { pairwisePath } from '#/content/pairwise-address'
 import { votePath } from '#/content/session-votes-address'
-import { GuestTasteInvite } from '#/ui/guest-link'
+import { GUEST_IMPORT } from '#/ui/guest-link.copy'
 import { Notice } from '#/ui/ds/notice'
 import { NominateInvite } from '#/ui/nominate'
 import { NOMINATE } from '#/ui/nominate.copy'
@@ -23,9 +28,11 @@ const isSeenAnswer = within(['feito', 'erro'] as const)
 export const Route = createFileRoute('/participar/')({
   // `vistos`: what her Quem já viu? post did (#543), and `saiu`, how many
   // of her films left the list (#1226); `indicado`, the film
-  // her Indicação just put in (#935).
+  // her Indicação just put in (#935); `trouxe`, what her taste step
+  // brought before sending her back here (#1490).
   validateSearch: (search: Record<string, unknown>) => ({
     ...guestJoinSearch(search),
+    ...guestBroughtSearch(search),
     vistos: isSeenAnswer(search.vistos) ? search.vistos : undefined,
     saiu: countParam(search.saiu),
     indicado:
@@ -69,9 +76,10 @@ const linkSeenCheckQuery = (
     queryFn: () => readLinkSeenCheck({ data: { sessao, chave, presente } }),
   })
 
-function SessionLinkFilms() {
-  const { participation } = Route.useRouteContext()
-  const search = Route.useSearch()
+function useLinkSeenCheck(
+  search: ReturnType<typeof Route.useSearch>,
+  participation: ReturnType<typeof Route.useRouteContext>['participation'],
+) {
   const loaded = Route.useLoaderData().seenCheck
   const selected = participation?.selected
   // Once the router is idle: the server computes it on the thread that
@@ -85,7 +93,14 @@ function SessionLinkFilms() {
       Boolean(selected) &&
       search.vistos !== 'feito',
   }).data
-  const seenCheck = loaded ?? asked
+  return loaded ?? asked
+}
+
+function SessionLinkFilms() {
+  const { participation } = Route.useRouteContext()
+  const search = Route.useSearch()
+  const seenCheck = useLinkSeenCheck(search, participation)
+  const selected = participation?.selected
   if (!participation || !selected || !search.chave) return null
   // Once her Votos are in, or Hoje é este is out (#583).
   const remind = reminderLink(participation, search.chave)
@@ -107,6 +122,11 @@ function SessionLinkFilms() {
   return (
     <>
       {nominated && <Notice tone="ok">{NOMINATE.done(nominated.title)}</Notice>}
+      {search.trouxe && (
+        <Notice tone="ok">
+          {broughtText(search.trouxe, search.notas ?? 0, search.filmes ?? 0)}
+        </Notice>
+      )}
       {seen.notice}
       <LinkFilms
         view={participation}
@@ -124,10 +144,23 @@ function SessionLinkFilms() {
         seenRow={seen.seenRow}
       />
       {remind && <PushOffer link={remind} />}
-      {!voted && <Invites invites={invites} />}
+      {!voted && invites.nominate && (
+        <NominateInvite
+          href={invites.nominate.href}
+          yours={invites.nominate.yours}
+        />
+      )}
     </>
   )
 }
+
+/** What her taste step brought (#1490), on her films. */
+const broughtText = (brought: GuestBrought, ratings: number, films: number) =>
+  brought === 'saga'
+    ? GUEST_IMPORT.sagaDone(films)
+    : brought === 'repetido'
+      ? GUEST_IMPORT.repeated
+      : GUEST_IMPORT.done(ratings, films)
 
 /** Her Quem já viu?: a card over the films before her Votos, then a row
  * of "Se quiser" (#1413); what Pronto did is the page's first notice
@@ -185,19 +218,4 @@ function invitesOf(
         },
     taste: guest ? guestImportPath(participation.session, chave, person) : null,
   }
-}
-
-/** The invitations before her Votos, after the call to vote. */
-function Invites({ invites }: { invites: LinkInvites }) {
-  return (
-    <>
-      {invites.nominate && (
-        <NominateInvite
-          href={invites.nominate.href}
-          yours={invites.nominate.yours}
-        />
-      )}
-      {invites.taste && <GuestTasteInvite href={invites.taste} />}
-    </>
-  )
 }

@@ -46,6 +46,21 @@ describe('browse_catalog', () => {
     assert.ok(!ids(films).includes('tt9050701'))
   })
 
+  test('q searches the titles with the other filters, and names people (#1477)', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const page = await c.ok('browse_catalog', {
+      q: 'mare',
+      genres: ['Romance'],
+    })
+    const person = await c.ok('browse_catalog', { q: 'helena prado' })
+
+    assert.deepEqual(ids(page), ['tt9000102'])
+    assert.deepEqual(person.people, [
+      { id: 'Q9000001', name: 'Helena Prado', role: 'director' },
+    ])
+  })
+
   test('maxAgeRating keeps the films rated up to the badge (#1102)', async () => {
     const c = await connect(useFixture(), 'bruno')
 

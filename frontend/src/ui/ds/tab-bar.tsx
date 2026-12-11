@@ -50,7 +50,10 @@ export function TabBar({
                     'min-[900px]:min-h-11 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:rounded-sm min-[900px]:px-3 min-[900px]:text-control-m',
                     here
                       ? 'text-brand-ink min-[900px]:bg-brand-tint'
-                      : 'text-fg-2 hover:text-fg',
+                      : // The hover only on the top bar: on a phone a tap
+                        // left it on, and the tab she did not pick read as
+                        // bold beside the current one (#1462).
+                        'text-fg-2 min-[900px]:hover:text-fg',
                   )}
                 >
                   {here && (

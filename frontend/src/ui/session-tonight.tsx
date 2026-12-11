@@ -10,7 +10,7 @@ import { KitIcon } from './kit/icon'
 
 /** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
  * without who is still voting. */
-export type TonightFilm = {
+type TonightFilm = {
   film: string
   title: string
   /** Its Motivo; null with none. */
@@ -31,28 +31,7 @@ export type Confirm = {
   post?: { onSubmit: FormEventHandler<HTMLFormElement>; busy: string | null }
 }
 
-/** Hoje é este (#398), on the Session's page and on the Link da Sessão:
- * tonight's film, the first of the group order, with its Motivo and,
- * where the Cartaz has them, its ClassInd and compact Ficha técnica
- * (#572). Once
- * everyone voted (or the Dono asked: `shown`), the suggestion, with
- * Confirmar for a Dono among the Presentes (`confirm`, posted with
- * `filme`); before, who is still voting and, for the Dono, the way to ask
- * (`ask`). Confirmed, the film, that the Votos closed and "conte como
- * foi" (`feedback`). Both say where to watch it (#482). */
-export function SessionTonight({
-  tonight,
-  waiting = NOBODY,
-  shown,
-  confirm = null,
-  ask = null,
-  feedback = null,
-  details = null,
-  allYes = false,
-  first = true,
-  instead = null,
-  voted = true,
-}: {
+type SessionTonightProps = {
   tonight: TonightFilm
   /** Who has not voted yet: the Dono who looks, and the others by name;
    * nobody by default. */
@@ -81,7 +60,30 @@ export function SessionTonight({
   /** Someone sent her Votos: "Sugerir" waits for the first, with nothing
    * to suggest from before it (#1359). */
   voted?: boolean
-}) {
+}
+
+/** Hoje é este (#398), on the Session's page and on the Link da Sessão:
+ * tonight's film, the first of the group order, with its Motivo and,
+ * where the Cartaz has them, its ClassInd and compact Ficha técnica
+ * (#572). Once
+ * everyone voted (or the Dono asked: `shown`), the suggestion, with
+ * Confirmar for a Dono among the Presentes (`confirm`, posted with
+ * `filme`); before, who is still voting and, for the Dono, the way to ask
+ * (`ask`). Confirmed, the film, that the Votos closed and "conte como
+ * foi" (`feedback`). Both say where to watch it (#482). */
+export function SessionTonight({
+  tonight,
+  waiting = NOBODY,
+  shown,
+  confirm = null,
+  ask = null,
+  feedback = null,
+  details = null,
+  allYes = false,
+  first = true,
+  instead = null,
+  voted = true,
+}: SessionTonightProps) {
   if (!tonight.confirmed && !shown)
     return <Waiting waiting={waiting} ask={voted ? ask : null} />
   const heading = headingOf(tonight, allYes)
@@ -245,6 +247,7 @@ export function ConfirmForm({
   film,
   label,
   button = TONIGHT.confirm,
+  beside = null,
 }: {
   confirm: Confirm
   film: string
@@ -252,6 +255,8 @@ export function ConfirmForm({
   /** The button's words: "Confirmar", or Surpreenda-me's "Hoje é este"
    * (#935). */
   button?: string
+  /** On the button's row, after it: Surpreenda-me's "Outro" (#1457). */
+  beside?: ReactNode
 }) {
   return (
     <form
@@ -271,6 +276,7 @@ export function ConfirmForm({
       >
         {button}
       </button>
+      {beside}
       {confirm.post?.busy === 'hoje' && (
         <p role="status">{TONIGHT.confirming}</p>
       )}

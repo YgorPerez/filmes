@@ -7,6 +7,7 @@ import { ChipAgeRating } from './age-rating'
 import { Chip } from './kit/chip'
 import { Icon as DsIcon } from './ds/icons'
 import { GUEST_IMPORT } from './guest-link.copy'
+import { GuestTasteInvite } from './guest-link'
 import { Avatar } from './kit/person'
 import { ShelfLabel } from './session-marks'
 import { SessionDate } from './session-parts'
@@ -186,8 +187,9 @@ export function LinkHeader({
 
 /** The Sessão's films, one row each, and the Presentes who left (`left`).
  * `arrived`: some film already has her vote, so a film without one came
- * in after her Votos: one quiet line above the list says so, and each
- * such row a "novo" in `fg-2` (#1413). */
+ * in after her Votos: each such row a "novo" in `fg-2` (#1413); the "Se
+ * quiser" row to vote on them says how many, so no line above the list
+ * repeats it (#1457). */
 export function LinkFilmList({
   films,
   left,
@@ -197,14 +199,8 @@ export function LinkFilmList({
   arrived: boolean
   labelledBy?: string
 }) {
-  const late = arrived ? awaitingVote(films) : 0
   return (
     <>
-      {late > 0 && (
-        <p className="max-w-[60ch] text-pretty text-fg-2">
-          {PARTICIPATION.arrivedLead(late)}
-        </p>
-      )}
       <ol
         aria-labelledby={labelledBy}
         className="rounded-md border border-line bg-raised px-md"
@@ -344,18 +340,7 @@ export type LinkInvites = {
   taste: string | null
 }
 
-/** The chosen Presente's home on the link: the night's shelf label, the
- * films in order with their tapes, Votar as the one orange button; once
- * she voted, one status at the top and what she may still do, rows of one
- * weight (#1355). */
-export function LinkFilms({
-  view,
-  vote,
-  questions,
-  seenCheck,
-  seenRow = null,
-  invites = { nominate: null, taste: null },
-}: {
+type LinkFilmsProps = {
   view: SessionLinkView
   /** The deck's address; `revote` is the deck over every film. */
   vote: { deck: string; revote: string }
@@ -369,7 +354,20 @@ export function LinkFilms({
   seenRow?: ReactNode
   /** Shown in the "Se quiser" rows once she voted. */
   invites?: LinkInvites
-}) {
+}
+
+/** The chosen Presente's home on the link: the night's shelf label, the
+ * films in order with their tapes, Votar as the one orange button; once
+ * she voted, one status at the top and what she may still do, rows of one
+ * weight (#1355). */
+export function LinkFilms({
+  view,
+  vote,
+  questions,
+  seenCheck,
+  seenRow = null,
+  invites = { nominate: null, taste: null },
+}: LinkFilmsProps) {
   const { films } = view
   const done = hasVoted(films)
   const open = !view.tonight?.confirmed
@@ -381,40 +379,18 @@ export function LinkFilms({
       <LinkFilmsHead view={view} done={done} />
       <LinkTonight view={view} />
       {seenCheck}
-      {films.length === 0 ? (
-        <p>{PARTICIPATION.empty}</p>
-      ) : (
-        <>
-          {done && (
-            <h2 id="lista-da-noite" className="text-title-m">
-              {VOTES.lineup}
-            </h2>
-          )}
-          <LinkFilmList
-            films={films}
-            left={view.left}
-            arrived={done}
-            labelledBy={done ? 'lista-da-noite' : 'filmes-da-sessao'}
-          />
-          {/* Hoje é este closed the Votos (#398). */}
-          {open && !done && <VoteInvite deck={vote.deck} />}
-          {done && (
-            <VotedOptions
-              owner={view.owner}
-              dona={view.selected?.dono === true}
-              unvoted={open ? awaitingVote(films) : 0}
-              seen={seenRow}
-              links={{
-                deck: vote.deck,
-                revote: open ? vote.revote : null,
-                questions: view.questions > 0 ? questions : null,
-                nominate: open ? invites.nominate : null,
-                taste: invites.taste,
-              }}
-            />
-          )}
-        </>
-      )}
+      <LinkLineup
+        view={view}
+        done={done}
+        open={open}
+        vote={vote}
+        questions={questions}
+        seenRow={seenRow}
+        invites={invites}
+      />
+      {/* Her taste before the questions (#1490): a guest who skipped the
+       * step finds it first. */}
+      {!done && invites.taste && <GuestTasteInvite href={invites.taste} />}
       {!done && view.questions > 0 && (
         <QuestionsInvite
           owner={view.owner}
@@ -423,6 +399,56 @@ export function LinkFilms({
         />
       )}
     </section>
+  )
+}
+
+function LinkLineup({
+  view,
+  done,
+  open,
+  vote,
+  questions,
+  seenRow,
+  invites,
+}: Required<
+  Pick<LinkFilmsProps, 'view' | 'vote' | 'questions' | 'seenRow' | 'invites'>
+> & {
+  done: boolean
+  open: boolean
+}) {
+  const { films } = view
+  if (films.length === 0) return <p>{PARTICIPATION.empty}</p>
+  return (
+    <>
+      {done && (
+        <h2 id="lista-da-noite" className="text-title-m">
+          {VOTES.lineup}
+        </h2>
+      )}
+      <LinkFilmList
+        films={films}
+        left={view.left}
+        arrived={done}
+        labelledBy={done ? 'lista-da-noite' : 'filmes-da-sessao'}
+      />
+      {/* Hoje é este closed the Votos (#398). */}
+      {open && !done && <VoteInvite deck={vote.deck} />}
+      {done && (
+        <VotedOptions
+          owner={view.owner}
+          dona={view.selected?.dono === true}
+          unvoted={open ? awaitingVote(films) : 0}
+          seen={seenRow}
+          links={{
+            deck: vote.deck,
+            revote: open ? vote.revote : null,
+            questions: view.questions > 0 ? questions : null,
+            nominate: open ? invites.nominate : null,
+            taste: invites.taste,
+          }}
+        />
+      )}
+    </>
   )
 }
 
@@ -482,18 +508,7 @@ function VoteInvite({ deck }: { deck: string }) {
   )
 }
 
-/** With her Votos in, on the film list and on the deck's page alike: "Se
- * quiser", what she may still do as rows of one weight (the films that
- * came in later, the Perguntas par a par, an Indicação, her own taste),
- * then Mudar votos as a quiet link. She is done, so nothing is a button
- * (The One Velvet Rule, #1214, #1355). */
-export function VotedOptions({
-  owner,
-  dona = false,
-  unvoted,
-  seen = null,
-  links,
-}: {
+type VotedOptionsProps = {
   owner: string | null
   /** She is a Dona: she decides herself whether her answers become taste. */
   dona?: boolean
@@ -509,10 +524,33 @@ export function VotedOptions({
     /** The Perguntas par a par, when some are left for her. */
     questions: string | null
   } & Partial<LinkInvites>
-}) {
+}
+
+/** With her Votos in, on the film list and on the deck's page alike: "Se
+ * quiser", what she may still do as rows of one weight (the films that
+ * came in later, the Perguntas par a par, an Indicação, her own taste),
+ * then Mudar votos as a quiet link. She is done, so nothing is a button
+ * (The One Velvet Rule, #1214, #1355). */
+export function VotedOptions({
+  owner,
+  dona = false,
+  unvoted,
+  seen = null,
+  links,
+}: VotedOptionsProps) {
   const items: OptionItem[] = [
     ...(unvoted > 0
       ? [{ href: links.deck, label: PARTICIPATION.voteNew(unvoted) }]
+      : []),
+    // Her taste before the questions (#1490).
+    ...(links.taste
+      ? [
+          {
+            href: links.taste,
+            label: GUEST_IMPORT.invite,
+            hint: GUEST_IMPORT.inviteLead,
+          },
+        ]
       : []),
     ...(links.questions
       ? [
@@ -524,15 +562,6 @@ export function VotedOptions({
         ]
       : []),
     ...(links.nominate ? [nominateRow(links.nominate)] : []),
-    ...(links.taste
-      ? [
-          {
-            href: links.taste,
-            label: GUEST_IMPORT.invite,
-            hint: GUEST_IMPORT.inviteLead,
-          },
-        ]
-      : []),
   ]
   return (
     <div className="flex flex-col gap-sm">

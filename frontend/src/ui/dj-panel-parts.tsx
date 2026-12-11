@@ -32,6 +32,13 @@ function panelSummary(
   ]
 }
 
+type SliderRowProps = {
+  slider: PanelSlider
+  step: number
+  onStep: (slider: string, step: number) => void
+  form?: boolean
+}
+
 /** One slider: its name, the step it is at, the range, the words of its
  * two ends and a mark under its default step. Words only (#933): the
  * engine's numbers say nothing to the Dono. `form` false leaves its fields
@@ -41,12 +48,7 @@ export function SliderRow({
   step,
   onStep,
   form = true,
-}: {
-  slider: PanelSlider
-  step: number
-  onStep: (slider: string, step: number) => void
-  form?: boolean
-}) {
+}: SliderRowProps) {
   const label = useId()
   const at = slider.steps[step - 1]
   const atDefault = step === slider.defaultStep

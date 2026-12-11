@@ -19,6 +19,8 @@ import {
   loginAsBruno,
   notice,
   openVia,
+  ownName,
+  reactHydrated,
   section,
   snap,
   test,
@@ -662,4 +664,36 @@ test.describe('with the JavaScript off', () => {
       'Esse arquivo não é do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
     )
   })
+})
+
+test('Dar notas records a saga and Importar shows the same films as already seen', async ({
+  page,
+}, info) => {
+  const name = ownName('Nina')
+  const slug = name.toLowerCase().replace(' ', '-')
+  const email = `${slug}@example.org`
+  await addOwner(name, email)
+  await loginAs(page, email)
+  await page.goto('/meu-gosto/notas')
+  const picker = section(page, 'Já vi a saga inteira')
+  const cover = picker.getByRole('button', {
+    name: 'Trilogia do Cais, 4 filmes',
+  })
+  await reactHydrated(cover)
+  await expect(page.getByText('0 de 20 Notas', { exact: true })).toBeVisible()
+  await snap(page, info, 'dar-notas-saga-capas')
+  await cover.click()
+  await picker.getByText('Dar nota', { exact: true }).first().click()
+  await picker.getByRole('radio', { name: 'Nota 8' }).click()
+  await picker.getByRole('button', { name: 'Pronto', exact: true }).click()
+  await expect(picker.getByRole('status')).toHaveText(
+    'Trilogia do Cais: filmes guardados no seu gosto.',
+  )
+  await expect(page.getByText('1 de 20 Notas', { exact: true })).toBeVisible()
+
+  await page.goto('/meu-gosto/importar')
+  await reactHydrated(cover)
+  await snap(page, info, 'importar-saga-capas')
+  await cover.click()
+  await expect(picker.getByText('já está no seu gosto')).toHaveCount(4)
 })

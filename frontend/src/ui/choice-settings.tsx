@@ -16,6 +16,7 @@ import { personPath } from '#/content/paths'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './choice-settings.copy'
 import { formatNumber } from './kit/format-number'
 import { Screen } from './ds/screen'
+import { LinkList } from './ds/link-list'
 import { YOU_BACK } from './tab-landings.copy'
 import { PostForm } from './kit/post-form'
 import { Alert, PlainNotice } from './kit/status'
@@ -235,6 +236,15 @@ function ResetForm({ person }: { person?: string }) {
   )
 }
 
+type ChoiceSettingsScreenProps = {
+  /** Null when the engine could not read them. */
+  settings: ChoiceSettingsJson | null
+  /** Set when a Dono sets them for another Pessoa (#1300). */
+  other?: boolean
+  done?: ChoiceDone
+  refusal?: ChoiceRefusal
+}
+
 /** The screen: what she changed, the three sections in one form, and
  * "Voltar ao padrão" when something is off the default. */
 export function ChoiceSettingsScreen({
@@ -242,14 +252,7 @@ export function ChoiceSettingsScreen({
   other,
   done,
   refusal,
-}: {
-  /** Null when the engine could not read them. */
-  settings: ChoiceSettingsJson | null
-  /** Set when a Dono sets them for another Pessoa (#1300). */
-  other?: boolean
-  done?: ChoiceDone
-  refusal?: ChoiceRefusal
-}) {
+}: ChoiceSettingsScreenProps) {
   const person = other === true ? settings?.person : undefined
   const back =
     person === undefined
@@ -307,13 +310,10 @@ export function ChoiceSettingsScreen({
 
 /** Meu gosto's way to the screen, in the Gosto tab. */
 export function ChoiceSettingsLink() {
+  // A menu row with its chevron, as Você's (#1456): it leads to a page.
   return (
-    <a
-      href={CHOICE_PATH}
-      className="flex flex-col gap-xs rounded-card border border-rule bg-surface p-xl"
-    >
-      <span className="font-display text-title">{CHOICE.link}</span>
-      <span className="text-meta text-ink-2">{CHOICE.linkLead}</span>
-    </a>
+    <LinkList
+      items={[{ href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead }]}
+    />
   )
 }

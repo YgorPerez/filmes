@@ -6,7 +6,12 @@ import type { HomeShelves } from '#/platform/shelves'
 import { Ask, Guide, Latest, NoSession, TonightSession } from './home-parts'
 import { InstallInvite } from './install-invite'
 import { hasNotas, isFirstVisit } from './setup-steps'
-import { Shelves, ShelvesLoading, type ShelvesGoal } from './shelves'
+import {
+  Shelves,
+  ShelvesLoading,
+  type ShelfLoader,
+  type ShelvesGoal,
+} from './shelves'
 import { ShowProgress } from './show-progress'
 import { StaleSessions } from './stale-sessions'
 import { TodayMore } from './tab-landings'
@@ -36,11 +41,13 @@ const FEW: HomeShelves = { hidden: true, shelves: [] }
 function LoadedShelves({
   shelves,
   goal,
+  load,
 }: {
   shelves: Promise<HomeShelves>
   goal: ShelvesGoal | null
+  load?: ShelfLoader
 }) {
-  return <Shelves shelves={use(shelves)} goal={goal} />
+  return <Shelves shelves={use(shelves)} goal={goal} load={load} />
 }
 
 /** Her shelves: streamed in while the engine ranks them, or drawn at
@@ -50,20 +57,22 @@ function HomeShelvesRows({
   shelves,
   goal,
   few,
+  load,
 }: {
   shelves: Promise<HomeShelves> | HomeShelves
   goal: ShelvesGoal | null
   /** Fewer Notas than the minimum, as the guide counts them (#923). */
   few: boolean
+  load?: ShelfLoader
 }) {
   // Below the Notas minimum the engine gives no row: say so at once,
   // with no skeleton promising rows (#1365).
   if (few) return <Shelves shelves={FEW} goal={goal} />
   if (!(shelves instanceof Promise))
-    return <Shelves shelves={shelves} goal={goal} />
+    return <Shelves shelves={shelves} goal={goal} load={load} />
   return (
     <Suspense fallback={<ShelvesLoading />}>
-      <LoadedShelves shelves={shelves} goal={goal} />
+      <LoadedShelves shelves={shelves} goal={goal} load={load} />
     </Suspense>
   )
 }
@@ -119,25 +128,16 @@ function LatestOrNone({ home }: { home: HomeData }) {
       today={home.today}
       covers={home.covers}
       asked={home.stale.some((s) => s.id === latest.id)}
+      reactions={home.reactions}
     />
   )
 }
 
-/** The home page, for the Dono who is logged in. `shelves` come later
- * than the rest, or with it when the server waited for them; without
- * them, no row. `reminder`: her Perguntas do
- * Stremio (#698), under the counter. */
-export function Home({
-  home,
-  shelves,
-  reminder,
-  shows = null,
-  showDone,
-  name,
-  toTell,
-}: {
+type HomeProps = {
   home: HomeData
   shelves?: Promise<HomeShelves> | HomeShelves
+  /** Brings more films to a shelf's row near its end (#1479). */
+  loadShelf?: ShelfLoader
   reminder?: ReactNode
   /** Her shows; null when the engine cannot say. */
   shows?: ShowsView | null
@@ -148,7 +148,22 @@ export function Home({
   /** The Sessões waiting for their Como foi; without it, no "Mais em
    * Hoje" at the end. */
   toTell?: string
-}) {
+}
+
+/** The home page, for the Dono who is logged in. `shelves` come later
+ * than the rest, or with it when the server waited for them; without
+ * them, no row. `reminder`: her Perguntas do
+ * Stremio (#698), under the counter. */
+export function Home({
+  home,
+  shelves,
+  loadShelf,
+  reminder,
+  shows = null,
+  showDone,
+  name,
+  toTell,
+}: HomeProps) {
   const setup = home.setup
   const showRow = shows && (
     <ShowProgress shows={shows} where="inicio" done={showDone} />
@@ -184,6 +199,7 @@ export function Home({
             shelves={shelves}
             goal={setup && { ratings: setup.ratings, needed: setup.needed }}
             few={setup?.fewRatings ?? false}
+            load={loadShelf}
           />
         )}
         {/* Tonight's card above already shows it (#1417). */}

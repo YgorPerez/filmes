@@ -1,3 +1,5 @@
+import { SagaPicker } from '#/ui/saga-picker'
+import { useOwnerSagas } from '#/ui/owner-sagas-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ratingModeSearch } from '#/content/gallery-rating'
 import { galleryViewOf, ratingModeQuery } from '#/ui/gallery-query'
@@ -25,6 +27,9 @@ function RatingModeRoute() {
   // filter stays on this page and keeps the draft.
   const onUnsaved = useLeaveQuestion(GALLERY_RATING.leave)
   const first = list.pages[0] ?? { kind: 'unavailable' as const }
+  const sagas = useOwnerSagas(
+    first.kind === 'page' && !first.self ? first.person : undefined,
+  )
   return (
     <GalleryRatingScreen
       view={first}
@@ -35,6 +40,16 @@ function RatingModeRoute() {
       search={search}
       onSearch={(next) => navigate({ search: next })}
       onUnsaved={onUnsaved}
+      sagas={
+        first.kind === 'page' && (
+          <SagaPicker
+            key={first.person}
+            {...sagas}
+            name={first.self ? undefined : first.name}
+            stayOnPage
+          />
+        )
+      }
     />
   )
 }

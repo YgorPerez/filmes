@@ -1,4 +1,5 @@
 import type { PanelSlider, PopularTag } from '@filmes/engine'
+import { createPortal } from 'react-dom'
 import {
   useCallback,
   useEffect,
@@ -17,6 +18,7 @@ import {
 } from '#/content/list-filter-params'
 import { readSessionFilterCount } from '#/content/sessions'
 import type { TagAnswer } from '#/platform/catalog-search'
+import { PRESENT_CHILD } from '#/content/session-request'
 import { ADJUST } from './adjust.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import type { usePanel } from './dj-panel'
@@ -90,8 +92,18 @@ function formDataWith(form: HTMLFormElement, next: ListState) {
   return data
 }
 
+/** Whether an event's field belongs to `form`. */
+const fieldOf = (form: HTMLFormElement, target: EventTarget | null) =>
+  target instanceof Node &&
+  (form.contains(target) ||
+    (target instanceof HTMLInputElement && target.form === form))
+
 /** The form around `Ajustar` and its data, read again at each change of
- * one of its fields. */
+ * one of its fields. It listens on the document, after React's own
+ * listener at the root (#1450): on the form, the read re-rendered the
+ * Painel's ranges at the browser's microtask checkpoint between the two
+ * listeners, which put the old step back in the range before its
+ * `onChange` saw the arrow key, so the slider never moved. */
 function useFormData() {
   const form = useRef<HTMLFormElement | null>(null)
   const [data, setData] = useState<FormData | null>(null)
@@ -99,13 +111,18 @@ function useFormData() {
     const around = node?.closest('form') ?? null
     form.current = around
     if (around === null) return
-    const read = () => setData(new FormData(around))
+    const page = around.ownerDocument
+    const read = (event?: Event) => {
+      if (event === undefined || fieldOf(around, event.target)) {
+        setData(new FormData(around))
+      }
+    }
     read()
-    around.addEventListener('change', read)
-    around.addEventListener('input', read)
+    page.addEventListener('change', read)
+    page.addEventListener('input', read)
     return () => {
-      around.removeEventListener('change', read)
-      around.removeEventListener('input', read)
+      page.removeEventListener('change', read)
+      page.removeEventListener('input', read)
     }
   }, [])
   return { form, data, setData, attach }
@@ -161,23 +178,27 @@ function jumpTo(row: HTMLElement | null, id: string) {
   const section = document.getElementById(id)
   const body = row?.parentElement
   if (section === null || !row || !body) return
+  // A section ruled off the one before lands with its rule under the
+  // row's own, one hairline under the jumps (#1451); its padding is the
+  // room. The first, with no rule, lands a gap under the row.
+  const ruled = getComputedStyle(section).borderTopWidth !== '0px'
   const top =
     section.getBoundingClientRect().top -
     body.getBoundingClientRect().top +
     body.scrollTop -
-    row.offsetHeight -
-    LANDING_GAP
+    row.offsetHeight +
+    (ruled ? 1 : -LANDING_GAP)
   body.scrollTo({ top: Math.max(0, top) })
 }
 
 /** The section the sheet's scroll is in: the last whose top has passed
  * under the jump row (#1227), kept as the body scrolls. */
-function useCurrentJump(key: string) {
+function useCurrentJump(key: string, open: boolean) {
   const row = useRef<HTMLElement>(null)
   const [current, setCurrent] = useState<Jump | null>(null)
   useEffect(() => {
     const body = row.current?.parentElement
-    if (!body) return
+    if (!open || !body) return
     const jumps = key.split(' ') as Jump[]
     const measure = () => {
       const line =
@@ -202,7 +223,7 @@ function useCurrentJump(key: string) {
       body.removeEventListener('scroll', measure)
       resize?.disconnect()
     }
-  }, [key])
+  }, [key, open])
   useEffect(() => {
     // Sideways only: the row keeps the section in view in sight.
     if (current === null) return
@@ -226,9 +247,13 @@ function useCurrentJump(key: string) {
  * marked (#1227). The five fit a phone at 390px, sharing the row (#1424);
  * narrower, the row scrolls sideways to keep it in sight, its hidden
  * ends faded rather than cut. */
-function Jumps({ shown }: { shown: ReadonlySet<(typeof JUMPS)[number]> }) {
-  const jumps = JUMPS.filter((jump) => shown.has(jump))
-  const { row, current } = useCurrentJump(jumps.join(' '))
+function Jumps({
+  jumps,
+  row,
+  current,
+}: {
+  jumps: readonly Jump[]
+} & ReturnType<typeof useCurrentJump>) {
   const { ref: track, edges } = useHiddenEdges<HTMLDivElement>(true)
   return (
     <nav
@@ -270,7 +295,8 @@ const jumpClass = (here: boolean) =>
 
 /** Pronto, at the sheet's foot: it says how many films the filters leave
  * ("Usar filtros · 9 filmes", #1424), counted live, the skeleton while
- * it counts; with no list filters to count, Pronto. */
+ * it counts; with no list filters to count, or on the Painel, whose
+ * réguas are no filters (#1451), Pronto. */
 function Foot({
   count,
   onClose,
@@ -322,8 +348,13 @@ export type AdjustProps = {
    * bar). */
   onChange?: (data: FormData) => void
   /** "Parecido com": the search, the films taken and the Grade de
-   * sementes. */
-  similar: ReactNode
+   * sementes; none when it lives elsewhere (Pedir filme's last step,
+   * #1480). */
+  similar?: ReactNode
+  /** Where "Com um diretor ou ator?" shows, out of the sheet (Pedir
+   * filme's last step, #1480): its state stays the sheet's, so the form
+   * posts it once. Null until the place is in the page. */
+  peopleIn?: HTMLElement | null
   /** The films of the Parecido, by their labels, for the count. */
   similarLabels?: readonly string[]
   /** The Restrições, the Regra and the Série na ordem. */
@@ -347,6 +378,10 @@ function tooFewOf(
   state: ListState,
   context: SheetContext,
 ) {
+  // The count the foot says, and only when it is few (#1451): beside
+  // "Usar filtros · 10.392 filmes", "poucos filmes" was a contradiction.
+  const { left } = context
+  if (left === null || left === undefined || left > TOO_FEW) return undefined
   const asked = [
     ...picked,
     ...Object.keys(state.moods ?? {}).filter(
@@ -366,13 +401,19 @@ function tooFewOf(
   return ADJUST.tooFew(
     askedBy.get(genre) ?? '',
     label ?? genre,
+    left,
     context.kind === 'show',
   )
 }
 
+/** Up to how many films left the warning about a Clima's genre speaks. */
+const TOO_FEW = 50
+
 type SheetContext = {
   moodGenres?: ListOptions['moodGenres']
   kind: 'film' | 'show'
+  /** What the filters leave, as the foot counts it. */
+  left?: number | null
 }
 
 /** The groups of the sheet: the Climas said as the Session's (#1040), and
@@ -426,6 +467,7 @@ function summaryOf({
   state,
   label,
   data,
+  apart = false,
 }: {
   steps: readonly string[]
   tags: readonly string[]
@@ -433,16 +475,21 @@ function summaryOf({
   state: ListState
   label: (group: string, value: string) => string
   data: FormData | null
+  /** Pedir filme's steps hold the limits and the people (#1480): the
+   * sheet counts only its own. */
+  apart?: boolean
 }): string[] {
-  const filters = activeFilters(state).map((on) =>
-    on.state === 'exclude'
-      ? ADJUST.excluded(label(on.group, on.value))
-      : label(on.group, on.value),
-  )
+  const filters = activeFilters(state)
+    .filter((on) => !apart || on.group !== 'people')
+    .map((on) =>
+      on.state === 'exclude'
+        ? ADJUST.excluded(label(on.group, on.value))
+        : label(on.group, on.value),
+    )
   const fields = data
     ? [
         durationOf(undefined, Number(data.get('duracao-min'))),
-        ...limitsOf(data, { withLists: false }),
+        ...limitsOf(apart ? withoutSteps(data) : data, { withLists: false }),
         ...choicesOf(data),
       ].filter((item): item is string => Boolean(item))
     : []
@@ -453,6 +500,28 @@ function summaryOf({
     ...filters,
     ...fields,
   ]
+}
+
+/** The fields Pedir filme's steps hold (#1480), out of what the sheet
+ * counts. */
+const STEP_FIELDS = [
+  'sem-lento',
+  'sem-violencia',
+  'sem-tristeza',
+  'crianca',
+  PRESENT_CHILD,
+  'nota-minima',
+  'votos-minimos',
+  'desde',
+  'ate',
+  'so-o-que-temos',
+]
+
+function withoutSteps(data: FormData) {
+  const left = new FormData()
+  for (const [name, value] of data)
+    if (!STEP_FIELDS.includes(name)) left.append(name, value)
+  return left
 }
 
 /** Whether the summary says a change: anything off its default, or,
@@ -521,16 +590,20 @@ const uncountedOn = (groups: readonly FilterGroup[], state: ListState) =>
 
 /** The sections the jump row names: the filters and the people only
  * with a group of theirs. */
-function jumpsOf(groups: SheetGroups, filters: boolean) {
-  const jumps = new Set<(typeof JUMPS)[number]>([
-    'panel',
-    'similar',
-    'constraints',
-  ])
+function jumpsOf(
+  groups: SheetGroups,
+  filters: boolean,
+  apart: { similar: boolean; people: boolean },
+) {
+  const jumps = new Set<(typeof JUMPS)[number]>(['panel', 'constraints'])
+  if (!apart.similar) jumps.add('similar')
   if (filters || groups.lists.length > 0) jumps.add('filters')
-  if (groups.people.length > 0) jumps.add('people')
+  if (!apart.people && groups.people.length > 0) jumps.add('people')
   return jumps
 }
+
+/** Whether the people's group shows out of the sheet. */
+const peopleApart = (props: AdjustProps) => props.peopleIn !== undefined
 
 /** The sheet's state: whether it is open, the list filters with what the
  * searches found, the form's data, the count of what the filters leave
@@ -556,7 +629,7 @@ function useAdjust({
     lists ? listGroups(lists, state, learned) : [],
     data?.getAll('climas').map(String) ?? [],
     state,
-    { moodGenres: lists?.moodGenres, kind },
+    { moodGenres: lists?.moodGenres, kind, left },
   )
   const apply = (next: FilterState) => {
     setState(next)
@@ -666,17 +739,17 @@ function Sections({
         </AdjustSection>
       )}
       {adjust.similar}
-      {live ? (
-        <GroupSections groups={groups.people} sheet={sheet} />
-      ) : (
-        activeCount(state, 'people') > 0 && (
-          <FilterFields
-            groups={groups.people}
-            filters={state}
-            nameOf={nameOf}
-          />
-        )
-      )}
+      {live
+        ? !peopleApart(adjust) && (
+            <GroupSections groups={groups.people} sheet={sheet} />
+          )
+        : activeCount(state, 'people') > 0 && (
+            <FilterFields
+              groups={groups.people}
+              filters={state}
+              nameOf={nameOf}
+            />
+          )}
       {adjust.constraints}
     </div>
   )
@@ -691,6 +764,7 @@ function useLineOf(props: AdjustProps, sheet: SheetState) {
     state: sheet.state,
     label: labelIn(sheet.groups.all),
     data: sheet.data,
+    apart: peopleApart(props),
   })
   const changed = useChanged(
     summary,
@@ -701,7 +775,7 @@ function useLineOf(props: AdjustProps, sheet: SheetState) {
 }
 
 export function Adjust(given: AdjustProps) {
-  const { lists } = given
+  const { lists, onChange } = given
   const live = useHydrated()
   const { sheet, attach } = useAdjust(given)
   const { open, setOpen, state, groups } = sheet
@@ -712,6 +786,20 @@ export function Adjust(given: AdjustProps) {
   }
   const body = <Sections adjust={props} sheet={sheet} live={live} />
   const line = useLineOf(props, sheet)
+  const jumps = JUMPS.filter((jump) =>
+    jumpsOf(groups, props.seenAndRating !== undefined, {
+      similar: props.similar === undefined,
+      people: peopleApart(props),
+    }).has(jump),
+  )
+  const current = useCurrentJump(jumps.join(' '), live && open)
+  const portalRef = useCallback(
+    (portal: HTMLDivElement | null) => {
+      const form = portal?.closest('form')
+      if (form) onChange?.(new FormData(form))
+    },
+    [onChange],
+  )
   if (!live)
     return (
       <section
@@ -725,6 +813,7 @@ export function Adjust(given: AdjustProps) {
       </section>
     )
   const close = () => setOpen(false)
+  const onPanel = current.current === 'panel'
   return (
     <div ref={attach} className="flex flex-col gap-sm">
       <Hidden state={state} />
@@ -741,7 +830,7 @@ export function Adjust(given: AdjustProps) {
         footer={
           <Foot
             count={
-              lists
+              lists && !onPanel
                 ? {
                     n: sheet.left,
                     noun: props.kind === 'show' ? SHOWS : FILMS,
@@ -753,9 +842,16 @@ export function Adjust(given: AdjustProps) {
           />
         }
       >
-        <Jumps shown={jumpsOf(groups, props.seenAndRating !== undefined)} />
+        <Jumps jumps={jumps} {...current} />
         {body}
       </Sheet>
+      {given.peopleIn &&
+        createPortal(
+          <div ref={portalRef} className="contents">
+            <GroupSections groups={groups.people} sheet={sheet} />
+          </div>,
+          given.peopleIn,
+        )}
     </div>
   )
 }

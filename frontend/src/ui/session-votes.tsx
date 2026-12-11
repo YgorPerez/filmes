@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type FormEventHandler,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -18,7 +19,6 @@ import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, PostFailed } from './kit/status'
 import { CHOSEN_PRESSED } from './ds/chosen'
-import { Notice } from './ds/notice'
 import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
 import { ContentNotesLoader } from './content-notes-loader'
@@ -306,6 +306,9 @@ type CardStepProps = {
   back: (() => void) | null
   /** The link's film list, the way out of the deck. */
   exit: string | null
+  /** Leaves in place instead of going to `exit` (the same-phone swipe
+   * over the Cartaz, #1482). */
+  close?: () => void
   /** How many answers are on the screen, which leaving loses. */
   voted: number
   /** Who votes, named on top: the phone goes around the sofa. */
@@ -347,7 +350,7 @@ function useDeckState(tutorial: TutorialProp) {
 
 /** The tutorial a deck gets: whether it is still due for her, and what
  * keeps that she finished or skipped it. */
-type TutorialProp = { due: boolean; done: () => void }
+export type TutorialProp = { due: boolean; done: () => void }
 
 const NO_TUTORIAL: TutorialProp = { due: false, done: () => {} }
 
@@ -355,6 +358,7 @@ const NO_TUTORIAL: TutorialProp = { due: false, done: () => {} }
 function deckTop({
   back,
   exit,
+  close,
   voted,
   heading,
   busy,
@@ -362,14 +366,19 @@ function deckTop({
   ...bar
 }: Pick<
   CardStepProps,
-  'place' | 'total' | 'voter' | 'back' | 'exit' | 'voted' | 'heading'
+  'place' | 'total' | 'voter' | 'back' | 'exit' | 'close' | 'voted' | 'heading'
 > & { busy: boolean; state: ReturnType<typeof useDeckState> }) {
   return {
     bar: {
       ...bar,
       back: back && { undo: back, busy },
       exit: exit
-        ? { href: exit, voted: voted > 0, ask: () => setQuitting(true) }
+        ? {
+            href: exit,
+            voted: voted > 0,
+            ask: () => setQuitting(true),
+            ...(close && { close }),
+          }
         : null,
       help: showGuide,
     },
@@ -378,6 +387,7 @@ function deckTop({
         ? {
             href: exit,
             voted,
+            ...(close && { close }),
             stay: () => {
               setQuitting(false)
               heading.current?.focus()
@@ -462,7 +472,7 @@ function useCardStep(
  * The arrow keys vote while the sheet is closed and no card flies; so
  * does Desfazer wait, or it would undo the card before the one flying. */
 
-function CardStep({
+export function CardStep({
   film,
   next,
   people,
@@ -875,7 +885,12 @@ function DeckBar({
   voter: Voter | null
   back: { undo: () => void; busy: boolean } | null
   /** With answers on the screen, leaving asks first (`ask`). */
-  exit: { href: string; voted: boolean; ask: () => void } | null
+  exit: {
+    href: string
+    voted: boolean
+    ask: () => void
+    close?: () => void
+  } | null
   help: () => void
 }) {
   // Before the JavaScript (#1038), Sair cannot ask first, so it is a plain
@@ -910,10 +925,12 @@ function DeckExit({
   href,
   voted,
   ask,
+  close,
 }: {
   href: string
   voted: boolean
   ask: () => void
+  close?: () => void
 }) {
   const look =
     '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg'
@@ -927,11 +944,24 @@ function DeckExit({
       <Icon name="home" className="size-6" />
     </button>
   ) : (
-    <a href={href} aria-label={VOTES.leave} className={look}>
+    <a
+      href={href}
+      onClick={inPlace(close)}
+      aria-label={VOTES.leave}
+      className={look}
+    >
       <Icon name="home" className="size-6" />
     </a>
   )
 }
+
+/** A way out that leaves in place, when the deck has `close`. */
+const inPlace = (close: (() => void) | undefined) =>
+  close &&
+  ((event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault()
+    close()
+  })
 
 /** Who votes and where she is: on a phone the bar has room for her
  * colour and initial only, and the name is still read. */
@@ -986,7 +1016,12 @@ function HelpButton({ show }: { show: () => void }) {
 /** Who votes on the deck: her name, initial and colour. */
 /** `dono`: she is a Dona, who decides herself whether her answers
  * become taste (#1214). */
-type Voter = { name: string; initial: string; color: number; dono?: boolean }
+export type Voter = {
+  name: string
+  initial: string
+  color: number
+  dono?: boolean
+}
 
 /** Sair with answers on the screen: they are not sent yet, so it asks
  * first, where the rule shows (round 2 of #420). */
@@ -994,10 +1029,12 @@ function DeckLeave({
   href,
   voted,
   stay,
+  close,
 }: {
   href: string
   voted: number
   stay: () => void
+  close?: () => void
 }) {
   return (
     <div className="mx-auto w-full max-w-[492px] px-4 pb-xs">
@@ -1021,7 +1058,11 @@ function DeckLeave({
           >
             {VOTES.leaveNo}
           </button>
-          <a href={href} className={buttonVariants({ variant: 'link' })}>
+          <a
+            href={href}
+            onClick={inPlace(close)}
+            className={buttonVariants({ variant: 'link' })}
+          >
             {VOTES.leaveYes}
           </a>
         </div>
@@ -1630,10 +1671,32 @@ const CHOICES = [
   },
 ] as const
 
-/** A film of the recap with her answer as a four-way switch under its
- * title, across the row: the chosen one is filled in its colour, and a
- * tap on another changes it. Each option is the glyph over its word, so
- * the four fit a 360px phone (#420). */
+const SWITCH_OPEN =
+  'grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1'
+
+/** A recap row's switch, open or closed, and where the focus goes once
+ * she opened or closed it: open, the chosen side; closed, "mudar". */
+function useRecapSwitch() {
+  const [open, setOpen] = useState(false)
+  const group = useRef<HTMLDivElement>(null)
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current) return
+    const target = open ? '[aria-pressed="true"]' : 'button'
+    group.current?.querySelector<HTMLElement>(target)?.focus()
+  }, [open])
+  const turn = (to: boolean) => {
+    moved.current = true
+    setOpen(to)
+  }
+  return { open, group, turn }
+}
+
+/** A film of the recap with only her answer beside its title, in the
+ * chosen look, and "mudar", which opens the four-way switch under the
+ * title (#1457): a full switch on every row made the review a wall of
+ * buttons. A tap on a side changes it and closes the switch; the focus
+ * goes to the chosen side as it opens and back to "mudar" as it closes. */
 function RecapRow({
   title,
   vote,
@@ -1649,35 +1712,99 @@ function RecapRow({
   sending: boolean
   onChange: (to: Vote) => void
 }) {
+  const { open, group, turn } = useRecapSwitch()
+  const chosen = (choice: (typeof CHOICES)[number]) =>
+    choice.vote === vote || (choice.vote === 'no' && vote === 'never')
   return (
     <li className="flex flex-col gap-xs border-b border-line py-md last:border-b-0">
-      <span className="flex min-w-0 flex-col">
-        <span className="">{title}</span>
-        {vote === 'never' && (
-          <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>
-        )}
-        {rewatch && (
-          <span className="text-caption text-fg-2">{REWATCH.label}</span>
-        )}
-      </span>
+      <RecapTitle title={title} never={vote === 'never'} rewatch={rewatch} />
       <div
+        ref={group}
         role="group"
         aria-label={VOTES.voteOn(title)}
-        className="grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1"
+        className={open ? SWITCH_OPEN : 'flex flex-wrap items-center gap-sm'}
       >
-        {CHOICES.map((choice) => (
-          <RecapChoice
-            key={choice.vote}
-            choice={choice}
-            chosen={
-              choice.vote === vote || (choice.vote === 'no' && vote === 'never')
-            }
+        {open ? (
+          CHOICES.map((choice) => (
+            <RecapChoice
+              key={choice.vote}
+              choice={choice}
+              chosen={chosen(choice)}
+              sending={sending}
+              onChange={(to) => {
+                turn(false)
+                onChange(to)
+              }}
+            />
+          ))
+        ) : (
+          <RecapAnswer
+            answer={CHOICES.find(chosen) ?? CHOICES[3]}
+            title={title}
             sending={sending}
-            onChange={onChange}
+            change={() => turn(true)}
           />
-        ))}
+        )}
       </div>
     </li>
+  )
+}
+
+/** A recap row's title, and under it her Nunca mais or her reveria. */
+function RecapTitle({
+  title,
+  never,
+  rewatch,
+}: {
+  title: string
+  never: boolean
+  rewatch: boolean
+}) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span className="text-pretty">{title}</span>
+      {never && (
+        <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>
+      )}
+      {rewatch && (
+        <span className="text-caption text-fg-2">{REWATCH.label}</span>
+      )}
+    </span>
+  )
+}
+
+/** A closed recap row: her answer, its glyph beside its word in the
+ * chosen look, and "mudar". */
+function RecapAnswer({
+  answer,
+  title,
+  sending,
+  change,
+}: {
+  answer: (typeof CHOICES)[number]
+  title: string
+  sending: boolean
+  change: () => void
+}) {
+  return (
+    <>
+      <span className="inline-flex min-h-touch items-center gap-2xs rounded-md border-2 border-brand bg-brand-tint px-sm font-bold text-fg">
+        <Icon name={answer.icon} className="size-[18px]" />
+        {answer.label}
+      </span>
+      <button
+        type="button"
+        aria-label={VOTES.changeOn(title)}
+        disabled={sending}
+        onClick={change}
+        className={buttonVariants({
+          variant: 'link',
+          className: 'min-h-touch',
+        })}
+      >
+        {VOTES.change}
+      </button>
+    </>
   )
 }
 
@@ -1732,9 +1859,6 @@ function VoteResults({
   const unvoted = deck.films.filter((f) => !f.mine).length
   return (
     <div className="flex flex-col gap-lg">
-      {/* Under "Votos enviados", the same status the link's list opens
-          with on her return (#1355). */}
-      <p className="text-fg-2">{VOTES.after}</p>
       <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
         {VOTES.lineup}
       </h2>
@@ -1893,7 +2017,14 @@ function statusOf(
   if (!done && !refusal && !lost) return null
   return (
     <>
-      {done && <Notice tone="ok">{VOTES.notices[done]}</Notice>}
+      {/* Sent, the screen's status is its heading and the one line
+          under it, as on her return to the link (#1457): no box over
+          them. A screen reader still hears what the post did. */}
+      {done && (
+        <p role="status" className="sr-only">
+          {VOTES.notices[done]}
+        </p>
+      )}
       {refusal && <Alert>{VOTES.refusals[refusal](owner)}</Alert>}
       <PostFailed failed={lost} />
     </>
@@ -1959,12 +2090,19 @@ export function VoteScreen({
   const status = statusOf(sent ? feito : undefined, refusal, lost, owner)
   const header = (step: Step) => (
     <>
-      <h1
-        id="votar"
-        className="text-display font-stretch-condensed text-balance"
-      >
-        {stepTitle(step) ?? screenTitle(screen, deck, erro)}
-      </h1>
+      <div className="flex flex-col gap-xs">
+        <h1
+          id="votar"
+          className="text-display font-stretch-condensed text-balance"
+        >
+          {stepTitle(step) ?? screenTitle(screen, deck, erro)}
+        </h1>
+        {/* Under "Votos enviados", the same one line the link's list
+            opens with on her return (#1355, #1457). */}
+        {screen === 'results' && (
+          <p className="max-w-[60ch] text-pretty text-fg-2">{VOTES.after}</p>
+        )}
+      </div>
       {status}
     </>
   )

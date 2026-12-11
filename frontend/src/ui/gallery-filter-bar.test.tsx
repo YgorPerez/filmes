@@ -42,7 +42,7 @@ it('without the script, is a GET form to the Galeria with the address checked', 
   const box = (name: string) =>
     within(form).getByRole('radio', { name, hidden: true })
 
-  expect(form.getAttribute('action')).toBe('/galeria')
+  expect(form.getAttribute('action')).toBe('/explorar')
   expect(form.getAttribute('method')).toBe('get')
   expect(box('Incluir Comédia')).toHaveProperty('checked', true)
   expect(box('Excluir Terror')).toHaveProperty('checked', true)

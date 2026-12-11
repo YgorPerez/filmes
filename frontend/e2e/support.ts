@@ -217,12 +217,67 @@ export async function pastTutorial(page: Page): Promise<boolean> {
   return true
 }
 
-/** Opens "Ajustar" (#1157), the sheet of Nova Sessão and Editar o pedido
- * with the Painel, the filters, "Parecido com" and the Restrições; a tap
- * before the page hydrates finds no button, so it tries again. */
+/** The screens of Nova Sessão, a step each (#1480): the question that
+ * names it and its line in the summary. */
+const STEPS = {
+  quem: ['Quem vai assistir?', 'Quem'],
+  tipo: ['Filme ou série?', 'Tipo'],
+  clima: ['Qual o clima de hoje?', 'Clima'],
+  onde: ['Onde vocês vão assistir?', 'Onde'],
+  tempo: ['Quanto tempo vocês têm?', 'Tempo'],
+  limites: ['Algum limite?', 'Limites'],
+  parecido: ['Parecido com um filme ou com alguém?', 'Parecido'],
+  // Nova Sessão's summary, and Editar o pedido's (#1481).
+  resumo: [/^(Resumo da noite|Editar o pedido)$/u, ''],
+} as const
+
+export type NewSessionStep = keyof typeof STEPS
+
+const stepScreen = (page: Page, step: NewSessionStep) => {
+  const [name] = STEPS[step]
+  return page.getByRole(
+    'region',
+    typeof name === 'string' ? { name, exact: true } : { name },
+  )
+}
+
+/** Whether the page is one of the steps (#1480): Nova Sessão, or
+ * Editar o pedido (#1481). */
+export const onSteps = (page: Page) =>
+  /^\/sessoes\/(nova|[^/]+\/pedido)$/u.test(new URL(page.url()).pathname)
+
+/** Goes to `step` of Nova Sessão (#1480) or Editar o pedido, keeping what the form holds:
+ * Continuar up to the summary, then the step's line in it. Each move
+ * changes the address (`?passo=`), which also says the page hydrated. */
+export async function toStep(page: Page, step: NewSessionStep) {
+  const screen = stepScreen(page, step)
+  if (await screen.isVisible()) return screen
+  const summary = stepScreen(page, 'resumo')
+  const next = page
+    .locator('[data-action-bar]')
+    .getByRole('button', { name: /^(Continuar|Ver o resumo)$/u })
+  for (let moves = 0; moves <= 7 && !(await summary.isVisible()); moves++) {
+    const before = page.url()
+    await expect(async () => {
+      await next.click({ timeout: 1000 })
+      await expect(page).not.toHaveURL(before, { timeout: 1000 })
+    }).toPass()
+  }
+  if (step !== 'resumo')
+    await summary
+      .getByRole('button', { name: new RegExp(`^${STEPS[step][1]}: `, 'u') })
+      .click()
+  await expect(screen).toBeVisible()
+  return screen
+}
+
+/** Opens "Ajustar" (#1157), the sheet of Editar o pedido and of Nova
+ * Sessão's summary (#1480) with the Painel, the filters and the rest; a
+ * tap before the page hydrates finds no button, so it tries again. */
 export async function openAdjust(page: Page) {
   const sheet = page.getByRole('dialog', { name: 'Ajustar' })
   if (await sheet.isVisible()) return sheet
+  if (onSteps(page)) await toStep(page, 'resumo')
   await expect(async () => {
     await page
       .getByRole('button', { name: 'Ajustar', exact: true })
@@ -245,6 +300,7 @@ export async function closeAdjust(page: Page) {
  * chip, or, when she is not one (#1156), her name in the combobox of
  * "Chamar mais alguém", which makes her a marked chip. */
 export async function callPresente(page: Page, name: string) {
+  if (onSteps(page)) await toStep(page, 'quem')
   const chip = page.getByRole('checkbox', { name, exact: true })
   if ((await chip.count()) === 0)
     await pickOther(page, page.getByRole('option', { name, exact: true }))
@@ -266,29 +322,72 @@ export async function pickOther(page: Page, option: Locator) {
 /** Sends Nova Sessão: Recomendar, then "Abrir outra" when the Dono
  * already has an open Session of today, which asks only then (#548, #933).
  * Waits for whichever comes first, the question or the form's answer: a
- * refusal comes back in place (#235), with no new address to wait for. */
-export async function recommendNew(page: Page) {
+ * refusal comes back in place (#235), with no new address to wait for.
+ * A Session it opens comes with the same-phone swipe over its Cartaz
+ * (#1482), which it leaves for the Cartaz unless `swipe` keeps it. */
+export async function recommendNew(page: Page, { swipe = false } = {}) {
   await closeAdjust(page)
-  const answered = page
+  const posted = page
     .waitForResponse(
       (response) =>
         response.request().method() === 'POST' &&
         new URL(response.url()).pathname === '/sessoes/nova/enviar',
     )
     .then(
-      () => false,
-      () => false,
+      async (response) =>
+        ((await response.json().catch(() => null)) as { to?: string } | null)
+          ?.to ?? null,
+      () => null,
     )
-  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
+  // "Recomendar já" on a step, "Recomendar" on the summary (#1480).
+  await page
+    .locator('[data-action-bar]')
+    .getByRole('button', { name: /^Recomendar( já)?$/u })
+    .click()
   const another = page.getByRole('button', { name: 'Abrir outra' })
   const asked = await Promise.race([
     another.waitFor().then(
       () => true,
       () => false,
     ),
-    answered,
+    posted.then(() => false),
   ])
   if (asked) await another.click()
+  if (!swipe && (await posted)?.includes('feito=aberta'))
+    await pastPhoneSwipe(page)
+}
+
+/** The same-phone swipe (#1482): its own screens and the link's deck. */
+export const phoneSwipe = (page: Page) =>
+  page.getByRole('dialog', { name: /^(Escolher no celular|Sim ou não\?)$/u })
+
+/** Leaves the same-phone swipe that Recomendar opens over the new Cartaz
+ * (#1482) for the Cartaz, in place (the address stays): past the
+ * first-time tutorial, then Sair, or "Ver o Cartaz" while it reads the
+ * films. Nova Sessão marks the Session in `sessionStorage` and the Cartaz
+ * takes the mark once it shows the swipe (or knows it will not, for a
+ * Session the Dono is not in): from then on, whether it came is known. */
+export async function pastPhoneSwipe(page: Page) {
+  await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('filmes-escolher')))
+    .toBeNull()
+  const swipe = phoneSwipe(page)
+  const out = page
+    .getByRole('button', { name: 'Pular', exact: true })
+    .or(page.getByRole('link', { name: 'Sair e ver a lista' }))
+    .or(page.getByRole('button', { name: 'Ver o Cartaz' }))
+  for (let moves = 0; moves < 5; moves++) {
+    await expect
+      .poll(
+        async () =>
+          (await swipe.count()) === 0 || (await out.first().isVisible()),
+      )
+      .toBe(true)
+    if ((await swipe.count()) === 0) return
+    await out.first().click()
+  }
+  await expect(swipe).toHaveCount(0)
 }
 
 /** `loginAs` Bruno. */

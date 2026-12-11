@@ -34,12 +34,15 @@ import { shortDate } from './dates'
 //
 // The redesign (#990): what she does most sits together under the head,
 // within the thumb's reach on a phone: the first button, the one velvet of
-// the screen, then the other one-tap actions, each a row across the width
-// at the same height, in outline (#1422: three widths and styles read as
-// three kinds of thing, and a half-width "Registrar no diário" broke in
-// two); "Nunca mais" in the danger style, as "Vetar com o motivo" is. The
-// 1 to 10 scale under them. What takes typing (a Declarado,
-// a Veto with a reason) is further down, in `FilmTaste`.
+// the screen, across the width; the other one-tap actions in one row of
+// compact outline buttons under it (#1454: a column of four full-width
+// buttons and the scale filled the phone's first screen, and "O que o
+// filmes sabe" started under the tab bar). The 1 to 10 scale under them.
+// The Veto has one path, the form with its reason in `FilmTaste` (an empty
+// reason is "nunca mais"); at the top, "Nunca mais" is only a quiet link
+// to it, beside the other answers under the scale (#1454: a danger button
+// right under the first one, even on a film she gave 8, and the same Veto
+// twice on the page).
 
 type Kind = 'film' | 'show'
 
@@ -99,34 +102,33 @@ const leadOf = (viewer: FilmPageViewer): Lead =>
 const onOwnList = (viewer: FilmPageViewer) =>
   viewer.watchlist !== null && /^filmes(?:,|$)/.test(viewer.watchlist.source)
 
+/** Where the Veto with its reason is, the quiet "Nunca mais" goes. */
+export const FILM_VETO_ID = 'vetar'
+
 /** A one-tap action: a form that is only its button, or a link. */
 type Tap = {
   key: string
   label: string
   icon?: IconName
-  /** It takes the film out of her Sessões: the danger style (#1422). */
-  danger?: boolean
 } & (
   | { href: string; kind?: never; fields?: never }
   | { kind: string; fields?: Record<string, string>; href?: never }
 )
 
-const faceOf = (tap: Tap) =>
-  buttonClass({
-    variant: tap.danger ? 'danger' : 'secondary',
-    className: 'w-full',
-  })
+/** A compact outline button of the row: its own width, never the
+ * screen's. */
+const TAP_FACE = buttonClass({ variant: 'secondary', className: 'px-3.5' })
 
 function TapAction({ tap, action }: { tap: Tap; action: string }) {
   const face = (
     <>
       {tap.icon && <Icon name={tap.icon} size={20} className="shrink-0" />}
-      <span className="text-balance">{tap.label}</span>
+      <span>{tap.label}</span>
     </>
   )
   if (tap.href !== undefined)
     return (
-      <a href={tap.href} className={faceOf(tap)}>
+      <a href={tap.href} className={TAP_FACE}>
         {face}
       </a>
     )
@@ -138,7 +140,7 @@ function TapAction({ tap, action }: { tap: Tap; action: string }) {
           {Object.entries(tap.fields ?? {}).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
-          <button type="submit" disabled={busy} className={faceOf(tap)}>
+          <button type="submit" disabled={busy} className={TAP_FACE}>
             {face}
           </button>
         </>
@@ -229,25 +231,17 @@ function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
   ]
 }
 
-/** Vetar, or one "tirar o Veto" for each Veto on the film itself. */
+/** One "tirar o Veto" for each Veto on the film itself; vetoing is the
+ * form further down. */
 function vetoTaps(viewer: FilmPageViewer): Tap[] {
-  const own = viewer.vetoes.filter((v) => v.onFilm)
-  if (own.length === 0)
-    return [
-      {
-        key: 'veto',
-        kind: 'vetar',
-        label: FILM_ACTIONS.veto,
-        icon: 'exclude',
-        danger: true,
-      },
-    ]
-  return own.map((veto) => ({
-    key: veto.id,
-    kind: 'remover-veto',
-    fields: { id: veto.id },
-    label: FILM_ACTIONS.unveto(veto.text),
-  }))
+  return viewer.vetoes
+    .filter((v) => v.onFilm)
+    .map((veto) => ({
+      key: veto.id,
+      kind: 'remover-veto',
+      fields: { id: veto.id },
+      label: FILM_ACTIONS.unveto(veto.text),
+    }))
 }
 
 /** Her Nota, 1 to 10, in one tap; a change edits the current one in
@@ -315,6 +309,14 @@ function SeenAnswer({
   )
 }
 
+type FilmActionsProps = {
+  film: string
+  viewer: FilmPageViewer
+  kind?: Kind
+  /** What the last form did, under the buttons that did it. */
+  status?: ReactNode
+}
+
 /** What she does most with film (or show) `film`, for her: the first
  * button, the one-tap actions and her Nota. */
 export function FilmActions({
@@ -322,13 +324,7 @@ export function FilmActions({
   viewer,
   kind = 'film',
   status,
-}: {
-  film: string
-  viewer: FilmPageViewer
-  kind?: Kind
-  /** What the last form did, under the buttons that did it. */
-  status?: ReactNode
-}) {
+}: FilmActionsProps) {
   const action = filmActionPath(film)
   const taps = tapsOf(film, kind, viewer)
   return (
@@ -343,7 +339,7 @@ export function FilmActions({
         action={action}
       />
       {taps.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-2">
           {taps.map((tap) => (
             <TapAction key={tap.key} tap={tap} action={action} />
           ))}
@@ -367,6 +363,15 @@ export function FilmActions({
               kind="reveria"
               label={FILM_ACTIONS.rewatch}
             />
+          )}
+          {!viewer.vetoes.some((v) => v.onFilm) && (
+            <a
+              href={`#${FILM_VETO_ID}`}
+              className={buttonClass({ variant: 'quiet', className: 'px-0' })}
+            >
+              <Icon name="exclude" size={20} className="shrink-0" />
+              {FILM_ACTIONS.veto}
+            </a>
           )}
         </div>
       </div>
@@ -397,33 +402,35 @@ export function FilmTaste({
       {!vetoed && (
         // A rule and room between the two forms: "Gravar no meu gosto"
         // ran into the Veto's "Por quê?" (#1297).
-        <PostForm
-          action={action}
-          className="flex flex-col gap-3 border-t border-line pt-5"
+        <div
+          id={FILM_VETO_ID}
+          className="scroll-mt-4 border-t border-line pt-5"
         >
-          {(busy) => (
-            <>
-              <input type="hidden" name="acao" value="vetar" />
-              <TextField
-                name="texto"
-                maxLength={200}
-                label={FILM_ACTIONS.vetoText}
-                hint={FILM_ACTIONS.vetoHint[kind]}
-              />
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({
-                  variant: 'danger',
-                  className: 'self-start',
-                })}
-              >
-                <Icon name="exclude" size={20} />
-                {FILM_ACTIONS.vetoWithReason}
-              </button>
-            </>
-          )}
-        </PostForm>
+          <PostForm action={action} className="flex flex-col gap-3">
+            {(busy) => (
+              <>
+                <input type="hidden" name="acao" value="vetar" />
+                <TextField
+                  name="texto"
+                  maxLength={200}
+                  label={FILM_ACTIONS.vetoText}
+                  hint={FILM_ACTIONS.vetoHint[kind]}
+                />
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className={buttonClass({
+                    variant: 'danger',
+                    className: 'self-start',
+                  })}
+                >
+                  <Icon name="exclude" size={20} />
+                  {FILM_ACTIONS.vetoWithReason}
+                </button>
+              </>
+            )}
+          </PostForm>
+        </div>
       )}
     </section>
   )
