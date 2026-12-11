@@ -88,20 +88,16 @@ const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
   ).toEqual(['Você disse: “adoro os filmes dela”'])
   // Only the weights that change her films here, and how (#1598).
   await expect(
-    screen.getByText(
-      'Direção conta mais para você: sua nota em 1 filme dirigido por Helena Prado pesa mais na escolha dos outros.',
-    ),
+    screen.getByText('Direção: conta mais · 1 filme com sua nota'),
   ).toBeTruthy()
   await expect(
-    screen.getByText(
-      'Elenco não conta para você: sua nota em 1 filme com Helena Prado no elenco não pesa na escolha dos outros.',
-    ),
+    screen.getByText('Elenco: não conta · 1 filme com sua nota'),
   ).toBeTruthy()
   // The Roteiro shelf heading stays: look for the line only in her part.
   const yours = within(screen.getByRole('region', { name: NAME_PAGE.you }))
   await expect(yours.queryByText(/^Roteiro/u)).toBeNull()
   await expect(
-    screen.getByRole('link', { name: NAME_PAGE.changeLinks }),
+    screen.getByRole('link', { name: NAME_PAGE.changeLinksLabel }),
   ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
 }
 
@@ -129,7 +125,7 @@ export const WithViewer: Story = {
     ).toHaveAttribute('href', '/filme/tt9000101')
     await expect(page.getByText(/sua nota: 10 de 10/)).toBeVisible()
     await expect(
-      page.getByRole('link', { name: NAME_PAGE.changeLinks }),
+      page.getByRole('link', { name: NAME_PAGE.changeLinksLabel }),
     ).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Nova Sessão com Helena Prado' }),

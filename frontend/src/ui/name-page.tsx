@@ -27,7 +27,8 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // each film once with its roles (#1232). Each film links to its page (`/filme/<id>`) and carries the
 // Dono's Nota or Já visto. What she said of the name shows above, and her
 // elo weight on a role of it (#1300) only when it changes the name's films
-// for her, saying how (#1598). "Nova Sessão com <nome>" opens the
+// for her, saying how (#1598), one short line per elo with "Mudar" on the
+// box's heading, so the films start higher (#1654). "Nova Sessão com <nome>" opens the
 // new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
 // the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the
 // design system in #992: the Sessão is the screen's one red button, the
@@ -262,17 +263,26 @@ function ViewerPart({
       page.roles
         .find((r) => r.role === role)
         ?.films.filter((f) => f.viewer?.rating != null).length ?? 0
-    return rated === 0
-      ? []
-      : [NAME_PAGE.weightLine(role, page.name, rated, factor)]
+    return rated === 0 ? [] : [NAME_PAGE.weightLine(role, rated, factor)]
   })
   if (viewer.statements.length === 0 && weights.length === 0) return null
   return (
     <section
       aria-label={NAME_PAGE.you}
-      className="flex flex-col gap-1 rounded-md border border-line bg-raised px-4 py-3"
+      className="flex flex-col gap-1 rounded-md border border-line bg-raised px-4 py-2.5"
     >
-      <h2 className="text-overline text-fg-2 uppercase">{NAME_PAGE.you}</h2>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-overline text-fg-2 uppercase">{NAME_PAGE.you}</h2>
+        {weights.length > 0 && (
+          <a
+            href={CHOICE_PATH}
+            aria-label={NAME_PAGE.changeLinksLabel}
+            className="text-body-m text-brand-ink underline underline-offset-2"
+          >
+            {NAME_PAGE.changeLinks}
+          </a>
+        )}
+      </div>
       {viewer.statements.length > 0 && (
         <ul aria-label={NAME_PAGE.you} className="flex flex-col gap-1">
           {viewer.statements.map((s) => (
@@ -287,14 +297,6 @@ function ViewerPart({
           {line}
         </p>
       ))}
-      {weights.length > 0 && (
-        <a
-          href={CHOICE_PATH}
-          className="text-body-m text-brand-ink underline underline-offset-2"
-        >
-          {NAME_PAGE.changeLinks}
-        </a>
-      )}
     </section>
   )
 }

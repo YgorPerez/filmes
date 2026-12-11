@@ -29,19 +29,15 @@ describe('ViewerPart', () => {
     render(<NameScreen page={NAME_PAGE_SAMPLE} />)
     const part = within(viewerPart()!)
     expect(
-      part.getByText(
-        'Direção conta mais para você: sua nota em 1 filme dirigido por Helena Prado pesa mais na escolha dos outros.',
-      ),
+      part.getByText('Direção: conta mais · 1 filme com sua nota'),
     ).toBeTruthy()
     expect(
-      part.getByText(
-        'Elenco não conta para você: sua nota em 1 filme com Helena Prado no elenco não pesa na escolha dos outros.',
-      ),
+      part.getByText('Elenco: não conta · 1 filme com sua nota'),
     ).toBeTruthy()
     expect(part.queryByText(/^Roteiro/u)).toBeNull()
     expect(part.queryByText(/todo nome/u)).toBeNull()
     expect(
-      part.getByRole('link', { name: NAME_PAGE.changeLinks }),
+      part.getByRole('link', { name: NAME_PAGE.changeLinksLabel }),
     ).toHaveProperty('href', expect.stringContaining('/meu-gosto/como-escolhe'))
   })
 
@@ -87,9 +83,7 @@ describe('ViewerPart, second part', () => {
       />,
     )
     expect(
-      screen.getByText(
-        'Direção conta menos para você: suas notas em 4 filmes dirigidos por Helena Prado pesam menos na escolha dos outros.',
-      ),
+      screen.getByText('Direção: conta menos · 4 filmes com sua nota'),
     ).toBeTruthy()
   })
 })
