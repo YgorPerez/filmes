@@ -23,6 +23,7 @@ import {
   requestOptions,
   sessionList,
   sessionPage,
+  sessionPrepareAction,
   sessionRequestAction,
   sessionsFromEngine,
   type Invite,
@@ -77,14 +78,19 @@ function fake(
         output: { id: '2026-11-20-iara', warnings: [] },
       },
   )
+  const prepare = vi.fn<NonNullable<Sessions['prepare']>>(async () => ({
+    exitCode: 0,
+    output: { films: 5 },
+  }))
   const sessions: Sessions = {
     list: async () => outcomes.list ?? { exitCode: 0, output: [SESSION] },
     options: async () => failure('missing_database'),
     presets: async () => failure('missing_database'),
     open,
+    prepare,
     read: async () => failure('missing_database'),
   }
-  return { sessions, open }
+  return { sessions, open, prepare }
 }
 
 const form = (fields: [string, string][]) => {
@@ -370,6 +376,40 @@ describe('sessionRequestAction', () => {
     const token = /&nota=([\w-]+)$/.exec(location)?.[1]
     expect(location).toMatch(/^\/sessoes\/2026-11-20-iara\?feito=aberta&nota=/)
     expect(notes.recall(token)).toEqual({ warnings, addition: null })
+  })
+})
+
+describe('sessionPrepareAction (#1583)', () => {
+  const prepareAs = (request: Request, sessions: Sessions, owner = BRUNO) =>
+    sessionPrepareAction(request, owner, sessions, ORIGIN)
+
+  it('prepares the request the Recomendar would open, as the Dono', async () => {
+    const { sessions, open, prepare } = fake()
+    const fields: [string, string][] = [...BASIC, ['sem-lento', 'sim']]
+
+    const response = await prepareAs(post(fields), sessions)
+    await act(post(fields), sessions)
+
+    expect(response.status).toBe(204)
+    expect(prepare).toHaveBeenCalledWith(...open.mock.calls[0]!)
+  })
+
+  it('prepares nothing for a form the open would refuse', async () => {
+    const { sessions, prepare } = fake()
+
+    const response = await prepareAs(post([]), sessions)
+
+    expect(response.status).toBe(204)
+    expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it('refuses a form from another site', async () => {
+    const { sessions, prepare } = fake()
+
+    const response = await prepareAs(post(BASIC, 'https://outro'), sessions)
+
+    expect(response.status).toBe(403)
+    expect(prepare).not.toHaveBeenCalled()
   })
 })
 

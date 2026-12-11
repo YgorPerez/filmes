@@ -61,6 +61,7 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { Owner } from '../runtime/Owner.ts'
+import { sharedRead } from '../runtime/ResultCache.ts'
 import { Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { attendingOwner } from './attending-owner.ts'
@@ -563,16 +564,16 @@ const sessionIdOf =
           return reused?.id ?? (yield* nextSessionId(db, attendees))
         })
 
-/** `recomendar`: the Recomendação, and the Session it opens or, with
- * `session`, redoes. */
-const recommendInSession = (
+/** The Recomendação of `given` before anything is written: the request as
+ * the Session reads it and the ranked list. A new Session reads the
+ * Presentes' Trakt first (#269), but not in a dry run (`dry`), which writes
+ * nothing; its list is shared with the open that follows on the same data
+ * (#1583), so the Aposta draws from the same Session id. */
+const rankInSession = (
   given: RecommendSessionRequest,
-  expectedVersion?: number,
-): Effect.Effect<
-  SessionRecommendation,
-  EngineError | SqliteError | GitError,
-  EngineServices | Run
-> =>
+  expectedVersion: number | undefined,
+  dry: boolean,
+) =>
   Effect.gen(function* () {
     const fromHousehold = yield* withHousehold(given)
     const { household } = fromHousehold
@@ -582,10 +583,14 @@ const recommendInSession = (
     )
     const requested = yield* requestCount(request)
     const { keep, session } = yield* checkSessionRequest(request)
+    if (dry && session !== undefined)
+      return yield* engineError(
+        'invalid_usage',
+        'só se prepara a Recomendação de uma Sessão nova',
+      )
     const { today } = yield* Run
-    // A new Session reads the Presentes' Trakt first (#269).
     const synced =
-      session === undefined
+      session === undefined && !dry
         ? yield* syncAttendeesTrakt(
             request.attendees ?? [],
             yield* authorFor((yield* Owner) ?? undefined),
@@ -601,27 +606,75 @@ const recommendInSession = (
       nominations,
     } = yield* sessionRequest(request, session, keep, expectedVersion, today)
     const count = asking.count ?? requested
-    // An open that repeats a Session returns it (#547), so it draws as that
-    // Session did.
-    let reused: ReusedSession | undefined
-    // The Aposta's draws come from the Session id (#178).
-    const rankedWithRelaxed = yield* rankRequest(
-      {
-        ...asking,
-        // The Casa by its slug; a redo carries its Session's.
-        ...(household !== undefined && { household: household.slug }),
-        ...(refillMoods !== undefined && { refillMoods }),
-        relax: true,
-        directorCap: true,
-        recordRemoved: true,
-      },
-      count,
-      refillOnly === undefined ? asked : [...asked, ...refillOnly],
+    const ranking = Effect.gen(function* () {
+      // An open that repeats a Session returns it (#547), so it draws as
+      // that Session did.
+      let reused: ReusedSession | undefined
+      // The Aposta's draws come from the Session id (#178).
+      const ranked = yield* rankRequest(
+        {
+          ...asking,
+          // The Casa by its slug; a redo carries its Session's.
+          ...(household !== undefined && { household: household.slug }),
+          ...(refillMoods !== undefined && { refillMoods }),
+          relax: true,
+          directorCap: true,
+          recordRemoved: true,
+        },
+        count,
+        refillOnly === undefined ? asked : [...asked, ...refillOnly],
+        regenerate,
+        sessionIdOf(session, asking, (found) => {
+          reused = found
+        }),
+      )
+      return { ranked, reused: reused as ReusedSession | undefined }
+    })
+    const { ranked, reused } =
+      session === undefined
+        ? yield* sharedRead('openSession', request, ranking)
+        : yield* ranking
+    return {
+      request,
+      household,
+      session,
+      synced,
+      asking,
+      asked,
       regenerate,
-      sessionIdOf(session, asking, (found) => {
-        reused = found
-      }),
-    )
+      warnings,
+      nominations,
+      count,
+      ranked,
+      reused,
+    }
+  })
+
+/** `recomendar`: the Recomendação, and the Session it opens or, with
+ * `session`, redoes. */
+const recommendInSession = (
+  given: RecommendSessionRequest,
+  expectedVersion?: number,
+): Effect.Effect<
+  SessionRecommendation,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
+  Effect.gen(function* () {
+    const {
+      request,
+      household,
+      session,
+      synced,
+      asking,
+      asked,
+      regenerate,
+      warnings,
+      nominations,
+      count,
+      ranked: rankedWithRelaxed,
+      reused,
+    } = yield* rankInSession(given, expectedVersion, false)
     const { relaxed, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
     const shortfall = shortfallOf(ranked, count, relaxed)
@@ -662,6 +715,19 @@ const recommendInSession = (
 
 export const recommendSession = (request: RecommendSessionRequest) =>
   Effect.andThen(seeAttendeeOptions, recommendInSession(request))
+
+/** The Recomendação `recommendSession` would open for `request`, computed
+ * now and written nowhere (#1583): no Session file, no Convite, no Trakt
+ * read. The open that follows with the same request on the same data takes
+ * this list (or waits for it, if it is still being computed) instead of
+ * computing another. Only a new Session is prepared. */
+export const prepareSession = (request: RecommendSessionRequest) =>
+  Effect.andThen(
+    seeAttendeeOptions,
+    Effect.map(rankInSession(request, undefined, true), ({ ranked }) => ({
+      films: ranked.films.length,
+    })),
+  )
 
 /** The number of the Session's current version. */
 const versionNumber = (front: YamlMapping): number =>

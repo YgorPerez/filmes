@@ -92,6 +92,7 @@ import {
   StepNav,
   StepScreen,
   StepSummary,
+  usePrepareOnSummary,
   useStepFlow,
   type StepFlow,
 } from './request-steps'
@@ -731,6 +732,7 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, today, choice, live } = state
   useRefusedStep(post.refused, flow)
+  usePrepareOnSummary(flow.screen)
   const night =
     heard.data &&
     nightOf(heard.data, options, {
