@@ -140,7 +140,7 @@ import { movedSteps, presetSummary } from './preset-summary'
 import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
-import { StaleSessions } from './stale-sessions'
+import { StaleLine } from './stale-line'
 import { BusyLabel } from './kit/busy-label'
 
 // --- "Em uma frase" ------------------------------------------------------------
@@ -484,13 +484,7 @@ export function NewSession(props: NewSessionProps) {
       {options === null && (
         <h1 className="text-display font-stretch-condensed">{form.title}</h1>
       )}
-      {first && (
-        <StaleSessions
-          sessions={stale.sessions}
-          today={stale.today}
-          back="/sessoes/nova"
-        />
-      )}
+      {first && <StaleLine sessions={stale.sessions} today={stale.today} />}
       {options === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
