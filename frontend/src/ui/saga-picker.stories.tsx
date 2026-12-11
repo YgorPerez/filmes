@@ -1,4 +1,4 @@
-// "Já vi a saga inteira" (#1490): the best-known Sagas' covers, the name
+// The Sagas picker (#1490): the best-known Sagas' covers, the name
 // search; a tap opens the saga's sheet (#1513).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'

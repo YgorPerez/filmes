@@ -1,0 +1,22 @@
+# The Brazilian name of a Saga whose Wikidata item has no pt or pt-br label
+# (#1559), by the saga's QID, for the best-known sagas the Dar notas sheet
+# offers. A name Brazil keeps in English (Star Wars, Avatar) needs no entry.
+# The sheet and the Fonte of the Já vistos it records ("saga Saga do
+# Infinito") use it before the Wikidata label.
+
+Q63405798 = "Saga do Infinito"                       # The Infinity Saga
+Q113292798 = "Saga do Multiverso"                    # The Multiverse Saga
+Q26214973 = "Terra-média de Peter Jackson"           # Peter Jackson's Middle-earth film series
+Q12859908 = "Trilogia O Cavaleiro das Trevas"        # The Dark Knight trilogy
+Q26451486 = "James Bond (filmes da Eon)"             # Eon James Bond series
+Q20021634 = "Os Vingadores"                          # Avengers
+Q98063049 = "O Exterminador do Futuro"               # Terminator
+Q17385223 = "Capitão América"                        # Captain America
+Q16642701 = "Homem de Ferro"                         # Iron Man
+Q2716420 = "Duro de Matar"                           # Die Hard
+Q18636789 = "Trilogia Homem-Aranha de Sam Raimi"     # Spider-Man trilogy
+Q18636794 = "O Espetacular Homem-Aranha"             # The Amazing Spider-Man
+Q28865116 = "Trilogia original dos X-Men"            # X-Men original trilogy
+Q28865118 = "X-Men: Primeira Classe e sequências"    # X-Men Beginnings
+Q109300883 = "Duna"                                  # Dune
+Q115676286 = "Entre Facas e Segredos"                # Knives Out

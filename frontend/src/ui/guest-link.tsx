@@ -399,7 +399,7 @@ type GuestImportProps = {
   /** On the link (#1490): every other source, folded
    * (`GuestMoreSources`), with the refusal that belongs to it. */
   more?: ReactNode
-  /** On the link (#1490): "Já vi a saga inteira", under the sources. */
+  /** On the link (#1490): the Sagas picker, under the sources. */
   sagas?: ReactNode
   /** Right after "Não estou na lista" (#1490): where Pular goes, in
    * place of the way back. */

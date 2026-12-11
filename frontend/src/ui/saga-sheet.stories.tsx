@@ -100,13 +100,41 @@ export const RateOneByOne: Story = {
     await userEvent.click(dialog.getByRole('button', { name: 'Nota 8' }))
     await expect(dialog.getByText(COPY.position(2, 2))).toBeVisible()
     await userEvent.click(dialog.getByRole('button', { name: COPY.skip }))
-    await expect(dialog.getByText(COPY.ended(1))).toBeVisible()
+    await expect(dialog.getByText(COPY.ended(2, 1))).toBeVisible()
     const data = posted()
     await expect(data.get('saga')).toBe('Q2')
     await expect(data.getAll('filme')).toEqual(['tt1', 'tt2'])
     await expect(data.get('nota-tt1')).toBe('8')
     await expect(data.get('nota-tt2')).toBeNull()
     await expect(dialog.getByRole('button', { name: COPY.save })).toBeVisible()
+  },
+}
+
+/** "Voltar um filme" goes back one film, with its Nota still marked; the
+ * end is the summary of what Gravar records, never an empty sheet (#1559). */
+export const BackOneFilm: Story = {
+  play: async () => {
+    const dialog = within(sheet())
+    await userEvent.click(dialog.getByRole('button', { name: COPY.next }))
+    await expect(
+      dialog.queryByRole('button', { name: COPY.previous }),
+    ).toBeNull()
+    await userEvent.click(dialog.getByRole('button', { name: 'Nota 7' }))
+    await expect(dialog.getByText(COPY.position(2, 3))).toBeVisible()
+    await userEvent.click(dialog.getByRole('button', { name: COPY.previous }))
+    await expect(dialog.getByText(COPY.position(1, 3))).toBeVisible()
+    await expect(
+      dialog.getByRole('button', { name: 'Nota 7' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(dialog.getByRole('button', { name: 'Nota 9' }))
+    await userEvent.click(dialog.getByRole('button', { name: COPY.skip }))
+    await userEvent.click(dialog.getByRole('button', { name: COPY.skip }))
+    await expect(dialog.getByText(COPY.endStep)).toBeVisible()
+    await expect(dialog.getByText(COPY.ended(3, 1))).toBeVisible()
+    await expect(dialog.getByText(COPY.summaryRating(9))).toBeVisible()
+    await expect(posted().get('nota-tt1')).toBe('9')
+    await userEvent.click(dialog.getByRole('button', { name: COPY.previous }))
+    await expect(dialog.getByText(COPY.position(3, 3))).toBeVisible()
   },
 }
 
