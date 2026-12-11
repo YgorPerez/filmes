@@ -11,7 +11,7 @@ import { useLiveCount } from './use-live-count'
 // narrows the list, and on the Resumo, how many films pass with what is
 // set so far, and the warning when few do, with the steps to loosen. It
 // came back from the Ajustar sheet (#1424) that the steps (#1531) took
-// away. No spinner: the last count stays, dimmed, while the next comes.
+// away. No spinner: the last count stays, in italics, while the next comes.
 // Without the JavaScript there is no count.
 
 /** Under this many, the list is short whatever it asks: the count is a
@@ -66,7 +66,7 @@ export function LiveCount({
 }: {
   /** The last answer; null before the first. */
   count: RequestCount | null
-  /** The form changed since that answer: the line dims. */
+  /** The form changed since that answer: the line goes italic. */
   stale: boolean
   /** How many films the list asks. */
   asked: number
@@ -79,8 +79,9 @@ export function LiveCount({
       aria-live="polite"
       aria-busy={stale}
       className={cx(
-        'flex flex-col gap-sm transition-opacity duration-(--duration-state)',
-        stale && 'opacity-60',
+        'flex flex-col gap-sm',
+        // In italics, not faded: faded text fails the contrast check.
+        stale && 'italic',
       )}
     >
       {count !== null && (

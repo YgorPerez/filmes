@@ -4,7 +4,7 @@ import type { RequestCount } from '#/content/request-count'
 // Pedir filme's live count (#1634): the form, as it is now, posted to
 // `/sessoes/nova/contar` a beat after the last tap, while a screen that
 // shows the count is open. The last answer stays while the next comes
-// (`stale`), so the line dims instead of spinning.
+// (`stale`), so the line goes italic instead of spinning.
 
 /** Where the form goes to be counted. */
 export const COUNT_PATH = '/sessoes/nova/contar'
