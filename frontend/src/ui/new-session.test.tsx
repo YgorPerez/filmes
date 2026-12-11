@@ -96,8 +96,11 @@ describe('the Nova Sessão form, what it posts', () => {
       screen.getByLabelText(copy.triggers, { exact: false }),
       'animal morre',
     )
-    // On by default (#996): a tap turns it off.
-    await user.click(screen.getByRole('radio', { name: copy.unseenToo }))
+    // On by default (#996): a tap turns it off, in the Limites step
+    // (#1505).
+    await user.click(
+      screen.getByRole('checkbox', { name: copy.unseen, hidden: true }),
+    )
     await user.click(
       screen.getByRole('checkbox', { name: copy.noSlow, hidden: true }),
     )
@@ -107,7 +110,9 @@ describe('the Nova Sessão form, what it posts', () => {
     await user.click(
       screen.getByRole('checkbox', { name: copy.noSad, hidden: true }),
     )
-    await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
+    await user.click(
+      screen.getByRole('checkbox', { name: copy.watchlistOnly, hidden: true }),
+    )
     await user.selectOptions(screen.getByLabelText(copy.minRating), '8')
     await user.selectOptions(screen.getByLabelText(copy.minVotes), '100000')
     await user.click(
@@ -766,9 +771,9 @@ describe('“Ajustar” (#1157)', () => {
   it('counts what a draft set in it, and the bar names it: a limit, the Regra, the Série', () => {
     showDraft(DRAFT)
     expect(open()).toBeNull()
-    // Only what the sheet holds: the steps hold the limits and the
-    // Parecido (#1480).
-    expect(adjustCount()).toBe(4)
+    // Only what the sheet holds: the steps hold the limits, the triggers
+    // and the Parecido (#1480, #1505).
+    expect(adjustCount()).toBe(3)
     expect(night().slice(3)).toEqual([
       'parecidos com tt9001904',
       'nada lento',

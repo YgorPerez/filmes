@@ -229,8 +229,9 @@ export function Duration({
   )
 }
 
-/** The Duração mínima (#540), among the Restrições of Ajustar (#1158). */
-function MinDuration({
+/** The Duração mínima (#540), in the Tempo step under the maximum
+ * (#1505). */
+export function MinDuration({
   minDuration,
 }: {
   minDuration: Parameters<typeof inputValue>[0]
@@ -293,28 +294,17 @@ export function Popularity({ asked }: { asked: Asked }) {
   )
 }
 
-/** The Restrições of the summary's Ajuste fino (#1480): what the steps do
- * not ask (only the lists, the minimum, the triggers and how many), with
- * the language an old request rode along with. */
+/** The Restrições of the summary's Ajuste fino (#1480): what no step
+ * asks (how many films), with the language an old request rode along
+ * with. Só das listas, the Duração mínima and the triggers moved to their
+ * steps (#1505). */
 export function FineConstraints({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
     <AdjustSection id={ADJUST_IDS.constraints} title={form.constraints}>
-      <div className={pills}>
-        <Option name="so-das-listas" defaultChecked={asked.watchlistOnly}>
-          {form.watchlistOnly}
-        </Option>
-      </div>
-      <MinDuration minDuration={asked.minDuration} />
       {asked.language && (
         <input type="hidden" name="idioma" value={asked.language} />
       )}
-      <ActionTextField
-        name="gatilhos"
-        label={form.triggers}
-        hint={form.triggersHint}
-        defaultValue={asked.triggers?.join(', ')}
-      />
       <div className={grid}>
         <ActionTextField
           name="quantos"
@@ -327,6 +317,31 @@ export function FineConstraints({ asked }: { asked: Asked }) {
         />
       </div>
     </AdjustSection>
+  )
+}
+
+/** "Só das nossas listas" (#504), in the Onde assistir step (#1505): the
+ * films come from the Presentes' lists, wherever they stream. */
+export function ListsOnly({ asked }: { asked: Asked }) {
+  return (
+    <div className={pills}>
+      <Option name="so-das-listas" defaultChecked={asked.watchlistOnly}>
+        {SESSIONS.form.watchlistOnly}
+      </Option>
+    </div>
+  )
+}
+
+/** The triggers (#1505: in the Limites step, out of Ajustar). */
+export function Triggers({ asked }: { asked: Asked }) {
+  const { form } = SESSIONS
+  return (
+    <ActionTextField
+      name="gatilhos"
+      label={form.triggers}
+      hint={form.triggersHint}
+      defaultValue={asked.triggers?.join(', ')}
+    />
   )
 }
 

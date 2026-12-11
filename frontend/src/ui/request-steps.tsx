@@ -129,7 +129,8 @@ function StepHead({
   )
 }
 
-/** Empties what a step holds, as a tap would: each box unchecked, each
+/** Empties what a step holds, as a tap would: each box unchecked (but
+ * one on by default, inside `data-step-on`, which is checked), each
  * group of choices on its empty one (or its first), each field cleared,
  * and the step's own "tanto faz" pressed. */
 function clearIn(box: HTMLElement) {
@@ -139,7 +140,8 @@ function clearIn(box: HTMLElement) {
   for (const input of box.querySelectorAll('input')) {
     if (input.type === 'hidden') continue
     if (input.type === 'checkbox') {
-      if (input.checked) input.click()
+      const on = input.closest('[data-step-on]') !== null
+      if (input.checked !== on) input.click()
     } else if (input.type === 'radio') {
       groups.set(input.name, [...(groups.get(input.name) ?? []), input])
     } else if (input.value !== '') {

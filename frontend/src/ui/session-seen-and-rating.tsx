@@ -34,6 +34,7 @@ export function SessionSeenAndRating({
   asked,
   child,
   withChild = true,
+  seen = true,
 }: {
   asked: Partial<SessionRequestForm>
   /** The child's rating is here (Editar o pedido), with the Pessoas the
@@ -46,6 +47,9 @@ export function SessionSeenAndRating({
   /** Nova Sessão: whether a child is among the Presentes marked; with
    * none, its line about the child's rating is left out (#1424). */
   withChild?: boolean
+  /** Whether "Já viram?" is here: Editar o pedido asks it in the Limites
+   * step (#1505), and keeps only the child's rating in Ajustar. */
+  seen?: boolean
 }) {
   const [unseen, setUnseen] = useState<'' | 'sim'>(
     asked.unseen === false ? '' : 'sim',
@@ -53,15 +57,19 @@ export function SessionSeenAndRating({
   const { form } = SESSIONS
   return (
     <>
-      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+      {seen && <input type="hidden" name={UNSEEN_SHOWN} value="sim" />}
       <SeenAndRating
-        seen={{
-          label: form.seenLabel,
-          name: 'sem-ja-visto',
-          options: UNSEEN_OPTIONS,
-          value: unseen,
-          onChange: setUnseen,
-        }}
+        seen={
+          seen
+            ? {
+                label: form.seenLabel,
+                name: 'sem-ja-visto',
+                options: UNSEEN_OPTIONS,
+                value: unseen,
+                onChange: setUnseen,
+              }
+            : undefined
+        }
         rating={
           child ? (
             <ChildSelect
