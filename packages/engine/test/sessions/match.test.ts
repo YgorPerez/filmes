@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   billboardModel,
   castVotes,
+  confirmTonight,
   recommendSession,
   reopenVotes,
   sessionTonight,
@@ -106,6 +107,22 @@ describe('the match', () => {
     const out = await vote(fixture, id, owner, [f[2]!], [f[0]!])
 
     expect(out.match?.film).toBe(f[2])
+  })
+
+  test('confirming the match again keeps it a match', async () => {
+    const fixture = useFixture()
+    const { id, f, owner } = await open(fixture, ['dono'])
+    await vote(fixture, id, owner, [f[0]!])
+
+    await fixture.ok(confirmTonight({ session: id, film: f[0]! }), undefined, {
+      owner,
+    })
+
+    expect(await fixture.ok(sessionTonight(id))).toMatchObject({
+      film: f[0],
+      confirmed: true,
+      match: true,
+    })
   })
 
   test('a Dono undoes the match: the Votos open, and that film is never a match again', async () => {

@@ -187,6 +187,14 @@ export const confirmTonight = (
               'invalid_usage',
               `${request.film} não está mais na lista da Sessão ${id}`,
             )
+          const result: ConfirmTonight = {
+            session: { id, file: sessionRelative(id) },
+            film: film.id,
+            title: titleOf(film),
+          }
+          // Already tonight's film (the match, #1511, which the phone
+          // confirms after it): it stays as it was, the match too.
+          if (storedTonight(front)?.film === film.id) return result
           front.set(
             'tonight',
             new Map<string, YamlValue>([
@@ -197,11 +205,6 @@ export const confirmTonight = (
             ]),
           )
           yield* writeSession(id, front, session.body)
-          const result: ConfirmTonight = {
-            session: { id, file: sessionRelative(id) },
-            film: film.id,
-            title: titleOf(film),
-          }
           return result
         }),
     )
