@@ -1359,7 +1359,7 @@ async function voteYesNoYes(
   name: string,
   titles: (string | undefined)[],
 ) {
-  const [first, second, third] = titles.map(deckTitle)
+  const [first, second] = titles.map(deckTitle)
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
   await firstTutorial(participant, info)
