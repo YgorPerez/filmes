@@ -44,7 +44,6 @@ const vote = (
         ...order.map((film) => ({ film, vote: 'yes' as const })),
         ...no.map((film) => ({ film, vote: 'no' as const })),
       ],
-      ranking: order,
     }),
   )
 
@@ -77,7 +76,7 @@ describe('Hoje é este', () => {
     })
   })
 
-  test('with Votos so far, the first film of the group order waits for the others', async () => {
+  test('with Votos so far, the film with the most yes waits for the others; a tie by the screen (#1529)', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)
 
@@ -125,7 +124,7 @@ describe('Hoje é este', () => {
     expect(await fixture.ok(sessionTonight(id))).toBeNull()
   })
 
-  test('once everyone voted, the group order’s first film, with its Motivo', async () => {
+  test('once everyone voted, the film with the most yes, with its Motivo', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)
     const [a, b, c, d, e] = f as [string, string, string, string, string]
@@ -134,11 +133,12 @@ describe('Hoje é este', () => {
     const out = await vote(fixture, id, owner, [], [e])
     await redo(fixture, id, out.keep)
 
+    // No Ordem moves the films (#1529): a, b, c and d tie, and a is first.
     const model = await fixture.ok(billboardModel({ session: id }))
-    const section = model.sections.find((s) => s.films.includes(c))!
-    expect(model.films[0]!.id).toBe(c)
+    const section = model.sections.find((s) => s.films.includes(a))!
+    expect(model.films[0]!.id).toBe(a)
     expect(model.tonight).toEqual({
-      film: c,
+      film: a,
       title: model.films[0]!.title,
       reason: section.kind === 'other' ? null : section.title,
       confirmed: false,

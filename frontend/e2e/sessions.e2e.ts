@@ -1359,7 +1359,7 @@ async function voteYesNoYes(
   name: string,
   titles: (string | undefined)[],
 ) {
-  const [first, second, third] = titles.map(deckTitle)
+  const [first, second] = titles.map(deckTitle)
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
   await firstTutorial(participant, info)
@@ -1368,20 +1368,21 @@ async function voteYesNoYes(
 
   // A tap on the full-screen card opens its full sheet (#377). The first
   // tap can land before the deck hydrates, so tap until the sheet opens.
-  // The sheet, named by its film; the deck under it is a dialog too.
-  const sheet = participant.getByRole('dialog', { name: first })
+  // The sheet is the film's whole page (#1534), named "Filme"; the deck
+  // under it is a dialog too.
+  const sheet = participant.getByRole('dialog', { name: 'Filme' })
   await expect(async () => {
     if ((await sheet.count()) === 0)
       await participant
-        .getByRole('article')
+        .getByRole('article', { name: first })
         .click({ position: { x: 24, y: 260 } })
     await expect(sheet.getByRole('heading', { name: first })).toBeVisible({
       timeout: 1000,
     })
   }).toPass()
   await expect(
-    sheet.getByRole('link', { name: /IMDb.* votos$/u }),
-  ).toBeVisible()
+    sheet.getByRole('link', { name: 'Abrir no IMDb' }),
+  ).toBeAttached()
   await snap(participant, info, 'sessao-votar-ficha')
   // Scrolled to its end, where Nunca mais is, the X is still in view
   // (#1342), and the sheet leaves room above it on a phone.
@@ -1407,7 +1408,7 @@ async function voteYesNoYes(
   )
   await participant.getByRole('button', { name: 'Mais sobre o filme' }).click()
   await participant
-    .getByRole('dialog', { name: third })
+    .getByRole('dialog', { name: 'Filme' })
     .getByRole('button', { name: 'Sim', exact: true })
     .click()
   await expect(participant.getByText('2 sins · 1 não')).toBeVisible()
@@ -1581,7 +1582,7 @@ test(
       await participant
         .getByRole('button', { name: 'Mais sobre o filme' })
         .click()
-      const sheet = participant.getByRole('dialog', { name: title })
+      const sheet = participant.getByRole('dialog', { name: 'Filme' })
       await expect(participant.locator('iframe')).toHaveCount(0)
       await sheet
         .getByRole('button', { name: `Ver o trailer de ${title}` })
@@ -1818,14 +1819,8 @@ test(
   },
 )
 
-/** `who` says yes to `films` on the first version, in that Ordem when
- * `ranked` (#379). */
-async function castYes(
-  session: string,
-  who: string,
-  films: readonly string[],
-  ranked: boolean,
-) {
+/** `who` says yes to `films` on the first version. */
+async function castYes(session: string, who: string, films: readonly string[]) {
   await engineRun((engine) =>
     engine.run(
       castVotes({
@@ -1833,7 +1828,6 @@ async function castYes(
         person: who,
         version: 1,
         votes: films.map((film) => ({ film, vote: 'yes' as const })),
-        ...(ranked && { ranking: films }),
       }),
     ),
   )
@@ -1852,133 +1846,6 @@ async function castNo(session: string, who: string, films: readonly string[]) {
       }),
     ),
   )
-}
-
-/** The titles of the Ordem's rows, in order. */
-const ordered = (participant: Page) =>
-  participant
-    .getByRole('list', { name: 'Sua ordem' })
-    .getByRole('listitem')
-    .allInnerTexts()
-
-/** Waits until the Ordem lists `films` in that order. */
-type Film = { readonly title: string }
-
-const expectOrdered = (participant: Page, films: readonly Film[]) =>
-  expect
-    .poll(() => ordered(participant))
-    .toEqual(
-      films.map((f, i) => expect.stringContaining(`${i + 1}. ${f.title}`)),
-    )
-
-test('two Presentes rank their yes films and the Cartaz follows the lowest sum of positions', async ({
-  page,
-  browser,
-}, info) => {
-  const { person } = await guestOf(info)
-  const other = info.project.name === 'desktop' ? 'iara' : 'teo'
-  const opened = await openAsBruno({
-    attendees: ['dono', person, other],
-    count: 3,
-  })
-  const [a, b, c] = [opened.films[0]!, opened.films[1]!, opened.films[2]!]
-  const session = opened.session.id
-  // The other Presente ranked c, a, b. This one said yes to the first film
-  // before, with no Ordem: the deck holds the 2 she has not voted on, and
-  // her Ordem has all three.
-  await castYes(session, other, [c.id, a.id, b.id], true)
-  await castYes(session, person, [a.id], false)
-
-  await loginAsBruno(page)
-  await page.goto(`/sessoes/${session}`)
-  const titles = page.getByRole('article').getByRole('heading', { level: 3 })
-  await expect(titles).toHaveCount(3)
-  await expect(titles).toContainText([a.title, b.title, c.title])
-  const href = await sessionLinkFor(page, person)
-
-  await asParticipant(browser, href, async (participant) => {
-    await rankFirstLast(participant, [a, b, c])
-    await snap(participant, info, 'sessao-ordem')
-    await participant.getByRole('button', { name: 'Enviar votos' }).click()
-    await expect(participant.getByRole('status')).toHaveText(
-      'Pronto, seus votos contaram e a lista da noite já mudou.',
-    )
-
-    // c 1+2, b 3+1, a 2+3.
-    await page.reload()
-    await expect(titles).toHaveCount(3)
-    await expect(titles).toContainText([c.title, b.title, a.title])
-    await snap(page, info, 'sessao-cartaz-pela-ordem')
-
-    await changeVotesKeepsOrder(participant, info, [b, c, a])
-  })
-})
-
-/** Says yes to the 2 films that came in and ranks `a, b, c` as `b, c,
- * a`: the first film goes down twice. */
-async function rankFirstLast(
-  participant: Page,
-  [a, b, c]: readonly [Film, Film, Film],
-) {
-  await participant
-    .getByRole('link', { name: 'Votar nos 2 que chegaram' })
-    .click()
-  await firstYes(participant, 2)
-  await participant.getByRole('button', { name: 'Sim', exact: true }).click()
-  await expect(participant.getByText('2 sins · nenhum não')).toBeVisible()
-  await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
-  await expect(
-    participant.getByRole('heading', { level: 1, name: 'Sua ordem' }),
-  ).toBeVisible()
-  await expectOrdered(participant, [a, b, c])
-  const move = participant.getByRole('button', {
-    name: new RegExp(`^Mover ${a.title}`, 'u'),
-  })
-  await move.press('ArrowDown')
-  await move.press('ArrowDown')
-  await expectOrdered(participant, [b, c, a])
-}
-
-/** Pôr em ordem on a page that came by a plain link (Mudar votos): a tap
- * before it hydrates is lost on a busy machine, so the tap is repeated
- * only while the recap's button is still up. */
-async function startOrdem(participant: Page) {
-  const start = participant.getByRole('button', { name: 'Pôr em ordem' })
-  const list = participant.getByRole('list', { name: 'Sua ordem' })
-  await expect(async () => {
-    if (await start.isVisible()) await start.click()
-    await expect(list).toBeVisible({ timeout: 1000 })
-  }).toPass()
-}
-
-/** Mudar votos opens again over every film (pass 4 F1): the router writes
- * `mudar` back, and the page must keep it. Her Votos come back chosen, on
- * the recap (#340), and her Ordem as she left it (#379); Recomeçar clears
- * them. */
-async function changeVotesKeepsOrder(
-  participant: Page,
-  info: TestInfo,
-  order: readonly Film[],
-) {
-  await participant
-    .getByRole('link', { name: 'Mudar votos', exact: true })
-    .click()
-  await expect(participant).toHaveURL(/[?&]mudar=true(?:&|$)/u)
-  await expect(
-    participant.getByRole('heading', { level: 1, name: 'Revise seus votos' }),
-  ).toBeVisible()
-  await expect(
-    participant.getByText(/Seus votos de antes estão marcados/u),
-  ).toBeVisible()
-  await snap(participant, info, 'sessao-mudar-votos')
-  await startOrdem(participant)
-  await expectOrdered(participant, order)
-  await participant.getByRole('button', { name: 'Voltar aos votos' }).click()
-  await participant.getByRole('button', { name: 'Recomeçar' }).click()
-  await participant.getByRole('button', { name: 'Apagar e recomeçar' }).click()
-  await expect(
-    participant.getByText('Filme 1 de 3', { exact: true }),
-  ).toBeVisible()
 }
 
 /** Hoje é este (#398) once everyone voted: the link suggests it, the Dono
@@ -2035,7 +1902,7 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   const first = (
     await engineRun((engine) => engine.run(billboardModel({ session })))
   ).films[0]!.title
-  await castYes(session, other, films, false)
+  await castYes(session, other, films)
 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
@@ -2050,7 +1917,7 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   ).toBeVisible()
   await snap(page, info, 'sessao-hoje-com-os-votos-de-agora')
 
-  await castYes(session, person, films, false)
+  await castYes(session, person, films)
   // A yes of his on them would be the match (#1511): his Voto is a no on
   // the last film.
   await castNo(session, 'bruno', films.slice(-1))
@@ -2145,12 +2012,12 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
     await engineRun((engine) => engine.run(billboardModel({ session })))
   ).films.find((film) => film.id === second)!.title
   for (const who of ['iara', 'teo', 'bruno'])
-    await castYes(session, who, [second], false)
+    await castYes(session, who, [second])
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
   // The Link before the match: a confirmed Cartaz has no Chamar (#1037).
   const href = await sessionLinkFor(page, person)
-  await castYes(session, person, [first, second], false)
+  await castYes(session, person, [first, second])
 
   await page.reload()
   const matched = page.getByRole('region', { name: 'Deu match', exact: true })

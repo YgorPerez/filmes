@@ -6,7 +6,7 @@ import {
   cleanup,
   createEvent,
   fireEvent,
-  render,
+  render as plainRender,
   screen,
   within,
 } from '@testing-library/react'
@@ -18,9 +18,10 @@ import { markSwipeTutorial } from '#/content/session-link'
 import { votePath, voteSearch } from '#/content/session-votes-address'
 import { VOTES } from './session-votes.copy'
 import { VoteCards, VoteScreen } from './session-votes'
-import { BILLBOARD } from './billboard.copy'
 import { NEW_STICKER } from './session-marks'
-import { SHEET } from './film-sheet.copy'
+import { QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement, ReactNode } from 'react'
+import { SESSION_SHEET } from './session-film-sheet.copy'
 import { FILM_DETAILS } from './film-details.copy'
 import { NEVER_AGAIN } from './never-again.copy'
 import { REWATCH } from './billboard-rewatch.copy'
@@ -29,7 +30,18 @@ import {
   GUEST_FILMS as FILMS,
   IARA_SEES,
   OWNER_DECK,
+  filmPagesClient,
 } from './session-votes.fixture'
+
+/** Renders over a query cache with each film's page: the sheet reads it
+ * (#1534). */
+function render(ui: ReactElement) {
+  const client = filmPagesClient()
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  return plainRender(ui, { wrapper })
+}
 
 // The tutorial's write (#1341) is a server function: here, only called.
 vi.mock('#/content/session-link', async (original) => ({
@@ -831,7 +843,7 @@ it('another Presente’s Votos never swap her cards mid-swipe (#939)', async () 
   expect(screen.getByText(VOTES.of(2, 3))).toBeTruthy()
 })
 
-it('a tap on the card opens the full sheet with the public facts and only her own Evidence and Nota prevista', async () => {
+it('a tap on the card opens the film’s whole page, with only her own Evidence and Nota prevista (#1534)', async () => {
   const user = userEvent.setup()
   render(<VoteCards deck={DECK} action="/participar/votos" />)
   // The card: her own Nota prevista beside the IMDb.
@@ -842,31 +854,35 @@ it('a tap on the card opens the full sheet with the public facts and only her ow
 
   const sheet = sheetOf()
   expect(sheet.getByRole('heading', { name: 'O Farol de Areia' })).toBeTruthy()
+  // The page's Ficha técnica, as `/filme/<id>` has it.
   expect(
-    sheet.getByRole('link', { name: '7,6 IMDb · 12 mil votos' }),
-  ).toHaveProperty('href', 'https://www.imdb.com/title/tt9000101/')
-  // The trailer plays in place, nothing of YouTube before the tap (#636).
-  expect(
-    sheet.getByRole('button', { name: 'Ver o trailer de O Farol de Areia' }),
+    sheet.getByRole('heading', { name: FILM_DETAILS.heading }),
   ).toBeTruthy()
-  expect(document.querySelector('iframe')).toBeNull()
-  expect(sheet.getByText('Vencedor do Oscar de Melhor Fotografia')).toBeTruthy()
-  expect(sheet.getByText('93% no Rotten Tomatoes')).toBeTruthy()
+  // The night's actions are at the top, before the synopsis.
+  const rewatch = sheet.getByRole('button', { name: REWATCH.sheet })
+  const synopsis = sheet.getByText(
+    'Uma faroleira descobre que a ilha onde vive está afundando.',
+  )
   expect(
-    sheet.getByText(
-      'Uma faroleira descobre que a ilha onde vive está afundando.',
-    ),
+    rewatch.compareDocumentPosition(synopsis) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
-  expect(sheet.getByText('Por que pode ser para você')).toBeTruthy()
-  const why = within(sheet.getByRole('list', { name: 'Por que' }))
+  // The logged-in account's own part is not the Link's to show.
+  expect(sheet.queryByText(/^Sua nota/u)).toBeNull()
+  const people = within(
+    sheet.getByRole('region', { name: SESSION_SHEET.people }),
+  )
+  // Hers alone: no tabs.
+  expect(people.queryByRole('tablist')).toBeNull()
+  const why = within(people.getByRole('list', { name: 'Por que' }))
   expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    'Você: deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
+    'deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
   ])
-  expect(sheet.getByText(/previsto/u).textContent).toBe('previsto · Você 7,1')
-  expect(sheet.queryByText(/Bruno|Quim|8,3/u)).toBeNull()
+  expect(people.getByText(/previsto/u).textContent).toBe('previsto · Você 7,1')
+  expect(people.queryByText(/Bruno|Quim|8,3/u)).toBeNull()
 })
 
-it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the card, her own', async () => {
+it('the Dono’s sheet has a tab per Presente with each one’s Evidence and Nota prevista (#1534)', async () => {
   const user = userEvent.setup()
   render(<VoteCards deck={OWNER_DECK} action="/participar/votos" />)
   expect(facts('2012 · 1h44 · 7,6 IMDb')).toBeTruthy()
@@ -874,19 +890,32 @@ it('the Dono’s sheet has every Presente’s Evidence and Nota prevista; the ca
 
   await user.click(screen.getByRole('button', { name: VOTES.more }))
 
-  const sheet = sheetOf()
-  expect(sheet.getByText(BILLBOARD.card.why)).toBeTruthy()
-  const why = within(sheet.getByRole('list', { name: 'Por que' }))
-  expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    'Você: dirigido por Helena Prado, como 2 filmes a que deu nota alta',
-    'Iara: deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
-    'Quim: sem fato sobre este filme',
-  ])
-  // Her name carries the hint of how many neighbours back it; who has
-  // none is left out (#263, #1349).
-  expect(sheet.getByText(/previsto/u).textContent).toMatch(
-    /^previsto · Você.+ 8,3 · Iara 7,1$/u,
+  const people = within(
+    sheetOf().getByRole('region', { name: SESSION_SHEET.people }),
   )
+  const tabs = people.getAllByRole('tab')
+  expect(tabs.map((tab) => tab.textContent)).toEqual(['Você', 'Iara', 'Quim'])
+  expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
+  const lines = () =>
+    within(people.getByRole('list', { name: 'Por que' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+  expect(lines()).toEqual([
+    'dirigido por Helena Prado, como 2 filmes a que deu nota alta',
+  ])
+  // Her name carries the hint of how many neighbours back it (#263).
+  expect(people.getByText(/previsto/u).textContent).toMatch(
+    /^previsto · Você.+ 8,3$/u,
+  )
+  await user.click(people.getByRole('tab', { name: 'Iara' }))
+  expect(lines()).toEqual([
+    'deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
+  ])
+  await user.keyboard('{ArrowRight}')
+  expect(
+    people.getByRole('tab', { name: 'Quim' }).getAttribute('aria-selected'),
+  ).toBe('true')
+  expect(lines()).toEqual([SESSION_SHEET.noFact('Quim')])
 })
 
 it('votes from the sheet, closes it with Fechar, and the arrow keys wait while it is open', async () => {
@@ -896,7 +925,7 @@ it('votes from the sheet, closes it with Fechar, and the arrow keys wait while i
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   await user.keyboard('{ArrowRight}')
   expect(sheets()).toHaveLength(1)
-  await user.click(sheetOf().getByRole('button', { name: SHEET.close }))
+  await user.click(sheetOf().getByRole('button', { name: 'Fechar' }))
   expect(sheets()).toHaveLength(0)
   expect(document.activeElement?.textContent).toBe('O Farol de Areia')
 
@@ -1078,14 +1107,14 @@ it('her sheet says plainly when nothing is known of her, not "sem fato" (#1100)'
   expect(sheetOf().queryByText(/sem fato/u)).toBeNull()
 })
 
-it('without a sheet the card still votes, and the sheet has the titles and the card’s Ficha técnica alone', async () => {
+it('without a sheet the card still votes, and the sheet has the film’s page with nothing of hers', async () => {
   const user = userEvent.setup()
   const films = DECK.films.map((f) => ({ ...f, sheet: null }))
   render(<VoteCards deck={{ ...DECK, films }} action="/participar/votos" />)
   expect(facts('2012 · 1h44 · 7,6 IMDb')).toBeTruthy()
   await user.click(screen.getByRole('button', { name: VOTES.more }))
   expect(sheetOf().queryByRole('list', { name: 'Por que' })).toBeNull()
-  expect(sheetOf().queryByRole('link', { name: /IMDb/u })).toBeNull()
+  expect(sheetOf().getByText(SESSION_SHEET.nothing)).toBeTruthy()
   expect(
     sheetOf().getByRole('heading', { name: FILM_DETAILS.heading }),
   ).toBeTruthy()
@@ -1196,41 +1225,6 @@ it('a tap on a film opens its sheet; its Não takes the film out like the swipe�
   expect(screen.getByRole('button', { name: VOTES.send })).toBeTruthy()
 })
 
-it('the film that came in after her Ordem goes in its middle; a não on a standing sim goes as não', async () => {
-  const user = userEvent.setup()
-  const deck = {
-    version: 3,
-    films: [
-      { ...FILMS[0]!, mine: 'yes' as const },
-      { ...FILMS[1]!, mine: 'yes' as const },
-      FILMS[2]!,
-    ],
-    left: { no: [], seen: [] },
-    people: IARA_SEES,
-    ranking: ['tt9000601', 'tt9000101'],
-  }
-  render(<VoteCards deck={deck} action="/participar/votos" />)
-  expect(screen.getByText(VOTES.of(1, 1))).toBeTruthy()
-  await user.click(screen.getByRole('button', { name: VOTES.yes }))
-  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
-
-  expect(order()).toEqual([
-    '1. Pequenos Milagres',
-    '2. Noite de Estreia',
-    '3. O Farol de Areia',
-  ])
-  await user.click(screen.getByRole('button', { name: '3. O Farol de Areia' }))
-  await user.click(sheetOf().getByRole('button', { name: VOTES.rankNo }))
-  expect(posted()).toEqual([
-    ['versao', '3'],
-    ['nao', 'tt9000101'],
-    ['sim', 'tt9000601'],
-    ['sim', 'tt9000701'],
-    ['ordem', 'tt9000601'],
-    ['ordem', 'tt9000701'],
-  ])
-})
-
 it('Nunca mais from the Ordem’s sheet, on a new sim and on a standing one (#400)', async () => {
   const user = userEvent.setup()
   const deck = {
@@ -1257,24 +1251,6 @@ it('Nunca mais from the Ordem’s sheet, on a new sim and on a standing one (#40
     ['nuncamais', 'tt9000101'],
     ['nuncamais', 'tt9000601'],
     ['sim', 'tt9000701'],
-  ])
-})
-
-it('mudar opens her Ordem as she left it', async () => {
-  const user = userEvent.setup()
-  const deck = {
-    version: 3,
-    films: FILMS.map((f) => ({ ...f, mine: 'yes' as const })),
-    left: { no: [], seen: [] },
-    people: IARA_SEES,
-    ranking: ['tt9000701', 'tt9000101', 'tt9000601'],
-  }
-  render(<VoteCards deck={deck} revote action="/participar/votos" />)
-  await user.click(screen.getByRole('button', { name: VOTES.rankStart }))
-  expect(order()).toEqual([
-    '1. Noite de Estreia',
-    '2. O Farol de Areia',
-    '3. Pequenos Milagres',
   ])
 })
 

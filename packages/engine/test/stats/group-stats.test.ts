@@ -9,11 +9,14 @@ import {
   castVotes,
   deleteSession,
   groupStats,
+  parseYaml,
   recommendSession,
   recordFeedback,
+  stringifyYaml,
   type SessionRecommendation,
+  type YamlValue,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
 
 const AS_BRUNO = { owner: 'bruno' }
 
@@ -23,6 +26,28 @@ const open = (
   extra: { moods?: string[]; maxDuration?: number } = {},
 ): Promise<SessionRecommendation> =>
   fixture.ok(recommendSession({ attendees, ...extra }), undefined, AS_BRUNO)
+
+/** Gives `person`'s first Voto in `session` the Ordem a submission of
+ * before #1529 opened with: no Voto carries one any more. */
+const legacyRanking = (
+  fixture: Fixture,
+  session: string,
+  person: string,
+  ranking: ReadonlyArray<string>,
+) => {
+  const file = doc('sessions', `${session}.md`)
+  const text = fixture.docs.read(file)
+  const end = text.indexOf('\n---', 4)
+  const front = parseYaml(text.slice(4, end)) as Map<string, YamlValue>
+  const votes = front.get('votes') as ReadonlyArray<Map<string, YamlValue>>
+  const first = votes.find((vote) => vote.get('person') === person)!
+  first.set('replaces', true)
+  first.set('ranking', [...ranking])
+  fixture.docs.write(
+    file,
+    `---\n${stringifyYaml(front).trimEnd()}${text.slice(end)}`,
+  )
+}
 
 /** The film of `session` that `person` likes more than everyone else does,
  * by the utilities the Recomendação gave. */
@@ -54,7 +79,8 @@ const history = async (fixture: Fixture) => {
     .map((film) => film.id)
     .find((id) => id !== pulled && id !== f[3] && id !== f[0] && f.includes(id))
   if (swapped === undefined) throw new Error('no film in both Sessions')
-  // 1: Iara's Ordem puts the chosen film first; she says no to another.
+  // 1: Iara's Ordem, of before #1529, puts the chosen film first; she says
+  // no to another.
   await fixture.ok(
     castVotes({
       session: first.session.id,
@@ -65,9 +91,9 @@ const history = async (fixture: Fixture) => {
         { film: f[0]!, vote: 'yes' },
         { film: swapped, vote: 'no' },
       ],
-      ranking: [f[3]!, f[0]!],
     }),
   )
+  legacyRanking(fixture, first.session.id, 'iara', [f[3]!, f[0]!])
   await fixture.ok(
     recommendSession({
       session: first.session.id,

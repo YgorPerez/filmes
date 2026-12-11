@@ -213,90 +213,30 @@ test(
 const ATTENDEES = ['dono', 'iara', 'quim']
 
 test(
-  'before she sends her Votos, a Presente sees the engine’s order, not the group’s (#397)',
-  withLink(ATTENDEES, 3, async ({ fixture, session, opened, read }) => {
-    const [a, b, c] = opened.films.map((f) => f.id) as [string, string, string]
-    const screen = async (presente: string) =>
-      (await read({ presente }))?.films.map((f) => `${f.position}. ${f.id}`)
-    const picks = async (presente: string) =>
-      (await read({ presente }))?.films
-        .filter((f) => f.appPick === true)
-        .map((f) => f.id)
-
-    // Iara's Ordem puts c first: the group's order now reveals her yes.
-    const cast = await fixture.ok(
+  'a Presente who sent only a Vi e gostei has voted (#397)',
+  withLink(ATTENDEES, 3, async ({ fixture, session, opened }) => {
+    const [a, b] = [opened.films[0]!.id, opened.films[1]!.id]
+    await fixture.ok(
       castVotes({
         session,
         person: 'iara',
         version: 1,
-        votes: [c, a, b].map((film) => ({ film, vote: 'yes' as const })),
-        ranking: [c, a, b],
+        votes: [{ film: a, vote: 'yes' }],
       }),
       {},
       AS,
     )
-    const keep = [cast.keep.join(',')]
-    await fixture.ok(
-      recommendSession({ session, attendees: ATTENDEES, keep }),
-      {},
-      AS,
-    )
-
-    expect(await screen('iara')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
-    expect(await screen('quim')).toEqual([`1. ${a}`, `2. ${b}`, `3. ${c}`])
-    // Escolha do app (#1001): a, the engine's first, once she sees the
-    // group's order; never before, when a is on top anyway.
-    expect(await picks('iara')).toEqual([a])
-    expect(await picks('quim')).toEqual([])
-
-    // Once Quim sends his, he sees the group's order.
-    const votes = [{ film: b, vote: 'yes' as const }]
-    await fixture.ok(
-      castVotes({ session, person: 'quim', version: 2, votes }),
-      {},
-      AS,
-    )
-    expect(await screen('quim')).toEqual([`1. ${c}`, `2. ${a}`, `3. ${b}`])
-    expect(await picks('quim')).toEqual([a])
-  }),
-)
-
-test(
-  'a Presente who sent only a Vi e gostei has voted, and sees the group’s order (#397)',
-  withLink(ATTENDEES, 3, async ({ fixture, session, opened, read }) => {
-    const [a, b, c] = opened.films.map((f) => f.id) as [string, string, string]
-    const screen = async (presente: string) =>
-      (await read({ presente }))?.films.map((f) => f.id)
-    const cast = await fixture.ok(
-      castVotes({
-        session,
-        person: 'iara',
-        version: 1,
-        votes: [c, a, b].map((film) => ({ film, vote: 'yes' as const })),
-        ranking: [c, a, b],
-      }),
-      {},
-      AS,
-    )
-    const keep = [cast.keep.join(',')]
-    await fixture.ok(
-      recommendSession({ session, attendees: ATTENDEES, keep }),
-      {},
-      AS,
-    )
-
     await fixture.ok(
       castVotes({
         session,
         person: 'quim',
-        version: 2,
+        version: 1,
         votes: [],
         seen: [{ film: b, reaction: 'like' }],
       }),
       {},
       AS,
     )
-    expect(await screen('quim')).toEqual([c, a, b])
     const tonight = await fixture.ok(sessionTonight(session), {}, AS)
     expect(tonight?.waiting).not.toContain('quim')
   }),

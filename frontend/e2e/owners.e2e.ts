@@ -233,7 +233,8 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
   await vera.close()
 })
 
-const SKIP_TASTE = 'Pular: Meu gosto'
+// The first visit's step is "Traga o seu gosto" (#1512, #1560).
+const SKIP_TASTE = 'Pular: Traga o seu gosto'
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })

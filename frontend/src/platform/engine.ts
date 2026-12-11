@@ -13,9 +13,11 @@ import {
   makeEngine,
   reloadData,
   warmGallery,
+  warmSeedGrids,
   type AdminJobs,
   type Engine,
   type ErrorOutput,
+  type Outcome,
   type Vars,
 } from '@filmes/engine'
 import { peopleDirectory } from './people-directory'
@@ -138,21 +140,35 @@ export const engineReady = (): Promise<void> =>
     (line) => console.log(line),
   ))
 
-/** Reads what the Galeria's live count reads first (#1085), once after the
- * start-up reload, so the first Dono to open the filters after a restart
- * does not wait for a cold disk. Never rejects: a failure goes to the log,
- * and the count reads the disk as before. */
+/** Reads what the Galeria's live count reads first (#1085), then measures
+ * each Pessoa's seeds of the Grade de sementes (#1557), once after the
+ * start-up reload, so the first Dono to open the filters or Pedir filme
+ * after a restart does not wait. Never rejects: a failure goes to the log,
+ * and the page computes as before. */
 export async function warmOnStart(
   engine: Engine,
   log: (line: string) => void,
 ): Promise<void> {
-  const started = performance.now()
-  const outcome = await engine.run(warmGallery)
-  const ms = Math.round(performance.now() - started)
-  log(
-    outcome.exitCode === 0
-      ? `engine: warmed the Galeria in ${ms}ms`
-      : `engine: warm: ${outcome.output.error.code}: ${outcome.output.error.message}`,
+  const timed = async <A>(
+    run: () => Promise<Outcome<A>>,
+    done: (value: A, ms: number) => string,
+  ) => {
+    const started = performance.now()
+    const outcome = await run()
+    const ms = Math.round(performance.now() - started)
+    log(
+      outcome.exitCode === 0
+        ? done(outcome.output, ms)
+        : `engine: warm: ${outcome.output.error.code}: ${outcome.output.error.message}`,
+    )
+  }
+  await timed(
+    () => engine.run(warmGallery),
+    (_, ms) => `engine: warmed the Galeria in ${ms}ms`,
+  )
+  await timed(
+    () => engine.run(warmSeedGrids),
+    (grids, ms) => `engine: warmed ${grids} seed grids in ${ms}ms`,
   )
 }
 
