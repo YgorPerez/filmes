@@ -78,8 +78,9 @@ export const BILLBOARD = {
   againstLegend: (kind: TitleKind = 'film') =>
     `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
   /** The Evidência every film of a section shares, said once under its
-   * title (#272). */
-  shared: 'Vale para todos desta seção',
+   * title (#272), folded behind one line (#1589). */
+  shared: 'Fatos de cada um',
+  sharedCount: (n: number) => `Fatos de cada um · ${n}`,
   /** Who has no Fato about any film of the section, said there once. */
   sharedWithoutFact: (names: string, kind: TitleKind = 'film') =>
     `${names}: sem fato sobre ${NOUN[kind].these}`,

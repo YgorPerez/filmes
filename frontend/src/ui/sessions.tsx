@@ -482,7 +482,8 @@ function SessionHead({
 /** Votar (#1530): with the JavaScript, the same-phone turns over the
  * Cartaz, and "Voltar à votação" while this browser keeps unfinished
  * ones, which it reopens where they stopped; before it, her swipe on the
- * link. */
+ * link. "Voltar à votação" is an outline, not the velvet (#1589): the
+ * films are what the page leads with. */
 function VoteButton({ session, href }: { session: string; href: string }) {
   const kept = useVotingKept(session)
   return (
@@ -492,7 +493,7 @@ function VoteButton({ session, href }: { session: string; href: string }) {
         event.preventDefault()
         openVoting(session)
       }}
-      className={buttonVariants()}
+      className={buttonVariants(kept ? { variant: 'option' } : {})}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
     </a>
