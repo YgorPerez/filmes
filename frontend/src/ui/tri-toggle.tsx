@@ -31,7 +31,7 @@ export function TriToggle({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex rounded-sm border-(length:--border-width-stroke) border-line-strong bg-sunken p-0.5 font-ui"
+      className="inline-flex rounded-sm border-(length:--border-width-stroke) border-line-strong bg-sunken font-ui"
     >
       {options.map((option, i) => (
         <a
@@ -40,7 +40,7 @@ export function TriToggle({
           aria-current={option.current ? 'true' : undefined}
           onClick={go && inPlace(go, option.key)}
           className={cx(
-            'flex min-h-10 items-center rounded-xs px-3 text-control-s whitespace-nowrap no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+            'flex min-h-11 items-center rounded-xs px-3 text-control-s whitespace-nowrap no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
             !option.current && 'text-fg-2 hover:text-fg',
             option.current &&
               (i === 0
