@@ -129,6 +129,8 @@ export type LinkTonight = {
   title: string
   reason: string | null
   confirmed: boolean
+  /** The Votos' match confirmed it (#1511): "Deu match". */
+  match?: true
   /** Where to watch it in Brazil (#482), as the Cartaz's card has it. */
   watchProviders?: WatchProviders
 }
@@ -558,6 +560,7 @@ async function tonightFor(
       title: model?.title ?? tonight.title,
       reason: model?.reason ?? null,
       confirmed: tonight.confirmed,
+      ...(tonight.match && { match: true as const }),
       ...(model?.watchProviders !== undefined && {
         watchProviders: model.watchProviders,
       }),

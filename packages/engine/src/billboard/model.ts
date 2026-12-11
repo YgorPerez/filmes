@@ -392,6 +392,8 @@ export interface BillboardTonight {
   /** Todos toparam (#647): the films every Presente sent a yes to, in the
    * group order; they show at once. Empty once confirmed. */
   readonly allYes: ReadonlyArray<string>
+  /** The Votos' match confirmed it (#1511): "Deu match". */
+  readonly match?: true
   /** Where to watch it in Brazil, its card's (#482); absent without a
    * card or where the card has none. */
   readonly watchProviders?: WatchProviders
@@ -1304,6 +1306,7 @@ const tonightCard = (
     confirmed: tonight.confirmed,
     waiting: tonight.waiting,
     allYes: tonight.allYes,
+    ...(tonight.match && { match: true as const }),
     ...(card?.watchProviders !== undefined && {
       watchProviders: card.watchProviders,
     }),

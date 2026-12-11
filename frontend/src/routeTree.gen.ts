@@ -126,6 +126,7 @@ import { Route as SessoesSessaoEscolherRouteImport } from './routes/sessoes/$ses
 import { Route as SessoesSessaoExcluirRouteImport } from './routes/sessoes/$sessao/excluir'
 import { Route as SessoesSessaoHojeRouteImport } from './routes/sessoes/$sessao/hoje'
 import { Route as SessoesSessaoPerguntasRouteImport } from './routes/sessoes/$sessao/perguntas'
+import { Route as SessoesSessaoReabrirRouteImport } from './routes/sessoes/$sessao/reabrir'
 import { Route as SessoesSessaoResponderRouteImport } from './routes/sessoes/$sessao/responder'
 import { Route as SessoesNovaEnviarRouteImport } from './routes/sessoes/nova/enviar'
 import { Route as StremioTokenSplatRouteImport } from './routes/stremio/$token/$'
@@ -753,6 +754,11 @@ const SessoesSessaoPerguntasRoute = SessoesSessaoPerguntasRouteImport.update({
   path: '/sessoes/$sessao/perguntas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SessoesSessaoReabrirRoute = SessoesSessaoReabrirRouteImport.update({
+  id: '/sessoes/$sessao/reabrir',
+  path: '/sessoes/$sessao/reabrir',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessoesSessaoResponderRoute = SessoesSessaoResponderRouteImport.update({
   id: '/sessoes/$sessao/responder',
   path: '/sessoes/$sessao/responder',
@@ -1022,6 +1028,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
+  '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1169,6 +1176,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
+  '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1319,6 +1327,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
   '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
   '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
+  '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
   '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
   '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
   '/stremio/$token/$': typeof StremioTokenSplatRoute
@@ -1469,6 +1478,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/excluir'
     | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
+    | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
     | '/stremio/$token/$'
@@ -1616,6 +1626,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/excluir'
     | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
+    | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
     | '/stremio/$token/$'
@@ -1765,6 +1776,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/excluir'
     | '/sessoes/$sessao/hoje'
     | '/sessoes/$sessao/perguntas'
+    | '/sessoes/$sessao/reabrir'
     | '/sessoes/$sessao/responder'
     | '/sessoes/nova/enviar'
     | '/stremio/$token/$'
@@ -1877,6 +1889,7 @@ export interface RootRouteChildren {
   SessoesSessaoExcluirRoute: typeof SessoesSessaoExcluirRoute
   SessoesSessaoHojeRoute: typeof SessoesSessaoHojeRoute
   SessoesSessaoPerguntasRoute: typeof SessoesSessaoPerguntasRoute
+  SessoesSessaoReabrirRoute: typeof SessoesSessaoReabrirRoute
   SessoesSessaoResponderRoute: typeof SessoesSessaoResponderRoute
   SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
   StremioTokenSplatRoute: typeof StremioTokenSplatRoute
@@ -2720,6 +2733,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessoesSessaoPerguntasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sessoes/$sessao/reabrir': {
+      id: '/sessoes/$sessao/reabrir'
+      path: '/sessoes/$sessao/reabrir'
+      fullPath: '/sessoes/$sessao/reabrir'
+      preLoaderRoute: typeof SessoesSessaoReabrirRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessoes/$sessao/responder': {
       id: '/sessoes/$sessao/responder'
       path: '/sessoes/$sessao/responder'
@@ -3145,6 +3165,7 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesSessaoExcluirRoute: SessoesSessaoExcluirRoute,
   SessoesSessaoHojeRoute: SessoesSessaoHojeRoute,
   SessoesSessaoPerguntasRoute: SessoesSessaoPerguntasRoute,
+  SessoesSessaoReabrirRoute: SessoesSessaoReabrirRoute,
   SessoesSessaoResponderRoute: SessoesSessaoResponderRoute,
   SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,
   StremioTokenSplatRoute: StremioTokenSplatRoute,
@@ -3170,12 +3191,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

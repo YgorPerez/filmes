@@ -126,6 +126,9 @@ const ERROR_REASONS = [
   // A Voto on a Session whose film a Dono already confirmed (Hoje é este,
   // #398; `closed_session`).
   'votes_closed',
+  // Reopening the Votos of a Session with no film of tonight (#1511,
+  // `invalid_usage`).
+  'votes_open',
   // A guest joining by the Link da Sessão (#399, `invalid_usage`): no
   // name, a name too long, and an import by someone who is no guest of the
   // open Session.

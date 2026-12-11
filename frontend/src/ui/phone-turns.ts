@@ -3,21 +3,21 @@ import type { Vote } from './vote-swipe'
 // The turns of the same-phone swipe (#1482), as plain data: the Dono's
 // phone goes around the sofa, one Presente at a time.
 //
-// - The first swipes the whole deck; each next one sees only the films
-//   the one before said sim to.
-// - The first sim of the last Presente is the match. Alone, her first sim.
+// - Everyone votes on the same N films (#1511): each turn's deck is the
+//   Session's screen when her turn starts, read again after the turn
+//   before was sent, so a film the não of someone before her took out is
+//   replaced by the next one in her deck.
+// - The first film every Presente here said yes to is the match, the
+//   moment the last of them says it; alone, her first sim. It ends the
+//   voting: the engine makes it tonight's film.
 // - "Iara não está aqui" skips her turn, and she stays out of tonight's
-//   match; when she was the last, the one before is, and her first sim
-//   (the first of this deck) is the match.
-// - A round with no match (a deck that ran out with no sim, or the last
-//   one's) asks for the next batch of the same list, without what anybody
-//   answered tonight, and starts again with the first Presente.
-// - "Continuar votando" goes back to the last one's deck, where her next
-//   sim is a new match; when the deck is done, the next batch.
+//   match; when she was the last, the match is the first film everyone
+//   here said yes to, if there is one.
+// - With no match once the last one's deck is done, the voting is over
+//   (`empty`): the Ordem, on the link, is the fallback.
 //
-// Each turn that ends posts that Presente's answers (`TurnPost`). Her
-// latest submission counts (#205), so her sim films of earlier rounds go
-// again with the new ones.
+// Each turn that ends, or the sim that makes the match, posts that
+// Presente's answers (`TurnPost`).
 
 export type TurnsScreen = 'cards' | 'handoff' | 'match' | 'more' | 'empty'
 
@@ -31,11 +31,7 @@ export type Turns = {
   /** The films of her turn, in order, and her answers so far. */
   deck: readonly string[]
   answers: readonly Vote[]
-  /** Whether the deck is someone's sim films (not a fresh batch). */
-  passed: boolean
-  /** Every film anybody answered tonight on this phone. */
-  answered: readonly string[]
-  /** Each one's sim films of earlier turns, sent again with hers. */
+  /** Each one's sim films so far tonight. */
   yes: Readonly<Record<string, readonly string[]>>
   screen: TurnsScreen
   match: string | null
@@ -76,8 +72,6 @@ export function startTurns(
     turn: 0,
     deck: films,
     answers: [],
-    passed: false,
-    answered: [],
     yes: {},
     screen: films.length > 0 ? 'cards' : 'empty',
     match: null,
@@ -87,16 +81,13 @@ export function startTurns(
 /** Whether more than one Presente takes turns tonight. */
 export const together = (t: Turns) => here(t).length > 1
 
-/** Whether `turn` is the last one of the round. */
-const lastTurn = (t: Turns) => nextAfter(t, t.turn) === -1
-
-/** Her answers so far, to send: her sim films of earlier turns too. */
+/** Her answers so far, to send. */
 function postOf(t: Turns): TurnPost {
   const person = t.people[t.turn]!
   const of = (vote: Vote) => t.deck.filter((_, i) => t.answers[i] === vote)
   return {
     person,
-    yes: [...new Set([...(t.yes[person] ?? []), ...of('yes')])],
+    yes: of('yes'),
     no: of('no'),
     like: of('like'),
     dislike: of('dislike'),
@@ -104,52 +95,30 @@ function postOf(t: Turns): TurnPost {
   }
 }
 
-/** Her turn ends: the next one gets her sim films, or the round is over. */
-function endTurn(t: Turns): Step {
-  const post = postOf(t)
-  const kept = { ...t, yes: { ...t.yes, [post.person]: post.yes } }
-  const mine = t.deck.filter((_, i) => t.answers[i] === 'yes')
-  const next = nextAfter(t, t.turn)
-  if (t.match !== null && next === -1)
-    return { turns: { ...kept, screen: 'match' }, post }
-  if (mine.length === 0 || next === -1)
-    return { turns: { ...kept, screen: 'more' }, post }
-  return {
-    turns: {
-      ...kept,
-      turn: next,
-      deck: mine,
-      answers: [],
-      passed: true,
-      screen: 'handoff',
-    },
-    post,
-  }
-}
+/** Whether everyone here but `person` said yes to `film` tonight. */
+const othersSaidYes = (t: Turns, person: string, film: string) =>
+  here(t)
+    .filter((p) => p !== person)
+    .every((p) => t.yes[p]?.includes(film))
 
 /** Her answer to the card she is on. */
 export function answer(t: Turns, vote: Vote): Step {
   const film = t.deck[t.answers.length]
   if (t.screen !== 'cards' || film === undefined)
     return { turns: t, post: null }
-  const answered = t.answered.includes(film)
-    ? t.answered
-    : [...t.answered, film]
-  const turns = { ...t, answers: [...t.answers, vote], answered }
-  if (vote === 'yes' && lastTurn(t)) {
-    const post = postOf(turns)
-    return {
-      turns: {
-        ...turns,
-        yes: { ...turns.yes, [post.person]: post.yes },
-        screen: 'match',
-        match: film,
-      },
-      post,
-    }
-  }
+  const person = t.people[t.turn]!
+  const turns = { ...t, answers: [...t.answers, vote] }
+  const post = postOf(turns)
+  const yes = { ...turns.yes, [person]: post.yes }
+  if (vote === 'yes' && othersSaidYes(t, person, film))
+    return { turns: { ...turns, yes, screen: 'match', match: film }, post }
   if (turns.answers.length < turns.deck.length) return { turns, post: null }
-  return endTurn(turns)
+  // Her deck is done: the next one's deck is the screen after her post.
+  const next = nextAfter(t, t.turn)
+  return {
+    turns: { ...turns, yes, screen: next === -1 ? 'empty' : 'more' },
+    post,
+  }
 }
 
 /** Desfazer: takes back her last answer of this turn. */
@@ -163,6 +132,16 @@ export function undo(t: Turns): Turns {
 export const begin = (t: Turns): Turns =>
   t.screen === 'handoff' ? { ...t, screen: 'cards' } : t
 
+/** The first film everyone here said yes to, in the order the first of
+ * them said it; none alone with no sim. */
+function matchHere(t: Turns): string | null {
+  const [first] = here(t)
+  if (first === undefined) return null
+  return (
+    (t.yes[first] ?? []).find((film) => othersSaidYes(t, first, film)) ?? null
+  )
+}
+
 /** "Iara não está aqui": she skips her turn and stays out tonight. Only
  * while someone else is here. */
 export function skip(t: Turns): Turns {
@@ -171,36 +150,24 @@ export function skip(t: Turns): Turns {
   const away = { ...t, away: [...t.away, person] }
   const next = nextAfter(away, t.turn)
   if (next !== -1) return { ...away, turn: next }
-  // She was the last: the one before was, and said sim to this deck.
-  if (t.passed && t.deck.length > 0)
-    return { ...away, screen: 'match', match: t.deck[0]! }
-  return { ...away, screen: 'more' }
+  // She was the last: whoever is here may already agree on a film.
+  const match = matchHere(away)
+  return match === null
+    ? { ...away, screen: 'empty' }
+    : { ...away, screen: 'match', match }
 }
 
-/** "Continuar votando": back to the last one's deck, or the next batch
- * when it is done. */
-export function keepVoting(t: Turns): Turns {
-  if (t.screen !== 'match') return t
-  // After a skip made the match, the deck was not hers to go on with.
-  return t.answers.length < t.deck.length && !t.away.includes(t.people[t.turn]!)
-    ? { ...t, screen: 'cards' }
-    : { ...t, screen: 'more' }
-}
-
-/** The next batch: the films of the list nobody answered tonight, from
- * the first Presente here; none left is the end. */
-export function nextRound(t: Turns, films: readonly string[]): Turns {
-  const answered = new Set(t.answered)
-  const fresh = films.filter((f) => !answered.has(f))
-  const first = nextAfter(t, -1)
-  if (fresh.length === 0 || first === -1) return { ...t, screen: 'empty' }
+/** The next one's turn, on `films`, the screen after the last post: the
+ * same N films, with what a não took out replaced. */
+export function nextTurn(t: Turns, films: readonly string[]): Turns {
+  const next = nextAfter(t, t.turn)
+  if (t.screen !== 'more') return t
+  if (next === -1 || films.length === 0) return { ...t, screen: 'empty' }
   return {
     ...t,
-    turn: first,
-    deck: fresh,
+    turn: next,
+    deck: films,
     answers: [],
-    passed: false,
-    match: null,
-    screen: together(t) ? 'handoff' : 'cards',
+    screen: 'handoff',
   }
 }

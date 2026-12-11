@@ -31,6 +31,8 @@ export const TONIGHT = {
   suggested: 'Hoje é este?',
   /** A Dono confirmed it. */
   confirmed: 'Hoje é este',
+  /** The Votos' match confirmed it (#1511): the caption over its title. */
+  match: 'Deu match',
   /** The mark beside it, once confirmed (#1359). */
   confirmedMark: 'Confirmado',
   first: '1º na ordem do grupo',

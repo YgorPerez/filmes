@@ -4,7 +4,12 @@
 // it. Back to the Session's page with what happened. Only a Dono, and only
 // a form of this site. Server only.
 
-import { confirmTonight, type Engine, type ErrorOutput } from '@filmes/engine'
+import {
+  confirmTonight,
+  reopenVotes,
+  type Engine,
+  type ErrorOutput,
+} from '@filmes/engine'
 import type { ReplyRefusal } from '#/content/billboard-reply'
 import { sessionPath } from '#/content/session-paths'
 import { appEngine, logEngineError } from './engine'
@@ -30,6 +35,26 @@ export async function tonightAction(
   return seeOther(`${page}?erro=${refusalOf(done)}`)
 }
 
+/** `POST /sessoes/<id>/reabrir`: a Dono among the Presentes undoes
+ * tonight's film from the Cartaz's ⋯ (#1511), which opens the Votos again.
+ * Back to the Session's page. */
+export async function reopenAction(
+  request: Request,
+  owner: { readonly person: string } | null,
+  id: string,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Response> {
+  const poster = formPoster(request, owner, origin)
+  if (poster instanceof Response) return poster
+  const page = sessionPath(id)
+  const done = await engine.run(reopenVotes({ session: id }), {
+    owner: poster.person,
+  })
+  if (done.exitCode === 0) return seeOther(`${page}?feito=reaberta`)
+  return seeOther(`${page}?erro=${refusalOf(done)}`)
+}
+
 /** Why Confirmar was refused. */
 function refusalOf(outcome: { output: ErrorOutput }): ReplyRefusal {
   const { code, reason } = outcome.output.error
@@ -44,4 +69,10 @@ function refusalOf(outcome: { output: ErrorOutput }): ReplyRefusal {
 export const serveTonight = async (request: Request, id: string) => {
   const { owner, origin } = await appPoster(request)
   return tonightAction(request, owner, id, appEngine(), origin)
+}
+
+/** The undo's route for the app. */
+export const serveReopen = async (request: Request, id: string) => {
+  const { owner, origin } = await appPoster(request)
+  return reopenAction(request, owner, id, appEngine(), origin)
 }

@@ -20,6 +20,12 @@
 // the last one finishes voting, and a Dono confirms one the same way. They
 // are computed from the Votos; nothing new is stored, and they change no
 // order. A Session of one Presente has none, nor one already confirmed.
+//
+// The match (#1511): `castVotes` confirms by itself the first film every
+// Presente said yes to (`tonight` with `match: true`), so a Todos toparam
+// mostly shows only after a Dono undid a match. Undoing (`reopenVotes`, a
+// Dono among the Presentes) takes `tonight` away, which opens the Votos
+// again, and keeps its film in `match_undone`: it is never a match again.
 
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
@@ -42,7 +48,13 @@ import {
   writeSession,
   type ShownFilm,
 } from './file.ts'
-import { latestVotes, leaving, sessionVoters, yesFromAnyone } from './votes.ts'
+import {
+  latestVotes,
+  leaving,
+  sessionVoters,
+  undoneMatches,
+  yesFromAnyone,
+} from './votes.ts'
 
 /** Tonight's film of an open Session: the one a Dono confirmed, or the
  * suggestion. */
@@ -58,6 +70,8 @@ export interface Tonight {
   /** Todos toparam (#647): the films every Presente sent a yes to, in the
    * group order. Empty once confirmed. */
   readonly allYes: ReadonlyArray<string>
+  /** The Votos' match confirmed it, not a Dono (#1511). */
+  readonly match?: true
 }
 
 /** The screen's title, or the IMDb id when it has none. */
@@ -187,6 +201,61 @@ export const confirmTonight = (
             session: { id, file: sessionRelative(id) },
             film: film.id,
             title: titleOf(film),
+          }
+          return result
+        }),
+    )
+  })
+
+export interface ReopenVotes {
+  readonly session: { readonly id: string; readonly file: string }
+  /** The film that was tonight's. */
+  readonly film: string
+}
+
+/** Undoes tonight's film (#1511), by a Dono among the Presentes (the
+ * logged-in `Owner`): takes `tonight` away, which opens the Votos again,
+ * and keeps the film in `match_undone`, so the Votos never make it a
+ * match again. One commit, by her. */
+export const reopenVotes = (request: {
+  readonly session: string
+}): Effect.Effect<
+  ReopenVotes,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
+  Effect.gen(function* () {
+    const id = request.session
+    const action = 'reabrir os Votos da'
+    const owner = yield* attendingOwner(
+      (yield* readSession(id)).frontmatter,
+      action,
+    )
+    const writer = yield* DataStore
+    return yield* writer.transaction(
+      { author: authorOf(owner), message: `reopen votes ${id}` },
+      () =>
+        Effect.gen(function* () {
+          const { session, front } = yield* readOpenSession(
+            id,
+            'os Votos não reabrem',
+          )
+          yield* attendingOwner(front, action)
+          const confirmed = storedTonight(front)
+          if (confirmed === null)
+            return yield* engineError(
+              'invalid_usage',
+              `os Votos da Sessão ${id} estão abertos`,
+              'votes_open',
+            )
+          front.delete('tonight')
+          front.set('match_undone', [
+            ...new Set([...undoneMatches(front), confirmed.film]),
+          ])
+          yield* writeSession(id, front, session.body)
+          const result: ReopenVotes = {
+            session: { id, file: sessionRelative(id) },
+            film: confirmed.film,
           }
           return result
         }),

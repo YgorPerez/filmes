@@ -187,9 +187,13 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
     expect(brunos?.films.map((f) => f.id)).toEqual(now)
     expect(brunos?.films.some((f) => f.new)).toBe(false)
 
-    // Her Ordem (#379) goes in `ordem`, in order, and moves the films.
+    // His Ordem (#379) goes in `ordem`, in order, and moves the films. A
+    // yes on a, hers too, would be the match (#1511): he leaves it out.
     const newcomer = now?.find((film) => film !== a && film !== c)
-    const ranked = [a, c, newcomer]
+    expect((await deck('bruno'))?.films.find((f) => f.id === a)?.match).toBe(
+      true,
+    )
+    const ranked = [c, newcomer]
       .map((film) => `sim=${film}&ordem=${film}`)
       .join('&')
     const yes = await post(as('bruno'), `versao=2&${ranked}`, {
@@ -200,9 +204,10 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
         'feito',
       ),
     ).toBe('atualizada')
-    expect(await films()).toEqual([a, c, newcomer])
+    // a has her yes, after his list's middle (#1075).
+    expect(await films()).toEqual([c, a, newcomer])
     expect((await deck('bruno'))?.version).toBe(3)
-    expect((await deck('bruno'))?.ranking).toEqual([a, c, newcomer])
+    expect((await deck('bruno'))?.ranking).toEqual([c, newcomer])
     expect((await deck('iara'))?.ranking).toBeUndefined()
 
     const repeated = await post(as('bruno'), `versao=3&${ranked}`)
@@ -212,6 +217,16 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
       ),
     ).toBe('votado')
     expect((await deck('bruno'))?.version).toBe(3)
+
+    // His yes on a, hers too, is the match (#1511): the Votos close on it,
+    // and the post goes back to the link's list.
+    const matched = await post(as('bruno'), `versao=3&sim=${a}`, {
+      origin: ORIGIN,
+    })
+    expect(
+      new URL(matched.headers.get('location') ?? '', ORIGIN).pathname,
+    ).toBe('/participar')
+    expect((await deck('iara'))?.closed).toBe(true)
 
     await fixture.ok(
       recordFeedback({ session, film: null }),

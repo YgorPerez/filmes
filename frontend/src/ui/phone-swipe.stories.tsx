@@ -1,5 +1,6 @@
 // The same-phone swipe (#1482): Bruno's phone goes around the sofa, a
-// Presente at a time, until the last one's first sim, the match.
+// Presente at a time, each on the same N films, until the first film
+// everyone said sim to, the match (#1511).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { PhoneDeck } from '#/platform/phone-swipe'
@@ -25,6 +26,7 @@ const meta = {
     session: '2026-11-20-iara',
     send: fn(async () => true),
     more: fn(async (): Promise<PhoneDeck | null> => DECK),
+    confirm: fn(async () => undefined),
     close: fn(),
   },
   // The tutorial shows once per device: each story starts past it, but
@@ -82,19 +84,19 @@ export const TwoPeopleMatch: Story = {
     await userEvent.click(
       canvas.getByRole('button', { name: PHONE_SWIPE.handoff.start('Iara') }),
     )
-    // Iara sees only Bruno's sim films.
+    // Iara votes on the same films; her sim on one Bruno said sim to is
+    // the match, and tonight's film.
     await answer(
       canvas,
-      ['O Farol de Areia', 'Noite de Estreia'],
-      ['Não', 'Sim'],
+      ['O Farol de Areia', 'Pequenos Milagres', 'Noite de Estreia'],
+      ['Não', 'Não', 'Sim'],
     )
     await expect(
       await canvas.findByRole('heading', { name: PHONE_SWIPE.match.title }),
     ).toBeVisible()
     await expect(canvas.getByText('Bruno e Iara toparam.')).toBeVisible()
-    await expect(
-      canvas.getByRole('button', { name: PHONE_SWIPE.match.confirm }),
-    ).toBeVisible()
+    await expect(canvas.getByText(PHONE_SWIPE.match.closed)).toBeVisible()
+    await waitFor(() => expect(args.confirm).toHaveBeenCalledWith('tt9000701'))
     await expect(args.send).toHaveBeenCalledWith(
       expect.objectContaining({
         person: 'bruno',
@@ -105,7 +107,6 @@ export const TwoPeopleMatch: Story = {
       expect.objectContaining({
         person: 'iara',
         yes: ['tt9000701'],
-        no: ['tt9000101'],
       }),
     )
   },
@@ -124,12 +125,9 @@ export const Alone: Story = {
       await canvas.findByRole('heading', { name: PHONE_SWIPE.match.alone }),
     ).toBeVisible()
     await expect(canvas.queryByText(/toparam/u)).toBeNull()
-    // Continuar votando goes on with her deck.
-    await userEvent.click(
-      canvas.getByRole('button', { name: PHONE_SWIPE.match.keep }),
-    )
+    // The match ends the voting: the way out is the Cartaz.
     await expect(
-      await canvas.findByRole('heading', { name: 'Noite de Estreia' }),
+      canvas.getByRole('button', { name: PHONE_SWIPE.cartaz }),
     ).toBeVisible()
   },
 }
@@ -167,26 +165,30 @@ export const NotHere: Story = {
   },
 }
 
-export const NextBatch: Story = {
+export const ReplacedForTheNext: Story = {
   args: {
     deck: { ...DECK, films: DECK.films.slice(0, 1) },
-    more: fn(async () => DECK),
+    // Bruno's não took O Farol de Areia out: Iara's deck has the film in
+    // its place.
+    more: fn(async () => ({ ...DECK, films: DECK.films.slice(1, 2) })),
   },
   play: async ({ canvasElement, args }) => {
     const canvas = page(canvasElement)
     await answer(canvas, ['O Farol de Areia'], ['Não'])
-    // Nobody said sim: the next films of the list, from Bruno again.
     await expect(
       await canvas.findByRole('heading', {
-        name: PHONE_SWIPE.handoff.title('Bruno'),
+        name: PHONE_SWIPE.handoff.title('Iara'),
       }),
     ).toBeVisible()
     await expect(args.more).toHaveBeenCalledOnce()
     await userEvent.click(
-      canvas.getByRole('button', { name: PHONE_SWIPE.handoff.start('Bruno') }),
+      canvas.getByRole('button', { name: PHONE_SWIPE.handoff.start('Iara') }),
     )
+    await answer(canvas, ['Pequenos Milagres'], ['Sim'])
+    // No film had everyone's sim: the Ordem, on the link, is the
+    // fallback.
     await expect(
-      await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
+      await canvas.findByRole('heading', { name: PHONE_SWIPE.empty.title }),
     ).toBeVisible()
   },
 }

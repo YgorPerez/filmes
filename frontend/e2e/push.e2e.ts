@@ -271,8 +271,8 @@ test('a push shows the Aviso, and its click opens the Como foi page', async ({
 // after sending her Votos; the write signs as the Session's Dono.
 
 /** Opens a Session of one film as Bruno with `person`; its shared link.
- * Bruno has said yes to it, so Hoje é este comes out once `person`
- * sends her Votos: the offer waits for it (#967). */
+ * Bruno has said yes to it, so her yes is the match (#1511) and Hoje é
+ * este comes out: the offer waits for it (#967). */
 async function sharedLink(page: Page, person: string) {
   const opened = await engineRun((engine) =>
     engine.run(recommendSession({ attendees: ['dono', person], count: 1 }), {
@@ -321,18 +321,15 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
     await pastTutorial(participant)
     const yes = participant.getByRole('button', { name: 'Sim', exact: true })
-    // A tap before the deck hydrates does nothing: tap until it counts.
-    await expect(async () => {
-      if (await yes.isVisible()) await yes.click()
-      await expect(
-        participant.getByRole('button', { name: 'Enviar votos' }),
-      ).toBeVisible({ timeout: 1000 })
-    }).toPass()
-    await participant.getByRole('button', { name: 'Enviar votos' }).click()
-
     const offer = participant.getByRole('complementary', {
       name: 'Quer um lembrete amanhã pra dar a nota?',
     })
+    // A tap before the deck hydrates does nothing: tap until it counts.
+    // Her yes is the match: the deck sends at once (#1511).
+    await expect(async () => {
+      if (await yes.isVisible()) await yes.click()
+      await expect(offer).toBeVisible({ timeout: 1000 })
+    }).toPass()
     await offer.getByRole('button', { name: 'Quero' }).click()
     await expect(offer.getByRole('status')).toHaveText(
       'Pronto: amanhã chega o lembrete neste aparelho.',
@@ -340,10 +337,10 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     expect(await stored(person)).toEqual([endpoint])
     await snap(participant, info, 'link-lembrete-ligado', offer)
 
-    // Once hers, the film list asks no more; her Votos are in (#1355).
+    // Once hers, the film list asks no more.
     await participant.goto(`${link.pathname}${link.search}&presente=${person}`)
     await expect(
-      participant.getByRole('heading', { name: 'Votos enviados' }),
+      participant.getByRole('region', { name: 'Deu match', exact: true }),
     ).toBeVisible()
     await expect(offer).toHaveCount(0)
 

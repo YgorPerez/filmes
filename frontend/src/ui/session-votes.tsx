@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type FormEventHandler,
@@ -47,7 +48,8 @@ import {
 import { SwipeTint } from './vote-cue'
 import { SwipeTutorial } from './vote-tutorial'
 import { useTutorial } from './vote-tutorial-pose'
-import { markSwipeTutorial } from '#/content/session-link'
+import { markSwipeTutorial, readVoteDeck } from '#/content/session-link'
+import { refillDeck } from './deck-refill'
 import { SIDE } from './vote-sides'
 import { BusyLabel } from './kit/busy-label'
 
@@ -1022,6 +1024,72 @@ type VoteCardsProps = {
   /** The first-time tutorial (#1341): whether the deck opens on it, and
    * what keeps that she finished or skipped it. */
   tutorial?: TutorialProp
+  /** The link the deck reads again after each card (#1511), to follow
+   * the screen; null follows nothing. */
+  follow?: LinkSearch | null
+}
+
+type LinkSearch = { sessao?: string; chave?: string; presente?: string }
+
+/** After each card, the deck reads the screen again (#1511): the cards
+ * she has not reached follow it (`refillDeck`), and once tonight's film is
+ * confirmed, by a match or a Dono, the deck goes back to the link's list
+ * (`exit`). Only the latest answer counts. */
+function useDeckFollow({
+  follow,
+  reached,
+  setFilms,
+  exit,
+}: {
+  follow: LinkSearch | null
+  reached: number
+  setFilms: (update: (films: readonly Film[]) => readonly Film[]) => void
+  exit: string | null
+}) {
+  const asked = useRef(0)
+  const take = useEffectEvent((fresh: VoteDeck | null) => {
+    if (!fresh) return
+    if (fresh.closed) {
+      if (exit) window.location.assign(exit)
+      return
+    }
+    setFilms((films) => refillDeck(films, reached, fresh.films))
+  })
+  const ask = useEffectEvent(() => {
+    if (!follow) return
+    const mine = ++asked.current
+    readVoteDeck({ data: follow }).then(
+      (fresh) => {
+        if (mine === asked.current) take(fresh)
+      },
+      // A read that failed changes nothing: the next card asks again.
+      () => {},
+    )
+  })
+  useEffect(() => {
+    if (reached > 0) ask()
+  }, [reached])
+}
+
+/** Her yes on a film every other Presente said yes to is the match
+ * (#1511): the deck sends at once, and the voting ends. */
+function useMatchSend(
+  form: RefObject<HTMLFormElement | null>,
+  films: readonly Film[],
+  votes: readonly Vote[],
+) {
+  const cast = useRef(votes.length)
+  const check = useEffectEvent((count: number) => {
+    const grew = count > cast.current
+    cast.current = count
+    const last = count - 1
+    if (grew && votes[last] === 'yes' && films[last]?.match)
+      form.current?.requestSubmit()
+  })
+  const count = votes.length
+  useEffect(() => {
+    check(count)
+  }, [count])
 }
 
 /** Her answers the deck's address came with (#1038), from the first card
@@ -1047,7 +1115,10 @@ function useDeck(
   draft: string | null,
   answered: ReadonlyMap<string, Vote>,
 ) {
-  const { films, standing, kept } = deckParts(deck, revote)
+  const parts = deckParts(deck, revote)
+  const { standing, kept } = parts
+  // The cards follow the screen (#1511): `setFilms`.
+  const [films, setFilms] = useState<readonly Film[]>(parts.films)
   const rewatch = useRewatch()
   const voting = useVotes(
     films,
@@ -1066,7 +1137,7 @@ function useDeck(
     drop: (i, to) => change(i, to),
   })
   const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
-  return { films, standing, voting, order, step, rewatch }
+  return { films, setFilms, standing, voting, order, step, rewatch }
 }
 
 const NONE_ANSWERED: ReadonlyMap<string, Vote> = new Map()
@@ -1085,18 +1156,28 @@ export function VoteCards({
   again = null,
   answered = NONE_ANSWERED,
   tutorial = NO_TUTORIAL,
+  follow = null,
 }: VoteCardsProps) {
-  const { films, standing, voting, order, step, rewatch } = useDeck(
+  const { films, setFilms, standing, voting, order, step, rewatch } = useDeck(
     deck,
     revote,
     draft,
     answered,
   )
   const { votes, film } = voting
+  const form = useRef<HTMLFormElement>(null)
+  useDeckFollow({
+    follow: revote ? null : follow,
+    reached: votes.length,
+    setFilms,
+    exit,
+  })
+  useMatchSend(form, films, votes)
   return (
     <>
       {header?.(step)}
       <form
+        ref={form}
         method="post"
         action={action}
         onSubmit={(event) => {
@@ -2058,6 +2139,7 @@ export function VoteScreen({
                 due: cards.tutorial === true && !tutorial.kept,
                 done: tutorial.done,
               }}
+              follow={link}
             />
           )}
           {screen === 'results' && deck && (

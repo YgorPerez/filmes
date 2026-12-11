@@ -9,6 +9,7 @@ import {
   nominateFilm,
   recommendSession,
   recordFeedback,
+  reopenVotes,
   sessionTonight,
 } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
@@ -322,7 +323,17 @@ test(
     await send('iara', [b])
     expect((await read({ presente: 'iara' }))?.allYes).toBeUndefined()
 
+    // Both said yes to b: the match closes the Votos on it (#1511).
     await send('bruno', [a, b])
+    expect((await read({ presente: 'iara' }))?.allYes).toBeUndefined()
+    expect((await read({ presente: 'iara' }))?.tonight).toMatchObject({
+      film: b,
+      confirmed: true,
+      match: true,
+    })
+
+    // A Dono undid it: Todos toparam shows.
+    await fixture.ok(reopenVotes({ session }), {}, AS)
     expect((await read({ presente: 'iara' }))?.allYes).toEqual([b])
     expect((await read({ presente: 'bruno' }, 'bruno'))?.allYes).toEqual([b])
 
