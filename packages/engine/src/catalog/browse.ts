@@ -13,7 +13,7 @@
 // the page also names the people the search finds.
 
 import { Effect } from 'effect'
-import { cachedRead } from '../runtime/ResultCache.ts'
+import { cachedRead, type ResultCache } from '../runtime/ResultCache.ts'
 import { resolvePerson } from '../people/people.ts'
 import { readMoods } from '../recommendation/moods.ts'
 import { Environment } from '../runtime/Environment.ts'
@@ -58,9 +58,24 @@ import {
 import { displayTitleSql } from './title.ts'
 import { titleClause } from './search.ts'
 import { browsePeople, type BrowsePerson } from './browse-people.ts'
+import { predictedOn } from './predicted.ts'
 
-export const BROWSE_SORTS = ['votes', 'rating', 'year', 'title'] as const
+export const BROWSE_SORTS = [
+  'votes',
+  'rating',
+  'year',
+  'oldest',
+  'shortest',
+  'longest',
+  'title',
+  'predicted',
+] as const
 export type BrowseSort = (typeof BROWSE_SORTS)[number]
+
+/** The "Nota prevista" order (#1543) ranks only this many of the most
+ * voted films that pass the filters: a prediction per film is the
+ * Recomendação's work, not a column to sort on. */
+export const PREDICTED_AMONG = 500
 
 /** Films a page when the request names no limit, and the most it may. */
 export const BROWSE_LIMIT = 24
@@ -125,8 +140,11 @@ export interface BrowseRequest extends ShelfRequest {
    * film out. */
   readonly include?: ListFilter
   readonly exclude?: ListFilter
-  /** `votes` (the default) and `rating` and `year` go from the highest,
-   * `title` alphabetically. */
+  /** `votes` (the default), `rating`, `year`, `longest` and `predicted`
+   * go from the highest, `oldest`, `shortest` and `title` from the lowest;
+   * a film with no value goes last. `predicted` is the Pessoa's Nota
+   * prevista (`person`, else the logged-in Dono), among the
+   * `PREDICTED_AMONG` most voted films that pass the filters (#1543). */
   readonly sort?: BrowseSort
   /** 1 to `BROWSE_LIMIT_MAX`. */
   readonly limit?: number
@@ -147,6 +165,8 @@ export interface BrowseFilm {
   readonly votes: number
   /** Its IMDb genres, in Portuguese, in the IMDb's order. */
   readonly genres: ReadonlyArray<string>
+  /** Under the `predicted` order: her Nota prevista, null with none. */
+  readonly predicted?: number | null
 }
 
 export interface BrowsePage {
@@ -163,6 +183,9 @@ export interface BrowsePage {
   /** With a title query of 2 letters or more (#1477): up to 6 people the
    * Catálogo search finds for it, each with their main role. */
   readonly people?: ReadonlyArray<BrowsePerson>
+  /** Under the `predicted` order (#1543): how many of the most voted films
+   * that pass the filters it ranked, at most `PREDICTED_AMONG`. */
+  readonly predicted?: { readonly among: number }
 }
 
 export interface BrowseOption {
@@ -185,13 +208,20 @@ export interface BrowseOptions extends ShelfOptions {
   readonly services: ReadonlyArray<BrowseService>
 }
 
-/** The sort key of each order, never null, and its direction. */
+/** The sort key of each SQL order, never null (a film with no value
+ * last), and its direction. */
 const SORT_KEY: Readonly<
-  Record<BrowseSort, { readonly key: string; readonly desc: boolean }>
+  Record<
+    Exclude<BrowseSort, 'predicted'>,
+    { readonly key: string; readonly desc: boolean }
+  >
 > = {
   votes: { key: 'f.votos', desc: true },
   rating: { key: 'coalesce(f.nota_imdb, -1)', desc: true },
   year: { key: 'coalesce(f.ano, -1)', desc: true },
+  oldest: { key: 'coalesce(f.ano, 99999)', desc: false },
+  shortest: { key: 'coalesce(f.duracao_min, 99999)', desc: false },
+  longest: { key: 'coalesce(f.duracao_min, -1)', desc: true },
   title: { key: 'f.chave_titulo', desc: false },
 }
 
@@ -344,11 +374,17 @@ interface Row {
   readonly id: string
   readonly position: Position
   readonly row: SqlRow
+  /** Under the `predicted` order, her Nota prevista. */
+  readonly predicted?: number | null
 }
 
 /** The filtered films in the order, after `after`, up to `n`. */
 const rowsAfter =
-  (sort: BrowseSort, where: ReadonlyArray<string>, params: Params) =>
+  (
+    sort: Exclude<BrowseSort, 'predicted'>,
+    where: ReadonlyArray<string>,
+    params: Params,
+  ) =>
   (after: Position | null, n: number) => {
     const { key, desc } = SORT_KEY[sort]
     const page = [...where]
@@ -380,6 +416,10 @@ const rowsAfter =
 
 type Params = ReadonlyArray<string | number>
 
+/** The SQL order of a sort that has one; `predicted` never reaches it. */
+const sortKeyed = (sort: BrowseSort): Exclude<BrowseSort, 'predicted'> =>
+  sort === 'predicted' ? 'votes' : sort
+
 /** The page's films, with their IMDb genres. */
 const filmsOf = (rows: ReadonlyArray<Row>) =>
   Effect.gen(function* () {
@@ -388,7 +428,7 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
       ids.length === 0
         ? new Map<string, string[]>()
         : yield* (yield* Sqlite).read((db) => imdbGenresOf(db, ids))
-    return rows.map(({ id, row }): BrowseFilm => ({
+    return rows.map(({ id, row, predicted }): BrowseFilm => ({
       id,
       title: text(row, 'titulo'),
       year: numOrNull(row, 'ano'),
@@ -396,6 +436,7 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
       rating: numOrNull(row, 'nota_imdb'),
       votes: num(row, 'votos'),
       genres: genres.get(id) ?? [],
+      ...(predicted !== undefined && { predicted }),
     }))
   })
 
@@ -414,9 +455,71 @@ const countOf = (where: ReadonlyArray<string>, params: Params) =>
 const positionOf = (cursor: Cursor | null): Position | null =>
   cursor === null ? null : { key: cursor[1], id: cursor[2] }
 
+/** The `predicted` order (#1543): the `PREDICTED_AMONG` most voted films
+ * that pass the filters, by her Nota prevista, the highest first, a film
+ * with none last; a tie keeps the votes' order. The place in that list is
+ * the sort key. */
+const predictedRows = (
+  where: ReadonlyArray<string>,
+  params: Params,
+  viewer: string,
+) =>
+  Effect.gen(function* () {
+    const top = yield* rowsAfter('votes', where, params)(null, PREDICTED_AMONG)
+    const predicted = yield* (yield* Sqlite).read((db) =>
+      predictedOn(
+        db,
+        viewer,
+        top.map((row) => row.id),
+      ),
+    )
+    const value = (row: Row) => predicted.get(row.id) ?? null
+    const ranked = top
+      .map((row, place) => ({ row, place, p: value(row) }))
+      .sort((a, b) =>
+        a.p === b.p
+          ? a.place - b.place
+          : a.p === null
+            ? 1
+            : b.p === null
+              ? -1
+              : b.p - a.p || a.place - b.place,
+      )
+      .map(({ row, p }, place): Row => ({
+        ...row,
+        position: { key: place, id: row.id },
+        predicted: p,
+      }))
+    return { ranked, among: top.length }
+  })
+
+/** The `predicted` order's films, ranked once for every page of the same
+ * filters and viewer (the cache of results, #890), and its fetch. */
+const predictedPager = (
+  where: ReadonlyArray<string>,
+  params: Params,
+  viewer: string,
+) =>
+  Effect.gen(function* () {
+    const { ranked, among } = yield* cachedRead(
+      'browsePredicted',
+      { where, params, viewer },
+      { perViewer: true },
+      predictedRows(where, params, viewer),
+    )
+    const fetch = (after: Position | null, n: number) => {
+      const from = after === null ? 0 : Number(after.key) + 1
+      return Effect.succeed(ranked.slice(from, from + n))
+    }
+    return { fetch, among }
+  })
+
 /** How a page of one order is fetched and its cursor written. */
 interface Pager {
-  readonly fetch: ReturnType<typeof rowsAfter>
+  readonly fetch: (
+    after: Position | null,
+    n: number,
+  ) => Effect.Effect<Row[], EngineError | SqliteError, Sqlite>
   readonly cursorOf: (at: Position, looked?: number) => string
   readonly limit: number
   readonly after: Cursor | null
@@ -545,14 +648,22 @@ const computeBrowseCatalog = (
 ): Effect.Effect<
   BrowsePage,
   EngineError | SqliteError,
-  Sqlite | DataStore | Environment | Tmdb | Run
+  Sqlite | DataStore | Environment | Tmdb | Run | ResultCache
 > =>
   Effect.gen(function* () {
     const { sort, limit, after } = yield* checked(request)
     const { where, params, services } = yield* whereOf(request)
     const total = yield* countOf(where, params)
+    const ranked =
+      sort === 'predicted'
+        ? yield* predictedPager(
+            where,
+            params,
+            (yield* resolvePerson(request.person ?? 'dono')).slug,
+          )
+        : null
     const pager: Pager = {
-      fetch: rowsAfter(sort, where, params),
+      fetch: ranked?.fetch ?? rowsAfter(sortKeyed(sort), where, params),
       cursorOf: (at, looked) =>
         encodeCursor(
           looked === undefined
@@ -562,7 +673,10 @@ const computeBrowseCatalog = (
       limit,
       after,
     }
-    const people = yield* peopleOf(request.q)
+    const people = {
+      ...(yield* peopleOf(request.q)),
+      ...(ranked !== null && { predicted: { among: ranked.among } }),
+    }
     if (services === null)
       return { ...(yield* plainPage(pager)), total, ...people }
     const page = (yield* streamingOn)
@@ -681,7 +795,8 @@ export const browseCatalog = (request: BrowseRequest) =>
       perViewer:
         request.person !== undefined ||
         request.seen !== undefined ||
-        request.onWatchlist === true,
+        request.onWatchlist === true ||
+        request.sort === 'predicted',
     },
     computeBrowseCatalog(request),
   )

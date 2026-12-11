@@ -15,8 +15,8 @@ export const VOTES = {
    * the heart only for Sim and the eye with a check for Já vi, so no
    * stranger reads a "vi" as a like. */
   rule: {
-    /** What a não does, under the Ordem. Starts with "Um": a sentence
-     * that starts with "Não" read as a negation (#967, #1037). */
+    /** What a não does. Starts with "Um": a sentence that starts with
+     * "Não" read as a negation (#967, #1037). */
     noDoes: 'Um não já tira o filme da noite, pra todo mundo.',
   },
   /** Her own line on the guest's sheet, in place of "sem fato" (#1100). */
@@ -61,7 +61,7 @@ export const VOTES = {
     /** The rule, said on the last step. Starts with "Um", as the old
      * legend did (#967). */
     ruleText:
-      'Um não tira o filme da noite para todo mundo; um sim põe o filme na sua ordem.',
+      'Um não tira o filme da noite para todo mundo. Quando todos dão sim ao mesmo filme, deu match.',
     next: 'Próximo',
     start: 'Começar',
     skip: 'Pular',
@@ -109,7 +109,7 @@ export const VOTES = {
     ].join(' · '),
   recap: 'Toque em outro voto pra mudar antes de enviar.',
   /** Mudar votos: the recap opens on her earlier Votos (#340). */
-  kept: 'Seus votos de antes estão marcados e valem até você enviar os novos. Mude o que quiser aqui.',
+  kept: 'Seus votos de antes estão marcados. Mude o que quiser e envie.',
   /** What a screen reader hears after the last card. The count is the
    * recap's own line, never said twice (#1043). */
   end: 'Fim dos filmes. Revise e envie.',
@@ -121,34 +121,6 @@ export const VOTES = {
   leaving: (titles: readonly string[]) =>
     `Vai sair da noite: ${titles.join(', ')}.`,
   send: 'Enviar votos',
-  /** The recap's way to the Ordem (#379), with two or more sins. */
-  rankStart: 'Pôr em ordem',
-  /** The page's title over the Ordem. */
-  rankPage: 'Sua ordem',
-  rankHint: {
-    touch:
-      'Toque nas setas ou arraste pela alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
-    keys: 'Use as setas, ou ↑ ↓ na alça: o primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
-    /** Before the JavaScript, when nothing drags (#1238). */
-    plain:
-      'O primeiro é o que você mais quer. Se não quiser mexer, é só enviar.',
-  },
-  rankList: 'Sua ordem',
-  /** What a screen reader hears on her Ordem, in place of the recap's
-   * count (#967). */
-  rankSaid: 'Agora, a sua ordem.',
-  /** The handle's name, with where the film is now. */
-  rankMove: (title: string, n: number, total: number) =>
-    `Mover ${title}, ${n}º de ${total}`,
-  /** The step buttons beside the handle (#1298). */
-  rankUp: (title: string) => `Subir ${title}`,
-  rankDown: (title: string) => `Descer ${title}`,
-  /** What a screen reader hears after a move. */
-  rankMoved: (title: string, n: number, total: number) =>
-    `${title}: ${n}º de ${total}`,
-  /** The sheet's não from the Ordem: the swipe's não. */
-  rankNo: 'Não, tira da noite',
-  rankBack: 'Voltar aos votos',
   sending: 'Enviando votos…',
   restart: 'Recomeçar',
   /** Recomeçar asks first: it erases every answer on the screen. */
@@ -157,6 +129,11 @@ export const VOTES = {
   restartYes: 'Apagar e recomeçar',
   restartNo: 'Manter',
   sent: 'Votos enviados',
+  /** Her next round, right after she sent one (#1529, #1530). */
+  nextRound:
+    'Seus votos contaram. Mais uma rodada: primeiro os filmes a que os outros deram sim.',
+  /** Her round had no sim: more films, in the same turn. */
+  moreFilms: 'Nenhum sim ainda: mais filmes. Dê pelo menos um sim.',
   /** The title over a failure she cannot fix. */
   stuck: {
     falha: 'Seus votos não foram contados',
@@ -180,6 +157,7 @@ export const VOTES = {
     atualizada: 'Pronto, seus votos contaram e a lista da noite já mudou.',
     /** The line under the list names what her não took out (pass 5 F3). */
     regerada: 'Pronto, seus votos contaram e a lista da noite foi refeita.',
+    mais: 'Nenhum sim ainda: mais filmes para você.',
   },
   refusals: {
     regerar: (owner: string | null) =>

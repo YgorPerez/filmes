@@ -3,7 +3,14 @@
 // Deserto Branco coming, Ventania outside the Catálogo. Read only.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { expect, loginAsBruno, openVia, snap, test } from './support'
+import {
+  expect,
+  loginAsBruno,
+  openVia,
+  reactHydrated,
+  snap,
+  test,
+} from './support'
 
 test('Lançamentos: from Explorar to a release’s film page', async ({
   page,
@@ -23,7 +30,19 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
   ).toBeVisible()
   await snap(page, info, 'lancamentos')
 
-  await page.getByRole('link', { name: 'Nota prevista' }).click()
+  // The order is in the Ordenar button of the filter row (#1543).
+  const order = page
+    .locator('details > summary')
+    .filter({ hasText: 'Ordenar: Data' })
+  const byPredicted = page
+    .getByRole('list', { name: 'Ordenar' })
+    .getByRole('link', { name: 'Nota prevista' })
+  await reactHydrated(order)
+  await expect(async () => {
+    if (!(await byPredicted.isVisible())) await order.click()
+    await expect(byPredicted).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await byPredicted.click()
   await expect(page).toHaveURL(/\/lancamentos\?ordem=nota$/)
   await snap(page, info, 'lancamentos-nota')
 

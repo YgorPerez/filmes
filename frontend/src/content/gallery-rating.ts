@@ -7,7 +7,7 @@
 // `nota.<tt…>` for a Nota of 1 to 10, `visto.<tt…>` for "Vi, sem nota".
 // It is Explorar in rating mode (#1508): the same search, quick filters,
 // shelves and order, and a shelf of its own, the Sagas (`sagas=sim`), that
-// opens "Já vi a saga inteira" in place of the grid. Client-safe.
+// opens the Sagas picker in place of the grid. Client-safe.
 
 import {
   GALLERY_AGE_RATINGS,

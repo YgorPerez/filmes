@@ -2,7 +2,8 @@
 // or producer's films in the Catálogo, one list per role, newest first.
 // For whoever looks, her Nota and Já visto on each film, and her elo weight
 // of Como o app escolhe on the name's roles (#1300) and what she said of the
-// name, read only.
+// name, read only. Since #1536, the person's photo, birth and first lines
+// of her biography from TMDB, which are not Fatos.
 
 import { Effect } from 'effect'
 import { cachedRead } from '../runtime/ResultCache.ts'
@@ -24,7 +25,13 @@ import {
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
+import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
+import type { TmdbPerson } from '../sources/TmdbPerson.ts'
+import type { Run } from '../runtime/Run.ts'
 import { titlesOfRow } from './title.ts'
+
+/** What TMDB says of the name (#1536). */
+export type NamePerson = TmdbPerson
 
 export interface NamePageRequest {
   /** The name's Wikidata id (Q...). */
@@ -96,6 +103,11 @@ export interface NamePage {
   /** Only the roles the name has, in `NAME_ROLES` order. */
   readonly roles: ReadonlyArray<NameRoleFilms>
   readonly viewer: NamePageViewer | null
+  /** Her photo, birth and short biography from TMDB (#1536); null when
+   * TMDB does not know her, has none of them, or is out. */
+  readonly person: NamePerson | null
+  /** TMDB's credit when `person` came from it. */
+  readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
 }
 
 const FILMS_SQL = `
@@ -203,7 +215,7 @@ const computeNamePage = (
 ): Effect.Effect<
   NamePage,
   EngineError | SqliteError,
-  Sqlite | Environment | DataStore
+  Sqlite | Environment | DataStore | Tmdb | Run
 > =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
@@ -211,7 +223,7 @@ const computeNamePage = (
       request.viewer === undefined
         ? new Map<string, number>()
         : yield* linkFactors(request.viewer)
-    return yield* sqlite.read((db) =>
+    const page = yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const entity = yield* db.get(
           'SELECT rotulo FROM entidades WHERE id = ?',
@@ -224,6 +236,10 @@ const computeNamePage = (
             'unknown_target',
             `${request.id} não está no Catálogo`,
           )
+        const imdb = yield* db.get(
+          'SELECT imdb FROM atores_imdb WHERE item = ? ORDER BY imdb LIMIT 1',
+          request.id,
+        )
         return {
           id: request.id,
           name: text(entity, 'rotulo'),
@@ -232,9 +248,25 @@ const computeNamePage = (
             request.viewer === undefined
               ? null
               : yield* viewerOf(db, request.id, request.viewer, roles, factors),
+          imdb: imdb === undefined ? null : text(imdb, 'imdb'),
         }
       }),
     )
+    const { imdb, ...rest } = page
+    const found = yield* (yield* Tmdb).person({ imdb, wikidata: request.id })
+    const person =
+      found === null ||
+      (found.photo === null &&
+        found.birthday === null &&
+        found.placeOfBirth === null &&
+        found.biography === null)
+        ? null
+        : found
+    return {
+      ...rest,
+      person,
+      attributions: person === null ? [] : [TMDB_ATTRIBUTION],
+    }
   })
 
 /** The page of a name, from the cache of results when the data did not

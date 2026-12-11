@@ -1,5 +1,5 @@
 // Explorar, the Galeria (#556, #1478), over the build and the fixture's 120
-// films, as Bruno: a genre and "Não vi" from the chip menus narrow it and go
+// films, as Bruno: a genre from the chip menus and "Não vi" narrow it and go
 // into the address, the grid grows as
 // it scrolls and draws only the rows near the screen (#894), and a poster
 // opens the film's page. The filters also work without the JavaScript. The rating mode (#569) and the poster's
@@ -119,7 +119,12 @@ test(
     // The chip menus (#1478): each choice applies at once.
     await pick(page, 'Gênero', 'Drama')
     await expect(page).toHaveURL(/[?&]genero=Drama$/)
-    await pick(page, 'Já vi', 'Não vi')
+    // Já vi is the toggle triplo, right in the row (#1543).
+    const unseen = page
+      .getByRole('group', { name: 'Já vi' })
+      .getByRole('link', { name: 'Não vi', exact: true })
+    await reactHydrated(unseen)
+    await unseen.click()
     await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
     await snap(page, info, 'galeria-filtros')
     await expect(
@@ -624,7 +629,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
     page.getByText('Mais 20 notas e a gente começa a acertar'),
   ).toBeVisible()
   // The Sagas are a shelf of the page (#1508), not a block on top.
-  await expect(section(page, 'Já vi a saga inteira')).toHaveCount(0)
+  await expect(section(page, 'Viu uma saga? Marque de uma vez')).toHaveCount(0)
   await page
     .getByRole('navigation', { name: 'Destaques' })
     .getByRole('link', { name: 'Sagas' })
@@ -632,7 +637,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await expect(page).toHaveURL(
     new RegExp(`/galeria/avaliar\\?pessoa=${slug}&sagas=sim$`),
   )
-  const picker = section(page, 'Já vi a saga inteira')
+  const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',
   })
@@ -655,8 +660,8 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
   await expect(sheet).toBeHidden()
   await expect(
-    page.getByRole('status').filter({ hasText: 'da Trilogia do Cais' }),
-  ).toHaveText('2 filmes da Trilogia do Cais marcados')
+    page.getByRole('status').filter({ hasText: 'de Trilogia do Cais' }),
+  ).toHaveText('2 filmes de Trilogia do Cais marcados como vistos.')
   await expect(
     page.getByText('Mais 19 notas e a gente começa a acertar'),
   ).toBeVisible()

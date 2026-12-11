@@ -22,7 +22,6 @@ import type { RatingModeView } from '#/platform/gallery-rating'
 import { BringTaste } from './bring-taste'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
-import { GallerySortMenu } from './gallery-quick-filters'
 import { GalleryShelves } from './gallery-shelves'
 import { GalleryTitleSearch } from './gallery-title-search'
 import { GALLERY } from './gallery.copy'
@@ -78,7 +77,7 @@ import { RatingStrip } from './rating-strip'
 // for another Pessoa, opens a form that writes hers (#1280). Dar notas
 // is this page (#1508): Explorar in rating mode, with its title search,
 // shelves, quick filters and order, every link to this page. Its own
-// shelf, Sagas, opens "Já vi a saga inteira" (`sagas`, the SagaPicker) in
+// shelf, Sagas, opens the Sagas picker (`sagas`, the SagaPicker) in
 // place of the grid; any other filter or shelf goes back to the grid.
 
 type Film = GalleryView['films'][number]
@@ -747,9 +746,6 @@ function RatingPage({
         sagas
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <GallerySortMenu search={filters} go={go} hrefOf={hrefFor(keep)} />
-          </div>
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}
             state={state}

@@ -48,6 +48,7 @@ export {
   BROWSE_LIMIT,
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
+  PREDICTED_AMONG,
   RELEASE_YEARS,
   type ReleaseYear,
   browseCatalog,
@@ -86,6 +87,8 @@ export {
 export { filmCovers, type CoversRequest } from './catalog/covers.ts'
 export {
   releases,
+  RELEASE_MIN_PREDICTED,
+  TMDB_GENRES,
   RELEASES_AFTER,
   RELEASES_BEFORE,
   type Release,
@@ -155,6 +158,7 @@ export {
   namePage,
   type NameFilm,
   type NamePage,
+  type NamePerson,
   type NamePageRequest,
   type NamePageViewer,
   type NameRole,
@@ -385,9 +389,7 @@ export {
 } from './sessions/delete.ts'
 export { sessionOrder } from './sessions/order.ts'
 export {
-  appPick,
   currentVersion,
-  engineOrder,
   filmsInBody,
   fullLine,
   isOpen,
@@ -625,14 +627,21 @@ export {
 } from './households/collection.ts'
 export {
   castVotes,
+  matchAmong,
   matchWaitsOn,
+  mostYes,
+  nextDeck,
+  turnDone,
+  turnSize,
   votedBy,
+  votingRanOut,
   latestVotes,
-  latestRanking,
   newSinceVote,
   sessionVoters,
   type CastVotes,
   type CastVotesRequest,
+  type DealtFilm,
+  type TurnAnswers,
   type VoteValue,
 } from './sessions/votes.ts'
 export { dueNotifications } from './notifications/due.ts'
@@ -1519,6 +1528,7 @@ export {
   type SeedGridRequest,
   type SeedTileOrigin,
   type SeedTile,
+  warmSeedGrids,
 } from './recommendation/seed-grid.ts'
 export {
   canSee,

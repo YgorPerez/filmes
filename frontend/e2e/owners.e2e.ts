@@ -178,7 +178,8 @@ test('a Dono among the Presentes, not the opener, votes, calls and nominates (#1
   await loginAs(page, 'vera@example.org')
   await page.goto(`/sessoes/${id}`)
 
-  // Votar takes her to the swipe as herself, not as Bruno.
+  // Votar opens the same-phone turns (#1530); its address, the way in
+  // without JavaScript, is the swipe as herself, not as Bruno.
   const vote = page.getByRole('link', { name: 'Votar', exact: true })
   await expect(vote).toHaveAttribute('href', /presente=vera(&|$)/u)
   // The Link para os Presentes, with its QR and code.
@@ -233,7 +234,8 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
   await vera.close()
 })
 
-const SKIP_TASTE = 'Pular: Meu gosto'
+// The first visit's step is "Traga o seu gosto" (#1512, #1560).
+const SKIP_TASTE = 'Pular: Traga o seu gosto'
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })

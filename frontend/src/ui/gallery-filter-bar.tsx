@@ -29,7 +29,11 @@ import { Icon } from './ds/icons'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
 import { GalleryOfferFilters } from './gallery-offer-filters'
-import { GalleryQuickFilters, type HrefOf } from './gallery-quick-filters'
+import {
+  GalleryQuickFilters,
+  GallerySortMenu,
+  type HrefOf,
+} from './gallery-quick-filters'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
@@ -425,8 +429,9 @@ export type GalleryFilterBarProps = {
    * module's function, so the count is not asked again each render. */
   countOf?: (draft: GallerySearch) => GallerySearch
   noun?: { one: string; many: string; none?: string }
-  /** Explorar's bar (#1478): the five quick chips and Mais filtros, which
-   * opens the sheet in the middle with everything else. */
+  /** Explorar's bar (#1478): the five quick chips, Mais filtros, which
+   * opens the sheet in the middle with everything else, and Ordenar
+   * (#1543). */
   quick?: boolean
   /** The address of a quick chip's choice: the rating mode's (#1508). */
   hrefOf?: HrefOf
@@ -497,6 +502,7 @@ export function GalleryFilterBar({
           marks={marks}
         />
         {plain}
+        <GallerySortMenu search={search} hrefOf={hrefOf} />
       </QuickRow>
     )
   }
@@ -517,6 +523,11 @@ export function GalleryFilterBar({
                   marks={marks}
                 />
                 <MoreFilters on={moreOn(search)} onOpen={open} />
+                <GallerySortMenu
+                  search={search}
+                  go={onSearch}
+                  hrefOf={hrefOf}
+                />
               </QuickRow>
             )
           : undefined

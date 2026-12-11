@@ -13,9 +13,12 @@ import { GALLERY } from './gallery.copy'
 import { closeOnOutside } from './kit/dismiss'
 import { listGroups } from './list-filter-groups'
 import { ServiceLogo } from './service-logo'
+import { TriToggle } from './tri-toggle'
 
 // Explorar's five most used filters (#1478): Gênero, Década, Nota mínima,
-// Onde assistir and Já vi, each a chip that opens a small menu under it.
+// Onde assistir, each a chip that opens a small menu under it, and Já vi,
+// the toggle triplo right in the row (#1543: Tanto faz · Já vi · Não vi,
+// one tap, no menu).
 // Every choice is a link to the Galeria with it (a list value turned on or
 // off, a minimum, a mark), so the menus work before the JavaScript; with
 // it (`go`), a tap stays on the page and closes the menu. A chip with its
@@ -34,11 +37,11 @@ const QUICK_MENUS = 'explorar-filtros'
 /** The minimums the Nota menu offers. */
 const RATINGS = [6, 7, 7.5, 8, 8.5]
 
-type Choice = {
+export type Choice<S = GallerySearch> = {
   readonly key: string
   readonly label: string
   readonly on: boolean
-  readonly next: GallerySearch
+  readonly next: S
   /** A service's logo before its name. */
   readonly logo?: { name: string; logo: string | null }
   /** What the chip says with this one on, when not its label. */
@@ -146,7 +149,7 @@ const seenChoices = (search: GallerySearch): Choice[] =>
 
 /** What a chip says: its name, or what is on (a single value's own
  * words, a list's value after the name, or how many). */
-function chipWords(name: string, on: readonly Choice[], single: boolean) {
+function chipWords<S>(name: string, on: readonly Choice<S>[], single: boolean) {
   const [first] = on
   if (first === undefined) return name
   if (single) return first.chip ?? first.label
@@ -154,35 +157,33 @@ function chipWords(name: string, on: readonly Choice[], single: boolean) {
   return `${name} · ${on.length}`
 }
 
-type QuickMenuProps = {
+type QuickMenuProps<S> = {
   name: string
-  choices: readonly Choice[]
+  choices: readonly Choice<S>[]
   /** One value at a time: the first choice is "any". */
   single: boolean
-  go?: (next: GallerySearch) => void
+  go?: (next: S) => void
   /** A line under the choices (the services' source). */
   foot?: ReactNode
   words?: string
-  hrefOf?: HrefOf
+  hrefOf?: (next: S) => string
 }
 
 /** One chip and its menu. A `single` menu's first choice ("Todos",
  * "Tanto faz") is the filter off, so it never counts as on. `words` in
- * place of the chip's own, as plain text (the order, "Ordenar: Mais
- * votados"), with the menu at the right on a wide screen. */
-function QuickMenu({
+ * place of the chip's own (the order, "Ordenar: Mais votados"). */
+export function QuickMenu<S = GallerySearch>({
   name,
   choices,
   single,
   go,
   foot,
   words,
-  hrefOf = galleryHref,
-}: QuickMenuProps) {
+  hrefOf = galleryHref as (next: S) => string,
+}: QuickMenuProps<S>) {
   const details = useRef<HTMLDetailsElement | null>(null)
   const on = choices.filter((c, i) => c.on && !(single && i === 0))
   if (choices.length === 0) return null
-  const text = words !== undefined
   return (
     <details
       ref={(element) => {
@@ -194,14 +195,10 @@ function QuickMenu({
     >
       <summary
         className={cx(
-          'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-sm text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
-          text
-            ? 'px-1 text-fg hover:text-brand-ink'
-            : 'border-(length:--border-width-stroke) px-3',
-          !text &&
-            (on.length > 0
-              ? 'border-brand-ink bg-brand-tint text-brand-ink'
-              : 'border-line-strong bg-raised text-fg hover:border-fg'),
+          'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
+          on.length > 0
+            ? 'border-brand-ink bg-brand-tint text-brand-ink'
+            : 'border-line-strong bg-raised text-fg hover:border-fg',
         )}
       >
         <span className="max-w-[24ch] truncate">
@@ -213,12 +210,7 @@ function QuickMenu({
           className="transition-transform duration-(--duration-state) group-open:rotate-180"
         />
       </summary>
-      <div
-        className={cx(
-          'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
-          text ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
-        )}
-      >
+      <div className="absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:left-0 min-[560px]:w-72">
         <ul aria-label={name} className="flex flex-col">
           {choices.map((choice) => (
             <li key={choice.key}>
@@ -308,20 +300,44 @@ export function GalleryQuickFilters({
           hrefOf={hrefOf}
         />
       )}
-      {marks && (
-        <QuickMenu
-          name={GALLERY.seenYes}
-          choices={seenChoices(search)}
-          single
-          go={go}
-          hrefOf={hrefOf}
-        />
-      )}
+      {marks && <SeenToggle search={search} go={go} hrefOf={hrefOf} />}
     </>
   )
 }
 
-/** "Ordenar: Mais votados" beside the count (#1478): a menu of links. */
+/** Já vi as the toggle triplo (#1543). */
+function SeenToggle({
+  search,
+  go,
+  hrefOf = galleryHref,
+}: {
+  search: GallerySearch
+  go?: (next: GallerySearch) => void
+  hrefOf?: HrefOf
+}) {
+  const choices = seenChoices(search)
+  return (
+    <TriToggle
+      label={GALLERY.seenYes}
+      options={choices.map((choice) => ({
+        key: choice.key,
+        label: choice.label,
+        href: hrefOf(choice.next),
+        current: choice.on,
+      }))}
+      go={
+        go &&
+        ((key) => {
+          const choice = choices.find((c) => c.key === key)
+          if (choice) go(choice.next)
+        })
+      }
+    />
+  )
+}
+
+/** "Ordenar: Mais votados", a button in the filter row (#1543): a menu of
+ * links, on the velvet's tint when the order is not the first. */
 export function GallerySortMenu({
   search,
   go,

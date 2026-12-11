@@ -3,7 +3,7 @@ import { cx } from './ds/cx'
 import { coverWordStyle } from './ds/cover-title'
 import { TmdbImage, type ImageLoad } from './kit/tmdb-image'
 import { echoes } from './billboard-request'
-import { ANNOTATION, APP_PICK, EARLIER_ADDITIONS } from './session-marks.copy'
+import { ANNOTATION, EARLIER_ADDITIONS } from './session-marks.copy'
 
 // The marks of the Hoje screens in the Sala de cinema (#991, DESIGN.md),
 // with the props of the Locadora's kit pieces they replace there (the
@@ -80,15 +80,6 @@ export function NewSticker({ className = '' }: { className?: string }) {
   return (
     <Sticker kind="new" className={className}>
       {NEW_STICKER}
-    </Sticker>
-  )
-}
-
-/** The seal on the film the engine would have put first (#1001). */
-export function AppPickSeal({ className = '' }: { className?: string }) {
-  return (
-    <Sticker kind="pick" className={className}>
-      {APP_PICK.seal}
     </Sticker>
   )
 }
