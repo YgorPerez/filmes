@@ -41,7 +41,7 @@ import { ADJUST_IDS, presentOf, requestOf } from './request-summary'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { MoodStep } from './mood-step'
 import { Kind } from './request-choices'
-import { OnlyOurs } from './only-ours'
+import { OnlyOurs, oursOpen } from './only-ours'
 import { PresentChild } from './present-child'
 import { SessionSeenAndRating } from './session-seen-and-rating'
 import { youngestPresent } from './youngest-present'
@@ -500,9 +500,16 @@ function FirstSteps({
         title={steps.onde.title}
         lead={steps.onde.lead}
       >
-        <OnlyOurs choice={page.ours} asked={asked.onlyOurs} sendHousehold />
-        <FilterGroups filters={filters} ids={['services']} />
-        <OfferTypes asked={asked} />
+        <OnlyOurs
+          choice={page.ours}
+          asked={asked.onlyOurs}
+          open={oursOpen(filters, asked)}
+          sendHousehold
+          onAny={() => filters.clear(['services'])}
+        >
+          <FilterGroups filters={filters} ids={['services']} />
+          <OfferTypes asked={asked} />
+        </OnlyOurs>
       </StepScreen>
     </>
   )

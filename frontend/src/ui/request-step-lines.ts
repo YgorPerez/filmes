@@ -132,7 +132,7 @@ function whereOf(data: FormData, context: StepContext): string[] {
   const streaming = filtersIn(data, ['services'], context)
   const { offers } = galleryParts(data)
   const extra = offers === null ? [] : [offers]
-  if (!data.has('so-o-que-temos')) return [...streaming, ...extra]
+  if (data.get('so-o-que-temos') !== 'sim') return [...streaming, ...extra]
   const chosen = data.getAll('servico').map(Number)
   const names =
     context.householdServices ??

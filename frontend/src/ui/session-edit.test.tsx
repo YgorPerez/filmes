@@ -105,7 +105,7 @@ it('sends the Casa’s services with Só o que temos, on as the Session asked', 
     />,
   )
   expect(
-    screen.getByRole('checkbox', { name: 'Só o que temos', hidden: true }),
+    screen.getByRole('radio', { name: 'Só o que temos', hidden: true }),
   ).toHaveProperty('checked', true)
   expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
   const sent = [

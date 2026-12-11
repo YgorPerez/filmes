@@ -103,7 +103,7 @@ import { TagPicker } from './tag-picker'
 import { TAG_PICKER } from './tag-picker.copy'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
-import { OnlyOurs } from './only-ours'
+import { OnlyOurs, oursOpen } from './only-ours'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -953,9 +953,15 @@ function MiddleSteps({ form, state }: StepsProps) {
         title={steps.onde.title}
         lead={steps.onde.lead}
       >
-        <OnlyOurs choice={oursOf(options, asked)} asked={asked.onlyOurs} />
-        <FilterGroups filters={filters} ids={['services']} />
-        <OfferTypes asked={asked} />
+        <OnlyOurs
+          choice={oursOf(options, asked)}
+          asked={asked.onlyOurs}
+          open={oursOpen(filters, asked)}
+          onAny={() => filters.clear(['services'])}
+        >
+          <FilterGroups filters={filters} ids={['services']} />
+          <OfferTypes asked={asked} />
+        </OnlyOurs>
       </StepScreen>
       <StepScreen
         id="limites"

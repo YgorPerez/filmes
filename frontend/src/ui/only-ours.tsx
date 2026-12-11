@@ -1,17 +1,23 @@
+import { useRef, useState, type ReactNode } from 'react'
 import type { OnlyOursChoice, ServiceChoice } from '#/platform/only-ours'
-import { Option } from './kit/option'
+import type { FilterState } from './ds/filter-state'
+import { Segmented } from './ds/segmented'
+import { useHydrated } from './kit/fetch-form'
 import { ONLY_OURS } from './only-ours.copy'
 import { asHeld } from './service-ids'
 import { ServiceLogo } from './service-logo'
 
-// Só o que temos (#500) on Nova Sessão and on the edit form: a chip
-// (`so-o-que-temos`) among the Restrições. With a Casa that has Serviços,
-// the line under it names them and they are what the Session asks for:
-// Nova Sessão leaves them to the engine, which takes the Casa's when the
-// Session opens; the edit form sends them (`servico`, hidden). With no
-// such Casa, the chip opens a picker of the most common services of
-// Brazil, for this Session only: CSS shows it while the chip is on, so it
-// works before the JavaScript.
+// Só o que temos (#500) on Nova Sessão and on the edit form: the Onde
+// step opens on a two-way choice, "Tanto faz | Só o que temos" (#1581),
+// Tanto faz picked unless the request already asks Só o que temos (a
+// Casa's Padrões, a draft). The radios are `so-o-que-temos`, `sim` or
+// `nao`. With a Casa that has Serviços, the line under it names them and
+// they are what the Session asks for: Nova Sessão leaves them to the
+// engine, which takes the Casa's when the Session opens; the edit form
+// sends them (`servico`, hidden). With no such Casa, a picker of the most
+// common services of Brazil, for this Session only. What hangs on Só o que
+// temos (the line or the picker, and the step's other services and offer
+// types) shows only with it, by CSS, so it works before the JavaScript.
 
 /** How many of TMDB's list the picker shows: the most common. */
 const COMMON_SERVICES = 12
@@ -77,7 +83,7 @@ function Picker({
 }) {
   const services = pickable(offered, chosen)
   return (
-    <fieldset className="hidden flex-col gap-sm group-has-[[name=so-o-que-temos]:checked]/ours:flex">
+    <fieldset className="flex flex-col gap-sm">
       <legend className="sr-only">{ONLY_OURS.picker}</legend>
       <p className="text-meta text-ink-2">{ONLY_OURS.pickLead}</p>
       {services.length === 0 ? (
@@ -100,47 +106,95 @@ function Picker({
   )
 }
 
-/** The chip, and under it the Casa's services or the picker. `asked` is
- * Só o que temos as the form starts with it (on when present);
- * `sendHousehold` posts the Casa's services with the chip. */
+/** The two radios' values: `sim` is Só o que temos. */
+const ONLY_OURS_ON = 'sim'
+type Choice = 'nao' | typeof ONLY_OURS_ON
+
+/** Whether the Onde step opens on Só o que temos for what the request
+ * filters already: a service in or out, an offer type. */
+export const oursOpen = (
+  filters: { readonly state: FilterState },
+  asked: { readonly filters?: { readonly offerTypes?: readonly unknown[] } },
+) =>
+  filters.state.services !== undefined ||
+  (asked.filters?.offerTypes?.length ?? 0) > 0
+
+/** "Tanto faz | Só o que temos", and under Só o que temos the Casa's
+ * services or the picker, then `children` (the step's services and offer
+ * types). `asked` is Só o que temos as the form starts with it (on when
+ * present), `open` starts it on Só o que temos for another reason (a
+ * service already filtered); `sendHousehold` posts the Casa's services
+ * with it. Back on Tanto faz, the offer types hidden under it go off and
+ * `onAny` takes the rest out, so nothing hidden posts. */
 export function OnlyOurs({
   choice,
   asked,
+  open = false,
   sendHousehold = false,
+  onAny,
+  children,
 }: {
   choice: OnlyOursChoice
   asked?: { readonly services?: readonly number[] }
+  open?: boolean
   sendHousehold?: boolean
+  onAny?: () => void
+  children?: ReactNode
 }) {
   const { household } = choice
+  const box = useRef<HTMLDivElement>(null)
+  const live = useHydrated()
+  const [chosen, setChosen] = useState<Choice>(
+    asked !== undefined || open ? ONLY_OURS_ON : 'nao',
+  )
+  const pick = (next: Choice) => {
+    setChosen(next)
+    if (next === ONLY_OURS_ON) return
+    for (const offer of box.current?.querySelectorAll<HTMLInputElement>(
+      'input[name="oferta"]:checked',
+    ) ?? [])
+      offer.click()
+    onAny?.()
+  }
   return (
-    <div className="group/ours flex flex-col gap-sm">
-      <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-        <Option name="so-o-que-temos" defaultChecked={asked !== undefined}>
-          {ONLY_OURS.chip}
-        </Option>
-        {household && (
-          <span className="text-meta text-ink-2">
-            {ONLY_OURS.fromHousehold(
-              household.services.map(nameOf),
-              household.name,
-            )}
-          </span>
+    <div ref={box} className="group/ours flex flex-col gap-lg">
+      <Segmented
+        label={ONLY_OURS.where}
+        name="so-o-que-temos"
+        options={[
+          { value: 'nao', label: ONLY_OURS.any },
+          { value: ONLY_OURS_ON, label: ONLY_OURS.chip },
+        ]}
+        value={chosen}
+        onChange={pick}
+      />
+      <div
+        hidden={live && chosen !== ONLY_OURS_ON}
+        className="hidden flex-col gap-lg group-has-[[name=so-o-que-temos][value=sim]:checked]/ours:flex"
+      >
+        {household ? (
+          <>
+            <p className="text-meta text-ink-2">
+              {ONLY_OURS.fromHousehold(
+                household.services.map(nameOf),
+                household.name,
+              )}
+            </p>
+            {sendHousehold &&
+              household.services.map((service) => (
+                <input
+                  key={service.id}
+                  type="hidden"
+                  name="servico"
+                  value={service.id}
+                />
+              ))}
+          </>
+        ) : (
+          <Picker offered={choice.offered} chosen={new Set(asked?.services)} />
         )}
+        {children}
       </div>
-      {household ? (
-        sendHousehold &&
-        household.services.map((service) => (
-          <input
-            key={service.id}
-            type="hidden"
-            name="servico"
-            value={service.id}
-          />
-        ))
-      ) : (
-        <Picker offered={choice.offered} chosen={new Set(asked?.services)} />
-      )}
     </div>
   )
 }
