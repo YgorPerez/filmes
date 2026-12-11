@@ -6,15 +6,17 @@ export const SAGA_PICKER = {
   // come marked and she unmarks what she did not see (#1559).
   title: 'Viu uma saga? Marque de uma vez',
   lead: (name = 'você') =>
-    `Toque numa saga: os filmes dela abrem marcados como vistos, e você desmarca os que ${name} não viu.`,
+    `Toque numa saga: os filmes dela vêm marcados como vistos. Desmarque os que ${name} não viu.`,
   films: (count: number) => (count === 1 ? '1 filme' : `${count} filmes`),
   /** A cover's name for the screen reader. */
   open: (label: string, count: number) =>
     `${label}, ${count === 1 ? '1 filme' : `${count} filmes`}`,
   search: 'Buscar uma saga pelo nome',
-  searchHint: 'como Harry Potter ou O Senhor dos Anéis',
+  /** In the field, as Explorar's: the label is for the screen reader. */
+  searchPlaceholder: 'Buscar uma saga, como Harry Potter',
+  /** Only without the script: with it, the field searches as she types
+   * (#1653). */
   searchButton: 'Buscar',
-  searching: 'Buscando…',
   short: 'Escreva pelo menos 2 letras.',
   none: (query: string) => `Nenhuma saga com “${query}”.`,
   famous: 'Ver as mais conhecidas',

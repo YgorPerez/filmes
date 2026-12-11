@@ -93,6 +93,23 @@ export const Search: Story = {
   },
 }
 
+/** The field searches as she types, without Enter (#1653). */
+export const AsSheTypes: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const field = canvas.getByRole('searchbox', { name: /Buscar uma saga/u })
+    await userEvent.type(field, 'cais')
+    await expect(
+      await canvas.findByRole('button', {
+        name: COPY.open('Trilogia do Cais', 4),
+      }),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('button', { name: COPY.open('Universo Estelar', 2) }),
+    ).toBeNull()
+  },
+}
+
 /** While the covers come, and when they could not be read. */
 export const Loading: Story = { args: { sagas: null, loading: true } }
 
