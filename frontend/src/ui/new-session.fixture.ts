@@ -77,7 +77,7 @@ export const notice = () => {
 /** The queries over every step of the flow (#1531): each screen is in
  * the form at once, the ones not shown hidden, so a role query looks in
  * the hidden ones too. */
-export const sheet = () => {
+const sheet = () => {
   const all = within(document.body)
   return new Proxy(all, {
     get(target, key: string) {

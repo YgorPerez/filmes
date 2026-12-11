@@ -26,12 +26,15 @@ export const Route = createFileRoute('/_owner/lancamentos')({
 function ReleasesRoute() {
   const { page, arrivals } = Route.useLoaderData()
   const navigate = Route.useNavigate()
+  const go = (next: ReleasesSearch) => {
+    void navigate({ search: next })
+  }
   return (
     <Releases
       page={page}
       search={Route.useSearch()}
       arrivals={arrivals}
-      go={(next) => void navigate({ search: next })}
+      onSearch={go}
     />
   )
 }

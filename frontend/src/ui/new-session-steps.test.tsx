@@ -61,7 +61,9 @@ describe('the twelve steps (#1531)', () => {
       cleanup()
     }
   })
+})
 
+describe('the twelve steps, the filters and the Painel (#1531)', () => {
   it('asks the Galeria’s filters in their steps, and posts them as the list filters', async () => {
     const { user, form } = show()
     await goTo(user, 'onde')

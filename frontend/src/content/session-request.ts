@@ -265,8 +265,9 @@ function galleryFiltersOf(
   form: FormData,
   state: ListState,
 ): Pick<ListFilters, 'offerTypes' | 'topRated' | 'maxAgeRating'> {
+  const asked = new Set(form.getAll('oferta'))
   const offers = (Object.keys(SESSION_OFFERS) as SessionOffer[]).filter(
-    (offer) => form.getAll('oferta').includes(offer),
+    (offer) => asked.has(offer),
   )
   const service = Object.keys(state.services ?? {}).length > 0
   const plain =

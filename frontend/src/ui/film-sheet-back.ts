@@ -8,8 +8,6 @@
 // throws or is missing keeps nothing, and Back shows the screen alone.
 // Code, not a piece.
 
-import type { MouseEvent } from 'react'
-
 const KEY = 'filmes-ficha-volta'
 
 /** How long a kept sheet waits for Back. */
@@ -36,7 +34,7 @@ function storage(): Storage | null {
 }
 
 /** Keeps `kept` for Back to this address. */
-export function keepSheet(kept: KeptSheet) {
+function keepSheet(kept: KeptSheet) {
   try {
     storage()?.setItem(
       KEY,
@@ -83,23 +81,29 @@ export function takeSheet(film?: string): KeptSheet | null {
   return kept
 }
 
-/** The `onClickCapture` of a sheet's body: a plain click on a name's link
+/** A ref for a sheet's body: a plain click on a name's link inside it
  * keeps the sheet (`kept()`) for Back. A click for a new tab leaves this
- * screen as it is. */
-export function onNameClick(kept: () => KeptSheet) {
-  return (event: MouseEvent<HTMLElement>) => {
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return
-    const target = event.target as Element | null
-    const link = target?.closest?.('a[href]')
-    const href = link?.getAttribute('href') ?? ''
-    if (!href.startsWith('/nome/') || link?.getAttribute('target')) return
-    keepSheet(kept())
+ * screen as it is. A native listener in the capture phase, so the link's
+ * own click goes on as before. */
+export function nameClicks(kept: () => KeptSheet) {
+  return (node: HTMLElement | null) => {
+    if (node === null) return
+    const listen = (event: MouseEvent) => {
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return
+      const target = event.target as Element | null
+      const link = target?.closest?.('a[href]')
+      const href = link?.getAttribute('href') ?? ''
+      if (!href.startsWith('/nome/') || link?.getAttribute('target')) return
+      keepSheet(kept())
+    }
+    node.addEventListener('click', listen, true)
+    return () => node.removeEventListener('click', listen, true)
   }
 }

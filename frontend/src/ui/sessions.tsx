@@ -36,6 +36,7 @@ import { Dropped, LegendKey } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { usePageBody } from './kit/page-body'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
 import { buttonVariants } from './session-actions'
@@ -428,6 +429,7 @@ function SessionHead({
 }) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
+  const body = usePageBody()
   const router = useRouter({ warn: false })
   const close = () => setLayer(null)
   return (
@@ -459,6 +461,7 @@ function SessionHead({
         />
       )}
       {layer === 'nominate' &&
+        body !== null &&
         createPortal(
           <Suspense fallback={null}>
             <NominateSheet
@@ -470,7 +473,7 @@ function SessionHead({
               }}
             />
           </Suspense>,
-          document.body,
+          body,
         )}
     </header>
   )
@@ -714,8 +717,6 @@ const drawable = (page: CartazPage) =>
  * key, last. */
 function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
   const s = page.session
-  const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
-  const edit = canEditAttendees && s.open ? sessionEditPath(s.id) : null
   return (
     <ul className="flex flex-col">
       {invitable(page) && page.sessionLink && (
@@ -735,6 +736,29 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
           </a>
         </li>
       )}
+      <EditRows page={page} />
+      <NightRows page={page} onClose={onClose} onNominate={onNominate} />
+      <li>
+        <a
+          href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
+          className={MENU_ROW}
+        >
+          <Icon name="chart" />
+          {SESSIONS.session.groupStats}
+        </a>
+      </li>
+    </ul>
+  )
+}
+
+/** The ⋯'s rows for a Dono who was there: Editar Presentes, Editar o
+ * pedido with the Painel's line, and Desfazer o filme de hoje. */
+function EditRows({ page }: { page: CartazPage }) {
+  const s = page.session
+  const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
+  const edit = canEditAttendees && s.open ? sessionEditPath(s.id) : null
+  return (
+    <>
       {canEditAttendees && (
         <li>
           <a
@@ -769,6 +793,18 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
           </form>
         </li>
       )}
+    </>
+  )
+}
+
+/** The ⋯'s rows for the night still open: Indicar and Surpreenda-me. */
+function NightRows({
+  page,
+  onClose,
+  onNominate,
+}: Pick<MenuProps, 'page' | 'onClose' | 'onNominate'>) {
+  return (
+    <>
       {page.nominateLink && !isConfirmed(page.billboard) && (
         <li>
           {/* Not Contar como foi's film (#1037). */}
@@ -779,19 +815,10 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
       )}
       {drawable(page) && (
         <li>
-          <SurpriseRow page={sessionPath(s.id)} onClose={onClose} />
+          <SurpriseRow page={sessionPath(page.session.id)} onClose={onClose} />
         </li>
       )}
-      <li>
-        <a
-          href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
-          className={MENU_ROW}
-        >
-          <Icon name="chart" />
-          {SESSIONS.session.groupStats}
-        </a>
-      </li>
-    </ul>
+    </>
   )
 }
 

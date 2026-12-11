@@ -49,11 +49,11 @@ const listChoices = (
   key: 'genero' | 'onde',
   values: ReadonlyArray<{ value: string; label: string }>,
 ): Choice<ReleasesSearch>[] => {
-  const on = listOf(search[key])
+  const on = new Set(listOf(search[key]))
   return values.map(({ value, label }) => ({
     key: value,
     label,
-    on: on.includes(value),
+    on: on.has(value),
     next: toggled(search, key, value),
   }))
 }

@@ -142,31 +142,7 @@ function ReleasesBody({
         </p>
       )}
       {page.items.length === 0 && filtered(search) ? (
-        <EmptyState
-          icon="filter"
-          title={RELEASES.filteredEmpty}
-          action={
-            <a
-              href={
-                search.ordem === undefined
-                  ? RELEASES_PATH
-                  : `${RELEASES_PATH}?ordem=nota`
-              }
-              onClick={
-                go &&
-                ((event) => {
-                  event.preventDefault()
-                  go(search.ordem === undefined ? {} : { ordem: search.ordem })
-                })
-              }
-              className={buttonClass({ variant: 'secondary' })}
-            >
-              {RELEASES.clearFilters}
-            </a>
-          }
-        >
-          {RELEASES.filteredEmptyHint}
-        </EmptyState>
+        <FilteredEmpty search={search} go={go} />
       ) : (
         <>
           <ReleaseSection section="now" items={now} year={year} />
@@ -177,17 +153,54 @@ function ReleasesBody({
   )
 }
 
+/** No film passed the filters: "Tirar os filtros" keeps the order. */
+function FilteredEmpty({
+  search,
+  go,
+}: {
+  search: ReleasesSearch
+  go?: (next: ReleasesSearch) => void
+}) {
+  return (
+    <EmptyState
+      icon="filter"
+      title={RELEASES.filteredEmpty}
+      action={
+        <a
+          href={
+            search.ordem === undefined
+              ? RELEASES_PATH
+              : `${RELEASES_PATH}?ordem=nota`
+          }
+          onClick={
+            go &&
+            ((event) => {
+              event.preventDefault()
+              go(search.ordem === undefined ? {} : { ordem: search.ordem })
+            })
+          }
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {RELEASES.clearFilters}
+        </a>
+      }
+    >
+      {RELEASES.filteredEmptyHint}
+    </EmptyState>
+  )
+}
+
 export function Releases({
   page,
   search = {},
-  go,
+  onSearch,
   arrivals = false,
 }: {
   page: ReleasesPage | null
   /** The order and the filters of the address (#1543). */
   search?: ReleasesSearch
   /** With the JavaScript, goes to the page of `next` in place. */
-  go?: (next: ReleasesSearch) => void
+  onSearch?: (next: ReleasesSearch) => void
   /** Explorar's Chegou tab: one of her Casas has Serviços (#1478). */
   arrivals?: boolean
 }) {
@@ -207,7 +220,7 @@ export function Releases({
             </EmptyState>
           </div>
         ) : (
-          <ReleasesBody page={page} search={search} go={go} />
+          <ReleasesBody page={page} search={search} go={onSearch} />
         )}
       </main>
     </div>

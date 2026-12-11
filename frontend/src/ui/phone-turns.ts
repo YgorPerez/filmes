@@ -159,7 +159,8 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   const person = t.person
   const turns = { ...t, answers: [...t.answers, vote] }
   const others = here(t).filter((p) => p !== person)
-  if (vote === 'yes' && others.every((p) => film.yes.includes(p)))
+  const yes = new Set(film.yes)
+  if (vote === 'yes' && others.every((p) => yes.has(p)))
     return {
       turns: { ...turns, screen: 'match', film },
       post: postOf(turns),

@@ -16,12 +16,3 @@ const slot = globalThis as typeof globalThis & { [SLOT]?: Press }
 export function setRealKeyboard(press: Press) {
   slot[SLOT] = press
 }
-
-/** ArrowRight on the range, as the keyboard moves it one step. */
-export async function pressArrowRight(range: HTMLInputElement) {
-  range.focus()
-  const press = slot[SLOT]
-  if (press) return press('{ArrowRight}')
-  range.stepUp()
-  range.dispatchEvent(new Event('input', { bubbles: true }))
-}

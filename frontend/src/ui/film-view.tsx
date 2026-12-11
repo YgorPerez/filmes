@@ -15,12 +15,8 @@ import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { shortDate } from './dates'
 import { ownSourceText } from './source-text'
-import {
-  declaredOf,
-  FilmActions,
-  FilmActionStatus,
-  FilmLinks,
-} from './film-actions'
+import { declaredOf } from './film-declared'
+import { FilmActions, FilmActionStatus, FilmLinks } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
 import {
   fichaOf,

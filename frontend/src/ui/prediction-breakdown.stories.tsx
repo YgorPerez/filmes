@@ -3,7 +3,7 @@
 // name opens it.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { Predicted } from './billboard-card'
+import { Predicted } from './billboard-evidence'
 import {
   ExplainedPredicted,
   PredictionBreakdownPanel,

@@ -102,7 +102,7 @@ export function saveVoting(session: string, saved: unknown) {
 
 /** Calls `change` whenever the turns of `session` start or stop being
  * kept; gives what stops listening. */
-export function onSavedVoting(session: string, change: () => void) {
+function onSavedVoting(session: string, change: () => void) {
   const listen = (event: Event) => {
     if ((event as CustomEvent<unknown>).detail === session) change()
   }
