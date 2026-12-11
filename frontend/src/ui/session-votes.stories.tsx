@@ -143,14 +143,17 @@ export const OwnerSheet: Story = {
     await userEvent.click(canvas.getByRole('button', { name: VOTES.more }))
     const page = within(canvasElement.ownerDocument.body)
     // The sheet over the deck, which is a dialog too.
-    await expect(
-      page.getByRole('dialog', { name: FILM_PAGE.sheetTitle.film }),
-    ).toBeVisible()
+    const sheet = page.getByRole('dialog', { name: FILM_PAGE.sheetTitle.film })
+    await expect(sheet).toBeVisible()
     // The whole film page (#1534), and a tab per Presente.
     await expect(
-      await page.findByRole('heading', { name: OWNER_DECK.films[0]?.title }),
+      await within(sheet).findByRole('heading', {
+        name: OWNER_DECK.films[0]?.title,
+      }),
     ).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'Iara' })).toBeInTheDocument()
+    await expect(
+      within(sheet).getByRole('tab', { name: 'Iara' }),
+    ).toBeInTheDocument()
   },
 }
 

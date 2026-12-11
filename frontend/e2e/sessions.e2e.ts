@@ -1368,20 +1368,21 @@ async function voteYesNoYes(
 
   // A tap on the full-screen card opens its full sheet (#377). The first
   // tap can land before the deck hydrates, so tap until the sheet opens.
-  // The sheet, named by its film; the deck under it is a dialog too.
-  const sheet = participant.getByRole('dialog', { name: first })
+  // The sheet is the film's whole page (#1534), named "Filme"; the deck
+  // under it is a dialog too.
+  const sheet = participant.getByRole('dialog', { name: 'Filme' })
   await expect(async () => {
     if ((await sheet.count()) === 0)
       await participant
-        .getByRole('article')
+        .getByRole('article', { name: first })
         .click({ position: { x: 24, y: 260 } })
     await expect(sheet.getByRole('heading', { name: first })).toBeVisible({
       timeout: 1000,
     })
   }).toPass()
   await expect(
-    sheet.getByRole('link', { name: /IMDb.* votos$/u }),
-  ).toBeVisible()
+    sheet.getByRole('link', { name: 'Abrir no IMDb' }),
+  ).toBeAttached()
   await snap(participant, info, 'sessao-votar-ficha')
   // Scrolled to its end, where Nunca mais is, the X is still in view
   // (#1342), and the sheet leaves room above it on a phone.
@@ -1581,7 +1582,7 @@ test(
       await participant
         .getByRole('button', { name: 'Mais sobre o filme' })
         .click()
-      const sheet = participant.getByRole('dialog', { name: title })
+      const sheet = participant.getByRole('dialog', { name: 'Filme' })
       await expect(participant.locator('iframe')).toHaveCount(0)
       await sheet
         .getByRole('button', { name: `Ver o trailer de ${title}` })

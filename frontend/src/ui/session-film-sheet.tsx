@@ -23,6 +23,7 @@ import { filmViewQuery, type FilmViewData } from './film-view-query'
 import { useFilmAnswer } from './film-view-sheet'
 import { PostAnswers } from './kit/post-form'
 import { SESSION_SHEET } from './session-film-sheet.copy'
+import { TrailerPlayer } from './kit/trailer-player'
 
 // The film's sheet opened from a Session (#1534): the whole film page, the
 // same `FilmView` as `/filme/<id>` and the Galeria's sheet, never weaker
@@ -128,9 +129,19 @@ export function SessionFilmSheetView({
   const shown = page !== null && page !== 'unknown' ? page.kind : kind
   const ready = page !== null && page !== 'unknown'
   useOpenOn(section, ready)
-  const top = actions ? (
-    <div className="flex flex-col gap-md">{actions}</div>
-  ) : null
+  // The trailer plays in place, as the swipe's sheet had it (#636); the
+  // page keeps its link out, among the film elsewhere.
+  const film = ready ? page : null
+  const trailer = film?.trailer ?? null
+  const top =
+    actions || trailer ? (
+      <div className="flex flex-col gap-md">
+        {actions}
+        {film && trailer && (
+          <TrailerPlayer trailer={trailer} title={film.title} />
+        )}
+      </div>
+    ) : null
   const people = <PresentesSection film={id} presentes={presentes} />
   return (
     <Sheet
