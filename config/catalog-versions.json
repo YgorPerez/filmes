@@ -22,486 +22,128 @@
       "url": "https://files.grouplens.org/datasets/movielens/ml-latest.zip"
     },
     "model-tags.jsonl.gz": {
-      "bytes": 223158,
-      "date": "2026-11-28",
-      "sha256": "de7eb744320a247800eae5c02ed7abfdf671d8bf134f469af74b9e9151669f2c",
+      "bytes": 247086,
+      "date": "2026-12-11",
+      "sha256": "d4216363ecb2a966f4367cc8517185a5006c338634476eee739268fb37be75ef",
       "source": "Claude Code",
       "url": "https://github.com/YgorPerez/filmes/blob/master/config/model-tags.jsonl"
     },
     "title.akas.tsv.gz": {
-      "bytes": 526686680,
-      "date": "2026-12-06",
-      "sha256": "72a4735b3a6a0ba8b6d3aa69089861b4a7fb722fcf8bd85faaa1ea6db677fc60",
+      "bytes": 527551595,
+      "date": "2026-12-10",
+      "sha256": "dc1a9a5559a0dda4570fde6c41a3d17a5c64a100dc2ae2f5d89c066923e19400",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.akas.tsv.gz"
     },
     "title.basics.tsv.gz": {
-      "bytes": 231743615,
-      "date": "2026-12-07",
-      "sha256": "223f2a3910e63506d634578993d799e113e8796ee2ce0073652dde3cdc1b3300",
+      "bytes": 231954781,
+      "date": "2026-12-10",
+      "sha256": "7a1b766ece6d50b8747e203c62b2f10ce40128f18ed9bd088c3b9c826537d3f7",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.basics.tsv.gz"
     },
     "title.episode.tsv.gz": {
-      "bytes": 55831447,
-      "date": "2026-12-07",
-      "sha256": "844ed3eaf2c21e964407cd7874e64c8110992002c3fb0f120b9951f45dab7dd9",
+      "bytes": 55886122,
+      "date": "2026-12-10",
+      "sha256": "bfdd55825c2e07e7c476f0068954ba88b76e4e1060d2008e573e6303e0a45dd8",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.episode.tsv.gz"
     },
     "title.principals.tsv.gz": {
-      "bytes": 794071961,
-      "date": "2026-12-06",
-      "sha256": "5af4daee137f318f7c15f31cc2f0eee70e12c9190200d2f3eb723d59f52f9ce6",
+      "bytes": 794739514,
+      "date": "2026-12-10",
+      "sha256": "efa2656d5ae0816af9eef5a659ab9833a435be4297dfd2df5051532f2faac59b",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.principals.tsv.gz"
     },
     "title.ratings.tsv.gz": {
-      "bytes": 8795845,
-      "date": "2026-12-06",
-      "sha256": "4cf7702f9bad6716f7d98afbf2d0c0dea7d4beb57d7032a0249f864055feb674",
+      "bytes": 8803396,
+      "date": "2026-12-10",
+      "sha256": "0a0ad7997e6b9e184e27c258e8736ee199c752a9b31850af3b1b8ddef478d5f8",
       "source": "IMDb",
       "url": "https://datasets.imdbws.com/title.ratings.tsv.gz"
     },
-    "wikidata-atores-P345.json.gz": {
-      "bytes": 2342944,
-      "date": "2026-12-07",
-      "sha256": "ec970956b739791a70db920732749406ee4ad442d1a06424e0c648f2c9ded687",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
+    "tmdb-extras.jsonl.gz": {
+      "bytes": 9533161,
+      "date": "2026-12-11",
+      "sha256": "6ee9c4bb776dfd8d6d60b45d4d8e05e04531e29da0b9b8cc0d692b3ae7eb9353",
+      "source": "TMDB",
+      "url": "https://api.themoviedb.org/3/movie"
     },
-    "wikidata-colecao-P12279.json.gz": {
-      "bytes": 12401,
-      "date": "2026-12-07",
-      "sha256": "66bc9aff14474465d7bc394fd10724d99feae6f9dd7cd7ed8785fccd8f5b8fbe",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
+    "tmdb-titulos-pt-br.jsonl.gz": {
+      "bytes": 408440,
+      "date": "2026-12-11",
+      "sha256": "1916fdbae04f22da331d018c6dbdf2dcc3ab5356275228d510012752f3c8f948",
+      "source": "TMDB",
+      "url": "https://api.themoviedb.org/3/find"
     },
-    "wikidata-colecao-P9584.json.gz": {
-      "bytes": 17651,
-      "date": "2026-12-07",
-      "sha256": "559282c1bddea321609a3106648fa9c4d7db9cc117502af0f179f83ced78efbe",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P10994.json.gz": {
-      "bytes": 486,
-      "date": "2026-12-07",
-      "sha256": "6f44b6c94977e8c3796934b60f01eb8b40cddcb2238cdc1c10fbe7475e765c6e",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P11611.json.gz": {
-      "bytes": 312,
-      "date": "2026-12-07",
-      "sha256": "712d4a2ad9513edb2db89db0517958adb6fa464996dbf56e89133b5501bc2f39",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P136.json.gz": {
-      "bytes": 3255486,
-      "date": "2026-12-07",
-      "sha256": "aeb647e9d10014fe8e68c7c63dc3dc74eb8c7e84c1fc109f82ef2cf9c02e9050",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P1411.json.gz": {
-      "bytes": 190099,
-      "date": "2026-12-07",
-      "sha256": "bc97ce22223e3876e672eb990706410a632884f71f6098b925e2db405d2ac5bc",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P144.json.gz": {
-      "bytes": 299992,
-      "date": "2026-12-07",
-      "sha256": "6c28d6e69a9b8dddb1bab0bbee4652032b189ef0dedba77b0efa9140238fa55a",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P162.json.gz": {
-      "bytes": 1082420,
-      "date": "2026-12-07",
-      "sha256": "3506fb105fd0a576d41917e1609c05c18328fd166b1ebf3a2b25d0f7ab1b939f",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P1657.json.gz": {
-      "bytes": 47800,
-      "date": "2026-12-07",
-      "sha256": "7d175174cd604a8870ecf93b3ee323a191e0824a791a48cb66617d7410ca6f3e",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P166.json.gz": {
-      "bytes": 160404,
-      "date": "2026-12-07",
-      "sha256": "f599f8e87dc786c7dd20f8c72c001273f15a396b67efbf56f13d0d09490dada6",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P179.json.gz": {
-      "bytes": 66650,
-      "date": "2026-12-07",
-      "sha256": "b07422d7361580fabb8ba50981a743c37cd298a01688e2844d6bbb6d10d4389b",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P1981.json.gz": {
-      "bytes": 125178,
-      "date": "2026-12-07",
-      "sha256": "31a01e2e850edf09df63d8be9d0ed7acb3c54e41da9559787762e0101145381b",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P2363.json.gz": {
-      "bytes": 40279,
-      "date": "2026-12-07",
-      "sha256": "4b04da4cc25bfe638c795de8dc18f19bfc15fd39dd9381aeb948c9c0e7a3bc35",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P2629.json.gz": {
-      "bytes": 29680,
-      "date": "2026-12-07",
-      "sha256": "df0c7436aab072f2f013f75f3794da4f1be4b5dd84f8093d62bfeb186ca59581",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P2637.json.gz": {
-      "bytes": 39819,
-      "date": "2026-12-07",
-      "sha256": "a995dd1d287fb02e439f237ae366c568f526b8cc383102386b1526be67943726",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P2684.json.gz": {
-      "bytes": 114381,
-      "date": "2026-12-07",
-      "sha256": "26b6de618005bffc33431f8d3f1a001511a70016b1c250dfeb2b8160b8a99996",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P272.json.gz": {
-      "bytes": 772280,
-      "date": "2026-12-07",
-      "sha256": "be4771035457d801a4592116dcfc7086d900c84925bcb29580b963529ada7df7",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P2747.json.gz": {
-      "bytes": 44655,
-      "date": "2026-12-07",
-      "sha256": "000bda00fddfc8358baa0049315993c202dfd62a93afbef9e5b64efaf1855389",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P2756.json.gz": {
-      "bytes": 71351,
-      "date": "2026-12-07",
-      "sha256": "1f2e1019f7c19b6988386c89cef0d0a69dec80d21b38b79670048d41d035bacb",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P2758.json.gz": {
-      "bytes": 175899,
-      "date": "2026-12-07",
-      "sha256": "3a72102f28bfd2c97aa98431d9f4ccfd21319ad5e3a93bed9308901170b30db2",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P3156.json.gz": {
-      "bytes": 25957,
-      "date": "2026-12-07",
-      "sha256": "1786c7f7e4c49f7e8e92d517d914d0e06265bb408c68139cde979ee65d100f62",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P3216.json.gz": {
-      "bytes": 38994,
-      "date": "2026-12-07",
-      "sha256": "33e4a64ac5522f7f452993d6f19eadd20c16da3127a15b781e260a2aeb97ce8d",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P3306.json.gz": {
-      "bytes": 45500,
-      "date": "2026-12-07",
-      "sha256": "500cbc74fed5e9b2baf8d7c2d3a121d6b21bd81a2b00e52b8852cad95bfddb15",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P3402.json.gz": {
-      "bytes": 24419,
-      "date": "2026-12-07",
-      "sha256": "d070bbd00f9d93043064a9c5e935688a94cdfb446bc5cc2e3397975bd43f0bdc",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P3428.json.gz": {
-      "bytes": 9856,
-      "date": "2026-12-07",
-      "sha256": "270e677bf139a5c191d1c61cd78fdeece31f11716890bded6877619bcdcb7c58",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P344.json.gz": {
-      "bytes": 954994,
-      "date": "2026-12-07",
-      "sha256": "49467628bf032230664594a407bb69456f50904f5a7c72bbbf4b2aab1d8c8535",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P364.json.gz": {
-      "bytes": 2183659,
-      "date": "2026-12-07",
-      "sha256": "e9e4e77b4067a5f091c25760b12f59f456c8d952848a5e749d04529897a3ddfc",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P3650.json.gz": {
-      "bytes": 18875,
-      "date": "2026-12-07",
-      "sha256": "972b0531e47a580d31029b54b510a2dfba8697e227ffcd9f030905910de4a891",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P3818.json.gz": {
-      "bytes": 11656,
-      "date": "2026-12-07",
-      "sha256": "5527a30f50fca31fa2cb9e4995ff156832a8d4fe842558cefc91d3536995adf9",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P3834.json.gz": {
-      "bytes": 20686,
-      "date": "2026-12-07",
-      "sha256": "e53e42b33ba8ee7ba8ee7a02dfda95895b3497dcd134ab27f2fcc3709f92bdf1",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P4437.json.gz": {
-      "bytes": 10370,
-      "date": "2026-12-07",
-      "sha256": "982fe1337fa224b28f7330532d61192cb0e770d3bad688f8b912410156bc88e8",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P495.json.gz": {
-      "bytes": 3104815,
-      "date": "2026-12-07",
-      "sha256": "6cb972e1a09f74d4577b0c8dba7d054ea20311433f5e69fce1113a2206cccef2",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P5150.json.gz": {
-      "bytes": 20603,
-      "date": "2026-12-07",
-      "sha256": "068658e15f98f1108f248ae4e6afedcd14bafc7a44990395936d1964aa77b40e",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P5152.json.gz": {
-      "bytes": 2642,
-      "date": "2026-12-07",
-      "sha256": "2988ce88b3f38380ccf3ac14c3bc93d28fe640cb20de332c5fa152dcd0ddf656",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P5201.json.gz": {
-      "bytes": 12505,
-      "date": "2026-12-07",
-      "sha256": "29da296ef19e534303f6e02770c4b5247cce4f05bb6e58519eb25ef27ad8c379",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P57.json.gz": {
-      "bytes": 3435184,
-      "date": "2026-12-07",
-      "sha256": "279f773886d6a2ebc9366358203107545a1e99163b55fbe01ffc6f6ad6d34198",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P58.json.gz": {
-      "bytes": 1865686,
-      "date": "2026-12-07",
-      "sha256": "a1a6e061b54492d92d8c52f695cdca24a1b7653fbaed46d55c8cd34bcba3b070",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P5970.json.gz": {
-      "bytes": 72351,
-      "date": "2026-12-07",
-      "sha256": "659e37de14bc5eb6be0e8b43b893032681cb6388e131a40f0e8cc758248a3dda",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P6452.json.gz": {
-      "bytes": 1595,
-      "date": "2026-12-07",
-      "sha256": "bf6b1bb1dae4441a5e9cbe954b3b0c5b4a292537b9a9b0ec40abae29adbdc5b3",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P6658.json.gz": {
-      "bytes": 17386,
-      "date": "2026-12-07",
-      "sha256": "4dec2af08fe774bdf40e3e0c5bc347650d3405994d8b7d3a7b65c9709950bea5",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P7327.json.gz": {
-      "bytes": 4081,
-      "date": "2026-12-07",
-      "sha256": "66d3b64c118a4ec0d93143d0f56a2485a3d15075e326d65e26b94a62ea35a0cb",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P750.json.gz": {
-      "bytes": 827813,
-      "date": "2026-12-07",
-      "sha256": "136e48a17e9b916991dd773c09f0a8b855596aa886b10afa2fe7de1a99ccbbbf",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P7573.json.gz": {
-      "bytes": 21309,
-      "date": "2026-12-07",
-      "sha256": "08948ab1cbc18eaf7fdc79f396f482fcfc6dac1690d765849447a606d9c3f936",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P840.json.gz": {
-      "bytes": 516235,
-      "date": "2026-12-07",
-      "sha256": "93470b04ff717b870d55d49d7eaaa71118f2db1be80174f82d14e7d95607fc7e",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P86.json.gz": {
-      "bytes": 1079898,
-      "date": "2026-12-07",
-      "sha256": "c63a42fde2867aefb2cabec49eafc31ae1f9a190b11c36874d68d0d93f6afaea",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P8874.json.gz": {
-      "bytes": 3592,
-      "date": "2026-12-07",
-      "sha256": "2263c0dc9a061c2df823bfabdaa56692b5d4c8c32b8177c5eddbf63d69d1cfd3",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P8889.json.gz": {
-      "bytes": 8261,
-      "date": "2026-12-07",
-      "sha256": "700d9193bcbd150c5f540d182743137c748075f89c48e941c29e4ed7fc8d9f93",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P9086.json.gz": {
-      "bytes": 6578,
-      "date": "2026-12-07",
-      "sha256": "b9f43c9673fafdd5123d36105dfb918917258f1d645be4687a089cdf8cb7bf57",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P915.json.gz": {
-      "bytes": 370007,
-      "date": "2026-12-07",
-      "sha256": "43c8f1c2a30a804999cc3cc97bf6b888376eced3e7b72c9bb0904e33af2989cf",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-conteudo-P921.json.gz": {
-      "bytes": 349059,
-      "date": "2026-12-07",
-      "sha256": "227836b5d78d9c4b0e7cc09f3e4b228b3471e38a6c5c55e7afb314677e15a1ec",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-criador-P170.json.gz": {
-      "bytes": 137924,
-      "date": "2026-12-07",
-      "sha256": "8ce49179dc88cdbcb982a338e4dcbffc47b1a5ca1275a5437db54fd2042d4672",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-elenco.json.gz": {
-      "bytes": 10990905,
-      "date": "2026-12-07",
-      "sha256": "2a56fde94375a74453e19341e37a8908a71672f3f84cf6ee05d576240a9604b1",
+    "wikidata-atores.json.gz": {
+      "bytes": 1906116,
+      "date": "2026-12-11",
+      "sha256": "6ffb6a5bbd92b4e841a2143e0eaecb8604c932feb838f4ba12a254e528423dd4",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
-    "wikidata-ids-P345.json.gz": {
-      "bytes": 4272646,
-      "date": "2026-12-07",
-      "sha256": "0f6ac58d68b8493daa6e72660ad9ddfb730150c639f0fdbae8e98a762c43223f",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-ids-P4835.json.gz": {
-      "bytes": 572534,
-      "date": "2026-12-07",
-      "sha256": "55f6d127b9d2620879016619e706d38e83aa59fe3e003e891b4ec388c24f1249",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-ids-P4947.json.gz": {
-      "bytes": 3344153,
-      "date": "2026-12-07",
-      "sha256": "39d1feceb314552f55ea07e5eaab5204cfa2c58efc13c2183f2fc1c1d889f917",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-ids-P4983.json.gz": {
-      "bytes": 623423,
-      "date": "2026-12-07",
-      "sha256": "13a91b7b3ec38fb7c783cdf9490271bff7c50c68901a4decc2abfb16751717b3",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-ids-P577.json.gz": {
-      "bytes": 3964285,
-      "date": "2026-12-07",
-      "sha256": "76380f5295cd04c4b991209099d9e72d1fe171365d2b98e0c88116b123d71910",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-ids-P6127.json.gz": {
-      "bytes": 4899199,
-      "date": "2026-12-07",
-      "sha256": "8950a566773c229d4e5caf75fea3f28d235d75770b9d7b680dac2c5cbd66b07a",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
-    },
-    "wikidata-rotulos.json.gz": {
-      "bytes": 16608199,
-      "date": "2026-12-07",
-      "fallback": "https://query.wikidata.org/sparql",
-      "sha256": "2fe5dd3d66411bcd65a27075994d76acb9355ba5b4da75e806b8eda417c27dba",
-      "source": "QLever e WDQS",
+    "wikidata-colecao.json.gz": {
+      "bytes": 27476,
+      "date": "2026-12-11",
+      "sha256": "bcc5c83ec299bce7e7f4e1d9d524ea39fa464a284cad06469777996ae200fe46",
+      "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
-    "wikidata-series-P31.json.gz": {
-      "bytes": 16994,
-      "date": "2026-12-07",
-      "sha256": "7e265bf926f97f534f3070badd7c4a4d8bd597902f79e2a37f445833bffd0390",
-      "source": "WDQS",
-      "url": "https://query.wikidata.org/sparql"
+    "wikidata-conteudo.json.gz": {
+      "bytes": 20718812,
+      "date": "2026-12-11",
+      "sha256": "c319177fd605af6103334ca514a661e846a963d74fbfdc5b8a7689d7300bbde5",
+      "source": "QLever",
+      "url": "https://qlever.dev/api/wikidata"
+    },
+    "wikidata-criador.json.gz": {
+      "bytes": 121225,
+      "date": "2026-12-11",
+      "sha256": "32a9863c607faa5de5a8d37585663b1c6636d99d7a3f8d9e0e51731d77983a1e",
+      "source": "QLever",
+      "url": "https://qlever.dev/api/wikidata"
+    },
+    "wikidata-elenco.json.gz": {
+      "bytes": 10999423,
+      "date": "2026-12-11",
+      "sha256": "de324cb19bd49b1a19ea6fefc6ca28aa97f2f4fcd3abc0c7034f886b2bc66a78",
+      "source": "QLever",
+      "url": "https://qlever.dev/api/wikidata"
+    },
+    "wikidata-ids.json.gz": {
+      "bytes": 17456968,
+      "date": "2026-12-11",
+      "sha256": "1f1d1511549878d98bb33ae99856fe7e73f20f100b03dd3dd3d6cc4d4047b74f",
+      "source": "QLever",
+      "url": "https://qlever.dev/api/wikidata"
+    },
+    "wikidata-rotulos.json.gz": {
+      "bytes": 16808853,
+      "date": "2026-12-11",
+      "sha256": "b135f1b3ed35af66b1539c4a7041ea40b5767363fda5db79fa466180a9955fa6",
+      "source": "QLever",
+      "url": "https://qlever.dev/api/wikidata"
+    },
+    "wikidata-series.json.gz": {
+      "bytes": 13202,
+      "date": "2026-12-11",
+      "sha256": "6f782e7c998b162c7efc657e4981011b91d02f8572847615269f24390cd6742f",
+      "source": "QLever",
+      "url": "https://qlever.dev/api/wikidata"
     },
     "wikidata-subgeneros.json.gz": {
-      "bytes": 48577,
-      "date": "2026-12-07",
-      "sha256": "286a4b9a2417517e38710fdab8724598d6918e17d139fe0fb78588a17ce22ac5",
+      "bytes": 48683,
+      "date": "2026-12-11",
+      "sha256": "2d340048ef7dda40f669d25859e0456f1e466c5f2469791a547fdf65ccbdc111",
       "source": "QLever",
       "url": "https://qlever.dev/api/wikidata"
     },
     "wikipedia-competicoes.json.gz": {
-      "bytes": 29503,
-      "date": "2026-12-07",
-      "sha256": "9ca9cbd2c1d82d104c9edf8a22f3345763380614c85752200d1eb177e79eeb30",
+      "bytes": 29546,
+      "date": "2026-12-11",
+      "sha256": "6c0744a01921129f5cb615ea9121cbc8cbab544604aafb6a4fe1461db1be3ecf",
       "source": "Wikipedia",
       "url": "https://en.wikipedia.org/w/api.php"
     }
