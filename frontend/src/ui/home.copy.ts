@@ -1,3 +1,4 @@
+import type { ImportSource } from '#/content/imports-search'
 import type { GuideStep } from './setup-steps'
 
 const WEEKDAYS = [
@@ -91,6 +92,28 @@ export const HOME = {
         rate: 'Dar notas',
         ratingMode: 'Avaliar o que já vi',
         import: 'Importar',
+        /** The first visit's step, after her name (#1512). */
+        bring: {
+          title: 'Traga o seu gosto',
+          text: 'Traga as notas e os filmes que você já viu de outro site: cada um entra direto no seu gosto.',
+          sources: {
+            letterboxd: {
+              name: 'Letterboxd',
+              hint: 'o perfil ou o ZIP do export',
+            },
+            trakt: { name: 'Trakt', hint: 'a conta, o perfil ou o ZIP' },
+            imdb: { name: 'IMDb', hint: 'o CSV das suas notas' },
+            netflix: {
+              name: 'Netflix',
+              hint: 'o histórico de um perfil',
+            },
+            tvtime: { name: 'TV Time', hint: 'o backup que você guardou' },
+            simkl: { name: 'Simkl', hint: 'o ZIP do export' },
+            csv: { name: 'Outro CSV', hint: 'uma planilha de qualquer lugar' },
+          } satisfies Record<ImportSource, { name: string; hint: string }>,
+          sourcesLabel: 'De onde trazer',
+          orRate: 'Não usa nenhum desses? Dê nota ao que você já viu.',
+        },
       },
       connector: {
         name: 'Conector no Claude',
@@ -99,7 +122,7 @@ export const HOME = {
       },
     } satisfies Record<
       GuideStep['step'],
-      { name: string; title: string; text: string; [action: string]: string }
+      { name: string; title: string; text: string; [action: string]: unknown }
     >,
     how: [
       'Abra o claude.ai no navegador (ou o app do computador) e vá em Configurações, Conectores.',
