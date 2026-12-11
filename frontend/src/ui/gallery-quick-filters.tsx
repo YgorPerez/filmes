@@ -191,6 +191,9 @@ type QuickMenuProps<S> = {
   foot?: ReactNode
   words?: string
   hrefOf?: (next: S) => string
+  /** From 560px, the menu opens to the chip's left: the chip ends the
+   * line (Ordenar, #1594). */
+  end?: boolean
 }
 
 /** One chip and its menu. A `single` menu's first choice ("Todos",
@@ -204,6 +207,7 @@ export function QuickMenu<S = GallerySearch>({
   foot,
   words,
   hrefOf = galleryHref as (next: S) => string,
+  end = false,
 }: QuickMenuProps<S>) {
   const details = useRef<HTMLDetailsElement | null>(null)
   const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
@@ -234,7 +238,12 @@ export function QuickMenu<S = GallerySearch>({
           className="transition-transform duration-(--duration-state) group-open:rotate-180"
         />
       </summary>
-      <div className="absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:left-0 min-[560px]:w-72">
+      <div
+        className={cx(
+          'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
+          end ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
+        )}
+      >
         <ul aria-label={name} className="flex flex-col">
           {choices.map((choice) => (
             <li key={choice.key}>
@@ -374,10 +383,13 @@ export function GallerySortMenu({
   search,
   go,
   hrefOf,
+  end,
 }: {
   search: GallerySearch
   go?: (next: GallerySearch) => void
   hrefOf?: HrefOf
+  /** It ends its line: the menu opens to its left. */
+  end?: boolean
 }) {
   const now = search.ordem ?? 'votos'
   const { ordem: _o, ...rest } = search
@@ -388,6 +400,7 @@ export function GallerySortMenu({
       words={GALLERY.sortBy(GALLERY.sorts[now])}
       go={go}
       hrefOf={hrefOf}
+      end={end}
       choices={GALLERY_SORTS.map((sort) => ({
         key: sort,
         label: GALLERY.sorts[sort],
