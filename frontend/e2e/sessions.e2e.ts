@@ -253,6 +253,28 @@ test('two decades on the Gênero e época step reach the request (#1506, #1531)'
   )
 })
 
+test('the Gênero e época step counts the films that pass, fewer with a genre (#1634)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'it only reads; one project')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const genero = await toStep(page, 'genero')
+  const line = page.getByText(/^(\d[\d.]* filmes? passam?|Nenhum filme passa)/)
+  const counted = async () => {
+    const said = (await line.textContent()) ?? ''
+    return Number(/^[\d.]+/.exec(said)?.[0].replaceAll('.', '') ?? 0)
+  }
+  await expect(line).toBeVisible()
+  const before = await counted()
+  expect(before).toBeGreaterThan(0)
+
+  await genero.getByRole('button', { name: /^Drama/ }).click()
+
+  await expect.poll(counted).toBeLessThan(before)
+})
+
 test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept (#971)', async ({
   page,
 }, info) => {
