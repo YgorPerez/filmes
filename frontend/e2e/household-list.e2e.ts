@@ -44,10 +44,14 @@ test('a Dono puts a film on the Lista da Casa from the Cartaz and takes it off o
   await loginAsBruno(page)
   await page.goto(`/sessoes/${opened.session.id}`)
 
-  const card = page.getByRole('article').first()
-  // While the Session takes answers, the toggle is in the card's fold
-  // (#934).
-  await card.getByText('Mais sobre o filme e opções').click()
+  // While the Session takes answers, the toggle is in the film sheet that
+  // the card's "Fatos de cada um" opens (#1533).
+  await page
+    .getByRole('article')
+    .first()
+    .getByRole('button', { name: /^Fatos de cada um sobre/ })
+    .click()
+  const card = page.getByRole('dialog', { name: 'Filme' })
   const put = card.getByRole('button', { name: `Pôr na lista de ${name}` })
   await expect(put).toHaveAttribute('aria-pressed', 'false')
   await snap(page, info, 'cartaz-queremos-ver')

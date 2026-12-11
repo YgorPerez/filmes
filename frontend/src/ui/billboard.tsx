@@ -32,17 +32,12 @@ import {
   type Marks,
 } from './billboard-marks'
 import { AskRequest } from './billboard-ask'
-import { ReplyBar, ReplyBox, type Unread } from './billboard-reply'
+import { ReplyBar, type Unread } from './billboard-reply'
 import { askedParts, repeatsLabel } from './billboard-request'
 import { RemovedStrip } from './billboard-removed'
 import { SetupStrip, ShortfallStrip } from './billboard-shortfall'
 import { Dropped, Legend, RedoneToast } from './billboard-top'
 import { focusInToast } from './toast-focus'
-import {
-  BillboardPanel,
-  BillboardPanelSummary,
-  PANEL_ID,
-} from './billboard-panel'
 import { BILLBOARD, titleKind } from './billboard.copy'
 import { BillboardKind, useTitleKind } from './billboard-kind'
 import { ShelfLabel } from './session-marks'
@@ -51,9 +46,10 @@ import { ShelfLabel } from './session-marks'
 // the request on the shelf label, the legend, what left the previous
 // version, a card per film under the title of its Motivo (#183; a Session
 // from before has the cards alone) and, while the Session is open, the
-// reply: the marks on each card; the acrescentar, the Clima chips and
-// Copiar pro chat after the last film; and the bar with what was marked
-// and Enviar, stuck to the bottom while the Cartaz is on screen (#221). It
+// reply: the marks on each card and in its film's sheet, and the bar with
+// what was marked and Enviar, stuck to the bottom while the Cartaz is on
+// screen (#221), once something is marked (#1533). Changing the request is
+// Editar o pedido, in the page's ⋯ (#1533): no acrescentar box here. It
 // renders the engine's `billboardModel` and builds the text
 // `answerBillboard` reads (`billboardText`).
 //
@@ -113,12 +109,6 @@ function useMarks(
     () => (sent ? null : storedMarks(billboard)),
     () => null,
   )
-  // Null on the server and while the page hydrates: not known yet.
-  const canKeep = useSyncExternalStore<boolean | null>(
-    subscribe,
-    () => openStorage() !== null,
-    () => null,
-  )
   const [edited, setEdited] = useState<Marks | null>(null)
   const marks = edited ?? parseMarks(kept, billboard)
 
@@ -131,7 +121,7 @@ function useMarks(
     setEdited(next)
     saveMarks(openStorage(), billboard, next)
   }
-  return { marks, change, canKeep }
+  return { marks, change }
 }
 
 /** The shelf label of the night, with the Painel on its line (`after`),
@@ -160,10 +150,8 @@ export function BillboardRequest({
  * #277). */
 function useReplyMarks(billboard: BillboardModel, sent: boolean) {
   const [message, setMessage] = useState('')
-  const { marks, change, canKeep } = useMarks(billboard, sent, () =>
-    setMessage(''),
-  )
-  return { message, setMessage, marks, change, canKeep }
+  const { marks, change } = useMarks(billboard, sent, () => setMessage(''))
+  return { message, setMessage, marks, change }
 }
 
 /** Enviar posts only a reply: with no mark, the status line says so. */
@@ -189,34 +177,14 @@ function barMarks(billboard: BillboardModel, marks: Marks) {
   }
 }
 
-/** Whether the Painel's fold is open: by the Dono's toggle, or once she
- * moved a slider; the line on top opens it and scrolls to it (#495). */
-function usePanelFold(marks: Marks) {
-  const [open, setOpen] = useState<boolean | null>(null)
-  return {
-    open: open ?? marks.panel !== null,
-    setOpen,
-    show: () => {
-      setOpen(true)
-      document.getElementById(PANEL_ID)?.scrollIntoView?.({ block: 'start' })
-    },
-  }
-}
-
 /** The marks, the text they make and its sending. */
 function useBillboard({ billboard, sent = false, post }: Props) {
-  const { message, setMessage, marks, change, canKeep } = useReplyMarks(
-    billboard,
-    sent,
-  )
+  const { message, setMessage, marks, change } = useReplyMarks(billboard, sent)
   const text = replyText(billboard, marks)
-  const panel = usePanelFold(marks)
   return {
-    panel,
     message,
     marks,
     change,
-    canKeep,
     text,
     submit: submitOf(text, post, setMessage),
   }
@@ -279,21 +247,22 @@ function BillboardBody({
   replying,
 }: Props & { reply: Reply; replying: boolean }) {
   const { marks } = reply
+  // The bar only once something is marked (#1533), or while it has
+  // something to say: a send that runs, a question about the words.
+  const barred =
+    replying &&
+    (hasMarks(reply.text) ||
+      Boolean(post?.sending) ||
+      unread !== undefined ||
+      reply.message !== '')
   const redone = useRedone(billboard, justSent && !redoSaid, since, {
     busy: post?.busy,
     addition: marks.addition,
-    docked: replying,
+    docked: barred,
   })
-  const panelLine = replying && (
-    <BillboardPanelSummary
-      billboard={billboard}
-      marks={marks}
-      onOpen={reply.panel.show}
-    />
-  )
   // What was marked, in a sentence ("1 trocado e 1 já visto"); the Clima
   // apart, in bold.
-  const bar = replying && (
+  const bar = barred && (
     <ReplyBar
       {...barMarks(billboard, marks)}
       message={
@@ -318,12 +287,9 @@ function BillboardBody({
             replying={replying}
             marks={marks}
             change={reply.change}
-            canKeep={reply.canKeep}
-            panel={reply.panel}
             onEditAddition={unread?.change}
           />
         }
-        panel={panelLine}
         after={after}
         request={request}
         legend={legend}
@@ -437,7 +403,6 @@ function PageTop({
   shelf,
   after,
   request,
-  panel,
   legend,
   redone,
 }: {
@@ -449,8 +414,6 @@ function PageTop({
   after: ReactNode
   request: boolean
   legend: boolean
-  /** The Painel's line, while a step is off its default (#495). */
-  panel: ReactNode
 }) {
   return (
     <>
@@ -458,12 +421,10 @@ function PageTop({
           leaves no empty band between two of the page's gaps (#1238). */}
       <div className="flex flex-col gap-xs empty:hidden">
         {/* One row (#934): the films come first on a phone's screen. The
-            Painel is the label's last fact, on its line (#1407). */}
+            Painel's line is in the page's ⋯ (#1533). */}
         {(request || legend) && (
           <div className="flex items-start justify-between gap-md">
-            {request && (
-              <BillboardRequest billboard={billboard} after={panel} />
-            )}
+            {request && <BillboardRequest billboard={billboard} />}
             {legend && (
               <div className="flex shrink-0 items-center gap-sm">
                 <Legend />
@@ -494,20 +455,16 @@ type ShelfProps = {
   replying: boolean
   marks: Marks
   change: (next: Marks) => void
-  canKeep: boolean | null
   onEditAddition?: () => void
-  panel: ReturnType<typeof usePanelFold>
 }
 
-/** The shelf: why it is empty, the Filme escolhido, the cards and, while
- * the Dono replies, the acrescentar and the Climas. */
+/** The shelf: why it is empty, what the Restrições took out, "Nada
+ * agradou?", the Filme escolhido and the cards. */
 function Shelf({
   billboard,
   replying,
   marks,
   change,
-  canKeep,
-  panel,
   onEditAddition,
 }: ShelfProps) {
   const empty = billboard.films.length === 0
@@ -541,29 +498,6 @@ function Shelf({
         marks={marks}
         change={change}
       />
-      {replying && !billboard.askRequest && (
-        <ReplyBox
-          billboard={billboard}
-          marks={marks}
-          kept={canKeep}
-          onAddition={(addition) => {
-            onEditAddition?.()
-            change({ ...marks, addition })
-          }}
-          onMoods={(moods) => change({ ...marks, moods })}
-          panel={
-            billboard.panelSliders.length > 0 && (
-              <BillboardPanel
-                billboard={billboard}
-                marks={marks}
-                open={panel.open}
-                onOpen={panel.setOpen}
-                onPanel={(steps) => change({ ...marks, panel: steps })}
-              />
-            )
-          }
-        />
-      )}
     </>
   )
 }
@@ -631,10 +565,13 @@ type CardsProps = {
  * sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
+  const byId = new Map(billboard.films.map((film) => [film.id, film]))
   const card = (film: Film, shared: readonly BillboardLine[] = []) => (
     <BillboardCard
       key={film.id}
       film={film}
+      // The film's sheet says every line, the section's too (#1533).
+      whole={byId.get(film.id) ?? film}
       people={billboard.attendees}
       first={film.id === billboard.films[0]?.id}
       shared={shared}
@@ -646,7 +583,6 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
     />
   )
   if (!grouped) return <>{billboard.films.map((film) => card(film))}</>
-  const byId = new Map(billboard.films.map((film) => [film.id, film]))
   // Each Motivo's reason: the lines for it its sections share, so a
   // section that comes back ("Também ...") finds the one said above (#346).
   const reasons = new Map<string, BillboardLine[]>()

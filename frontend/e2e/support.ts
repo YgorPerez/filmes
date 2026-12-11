@@ -409,15 +409,38 @@ export async function snap(
     : page.screenshot({ path, fullPage: true }))
 }
 
+/** The head's ⋯ once the page has hydrated: a sheet's button (#1533),
+ * not the `<details>` of the page without JavaScript. */
+export const sessionMenuButton = (page: Page) =>
+  page.locator(
+    'button[aria-haspopup="dialog"][aria-label="Mais ações da Sessão"]',
+  )
+
+/** Opens the Session's ⋯ sheet and gives it (#1533). */
+export async function openSessionMenu(page: Page) {
+  const menu = page.getByRole('dialog', { name: 'Sessão', exact: true })
+  await expect(async () => {
+    if (!(await menu.isVisible())) await sessionMenuButton(page).click()
+    await expect(menu).toBeVisible({ timeout: 2000 })
+  }).toPass()
+  return menu
+}
+
 /** The Link para os Presentes on a Session's Cartaz: in the dialog that
- * the head's "Chamar" opens (#1037, #1509).
- * Gives its address and closes the dialog. Before the page hydrates it is
- * a link to the Link da Sessão itself (#1090), so the button is waited for
- * and the click is tried again until the dialog opens. */
+ * "Chamar", in the head's ⋯ (#1533), opens (#1037, #1509).
+ * Gives its address and closes the dialog. Before the page hydrates the
+ * ⋯ is a menu of links, Chamar one to the Link da Sessão itself (#1090),
+ * so its button is waited for and the click tried again until the dialog
+ * opens. */
 export async function sessionLinkOn(page: Page): Promise<string> {
   const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
   await expect(async () => {
-    await page.getByRole('button', { name: 'Chamar', exact: true }).click()
+    if (!(await dialog.isVisible()))
+      await (
+        await openSessionMenu(page)
+      )
+        .getByRole('button', { name: 'Chamar', exact: true })
+        .click()
     await expect(dialog).toBeVisible({ timeout: 2000 })
   }).toPass()
   const href = await dialog

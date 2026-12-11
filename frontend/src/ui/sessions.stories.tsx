@@ -405,8 +405,8 @@ export const SessionConfirmed: Story = {
 }
 
 /** A Sessão of one (#966): no Votar nor Votos to wait for, and the words
- * in the singular; the quiet "Chamar" lets a guest in by the code
- * (#1037, #1509). */
+ * in the singular; Chamar, in the ⋯ (#1533), lets a guest in by the
+ * code (#1037), and Surpreenda-me draws there too. */
 export const SessionSolo: Story = {
   render: () => (
     <SessionScreen
@@ -429,20 +429,18 @@ export const SessionSolo: Story = {
     await expect(page.queryByText(/Voto/u)).toBeNull()
     await expect(page.queryByText('K7Q2MX')).toBeNull()
     await expect(
-      page.queryByRole('button', { name: 'Compartilhar' }),
-    ).toBeNull()
-    await expect(
       page.queryByRole('link', { name: 'Sugerir com os Votos de agora' }),
     ).toBeNull()
-    // Surpreenda-me still draws for her.
+    await userEvent.click(
+      page.getByRole('button', { name: SESSIONS.session.menu }),
+    )
+    const menu = within(
+      await page.findByRole('dialog', { name: SESSIONS.session.menuTitle }),
+    )
     await expect(
-      page.getByRole('link', { name: 'Surpreenda-me' }),
+      menu.getByRole('link', { name: 'Surpreenda-me' }),
     ).toBeVisible()
-    // One quiet button: no code in sight (#1037).
-    await expect(
-      page.getByRole('button', { name: 'Chamar' }).className,
-    ).toContain('underline')
-    await userEvent.click(page.getByRole('button', { name: 'Chamar' }))
+    await userEvent.click(menu.getByRole('button', { name: 'Chamar' }))
     const dialog = await page.findByRole('dialog', {
       name: 'Entrem pelo celular',
     })
@@ -455,21 +453,27 @@ export const SessionSolo: Story = {
   },
 }
 
-/** A group's way in (#1509): one quiet "Chamar" after the names, which
- * opens the QR, the code and Compartilhar; nothing else of it in the
- * head. */
+/** A group's head (#1533): the date, Votar and the ⋯ only; Chamar, in
+ * the ⋯, opens the QR, the code and Compartilhar. */
 export const SessionInvite: Story = {
   render: () => <SessionScreen page={{ ...PAGE, ...LINKS }} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     const head = within(page.getByRole('banner'))
     await expect(head.queryByText('K7Q2MX')).toBeNull()
+    await expect(head.queryByRole('button', { name: 'Chamar' })).toBeNull()
     await expect(
       head.queryByRole('button', { name: 'Compartilhar' }),
     ).toBeNull()
-    // Indicar sits in the ⋯ menu while the Votos are open.
-    await expect(page.getByText(NOMINATE.invite)).toBeInTheDocument()
-    await userEvent.click(head.getByRole('button', { name: 'Chamar' }))
+    await userEvent.click(
+      head.getByRole('button', { name: SESSIONS.session.menu }),
+    )
+    const menu = within(
+      await page.findByRole('dialog', { name: SESSIONS.session.menuTitle }),
+    )
+    // Indicar sits in the ⋯ while the Votos are open.
+    await expect(menu.getByText(NOMINATE.invite)).toBeVisible()
+    await userEvent.click(menu.getByRole('button', { name: 'Chamar' }))
     const dialog = await page.findByRole('dialog', {
       name: 'Entrem pelo celular',
     })

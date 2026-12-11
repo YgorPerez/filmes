@@ -31,6 +31,7 @@ import {
   makeBrunoAdmin,
   notice,
   openAdjust,
+  openSessionMenu,
   reactHydrated,
   recommendNew,
   section,
@@ -185,7 +186,7 @@ test('a Dono among the Presentes, not the opener, votes, calls and nominates (#1
   // The Link para os Presentes, with its QR and code.
   expect(await sessionLinkOn(page)).toContain(`sessao=${id}`)
   // Indicar um filme is in the ⋯ menu.
-  await page.getByLabel('Mais ações da Sessão').click()
+  await openSessionMenu(page)
   await expect(
     page.getByRole('link', { name: 'Indicar um filme' }),
   ).toBeVisible()
