@@ -466,7 +466,7 @@ function FirstSteps({
         id="clima"
         flow={flow}
         title={steps.clima.title}
-        lead={steps.clima.lead}
+        lead={REQUEST_STEPS.clima.lead(filters.state.moods)}
       >
         <MoodStep
           moods={chipMoods(page.sliders, page.moods)}
@@ -496,17 +496,13 @@ function FirstSteps({
         />
         <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
-      <StepScreen
-        id="onde"
-        flow={flow}
-        title={steps.onde.title}
-        lead={steps.onde.lead}
-      >
+      <StepScreen id="onde" flow={flow} title={steps.onde.title}>
         <OnlyOurs
           choice={page.ours}
           asked={asked.onlyOurs}
           open={oursOpen(filters, asked)}
           sendHousehold
+          listed={filters.services}
           onAny={() => filters.clear(['services'])}
         >
           <FilterGroups filters={filters} ids={['services']} />

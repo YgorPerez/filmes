@@ -1011,7 +1011,7 @@ function MiddleSteps({ form, state }: StepsProps) {
         id="clima"
         flow={flow}
         title={steps.clima.title}
-        lead={steps.clima.lead}
+        lead={REQUEST_STEPS.clima.lead(filters.state.moods)}
       >
         <MoodStep
           moods={chipMoods(options.sliders, options.moods)}
@@ -1033,16 +1033,12 @@ function MiddleSteps({ form, state }: StepsProps) {
         />
         <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
-      <StepScreen
-        id="onde"
-        flow={flow}
-        title={steps.onde.title}
-        lead={steps.onde.lead}
-      >
+      <StepScreen id="onde" flow={flow} title={steps.onde.title}>
         <OnlyOurs
           choice={oursOf(options, asked)}
           asked={asked.onlyOurs}
           open={oursOpen(filters, asked)}
+          listed={filters.services}
           onAny={() => filters.clear(['services'])}
         >
           <FilterGroups filters={filters} ids={['services']} />

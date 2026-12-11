@@ -72,15 +72,21 @@ function Service({
   )
 }
 
-/** The services to mark for this Session, shown while the chip is on. */
+/** The services to mark for this Session, shown while the chip is on.
+ * With TMDB's list closed and nothing asked, it says so, unless the step
+ * lists services of its own below (`listed`, #1645): then it is not
+ * there at all. */
 function Picker({
   offered,
   chosen,
+  listed,
 }: {
   offered: readonly ServiceChoice[] | null
   chosen: ReadonlySet<number>
+  listed: boolean
 }) {
   const services = pickable(offered, chosen)
+  if (services.length === 0 && listed) return null
   return (
     <fieldset className="flex flex-col gap-sm">
       <legend className="sr-only">{ONLY_OURS.picker}</legend>
@@ -109,8 +115,8 @@ function Picker({
 const ONLY_OURS_ON = 'sim'
 type Choice = 'nao' | typeof ONLY_OURS_ON
 
-/** "Tanto faz | Só o que temos", and under Só o que temos the Casa's
- * services or the picker, then `children` (the step's services and offer
+/** "Tanto faz | Só o que temos", and under Só o que temos its lead, the
+ * Casa's services or the picker, then `children` (the step's services and offer
  * types). `asked` is Só o que temos as the form starts with it (on when
  * present), `open` starts it on Só o que temos for another reason (a
  * service already filtered); `sendHousehold` posts the Casa's services
@@ -121,6 +127,7 @@ export function OnlyOurs({
   asked,
   open = false,
   sendHousehold = false,
+  listed = false,
   onAny,
   children,
 }: {
@@ -128,6 +135,9 @@ export function OnlyOurs({
   asked?: { readonly services?: readonly number[] }
   open?: boolean
   sendHousehold?: boolean
+  /** `children` list services of their own: the picker says nothing of a
+   * list that did not open. */
+  listed?: boolean
   onAny?: () => void
   children?: ReactNode
 }) {
@@ -162,6 +172,7 @@ export function OnlyOurs({
         hidden={live && chosen !== ONLY_OURS_ON}
         className="hidden flex-col gap-lg group-has-[[name=so-o-que-temos][value=sim]:checked]/ours:flex"
       >
+        <p className="text-body-m text-pretty text-fg-2">{ONLY_OURS.lead}</p>
         {household ? (
           <>
             <p className="text-meta text-ink-2">
@@ -181,7 +192,11 @@ export function OnlyOurs({
               ))}
           </>
         ) : (
-          <Picker offered={choice.offered} chosen={new Set(asked?.services)} />
+          <Picker
+            offered={choice.offered}
+            chosen={new Set(asked?.services)}
+            listed={listed}
+          />
         )}
         {children}
       </div>
