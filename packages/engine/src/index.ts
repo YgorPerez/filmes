@@ -311,8 +311,8 @@ export {
   withProgram,
   type ProgramSaveInput,
 } from './recommendation/programs.ts'
+export { mergeReadFields } from './reading/merge-fields.ts'
 export {
-  mergeReadFields,
   readRequest,
   REQUEST_READING_MAX_LENGTH,
   type ReadAmbiguity,

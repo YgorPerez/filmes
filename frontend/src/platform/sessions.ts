@@ -45,6 +45,7 @@ import {
   streamingServices,
 } from '@filmes/engine'
 import { field, searchAsked } from '#/content/form-fields'
+import { fillFromHousehold } from '#/content/household-fill'
 import {
   sessionEditBack,
   sessionEditPath,
@@ -680,19 +681,6 @@ async function householdOf(
   }
   return theirs.output.find((h) => h.household === slug) ?? null
 }
-
-/** `draft` with the Casa's members as the Presentes, its defaults on top
- * and the Casa kept. */
-const fillFromHousehold = (
-  draft: Partial<SessionRequestForm>,
-  household: HouseholdChoice,
-): Partial<SessionRequestForm> => ({
-  ...mergeReadFields(
-    { ...draft, attendees: household.members },
-    household.defaults,
-  ),
-  household: household.household,
-})
 
 /** Nova Sessão filled from the Casa `slug` (`/sessoes/nova?casa=`, the
  * Casa page's empty "Sessões da Casa", #973), as its chip fills it; null

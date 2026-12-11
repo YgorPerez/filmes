@@ -7,6 +7,7 @@
     "./billboard-text": "./src/billboard/text.ts",
     "./reading-limits": "./src/reading/limits.ts",
     "./person-colors": "./src/people/colors.ts",
+    "./merge-fields": "./src/reading/merge-fields.ts",
     "./line-link": "./src/evidence/line-link.ts"
   },
   "scripts": {
