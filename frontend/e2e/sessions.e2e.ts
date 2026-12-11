@@ -1424,7 +1424,8 @@ async function voteYesNoYes(
   await snap(participant, info, 'sessao-votos-resumo')
 }
 
-/** Sends the votes; the no swaps `second` for a film to vote on. */
+/** Sends the votes; the no, saved at the swipe, swapped `second` for a
+ * film to vote on. */
 async function sendVotesSwapping(
   participant: Page,
   info: TestInfo,
@@ -1449,10 +1450,9 @@ async function sendVotesSwapping(
   } finally {
     send.resolve()
   }
-  // One não, so no "Cada não": the list names what left (pass 5 F3).
-  await expect(notice(participant)).toHaveText(
-    'Pronto, seus votos contaram e a lista da noite foi refeita.',
-  )
+  // Her não was saved and redid the Session the moment she swiped it
+  // (#1586): the send carries only her sins, so it redoes nothing.
+  await expect(notice(participant)).toHaveText('Pronto, seus votos contaram.')
   await expect(participant.locator('html')).toHaveAttribute(
     'data-vote-page',
     'original',
