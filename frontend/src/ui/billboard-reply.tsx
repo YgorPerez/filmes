@@ -1,17 +1,13 @@
-import type { Billboard as BillboardModel } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
-import { chosenMoods, type Marks } from './billboard-marks'
 import { buttonVariants } from './session-actions'
-import { KitIcon as Icon } from './kit/icon'
-import { FIELD } from './kit/field'
-import { Option } from './kit/option'
 
-// The reply's pieces (DESIGN.md, Botão principal, Acrescentar and Barra
-// de envio): the acrescentar box after the last film, with the Clima chips
-// (#179) folded under "Mudar o clima"; and the bar that follows the Dono
-// down the Cartaz with what she marked, the status line and Enviar (the
-// screen's one orange button). The Cartaz (`billboard.tsx`) places them.
+// The reply's bar (DESIGN.md, Botão principal and Barra de envio): it
+// follows the Dono down the Cartaz with what she marked, the status line
+// and Enviar (the screen's one orange button), once something is marked
+// (#1533). The acrescentar box after the last film is gone (#1533):
+// changing the request is Editar o pedido. The Cartaz (`billboard.tsx`)
+// places the bar.
 
 const { reply } = BILLBOARD
 
@@ -73,124 +69,6 @@ function Status({ message }: { message: string }) {
       {message}
     </p>
   ) : null
-}
-
-/** The Clima chips: the version's on, and a tap asks for another Clima,
- * which redoes the whole list. */
-function MoodChips({
-  billboard,
-  marks,
-  onMoods,
-}: {
-  billboard: BillboardModel
-  marks: Marks
-  onMoods: (moods: string[]) => void
-}) {
-  const on = chosenMoods(billboard, marks)
-  const toggle = (mood: string) => (checked: boolean) =>
-    onMoods(
-      billboard.moodChoices.filter((m) => (m === mood ? checked : on.has(m))),
-    )
-  // Folded: any chip redoes the whole list, so it takes a tap to reach
-  // them (#277); open once the Dono changed the Clima. Inside the reply's
-  // card it is a fold under a rule, never a card of its own (#272).
-  return (
-    <details open={marks.moods !== null} className="border-t border-line">
-      {/* The kit's fold (#272): the chevron, turned up open (#1359). */}
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-s select-none [&::-webkit-details-marker]:hidden">
-        {reply.moodsOpen}
-        <Icon
-          name="chevron"
-          className="size-[18px] text-fg-2 transition-[rotate] [details[open]>summary>&]:rotate-180 motion-reduce:transition-none"
-        />
-      </summary>
-      <fieldset className="flex flex-col gap-xs pb-xs">
-        <legend className="mb-xs text-control-s">
-          {reply.moods}{' '}
-          <span className="font-normal text-fg-2">{reply.moodsHint}</span>
-        </legend>
-        <div className="flex flex-wrap gap-sm">
-          {billboard.moodChoices.map((mood) => (
-            <Option
-              key={mood}
-              name="clima"
-              value={mood}
-              checked={on.has(mood)}
-              onChange={toggle(mood)}
-            >
-              {mood}
-            </Option>
-          ))}
-        </div>
-      </fieldset>
-    </details>
-  )
-}
-
-type ReplyBoxProps = {
-  billboard: BillboardModel
-  marks: Marks
-  /** The marks are kept in this browser; null while the page hydrates,
-   * when the line holds its place unseen: shown only then, it moved the
-   * page under a tap (#984). */
-  kept: boolean | null
-  onAddition: (text: string) => void
-  onMoods: (moods: string[]) => void
-  /** The Painel's fold, under the Climas (#495). */
-  panel?: ReactNode
-}
-
-/** The acrescentar box, after the last film: the acrescentar and the
- * Clima chips. */
-export function ReplyBox({
-  billboard,
-  marks,
-  kept,
-  onAddition,
-  onMoods,
-  panel,
-}: ReplyBoxProps) {
-  return (
-    <section
-      aria-labelledby="responder"
-      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
-    >
-      {/* Visible, at a card's title step (#1359): at the page's display
-          size it outweighed the films above it (#277). */}
-      <h2 id="responder" className="scroll-mt-24 font-display text-title">
-        {reply.title}
-      </h2>
-      <label className="flex flex-col gap-xs">
-        <span className="text-control-s">
-          {reply.addition}{' '}
-          <span className="font-normal text-fg-2">{reply.additionHint}</span>
-        </span>
-        <textarea
-          id="acrescentar"
-          rows={2}
-          value={marks.addition}
-          onChange={(e) => onAddition(e.target.value)}
-          className={FIELD}
-        />
-      </label>
-      {billboard.moodChoices.length > 0 && (
-        <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
-      )}
-      {panel}
-      {/* Its room is there before the page hydrates, which is when the
-          browser's storage is known: a line that came in then pushed what
-          is below down under a tap already aimed at it (#1054). */}
-      <p
-        aria-hidden={!kept || undefined}
-        className={`text-caption text-fg-2 ${kept ? '' : 'invisible'}`}
-      >
-        {reply.kept}
-      </p>
-      <noscript>
-        <p className="text-caption text-fg-2">{reply.noScript}</p>
-      </noscript>
-    </section>
-  )
 }
 
 /** On the window's bottom: the screen's own action bar takes the place

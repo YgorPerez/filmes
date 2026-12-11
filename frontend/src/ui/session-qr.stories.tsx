@@ -2,8 +2,8 @@
 // in the TV room, with the code and Compartilhar.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, fn, userEvent, within } from 'storybook/test'
-import { SessionQr } from './session-qr'
+import { expect, userEvent, within } from 'storybook/test'
+import { CallTrigger, QrLayer } from './session-qr'
 import { QrDialog } from './session-qr-dialog'
 
 /** The Cartaz keeps `open`; here, a state of the story's own. */
@@ -18,27 +18,28 @@ function Owned({
 }) {
   const [shown, setShown] = useState(open)
   return (
-    <SessionQr
-      url={url}
-      code={code ?? null}
-      open={shown}
-      onOpen={() => setShown(true)}
-      onClose={() => setShown(false)}
-    />
+    <>
+      <CallTrigger url={url} onOpen={() => setShown(true)} />
+      {shown && (
+        <QrLayer
+          url={url}
+          code={code ?? null}
+          onClose={() => setShown(false)}
+        />
+      )}
+    </>
   )
 }
 
 const meta = {
   title: 'Sessões/Chamar',
-  component: SessionQr,
+  component: Owned,
   args: {
     url: 'https://cinema.temestudo.cloud/participar?sessao=2026-11-20-iara&chave=Xq3v9b0WmT1yRk7cJp2LsZ8nHd4eGa6uVf5oBi_Nw-Y',
     open: false,
-    onOpen: fn(),
-    onClose: fn(),
   },
   render: ({ url, code, open }) => <Owned url={url} code={code} open={open} />,
-} satisfies Meta<typeof SessionQr>
+} satisfies Meta<typeof Owned>
 
 export default meta
 

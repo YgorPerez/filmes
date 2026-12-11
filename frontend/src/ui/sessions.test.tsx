@@ -116,69 +116,102 @@ const PAGE: CartazPage = {
   addition: null,
 }
 
-describe('the head’s ⋯ menu (#272, #1509)', () => {
-  const menu = () =>
-    screen.getByLabelText(SESSIONS.session.menu).closest('details')!
+/** The head's ⋯, opened: a sheet with the JavaScript (#1533). */
+async function openMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: SESSIONS.session.menu }))
+  return screen.getByRole('dialog', { name: SESSIONS.session.menuTitle })
+}
 
-  it('lists its actions as rows with an icon, as the account menu (#346), and the key of the Forças', async () => {
+describe('the head’s ⋯ (#272, #1509, #1533)', () => {
+  it('opens a sheet with its actions as rows with an icon, and the key of the Forças', async () => {
     const user = userEvent.setup()
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
-    render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
-    await user.click(screen.getByLabelText(SESSIONS.session.menu))
-    const rows = [...menu().querySelector('ul')!.children] as HTMLElement[]
-    // Editar Presentes and Editar pedido left the head (#1509); the
-    // Link is behind Chamar (#1037).
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          sessionLink,
+          billboard: { ...MODEL, panel: { popularity: 4 } },
+        }}
+      />,
+    )
+    const menu = await openMenu(user)
+    const rows = [...menu.querySelector('ul')!.children] as HTMLElement[]
+    // Chamar, the Painel's line, Surpreenda-me and Editar pedido moved
+    // here from the page (#1533).
     expect(rows.map((row) => row.textContent)).toEqual([
+      'Chamar',
       SESSIONS.list.feedback,
       SESSIONS.editAttendees.title,
       SESSION_EDIT.menu,
+      'Painel: Desconhecido',
       SESSIONS.session.groupStats,
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
+    // The Painel's line leads to Editar o pedido, which changes it.
     expect(
-      within(menu())
+      within(menu)
+        .getByRole('link', { name: 'Painel: Desconhecido' })
+        .getAttribute('href'),
+    ).toBe(
+      within(menu)
+        .getByRole('link', { name: SESSION_EDIT.menu })
+        .getAttribute('href'),
+    )
+    expect(
+      within(menu)
         .getByRole('link', { name: SESSIONS.session.groupStats })
         .getAttribute('href'),
     ).toBe(
       `/estatisticas/grupo?p=${PAGE.session.attendees.map((a) => a.person).join(',')}`,
     )
-    // The Forças' "?" left the head for a row of the menu that opens the
-    // key in place.
-    const key = within(menu()).getByText(BILLBOARD.legend).closest('details')!
+    // The key of the Forças opens in place.
+    const key = within(menu).getByText(BILLBOARD.legend).closest('details')!
     expect(key.open).toBe(false)
-    await user.click(within(menu()).getByText(BILLBOARD.legend))
+    await user.click(within(menu).getByText(BILLBOARD.legend))
     expect(key.open).toBe(true)
     expect(within(key).getByText(BILLBOARD.legendLead)).toBeTruthy()
   })
 
-  it('closes on a tap outside and on Esc', async () => {
+  it('closes on Fechar', async () => {
     const user = userEvent.setup()
     render(<SessionScreen page={PAGE} />)
-    await user.click(screen.getByLabelText(SESSIONS.session.menu))
-    expect(menu().open).toBe(true)
-    await user.click(screen.getByRole('heading', { level: 1 }))
-    expect(menu().open).toBe(false)
-    await user.click(screen.getByLabelText(SESSIONS.session.menu))
-    await user.keyboard('{Escape}')
-    expect(menu().open).toBe(false)
+    const menu = await openMenu(user)
+    await user.click(within(menu).getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 
-describe('the head, one row on top (#1509)', () => {
-  it('has no Pessoas, Pedido nor "?" of its own: they are in the ⋯ menu', () => {
+describe('the head, one row on top (#1509, #1533)', () => {
+  it('has only the date, Votar and the ⋯: no Chamar, no Painel, no "?"', () => {
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
-    render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
+    const voteLink = '/participar/votar?sessao=x&chave=y&presente=bruno'
+    render(
+      <SessionScreen
+        page={{
+          ...PAGE,
+          sessionLink,
+          voteLink,
+          billboard: { ...MODEL, panel: { popularity: 4 } },
+        }}
+      />,
+    )
     const head = screen.getByRole('banner')
-    const menu = screen.getByLabelText(SESSIONS.session.menu).closest('details')
     expect(within(head).queryByLabelText(BILLBOARD.legend)).toBeNull()
-    for (const name of [SESSION_EDIT.menu, SESSIONS.editAttendees.title])
-      expect(within(head).getByRole('link', { name }).closest('details')).toBe(
-        menu,
-      )
-    expect(within(head).getByRole('button', { name: 'Chamar' })).toBeTruthy()
+    expect(within(head).queryByRole('button', { name: 'Chamar' })).toBeNull()
+    expect(screen.queryByText(/^Painel:/)).toBeNull()
+    expect(
+      within(head).getByRole('link', { name: SESSIONS.session.vote }),
+    ).toBeTruthy()
+    expect(
+      within(head).getByRole('button', { name: SESSIONS.session.menu }),
+    ).toBeTruthy()
+    expect(
+      within(head).queryByRole('link', { name: SESSION_EDIT.menu }),
+    ).toBeNull()
   })
 
-  it('leaves Editar pedido out of the menu for a Dono who was not there, and on a told Session', async () => {
+  it('leaves Editar pedido out of the ⋯ for a Dono who was not there, and on a told Session', async () => {
     const user = userEvent.setup()
     const absent = {
       ...PAGE.session,
@@ -187,7 +220,7 @@ describe('the head, one row on top (#1509)', () => {
     const told = { ...PAGE.session, open: false }
     for (const session of [absent, told]) {
       render(<SessionScreen page={{ ...PAGE, session }} />)
-      await user.click(screen.getByLabelText(SESSIONS.session.menu))
+      await openMenu(user)
       expect(screen.queryByRole('link', { name: SESSION_EDIT.menu })).toBeNull()
       cleanup()
     }
@@ -211,7 +244,7 @@ describe('the Link da Sessão without the JavaScript (#1090)', () => {
     document.body.innerHTML = ''
   })
 
-  it('makes Chamar a link to it', () => {
+  it('makes Chamar a link to it, in the ⋯ menu', () => {
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
     document.body.innerHTML = renderToString(
       <SessionScreen page={{ ...PAGE, sessionLink }} />,
@@ -235,9 +268,12 @@ function renderSessionAt(path: string, loader?: () => Promise<void> | void) {
   return router
 }
 
-/** The acrescentar's box. */
-const additionBox = () =>
-  screen.getByRole<HTMLTextAreaElement>('textbox', { name: /Acrescentar/ })
+/** The first card's Trocar, a mark kept until it is sent. */
+const swapFirst = () =>
+  within(screen.getAllByRole('article')[0]!).getByRole('button', {
+    name: 'Trocar',
+  })
+const swapped = () => swapFirst().getAttribute('aria-pressed') === 'true'
 
 describe('a Session’s page, a refused reply', () => {
   it('keeps a refused Cartaz reply ready to retry and clears it when saved', async () => {
@@ -252,8 +288,8 @@ describe('a Session’s page, a refused reply', () => {
     )
     const router = renderSessionAt(path)
     const user = userEvent.setup()
-    await screen.findByRole('textbox', { name: /Acrescentar/ })
-    await user.type(additionBox(), 'na próxima vez')
+    await screen.findAllByRole('article')
+    await user.click(swapFirst())
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
     // The fieldset around it turns it off (happy-dom's `:disabled` does
     // not see the fieldset).
@@ -268,12 +304,12 @@ describe('a Session’s page, a refused reply', () => {
       SESSIONS.session.refusals.indisponivel,
     )
     expect(router.state.location.href).toBe(path)
-    expect(additionBox().value).toBe('na próxima vez')
+    expect(swapped()).toBe(true)
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
     await waitFor(() => {
       expect(router.state.location.href).toBe(`${path}?feito=anotada`)
-      expect(additionBox().value).toBe('')
+      expect(swapped()).toBe(false)
       expect(screen.queryByRole('alert')).toBeNull()
     })
   })
@@ -296,17 +332,17 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     })
     renderSessionAt(path, loads)
     const user = userEvent.setup()
-    await screen.findByRole('textbox', { name: /Acrescentar/ })
-    await user.type(additionBox(), 'na próxima vez')
+    await screen.findAllByRole('article')
+    await user.click(swapFirst())
     expect(localStorage.length).toBe(1)
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
 
     await waitFor(() => expect(loads).toHaveBeenCalledTimes(2))
-    expect(additionBox().value).toBe('na próxima vez')
+    expect(swapped()).toBe(true)
     expect(localStorage.length).toBe(1)
     reload.resolve()
-    await waitFor(() => expect(additionBox().value).toBe(''))
+    await waitFor(() => expect(swapped()).toBe(false))
     expect(localStorage.length).toBe(0)
   })
 
@@ -315,9 +351,13 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     const sessionLink = 'https://cinema.example/participar?sessao=x&chave=y'
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
-    // Behind Chamar, in its dialog (#1509).
-    await user.click(screen.getByRole('button', { name: 'Chamar' }))
-    const dialog = await screen.findByRole('dialog')
+    // Behind Chamar, in the ⋯ (#1533), in its dialog (#1509).
+    await user.click(
+      within(await openMenu(user)).getByRole('button', { name: 'Chamar' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Entrem pelo celular',
+    })
     await user.click(
       within(dialog).getByRole('button', { name: 'Compartilhar' }),
     )
@@ -369,8 +409,10 @@ describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
 
   // The dialog itself opens in Chrome: session-qr.stories.tsx.
 
-  it('has no Chamar without the link or once the Session is told', () => {
+  it('has no Chamar without the link or once the Session is told', async () => {
+    const user = userEvent.setup()
     render(<SessionScreen page={PAGE} />)
+    await openMenu(user)
     expect(screen.queryByRole('button', { name: 'Chamar' })).toBeNull()
     cleanup()
     render(
@@ -383,6 +425,7 @@ describe('a Session’s page, the Link da Sessão as a QR code (#396)', () => {
         }}
       />,
     )
+    await openMenu(user)
     expect(screen.queryByRole('button', { name: 'Chamar' })).toBeNull()
   })
 })
@@ -436,15 +479,15 @@ describe('a Session’s page, Hoje é este (#398)', () => {
     ).toBeTruthy()
   })
 
-  it('waits for the others, with the way to ask', () => {
+  it('waits for the others, under the list only who still owes Votos (#1533)', () => {
     render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
     expect(screen.getByText('Falta o Voto de Iara.')).toBeTruthy()
     const title = screen.queryByText('Pequenos Milagres', { selector: 'p' })
     expect(title).toBeNull()
-    const ask = screen.getByRole('link', { name: ASK })
-    expect(ask.getAttribute('href')).toBe(
-      '/sessoes/2026-11-20-iara?sugestao=sim',
-    )
+    // No Sugerir, no Surpreenda-me on the page: the draw is in the ⋯.
+    expect(screen.queryByRole('link', { name: ASK })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
+    expect(screen.queryByText(/Já viram um filme\?/)).toBeNull()
   })
 
   it('suggests from the Votos so far when the Dono asks', () => {
@@ -502,9 +545,12 @@ describe('a Session’s page, Surpreenda-me (#652)', () => {
     draw: { film: 'tt9000403', title: 'A Volta do Mar', left: 1 },
   }
 
-  it('offers the draw to a Dono among the Presentes', () => {
+  it('offers the draw to a Dono among the Presentes, in the ⋯ (#1533)', async () => {
+    const user = userEvent.setup()
     render(<SessionScreen page={withTonight({ waiting: ['iara'] })} />)
-    const ask = screen.getByRole('link', { name: 'Surpreenda-me' })
+    const ask = within(await openMenu(user)).getByRole('link', {
+      name: 'Surpreenda-me',
+    })
     expect(ask.getAttribute('href')).toBe(
       '/sessoes/2026-11-20-iara?surpresa=sim',
     )
@@ -542,13 +588,16 @@ describe('a Session’s page, Surpreenda-me (#652)', () => {
     expect(screen.getByRole('link', { name: 'Sortear de novo' })).toBeTruthy()
   })
 
-  it('is not there once confirmed, nor for a Dono not among the Presentes', () => {
+  it('is not there once confirmed, nor for a Dono not among the Presentes', async () => {
+    const user = userEvent.setup()
     const { unmount } = render(
       <SessionScreen page={withTonight({ confirmed: true })} />,
     )
+    await openMenu(user)
     expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
     unmount()
     render(<SessionScreen page={withTonight({}, false)} />)
+    await openMenu(user)
     expect(screen.queryByRole('link', { name: 'Surpreenda-me' })).toBeNull()
   })
 })
@@ -640,7 +689,6 @@ describe('a Session’s page of a group (#966)', () => {
   it('a group says who still owes her Voto in plain words', () => {
     render(<SessionScreen page={withTonight({ waiting: ['bruno', 'iara'] })} />)
     expect(screen.getByText('Falta o seu Voto e o de Iara.')).toBeTruthy()
-    expect(screen.getByText('Já viram um filme?')).toBeTruthy()
   })
 })
 
@@ -696,8 +744,12 @@ describe('a Session’s page, the Link da Sessão by hand and what the reply lef
     )
     render(<SessionScreen page={{ ...PAGE, sessionLink }} />)
 
-    await user.click(screen.getByRole('button', { name: 'Chamar' }))
-    const dialog = await screen.findByRole('dialog')
+    await user.click(
+      within(await openMenu(user)).getByRole('button', { name: 'Chamar' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Entrem pelo celular',
+    })
     await user.click(
       within(dialog).getByRole('button', { name: 'Compartilhar' }),
     )
@@ -1019,6 +1071,11 @@ describe('a Session’s page, a told Session', () => {
   })
 })
 
+const ASKING: CartazPage = {
+  ...PAGE,
+  billboard: { ...MODEL, askRequest: { presets: [] } },
+}
+
 describe('a Session’s page, the reading and refusals', () => {
   it('asks in the bar about the words the reading did not take, until the Dono goes to fix them', async () => {
     const user = userEvent.setup()
@@ -1028,7 +1085,9 @@ describe('a Session’s page, the reading and refusals', () => {
       value: scrolled,
     })
     try {
-      render(<SessionScreen page={PAGE} refusal="leitura" words={['xpto']} />)
+      // The words come from "Nada agradou?", the one acrescentar left
+      // (#1533).
+      render(<SessionScreen page={ASKING} refusal="leitura" words={['xpto']} />)
       // The bar asks; no refusal is alerted above.
       expect(screen.getByRole('alert').textContent).toContain(
         BILLBOARD.reply.unread(['xpto']),
@@ -1098,7 +1157,7 @@ describe('a Session’s page, the reading and refusals', () => {
     )
     render(
       <SessionScreen
-        page={PAGE}
+        page={ASKING}
         refusal="leitura"
         filters={['nada de animação']}
         excluded={['animação']}
@@ -1109,9 +1168,12 @@ describe('a Session’s page, the reading and refusals', () => {
     expect(
       screen.getByRole('button', { name: 'Tirar animação e refazer' }),
     ).toBeTruthy()
-    fireEvent.change(screen.getByRole('textbox', { name: /Acrescentar/ }), {
-      target: { value: 'algo leve' },
-    })
+    fireEvent.change(
+      within(screen.getByRole('region', { name: /Nada agradou/ })).getByRole(
+        'textbox',
+      ),
+      { target: { value: 'algo leve' } },
+    )
     expect(
       screen.queryByRole('button', { name: 'Tirar animação e refazer' }),
     ).toBeNull()

@@ -174,7 +174,14 @@ export function WantedToggle({
 }
 
 /** A Cartaz card's "Queremos ver", when its page gave lists. */
-export function CardWantedToggle({ film }: { film: string }): ReactNode {
+export function CardWantedToggle({
+  film,
+  className = 'col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2',
+}: {
+  film: string
+  /** The grid cell; the film sheet's actions give none. */
+  className?: string
+}): ReactNode {
   const wanted = useContext(CardWanted)
   if (wanted === null) return null
   return (
@@ -182,7 +189,7 @@ export function CardWantedToggle({ film }: { film: string }): ReactNode {
       lists={wanted.lists}
       film={film}
       back={wanted.back}
-      className="col-span-2 min-[560px]:col-span-1 min-[560px]:col-start-2"
+      className={className}
     />
   )
 }

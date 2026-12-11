@@ -10,6 +10,8 @@ import {
   engineRun,
   expect,
   loginAsBruno,
+  openSessionMenu,
+  sessionMenuButton,
   snap,
   test,
 } from './support'
@@ -35,7 +37,7 @@ const sessionDetails = async (id: string) =>
 
 async function replaceIaraWithTeo(page: Page) {
   // In the ⋯ menu, open or told (#1509).
-  await page.getByLabel('Mais ações da Sessão').click()
+  await openSessionMenu(page)
   await page.getByRole('link', { name: 'Editar Presentes' }).click()
   await page.getByRole('checkbox', { name: 'Iara' }).uncheck()
   await callPresente(page, 'Teo')
@@ -140,10 +142,11 @@ test.describe('the Cartaz head at 390px (#1090)', () => {
     expect(await line.evaluate((p) => p.scrollWidth <= p.clientWidth)).toBe(
       true,
     )
-    // One row on top (#1509): Chamar after the names, the rest in ⋯.
+    // The date, Votar and the ⋯ on top (#1533): Chamar is in the ⋯.
+    await expect(sessionMenuButton(page)).toBeVisible()
     await expect(
       head.getByRole('button', { name: 'Chamar', exact: true }),
-    ).toBeVisible()
+    ).toHaveCount(0)
     await expect(head.getByRole('link', { name: 'Pessoas' })).toHaveCount(0)
     await snap(page, info, 'head-390')
     await iara.click()
@@ -153,11 +156,14 @@ test.describe('the Cartaz head at 390px (#1090)', () => {
   test.describe('without the JavaScript', () => {
     test.use({ javaScriptEnabled: false })
 
-    test('Chamar opens the Link da Sessão', async ({ page }, info) => {
+    test('Chamar, in the ⋯, opens the Link da Sessão', async ({
+      page,
+    }, info) => {
       test.skip(info.project.name !== 'desktop', 'one project is enough')
       const id = await openSession()
       await loginAsBruno(page)
       await page.goto(`/sessoes/${id}`)
+      await page.locator('summary[aria-label="Mais ações da Sessão"]').click()
       const call = page.getByRole('link', { name: 'Chamar', exact: true })
       await expect(call).toHaveAttribute('href', /\/participar/u)
       await snap(page, info, 'head-390-nojs')
