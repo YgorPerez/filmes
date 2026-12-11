@@ -320,12 +320,18 @@ describe('the filter row (#1582)', () => {
     )
   })
 
-  it('a pick still goes to Parecido with a filter on', async () => {
+  it('a pick still goes to Parecido and opens 3 after it with a filter on', async () => {
     render(<Held lists={SEED_LISTS} startFilters={{ seen: 'seen' }} />)
     await userEvent.click(
       await screen.findByRole('button', { name: /^O Farol de Areia/u }),
     )
     expect(screen.getByLabelText('parecido').textContent).toBe('tt9000101')
+    // The similar films the pick opens are unseen: Já vi does not hide
+    // them, they are what the Parecido is for.
+    const opened = await screen.findByRole('button', { name: /^Aberto 1/u })
+    const items = gridItems()
+    const farol = items.findIndex((li) => li.contains(tile('O Farol de Areia')))
+    expect(items[farol + 1]?.contains(opened)).toBe(true)
   })
 
   it('opens on Tanto faz when nobody in Quem has seen a film; Já vi then says so', async () => {

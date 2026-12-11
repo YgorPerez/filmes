@@ -731,14 +731,17 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
   await farol.click()
   await expect(farol).toHaveAttribute('aria-pressed', 'true')
-  // The pick opens 3 similar tiles right after it; the tile after it is one.
-  const second = grid
+  // The pick opens 3 similar tiles right after it, unseen even on Já vi:
+  // the tile after it is one ("Novo pra você"). The `has` locator is
+  // looked for inside each listitem, so it starts from the page.
+  const next = grid
     .getByRole('listitem')
-    .filter({ has: farol })
+    .filter({
+      has: page.getByRole('button', { name: /^O Farol de Areia/u }),
+    })
     .locator('xpath=following-sibling::*[1]')
-    .getByRole('button')
-    .first()
-  await second.click()
+  await expect(next).toContainText('Novo pra você')
+  await next.getByRole('button').first().click()
   await expect(page.getByText('Sua escolha · 2')).toBeVisible()
   await snap(page, info, 'sessoes-nova-sementes')
   await toStep(page, 'resumo')

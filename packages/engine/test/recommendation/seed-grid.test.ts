@@ -288,4 +288,18 @@ describe('expandSeed', () => {
       expect(tile).toMatchObject({ origin: 'similar', seedOf: 'tt9000101' })
     }
   })
+
+  test('opens 3 similar films after a tile of the Já vi grid (#1582)', async () => {
+    const fixture = useFixture()
+    const grid = await fixture.ok(
+      seedGrid({ attendees: ['bruno'], filters: { seen: 'seen' } }),
+    )
+    const shown = grid.tiles.map((t) => t.id)
+    expect(shown).toContain('tt9000101')
+    const opened = await fixture.ok(
+      expandSeed({ attendees: ['bruno'], filmId: 'tt9000101', shown }),
+    )
+    expect(opened).toHaveLength(3)
+    for (const tile of opened) expect(shown).not.toContain(tile.id)
+  })
 })
