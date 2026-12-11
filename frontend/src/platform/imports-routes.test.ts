@@ -50,6 +50,9 @@ describe('the Imports routes', () => {
       doneOf(importsSearch({ feito: 'sincronizado', semseries: '1' })),
     ).toMatchObject({ notice: 'sincronizado', showsMissing: true })
     expect(person({ semseries: 'x' })).toEqual({})
+    // The Guia de início's source cards open their row (#1512).
+    expect(person({ fonte: 'netflix' })).toEqual({ fonte: 'netflix' })
+    expect(person({ fonte: 'orkut' })).toEqual({})
     expect(
       person({ feito: '<b>', erro: 'x', novos: -1, fora: 'muitos' }),
     ).toEqual({

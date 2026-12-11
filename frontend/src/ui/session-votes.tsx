@@ -405,34 +405,27 @@ function useDeckMotion({
   film,
   cast,
   open,
-  ask,
   sheet,
   quitting,
-  asking,
 }: {
   film: string
   cast: (vote: Vote) => void
   open: () => void
-  /** Vi e gostei asks "Veria de novo hoje?" before it goes (#1100). */
-  ask: () => void
   sheet: boolean
   quitting: boolean
-  asking: boolean
 }) {
   const toss = useThrow(cast)
-  // Vi e gostei, by a button, a key or a drag up, asks first; the card
-  // stays (a drag puts it back) until she answers.
-  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) => {
-    if (vote === 'like') ask()
-    else toss.fling(vote, from)
-  }
+  // Vi e gostei goes at once, as no rewatch: "Já vi, mas reveria" lives
+  // only in the sheet (#1510).
+  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) =>
+    toss.fling(vote, from)
   const swipe = useSwipe({
     card: film,
     answer,
     tap: open,
-    enabled: !toss.leaving && !quitting && !asking,
+    enabled: !toss.leaving && !quitting,
   })
-  useArrowKeys(!sheet && !quitting && !asking && !toss.leaving, answer, open)
+  useArrowKeys(!sheet && !quitting && !toss.leaving, answer, open)
   return { toss, swipe, answer }
 }
 
@@ -453,17 +446,14 @@ function useCardStep(
     },
   })
   const { sheet, setSheet, quitting, guide } = state
-  const [asking, setAsking] = useState(false)
   const motion = useDeckMotion({
     film: film.id,
     cast,
     open: () => setSheet(true),
-    ask: () => setAsking(true),
     sheet,
     quitting: quitting || guide !== null,
-    asking,
   })
-  return { state, asking, setAsking, ...motion }
+  return { state, ...motion }
 }
 
 /** A card up, the next one behind it, and its full sheet when she opens
@@ -486,7 +476,7 @@ export function CardStep({
   tutorial,
   ...top
 }: CardStepProps) {
-  const { state, toss, swipe, answer, asking, setAsking } = useCardStep(
+  const { state, toss, swipe, answer } = useCardStep(
     film,
     cast,
     tutorial,
@@ -509,7 +499,7 @@ export function CardStep({
               {...deckTop({
                 ...top,
                 heading,
-                busy: toss.leaving || quitting || asking,
+                busy: toss.leaving || quitting,
                 state,
               })}
             />
@@ -528,34 +518,18 @@ export function CardStep({
             />
           </>
         )}
-        {asking ? (
-          <AgainAsk
-            answer={(again) => {
-              setAsking(false)
-              if (again) {
-                onRewatch(true)
-                toss.fling('yes')
-              } else toss.fling('like')
-            }}
-            cancel={() => {
-              setAsking(false)
-              heading.current?.focus()
-            }}
-          />
-        ) : (
-          <DeckButtons
-            cast={answer}
-            cue={cue}
-            held={guide !== null || swipe.held}
-            busy={toss.leaving}
-            quitting={quitting}
-            shown={guide !== null}
-            post={{
-              film: film.id,
-              again: top.place < top.total ? again : null,
-            }}
-          />
-        )}
+        <DeckButtons
+          cast={answer}
+          cue={cue}
+          held={guide !== null || swipe.held}
+          busy={toss.leaving}
+          quitting={quitting}
+          shown={guide !== null}
+          post={{
+            film: film.id,
+            again: top.place < top.total ? again : null,
+          }}
+        />
       </DeckDialog>
       {sheet && (
         <CardSheet
@@ -569,56 +543,6 @@ export function CardStep({
         />
       )}
     </>
-  )
-}
-
-/** Vi e gostei's question, in place of the buttons (#1100): "Sim, veria"
- * is her reveria and a sim, the film stays on the list (#401); "Não" is
- * the Vi e gostei, which takes it out. The question takes the focus. */
-function AgainAsk({
-  answer,
-  cancel,
-}: {
-  answer: (again: boolean) => void
-  cancel: () => void
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={VOTES.again.ask}
-      className="mx-auto flex w-full max-w-page flex-col items-center gap-sm px-4 pt-sm pb-tab-safe"
-    >
-      <p
-        ref={(question) => question?.focus()}
-        tabIndex={-1}
-        className="text-title-m outline-none"
-      >
-        {VOTES.again.ask}
-      </p>
-      <div className="flex flex-wrap items-center justify-center gap-md">
-        <button
-          type="button"
-          onClick={() => answer(true)}
-          className={buttonVariants()}
-        >
-          {VOTES.again.yes}
-        </button>
-        <button
-          type="button"
-          onClick={() => answer(false)}
-          className={buttonVariants({ variant: 'option' })}
-        >
-          {VOTES.again.no}
-        </button>
-        <button
-          type="button"
-          onClick={cancel}
-          className={buttonVariants({ variant: 'link' })}
-        >
-          {VOTES.again.cancel}
-        </button>
-      </div>
-    </div>
   )
 }
 

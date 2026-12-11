@@ -949,7 +949,7 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
   // the dialog opens.
   await expect(async () => {
     if ((await dialog.count()) === 0)
-      await page.getByRole('button', { name: 'Mostrar QR' }).click()
+      await page.getByRole('button', { name: 'Chamar', exact: true }).click()
     await expect(shown).toBeVisible({ timeout: 1000 })
   }).toPass()
   await snap(page, info, 'sessao-qr-codigo')
@@ -1038,9 +1038,7 @@ test('the link only works for its Session while it is open', async ({
   const path = `/sessoes/${session}`
   const shared = await sharedLinkOf(page, path)
   const invite = (on: Page) =>
-    on.getByRole('button', {
-      name: /^(?:Mostrar QR|Chamar alguém)$|^Chamar, Código/u,
-    })
+    on.getByRole('button', { name: 'Chamar', exact: true })
 
   await asParticipant(browser, undefined, async (participant, guest) => {
     await linkOpensOnlyItsSession(participant, shared, session, other)
@@ -1730,15 +1728,11 @@ async function swipeTwoSeen(
     participant.getByRole('heading', { name: title })
   await expect(card(first)).toBeVisible()
   // Before the deck hydrates a drag does nothing: drag again until the
-  // card answers. Up is Vi e gostei, which asks first whether she would
-  // watch it again tonight (#1100).
-  const again = participant.getByText('Veria de novo hoje?')
+  // card answers. Up is Vi e gostei, which goes at once (#1510).
   await expect(async () => {
-    if (!(await again.isVisible())) await dragCard(participant, -200)
-    await expect(again).toBeVisible({ timeout: 1000 })
+    if (await card(first).isVisible()) await dragCard(participant, -200)
+    await expect(card(second)).toBeVisible({ timeout: 1000 })
   }).toPass()
-  await snap(participant, info, 'sessao-vi-veria')
-  await participant.getByRole('button', { name: 'Não, já basta' }).click()
   await expect(card(second)).toBeVisible()
   await dragCard(participant, 200)
   await expect(card(third)).toBeVisible()
@@ -2073,7 +2067,7 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   await expect(drawn.locator('input[name=filme]')).not.toHaveValue(firstFilm!)
 
   await drawn.getByRole('button', { name: 'Hoje é este' }).click()
-  // The block itself: "Quem já viu?" keeps hidden copies of titles above.
+  // The block itself, not another copy of the title on the page.
   const tonight = page.getByRole('region', { name: 'Hoje é este', exact: true })
   await expect(tonight).toBeVisible()
   await expect(tonight).toContainText(title!)
@@ -2253,15 +2247,13 @@ test('the Dono deletes a Session and its Link shows that it was deleted', async 
 const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
   (await openAsBruno(request)).session.id
 
-/** The edit form, reached from the Session page's head ("Pedido", #548;
- * the ⋯ menu no longer repeats it, #934), filled with what Session `id`
- * asked: Pedir filme's first step (#1504), then its summary (#1481). */
+/** The edit form, reached from the Session page's ⋯ menu ("Editar
+ * pedido", #548, #1509), filled with what Session `id` asked: Pedir
+ * filme's first step (#1504), then its summary (#1481). */
 async function editForm(page: Page, id: string) {
   await page.goto(`/sessoes/${id}`)
-  await page
-    .locator('main header')
-    .getByRole('link', { name: 'Pedido' })
-    .click()
+  await page.getByLabel('Mais ações da Sessão').click()
+  await page.getByRole('link', { name: 'Editar pedido' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
   await expect(
     page.getByRole('heading', { name: 'Quem vai assistir?' }),

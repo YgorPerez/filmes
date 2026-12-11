@@ -1,11 +1,11 @@
-// Quem já viu? (#543) over the build, on this file's fixture copy: Teo has
-// no Notas, so the Session's page asks which of the likely films he has
-// seen. In one test the Dono marks three for him; in the other Quim,
-// with no Notas either, marks three himself through the Link da Sessão. Either way the next
-// version has none of them. `E2E_SCREENSHOTS=<folder>` saves the grid
-// before and the Cartaz after.
+// Quem já viu? (#543) over the build, on this file's fixture copy: Quim
+// has no Notas, so the Link da Sessão asks which of the likely films he
+// has seen; he marks three himself, and the next version has none of
+// them. The Dono's Cartaz has no grid (#1509): the swipe's Vi e gostei
+// and Vi e não gostei say who saw what. `E2E_SCREENSHOTS=<folder>` saves
+// the grid before and the link after.
 
-import { billboardModel, recommendSession, sagaFilms } from '@filmes/engine'
+import { billboardModel, recommendSession } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
 import {
   engineRun,
@@ -73,46 +73,17 @@ const linkFor = async (page: Page, person: string) => {
   return href.href
 }
 
-test('the Dono marks three films Teo has seen and the next version has none of them', async ({
-  page,
-}, info) => {
-  test.skip(info.project.name !== 'desktop', 'one Session per project')
-  const opened = await openWith('teo')
-  const session = opened.session.id
-  await loginAsBruno(page)
-  await page.goto(`/sessoes/${session}`)
-  const grid = page.getByRole('form', { name: 'Filmes que Teo já viu' })
-  await expect(grid).toBeHidden()
-  // One line over the Cartaz (#1036), then Teo's own.
-  await page.getByText(/^Você e Teo têm filmes para marcar$/u).click()
-  await unfold(page, /^Teo: \d+ filmes para marcar$/u, grid)
-  await snap(page, info, 'quem-ja-viu-antes')
-
-  await markAndSend(grid, opened.films)
-
-  await expect(page).toHaveURL(
-    new RegExp(`/sessoes/${session}\\?feito=vistos(&saiu=\\d+)?$`),
-  )
-  // What Pronto removed is said since #1291.
-  await expect(page.getByText(/^Já vistos salvos\./u)).toBeVisible()
-  await expect(grid).toHaveCount(0)
-  await expectGone(
-    session,
-    opened.films.map((f) => f.id),
-  )
-  await snap(page, info, 'quem-ja-viu-depois')
-})
-
 test('Quim marks three films on the Session link and the next version has none of them', async ({
   page,
   browser,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one Session per project')
-  // Not Teo: the desktop's marks would leave his grid without these films.
   const opened = await openWith('quim')
   const session = opened.session.id
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
+  // Not on the Cartaz (#1509): only on her own link.
+  await expect(page.getByText('Quem já viu?')).toHaveCount(0)
   const href = await linkFor(page, 'quim')
 
   const guest = await browser.newContext()
@@ -140,32 +111,4 @@ test('Quim marks three films on the Session link and the next version has none o
   } finally {
     await guest.close()
   }
-})
-
-test('the Dono marks the Trilogia do Cais for Rosa by its one cover, and she has seen it all (#1491)', async ({
-  page,
-}, info) => {
-  test.skip(info.project.name !== 'desktop', 'one Session per project')
-  const opened = await openWith('rosa')
-  await loginAsBruno(page)
-  await page.goto(`/sessoes/${opened.session.id}`)
-  const grid = page.getByRole('form', { name: 'Filmes que Rosa já viu' })
-  await page.getByText(/^Você e Rosa têm filmes para marcar$/u).click()
-  await unfold(page, /^Rosa: \d+ filmes para marcar$/u, grid)
-  const cover = grid.getByRole('checkbox', {
-    name: 'Saga Trilogia do Cais: 4 filmes',
-  })
-  await expect(async () => {
-    if (!(await cover.isChecked())) await cover.click()
-    await expect(grid.getByText(/^Trilogia do Cais: desmarque/u)).toBeVisible({
-      timeout: 1000,
-    })
-  }).toPass()
-  await snap(page, info, 'quem-ja-viu-saga')
-  await grid.getByRole('button', { name: 'Pronto' }).click()
-  await expect(page.getByText(/^Já vistos salvos\./u)).toBeVisible()
-  const saga = await engineRun((engine) =>
-    engine.run(sagaFilms({ saga: 'Q9016501', person: 'rosa' })),
-  )
-  expect(saga.films.every((f) => f.seen)).toBe(true)
 })

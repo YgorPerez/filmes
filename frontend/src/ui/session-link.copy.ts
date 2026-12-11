@@ -89,16 +89,12 @@ export const PARTICIPATION = {
   who,
 } as const
 
-/** "Mostrar QR" on the Cartaz (#396): the Dono's words, the code's page
+/** "Chamar" on the Cartaz (#396, #1509): the Dono's words, the code's page
  * read by the room. */
 export const SESSION_QR = {
-  show: 'Mostrar QR',
-  /** A Dono alone (#1037): the one quiet way to let someone in. */
-  invite: 'Chamar alguém',
-  /** With someone in already (#1407): "Chamar · QH63Z6". */
+  /** The head's one way in (#1509): it opens the QR, the code and
+   * Compartilhar. */
   call: 'Chamar',
-  /** Beside the buttons of a group's Cartaz (#1037). */
-  codeShort: 'Código',
   title: 'Entrem pelo celular',
   lead: 'Aponte a câmera para o código: cada um toca no seu nome e vota nos filmes.',
   image: 'QR code do link para os Presentes',
@@ -107,8 +103,6 @@ export const SESSION_QR = {
    * phone without a camera. */
   codeLead: (where: string) => `Sem câmera? Abra ${where} e digite o código:`,
   code: 'Código da Sessão',
-  /** Compartilhar before the JavaScript (#1090): the link to copy. */
-  linkField: 'Link para os Presentes',
 } as const
 
 /** "Bruno, Iara e Quim". */

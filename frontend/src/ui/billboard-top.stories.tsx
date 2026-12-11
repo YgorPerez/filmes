@@ -2,7 +2,7 @@
 // line of what changed, with what left the shelf behind "por quê".
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
-import { Dropped, Legend, RedoneToast } from './billboard-top'
+import { Dropped, Legend, LegendKey, RedoneToast } from './billboard-top'
 import { MODEL } from './billboard.fixture'
 
 const meta = {
@@ -66,21 +66,6 @@ const insideWindow = async (canvasElement: HTMLElement) => {
   await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
 }
 
-/** The "?" beside the Session's date, at the left of the head, as on
- * `/sessoes/<id>` (#966): the key stays inside the window, phone or
- * desktop. */
-export const LegendBesideTheDate: Story = {
-  render: () => (
-    <header className="flex items-center gap-sm">
-      <h1 className="text-display font-stretch-condensed">sex., 20 de nov.</h1>
-      <div>
-        <Legend align="start" />
-      </div>
-    </header>
-  ),
-  play: async ({ canvasElement }) => insideWindow(canvasElement),
-}
-
 /** The "?" at the right of its row (the Cartaz's own top). */
 export const LegendAtTheRight: Story = {
   render: () => (
@@ -89,4 +74,18 @@ export const LegendAtTheRight: Story = {
     </div>
   ),
   play: async ({ canvasElement }) => insideWindow(canvasElement),
+}
+
+/** The key alone, as the Session's ⋯ menu shows it (#1509). */
+export const KeyInTheMenu: Story = {
+  render: () => (
+    <div className="w-[240px] rounded-md border border-line bg-raised p-xs">
+      <LegendKey />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('img', { name: 'Força forte' }),
+    ).toBeVisible()
+  },
 }

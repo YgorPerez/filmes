@@ -7,7 +7,8 @@ import ponte from './fixture-posters/tt9000801.svg?url'
 
 // The Grade de sementes (#499) for the tests and the stories: a few tiles
 // with the fixture's covers, the rest with the title on the cover, and the
-// server's calls answered from them.
+// server's calls answered from them: the grid without its covers, which
+// come apart, as on the server (#1507).
 
 const plain = (n: number): GridTile => ({
   id: `tt90050${String(n).padStart(2, '0')}`,
@@ -83,8 +84,18 @@ const SHOW_TILES: readonly GridTile[] = [
  * the grid asks for them. */
 export const fixtureLoaders = (): SeedLoaders => ({
   grid: async ({ kind }) => ({
-    tiles: kind === 'show' ? SHOW_TILES : GRID_TILES,
+    tiles: (kind === 'show' ? SHOW_TILES : GRID_TILES).map((tile) => ({
+      ...tile,
+      poster: null,
+    })),
     maxPicks: 5,
   }),
+  covers: async ({ films }) =>
+    Object.fromEntries(
+      films.map((id) => [
+        id,
+        GRID_TILES.find((tile) => tile.id === id)?.poster ?? null,
+      ]),
+    ),
   expand: async ({ filmId }) => ({ tiles: opened(filmId) }),
 })

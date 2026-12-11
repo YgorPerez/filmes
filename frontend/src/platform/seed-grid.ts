@@ -1,9 +1,11 @@
 // The Grade de sementes of Nova Sessão (#499, map #455): the engine's
-// `seedGrid` and `expandSeed`, each tile with its cover (`filmCovers`, the
+// `seedGrid` and `expandSeed`, and the tiles' covers (`filmCovers`, the
 // TMDB poster only: the whole public card asked the Ficha técnica of 24
-// films one by one, #888). The tile keeps the Catálogo's title, the
-// Título brasileiro (TMDB's pt-BR title among its sources, #468). Server
-// only.
+// films one by one, #888). The grid comes without its covers, which the
+// form asks for apart, a few at a time, so the titles show while TMDB
+// answers (#1507); the 3 tiles a pick opens come with theirs. The tile
+// keeps the Catálogo's title, the Título brasileiro (TMDB's pt-BR title
+// among its sources, #468). Server only.
 
 import {
   expandSeed,
@@ -40,23 +42,42 @@ const logFailure = ({ code, message }: { code: string; message: string }) => {
   if (code !== 'invalid_usage') console.error(`engine: ${code}: ${message}`)
 }
 
+/** A tile as the grid draws it, with the cover `poster`. */
+const gridTile = (tile: SeedTile, poster: string | null): GridTile => ({
+  id: tile.id,
+  title: tile.title,
+  year: tile.year,
+  poster,
+  newToThem: tile.newToThem,
+})
+
+/** The films' covers, at the size a tile draws them: null for a film with
+ * none, and for all of them when TMDB is out of reach. */
+export async function seedCovers(
+  run: Engine['run'],
+  films: ReadonlyArray<string>,
+): Promise<Record<string, string | null>> {
+  const covers = await run(filmCovers({ films }))
+  const posters = covers.exitCode === 0 ? covers.output : {}
+  return Object.fromEntries(
+    films.map((id) => [id, posters[id]?.replace('/w185/', '/w342/') ?? null]),
+  )
+}
+
 /** The tiles with their covers; a tile with no cover keeps its title. */
 async function withCovers(
   run: Engine['run'],
   tiles: ReadonlyArray<SeedTile>,
 ): Promise<GridTile[]> {
-  const covers = await run(filmCovers({ films: tiles.map((tile) => tile.id) }))
-  const posters = covers.exitCode === 0 ? covers.output : {}
-  return tiles.map((tile) => ({
-    id: tile.id,
-    title: tile.title,
-    year: tile.year,
-    poster: posters[tile.id]?.replace('/w185/', '/w342/') ?? null,
-    newToThem: tile.newToThem,
-  }))
+  const posters = await seedCovers(
+    run,
+    tiles.map((tile) => tile.id),
+  )
+  return tiles.map((tile) => gridTile(tile, posters[tile.id] ?? null))
 }
 
-/** The grid for the Presentes, the picked tiles first. */
+/** The grid for the Presentes, the picked tiles first, without the covers
+ * (`seedCovers`). */
 export async function seedTiles(
   run: Engine['run'],
   request: {
@@ -71,7 +92,7 @@ export async function seedTiles(
     return REFUSED
   }
   const { tiles, maxPicks } = outcome.output
-  return { tiles: await withCovers(run, tiles), maxPicks }
+  return { tiles: tiles.map((tile) => gridTile(tile, null)), maxPicks }
 }
 
 /** The 3 tiles a picked tile opens, right after it. */

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import type { SeenCheckFilm, SeenCheckPerson } from '@filmes/engine'
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
@@ -131,9 +131,6 @@ type PersonGridProps = {
   person: SeenCheckPerson
   action: string
   fields: Readonly<Record<string, string>>
-  /** The Cartaz names whose grid it is; the link's is her own, and
-   * denser (#967). */
-  named: boolean
   open: boolean
   kind: TitleKind
   /** A row of the link's "Se quiser", once her Votos are in (#1413). */
@@ -142,16 +139,14 @@ type PersonGridProps = {
   failed?: boolean
 }
 
-/** One Presente's grid, a form to `action` with her slug and `fields`
- * (the link's key, on the link), folded under a line with her name (or,
- * on the link, "Mostrar os filmes"): the grid is 30 posters, and the
- * Cartaz, the answers waiting for the Dono and the swipe stay in view
- * until someone opens it. Open when the last post failed. */
+/** Her grid on the link, a form to `action` with her slug and the link's
+ * key (`fields`), folded under "Mostrar os filmes": the grid is 30
+ * posters, dense (#967), and the swipe stays in view until she opens it.
+ * Open when the last post failed. */
 function PersonGrid({
   person,
   action,
   fields,
-  named,
   open,
   kind,
   row = false,
@@ -170,17 +165,13 @@ function PersonGrid({
         className={
           row
             ? 'flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
-            : named
-              ? 'flex min-h-touch cursor-pointer list-none items-center gap-sm font-bold text-fg [&::-webkit-details-marker]:hidden'
-              : // The link's own line is a link that folds (#1425), not a
-                // heading: body weight, underlined, with the chevron.
-                'flex min-h-touch cursor-pointer list-none items-center gap-xs self-start text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden'
+            : // Her own line is a link that folds (#1425), not a heading:
+              // body weight, underlined, with the chevron.
+              'flex min-h-touch cursor-pointer list-none items-center gap-xs self-start text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden'
         }
       >
         {row ? (
           <RowSummary count={count} kind={kind} />
-        ) : named ? (
-          SEEN_CHECK.summary(person.name, count, kind)
         ) : (
           // The link's line says what a tap does, open or folded (#1291).
           <>
@@ -196,12 +187,6 @@ function PersonGrid({
             />
           </>
         )}
-        {!row && named && (
-          <Icon
-            name="chevron"
-            className="ml-auto size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
-          />
-        )}
       </summary>
       {failed && (
         <div className="px-xl max-[480px]:px-lg">
@@ -213,7 +198,7 @@ function PersonGrid({
         action={action}
         fields={fields}
         kind={kind}
-        dense={!named}
+        dense
         row={row}
         marked={marked}
         sagaMarks={sagaMarks}
@@ -399,61 +384,22 @@ function PersonForm({
   )
 }
 
-type SeenCheckProps = {
-  people: ReadonlyArray<SeenCheckPerson>
-  action: string
-  fields?: Readonly<Record<string, string>>
-  self?: boolean
-  /** The slug of the Dono who looks, on the Cartaz. */
-  viewer?: string
-  failed?: boolean
-  /** The Session's kind: séries says séries (#934). */
-  kind?: TitleKind
-}
-
-/** Quem já viu? (#543): for each Presente with few Notas, the films most
- * likely to reach the Session's list as a poster grid, one tap per film
- * and an optional Nota; "Pronto" posts the marks to `action`, which
- * records them and redoes the Session keeping the Mantidos. On the Link
- * da Sessão (`self`) she marks her own, with the link's `fields`. Nothing
- * when no one has films to mark. On the Cartaz, the Dono who looks
- * (`viewer`) is "Você", first (#1096). */
-export function SeenCheck({
-  people,
-  action,
-  fields = {},
-  self = false,
-  failed = false,
-  kind = 'film',
-  viewer,
-}: SeenCheckProps) {
-  const asked = viewerFirst(
-    people.filter((p) => p.films.length > 0),
-    viewer,
-  )
-  if (asked.length === 0) return null
-  const grids = asked.map((person) => (
-    <PersonGrid
-      key={person.person}
-      person={person}
-      action={action}
-      fields={fields}
-      named={!self}
-      // Folded once already on the Cartaz: one Presente's grid opens with
-      // the line (#1036).
-      open={failed || (!self && asked.length === 1)}
-      kind={kind}
-    />
-  ))
-  if (!self)
-    return (
-      <FoldedSeenCheck
-        asked={asked}
-        failed={failed}
-        kind={kind}
-        grids={grids}
-      />
-    )
+/** Quem já viu? (#543) on the Link da Sessão: for her, with few Notas,
+ * the films most likely to reach the Session's list as a poster grid,
+ * one tap per film and an optional Nota; "Pronto" posts the marks with
+ * the link (`fields`) to `/participar/vistos`, which records them and
+ * redoes the Session keeping the Mantidos. Nothing when she has no films
+ * to mark. The Cartaz has no grid (#1509). */
+function OwnSeenCheck({
+  person,
+  fields,
+  failed,
+}: {
+  person: SeenCheckPerson | null
+  fields: Readonly<Record<string, string>>
+  failed: boolean
+}) {
+  if (!person || person.films.length === 0) return null
   return (
     <section
       aria-labelledby="quem-ja-viu"
@@ -463,72 +409,16 @@ export function SeenCheck({
         {SEEN_CHECK.title}
       </h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">
-        {SEEN_CHECK.lead([VOCE], kind)}
+        {SEEN_CHECK.lead([VOCE], 'film')}
       </p>
       {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
-      {grids}
-    </section>
-  )
-}
-
-/** The Dono who looks named "Você" and put first (#1096): "Você e Teo
- * têm filmes para marcar". */
-const viewerFirst = (
-  people: ReadonlyArray<SeenCheckPerson>,
-  viewer: string | undefined,
-): SeenCheckPerson[] => {
-  const own = people.find((p) => p.person === viewer)
-  return own
-    ? [{ ...own, name: VOCE }, ...people.filter((p) => p !== own)]
-    : [...people]
-}
-
-/** Quem já viu? on the Cartaz (#1036): one line above the films, "Quem já
- * viu? Teo e Iara têm filmes para marcar", that opens to the lead and each
- * Presente's grid. Open when the last post failed. */
-function FoldedSeenCheck({
-  asked,
-  failed,
-  kind,
-  grids,
-}: {
-  asked: ReadonlyArray<SeenCheckPerson>
-  failed: boolean
-  kind: TitleKind
-  grids: ReactNode
-}) {
-  return (
-    <section aria-label={SEEN_CHECK.title}>
-      <details
+      <PersonGrid
+        person={person}
+        action="/participar/vistos"
+        fields={fields}
         open={failed}
-        className="group/seen rounded-md border border-line bg-raised px-lg"
-      >
-        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0 text-pretty">
-            <span className="font-bold text-fg">{SEEN_CHECK.title}</span>{' '}
-            <span className="text-fg-2">
-              {SEEN_CHECK.folded(
-                asked.map((p) => p.name),
-                kind,
-              )}
-            </span>
-          </span>
-          <Icon
-            name="chevron"
-            className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open/seen:rotate-180 motion-reduce:transition-none"
-          />
-        </summary>
-        <div className="flex flex-col gap-lg pb-lg">
-          <p className="max-w-[60ch] text-pretty text-fg-2">
-            {SEEN_CHECK.lead(
-              asked.map((p) => p.name),
-              kind,
-            )}
-          </p>
-          {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
-          {grids}
-        </div>
-      </details>
+        kind="film"
+      />
     </section>
   )
 }
@@ -560,7 +450,6 @@ export function LinkSeenCheck({
         person={person}
         action="/participar/vistos"
         fields={link}
-        named={false}
         open={answered === 'erro'}
         failed={answered === 'erro'}
         kind="film"
@@ -568,12 +457,6 @@ export function LinkSeenCheck({
       />
     ) : null
   return (
-    <SeenCheck
-      people={person ? [person] : []}
-      action="/participar/vistos"
-      fields={link}
-      self
-      failed={answered === 'erro'}
-    />
+    <OwnSeenCheck person={person} fields={link} failed={answered === 'erro'} />
   )
 }

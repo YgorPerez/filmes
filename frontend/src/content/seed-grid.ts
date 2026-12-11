@@ -1,6 +1,7 @@
 // The Grade de sementes of Nova Sessão (#499, map #455): server functions
 // over the engine's `seedGrid` and `expandSeed`, which the grid calls as
-// the Dono changes the Presentes and picks tiles.
+// the Dono changes the Presentes and picks tiles, and the tiles' covers,
+// asked apart a few at a time (#1507).
 
 import { createServerFn } from '@tanstack/react-start'
 import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/seed-grid'
@@ -56,6 +57,11 @@ export function seedExpansionParams(value: unknown) {
   }
 }
 
+/** The covers' input: the films' IMDb ids, at most a grid's 24. */
+export function seedCoversParams(value: unknown) {
+  return { films: listOf(record(value).films, IMDB_ID, 24) }
+}
+
 const readSeedGrid = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(seedGridParams)
@@ -74,8 +80,23 @@ const readSeedExpansion = createServerFn({ method: 'GET' })
     return appSeedExpansion(data)
   })
 
+const readSeedCovers = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(seedCoversParams)
+  .handler(
+    async ({ context, data }): Promise<Record<string, string | null>> => {
+      requireOwner(context.owner)
+      const { appSeedCovers } = await import('#/platform/people')
+      return appSeedCovers(data.films)
+    },
+  )
+
 export type SeedLoaders = {
   grid: (request: ReturnType<typeof seedGridParams>) => Promise<SeedAnswer>
+  /** The films' covers, null for a film with none. */
+  covers: (
+    request: ReturnType<typeof seedCoversParams>,
+  ) => Promise<Record<string, string | null>>
   expand: (
     request: ReturnType<typeof seedExpansionParams>,
   ) => Promise<SeedExpansionAnswer>
@@ -84,5 +105,6 @@ export type SeedLoaders = {
 /** The grid's calls to the server. */
 export const seedLoaders: SeedLoaders = {
   grid: (data) => readSeedGrid({ data }),
+  covers: (data) => readSeedCovers({ data }),
   expand: (data) => readSeedExpansion({ data }),
 }
