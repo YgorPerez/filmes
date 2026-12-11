@@ -54,6 +54,7 @@ export const FILM_PAGE_SAMPLE: FilmPage = {
     { id: 'Q9001803', name: 'Davi Couto' },
     { id: 'Q9005501', name: 'Duda Alves' },
   ],
+  tmdbCollection: null,
   series: [
     {
       id: 'Q9016501',
@@ -209,6 +210,7 @@ export const SHOW_PAGE_SAMPLE: FilmPage = {
   runtime: 30,
   duration: '30min',
   series: [],
+  tmdbCollection: null,
   awards: [],
   curatedLists: [],
   critics: [],
