@@ -71,6 +71,7 @@ describe('ratingModePage', () => {
         name: 'Teo',
         rated: 0,
         needed: 20,
+        imported: false,
       })
       // Bruno gave a Nota to O Farol de Areia; Teo has seen nothing.
       const ids = await unseenIds(engine, { pessoa: 'teo' })
