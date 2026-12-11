@@ -301,11 +301,11 @@ test('“Nova Sessão com” a director opens a Session of her films only (#650)
   await expect(
     page.getByRole('button', { name: /^Parecido: .*Helena Prado/u }),
   ).toBeVisible()
-  await toStep(page, 'parecido')
+  // The people are a group of the Parecido step (#1531).
   await expect(
-    page
-      .getByRole('region', { name: 'Com um diretor ou ator?' })
-      .getByRole('button', { name: /^Helena Prado.*incluído$/u }),
+    (await toStep(page, 'parecido')).getByRole('button', {
+      name: /^Helena Prado.*incluído$/u,
+    }),
   ).toBeVisible()
   await snap(page, info, 'sessoes-nova-com')
   await ask(page)
@@ -565,8 +565,8 @@ test('the Continuar bar names a Presente of another Conta and says every limit (
   // The bar comes only with a Presente in common besides Dora (#1117):
   // Lia is no one Dora's Conta can check, Iara is.
   await callPresente(page, 'Iara')
-  // The years are a Limite (#1480); Recomendar from the summary.
-  await toStep(page, 'limites')
+  // The years are Gênero e época's (#1531); Recomendar from the summary.
+  await toStep(page, 'genero')
   // The years are in "Ano exato" (#1506).
   await page.getByText('Ano exato', { exact: true }).click()
   await page.getByLabel('Lançado desde', { exact: false }).fill('1990')

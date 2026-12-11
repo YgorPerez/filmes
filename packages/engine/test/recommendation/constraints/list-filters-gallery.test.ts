@@ -101,7 +101,7 @@ describe('the Galeria filters in the list filters', () => {
     for (const filters of [
       { include: { services: [8] }, offerTypes: ['lend'] },
       { maxAgeRating: '13' },
-    ] as ListFilters[]) {
+    ] as unknown as ListFilters[]) {
       const outcome = await fixture.run(
         recommend({ attendees: ['dono'], filters }),
       )

@@ -145,7 +145,7 @@ export const Empty: Story = {
       canvas.getByRole('form', { name: SESSIONS.form.label }),
     ).toBeVisible()
     // The first step, and her alone on it (#1480).
-    await expect(canvas.getByText(REQUEST_STEPS.place(1, 7))).toBeVisible()
+    await expect(canvas.getByText(REQUEST_STEPS.place(1, 12))).toBeVisible()
     await expect(
       canvas.getByRole('heading', { name: REQUEST_STEPS.steps.quem.title }),
     ).toBeVisible()
