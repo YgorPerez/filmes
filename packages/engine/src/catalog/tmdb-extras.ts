@@ -22,8 +22,8 @@
 // `classificacoes` (`TMDB-BR`) for a film without Wikidata's ClassInd, the
 // BR alternative titles in `titulos`, and the whole line in `tmdb_extras`,
 // which the Ficha técnica reads before asking TMDB. The keywords, the
-// recommendations and the collection go in `tmdb_palavras_chave`,
-// `tmdb_recomendacoes` and `tmdb_colecoes`.
+// recommendations and the collection go in `palavras_chave_tmdb`,
+// `recomendacoes_tmdb` and `colecoes_tmdb`.
 
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
@@ -238,7 +238,8 @@ const loadCertification = (db: Connection, line: ExtrasLine) =>
     )
   })
 
-/** A row of `table` with its Fonte, its day and the `fato_id` of both. */
+/** A row of `table` with its Fonte and its day, and a `fato_id` from all
+ * of it. */
 const insertFact = (
   db: Connection,
   table: string,
