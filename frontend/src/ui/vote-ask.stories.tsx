@@ -27,7 +27,11 @@ export const Asking: Story = {
     await expect(
       canvas.getByRole('heading', { name: VOTE_ASK.title }),
     ).toBeVisible()
-    await expect(canvas.getByRole('checkbox', { name: 'leve' })).toBeVisible()
+    // Option draws the chip over a transparent checkbox: the box is there,
+    // its label is what shows.
+    const leve = canvas.getByRole('checkbox', { name: 'leve' })
+    await expect(leve).toBeEnabled()
+    await expect(leve.closest('label')).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: VOTE_ASK.send }),
     ).toBeEnabled()
