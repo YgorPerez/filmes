@@ -6,14 +6,19 @@ import { PERSON_IMPORTS } from './imports.copy'
 // o seu gosto" of the Link da Sessão (#1490).
 
 /** How to get each site's file, one folded list per site; its first step
- * links to the site's data page (TV Time, closed, has none). */
-export function ServiceGuides() {
+ * links to the site's data page (TV Time, closed, has none). `open`: the
+ * site a card of the Guia de início named, open from the start (#1512). */
+export function ServiceGuides({ open }: { open?: string } = {}) {
   const { other } = PERSON_IMPORTS
   return (
     <ul className="flex flex-col">
       {other.services.map(({ service, href, steps }, index) => (
         <li key={service}>
-          <FoldRow summary={other.how(service)} rule={index > 0}>
+          <FoldRow
+            summary={other.how(service)}
+            rule={index > 0}
+            open={service === open}
+          >
             <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
               {steps.map((step, index) => (
                 <li key={step}>

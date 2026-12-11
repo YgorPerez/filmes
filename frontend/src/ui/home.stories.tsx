@@ -83,13 +83,13 @@ const latestSession = async (canvasElement: HTMLElement) => {
   )
 }
 
-/** Before the first Nota: how long it takes instead of ten empty dots,
- * one call to action, the import a plain link, the connector waiting. */
+/** Before the first Nota: no empty counter, "Traga o seu gosto" with a
+ * card per source (#1512), one call to action, the connector waiting. */
 const firstVisit = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   await expect(screen.queryByRole('img', { name: /de 20 Notas/ })).toBeNull()
   await expect(guideOf(canvasElement).textContent).toContain(
-    'Leva uns 2 minutos.',
+    HOME.guide.steps.taste.bring.title,
   )
   await expect(
     screen.queryByText('Sua primeira Sessão aparece aqui.'),
@@ -97,7 +97,9 @@ const firstVisit = async (canvasElement: HTMLElement) => {
   await expect(velvet(canvasElement)).toEqual([
     HOME.guide.steps.taste.ratingMode,
   ])
-  await expect(hrefOf(canvasElement, 'Importar')).toBe('/meu-gosto/importar')
+  await expect(hrefOf(canvasElement, /^Letterboxd/)).toBe(
+    '/meu-gosto/importar?fonte=letterboxd',
+  )
   await expect(
     screen.queryByRole('button', { name: 'Ver como conectar' }),
   ).toBeNull()

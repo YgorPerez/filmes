@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { openVia, youTab } from './support'
+import { openVia, snap, youTab } from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
@@ -94,6 +94,30 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(
     guide.getByRole('link', { name: 'Avaliar o que já vi' }),
   ).toBeVisible()
+  // After the name, "Traga o seu gosto": a card per source, each opening
+  // its row of the import page (#1512).
+  await expect(
+    guide.getByRole('heading', { name: 'Traga o seu gosto' }),
+  ).toBeVisible()
+  const sources = guide.getByRole('list', { name: 'De onde trazer' })
+  for (const source of [
+    'Letterboxd',
+    'Trakt',
+    'IMDb',
+    'Netflix',
+    'TV Time',
+    'Simkl',
+    'Outro CSV',
+  ])
+    await expect(
+      sources.getByRole('link', { name: new RegExp(`^${source}`) }),
+    ).toBeVisible()
+  await snap(page, info, 'home-traga-o-seu-gosto')
+  await sources.getByRole('link', { name: /^Netflix/ }).click()
+  await expect(page).toHaveURL(/\/meu-gosto\/importar\?fonte=netflix$/)
+  // The row and Netflix's "Como baixar" open.
+  await expect(page.getByText('Abra “Atividade de visualização”')).toBeVisible()
+  await page.goto('/')
   await name.fill(full)
   await guide.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(guide.getByText('Nome salvo.')).toBeVisible()

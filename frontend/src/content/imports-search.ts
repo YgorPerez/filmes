@@ -8,13 +8,35 @@ import {
   isImportRefusal,
 } from './import-action'
 
+/** Each source the import reads, as the Guia de início's "Traga o seu
+ * gosto" names it (#1512): `fonte` on the import page opens its row. */
+export const IMPORT_SOURCES = [
+  'letterboxd',
+  'trakt',
+  'imdb',
+  'netflix',
+  'tvtime',
+  'simkl',
+  'csv',
+] as const
+
+export type ImportSource = (typeof IMPORT_SOURCES)[number]
+
+const isImportSource = (value: unknown): value is ImportSource =>
+  (IMPORT_SOURCES as readonly unknown[]).includes(value)
+
+/** The import page of `path` with the row of `source` open. */
+export const sourcePath = (path: string, source: ImportSource) =>
+  `${path}?fonte=${source}`
+
 /** The import page's query, as its routes keep it: what the last form
  * did (`feito`, with `novos` (a removal's Fatos out, #932), `notas`, `vistos`, `mudaram`, `mudou`,
  * `iguais`, `lista`, `fora`, Trakt's `series`, `episodios` and `semseries`
  * (the shows that did not come), and Netflix's `seriesfora` (the series
  * episodes left out)) or why not (`erro`, with the form it came from in
- * `de`). */
+ * `de`), and the source row to open (`fonte`, #1512). */
 export const importsSearch = (search: Record<string, unknown>) => ({
+  fonte: isImportSource(search.fonte) ? search.fonte : undefined,
   feito: isImportNotice(search.feito) ? search.feito : undefined,
   erro: isImportRefusal(search.erro) ? search.erro : undefined,
   de: isImportForm(search.de) ? search.de : undefined,

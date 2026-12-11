@@ -8,6 +8,7 @@ import {
   type ImportRefusal,
 } from '#/content/import-action'
 import type { CsvPreviewer } from '#/content/csv-map'
+import type { ImportSource } from '#/content/imports-search'
 import { exportPath, personPath, QUEUE_PATH } from '#/content/paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './kit/field'
@@ -90,6 +91,7 @@ export function PersonImportsScreen({
   done,
   refusal,
   refusedIn,
+  opened,
   previewCsv,
   sagas,
 }: {
@@ -98,6 +100,8 @@ export function PersonImportsScreen({
   done?: ImportDoneView
   refusal?: ImportRefusal
   refusedIn?: FormName
+  /** The source row a card of the Guia de início opens (#1512). */
+  opened?: ImportSource
   /** "Outro CSV"'s preview (#645); without it, the page has no mapper. */
   previewCsv?: CsvPreviewer
   sagas?: ReactNode
@@ -130,6 +134,7 @@ export function PersonImportsScreen({
             done={done}
             refusal={refusal}
             refusedIn={refusedIn}
+            opened={opened}
             feedback={feedback}
             previewCsv={previewCsv}
             sagas={sagas}
@@ -148,6 +153,7 @@ function ImportsPage({
   done,
   refusal,
   refusedIn,
+  opened,
   feedback,
   previewCsv,
   sagas,
@@ -157,6 +163,7 @@ function ImportsPage({
   done?: ImportDoneView
   refusal?: ImportRefusal
   refusedIn?: FormName
+  opened?: ImportSource
   feedback: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
   sagas?: ReactNode
@@ -169,6 +176,7 @@ function ImportsPage({
       slug={slug}
       page={page}
       refusedOf={refusedOf}
+      opened={opened}
       feedback={inForm ? feedback : undefined}
       previewCsv={previewCsv}
     />
@@ -243,20 +251,34 @@ function PageFeedback({
 type Refused = (form: FormName) => ImportRefusal | undefined
 
 /** Which source row a refused form opens. */
-const SOURCE_OF: Readonly<Record<FormName, 'letterboxd' | 'trakt' | 'outro'>> =
-  {
-    letterboxd: 'letterboxd',
-    perfil: 'letterboxd',
-    trakt: 'trakt',
-    'trakt-zip': 'trakt',
-    outro: 'outro',
-    csv: 'outro',
-  }
+type Row = 'letterboxd' | 'trakt' | 'outro'
+
+const SOURCE_OF: Readonly<Record<FormName, Row>> = {
+  letterboxd: 'letterboxd',
+  perfil: 'letterboxd',
+  trakt: 'trakt',
+  'trakt-zip': 'trakt',
+  outro: 'outro',
+  csv: 'outro',
+}
+
+/** Which source row a card of the Guia de início opens (#1512), and the
+ * site whose "Como baixar" opens in it. */
+const ROW_OF: Readonly<Record<ImportSource, { row: Row; service?: string }>> = {
+  letterboxd: { row: 'letterboxd' },
+  trakt: { row: 'trakt' },
+  imdb: { row: 'outro', service: 'IMDb' },
+  netflix: { row: 'outro', service: 'Netflix' },
+  tvtime: { row: 'outro', service: 'TV Time' },
+  simkl: { row: 'outro', service: 'Simkl' },
+  csv: { row: 'outro' },
+}
 
 type SourcesProps = {
   slug: string
   page: PersonImportsView
   refusedOf: Refused
+  opened?: ImportSource
   feedback?: Ref<HTMLDivElement>
   previewCsv?: CsvPreviewer
 }
@@ -268,6 +290,7 @@ function Sources({
   slug,
   page,
   refusedOf,
+  opened,
   feedback,
   previewCsv,
 }: SourcesProps) {
@@ -275,7 +298,9 @@ function Sources({
   const refused = (Object.keys(SOURCE_OF) as FormName[]).find(
     (form) => refusedOf(form) !== undefined,
   )
-  const open = refused === undefined ? undefined : SOURCE_OF[refused]
+  // A refused form opens its row; else the source a guide card named.
+  const asked = opened === undefined ? undefined : ROW_OF[opened]
+  const open = refused === undefined ? asked?.row : SOURCE_OF[refused]
   const csvRefused = refusedOf('csv')
   const traktRefused = refusedOf('trakt')
   return (
@@ -313,7 +338,11 @@ function Sources({
           />
         </FoldRow>
         <FoldRow name="fonte" summary={sources.other} open={open === 'outro'}>
-          <OtherSites slug={slug} refused={refusedOf('outro')} />
+          <OtherSites
+            slug={slug}
+            refused={refusedOf('outro')}
+            guide={refused === undefined ? asked?.service : undefined}
+          />
           {previewCsv && (
             <CsvMapper
               slug={slug}
@@ -996,14 +1025,17 @@ function TraktZip({
 function OtherSites({
   slug,
   refused,
+  guide,
 }: {
   slug: string
   refused?: ImportRefusal
+  /** The site whose "Como baixar" opens (#1512). */
+  guide?: string
 }) {
   const { other, picker } = COPY
   return (
     <Section id="outros" title={other.title} lead={other.lead} plain>
-      <ServiceGuides />
+      <ServiceGuides open={guide} />
       <ImportForm
         slug={slug}
         action="arquivo"
