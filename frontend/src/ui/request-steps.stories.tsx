@@ -140,15 +140,17 @@ export const Summary: Story = {
     await expect(
       canvas.getByRole('heading', { name: REQUEST_STEPS.summary.title }),
     ).toBeVisible()
-    await expect(
-      canvas.getAllByRole('button', { name: /\. Mudar$/u }),
-    ).toHaveLength(1)
+    // The query counts the lines in the closed fold too: Chromium hides
+    // them with content-visibility, which the role query does not read.
+    const shown = () =>
+      canvas
+        .getAllByRole('button', { name: /\. Mudar$/u })
+        .filter((line) => line.closest('details:not([open])') === null)
+    await expect(shown()).toHaveLength(1)
     await userEvent.click(
       canvas.getByText(REQUEST_STEPS.summary.more(STEPS.length - 1)),
     )
-    await expect(
-      canvas.getAllByRole('button', { name: /\. Mudar$/u }),
-    ).toHaveLength(STEPS.length)
+    await expect(shown()).toHaveLength(STEPS.length)
     await userEvent.click(
       canvas.getByRole('button', {
         name: REQUEST_STEPS.summary.change(steps.quem.line, 'Você e Iara'),
