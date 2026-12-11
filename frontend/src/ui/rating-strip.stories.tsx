@@ -8,7 +8,6 @@ const meta = {
   args: {
     title: 'Pequenos Milagres',
     onRate: fn(),
-    onSeen: fn(),
     onSkip: fn(),
     onClose: fn(),
   },

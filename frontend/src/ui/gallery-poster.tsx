@@ -399,8 +399,6 @@ export function SeenSheet({
           title={film.title}
           value={mark ?? undefined}
           onRate={onSay}
-          onSeen={() => onSay('seen')}
-          onRewatch={() => onSay('rewatch')}
           onClose={onClose}
         />
       )}

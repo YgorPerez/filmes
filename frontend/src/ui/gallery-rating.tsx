@@ -11,7 +11,6 @@ import {
   RATING_MODE_PATH,
   RATING_MODE_SEND,
   ratingModeHref,
-  seenField,
   unseenSearch,
   type RatingModeSearch,
 } from '#/content/gallery-rating'
@@ -61,7 +60,8 @@ import { RatingStrip } from './rating-strip'
 
 // The Galeria's rating mode (#569, map #452): the films a Pessoa has not
 // seen, most voted first, with the Galeria's filters. A tap on a poster
-// opens the 1–10 strip at the foot of the screen; a Nota or "Vi, sem nota"
+// opens the 1–10 strip at the foot of the screen; a Nota (seen is said
+// with one, #1542)
 // goes to the draft, which "Pronto" writes in one commit. "Não vi" is no
 // Fact: the film leaves the grid for that Pessoa in this browser only
 // (localStorage, so the page works without it). When the Dono rates for
@@ -178,8 +178,9 @@ const NOTA_OPTIONS = [
 ]
 
 /** Without the script, for another Pessoa (#1280): the cover opens her own
- * small forms, posting to Pronto's address with her `pessoa`, a Nota or
- * "Vi, sem nota". The film page's scale would write the Dono's. */
+ * small form, posting to Pronto's address with her `pessoa`, a Nota (seen
+ * is said with one, #1542). The film page's scale would write the
+ * Dono's. */
 function PlainRate({
   film,
   action,
@@ -212,16 +213,6 @@ function PlainRate({
           className={buttonClass({ variant: 'secondary', className: 'px-2' })}
         >
           {GALLERY_RATING.plain.save}
-        </button>
-      </form>
-      <form method="post" action={action} className="mt-1 flex">
-        <button
-          type="submit"
-          name={seenField(film.id)}
-          value="sim"
-          className={buttonClass({ variant: 'quiet', className: 'px-0' })}
-        >
-          {GALLERY_RATING.seen}
         </button>
       </form>
     </details>
@@ -544,7 +535,6 @@ function Foot({
           title={open.title}
           value={draft[open.id]}
           onRate={(n) => mark(open, n)}
-          onSeen={() => mark(open, 'seen')}
           onSkip={() => {
             mark(open, null)
             hide(open.id)

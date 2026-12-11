@@ -5,8 +5,8 @@ import { RatingEnds } from './rating-scale'
 import { buttonVariants } from './session-actions'
 
 // The 1–10 strip of the Galeria's rating mode (#569): the Nota of the film
-// the Dono tapped, "Vi, sem nota" and "Não vi"; on the Galeria's poster
-// (#562), "Já vi, mas reveria" in place of "Não vi". While it is open the
+// the Dono tapped, and "Não vi". Seen is said with a Nota (#1542): "Vi,
+// sem nota" and "Já vi, mas reveria" are only the swipe's. While it is open the
 // digits rate (1 to 9, and 0 for 10) and Esc closes it, unless the focus
 // is in a field. It is a dialog (#1558), named by its film, and closing
 // it gives the focus back to the poster. A piece of its own, so the per-Session "Quem já viu?"
@@ -102,9 +102,7 @@ export function RatingStrip({
   title,
   value,
   onRate,
-  onSeen,
   onSkip,
-  onRewatch,
   onClose,
 }: {
   /** The film's title, as its poster says it. */
@@ -112,11 +110,8 @@ export function RatingStrip({
   /** What the draft holds for the film already. */
   value?: number | 'seen'
   onRate: (rating: number) => void
-  onSeen: () => void
   /** "Não vi", in the rating mode. */
   onSkip?: () => void
-  /** "Já vi, mas reveria", on the Galeria's poster. */
-  onRewatch?: () => void
   onClose: () => void
 }) {
   const group = useRef<HTMLDivElement>(null)
@@ -154,17 +149,11 @@ export function RatingStrip({
         <Digits value={value} onRate={onRate} />
         <RatingEnds />
       </div>
-      <div className="flex flex-wrap gap-xs">
-        <Option
-          label={GALLERY_RATING.seen}
-          pressed={value === 'seen'}
-          onClick={onSeen}
-        />
-        {onRewatch && (
-          <Option label={GALLERY_RATING.rewatch} onClick={onRewatch} />
-        )}
-        {onSkip && <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />}
-      </div>
+      {onSkip && (
+        <div className="flex flex-wrap gap-xs">
+          <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
+        </div>
+      )}
     </div>
   )
 }
