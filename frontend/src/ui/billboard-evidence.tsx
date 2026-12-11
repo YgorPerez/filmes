@@ -3,7 +3,10 @@ import type {
   BillboardPerson,
   BillboardPrediction,
 } from '@filmes/engine'
+import { lineLink, type LineLink } from '@filmes/engine/line-link'
+import { useId, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
+import { KitIcon } from './kit/icon'
 import {
   AgainstMark,
   EvidenceDetails,
@@ -132,5 +135,111 @@ export function Predicted({
         )
       })}
     </p>
+  )
+}
+
+/** How many lines through no elo show before their fold. */
+const LOOSE_SHOWN = 3
+/** How many lines of an elo show before its fold. */
+const ELO_SHOWN = 2
+
+type EloLine = {
+  readonly text: string
+  readonly details?: ReadonlyArray<{ readonly text: string }>
+}
+
+/** The lines through no elo first, in their order, then one group per
+ * elo, in the order of its strongest line (#1591). */
+export function byElo<L extends EloLine>(lines: readonly L[]) {
+  const loose: L[] = []
+  const groups = new Map<LineLink, L[]>()
+  for (const line of lines) {
+    const link = lineLink(line)
+    if (link === null) loose.push(line)
+    else groups.set(link, [...(groups.get(link) ?? []), line])
+  }
+  return { loose, groups: [...groups] }
+}
+
+/** A fold of lines past the first ones: "Mais 2 em elenco". */
+function MoreLines({
+  label,
+  children,
+}: {
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <details className="group/more flex flex-col">
+      <summary className="flex min-h-touch cursor-pointer list-none items-center gap-sm text-control-s text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
+        <KitIcon
+          name="chevron"
+          className="size-4 shrink-0 text-fg-2 transition-[rotate] group-open/more:rotate-180 motion-reduce:transition-none"
+        />
+        {label}
+      </summary>
+      <ul aria-label={label} className="mt-xs flex flex-col gap-2.25">
+        {children}
+      </ul>
+    </details>
+  )
+}
+
+/** A film's lines grouped by elo (#1591): the lines through no elo (the
+ * neighbours, a Declarado, a Já visto) first, the strongest few with the
+ * rest folded, then one group per elo, "Elenco · 2", each folding past its
+ * first two. `render` draws a line as an `<li>`; `after` goes last in the
+ * loose list (who has no Fato). */
+export function EloGroups<L extends EloLine>({
+  lines,
+  label,
+  render,
+  after,
+}: {
+  lines: readonly L[]
+  /** The list's name for a screen reader. */
+  label: string
+  render: (line: L) => ReactNode
+  after?: ReactNode
+}) {
+  const { loose, groups } = byElo(lines)
+  const base = useId()
+  return (
+    <div className="flex flex-col gap-md">
+      {(loose.length > 0 || after) && (
+        <div className="flex flex-col">
+          <ul aria-label={label} className="flex flex-col gap-2.25">
+            {loose.slice(0, LOOSE_SHOWN).map(render)}
+            {after}
+          </ul>
+          {loose.length > LOOSE_SHOWN && (
+            <MoreLines label={BILLBOARD.more(loose.length - LOOSE_SHOWN)}>
+              {loose.slice(LOOSE_SHOWN).map(render)}
+            </MoreLines>
+          )}
+        </div>
+      )}
+      {groups.map(([link, its]) => {
+        const name = BILLBOARD.elo[link]
+        const id = `${base}-${link}`
+        return (
+          <div key={link} className="flex flex-col gap-xs">
+            <p id={id} className="text-control-s font-semibold text-fg-2">
+              {BILLBOARD.eloCount(name, its.length)}
+            </p>
+            <ul aria-labelledby={id} className="flex flex-col gap-2.25">
+              {its.slice(0, ELO_SHOWN).map(render)}
+            </ul>
+            {its.length > ELO_SHOWN && (
+              <MoreLines
+                label={BILLBOARD.eloMore(its.length - ELO_SHOWN, name)}
+              >
+                {its.slice(ELO_SHOWN).map(render)}
+              </MoreLines>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }
