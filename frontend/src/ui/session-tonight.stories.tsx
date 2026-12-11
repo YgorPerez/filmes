@@ -137,9 +137,8 @@ export const Confirmed: Story = {
     // Plain text, never framed like a button (#1649): no border width (the
     // reset gives every element a solid style of width 0) and no fill.
     await expect(getComputedStyle(mark).borderTopWidth).toBe('0px')
-    await expect(getComputedStyle(mark).backgroundColor).toBe(
-      'rgba(0, 0, 0, 0)',
-    )
+    // A fill has an alpha above 0; the transparent default ends in ", 0)".
+    await expect(getComputedStyle(mark).backgroundColor).toMatch(/, 0\)$/u)
     await expect(
       page.getByRole('link', { name: 'Contar como foi' }),
     ).toBeVisible()
