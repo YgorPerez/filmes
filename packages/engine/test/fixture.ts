@@ -34,7 +34,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Effect } from 'effect'
-import { onTestFinished } from 'vite-plus/test'
+import { aroundAll, onTestFinished } from 'vite-plus/test'
 import {
   makeEngine,
   type EngineServices,
@@ -248,7 +248,7 @@ export interface Fixture {
   readonly trackChanges: () => () => Change[]
   /** The variables of an engine over this copy. */
   readonly vars: Vars
-  /** Runs `effect` on a fresh engine over this copy. `vars` add to or, with
+  /** Runs `effect` over this copy. `vars` add to or, with
    * `undefined`, remove from `fixture.vars`; `options.owner` is the
    * logged-in Pessoa, as the app and the MCP pass her. */
   readonly run: <A, E>(
@@ -266,11 +266,37 @@ export interface Fixture {
 
 /** A copy of the built fixture for the current test. */
 export function useFixture(): Fixture {
+  return copyFixture(onTestFinished)
+}
+
+/** Share the prepared state and default engine across a read-only suite. */
+export function suiteFixture<A>(
+  prepare: (fixture: Fixture) => A | Promise<A>,
+): () => A {
+  let prepared: A
+  aroundAll(async (suite) => {
+    const cleanup: (() => void | Promise<void>)[] = []
+    try {
+      prepared = await prepare(
+        copyFixture((dispose) => cleanup.unshift(dispose), true),
+      )
+      await suite()
+    } finally {
+      for (const dispose of cleanup) await dispose()
+    }
+  })
+  return () => prepared
+}
+
+function copyFixture(
+  onCleanup: (dispose: () => void | Promise<void>) => void,
+  shareEngine = false,
+): Fixture {
   const built = process.env[FIXTURE_ENV]
   if (!built)
     throw new Error(`${FIXTURE_ENV} is not set: is test/global-setup.ts on?`)
   const root = mkdtempSync(join(tmpdir(), 'filmes-engine-test-'))
-  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  onCleanup(() => rmSync(root, { recursive: true, force: true }))
   cpSync(built, root, { recursive: true })
 
   const data = join(root, 'data')
@@ -291,7 +317,12 @@ export function useFixture(): Fixture {
     FILMES_LOCAL: join(root, 'no-local.toml'),
   }
 
-  const run: Fixture['run'] = async (effect, extra = {}, options) => {
+  const sharedEngine = shareEngine ? makeEngine(vars) : undefined
+  if (sharedEngine !== undefined) onCleanup(() => sharedEngine.dispose())
+
+  const run: Fixture['run'] = async (effect, extra, options) => {
+    if (sharedEngine !== undefined && extra === undefined)
+      return sharedEngine.run(effect, options)
     const engine = makeEngine({ ...vars, ...extra })
     try {
       return await engine.run(effect, options)
