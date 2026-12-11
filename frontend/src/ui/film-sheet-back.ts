@@ -6,7 +6,9 @@
 // opens the sheet takes it once, as it comes back to that address. Kept a
 // while only, so an old one never opens a sheet by surprise. Storage that
 // throws or is missing keeps nothing, and Back shows the screen alone.
-// Code, not a piece.
+// "Abrir página" keeps it the same way (#1585): opened from a vote, the
+// film's page says "Voltar à votação" (`keptVote`), and the link and Back
+// both come to the same card. Code, not a piece.
 
 const KEY = 'filmes-ficha-volta'
 
@@ -19,6 +21,9 @@ export type KeptSheet = {
   section?: 'people'
   /** What the screen under the sheet keeps for itself. */
   state?: unknown
+  /** The sheet is a vote's card (#1585): the film's page leads back to
+   * it. */
+  vote?: true
 }
 
 type Stored = KeptSheet & { at: string; when: number }
@@ -62,11 +67,48 @@ export function peekSheet(): KeptSheet | null {
       film: kept.film,
       ...(kept.section === 'people' && { section: 'people' as const }),
       ...(kept.state !== undefined && { state: kept.state }),
+      ...(kept.vote === true && { vote: true as const }),
     }
   } catch {
     return null
   }
 }
+
+/** The vote a sheet was kept from (#1585), still fresh: its address,
+ * wherever she is now; else null. */
+export function keptVote(): string | null {
+  try {
+    const raw = storage()?.getItem(KEY)
+    if (!raw) return null
+    const kept = JSON.parse(raw) as Partial<Stored>
+    return kept.vote === true &&
+      typeof kept.at === 'string' &&
+      typeof kept.when === 'number' &&
+      Date.now() - kept.when <= FRESH_MS
+      ? kept.at
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** Whether a click opens the link here: the left button, no key held,
+ * no other tab. */
+const plain = (event: MouseEvent, link: Element | null | undefined) =>
+  event.button === 0 &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey &&
+  !link?.getAttribute('target')
+
+/** The "Abrir página" link's click (#1585): a plain one keeps the sheet
+ * (`kept()`) for Back, as a name's does. */
+export const keepOnOpen =
+  (kept: () => KeptSheet) =>
+  (event: { nativeEvent: MouseEvent; currentTarget: Element }) => {
+    if (plain(event.nativeEvent, event.currentTarget)) keepSheet(kept())
+  }
 
 /** The sheet kept for this address, taken: a second Back, or a reload,
  * opens the screen alone. With `film`, only that film's. */
@@ -89,18 +131,10 @@ export function nameClicks(kept: () => KeptSheet) {
   return (node: HTMLElement | null) => {
     if (node === null) return
     const listen = (event: MouseEvent) => {
-      if (
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return
       const target = event.target as Element | null
       const link = target?.closest?.('a[href]')
       const href = link?.getAttribute('href') ?? ''
-      if (!href.startsWith('/nome/') || link?.getAttribute('target')) return
+      if (!href.startsWith('/nome/') || !plain(event, link)) return
       keepSheet(kept())
     }
     node.addEventListener('click', listen, true)

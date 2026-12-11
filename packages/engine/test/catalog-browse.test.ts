@@ -395,11 +395,13 @@ describe('sort', () => {
       const whole = [...first.films, ...second.films].map((f) => f.id)
 
       const walked = await walk(fixture, { sort, limit: 7 })
+      // The predicted order leaves out the films she rated (#1588).
+      const size = sort === 'predicted' ? 109 : 120
 
-      expect(walked.total).toBe(120)
+      expect(walked.total).toBe(size)
       expect(second.next).toBeNull()
       expect(walked.ids).toEqual(whole)
-      expect(new Set(walked.ids).size).toBe(120)
+      expect(new Set(walked.ids).size).toBe(size)
     },
   )
 

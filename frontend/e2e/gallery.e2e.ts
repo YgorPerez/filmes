@@ -115,6 +115,13 @@ test(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toBeVisible()
     await snap(page, info, 'galeria')
+    // On the phone, the first poster sits in the first half of the screen
+    // (#1599).
+    if (info.project.name === 'mobile') {
+      const first = await posters(page).first().boundingBox()
+      const screen = page.viewportSize()
+      expect(first!.y).toBeLessThan(screen!.height / 2)
+    }
 
     // The chip menus (#1478): each choice applies at once.
     await pick(page, 'Gênero', 'Drama')

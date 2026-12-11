@@ -419,6 +419,19 @@ function reasonCount(
   return BILLBOARD.card.reasons(n, people.length)
 }
 
+/** The card says nothing its section's title does not (#1589): no line
+ * of its own, nobody without a Fato, no cautious Aposta, and the section
+ * shares a reason that does not weigh against. */
+const sectionSays = (
+  film: BillboardFilm,
+  without: readonly BillboardPerson[],
+  shared: readonly BillboardLine[],
+) =>
+  film.lines.length === 0 &&
+  without.length === 0 &&
+  !film.cautiousBetReason &&
+  shared.some((line) => !line.against)
+
 type WhyProps = {
   film: BillboardFilm
   people: readonly BillboardPerson[]
@@ -447,6 +460,19 @@ function Why({ film, people, open, shared = [], first = false }: WhyProps) {
   // (#1349), not "sem fato sobre este filme" after the line of who has none.
   const betNone = film.bet && film.predictedRatings.length === 0
   const label = people.length === 1 ? card.whyAlone : card.why
+  // Its section's title gives the reason and the card has none of its
+  // own: only the Nota prevista, with no label nor count (#1589).
+  if (sectionSays(film, without, shared))
+    return (
+      <div className="col-span-2 border-t border-line pt-lg empty:hidden min-[560px]:col-span-1 min-[560px]:col-start-2">
+        <Predicted
+          ratings={film.predictedRatings}
+          people={people}
+          film={film.id}
+          invite={first}
+        />
+      </div>
+    )
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
       <WhyHead

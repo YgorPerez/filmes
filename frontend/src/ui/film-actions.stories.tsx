@@ -116,8 +116,8 @@ const vetoOnTheFilm = async (canvasElement: HTMLElement) => {
 }
 
 /** A low Nota and nothing said (#1542): the field is open under the Nota,
- * "contra" first, three sides, and "Nunca mais quer ver?" with its
- * reason. */
+ * "contra" first, three sides; "Nunca mais quer ver?" comes only after
+ * "Agora não", with its reason, in the why's place (#1592). */
 const lowAndQuiet = async (canvasElement: HTMLElement) => {
   const part = within(canvasElement)
   const sides = part.getAllByRole('radiogroup', { name: FILM_ACTIONS.side })
@@ -131,8 +131,11 @@ const lowAndQuiet = async (canvasElement: HTMLElement) => {
   await expect(
     sides[0]!.querySelector<HTMLInputElement>('[name=lado]:checked')?.value,
   ).toBe('contra')
-  await expect(part.getAllByText(FILM_ACTIONS.vetoAsk.film).length).toBe(1)
+  await expect(part.queryByText(FILM_ACTIONS.vetoAsk.film)).toBeNull()
+  await userEvent.click(part.getByRole('button', { name: FILM_ACTIONS.skip }))
+  await expect(part.getByText(FILM_ACTIONS.vetoAsk.film)).toBeVisible()
   await expect(part.getAllByLabelText(FILM_ACTIONS.vetoText).length).toBe(1)
+  await expect(part.queryByRole('radiogroup')).toBeNull()
 }
 
 export const NothingYet: Story = {
@@ -161,6 +164,7 @@ export const OnHerList: Story = {
   },
 }
 
+/** Rated: no velvet first button, the Diário a compact one (#1592). */
 export const Rated: Story = {
   args: { film: FILM_PAGE_RATED.id, viewer: FILM_PAGE_RATED.viewer! },
   play: async ({ canvasElement }) => {
@@ -168,6 +172,9 @@ export const Rated: Story = {
     await expect(
       part.getByRole('link', { name: FILM_ACTIONS.logDiary }),
     ).toBeVisible()
+    await expect(
+      part.getByRole('link', { name: FILM_ACTIONS.logDiary }).className,
+    ).not.toContain('w-full')
     await expect(part.getByRole('button', { name: 'Nota 10' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -239,8 +246,9 @@ export const RatedLow: Story = {
   },
 }
 
-/** Right after the Nota: "Quer dizer por quê?" opens as a sheet, which
- * "Agora não" closes (#1542). */
+/** Right after the Nota: "Quer dizer por quê?" opens as a sheet, alone
+ * (#1542); its "Agora não" gives the sheet to "Nunca mais quer ver?",
+ * whose "Agora não" closes it (#1592). */
 export const AskedWhy: Story = {
   args: {
     film: FILM_PAGE_RATED_LOW.id,
@@ -253,12 +261,26 @@ export const AskedWhy: Story = {
     })
     await expect(sheet).toBeVisible()
     await expect(
-      within(sheet).getByText(FILM_ACTIONS.vetoAsk.film),
-    ).toBeVisible()
+      within(sheet).queryByRole('button', { name: FILM_ACTIONS.veto }),
+    ).toBeNull()
     await userEvent.click(
       within(sheet).getByRole('button', { name: FILM_ACTIONS.skip }),
     )
-    await waitFor(() => expect(sheet).not.toBeInTheDocument())
+    const body = within(canvasElement.ownerDocument.body)
+    const veto = await body.findByRole('dialog', {
+      name: FILM_ACTIONS.vetoAsk.film,
+    })
+    await expect(
+      within(veto).getByRole('button', { name: FILM_ACTIONS.veto }),
+    ).toBeVisible()
+    await userEvent.click(
+      within(veto).getByRole('button', { name: FILM_ACTIONS.skip }),
+    )
+    await waitFor(() =>
+      expect(
+        body.queryByRole('dialog', { name: FILM_ACTIONS.vetoAsk.film }),
+      ).toBeNull(),
+    )
   },
 }
 

@@ -72,7 +72,7 @@ describe('the bar by Recomendar (#272)', () => {
 })
 
 describe('the bar by Recomendar (#272), the Restrições', () => {
-  it('carries unseen: false with "Só filmes que ninguém viu" unchecked, and Tanto faz turns it back on (#1505)', async () => {
+  it('carries unseen: false with "Só filmes que ninguém viu" unchecked, and a second tap turns it back on (#1505)', async () => {
     const { user, form } = show()
     await goTo(user, 'limites')
     const chip = screen.getByRole('checkbox', { name: copy.unseen })
@@ -80,11 +80,13 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     expect(posted(form)).not.toMatchObject({ ok: { unseen: false } })
     await user.click(chip)
     expect(posted(form)).toMatchObject({ ok: { unseen: false } })
-    // The step's own, the last: the Década has its own (#1506).
-    const any = within(
-      document.getElementById('passo-limites') as HTMLElement,
-    ).getAllByRole('button', { name: REQUEST_STEPS.any })
-    await user.click(any.at(-1) as HTMLElement)
+    // No "Tanto faz" on the step (#1579): a second tap.
+    expect(
+      within(
+        document.getElementById('passo-limites') as HTMLElement,
+      ).queryByRole('button', { name: REQUEST_STEPS.any }),
+    ).toBeNull()
+    await user.click(chip)
     expect((chip as HTMLInputElement).checked).toBe(true)
     expect(posted(form)).not.toMatchObject({ ok: { unseen: false } })
   })
@@ -132,16 +134,19 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     await goTo(user, 'resumo')
     expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
     await goTo(user, 'tempo')
-    // One "Tanto faz" on the step, none among the chips (#1556).
+    // No "Tanto faz" (#1579): a second tap on the chip takes the time out.
     expect(
-      within(chips).queryByRole('button', { name: /tanto faz/iu }),
-    ).toBeNull()
-    await user.click(
-      within(document.getElementById('passo-tempo') as HTMLElement).getByRole(
+      within(document.getElementById('passo-tempo') as HTMLElement).queryByRole(
         'button',
-        { name: REQUEST_STEPS.any },
+        { name: /tanto faz/iu },
       ),
-    )
+    ).toBeNull()
+    await user.click(within(chips).getByRole('button', { name: '2h' }))
+    expect(
+      within(chips)
+        .getByRole('button', { name: '2h' })
+        .getAttribute('aria-pressed'),
+    ).toBe('false')
     await goTo(user, 'resumo')
     expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()
     // The minimum is in the Tempo step, out of Ajustar (#1505).

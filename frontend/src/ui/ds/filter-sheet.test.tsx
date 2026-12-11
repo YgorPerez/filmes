@@ -167,7 +167,7 @@ describe('FilterSheet', () => {
     render(<Harness />)
     const button = sheet().getByRole('button', { name: 'Ver 100 filmes' })
     expect(button.closest('footer')?.textContent).toContain(
-      'Um toque inclui, outro exclui, o terceiro tira.',
+      'Um toque inclui, outro exclui, três voltam ao normal.',
     )
     expect(sheet().getByRole('button', { name: /^Drama/ }).textContent).toBe(
       'Drama',

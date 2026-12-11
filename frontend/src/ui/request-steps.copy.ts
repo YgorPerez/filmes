@@ -13,6 +13,7 @@ export const REQUEST_STEPS = {
   toSummary: 'Ver o resumo',
   /** Every step's way out: the defaults for the steps left. */
   now: 'Recomendar já',
+  /** The summary's word for a step left as it was. */
   any: 'Tanto faz',
   /** The line on the step she stays on once a chip filled the steps
    * (#1504). */
