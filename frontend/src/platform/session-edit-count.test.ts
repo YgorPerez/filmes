@@ -32,7 +32,7 @@ const kindOf = (outcome: Outcome<'film' | 'show'>) =>
   vi.fn<KindRun>(async () => outcome)
 
 describe('sessionEditCountAction', () => {
-  it('counts the edit form with the Session’s kind, as the Dono', async () => {
+  it('counts the edit form with the Session’s kind and the duration, as the Dono', async () => {
     const count = counting()
     const kind = kindOf({ exitCode: 0, output: 'show' })
 
@@ -51,13 +51,18 @@ describe('sessionEditCountAction', () => {
 
     expect(kind).toHaveBeenCalledWith(ID, 'bruno')
     expect(count).toHaveBeenCalledWith(
-      { candidates: true, kind: 'show', include: { genres: ['Drama'] } },
+      {
+        candidates: true,
+        kind: 'show',
+        maxDuration: 100,
+        include: { genres: ['Drama'] },
+      },
       'bruno',
     )
     expect(await response.json()).toEqual({
       total: 42,
-      uncounted: ['duration'],
-      narrowing: ['genero'],
+      uncounted: [],
+      narrowing: ['tempo', 'genero'],
     })
   })
 
