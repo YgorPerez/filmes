@@ -59,6 +59,7 @@ import {
 import { displayTitleSql } from './title.ts'
 import { genreLabels } from './genre-label.ts'
 import { listText } from '../evidence/wording.ts'
+import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 
 export interface FilmPageRequest {
   /** The film's Catálogo id (tt...). */
@@ -126,6 +127,9 @@ export interface FilmPageLine {
   readonly source: string | null
   /** It weighs against the film, as a Já visto does. */
   readonly against: boolean
+  /** The Evidências of one elo, when the line groups them (#1535): "ver de
+   * onde vem". */
+  readonly details?: ReadonlyArray<LinkDetail>
 }
 
 /** What the page shows the Pessoa who looks: her own Fatos on the film,
@@ -444,15 +448,17 @@ const viewerOf = (
       // Her Já visto is in her facts above the lines (#930): as a line, it
       // opened the list as what weighs most against the film.
       lines: mergeGenres(
-        evidence
-          .filter((e) => e.shown && !e.seen && e.filmId === id)
-          .sort(strongestFirst(round.weights))
-          .map((e) => ({
-            strength: e.strength,
-            text: e.text,
-            source: e.source,
-            against: contribution(e, round.weights) < 0,
-          })),
+        groupByLink(
+          evidence
+            .filter((e) => e.shown && !e.seen && e.filmId === id)
+            .sort(strongestFirst(round.weights))
+            .map((e) => ({
+              strength: e.strength,
+              text: e.text,
+              source: e.source,
+              against: contribution(e, round.weights) < 0,
+            })),
+        ),
       ),
     }
   })

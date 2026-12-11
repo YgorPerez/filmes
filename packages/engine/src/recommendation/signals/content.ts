@@ -226,6 +226,8 @@ interface Edge {
   readonly linked: ReadonlyArray<Row>
   readonly genres: ReadonlyArray<string>
   readonly adjust: (strength: Strength) => Strength
+  /** The elo, the link and the entity id (#1535). */
+  readonly link: string
 }
 
 const seedEvidence = (
@@ -268,6 +270,7 @@ const seedEvidence = (
     ),
     kind,
     factId: text(s, 'nota_fato'),
+    link: edge.link,
     base:
       weight * direction * seedDecay(kind, date, today, weights.rating_decay),
   })
@@ -315,6 +318,7 @@ const edgeEvidence = (
         strength: edge.adjust(genreStrength(nodeStrength, path.link, shares)),
         kind: 'metadata',
         factId: text(edge.row, 'fato_id'),
+        link: edge.link,
         base: path.weight,
       }),
     )
@@ -363,6 +367,7 @@ const linkEvidence = (
           linked,
           genres: genresOf(row),
           adjust,
+          link: `${path.link}:${text(row, 'entidade_id')}`,
         },
         into,
       )

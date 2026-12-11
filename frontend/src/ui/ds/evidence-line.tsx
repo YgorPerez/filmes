@@ -107,10 +107,63 @@ export function AgainstMark() {
   )
 }
 
+/** One Evidência under a line that groups an elo (#1535). */
+export interface EvidenceDetail {
+  readonly text: string
+  readonly source: string | null
+  readonly strength: EvidenceStrength
+}
+
+/** "ver de onde vem" (#1535): under a line that groups the Evidências of
+ * one elo ("com Maria Bello, de Gente Grande e Os Suspeitos"), each of
+ * them in its own words, with its Força and Fonte. Closed until asked:
+ * the line says the reason once. `sourceText` says a Fonte as the screen
+ * does. */
+/** A Fonte as it is. */
+const asItIs = (source: string): string => source
+
+export function EvidenceDetails({
+  details,
+  sourceText = asItIs,
+}: {
+  details: ReadonlyArray<EvidenceDetail>
+  sourceText?: (source: string) => string | null
+}) {
+  return (
+    <details className="mt-1 font-ui text-caption text-fg-2">
+      <summary className="cursor-pointer underline-offset-2 hover:underline">
+        ver de onde vem
+      </summary>
+      <ul className="mt-1 grid gap-1">
+        {details.map((detail) => (
+          <li
+            key={`${detail.text}:${detail.source ?? ''}`}
+            className="grid grid-cols-[2rem_1fr] gap-2"
+          >
+            <span className="flex h-lh items-center">
+              <StrengthMark strength={detail.strength} />
+            </span>
+            <span className="min-w-0 text-pretty">
+              <EvidenceText text={detail.text} />
+              {detail.source && (
+                <span className="block">
+                  Fonte: {sourceText(detail.source) ?? detail.source}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
 export function EvidenceLine({
   strength,
   against = false,
   source,
+  details,
+  sourceText,
   children,
 }: {
   strength: EvidenceStrength
@@ -118,6 +171,10 @@ export function EvidenceLine({
   against?: boolean
   /** Where the Fato came from ("Letterboxd do Bruno"). */
   source?: string | null
+  /** The Evidências of the elo the line groups (#1535). */
+  details?: ReadonlyArray<EvidenceDetail> | undefined
+  /** How a detail's Fonte reads on this screen. */
+  sourceText?: (source: string) => string | null
   children: ReactNode
 }) {
   return (
@@ -145,6 +202,12 @@ export function EvidenceLine({
         )}
         {source && (
           <span className="block text-caption text-fg-2">Fonte: {source}</span>
+        )}
+        {details && details.length > 0 && (
+          <EvidenceDetails
+            details={details}
+            {...(sourceText && { sourceText })}
+          />
         )}
       </span>
     </li>
