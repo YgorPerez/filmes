@@ -55,7 +55,8 @@ export const EmptyPessoa: Story = {
     await expect(
       page.getByText('Mais 20 notas e a gente começa a acertar'),
     ).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Pronto' })).toBeDisabled()
+    // No bar with nothing to save (#1558).
+    await expect(page.queryByRole('button', { name: 'Pronto' })).toBeNull()
     // No Nota and no import: every import source first (#1538).
     await expect(
       page.getByRole('heading', { name: 'Traga o gosto de Alex' }),
@@ -64,7 +65,7 @@ export const EmptyPessoa: Story = {
 }
 
 /** A tap on a poster: the 1–10 strip at the foot of the screen, opened
- * without scrolling the page (#968). */
+ * without scrolling the page (#968), a dialog (#1558). */
 export const StripOpen: Story = {
   play: async ({ canvasElement }) => {
     // The search, shelves and bar sit above the grid (#1508): the poster
@@ -75,10 +76,27 @@ export const StripOpen: Story = {
     await userEvent.click(poster)
     await expect(window.scrollY).toBe(before)
     await expect(
-      within(canvasElement).getByRole('group', {
+      within(canvasElement).getByRole('dialog', {
         name: 'Nota de Pequenos Milagres',
       }),
     ).toBeVisible()
+  },
+}
+
+/** Esc closes the strip and gives the focus back to the poster, and with
+ * nothing to save no bar stays (#1558). */
+export const StripCloses: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const poster = posters(canvasElement)[0]!
+    await userEvent.click(poster)
+    await expect(
+      page.getByRole('dialog', { name: 'Nota de Pequenos Milagres' }),
+    ).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(page.queryByRole('dialog')).toBeNull()
+    await expect(poster).toHaveFocus()
+    await expect(page.queryByRole('button', { name: 'Pronto' })).toBeNull()
   },
 }
 

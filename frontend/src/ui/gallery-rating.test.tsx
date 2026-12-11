@@ -38,7 +38,7 @@ const poster = (name: string | RegExp) =>
     name,
   })
 
-const strip = () => screen.getByRole('group', { name: /^Nota de / })
+const strip = () => screen.getByRole('dialog', { name: /^Nota de / })
 
 const pronto = () => screen.getByRole('button', { name: 'Pronto' })
 
@@ -66,13 +66,13 @@ describe('GalleryRatingScreen', () => {
     expect(
       screen.getByText('Mais 12 notas e a gente começa a acertar'),
     ).toBeTruthy()
-    expect(screen.getByText('Nenhuma nota a gravar')).toBeTruthy()
+    // No bar with nothing to save (#1558): no dead Pronto.
+    expect(screen.queryByRole('button', { name: 'Pronto' })).toBeNull()
     // Explorar's bar (#1508): the quick chips, and the disclosure of the
     // filters' plain form.
     expect(
       screen.getByText('Mais filtros', { selector: 'summary' }),
     ).toBeTruthy()
-    expect(pronto()).toHaveProperty('disabled', true)
   })
 
   it('starts with "Traga o gosto de Teo" while she has no Nota nor import, and is a line after (#1538)', () => {
@@ -148,9 +148,10 @@ describe('GalleryRatingScreen', () => {
     expect(
       screen.getByText('2 notas · 1 vista sem nota, a gravar'),
     ).toBeTruthy()
-    // The goal counts the written Notas, and says the others wait (#968).
+    // The goal counts the written Notas, and says the others wait (#968),
+    // in the bar at the foot while something waits (#1558).
     expect(
-      screen.getByText(
+      within(pronto().closest('form') as HTMLElement).getByText(
         'Mais 12 notas e a gente começa a acertar. 2 notas esperando o Pronto',
       ),
     ).toBeTruthy()
@@ -186,7 +187,9 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
     ).toBeNull()
     await userEvent.click(poster('A Ponte (2016)'))
     await userEvent.keyboard('{Escape}')
-    expect(screen.queryByRole('group', { name: /^Nota de / })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: /^Nota de / })).toBeNull()
+    // The focus goes back to the poster that opened it (#1558).
+    expect(document.activeElement).toBe(poster('A Ponte (2016)'))
     unmount()
 
     render(
@@ -305,7 +308,8 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       />,
     )
 
-    expect(screen.getByText('Avaliando o seu gosto')).toBeTruthy()
+    // Her own page is just "Dar notas" (#1558).
+    expect(screen.queryByText(/^Avaliando/)).toBeNull()
     expect(
       screen.getByText('23 notas: já dá para acertar no seu gosto'),
     ).toBeTruthy()

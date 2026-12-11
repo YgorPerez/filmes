@@ -8,7 +8,8 @@ import { buttonVariants } from './session-actions'
 // the Dono tapped, "Vi, sem nota" and "Não vi"; on the Galeria's poster
 // (#562), "Já vi, mas reveria" in place of "Não vi". While it is open the
 // digits rate (1 to 9, and 0 for 10) and Esc closes it, unless the focus
-// is in a field. A piece of its own, so the per-Session "Quem já viu?"
+// is in a field. It is a dialog (#1558), named by its film, and closing
+// it gives the focus back to the poster. A piece of its own, so the per-Session "Quem já viu?"
 // grid (#543) can take it.
 
 /** A digit key's Nota: 1 to 9, and 0 for 10. */
@@ -124,11 +125,26 @@ export function RatingStrip({
   // focus as it opens, without scrolling: on a bar stuck to the foot of the
   // screen, the browser scrolled to where the bar would be without sticking,
   // and the page jumped down (#968).
-  useEffect(() => group.current?.focus({ preventScroll: true }), [])
+  // A dialog (#1558): as it closes, the focus goes back to what opened it
+  // (the poster, or its Já vi), when that is still on the page and the
+  // focus was in the strip, or nowhere.
+  useEffect(() => {
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    const strip = group.current
+    strip?.focus({ preventScroll: true })
+    return () => {
+      const now = document.activeElement
+      const lost = now === null || now === document.body || strip?.contains(now)
+      if (lost && opener?.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [])
   return (
     <div
       ref={group}
-      role="group"
+      role="dialog"
       tabIndex={-1}
       aria-label={GALLERY_RATING.strip(title)}
       className="flex flex-col gap-sm outline-none"
