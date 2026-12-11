@@ -379,6 +379,34 @@ it('starts the filter sheet with the Session’s filters and posts them again (#
   )
 })
 
+it('reads the decades back from the version, pressed in Limites (#1506)', () => {
+  render(
+    <SessionEditScreen
+      id={ID}
+      page={{
+        ...PAGE,
+        fields: {
+          moods: [],
+          filters: { include: { decades: [1980, 1990] } },
+        },
+      }}
+      step="limites"
+    />,
+  )
+  const step = within(document.getElementById('passo-limites') as HTMLElement)
+  const pressed = (name: string) =>
+    step.getByRole('button', { name }).getAttribute('aria-pressed')
+  expect(pressed('anos 80')).toBe('true')
+  expect(pressed('anos 90')).toBe('true')
+  expect(pressed('anos 70')).toBe('false')
+  // The step's decades, not Ajustar's.
+  expect(adjustCount()).toBe(0)
+  const form = screen.getByRole('form', { name: SESSION_EDIT.label })
+  expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toMatchObject(
+    { ok: { filters: { include: { decades: [1980, 1990] } } } },
+  )
+})
+
 it('holds the child’s age in the "por causa de" box, not in Mais opções (#1116)', () => {
   const people = PAGE.people.map((p) =>
     p.person === 'teo' ? { ...p, childAge: 9 } : p,

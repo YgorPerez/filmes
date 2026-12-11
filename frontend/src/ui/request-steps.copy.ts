@@ -84,6 +84,7 @@ export const REQUEST_STEPS = {
   withPeople: (n: number) =>
     n === 1 ? 'com 1 pessoa escolhida' : `com ${n} pessoas escolhidas`,
   decades: 'Década',
+  exactYear: 'Ano exato',
   decade: (start: number) =>
     start < 2000 ? `anos ${String(start).slice(2)}` : `anos ${start}`,
   rating: 'Nota no IMDb',

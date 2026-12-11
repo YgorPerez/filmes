@@ -53,6 +53,7 @@ import { CHOICE_TITLE, Kind, MoodChips } from './request-choices'
 import { chipMoods } from './dj-panel-moods'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
+  DecadeGroup,
   Decades,
   Duration,
   FineConstraints,
@@ -62,6 +63,7 @@ import {
   Triggers,
 } from './request-fields'
 export {
+  DecadeGroup,
   Decades,
   Duration,
   FineConstraints,
@@ -662,11 +664,14 @@ function RequestAdjust({
   form,
   state,
   peopleIn,
+  decadesIn,
 }: {
   form: NewSessionFormProps
   state: RequestForm
   /** Where "Com um diretor ou ator?" shows: the Parecido step (#1480). */
   peopleIn: HTMLElement | null
+  /** Where the Década shows: the Limites step (#1506). */
+  decadesIn: HTMLElement | null
 }) {
   const { options } = form
   const { asked, heard } = state
@@ -684,6 +689,10 @@ function RequestAdjust({
       onChange={heard.read}
       show={fineRefused(state.post.refused)}
       peopleIn={peopleIn}
+      decadesIn={{
+        box: decadesIn,
+        render: (binding) => <DecadeGroup asked={asked} {...binding} />,
+      }}
       constraints={
         <>
           <FineConstraints asked={asked} />
@@ -736,6 +745,7 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { post, heard, today, choice, live } = state
   useRefusedStep(post.refused, flow)
   const [peopleBox, setPeopleBox] = useState<HTMLElement | null>(null)
+  const [decadesBox, setDecadesBox] = useState<HTMLElement | null>(null)
   const night =
     heard.data &&
     nightOf(heard.data, options, {
@@ -767,7 +777,7 @@ function NewSessionForm(props: NewSessionFormProps) {
       )}
       <PostFailed failed={post.failed} />
       <FirstSteps form={props} state={state} />
-      <MiddleSteps form={props} state={state} />
+      <MiddleSteps form={props} state={state} onDecadesBox={setDecadesBox} />
       <SimilarStep form={props} state={state} onPeopleBox={setPeopleBox} />
       <StepScreen
         id="resumo"
@@ -779,7 +789,12 @@ function NewSessionForm(props: NewSessionFormProps) {
           form={props}
           state={state}
           adjust={
-            <RequestAdjust form={props} state={state} peopleIn={peopleBox} />
+            <RequestAdjust
+              form={props}
+              state={state}
+              peopleIn={peopleBox}
+              decadesIn={decadesBox}
+            />
           }
         />
       </StepScreen>
@@ -919,7 +934,11 @@ function FilledBy({ filled }: { filled: FormFilled }) {
 }
 
 /** Clima, Onde assistir, Quanto tempo and the Limites. */
-function MiddleSteps({ form, state }: StepsProps) {
+function MiddleSteps({
+  form,
+  state,
+  onDecadesBox,
+}: StepsProps & { onDecadesBox: (box: HTMLElement | null) => void }) {
   const { options, flow } = form
   const { asked } = state
   const { steps } = REQUEST_STEPS
@@ -963,7 +982,7 @@ function MiddleSteps({ form, state }: StepsProps) {
         title={steps.limites.title}
         lead={steps.limites.lead}
       >
-        <Limits options={options} state={state} />
+        <Limits options={options} state={state} onDecadesBox={onDecadesBox} />
       </StepScreen>
     </>
   )
@@ -1000,9 +1019,11 @@ export function NightNo({ asked }: { asked: Asked }) {
 function Limits({
   options,
   state,
+  onDecadesBox,
 }: {
   options: RequestOptions
   state: RequestForm
+  onDecadesBox: (box: HTMLElement | null) => void
 }) {
   const { asked, childUp, childChips } = state
   const { fields } = state.heard
@@ -1024,7 +1045,7 @@ function Limits({
       )}
       <Popularity asked={asked} />
       <Triggers asked={asked} />
-      <Decades asked={asked} />
+      <Decades asked={asked} onBox={onDecadesBox} />
     </>
   )
 }

@@ -235,6 +235,34 @@ test('“Ajustar” on Nova Sessão turns a decade away and keeps only a Clima (
   )
 })
 
+test('two decades on the Limites step reach the request (#1506)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one group per project')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  const limits = await toStep(page, 'limites')
+  const decades = limits.getByRole('group', { name: 'Década' })
+  await decades.getByRole('button', { name: 'anos 80' }).click()
+  await decades.getByRole('button', { name: 'anos 90' }).click()
+  await expect(
+    decades.getByRole('button', { name: 'Tanto faz' }),
+  ).toHaveAttribute('aria-pressed', 'false')
+  await snap(page, info, 'sessoes-nova-decadas')
+  await toStep(page, 'resumo')
+  await expect(
+    page.getByRole('button', { name: /^Limites: anos 80 e 90/ }),
+  ).toBeVisible()
+  await ask(page)
+
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
+  const written = await sessionFile(openedId(page))
+  expect(written?.constraints).toEqual(
+    expect.arrayContaining([expect.stringMatching(/anos 1980.*anos 1990/)]),
+  )
+})
+
 test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept (#971)', async ({
   page,
 }, info) => {
@@ -554,6 +582,8 @@ test('the Continuar bar names a Presente of another Conta and says every limit (
   await callPresente(page, 'Iara')
   // The years are a Limite (#1480); Recomendar from the summary.
   await toStep(page, 'limites')
+  // The years are in "Ano exato" (#1506).
+  await page.getByText('Ano exato', { exact: true }).click()
   await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
   await page.getByLabel('Lançado até', { exact: false }).fill('1999')
   await toStep(page, 'resumo')
