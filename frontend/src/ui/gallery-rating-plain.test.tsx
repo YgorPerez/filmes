@@ -17,6 +17,7 @@ const viewOf = (self: boolean): RatingModeView => ({
   self,
   rated: 8,
   needed: 20,
+  imported: false,
   gallery: {
     films: GALLERY_PAGE.films,
     total: GALLERY_PAGE.total,
