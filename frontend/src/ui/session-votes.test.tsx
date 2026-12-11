@@ -49,6 +49,11 @@ function render(ui: ReactElement) {
 vi.mock('#/content/session-link', async (original) => ({
   ...(await original<typeof import('#/content/session-link')>()),
   markSwipeTutorial: vi.fn<() => Promise<boolean>>(() => Promise.resolve(true)),
+  // Each não saved at once (#1586), and no batch: the deck sends.
+  saveVoteNo: vi.fn<() => Promise<{ ok: true; replacements: string[] }>>(() =>
+    Promise.resolve({ ok: true, replacements: [] }),
+  ),
+  readVoteBatch: vi.fn<() => Promise<null>>(() => Promise.resolve(null)),
 }))
 
 afterEach(() => {
