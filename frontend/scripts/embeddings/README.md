@@ -1,9 +1,9 @@
 # Vetores do enredo (`pnpm embeddings`)
 
-Um vetor por filme, do enredo da Wikipedia em inglês (senão a sinopse do TMDB) com as palavras-chave do TMDB (#1412, mapa #1401, ADR 0009). O modelo é o `Qwen3-Embedding-4B`, em fp16, rodando na RTX 3060 do WIN-6M5JNNS9AOU, no WSL2 Ubuntu. Nada disso roda no motor nem passa por API: o servidor-azul prepara os textos e junta os vetores, e os arquivos vão e voltam pelo Tailscale (`scp`), nunca pelo git.
+Um vetor por filme, do enredo da Wikipedia em inglês (senão a sinopse do TMDB) com as palavras-chave do TMDB (#1412, mapa #1401, ADR 0009). O modelo é o `Qwen3-Embedding-4B`, em fp16, rodando na RTX 3060 da máquina com a GPU, no WSL2 Ubuntu. Nada disso roda no motor nem passa por API: o servidor-azul prepara os textos e junta os vetores, e os arquivos vão e voltam pelo Tailscale (`scp`), nunca pelo git.
 
 ```
-servidor-azul                       WIN-6M5JNNS9AOU (WSL2 Ubuntu)
+servidor-azul                       máquina com a GPU (WSL2 Ubuntu)
 pnpm embeddings prepare  ──scp──▶  texts.jsonl
                                      python run.py  (GPU)
 pnpm embeddings merge    ◀──scp──  vectors.jsonl.gz

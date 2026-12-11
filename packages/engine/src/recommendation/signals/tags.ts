@@ -20,6 +20,7 @@ import { labelAsIs, portugueseLabelSql } from '../../catalog/genre-label.ts'
 import { compareTuple, type PyOrderable } from '../../compat/compare.ts'
 import { truncate2 } from '../../compat/number.ts'
 import { searchKey } from '../../catalog/search-key.ts'
+import { noGenomeSql } from '../data-guards.ts'
 import { makeEvidence, type Evidence } from '../../evidence/Evidence.ts'
 import {
   GENOME_MIN_RELEVANCE,
@@ -153,7 +154,7 @@ const tmdbKeywords = (query: TagQuery, tags: ReadonlyArray<string>) =>
     for (const row of yield* query.round.db.all(
       `SELECT k.* FROM palavras_chave_tmdb k JOIN palavras_tmdb_no_catalogo c ON c.palavra = k.palavra
          WHERE c.chave IN (${marks(keys)}) AND +k.filme_id IN (SELECT value FROM json_each(?))
-           AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = k.filme_id)${genreGate('k', query.own?.genres)}
+           AND ${noGenomeSql('k.filme_id')}${genreGate('k', query.own?.genres)}
          ORDER BY k.filme_id, k.palavra`,
       ...keys,
       query.candidates,

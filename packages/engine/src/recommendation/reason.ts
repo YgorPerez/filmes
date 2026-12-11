@@ -42,10 +42,33 @@ const HIGH = String.raw`como \d+ (?:filmes?|séries?|títulos?) a que deu nota a
 // A Nota under 8 of 10 that her percentile reads for her says so after the
 // film (`OWN_SCALE_TEXT`, #272), and its share says it whole.
 const OWN = String.raw`(?:, uma das notas mais altas que dá)?`
-const SEED_LINK_WORDS =
-  'também (?:de|escrito por|com fotografia de|produzido por|criada por|com|da série)|da mesma coleção'
-const NODE_LINK_WORDS =
-  'dirigido por|escrito por|da série|da coleção|do gênero|com fotografia de|produzido por|criada por'
+// What links a seed to the film, by the words before the entity. A longer
+// wording comes before the shorter one it starts with ("também com
+// fotografia de" before "também com"): the alternation tries them in order.
+const SEED_LINK: Readonly<Record<string, ReasonLink>> = {
+  'também de': 'director',
+  'também escrito por': 'writer',
+  'também com fotografia de': 'cinematography',
+  'também produzido por': 'producer',
+  'também criada por': 'creator',
+  'também com': 'cast',
+  'também da série': 'series',
+  'da mesma coleção': 'tmdbCollection',
+}
+
+const NODE_LINK: Readonly<Record<string, ReasonLink>> = {
+  'dirigido por': 'director',
+  'escrito por': 'writer',
+  'da série': 'series',
+  'da coleção': 'tmdbCollection',
+  'do gênero': 'genre',
+  'com fotografia de': 'cinematography',
+  'produzido por': 'producer',
+  'criada por': 'creator',
+}
+
+const SEED_LINK_WORDS = Object.keys(SEED_LINK).join('|')
+const NODE_LINK_WORDS = Object.keys(NODE_LINK).join('|')
 
 /** Each wording and what it is about, the more specific first. */
 const READINGS: ReadonlyArray<readonly [RegExp, ReasonKind]> = [
@@ -103,28 +126,6 @@ export type ReasonLink =
   | 'producer'
   | 'genre'
 
-const SEED_LINK: Readonly<Record<string, ReasonLink>> = {
-  de: 'director',
-  'escrito por': 'writer',
-  'com fotografia de': 'cinematography',
-  'produzido por': 'producer',
-  'criada por': 'creator',
-  com: 'cast',
-  'da série': 'series',
-  'da mesma coleção': 'tmdbCollection',
-}
-
-const NODE_LINK: Readonly<Record<string, ReasonLink>> = {
-  'dirigido por': 'director',
-  'escrito por': 'writer',
-  'da série': 'series',
-  'da coleção': 'tmdbCollection',
-  'do gênero': 'genre',
-  'com fotografia de': 'cinematography',
-  'produzido por': 'producer',
-  'criada por': 'creator',
-}
-
 const SEED_LINE = new RegExp(
   String.raw`^${SEED} (.+?)${OWN}, (${SEED_LINK_WORDS}) .+$`,
   'u',
@@ -144,7 +145,7 @@ export const readLink = (
   if (STATED_LINE.test(text)) return { link: 'stated' }
   const seed = SEED_LINE.exec(text)
   if (seed !== null) {
-    const link = SEED_LINK[(seed[2] ?? '').replace('também ', '')]
+    const link = SEED_LINK[seed[2] ?? '']
     return link === undefined ? null : { link, seed: seed[1] ?? '' }
   }
   const node = NODE_LINE.exec(text)

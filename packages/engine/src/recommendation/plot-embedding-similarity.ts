@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { hasGenomeSql } from './data-guards.ts'
 import { num, text } from '../sqlite/row.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 
@@ -15,10 +16,10 @@ const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
     const vectors = new Map<string, Vector>()
     const models = new Map<string, Float64Array>()
     for (const row of yield* db.all(
-      'SELECT model, dims, scales FROM embedding_models',
+      'SELECT modelo, dimensoes, escalas FROM modelos_de_vetor',
     )) {
-      const scales = row['scales']
-      const dims = num(row, 'dims')
+      const scales = row['escalas']
+      const dims = num(row, 'dimensoes')
       if (!(scales instanceof Uint8Array) || scales.byteLength !== dims * 4)
         continue
       const bytes = new DataView(
@@ -27,7 +28,7 @@ const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
         scales.byteLength,
       )
       models.set(
-        text(row, 'model'),
+        text(row, 'modelo'),
         Float64Array.from(
           { length: dims },
           (_, i) => bytes.getFloat32(i * 4, true) ** 2,
@@ -37,17 +38,17 @@ const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
     if (models.size === 0) return vectors
 
     const limit = ids
-      ? 'WHERE e.film_id IN (SELECT value FROM json_each(?))'
+      ? 'WHERE e.filme_id IN (SELECT value FROM json_each(?))'
       : ''
     for (const row of yield* db.all(
-      `SELECT e.film_id, e.model, e.vector,
-              EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = e.film_id) AS has_genome
-         FROM embeddings e ${limit}
-        ORDER BY e.film_id`,
+      `SELECT e.filme_id, e.modelo, e.vetor,
+              ${hasGenomeSql('e.filme_id')} AS has_genome
+         FROM vetores_do_enredo e ${limit}
+        ORDER BY e.filme_id`,
       ...(ids ? [JSON.stringify(ids)] : []),
     )) {
-      const squaredScales = models.get(text(row, 'model'))
-      const bytes = row['vector']
+      const squaredScales = models.get(text(row, 'modelo'))
+      const bytes = row['vetor']
       if (
         !(bytes instanceof Uint8Array) ||
         squaredScales?.length !== bytes.byteLength
@@ -62,7 +63,7 @@ const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
       for (let i = 0; i < values.length; i++)
         squaredNorm += values[i]! ** 2 * squaredScales[i]!
       if (squaredNorm > 0 && Number.isFinite(squaredNorm))
-        vectors.set(text(row, 'film_id'), {
+        vectors.set(text(row, 'filme_id'), {
           squaredScales,
           values,
           norm: Math.sqrt(squaredNorm),

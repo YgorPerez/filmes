@@ -31,6 +31,13 @@ CREATE TABLE normas_tags_movielens (
     norma    REAL NOT NULL
 ) WITHOUT ROWID;
 
+-- Os filmes com alguma linha em `vizinhos`, como semente ou como vizinho
+-- (#1406): as recomendações do TMDB só valem entre dois filmes fora daqui. A
+-- busca é pela chave, porque `vizinhos` não tem índice em `vizinho_id`.
+CREATE TABLE filmes_na_vizinhanca (
+    filme_id TEXT PRIMARY KEY
+) WITHOUT ROWID;
+
 -- As palavras-chave do TMDB como tags (#1404): cada palavra com a chave de
 -- busca dela (`search_key`), que a junta ao vocabulário de tags e aos Climas,
 -- e a raridade, ln(filmes com alguma palavra-chave / filmes com esta), sobre

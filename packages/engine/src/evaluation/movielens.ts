@@ -411,6 +411,7 @@ export const prepareSample = (
       CREATE TEMP TABLE posicoes_das_tags AS SELECT * FROM main.posicoes_das_tags WHERE 0;
       CREATE TEMP TABLE palavras_tmdb_no_catalogo AS SELECT * FROM main.palavras_tmdb_no_catalogo WHERE 0;
       CREATE TEMP TABLE normas_palavras_tmdb AS SELECT * FROM main.normas_palavras_tmdb WHERE 0;
+      CREATE TEMP TABLE filmes_na_vizinhanca (filme_id TEXT PRIMARY KEY) WITHOUT ROWID;
     `)
     yield* similarity.load(db)
   })

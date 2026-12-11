@@ -74,7 +74,8 @@ export interface FilmPerson {
   readonly name: string
 }
 
-interface RelatedFilm {
+/** A film the page lists: of a film series or of a TMDB collection. */
+export interface RelatedFilm {
   readonly id: string
   readonly title: string
   readonly year: number | null
