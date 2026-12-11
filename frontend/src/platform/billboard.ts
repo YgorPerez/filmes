@@ -65,6 +65,7 @@ import {
 } from './session-link'
 import {
   saveNoByLink,
+  settledWrites,
   swipeTutorialDoneByLink,
   undoNoByLink,
   voteAction,
@@ -399,6 +400,8 @@ export async function appCartazPage(
   viewer: string,
 ): Promise<CartazPage | 'unknown' | null> {
   const engine = appEngine()
+  // The phone's Votos still in flight land first (#1584).
+  await settledWrites(id)
   const made = await cartazPage(
     id,
     note,

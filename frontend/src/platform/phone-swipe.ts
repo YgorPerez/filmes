@@ -36,6 +36,7 @@ import {
 } from './session-link'
 import {
   filmSheets,
+  holding,
   oneAtATime,
   redoKeeping,
   requestOf,
@@ -287,14 +288,17 @@ export const appPhoneDeal = (session: string, owner: string, ask: DealAsk) =>
   phoneDeal(session, owner, ask, appEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a turn's Votos, for the app. */
-export const servePhoneVotes = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
-  return phoneVoteAction(
-    request,
-    owner,
-    id,
-    appEngine(),
-    serverEnv().AUTH_DATABASE_PATH,
-    origin,
-  )
-}
+export const servePhoneVotes = (request: Request, id: string) =>
+  // Held from the moment it arrives: the hand-off does not wait for it,
+  // and a Cartaz read meanwhile waits instead (#1584).
+  holding(id, async () => {
+    const { owner, origin } = await appPoster(request)
+    return phoneVoteAction(
+      request,
+      owner,
+      id,
+      appEngine(),
+      serverEnv().AUTH_DATABASE_PATH,
+      origin,
+    )
+  })

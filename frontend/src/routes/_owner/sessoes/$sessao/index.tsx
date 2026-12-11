@@ -217,9 +217,12 @@ async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
   if (post.undo) form.set('desfazer', post.undo)
   for (const mood of post.moods ?? []) form.append('pedir-clima', mood)
   if (post.request) form.set('pedido', post.request)
+  // The hand-off does not wait for it (#1584): a reload or a link away
+  // must not drop it.
   const sent = await fetch(phoneVotesPath(session), {
     method: 'POST',
     body: form,
+    keepalive: true,
   }).catch(() => null)
   return sent?.ok ?? false
 }
