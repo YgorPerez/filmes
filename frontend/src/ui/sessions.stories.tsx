@@ -229,18 +229,27 @@ const headOfTheSession = async (canvasElement: HTMLElement) => {
     'href',
     '/pessoas/iara',
   )
-  await expect(
-    head
-      .getByRole('link', { name: 'Editar Presentes', hidden: true })
-      .getAttribute('href'),
-  ).toMatch(/\/sessoes\/2026-11-20-iara\?editar=presentes$/)
-  await expect(
-    head
-      .getByRole('link', { name: 'Editar pedido', hidden: true })
-      .getAttribute('href'),
-  ).toMatch(/\/sessoes\/2026-11-20-iara\/pedido$/)
   // The Forças' key is a row of the menu, not a "?" by the date.
   await expect(head.queryByLabelText(BILLBOARD.legend)).toBeNull()
+  // The ⋯ opens a sheet with the rest (#1533).
+  await userEvent.click(
+    head.getByRole('button', { name: SESSIONS.session.menu }),
+  )
+  const menu = within(
+    await within(canvasElement.ownerDocument.body).findByRole('dialog', {
+      name: SESSIONS.session.menuTitle,
+    }),
+  )
+  await expect(
+    menu.getByRole('link', { name: 'Editar Presentes' }).getAttribute('href'),
+  ).toMatch(/\/sessoes\/2026-11-20-iara\?editar=presentes$/)
+  await expect(
+    menu.getByRole('link', { name: 'Editar pedido' }).getAttribute('href'),
+  ).toMatch(/\/sessoes\/2026-11-20-iara\/pedido$/)
+  await expect(
+    menu.getByRole('link', { name: SESSIONS.list.feedback }),
+  ).toHaveAttribute('href', '/sessoes/2026-11-20-iara/contar')
+  await userEvent.click(menu.getByRole('button', { name: 'Fechar' }))
 }
 
 export const Session: Story = {
@@ -257,15 +266,10 @@ export const Session: Story = {
       'action',
       '/sessoes/2026-11-20-iara/responder',
     )
-    // In the head's ⋯ menu, and after the last film.
+    // Only in the head's ⋯ until a match or Hoje é este (#1533).
     await expect(
-      page
-        .getAllByRole('link', { name: SESSIONS.list.feedback, hidden: true })
-        .map((link) => link.getAttribute('href')),
-    ).toEqual([
-      '/sessoes/2026-11-20-iara/contar',
-      '/sessoes/2026-11-20-iara/contar',
-    ])
+      page.queryByRole('link', { name: SESSIONS.list.feedback }),
+    ).toBeNull()
     await headOfTheSession(canvasElement)
   },
 }
@@ -424,7 +428,6 @@ export const SessionSolo: Story = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByText('Já viu um filme?')).toBeVisible()
     await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
     await expect(page.queryByText(/Voto/u)).toBeNull()
     await expect(page.queryByText('K7Q2MX')).toBeNull()

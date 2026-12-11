@@ -256,8 +256,8 @@ test('the Dono marks, reloads, sends, and the Cartaz comes back redone', async (
     [1, 2, 3, 4].map((n) => titleOf(page, n)),
   )
 
-  // Nothing marked: Enviar is off (#934).
-  await expect(page.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+  // Nothing marked: no bar, no Enviar (#1533).
+  await expect(page.getByRole('button', { name: 'Enviar' })).toHaveCount(0)
 
   const bar = await markEveryKind(page)
   await expectMarksBack(page, info)

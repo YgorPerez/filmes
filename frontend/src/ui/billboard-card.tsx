@@ -304,19 +304,8 @@ function OutsideRequest({ film }: { film: BillboardFilm }) {
 /** What the card says about the film besides the reasons: who put it
  * forward (#506), the Casa's Coleção (#656) and Lista (#502), none a Fato,
  * then its awards, curated lists and critics. */
-function FilmNotes({
-  film,
-  nomination = true,
-}: {
-  film: BillboardFilm
-  /** False in the closed card's fold: its header already says it. */
-  nomination?: boolean
-}) {
-  const notes = [
-    nomination ? film.nomination : undefined,
-    film.collection,
-    film.householdList,
-  ]
+function FilmNotes({ film }: { film: BillboardFilm }) {
+  const notes = [film.nomination, film.collection, film.householdList]
   const facts = [
     ...(film.awards ?? []),
     ...(film.curatedLists ?? []),
@@ -890,6 +879,19 @@ function ClosedCard({
         onOpen={onOpen}
       />
       <Why film={film} people={people} open shared={shared} first={first} />
+      {/* What the Session says of it, which the film sheet does not: the
+          Coleção and the Lista da Casa (#1533). */}
+      {[film.collection, film.householdList].map(
+        (note) =>
+          note && (
+            <p
+              key={note}
+              className="col-span-2 text-caption text-fg min-[560px]:col-span-1 min-[560px]:col-start-2"
+            >
+              {note}
+            </p>
+          ),
+      )}
       {film.notes && <Notes notes={film.notes} marking />}
       <FilmMarksControls
         film={film}
