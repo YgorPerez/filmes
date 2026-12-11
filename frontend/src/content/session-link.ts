@@ -79,6 +79,35 @@ export const readVoteDeck = createServerFn({ method: 'GET' })
     return appVoteDeck(data, context.owner?.person ?? null)
   })
 
+/** Her não, saved the moment she taps it, or taken back by Desfazer
+ * (#1586). */
+export const saveVoteNo = createServerFn({ method: 'POST' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const data = (value ?? {}) as Record<string, unknown>
+    return {
+      ...linkSearch(data),
+      film: typeof data.film === 'string' ? data.film : '',
+      undo: data.undo === true,
+    }
+  })
+  .handler(async ({ data, context }) => {
+    setResponseHeaders(new Headers(sessionLinkHeaders))
+    const { appVoteNo } = await import('#/platform/billboard')
+    const { film, undo, ...search } = data
+    return appVoteNo(search, film, undo, context.owner?.person ?? null)
+  })
+
+/** Her next batch (#1586): her deck once the redos of her nãos ran. */
+export const readVoteBatch = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(linkSearch)
+  .handler(async ({ data, context }) => {
+    setResponseHeaders(new Headers(sessionLinkHeaders))
+    const { appVoteBatch } = await import('#/platform/billboard')
+    return appVoteBatch(data, context.owner?.person ?? null)
+  })
+
 /** The Indicação's film search for the chosen Presente (#506), or null. */
 export const readNominateSearch = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
