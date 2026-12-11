@@ -298,7 +298,7 @@ describe('TMDB', () => {
     ])
   })
 
-  test('the extras give cast, BR certification, backdrop and BR titles', async () => {
+  test('the extras give cast, BR certification, backdrop, BR titles, keywords, recommendations and collection', async () => {
     const fixture = useFixture()
 
     const extras = await fixture.ok(
@@ -332,24 +332,43 @@ describe('TMDB', () => {
       },
     ])
     expect(extras.full).toMatchObject({
+      tmdbId: 9055801,
       certificationBr: '16',
       // The best-voted backdrop with no language beats a better-voted one in English.
       backdrop: 'https://image.tmdb.org/t/p/w1280/fIcHaB.jpg',
       alternativeTitlesBr: ['Ficha Cheia', 'A Ficha'],
+      keywords: [
+        { id: 9056001, name: 'found family' },
+        { id: 9056002, name: 'road trip' },
+      ],
+      // TMDB ids, in TMDB's order: the tconsts come later.
+      recommendations: [9055802, 64002, 9101],
+      collection: { id: 9055700, name: 'Fichas - Coleção' },
     })
     expect(extras.other).toEqual({
+      tmdbId: 9055802,
       cast: [],
       // The theatrical one is empty: the digital one (4) before the TV's (5).
       certificationBr: '10',
       // No language-less backdrop: Portuguese before English.
       backdrop: 'https://image.tmdb.org/t/p/w1280/vAzIaPt.jpg',
       alternativeTitlesBr: [],
+      keywords: [
+        { id: 9056002, name: 'road trip' },
+        { id: 9056003, name: 'small town' },
+      ],
+      recommendations: [9055801],
+      collection: { id: 9055700, name: 'Fichas - Coleção' },
     })
     expect(extras.empty).toEqual({
+      tmdbId: 9105,
       cast: [],
       certificationBr: null,
       backdrop: null,
       alternativeTitlesBr: [],
+      keywords: [],
+      recommendations: [],
+      collection: null,
     })
     expect(extras.notFound).toBeNull()
   })

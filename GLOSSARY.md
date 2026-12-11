@@ -194,6 +194,10 @@ _Evitar_: sequência, franquia, saga (a Saga conta a franquia também)
 Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
 _Evitar_: coleção, franquia (no código)
 
+**Coleção do TMDB** [TMDB collection, `TmdbCollection`, `colecoes_tmdb`]:
+O grupo de filmes que o TMDB junta como uma franquia (`belongs_to_collection`), pedido junto com os extras de cada Candidato (#1403). Não é a Coleção de uma Casa nem a série de filmes do Wikidata, que continua a da Série na ordem.
+_Evitar_: coleção (sozinho), série
+
 **Duração mínima** [minimum duration, `min_duration`, `minDuration`]:
 A Restrição que tira o filme mais curto que o tempo pedido ("nada curto", "filme longo", "pelo menos 2h"). O filme sem duração no Catálogo passa, ao contrário da duração máxima, e uma lista curta nunca a afrouxa.
 
@@ -211,6 +215,13 @@ _Evitar_: só clima, filtro de gênero
 **Tag pedida** [tag, `tag`, `tags`; vocabulário de tags [tag vocabulary, `searchTags`]]:
 Uma tag ou subgênero fora dos Climas que o pedido nomeia ("tipo enemies to lovers", "com a tag heist"). O vocabulário junta, pelo nome sem acento nem maiúscula, as tags do Tag Genome, as do MovieLens com usuários bastantes e os gêneros do Wikidata e do IMDb, com o rótulo em português quando há um. A tag sustenta o filme como a do Clima (Tag própria, aresta de gênero) e só puxa a ordem; nunca é Fato.
 _Evitar_: palavra-chave, etiqueta
+
+**Palavra-chave do TMDB** [TMDB keyword, `TmdbKeyword`, `palavras_chave_tmdb`]:
+Um termo que o TMDB põe no filme ("dystopia", "found family"), em inglês, pedido junto com os extras de cada Candidato (#1403). É uma Fonte de tags, não a Tag pedida.
+
+**Recomendação do TMDB** [TMDB recommendation, `recommendations`, `recomendacoes_tmdb`]:
+Os filmes que o TMDB recomenda a partir de um filme, na ordem dele e sem contagens, pedidos junto com os extras de cada Candidato (#1403). Ficam só os que têm ID do IMDb e estão no Catálogo. Não é a Recomendação do filmes.
+_Evitar_: recomendação (sozinho), vizinho
 
 **Só de uma tag** [only tag, `only_tag`, `onlyTags`]:
 A Restrição que deixa só os filmes que uma das tags pedidas sustenta ("só heist"). Nunca afrouxa: a Falta diz qual tag acabou.

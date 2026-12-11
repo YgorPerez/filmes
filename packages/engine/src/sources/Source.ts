@@ -264,11 +264,13 @@ export const postJson = (
 
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
- * `undefined` when there is no answer: no key, or the source failed. */
+ * A cached answer `current` rejects counts as missing. `undefined` when
+ * there is no answer: no key, or the source failed. */
 export type Obtain = (
   profile: SourceProfile,
   key: string,
   live: (apiKey: string) => Effect.Effect<unknown, SourceFailure>,
+  current?: (cached: CachedAnswer) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
 export const makeObtain: Effect.Effect<
@@ -280,10 +282,11 @@ export const makeObtain: Effect.Effect<
   const cache = yield* SourceCache
   const transport = yield* Transport
 
-  return (profile, key, live) =>
+  return (profile, key, live, current = () => true) =>
     Effect.gen(function* () {
       const run = yield* Run
-      const cached = yield* cache.read(profile.folder, key, run.today)
+      const read = yield* cache.read(profile.folder, key, run.today)
+      const cached = read !== undefined && current(read) ? read : undefined
       if (cached !== undefined || (yield* run.isSourceDisabled(profile.id)))
         return cached
       // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail

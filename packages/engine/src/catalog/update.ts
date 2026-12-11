@@ -120,6 +120,9 @@ export interface Updated {
   /** What was left out: the TMDB titles without the key or with TMDB
    * out. */
   readonly warnings: ReadonlyArray<string>
+  /** The Candidatos' TMDB extras cached before #1403 (no keywords) that
+   * were asked again. */
+  readonly tmdbExtrasRefreshed: number
 }
 
 /** A progress event, as `atualizar` wrote it on stderr (in English
@@ -445,6 +448,8 @@ interface UpdateRun {
   readonly fetch: typeof globalThis.fetch
   readonly dumps: Record<string, PinnedDump>
   readonly items: Set<string>
+  /** How many TMDB extras were asked again (`Updated`). */
+  tmdbExtrasRefreshed: number
 }
 
 const recording = (run: UpdateRun, name: string) =>
@@ -771,7 +776,8 @@ const tmdbTitles = (run: UpdateRun) =>
     const extras = yield* prefetchTmdbExtras(dumps).pipe(
       Effect.mapError((error) => failure(error.message)),
     )
-    yield* keepTmdb(run, TMDB_EXTRAS, TMDB_MOVIE_URL, extras)
+    yield* keepTmdb(run, TMDB_EXTRAS, TMDB_MOVIE_URL, extras?.text)
+    run.tmdbExtrasRefreshed = extras?.refreshed ?? 0
   })
 
 /** The dumps downloaded first, in Python's order. */
@@ -838,7 +844,7 @@ const downloadAll = (
     })
     yield* tmdbTitles(run)
     yield* attempt(async () => writeManifest(versions, run.dumps))
-    return run.dumps
+    return run
   })
 
 /** `atualizar`: downloads every dump and pins the new versions. */
@@ -859,7 +865,7 @@ export const update = (
     const progress = request.onProgress ?? (() => Effect.void)
     mkdirSync(catalog, { recursive: true })
     const steps = STEPS
-    const dumps = yield* Effect.acquireUseRelease(
+    const { dumps, tmdbExtrasRefreshed } = yield* Effect.acquireUseRelease(
       Effect.sync(() => mkdtempSync(join(catalog, 'tmp'))),
       (folder) =>
         downloadAll(
@@ -875,6 +881,7 @@ export const update = (
             fetch: request.fetch ?? globalThis.fetch,
             dumps: {},
             items: new Set(),
+            tmdbExtrasRefreshed: 0,
           },
           versions,
           progress,
@@ -889,5 +896,10 @@ export const update = (
       total: steps,
       message: 'Versões do Catálogo gravadas',
     })
-    return { versions, dumps, warnings: yield* (yield* Run).warnings }
+    return {
+      versions,
+      dumps,
+      warnings: yield* (yield* Run).warnings,
+      tmdbExtrasRefreshed,
+    }
   })
