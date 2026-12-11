@@ -1,10 +1,12 @@
 // The Galeria's orders of #1543, on the fixture's 120 films: Mais antigos,
 // Mais curtos and Mais longos (a film with no runtime last: Ficha Vazia and
 // Rolo Perdido have none), and the Pessoa's Nota prevista among the 500
-// most voted films that pass the filters, a film with none last.
+// most voted films that pass the filters and she has not rated, a film
+// with none last.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
+  personView,
   recommend,
   type BrowseFilm,
   type BrowseRequest,
@@ -27,6 +29,12 @@ async function all(fixture: Fixture, request: BrowseRequest, vars?: Vars) {
     if (page.next === null) return films
     cursor = page.next
   }
+}
+
+/** The films the Pessoa has a Nota on. */
+async function ratedBy(fixture: Fixture, person: string) {
+  const view = await fixture.ok(personView(person))
+  return new Set((view?.ratings ?? []).map((r) => r.filmId))
 }
 
 const byKey =
@@ -89,8 +97,12 @@ describe('Nota prevista', () => {
       vars,
     )
 
-    expect(page.predicted).toEqual({ among: 120 })
-    expect(films).toHaveLength(120)
+    const rated = await ratedBy(fixture, 'bruno')
+    expect(rated.size).toBeGreaterThan(0)
+    expect(page.predicted).toEqual({ among: 120 - rated.size })
+    expect(page.total).toBe(120 - rated.size)
+    expect(films).toHaveLength(120 - rated.size)
+    expect(films.some((f) => rated.has(f.id))).toBe(false)
     const values = films.map((f) => f.predicted ?? null)
     const known = values.filter((v): v is number => v !== null)
     expect(known.length).toBeGreaterThan(0)
@@ -98,7 +110,9 @@ describe('Nota prevista', () => {
     expect(values.slice(known.length).every((v) => v === null)).toBe(true)
     const theirs = recommendation.films.flatMap((film) => {
       const value = film.predictedRating?.['bruno']?.value
-      return value === undefined ? [] : [[film.id, value] as const]
+      return value === undefined || rated.has(film.id)
+        ? []
+        : [[film.id, value] as const]
     })
     expect(theirs.length).toBeGreaterThan(0)
     const off = theirs.map(([id, value]) =>
@@ -124,19 +138,22 @@ describe('Nota prevista, its reach', () => {
     const dramas = await fixture.ok(
       browseCatalog({ genres: ['Drama'], limit: 60 }),
     )
+    const rated = await ratedBy(fixture, 'bruno')
+    const pool = dramas.films.filter((f) => !rated.has(f.id))
 
-    expect(page.predicted).toEqual({ among: dramas.total })
-    expect(page.total).toBe(dramas.total)
-    const dramaIds = new Set(dramas.films.map((f) => f.id))
-    expect(page.films.every((f) => dramaIds.has(f.id))).toBe(true)
+    expect(page.predicted).toEqual({ among: pool.length })
+    expect(page.total).toBe(pool.length)
+    const poolIds = new Set(pool.map((f) => f.id))
+    expect(page.films.every((f) => poolIds.has(f.id))).toBe(true)
   })
 
   test('without a person, the logged-in Dono', async () => {
     const fixture = useFixture()
 
     const page = await fixture.ok(browseCatalog({ sort: 'predicted' }))
+    const rated = (await ratedBy(fixture, 'bruno')).size
 
-    expect(page.predicted?.among).toBe(120)
+    expect(page.predicted?.among).toBe(120 - rated)
     expect(page.films).toHaveLength(24)
   })
 })
