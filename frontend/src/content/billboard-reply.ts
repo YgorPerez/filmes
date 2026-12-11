@@ -12,7 +12,8 @@ import { within } from './form-fields'
  * recorded and the Sessão closed; `corrigida`: a told Sessão's Feedback
  * was replaced (#344); `hoje`: a Dono confirmed tonight's film (#398);
  * `ja-contada`: her Contar came after another Dono's and was refused, and
- * the Cartaz says who told it (#1287). */
+ * the Cartaz says who told it (#1287); `reaberta`: a Dono undid tonight's
+ * film, and the Votos are open again (#1511). */
 const SESSION_NOTICES = [
   'aberta',
   'regerada',
@@ -23,6 +24,7 @@ const SESSION_NOTICES = [
   'corrigida',
   'hoje',
   'ja-contada',
+  'reaberta',
 ] as const
 export type SessionNotice = (typeof SESSION_NOTICES)[number]
 export const isSessionNotice = within(SESSION_NOTICES)

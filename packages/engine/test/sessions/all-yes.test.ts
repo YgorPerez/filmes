@@ -1,5 +1,6 @@
 // Todos toparam (#647): a film every Presente sent a yes to, that no one
-// swapped or saw, shows at once, before the last one finishes voting.
+// swapped or saw. The first one is the match (#1511), which closes the
+// Votos at once; so they show once a Dono undid the match.
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -7,6 +8,7 @@ import {
   castVotes,
   confirmTonight,
   recommendSession,
+  reopenVotes,
   sessionTonight,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
@@ -40,6 +42,9 @@ const vote = (
     }),
   )
 
+const reopen = (fixture: Fixture, session: string, owner: string) =>
+  fixture.ok(reopenVotes({ session }), undefined, { owner })
+
 const allYes = async (fixture: Fixture, id: string) =>
   (await fixture.ok(sessionTonight(id)))?.allYes
 
@@ -51,21 +56,28 @@ describe('Todos toparam', () => {
     expect(await allYes(fixture, id)).toEqual([])
 
     await vote(fixture, id, owner, [f[1]!, f[2]!])
+    // The match closed the Votos: none shows.
+    expect(await allYes(fixture, id)).toEqual([])
+
+    await reopen(fixture, id, owner)
 
     expect(await allYes(fixture, id)).toEqual([f[2]])
     const model = await fixture.ok(billboardModel({ session: id }))
     expect(model.tonight?.allYes).toEqual([f[2]])
   })
 
-  test('one swaps it: it leaves', async () => {
+  test('one swaps it: it leaves, and the next one everyone said yes to is the match', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)
     await vote(fixture, id, 'iara', [f[2]!, f[3]!])
     await vote(fixture, id, owner, [f[2]!, f[3]!])
+    await reopen(fixture, id, owner)
+    expect(await allYes(fixture, id)).toEqual([f[2], f[3]])
 
-    await vote(fixture, id, 'iara', [f[3]!], [f[2]!])
+    const out = await vote(fixture, id, 'iara', [f[3]!], [f[2]!])
 
-    expect(await allYes(fixture, id)).toEqual([f[3]])
+    expect(out.match?.film).toBe(f[3])
+    expect(await allYes(fixture, id)).toEqual([])
   })
 
   test('several: in the group order', async () => {
@@ -73,6 +85,7 @@ describe('Todos toparam', () => {
     const { id, f, owner } = await open(fixture)
     await vote(fixture, id, 'iara', [f[3]!, f[1]!])
     await vote(fixture, id, owner, [f[3]!, f[1]!])
+    await reopen(fixture, id, owner)
 
     expect(await allYes(fixture, id)).toEqual([f[1], f[3]])
   })
@@ -91,6 +104,7 @@ describe('Todos toparam', () => {
     const { id, f, owner } = await open(fixture)
     await vote(fixture, id, 'iara', [f[1]!])
     await vote(fixture, id, owner, [f[1]!])
+    await reopen(fixture, id, owner)
 
     await fixture.ok(confirmTonight({ session: id, film: f[1]! }), undefined, {
       owner,

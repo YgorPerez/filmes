@@ -22,6 +22,12 @@
 //   herself.
 // - Once a Dono confirms tonight's film (Hoje é este, #398), the Votos are
 //   closed: a submission is refused with `votes_closed`.
+// - The first film of the screen every Presente's standing Votos say yes
+//   to is the match (#1511): the submission that makes it records it as
+//   tonight's film at once (`tonight` with `match: true`), which closes
+//   the Votos. A film whose match a Dono undid (`reopenVotes`, kept in
+//   `match_undone`) is never a match again. With no match, the Ordem stays
+//   the fallback.
 // - The same submission carries the Presente's Vi e gostei / Vi e não
 //   gostei (`seen`, `seen-gestures.ts`), which are no Voto: the film leaves
 //   as a Já vi, and her taste is written now (the Session's Dono) or after
@@ -56,6 +62,7 @@ import {
   currentVersion,
   sessionVersions,
   readOpenSession,
+  sessionAttendees,
   sessionRelative,
   shownFilms,
   storedTonight,
@@ -113,6 +120,9 @@ export interface CastVotes {
   readonly dropped: ReadonlyArray<ShownFilm & DropCause>
   /** The film Vetos her Nunca mais recorded (#400). */
   readonly vetoes: ReadonlyArray<NeverAgainVeto>
+  /** The match (#1511): the first film every Presente said yes to, now
+   * tonight's film; null without one. */
+  readonly match: { readonly film: string; readonly title: string } | null
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -418,6 +428,63 @@ const reorders = (
   )
 }
 
+/** The films whose match a Dono undid (#1511). */
+export const undoneMatches = (front: YamlMapping): ReadonlySet<string> =>
+  new Set(listOf(front.get('match_undone')).map(pyStrValue))
+
+/** The match among `keep` (#1511): its first film every Presente's
+ * standing Votos say yes to, but one whose match a Dono undid. */
+export const matchOf = (
+  front: YamlMapping,
+  keep: ReadonlyArray<string>,
+): string | undefined => {
+  const attendees = sessionAttendees(front)
+  if (attendees.length === 0) return undefined
+  const votes = attendees.map((person) => latestVotes(front, person))
+  const undone = undoneMatches(front)
+  return keep.find(
+    (film) => !undone.has(film) && votes.every((v) => v.get(film) === 'yes'),
+  )
+}
+
+/** The films of the current screen whose match waits only on `person`
+ * (#1511): every other Presente's standing Votos say yes to them, and no
+ * Dono undid their match. Her yes on one ends the voting. */
+export const matchWaitsOn = (
+  front: YamlMapping,
+  person: string,
+): ReadonlySet<string> => {
+  const others = sessionAttendees(front).filter((slug) => slug !== person)
+  const votes = others.map((slug) => latestVotes(front, slug))
+  const undone = undoneMatches(front)
+  const { keep } = leaving(front, shownFilms(currentVersion(front)))
+  return new Set(
+    keep.filter(
+      (film) => !undone.has(film) && votes.every((v) => v.get(film) === 'yes'),
+    ),
+  )
+}
+
+/** Records the match as tonight's film (#1511), found by `person`'s
+ * submission: it closes the Votos. */
+const recordMatch = (
+  front: Map<string, YamlValue>,
+  film: ShownFilm,
+  person: string,
+  today: string,
+): void => {
+  front.set(
+    'tonight',
+    new Map<string, YamlValue>([
+      ['film', film.id],
+      ['title', film.title ?? film.id],
+      ['by', person],
+      ['date', today],
+      ['match', true],
+    ]),
+  )
+}
+
 /** Records the Votos and gestures inside the write. `owner` is the
  * Session's Dono, whose gestures go into her file now. */
 const recordVotes = (
@@ -458,10 +525,16 @@ const recordVotes = (
     ]
     const before = latestRanking(front, request.person) ?? []
     if (cast.size > 0) addVotes(front, request.person, cast, ranking, today)
+    const { dropped, keep } = leaving(front, screen)
+    const matched =
+      cast.size > 0
+        ? screen.find((f) => f.id === matchOf(front, keep))
+        : undefined
+    if (matched !== undefined)
+      recordMatch(front, matched, request.person, today)
     if (cast.size > 0 || seen.length > 0)
       yield* writeSession(id, front, session.body)
 
-    const { dropped, keep } = leaving(front, screen)
     const reordered = reorders(
       front,
       keep,
@@ -475,6 +548,10 @@ const recordVotes = (
       keep,
       dropped,
       vetoes,
+      match:
+        matched === undefined
+          ? null
+          : { film: matched.id, title: matched.title ?? matched.id },
       warnings,
     }
     return result

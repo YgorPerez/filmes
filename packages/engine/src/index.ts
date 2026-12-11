@@ -537,10 +537,12 @@ export {
 export { readFilmGroups, type FilmGroup } from './sessions/film-groups.ts'
 export {
   confirmTonight,
+  reopenVotes,
   sessionTonight,
   tonightOf,
   type ConfirmTonight,
   type ConfirmTonightRequest,
+  type ReopenVotes,
   type Tonight,
 } from './sessions/tonight.ts'
 export {
@@ -623,6 +625,7 @@ export {
 } from './households/collection.ts'
 export {
   castVotes,
+  matchWaitsOn,
   votedBy,
   latestVotes,
   latestRanking,

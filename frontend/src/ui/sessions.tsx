@@ -634,6 +634,18 @@ function HeadActions({
           </a>
         </li>
       )}
+      {canEditAttendees && s.open && isConfirmed(page.billboard) && (
+        <li>
+          {/* Undoes tonight's film, the match too (#1511): the Votos
+              open again. */}
+          <form method="post" action={`${sessionPath(s.id)}/reabrir`}>
+            <button type="submit" className={MENU_ROW}>
+              <Icon name="undo" />
+              {SESSIONS.session.reopen}
+            </button>
+          </form>
+        </li>
+      )}
       {page.nominateLink && !isConfirmed(page.billboard) && (
         <li>
           <NominateRow

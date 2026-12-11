@@ -1,6 +1,7 @@
 // The same-phone swipe (#1482) over the build: Recomendar opens it over
-// the new Cartaz, one Presente at a time, and the first yes of the last
-// one is the match. Each test opens its Session with Pessoas of its own
+// the new Cartaz, one Presente at a time on the same N films, and the
+// first film everyone said yes to is the match, tonight's film at once
+// (#1511). Each test opens its Session with Pessoas of its own
 // (#1054), so the engine never reuses another test's (#547).
 
 import { type Page } from '@playwright/test'
@@ -58,13 +59,16 @@ test('two Presentes pass the phone until a match', async ({ page }) => {
     page.getByRole('button', { name: `${guest.name} não está aqui` }),
   ).toBeVisible()
   await page.getByRole('button', { name: `Sou ${guest.name}, começar` }).click()
-  // She sees only Bruno's yes; hers is the match.
+  // The same films, Bruno's yes first: hers on it is the match.
   await vote(page, 'Sim')
   await expect(page.getByRole('heading', { name: 'Deu match!' })).toBeVisible()
   await expect(page.getByText(`Bruno e ${guest.name} toparam.`)).toBeVisible()
-  await page.getByRole('button', { name: 'Hoje é este', exact: true }).click()
-  await expect(page).toHaveURL(/\?feito=hoje$/u)
+  await page.getByRole('button', { name: 'Ver o Cartaz' }).click()
   await expect(phoneSwipe(page)).toHaveCount(0)
+  // The match is tonight's film: the Votos closed.
+  await expect(
+    page.getByRole('heading', { name: 'Deu match', exact: true }),
+  ).toBeVisible()
 })
 
 test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
@@ -78,6 +82,8 @@ test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
     page.getByRole('heading', { name: 'Hoje é este!' }),
   ).toBeVisible()
   await expect(page.getByText(/toparam\./u)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Hoje é este', exact: true }).click()
-  await expect(page).toHaveURL(/\?feito=hoje$/u)
+  await page.getByRole('button', { name: 'Ver o Cartaz' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Deu match', exact: true }),
+  ).toBeVisible()
 })

@@ -4,6 +4,7 @@
 // técnica (#572).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import { TONIGHT } from './session-tonight.copy'
 import { FULL_DETAILS } from './film-details.fixture'
 import { SessionTonight } from './session-tonight'
 import { WITH_LOGOS } from './watch-providers.fixture'
@@ -148,6 +149,26 @@ export const Confirmed: Story = {
 }
 
 /** Confirmed, with where to watch it (#482). */
+/** The Votos' match made it tonight's film (#1511): "Deu match". */
+export const Match: Story = {
+  args: {
+    tonight: {
+      film: 'tt9000403',
+      title: 'A Volta do Mar',
+      reason: 'Porque você e Iara gostam de Rui Tavares',
+      confirmed: true,
+      match: true,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', { name: TONIGHT.match }),
+    ).toBeVisible()
+    await expect(page.getByText('A Volta do Mar')).toBeVisible()
+  },
+}
+
 export const WhereToWatch: Story = {
   args: {
     tonight: {

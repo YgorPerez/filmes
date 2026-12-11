@@ -13,15 +13,13 @@ import { buttonVariants } from './session-actions'
 import { Avatar } from './kit/person'
 import { PosterCover, TapeCase } from './kit/tape-case'
 import { Alert } from './kit/status'
-import { BusyLabel } from './kit/busy-label'
 import { CardStep, type TutorialProp, type Voter } from './session-votes'
 import { PHONE_SWIPE } from './phone-swipe.copy'
 import { openStorage } from './billboard-marks'
 import {
   answer,
   begin,
-  keepVoting,
-  nextRound,
+  nextTurn,
   skip,
   startTurns,
   together,
@@ -29,26 +27,32 @@ import {
   type TurnPost,
   type Turns,
 } from './phone-turns'
+import { WatchProvidersBlock } from './watch-providers'
 import type { Vote } from './vote-swipe'
 
 // The same-phone swipe (#1482): Recomendar opens it over the new Cartaz,
 // and the Dono's phone goes around the sofa, one Presente at a time
-// (`phone-turns.ts`). Each card is the Link da Sessão's (`CardStep`: the
-// drag, the four buttons, the sheet and the first-time tutorial), named
-// for whoever holds the phone. Between turns, a hand-off hides the votes;
-// the last one's first sim is the match, a full screen with the poster,
-// the names, a short rise (none under `prefers-reduced-motion`) and a
-// vibration, where Hoje é este confirms the night's film. Alone, the
-// light version: "Hoje é este!" with no names. No Ordem: the app's order
-// holds.
+// (`phone-turns.ts`), each on the same N films (#1511). Each card is the
+// Link da Sessão's (`CardStep`: the drag, the four buttons, the sheet and
+// the first-time tutorial), named for whoever holds the phone. Between
+// turns, a hand-off hides the votes; the first film everyone here said
+// sim to is the match, a full screen with the poster, the names, where to
+// watch it, a short rise (none under `prefers-reduced-motion`) and a
+// vibration. The match is tonight's film at once (Hoje é este), and the
+// voting ends; a Dono undoes it from the Cartaz's ⋯. Alone, the light
+// version: "Hoje é este!" with no names. With no match, the Ordem of the
+// link is the fallback.
 
 type PhoneSwipeProps = {
   deck: PhoneDeck
   session: string
   /** Sends one Presente's answers; false when they were not kept. */
   send: (post: TurnPost & { rewatch: string[] }) => Promise<boolean>
-  /** The Session's films again, for the next batch. */
+  /** The Session's films again, for the next turn. */
   more: () => Promise<PhoneDeck | null>
+  /** Makes the match tonight's film, when the turns' Votos did not (one
+   * Presente away holds the engine's match back). */
+  confirm: (film: string) => Promise<unknown>
   /** Back to the Cartaz under it. */
   close: () => void
 }
@@ -116,14 +120,14 @@ function usePhoneTurns({ deck, send, more }: PhoneSwipeProps) {
       (known) => new Map([...known, ...fresh.map((f) => [f.id, f] as const)]),
     )
     setTurns((t) =>
-      nextRound(
+      nextTurn(
         t,
         fresh.map((f) => f.id),
       ),
     )
   }
   const asking = turns.screen === 'more'
-  // The last turn's redo goes first: the next batch is the list after it.
+  // The last turn's redo goes first: the next deck is the list after it.
   const ask = useEffectEvent((on: () => boolean) => {
     void posts
       .settled()
@@ -156,6 +160,7 @@ function PhoneScreen({
   session,
   state,
   close,
+  confirm,
 }: PhoneSwipeProps & { state: PhoneState }) {
   const { turns, setTurns, posts } = state
   const person = deck.turns.find((p) => p.person === turns.people[turns.turn])
@@ -189,9 +194,9 @@ function PhoneScreen({
         <Match
           film={state.films.get(turns.match ?? '') ?? null}
           names={together(turns) ? hereNames(deck, turns) : null}
-          session={session}
           settled={posts.settled}
-          keep={() => setTurns(keepVoting)}
+          confirm={confirm}
+          close={close}
           status={status}
         />
       )
@@ -395,82 +400,52 @@ function buzz() {
     navigator.vibrate([40, 60, 120])
 }
 
-/** The match: the poster, who said sim (none alone), Hoje é este, which
- * confirms the night's film once every turn's Votos are kept, and
- * Continuar votando. */
-function MatchActions({
-  film,
-  session,
-  settled,
-  keep,
-}: {
-  film: string
-  session: string
-  settled: () => Promise<unknown>
-  keep: () => void
-}) {
-  const { match } = PHONE_SWIPE
-  const [sending, setSending] = useState(false)
-  return (
-    <form
-      method="post"
-      action={`${sessionPath(session)}/hoje`}
-      onSubmit={async (event) => {
-        event.preventDefault()
-        const form = event.currentTarget
-        setSending(true)
-        // The last turn's Votos first: then the film is confirmed.
-        try {
-          await settled()
-          form.submit()
-        } catch {
-          setSending(false)
-        }
-      }}
-      className="flex w-full flex-col gap-sm"
-    >
-      <input type="hidden" name="filme" value={film} />
-      <button
-        type="submit"
-        disabled={sending}
-        className={buttonVariants({ variant: 'big' })}
-      >
-        <BusyLabel
-          busy={sending}
-          label={match.confirm}
-          pending={match.sending}
-        />
-      </button>
-      <button
-        type="button"
-        onClick={keep}
-        disabled={sending}
-        className={buttonVariants({ variant: 'option' })}
-      >
-        {match.keep}
-      </button>
-    </form>
-  )
+/** The match is tonight's film (#1511): once every turn's Votos are
+ * kept, the phone confirms it too, for the night one Presente was away and
+ * the engine's match waited for her. A failure leaves the Votos as they
+ * are; the Cartaz still has Hoje é este. Gives the way back to the
+ * Cartaz, which waits for both. */
+function useConfirmMatch(
+  film: string | undefined,
+  settled: () => Promise<unknown>,
+  confirm: (film: string) => Promise<unknown>,
+  close: () => void,
+) {
+  const done = useRef<Promise<unknown>>(Promise.resolve())
+  const send = useEffectEvent((id: string) => {
+    done.current = settled()
+      .then(() => confirm(id))
+      .catch(() => undefined)
+  })
+  useEffect(() => {
+    if (film) send(film)
+  }, [film])
+  // The Cartaz is read again on the way back: only after the Votos and
+  // the confirmation are kept, or it would show the list before the match.
+  return () => void done.current.then(close)
 }
 
+/** The match: "Deu match!", the poster, who said sim (none alone), where
+ * to watch it and the way to the Cartaz. */
 function Match({
   film,
   names,
-  session,
   settled,
-  keep,
+  confirm,
+  close,
   status,
 }: {
   film: DeckFilm | null
   /** Who said sim; null alone, the light version. */
   names: readonly string[] | null
-  session: string
   settled: () => Promise<unknown>
-  keep: () => void
+  confirm: (film: string) => Promise<unknown>
+  close: () => void
   status: ReactNode
 }) {
   const { match } = PHONE_SWIPE
   useEffect(buzz, [film?.id])
+  const leave = useConfirmMatch(film?.id, settled, confirm, close)
   if (!film) return null
   return (
     <PhoneDialog>
@@ -492,13 +467,18 @@ function Match({
       </div>
       <p className="text-title-l text-balance">{film.title}</p>
       {names && <p className="text-body-l text-fg-2">{match.who(names)}</p>}
+      <div className="w-full text-left">
+        <WatchProvidersBlock providers={film.sheet?.watchProviders} />
+      </div>
       {status}
-      <MatchActions
-        film={film.id}
-        session={session}
-        settled={settled}
-        keep={keep}
-      />
+      <p className="text-caption text-fg-2">{match.closed}</p>
+      <button
+        type="button"
+        onClick={leave}
+        className={buttonVariants({ variant: 'big' })}
+      >
+        {PHONE_SWIPE.cartaz}
+      </button>
     </PhoneDialog>
   )
 }

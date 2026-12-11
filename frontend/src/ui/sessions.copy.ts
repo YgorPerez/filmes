@@ -88,6 +88,8 @@ export const SESSIONS = {
     menu: 'Mais ações da Sessão',
     /** Its group's Estatísticas (#623). */
     groupStats: 'Estatísticas deste grupo',
+    /** The ⋯'s undo of tonight's film, the match too (#1511). */
+    reopen: 'Desfazer o filme de hoje',
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
     /** Before the Presentes' names in the head, for the screen reader
@@ -108,6 +110,7 @@ export const SESSIONS = {
       contada: 'Feedback salvo e Sessão fechada.',
       corrigida: 'Correção salva.',
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
+      reaberta: 'Match desfeito. Os Votos estão abertos de novo.',
       'ja-contada':
         'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
     } satisfies Record<SessionNotice, string>,

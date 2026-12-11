@@ -411,12 +411,18 @@ export const appPick = (version: YamlMapping): string | null => {
  * Session keeps it in `tonight`; null before. It closes the Votos. */
 export const storedTonight = (
   front: YamlMapping,
-): { readonly film: string; readonly title: string } | null => {
+): {
+  readonly film: string
+  readonly title: string
+  /** The Votos' match made it tonight's film (#1511). */
+  readonly match?: true
+} | null => {
   const tonight = front.get('tonight')
   if (!isMapping(tonight)) return null
   return {
     film: pyStrValue(tonight.get('film') ?? null),
     title: pyStrValue(tonight.get('title') ?? null),
+    ...(tonight.get('match') === true && { match: true as const }),
   }
 }
 

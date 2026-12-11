@@ -1837,6 +1837,21 @@ async function castYes(
   )
 }
 
+/** `who` says no to `films` on the first version: she voted, and no film
+ * of hers is a match (#1511). */
+async function castNo(session: string, who: string, films: readonly string[]) {
+  await engineRun((engine) =>
+    engine.run(
+      castVotes({
+        session,
+        person: who,
+        version: 1,
+        votes: films.map((film) => ({ film, vote: 'no' as const })),
+      }),
+    ),
+  )
+}
+
 /** The titles of the Ordem's rows, in order. */
 const ordered = (participant: Page) =>
   participant
@@ -1981,7 +1996,6 @@ async function confirmTonight(
   await page.goto(`/sessoes/${session}`)
   await expect(page.getByText(/^1º na ordem do grupo/u)).toBeVisible()
   await snap(page, info, 'sessao-hoje-sugestao')
-  // Everyone said yes to it too: Todos toparam (#647) has its own Confirmar.
   await page
     .getByRole('form', { name: 'Hoje é este?' })
     .getByRole('button', { name: 'Confirmar' })
@@ -2035,7 +2049,9 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   await snap(page, info, 'sessao-hoje-com-os-votos-de-agora')
 
   await castYes(session, person, films, false)
-  await castYes(session, 'bruno', films, false)
+  // A yes of his on them would be the match (#1511): his Voto is a no on
+  // the last film.
+  await castNo(session, 'bruno', films.slice(-1))
   const href = await sessionLinkFor(page, person)
   await asParticipant(browser, href, (participant) =>
     confirmTonight(page, participant, session, first, info),
@@ -2104,11 +2120,11 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   await expect(page.getByRole('link', { name: 'Surpreenda-me' })).toBeHidden()
 })
 
-// Todos toparam (#647): once every Presente sent a yes to one film, the
-// link and the Cartaz say so at once, and the Dono confirms that film as
-// Hoje é este. With everyone voted, the suggestion is that film, in one
-// card (#1075): the first film, with one yes, never wins it.
-test('everyone said yes to a film: the link and the Cartaz say so, and the Dono confirms it', async ({
+// The match (#1511): the first film every Presente sent a yes to is
+// tonight's film at once, and the Cartaz and the link say "Deu match". The
+// Dono undoes it from ⋯; then Todos toparam (#647) shows, in one card with
+// the suggestion (#1075), and the Dono confirms it.
+test('everyone said yes to a film: the match, undone by the Dono, then confirmed as Todos toparam', async ({
   page,
   browser,
 }, info) => {
@@ -2128,25 +2144,31 @@ test('everyone said yes to a film: the link and the Cartaz say so, and the Dono 
   ).films.find((film) => film.id === second)!.title
   for (const who of ['iara', 'teo', 'bruno'])
     await castYes(session, who, [second], false)
-  await castYes(session, person, [first, second], false)
-
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
+  // The Link before the match: a confirmed Cartaz has no Chamar (#1037).
+  const href = await sessionLinkFor(page, person)
+  await castYes(session, person, [first, second], false)
+
+  await page.reload()
+  const matched = page.getByRole('region', { name: 'Deu match', exact: true })
+  await expect(matched).toContainText(title)
+  await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()
+  await snap(page, info, 'sessao-deu-match')
+  await asParticipant(browser, href, async (participant) => {
+    await expect(
+      participant.getByRole('region', { name: 'Deu match', exact: true }),
+    ).toContainText(title)
+    await snap(participant, info, 'link-deu-match')
+  })
+
+  await page.getByLabel('Mais ações da Sessão').click()
+  await page.getByRole('button', { name: 'Desfazer o filme de hoje' }).click()
+  await expect(page).toHaveURL(/[?&]feito=reaberta(&|$)/u)
   const card = page.getByRole('region', { name: 'Todos toparam: hoje é este?' })
   await expect(card).toContainText(title)
-  await expect(page.getByRole('form', { name: /^Todos toparam/u })).toHaveCount(
-    1,
-  )
   const banner = card.getByRole('form', { name: 'Todos toparam: hoje é este?' })
   await snap(page, info, 'sessao-todos-toparam')
-  const href = await sessionLinkFor(page, person)
-  await asParticipant(browser, href, async (participant) => {
-    const linkCard = participant.getByRole('region', {
-      name: 'Todos toparam: hoje é este?',
-    })
-    await expect(linkCard).toContainText(title)
-    await snap(participant, info, 'link-todos-toparam')
-  })
 
   await banner.getByRole('button', { name: 'Confirmar' }).click()
   await expect(page.getByText(/^Os Votos fecharam/u)).toBeVisible()

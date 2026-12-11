@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   answer,
   begin,
-  keepVoting,
-  nextRound,
+  nextTurn,
   skip,
   startTurns,
   undo,
@@ -25,15 +24,14 @@ function play(start: Turns, votes: readonly Vote[]) {
   return { turns, posts }
 }
 
-describe('the same-phone swipe’s turns (#1482)', () => {
-  it('passes only the first one’s sim films, and the last one’s first sim is the match', () => {
+describe('the same-phone swipe’s turns (#1482, #1511)', () => {
+  it('everyone votes on the same N films, and the first one everyone said sim to is the match', () => {
     const first = play(startTurns(['bruno', 'iara'], FILMS), [
       'yes',
       'no',
       'yes',
     ])
-    expect(first.turns.screen).toBe('handoff')
-    expect(first.turns.deck).toEqual(['tt1', 'tt3'])
+    expect(first.turns.screen).toBe('more')
     expect(first.posts).toEqual([
       {
         person: 'bruno',
@@ -44,12 +42,18 @@ describe('the same-phone swipe’s turns (#1482)', () => {
         never: [],
       },
     ])
-    const second = play(begin(first.turns), ['no', 'yes'])
-    expect(second.turns.screen).toBe('match')
-    expect(second.turns.match).toBe('tt3')
-    expect(second.posts[0]).toMatchObject({
+    // Bruno's não took tt2 out: Iara's deck has tt4 in its place.
+    const next = nextTurn(first.turns, ['tt1', 'tt4', 'tt3'])
+    expect(next).toMatchObject({
+      screen: 'handoff',
+      turn: 1,
+      deck: ['tt1', 'tt4', 'tt3'],
+    })
+    const second = play(begin(next), ['no', 'yes', 'yes'])
+    expect(second.turns).toMatchObject({ screen: 'match', match: 'tt3' })
+    expect(second.posts.at(-1)).toMatchObject({
       person: 'iara',
-      yes: ['tt3'],
+      yes: ['tt4', 'tt3'],
       no: ['tt1'],
     })
   })
@@ -59,49 +63,41 @@ describe('the same-phone swipe’s turns (#1482)', () => {
     expect(turns).toMatchObject({ screen: 'match', match: 'tt2' })
   })
 
-  it('asks for the next batch when nobody matched, without what was answered', () => {
-    const { turns, posts } = play(startTurns(['bruno', 'iara'], FILMS), [
-      'no',
+  it('with no match once the last one is done, the voting is over', () => {
+    const first = play(startTurns(['bruno', 'iara'], FILMS), [
+      'yes',
       'no',
       'no',
     ])
-    expect(turns.screen).toBe('more')
-    expect(posts).toHaveLength(1)
-    const again = nextRound(turns, ['tt2', 'tt4', 'tt5'])
-    expect(again).toMatchObject({
-      screen: 'handoff',
-      turn: 0,
-      deck: ['tt4', 'tt5'],
-    })
-    expect(nextRound(turns, FILMS).screen).toBe('empty')
+    const second = play(begin(nextTurn(first.turns, FILMS)), [
+      'no',
+      'no',
+      'yes',
+    ])
+    expect(second.turns.screen).toBe('empty')
+    expect(second.posts).toHaveLength(1)
+    expect(nextTurn(first.turns, []).screen).toBe('empty')
   })
 
-  it('skips who is not here: the one before is the last, and her first sim the match', () => {
+  it('skips who is not here: with the last one away, the film everyone here said sim to is the match', () => {
     const first = play(startTurns(['bruno', 'iara', 'teo'], FILMS), [
-      'yes',
+      'no',
       'yes',
       'no',
     ])
-    const skipped = skip(first.turns)
+    const handoff = nextTurn(first.turns, FILMS)
+    const skipped = skip(handoff)
     expect(skipped).toMatchObject({
       screen: 'handoff',
       turn: 2,
       away: ['iara'],
     })
-    expect(skip(skipped)).toMatchObject({ screen: 'match', match: 'tt1' })
-    expect(keepVoting(skip(skipped)).screen).toBe('more')
+    expect(skip(skipped)).toMatchObject({ screen: 'match', match: 'tt2' })
   })
 
-  it('keeps voting after a match, and sends her sim films again', () => {
-    const { turns } = play(startTurns(['bruno'], FILMS), ['yes'])
-    const on = play(keepVoting(turns), ['yes'])
-    expect(on.turns).toMatchObject({ screen: 'match', match: 'tt2' })
-    const done = play(keepVoting(on.turns), ['no'])
-    expect(done.posts.at(-1)).toMatchObject({
-      yes: ['tt1', 'tt2'],
-      no: ['tt3'],
-    })
-    expect(done.turns).toMatchObject({ screen: 'match', match: 'tt2' })
+  it('with the last one away and no film everyone here said sim to, the voting is over', () => {
+    const first = play(startTurns(['bruno', 'iara'], FILMS), ['no', 'no', 'no'])
+    expect(skip(nextTurn(first.turns, FILMS)).screen).toBe('empty')
   })
 
   it('takes an answer back', () => {

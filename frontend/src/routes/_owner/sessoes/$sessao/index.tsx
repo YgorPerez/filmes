@@ -21,6 +21,7 @@ import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'
 import type { Surprise } from '#/ui/session-surprise'
 import { pendingShape } from '#/ui/page-pending'
 import { phoneVotesPath, readPhoneDeck } from '#/content/phone-swipe'
+import { sessionPath } from '#/content/session-paths'
 import { forgetPhoneAsk, phoneAsked } from '#/ui/phone-ask'
 import { PhoneLoading, PhoneSwipe } from '#/ui/phone-swipe'
 import type { TurnPost } from '#/ui/phone-turns'
@@ -225,6 +226,18 @@ async function sendTurn(
   return sent?.ok ?? false
 }
 
+/** The phone's match as tonight's film (#1511), as the Cartaz's Hoje é
+ * este posts it; the redirect back to the Cartaz is not followed. */
+const confirmMatch = (session: string, film: string) => {
+  const form = new FormData()
+  form.set('filme', film)
+  return fetch(`${sessionPath(session)}/hoje`, {
+    method: 'POST',
+    body: form,
+    redirect: 'manual',
+  })
+}
+
 /** Recomendar's swipe over the new Cartaz (#1482): only right after Nova
  * Sessão opened it (`phoneAsked`), for a Dono among its Presentes, while
  * tonight's film is not confirmed. Leaving it reads the Cartaz again,
@@ -261,6 +274,7 @@ function PhoneSwipeOver({
       session={session}
       send={(post) => sendTurn(session, post)}
       more={() => readPhoneDeck({ data: session })}
+      confirm={(film) => confirmMatch(session, film)}
       close={close}
     />
   )
