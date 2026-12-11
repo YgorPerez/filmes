@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   billboardModel,
   castVotes,
+  matchAmong,
   mostYes,
   nextDeck,
   readSession,
@@ -162,6 +163,18 @@ describe('the voting loop', () => {
 
     const tonight = await fixture.ok(sessionTonight(id))
     expect(tonight?.film).toBe(f[0])
+  })
+
+  test('the match of the Presentes here is the first film all of them said yes to', async () => {
+    const fixture = useFixture()
+    const { id, f } = await open(fixture)
+    await vote(fixture, id, 'iara', [f[1]!, f[3]!])
+    await vote(fixture, id, 'teo', [f[3]!, f[1]!])
+    const front = await frontOf(fixture, id)
+    // The Dono is away: the two here agree on f[1], the first of the screen.
+    expect(matchAmong(front, ['iara', 'teo'])).toBe(f[1])
+    expect(matchAmong(front, ['iara', 'teo', 'dono'])).toBeUndefined()
+    expect(matchAmong(front, [])).toBeUndefined()
   })
 
   test('the suggestion is the film with the most yes, not the first with one', async () => {

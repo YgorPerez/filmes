@@ -53,8 +53,9 @@ type SessionTonightProps = {
   /** Every Presente said yes to this very film (#647): the card says so,
    * and Todos toparam has no card of its own (#1036). */
   allYes?: boolean
-  /** The film is the first of the list: the card says "1º na ordem do
-   * grupo". A film nobody voted on may sit above it (#1075). */
+  /** The film is the first of the list: the card says "O que teve mais
+   * sins" (the Ordem is gone, #1529, #1530). A film nobody voted on may
+   * sit above it (#1075). */
   first?: boolean
   /** What whoever cannot confirm reads in Confirmar's place; "Quem abriu
    * a Sessão confirma." by default. */
