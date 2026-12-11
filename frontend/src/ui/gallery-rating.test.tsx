@@ -75,7 +75,7 @@ describe('GalleryRatingScreen', () => {
     ).toBeTruthy()
   })
 
-  it('starts with "Traga o gosto de Teo" while she has no Nota nor import, and is a line after (#1538)', () => {
+  it('starts with the folded "Trazer de outro site" while she has no Nota nor import, and is a line after (#1538, #1596)', () => {
     const { rerender } = render(
       <GalleryRatingScreen
         gallery={GALLERY_PAGE}
@@ -83,9 +83,10 @@ describe('GalleryRatingScreen', () => {
         search={{ pessoa: 'teo' }}
       />,
     )
-    expect(
-      screen.getByRole('heading', { name: 'Traga o gosto de Teo' }),
-    ).toBeTruthy()
+    const fold = screen.getByText('Trazer de outro site', {
+      selector: 'summary',
+    })
+    expect(fold.closest('details')?.open).toBe(false)
     expect(
       within(screen.getByRole('list', { name: 'De onde trazer' }))
         .getByRole('link', { name: /Trakt/ })
@@ -100,9 +101,7 @@ describe('GalleryRatingScreen', () => {
           search={{ pessoa: 'teo' }}
         />,
       )
-      expect(
-        screen.queryByRole('heading', { name: /Traga o gosto/ }),
-      ).toBeNull()
+      expect(screen.queryByText('Trazer de outro site')).toBeNull()
       expect(
         screen.getByRole('link', { name: 'Importar' }).getAttribute('href'),
       ).toBe('/pessoas/teo/importar')
