@@ -53,6 +53,23 @@ const posted = () =>
   parseRatingMode(new FormData(pronto().closest('form') as HTMLFormElement))
 
 describe('GalleryRatingScreen', () => {
+  it('opens the strip as a dialog named by its heading, the film’s Nota (#1600)', async () => {
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo' }}
+      />,
+    )
+    const [first] = within(
+      screen.getByRole('list', { name: 'Filmes' }),
+    ).getAllByRole('button')
+    await userEvent.click(first as HTMLElement)
+    const dialog = strip()
+    const heading = within(dialog).getByRole('heading', { name: /^Nota de / })
+    expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id)
+  })
+
   it('says whose taste and how many Notas of the ruler’s minimum she has', () => {
     render(
       <GalleryRatingScreen
@@ -364,6 +381,11 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     expect(sagas.getAttribute('href')).toBe(
       '/galeria/avaliar?pessoa=teo&sagas=sim',
     )
+    // The title search and the filter rows read films, not sagas (#1595).
+    expect(document.querySelector('input[name="q"]')).toBeNull()
+    expect(
+      screen.queryByRole('search', { name: 'Filtros', hidden: true }),
+    ).toBeNull()
   })
 
   it('refuses another Dono, and says when the engine cannot run', () => {
