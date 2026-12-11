@@ -559,7 +559,7 @@ _Evitar_: categoria
 Um Fato sobre o filme em si, vindo de uma base pública: elenco, diretor, gênero, duração, classificação.
 
 **Elo** [link, `Link`: `director`, `writer`, `cast`, `series`, `genre`, `cinematography`, `producer`, `creator`]:
-A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283).
+A mesma entidade em dois títulos, pela qual o caminho de conteúdo leva uma Nota de um ao outro: diretor, roteiro, elenco, série, gênero, fotografia (o diretor de fotografia, P344 do Wikidata), produtor (P162) e o criador de uma Série de TV (P170, #509). No banco, cada um é o predicado de `arestas` em português (`diretor`, `fotografia`, `produtor`...). Cada Elo tem um peso em `[path.weight]` e um teto de Força na régua. Música, estúdio e país estão no Catálogo, mas não são Elos (#283). As Evidências de uma Pessoa pela mesma entidade e o mesmo Elo são uma conta só na utilidade e uma linha só na tela (#1535).
 _Evitar_: aresta (é a linha do banco), relação
 
 **Prêmio ou indicação** [award or nomination, `awards`]:

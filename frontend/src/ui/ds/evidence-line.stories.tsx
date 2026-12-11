@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { EvidenceKey, EvidenceLine, StrengthMark } from './evidence-line'
 import { dark, light } from './theme-decorators'
 
@@ -71,5 +71,39 @@ export const Marks: Story = {
     await expect(
       page.getAllByRole('img', { name: 'Força forte' }),
     ).toHaveLength(2)
+  },
+}
+
+/** One line per elo (#1535): the Evidências through Maria Bello read as
+ * one reason, each of them under "ver de onde vem". */
+export const GroupedElo: Story = {
+  render: () => (
+    <ul className="flex flex-col gap-3">
+      <EvidenceLine
+        strength="strong"
+        details={[
+          {
+            text: 'disse que ama Os Suspeitos (2013), também com Maria Bello',
+            source: 'Letterboxd do Bruno',
+            strength: 'strong',
+          },
+          {
+            text: 'com Maria Bello no elenco, como 2 filmes a que deu nota alta: Gente Grande (2010) e Os Suspeitos (2013)',
+            source: 'Wikidata',
+            strength: 'moderate',
+          },
+        ]}
+      >
+        com Maria Bello, de Os Suspeitos e Gente Grande
+      </EvidenceLine>
+    </ul>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByText('com Maria Bello, de Os Suspeitos e Gente Grande'),
+    ).toBeVisible()
+    await userEvent.click(page.getByText('ver de onde vem'))
+    await expect(page.getByText('Fonte: Wikidata')).toBeVisible()
   },
 }

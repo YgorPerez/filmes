@@ -28,7 +28,12 @@ import { KitIcon } from './kit/icon'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { CartazIcon } from './billboard-icons'
-import { AgainstMark, EvidenceText, StrengthMark } from './ds/evidence-line'
+import {
+  AgainstMark,
+  EvidenceDetails,
+  EvidenceText,
+  StrengthMark,
+} from './ds/evidence-line'
 import { Icon } from './ds/icons'
 import { sessionSourceText } from './source-text'
 import { CardWantedToggle } from './household-list-toggle'
@@ -441,6 +446,12 @@ export function BillboardEvidence({
           <span className="block text-caption text-fg-2">
             {sessionSourceText(line.source)}
           </span>
+        )}
+        {line.details && line.details.length > 0 && (
+          <EvidenceDetails
+            details={line.details}
+            sourceText={sessionSourceText}
+          />
         )}
       </span>
     </li>

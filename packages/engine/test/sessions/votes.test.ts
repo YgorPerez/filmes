@@ -27,7 +27,12 @@ const open = async (fixture: Fixture) => {
     recommendSession({ attendees: ['dono', 'iara'] }),
   )
   const attendees: string[] = front(fixture, out.session.id).attendees
-  return { id: out.session.id, f: out.films.map((film) => film.id), attendees }
+  return {
+    id: out.session.id,
+    f: out.films.map((film) => film.id),
+    attendees,
+    runtimes: out.films.map((film) => film.runtimeMinutes),
+  }
 }
 
 const vote = async (
@@ -151,16 +156,28 @@ describe('castVotes', () => {
 
   test('a Restrição still removes an ineligible kept film when an Ordem calls for a redo', async () => {
     const fixture = useFixture()
-    const { id, f } = await open(fixture)
+    const { id, f, runtimes } = await open(fixture)
+    // The longest film, that a duration just under it removes; Iara puts
+    // the last shorter one in front of it, and it goes up past the first
+    // that stays.
+    const minutes = runtimes.map((m) => m ?? 0)
+    const long = minutes.indexOf(Math.max(...minutes))
+    const ahead = minutes.findLastIndex(
+      (m, i) => i !== long && m < minutes[long]!,
+    )
+    const top = minutes.findIndex((_, i) => i !== long && i !== ahead)
+    const maxDuration = minutes[long]! - 1
+    expect([ahead, top].every((i) => minutes[i]! <= maxDuration)).toBe(true)
+    expect(ahead).toBeGreaterThan(top)
     const out = await vote(fixture, {
       session: id,
       person: 'iara',
       version: 1,
       votes: [
-        { film: f[1]!, vote: 'yes' },
-        { film: f[3]!, vote: 'yes' },
+        { film: f[long]!, vote: 'yes' },
+        { film: f[ahead]!, vote: 'yes' },
       ],
-      ranking: [f[3]!, f[1]!],
+      ranking: [f[ahead]!, f[long]!],
     })
     expect(out.regenerate).toBe(true)
 
@@ -169,16 +186,16 @@ describe('castVotes', () => {
         session: id,
         attendees: ['dono', 'iara'],
         keep: out.keep,
-        maxDuration: 110,
+        maxDuration,
       }),
     )
-    expect(redone.films.map((film) => film.id)).not.toContain(f[1])
-    expect(redone.films.findIndex((film) => film.id === f[3])).toBeLessThan(
-      redone.films.findIndex((film) => film.id === f[0]),
+    expect(redone.films.map((film) => film.id)).not.toContain(f[long])
+    expect(redone.films.findIndex((film) => film.id === f[ahead])).toBeLessThan(
+      redone.films.findIndex((film) => film.id === f[top]),
     )
     expect(redone.dropped).toContainEqual(
       expect.objectContaining({
-        id: f[1],
+        id: f[long],
         cause: 'constraint',
         constraint: 'duration',
       }),

@@ -105,13 +105,36 @@ test('the viewer’s Nota, Já visto and Evidence on a film she rated', async ()
     vetoes: [],
     statements: [],
   })
-  // #930: her Já visto is in `seen`, not the first of the lines.
+  // #930: her Já visto is in `seen`, not the first of the lines. Her
+  // lines through Helena Prado's direction are one (#1535): the metadado
+  // agregado's words, the strongest Força, and each line, with its Fonte,
+  // in `details`.
   expect(page.viewer?.lines[0]).toEqual({
     strength: 'strong',
-    text: 'deu 9 de 10 a Maré Baixa (2015), também de Helena Prado',
-    source: 'Letterboxd do Bruno',
+    text: 'dirigido por Helena Prado, como 2 filmes a que deu nota alta: Maré Baixa (2015) e Cidade de Vidro (2018)',
+    source: null,
     against: false,
+    details: [
+      {
+        text: 'deu 9 de 10 a Maré Baixa (2015), também de Helena Prado',
+        source: 'Letterboxd do Bruno',
+        strength: 'strong',
+      },
+      {
+        text: 'dirigido por Helena Prado, como 2 filmes a que deu nota alta: Maré Baixa (2015) e Cidade de Vidro (2018)',
+        source: 'Wikidata',
+        strength: 'moderate',
+      },
+      {
+        text: 'deu 8 de 10 a Cidade de Vidro (2018), também de Helena Prado',
+        source: 'Letterboxd do Bruno',
+        strength: 'moderate',
+      },
+    ],
   })
+  expect(
+    page.viewer?.lines.filter((line) => line.text.includes('Helena Prado')),
+  ).toHaveLength(1)
   expect(page.viewer?.lines.map((line) => line.text)).not.toContain('já viu')
 })
 
