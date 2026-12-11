@@ -470,14 +470,17 @@ function refused(outcome: { output: ErrorOutput }): NoAnswer {
 }
 
 /** The redo after a não saved or taken back, queued and not waited for:
- * the next deck waits for it in the queue. */
+ * the next deck waits for it in the queue, and the Cartaz through
+ * `holding`. */
 function queueRedo(
   engine: Engine,
   session: string,
   keep: readonly string[],
   extras: RedoExtras,
 ) {
-  void oneAtATime(session, () => redoKeeping(engine, session, keep, extras))
+  void holding(session, () =>
+    oneAtATime(session, () => redoKeeping(engine, session, keep, extras)),
+  )
 }
 
 /** Her next batch (#1586): her deck once every redo queued before it
