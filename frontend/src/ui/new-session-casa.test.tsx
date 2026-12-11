@@ -393,6 +393,42 @@ describe('a Casa’s chip (#1578)', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('turns Onde to Só o que temos with the Casa’s Serviços when its Padrões have it, as the server did (#1581)', async () => {
+    const sent = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', sent)
+    try {
+      render(
+        <NewSession
+          options={{
+            ...WITH_CASA,
+            households: [{ ...CASA, defaults: { onlyOurs: {} } }],
+          }}
+        />,
+      )
+      const user = userEvent.setup({ delay: null })
+      await user.click(screen.getByRole('button', { name: 'Casa do Bruno' }))
+      expect(sent).not.toHaveBeenCalled()
+      await goTo(user, 'onde')
+      expect(chip()).toHaveProperty('checked', true)
+      expect(
+        screen
+          .getByText('Netflix e Max, da Casa do Bruno')
+          .closest('#passo-onde [hidden]'),
+      ).toBeNull()
+      expect(
+        posted(
+          screen.getByRole('form', {
+            name: SESSIONS.form.label,
+          }) as HTMLFormElement,
+        ),
+      ).toMatchObject({
+        ok: { household: 'casa-do-bruno', onlyOurs: {} },
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe('Só o que temos (#500), from a draft', () => {

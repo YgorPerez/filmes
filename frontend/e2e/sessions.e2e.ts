@@ -2274,12 +2274,13 @@ test('Quem vai assistir: the Casa gives the chips and opens the summary, the com
   await snap(page, info, 'sessoes-nova-quem')
 
   await pill.click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
-  // A Casa is a shortcut: it fills the steps and stays on Quem (#1504).
+  // A Casa is a shortcut: it fills the steps and stays on Quem (#1504), in
+  // the browser (#1578), the address kept.
   await expect(
     page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   await expect(pill).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(who.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
   // Teo is in no Casa of hers: he comes through the combobox, by name.
   await expect(who.getByRole('checkbox', { name: 'Teo' })).toHaveCount(0)
