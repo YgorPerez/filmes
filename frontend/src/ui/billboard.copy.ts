@@ -172,6 +172,11 @@ export const BILLBOARD = {
       `nota de ${who} para ${NOUN[kind].the} ${n}, de 1 a 10`,
     note: (name: string | null) =>
       name === null ? 'Sua nota' : `Nota de ${name}`,
+    /** Over the scale while her Já vi has no Nota (#1542). */
+    needsRating: (who: string) =>
+      who === 'você'
+        ? 'Dê a sua nota: sem ela, o Já vi não vale.'
+        : `Dê a nota de ${who}: sem ela, o Já vi não vale.`,
     /** The Já vi note's field: "o que Iara achou (opcional)". */
     thought: (who: string) => `o que ${who} achou (opcional)`,
     thoughtLabel: (who: string, n: number, kind: TitleKind = 'film') =>
@@ -193,8 +198,6 @@ export const BILLBOARD = {
     seenSheet: (title: string) => `Quem já viu ${title}?`,
     /** "Fatos de cada um" of a card, for a screen reader (#1533). */
     factsOf: (title: string) => `Fatos de cada um sobre ${title}`,
-    /** Under a pressed Nunca mais in the film's sheet (#1409, #1533). */
-    neverUndo: 'Toque de novo para desfazer.',
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',

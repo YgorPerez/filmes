@@ -69,8 +69,8 @@ const hydrated = (page: Page) =>
   ).toBeVisible()
 
 const cards = (page: Page) => page.getByRole('article')
-/** Opens film `n`'s sheet from its "Fatos de cada um" (#1533): the stars,
- * Nunca mais, reveria and Comentar live there. */
+/** Opens film `n`'s sheet from its "Fatos de cada um" (#1533): the stars
+ * and Comentar live there. */
 async function openSheet(page: Page, n: number) {
   await card(page, n)
     .getByRole('button', { name: /^Fatos de cada um sobre/ })
@@ -92,10 +92,17 @@ async function seenOption(page: Page, n: number, name: string) {
     .click()
   return page.getByRole('dialog').getByRole('button', { name, exact: true })
 }
-/** Marks `name`'s Já vi on film `n` and closes the sheet. */
-async function markSeen(page: Page, n: number, name: string) {
+/** Marks `name`'s Já vi on film `n`, closes the sheet and gives her Nota,
+ * without which nothing is marked (#1542). */
+async function markSeen(page: Page, n: number, name: string, nota = '7') {
   await (await seenOption(page, n, name)).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click()
+  await page
+    .getByRole('group', {
+      name: `nota de ${name} para o filme ${n}, de 1 a 10`,
+    })
+    .getByRole('button', { name: `Nota ${nota}`, exact: true })
+    .click()
 }
 const titleOf = async (page: Page, n: number) =>
   (await card(page, n).getByRole('heading', { level: 3 }).innerText())
@@ -106,11 +113,7 @@ const titleOf = async (page: Page, n: number) =>
 /** Marks a Já vi with a Nota and a comment, a Trocar, stars and a
  * comment; gives the bar at the foot. */
 async function markEveryKind(page: Page) {
-  await markSeen(page, 1, 'Nina')
-  await page
-    .getByRole('group', { name: 'nota de Nina para o filme 1, de 1 a 10' })
-    .getByRole('button', { name: 'Nota 8', exact: true })
-    .click()
+  await markSeen(page, 1, 'Nina', '8')
   await page.getByLabel('o que Nina achou do filme 1').fill('lindo')
   await card(page, 2).getByRole('button', { name: 'Trocar' }).click()
   // The stamp on the poster, beside the cover link since #263.

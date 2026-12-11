@@ -1,7 +1,8 @@
 // The marks under a film: on the card, one row (#1409, #1533), Trocar,
 // "Já vi ▾" (a sheet with Todos and each Presente) and "Fatos de cada
-// um", then a Nota and what each one who saw it thought; in the film's
-// sheet (#1533), Nunca mais, the stars, the reveria and the comment.
+// um", then a Nota and what each one who saw it thought, without which
+// the Já vi is not marked (#1542); in the film's sheet (#1533), the stars
+// and the comment.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
@@ -71,22 +72,10 @@ export const SeenSheet: Story = {
   },
 }
 
-/** The sheet's marks (#1533): Nunca mais, the stars, Já vi, mas reveria
- * and Comentar. */
+/** The sheet's marks (#1533): the stars and Comentar (#1542). */
 function HeldInSheet(props: Parameters<typeof SheetMarks>[0]) {
   const [marks, setMarks] = useState(props.marks)
   return <SheetMarks {...props} marks={marks} onChange={setMarks} />
-}
-
-/** Nunca mais is the sheet's first mark (#1533). */
-export const NeverAgainInSheet: Story = {
-  render: (args) => <HeldInSheet {...args} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const never = canvas.getByRole('button', { name: /^Nunca mais/ })
-    await userEvent.click(never)
-    await expect(never).toHaveAttribute('aria-pressed', 'true')
-  },
 }
 
 export const InTheSheet: Story = {
@@ -96,6 +85,11 @@ export const InTheSheet: Story = {
     const star = canvas.getByRole('button', { name: '3 de 5' })
     await userEvent.click(star)
     await expect(star).toHaveAttribute('aria-pressed', 'true')
+    // Nunca mais and the reveria are the swipe's alone (#1542).
+    await expect(
+      canvas.queryByRole('button', { name: /^Nunca mais/ }),
+    ).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /reveria/ })).toBeNull()
   },
 }
 
@@ -127,5 +121,9 @@ export const AloneOwner: Story = {
     await userEvent.click(seen)
     await expect(seen).toHaveAttribute('aria-pressed', 'true')
     await expect(canvas.getByText('Sua nota')).toBeVisible()
+    // Without a number nothing is marked (#1542).
+    await expect(
+      canvas.getByText('Dê a sua nota: sem ela, o Já vi não vale.'),
+    ).toBeVisible()
   },
 }

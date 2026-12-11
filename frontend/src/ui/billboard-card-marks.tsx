@@ -12,7 +12,6 @@ import { useTitleKind } from './billboard-kind'
 import type { FilmMarks } from './billboard-marks'
 import { CartazIcon } from './billboard-icons'
 import { SkipToSend } from './billboard-reply'
-import { RewatchMarks } from './billboard-rewatch'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { MarkText, PRESSED_PILL } from './kit/option'
@@ -29,11 +28,12 @@ import { titlePath } from '#/content/paths'
 // (her own Já vi when she is alone; else a sheet with Todos and each
 // Presente) and "Fatos de cada um", which opens the film's sheet. Each
 // Já vi opens her note (the 1 to 10 scale and what she thought) under the
-// row. In the film's sheet: Nunca mais (#400), the stars; Já vi, mas
-// reveria per Presente (`billboard-rewatch.tsx`, #401); last Comentar,
-// whose field opens in its place, so the sheet carries no empty field. A Trocar that came on by itself
-// (a Já vi with "Só filmes que ninguém viu", 1 to 3 stars or a Nunca mais:
-// `withSwap` in `billboard-marks.ts`) says why under the row (#326).
+// row, and without a number nothing is marked (#1542). In the film's
+// sheet: the stars, then Comentar, whose field opens in its place, so the
+// sheet carries no empty field. Nunca mais and Já vi, mas reveria are only
+// the swipe's (#1542). A Trocar that came on by itself (a Já vi with its
+// Nota and "Só filmes que ninguém viu", or 1 to 3 stars: `withSwap` in
+// `billboard-marks.ts`) says why under the row (#326).
 
 /** An option that stays pressed, with the ✓ before the word, the same
  * width pressed or not (`kit/option.tsx`): pressing never wraps the row. */
@@ -75,7 +75,8 @@ function Toggle({
   )
 }
 
-/** Her Nota and what she thought, once she marked Já vi. */
+/** Her Nota and what she thought, once she marked Já vi: without the
+ * Nota her Já vi is not marked, and the note says so (#1542). */
 function SeenNote({
   person,
   position,
@@ -98,6 +99,9 @@ function SeenNote({
         {copy.note(person.owner ? null : person.name)}
       </span>
       {/* The one Nota scale (#1215); the same again takes the Nota off. */}
+      {rating === '' && (
+        <p className="text-caption text-fg-2">{copy.needsRating(who)}</p>
+      )}
       <RatingScale
         label={copy.ratingLabel(who, position, kind)}
         showLabel={false}
@@ -422,24 +426,6 @@ function FactsButton({
   )
 }
 
-/** Nunca mais (#400), in the film's sheet (#1533): what it records, and
- * that a tap again undoes it. */
-function NeverAgain({ marks, onChange }: Omit<MarksProps, 'film' | 'people'>) {
-  return (
-    <div className="flex flex-col gap-2xs">
-      <Toggle
-        pressed={marks.never}
-        onChange={(never) => onChange({ ...marks, never })}
-      >
-        {NEVER_AGAIN.label}
-      </Toggle>
-      <p className="text-caption text-fg-2">
-        {marks.never ? BILLBOARD.marks.neverUndo : NEVER_AGAIN.before}
-      </p>
-    </div>
-  )
-}
-
 function SeenEveryone({ people, marks, onChange }: Omit<MarksProps, 'film'>) {
   return (
     <Toggle
@@ -534,20 +520,13 @@ export function FilmMarksControls({
   )
 }
 
-/** The marks in the film's sheet (#1533): Nunca mais, the stars, Já vi,
- * mas reveria per Presente (#401) and last Comentar, whose field opens in
- * its place. */
-export function SheetMarks({ film, people, marks, onChange }: MarksProps) {
+/** The marks in the film's sheet (#1533): the stars and last Comentar,
+ * whose field opens in its place (#1542 took Nunca mais and Já vi, mas
+ * reveria to the swipe alone). */
+export function SheetMarks({ film, marks, onChange }: MarksProps) {
   return (
     <div className="flex flex-col gap-md">
-      <NeverAgain marks={marks} onChange={onChange} />
       <MoreRow film={film} marks={marks} onChange={onChange} />
-      <RewatchMarks
-        film={film}
-        people={people}
-        marks={marks}
-        onChange={onChange}
-      />
       <CommentField film={film} marks={marks} onChange={onChange} />
     </div>
   )

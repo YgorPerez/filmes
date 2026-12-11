@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom'
 import { AgeRating } from './age-rating'
 import { ratingOrigin } from './ficha-rating'
 import { FilmDetails } from './film-details'
-import type { FilmMarks } from './billboard-marks'
+import { ratedSeen, type FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
 import { FilmTitle } from './kit/film-title'
 import { Hint } from './kit/hint'
@@ -678,7 +678,8 @@ function stampOf(
   people: readonly BillboardPerson[],
   marks: FilmMarks | undefined,
 ): { seen: BillboardPerson[]; stamp: Stamp | null } {
-  const marked = marks?.seen ?? []
+  // A Já vi with no Nota is no mark (#1542).
+  const marked = marks ? ratedSeen(marks) : []
   const seenBy = new Set([...marked, ...film.seen])
   const seen = people.filter((p) => seenBy.has(p.slug))
   const stamp: Stamp | null = marks?.swap

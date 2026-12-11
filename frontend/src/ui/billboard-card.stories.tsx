@@ -194,22 +194,10 @@ export const SwappedByStars: Story = {
   },
 }
 
-/** The Dono's Nunca mais, in the film sheet now (#1533), turned the
- * Trocar on, and the line under the buttons says why (#400); the card
- * has no ⋯ of its own. */
-export const NeverAgain: Story = {
-  args: { marks: { ...NO_MARKS, swap: true, swapWhy: 'never', never: true } },
-  render: (args) => <Marked {...args} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.queryByLabelText(/^Mais opções para /u)).toBeNull()
-    await expect(canvas.getByText(/^Trocar marcado: nunca mais/u)).toBeVisible()
-  },
-}
-
-/** Only Iara saw it: the cover takes JÁ VI with her initial (#272). */
+/** Only Iara saw it, with her Nota (#1542): the cover takes JÁ VI with
+ * her initial (#272). */
 export const OneSeen: Story = {
-  args: { marks: { ...NO_MARKS, seen: ['iara'] } },
+  args: { marks: { ...NO_MARKS, seen: ['iara'], ratings: { iara: '7' } } },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     await expect(
