@@ -6,7 +6,12 @@
 // window; and Longe Demais (64005), after it.
 
 import { describe, expect, test } from 'vite-plus/test'
-import { recommend, releases } from '../src/index.ts'
+import {
+  recommend,
+  recordSeenBatch,
+  releases,
+  watchlistAdd,
+} from '../src/index.ts'
 import { useFixture } from './fixture.ts'
 import { tasteWeights } from './recommendation/support.ts'
 import { RECORDED } from './sources/support.ts'
@@ -16,6 +21,14 @@ describe('releases', () => {
     const out = await useFixture().ok(releases({}), RECORDED)
 
     expect(out.warnings).toEqual([])
+    expect(out.genres).toEqual([
+      'Ação',
+      'Drama',
+      'Família',
+      'Mistério',
+      'Thriller',
+    ])
+    expect(out.outside).toBeUndefined()
     expect(out.items).toEqual([
       {
         tmdbId: 64001,
@@ -25,6 +38,7 @@ describe('releases', () => {
         kind: 'cinema',
         poster: 'https://image.tmdb.org/t/p/w185/pEqUeNoS64001.jpg',
         predicted: null,
+        genres: ['Drama', 'Família'],
       },
       {
         tmdbId: 64002,
@@ -34,6 +48,7 @@ describe('releases', () => {
         kind: 'cinema',
         poster: null,
         predicted: null,
+        genres: ['Ação', 'Thriller'],
       },
       {
         tmdbId: 64004,
@@ -43,6 +58,7 @@ describe('releases', () => {
         kind: 'cinema',
         poster: 'https://image.tmdb.org/t/p/w185/dEsErTo64004.jpg',
         predicted: null,
+        genres: ['Drama', 'Mistério'],
       },
     ])
   })
@@ -101,5 +117,66 @@ describe('releases', () => {
     )
 
     expect(outcome.exitCode).toBe(1)
+  })
+})
+
+// The filters of #1543. Today is 2026-11-20: Pequenos Milagres (Drama,
+// Família) and Ventania (Ação, Thriller) are in cinemas, Deserto Branco
+// (Drama, Mistério) is coming; Pequenos Milagres is on Netflix (8) by
+// subscription, Deserto Branco only for rent on Apple TV (2).
+describe('releases filters', () => {
+  const ids = (out: { items: ReadonlyArray<{ tmdbId: number }> }) =>
+    out.items.map((item) => item.tmdbId)
+
+  test("Gênero keeps a release of any of TMDB's genres asked", async () => {
+    const fixture = useFixture()
+
+    expect(
+      ids(
+        await fixture.ok(releases({ genres: ['Mistério', 'Ação'] }), RECORDED),
+      ),
+    ).toEqual([64002, 64004])
+  })
+
+  test('Onde assistir: cinema is what is out by Today, a service is its subscription or free offer', async () => {
+    const fixture = useFixture()
+    const where = (w: ReadonlyArray<'cinema' | number>) =>
+      fixture.ok(releases({ where: w }), RECORDED).then(ids)
+
+    expect(await where(['cinema'])).toEqual([64001, 64002])
+    expect(await where([8])).toEqual([64001])
+    expect(await where([2])).toEqual([])
+    expect(await where([2, 8])).toEqual([64001])
+  })
+
+  test('Já vi, Na minha lista and Nota prevista mínima drop the films outside the Catálogo and count them', async () => {
+    const fixture = useFixture()
+    const vars = { ...RECORDED, ...tasteWeights(fixture, 3, 5) }
+    await fixture.ok(
+      recordSeenBatch({ person: 'bruno', films: [{ film: 'tt9000701' }] }),
+    )
+    await fixture.ok(
+      watchlistAdd({ person: 'bruno', film: 'tt9000601', addedBy: 'bruno' }),
+    )
+    const asked = (request: Parameters<typeof releases>[0]) =>
+      fixture.ok(releases({ viewer: 'bruno', ...request }), vars)
+
+    const seen = await asked({ seen: 'seen' })
+    expect([ids(seen), seen.outside]).toEqual([[64004], 1])
+    expect(ids(await asked({ seen: 'unseen' }))).toEqual([64001])
+    expect(ids(await asked({ onWatchlist: true }))).toEqual([64001])
+    const high = await asked({ minPredicted: 8 })
+    expect([ids(high), high.outside]).toEqual([[64001], 1])
+  })
+
+  test('a genre, a place or a minimum outside the lists fails', async () => {
+    const fixture = useFixture()
+
+    for (const request of [
+      { genres: ['Novela'] },
+      { where: ['streaming' as 'cinema'] },
+      { minPredicted: 9 as 8 },
+    ])
+      expect((await fixture.run(releases(request), RECORDED)).exitCode).toBe(2)
   })
 })

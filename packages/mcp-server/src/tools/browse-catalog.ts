@@ -8,6 +8,7 @@ import {
   CLASSIND_BADGES,
   browseOptions,
   OFFER_TYPES,
+  PREDICTED_AMONG,
   RELEASE_YEARS,
   type BrowseOptions,
   type BrowseRequest,
@@ -162,7 +163,9 @@ export default defineTool({
       .enum(BROWSE_SORTS)
       .optional()
       .describe(
-        'votes (padrão), rating e year do maior para o menor; title em ordem alfabética',
+        'votes (padrão), rating, year e longest do maior para o menor; oldest e shortest do menor para o maior; title em ordem ' +
+          `alfabética; predicted pela Nota prevista de \`person\` (sem ela, de quem está logado), só entre os ${PREDICTED_AMONG} mais ` +
+          'votados que passam nos filtros (a página diz quantos em `predicted.among`). Filme sem o valor vai para o fim.',
       ),
     limit: z
       .number()

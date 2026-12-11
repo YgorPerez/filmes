@@ -1,5 +1,5 @@
 // Explorar, the Galeria (#556, #1478), over the build and the fixture's 120
-// films, as Bruno: a genre and "Não vi" from the chip menus narrow it and go
+// films, as Bruno: a genre from the chip menus and "Não vi" narrow it and go
 // into the address, the grid grows as
 // it scrolls and draws only the rows near the screen (#894), and a poster
 // opens the film's page. The filters also work without the JavaScript. The rating mode (#569) and the poster's
@@ -119,7 +119,12 @@ test(
     // The chip menus (#1478): each choice applies at once.
     await pick(page, 'Gênero', 'Drama')
     await expect(page).toHaveURL(/[?&]genero=Drama$/)
-    await pick(page, 'Já vi', 'Não vi')
+    // Já vi is the toggle triplo, right in the row (#1543).
+    const unseen = page
+      .getByRole('group', { name: 'Já vi' })
+      .getByRole('link', { name: 'Não vi', exact: true })
+    await reactHydrated(unseen)
+    await unseen.click()
     await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
     await snap(page, info, 'galeria-filtros')
     await expect(
