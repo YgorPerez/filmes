@@ -15,6 +15,7 @@
 
 import {
   castVotes,
+  undoNo,
   matchAmong,
   mostYes,
   nextDeck,
@@ -23,6 +24,7 @@ import {
   type Engine,
 } from '@filmes/engine'
 import { sessionLinkSearch } from '#/content/session-link-address'
+import { VOTE_BATCH_SIZE } from '#/content/session-votes-address'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, formPoster } from './form-post'
 import { serverEnv } from './server-env'
@@ -36,6 +38,7 @@ import {
   filmSheets,
   oneAtATime,
   redoKeeping,
+  requestOf,
   type DeckFilm,
   type FilmSheet,
 } from './session-votes'
@@ -45,11 +48,13 @@ export type PhoneFilm = DeckFilm & { yes: readonly string[] }
 
 /** What the phone asks for after a turn: whose turn came before
  * (`after`, null at the start), whether she goes again (her turn had no
- * sim, #1529), and who is away tonight (she votes by the Link). */
+ * sim, #1529), who is away tonight (she votes by the Link), and whether
+ * her deck is a batch of 5 (#1586). */
 export type DealAsk = {
   after: string | null
   again: boolean
   away: readonly string[]
+  batch?: boolean
 }
 
 /** The next turn of the phone. `person` and `films`: whose turn and her
@@ -59,6 +64,8 @@ export type DealAsk = {
  * film is already confirmed (a match on the Link, a Dono). */
 export type PhoneDeal = {
   people: BillboardPerson[]
+  /** The Climas her Nada agradou? offers (#1586). */
+  moods?: readonly string[]
   turns: LinkPerson[]
   person: string | null
   films: PhoneFilm[]
@@ -133,7 +140,7 @@ export async function phoneDeal(
   ])
   if (!link || read.exitCode !== 0) return null
   const front = read.output.frontmatter
-  const { people, sheets } = await filmSheets(engine, session, 'all')
+  const { people, sheets, moods } = await filmSheets(engine, session, 'all')
   const cards = new Map(link.films.map((film) => [film.id, film]))
   const asFilm = phoneFilmOf(cards, sheets)
   const turns = [
@@ -142,6 +149,7 @@ export async function phoneDeal(
   ]
   const base = {
     people,
+    moods,
     turns,
     person: null,
     films: [],
@@ -158,7 +166,8 @@ export async function phoneDeal(
     ask,
   )
   for (const person of order) {
-    const deck = nextDeck(front, person).filter((f) => cards.has(f.id))
+    const size = ask.batch ? VOTE_BATCH_SIZE : undefined
+    const deck = nextDeck(front, person, size).filter((f) => cards.has(f.id))
     if (deck.length > 0)
       return {
         ...base,
@@ -182,7 +191,9 @@ const filmsOf = (form: FormData, name: string) =>
 /** `POST /sessoes/<id>/escolher`: one Presente's turn on the Dono's
  * phone. The form names her (`presente`) and carries her answers as the
  * link's deck does (`sim`, `nao`, `gostei`, `naogostei`, `nuncamais`,
- * `reveria`), and the films she was dealt (`deck`); the Session is redone when a film left. 204 when kept, 409
+ * `reveria`), and the films she was dealt (`deck`); the Session is redone when a film left.
+ * A não comes alone the moment she taps it (#1586), its Desfazer as
+ * `desfazer`, and her Nada agradou? as `pedir-clima` and `pedido`. 204 when kept, 409
  * once the Votos closed, 404 for a Presente or a Session the Dono's phone
  * does not reach. Only a Dono among the Presentes, and only a form of
  * this site. */
@@ -205,6 +216,21 @@ export async function phoneVoteAction(
       !link?.attendees.some((p) => p.person === person)
     )
       return answer(404)
+    // Desfazer on a não saved at once (#1586).
+    const undone = form.get('desfazer')
+    if (typeof undone === 'string') {
+      const out = await engine.run(undoNo({ session, person, film: undone }))
+      if (out.exitCode !== 0) {
+        if (out.output.error.reason === 'votes_closed') return answer(409)
+        logEngineError(out)
+        return answer(500)
+      }
+      if (out.output.regenerate)
+        await redoKeeping(engine, session, out.output.keep, {
+          bringBack: out.output.bringBack,
+        })
+      return answer(204)
+    }
     const cast = await engine.run(
       castVotes({
         session,
@@ -240,8 +266,10 @@ export async function phoneVoteAction(
       logEngineError(cast)
       return answer(500)
     }
-    if (cast.output.regenerate)
-      await redoKeeping(engine, session, cast.output.keep)
+    // Her Nada agradou? (#1586): the list redone with what she asked for.
+    const asked = requestOf(form)
+    if (asked !== null || cast.output.regenerate)
+      await redoKeeping(engine, session, cast.output.keep, asked ?? {})
     return answer(204)
   })
 }

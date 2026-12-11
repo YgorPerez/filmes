@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
   answer,
+  asked,
   asking,
   begin,
   dealt,
@@ -8,6 +9,7 @@ import {
   startTurns,
   loading,
   undo,
+  undoneNo,
   unfinished,
   type Deal,
   type TurnFilm,
@@ -30,16 +32,18 @@ const deal = (
   ...end,
 })
 
-/** Answers in turn, keeping the posts. */
+/** Answers in turn, keeping the posts and the nãos saved at once. */
 function play(start: Turns, votes: readonly Vote[]) {
   let turns = start
   const posts = []
+  const nos: string[] = []
   for (const vote of votes) {
     const step = answer(turns, vote)
     turns = step.turns
+    if (step.no) nos.push(step.no)
     if (step.post) posts.push(step.post)
   }
-  return { turns, posts }
+  return { turns, posts, nos }
 }
 
 const PEOPLE = ['bruno', 'iara']
@@ -67,12 +71,14 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
         person: 'bruno',
         deck: ['tt1', 'tt2', 'tt3'],
         yes: ['tt1', 'tt3'],
-        no: ['tt2'],
+        // Her não went the moment she tapped it (#1586).
+        no: [],
         like: [],
         dislike: [],
         never: [],
       },
     ])
+    expect(played.nos).toEqual(['tt2'])
     const next = dealt(played.turns, deal('iara', [f('tt1', ['bruno'])]))
     expect(next).toMatchObject({
       screen: 'handoff',
@@ -154,16 +160,57 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
     })
   })
 
-  it('only nãos: she goes again, on more films, with no hand-off', () => {
+  it('only nãos: she goes again, on a batch of 5, with no hand-off', () => {
     const turns = dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')]))
     const played = play(turns, ['no'])
-    expect(played.turns.ask).toEqual({ after: 'bruno', again: true })
+    expect(played.turns.ask).toEqual({
+      after: 'bruno',
+      again: true,
+      batch: true,
+    })
     // Her cards, loading: she still holds the phone.
     expect(played.turns).toMatchObject({ screen: 'cards', person: 'bruno' })
     expect(loading(played.turns)).toBe(true)
     const again = dealt(played.turns, deal('bruno', [f('tt5')]))
     expect(again).toMatchObject({ screen: 'cards', again: true })
     expect(loading(again)).toBe(false)
+  })
+
+  it('a batch with no sim either asks Nada agradou?, and her request deals a fresh turn (#1586)', () => {
+    const turns = dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')]))
+    const batch = dealt(play(turns, ['no']).turns, deal('bruno', [f('tt5')]))
+    const played = play(batch, ['like'])
+    expect(played.turns.screen).toBe('ask')
+    expect(played.posts.at(-1)).toMatchObject({
+      person: 'bruno',
+      like: ['tt5'],
+    })
+    expect(unfinished(played.turns)).toBe(true)
+
+    const fresh = asked(played.turns)
+    expect(fresh).toMatchObject({
+      screen: 'cards',
+      ask: { after: 'bruno', again: true },
+    })
+    expect(loading(fresh)).toBe(true)
+    expect(fresh.ask.batch).toBeUndefined()
+    // Her fresh turn is no batch: no sim in it brings a batch again.
+    expect(dealt(fresh, deal('bruno', [f('tt8')]))).toMatchObject({
+      screen: 'cards',
+      again: false,
+    })
+  })
+
+  it('Desfazer on a não names the film to take back (#1586)', () => {
+    const turns = dealt(
+      startTurns(PEOPLE),
+      deal('bruno', [f('tt1'), f('tt2'), f('tt3')]),
+    )
+    const played = play(turns, ['no', 'yes'])
+    expect(undoneNo(played.turns)).toBeNull()
+    const back = undo(played.turns)
+    expect(undoneNo(back)).toBe('tt1')
+    expect(undoneNo(undo(back))).toBeNull()
   })
 
   it('skips who is not here and asks for the next one', () => {

@@ -16,6 +16,9 @@ const VOTE_NOTICES = [
 ] as const
 export type VoteNotice = (typeof VOTE_NOTICES)[number]
 
+/** The films of the batch a deck with no sim brings at its end (#1586). */
+export const VOTE_BATCH_SIZE = 5
+
 /** `regerar`: the Votos were recorded, but the redo failed;
  * `indisponivel`: nothing was recorded; `falha`: nothing was recorded, and
  * waiting does not fix it (#258). */

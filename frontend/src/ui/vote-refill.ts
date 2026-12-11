@@ -1,3 +1,4 @@
+import { VOTE_BATCH_SIZE } from '#/content/session-votes-address'
 import type { Vote } from './vote-swipe'
 
 // Each não saved at once, and the refill when her deck ends (#1586, map
@@ -11,7 +12,7 @@ import type { Vote } from './vote-swipe'
 // not reached goes, and a batch not shown yet is worked out again.
 
 /** The films a batch brings. */
-export const BATCH_SIZE = 5
+export const BATCH_SIZE = VOTE_BATCH_SIZE
 
 /** What comes once she answered her last card: send (she gave a sim),
  * a batch (her first deck had none), or Nada agradou? (her batch had
