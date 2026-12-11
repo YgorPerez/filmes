@@ -93,3 +93,14 @@ export const NAME_PAGE_SAMPLE: NamePage = {
     ],
   },
 }
+
+/** The same name for a guest of the Link da Sessão (#1633): nobody logged
+ * in, so no mark on a film and no part of hers. */
+export const NAME_PAGE_VISITOR: NamePage = {
+  ...NAME_PAGE_SAMPLE,
+  roles: NAME_PAGE_SAMPLE.roles.map((role) => ({
+    ...role,
+    films: role.films.map((f) => ({ ...f, viewer: null })),
+  })),
+  viewer: null,
+}

@@ -2,9 +2,10 @@
 import { expect, it } from 'vite-plus/test'
 import { googleLoginPath, loginBack, signInPath } from './login-back'
 
-it('takes a film’s or a series’ page, and nothing else', () => {
+it('takes a film’s, a series’ or a name’s page, and nothing else', () => {
   expect(loginBack('/filme/tt9000101')).toBe('/filme/tt9000101')
   expect(loginBack('/serie/tt9050701')).toBe('/serie/tt9050701')
+  expect(loginBack('/nome/Q9000001')).toBe('/nome/Q9000001')
   for (const other of [
     undefined,
     7,
@@ -17,6 +18,9 @@ it('takes a film’s or a series’ page, and nothing else', () => {
     '//evil.example/filme/tt1',
     'https://evil.example/filme/tt1',
     '/filme/tt1\n/x',
+    '/nome/tt1',
+    '/filme/Q1',
+    '/nome/Q1/x',
   ])
     expect(loginBack(other)).toBeUndefined()
 })
