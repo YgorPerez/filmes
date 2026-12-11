@@ -10,7 +10,8 @@ import { BusyLabel } from './kit/busy-label'
 // Como foi? (#546): the open Sessões of the Dono from before today, each a
 // box asking how it went. "Contar como foi" opens the Feedback;
 // "Não vimos nada" deletes the Sessão keeping taste (#370) and comes back
-// to `back`. The home and Nova Sessão show it first.
+// to `back`. The home shows it first; Pedir filme has a thin line of it
+// (`stale-line.tsx`, #1655).
 
 /** One stale Sessão's card. */
 function StaleCard({
