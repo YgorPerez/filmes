@@ -722,12 +722,26 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
     .getByRole('heading', { name: 'Filmes como o de hoje' })
     .scrollIntoViewIfNeeded()
   const grid = page.getByRole('list', { name: 'Filmes como o de hoje' })
+  // The grid opens on Já vi (#1582): the films Bruno has seen.
+  await expect(
+    page
+      .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
+      .getByRole('link', { name: 'Já vi' }),
+  ).toHaveAttribute('aria-current', 'true')
   const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
   await farol.click()
   await expect(farol).toHaveAttribute('aria-pressed', 'true')
-  // The pick opens 3 similar tiles right after it; the second is one.
-  const second = grid.getByRole('listitem').nth(1).getByRole('button')
-  await second.click()
+  // The pick opens 3 similar tiles right after it, unseen even on Já vi:
+  // the tile after it is one ("Novo pra você"). The `has` locator is
+  // looked for inside each listitem, so it starts from the page.
+  const next = grid
+    .getByRole('listitem')
+    .filter({
+      has: page.getByRole('button', { name: /^O Farol de Areia/u }),
+    })
+    .locator('xpath=following-sibling::*[1]')
+  await expect(next).toContainText('Novo pra você')
+  await next.getByRole('button').first().click()
   await expect(page.getByText('Sua escolha · 2')).toBeVisible()
   await snap(page, info, 'sessoes-nova-sementes')
   await toStep(page, 'resumo')
@@ -772,6 +786,13 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await page
     .getByRole('heading', { name: 'Séries como a de hoje' })
     .scrollIntoViewIfNeeded()
+  // Bruno has seen no show: the grid opens on Tanto faz, not on an empty
+  // Já vi (#1582).
+  await expect(
+    page
+      .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
+      .getByRole('link', { name: 'Tanto faz' }),
+  ).toHaveAttribute('aria-current', 'true')
   const grid = page.getByRole('list', { name: 'Séries como a de hoje' })
   const vila = grid.getByRole('button', { name: /^Vila Serena/u })
   await vila.click()

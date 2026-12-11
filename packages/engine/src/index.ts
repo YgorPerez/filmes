@@ -1528,6 +1528,7 @@ export {
   type ExpandSeedRequest,
   type SeedGrid,
   type SeedGridRequest,
+  type SeedGridFilters,
   type SeedTileOrigin,
   type SeedTile,
   warmSeedGrids,

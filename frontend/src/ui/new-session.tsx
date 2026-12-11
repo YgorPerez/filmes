@@ -625,6 +625,10 @@ function Who({
   )
 }
 
+/** The Grade de sementes opens on Já vi: films anyone in Quem has seen
+ * (#1582). */
+const SEED_START = { seen: 'seen' } as const
+
 /** The form's state: the fields it starts with, the post in place, the
  * films of the Parecido, the night as the Dono changes it, the Sessão de
  * hoje it may continue, the Grade de sementes and the Painel. */
@@ -647,6 +651,8 @@ function useRequestForm(props: NewSessionFormProps) {
     drop: films.drop,
     loaders: seedLoaders,
     kind: heard.kind,
+    // Pedir filme opens on the films the group has seen (#1582).
+    startFilters: SEED_START,
   })
   const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, options.popularTags),
@@ -1152,7 +1158,15 @@ function SimilarStep({ form, state }: StepsProps) {
         similar={form.similar}
         pick={form.pick}
         films={live ? films : null}
-        seeds={live && <SeedGrid {...state.grid} chosen={films.chosen} />}
+        seeds={
+          live && (
+            <SeedGrid
+              {...state.grid}
+              chosen={films.chosen}
+              lists={form.options.lists ?? null}
+            />
+          )
+        }
       />
       <FilterGroups filters={state.filters} ids={['people']} />
     </StepScreen>

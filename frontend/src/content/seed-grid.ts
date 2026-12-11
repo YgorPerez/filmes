@@ -4,6 +4,7 @@
 // asked apart a few at a time (#1507).
 
 import { createServerFn } from '@tanstack/react-start'
+import type { SeedGridFilters } from '@filmes/engine'
 import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/seed-grid'
 import { ownerMiddleware, requireOwner } from './owner'
 
@@ -33,14 +34,48 @@ const record = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>
 }
 
-/** `seedGrid`'s input: the Presentes' slugs, the picked tiles and the
- * kind. */
+const GENRE = /^[A-Za-z][A-Za-z -]{0,39}$/
+
+/** The grid's filters (#1582): seen or unseen by the Presentes, IMDb
+ * genres and decades; each left out when absent. */
+function filtersOf(value: unknown): { filters?: SeedGridFilters } {
+  if (value === undefined) return {}
+  const data = record(value)
+  const seen =
+    data.seen === 'seen' || data.seen === 'unseen' ? data.seen : undefined
+  if (data.seen !== undefined && seen === undefined) throw new Error('bad seen')
+  const genres = listOf(data.genres ?? [], GENRE, 30)
+  const decades: unknown = data.decades ?? []
+  if (
+    !Array.isArray(decades) ||
+    decades.length > 20 ||
+    !decades.every(
+      (d: unknown) =>
+        typeof d === 'number' &&
+        Number.isInteger(d) &&
+        d >= 1870 &&
+        d <= 2090 &&
+        d % 10 === 0,
+    )
+  )
+    throw new Error('bad decades')
+  const filters: SeedGridFilters = {
+    ...(seen !== undefined && { seen }),
+    ...(genres.length > 0 && { genres }),
+    ...(decades.length > 0 && { decades: decades as number[] }),
+  }
+  return Object.keys(filters).length === 0 ? {} : { filters }
+}
+
+/** `seedGrid`'s input: the Presentes' slugs, the picked tiles, the kind
+ * and the filters. */
 export function seedGridParams(value: unknown) {
   const data = record(value)
   return {
     attendees: listOf(data.attendees, SLUG, 20),
     picked: listOf(data.picked ?? [], IMDB_ID, 5),
     ...kindOf(data.kind),
+    ...filtersOf(data.filters),
   }
 }
 
