@@ -252,7 +252,8 @@ test('the Dono marks, reloads, sends, and the Cartaz comes back redone', async (
   await loginAsBruno(page)
   await page.goto(`/sessoes/${id}`)
   await expect(cards(page)).toHaveCount(4)
-  await expect(page.getByText('Vocês dois', { exact: false })).toBeVisible()
+  // Who came is in the head, never on the shelf label (#1589).
+  await expect(page.getByText('Vocês dois', { exact: false })).toHaveCount(0)
   await hydrated(page)
   await snap(page, info, 'cartaz')
   const [seen, swapped, third, fourth] = await Promise.all(
@@ -404,7 +405,7 @@ test(
     await loginAsBruno(page)
     await page.goto(`/sessoes/${opened.session.id}`)
     await expect(
-      page.getByRole('img', { name: /^Vocês dois · nota 8\+ no IMDb/ }),
+      page.getByRole('img', { name: /^nota 8\+ no IMDb/ }),
     ).toBeVisible()
     await snap(page, info, 'cartaz-nota-minima')
   },
