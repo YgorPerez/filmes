@@ -54,8 +54,9 @@ function filtersWith(
   only: boolean,
 ): FilterState {
   const { [GROUP]: before = {}, ...others } = filters
+  const chipped = new Set(moods)
   const kept = Object.fromEntries(
-    Object.entries(before).filter(([mood]) => !moods.includes(mood)),
+    Object.entries(before).filter(([mood]) => !chipped.has(mood)),
   )
   const sides: Record<string, 'include' | 'exclude'> = { ...kept }
   for (const mood of moods) {

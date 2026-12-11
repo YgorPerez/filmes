@@ -137,10 +137,10 @@ export const asking = (t: Turns<TurnFilm>) =>
  * order does: around the sofa, skipping who is away. The server may still
  * skip her, with nothing left to vote on. */
 function guessNext(t: Turns<TurnFilm>, after: string): string {
-  const people = here(t)
+  const people = new Set(here(t))
   const at = t.people.indexOf(after)
   const order = [...t.people.slice(at + 1), ...t.people.slice(0, at + 1)]
-  return order.find((p) => people.includes(p)) ?? after
+  return order.find((p) => people.has(p)) ?? after
 }
 
 /** Whether more than one Presente takes turns tonight. */

@@ -9,7 +9,8 @@ import {
   within,
 } from 'storybook/test'
 import { Button } from './button'
-import { scrollSheetTo, Sheet } from './sheet'
+import { Sheet } from './sheet'
+import { scrollSheetTo } from './sheet-scroll'
 import { dark, light } from './theme-decorators'
 
 const meta = {

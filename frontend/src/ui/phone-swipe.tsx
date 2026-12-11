@@ -243,35 +243,19 @@ function PhoneScreen({
   confirm,
 }: PhoneSwipeProps & { state: PhoneState }) {
   const { turns, setTurns, posts, meta } = state
-  const person = meta.voters.find((p) => p.person === turns.person)
-  const cartaz = sessionPath(session)
   const status = posts.failed ? <Alert>{PHONE_SWIPE.failed}</Alert> : null
   switch (turns.screen) {
     case 'cards':
-      // "Começar" before her deck came (#1584).
-      if (loading(turns))
-        return <CardsLoading name={person?.name ?? null} close={close} />
-      return person ? (
-        <PhoneCards
+      return (
+        <TurnCards
           session={session}
           state={state}
-          voter={person}
-          cartaz={cartaz}
           close={close}
-          status={status ?? <Again turns={turns} />}
+          status={status}
         />
-      ) : null
+      )
     case 'handoff':
-      return person ? (
-        <HandOff
-          name={person.name}
-          films={turns.waiting === true ? null : turns.deck.length}
-          voter={person}
-          start={() => setTurns(begin)}
-          away={together(turns) ? () => setTurns(skip) : null}
-          out={<ToCartaz close={close} />}
-        />
-      ) : null
+      return <TurnHandOff state={state} close={close} />
     case 'match':
     case 'most':
       return (
@@ -302,6 +286,62 @@ function PhoneScreen({
     case 'closed':
       return <Ended screen={turns.screen} close={close} />
   }
+}
+
+/** Whose turn it is: the Presente the phone is with. */
+const voterOf = ({ meta, turns }: PhoneState) =>
+  meta.voters.find((p) => p.person === turns.person)
+
+/** Her cards, or the wait for them: "Começar" before her deck came
+ * (#1584). */
+function TurnCards({
+  session,
+  state,
+  close,
+  status,
+}: {
+  session: string
+  state: PhoneState
+  close: () => void
+  status: ReactNode
+}) {
+  const person = voterOf(state)
+  if (loading(state.turns))
+    return <CardsLoading name={person?.name ?? null} close={close} />
+  if (!person) return null
+  return (
+    <PhoneCards
+      session={session}
+      state={state}
+      voter={person}
+      cartaz={sessionPath(session)}
+      close={close}
+      status={status ?? <Again turns={state.turns} />}
+    />
+  )
+}
+
+/** The phone handed to the next Presente. */
+function TurnHandOff({
+  state,
+  close,
+}: {
+  state: PhoneState
+  close: () => void
+}) {
+  const { turns, setTurns } = state
+  const person = voterOf(state)
+  if (!person) return null
+  return (
+    <HandOff
+      name={person.name}
+      films={turns.waiting === true ? null : turns.deck.length}
+      voter={person}
+      start={() => setTurns(begin)}
+      away={together(turns) ? () => setTurns(skip) : null}
+      out={<ToCartaz close={close} />}
+    />
+  )
 }
 
 /** Her cards, asked and not here yet: she tapped "Começar" before they
@@ -339,9 +379,7 @@ function Ask({
     <PhoneDialog>
       <form
         className="flex w-full flex-col gap-lg text-left"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const form = new FormData(event.currentTarget)
+        action={(form) => {
           const words = form.get('pedido')
           send({
             moods: form

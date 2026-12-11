@@ -118,8 +118,9 @@ function climaLine(data: FormData): string[] {
       .filter(([, said]) => said === side)
       .map(([mood]) => mood)
   const only = of('include')
+  const onlySet = new Set(only)
   const pulled = [...new Set(data.getAll('climas').map(String))].filter(
-    (mood) => !only.includes(mood),
+    (mood) => !onlySet.has(mood),
   )
   return [
     ...(only.length > 0 ? [REQUEST_STEPS.clima.onlyLine(only)] : []),

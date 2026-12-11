@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
 import type { OnlyOursChoice, ServiceChoice } from '#/platform/only-ours'
-import type { FilterState } from './ds/filter-state'
 import { Segmented } from './ds/segmented'
 import { useHydrated } from './kit/fetch-form'
 import { ONLY_OURS } from './only-ours.copy'
@@ -109,15 +108,6 @@ function Picker({
 /** The two radios' values: `sim` is Só o que temos. */
 const ONLY_OURS_ON = 'sim'
 type Choice = 'nao' | typeof ONLY_OURS_ON
-
-/** Whether the Onde step opens on Só o que temos for what the request
- * filters already: a service in or out, an offer type. */
-export const oursOpen = (
-  filters: { readonly state: FilterState },
-  asked: { readonly filters?: { readonly offerTypes?: readonly unknown[] } },
-) =>
-  filters.state.services !== undefined ||
-  (asked.filters?.offerTypes?.length ?? 0) > 0
 
 /** "Tanto faz | Só o que temos", and under Só o que temos the Casa's
  * services or the picker, then `children` (the step's services and offer
