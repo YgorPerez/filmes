@@ -1,6 +1,6 @@
 export const RELEASES = {
   title: 'Lançamentos',
-  lead: 'Nos cinemas do Brasil e estreando nos próximos três meses. A estrela é a sua Nota prevista.',
+  lead: 'Nos cinemas do Brasil e estreando nos próximos três meses.',
   sections: { now: 'Nos cinemas', coming: 'Chegando' },
   empty: {
     now: 'Nada nos cinemas agora.',

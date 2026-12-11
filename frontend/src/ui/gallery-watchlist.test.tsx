@@ -17,13 +17,14 @@ const film = (
   id: string,
   title: string,
   watchlist: string | null,
+  seen: number | 'seen' | null = null,
 ): GalleryView['films'][number] => ({
   id,
   title,
   year: 2020,
   rating: null,
   poster: null,
-  seen: null,
+  seen,
   watchlist,
 })
 
@@ -32,8 +33,10 @@ const GALLERY: GalleryView = {
     film('tt9000104', 'As Horas Lentas', null),
     film('tt9000301', 'Jardim Suspenso', 'Letterboxd'),
     film('tt9000105', 'Sal & Ferrugem', 'filmes'),
+    film('tt9000101', 'O Farol de Areia', null, 8),
+    film('tt9000102', 'Cais', 'filmes', 7),
   ],
-  total: 3,
+  total: 5,
   more: false,
   options: GALLERY_OPTIONS,
 }
@@ -148,4 +151,15 @@ it('has no toggle before the script', () => {
   expect(
     within(item('Sal & Ferrugem')).getByText('Na minha lista'),
   ).toBeTruthy()
+})
+
+it('offers no Quero ver on a film she rated, and one on her list still comes off (#1558)', () => {
+  screenWith(answering())
+
+  expect(
+    within(item('O Farol de Areia')).queryByRole('button', {
+      name: 'Quero ver',
+    }),
+  ).toBeNull()
+  expect(toggle('Cais').getAttribute('aria-pressed')).toBe('true')
 })

@@ -10,6 +10,7 @@ import {
 import type { NominationSession } from '#/content/gallery-nominate'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryFilterBar } from './gallery-filter-bar'
+import { GallerySortMenu } from './gallery-quick-filters'
 import { GalleryShelves } from './gallery-shelves'
 import { GalleryTitleSearch } from './gallery-title-search'
 import { CATALOG_SEARCH } from './catalog-search.copy'
@@ -43,8 +44,10 @@ import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
 // tabs (Catálogo, Lançamentos, Chegou). On top, the title search, which
 // adds to the filters, and Filmes · Séries beside it (below it on the
 // phone); then the Destaques, a row of chips; then the bar that sticks to
-// the top, with the five quick filters, Mais filtros, Ordenar (#1543) and
-// the chips of what is on. The filters live in the address, so a filtered
+// the top, with Mais filtros first and the five quick filters, one row
+// that scrolls sideways on the phone (#1558), and the chips of what is
+// on. Ordenar (#1543) sits beside the count, so the first posters come up
+// on a phone's first screen. The filters live in the address, so a filtered
 // Galeria is a link, and a change applies at once. Over the covers, the
 // people the search finds; beside the count, Dar notas, and under the
 // Nota prevista order, which films it ranks. The grid grows
@@ -471,8 +474,12 @@ function Results({
   return (
     <section aria-label={words.list} className="flex min-w-0 flex-col gap-4">
       <PeopleRow people={gallery.people} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {/* The count and Ordenar on one line (#1558), the chips' row above
+          kept to the filters. Positioned: on the phone, Ordenar's menu
+          spans this line. */}
+      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1">
         <CountBar gallery={gallery} search={search} />
+        <GallerySortMenu search={search} go={go} />
         <RateLink search={search} />
       </div>
       <Warnings warnings={gallery.warnings ?? []} />
