@@ -134,8 +134,12 @@ export const Confirmed: Story = {
     // More than the suggestion without its "?" (#1359).
     const mark = page.getByText('Confirmado')
     await expect(mark).toBeVisible()
-    // Plain text, never framed like a button (#1649).
-    await expect(getComputedStyle(mark).borderStyle).toBe('none')
+    // Plain text, never framed like a button (#1649): no border width (the
+    // reset gives every element a solid style of width 0) and no fill.
+    await expect(getComputedStyle(mark).borderTopWidth).toBe('0px')
+    await expect(getComputedStyle(mark).backgroundColor).toBe(
+      'rgba(0, 0, 0, 0)',
+    )
     await expect(
       page.getByRole('link', { name: 'Contar como foi' }),
     ).toBeVisible()
