@@ -666,9 +666,14 @@ function RatingFilters({
 }) {
   const hrefOf = hrefFor(keep)
   const sagasOn = search.sagas === 'sim'
+  // On the Sagas shelf only the shelves row stays (#1595): the title
+  // search and the filter rows read films, never sagas, and the Sagas
+  // picker has its own search.
   return (
     <>
-      <GalleryTitleSearch search={filters} go={go} hrefOf={hrefOf} />
+      {!sagasOn && (
+        <GalleryTitleSearch search={filters} go={go} hrefOf={hrefOf} />
+      )}
       <GalleryShelves
         search={sagasOn ? {} : filters}
         topRated={gallery.options.topRated.size}
@@ -681,22 +686,24 @@ function RatingFilters({
           go: onSearch && (() => onSearch({ ...keep, sagas: 'sim' })),
         }}
       />
-      <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
-        <GalleryFilterBar
-          options={gallery.options}
-          search={filters}
-          onSearch={go}
-          path={RATING_MODE_PATH}
-          keep={keep}
-          person={person}
-          countOf={unseenOnly}
-          marks={false}
-          shelves
-          quick
-          sort
-          hrefOf={hrefOf}
-        />
-      </div>
+      {!sagasOn && (
+        <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
+          <GalleryFilterBar
+            options={gallery.options}
+            search={filters}
+            onSearch={go}
+            path={RATING_MODE_PATH}
+            keep={keep}
+            person={person}
+            countOf={unseenOnly}
+            marks={false}
+            shelves
+            quick
+            sort
+            hrefOf={hrefOf}
+          />
+        </div>
+      )}
     </>
   )
 }

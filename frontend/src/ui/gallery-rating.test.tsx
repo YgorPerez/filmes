@@ -365,6 +365,11 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     expect(sagas.getAttribute('href')).toBe(
       '/galeria/avaliar?pessoa=teo&sagas=sim',
     )
+    // The title search and the filter rows read films, not sagas (#1595).
+    expect(document.querySelector('input[name="q"]')).toBeNull()
+    expect(
+      screen.queryByRole('search', { name: 'Filtros', hidden: true }),
+    ).toBeNull()
   })
 
   it('refuses another Dono, and says when the engine cannot run', () => {

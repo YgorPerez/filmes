@@ -76,6 +76,20 @@ describe('the names and the parts of a saga (#1559)', () => {
     expect(part.films.map((f) => f.id)).toEqual(['tt9053901', 'tt9053902'])
   })
 
+  test('a saga whose films are all in a bigger one, or the same films as another, is offered once (#1595)', async () => {
+    const fixture = useFixture()
+    const all = await fixture.ok(sagas({ limit: 100 }))
+    const ids = all.sagas.map((s) => s.id)
+    // Duologia do Tiro: 2 of the Universo da Briga's 3 films, another name.
+    expect(ids).not.toContain('Q9016507')
+    // Briga Total: the same 3 films; the smaller QID stays.
+    expect(ids).not.toContain('Q9016508')
+    expect(ids).toContain('Q9016505')
+    expect(labels(await fixture.ok(sagas({ query: 'tiro' })))).toEqual([])
+    const hidden = await fixture.ok(sagaFilms({ saga: 'Q9016508' }))
+    expect(hidden.films).toHaveLength(3)
+  })
+
   test('the Já vistos of a renamed saga take its Portuguese name as the Fonte', async () => {
     const fixture = useFixture()
     await fixture.ok(
