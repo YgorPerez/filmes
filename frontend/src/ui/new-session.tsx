@@ -1185,14 +1185,23 @@ function SummaryBody({ form, state }: StepsProps) {
       : {},
   )
   const lines = linesOf(state.heard.data, options, state, learned)
+  // Above the pinned bar, after the steps she set (#1593).
+  const save = (
+    <SaveProgram
+      refusal={post.refused}
+      saved={form.programSaved}
+      busy={post.busy !== null}
+    />
+  )
   return (
     <>
-      {lines && <StepSummary lines={lines} onGo={flow.go} />}
-      <SaveProgram
-        refusal={post.refused}
-        saved={form.programSaved}
-        busy={post.busy !== null}
-      />
+      {lines ? (
+        <StepSummary lines={lines} onGo={flow.go}>
+          {save}
+        </StepSummary>
+      ) : (
+        save
+      )}
     </>
   )
 }

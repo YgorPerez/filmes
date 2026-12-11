@@ -625,8 +625,8 @@ function LastSteps({
   )
 }
 
-/** The summary: the line the Cartaz's words filled, a line per step, the
- * words and "Salvar como Programa". */
+/** The summary: the line the Cartaz's words filled, the steps she set,
+ * the words and "Salvar como Programa", then the steps left folded. */
 function Summary({
   page,
   flow,
@@ -638,6 +638,16 @@ function Summary({
   lines: ReturnType<typeof useLines>
   save: ReactNode
 }) {
+  // The words and "Salvar como Programa" after the steps she set, above
+  // the pinned bar (#1593).
+  const words = (
+    <ActionTextField
+      name="pedido"
+      label={SESSION_EDIT.words}
+      hint={SESSION_EDIT.wordsHint}
+      defaultValue={page.fields.request}
+    />
+  )
   return (
     <StepScreen
       id="resumo"
@@ -650,14 +660,17 @@ function Summary({
           {SESSION_EDIT.filled(page.filled.words)}
         </p>
       )}
-      {lines && <StepSummary lines={lines} onGo={flow.go} />}
-      <ActionTextField
-        name="pedido"
-        label={SESSION_EDIT.words}
-        hint={SESSION_EDIT.wordsHint}
-        defaultValue={page.fields.request}
-      />
-      {save}
+      {lines ? (
+        <StepSummary lines={lines} onGo={flow.go}>
+          {words}
+          {save}
+        </StepSummary>
+      ) : (
+        <>
+          {words}
+          {save}
+        </>
+      )}
     </StepScreen>
   )
 }

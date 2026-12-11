@@ -4,6 +4,7 @@ import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { useHydrated } from './kit/fetch-form'
+import { FoldRow } from './kit/fold-row'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
   STEPS,
@@ -181,49 +182,86 @@ export function StepScreen({
   )
 }
 
-/** The summary: a line per step, what she asked or "tanto faz", each a
+/** A line of the summary: the step, what she asked or "tanto faz", a
  * button back to its step. */
-export function StepSummary({
-  lines,
+function SummaryLine({
+  step,
+  value,
   onGo,
 }: {
-  lines: Readonly<Record<Step, string | null>>
+  step: Step
+  value: string | null
   onGo: (step: Step) => void
 }) {
   const { steps, summary, any } = REQUEST_STEPS
   return (
-    <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-md border border-line bg-raised">
-      {STEPS.map((step) => {
-        const value = lines[step]
-        return (
-          <li key={step}>
-            <button
-              type="button"
-              onClick={() => onGo(step)}
-              aria-label={summary.change(steps[step].line, value ?? any)}
-              className="flex min-h-13 w-full cursor-pointer items-center gap-md px-4 py-3 text-left hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
-            >
-              <span className="w-20 shrink-0 text-meta text-fg-2">
-                {steps[step].line}
-              </span>
-              <span
-                className={cx(
-                  'min-w-0 flex-1 text-pretty',
-                  value === null ? 'text-fg-2' : 'font-semibold text-fg',
-                )}
-              >
-                {value ?? any.toLowerCase()}
-              </span>
-              <Icon
-                name="chevronRight"
-                size={20}
-                className="shrink-0 text-fg-2"
-              />
-            </button>
-          </li>
-        )
-      })}
-    </ul>
+    <li>
+      <button
+        type="button"
+        onClick={() => onGo(step)}
+        aria-label={summary.change(steps[step].line, value ?? any)}
+        className="flex min-h-13 w-full cursor-pointer items-center gap-md px-4 py-3 text-left hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+      >
+        <span className="w-20 shrink-0 text-meta text-fg-2">
+          {steps[step].line}
+        </span>
+        <span
+          className={cx(
+            'min-w-0 flex-1 text-pretty',
+            value === null ? 'text-fg-2' : 'font-semibold text-fg',
+          )}
+        >
+          {value ?? any.toLowerCase()}
+        </span>
+        <Icon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
+      </button>
+    </li>
+  )
+}
+
+const SUMMARY_LIST =
+  'flex flex-col divide-y divide-line overflow-hidden rounded-md border border-line bg-raised'
+
+/** The summary (#1593): first the steps she set, a line each; then
+ * `children` ("Salvar como Programa", the edit's words), so they sit above
+ * the pinned bar; then the steps left as "tanto faz" folded in one line,
+ * "Mais 9 sem escolha". Each line is a button back to its step. */
+export function StepSummary({
+  lines,
+  onGo,
+  children,
+}: {
+  lines: Readonly<Record<Step, string | null>>
+  onGo: (step: Step) => void
+  children?: ReactNode
+}) {
+  const set = STEPS.filter((step) => lines[step] !== null)
+  const left = STEPS.filter((step) => lines[step] === null)
+  return (
+    <>
+      {set.length > 0 && (
+        <ul className={SUMMARY_LIST}>
+          {set.map((step) => (
+            <SummaryLine
+              key={step}
+              step={step}
+              value={lines[step]}
+              onGo={onGo}
+            />
+          ))}
+        </ul>
+      )}
+      {children}
+      {left.length > 0 && (
+        <FoldRow summary={REQUEST_STEPS.summary.more(left.length)}>
+          <ul className={SUMMARY_LIST}>
+            {left.map((step) => (
+              <SummaryLine key={step} step={step} value={null} onGo={onGo} />
+            ))}
+          </ul>
+        </FoldRow>
+      )}
+    </>
   )
 }
 

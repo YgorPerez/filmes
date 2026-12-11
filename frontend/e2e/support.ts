@@ -268,10 +268,16 @@ export async function toStep(page: Page, step: NewSessionStep) {
       await expect(page).not.toHaveURL(before, { timeout: 1000 })
     }).toPass()
   }
-  if (step !== 'resumo')
-    await summary
-      .getByRole('button', { name: new RegExp(`^${STEPS[step][1]}: `, 'u') })
-      .click()
+  if (step !== 'resumo') {
+    const line = summary.getByRole('button', {
+      name: new RegExp(`^${STEPS[step][1]}: `, 'u'),
+      includeHidden: true,
+    })
+    // A step left as "tanto faz" is in the fold under the ones set (#1593).
+    if (!(await line.isVisible()))
+      await summary.getByText(/^Mais \d+ sem escolha$/u).click()
+    await line.click()
+  }
   await expect(screen).toBeVisible()
   return screen
 }
