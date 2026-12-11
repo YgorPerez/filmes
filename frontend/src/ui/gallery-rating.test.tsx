@@ -423,6 +423,28 @@ describe('GalleryRatingScreen: answers and refusals, third part', () => {
   })
 })
 
+describe('GalleryRatingScreen: the Import line (#1652)', () => {
+  it('folds the Import line once she has the ruler’s minimum of Notas (#1652)', () => {
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={{ ...TEO, rated: 20 }}
+        search={{ pessoa: 'teo' }}
+      />,
+    )
+    const fold = screen.getByText('Trazer de outro site', {
+      selector: 'summary',
+    })
+    const details = fold.closest('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(
+      within(details)
+        .getByRole('link', { name: 'Importar', hidden: true })
+        .getAttribute('href'),
+    ).toBe('/pessoas/teo/importar')
+  })
+})
+
 describe('ratingBack (#1102)', () => {
   it('goes back to her page when rating for another Pessoa, else to Explorar', () => {
     expect(ratingBack({ person: 'luna', name: 'Luna', self: false })).toEqual({
