@@ -14,8 +14,7 @@ import { Chip } from './kit/chip'
 import { FilmTitle } from './kit/film-title'
 import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
-import { AppPickSeal, NewSticker, PriceSticker, Sticker } from './session-marks'
-import { APP_PICK } from './session-marks.copy'
+import { NewSticker, PriceSticker, Sticker } from './session-marks'
 import { TapeCase } from './kit/tape-case'
 import { TmdbImage } from './kit/tmdb-image'
 import { TrailerPlayer } from './kit/trailer-player'
@@ -199,9 +198,6 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
     <>
-      {film.appPick && (
-        <AppPickSeal className="absolute bottom-[17px] -right-md" />
-      )}
       {film.bet && (
         <>
           <BetStamp className="absolute bottom-[17px] -left-sm">
@@ -378,9 +374,6 @@ function CompactHeader({
       {film.nomination && (
         <p className="text-caption text-fg">{film.nomination}</p>
       )}
-      {film.appPick && (
-        <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
-      )}
     </div>
   )
 }
@@ -404,9 +397,6 @@ function Header({
       )}
       <Chips film={film} />
       <OutsideRequest film={film} />
-      {film.appPick && (
-        <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
-      )}
       <FilmNotes film={film} />
       <FilmDetails details={film.details} density="compact" />
     </div>

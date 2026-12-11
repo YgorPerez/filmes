@@ -13,6 +13,9 @@ import {
 } from './session-votes.fixture'
 import { VIEW } from './session-link.fixture'
 import { PARTICIPATION } from './session-link.copy'
+import { FILM_PAGE } from './film-page.copy'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { filmPagesClient } from './session-votes.fixture'
 
 const LINK = { sessao: '2026-11-20-iara', chave: 'k', presente: 'iara' }
 const HOME = '/participar?sessao=2026-11-20-iara&chave=k&presente=iara'
@@ -39,6 +42,12 @@ const meta = {
   beforeEach: () => localStorage.clear(),
   // The link's page column, as `routes/participar.tsx` lays it out.
   decorators: [
+    // The film's sheet reads its page (#1534): here, from a filled cache.
+    (Story) => (
+      <QueryClientProvider client={filmPagesClient()}>
+        <Story />
+      </QueryClientProvider>
+    ),
     (Story) => (
       <div className="min-h-dvh bg-canvas">
         <main className="mx-auto flex w-full max-w-[640px] flex-col gap-xl px-2xl py-3xl max-[480px]:px-lg">
@@ -134,9 +143,17 @@ export const OwnerSheet: Story = {
     await userEvent.click(canvas.getByRole('button', { name: VOTES.more }))
     const page = within(canvasElement.ownerDocument.body)
     // The sheet over the deck, which is a dialog too.
+    const sheet = page.getByRole('dialog', { name: FILM_PAGE.sheetTitle.film })
+    await expect(sheet).toBeVisible()
+    // The whole film page (#1534), and a tab per Presente.
     await expect(
-      page.getByRole('dialog', { name: OWNER_DECK.films[0]?.title }),
+      await within(sheet).findByRole('heading', {
+        name: OWNER_DECK.films[0]?.title,
+      }),
     ).toBeVisible()
+    await expect(
+      within(sheet).getByRole('tab', { name: 'Iara' }),
+    ).toBeInTheDocument()
   },
 }
 
@@ -148,7 +165,7 @@ export const SeenAgain: Story = {
     await userEvent.click(canvas.getByRole('button', { name: VOTES.more }))
     const sheet = within(
       await within(canvasElement.ownerDocument.body).findByRole('dialog', {
-        name: DECK.films[0]?.title,
+        name: FILM_PAGE.sheetTitle.film,
       }),
     )
     await userEvent.click(sheet.getByRole('button', { name: REWATCH.sheet }))
@@ -206,31 +223,33 @@ export const Recap: Story = {
   },
 }
 
-/** Her Ordem (#379): three yes films, the handle moves the last one up. */
-export const Ranking: Story = {
+/** Right after a round she sent, her next one (#1530): the others' sins
+ * first. */
+export const NextRound: Story = {
+  args: { deck: AFTER, search: { ...LINK, feito: 'votado' } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    for (const name of [VOTES.yes, VOTES.yes, VOTES.yes, VOTES.rankStart])
-      await tap(canvas, name)
+    await expect(canvas.getByText(VOTES.nextRound)).toBeVisible()
     await expect(
-      canvas.getByRole('heading', { level: 1, name: VOTES.rankPage }),
+      canvas.getByRole('heading', { name: AFTER.round[0]!.title }),
     ).toBeVisible()
-    canvas
-      .getByRole('button', { name: VOTES.rankMove('Noite de Estreia', 3, 3) })
-      .focus()
-    await userEvent.keyboard('{ArrowUp}')
-    await expect(
-      canvas.getByRole('button', {
-        name: VOTES.rankMove('Noite de Estreia', 2, 3),
-      }),
-    ).toBeVisible()
-    await expect(canvas.getByRole('button', { name: VOTES.send })).toBeVisible()
+  },
+}
+
+/** Her round had only nãos: more films, in the same turn (#1529). */
+export const MoreFilms: Story = {
+  args: { deck: AFTER, search: { ...LINK, feito: 'mais' } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(VOTES.moreFilms)).toBeVisible()
   },
 }
 
 /** Sent: she is done, whatever comes in later (#939). */
 export const Sent: Story = {
-  args: { deck: AFTER, search: { ...LINK, feito: 'regerada' } },
+  args: {
+    deck: { ...AFTER, round: [] },
+    search: { ...LINK, feito: 'regerada' },
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText(VOTES.after)).toBeVisible()
@@ -244,16 +263,11 @@ export const Sent: Story = {
     )
     await expect(canvas.queryByRole('form')).toBeNull()
     await expect(canvas.queryByText(/antes do seu sim/u)).toBeNull()
-    // What came in later is an optional extra, before the Perguntas.
-    await expect(canvas.getAllByText(PARTICIPATION.arrived)).toHaveLength(1)
+    // Nothing left for her now: the Perguntas, and Mudar votos.
     await expect(linkTexts(canvasElement)).toEqual([
-      'Votar no que chegou',
       VOTES.questions,
       VOTES.revote,
     ])
-    await expect(
-      canvas.getByRole('link', { name: 'Votar no que chegou' }),
-    ).toHaveAttribute('href', VOTE)
   },
 }
 
@@ -261,7 +275,7 @@ export const Sent: Story = {
  * film out before her sim on it arrived. */
 export const SentLate: Story = {
   args: {
-    deck: { ...AFTER, stale: ['Quermesse'] },
+    deck: { ...AFTER, round: [], stale: ['Quermesse'] },
     search: { ...LINK, feito: 'regerada' },
   },
   play: async ({ canvasElement }) => {
@@ -276,6 +290,7 @@ export const AllVoted: Story = {
     deck: {
       ...AFTER,
       films: AFTER.films.map((f) => ({ ...f, mine: 'yes' as const })),
+      round: [],
     },
   },
   play: async ({ canvasElement }) => {

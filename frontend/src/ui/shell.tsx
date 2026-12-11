@@ -2,7 +2,6 @@ import { useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
-import { CREDITS_PATH, SiteFooter } from './kit/site-footer'
 import { NotFound } from './lost'
 import { OutsideShell } from './outside-shell'
 import { SHELL } from './shell.copy'
@@ -20,8 +19,8 @@ import { useCameFrom } from './came-from'
 // Sessão), marked `data-action-bar`, hides the bottom tabs on the phone
 // while the bar is on the page: one fixed bar at the bottom, never two. An
 // admin also sees, over the page, the strip of a push that keeps failing.
-// Under the page, the footer with the sources' credits (#292). Every Dono
-// page sits in it; `/entrar` does not (`outside-shell.tsx`). The screens
+// No footer under the page: the sources' credits are a row of Você (#1537).
+// The screens
 // inside keep their own look until their tickets (#991–#994) move them.
 
 /** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
@@ -111,7 +110,7 @@ function useShellTab(path: string, self: string) {
 const LANDINGS: ReadonlySet<string> = new Set(Object.values(TAB_HREFS))
 
 /** Every Dono page: the tabs (at the top from 900px), the push strip for
- * an admin, the page, the footer, and the tabs at the bottom on the phone.
+ * an admin, the page, and the tabs at the bottom on the phone.
  * `path` is the page's, to mark its tab (`""` marks none). Each page sets
  * its own column inside the frame's. */
 export function AppShell({
@@ -143,7 +142,6 @@ export function AppShell({
         className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"
       >
         <SkipTarget>{children}</SkipTarget>
-        <SiteFooter width="wide" current={path === CREDITS_PATH} />
       </div>
     </div>
   )

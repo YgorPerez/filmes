@@ -1,8 +1,7 @@
 // The Votos of the group swipe (#182): each Presente says yes or no to the
 // films of the screen through the Link da Sessão. A no is a Trocar from
-// that Presente; her Ordem can move kept films and redo the Session on
-// its own (#205, #379; more in ranking.test.ts). Votos are no Fato and
-// never touch taste.
+// that Presente; there is no Ordem (#1529; the turns are in
+// vote-loop.test.ts). Votos are no Fato and never touch taste.
 
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -27,12 +26,7 @@ const open = async (fixture: Fixture) => {
     recommendSession({ attendees: ['dono', 'iara'] }),
   )
   const attendees: string[] = front(fixture, out.session.id).attendees
-  return {
-    id: out.session.id,
-    f: out.films.map((film) => film.id),
-    attendees,
-    runtimes: out.films.map((film) => film.runtimeMinutes),
-  }
+  return { id: out.session.id, f: out.films.map((film) => film.id), attendees }
 }
 
 const vote = async (
@@ -66,7 +60,7 @@ const front = (fixture: Fixture, id: string) => {
 }
 
 describe('castVotes', () => {
-  test('a Presente’s latest vote set replaces the previous version’s votes', async () => {
+  test('a Presente’s Votos add up over the Session, and no Ordem moves the films (#1529)', async () => {
     const fixture = useFixture()
     const { id, f } = await open(fixture)
     const first = await vote(fixture, {
@@ -77,69 +71,37 @@ describe('castVotes', () => {
         { film: f[3]!, vote: 'yes' },
         { film: f[0]!, vote: 'yes' },
       ],
-      ranking: [f[3]!, f[0]!],
     })
-    const second = await redo(fixture, id, first.keep)
-    // f[1], f[2] and f[4] have no yes: after her list (#1075).
-    expect(second.films.map((film) => film.id)).toEqual([
-      f[3],
-      f[0],
-      f[1],
-      f[2],
-      f[4],
-    ])
-
-    const latest = await vote(fixture, {
-      session: id,
-      person: 'iara',
-      version: 2,
-      votes: [
-        { film: f[2]!, vote: 'yes' },
-        { film: f[3]!, vote: 'yes' },
-      ],
-      ranking: [f[2]!, f[3]!],
-    })
-    expect(latest.regenerate).toBe(true)
-    const third = await redo(fixture, id, latest.keep)
-    // Her yes to f[0] went with the earlier set: it is unvoted now.
-    expect(third.films.map((film) => film.id)).toEqual([
-      f[2],
-      f[3],
-      f[0],
-      f[1],
-      f[4],
-    ])
-  })
-
-  test('a string "false" cannot replace the earlier vote set', async () => {
-    const fixture = useFixture()
-    const { id, f } = await open(fixture)
+    expect(first.regenerate).toBe(false)
     await vote(fixture, {
       session: id,
       person: 'iara',
       version: 1,
-      votes: [
-        { film: f[4]!, vote: 'yes' },
-        { film: f[3]!, vote: 'yes' },
-      ],
-      ranking: [f[4]!, f[3]!],
+      votes: [{ film: f[2]!, vote: 'yes' }],
     })
-    const file = doc('sessions', `${id}.md`)
-    const original = fixture.docs.read(file)
-    fixture.docs.write(
-      file,
-      original.replace(
-        '\n---',
-        `\n- {person: iara, film: ${f[2]}, vote: 'yes', replaces: 'false', ranking: [${f[2]}]}\n---`,
-      ),
+    const latest = await vote(fixture, {
+      session: id,
+      person: 'iara',
+      version: 1,
+      votes: [{ film: f[4]!, vote: 'no' }],
+    })
+    const redone = await redo(fixture, id, latest.keep)
+
+    const { frontmatter } = await fixture.ok(readSession(id))
+    expect([...latestVotes(frontmatter, 'iara')]).toEqual([
+      [f[3], 'yes'],
+      [f[0], 'yes'],
+      [f[2], 'yes'],
+      [f[4], 'no'],
+    ])
+    expect(redone.films.slice(0, 4).map((film) => film.id)).toEqual(
+      f.slice(0, 4),
     )
-    const redone = await redo(fixture, id, f)
-    expect(redone.films[0]?.id).toBe(f[4])
   })
 })
 
 describe('castVotes', () => {
-  test('yes votes without an Ordem keep the current order without a new version', async () => {
+  test('yes votes keep the current order without a new version', async () => {
     const fixture = useFixture()
     const { id, f } = await open(fixture)
     const out = await vote(fixture, {
@@ -152,54 +114,6 @@ describe('castVotes', () => {
     expect(out.regenerate).toBe(false)
     expect(out.keep).toEqual(f)
     expect(front(fixture, id).versions).toBeUndefined()
-  })
-
-  test('a Restrição still removes an ineligible kept film when an Ordem calls for a redo', async () => {
-    const fixture = useFixture()
-    const { id, f, runtimes } = await open(fixture)
-    // The longest film, that a duration just under it removes; Iara puts
-    // the last shorter one in front of it, and it goes up past the first
-    // that stays.
-    const minutes = runtimes.map((m) => m ?? 0)
-    const long = minutes.indexOf(Math.max(...minutes))
-    const ahead = minutes.findLastIndex(
-      (m, i) => i !== long && m < minutes[long]!,
-    )
-    const top = minutes.findIndex((_, i) => i !== long && i !== ahead)
-    const maxDuration = minutes[long]! - 1
-    expect([ahead, top].every((i) => minutes[i]! <= maxDuration)).toBe(true)
-    expect(ahead).toBeGreaterThan(top)
-    const out = await vote(fixture, {
-      session: id,
-      person: 'iara',
-      version: 1,
-      votes: [
-        { film: f[long]!, vote: 'yes' },
-        { film: f[ahead]!, vote: 'yes' },
-      ],
-      ranking: [f[ahead]!, f[long]!],
-    })
-    expect(out.regenerate).toBe(true)
-
-    const redone = await fixture.ok(
-      recommendSession({
-        session: id,
-        attendees: ['dono', 'iara'],
-        keep: out.keep,
-        maxDuration,
-      }),
-    )
-    expect(redone.films.map((film) => film.id)).not.toContain(f[long])
-    expect(redone.films.findIndex((film) => film.id === f[ahead])).toBeLessThan(
-      redone.films.findIndex((film) => film.id === f[top]),
-    )
-    expect(redone.dropped).toContainEqual(
-      expect.objectContaining({
-        id: f[long],
-        cause: 'constraint',
-        constraint: 'duration',
-      }),
-    )
   })
 })
 
@@ -230,7 +144,6 @@ describe('castVotes', () => {
         film: f[1],
         vote: 'no',
         date: '2026-11-20',
-        replaces: true,
       },
       { person: 'iara', film: f[3], vote: 'yes', date: '2026-11-20' },
     ])
@@ -238,31 +151,6 @@ describe('castVotes', () => {
 })
 
 describe('castVotes', () => {
-  test('the Ordem moves the kept films among their numbers; free places stay', async () => {
-    const fixture = useFixture()
-    const { id, f, attendees } = await open(fixture)
-    const order = [f[3]!, f[0]!, f[2]!, f[4]!]
-    await vote(fixture, {
-      session: id,
-      person: 'iara',
-      version: 1,
-      votes: order.map((film) => ({ film, vote: 'yes' as const })),
-      ranking: order,
-    })
-    const out = await vote(fixture, {
-      session: id,
-      person: attendees.find((p) => p !== 'iara')!,
-      version: 1,
-      votes: [{ film: f[1]!, vote: 'no' }],
-    })
-
-    const redone = await redo(fixture, id, out.keep)
-
-    const ids = redone.films.map((film) => film.id)
-    expect([ids[0], ids[2], ids[3], ids[4]]).toEqual([f[3], f[0], f[2], f[4]])
-    expect(f).not.toContain(ids[1])
-  })
-
   test('a vote on a film no longer on the screen is skipped with a warning', async () => {
     const fixture = useFixture()
     const { id, f, attendees } = await open(fixture)
@@ -472,7 +360,7 @@ describe('castVotes', () => {
     expect([...votedBy(frontmatter, owner)]).toEqual([f[2]])
   })
 
-  test('latestVotes is a Presente’s latest submission, film by film', async () => {
+  test('latestVotes is a Presente’s latest Voto on each film, over her submissions', async () => {
     const fixture = useFixture()
     const { id, f } = await open(fixture)
     await vote(fixture, {
@@ -497,6 +385,7 @@ describe('castVotes', () => {
     const { frontmatter } = await fixture.ok(readSession(id))
     expect([...latestVotes(frontmatter, 'iara')]).toEqual([
       [f[0], 'yes'],
+      [f[1], 'yes'],
       [f[2], 'yes'],
     ])
     expect(latestVotes(frontmatter, 'ninguem').size).toBe(0)

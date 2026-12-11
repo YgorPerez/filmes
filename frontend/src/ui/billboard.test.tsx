@@ -19,7 +19,6 @@ import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { parseMarks } from './billboard-marks'
 import { BILLBOARD } from './billboard.copy'
-import { APP_PICK } from './session-marks.copy'
 import { CHOSEN as CHOSEN_COPY } from './billboard-chosen.copy'
 
 const KEY = 'filmes-cartaz:2026-11-20-iara:v2'
@@ -158,16 +157,6 @@ describe('the Cartaz shows', () => {
 })
 
 describe('the Cartaz shows, the Aposta and the shelf label', () => {
-  it('the seal of the app’s first pick on that film only, with its words (#1001)', () => {
-    const films = MODEL.films.map((f, i) =>
-      i === 1 ? { ...f, appPick: true as const } : f,
-    )
-    render(<Billboard billboard={{ ...MODEL, films }} />)
-    expect(card(2).getByText(APP_PICK.seal)).toBeTruthy()
-    expect(card(2).getByText(APP_PICK.hint)).toBeTruthy()
-    expect(card(1).queryByText(APP_PICK.seal)).toBeNull()
-  })
-
   it('the request on the shelf label, the legend and, right after her send, what left', () => {
     const { unmount } = render(<Billboard billboard={MODEL} />)
     // Not sent from here: the line does not stay (#1092).

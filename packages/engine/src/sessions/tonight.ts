@@ -1,10 +1,10 @@
 // Hoje é este [tonight] (#398, map #395): once every Presente has sent her
-// Votos on the Link da Sessão, the Cartaz and the link suggest the first
-// film of the group order, the current screen without what the Votos and
-// the Vi gestures took out, that someone said yes to; with a Todos
-// toparam, its first film, so the two never disagree (#1075). Before
-// that, the Dono may ask for the suggestion from the Votos so far: the
-// same film, computed the same way.
+// Votos on the Link da Sessão, the Cartaz and the link suggest the film of
+// the current screen (without what the Votos and the Vi gestures took out)
+// with the most yes, a tie by the screen's order (#1529: there is no Ordem
+// any more); with a Todos toparam, its first film, so the two never
+// disagree (#1075). Before that, the Dono may ask for the suggestion from
+// the Votos so far: the same film, computed the same way.
 //
 // A Dono among the Presentes confirms it. That records the film in the
 // Session's `tonight` (the film, its title, who confirmed and when), which
@@ -51,9 +51,9 @@ import {
 import {
   latestVotes,
   leaving,
+  mostYes,
   sessionVoters,
   undoneMatches,
-  yesFromAnyone,
 } from './votes.ts'
 
 /** Tonight's film of an open Session: the one a Dono confirmed, or the
@@ -68,7 +68,7 @@ export interface Tonight {
    * everyone voted, and the suggestion shows by itself. */
   readonly waiting: ReadonlyArray<string>
   /** Todos toparam (#647): the films every Presente sent a yes to, in the
-   * group order. Empty once confirmed. */
+   * screen's order. Empty once confirmed. */
   readonly allYes: ReadonlyArray<string>
   /** The Votos' match confirmed it, not a Dono (#1511). */
   readonly match?: true
@@ -78,9 +78,9 @@ export interface Tonight {
 const titleOf = (film: ShownFilm): string => film.title ?? film.id
 
 /** Tonight's film of the Session whose frontmatter is `front`: the
- * confirmed one, else the first film of the group order from the Votos so
- * far, which before any Voto is the first of the current order. Null for a
- * closed Session or with nothing left on the screen. */
+ * confirmed one, else the film with the most yes from the Votos so far,
+ * which before any Voto is the first of the screen. Null for a closed
+ * Session or with nothing left on the screen. */
 export const tonightOf = (front: YamlMapping): Tonight | null => {
   if (!isOpen(front)) return null
   const voters = sessionVoters(front)
@@ -103,8 +103,9 @@ export const tonightOf = (front: YamlMapping): Tonight | null => {
 }
 
 /** The suggestion among `keep` (#1075): the first Todos toparam, else the
- * first film with a yes. Before any Voto, the first of the order; once
- * there are Votos, never a film nobody said yes to. */
+ * film with the most yes, a tie by the screen's order (#1529). Before any
+ * Voto, the first of the screen; once there are Votos, never a film nobody
+ * said yes to. */
 const suggestionOf = (
   front: YamlMapping,
   keep: ReadonlyArray<string>,
@@ -112,8 +113,7 @@ const suggestionOf = (
 ): string | undefined => {
   if (allYes[0] !== undefined) return allYes[0]
   if (sessionVoters(front).size === 0) return keep[0]
-  const yes = yesFromAnyone(front)
-  return keep.find((film) => yes.has(film))
+  return mostYes(front)?.id
 }
 
 /** The films of `keep` (in its order) every Presente's standing Votos say

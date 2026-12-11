@@ -3,7 +3,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmCover } from './session-marks'
-import { APP_PICK } from './session-marks.copy'
 import {
   LinkFilms,
   LinkHeader,
@@ -279,22 +278,6 @@ export const Nominated: Story = {
     await expect(
       canvas.queryByRole('link', { name: PARTICIPATION.voteNew(1) }),
     ).toBeNull()
-  },
-}
-
-/** After her Votos, the group's Ordem put another film first: the film
- * the app would have put first carries the seal (#1001). */
-export const AppPick: Story = {
-  args: {
-    view: {
-      ...VOTED,
-      films: VOTED.films.map((f, i) => (i === 1 ? { ...f, appPick: true } : f)),
-    },
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByText(APP_PICK.seal)).toBeInTheDocument()
-    await expect(canvas.getByText(APP_PICK.hint)).toBeVisible()
   },
 }
 

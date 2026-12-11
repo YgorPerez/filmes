@@ -19,6 +19,7 @@ import type { GallerySearch } from '#/content/gallery-search'
 import { filmRatingPath } from '#/content/releases-address'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
+import { BringTaste } from './bring-taste'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
 import { GallerySortMenu } from './gallery-quick-filters'
@@ -77,7 +78,7 @@ import { RatingStrip } from './rating-strip'
 // for another Pessoa, opens a form that writes hers (#1280). Dar notas
 // is this page (#1508): Explorar in rating mode, with its title search,
 // shelves, quick filters and order, every link to this page. Its own
-// shelf, Sagas, opens "Já vi a saga inteira" (`sagas`, the SagaPicker) in
+// shelf, Sagas, opens the Sagas picker (`sagas`, the SagaPicker) in
 // place of the grid; any other filter or shelf goes back to the grid.
 
 type Film = GalleryView['films'][number]
@@ -725,6 +726,12 @@ function RatingPage({
     <Column>
       <RatingHeader view={view} />
       <Whose view={view} given={state.given} />
+      <BringTaste
+        person={view.person}
+        name={view.name}
+        self={view.self}
+        open={view.rated === 0 && !view.imported}
+      />
       {view.askAge && <AgeAsk view={view} />}
       <Answer search={search} />
       <RatingFilters

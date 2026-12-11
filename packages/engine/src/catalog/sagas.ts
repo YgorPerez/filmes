@@ -6,12 +6,14 @@
 
 import { Effect } from 'effect'
 import { resolvePerson } from '../people/people.ts'
+import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { cachedRead } from '../runtime/ResultCache.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
 import { groupSagas, type KnownSaga, type Saga } from './saga-catalog.ts'
+import { sagaLabels } from './saga-labels.ts'
 export type { Saga } from './saga-catalog.ts'
 import { SEARCH_MIN_LENGTH } from './search.ts'
 import { displayTitleSql } from './title.ts'
@@ -51,6 +53,42 @@ SELECT s.id AS saga, s.rotulo AS rotulo, f.id, f.votos,
 const allSagas = (db: Connection) =>
   db.memo('sagas', Effect.map(db.all(SAGA_FILMS_SQL), groupSagas))
 
+/** Whether `part` is a part of `whole`: its Wikidata label is the whole's
+ * followed by ":" ("Universo Cinematográfico Marvel: Fase Três") and every
+ * film of it is in the whole. */
+const isPartOf = (part: KnownSaga, whole: KnownSaga) => {
+  if (part.id === whole.id || !part.label.startsWith(`${whole.label}:`))
+    return false
+  const films = new Set(whole.filmIds)
+  return part.filmIds.every((film) => films.has(film))
+}
+
+/** The sagas that are no part of another, read once per database file. */
+const wholeSagas = (db: Connection) =>
+  db.memo(
+    'sagas-wholes',
+    Effect.map(allSagas(db), (known) =>
+      known.filter((saga) => !known.some((other) => isPartOf(saga, other))),
+    ),
+  )
+
+/** The known sagas named in Portuguese (`config/saga_labels.toml` before
+ * the Wikidata label, which the search also finds), and, with `wholes`,
+ * without the sagas that are a part of another: the list offers each saga
+ * once (#1559). A part is still a saga by its id. */
+const knownSagas = (wholes: boolean) =>
+  Effect.gen(function* () {
+    const labels = yield* sagaLabels
+    const sqlite = yield* Sqlite
+    const kept = yield* sqlite.read(wholes ? wholeSagas : allSagas)
+    return kept.map((saga): KnownSaga => {
+      const label = labels.get(saga.id)
+      return label === undefined
+        ? saga
+        : { ...saga, label, keys: [searchKey(label), ...saga.keys] }
+    })
+  })
+
 /** Where `query` is in the key: whole, at the start, at a word, anywhere
  * (as `searchCatalog`'s rank); null when it is not. */
 const rankOf = (key: string, query: string): number | null =>
@@ -66,7 +104,7 @@ const rankOf = (key: string, query: string): number | null =>
 
 const publicSaga = ({
   votes: _votes,
-  key: _key,
+  keys: _keys,
   filmIds: _filmIds,
   ...saga
 }: KnownSaga): Saga => saga
@@ -86,8 +124,11 @@ const pick = (
   const wanted = searchKey(query)
   return known
     .flatMap((saga) => {
-      const rank = rankOf(saga.key, wanted)
-      return rank === null ? [] : [{ saga, rank }]
+      const ranks = saga.keys.flatMap((key) => {
+        const rank = rankOf(key, wanted)
+        return rank === null ? [] : [rank]
+      })
+      return ranks.length === 0 ? [] : [{ saga, rank: Math.min(...ranks) }]
     })
     .sort((a, b) => a.rank - b.rank || byVotes(a.saga, b.saga))
     .slice(0, limit)
@@ -117,11 +158,10 @@ const readRequest = (request: SagasRequest) =>
  * whose label has it, as the Catálogo search ranks a name. */
 export const sagas = (
   request: SagasRequest = {},
-): Effect.Effect<Sagas, EngineError | SqliteError, Sqlite> =>
+): Effect.Effect<Sagas, EngineError | SqliteError, Sqlite | Environment> =>
   Effect.gen(function* () {
     const { query, limit } = yield* readRequest(request)
-    const sqlite = yield* Sqlite
-    const known = yield* sqlite.read(allSagas)
+    const known = yield* knownSagas(true)
     return { query, sagas: pick(known, query, limit) }
   })
 
@@ -188,8 +228,7 @@ export const sagaFilms = (request: SagaFilmsRequest) =>
       request.person === undefined
         ? null
         : (yield* resolvePerson(request.person)).slug
-    const sqlite = yield* Sqlite
-    const known = yield* sqlite.read(allSagas)
+    const known = yield* knownSagas(false)
     const saga = known.find((s) => s.id === request.saga)
     if (saga === undefined)
       return yield* engineError(
@@ -208,10 +247,9 @@ export const sagaFilms = (request: SagaFilmsRequest) =>
  * vistos recorded from it. */
 export const sagaLabel = (
   id: string,
-): Effect.Effect<string, EngineError | SqliteError, Sqlite> =>
+): Effect.Effect<string, EngineError | SqliteError, Sqlite | Environment> =>
   Effect.gen(function* () {
-    const sqlite = yield* Sqlite
-    const known = yield* sqlite.read(allSagas)
+    const known = yield* knownSagas(false)
     const saga = known.find((s) => s.id === id)
     if (saga === undefined)
       return yield* engineError(
@@ -228,18 +266,13 @@ export const sagasOfFilms = (
 ): Effect.Effect<
   ReadonlyMap<string, ReadonlyArray<string>>,
   EngineError | SqliteError,
-  Sqlite
+  Sqlite | Environment
 > =>
-  Effect.flatMap(Sqlite, (sqlite) =>
-    sqlite.read((db) =>
-      Effect.map(allSagas(db), (known) => {
-        const wanted = new Set(films)
-        const of = new Map<string, string[]>()
-        for (const saga of known)
-          for (const film of saga.filmIds)
-            if (wanted.has(film))
-              of.set(film, [...(of.get(film) ?? []), saga.id])
-        return of
-      }),
-    ),
-  )
+  Effect.map(knownSagas(true), (known) => {
+    const wanted = new Set(films)
+    const of = new Map<string, string[]>()
+    for (const saga of known)
+      for (const film of saga.filmIds)
+        if (wanted.has(film)) of.set(film, [...(of.get(film) ?? []), saga.id])
+    return of
+  })

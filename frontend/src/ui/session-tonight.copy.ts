@@ -35,7 +35,7 @@ export const TONIGHT = {
   match: 'Deu match',
   /** The mark beside it, once confirmed (#1359). */
   confirmedMark: 'Confirmado',
-  first: '1º na ordem do grupo',
+  first: 'O que teve mais sins',
   /** The Cartaz section title of one film, in the singular: "Ligados a
    * X" is "Ligado a X" here (#1043). The Aposta's title, a bare word
    * under the film, says what the bet is (#1298). */

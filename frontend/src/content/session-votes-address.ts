@@ -5,8 +5,9 @@
 import { within } from './form-fields'
 
 /** `votado`: the Votos were recorded and the screen stayed as is;
- * `atualizada`: yes votes prompted a redo; `regerada`: a no prompted it. */
-const VOTE_NOTICES = ['votado', 'atualizada', 'regerada'] as const
+ * `atualizada`: yes votes prompted a redo; `regerada`: a no prompted it;
+ * `mais`: her round had no sim, and she is dealt more films (#1529). */
+const VOTE_NOTICES = ['votado', 'atualizada', 'regerada', 'mais'] as const
 export type VoteNotice = (typeof VOTE_NOTICES)[number]
 
 /** `regerar`: the Votos were recorded, but the redo failed;

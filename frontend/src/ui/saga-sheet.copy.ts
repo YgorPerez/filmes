@@ -7,7 +7,7 @@ export const SAGA_SHEET = {
   seenStep: (name = 'você') =>
     name === 'você' ? 'Quais você viu?' : `Quais ${name} viu?`,
   seenLead: (name = 'você') =>
-    `Todos vêm marcados. Toque num filme que ${name} não viu para desmarcar.`,
+    `Todos vêm marcados como vistos. Toque num filme que ${name} não viu para desmarcar.`,
   marked: (marked: number, total: number) =>
     `${marked} de ${total} ${total === 1 ? 'marcado' : 'marcados'}`,
   all: 'Marcar todos',
@@ -20,16 +20,29 @@ export const SAGA_SHEET = {
   position: (at: number, total: number) => `${at} de ${total}`,
   rating: (film: string) => `Nota de ${film}`,
   skip: 'Pular',
-  ended: (given: number) =>
-    given === 0
-      ? 'Nenhuma nota dada. Os filmes entram como vistos.'
-      : `${given === 1 ? '1 nota dada' : `${given} notas dadas`}. Pronto para gravar.`,
+  /** Back one film in step 2 (#1559). */
+  previous: 'Voltar um filme',
+  endStep: 'Pronto para gravar',
+  /** What Gravar will record, on the step that ends the Notas. */
+  ended: (marked: number, given: number) =>
+    `${films(marked)} ${marked === 1 ? 'entra' : 'entram'} como ${marked === 1 ? 'visto' : 'vistos'}, ${
+      given === 0
+        ? 'sem nota'
+        : given === marked
+          ? marked === 1
+            ? 'com nota'
+            : 'todos com nota'
+          : `${given} com nota`
+    }.`,
+  /** A film of the summary: its Nota, or none. */
+  summaryRating: (rating: number | undefined) =>
+    rating === undefined ? 'sem nota' : `nota ${rating}`,
   back: 'Voltar aos filmes',
   saveBare: 'Gravar sem notas',
   save: 'Gravar',
   sending: 'Gravando…',
   /** The page's toast once the saga is recorded. */
   saved: (count: number, saga: string) =>
-    `${films(count)} da ${saga} ${count === 1 ? 'marcado' : 'marcados'}`,
+    `${films(count)} de ${saga} ${count === 1 ? 'marcado' : 'marcados'} como ${count === 1 ? 'visto' : 'vistos'}.`,
   saveFailed: 'Não deu para gravar a saga. Tente de novo.',
 } as const

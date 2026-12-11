@@ -4,7 +4,7 @@ import type {
   FriendsWatched as FriendsWatchedData,
   WatchProviders,
 } from '@filmes/engine'
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import { titlePath } from '#/content/paths'
 import type { ShowDone } from '#/content/show-progress'
@@ -75,6 +75,10 @@ export type FilmViewProps = {
   address?: string
   /** Nobody is logged in (#1175): the way in where her part would be. */
   visitor?: boolean
+  /** Opened from a Session (#1534): the night's actions (`top`), right
+   * under the head, and each Presente's Evidência (`people`), after "Por
+   * que". */
+  session?: { top?: ReactNode; people?: ReactNode }
 }
 
 const factsOf = (page: FilmPage) =>
@@ -136,6 +140,7 @@ export function FilmView({
   heading = 'h1',
   address,
   visitor = false,
+  session,
 }: FilmViewProps) {
   const { viewer } = page
   return (
@@ -153,6 +158,7 @@ export function FilmView({
           title={page.title}
         />
       )}
+      {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>
           <OwnPart
@@ -174,6 +180,7 @@ export function FilmView({
             </p>
           )}
           {viewer && <WhyLines viewer={viewer} />}
+          {session?.people}
           {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
           {friends && <FriendsWatched friends={friends} kind={page.kind} />}
           {social && <FilmSocial social={social} kind={page.kind} />}

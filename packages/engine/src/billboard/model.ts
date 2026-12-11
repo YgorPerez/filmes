@@ -134,7 +134,6 @@ import {
 } from '../sessions/facts.ts'
 import { formatRating } from '../data/rating.ts'
 import {
-  appPick,
   currentVersion,
   filmsInBody,
   isCautiousBet,
@@ -293,9 +292,6 @@ export interface BillboardFilm {
   readonly new: boolean
   /** The Aposta [bet] of this version (#178). */
   readonly bet: boolean
-  /** Escolha do app (#1001): the engine would have put it first, and the
-   * group's Ordem put another film first. Absent otherwise. */
-  readonly appPick?: true
   /** The Histórico de apostas required a higher Nota prevista. */
   readonly cautiousBet?: true
   readonly cautiousBetReason?: string
@@ -1696,7 +1692,6 @@ export const billboardModel = (
         const relaying = relayingFor(owner, relayedByYou, relayers, names)
         const notes = notesOf(front)
         const nominators = nominatedBy(storedNominations(front))
-        const picked = appPick(currentVersion(front))
         const shortfall = storedShortfall(
           yamlToJson(front.get('shortfall') ?? null),
         )
@@ -1723,9 +1718,7 @@ export const billboardModel = (
             owner,
           )
           const note = notes.get(film.id)
-          const marked: Card =
-            film.id === picked ? { ...card, appPick: true } : card
-          cards.push(note === undefined ? marked : { ...marked, notes: note })
+          cards.push(note === undefined ? card : { ...card, notes: note })
         }
         const removed = isOpen(front) ? yield* removedStrip(db, front) : []
         const chosenBlock =

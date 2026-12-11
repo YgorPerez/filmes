@@ -43,8 +43,8 @@ export default defineTool({
     'Depois de duas versões seguidas com todos os filmes Trocados ou Já vi, `askRequest: true` (e `billboard.askRequest`, com os Programas): ' +
     'o Cartaz abre com "Nada agradou? O que vocês querem hoje?" acima da lista; no chat, pergunte ao Dono o que eles querem hoje antes de refazer. ' +
     'Com um Presente abaixo do mínimo de Notas, `seenCheck` traz a lista Quem já viu? dele, como em `recommend`; grave a resposta com `record_seen`. ' +
-    'Com a Sessão aberta, `billboard.tonight` traz Hoje é este: o primeiro filme da ordem do grupo com os Votos de agora (antes de qualquer Voto, o da ordem atual; `film`, `title`), o Motivo (`reason`), ' +
-    '`waiting` (quem ainda não votou), `confirmed` (um Dono já confirmou com `confirm_tonight`), `watchProviders`, o mesmo do card dele, quando há, e `allYes`, os filmes a que todos os Presentes mandaram sim, na ordem do grupo (Todos toparam). ' +
+    'Com a Sessão aberta, `billboard.tonight` traz Hoje é este: o filme com mais sins nos Votos de agora, e no empate o que vem antes na lista (antes de qualquer Voto, o primeiro da lista; `film`, `title`), o Motivo (`reason`), ' +
+    '`waiting` (quem ainda não votou), `confirmed` (um Dono já confirmou com `confirm_tonight`), `watchProviders`, o mesmo do card dele, quando há, e `allYes`, os filmes a que todos os Presentes mandaram sim, na ordem da lista (Todos toparam). ' +
     'Ao apresentar o Cartaz no chat, a linha de cada filme cita o `text` de `predictedRatings`, na ordem de `attendees`: ' +
     '"Fronteira (2008) — previsto: Ana 8,3, Bruno 7,1", com "Você" para o Dono; Presente sem Nota prevista fica fora da lista, ' +
     'e filme sem nenhuma não tem "previsto".',

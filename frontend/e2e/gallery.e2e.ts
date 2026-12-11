@@ -381,10 +381,10 @@ test('the rating mode asks before a tab takes the draft away', async ({
     ),
   ).toBeVisible()
 
-  // Leaving by a link (the footer's: the tabs hide under the action bar
-  // on a phone): the route asks (the link goes through the router, #995),
-  // and staying keeps the draft.
-  const away = page.getByRole('link', { name: 'Créditos das fontes' })
+  // Leaving by a link (the way back: the tabs hide under the action bar on
+  // a phone, and the app has no footer, #1537): the route asks (the link
+  // goes through the router, #995), and staying keeps the draft.
+  const away = page.locator('a[data-back]')
   const asked: string[] = []
   page.once('dialog', (dialog) => {
     asked.push(dialog.type())
@@ -403,7 +403,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
 
   page.once('dialog', (dialog) => void dialog.accept())
   await away.click()
-  await expect(page).toHaveURL(/\/creditos$/)
+  await expect(page).toHaveURL(new RegExp(`/pessoas/${slug}$`))
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
   await expect(buttons.first()).toBeVisible()
   await expect(page.getByRole('button', { name: first })).toHaveCount(0)
@@ -624,7 +624,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
     page.getByText('Mais 20 notas e a gente começa a acertar'),
   ).toBeVisible()
   // The Sagas are a shelf of the page (#1508), not a block on top.
-  await expect(section(page, 'Já vi a saga inteira')).toHaveCount(0)
+  await expect(section(page, 'Viu uma saga? Marque de uma vez')).toHaveCount(0)
   await page
     .getByRole('navigation', { name: 'Destaques' })
     .getByRole('link', { name: 'Sagas' })
@@ -632,7 +632,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await expect(page).toHaveURL(
     new RegExp(`/galeria/avaliar\\?pessoa=${slug}&sagas=sim$`),
   )
-  const picker = section(page, 'Já vi a saga inteira')
+  const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',
   })
@@ -655,8 +655,8 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
   await expect(sheet).toBeHidden()
   await expect(
-    page.getByRole('status').filter({ hasText: 'da Trilogia do Cais' }),
-  ).toHaveText('2 filmes da Trilogia do Cais marcados')
+    page.getByRole('status').filter({ hasText: 'de Trilogia do Cais' }),
+  ).toHaveText('2 filmes de Trilogia do Cais marcados como vistos.')
   await expect(
     page.getByText('Mais 19 notas e a gente começa a acertar'),
   ).toBeVisible()

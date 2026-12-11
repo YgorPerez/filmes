@@ -155,6 +155,7 @@ export {
   namePage,
   type NameFilm,
   type NamePage,
+  type NamePerson,
   type NamePageRequest,
   type NamePageViewer,
   type NameRole,
@@ -385,9 +386,7 @@ export {
 } from './sessions/delete.ts'
 export { sessionOrder } from './sessions/order.ts'
 export {
-  appPick,
   currentVersion,
-  engineOrder,
   filmsInBody,
   fullLine,
   isOpen,
@@ -625,14 +624,21 @@ export {
 } from './households/collection.ts'
 export {
   castVotes,
+  matchAmong,
   matchWaitsOn,
+  mostYes,
+  nextDeck,
+  turnDone,
+  turnSize,
   votedBy,
+  votingRanOut,
   latestVotes,
-  latestRanking,
   newSinceVote,
   sessionVoters,
   type CastVotes,
   type CastVotesRequest,
+  type DealtFilm,
+  type TurnAnswers,
   type VoteValue,
 } from './sessions/votes.ts'
 export { dueNotifications } from './notifications/due.ts'
@@ -1519,6 +1525,7 @@ export {
   type SeedGridRequest,
   type SeedTileOrigin,
   type SeedTile,
+  warmSeedGrids,
 } from './recommendation/seed-grid.ts'
 export {
   canSee,

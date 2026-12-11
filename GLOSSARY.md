@@ -191,7 +191,7 @@ A Restrição, ligada por padrão, que tira a continuação de uma série de fil
 _Evitar_: sequência, franquia, saga (a Saga conta a franquia também)
 
 **Saga** [saga, `saga`, `Saga`]:
-Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
+Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). O nome é o do Brasil (`config/saga_labels.toml`, senão o rótulo pt do Wikidata), e a parte de outra Saga ("Fase Três" do Universo Cinematográfico Marvel) não é oferecida à parte (#1559). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
 _Evitar_: coleção, franquia (no código)
 
 **Duração mínima** [minimum duration, `min_duration`, `minDuration`]:
@@ -346,7 +346,7 @@ Uma Recomendação de uma Sessão aberta. Quando o Dono pede outra lista na mesm
 _Evitar_: rodada, tentativa
 
 **Mantido** [kept, `kept`]:
-Um filme da versão anterior que o Dono quer na próxima. Ao regerar, ocupa um dos números dos Mantidos, na ordem das Ordens dos Presentes, e só as vagas ganham filme novo. Na edição da Sessão (dos Presentes ou do pedido), cada Mantido fica no próprio número. Sai por Restrição ou Veto do pedido refeito, ou por estar abaixo da nota mínima do IMDb, nunca por gosto novo. O que sai da versão anterior vira uma saída, com o motivo: Já visto, trocado, a Restrição, o Veto ou a nota mínima.
+Um filme da versão anterior que o Dono quer na próxima. Ao regerar, cada Mantido fica no próprio número, e só as vagas ganham filme novo (desde #1529 não há Ordem que os mova). Sai por Restrição ou Veto do pedido refeito, ou por estar abaixo da nota mínima do IMDb, nunca por gosto novo. O que sai da versão anterior vira uma saída, com o motivo: Já visto, trocado, a Restrição, o Veto ou a nota mínima.
 _Evitar_: fixado, travado
 
 **Indicação** [nomination, `nomination`; `nominations:` na Sessão]:
@@ -389,8 +389,8 @@ _Evitar_: década preferida
 O que a versão da Sessão guarda quando passaram menos filmes do que o pedido: quantos foram pedidos, quantos vieram, os títulos do Parecido cujos filmes acabaram e o que o motor afrouxou para encher a lista (#358). O Cartaz a diz numa faixa no topo ("Acabaram os parecidos com Home Alone; entraram 3 de antes de 1990"), e o `recommend` do MCP a devolve. Lista cheia sem nada afrouxado não tem Falta (#357, mapa #355).
 _Evitar_: aviso, erro
 
-**Voto** [vote, `votes`, `replaces`; `yes`, `no`]:
-O sim ou o não de um Presente a um filme da tela, dado no celular pelo Link da Sessão, um filme de cada vez (o swipe do grupo, #182). Fica na versão da Sessão com quem votou e a data. O não é um Trocado daquele Presente: o filme sai e a Sessão regera. Na contagem vale o último envio de cada Presente, cujo primeiro Voto tem `replaces: true` e leva a Ordem dela. O sim sozinho não mexe na ordem: quem ordena é a Ordem. Voto não é Fato e não mexe no gosto.
+**Voto** [vote, `votes`; `yes`, `no`]:
+O sim ou o não de um Presente a um filme da tela, dado no celular pelo Link da Sessão, um filme de cada vez (o swipe do grupo, #182). Fica na versão da Sessão com quem votou e a data. O não é um Trocado daquele Presente: o filme sai e a Sessão regera. Os Votos de um Presente se somam vez após vez na Sessão, e o Voto mais novo dela num filme vale no lugar do anterior (#1529); o `replaces` de um envio de antes não apaga mais nada. O sim não mexe na ordem. Voto não é Fato e não mexe no gosto.
 _Evitar_: curtida, like
 
 **Vi e gostei / Vi e não gostei** [seen gesture, `SeenGesture`, `seen_gestures`; reação [reaction: `like`, `dislike`]]:
@@ -400,20 +400,24 @@ _Evitar_: superlike, já vi do swipe
 **Tutorial do swipe** [swipe tutorial, `swipe_tutorial`]:
 O que o swipe do Link da Sessão mostra antes do primeiro cartão, no lugar do texto que explicava os botões: um cartão de exemplo, que não é filme da Sessão, faz cada gesto (Sim, Não, Vi e gostei, Vi e não gostei) com a cor e o carimbo do lado, e o botão daquele lado acende; o último passo diz a regra. Nada é votado. Aparece uma vez por Pessoa: quem terminou ou pulou tem o dia em `swipe_tutorial:` no arquivo dela, gravado pelo link e assinado pelo Dono da Sessão, e não o vê de novo em aparelho nem Sessão nenhuma; o "?" do swipe o abre outra vez (#1341).
 
-**Ordem** [ranking, `ranking`, `rankSums`, `engineOrder`]:
-Os filmes a que um Presente deu sim, na ordem em que ele os quer, montada no fim do swipe arrastando a lista (#379). Começa na ordem do motor, ou na Ordem anterior dele; o filme que entrou depois vai para o meio. Fica no primeiro Voto do último envio dele. A lista da Sessão segue a menor soma das posições entre os Presentes que ordenaram, nos números que os Mantidos já tinham; um filme que um Presente ainda não pôs na Ordem conta como o meio da lista dele. Empate, ou ninguém ordenou: a Regra de escolha. Se a ordem muda, a Ordem por si só regera a Sessão. Antes de mandar os próprios Votos, o Presente vê no Link da Sessão a ordem do motor (`engine_order` da versão: os Mantidos nos números que teriam sem as Ordens), porque a do grupo revelaria os sins dos outros; depois de mandar, vê a do grupo (#397).
+**Vez** [turn, `turnSize`, `nextDeck`, `turnDone`, `DealtFilm`]:
+O baralho que um Presente vota de uma vez no swipe do grupo, do tamanho da lista pedida (5 por padrão). Começa pelos filmes a que os outros deram sim e que ninguém tirou, e se completa com filmes em que ninguém votou, na ordem da lista. A Vez acaba quando ela respondeu a todos e deu pelo menos um sim; só com nãos, ela recebe mais filmes na mesma Vez. A votação passa de Vez em Vez, de Presente em Presente, até o Match; pelo Link da Sessão cada um tem as dele no próprio ritmo, sem esperar ninguém (#1529).
+_Evitar_: rodada, turno
+
+**Ordem** [ranking, `ranking`]:
+Saiu em 2026-12-11 (#1529): a votação vai de Vez em Vez até o Match, e sem Match vale o filme com mais sins. Um envio de antes guarda a Ordem no primeiro Voto, e só a Puxou a escolha das Estatísticas a lê. O que segue é como ela era. Os filmes a que um Presente deu sim, na ordem em que ele os quer, montada no fim do swipe arrastando a lista (#379). Começa na ordem do motor, ou na Ordem anterior dele; o filme que entrou depois vai para o meio. Fica no primeiro Voto do último envio dele. A lista da Sessão segue a menor soma das posições entre os Presentes que ordenaram, nos números que os Mantidos já tinham; um filme que um Presente ainda não pôs na Ordem conta como o meio da lista dele. Empate, ou ninguém ordenou: a Regra de escolha. Se a ordem muda, a Ordem por si só regera a Sessão. Antes de mandar os próprios Votos, o Presente vê no Link da Sessão a ordem do motor (`engine_order` da versão: os Mantidos nos números que teriam sem as Ordens), porque a do grupo revelaria os sins dos outros; depois de mandar, vê a do grupo (#397).
 _Evitar_: ranking, classificação, preferência
 
 **Hoje é este** [tonight, `tonight`, `confirmTonight`]:
-O filme da noite numa Sessão aberta: o primeiro da ordem do grupo, sem o que os Votos e os vi do swipe tiraram, com o Motivo dele (o título da seção do Cartaz). Quando todos os Presentes mandaram os Votos, o Cartaz e o Link da Sessão o sugerem; antes, um Dono entre os Presentes pode pedir a sugestão com os Votos de agora. Um Dono entre os Presentes confirma: a Sessão guarda o filme em `tonight`, os Votos fecham e o "Contar como foi" começa com ele como Filme escolhido. Não é Feedback: a Sessão continua aberta, e o Feedback pode dizer outro filme (#398).
+O filme da noite numa Sessão aberta: o da lista atual com mais sins nos Votos, no empate o que vem antes na lista (#1529), sem o que os Votos e os vi do swipe tiraram, com o Motivo dele (o título da seção do Cartaz). Quando todos os Presentes mandaram os Votos, o Cartaz e o Link da Sessão o sugerem; antes, um Dono entre os Presentes pode pedir a sugestão com os Votos de agora. Um Dono entre os Presentes confirma: a Sessão guarda o filme em `tonight`, os Votos fecham e o "Contar como foi" começa com ele como Filme escolhido. Não é Feedback: a Sessão continua aberta, e o Feedback pode dizer outro filme (#398).
 _Evitar_: escolha do grupo, vencedor
 
 **Todos toparam** [all yes, `allYes`]:
-Um filme da lista atual de uma Sessão aberta a que todos os Presentes mandaram sim pelos Votos (o envio, não o swipe em andamento), e que ninguém trocou nem marcou como visto. Aparece na hora no Cartaz e no Link da Sessão ("Todos toparam Cais 2"), antes de todos ordenarem; com vários, o primeiro da ordem do grupo. Um Dono entre os Presentes o confirma ali como Hoje é este. Sai dos Votos, nada novo é gravado, e não muda a ordem nem fecha os Votos (#647). Desde o Match (#1511), o primeiro deles já fecha os Votos: o Todos toparam aparece depois que um Dono desfaz o Match.
+Um filme da lista atual de uma Sessão aberta a que todos os Presentes mandaram sim pelos Votos (o envio, não o swipe em andamento), e que ninguém trocou nem marcou como visto. Aparece na hora no Cartaz e no Link da Sessão ("Todos toparam Cais 2"), antes de todos votarem; com vários, o primeiro da lista. Um Dono entre os Presentes o confirma ali como Hoje é este. Sai dos Votos, nada novo é gravado, e não muda a ordem nem fecha os Votos (#647). Desde o Match (#1511), o primeiro deles já fecha os Votos: o Todos toparam aparece depois que um Dono desfaz o Match.
 _Evitar_: unanimidade
 
 **Match** [match, `match`, `matchOf`, `reopenVotes`]:
-O primeiro filme da lista atual, na ordem da tela, a que todos os Presentes deram sim nos Votos de agora; numa Sessão de um Presente, o primeiro sim dela. O envio que o faz o grava como Hoje é este na hora (`tonight` com `match: true`) e fecha os Votos; o Cartaz e o Link dizem "Deu match". Um Dono entre os Presentes o desfaz pelo ⋯ do Cartaz, e o filme nunca mais dá Match (`match_undone`). Sem Match quando os baralhos acabam, a Ordem decide (#1511).
+O primeiro filme da lista atual, na ordem da tela, a que todos os Presentes deram sim nos Votos de agora; numa Sessão de um Presente, o primeiro sim dela. O envio que o faz o grava como Hoje é este na hora (`tonight` com `match: true`) e fecha os Votos; o Cartaz e o Link dizem "Deu match". Um Dono entre os Presentes o desfaz pelo ⋯ do Cartaz, e o filme nunca mais dá Match (`match_undone`). Sem Match quando os filmes acabam, vale o filme com mais sins, no empate o que vem antes na lista (#1511, #1529).
 _Evitar_: escolha do grupo
 
 **Saída** [dropped, `dropped`; causa: `seen`, `swapped`, `constraint`, `veto`, `min_rating`, `mood`]:
