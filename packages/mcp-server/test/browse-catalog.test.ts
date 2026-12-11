@@ -47,7 +47,8 @@ describe('browse_catalog', () => {
       runtimes,
       runtimes.toSorted((a: number, b: number) => a - b),
     )
-    assert.deepEqual(predicted.predicted, { among: 120 })
+    // Bruno's rated films are out of the ranked pool (#1588).
+    assert.deepEqual(predicted.predicted, { among: 109 })
   })
 
   test('kind show browses the Séries de TV; films otherwise (#531)', async () => {
