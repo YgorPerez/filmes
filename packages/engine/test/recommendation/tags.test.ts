@@ -43,9 +43,10 @@ describe('a tag asked for', () => {
       pulled.indexOf('Outro Dia Qualquer'),
     )
     expect([...pulled].sort()).toEqual([...without].sort())
+    // The line says the tag by its label in config/tag_labels.toml.
     expect(
       film(out, 'Dia de Feira').filmLines.map((l) => [l.text, l.contribution]),
-    ).toContainEqual(['tag: enemies to lovers', 0.18])
+    ).toContainEqual(['tag: de inimigos a amantes', 0.18])
   })
 })
 
