@@ -54,7 +54,8 @@ import {
   requestOf,
   type NightExtras,
 } from './request-summary'
-import { CHOICE_TITLE, Kind, MoodChips } from './request-choices'
+import { MoodStep } from './mood-step'
+import { CHOICE_TITLE, Kind } from './request-choices'
 import { chipMoods } from './dj-panel-moods'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
@@ -926,11 +927,12 @@ function MiddleSteps({ form, state }: StepsProps) {
         title={steps.clima.title}
         lead={steps.clima.lead}
       >
-        <MoodChips
+        <MoodStep
           moods={chipMoods(options.sliders, options.moods)}
           chosen={asked.moods}
+          filters={filters.state}
+          onFilters={filters.apply}
         />
-        <FilterGroups filters={filters} ids={['moods']} />
       </StepScreen>
       <SimilarStep form={form} state={state} />
       <StepScreen

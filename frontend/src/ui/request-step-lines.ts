@@ -109,6 +109,25 @@ function filtersIn(
   return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
 }
 
+/** Clima: the Climas that puxam, or "só leve e pra rir" with "Só esses
+ * climas" on (#1580), then each nada de. */
+function climaLine(data: FormData): string[] {
+  const sides = listStateOf(fieldsOf(data), SESSION_PARAMS).moods ?? {}
+  const of = (side: 'include' | 'exclude') =>
+    Object.entries(sides)
+      .filter(([, said]) => said === side)
+      .map(([mood]) => mood)
+  const only = of('include')
+  const pulled = [...new Set(data.getAll('climas').map(String))].filter(
+    (mood) => !only.includes(mood),
+  )
+  return [
+    ...(only.length > 0 ? [REQUEST_STEPS.clima.onlyLine(only)] : []),
+    ...pulled,
+    ...of('exclude').map((mood) => LIST_FILTERS.sessionMoodOf(mood, 'exclude')),
+  ]
+}
+
 function whereOf(data: FormData, context: StepContext): string[] {
   const streaming = filtersIn(data, ['services'], context)
   const { offers } = galleryParts(data)
@@ -211,10 +230,7 @@ export function stepLines(
   return {
     quem: whoOf(data, context),
     tipo: SESSIONS.form.kinds[data.get('tipo') === 'serie' ? 'serie' : 'filme'],
-    clima: joined([
-      ...data.getAll('climas').map(String),
-      ...filtersIn(data, ['moods'], context),
-    ]),
+    clima: joined(climaLine(data)),
     parecido: joined(similarLine(data, context)),
     onde: joined(whereOf(data, context)),
     tempo:

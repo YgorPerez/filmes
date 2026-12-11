@@ -308,6 +308,11 @@ function filtersOf(state: ListState, form: FormData): ListFilters | undefined {
  * with it, or `sem`, Nada de. */
 export const MOOD_SEAT = 'climas~'
 
+/** "Só esses climas" of Pedir filme's Clima step before the script
+ * (#1580): the Climas that puxam are `onlyMoods` too. With the script,
+ * the switch posts `so-climas` as the list filters do. */
+export const ONLY_THESE_MOODS = 'so-esses-climas'
+
 /** The Climas of the seats on one side. */
 const moodSeats = (form: FormData, side: 'include' | 'exclude') =>
   [...form.entries()]
@@ -472,7 +477,12 @@ function sheetFields(form: FormData) {
       sideOf(state, 'moods', 'exclude'),
       moodSeats(form, 'exclude'),
     ),
-    onlyMoods: sideOf(state, 'moods', 'include'),
+    onlyMoods: withSeats(
+      sideOf(state, 'moods', 'include'),
+      checked(form, ONLY_THESE_MOODS)
+        ? [...all(form, 'climas'), ...moodSeats(form, 'include')]
+        : [],
+    ),
     filters: filtersOf(state, form),
   }
 }

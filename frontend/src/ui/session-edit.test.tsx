@@ -224,12 +224,11 @@ it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tag
     />,
   )
   const climas = within(climaStep())
-  expect(climas.getByRole('checkbox', { name: 'leve' })).toHaveProperty(
-    'checked',
-    true,
+  expect(climas.getByRole('button', { name: /^leve/u }).dataset.state).toBe(
+    'include',
   )
   // The popularity Clima is the slider's step, not a chip.
-  expect(climas.queryByRole('checkbox', { name: 'desconhecido' })).toBeNull()
+  expect(climas.queryByRole('button', { name: /desconhecido/u })).toBeNull()
   expect(
     screen.getByRole('slider', {
       name: 'Conhecido ou Desconhecido',
@@ -448,11 +447,20 @@ it('pins the save bar to the foot, with what the edit changed in a line (#1166)'
   await user.click(line(/^Clima:/u))
   expect(within(bar()).getByRole('button', { name: 'Continuar' })).toBeTruthy()
   const climas = within(climaStep())
-  await user.click(climas.getByRole('checkbox', { name: 'tenso' }))
+  // Three states a chip (#1580): puxa, nada de, back to normal.
+  const tap = async (mood: string, times = 1) => {
+    for (let i = 0; i < times; i++)
+      await user.click(
+        climas.getByRole('button', {
+          name: new RegExp(`^(nada de )?${mood}`, 'u'),
+        }),
+      )
+  }
+  await tap('tenso')
   await user.click(screen.getByRole('button', { name: 'Voltar' }))
   expect(said()).toBe('Entra: tenso.')
   await user.click(line(/^Clima:/u))
-  await user.click(climas.getByRole('checkbox', { name: 'leve' }))
+  await tap('leve', 2)
   await user.click(screen.getByRole('button', { name: 'Voltar' }))
   await user.click(line(/^Quem:/u))
   await user.click(screen.getByRole('checkbox', { name: 'Teo' }))
@@ -463,8 +471,8 @@ it('pins the save bar to the foot, with what the edit changed in a line (#1166)'
   await user.click(screen.getByRole('checkbox', { name: 'Teo' }))
   await user.click(screen.getByRole('button', { name: 'Voltar' }))
   await user.click(line(/^Clima:/u))
-  await user.click(climas.getByRole('checkbox', { name: 'tenso' }))
-  await user.click(climas.getByRole('checkbox', { name: 'leve' }))
+  await tap('tenso', 2)
+  await tap('leve')
   await user.click(screen.getByRole('button', { name: 'Voltar' }))
   expect(said()).toBe('Nada mudou ainda.')
   const line_ = said

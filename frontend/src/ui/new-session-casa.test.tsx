@@ -54,6 +54,12 @@ describe('the bar by Recomendar (#272)', () => {
   it('says só de a Clima (#444)', async () => {
     const { user } = show()
     await onSheet(user, [['tenso', 1]])
+    await user.click(
+      screen.getByRole('switch', {
+        name: REQUEST_STEPS.clima.only,
+        hidden: true,
+      }),
+    )
     await goTo(user, 'resumo')
     const bar = screen
       .getAllByText(/só tenso/u)
