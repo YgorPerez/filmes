@@ -27,7 +27,7 @@ const counting = (outcome: Outcome<{ total: number }>) =>
   vi.fn<CountRun>(async () => outcome)
 
 describe('sessionCountAction', () => {
-  it('counts the Candidatos of the form as the Dono, saying what it leaves out', async () => {
+  it('counts the Candidatos of the form as the Dono, with the duration', async () => {
     const count = counting({ exitCode: 0, output: { total: 42 } })
 
     const response = await sessionCountAction(
@@ -42,13 +42,13 @@ describe('sessionCountAction', () => {
     )
 
     expect(count).toHaveBeenCalledWith(
-      { candidates: true, include: { genres: ['Drama'] } },
+      { candidates: true, maxDuration: 100, include: { genres: ['Drama'] } },
       'bruno',
     )
     expect(await response.json()).toEqual({
       total: 42,
-      uncounted: ['duration'],
-      narrowing: ['genero'],
+      uncounted: [],
+      narrowing: ['tempo', 'genero'],
     })
   })
 

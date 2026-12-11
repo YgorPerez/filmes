@@ -33,14 +33,14 @@ export const WithoutSome: Story = {
   args: {
     count: {
       total: 1204,
-      uncounted: ['duration', 'services'],
+      uncounted: ['services', 'similar'],
       narrowing: [],
     },
   },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText(
-        '1.204 filmes passam, sem contar a duração e os serviços.',
+        '1.204 filmes passam, sem contar os serviços e o Parecido.',
       ),
     ).toBeVisible()
   },

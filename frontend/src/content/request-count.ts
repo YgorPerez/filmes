@@ -3,20 +3,13 @@ import type { SessionRequestForm } from './session-request'
 
 // Pedir filme's live count (#1634, map #1503): the request as the form
 // holds it, read as the Galeria's count of the Candidatos (`browseCount`
-// with `candidates`). What the count reads, and what it cannot: the
-// duration, the services (asked film by film of the TMDB), the child's
-// age, the tag Restrições, the lists and the Parecido are left out, and
-// named, so the number never claims them.
+// with `candidates`), the duration too (#1639). What it cannot read: the
+// services (asked film by film of the TMDB), the child's age, the tag
+// Restrições, the lists and the Parecido are left out, and named, so the
+// number never claims them.
 
 /** What the count leaves out, in the order the line names them. */
-const UNCOUNTED = [
-  'duration',
-  'services',
-  'child',
-  'themes',
-  'lists',
-  'similar',
-] as const
+const UNCOUNTED = ['services', 'child', 'themes', 'lists', 'similar'] as const
 
 export type Uncounted = (typeof UNCOUNTED)[number]
 
@@ -25,6 +18,7 @@ export type Uncounted = (typeof UNCOUNTED)[number]
 const COUNTED_STEPS = [
   'clima',
   'parecido',
+  'tempo',
   'limites',
   'genero',
   'origem',
@@ -78,7 +72,6 @@ function includeOf(form: Form): ListFilter {
 /** What the form asks that the count leaves out. */
 function uncountedOf(form: Form): Uncounted[] {
   const left: Record<Uncounted, boolean> = {
-    duration: form.maxDuration !== undefined || form.minDuration !== undefined,
     services:
       form.onlyOurs !== undefined ||
       some(form.filters?.include?.services) ||
@@ -110,6 +103,7 @@ function narrowingOf(
   const on: Record<CountedStep, boolean> = {
     clima: either(['moods']),
     parecido: either(['people']),
+    tempo: form.maxDuration !== undefined || form.minDuration !== undefined,
     limites: form.minRating !== undefined || form.minVotes !== undefined,
     genero:
       either(['genres', 'decades']) ||
@@ -138,6 +132,8 @@ export function countRequestOf(form: Form): {
     ...(form.kind === 'show' && { kind: 'show' as const }),
     ...(form.since !== undefined && { since: form.since }),
     ...(form.until !== undefined && { until: form.until }),
+    ...(form.minDuration !== undefined && { minDuration: form.minDuration }),
+    ...(form.maxDuration !== undefined && { maxDuration: form.maxDuration }),
     ...(form.minRating !== undefined && { minRating: form.minRating }),
     ...(form.minVotes !== undefined && { minVotes: form.minVotes }),
     ...(form.filters?.topRated === true && { topRated: true }),

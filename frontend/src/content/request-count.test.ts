@@ -45,9 +45,20 @@ describe('countRequestOf', () => {
     expect(asked.narrowing).toEqual(['clima', 'parecido', 'tags'])
   })
 
+  it('counts the duration, the Tempo step narrowing it', () => {
+    const asked = countRequestOf({ minDuration: 90, maxDuration: 120 })
+
+    expect(asked.request).toEqual({
+      candidates: true,
+      minDuration: 90,
+      maxDuration: 120,
+    })
+    expect(asked.narrowing).toEqual(['tempo'])
+    expect(asked.uncounted).toEqual([])
+  })
+
   it('names what it cannot count, and counts nothing for it', () => {
     const asked = countRequestOf({
-      maxDuration: 100,
       onlyOurs: {},
       child: 9,
       noSad: true,
@@ -57,7 +68,6 @@ describe('countRequestOf', () => {
 
     expect(asked.request).toEqual({ candidates: true })
     expect(asked.uncounted).toEqual([
-      'duration',
       'services',
       'child',
       'themes',
