@@ -14,7 +14,7 @@ import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { EmptyState } from './ds/empty-state'
 import { EvidenceKey } from './ds/evidence-line'
-import { Sheet } from './ds/sheet'
+import { scrollSheetTo, Sheet } from './ds/sheet'
 import { nameClicks } from './film-sheet-back'
 import { FILM_PAGE } from './film-page.copy'
 import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
@@ -251,10 +251,10 @@ function NotesOf({ film }: { film: string }) {
 function useOpenOn(section: 'people' | undefined, ready: boolean) {
   useEffect(() => {
     if (section !== 'people' || !ready) return
+    // The sheet's body alone: a `scrollIntoView` took the header and its
+    // X off the top (#1590).
     const frame = requestAnimationFrame(() =>
-      document
-        .getElementById(PEOPLE_SECTION_ID)
-        ?.scrollIntoView?.({ block: 'start' }),
+      scrollSheetTo(document.getElementById(PEOPLE_SECTION_ID)),
     )
     return () => cancelAnimationFrame(frame)
   }, [section, ready])

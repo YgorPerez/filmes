@@ -13,7 +13,7 @@ import { FilmRow, FilmRowSkeleton } from './film-row'
 import { Poster } from './poster'
 import { formatNota } from './nota'
 import { PosterCard, PosterCardSkeleton } from './poster-card'
-import { Sheet } from './sheet'
+import { scrollSheetTo, Sheet } from './sheet'
 import { Specimen } from './specimen'
 import { TabBar } from './tab-bar'
 import { ThemeFrame } from './theme-frame'
@@ -228,6 +228,27 @@ describe('design system pieces', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     fireEvent.click(dialog)
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('scrolls only the sheet’s body to a section: the X stays on top (#1590)', () => {
+    render(
+      <Sheet open onClose={() => {}} title="Filme">
+        <section id="alvo">Fatos de cada um</section>
+      </Sheet>,
+    )
+    const dialog = screen.getByRole('dialog', { hidden: true })
+    const target = document.getElementById('alvo')!
+    const body = target.closest<HTMLElement>('[data-sheet-body]')!
+    const top = (y: number) => () => ({ top: y }) as DOMRect
+    body.getBoundingClientRect = top(100)
+    target.getBoundingClientRect = top(700)
+    scrollSheetTo(target)
+    // Down by the section's distance, less the body's own padding.
+    expect(body.scrollTop).toBe(584)
+    expect(dialog.scrollTop).toBe(0)
+    expect(
+      screen.getByRole('button', { hidden: true, name: 'Fechar' }),
+    ).toBeTruthy()
   })
 
   it('takes the focus into the sheet when it opens (#1060)', () => {
