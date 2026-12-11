@@ -316,7 +316,8 @@ export function holding<A>(session: string, task: () => Promise<A>) {
 
 /** Waits for the posts of `session` in flight now. */
 export const settledWrites = async (session: string) => {
-  await Promise.all(held.get(session) ?? [])
+  const set = held.get(session)
+  if (set) await Promise.all(set)
 }
 
 const filmsOf = (form: FormData, name: string) =>
