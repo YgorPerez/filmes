@@ -9,13 +9,7 @@ import type { SessionRequestForm } from './session-request'
 // number never claims them.
 
 /** What the count leaves out, in the order the line names them. */
-const UNCOUNTED = [
-  'services',
-  'child',
-  'themes',
-  'lists',
-  'similar',
-] as const
+const UNCOUNTED = ['services', 'child', 'themes', 'lists', 'similar'] as const
 
 export type Uncounted = (typeof UNCOUNTED)[number]
 
