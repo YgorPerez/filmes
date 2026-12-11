@@ -60,15 +60,10 @@ test.beforeAll(() => roomForOpenSessions(200))
 /** Opens a new Session from the form (`recommendNew`). */
 const ask = recommendNew
 
-/** A Clima asked, apart from the same chip under "Nada de" (#346); on its
- * step of Nova Sessão (#1480), or in the card of Editar o pedido. */
+/** A Clima that puxa on the Clima step (#1480): the chip has three states
+ * (#1580), and its puxa is the form's hidden `climas` box. */
 const mood = (page: Page, name: string) =>
-  page
-    .getByRole('region', {
-      name: /^(Qual o clima de hoje\?|(Programa, )?Clima e tempo)$/u,
-      includeHidden: true,
-    })
-    .getByRole('checkbox', { name, includeHidden: true })
+  page.locator(`#passo-clima input[name="climas"][value="${name}"]`)
 
 /** The night on the bar by Recomendar: the request's one summary
  * (#1166). */
@@ -85,7 +80,12 @@ async function maxDuration(page: Page, minutes: string) {
 
 async function checkMood(page: Page, name: string) {
   if (onSteps(page)) await toStep(page, 'clima')
-  await mood(page, name).check()
+  if (await mood(page, name).isChecked()) return
+  await page
+    .locator('#passo-clima')
+    .getByRole('button', { name: new RegExp(`^${name}`, 'u') })
+    .click()
+  await expect(mood(page, name)).toBeChecked()
 }
 
 /** Nova Sessão once it has hydrated: on a step, Continuar moves the steps
@@ -204,6 +204,8 @@ test('the Clima and Gênero steps keep only a Clima and turn a genre away (#989,
   // The Climas' Só de and Nada de are the Clima step's (#1531).
   const clima = await toStep(page, 'clima')
   await clima.getByRole('button', { name: /^leve/ }).click()
+  // One list (#1580): the Clima puxa, and "Só esses climas" keeps only it.
+  await clima.getByRole('switch', { name: 'Só esses climas' }).click()
   // The genres, a tap includes and two exclude, as in the Galeria.
   const genero = await toStep(page, 'genero')
   await genero.getByRole('button', { name: /^Drama/ }).click()

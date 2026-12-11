@@ -34,7 +34,7 @@ export function CallTrigger({
   const hydrated = useHydrated()
   const label = (
     <>
-      <Icon name="people" />
+      <Icon name="invite" />
       {SESSION_QR.call}
     </>
   )
