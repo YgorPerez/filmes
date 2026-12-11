@@ -21,7 +21,7 @@ import {
   RATINGS_PATH,
   statsPath,
 } from '#/content/paths'
-import { ratingModeFor } from '#/content/gallery-rating'
+import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-rating'
 import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import type { PushSettingsView } from '#/platform/push'
@@ -942,7 +942,7 @@ function NotesLinks({
     return (
       <div className="flex flex-wrap items-center gap-xs">
         {/* An option: the glance's next step is the page's own button. */}
-        <a href={RATINGS_PATH} className={option}>
+        <a href={RATING_MODE_PATH} className={option}>
           {notes.rate}
         </a>
         <a href={importsPath(slug, true)} className={option}>
@@ -1088,7 +1088,7 @@ function nextStepOf(
 ): readonly [string, string] {
   const { steps } = PERSON.glance
   if (pending > 0) return [steps.queue(pending), QUEUE_PATH]
-  if (goal !== undefined && notes < goal) return [steps.rate, RATINGS_PATH]
+  if (goal !== undefined && notes < goal) return [steps.rate, RATING_MODE_PATH]
   if (page.openQuestions.length > 0) return [steps.questions, '#perguntas']
   return [steps.ask, '/sessoes/nova']
 }

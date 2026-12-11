@@ -11,36 +11,62 @@ import { Carousel, CarouselContent, CarouselItem } from './shadcn/carousel'
 // without loading the page again. On the phone the row scrolls sideways
 // under the Filmes · Séries switch (#992); the shelf on now sits on the
 // velvet's tint with a check, said by `aria-current` too. From 900px the
-// row wraps; below, a mouse drags it (shadcn's Carousel, #1337).
+// row wraps; below, a mouse drags it (shadcn's Carousel, #1337). The
+// rating mode (#1508) links them to its own page (`hrefOf`) and puts its
+// Sagas shelf first (`lead`).
+
+/** A shelf of the page's own, before the editorial ones. */
+export type LeadShelf = {
+  readonly label: string
+  readonly href: string
+  readonly current: boolean
+  readonly go?: () => void
+}
 
 export function GalleryShelves({
   search,
   topRated,
   go,
+  hrefOf = galleryHref,
+  lead,
 }: {
   search: GallerySearch
   /** How many films "Os 250 de maior nota" holds (`[stats]`). */
   topRated: number
   go?: (next: GallerySearch) => void
+  hrefOf?: (next: GallerySearch) => string
+  lead?: LeadShelf
 }) {
-  const here = galleryHref(search)
+  const here = hrefOf(search)
+  const shelves: LeadShelf[] = [
+    ...(lead ? [lead] : []),
+    ...shelvesOf(GALLERY.topRated(topRated)).map((shelf) => {
+      const href = hrefOf(shelf.search)
+      return {
+        label: shelf.label,
+        href,
+        current: lead?.current !== true && href === here,
+        go: go && (() => go(shelf.search)),
+      }
+    }),
+  ]
   return (
     <nav aria-label={GALLERY.shelves} className="font-ui">
       <Carousel wrapsWide>
         <CarouselContent variant="links">
-          {shelvesOf(GALLERY.topRated(topRated)).map((shelf) => {
-            const href = galleryHref(shelf.search)
-            const current = href === here
+          {shelves.map((shelf) => {
+            const { href, current } = shelf
+            const tap = shelf.go
             return (
               <CarouselItem key={href}>
                 <a
                   href={href}
                   aria-current={current ? 'page' : undefined}
                   onClick={
-                    go &&
+                    tap &&
                     ((event) => {
                       event.preventDefault()
-                      go(shelf.search)
+                      tap()
                     })
                   }
                   className={

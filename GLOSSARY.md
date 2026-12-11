@@ -525,7 +525,7 @@ Os filmes de um Import do Letterboxd, do TV Time ou de um CSV mapeado que o film
 _Evitar_: pendências
 
 **Fila de Notas** [rating queue, `ratingQueue`]:
-Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que a Pessoa não viu, os de mais votos primeiro, para o Dono avaliar por ela ou por uma Pessoa que não é Dono. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". A tela de notas de Meu gosto não mostra mais um filme de cada vez: ela leva ao modo de avaliar e guarda só a busca, para dar Nota a um filme. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
+Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que a Pessoa não viu, os de mais votos primeiro, para o Dono avaliar por ela ou por uma Pessoa que não é Dono. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". Dar notas é o modo de avaliar (#1508): a tela de notas de Meu gosto leva a ele e guarda só a busca e o "Mudar" de uma Nota. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
 _Evitar_: questionário
 
 **Pergunta par a par** [pairwise question, `PairwiseQuestion`]:

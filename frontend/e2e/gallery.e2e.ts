@@ -321,12 +321,12 @@ test('the rating mode keeps the Pessoa after a filter, and Classificação até 
   const back = page.locator('a[data-back]')
   await expect(back).toHaveText(name)
 
-  await openSheet(page)
-  await sheet(page).getByLabel('Classificação até').selectOption('12')
-  await sheet(page).getByLabel('Votos no IMDb').selectOption('10000')
-  await sheet(page)
-    .getByRole('button', { name: /^Ver \d+ filmes?$/ })
-    .click()
+  // Explorar's bar (#1508): the quick chips and Mais filtros.
+  await openSheet(page, 'Mais filtros')
+  const more = sheet(page, 'Mais filtros')
+  await more.getByLabel('Classificação até').selectOption('12')
+  await more.getByLabel('Votos no IMDb').selectOption('10000')
+  await more.getByRole('button', { name: /^Ver \d+ filmes?$/ }).click()
   await expect(page).toHaveURL(/[?&]classificacao=12(&|$)/)
   await expect(page).toHaveURL(/[?&]votos=10000(&|$)/)
   await expect(page).toHaveURL(new RegExp(`[?&]pessoa=${slug}(&|$)`))
@@ -623,6 +623,15 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await expect(
     page.getByText('Mais 20 notas e a gente começa a acertar'),
   ).toBeVisible()
+  // The Sagas are a shelf of the page (#1508), not a block on top.
+  await expect(section(page, 'Já vi a saga inteira')).toHaveCount(0)
+  await page
+    .getByRole('navigation', { name: 'Destaques' })
+    .getByRole('link', { name: 'Sagas' })
+    .click()
+  await expect(page).toHaveURL(
+    new RegExp(`/galeria/avaliar\\?pessoa=${slug}&sagas=sim$`),
+  )
   const picker = section(page, 'Já vi a saga inteira')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',

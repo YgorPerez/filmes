@@ -427,7 +427,7 @@ export const MyTaste: Story = {
     const notes = within(region(canvasElement, PERSON.notes.title))
     await expect(
       notes.getByRole('link', { name: PERSON.notes.rate }),
-    ).toHaveAttribute('href', '/meu-gosto/notas')
+    ).toHaveAttribute('href', '/galeria/avaliar')
     await expect(
       notes.getByRole('link', { name: PERSON.notes.import }),
     ).toHaveAttribute('href', '/meu-gosto/importar')

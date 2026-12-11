@@ -21,6 +21,9 @@ import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
+import { GallerySortMenu } from './gallery-quick-filters'
+import { GalleryShelves } from './gallery-shelves'
+import { GalleryTitleSearch } from './gallery-title-search'
 import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { buttonClass } from './ds/button-class'
@@ -71,7 +74,11 @@ import { RatingStrip } from './rating-strip'
 // back to Explorar above the title (the foot hides the tabs on the
 // phone), whose Notas and how many, then the grid of posters. Without
 // the script, each cover is a link to the film page's Nota scale, or,
-// for another Pessoa, opens a form that writes hers (#1280).
+// for another Pessoa, opens a form that writes hers (#1280). Dar notas
+// is this page (#1508): Explorar in rating mode, with its title search,
+// shelves, quick filters and order, every link to this page. Its own
+// shelf, Sagas, opens "Já vi a saga inteira" (`sagas`, the SagaPicker) in
+// place of the grid; any other filter or shelf goes back to the grid.
 
 type Film = GalleryView['films'][number]
 
@@ -621,6 +628,66 @@ function RatingHeader({ view }: { view: Page }) {
   )
 }
 
+/** The rating mode's address of a Galeria query, with whose taste. */
+const hrefFor =
+  (keep: Record<string, string>) =>
+  ({ visto: _v, ...next }: GallerySearch) =>
+    ratingModeHref({ ...next, ...keep })
+
+/** The title search, the shelves (Sagas first) and the quick bar. */
+function RatingFilters({
+  gallery,
+  search,
+  filters,
+  keep,
+  person,
+  go,
+  onSearch,
+}: {
+  gallery: GalleryView
+  search: RatingModeSearch
+  filters: GallerySearch
+  keep: Record<string, string>
+  person: string
+  go?: (next: GallerySearch) => void
+  onSearch?: (next: RatingModeSearch) => void
+}) {
+  const hrefOf = hrefFor(keep)
+  const sagasOn = search.sagas === 'sim'
+  return (
+    <>
+      <GalleryTitleSearch search={filters} go={go} hrefOf={hrefOf} />
+      <GalleryShelves
+        search={sagasOn ? {} : filters}
+        topRated={gallery.options.topRated.size}
+        go={go}
+        hrefOf={hrefOf}
+        lead={{
+          label: GALLERY_RATING.sagas,
+          href: ratingModeHref({ ...keep, sagas: 'sim' }),
+          current: sagasOn,
+          go: onSearch && (() => onSearch({ ...keep, sagas: 'sim' })),
+        }}
+      />
+      <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
+        <GalleryFilterBar
+          options={gallery.options}
+          search={filters}
+          onSearch={go}
+          path={RATING_MODE_PATH}
+          keep={keep}
+          person={person}
+          countOf={unseenOnly}
+          marks={false}
+          shelves
+          quick
+          hrefOf={hrefOf}
+        />
+      </div>
+    </>
+  )
+}
+
 function RatingPage({
   view,
   gallery,
@@ -651,28 +718,31 @@ function RatingPage({
       <Whose view={view} given={state.given} />
       {view.askAge && <AgeAsk view={view} />}
       <Answer search={search} />
-      {sagas}
-      <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4">
-        <GalleryFilterBar
-          options={gallery.options}
-          search={filters}
-          onSearch={go}
-          path={RATING_MODE_PATH}
-          keep={keep}
-          person={view.person}
-          countOf={unseenOnly}
-          marks={false}
-        />
-      </div>
-      <div className="flex flex-col gap-4">
-        <Films
-          films={gallery.films.filter((film) => !hidden.has(film.id))}
-          state={state}
-          more={more}
-          hasMore={gallery.more}
-          rateFor={view.self ? null : action}
-        />
-      </div>
+      <RatingFilters
+        gallery={gallery}
+        search={search}
+        filters={filters}
+        keep={keep}
+        person={view.person}
+        go={go}
+        onSearch={onSearch}
+      />
+      {search.sagas === 'sim' ? (
+        sagas
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <GallerySortMenu search={filters} go={go} hrefOf={hrefFor(keep)} />
+          </div>
+          <Films
+            films={gallery.films.filter((film) => !hidden.has(film.id))}
+            state={state}
+            more={more}
+            hasMore={gallery.more}
+            rateFor={view.self ? null : action}
+          />
+        </div>
+      )}
       <Foot state={state} action={action} hide={hide} />
     </Column>
   )

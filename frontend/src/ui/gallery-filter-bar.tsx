@@ -29,7 +29,7 @@ import { Icon } from './ds/icons'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
 import { GalleryOfferFilters } from './gallery-offer-filters'
-import { GalleryQuickFilters } from './gallery-quick-filters'
+import { GalleryQuickFilters, type HrefOf } from './gallery-quick-filters'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
@@ -428,6 +428,8 @@ export type GalleryFilterBarProps = {
   /** Explorar's bar (#1478): the five quick chips and Mais filtros, which
    * opens the sheet in the middle with everything else. */
   quick?: boolean
+  /** The address of a quick chip's choice: the rating mode's (#1508). */
+  hrefOf?: HrefOf
 }
 
 export function GalleryFilterBar({
@@ -442,6 +444,7 @@ export function GalleryFilterBar({
   countOf = asItIs,
   noun,
   quick = false,
+  hrefOf,
 }: GalleryFilterBarProps): ReactNode {
   const live = useHydrated() && onSearch !== undefined
   const { learned, learn } = useLearned(galleryListState(search))
@@ -487,7 +490,12 @@ export function GalleryFilterBar({
     if (!quick) return plain
     return (
       <QuickRow>
-        <GalleryQuickFilters options={options} search={search} />
+        <GalleryQuickFilters
+          options={options}
+          search={search}
+          hrefOf={hrefOf}
+          marks={marks}
+        />
         {plain}
       </QuickRow>
     )
@@ -505,6 +513,8 @@ export function GalleryFilterBar({
                   options={options}
                   search={search}
                   go={onSearch}
+                  hrefOf={hrefOf}
+                  marks={marks}
                 />
                 <MoreFilters on={moreOn(search)} onOpen={open} />
               </QuickRow>

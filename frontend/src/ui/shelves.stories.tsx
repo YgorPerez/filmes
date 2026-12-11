@@ -153,6 +153,6 @@ export const FewRatings: Story = {
     ).toHaveTextContent('Faltam 9.')
     await expect(
       canvas.getByRole('link', { name: SHELVES.rate }),
-    ).toHaveAttribute('href', '/meu-gosto/notas')
+    ).toHaveAttribute('href', '/galeria/avaliar')
   },
 }
