@@ -5,7 +5,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
-import { peekSheet, takeSheet } from './film-sheet-back'
+import { keptVote, peekSheet, takeSheet } from './film-sheet-back'
+import { FILM_PAGE } from './film-page.copy'
 import { FILM_PAGE_SAMPLE } from './film-page.fixture'
 import { FilmSheetHost } from './film-view-sheet'
 import { filmViewQuery } from './film-view-query'
@@ -22,7 +23,7 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-const sheet = (keep?: () => unknown) =>
+const sheet = (keep?: () => unknown, vote = false) =>
   render(
     <SessionFilmSheetView
       id={FILM_PAGE_SAMPLE.id}
@@ -33,6 +34,7 @@ const sheet = (keep?: () => unknown) =>
       }}
       section="people"
       keep={keep}
+      vote={vote}
       state={{
         status: 'ready',
         data: { page: FILM_PAGE_SAMPLE, friends: null, providers: null },
@@ -67,6 +69,36 @@ describe('a name in the sheet', () => {
     fireEvent.click(name())
     expect(takeSheet('tt0000001')).toBeNull()
     expect(peekSheet()?.film).toBe(FILM_PAGE_SAMPLE.id)
+  })
+})
+
+describe('“Abrir página” in the sheet (#1585)', () => {
+  const open = () =>
+    screen.getByRole('link', { hidden: true, name: FILM_PAGE.openPage })
+
+  it('keeps a vote’s card for Back, and names the vote to the film’s page', () => {
+    sheet(() => ({ phone: 's' }), true)
+    fireEvent.click(open())
+    expect(keptVote()).toBe(`${location.pathname}${location.search}`)
+    expect(takeSheet()).toEqual({
+      film: FILM_PAGE_SAMPLE.id,
+      section: 'people',
+      state: { phone: 's' },
+      vote: true,
+    })
+  })
+
+  it('keeps nothing from another screen’s sheet', () => {
+    sheet()
+    fireEvent.click(open())
+    expect(peekSheet()).toBeNull()
+    expect(keptVote()).toBeNull()
+  })
+
+  it('keeps nothing on a click for a new tab', () => {
+    sheet(undefined, true)
+    fireEvent.click(open(), { metaKey: true })
+    expect(peekSheet()).toBeNull()
   })
 })
 

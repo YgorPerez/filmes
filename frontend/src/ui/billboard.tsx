@@ -42,6 +42,7 @@ import { focusInToast } from './toast-focus'
 import { BILLBOARD, titleKind } from './billboard.copy'
 import { BillboardKind, useTitleKind } from './billboard-kind'
 import { ShelfLabel } from './session-marks'
+import { KitIcon } from './kit/icon'
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
 // the request on the shelf label, the legend, what left the previous
@@ -128,7 +129,8 @@ function useMarks(
 /** The shelf label of the night, with the Painel on its line (`after`),
  * and the Dono's note, unless it only says the label again (#1407). What
  * she added since is no longer on it: the redo that used it said it
- * (#1407). */
+ * (#1407). Who came is not on it either: the page's head names them
+ * (#1589). Nothing asked and no note, no label. */
 export function BillboardRequest({
   billboard,
   after,
@@ -136,15 +138,11 @@ export function BillboardRequest({
   billboard: BillboardModel
   after?: ReactNode
 }) {
-  const items = [billboard.request.who, ...askedParts(billboard.request)]
+  const items = askedParts(billboard.request)
   const speech = billboard.request.speech
-  return (
-    <ShelfLabel
-      items={items}
-      note={speech && !repeatsLabel(speech, items) ? speech : null}
-      after={after}
-    />
-  )
+  const note = speech && !repeatsLabel(speech, items) ? speech : null
+  if (items.length === 0 && note === null && after === undefined) return null
+  return <ShelfLabel items={items} note={note} after={after} />
 }
 
 /** The marks and the status line over them: a new mark clears it (#272,
@@ -694,7 +692,10 @@ function sharedWithoutFact(
   )
 }
 
-/** The shared lines and who has no Fato, under a section's title. */
+/** The shared lines and who has no Fato, under a section's title, folded
+ * into one line, "Fatos de cada um · 2", that opens them (#1589): the
+ * section's title says the reason, and the first card comes up the
+ * screen. Only who has no Fato, with no line, is that one line. */
 function SharedLines({
   lines,
   without,
@@ -708,19 +709,35 @@ function SharedLines({
   const absent = new Set(without)
   const nobody = people.filter((p) => absent.has(p.slug))
   const kind = useTitleKind()
+  const none = nobody.length > 0 && (
+    <li className="text-body-m text-fg-2">
+      {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}
+    </li>
+  )
+  if (lines.length === 0)
+    return (
+      <ul aria-label={BILLBOARD.shared} className="flex flex-col">
+        {none}
+      </ul>
+    )
   return (
-    <div className="flex flex-col gap-xs pl-md">
-      <p className="text-control-s text-fg-2 uppercase">{BILLBOARD.shared}</p>
-      <ul aria-label={BILLBOARD.shared} className="flex flex-col gap-2.25">
+    <details className="group/shared">
+      <summary className="flex min-h-touch cursor-pointer list-none items-center gap-xs text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
+        <span>{BILLBOARD.sharedCount(lines.length)}</span>
+        <KitIcon
+          name="chevron"
+          className="size-4 shrink-0 transition-[rotate] group-open/shared:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+      <ul
+        aria-label={BILLBOARD.shared}
+        className="flex flex-col gap-2.25 pt-xs pl-md"
+      >
         {lines.map((line) => (
           <BillboardEvidence key={lineKey(line)} line={line} people={known} />
         ))}
-        {nobody.length > 0 && (
-          <li className="text-body-m text-fg-2">
-            {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}
-          </li>
-        )}
+        {none}
       </ul>
-    </div>
+    </details>
   )
 }
