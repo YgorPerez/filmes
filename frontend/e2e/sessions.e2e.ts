@@ -2191,10 +2191,12 @@ test('the Dono edits the request from the Session page and the Session is redone
     (await toStep(page, 'tipo')).getByText('para trocar, abra outra Sessão'),
   ).toBeVisible()
   await toStep(page, 'resumo')
-  // "Ano exato" is the Gênero e época step's (#1506, #1531).
+  // "Ano exato" is the Gênero e época step's (#1506, #1531); the Resumo
+  // folds the steps left untouched (#1593).
   await expect(form.locator('details > summary')).toHaveText([
     'Ano exato',
     'Salvar como Programa',
+    /^Mais \d+ sem escolha$/u,
   ])
   await snap(page, info, 'sessao-editar-pedido')
   await (
