@@ -142,13 +142,7 @@ export function BillboardRequest({
   const speech = billboard.request.speech
   const note = speech && !repeatsLabel(speech, items) ? speech : null
   if (items.length === 0 && note === null && after === undefined) return null
-  return (
-    <ShelfLabel
-      items={items}
-      note={note}
-      after={after}
-    />
-  )
+  return <ShelfLabel items={items} note={note} after={after} />
 }
 
 /** The marks and the status line over them: a new mark clears it (#272,

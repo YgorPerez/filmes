@@ -187,9 +187,7 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     unmount()
     render(<Billboard billboard={MODEL} justSent />)
     expect(
-      screen
-        .getByRole('img', { name: /^até 2h05/ })
-        .getAttribute('aria-label'),
+      screen.getByRole('img', { name: /^até 2h05/ }).getAttribute('aria-label'),
     ).toBe('até 2h05 · leve')
     // Who came is the head's, never the label's (#1589).
     expect(screen.queryByText('Vocês dois')).toBeNull()
