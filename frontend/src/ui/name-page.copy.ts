@@ -11,14 +11,6 @@ const ROLES = {
   producer: 'Produção',
 } satisfies Record<NameRole, string>
 
-/** "dirigido por X", "com X no elenco": the name's films in a role. */
-const FILMS_OF: Record<NameRole, (name: string, one: boolean) => string> = {
-  director: (name, one) => `${one ? 'dirigido' : 'dirigidos'} por ${name}`,
-  writer: (name, one) => `${one ? 'escrito' : 'escritos'} por ${name}`,
-  cast: (name) => `com ${name} no elenco`,
-  cinematography: (name) => `com fotografia de ${name}`,
-  producer: (name, one) => `${one ? 'produzido' : 'produzidos'} por ${name}`,
-}
 export const NAME_PAGE = {
   roles: ROLES,
   /** The one list of the name's films, each once with its roles (#1232). */
@@ -47,30 +39,23 @@ export const NAME_PAGE = {
   seen: 'você já viu',
   you: 'Você e este nome',
   /** Her elo weight on a role of the name, said only when it changes the
-   * name's films for her: she rated a film of the name in that role, so
-   * her Nota leads to its others more or less (#1598). Before, "Seus
-   * pesos valem para todo nome" read the same on every name. */
-  weightLine: (role: NameRole, name: string, rated: number, factor: number) => {
-    const label = ROLES[role]
+   * name's films for her: she rated a film of the name in that role
+   * (#1598). One short line per elo (#1654): "Direção: conta mais · 1
+   * filme com sua nota". Before, a long sentence said each thing twice. */
+  weightLine: (role: NameRole, rated: number, factor: number) => {
     const steps: Record<number, string> = {
       0: 'não conta',
       0.5: 'conta menos',
       1.5: 'conta mais',
       2: 'conta bem mais',
     }
-    const intro =
+    const step =
       steps[factor] ?? `vale ${factor.toLocaleString('pt-BR')} vezes o padrão`
-    const one = rated === 1
-    const effect =
-      factor === 0
-        ? one
-          ? 'não pesa'
-          : 'não pesam'
-        : `${one ? 'pesa' : 'pesam'} ${factor === 2 ? 'bem mais' : factor > 1 ? 'mais' : 'menos'}`
-    const films = one ? 'sua nota em 1 filme' : `suas notas em ${rated} filmes`
-    return `${label} ${intro} para você: ${films} ${FILMS_OF[role](name, one)} ${effect} na escolha dos outros.`
+    const films = rated === 1 ? '1 filme' : `${rated} filmes`
+    return `${ROLES[role]}: ${step} · ${films} com sua nota`
   },
-  changeLinks: 'Mudar em Como o app escolhe',
+  changeLinks: 'Mudar',
+  changeLinksLabel: 'Mudar em Como o app escolhe',
   /** The person from TMDB (#1536): the photo's text and the birth line. */
   photo: (name: string) => `Foto de ${name}`,
   born: (date: string | null, place: string | null) =>
