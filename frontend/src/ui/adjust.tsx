@@ -140,8 +140,8 @@ export function useRequestFilters({
     form.current = node?.closest('form') ?? null
   }, [])
   const all = namedGroups(lists ? listGroups(lists, state, learned) : [], moods)
-  // What the last change left, before the redraw: two groups cleared in
-  // one tap (a step's "Tanto faz") build on each other.
+  // What the last change left, before the redraw: two changes in one
+  // tap build on each other.
   const latest = useRef(state)
   useEffect(() => {
     latest.current = state
@@ -198,15 +198,6 @@ export function FilterGroups({
     )
   return (
     <div className="flex flex-col">
-      {/* A step's "Tanto faz" presses it (#1556): its groups go back to
-          tanto faz with the step's other fields. */}
-      <button
-        type="button"
-        hidden
-        tabIndex={-1}
-        data-step-any=""
-        onClick={() => filters.clear(groups.map((group) => group.id))}
-      />
       <p className="mb-2 text-caption text-fg-2">{FILTER_SHEET.hint}</p>
       {groups.map((group) => (
         <FilterGroupSection

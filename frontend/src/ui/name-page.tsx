@@ -25,7 +25,8 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // films, newest first or, by the switch, the most voted first: one list,
 // each film once with its roles (#1232). Each film links to its page (`/filme/<id>`) and carries the
 // Dono's Nota or Já visto. What she said of the name shows above, and her
-// elo weight on its roles (#1300), which holds for every name, says so. "Nova Sessão com <nome>" opens the
+// elo weight on a role of it (#1300) only when it changes the name's films
+// for her, saying how (#1598). "Nova Sessão com <nome>" opens the
 // new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
 // the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the
 // design system in #992: the Sessão is the screen's one red button, the
@@ -99,7 +100,7 @@ function NameBody({ page, covers }: { page: NamePage; covers: Covers }) {
       >
         {NAME_PAGE.newSession(page.name)}
       </a>
-      {page.viewer && <ViewerPart viewer={page.viewer} name={page.name} />}
+      {page.viewer && <ViewerPart page={page} viewer={page.viewer} />}
       {page.roles.map((role) => (
         <RoleShelf
           key={role.role}
@@ -208,16 +209,27 @@ function PersonPart({
   )
 }
 
-/** Her Declarados on the name, and her elo weights on its roles (#1300), said as what
- * it is: one setting per role, for every name. */
+/** Her Declarados on the name, and her elo weight on each of its roles
+ * that changes its films for her (#1300, #1598): a role she rated a film
+ * of the name in, said with how the weight moves her Nota. A weight on a
+ * role she rated nothing in changes nothing here, and is not said. */
 function ViewerPart({
+  page,
   viewer,
-  name,
 }: {
+  page: NamePage
   viewer: NamePageViewer
-  name: string
 }) {
-  if (viewer.statements.length === 0 && viewer.links.length === 0) return null
+  const weights = viewer.links.flatMap(({ role, factor }) => {
+    const rated =
+      page.roles
+        .find((r) => r.role === role)
+        ?.films.filter((f) => f.viewer?.rating != null).length ?? 0
+    return rated === 0
+      ? []
+      : [NAME_PAGE.weightLine(role, page.name, rated, factor)]
+  })
+  if (viewer.statements.length === 0 && weights.length === 0) return null
   return (
     <section
       aria-label={NAME_PAGE.you}
@@ -233,24 +245,18 @@ function ViewerPart({
           ))}
         </ul>
       )}
-      {viewer.links.length > 0 && (
-        <p className="text-body-m text-fg-2">
-          {NAME_PAGE.links(
-            name,
-            viewer.links.map((l) =>
-              NAME_PAGE.link(
-                NAME_PAGE.roles[l.role],
-                NAME_PAGE.weight(l.factor),
-              ),
-            ),
-          )}{' '}
-          <a
-            href={CHOICE_PATH}
-            className="text-brand-ink underline underline-offset-2"
-          >
-            {NAME_PAGE.changeLinks}
-          </a>
+      {weights.map((line) => (
+        <p key={line} className="text-body-m text-fg-2">
+          {line}
         </p>
+      ))}
+      {weights.length > 0 && (
+        <a
+          href={CHOICE_PATH}
+          className="text-body-m text-brand-ink underline underline-offset-2"
+        >
+          {NAME_PAGE.changeLinks}
+        </a>
       )}
     </section>
   )

@@ -149,73 +149,26 @@ function StepHead({
   )
 }
 
-/** Empties what a step holds, as a tap would: each box unchecked (but
- * one on by default, inside `data-step-on`, which is checked), each
- * group of choices on its empty one (or its first), each field cleared,
- * and the step's own "tanto faz" pressed. */
-function clearIn(box: HTMLElement) {
-  for (const any of box.querySelectorAll<HTMLElement>('[data-step-any]'))
-    any.click()
-  const groups = new Map<string, HTMLInputElement[]>()
-  for (const input of box.querySelectorAll('input')) {
-    if (input.type === 'hidden') continue
-    if (input.type === 'checkbox') {
-      const on = input.closest('[data-step-on]') !== null
-      if (input.checked !== on) input.click()
-    } else if (input.type === 'radio') {
-      groups.set(input.name, [...(groups.get(input.name) ?? []), input])
-    } else if (input.value !== '') {
-      setValue(input, '')
-    }
-  }
-  for (const radios of groups.values()) {
-    const empty = radios.find((r) => r.value === '') ?? radios[0]
-    if (empty && !empty.checked) empty.click()
-  }
-  for (const select of box.querySelectorAll('select')) {
-    if (select.value === '') continue
-    select.value = ''
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-  }
-}
-
-/** Writes a field's value as a typing would, for React and the form. */
-function setValue(input: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    'value',
-  )?.set?.call(input, value)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
-/** One step's screen: the head, its fields, and "Tanto faz", which empties
- * them and goes on. Every screen is in the form at once, the others
- * hidden, so each field posts wherever she is; the one shown comes in
- * with the step's move (`.step-screen`, reduced motion: none). */
+/** One step's screen: the head and its fields. No "Tanto faz" of its own
+ * (#1579): Continuar skips the step, and a second tap takes a chip out.
+ * Every screen is in the form at once, the others hidden, so each field
+ * posts wherever she is; the one shown comes in with the step's move
+ * (`.step-screen`, reduced motion: none). */
 export function StepScreen({
   id,
   flow,
   title,
   lead,
-  onAny,
-  any = true,
   children,
 }: {
   id: StepScreenId
-  flow: Pick<StepFlow, 'screen' | 'direction' | 'next'>
+  flow: Pick<StepFlow, 'screen' | 'direction'>
   title: string
   lead?: string
-  /** What "Tanto faz" empties besides the fields (the films taken). */
-  onAny?: () => void
-  /** Whether the step has "Tanto faz": not Quem (#1504), nor a step she
-   * cannot change (Editar o pedido's kind, #1481). */
-  any?: boolean
   children: ReactNode
 }) {
-  const box = useRef<HTMLElement>(null)
   return (
     <section
-      ref={box}
       id={`passo-${id}`}
       hidden={flow.screen !== id}
       aria-labelledby={titleId(id)}
@@ -224,22 +177,6 @@ export function StepScreen({
     >
       <StepHead screen={id} title={title} lead={lead} />
       {children}
-      {id !== 'resumo' && any && (
-        <button
-          type="button"
-          onClick={() => {
-            if (box.current) clearIn(box.current)
-            onAny?.()
-            flow.next()
-          }}
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'self-start',
-          })}
-        >
-          {REQUEST_STEPS.any}
-        </button>
-      )}
     </section>
   )
 }

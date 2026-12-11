@@ -187,10 +187,10 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     unmount()
     render(<Billboard billboard={MODEL} justSent />)
     expect(
-      screen
-        .getByRole('img', { name: /^Vocês dois/ })
-        .getAttribute('aria-label'),
-    ).toBe('Vocês dois · até 2h05 · leve')
+      screen.getByRole('img', { name: /^até 2h05/ }).getAttribute('aria-label'),
+    ).toBe('até 2h05 · leve')
+    // Who came is the head's, never the label's (#1589).
+    expect(screen.queryByText('Vocês dois')).toBeNull()
     // Her note says only what the label does: said once (#1407).
     expect(screen.queryByText('algo leve pra hoje')).toBeNull()
     for (const level of ['forte', 'moderada', 'fraca'])
@@ -610,7 +610,15 @@ describe('the Cartaz shows, section lines', () => {
     )
     const together = screen.getByRole('list', { name: BILLBOARD.shared })
     expect(together.textContent).toContain(shared.text)
+    // Folded behind one line that opens it (#1589).
+    expect(together.closest('details')?.open).toBe(false)
+    expect(screen.getByText(BILLBOARD.sharedCount(1))).toBeTruthy()
+    expect(screen.queryByText('Vale para todos desta seção')).toBeNull()
     expect(card(1).queryByText(shared.text)).toBeNull()
+    // The section's title gives its reason: no "motivo para" block on a
+    // card with none of its own (#1589).
+    expect(card(1).queryByText(/^motivo para/)).toBeNull()
+    expect(card(1).queryByText(BILLBOARD.card.why)).toBeNull()
     expect(card(2).getByText('deu 10 de 10 a Maré Baixa')).toBeTruthy()
     expect(card(1).queryByRole('list', { name: 'Filme escolhido' })).toBeNull()
   })
