@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import type { PanelSlider } from '@filmes/engine'
 import {
@@ -19,7 +19,7 @@ import { KitIcon as Icon } from './kit/icon'
 import { MarkText, Option } from './kit/option'
 import { ActionTextField, SelectField } from './person-parts'
 import { minutesOf, timeOf } from './preset-summary'
-import { DECADES, toggleDecade, type DecadeBinding } from './decade-choice'
+import type { FilterState } from './ds/filter-state'
 import { CHOICE_TITLE } from './request-choices'
 import { REQUEST_STEPS } from './request-steps.copy'
 import { ADJUST_IDS } from './request-summary'
@@ -32,12 +32,12 @@ const inputValue = (value: number | string | undefined) =>
   value === undefined ? undefined : String(value)
 
 /** The maximum's common answers (#1043): a tap fills the minutes, so a
- * phone in one hand never types "120". "Tanto faz" empties the field. */
+ * phone in one hand never types "120". The step's own "Tanto faz" empties
+ * the field: no chip of its own (#1556, one per step). */
 const DURATION_CHIPS: readonly { minutes: string; label: string }[] = [
   { minutes: '90', label: '1h30' },
   { minutes: '120', label: '2h' },
   { minutes: '150', label: '2h30' },
-  { minutes: '', label: SESSIONS.form.durationAny },
 ]
 
 /** Writes a value into a field as a typing would: the form's `onChange`
@@ -54,19 +54,15 @@ const fill = (input: HTMLInputElement, value: string) => {
 function TimeChip({
   pressed,
   onClick,
-  any = false,
   children,
 }: {
   pressed: boolean
   onClick: () => void
-  /** The chip of "tanto faz", which a step's "Tanto faz" presses (#1480). */
-  any?: boolean
   children: string
 }) {
   return (
     <button
       type="button"
-      data-step-any={any ? '' : undefined}
       aria-pressed={pressed}
       onClick={onClick}
       className={CHOICE_PILL}
@@ -98,7 +94,6 @@ function TimeChips({
           key={chip.label}
           pressed={pressed === chip.minutes}
           onClick={() => onChip(chip.minutes)}
-          any={chip.minutes === ''}
         >
           {chip.label}
         </TimeChip>
@@ -197,7 +192,9 @@ export function Duration({
   const { form } = SESSIONS
   const { field, posted, minutes, typed } = useMinutes(maxDuration)
   const [other, setOther] = useState(
-    () => !DURATION_CHIPS.some((chip) => chip.minutes === minutes),
+    () =>
+      minutes !== '' &&
+      !DURATION_CHIPS.some((chip) => chip.minutes === minutes),
   )
   const live = useHydrated()
   const title = useId()
@@ -225,6 +222,19 @@ export function Duration({
             // Shown before the tap ends: the field takes the typing.
             flushSync(() => setOther(true))
             field.current?.focus()
+          }}
+        />
+      )}
+      {live && (
+        // The step's "Tanto faz" presses it (#1480): no chip, no time.
+        <button
+          type="button"
+          hidden
+          tabIndex={-1}
+          data-step-any=""
+          onClick={() => {
+            if (field.current) fill(field.current, '')
+            setOther(false)
           }}
         />
       )}
@@ -390,79 +400,58 @@ function YearFields({
   )
 }
 
-/** The decade of Gênero e época (#1531). With the script, `DecadeGroup`
- * over the list filters' decades (#1506); before it, the years, beside
- * the decades' plain fields. */
-export function Decades({
-  asked,
-  binding,
-}: {
-  asked: Asked
-  binding: DecadeBinding
-}) {
-  const live = useHydrated()
-  if (live) return <DecadeGroup asked={asked} {...binding} />
-  return (
-    <fieldset className="flex flex-col gap-sm">
-      <legend className={CHOICE_TITLE}>{REQUEST_STEPS.decades}</legend>
-      <YearFields asked={asked} />
-    </fieldset>
-  )
+/** The list filters "Ano exato" works beside: their state, and the way
+ * to take a group out (`useRequestFilters`). */
+type DecadeFilters = {
+  state: FilterState
+  clear: (groups: readonly string[]) => void
 }
 
-/** The Década (#1506, map #1503): any number of decades, its own "Tanto
- * faz", on while no decade nor year is, and the years in "Ano exato". A
- * year typed clears the decades; a decade chosen clears the years. */
-export function DecadeGroup({
+/** "Ano exato" of Gênero e época (#1506, #1531): any range the Década's
+ * chips do not say, folded under them. The Década itself is the list
+ * filters' group, the Galeria's three-state chips (#1556): a decade in
+ * or out. A year typed takes the decades out; a decade chosen clears the
+ * years. Before the script, the years in a fieldset of their own. */
+export function ExactYears({
   asked,
-  chosen,
-  choose,
-}: DecadeBinding & { asked: Asked }) {
+  filters,
+}: {
+  asked: Asked
+  filters: DecadeFilters
+}) {
+  const live = useHydrated()
   const since = useRef<HTMLInputElement>(null)
   const until = useRef<HTMLInputElement>(null)
-  const askedYears = asked.since !== undefined || asked.until !== undefined
-  const [typed, setTyped] = useState(askedYears)
-  const read = () => {
-    const now = Boolean(since.current?.value || until.current?.value)
-    setTyped(now)
-    if (now && chosen.length > 0) choose([])
-  }
-  const clearYears = () => {
+  const decades = JSON.stringify(filters.state.decades ?? {})
+  const before = useRef(decades)
+  useEffect(() => {
+    if (before.current === decades) return
+    before.current = decades
+    if (decades === '{}') return
     for (const field of [since.current, until.current])
       if (field && field.value !== '') fill(field, '')
-    setTyped(false)
+  }, [decades])
+  const read = () => {
+    const typed = Boolean(since.current?.value || until.current?.value)
+    if (typed) filters.clear(['decades'])
   }
+  const years = (
+    <YearFields asked={asked} since={since} until={until} onInput={read} />
+  )
+  if (!live)
+    return (
+      <fieldset className="flex flex-col gap-sm">
+        <legend className={CHOICE_TITLE}>{REQUEST_STEPS.exactYear}</legend>
+        {years}
+      </fieldset>
+    )
   return (
-    <fieldset className="flex flex-col gap-sm">
-      <legend className={CHOICE_TITLE}>{REQUEST_STEPS.decades}</legend>
-      <div className="flex flex-wrap gap-sm">
-        <TimeChip
-          any
-          pressed={chosen.length === 0 && !typed}
-          onClick={() => {
-            clearYears()
-            if (chosen.length > 0) choose([])
-          }}
-        >
-          {REQUEST_STEPS.any}
-        </TimeChip>
-        {DECADES.map((start) => (
-          <TimeChip
-            key={start}
-            pressed={chosen.includes(start)}
-            onClick={() => {
-              clearYears()
-              choose(toggleDecade(chosen, start))
-            }}
-          >
-            {REQUEST_STEPS.decade(start)}
-          </TimeChip>
-        ))}
-      </div>
-      <FoldRow summary={REQUEST_STEPS.exactYear} open={askedYears}>
-        <YearFields asked={asked} since={since} until={until} onInput={read} />
-      </FoldRow>
-    </fieldset>
+    <FoldRow
+      summary={REQUEST_STEPS.exactYear}
+      open={asked.since !== undefined || asked.until !== undefined}
+    >
+      {years}
+    </FoldRow>
   )
 }
 

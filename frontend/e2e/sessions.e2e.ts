@@ -230,12 +230,13 @@ test('two decades on the Gênero e época step reach the request (#1506, #1531)'
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
   const era = await toStep(page, 'genero')
-  const decades = era.getByRole('group', { name: 'Década' })
-  await decades.getByRole('button', { name: 'anos 80' }).click()
-  await decades.getByRole('button', { name: 'anos 90' }).click()
+  // The Galeria's three-state chips (#1556): one tap includes.
+  const decades = era.getByRole('region', { name: 'Década' })
+  await decades.getByRole('button', { name: /^anos 80/ }).click()
+  await decades.getByRole('button', { name: /^anos 90/ }).click()
   await expect(
-    decades.getByRole('button', { name: 'Tanto faz' }),
-  ).toHaveAttribute('aria-pressed', 'false')
+    decades.getByRole('button', { name: /^anos 90/ }),
+  ).toHaveAttribute('data-state', 'include')
   await snap(page, info, 'sessoes-nova-decadas')
   await toStep(page, 'resumo')
   await expect(

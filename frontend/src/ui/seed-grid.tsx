@@ -391,7 +391,7 @@ function Tile({
           </span>
         </button>
         {tile.newToThem && (
-          <span className="text-control-s text-fg-2 uppercase">
+          <span className="text-control-s text-fg-2">
             {SEED_GRID.newTo(solo)}
           </span>
         )}

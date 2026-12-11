@@ -22,6 +22,7 @@ import {
   listSessions,
   openSessionOfToday,
   mergeReadFields,
+  type ReadFields,
   panelSliders,
   type PanelSlider,
   browseOptions,
@@ -519,8 +520,29 @@ async function sentenceFields(
       )
     : {}
   return {
-    fields: mergeReadFields(base, read.output.request),
+    fields: mergeReadFields(base, yearsAsDecade(read.output.request)),
     reading: pageReading(read.output),
+  }
+}
+
+/** A whole decade the sentence read as years ("anos 90", 1990 to 1999)
+ * as the Década's chip (`filters.include.decades`), so "Ano exato" stays
+ * closed (#1556); any other range stays years. */
+function yearsAsDecade(fields: ReadFields): ReadFields {
+  const { since, until } = fields
+  if (since === undefined || since % 10 !== 0 || until !== since + 9)
+    return fields
+  const { since: _since, until: _until, ...rest } = fields
+  const include = fields.filters?.include
+  return {
+    ...rest,
+    filters: {
+      ...fields.filters,
+      include: {
+        ...include,
+        decades: [...new Set([...(include?.decades ?? []), since])],
+      },
+    },
   }
 }
 

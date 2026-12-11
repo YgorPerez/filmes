@@ -72,12 +72,12 @@ it('shows the tiles, "novo pra vocês" under the unseen ones', async () => {
   expect(gridItems().length).toBe(GRID_TILES.length)
   expect(
     within(tile('Maré Baixa').parentElement as HTMLElement).getByText(
-      'novo pra vocês',
+      'Novo pra vocês',
     ),
   ).toBeTruthy()
   expect(
     within(tile('O Farol de Areia').parentElement as HTMLElement).queryByText(
-      'novo pra vocês',
+      'Novo pra vocês',
     ),
   ).toBeNull()
 })
@@ -87,7 +87,7 @@ it('says "novo pra você" to a Presente alone (#966)', async () => {
   await screen.findByRole('button', { name: /^O Farol de Areia/u })
   expect(
     within(tile('Maré Baixa').parentElement as HTMLElement).getByText(
-      'novo pra você',
+      'Novo pra você',
     ),
   ).toBeTruthy()
 })

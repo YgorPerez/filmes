@@ -454,6 +454,25 @@ describe('Explorar (#1478)', () => {
   })
 })
 
+it('opens Gênero and Década on Tanto faz, the group off, as Já vi (#1556)', async () => {
+  const onSearch = vi.fn<(next: GallerySearch, replace?: boolean) => void>()
+  render(
+    <GalleryScreen
+      gallery={GALLERY}
+      search={{ genero: 'Drama', decada: '1990' }}
+      onSearch={onSearch}
+    />,
+  )
+  expect(screen.getByText('Gênero: Drama')).toBeTruthy()
+  expect(screen.getByText('Década: anos 90')).toBeTruthy()
+  const decades = screen.getByRole('list', { name: 'Década' })
+  const [any] = within(decades).getAllByRole('link')
+  expect(any?.textContent).toBe('Tanto faz')
+  expect(any?.getAttribute('aria-current')).toBeNull()
+  await userEvent.click(any as HTMLElement)
+  expect(onSearch).toHaveBeenLastCalledWith({ genero: 'Drama' })
+})
+
 it('says the Galeria cannot open when the engine cannot run', () => {
   render(<GalleryScreen gallery={null} search={{}} />)
 

@@ -137,43 +137,48 @@ describe('the Nova Sessão form, what it posts', () => {
     await goTo(user, 'resumo')
     expect(night()).toContain('nota 8,5+')
     expect(
-      screen.getByRole('button', { name: /^Limites: nota 8,5\+/ }),
+      screen.getByRole('button', { name: /^Limites: .*nota 8,5\+/ }),
     ).toBeTruthy()
   })
 
-  it('takes any number of decades, with the group’s own Tanto faz (#1506)', async () => {
+  it('takes decades in or out, the Galeria’s three-state chips, and the step’s Tanto faz (#1506, #1556)', async () => {
     const { user, form } = show()
     // In Gênero e época (#1531), out of the Limites.
     await goTo(user, 'genero')
-    const step = within(document.getElementById('passo-genero') as HTMLElement)
-    const chip = (name: string) => step.getByRole('button', { name })
-    const any = () =>
-      within(
-        step.getByRole('group', { name: REQUEST_STEPS.decades }),
-      ).getByRole('button', { name: REQUEST_STEPS.any })
-    expect(any().getAttribute('aria-pressed')).toBe('true')
+    const box = document.getElementById('passo-genero') as HTMLElement
+    const step = within(box)
+    const chip = (name: string) =>
+      step.getByRole('button', { name: new RegExp(`^${name}(?![0-9])`, 'u') })
+    // One "Tanto faz" on the step: the Década has none of its own.
+    expect(
+      step.getAllByRole('button', { name: REQUEST_STEPS.any }),
+    ).toHaveLength(1)
 
     await user.click(chip('anos 80'))
     await user.click(chip('anos 90'))
-    expect(any().getAttribute('aria-pressed')).toBe('false')
+    // A second tap excludes, as in Explorar's Mais filtros.
+    await user.click(chip('anos 2000'))
+    await user.click(chip('anos 2000'))
+    expect(chip('anos 2000').getAttribute('data-state')).toBe('exclude')
     expect(posted(form)).toMatchObject({
-      ok: { filters: { include: { decades: [1980, 1990] } } },
+      ok: {
+        filters: {
+          include: { decades: [1980, 1990] },
+          exclude: { decades: [2000] },
+        },
+      },
     })
     await goTo(user, 'resumo')
     expect(
-      screen.getByRole('button', { name: /^Gênero: anos 80 e 90/ }),
+      screen.getByRole('button', {
+        name: /^Gênero: anos 80 e 90 · sem anos 2000/,
+      }),
     ).toBeTruthy()
 
-    // The last one off turns Tanto faz back on.
-    await goTo(user, 'genero')
-    await user.click(chip('anos 80'))
-    await user.click(chip('anos 90'))
-    expect(any().getAttribute('aria-pressed')).toBe('true')
-
     // A year typed clears the decades; a decade chosen clears the years.
-    await user.click(chip('anos 2000'))
+    await goTo(user, 'genero')
     await user.type(step.getByLabelText(copy.since, { exact: false }), '1975')
-    expect(chip('anos 2000').getAttribute('aria-pressed')).toBe('false')
+    expect(chip('anos 80').getAttribute('data-state')).toBe('none')
     expect(posted(form)).toMatchObject({ ok: { since: 1975 } })
     expect(
       (posted(form) as { ok: { filters?: unknown } }).ok.filters,
@@ -187,8 +192,9 @@ describe('the Nova Sessão form, what it posts', () => {
       ok: { filters: { include: { decades: [1970] } } },
     })
 
-    // Tanto faz clears them.
-    await user.click(any())
+    // The step's Tanto faz takes the genres and decades out.
+    await user.click(chip('Drama'))
+    await user.click(step.getByRole('button', { name: REQUEST_STEPS.any }))
     expect(
       (posted(form) as { ok: { filters?: unknown } }).ok.filters,
     ).toBeUndefined()

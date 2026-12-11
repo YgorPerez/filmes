@@ -128,6 +128,8 @@ export function GalleryOfferFilters({
           set?.(gallerySearch({ ...search, ano: value || undefined }))
         }
       />
+      {/* Why it is beside the Década, and not one of its chips (#1556). */}
+      <p className="-mt-2 text-caption text-fg-2">{GALLERY.yearHint}</p>
       {services && (set === undefined || serviceOn(search)) && (
         <Offers search={search} set={set} />
       )}

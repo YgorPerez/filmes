@@ -193,9 +193,18 @@ type TagPickerProps = {
   search: (text: string) => Promise<TagAnswer>
   /** The JavaScript runs: the field searches and the chips show. */
   live: boolean
+  /** The line under the field, when not the plain one: Pedir filme's
+   * Tags step says where the "só" and the "sem" of a tag are. */
+  hint?: string
 }
 
-export function TagPicker({ popular, chips, search, live }: TagPickerProps) {
+export function TagPicker({
+  popular,
+  chips,
+  search,
+  live,
+  hint: said = TAG_PICKER.hint,
+}: TagPickerProps) {
   const field = useId()
   const hint = useId()
   const [query, setQuery] = useState('')
@@ -246,7 +255,7 @@ export function TagPicker({ popular, chips, search, live }: TagPickerProps) {
         className={`${FIELD} w-full`}
       />
       <p id={hint} className="text-meta text-ink-2">
-        {searching ? TAG_PICKER.searching : TAG_PICKER.hint}
+        {searching ? TAG_PICKER.searching : said}
       </p>
       {answer && <Results answer={answer} chosen={chosen} onPick={pick} />}
       <Popular popular={popular} chosen={chosen} onPick={pick} />

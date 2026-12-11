@@ -1,5 +1,6 @@
 // The Galeria's words (#556).
 
+import { LIST_FILTERS } from './list-filters.copy'
 import { NOMINATE } from './nominate.copy'
 import { ratingText } from './ds/nota'
 
@@ -50,11 +51,12 @@ export const GALLERY = {
   moreFilters: 'Mais filtros',
   apply: 'Aplicar filtros',
   clear: 'Tirar os filtros',
-  any: 'Todos',
+  /** A filter off, the same word as in Pedir filme (#1556). */
+  any: 'Qualquer',
   genre: 'Gênero',
   mood: 'Clima',
   decade: 'Década',
-  decadeOf: (year: number) => `Anos ${year}`,
+  decadeOf: LIST_FILTERS.decadeOf,
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
@@ -95,6 +97,8 @@ export const GALLERY = {
   },
   seen: 'Já vi?',
   seenAny: 'Tanto faz',
+  /** Gênero's and Década's quick menus, first: the group off (#1556). */
+  listAny: 'Tanto faz',
   seenYes: 'Já vi',
   seenNo: 'Não vi',
   watchlist: 'Na minha lista',
@@ -122,6 +126,9 @@ export const GALLERY = {
   /** "Este ano" and "Ano passado" (#1177), from the engine's Today. */
   year: 'Lançamento',
   yearAny: 'Qualquer ano',
+  /** Under it (#1556): what it says that a decade's chip cannot. */
+  yearHint:
+    'Este ano e o passado andam com a data. Para uma época, use a Década.',
   years: { este: 'Este ano', passado: 'Ano passado' },
   /** Under a service, in place of the count: how far the pages looked, in
    * the order of the page. */

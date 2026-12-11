@@ -349,7 +349,7 @@ it('starts the filter sheet with the Session’s filters and posts them again (#
   )
 })
 
-it('reads the decades back from the version, pressed in Gênero e época (#1506, #1531)', () => {
+it('reads the decades back from the version, on in Gênero e época (#1506, #1531, #1556)', () => {
   render(
     <SessionEditScreen
       id={ID}
@@ -357,21 +357,34 @@ it('reads the decades back from the version, pressed in Gênero e época (#1506,
         ...PAGE,
         fields: {
           moods: [],
-          filters: { include: { decades: [1980, 1990] } },
+          filters: {
+            include: { decades: [1980, 1990] },
+            exclude: { decades: [1960] },
+          },
         },
       }}
       step="genero"
     />,
   )
   const step = within(document.getElementById('passo-genero') as HTMLElement)
-  const pressed = (name: string) =>
-    step.getByRole('button', { name }).getAttribute('aria-pressed')
-  expect(pressed('anos 80')).toBe('true')
-  expect(pressed('anos 90')).toBe('true')
-  expect(pressed('anos 70')).toBe('false')
+  const state = (name: string) =>
+    step
+      .getByRole('button', { name: new RegExp(`^${name}`, 'u') })
+      .getAttribute('data-state')
+  expect(state('anos 80')).toBe('include')
+  expect(state('anos 90')).toBe('include')
+  expect(state('anos 60')).toBe('exclude')
+  expect(state('anos 70')).toBe('none')
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toMatchObject(
-    { ok: { filters: { include: { decades: [1980, 1990] } } } },
+    {
+      ok: {
+        filters: {
+          include: { decades: [1980, 1990] },
+          exclude: { decades: [1960] },
+        },
+      },
+    },
   )
 })
 
