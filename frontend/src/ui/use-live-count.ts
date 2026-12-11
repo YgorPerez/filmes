@@ -33,9 +33,14 @@ async function countOf(response: Response): Promise<RequestCount> {
   return response.ok ? ((await response.json()) as RequestCount) : FAILED
 }
 
-/** The count of the form `data` while `on`: the last answer (null before
- * the first) and whether the form changed since. */
-export function useLiveCount(data: FormData | null, on: boolean) {
+/** The count of the form `data` while `on`, asked at `path` (Editar o
+ * pedido's own, #1640): the last answer (null before the first) and
+ * whether the form changed since. */
+export function useLiveCount(
+  data: FormData | null,
+  on: boolean,
+  path = COUNT_PATH,
+) {
   const [answer, setAnswer] = useState<{
     key: string
     count: RequestCount
@@ -45,7 +50,7 @@ export function useLiveCount(data: FormData | null, on: boolean) {
     if (!on || key === null) return
     const stale = new AbortController()
     const timer = setTimeout(() => {
-      fetch(COUNT_PATH, {
+      fetch(path, {
         method: 'POST',
         body: new URLSearchParams(key),
         signal: stale.signal,
@@ -64,7 +69,7 @@ export function useLiveCount(data: FormData | null, on: boolean) {
       stale.abort()
       clearTimeout(timer)
     }
-  }, [key, on])
+  }, [key, on, path])
   return {
     count: answer?.count ?? null,
     stale: answer !== null && answer.key !== key,

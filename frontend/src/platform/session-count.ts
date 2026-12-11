@@ -22,7 +22,8 @@ export type CountRun = (
   owner: string,
 ) => Promise<Outcome<{ readonly total: number }>>
 
-const json = (count: RequestCount) =>
+/** The count as the answer: JSON, kept by no cache. */
+export const countJson = (count: RequestCount) =>
   new Response(JSON.stringify(count), {
     headers: {
       'Content-Type': 'application/json',
@@ -45,7 +46,7 @@ export async function sessionCountAction(
   const parsed = parseSessionRequest(form)
   const asked = countRequestOf('ok' in parsed ? parsed.ok : draftOf(form))
   const counted = await count(asked.request, poster.person)
-  return json({
+  return countJson({
     total: counted.exitCode === 0 ? counted.output.total : null,
     uncounted: asked.uncounted,
     narrowing: asked.narrowing,

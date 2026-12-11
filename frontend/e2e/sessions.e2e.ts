@@ -2218,6 +2218,31 @@ async function editForm(page: Page, id: string) {
   return form
 }
 
+test('Editar o pedido counts the films that pass, fewer with a genre (#1640)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const id = await openIdAsBruno({ attendees: ['bruno'], count: 3 })
+  await loginAsBruno(page)
+  await page.goto(`/sessoes/${id}/pedido`)
+  await expect(
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
+  ).toBeVisible()
+  const genero = await toStep(page, 'genero')
+  const line = page.getByText(/^(\d[\d.]* filmes? passam?|Nenhum filme passa)/)
+  const counted = async () => {
+    const said = (await line.textContent()) ?? ''
+    return Number(/^[\d.]+/.exec(said)?.[0].replaceAll('.', '') ?? 0)
+  }
+  await expect(line).toBeVisible()
+  const before = await counted()
+  expect(before).toBeGreaterThan(0)
+
+  await genero.getByRole('button', { name: /^Drama/ }).click()
+
+  await expect.poll(counted).toBeLessThan(before)
+})
+
 test('the Dono edits the request from the Session page and the Session is redone', async ({
   page,
 }, info) => {
