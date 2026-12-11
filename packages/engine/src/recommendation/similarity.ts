@@ -46,6 +46,7 @@ import { pySum } from '../compat/number.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
+import { noGenomeSql, noNeighbourRowSql } from './data-guards.ts'
 import { plotEmbeddingCosines } from './plot-embedding-similarity.ts'
 
 /** The similarity sources, by their `[similar.weight]` key. */
@@ -81,6 +82,9 @@ export interface Pair {
   readonly sources: Map<SimilaritySource, number>
   /** Tag in common → its weight and citation, for the explanation. */
   readonly themes: Map<string, Theme>
+  /** TMDB keyword in common → its weight and citation (#1404): shown only
+   * by its label (`mainThemes`). */
+  readonly keywords: Map<string, Theme>
   /** The reference's neighbour row, if the film is one. */
   neighbor: Neighbor | null
   /** The reference's TMDB recommendation row, if the film is one. */
@@ -92,6 +96,7 @@ export interface Pair {
 const newPair = (): Pair => ({
   sources: new Map(),
   themes: new Map(),
+  keywords: new Map(),
   neighbor: null,
   tmdbRecommendation: null,
   director: null,
@@ -119,14 +124,22 @@ export const pairValue = (
 }
 
 /** The heaviest tags in common: (tag, citation), at most `count`
- * (`Par.temas_principais`). */
+ * (`Par.temas_principais`). A TMDB keyword counts by its label, and one
+ * `keywordLabel` gives none for never shows (#1404). */
 export const mainThemes = (
   pair: Pair,
+  keywordLabel: (keyword: string) => string | undefined,
   count = 3,
-): ReadonlyArray<readonly [string, Cited]> =>
-  [...pair.themes]
+): ReadonlyArray<readonly [string, Cited]> => {
+  const themes = new Map(pair.themes)
+  for (const [keyword, theme] of pair.keywords) {
+    const label = keywordLabel(keyword)
+    if (label !== undefined) setTheme(themes, label, theme.weight, theme)
+  }
+  return [...themes]
     .sort((a, b) => compareTuple([-a[1].weight, a[0]], [-b[1].weight, b[0]]))
     .slice(0, count)
+}
 
 /** Ids as a JSON list, for `IN (SELECT value FROM json_each(?))`
  * (`lista_json`; membership only, so the order is free). */
@@ -149,44 +162,60 @@ const hasSomethingInCommon = (pair: Pair): boolean =>
   RECOMMENDATION_DATA.some((source) => (pair.sources.get(source) ?? 0) > 0) ||
   pair.director !== null
 
-/** The films of a list that have data in a source (`_COM_DADO`). */
-const WITH_DATA: ReadonlyArray<readonly [SimilaritySource, string]> = [
-  [
-    'genome',
-    `SELECT DISTINCT filme_id FROM genoma WHERE filme_id IN (SELECT value FROM json_each(?1))
+interface WithDataParams {
+  /** The films still without the source, as a JSON list. */
+  readonly missing: string
+  readonly reference: string
+  readonly model: Weights['model_tags']
+}
+
+const onlyMissing = ({ missing }: WithDataParams) => [missing]
+
+/** The films of a list that have data in a source (`_COM_DADO`), each
+ * query with its own parameters. */
+const WITH_DATA: ReadonlyArray<{
+  readonly source: SimilaritySource
+  readonly sql: string
+  readonly params: (of: WithDataParams) => ReadonlyArray<string | number>
+}> = [
+  {
+    source: 'genome',
+    sql: `SELECT DISTINCT filme_id FROM genoma WHERE filme_id IN (SELECT value FROM json_each(?1))
      UNION SELECT filme_id FROM tags_do_modelo WHERE confianca >= ?2 AND filme_id IN (SELECT value FROM json_each(?1))`,
-  ],
-  [
-    'movielens_tags',
-    'SELECT DISTINCT filme_id FROM tags_movielens WHERE filme_id IN (SELECT value FROM json_each(?))',
-  ],
-  [
-    'neighbors',
-    'SELECT DISTINCT filme_id FROM vizinhos WHERE filme_id IN (SELECT value FROM json_each(?))',
-  ],
-  [
-    'tmdb_keywords',
-    `SELECT DISTINCT filme_id FROM palavras_chave_tmdb k WHERE filme_id IN (SELECT value FROM json_each(?))
-       AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = k.filme_id)`,
-  ],
-  [
-    'tmdb_recommendations',
-    `SELECT DISTINCT r.recomendado_id AS filme_id
+    params: ({ missing, model }) => [missing, model.min_confidence],
+  },
+  {
+    source: 'movielens_tags',
+    sql: 'SELECT DISTINCT filme_id FROM tags_movielens WHERE filme_id IN (SELECT value FROM json_each(?))',
+    params: onlyMissing,
+  },
+  {
+    source: 'neighbors',
+    sql: 'SELECT DISTINCT filme_id FROM vizinhos WHERE filme_id IN (SELECT value FROM json_each(?))',
+    params: onlyMissing,
+  },
+  {
+    source: 'tmdb_keywords',
+    sql: `SELECT DISTINCT filme_id FROM palavras_chave_tmdb k WHERE filme_id IN (SELECT value FROM json_each(?))
+       AND ${noGenomeSql('k.filme_id')}`,
+    params: onlyMissing,
+  },
+  {
+    source: 'tmdb_recommendations',
+    sql: `SELECT DISTINCT r.recomendado_id AS filme_id
        FROM recomendacoes_tmdb r
       WHERE r.filme_id = ?1
-        AND NOT EXISTS (
-          SELECT 1 FROM vizinhos v
-           WHERE v.filme_id IN (r.filme_id, r.recomendado_id)
-              OR v.vizinho_id IN (r.filme_id, r.recomendado_id)
-        )
+        AND ${noNeighbourRowSql('r.filme_id', 'r.recomendado_id')}
         AND r.recomendado_id IN (SELECT value FROM json_each(?2))`,
-  ],
-  [
-    'people',
-    `SELECT filme_id FROM arestas WHERE predicado = 'diretor'
+    params: ({ missing, reference }) => [reference, missing],
+  },
+  {
+    source: 'people',
+    sql: `SELECT filme_id FROM arestas WHERE predicado = 'diretor'
        AND filme_id IN (SELECT value FROM json_each(?1))
      UNION SELECT filme_id FROM elenco_principal_imdb WHERE filme_id IN (SELECT value FROM json_each(?1))`,
-  ],
+    params: onlyMissing,
+  },
 ]
 
 /** Limits a query to some films: `AND <column> IN (...)` and its
@@ -245,46 +274,50 @@ export const measure = (
       ['people', yield* people(db, reference, limit, pairOf)],
     ])
     pairs.delete(reference)
+    // A film with nothing in common leaves; one whose plot is close enough
+    // comes back with what it had (the cast it shares, #1414).
+    const measured = pairs
     pairs = new Map([...pairs].filter(([, pair]) => hasSomethingInCommon(pair)))
-    const minCosine = config.plot_embedding_min_cosine
-    if (minCosine !== undefined)
-      for (const { id, cosine, bothHaveGenome } of yield* plotEmbeddingCosines(
-        db,
-        reference,
-        limit.ids,
-      )) {
-        const pair = cosine > minCosine ? pairOf(id) : pairs.get(id)
-        pair?.sources.set(
-          bothHaveGenome ? 'plot_embedding' : 'plot_embedding_without_genome',
-          cosine,
-        )
+    for (const { id, cosine, bothHaveGenome } of yield* plotEmbeddingCosines(
+      db,
+      reference,
+      limit.ids,
+    )) {
+      let pair = pairs.get(id)
+      if (!pair && cosine > config.plot_embedding_min_cosine) {
+        pair = measured.get(id) ?? newPair()
+        pairs.set(id, pair)
       }
-    for (const [source, sql] of WITH_DATA) {
+      pair?.sources.set(
+        bothHaveGenome ? 'plot_embedding' : 'plot_embedding_without_genome',
+        cosine,
+      )
+    }
+    for (const { source, sql, params } of WITH_DATA) {
       if (!present.get(source)) continue
-      const missing = [...pairs]
-        .filter(([, pair]) => !pair.sources.has(source))
-        .map(([filmId]) => filmId)
-      const params =
-        source === 'genome'
-          ? [jsonList(missing), model.min_confidence]
-          : source === 'tmdb_recommendations'
-            ? [reference, jsonList(missing)]
-            : [jsonList(missing)]
-      for (const row of yield* db.all(sql, ...params))
+      const missing = jsonList(
+        [...pairs]
+          .filter(([, pair]) => !pair.sources.has(source))
+          .map(([filmId]) => filmId),
+      )
+      for (const row of yield* db.all(
+        sql,
+        ...params({ missing, reference, model }),
+      ))
         pairs.get(text(row, 'filme_id'))?.sources.set(source, 0)
     }
     yield* genres(db, reference, pairs)
     return pairs
   })
 
-const setTheme = (
-  pair: Pair,
+function setTheme(
+  themes: Map<string, Theme>,
   tag: string,
   weight: number,
   cited: Cited,
-): void => {
-  if (weight > 0 && weight > (pair.themes.get(tag)?.weight ?? 0))
-    pair.themes.set(tag, { weight, ...cited })
+): void {
+  if (weight > 0 && weight > (themes.get(tag)?.weight ?? 0))
+    themes.set(tag, { weight, source: cited.source, date: cited.date })
 }
 
 const cited = (row: Row): Cited => ({
@@ -383,7 +416,7 @@ const genome = (
         (pair.sources.get('genome') ?? 0) + common / total,
       )
       if (num(row, 'modelo') === 0)
-        setTheme(pair, tag, common / total, cited(row))
+        setTheme(pair.themes, tag, common / total, cited(row))
     }
     return true
   })
@@ -474,7 +507,7 @@ const tags = (
       pair.sources.set('movielens_tags', product)
       for (const [row, w] of common.get(filmId) ?? []) {
         const tag = text(row, 'tag')
-        setTheme(pair, tag, valueOf(vector, tag) * w, cited(row))
+        setTheme(pair.themes, tag, valueOf(vector, tag) * w, cited(row))
       }
     }
     return true
@@ -496,7 +529,7 @@ const keywords = (
       `SELECT k.palavra, r.raridade, n.norma FROM palavras_chave_tmdb k
          JOIN palavras_tmdb_no_catalogo r ON r.palavra = k.palavra
          JOIN normas_palavras_tmdb n ON n.filme_id = k.filme_id
-        WHERE k.filme_id = ?1 AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = ?1)
+        WHERE k.filme_id = ?1 AND ${noGenomeSql('?1')}
         ORDER BY k.palavra`,
       reference,
     )
@@ -511,7 +544,7 @@ const keywords = (
       `SELECT k.filme_id, k.palavra, k.fonte, k.data, n.norma FROM palavras_chave_tmdb k
          JOIN normas_palavras_tmdb n ON n.filme_id = k.filme_id
         WHERE k.palavra IN (SELECT value FROM json_each(?))${limit.sql('k.filme_id')}
-          AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = k.filme_id)
+          AND ${noGenomeSql('k.filme_id')}
         ORDER BY k.filme_id, k.palavra`,
       jsonList(rarity.keys()),
       ...limit.params,
@@ -525,7 +558,7 @@ const keywords = (
         'tmdb_keywords',
         (pair.sources.get('tmdb_keywords') ?? 0) + w,
       )
-      setTheme(pair, keyword, w, cited(row))
+      setTheme(pair.keywords, keyword, w, cited(row))
     }
     return true
   })
@@ -603,11 +636,7 @@ const tmdbRecommendations = (
       `SELECT r.recomendado_id, r.posicao, r.fonte, r.data
          FROM recomendacoes_tmdb r
         WHERE r.filme_id = ?1
-          AND NOT EXISTS (
-            SELECT 1 FROM vizinhos v
-             WHERE v.filme_id IN (r.filme_id, r.recomendado_id)
-                OR v.vizinho_id IN (r.filme_id, r.recomendado_id)
-          )${limit.sql('r.recomendado_id')}
+          AND ${noNeighbourRowSql('r.filme_id', 'r.recomendado_id')}${limit.sql('r.recomendado_id')}
         ORDER BY r.posicao, r.recomendado_id`,
       reference,
       ...limit.params,

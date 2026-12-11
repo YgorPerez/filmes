@@ -1,7 +1,7 @@
 // The plot embeddings (#1412, ADR 0009): a local model writes one vector
 // per film outside the engine, `mergeEmbeddings` quantizes them to int8 per
 // dimension and pins the dump in the catalog, `update` keeps the pin and the
-// rebuild loads the `embeddings` table. The vectors are the fixture's tiny
+// rebuild loads the `vetores_do_enredo` table. The vectors are the fixture's tiny
 // fake file (`tests/fixture/embeddings/vectors.jsonl`, 4 dimensions): no
 // model runs in the tests.
 import { appendFileSync, cpSync, readFileSync } from 'node:fs'
@@ -97,7 +97,7 @@ test('the merged vectors are pinned, kept by update and loaded as int8 per dimen
   // left out.
   expect(
     await run.query(
-      'SELECT film_id, model, hex(vector) FROM embeddings ORDER BY film_id',
+      'SELECT filme_id, modelo, hex(vetor) FROM vetores_do_enredo ORDER BY filme_id',
     ),
   ).toEqual([
     [TWO_DAYS, MODEL, hex([64, 106, 79, 127])],
@@ -105,7 +105,9 @@ test('the merged vectors are pinned, kept by update and loaded as int8 per dimen
     [MATRIX, MODEL, hex([127, 0, 0, 0])],
   ])
   expect(
-    await run.query('SELECT model, dims, length(scales) FROM embedding_models'),
+    await run.query(
+      'SELECT modelo, dimensoes, length(escalas) FROM modelos_de_vetor',
+    ),
   ).toEqual([[MODEL, 4, 16]])
 })
 
@@ -124,7 +126,9 @@ test('a merge with the same model keeps the other films, and a new model replace
   expect(same).toMatchObject({ added: 1, total: 3, replaced: false })
   expect(other).toMatchObject({ added: 1, total: 1, replaced: true })
   expect(
-    await run.query('SELECT film_id, model, hex(vector) FROM embeddings'),
+    await run.query(
+      'SELECT filme_id, modelo, hex(vetor) FROM vetores_do_enredo',
+    ),
   ).toEqual([[MATRIX, 'fake/other', '0000007F']])
 })
 
@@ -152,7 +156,9 @@ test('without the dump, the rebuild goes on with no embeddings', async () => {
 
   await run.fixture.ok(rebuild, run.vars)
 
-  expect(await run.query('SELECT count(*) FROM embeddings')).toEqual([[0]])
+  expect(await run.query('SELECT count(*) FROM vetores_do_enredo')).toEqual([
+    [0],
+  ])
 })
 
 const SIGNAL = 'tt9141401'
@@ -230,4 +236,42 @@ test('the plot alone can match a recent film in a Parecido and open it from a se
     origin: 'similar',
     seedOf: MATRIX,
   })
+})
+
+test('a film that shares only cast with the reference keeps that cast when its plot matches', async () => {
+  const run = useEmbeddings()
+  const recordings = join(run.vars.FILMES_GRAVACOES, 'catalogo')
+  appendFileSync(
+    join(recordings, 'title.basics.tsv'),
+    `${SIGNAL}\tmovie\tSinal Perdido\tSinal Perdido\t0\t2025\t\\N\t100\tAction\n`,
+  )
+  appendFileSync(
+    join(recordings, 'title.ratings.tsv'),
+    `${SIGNAL}\t7.5\t1500\n`,
+  )
+  // Keanu Reeves, Matrix's first credit, is one of Sinal Perdido's three.
+  appendFileSync(
+    join(recordings, 'title.principals.tsv'),
+    `${SIGNAL}\t1\tnm0000206\tactor\t\\N\t["Kai"]\n`,
+  )
+  await run.fixture.ok(update(), run.vars)
+  await run.merge(MODEL, [
+    ...fakeVectors(),
+    { tconst: SIGNAL, text_hash: 'signal', vector: [0.9, 0, 0, 0.436] },
+  ])
+  await run.fixture.ok(rebuild, run.vars)
+
+  const out = await engineRecommendation(
+    run.fixture,
+    { attendees: ['teo'], similar: [MATRIX], since: 2024, count: 5 },
+    run.vars,
+  )
+
+  const line = out.films
+    .find((film) => film.id === SIGNAL)
+    ?.filmLines.find((line) => line.text.startsWith('parecido com'))
+  // The cosine of about 0.9 weighs 1.3, the genre Jaccard of 0.5 weighs 0.1
+  // and one actor of three weighs 0.1: 0.3 × (1.17 + 0.05 + 0.033) / 1.5.
+  // Losing the cast would count it as 0 and give about 0.244.
+  expect(line?.contribution).toBeCloseTo(0.2505, 3)
 })

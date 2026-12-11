@@ -2,7 +2,7 @@ import type {
   FilmPage,
   FilmPageViewer,
   FriendsWatched as FriendsWatchedData,
-  SeriesFilm,
+  RelatedFilm,
   WatchProviders,
 } from '@filmes/engine'
 import { useId } from 'react'
@@ -429,7 +429,7 @@ function RelatedFilms({
   films,
 }: {
   heading: string
-  films: ReadonlyArray<Omit<SeriesFilm, 'current'> & { current?: boolean }>
+  films: ReadonlyArray<RelatedFilm & { readonly current?: boolean }>
 }) {
   const id = useId()
   return (

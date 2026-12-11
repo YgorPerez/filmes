@@ -16,7 +16,7 @@
 // so `value ≈ int8 / 127 × scale`. Every film of the dump has the same
 // model: a merge with another model id replaces them all, and one with the
 // same model adds or replaces films, quantizing them again together. The
-// rebuild loads `embeddings` and `embedding_models` for the films of the
+// rebuild loads `vetores_do_enredo` and `modelos_de_vetor` for the films of the
 // Catálogo.
 
 import { createHash } from 'node:crypto'
@@ -400,13 +400,13 @@ export const loadEmbeddings = (
       ),
     )
     yield* db.run(
-      'INSERT INTO embedding_models (model, dims, scales) VALUES (?, ?, ?)',
+      'INSERT INTO modelos_de_vetor (modelo, dimensoes, escalas) VALUES (?, ?, ?)',
       parsed.model,
       parsed.dims,
       new Uint8Array(Float32Array.from(parsed.scales).buffer),
     )
     yield* db.runMany(
-      'INSERT INTO embeddings (film_id, model, vector) VALUES (?, ?, ?)',
+      'INSERT INTO vetores_do_enredo (filme_id, modelo, vetor) VALUES (?, ?, ?)',
       (function* () {
         for (const film of parsed.films)
           if (films.has(film.tconst))

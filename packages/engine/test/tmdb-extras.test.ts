@@ -13,6 +13,7 @@ import { expect, test } from 'vite-plus/test'
 import {
   consult,
   filmDetails,
+  filmPage,
   rebuild,
   recommend,
   update,
@@ -23,6 +24,7 @@ const RECORDED = join(ROOT, 'tests/fixture/gravacoes')
 const DUMP = 'tmdb-extras.jsonl.gz'
 const SCHINDLER = 'tt0108052'
 const MATRIX = 'tt0133093'
+const MISS_JERRY = 'tt0000009'
 
 /** What #1403 adds to an `extras-<id>` answer. */
 interface Similarity {
@@ -129,6 +131,20 @@ function useExtras(
     }),
   )
   writeFileSync(join(tmdb, 'extras-424.json'), extras('18', 'Lista'))
+  // The trilogy's films (#1408): Matrix, Miss Jerry (64003, in the Catálogo
+  // but below the Candidato floor) and one TMDB has no IMDb id for (64002).
+  writeFileSync(
+    join(tmdb, 'colecao-2344.json'),
+    JSON.stringify({
+      id: 2344,
+      name: 'Matrix - Coleção',
+      parts: [{ id: 603 }, { id: 64003 }, { id: 64002 }],
+    }),
+  )
+  writeFileSync(
+    join(tmdb, 'externos-64003.json'),
+    JSON.stringify({ id: 64003, imdb_id: MISS_JERRY }),
+  )
   const writeMatrix = (with_: Similarity | null) =>
     writeFileSync(
       join(tmdb, 'extras-603.json'),
@@ -204,7 +220,12 @@ test('update pins the TMDB extras of each Candidato TMDB knows', async () => {
       // In TMDB's order, by IMDb id; the film with none, and the one TMDB
       // does not know, are left out.
       recommendations: [SCHINDLER, 'tt9000601'],
-      collection: { id: 2344, name: 'Matrix - Coleção' },
+      // The collection's films by IMDb id, asked once (#1408).
+      collection: {
+        id: 2344,
+        name: 'Matrix - Coleção',
+        films: [MATRIX, MISS_JERRY],
+      },
       fetched_on: '2026-11-20',
     },
   ])
@@ -333,9 +354,27 @@ test("the rebuild loads each film's TMDB keywords, recommendations and collectio
   ).toEqual([[MATRIX, SCHINDLER, 1, 'TMDB']])
   expect(
     await run.query(
-      'SELECT filme_id, colecao_id, nome, fonte FROM colecoes_tmdb',
+      `SELECT filme_id, colecao_id, nome, fonte FROM colecoes_tmdb WHERE filme_id = '${MATRIX}'`,
     ),
   ).toEqual([[MATRIX, 2344, 'Matrix - Coleção', 'TMDB']])
+})
+
+test("the collection holds every film of the Catálogo TMDB puts in it, a Candidato's or not (#1408)", async () => {
+  const run = useExtras('16')
+  await run.built()
+
+  expect(
+    await run.query(
+      'SELECT filme_id, colecao_id, nome FROM colecoes_tmdb ORDER BY filme_id',
+    ),
+  ).toEqual([
+    [MISS_JERRY, 2344, 'Matrix - Coleção'],
+    [MATRIX, 2344, 'Matrix - Coleção'],
+  ])
+  const page = await run.fixture.ok(filmPage({ id: MATRIX }), run.vars)
+  expect(page.tmdbCollection?.films.map((film) => film.id)).toEqual([
+    MISS_JERRY,
+  ])
 })
 
 test('without the dump, the rebuild goes on', async () => {

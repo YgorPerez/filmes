@@ -8,12 +8,16 @@
 //      "backdrop": "https://...", "alternative_titles_br": [...],
 //      "keywords": [{"id": 4565, "name": "dystopia"}],
 //      "recommendations": ["tt0234215", ...],
-//      "collection": {"id": 2344, "name": "Matrix - Coleção"},
+//      "collection": {"id": 2344, "name": "Matrix - Coleção",
+//                     "films": ["tt0133093", "tt0234215", ...]},
 //      "fetched_on": "2026-11-20"}
 //
 // The recommendations are tconsts in TMDB's order (#1403): a TMDB id a
 // Candidato's /find gave is that Candidato, any other is asked of its
-// `external_ids`, and a film with no IMDb id is left out. A cached answer
+// `external_ids`, and a film with no IMDb id is left out. The collection's
+// films are the same (#1408): `/collection/<id>` is asked once per
+// collection, and its parts go to tconsts by that mapping, so a sequel of
+// the Catálogo below the Candidato floor is in the collection too. A cached answer
 // from before #1403 (no keywords) is asked again, and `update` says how
 // many were.
 //
@@ -64,12 +68,18 @@ interface ExtrasLine {
   readonly keywords: ReadonlyArray<TmdbKeyword>
   /** tconsts, in TMDB's order. */
   readonly recommendations: ReadonlyArray<string>
-  readonly collection: TmdbCollection | null
+  readonly collection: CollectionLine | null
   readonly fetched_on: string
 }
 
+/** A collection in the dump: its films as tconsts, in TMDB's order; a dump
+ * from before #1408 has none, and its film alone joins the collection. */
+interface CollectionLine extends TmdbCollection {
+  readonly films?: ReadonlyArray<string>
+}
+
 /** What the Ficha técnica reads of the extras (#563). */
-export type FichaExtras = Pick<
+export type FilmDetailsExtras = Pick<
   Extras,
   'cast' | 'certificationBr' | 'backdrop' | 'alternativeTitlesBr'
 >
@@ -78,6 +88,7 @@ const lineOf = (
   tconst: string,
   extras: Extras,
   recommendations: ReadonlyArray<string>,
+  collection: CollectionLine | null,
   today: string,
 ): ExtrasLine => ({
   tconst,
@@ -92,11 +103,11 @@ const lineOf = (
   alternative_titles_br: extras.alternativeTitlesBr,
   keywords: extras.keywords,
   recommendations,
-  collection: extras.collection,
+  collection,
   fetched_on: today,
 })
 
-const extrasOf = (line: ExtrasLine): FichaExtras => ({
+const extrasOf = (line: ExtrasLine): FilmDetailsExtras => ({
   cast: line.cast.map((actor) => ({
     tmdbId: actor.tmdb_id,
     name: actor.name,
@@ -115,17 +126,36 @@ export interface PrefetchedExtras {
   readonly refreshed: number
 }
 
-/** The tconst of each recommended TMDB id: the Candidatos' own, then
- * `external_ids` for the rest, 8 at a time. */
-const recommendedTconsts = (found: ReadonlyArray<readonly [string, Extras]>) =>
+/** The films of each collection of the Candidatos (#1408), as TMDB ids,
+ * asked once per collection, 8 at a time. */
+const collectionParts = (found: ReadonlyArray<readonly [string, Extras]>) =>
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb
+    const ids = [
+      ...new Set(found.flatMap(([, extras]) => extras.collection?.id ?? [])),
+    ]
+    const parts = yield* Effect.forEach(
+      ids,
+      (id) =>
+        Effect.map(tmdb.collectionParts(id), (films) => [id, films] as const),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )
+    return new Map(parts)
+  })
+
+/** The tconst of each TMDB id the extras name (the recommendations, the
+ * collections' films): the Candidatos' own, then `external_ids` for the
+ * rest, 8 at a time. */
+const tconstsOfTmdbIds = (
+  found: ReadonlyArray<readonly [string, Extras]>,
+  named: Iterable<number>,
+) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
     const tconsts = new Map<number, string | undefined>(
       found.map(([tconst, extras]) => [extras.tmdbId, tconst]),
     )
-    const others = [
-      ...new Set(found.flatMap(([, extras]) => extras.recommendations)),
-    ].filter((id) => !tconsts.has(id))
+    const others = [...new Set(named)].filter((id) => !tconsts.has(id))
     yield* Effect.forEach(
       others,
       (id) =>
@@ -170,10 +200,27 @@ export const prefetchTmdbExtras = (
       { concurrency: ON_DEMAND_CONCURRENCY },
     )
     const found = asked.filter((entry) => entry !== null)
-    const tconstsOf = yield* recommendedTconsts(found)
+    const parts = yield* collectionParts(found)
+    const tconstsOf = yield* tconstsOfTmdbIds(found, [
+      ...found.flatMap(([, extras]) => extras.recommendations),
+      ...[...parts.values()].flatMap((films) => films ?? []),
+    ])
+    const collectionOf = (extras: Extras): CollectionLine | null => {
+      if (extras.collection === null) return null
+      const films = parts.get(extras.collection.id)
+      return films == null
+        ? extras.collection
+        : { ...extras.collection, films: tconstsOf(films) }
+    }
     const text = found
       .map(([tconst, extras]) =>
-        lineOf(tconst, extras, tconstsOf(extras.recommendations), today),
+        lineOf(
+          tconst,
+          extras,
+          tconstsOf(extras.recommendations),
+          collectionOf(extras),
+          today,
+        ),
       )
       .map((line) => `${JSON.stringify(line)}\n`)
       .join('')
@@ -257,7 +304,9 @@ const insertFact = (
 }
 
 /** The similarity data of #1403: the keywords, the recommendations in the
- * Catálogo at their place in TMDB's list, and the collection. */
+ * Catálogo at their place in TMDB's list, and the collection, with each of
+ * its films in the Catálogo (#1408); a film in two lines' collections stays
+ * in the first. */
 const loadSimilarity = (
   db: Connection,
   films: ReadonlySet<string>,
@@ -282,14 +331,17 @@ const loadSimilarity = (
           [line.tconst, film, index + 1],
           day,
         )
-    if (line.collection !== null)
-      yield* insertFact(
-        db,
-        'colecoes_tmdb',
-        ['filme_id', 'colecao_id', 'nome'],
-        [line.tconst, line.collection.id, line.collection.name],
-        day,
-      )
+    const { collection } = line
+    if (collection !== null)
+      for (const film of new Set([line.tconst, ...(collection.films ?? [])]))
+        if (films.has(film))
+          yield* insertFact(
+            db,
+            'colecoes_tmdb',
+            ['filme_id', 'colecao_id', 'nome'],
+            [film, collection.id, collection.name],
+            day,
+          )
   })
 
 /** Loads the pinned dump for the films of the Catálogo. Without the dump,
@@ -330,11 +382,11 @@ export const loadTmdbExtras = (
 export const storedExtras = (
   db: Connection,
   film: string,
-): Effect.Effect<FichaExtras | undefined, SqliteError> =>
+): Effect.Effect<FilmDetailsExtras | undefined, SqliteError> =>
   Effect.map(
     db.get('SELECT json FROM tmdb_extras WHERE filme_id = ?', film),
     (row) =>
       row === undefined
         ? undefined
-        : (JSON.parse(text(row, 'json')) as FichaExtras),
+        : (JSON.parse(text(row, 'json')) as FilmDetailsExtras),
   )

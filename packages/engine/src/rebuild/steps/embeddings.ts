@@ -1,5 +1,5 @@
 // `21_vetores_do_enredo` (#1412): the plot embeddings `pnpm embeddings
-// merge` pinned go into `embeddings`, for the films of the Catálogo. A
+// merge` pinned go into `vetores_do_enredo`, for the films of the Catálogo. A
 // catalog of ready tables (the fixture's) has no dumps and skips it.
 
 import { Effect } from 'effect'

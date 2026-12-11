@@ -142,6 +142,7 @@ export {
   type StatementKind,
   type FilmPerson,
   type FilmSeries,
+  type RelatedFilm,
   type SeriesFilm,
   type ViewerFact,
 } from './catalog/film-page.ts'

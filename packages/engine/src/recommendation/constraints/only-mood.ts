@@ -16,6 +16,7 @@ import {
   MOVIELENS_TAG_MIN_USERS,
 } from '../../evidence/ruler.ts'
 import { searchKey } from '../../catalog/search-key.ts'
+import { noGenomeSql } from '../data-guards.ts'
 import { Run } from '../../runtime/Run.ts'
 import type { Weights } from '../../runtime/Weights.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
@@ -49,7 +50,7 @@ const keywordQuery = (
 ): Query => {
   const keys = [...new Set(tags.map(searchKey))]
   return [
-    `SELECT filme_id FROM palavras_chave_tmdb k WHERE palavra IN (SELECT palavra FROM palavras_tmdb_no_catalogo WHERE chave IN (${marks(keys)}))${among} AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = k.filme_id)`,
+    `SELECT filme_id FROM palavras_chave_tmdb k WHERE palavra IN (SELECT palavra FROM palavras_tmdb_no_catalogo WHERE chave IN (${marks(keys)}))${among} AND ${noGenomeSql('k.filme_id')}`,
     [...keys, ...params],
   ]
 }

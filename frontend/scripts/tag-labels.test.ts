@@ -124,6 +124,25 @@ it('covers the TMDB keywords, a keyword with the name of a labelled tag needing 
   expect(JSON.parse(printed.at(-1)!)).toEqual({ tags: 4, missing: [] })
 })
 
+it('needs the exact spelling of a genome tag, which the Ficha técnica reads, while a keyword is covered by its name', async () => {
+  const { config, run, printed } = setUp(true)
+  writeFileSync(
+    join(config, 'tag_labels.toml'),
+    '["dark-comedy"]\nlabel = "humor negro"\n',
+  )
+
+  expect(await run(['list'])).toBe(0)
+
+  // The keyword "dark-comedy" has its entry; the genome's "dark comedy"
+  // still needs one of its own.
+  expect(JSON.parse(printed.at(-1)!)).toEqual([
+    'dark comedy',
+    'good',
+    'heist',
+    'time travel',
+  ])
+})
+
 it('refuses a line the rubric does not allow, and keeps an existing label', async () => {
   const { root, config, run, printed } = setUp()
   const batch = join(root, 'chunk001.jsonl')

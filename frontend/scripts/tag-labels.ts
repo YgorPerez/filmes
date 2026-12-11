@@ -10,10 +10,11 @@
 // Candidatos a screen shows today, so a new dump or a longer list of own
 // tags needs no new batch. It covers every TMDB keyword of a Candidato too
 // (#1404, `palavras_chave_tmdb`): a database built without the dump of the
-// TMDB extras has none, and the check passes over them. An entry covers a
-// tag by the search key of its name, as the tag vocabulary joins them: the
-// keyword "feel good" needs nothing once "feel-good" has a label. Only tag
-// names and labels go into git.
+// TMDB extras has none, and the check passes over them. A genome tag needs
+// an entry under its exact name, which the Ficha técnica reads; a keyword is
+// covered by the search key of its name, as the tag vocabulary joins them:
+// "feel good" needs nothing once "feel-good" has a label. Only tag names
+// and labels go into git.
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -42,10 +43,16 @@ const HEADER = `# Rótulos em português das tags do Tag Genome (#560): \`label\
 
 type Entry = { readonly label: string } | { readonly hidden: true }
 
-/** Every tag of the genome, then every TMDB keyword whose name is no
- * genome tag's, each name once by its search key, in order. A database
- * with no keyword table (built before #1403) has no keywords. */
-function tagsToLabel(database: string): string[] {
+/** The names to label: every tag of the genome, and every TMDB keyword
+ * whose name is no genome tag's, each keyword once by its search key, in
+ * order. A database with no keyword table (built before #1403) has no
+ * keywords. */
+interface TagsToLabel {
+  readonly genome: readonly string[]
+  readonly keywords: readonly string[]
+}
+
+function tagsToLabel(database: string): TagsToLabel {
   const db = new DatabaseSync(database, { readOnly: true })
   try {
     const names = (sql: string) =>
@@ -65,15 +72,16 @@ function tagsToLabel(database: string): string[] {
           'SELECT DISTINCT palavra AS tag FROM palavras_chave_tmdb ORDER BY palavra',
         )
       : []
-    const seen = new Set<string>()
-    return [...genome, ...keywords]
-      .filter((tag) => {
+    const seen = new Set(genome.map(searchKey))
+    return {
+      genome,
+      keywords: keywords.filter((tag) => {
         const key = searchKey(tag)
         if (seen.has(key)) return false
         seen.add(key)
         return true
-      })
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      }),
+    }
   } finally {
     db.close()
   }
@@ -168,23 +176,27 @@ function runCommand(
     file,
     print,
   }: {
-    tags: string[]
+    tags: TagsToLabel
     all: ReturnType<typeof entries>
     file: string
     print: (text: string) => void
   },
 ): number {
   const covered = new Set([...all.keys()].map(searchKey))
-  const missing = tags.filter((tag) => !covered.has(searchKey(tag)))
+  const missing = [
+    ...tags.genome.filter((tag) => !all.has(tag)),
+    ...tags.keywords.filter((tag) => !covered.has(searchKey(tag))),
+  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const names = [...tags.genome, ...tags.keywords]
   if (command === 'list') {
     print(JSON.stringify(missing))
     return 0
   }
   if (command === 'check') {
-    print(JSON.stringify({ tags: tags.length, missing }))
+    print(JSON.stringify({ tags: names.length, missing }))
     return missing.length > 0 ? 1 : 0
   }
-  const merged = merge(files, file, all, new Set(tags))
+  const merged = merge(files, file, all, new Set(names))
   print(JSON.stringify(merged))
   return merged.invalid.length > 0 ? 1 : 0
 }

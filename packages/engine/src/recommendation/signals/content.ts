@@ -62,6 +62,7 @@ import {
   listText,
   ownScaleText,
   seedText,
+  TMDB_COLLECTION_WORDING,
   type PluralWording,
 } from '../../evidence/wording.ts'
 import { engineError } from '../../runtime/EngineError.ts'
@@ -457,7 +458,7 @@ export const content: Signal = {
           yield* collectionEvidence(
             {
               ...path,
-              wording: { seed: 'da mesma coleção {}', node: 'da coleção {}' },
+              wording: TMDB_COLLECTION_WORDING,
             },
             { out, seeds },
           )

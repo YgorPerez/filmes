@@ -58,6 +58,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { displayTitleSql } from './title.ts'
 import { genreLabels } from './genre-label.ts'
+import { keywordLabels } from './tag-labels.ts'
 import { listText } from '../evidence/wording.ts'
 
 export interface FilmPageRequest {
@@ -73,7 +74,8 @@ export interface FilmPerson {
   readonly name: string
 }
 
-interface RelatedFilm {
+/** A film the page lists: of a film series or of a TMDB collection. */
+export interface RelatedFilm {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -379,6 +381,7 @@ const roundOf = (
       scales,
       // A genre's words as a Session says them (#1086): never in English.
       genreLabel: yield* genreLabels,
+      keywordLabel: yield* keywordLabels,
     }
   })
 
