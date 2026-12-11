@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
   answer,
+  asking,
   begin,
   dealt,
   skip,
   startTurns,
+  loading,
   undo,
   unfinished,
   type Deal,
@@ -50,10 +52,16 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
     )
     expect(first.screen).toBe('cards')
     const played = play(first, ['yes', 'no', 'yes'])
+    // The hand-off to the next one shows at once, while her deck is asked
+    // (#1584).
     expect(played.turns).toMatchObject({
-      screen: 'deal',
+      screen: 'handoff',
+      person: 'iara',
+      deck: [],
+      waiting: true,
       ask: { after: 'bruno', again: false },
     })
+    expect(asking(played.turns)).toBe(true)
     expect(played.posts).toEqual([
       {
         person: 'bruno',
@@ -66,7 +74,61 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
       },
     ])
     const next = dealt(played.turns, deal('iara', [f('tt1', ['bruno'])]))
-    expect(next).toMatchObject({ screen: 'handoff', person: 'iara' })
+    expect(next).toMatchObject({
+      screen: 'handoff',
+      person: 'iara',
+      waiting: false,
+    })
+    expect(asking(next)).toBe(false)
+  })
+
+  it('after a turn, the hand-off never waits: Começar with her cards ready, or loading until they come (#1584)', () => {
+    const first = dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')]))
+    const handoff = play(first, ['yes']).turns
+    expect(handoff).toMatchObject({ screen: 'handoff', person: 'iara' })
+    // Her cards came while the phone changed hands.
+    const ready = begin(dealt(handoff, deal('iara', [f('tt1', ['bruno'])])))
+    expect(ready).toMatchObject({ screen: 'cards', deck: [{ id: 'tt1' }] })
+    expect(loading(ready)).toBe(false)
+    // She tapped Começar first: her cards load, then show.
+    const early = begin(handoff)
+    expect(early.screen).toBe('cards')
+    expect(loading(early)).toBe(true)
+    expect(answer(early, 'yes').post).toBeNull()
+    const came = dealt(early, deal('iara', [f('tt1', ['bruno'])]))
+    expect(came).toMatchObject({ screen: 'cards', person: 'iara' })
+    expect(loading(came)).toBe(false)
+  })
+
+  it('the server skipped the one the hand-off named: it names whoever was dealt (#1584)', () => {
+    const three = ['bruno', 'iara', 'quim']
+    const first = dealt(startTurns(three), deal('bruno', [f('tt1')]))
+    const handoff = play(first, ['yes']).turns
+    expect(handoff.person).toBe('iara')
+    const early = begin(handoff)
+    expect(dealt(early, deal('quim', [f('tt1', ['bruno'])]))).toMatchObject({
+      screen: 'handoff',
+      person: 'quim',
+    })
+  })
+
+  it('a turn that ends on a film already chosen goes to the match (#1584)', () => {
+    const first = dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')]))
+    const handoff = play(first, ['yes']).turns
+    expect(dealt(handoff, deal(null, [], { tonight: f('tt1') }))).toMatchObject(
+      { screen: 'match', confirmed: true, waiting: false },
+    )
+  })
+
+  it('the first turn has the hand-off unless it is the Dono’s who holds the phone (#1584)', () => {
+    // The server puts the Dono first: she has nothing left, Iara starts.
+    expect(dealt(startTurns(PEOPLE), deal('iara', [f('tt1')]))).toMatchObject({
+      screen: 'handoff',
+      person: 'iara',
+    })
+    expect(dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')])).screen).toBe(
+      'cards',
+    )
   })
 
   it('her sim on a film every other one here said sim to is the match', () => {
@@ -96,8 +158,12 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
     const turns = dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')]))
     const played = play(turns, ['no'])
     expect(played.turns.ask).toEqual({ after: 'bruno', again: true })
+    // Her cards, loading: she still holds the phone.
+    expect(played.turns).toMatchObject({ screen: 'cards', person: 'bruno' })
+    expect(loading(played.turns)).toBe(true)
     const again = dealt(played.turns, deal('bruno', [f('tt5')]))
     expect(again).toMatchObject({ screen: 'cards', again: true })
+    expect(loading(again)).toBe(false)
   })
 
   it('skips who is not here and asks for the next one', () => {
@@ -106,7 +172,9 @@ describe('the same-phone swipe’s turns (#1482, #1530)', () => {
       deal('iara', [f('tt1')]),
     )
     expect(skip(handoff)).toMatchObject({
-      screen: 'deal',
+      screen: 'handoff',
+      person: 'bruno',
+      waiting: true,
       away: ['iara'],
       ask: { after: 'iara', again: false },
     })
