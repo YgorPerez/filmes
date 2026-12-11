@@ -1796,7 +1796,8 @@ function VoteResults({
       <LinkFilmList
         films={deck.films}
         left={deck.left}
-        arrived={unvoted < deck.films.length}
+        // Tonight's film is set: nothing on the list is "novo" (#1587).
+        arrived={unvoted < deck.films.length && !deck.closed}
       />
       {sent && deck.stale && deck.stale.length > 0 && (
         <p className="text-caption text-fg-2">{VOTES.stale(deck.stale)}</p>
@@ -2038,7 +2039,9 @@ export function VoteScreen({
         </h1>
         {/* Under "Votos enviados", the same one line the link's list
             opens with on her return (#1355, #1457). */}
-        {screen === 'results' && (
+        {/* Tonight's film closed the Votos: the list no longer moves
+            (#1587). */}
+        {screen === 'results' && !deck?.closed && (
           <p className="max-w-[60ch] text-pretty text-fg-2">{VOTES.after}</p>
         )}
         {/* Her next round, right after the one she sent (#1530). */}
