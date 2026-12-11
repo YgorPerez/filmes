@@ -16,4 +16,9 @@ export const ADJUST = {
   },
   /** The people's group. */
   people: 'Com um diretor ou ator?',
+  /** The services' group, under Só o que temos (#1645): not the step's
+   * question again. */
+  services: 'Só nestes serviços',
+  /** Over groups whose chips only mark and unmark. */
+  includeHint: 'Um toque marca, outro desmarca.',
 } as const

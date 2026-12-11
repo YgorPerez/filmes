@@ -36,12 +36,11 @@ export const REQUEST_STEPS = {
     },
     clima: {
       title: 'Qual o clima de hoje?',
-      lead: 'Puxa a lista para esse lado; não tira filme.',
       line: 'Clima',
     },
+    /** Its lead is Só o que temos's, under that choice (#1645). */
     onde: {
       title: 'Onde vocês vão assistir?',
-      lead: 'Só entram os filmes que esses serviços têm.',
       line: 'Onde',
     },
     genero: {
@@ -87,6 +86,20 @@ export const REQUEST_STEPS = {
   },
   /** The Clima step's one list and its switch (#1580). */
   clima: {
+    /** The step's lead, by what the Climas do now (#1645): a puxa only
+     * orders; Só esses climas and nada de take films out. */
+    lead: (sides: Readonly<Record<string, 'include' | 'exclude'>> = {}) => {
+      const said = Object.values(sides)
+      const only = said.includes('include')
+      const none = said.includes('exclude')
+      if (only)
+        return none
+          ? 'Fica só o filme desses climas, e sai o do "nada de".'
+          : 'Fica só o filme desses climas; os outros saem.'
+      return none
+        ? 'Puxa a lista para esse lado; o "nada de" tira o filme.'
+        : 'Puxa a lista para esse lado; não tira filme.'
+    },
     chips: 'Climas',
     hint: 'Um toque puxa, outro é nada de, três voltam ao normal.',
     stateOf: (mood: string, state: 'include' | 'exclude') =>

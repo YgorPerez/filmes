@@ -91,23 +91,22 @@ export function AdjustSection({
 }
 
 /** The groups as the steps name them: the Climas said as the Session's
- * (#1040), and the people as "Com um diretor ou ator?". */
+ * (#1040), the people as "Com um diretor ou ator?", and the services,
+ * under Só o que temos, marked or not (#1645). */
 function namedGroups(
   groups: readonly FilterGroup[],
   picked: readonly string[],
 ): FilterGroup[] {
-  return groups.map((group) =>
-    group.id === 'moods'
-      ? {
-          ...group,
-          title: LIST_FILTERS.sessionMoods,
-          hint: LIST_FILTERS.sessionMoodsHint(picked),
-          stateLabel: LIST_FILTERS.sessionMoodOf,
-        }
-      : group.id === 'people'
-        ? { ...group, title: ADJUST.people }
-        : group,
-  )
+  const named: Readonly<Record<string, Partial<FilterGroup>>> = {
+    moods: {
+      title: LIST_FILTERS.sessionMoods,
+      hint: LIST_FILTERS.sessionMoodsHint(picked),
+      stateLabel: LIST_FILTERS.sessionMoodOf,
+    },
+    people: { title: ADJUST.people },
+    services: { title: ADJUST.services, includeOnly: true },
+  }
+  return groups.map((group) => ({ ...group, ...named[group.id] }))
 }
 
 export type RequestFiltersProps = {
@@ -174,7 +173,11 @@ export function useRequestFilters({
       {(live || !lists) && <Hidden state={state} />}
     </div>
   )
-  return { state, all, apply, clear, learn, live, fields }
+  // The services' group has values to show (#1645).
+  const services = all.some(
+    (group) => group.id === 'services' && group.options.length > 0,
+  )
+  return { state, all, apply, clear, learn, live, fields, services }
 }
 
 export type RequestFilters = ReturnType<typeof useRequestFilters>
@@ -198,7 +201,11 @@ export function FilterGroups({
     )
   return (
     <div className="flex flex-col">
-      <p className="mb-2 text-caption text-fg-2">{FILTER_SHEET.hint}</p>
+      <p className="mb-2 text-caption text-fg-2">
+        {groups.every((group) => group.includeOnly)
+          ? ADJUST.includeHint
+          : FILTER_SHEET.hint}
+      </p>
       {groups.map((group) => (
         <FilterGroupSection
           key={group.id}
