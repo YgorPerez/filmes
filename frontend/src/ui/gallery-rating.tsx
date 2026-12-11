@@ -413,18 +413,21 @@ const progressOf = (view: Page, given: number) =>
 
 /** Whose taste, for another Pessoa (her own page is just "Dar notas",
  * #1558), and the count of her Notas while nothing waits for Pronto:
- * with a draft, the count goes into the bar at the foot. */
+ * with a draft, the count goes into the bar at the foot. Its line keeps
+ * its room, hidden: with the grid in the first screen (#1596) the page
+ * sits at its top, where scroll anchoring cannot hold the poster she just
+ * graded in place (#968). */
 function Whose({ view, drafting }: { view: Page; drafting: boolean }) {
   const as = GALLERY_RATING.as(view.name, view.self)
-  if (as === null && drafting) return null
   return (
     <div className="flex min-w-0 flex-col">
       {as !== null && <p className="text-title-m">{as}</p>}
-      {!drafting && (
-        <p className="text-body-m text-fg-2 tabular-nums">
-          {progressOf(view, 0)}
-        </p>
-      )}
+      <p
+        className={`text-body-m text-fg-2 tabular-nums ${drafting ? 'invisible' : ''}`}
+        aria-hidden={drafting || undefined}
+      >
+        {drafting ? '\u00a0' : progressOf(view, 0)}
+      </p>
     </div>
   )
 }
