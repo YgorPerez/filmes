@@ -9,6 +9,7 @@ import { ERA } from './dj-panel.fixture'
 import userEvent from '@testing-library/user-event'
 import { NewSession } from './new-session'
 import { OFFERED } from './only-ours.fixture'
+import { PROGRAMS } from './programs.copy'
 import { SESSIONS } from './sessions.copy'
 import { STEPS } from './request-step-lines'
 import { REQUEST_STEPS } from './request-steps.copy'
@@ -33,7 +34,9 @@ describe('the twelve steps (#1531)', () => {
     const lines = screen
       .getAllByRole('button', { name: /\. Mudar$/ })
       .map((b) => b.getAttribute('aria-label') ?? '')
-    expect(lines.map((line) => line.split(':')[0])).toEqual(titles())
+    expect(lines.map((line) => line.split(':')[0]).toSorted()).toEqual(
+      titles().toSorted(),
+    )
     expect(lines.find((line) => line.startsWith('Grupo:'))).toBe(
       `Grupo: lista de 3 · ${ADJUST.rules.de}. Mudar`,
     )
@@ -43,6 +46,40 @@ describe('the twelve steps (#1531)', () => {
     expect(lines.find((line) => line.startsWith('Limites:'))).toMatch(
       /nada lento/,
     )
+  })
+
+  it('leads with the steps she set, folds the rest in one line, and has Salvar como Programa above them (#1593)', () => {
+    showDraft(
+      { fields: { attendees: ['bruno'], moods: ['leve'] }, reading: null },
+      undefined,
+      'resumo',
+    )
+    const step = document.getElementById('passo-resumo') as HTMLElement
+    const lines = within(step)
+      .getAllByRole('button', { name: /\. Mudar$/ })
+      .map((b) => b.getAttribute('aria-label') ?? '')
+    const set = lines.filter((line) => !line.endsWith(': Tanto faz. Mudar'))
+    // Quem, Tipo, Clima and the Limites (Só filmes que ninguém viu, on by
+    // default) say something: they come first.
+    expect(set.map((line) => line.split(':')[0])).toEqual([
+      'Quem',
+      'Tipo',
+      'Clima',
+      'Limites',
+    ])
+    expect(lines.slice(0, set.length)).toEqual(set)
+    const fold = within(step)
+      .getByText(REQUEST_STEPS.summary.more(STEPS.length - 4))
+      .closest('details') as HTMLElement
+    expect(fold.hasAttribute('open')).toBe(false)
+    expect(
+      within(fold).getAllByRole('button', { name: /: Tanto faz\. Mudar$/ }),
+    ).toHaveLength(STEPS.length - 4)
+    // Salvar como Programa between the steps set and the fold.
+    const save = within(step).getByText(PROGRAMS.save.summary)
+    expect(
+      save.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('comes back on the step of a refusal’s field', () => {
