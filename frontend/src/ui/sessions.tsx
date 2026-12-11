@@ -670,12 +670,12 @@ function PanelRow({
     <li>
       {edit === null ? (
         <p className={`${MENU_ROW} cursor-default hover:bg-transparent`}>
-          <Icon name="tools" />
+          <Icon name="sliders" />
           {text}
         </p>
       ) : (
         <a href={edit} className={MENU_ROW}>
-          <Icon name="tools" />
+          <Icon name="sliders" />
           {text}
         </a>
       )}

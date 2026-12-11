@@ -47,7 +47,7 @@ const posters = (canvas: HTMLElement) =>
   )
 
 /** A Pessoa with no Nota: the whole way to the ruler's 20 ahead, and
- * "Traga o gosto de Alex" above the grid (#1538). */
+ * the folded "Trazer de outro site" above the grid (#1538, #1596). */
 export const EmptyPessoa: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -57,10 +57,9 @@ export const EmptyPessoa: Story = {
     ).toBeVisible()
     // No bar with nothing to save (#1558).
     await expect(page.queryByRole('button', { name: 'Pronto' })).toBeNull()
-    // No Nota and no import: every import source first (#1538).
-    await expect(
-      page.getByRole('heading', { name: 'Traga o gosto de Alex' }),
-    ).toBeVisible()
+    // No Nota and no import: the import sources, folded in one line
+    // (#1538, #1596).
+    await expect(page.getByText('Trazer de outro site')).toBeVisible()
   },
 }
 
@@ -176,16 +175,14 @@ export const OtherDono: Story = {
   },
 }
 
-/** A Pessoa with no birth year (#1222, #1278): the ask is open above the
- * grid, with her page's year field, which comes back here at her age;
- * "Alex não é criança" shuts it. */
+/** A Pessoa with no birth year (#1222, #1278): the ask is one folded
+ * line above the grid (#1596), which opens on her page's year field,
+ * which comes back here at her age; "Alex não é criança" shuts it. */
 export const AsksAge: Story = {
   args: { view: { ...ALEX, askAge: true } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(
-      page.getByRole('heading', { name: 'Alex é criança?' }),
-    ).toBeVisible()
+    await userEvent.click(page.getByText('Alex é criança?'))
     const form = page.getByRole('form', { name: 'Idade' })
     await expect(
       within(form).getByLabelText(/^Ano em que nasceu/),
@@ -196,9 +193,7 @@ export const AsksAge: Story = {
     await userEvent.click(
       page.getByRole('button', { name: 'Alex não é criança' }),
     )
-    await expect(
-      page.queryByRole('heading', { name: 'Alex é criança?' }),
-    ).toBeNull()
+    await expect(page.queryByText('Alex é criança?')).toBeNull()
     window.localStorage.removeItem('filmes-avaliar-nao-crianca:alex')
   },
 }

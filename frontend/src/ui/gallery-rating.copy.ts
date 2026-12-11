@@ -29,6 +29,9 @@ export const GALLERY_RATING = {
       : `Mais ${notes(needed - rated)} e a gente começa a acertar`) +
     (waiting > 0 ? `. ${notes(waiting)} esperando o Pronto` : ''),
   strip: (title: string) => `Nota de ${title}`,
+  /** Before the film's title in the strip's heading, for the screen
+   * reader: the dialog's name is the heading, "Nota de <título>" (#1600). */
+  stripLead: 'Nota de',
   ratingOf: (n: number) => `Nota ${n}`,
   /** A cover's own form, without the script, when the Dono rates for
    * another Pessoa (#1280). */
