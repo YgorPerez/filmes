@@ -96,7 +96,9 @@ const marksAndWhatSheSet = async (canvasElement: HTMLElement) => {
       'Elenco não conta para você: sua nota em 1 filme com Helena Prado no elenco não pesa na escolha dos outros.',
     ),
   ).toBeTruthy()
-  await expect(screen.queryByText(/^Roteiro/u)).toBeNull()
+  // The Roteiro shelf heading stays: look for the line only in her part.
+  const yours = within(screen.getByRole('region', { name: NAME_PAGE.you }))
+  await expect(yours.queryByText(/^Roteiro/u)).toBeNull()
   await expect(
     screen.getByRole('link', { name: NAME_PAGE.changeLinks }),
   ).toHaveAttribute('href', '/meu-gosto/como-escolhe')
