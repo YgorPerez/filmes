@@ -50,6 +50,7 @@ import { Route as ListaExcluirRouteImport } from './routes/lista/excluir'
 import { Route as ListaSalvarRouteImport } from './routes/lista/salvar'
 import { Route as MeusDadosRestaurarRouteImport } from './routes/meus-dados/restaurar'
 import { Route as ModeracaoAcaoRouteImport } from './routes/moderacao/acao'
+import { Route as NomeIdRouteImport } from './routes/nome/$id'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
 import { Route as NotasEnviarRouteImport } from './routes/notas/enviar'
 import { Route as OperacoesAcaoRouteImport } from './routes/operacoes/acao'
@@ -88,7 +89,6 @@ import { Route as OwnerMeuGostoFilaRouteImport } from './routes/_owner/meu-gosto
 import { Route as OwnerMeuGostoImportarRouteImport } from './routes/_owner/meu-gosto/importar'
 import { Route as OwnerMeuGostoLevarRouteImport } from './routes/_owner/meu-gosto/levar'
 import { Route as OwnerMeuGostoNotasRouteImport } from './routes/_owner/meu-gosto/notas'
-import { Route as OwnerNomeIdRouteImport } from './routes/_owner/nome/$id'
 import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/index'
 import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/prateleiras/$nome'
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
@@ -366,6 +366,11 @@ const ModeracaoAcaoRoute = ModeracaoAcaoRouteImport.update({
   path: '/moderacao/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NomeIdRoute = NomeIdRouteImport.update({
+  id: '/nome/$id',
+  path: '/nome/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotasIndexRoute = NotasIndexRouteImport.update({
   id: '/notas/',
   path: '/notas/',
@@ -556,11 +561,6 @@ const OwnerMeuGostoLevarRoute = OwnerMeuGostoLevarRouteImport.update({
 const OwnerMeuGostoNotasRoute = OwnerMeuGostoNotasRouteImport.update({
   id: '/meu-gosto/notas',
   path: '/meu-gosto/notas',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerNomeIdRoute = OwnerNomeIdRouteImport.update({
-  id: '/nome/$id',
-  path: '/nome/$id',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerPessoasIndexRoute = OwnerPessoasIndexRouteImport.update({
@@ -969,6 +969,7 @@ export interface FileRoutesByFullPath {
   '/lista/salvar': typeof ListaSalvarRoute
   '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
+  '/nome/$id': typeof NomeIdRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -1004,7 +1005,6 @@ export interface FileRoutesByFullPath {
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
-  '/nome/$id': typeof OwnerNomeIdRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
@@ -1117,6 +1117,7 @@ export interface FileRoutesByTo {
   '/lista/salvar': typeof ListaSalvarRoute
   '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
+  '/nome/$id': typeof NomeIdRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -1153,7 +1154,6 @@ export interface FileRoutesByTo {
   '/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
-  '/nome/$id': typeof OwnerNomeIdRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
@@ -1269,6 +1269,7 @@ export interface FileRoutesById {
   '/lista/salvar': typeof ListaSalvarRoute
   '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
   '/moderacao/acao': typeof ModeracaoAcaoRoute
+  '/nome/$id': typeof NomeIdRoute
   '/notas/enviar': typeof NotasEnviarRoute
   '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
@@ -1305,7 +1306,6 @@ export interface FileRoutesById {
   '/_owner/meu-gosto/importar': typeof OwnerMeuGostoImportarRoute
   '/_owner/meu-gosto/levar': typeof OwnerMeuGostoLevarRoute
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
-  '/_owner/nome/$id': typeof OwnerNomeIdRoute
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/casas/$casa/acao': typeof CasasCasaAcaoRoute
@@ -1422,6 +1422,7 @@ export interface FileRouteTypes {
     | '/lista/salvar'
     | '/meus-dados/restaurar'
     | '/moderacao/acao'
+    | '/nome/$id'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -1457,7 +1458,6 @@ export interface FileRouteTypes {
     | '/meu-gosto/importar'
     | '/meu-gosto/levar'
     | '/meu-gosto/notas'
-    | '/nome/$id'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
@@ -1570,6 +1570,7 @@ export interface FileRouteTypes {
     | '/lista/salvar'
     | '/meus-dados/restaurar'
     | '/moderacao/acao'
+    | '/nome/$id'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -1606,7 +1607,6 @@ export interface FileRouteTypes {
     | '/meu-gosto/importar'
     | '/meu-gosto/levar'
     | '/meu-gosto/notas'
-    | '/nome/$id'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/casas/$casa/acao'
@@ -1721,6 +1721,7 @@ export interface FileRouteTypes {
     | '/lista/salvar'
     | '/meus-dados/restaurar'
     | '/moderacao/acao'
+    | '/nome/$id'
     | '/notas/enviar'
     | '/operacoes/acao'
     | '/operacoes/relatorio.md'
@@ -1757,7 +1758,6 @@ export interface FileRouteTypes {
     | '/_owner/meu-gosto/importar'
     | '/_owner/meu-gosto/levar'
     | '/_owner/meu-gosto/notas'
-    | '/_owner/nome/$id'
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
     | '/casas/$casa/acao'
@@ -1865,6 +1865,7 @@ export interface RootRouteChildren {
   ListaSalvarRoute: typeof ListaSalvarRoute
   MeusDadosRestaurarRoute: typeof MeusDadosRestaurarRoute
   ModeracaoAcaoRoute: typeof ModeracaoAcaoRoute
+  NomeIdRoute: typeof NomeIdRoute
   NotasEnviarRoute: typeof NotasEnviarRoute
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
@@ -2214,6 +2215,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ModeracaoAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/nome/$id': {
+      id: '/nome/$id'
+      path: '/nome/$id'
+      fullPath: '/nome/$id'
+      preLoaderRoute: typeof NomeIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notas/': {
       id: '/notas/'
       path: '/notas'
@@ -2478,13 +2486,6 @@ declare module '@tanstack/react-router' {
       path: '/meu-gosto/notas'
       fullPath: '/meu-gosto/notas'
       preLoaderRoute: typeof OwnerMeuGostoNotasRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/nome/$id': {
-      id: '/_owner/nome/$id'
-      path: '/nome/$id'
-      fullPath: '/nome/$id'
-      preLoaderRoute: typeof OwnerNomeIdRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/pessoas/': {
@@ -2996,7 +2997,6 @@ interface OwnerRouteChildren {
   OwnerMeuGostoImportarRoute: typeof OwnerMeuGostoImportarRoute
   OwnerMeuGostoLevarRoute: typeof OwnerMeuGostoLevarRoute
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
-  OwnerNomeIdRoute: typeof OwnerNomeIdRoute
   OwnerPrateleirasNomeRoute: typeof OwnerPrateleirasNomeRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
   OwnerAmigosIndexRoute: typeof OwnerAmigosIndexRoute
@@ -3046,7 +3046,6 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerMeuGostoImportarRoute: OwnerMeuGostoImportarRoute,
   OwnerMeuGostoLevarRoute: OwnerMeuGostoLevarRoute,
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
-  OwnerNomeIdRoute: OwnerNomeIdRoute,
   OwnerPrateleirasNomeRoute: OwnerPrateleirasNomeRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
   OwnerAmigosIndexRoute: OwnerAmigosIndexRoute,
@@ -3149,6 +3148,7 @@ const rootRouteChildren: RootRouteChildren = {
   ListaSalvarRoute: ListaSalvarRoute,
   MeusDadosRestaurarRoute: MeusDadosRestaurarRoute,
   ModeracaoAcaoRoute: ModeracaoAcaoRoute,
+  NomeIdRoute: NomeIdRoute,
   NotasEnviarRoute: NotasEnviarRoute,
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,

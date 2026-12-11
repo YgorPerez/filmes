@@ -18,7 +18,8 @@ import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { Segmented } from './ds/segmented'
 import { NAME_PAGE } from './name-page.copy'
 import { CHOICE_PATH } from '#/content/choice-settings'
-import { useBack } from './came-from'
+import { useBack, useVoteBack } from './came-from'
+import { FILM_PAGE } from './film-page.copy'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's
@@ -35,7 +36,11 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // and the one list of them all is folded under "Todos os N filmes", which
 // a role's "Ver todos" opens. Since #1536 the name opens with her photo
 // from TMDB (her initials without one), her birth and the first lines of
-// her biography, the English one marked `lang="en"`.
+// her biography, the English one marked `lang="en"`. Anyone opens it
+// (#1633), as the film's page (#1175): a guest of the Link da Sessão taps a
+// name in a film's sheet and reads the Catálogo's part, with no Dono data,
+// no "Nova Sessão com" and no way back into the app; from a vote's card,
+// the way back is "Voltar à votação" (#1585), and Back comes to that card.
 
 /** The fold of the whole list, which "Ver todos" opens. */
 const ALL_ID = 'todos-os-filmes'
@@ -57,10 +62,14 @@ function Page({ children }: { children: ReactNode }) {
 export function NameScreen({
   page,
   covers = {},
+  visitor = false,
 }: {
   page: NamePage | null
   /** The shelves' posters by film id (#1368). */
   covers?: Covers
+  /** Nobody is logged in (#1633): the Catálogo's part, with no Sessão to
+   * open and no way back into the app. */
+  visitor?: boolean
 }) {
   return (
     <Page>
@@ -71,7 +80,7 @@ export function NameScreen({
           </EmptyState>
         </div>
       ) : (
-        <NameBody page={page} covers={covers} />
+        <NameBody page={page} covers={covers} visitor={visitor} />
       )}
     </Page>
   )
@@ -79,27 +88,55 @@ export function NameScreen({
 
 type Order = 'newest' | 'votes'
 
-function NameBody({ page, covers }: { page: NamePage; covers: Covers }) {
-  const [order, setOrder] = useState<Order>('newest')
-  const [all, setAll] = useState(false)
-  const films = filmsOf(page)
+/** The head: the way back, the name and her roles, what TMDB says of her
+ * and, for a Dono, "Nova Sessão com" her. */
+function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
   const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
   // From the film she came from, back to it (#1039).
   const back = useBack(BACK_TO_EXPLORE)
+  // From a vote's card (#1585), the guest's too: back to that card.
+  const vote = useVoteBack()
   return (
     <>
       <PageHeader
         title={page.name}
         lead={roles.length > 1 ? roles.join(' · ') : undefined}
-        back={back}
+        back={
+          vote !== null
+            ? { href: vote, label: FILM_PAGE.backToVote }
+            : visitor
+              ? undefined
+              : back
+        }
       />
       <PersonPart name={page.name} person={page.person} />
-      <a
-        href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
-        className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
-      >
-        {NAME_PAGE.newSession(page.name)}
-      </a>
+      {!visitor && (
+        <a
+          href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
+          className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
+        >
+          {NAME_PAGE.newSession(page.name)}
+        </a>
+      )}
+    </>
+  )
+}
+
+function NameBody({
+  page,
+  covers,
+  visitor,
+}: {
+  page: NamePage
+  covers: Covers
+  visitor: boolean
+}) {
+  const [order, setOrder] = useState<Order>('newest')
+  const [all, setAll] = useState(false)
+  const films = filmsOf(page)
+  return (
+    <>
+      <NameHead page={page} visitor={visitor} />
       {page.viewer && <ViewerPart page={page} viewer={page.viewer} />}
       {page.roles.map((role) => (
         <RoleShelf

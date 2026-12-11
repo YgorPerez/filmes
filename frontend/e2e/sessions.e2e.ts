@@ -1486,6 +1486,55 @@ test(
   },
 )
 
+// A guest taps a name in a card's sheet (#1633): the name page opens with
+// no login and nothing of a Dono, and Back lands on the same card (#1585).
+test('a guest opens a name from the film sheet and Back lands on the same card', async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  await asSharedGuest({ page, browser }, info, async (participant, guest) => {
+    const first = deckTitle(guest.titles[0])
+    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    await pastTutorial(participant)
+    const sheet = participant.getByRole('dialog', { name: 'Filme' })
+    await expect(async () => {
+      if ((await sheet.count()) === 0)
+        await participant
+          .getByRole('button', { name: 'Mais sobre o filme' })
+          .click()
+      await expect(sheet.getByRole('heading', { name: first })).toBeVisible({
+        timeout: 1000,
+      })
+    }).toPass()
+
+    const person = sheet.locator('a[href^="/nome/"]').first()
+    const name = (await person.textContent())?.trim() ?? ''
+    await person.click()
+    await expect(participant).toHaveURL(/\/nome\/Q\d+$/u)
+    // Never indexed, and no login asked: the page itself, not /entrar.
+    const served = await participant.request.get(participant.url())
+    expect(served.status()).toBe(200)
+    expect(served.headers()['x-robots-tag']).toBe('noindex')
+    await expect(
+      participant.getByRole('heading', { level: 1, name }),
+    ).toBeVisible()
+    await expect(participant.getByText(/sua nota|você já viu/u)).toHaveCount(0)
+    await expect(
+      participant.getByRole('link', { name: /^Nova Sessão com/u }),
+    ).toHaveCount(0)
+    await expect(
+      participant.getByRole('region', { name: 'Você e este nome' }),
+    ).toHaveCount(0)
+    await expect(
+      participant.getByRole('link', { name: 'Voltar à votação' }),
+    ).toBeVisible()
+
+    await participant.goBack()
+    await expect(sheet.getByRole('heading', { name: first })).toBeVisible()
+  })
+})
+
 // Without JavaScript (#1038): each button asks for the deck again on the
 // next card, and the last one posts every Voto, as the deck does with it.
 test('without JavaScript, a Presente votes card by card and her no swaps the film', async ({

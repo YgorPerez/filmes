@@ -30,9 +30,9 @@ it('takes a Session’s day and a Pessoa’s name from the page', () => {
   expect(
     titleOf(at('/u/$handle/', { page: { profile: { name: 'Ana' } } })),
   ).toBe('Ana · filmes')
-  expect(
-    titleOf(at('/_owner/nome/$id', { page: { name: 'Helena Prado' } })),
-  ).toBe('Helena Prado · filmes')
+  expect(titleOf(at('/nome/$id', { page: { name: 'Helena Prado' } }))).toBe(
+    'Helena Prado · filmes',
+  )
   expect(titleOf(at('/serie/$id', { page: { title: 'Estação Norte' } }))).toBe(
     'Estação Norte · filmes',
   )
