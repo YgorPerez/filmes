@@ -1,29 +1,12 @@
-// The reply: the acrescentar box with the Clima chips and the bar with
-// Enviar and the status line.
+// The reply's bar: Enviar and the status line, and the question about an
+// acrescentar's words (#272).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
-import { MODEL } from './billboard.fixture'
 import type { Marks } from './billboard-marks'
-import { ReplyBar, ReplyBox, SkipToSend } from './billboard-reply'
+import { ReplyBar, SkipToSend } from './billboard-reply'
 
 const NO_MARKS: Marks = { addition: '', moods: null, panel: null, films: {} }
-
-/** The box with its marks held here, as the Cartaz holds them. */
-function Box({ kept }: { kept: boolean | null }) {
-  const [marks, setMarks] = useState(NO_MARKS)
-  return (
-    <form>
-      <ReplyBox
-        billboard={MODEL}
-        marks={marks}
-        kept={kept}
-        onAddition={(addition) => setMarks({ ...marks, addition })}
-        onMoods={(moods) => setMarks({ ...marks, moods })}
-      />
-    </form>
-  )
-}
 
 const meta = {
   component: ReplyBar,
@@ -36,34 +19,6 @@ const meta = {
 export default meta
 
 type Story = StoryObj<typeof meta>
-
-export const AdditionBox: Story = {
-  render: () => <Box kept />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const field = canvas.getByRole('textbox')
-    await userEvent.type(field, 'chegou a Ana')
-    await expect(field).toHaveValue('chegou a Ana')
-    // "Responder" reads at a heading's step, and the Clima fold opens.
-    await expect(
-      canvas.getByRole('heading', { level: 2, name: 'Responder' }),
-    ).toBeVisible()
-    await userEvent.click(canvas.getByText('Mudar o Clima (refaz a lista)'))
-    await expect(canvas.getByRole('group', { name: /^Clima/u })).toBeVisible()
-  },
-}
-
-export const AdditionBoxNotKept: Story = { render: () => <Box kept={false} /> }
-
-/** Before the page hydrates the line holds its place, unseen (#984). */
-export const AdditionBoxHydrating: Story = {
-  render: () => <Box kept={null} />,
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByText(/ficam salvas neste navegador/u),
-    ).not.toBeVisible()
-  },
-}
 
 export const Bar: Story = {}
 
@@ -204,13 +159,14 @@ function ReadThenTyped() {
   const [marks, setMarks] = useState({ ...NO_MARKS, addition: read })
   return (
     <form>
-      <ReplyBox
-        billboard={MODEL}
-        marks={marks}
-        kept
-        onAddition={(addition) => setMarks({ ...marks, addition })}
-        onMoods={(moods) => setMarks({ ...marks, moods })}
-      />
+      {/* The acrescentar of "Nada agradou?" (#549). */}
+      <label>
+        Acrescentar
+        <textarea
+          value={marks.addition}
+          onChange={(e) => setMarks({ ...marks, addition: e.target.value })}
+        />
+      </label>
       <ReplyBar
         summary=""
         message=""

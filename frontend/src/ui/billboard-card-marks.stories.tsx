@@ -1,11 +1,11 @@
-// The marks under a film: on the closed card, one row (#1409), Trocar,
-// "Já vi ▾" (a sheet with Todos and each Presente) and the ⋯ with Nunca
-// mais, then a Nota and what each one who saw it thought; in the card's
-// fold (#934), the stars, the reveria and the comment.
+// The marks under a film: on the card, one row (#1409, #1533), Trocar,
+// "Já vi ▾" (a sheet with Todos and each Presente) and "Fatos de cada
+// um", then a Nota and what each one who saw it thought; in the film's
+// sheet (#1533), Nunca mais, the stars, the reveria and the comment.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
-import { FilmMarksControls, FoldedMarksControls } from './billboard-card-marks'
+import { FilmMarksControls, SheetMarks } from './billboard-card-marks'
 import { MODEL } from './billboard.fixture'
 import type { FilmMarks } from './billboard-marks'
 
@@ -34,7 +34,7 @@ const meta = {
     people: MODEL.attendees,
     marks: NO_MARKS,
     onChange: () => undefined,
-    onMore: () => undefined,
+    onFacts: () => undefined,
   },
   render: (args) => <Held {...args} />,
 } satisfies Meta<typeof FilmMarksControls>
@@ -71,29 +71,26 @@ export const SeenSheet: Story = {
   },
 }
 
-/** Nunca mais is the first item of the ⋯ (#1409). */
-export const NeverAgainInMenu: Story = {
+/** The sheet's marks (#1533): Nunca mais, the stars, Já vi, mas reveria
+ * and Comentar. */
+function HeldInSheet(props: Parameters<typeof SheetMarks>[0]) {
+  const [marks, setMarks] = useState(props.marks)
+  return <SheetMarks {...props} marks={marks} onChange={setMarks} />
+}
+
+/** Nunca mais is the sheet's first mark (#1533). */
+export const NeverAgainInSheet: Story = {
+  render: (args) => <HeldInSheet {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const menu = canvas.getByLabelText(/^Mais opções para /)
-    await userEvent.click(menu)
-    await userEvent.click(canvas.getByRole('button', { name: /^Nunca mais/ }))
-    await userEvent.click(menu)
-    await expect(
-      canvas.getByRole('button', { name: /^Nunca mais/ }),
-    ).toHaveAttribute('aria-pressed', 'true')
+    const never = canvas.getByRole('button', { name: /^Nunca mais/ })
+    await userEvent.click(never)
+    await expect(never).toHaveAttribute('aria-pressed', 'true')
   },
 }
 
-/** The fold's marks (#934): the stars, Já vi, mas reveria and
- * Comentar. */
-function HeldFolded(props: Parameters<typeof FoldedMarksControls>[0]) {
-  const [marks, setMarks] = useState(props.marks)
-  return <FoldedMarksControls {...props} marks={marks} onChange={setMarks} />
-}
-
-export const InTheFold: Story = {
-  render: (args) => <HeldFolded {...args} />,
+export const InTheSheet: Story = {
+  render: (args) => <HeldInSheet {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const star = canvas.getByRole('button', { name: '3 de 5' })
@@ -114,7 +111,7 @@ export const SeenWithRatings: Story = {
 }
 
 export const StarsAndComment: Story = {
-  render: (args) => <HeldFolded {...args} />,
+  render: (args) => <HeldInSheet {...args} />,
   args: {
     marks: { ...NO_MARKS, stars: 4, comment: 'parece bom pra domingo' },
   },

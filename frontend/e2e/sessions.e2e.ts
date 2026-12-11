@@ -36,6 +36,7 @@ import {
   loginAs,
   loginAsBruno,
   notice,
+  openSessionMenu,
   onSteps,
   toStep,
   openVia,
@@ -107,7 +108,7 @@ const sessionFile = async (id: string) =>
   )
 
 /** The head's ⋯ menu (#272). */
-const openMenu = (page: Page) => page.getByLabel('Mais ações da Sessão').click()
+const openMenu = (page: Page) => openSessionMenu(page)
 
 const sessionLinkFor = async (page: Page, person: string) => {
   const href = new URL(await sessionLinkOn(page))
@@ -962,7 +963,11 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
   // the dialog opens.
   await expect(async () => {
     if ((await dialog.count()) === 0)
-      await page.getByRole('button', { name: 'Chamar', exact: true }).click()
+      await (
+        await openSessionMenu(page)
+      )
+        .getByRole('button', { name: 'Chamar', exact: true })
+        .click()
     await expect(shown).toBeVisible({ timeout: 1000 })
   }).toPass()
   await snap(page, info, 'sessao-qr-codigo')
@@ -1854,8 +1859,9 @@ async function confirmTonight(
 }
 
 // Hoje é este (#398): once everyone voted, the Cartaz and the link suggest
-// the group order's first film; before, the Dono asks for it. Confirmar
-// closes the Votos, and "Contar como foi" starts with the film.
+// the film with the most yeses; before, the page only says whose Votos are
+// missing (#1533). Confirmar closes the Votos, and "Contar como foi"
+// starts with the film.
 test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos close', async ({
   page,
   browser,
@@ -1878,15 +1884,11 @@ test('the Cartaz suggests tonight’s film, the Dono confirms it and the Votos c
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
   await expect(page.getByText(/^Falta o seu Voto e /u)).toBeVisible()
-  await page
-    .getByRole('link', { name: 'Sugerir com os Votos de agora' })
-    .click()
-  const suggestion = page.getByRole('form', { name: 'Hoje é este?' })
-  await expect(suggestion).toBeVisible()
+  // No "Sugerir" under the list (#1533).
   await expect(
-    page.getByText(/^Com os Votos de agora\. Falta o seu Voto/u),
-  ).toBeVisible()
-  await snap(page, info, 'sessao-hoje-com-os-votos-de-agora')
+    page.getByRole('link', { name: 'Sugerir com os Votos de agora' }),
+  ).toHaveCount(0)
+  await snap(page, info, 'sessao-faltam-votos')
 
   await castYes(session, person, films)
   // A yes of his on them would be the match (#1511): his Voto is a no on
@@ -1921,9 +1923,13 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session}`)
-  // The draw is a sheet over the Cartaz (#935); a tap before the page
-  // hydrates draws on a new page, which becomes the sheet once it does.
-  await page.getByRole('link', { name: 'Surpreenda-me' }).click()
+  // Surpreenda-me is in the ⋯ (#1533); the draw is a sheet over the
+  // Cartaz (#935).
+  await (
+    await openSessionMenu(page)
+  )
+    .getByRole('link', { name: 'Surpreenda-me' })
+    .click()
   const drawn = page.getByRole('dialog', { name: 'Surpresa' })
   // The draw reads the Session again: slow on a busy machine.
   await expect(drawn.getByRole('button', { name: 'Hoje é este' })).toBeVisible({
@@ -1945,7 +1951,11 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   // The X is Deixa pra lá (#1457); the next draw opens the sheet again.
   await drawn.getByRole('button', { name: 'Fechar' }).click()
   await expect(drawn).toHaveCount(0)
-  await page.getByRole('link', { name: 'Surpreenda-me' }).click()
+  await (
+    await openSessionMenu(page)
+  )
+    .getByRole('link', { name: 'Surpreenda-me' })
+    .click()
   await expect(drawn).toBeVisible()
   // The draw is seeded, never by the clock: the same film again.
   await expect(drawn.locator('input[name=filme]')).toHaveValue(firstFilm!)
@@ -1957,7 +1967,10 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   const tonight = page.getByRole('region', { name: 'Hoje é este', exact: true })
   await expect(tonight).toBeVisible()
   await expect(tonight).toContainText(title!)
-  await expect(page.getByRole('link', { name: 'Surpreenda-me' })).toBeHidden()
+  // Confirmed, the ⋯ draws no more.
+  await expect(
+    (await openSessionMenu(page)).getByRole('link', { name: 'Surpreenda-me' }),
+  ).toHaveCount(0)
 })
 
 // The match (#1511): the first film every Presente sent a yes to is
@@ -2002,7 +2015,7 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
     await snap(participant, info, 'link-deu-match')
   })
 
-  await page.getByLabel('Mais ações da Sessão').click()
+  await openSessionMenu(page)
   await page.getByRole('button', { name: 'Desfazer o filme de hoje' }).click()
   await expect(page).toHaveURL(/[?&]feito=reaberta(&|$)/u)
   const card = page.getByRole('region', { name: 'Todos toparam: hoje é este?' })
@@ -2143,7 +2156,7 @@ const openIdAsBruno = async (request: Parameters<typeof recommendSession>[0]) =>
  * filme's first step (#1504), then its summary (#1481). */
 async function editForm(page: Page, id: string) {
   await page.goto(`/sessoes/${id}`)
-  await page.getByLabel('Mais ações da Sessão').click()
+  await openSessionMenu(page)
   await page.getByRole('link', { name: 'Editar pedido' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
   await expect(

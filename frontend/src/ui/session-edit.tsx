@@ -12,6 +12,7 @@ import { SessionFrame } from './session-frame'
 import { useHydrated } from './kit/fetch-form'
 import {
   ACTION_BAR,
+  STEP_FORM,
   ACTION_BAR_LINE,
   Duration,
   GenreAndEra,
@@ -193,7 +194,7 @@ function SessionEditForm({
       method="post"
       action={`${path}/enviar`}
       aria-label={SESSION_EDIT.label}
-      className="flex flex-col gap-3xl"
+      className={STEP_FORM}
       onSubmit={onSubmit}
       onChange={listen}
       onKeyDown={stepEnter(flow)}

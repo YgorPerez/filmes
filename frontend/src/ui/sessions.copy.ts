@@ -86,6 +86,8 @@ export const SESSIONS = {
     toNew: 'Pedir filme',
     /** The ⋯ menu of the page's head (#272). */
     menu: 'Mais ações da Sessão',
+    /** The ⋯'s sheet, its title (#1533). */
+    menuTitle: 'Sessão',
     /** Its group's Estatísticas (#623). */
     groupStats: 'Estatísticas deste grupo',
     /** The ⋯'s undo of tonight's film, the match too (#1511). */
@@ -97,10 +99,6 @@ export const SESSIONS = {
     /** Before the Presentes' names in the head, for the screen reader
      * (#1090). */
     attendeesLabel: 'Presentes:',
-    /** After the last film, while the Session is open. */
-    /** Before "Contar como foi": "Já viu" to one Presente alone (#966). */
-    seenIt: (solo: boolean) =>
-      solo ? 'Já viu um filme?' : 'Já viram um filme?',
     notices: {
       aberta: 'Sessão aberta.',
       regerada:

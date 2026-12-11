@@ -7,7 +7,10 @@ import { Icon } from './ds/icons'
 // Contar como foi, Editar o pedido and Editar Presentes have it; a screen
 // with its own action bar keeps this way back on the phone, and ends on
 // that bar: no room of the page's under it, which read as an empty band
-// between the bar and the footer (#1427).
+// between the bar and the footer (#1427). The frame and its column take
+// the window's height left (`data-fill`), so a form that fills the column
+// (`STEP_FORM`) keeps its bar at the window's foot on a short step of
+// Pedir filme too, where `sticky` alone left it mid-screen (#1532).
 
 export function SessionFrame({
   back,
@@ -29,9 +32,12 @@ export function SessionFrame({
   children: ReactNode
 }) {
   return (
-    <div className="bg-canvas font-ui text-fg">
+    <div
+      data-fill=""
+      className="flex flex-1 flex-col bg-canvas font-ui text-fg"
+    >
       <main
-        className={`mx-auto flex max-w-page flex-col gap-6 px-4 pt-2 pb-10 has-[[data-action-bar]]:pb-0 min-[900px]:pt-6 ${wide ? 'min-[900px]:max-w-wide' : ''}`}
+        className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pt-2 pb-10 has-[[data-action-bar]]:pb-0 min-[900px]:pt-6 ${wide ? 'min-[900px]:max-w-wide' : ''}`}
       >
         {backAction ?? (
           <a
