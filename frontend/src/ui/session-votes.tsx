@@ -1906,15 +1906,23 @@ function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
  * redo the Session, and a reload of the page's data (a post from the
  * film's sheet reads it again) would swap her cards and her place under
  * her. Her cards stay put until she sends; a sim on a film that left
- * meanwhile comes back as `stale` (#939). */
+ * meanwhile comes back as `stale` (#939). Her own send changes her Votos,
+ * and the next round comes in (#1530). */
 function useHeldDeck(deck: VoteDeck | null, voting: boolean, mudar: boolean) {
-  const [held, setHeld] = useState({ deck, voting, mudar })
-  if (held.voting !== voting || held.mudar !== mudar) {
-    setHeld({ deck, voting, mudar })
+  const mine = votedOf(deck)
+  const [held, setHeld] = useState({ deck, voting, mudar, mine })
+  if (held.voting !== voting || held.mudar !== mudar || held.mine !== mine) {
+    setHeld({ deck, voting, mudar, mine })
     return deck
   }
   return voting ? held.deck : deck
 }
+
+/** Her Votos on the deck, as one key: only her own send changes it. */
+const votedOf = (deck: VoteDeck | null) =>
+  (deck?.films ?? [])
+    .flatMap((f) => (f.mine ? [`${f.id}:${String(f.mine)}`] : []))
+    .join(',')
 
 /** Her answers so far in the deck's query, by film (#1038). */
 function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
