@@ -172,6 +172,15 @@ const amongOf = (films: Iterable<string> | undefined): Among => {
   }
 }
 
+/** How `measure` reads. */
+export interface MeasureOptions {
+  /** Only for an order of the pairs by value (the Grade de sementes,
+   * #1557): skips the genome rows at or under the tag's mean, which add
+   * exactly 0. A pair can then list its sources in another order, so its
+   * value can differ in the last bit; the Parecido keeps Python's order. */
+  readonly forOrder?: boolean
+}
+
 /** The similarity of every film that has something in common with the
  * reference (`medir`), or only of the films `among` when given: each
  * film's pair is the same either way, and the limited one reads far fewer
@@ -182,6 +191,7 @@ export const measure = (
   config: Weights['similar'],
   model: Weights['model_tags'],
   among?: Iterable<string>,
+  options: MeasureOptions = {},
 ): Effect.Effect<Pairs, SqliteError> =>
   Effect.gen(function* () {
     const limit = amongOf(among)
@@ -196,7 +206,10 @@ export const measure = (
     // A source the reference has: the film with data in it and nothing in
     // common gets 0.
     const present = new Map<SimilaritySource, boolean>([
-      ['genome', yield* genome(db, reference, config, model, limit, pairOf)],
+      [
+        'genome',
+        yield* genome(db, reference, config, model, limit, pairOf, options),
+      ],
       ['movielens_tags', yield* tags(db, reference, config, limit, pairOf)],
       ['neighbors', yield* neighbors(db, reference, limit, pairOf)],
       ['people', yield* people(db, reference, limit, pairOf)],
@@ -269,6 +282,18 @@ const GENOME_ROWS = `
     SELECT filme_id, tag, ?1 AS relevancia, NULL AS fonte, NULL AS data, 1 AS modelo
       FROM tags_do_modelo WHERE confianca >= ?2`
 
+/** `GENOME_ROWS` above each tag's mean, the only rows whose `common` is
+ * above 0 (the mean `byTag` reads), for an order by value (#1557). The
+ * `+` on the films keeps SQLite on the tag index: with every Candidato in
+ * `among`, a lookup per film and tag read ten times the rows. */
+const GENOME_ROWS_ABOVE_MEAN = `
+    SELECT g.filme_id, g.tag, g.relevancia, g.fonte, g.data, 0 AS modelo FROM genoma g
+      JOIN tags_no_catalogo c ON c.fonte = 'genoma' AND c.tag = g.tag AND g.relevancia > c.valor
+    UNION ALL
+    SELECT m.filme_id, m.tag, ?1 AS relevancia, NULL AS fonte, NULL AS data, 1 AS modelo
+      FROM tags_do_modelo m JOIN tags_no_catalogo c ON c.fonte = 'genoma' AND c.tag = m.tag AND ?1 > c.valor
+     WHERE m.confianca >= ?2`
+
 const genome = (
   db: Connection,
   reference: string,
@@ -276,6 +301,7 @@ const genome = (
   model: Weights['model_tags'],
   limit: Among,
   pairOf: (filmId: string) => Pair,
+  options: MeasureOptions,
 ): Effect.Effect<boolean, SqliteError> =>
   Effect.gen(function* () {
     const own = yield* db.all(
@@ -308,7 +334,7 @@ const genome = (
     const total = pySum(distinct.values())
     if (!total) return false
     for (const row of yield* db.all(
-      `SELECT filme_id, tag, relevancia, fonte, data, modelo FROM (${GENOME_ROWS}) WHERE tag IN (SELECT value FROM json_each(?3))${limit.sql('filme_id')} ORDER BY filme_id, tag`,
+      `SELECT filme_id, tag, relevancia, fonte, data, modelo FROM (${options.forOrder ? GENOME_ROWS_ABOVE_MEAN : GENOME_ROWS}) WHERE tag IN (SELECT value FROM json_each(?3))${limit.sql(options.forOrder ? '+filme_id' : 'filme_id')} ORDER BY filme_id, tag`,
       model.as_relevance,
       model.min_confidence,
       jsonList(distinct.keys()),
@@ -385,12 +411,15 @@ const tags = (
         )
         .slice(0, config.movielens_tags),
     )
+    // The `+` keeps SQLite from looking up every (film, tag) pair of a
+    // vector of hundreds of tags: it reads each film's own tags instead
+    // (#1557), the same rows in the same order.
     const products = new Map<string, number>()
     const common = new Map<string, Array<readonly [Row, number]>>()
     for (const row of yield* db.all(
       `SELECT t.filme_id, t.tag, t.usuarios, t.fonte, t.data, n.norma FROM tags_movielens t
        JOIN normas_tags_movielens n ON n.filme_id = t.filme_id
-       WHERE t.tag IN (SELECT value FROM json_each(?1)) AND t.filme_id IN
+       WHERE +t.tag IN (SELECT value FROM json_each(?1)) AND t.filme_id IN
        (SELECT filme_id FROM tags_movielens WHERE tag IN (SELECT value FROM json_each(?2)))${limit.sql('t.filme_id')}
        ORDER BY t.filme_id, t.tag`,
       jsonList(vector.keys()),
