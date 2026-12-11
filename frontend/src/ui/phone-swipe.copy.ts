@@ -38,10 +38,12 @@ export const PHONE_SWIPE = {
   loading: {
     title: 'Sim ou não, um de cada vez',
     lead: 'Trazendo os filmes da Sessão…',
-  },
-  more: {
-    title: 'Guardando os votos',
-    lead: 'Trazendo os filmes da próxima vez…',
+    /** "Começar" tapped before her deck came (#1584): the hand-off never
+     * waits, her cards do. */
+    cards: {
+      title: (name: string) => `Vez de ${name}`,
+      lead: 'Trazendo os seus filmes…',
+    },
   },
   /** Her turn had no sim (#1529): more films, in the same turn. */
   again: (films: number) =>

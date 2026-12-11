@@ -1,6 +1,7 @@
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/imports-search'
 import { BRING_TASTE } from './bring-taste.copy'
+import { FoldRow } from './kit/fold-row'
 
 // "Traga o seu gosto" (#1512) and "Traga o gosto de <nome>" (#1538): every
 // source the import reads as its own card, each opening its row of the
@@ -53,8 +54,10 @@ export function BringTasteSources({
   )
 }
 
-/** Avaliar's head (#1538): the whole block while she has no Nota and no
- * import; after, one discreet line to the import page. */
+/** Avaliar's head (#1538): while she has no Nota and no import, one line,
+ * "Trazer de outro site", that opens on every source (#1596: the seven
+ * cards above the grid pushed the first poster a third of the way down);
+ * after, one discreet line to the import page. */
 export function BringTaste({
   person,
   name,
@@ -77,13 +80,7 @@ export function BringTaste({
       </p>
     )
   return (
-    <section
-      aria-labelledby="bring-taste"
-      className="flex flex-col gap-sm rounded-lg border border-line p-md"
-    >
-      <h2 id="bring-taste" className="text-title-m">
-        {BRING_TASTE.title(name, self)}
-      </h2>
+    <FoldRow id="trazer-gosto" summary={BRING_TASTE.fold}>
       <p className="text-body-m text-pretty text-fg-2">
         {BRING_TASTE.text(name, self)}
       </p>
@@ -92,6 +89,6 @@ export function BringTaste({
         self={self}
         orRate={BRING_TASTE.orRateBelow(name, self)}
       />
-    </section>
+    </FoldRow>
   )
 }

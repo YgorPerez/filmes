@@ -78,8 +78,26 @@ export const BILLBOARD = {
   againstLegend: (kind: TitleKind = 'film') =>
     `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
   /** The Evidência every film of a section shares, said once under its
-   * title (#272). */
-  shared: 'Vale para todos desta seção',
+   * title (#272), folded behind one line (#1589). */
+  shared: 'Fatos de cada um',
+  sharedCount: (n: number) => `Fatos de cada um · ${n}`,
+  /** The lines of a film's sheet by elo (#1591): "Elenco · 2". */
+  elo: {
+    director: 'Direção',
+    series: 'Série',
+    creator: 'Criação',
+    writer: 'Roteiro',
+    cast: 'Elenco',
+    cinematography: 'Fotografia',
+    producer: 'Produção',
+    genre: 'Gênero',
+  },
+  eloCount: (label: string, n: number) => `${label} · ${n}`,
+  /** What an elo's fold keeps: "Mais 2 em elenco". */
+  eloMore: (n: number, label: string) =>
+    `Mais ${n} em ${label.toLocaleLowerCase('pt-BR')}`,
+  /** The lines through no elo, past the first few. */
+  more: (n: number) => `Mais ${plural(n, 'motivo', 'motivos')}`,
   /** Who has no Fato about any film of the section, said there once. */
   sharedWithoutFact: (names: string, kind: TitleKind = 'film') =>
     `${names}: sem fato sobre ${NOUN[kind].these}`,

@@ -454,6 +454,26 @@ describe('Explorar (#1478)', () => {
   })
 })
 
+it('says Não vi once, in the Já vi toggle, with no chip of it, and Dar notas beside the count (#1594)', () => {
+  render(
+    <GalleryScreen
+      gallery={GALLERY}
+      search={{ visto: 'nao' }}
+      onSearch={vi.fn<(next: GallerySearch) => void>()}
+    />,
+  )
+  expect(screen.queryByRole('button', { name: 'Tirar Não vi' })).toBeNull()
+  const count = screen.getByText(/filmes?$/u, { selector: 'p' })
+  const rate = screen.getByRole('link', { name: 'Dar notas' })
+  const sort = screen.getByText('Ordenar: Mais votados')
+  expect(
+    count.compareDocumentPosition(rate) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(
+    rate.compareDocumentPosition(sort) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
 it('opens Gênero and Década on Tanto faz, the group off, as Já vi (#1556)', async () => {
   const onSearch = vi.fn<(next: GallerySearch, replace?: boolean) => void>()
   render(

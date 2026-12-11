@@ -23,6 +23,8 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement, ReactNode } from 'react'
 import { SESSION_SHEET } from './session-film-sheet.copy'
 import { FILM_DETAILS } from './film-details.copy'
+import { FILM_PAGE } from './film-page.copy'
+import { keptVote } from './film-sheet-back'
 import { NEVER_AGAIN } from './never-again.copy'
 import { REWATCH } from './billboard-rewatch.copy'
 import {
@@ -878,7 +880,8 @@ it('a tap on the card opens the film’s whole page, with only her own Evidence 
   )
   // Hers alone: no tabs.
   expect(people.queryByRole('tablist')).toBeNull()
-  const why = within(people.getByRole('list', { name: 'Por que' }))
+  // Grouped by elo (#1591).
+  const why = within(people.getByRole('list', { name: 'Direção · 1' }))
   expect(why.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     'deu 9 de 10 a Fronteira (2008), também de Helena PradoLetterboxd, 2025-03-02',
   ])
@@ -900,8 +903,9 @@ it('the Dono’s sheet has a tab per Presente with each one’s Evidence and Not
   const tabs = people.getAllByRole('tab')
   expect(tabs.map((tab) => tab.textContent)).toEqual(['Você', 'Iara', 'Quim'])
   expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
+  // Every line of the tab, whatever elo groups it (#1591).
   const lines = () =>
-    within(people.getByRole('list', { name: 'Por que' }))
+    within(people.getByRole('tabpanel'))
       .getAllByRole('listitem')
       .map((li) => li.textContent)
   expect(lines()).toEqual([
@@ -1181,6 +1185,43 @@ it('a reload keeps her reveria with the Voto, as the recap showed it (#1211)', a
   }).parentElement!
   expect(within(row).getByText(REWATCH.label)).toBeTruthy()
   expect(posted()).toContainEqual(['reveria', 'tt9000101'])
+})
+
+it('“Abrir página” and Back land on the same card, with the earlier Votos (#1585)', async () => {
+  const user = userEvent.setup()
+  const draft = 'filmes-votos:s:iara'
+  const deck = () => (
+    <VoteCards deck={DECK} action="/participar/votos?sessao=s" draft={draft} />
+  )
+  // The page stays: the router would go to the film's page.
+  const stay = (event: Event) => event.preventDefault()
+  document.addEventListener('click', stay)
+  onTestFinished(() => {
+    document.removeEventListener('click', stay)
+    sessionStorage.clear()
+  })
+  const first = render(deck())
+  await user.click(screen.getByRole('button', { name: VOTES.yes }))
+  await user.click(screen.getByRole('button', { name: VOTES.more }))
+  await user.click(sheetOf().getByRole('link', { name: FILM_PAGE.openPage }))
+  // The film's page reads where the vote was, for "Voltar à votação".
+  expect(keptVote()).toBe(`${location.pathname}${location.search}`)
+  first.unmount()
+
+  // Back: the same card, its sheet open, her first Voto kept.
+  render(deck())
+  expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
+  expect(
+    await sheetOf().findByRole('heading', { name: 'Pequenos Milagres' }),
+  ).toBeTruthy()
+  await user.click(sheetOf().getByRole('button', { name: VOTES.no }))
+  await user.click(screen.getByRole('button', { name: VOTES.no }))
+  expect(posted()).toEqual([
+    ['versao', '2'],
+    ['sim', 'tt9000101'],
+    ['nao', 'tt9000601'],
+    ['nao', 'tt9000701'],
+  ])
 })
 
 it('a draft for other films brings back only the run that still fits (#967)', async () => {

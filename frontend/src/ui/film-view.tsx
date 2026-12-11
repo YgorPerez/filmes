@@ -15,6 +15,7 @@ import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { shortDate } from './dates'
 import { ownSourceText } from './source-text'
+import { EloGroups } from './billboard-evidence'
 import { declaredOf } from './film-declared'
 import { FilmActions, FilmActionStatus, FilmLinks } from './film-actions'
 import { FILM_PAGE } from './film-page.copy'
@@ -331,9 +332,6 @@ const whyTitle = (viewer: FilmPageViewer) =>
     ? FILM_PAGE.whyNeutral
     : FILM_PAGE.why
 
-/** How many lines show before the fold (#1086): the strongest. */
-const SHOWN_LINES = 5
-
 function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
   return (
     <EvidenceLine
@@ -352,15 +350,14 @@ const lineKey = (line: FilmPageViewer['lines'][number]) =>
   `${line.text}:${line.source ?? ''}`
 
 /** "Por que": her Nota prevista with how many back it, and every
- * Evidência line, or "sem fato". The strongest 5 show; the rest fold behind
- * "Mais N motivos", a `<details>` that opens without JavaScript (#1086):
- * every line is still there, as "Página do filme" (#472) asks. */
+ * Evidência line, or "sem fato", grouped by elo (#1591): the lines through
+ * no elo first, then "Elenco · 2" and the others, each folding its rest in
+ * a `<details>` that opens without JavaScript (#1086): every line is still
+ * there, as "Página do filme" (#472) asks. */
 function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
   const id = useId()
   const { lines } = viewer
   const title = whyTitle(viewer)
-  const shown = lines.slice(0, SHOWN_LINES)
-  const folded = lines.slice(SHOWN_LINES)
   return (
     <section
       id={SECTION_IDS.why}
@@ -383,35 +380,14 @@ function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
       {lines.length === 0 ? (
         <p className="text-body-m text-fg-2">{FILM_PAGE.withoutFact}</p>
       ) : (
-        <EvidenceKey />
-      )}
-      {lines.length > 0 && (
-        <ul aria-label={title} className="flex flex-col gap-3">
-          {shown.map((line) => (
-            <Line key={lineKey(line)} line={line} />
-          ))}
-        </ul>
-      )}
-      {folded.length > 0 && (
-        <details className="group flex flex-col">
-          <summary className="flex min-h-touch cursor-pointer list-none items-center gap-sm text-control-s text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
-            <span
-              aria-hidden
-              className="inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none"
-            >
-              ›
-            </span>
-            {FILM_PAGE.moreLines(folded.length)}
-          </summary>
-          <ul
-            aria-label={FILM_PAGE.moreLines(folded.length)}
-            className="mt-3 flex flex-col gap-3"
-          >
-            {folded.map((line) => (
-              <Line key={lineKey(line)} line={line} />
-            ))}
-          </ul>
-        </details>
+        <>
+          <EvidenceKey />
+          <EloGroups
+            lines={lines}
+            label={title}
+            render={(line) => <Line key={lineKey(line)} line={line} />}
+          />
+        </>
       )}
     </section>
   )

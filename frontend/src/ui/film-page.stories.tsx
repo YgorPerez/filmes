@@ -6,7 +6,7 @@
 // assistir, and the skeleton while it loads.
 import type { FilmPage } from '@filmes/engine'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { dark, light } from './ds/theme-decorators'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from './film-page'
 import {
@@ -92,25 +92,20 @@ const letterboxdTagsAndReview = async (canvasElement: HTMLElement) => {
   await expect(you.queryByText(/“Lindo/)).toBeNull()
 }
 
-/** Shows the strongest 5 lines and folds the rest behind "Mais N motivos" (#1086). */
-const strongestFive = async (canvasElement: HTMLElement) => {
+/** Groups the lines by elo (#1591): the lines through no elo first, then
+ * "Direção · 2" and one group per elo, every line in sight. */
+const byEloGroups = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   // A line weighs against the film, so the list is "O que o filmes sabe"
   // (#1348), not "Por que pode ser para você".
-  const shown = screen.getByRole('list', { name: FILM_PAGE.whyNeutral })
-  await expect(within(shown).getAllByRole('listitem')).toHaveLength(5)
-  const fold = canvasElement.querySelector('details')
-  await expect(fold?.querySelector('summary')?.textContent).toContain(
-    'Mais 4 motivos',
-  )
-  // Folded, never dropped.
-  const folded = screen.getByRole('list', {
-    name: 'Mais 4 motivos',
-    hidden: true,
-  })
-  await expect(
-    within(folded).getAllByRole('listitem', { hidden: true }),
-  ).toHaveLength(4)
+  const loose = screen.getByRole('list', { name: FILM_PAGE.whyNeutral })
+  await expect(within(loose).getAllByRole('listitem')).toHaveLength(3)
+  const direction = screen.getByRole('list', { name: 'Direção · 2' })
+  await expect(within(direction).getAllByRole('listitem')).toHaveLength(2)
+  for (const group of ['Roteiro', 'Fotografia', 'Elenco', 'Produção'])
+    await expect(
+      screen.getByRole('list', { name: `${group} · 1` }),
+    ).toBeVisible()
 }
 
 /** Has no fold with 5 lines or fewer. */
@@ -346,18 +341,15 @@ export const Rated: Story = {
 
 export const NotRatedLight: Story = { decorators: [light] }
 
-/** 9 lines (#1086): the strongest 5, and the rest behind "Mais 4
- * motivos", which opens. */
+/** 9 lines (#1591): grouped by elo, "Direção · 2", "Elenco · 1", each
+ * line under its group. */
 export const ManyLines: Story = {
   args: { page: FILM_PAGE_MANY_LINES },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    const more = page.getByText('Mais 4 motivos')
-    await expect(more).toBeVisible()
-    await expect(page.queryByText(/produzido por Caio Reis/u)).not.toBeVisible()
-    await userEvent.click(more)
+    await expect(page.getByText('Direção · 2')).toBeVisible()
     await expect(page.getByText(/produzido por Caio Reis/u)).toBeVisible()
-    await strongestFive(canvasElement)
+    await byEloGroups(canvasElement)
     await lineAgainst(canvasElement)
   },
 }

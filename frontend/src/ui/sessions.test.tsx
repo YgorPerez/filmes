@@ -148,6 +148,9 @@ describe('the head’s ⋯ (#272, #1509, #1533)', () => {
       SESSIONS.session.groupStats,
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
+    // Each row its own icon: Chamar is no Editar Presentes (#1597).
+    const icons = rows.map((row) => row.querySelector('svg')!.innerHTML)
+    expect(new Set(icons).size).toBe(icons.length)
     // The Painel's line leads to Editar o pedido, which changes it.
     expect(
       within(menu)
@@ -398,9 +401,10 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     fireEvent.click(screen.getByRole('link', { name: SESSIONS.session.vote }))
     expect(opened).toHaveBeenCalledOnce()
     act(() => saveVoting(PAGE.session.id, { turns: {} }))
-    expect(
-      screen.getByRole('link', { name: SESSIONS.session.voteBack }),
-    ).toHaveProperty('href', `http://localhost:3000${voteLink}`)
+    const back = screen.getByRole('link', { name: SESSIONS.session.voteBack })
+    expect(back).toHaveProperty('href', `http://localhost:3000${voteLink}`)
+    // Secondary, not the velvet: the films lead the page (#1589).
+    expect(back.className.split(' ')).not.toContain('bg-brand')
   })
 })
 
@@ -938,7 +942,7 @@ describe('a Session’s page, a told Session', () => {
         }}
       />,
     )
-    const label = screen.getByRole('img', { name: /^Vocês dois/ })
+    const label = screen.getByRole('img', { name: /^até 2h05/ })
     const note = screen.getByText('algo leve pra ver com a vó')
     const tape = screen.getByRole('region', { name: SESSIONS.session.returned })
     for (const top of [label, note]) {
@@ -947,7 +951,7 @@ describe('a Session’s page, a told Session', () => {
         top.compareDocumentPosition(tape) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     }
-    expect(screen.getAllByRole('img', { name: /^Vocês dois/ })).toHaveLength(1)
+    expect(screen.getAllByRole('img', { name: /^até 2h05/ })).toHaveLength(1)
   })
 
   it('right after Contar, says the film told and that each Nota went in (#1358)', () => {

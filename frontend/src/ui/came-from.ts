@@ -1,6 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/tab-bar'
+import { keptVote } from './film-sheet-back'
 
 // Where she came from (#1039): the page before this one in the app, by the
 // history entry, with its title and the tab the bar marked there. A page
@@ -156,3 +157,16 @@ export function useBack(fallback: { href: string; label: string }) {
  * the history instead: the page she came from, right before this one. */
 export const goesBack = (href: string) =>
   current !== null && current.direct && current.href === href
+
+/** The vote's card she opened this page from (#1585): the address of the
+ * vote, which kept the card's sheet as she tapped "Abrir página", when she
+ * came here from it (or the way in is not known, a page the server drew);
+ * else null. Null on the server: the storage is the tab's. */
+export function useVoteBack(): string | null {
+  const came = useCameFrom()
+  const vote = useSyncExternalStore(subscribe, keptVote, () => null)
+  if (vote === null) return null
+  // By the path: the router may write the vote's query its own way.
+  const path = (href: string) => href.split(/[?#]/)[0]
+  return came === null || path(came.href) === path(vote) ? vote : null
+}
