@@ -215,7 +215,17 @@ const ATTENDEES = ['dono', 'iara', 'quim']
 test(
   'a Presente who sent only a Vi e gostei has voted (#397)',
   withLink(ATTENDEES, 3, async ({ fixture, session, opened }) => {
-    const b = opened.films[1]!.id
+    const [a, b] = [opened.films[0]!.id, opened.films[1]!.id]
+    await fixture.ok(
+      castVotes({
+        session,
+        person: 'iara',
+        version: 1,
+        votes: [{ film: a, vote: 'yes' }],
+      }),
+      {},
+      AS,
+    )
     await fixture.ok(
       castVotes({
         session,
