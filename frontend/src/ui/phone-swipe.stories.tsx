@@ -106,7 +106,10 @@ export const TwoPeopleMatch: Story = {
         name: PHONE_SWIPE.handoff.title('Iara'),
       }),
     ).toBeVisible()
-    await expect(canvas.getByText(PHONE_SWIPE.handoff.task(2))).toBeVisible()
+    // Her deck loads while the phone changes hands (#1584).
+    await expect(
+      await canvas.findByText(PHONE_SWIPE.handoff.task(2)),
+    ).toBeVisible()
     await expect(canvas.queryByText('Pequenos Milagres')).toBeNull()
     await expect(args.deal).toHaveBeenLastCalledWith({
       after: 'bruno',
@@ -197,7 +200,40 @@ export const OnlyNosGoAgain: Story = {
         name: PHONE_SWIPE.handoff.title('Iara'),
       }),
     ).toBeVisible()
-    await expect(canvas.getByText(PHONE_SWIPE.handoff.task(1))).toBeVisible()
+    await expect(
+      await canvas.findByText(PHONE_SWIPE.handoff.task(1)),
+    ).toBeVisible()
+  },
+}
+
+/** Iara's deck comes only after she tapped Começar: the hand-off showed
+ * at once, and her cards load (#1584). */
+let release: () => void = () => undefined
+export const StartsBeforeHerCards: Story = {
+  args: {
+    deal: fn(async (ask: DealAsk) => {
+      if (ask.after === null) return turn('bruno', [film(0)])
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return turn('iara', [film(0, ['bruno'])])
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = page(canvasElement)
+    await answer(canvas, ['O Farol de Areia'], ['Sim'])
+    await userEvent.click(
+      await canvas.findByRole('button', {
+        name: PHONE_SWIPE.handoff.start('Iara'),
+      }),
+    )
+    await expect(
+      await canvas.findByText(PHONE_SWIPE.loading.cards.lead),
+    ).toBeVisible()
+    release()
+    await expect(
+      await canvas.findByRole('heading', { name: 'O Farol de Areia' }),
+    ).toBeVisible()
   },
 }
 

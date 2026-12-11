@@ -453,10 +453,10 @@ function FirstSteps({
   const { steps } = REQUEST_STEPS
   return (
     <>
-      <StepScreen id="quem" flow={flow} title={steps.quem.title} any={false}>
+      <StepScreen id="quem" flow={flow} title={steps.quem.title}>
         <AttendeeOptions people={page.people} selected={page.attendees} bare />
       </StepScreen>
-      <StepScreen id="tipo" flow={flow} title={steps.tipo.title} any={false}>
+      <StepScreen id="tipo" flow={flow} title={steps.tipo.title}>
         <Kind kind={page.kind} fixed />
       </StepScreen>
       <StepScreen
@@ -476,9 +476,6 @@ function FirstSteps({
         flow={flow}
         title={steps.parecido.title}
         lead={steps.parecido.lead}
-        onAny={() => {
-          for (const film of films.chosen) films.drop(film.id)
-        }}
       >
         <EditSimilar similar={asked.similar} films={live ? films : null} />
         <FilterGroups filters={filters} ids={['people']} />
@@ -565,9 +562,6 @@ function MiddleSteps({
         flow={flow}
         title={steps.tags.title}
         lead={steps.tags.lead}
-        onAny={() => {
-          for (const chip of panel.chips.chips) panel.chips.remove(chip.name)
-        }}
       >
         <TagPicker
           popular={page.popularTags}

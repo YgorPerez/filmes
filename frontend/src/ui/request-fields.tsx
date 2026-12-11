@@ -32,8 +32,8 @@ const inputValue = (value: number | string | undefined) =>
   value === undefined ? undefined : String(value)
 
 /** The maximum's common answers (#1043): a tap fills the minutes, so a
- * phone in one hand never types "120". The step's own "Tanto faz" empties
- * the field: no chip of its own (#1556, one per step). */
+ * phone in one hand never types "120". A second tap on the chip pressed
+ * empties the field (#1579). */
 const DURATION_CHIPS: readonly { minutes: string; label: string }[] = [
   { minutes: '90', label: '1h30' },
   { minutes: '120', label: '2h' },
@@ -215,26 +215,21 @@ export function Duration({
           pressed={other ? null : minutes}
           other={timeOf(Number(minutes))}
           onChip={(chip) => {
-            if (field.current) fill(field.current, timeOf(Number(chip)) ?? '')
+            // A second tap on the chip pressed takes the time out (#1579).
+            const again = !other && minutes === chip
+            if (field.current)
+              fill(field.current, again ? '' : (timeOf(Number(chip)) ?? ''))
             setOther(false)
           }}
           onOther={() => {
+            if (other) {
+              if (field.current) fill(field.current, '')
+              setOther(false)
+              return
+            }
             // Shown before the tap ends: the field takes the typing.
             flushSync(() => setOther(true))
             field.current?.focus()
-          }}
-        />
-      )}
-      {live && (
-        // The step's "Tanto faz" presses it (#1480): no chip, no time.
-        <button
-          type="button"
-          hidden
-          tabIndex={-1}
-          data-step-any=""
-          onClick={() => {
-            if (field.current) fill(field.current, '')
-            setOther(false)
           }}
         />
       )}
