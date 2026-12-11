@@ -46,6 +46,8 @@ export type Choice<S = GallerySearch> = {
   readonly logo?: { name: string; logo: string | null }
   /** What the chip says with this one on, when not its label. */
   readonly chip?: string
+  /** "Tanto faz": the group off, never counted as on (#1556). */
+  readonly any?: boolean
 }
 
 type ListGroup = 'genres' | 'decades' | 'services'
@@ -89,6 +91,28 @@ function listChoices(
     on: state[group]?.[option.value] === 'include',
     next: toggled(search, group, option.value),
   }))
+}
+
+/** A list group's choices after "Tanto faz", the first, as Já vi has it
+ * (#1556): on while the group has nothing on, and its link takes the
+ * group's values out, excluded ones too. */
+function withAny(
+  search: GallerySearch,
+  group: ListGroup,
+  choices: readonly Choice[],
+): Choice[] {
+  if (choices.length === 0) return []
+  const { [group]: values, ...others } = galleryListState(search)
+  return [
+    {
+      key: 'tanto-faz',
+      label: GALLERY.listAny,
+      on: values === undefined || Object.keys(values).length === 0,
+      next: withListState(search, others),
+      any: true,
+    },
+    ...choices,
+  ]
 }
 
 /** Onde assistir: the services of the row over the grid (her Casa's, or
@@ -182,7 +206,7 @@ export function QuickMenu<S = GallerySearch>({
   hrefOf = galleryHref as (next: S) => string,
 }: QuickMenuProps<S>) {
   const details = useRef<HTMLDetailsElement | null>(null)
-  const on = choices.filter((c, i) => c.on && !(single && i === 0))
+  const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
   if (choices.length === 0) return null
   return (
     <details
@@ -271,14 +295,22 @@ export function GalleryQuickFilters({
     <>
       <QuickMenu
         name={GALLERY.genre}
-        choices={listChoices(options, search, 'genres')}
+        choices={withAny(
+          search,
+          'genres',
+          listChoices(options, search, 'genres'),
+        )}
         single={false}
         go={go}
         hrefOf={hrefOf}
       />
       <QuickMenu
         name={GALLERY.decade}
-        choices={listChoices(options, search, 'decades')}
+        choices={withAny(
+          search,
+          'decades',
+          listChoices(options, search, 'decades'),
+        )}
         single={false}
         go={go}
         hrefOf={hrefOf}

@@ -132,8 +132,15 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     await goTo(user, 'resumo')
     expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
     await goTo(user, 'tempo')
+    // One "Tanto faz" on the step, none among the chips (#1556).
+    expect(
+      within(chips).queryByRole('button', { name: /tanto faz/iu }),
+    ).toBeNull()
     await user.click(
-      within(chips).getByRole('button', { name: copy.durationAny }),
+      within(document.getElementById('passo-tempo') as HTMLElement).getByRole(
+        'button',
+        { name: REQUEST_STEPS.any },
+      ),
     )
     await goTo(user, 'resumo')
     expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()

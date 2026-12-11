@@ -494,7 +494,7 @@ describe('“Ler” in sessionRequestAction', () => {
       ['passo', 'quem'],
       [
         'pedido',
-        'eu e o Quim, algo leve, até 2h, 3 filmes, com pipoca, nada de terror',
+        'eu e o Quim, algo leve, dos anos 90, até 2h, 3 filmes, com pipoca, nada de terror',
       ],
     ])
 
@@ -507,16 +507,19 @@ describe('“Ler” in sessionRequestAction', () => {
         moods: ['tenso', 'leve'],
         count: 3,
         request:
-          'eu e o Quim, algo leve, até 2h, 3 filmes, com pipoca, nada de terror',
+          'eu e o Quim, algo leve, dos anos 90, até 2h, 3 filmes, com pipoca, nada de terror',
         maxDuration: 120,
         noSad: true,
         noMoods: ['assustador'],
+        // A whole decade is the Década's chip, not "Ano exato" (#1556).
+        filters: { include: { decades: [1990] } },
       },
       reading: {
         understood: [
           'Presente: Bruno',
           'Presente: Quim',
           'Clima: leve',
+          'entre 1990 e 1999',
           'até 2h',
           '3 filmes',
           'nada assustador',

@@ -14,7 +14,10 @@ export const LIST_FILTERS = {
     tags: 'Tag',
     people: 'Diretor ou ator',
   },
-  decadeOf: (year: number) => `Anos ${year}`,
+  /** A decade as Explorar and Pedir filme both say it (#1556): "anos 90",
+   * "anos 2000". */
+  decadeOf: (year: number) =>
+    year < 2000 ? `anos ${String(year).slice(2)}` : `anos ${year}`,
   nominees: (award: string) => `${award} (indicados)`,
   findTag: 'Buscar tag',
   findPerson: 'Buscar diretor ou ator',

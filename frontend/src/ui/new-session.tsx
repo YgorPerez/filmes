@@ -58,7 +58,7 @@ import { CHOICE_TITLE, Kind, MoodChips } from './request-choices'
 import { chipMoods } from './dj-panel-moods'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
-  Decades,
+  ExactYears,
   Duration,
   ListCount,
   ListsOnly,
@@ -70,7 +70,7 @@ import {
   Triggers,
 } from './request-fields'
 export {
-  Decades,
+  ExactYears,
   Duration,
   ListCount,
   ListsOnly,
@@ -99,6 +99,7 @@ import { stepEnter } from './request-step-events'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags, tagsSummary } from './tag-chips'
 import { TagPicker } from './tag-picker'
+import { TAG_PICKER } from './tag-picker.copy'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
 import { OnlyOurs } from './only-ours'
@@ -589,11 +590,14 @@ function Who({
   asked,
   added,
   busy,
+  filled,
 }: {
   options: RequestOptions
   asked: ReturnType<typeof startingFields>
   added: PersonAdded
   busy: string | null
+  /** What filled the steps: a Casa's says so under the Casas (#1556). */
+  filled?: FormFilled
 }) {
   const households = options.households ?? []
   return (
@@ -602,12 +606,15 @@ function Who({
       selected={asked.attendees}
       chips={households.find((h) => h.household === asked.household)?.members}
       household={
-        <HouseholdChips
-          households={households}
-          chosen={asked.household}
-          sliders={options.sliders}
-          busy={busy !== null}
-        />
+        <>
+          <HouseholdChips
+            households={households}
+            chosen={asked.household}
+            sliders={options.sliders}
+            busy={busy !== null}
+          />
+          {filled?.by === 'household' && <FilledBy filled={filled} />}
+        </>
       }
       add={added}
       busy={busy === 'acrescentar-pessoa'}
@@ -845,12 +852,17 @@ function RequestShortcuts({
         owner={ownerName}
       />
       {options.presets.length > 0 && (
-        <div className="flex flex-wrap gap-x-sm gap-y-md">
-          <PresetChips
-            presets={options.presets}
-            fields={state.heard.fields}
-            busy={post.busy}
-          />
+        <div className="flex flex-col gap-sm">
+          <div className="flex flex-wrap gap-x-sm gap-y-md">
+            <PresetChips
+              presets={options.presets}
+              fields={state.heard.fields}
+              busy={post.busy}
+            />
+          </div>
+          {form.draft?.filled?.by === 'preset' && (
+            <FilledBy filled={form.draft.filled} />
+          )}
         </div>
       )}
     </section>
@@ -871,12 +883,12 @@ function FirstSteps({ form, state }: StepsProps) {
         lead={steps.quem.lead}
         any={false}
       >
-        {form.draft?.filled && <FilledBy filled={form.draft.filled} />}
         <Who
           options={options}
           asked={asked}
           added={form.added ?? {}}
           busy={post.busy}
+          filled={form.draft?.filled}
         />
         <RequestShortcuts form={form} state={state} ownerName={owner?.name} />
       </StepScreen>
@@ -893,7 +905,7 @@ function FirstSteps({ form, state }: StepsProps) {
 }
 
 /** What filled the steps, on the step she stays on (#1504): a Casa's
- * chip or a Programa's. */
+ * chip or a Programa's, under the chip she tapped (#1556). */
 function FilledBy({ filled }: { filled: FormFilled }) {
   return (
     <p role="status" className="text-body-m text-pretty text-fg-2">
@@ -995,6 +1007,7 @@ function ListSteps({ form, state }: StepsProps) {
           chips={panel.chips}
           search={searchTagsFor}
           live={live}
+          hint={TAG_PICKER.stepHint}
         />
         <FilterGroups filters={filters} ids={['tags']} />
       </StepScreen>
@@ -1010,9 +1023,9 @@ export const ORIGIN_GROUPS = [
   'curatedLists',
 ] as const
 
-/** Gênero e época: the genres, then the Década (#1506) with its own
- * "Tanto faz" and "Ano exato"; before the script, the decades' plain
- * fields too. */
+/** Gênero e época: the genres and the Década, the Galeria's three-state
+ * chips (#1556: a decade in or out, as in Explorar's Mais filtros), then
+ * "Ano exato"; the step's "Tanto faz" takes them all out. */
 export function GenreAndEra({
   asked,
   filters,
@@ -1022,9 +1035,8 @@ export function GenreAndEra({
 }) {
   return (
     <>
-      <FilterGroups filters={filters} ids={['genres']} />
-      {!filters.live && <FilterGroups filters={filters} ids={['decades']} />}
-      <Decades asked={asked} binding={filters.decades} />
+      <FilterGroups filters={filters} ids={['genres', 'decades']} />
+      <ExactYears asked={asked} filters={filters} />
     </>
   )
 }
@@ -1569,8 +1581,9 @@ type PresetChipsProps = {
  * the Programa's Climas and Restrições marked on top of what the Dono had
  * set; the Dono's own come last (#635). A Programa whose fields the form
  * still asks stays marked (#1103). Under each chip, what it marks, read
- * before the tap, on a phone too (#1166), in one cut line, whole once marked (#1460); the chip is the pill of a Clima
- * or of the time, marked the same way. */
+ * before the tap, on a phone too (#1166), whole (#1556: the one cut line of
+ * #1460 said "c…" on a phone); on a phone each Programa is a row. The chip
+ * is the pill of a Clima or of the time, marked the same way. */
 function PresetChips({ presets, fields, busy }: PresetChipsProps) {
   const id = useId()
   return presets.map((preset, index) => {
@@ -1578,7 +1591,7 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
     return (
       <div
         key={preset.name}
-        className="flex max-w-72 min-w-0 flex-col items-start gap-2xs"
+        className="flex w-full min-w-0 flex-col items-start gap-2xs min-[560px]:w-auto min-[560px]:max-w-72"
       >
         <button
           type="submit"
@@ -1595,12 +1608,9 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
             <span className="text-caption font-normal">{PROGRAMS.own}</span>
           )}
         </button>
-        {/* One cut line under the chip (#1460), so the Programas do not
-            double the card's height; the whole of it once the chip is
-            marked, and always for the screen reader. */}
         <p
           id={`${id}-${index}`}
-          className={`w-full px-sm text-caption text-fg-2 ${marked ? '' : 'truncate'}`}
+          className="w-full px-sm text-caption text-pretty text-fg-2"
         >
           {presetSummary(preset.fields)}
         </p>

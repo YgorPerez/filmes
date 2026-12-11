@@ -351,7 +351,6 @@ export const SESSIONS = {
      * (#1424). */
     durationTyped: 'ex.: 1h40 ou 100 minutos',
     /** The chips' "no limit" (#1043). */
-    durationAny: 'tanto faz',
     /** The minutes field under the chips, for any other time. */
     durationOther: 'Outra duração máxima',
     /** The chip that opens it (#1157). */
@@ -409,11 +408,11 @@ export const SESSIONS = {
     onlyMoodsHint: 'deixa só os filmes do gênero dos Climas marcados',
     /** The Nota mínima (#648): its select and choices ("8+"). */
     minRating: 'Nota mínima no IMDb',
-    minRatingNone: 'qualquer (7+)',
+    minRatingNone: 'Qualquer',
     minRatingChoice: (rating: number) => `${String(rating).replace('.', ',')}+`,
     /** The fewest IMDb votes (#648): "50.000+". */
     minVotes: 'Votos no IMDb',
-    minVotesNone: 'qualquer (1.000+)',
+    minVotesNone: 'Qualquer',
     minVotesChoice: (votes: number) => `${votes.toLocaleString('pt-BR')}+`,
     seriesOrder: 'Série na ordem',
     seriesOrderLead:
@@ -440,7 +439,7 @@ export const SESSIONS = {
     continueToday: 'Continuar nela',
     another: 'Abrir outra',
     searchFold: 'Parecido com um filme?',
-    searchLabel: 'Buscar pelo título ou ID do IMDb',
+    searchLabel: 'Buscar um filme',
     details: 'Mais opções',
   },
 

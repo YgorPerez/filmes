@@ -36,6 +36,7 @@ import {
   type RequestFilters,
 } from './adjust'
 import { TagPicker } from './tag-picker'
+import { TAG_PICKER } from './tag-picker.copy'
 import { listSizeOf, withListSize } from './discovery-steps'
 import { ADJUST_IDS, presentOf, requestOf } from './request-summary'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
@@ -573,6 +574,7 @@ function MiddleSteps({
           chips={panel.chips}
           search={searchTagsFor}
           live={live}
+          hint={TAG_PICKER.stepHint}
         />
         <FilterGroups filters={filters} ids={['tags']} />
       </StepScreen>

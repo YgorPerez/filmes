@@ -2,12 +2,14 @@ import { useId } from 'react'
 import type { PanelSlider } from '@filmes/engine'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { Submit } from './person-parts'
+import { CHOICE_PILL } from './kit/choice-pill'
+import { MarkText } from './kit/option'
+import { KitIcon as Icon } from './kit/icon'
 import { presetSummary } from './preset-summary'
 
 // The Casas on Nova Sessão (#489), at the top of "Quem vai assistir?"
-// (#1156): each pill posts the form with `usar-casa=<slug>`, and it comes
-// back with the Casa's members as the chips, its Padrões marked on top of
+// (#1156): each pill (the pill of a Programa or a Clima, #1556) posts the
+// form with `usar-casa=<slug>`, and it comes back with the Casa's members as the chips, its Padrões marked on top of
 // what the Dono had set, and the Casa kept in `casa` for the Session to
 // record. With one chosen, "Sem Casa" takes it away. None when the Dono is
 // in no Casa.
@@ -38,21 +40,33 @@ export function HouseholdChips({
       </span>
       {current && <input type="hidden" name="casa" value={current.household} />}
       <div className="flex flex-wrap gap-sm">
-        {households.map((h) => (
-          <Submit
-            key={h.household}
-            name="usar-casa"
-            value={h.household}
-            disabled={busy}
-            aria-pressed={h.household === current?.household}
-          >
-            {h.name}
-          </Submit>
-        ))}
+        {households.map((h) => {
+          const pressed = h.household === current?.household
+          return (
+            <button
+              key={h.household}
+              type="submit"
+              name="usar-casa"
+              value={h.household}
+              disabled={busy}
+              aria-pressed={pressed}
+              className={CHOICE_PILL}
+            >
+              {pressed && <Icon name="check" className="size-4 shrink-0" />}
+              <MarkText>{h.name}</MarkText>
+            </button>
+          )
+        })}
         {current && (
-          <Submit name="usar-casa" value="" disabled={busy}>
-            {copy.clear}
-          </Submit>
+          <button
+            type="submit"
+            name="usar-casa"
+            value=""
+            disabled={busy}
+            className={CHOICE_PILL}
+          >
+            <MarkText>{copy.clear}</MarkText>
+          </button>
         )}
       </div>
       {/* Chosen, the pressed pill says so; the line is only for what the

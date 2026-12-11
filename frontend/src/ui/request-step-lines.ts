@@ -5,6 +5,7 @@ import {
   listStateOf,
 } from '#/content/list-filter-params'
 import { ADJUST } from './adjust.copy'
+import { LIST_FILTERS } from './list-filters.copy'
 import { activeFilters } from './ds/filter-state'
 import { galleryParts, type FilterLabel } from './request-limits'
 import { choicesOf } from './request-summary'
@@ -99,6 +100,9 @@ function filtersIn(
   for (const filter of on) {
     const name = context.label?.(filter.group, filter.value) ?? null
     if (name === null) unnamed += 1
+    else if (filter.group === 'moods')
+      // The Clima step's words (#1556): "só leve", "nada de assustador".
+      named.push(LIST_FILTERS.sessionMoodOf(name, filter.state))
     else named.push(filter.state === 'exclude' ? ADJUST.excluded(name) : name)
   }
   return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
@@ -127,10 +131,11 @@ function limitsLine(data: FormData): string[] {
     .split(',')
     .map((t) => t.trim())
     .filter((t) => t !== '')
+  const unseen = data.get('sem-ja-visto') === 'sim'
   return [
-    data.has(UNSEEN_SHOWN) && data.get('sem-ja-visto') !== 'sim'
-      ? night.seenToo
-      : null,
+    // On by default, and named when on (#1556): the line never says
+    // "tanto faz" with a chip on.
+    data.has(UNSEEN_SHOWN) ? (unseen ? night.unseen : night.seenToo) : null,
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-violencia') ? night.noViolence : null,

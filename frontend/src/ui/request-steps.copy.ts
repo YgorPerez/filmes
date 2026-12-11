@@ -1,3 +1,5 @@
+import { LIST_FILTERS } from './list-filters.copy'
+
 // The words of Pedir filme step by step (#1480, map #1209): a question per
 // screen, then the summary.
 
@@ -85,7 +87,7 @@ export const REQUEST_STEPS = {
   /** The first step's ways to fill the rest at once. */
   shortcuts: {
     title: 'Ou vá direto',
-    lead: 'Uma frase, um Programa ou uma Casa preenchem os passos e levam ao resumo.',
+    lead: 'Uma frase, um Programa ou uma Casa preenchem os passos.',
   },
   summary: {
     title: 'Resumo da noite',
@@ -108,8 +110,8 @@ export const REQUEST_STEPS = {
     n === 1 ? 'com 1 pessoa escolhida' : `com ${n} pessoas escolhidas`,
   decades: 'Década',
   exactYear: 'Ano exato',
-  decade: (start: number) =>
-    start < 2000 ? `anos ${String(start).slice(2)}` : `anos ${start}`,
+  /** "anos 90", "anos 2000": the Galeria's word too (#1556). */
+  decade: LIST_FILTERS.decadeOf,
   rating: 'Nota no IMDb',
   /** The Galeria's filters of the steps (#1531). */
   gallery: {

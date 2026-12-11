@@ -54,6 +54,23 @@ export const On: Story = {
   },
 }
 
+/** Gênero and Década open on "Tanto faz", as Já vi does (#1556): it is
+ * the group off, never counted on the chip, and a tap takes the group's
+ * values out. */
+export const GroupAny: Story = {
+  args: { search: { genero: 'Drama', decada: '1990' } },
+  play: async ({ canvasElement, args }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText('Gênero: Drama')).toBeVisible()
+    await userEvent.click(page.getByText('Década: anos 90'))
+    const menu = page.getByRole('list', { name: 'Década' })
+    const any = within(menu).getAllByRole('link')[0]
+    await expect(any).toHaveAccessibleName('Tanto faz')
+    await userEvent.click(any as HTMLElement)
+    await expect(args.go).toHaveBeenCalledWith({ genero: 'Drama' })
+  },
+}
+
 /** The Ordenar button (#1543): a chip of the row, its menu the orders,
  * Nota prevista and the new ones among them. */
 export const Sort: Story = {

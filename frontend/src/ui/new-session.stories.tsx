@@ -536,6 +536,31 @@ export const FilledByHousehold: Story = {
   },
 }
 
+/** A Programa filled the steps: the line says so under the Programas,
+ * where she tapped, not at the top of Quem (#1556). */
+export const FilledByPreset: Story = {
+  args: {
+    step: 'quem',
+    draft: {
+      fields: { attendees: ['bruno'], moods: ['leve'] },
+      reading: null,
+      filled: { by: 'preset', name: 'Encontro' },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const line = canvas.getByText(REQUEST_STEPS.filled.preset('Encontro'))
+    await expect(line).toBeVisible()
+    await expect(
+      canvas.getByRole('heading', { name: REQUEST_STEPS.shortcuts.title }),
+    ).toBeVisible()
+    const shortcuts = canvas
+      .getByRole('heading', { name: REQUEST_STEPS.shortcuts.title })
+      .closest('section') as HTMLElement
+    await expect(shortcuts.contains(line)).toBe(true)
+  },
+}
+
 /** No Casa: the chip opens the picker for this Session (#500). */
 export const OnlyOursPicked: Story = {
   args: {
