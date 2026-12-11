@@ -229,3 +229,70 @@ export const Unknown: Story = {
     ).toBeVisible()
   },
 }
+
+const PHOTO =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Crect width='1' height='1' fill='%23476'/%3E%3C/svg%3E"
+
+/** The person from TMDB (#1536): no photo, so her initials, beside the
+ * birth line and the pt-BR biography. */
+export const BirthAndBiography: Story = {
+  play: async ({ canvasElement }) => {
+    const about = within(
+      within(canvasElement).getByRole('region', { name: NAME_PAGE.about }),
+    )
+    await expect(
+      about.getByText(
+        'Nasceu em 3 de novembro de 1971, em Ouro Preto, Minas Gerais, Brasil.',
+      ),
+    ).toBeVisible()
+    await expect(
+      about.getByText(/^Helena Prado é uma diretora/),
+    ).toHaveAttribute('lang', 'pt')
+    await expect(about.getByText('HP')).toBeVisible()
+    await expect(about.queryByRole('img')).toBeNull()
+  },
+}
+
+/** Her photo, and the English biography marked as English. */
+export const PhotoAndEnglish: Story = {
+  args: {
+    page: {
+      ...NAME_PAGE_SAMPLE,
+      person: {
+        photo: PHOTO,
+        birthday: null,
+        placeOfBirth: 'Recife, Pernambuco, Brasil',
+        biography: {
+          text: 'Helena Prado is a Brazilian director.',
+          language: 'en',
+        },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const about = within(
+      within(canvasElement).getByRole('region', { name: NAME_PAGE.about }),
+    )
+    await expect(
+      about.getByRole('img', { name: 'Foto de Helena Prado' }),
+    ).toHaveAttribute('src', PHOTO)
+    await expect(
+      about.getByText('Nasceu em Recife, Pernambuco, Brasil.'),
+    ).toBeVisible()
+    await expect(
+      about.getByText('Helena Prado is a Brazilian director.'),
+    ).toHaveAttribute('lang', 'en')
+  },
+}
+
+/** Nothing from TMDB: only her initials, no birth nor biography. */
+export const WithoutPerson: Story = {
+  args: { page: { ...NAME_PAGE_SAMPLE, person: null } },
+  play: async ({ canvasElement }) => {
+    const about = within(
+      within(canvasElement).getByRole('region', { name: NAME_PAGE.about }),
+    )
+    await expect(about.getByText('HP')).toBeVisible()
+    await expect(about.queryByText(/^Nasceu/)).toBeNull()
+  },
+}

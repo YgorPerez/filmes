@@ -155,6 +155,7 @@ export {
   namePage,
   type NameFilm,
   type NamePage,
+  type NamePerson,
   type NamePageRequest,
   type NamePageViewer,
   type NameRole,

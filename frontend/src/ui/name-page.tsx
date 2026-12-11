@@ -3,6 +3,7 @@ import { hasMore, shelfOf } from '#/content/name-shelves'
 import type {
   NameFilm,
   NamePage,
+  NamePerson,
   NamePageViewer,
   NameRole,
 } from '@filmes/engine'
@@ -10,6 +11,7 @@ import { BILLBOARD } from './billboard.copy'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
+import { initialsOf } from './initials'
 import { PageHeader } from './ds/page-header'
 import { PosterCard } from './ds/poster-card'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
@@ -30,7 +32,9 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // order a segmented control, and each film a row the whole width. Since
 // #1368 each role opens as a shelf of its 6 newest films, with posters,
 // and the one list of them all is folded under "Todos os N filmes", which
-// a role's "Ver todos" opens.
+// a role's "Ver todos" opens. Since #1536 the name opens with her photo
+// from TMDB (her initials without one), her birth and the first lines of
+// her biography, the English one marked `lang="en"`.
 
 /** The fold of the whole list, which "Ver todos" opens. */
 const ALL_ID = 'todos-os-filmes'
@@ -88,6 +92,7 @@ function NameBody({ page, covers }: { page: NamePage; covers: Covers }) {
         lead={roles.length > 1 ? roles.join(' · ') : undefined}
         back={back}
       />
+      <PersonPart name={page.name} person={page.person} />
       <a
         href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
         className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
@@ -135,6 +140,71 @@ function NameBody({ page, covers }: { page: NamePage; covers: Covers }) {
         </div>
       </details>
     </>
+  )
+}
+
+/** "3 de novembro de 1971", of "1971-11-03". */
+const birthday = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('pt-BR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+
+/** The photo, or the initials, beside the birth line and the first lines
+ * of the biography (#1536). Without anything from TMDB, the initials
+ * alone. */
+function PersonPart({
+  name,
+  person,
+}: {
+  name: string
+  person: NamePerson | null
+}) {
+  const born =
+    person !== null &&
+    (person.birthday !== null || person.placeOfBirth !== null)
+      ? NAME_PAGE.born(
+          person.birthday === null ? null : birthday(person.birthday),
+          person.placeOfBirth,
+        )
+      : null
+  const face = 'size-24 shrink-0 rounded-full border border-line'
+  return (
+    <section aria-label={NAME_PAGE.about} className="flex items-start gap-4">
+      {person?.photo ? (
+        <img
+          src={person.photo}
+          alt={NAME_PAGE.photo(name)}
+          width={96}
+          height={96}
+          loading="lazy"
+          className={`${face} bg-sunken object-cover`}
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          data-initials=""
+          className={`${face} inline-flex items-center justify-center bg-sunken text-title-m text-fg-2 font-stretch-condensed`}
+        >
+          {initialsOf(name)}
+        </span>
+      )}
+      {(born !== null || person?.biography) && (
+        <div className="flex min-w-0 flex-col gap-1">
+          {born !== null && <p className="text-body-m text-fg">{born}</p>}
+          {person?.biography && (
+            <p
+              lang={person.biography.language}
+              className="line-clamp-5 max-w-[60ch] text-body-m text-pretty text-fg-2"
+            >
+              {person.biography.text}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   )
 }
 
