@@ -41,6 +41,19 @@ describe('seedTiles', () => {
     })
   })
 
+  it('passes the filters to the engine: Já vi keeps the films they have seen (#1582)', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (run) => {
+      const answer = await seedTiles(run, {
+        attendees: ['bruno'],
+        filters: { seen: 'seen' },
+      })
+      if (!('tiles' in answer)) throw new Error('refused')
+      expect(answer.tiles.length).toBeGreaterThan(0)
+      expect(answer.tiles.every((tile) => !tile.newToThem)).toBe(true)
+    })
+  })
+
   it('refuses a Presente the engine does not know', async () => {
     const fixture = useFixture()
     await withEngine(fixture.vars, async (run) => {
@@ -83,6 +96,31 @@ describe('seedExpansion', () => {
 })
 
 describe('the server functions’ input', () => {
+  it('takes the filters, leaving out what is off (#1582)', () => {
+    expect(
+      seedGridParams({
+        attendees: ['bruno'],
+        filters: { seen: 'seen', genres: ['Drama'], decades: [1990] },
+      }),
+    ).toEqual({
+      attendees: ['bruno'],
+      picked: [],
+      filters: { seen: 'seen', genres: ['Drama'], decades: [1990] },
+    })
+    expect(
+      seedGridParams({ attendees: ['bruno'], filters: { genres: [] } }),
+    ).toEqual({ attendees: ['bruno'], picked: [] })
+    expect(() =>
+      seedGridParams({ attendees: ['bruno'], filters: { seen: 'maybe' } }),
+    ).toThrow('bad seen')
+    expect(() =>
+      seedGridParams({ attendees: ['bruno'], filters: { decades: [1995] } }),
+    ).toThrow('bad decades')
+    expect(() =>
+      seedGridParams({ attendees: ['bruno'], filters: { genres: ['<x>'] } }),
+    ).toThrow('bad list')
+  })
+
   it('takes slugs and IMDb ids, at most 5 picks', () => {
     expect(seedGridParams({ attendees: ['bruno', 'iara'] })).toEqual({
       attendees: ['bruno', 'iara'],

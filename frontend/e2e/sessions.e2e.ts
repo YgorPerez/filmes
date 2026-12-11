@@ -770,6 +770,11 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await page
     .getByRole('heading', { name: 'Séries como a de hoje' })
     .scrollIntoViewIfNeeded()
+  // The grid opens on Já vi (#1582); Bruno has seen no show.
+  await page
+    .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
+    .getByRole('link', { name: 'Tanto faz' })
+    .click()
   const grid = page.getByRole('list', { name: 'Séries como a de hoje' })
   const vila = grid.getByRole('button', { name: /^Vila Serena/u })
   await vila.click()

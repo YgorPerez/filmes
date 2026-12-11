@@ -9,10 +9,18 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
+import { GALLERY } from './gallery.copy'
+import { SEED_GRID } from './seed-grid.copy'
 import { POST_FAILED } from './kit/status'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
@@ -324,7 +332,14 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   await user.click(
     await screen.findByRole('button', { name: /^O Farol de Areia/u }),
   )
-  await user.click(screen.getByRole('button', { name: /^Maré Baixa/u }))
+  // The grid opens on Já vi (#1582): "Tanto faz" brings the unseen ones.
+  await user.click(
+    within(screen.getByRole('group', { name: SEED_GRID.seenLabel })).getByRole(
+      'link',
+      { name: GALLERY.seenAny },
+    ),
+  )
+  await user.click(await screen.findByRole('button', { name: /^Maré Baixa/u }))
   expect(new FormData(form()).get('parecido')).toBe('tt9000101,tt9000102')
   // Named on the summary's Parecido line (#1480) and on the bar (#1166).
   await goTo(user, 'resumo')

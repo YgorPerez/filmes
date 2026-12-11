@@ -6,7 +6,8 @@ import { expect, userEvent, within } from 'storybook/test'
 import type { ChosenFilm } from './film-lookup'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { SEED_GRID } from './seed-grid.copy'
-import { fixtureLoaders } from './seed-grid.fixture'
+import { GALLERY } from './gallery.copy'
+import { SEED_LISTS, fixtureLoaders } from './seed-grid.fixture'
 
 /** The grid with its picks held here, as the form holds "Parecido com". */
 function Held({
@@ -14,12 +15,15 @@ function Held({
   attendees = ['bruno', 'iara'],
   kind,
   waiting = false,
+  filtered = false,
 }: {
   start?: ChosenFilm[]
   attendees?: string[]
   kind?: 'film' | 'show'
   /** The grid never comes: its shape while it loads. */
   waiting?: boolean
+  /** With the filter row, opening on Já vi, as Pedir filme has it. */
+  filtered?: boolean
 }) {
   const [chosen, setChosen] = useState<readonly ChosenFilm[]>(start)
   const [loaders] = useState(() =>
@@ -34,8 +38,15 @@ function Held({
     drop: (id) => setChosen((now) => now.filter((f) => f.id !== id)),
     loaders,
     kind,
+    ...(filtered && { startFilters: { seen: 'seen' as const } }),
   })
-  return <SeedGrid {...grid} chosen={chosen} />
+  return (
+    <SeedGrid
+      {...grid}
+      chosen={chosen}
+      lists={filtered ? SEED_LISTS : undefined}
+    />
+  )
 }
 
 const meta = {
@@ -132,6 +143,28 @@ export const NoAttendees: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText(SEED_GRID.noAttendees),
+    ).toBeVisible()
+  },
+}
+
+/** Pedir filme's grid (#1582): Já vi, Gênero and Década over it, opening
+ * on the films the group has seen. */
+export const Filtered: Story = {
+  args: { filtered: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByRole('button', { name: /^O Farol de Areia/u }),
+    ).toBeVisible()
+    const seen = canvas.getByRole('group', { name: SEED_GRID.seenLabel })
+    await expect(
+      within(seen).getByRole('link', { name: GALLERY.seenYes }),
+    ).toHaveAttribute('aria-current', 'true')
+    await userEvent.click(
+      within(seen).getByRole('link', { name: GALLERY.seenNo }),
+    )
+    await expect(
+      await canvas.findByRole('button', { name: /^Maré Baixa/u }),
     ).toBeVisible()
   },
 }

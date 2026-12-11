@@ -6,12 +6,18 @@ import {
   useRef,
   useState,
 } from 'react'
+import type { SeedGridFilters } from '@filmes/engine'
+import type { ListOptions } from '#/content/list-filter-params'
 import type { SeedLoaders } from '#/content/seed-grid'
 import type { GridTile } from '#/platform/seed-grid'
 import { FilmCover } from './session-marks'
 import { KitIcon as Icon } from './kit/icon'
 import type { ChosenFilm } from './film-lookup'
 import { SEED_GRID } from './seed-grid.copy'
+import { GALLERY } from './gallery.copy'
+import { QuickMenu, type Choice } from './gallery-quick-filters'
+import { listGroups } from './list-filter-groups'
+import { TriToggle } from './tri-toggle'
 import { PosterCardSkeleton } from './ds/poster-card'
 import {
   Carousel,
@@ -37,6 +43,10 @@ import {
 // apart, a few per call, so the titles show while TMDB answers. The form
 // keeps each grid by Presentes and kind, and each cover, while the page
 // lives: back to Presentes already asked for, the grid is there at once.
+// Above it, with the form's list options (#1582), the Galeria's quick
+// filters: Já vi (a film anyone in Quem has seen; Não vi, none of them),
+// Gênero and Década. Each narrows the engine's grid; the picks, the 5
+// maximum and the 3 a pick opens stay as they are.
 
 /** How many covers one call asks for: a phone's first row and a piece of
  * the next, so the first covers do not wait for the last. */
@@ -84,6 +94,29 @@ const kindParam = (kind: Kind) => (kind === 'show' ? { kind } : {})
 
 /** A grid as the server answered it: its tiles, or refused. */
 type Grid = Loaded | 'refused'
+
+/** What a grid is asked for, as one key: the Presentes, the kind and the
+ * filters. Empty while nobody is checked. */
+const gridKey = (
+  attendees: readonly string[],
+  kind: Kind,
+  filters: SeedGridFilters,
+) =>
+  attendees.length === 0 ? '' : JSON.stringify({ attendees, kind, filters })
+
+type Asked = {
+  attendees: string[]
+  kind: Kind
+  filters: SeedGridFilters
+}
+
+/** The filters as the server takes them: nothing when none is on. */
+const filtersParam = (filters: SeedGridFilters) =>
+  filters.seen === undefined &&
+  (filters.genres ?? []).length === 0 &&
+  (filters.decades ?? []).length === 0
+    ? {}
+    : { filters }
 
 /** The grid as the server answered it for the Presentes and kind `key`. */
 type Answered = { key: string; grid: Grid }
@@ -173,7 +206,8 @@ const withKeptCover = (memory: Memory, tile: GridTile): GridTile => {
 }
 
 /** The grid for the Presentes `attendees`, the picks `chosen` first,
- * loaded again when the Presentes change (null while it loads), each
+ * loaded again when the Presentes or the filters change (null while it
+ * loads), each
  * tile with its cover as it comes; and the tiles already opened, which
  * start again with each grid. */
 function useLoaded(
@@ -181,21 +215,22 @@ function useLoaded(
   chosen: readonly ChosenFilm[],
   loaders: SeedLoaders,
   kind: Kind,
+  filters: SeedGridFilters,
 ) {
   const [answered, setAnswered] = useState<Answered | null>(null)
   const [, coversCame] = useReducer((n: number) => n + 1, 0)
   const expanded = useRef(new Set<string>())
-  const people = attendees.join(',')
-  const key = people === '' ? '' : `${kind}:${people}`
+  const key = gridKey(attendees, kind, filters)
   const picks = useEffectEvent(() => chosen.slice(0, 5).map((film) => film.id))
   useEffect(() => {
     if (key === '') return
     const stale = new AbortController()
-    const [asked = 'film', names = ''] = key.split(':')
+    const asked = JSON.parse(key) as Asked
     void rememberedGrid(loaders, key, {
-      attendees: names.split(','),
+      attendees: asked.attendees,
       picked: picks(),
-      ...kindParam(asked as Kind),
+      ...kindParam(asked.kind),
+      ...filtersParam(asked.filters),
     }).then((grid) => {
       if (stale.signal.aborted) return
       expanded.current = new Set()
@@ -239,6 +274,9 @@ type SeedGridAsk = {
   loaders: SeedLoaders
   /** Films (the default) or Séries de TV (#531). */
   kind?: Kind
+  /** The filters the grid opens with (#1582): Pedir filme's open on the
+   * films the group has seen; none when absent. */
+  startFilters?: SeedGridFilters
 }
 
 /** Where the grid stands: nobody to ask for, on its way, refused or
@@ -259,12 +297,15 @@ export function useSeedGrid({
   drop,
   loaders,
   kind = 'film',
+  startFilters = {},
 }: SeedGridAsk) {
+  const [filters, setFilters] = useState<SeedGridFilters>(startFilters)
   const { loaded, setTiles, key, expanded } = useLoaded(
     attendees,
     chosen,
     loaders,
     kind,
+    filters,
   )
   const tiles = typeof loaded === 'object' && loaded ? loaded.tiles : []
   const maxPicks = typeof loaded === 'object' && loaded ? loaded.maxPicks : 5
@@ -302,7 +343,132 @@ export function useSeedGrid({
     solo: attendees.length === 1,
     onToggle,
     onRemove: drop,
+    filters,
+    setFilters,
   }
+}
+
+type FilterGroupName = 'genres' | 'decades'
+
+/** The filters with a group's values, or without the group when none. */
+const withGroup = (
+  filters: SeedGridFilters,
+  group: FilterGroupName,
+  values: readonly string[],
+): SeedGridFilters => {
+  const { [group]: _gone, ...rest } = filters
+  if (values.length === 0) return rest
+  return group === 'genres'
+    ? { ...rest, genres: [...values] }
+    : { ...rest, decades: values.map(Number) }
+}
+
+/** A group's values as the menu's choices, "Tanto faz" first, as the
+ * Galeria's quick filters have them. */
+function groupChoices(
+  lists: ListOptions | null,
+  filters: SeedGridFilters,
+  group: FilterGroupName,
+): Choice<SeedGridFilters>[] {
+  if (lists === null) return []
+  const [listed] = listGroups(lists, {}, {}, [group])
+  const values = (filters[group] ?? []).map(String)
+  const choices = (listed?.options ?? []).map((option) => {
+    const on = values.includes(option.value)
+    return {
+      key: option.value,
+      label: option.label,
+      on,
+      next: withGroup(
+        filters,
+        group,
+        on
+          ? values.filter((v) => v !== option.value)
+          : [...values, option.value],
+      ),
+    }
+  })
+  if (choices.length === 0) return []
+  return [
+    {
+      key: 'tanto-faz',
+      label: GALLERY.listAny,
+      on: values.length === 0,
+      next: withGroup(filters, group, []),
+      any: true,
+    },
+    ...choices,
+  ]
+}
+
+/** Já vi's three states: anyone in Quem has seen it, none of them, or
+ * either. */
+const SEEN_STATES = [
+  ['tanto-faz', undefined, GALLERY.seenAny],
+  ['sim', 'seen', GALLERY.seenYes],
+  ['nao', 'unseen', GALLERY.seenNo],
+] as const
+
+/** The filters with Já vi in the state `seen`. */
+const withSeen = (
+  filters: SeedGridFilters,
+  seen: SeedGridFilters['seen'],
+): SeedGridFilters => {
+  const { seen: _gone, ...rest } = filters
+  return seen === undefined ? rest : { ...rest, seen }
+}
+
+/** The grid's menus link here: the grid needs the JavaScript, which keeps
+ * a tap on the page. */
+const HERE = () => '#parecido'
+
+/** The row over the grid (#1582): Já vi, Gênero and Década. */
+export function SeedFilters({
+  lists,
+  filters,
+  onChange,
+}: {
+  /** Gênero's and Década's values; null when the engine gave none: Já vi
+   * alone. */
+  lists: ListOptions | null
+  filters: SeedGridFilters
+  onChange: (next: SeedGridFilters) => void
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={SEED_GRID.filters}
+      className="flex flex-wrap items-center gap-sm"
+    >
+      <TriToggle
+        label={SEED_GRID.seenLabel}
+        options={SEEN_STATES.map(([key, value, label]) => ({
+          key,
+          label,
+          href: HERE(),
+          current: filters.seen === value,
+        }))}
+        go={(key) => {
+          const state = SEEN_STATES.find(([k]) => k === key)
+          if (state) onChange(withSeen(filters, state[1]))
+        }}
+      />
+      <QuickMenu<SeedGridFilters>
+        name={GALLERY.genre}
+        choices={groupChoices(lists, filters, 'genres')}
+        single={false}
+        go={onChange}
+        hrefOf={HERE}
+      />
+      <QuickMenu<SeedGridFilters>
+        name={GALLERY.decade}
+        choices={groupChoices(lists, filters, 'decades')}
+        single={false}
+        go={onChange}
+        hrefOf={HERE}
+      />
+    </div>
+  )
 }
 
 /** "Sua escolha · N": each pick with its badge to let it go. */
@@ -444,9 +610,15 @@ export function SeedGrid({
   onRemove,
   kind,
   solo = false,
+  filters,
+  setFilters,
+  lists,
 }: Omit<ReturnType<typeof useSeedGrid>, 'solo'> & {
   chosen: readonly ChosenFilm[]
   solo?: boolean
+  /** The form's list options: with them, the filter row (#1582); null
+   * keeps the row with Já vi alone. */
+  lists?: ListOptions | null
 }) {
   const heading = useId()
   if (state === 'refused') return null
@@ -476,7 +648,18 @@ export function SeedGrid({
               {SEED_GRID.full(maxPicks)}
             </p>
           )}
-          {state === 'ready' ? (
+          {lists !== undefined && state !== 'noAttendees' && (
+            <SeedFilters
+              lists={lists}
+              filters={filters}
+              onChange={setFilters}
+            />
+          )}
+          {state === 'ready' && tiles.length === 0 ? (
+            <p className="text-caption text-fg-2">
+              {SEED_GRID.empty(filters.seen === 'seen')}
+            </p>
+          ) : state === 'ready' ? (
             // A row that scrolls sideways, three covers and a piece of the
             // next (#1158): in the sheet, a grid of 24 was eight rows
             // between the search and the Restrições. The room around the
