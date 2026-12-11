@@ -101,7 +101,9 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
   await callPresente(page, guest.name)
   await recommendWithSwipe(page, '3')
   await vote(page, 'Sim')
-  await expect(phoneSwipe(page).getByText('Filme 2 de 3')).toBeVisible()
+  await expect(
+    phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
+  ).toBeVisible()
   await phoneSwipe(page)
     .getByRole('link', { name: 'Sair e ver a lista' })
     .click()
@@ -113,7 +115,9 @@ test('Votar opens the turns, and leaving them is Voltar à votação', async ({
     page.getByRole('link', { name: 'Votar', exact: true }),
   ).toHaveCount(0)
   await back.click()
-  await expect(phoneSwipe(page).getByText('Filme 2 de 3')).toBeVisible()
+  await expect(
+    phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
+  ).toBeVisible()
   await vote(page, 'Não')
   await vote(page, 'Não')
   await expect(

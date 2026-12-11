@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { openStorage } from './billboard-marks'
 
 // Recomendar opens the same-phone swipe over the new Cartaz (#1482). The
 // address stays the Cartaz's (`?feito=aberta`): Nova Sessão leaves the new
@@ -68,13 +69,7 @@ export function onOpenVoting(session: string, open: () => void) {
   return () => window.removeEventListener(OPEN_EVENT, listen)
 }
 
-const local = () => {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage
-  } catch {
-    return null
-  }
-}
+const local = () => (typeof window === 'undefined' ? null : openStorage())
 
 /** The turns of `session` this browser keeps, as they were saved; null
  * with none or with storage off. */

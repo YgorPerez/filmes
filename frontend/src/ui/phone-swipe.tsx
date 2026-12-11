@@ -152,8 +152,11 @@ function useDeal(
   deal: PhoneSwipeProps['deal'],
   take: (deal: PhoneDeal | null) => void,
 ) {
-  const waiting = turns.screen === 'deal'
-  const key = `${turns.ask.after}:${turns.ask.again}:${turns.away.join(',')}`
+  // The turn asked for: a new one asks again; null while none is asked.
+  const asked =
+    turns.screen === 'deal'
+      ? `${turns.ask.after}:${turns.ask.again}:${turns.away.join(',')}`
+      : null
   const ask = useEffectEvent((on: () => boolean) => {
     void settled()
       .then(() =>
@@ -169,13 +172,13 @@ function useDeal(
       })
   })
   useEffect(() => {
-    if (!waiting) return
+    if (asked === null) return
     let on = true
     ask(() => on)
     return () => {
       on = false
     }
-  }, [waiting, key])
+  }, [asked])
 }
 
 /** Keeps the turns in this browser while the voting goes on, and forgets

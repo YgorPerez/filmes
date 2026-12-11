@@ -2018,6 +2018,7 @@ export function VoteScreen({
   const tutorial = useTutorialDone(link)
   const sent = Boolean(feito) && !failed
   const status = statusOf(sent ? feito : undefined, refusal, lost, owner)
+  const voting = screen === 'vote' && deck !== null
   const header = (step: Step) => (
     <>
       <div className="flex flex-col gap-xs">
@@ -2039,10 +2040,10 @@ export function VoteScreen({
           </p>
         )}
       </div>
-      {status}
+      {/* On the deck, its card says it (DeckStatus): not twice. */}
+      {!(voting && step === 'cards') && status}
     </>
   )
-  const voting = screen === 'vote' && deck !== null
   const cards = useHeldDeck(deck, voting, mudar)
   return (
     <ContentNotesLoader value={linkContentNotes(link)}>

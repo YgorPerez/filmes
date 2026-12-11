@@ -1442,7 +1442,7 @@ async function sendVotesSwapping(
     send.resolve()
   }
   // One não, so no "Cada não": the list names what left (pass 5 F3).
-  await expect(participant.getByRole('status')).toHaveText(
+  await expect(notice(participant)).toHaveText(
     'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
   await expect(participant.locator('html')).toHaveAttribute(
@@ -1509,7 +1509,7 @@ test('without JavaScript, a Presente votes card by card and her no swaps the fil
       await expect(participant.getByText('Filme 3 de 3')).toBeVisible()
       await yes.click()
 
-      await expect(participant.getByRole('status')).toHaveText(
+      await expect(notice(participant)).toHaveText(
         'Pronto, seus votos contaram e a lista da noite foi refeita.',
       )
       await snap(participant, info, 'sessao-votos-sem-js')
@@ -1769,7 +1769,7 @@ async function swipeTwoSeen(
   ).toBeVisible()
   await snap(participant, info, 'sessao-vi-resumo')
   await participant.getByRole('button', { name: 'Enviar votos' }).click()
-  await expect(participant.getByRole('status')).toHaveText(
+  await expect(notice(participant)).toHaveText(
     'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
 }

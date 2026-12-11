@@ -32,8 +32,13 @@ const turn = (person: string, films: PhoneFilm[]): PhoneDeal => ({
 
 /** The server's deals, one per ask, in order; then nothing. */
 const dealing = (...deals: (PhoneDeal | null)[]) => {
-  let at = 0
-  return fn(async (_ask: DealAsk) => deals[at++] ?? null)
+  // The same ask gets the same deal: StrictMode asks twice.
+  const given = new Map<string, PhoneDeal | null>()
+  return fn(async (ask: DealAsk) => {
+    const key = JSON.stringify(ask)
+    if (!given.has(key)) given.set(key, deals[given.size] ?? null)
+    return given.get(key) ?? null
+  })
 }
 
 const meta = {
