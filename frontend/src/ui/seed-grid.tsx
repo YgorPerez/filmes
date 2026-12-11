@@ -451,7 +451,7 @@ const SEEN_STATES = [
 const HERE = () => '#parecido'
 
 /** The row over the grid (#1582): Já vi, Gênero and Década. */
-export function SeedFilters({
+function SeedFilters({
   lists,
   filters,
   onChange,

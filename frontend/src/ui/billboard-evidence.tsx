@@ -150,7 +150,7 @@ type EloLine = {
 
 /** The lines through no elo first, in their order, then one group per
  * elo, in the order of its strongest line (#1591). */
-export function byElo<L extends EloLine>(lines: readonly L[]) {
+function byElo<L extends EloLine>(lines: readonly L[]) {
   const loose: L[] = []
   const groups = new Map<LineLink, L[]>()
   for (const line of lines) {
