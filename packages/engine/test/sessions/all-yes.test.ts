@@ -98,7 +98,6 @@ describe('Todos toparam', () => {
 
     expect(await allYes(fixture, id)).toEqual([])
   })
-
 })
 
 describe('Todos toparam, confirmed', () => {

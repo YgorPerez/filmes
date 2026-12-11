@@ -167,14 +167,12 @@ const byAttendingOwner = <A, E, R>(
       action,
     )
     const writer = yield* DataStore
-    return yield* writer.transaction(
-      { author: authorOf(owner), message },
-      () =>
-        Effect.gen(function* () {
-          const open = yield* readOpenSession(id, closed)
-          yield* attendingOwner(open.front, action)
-          return yield* body(open, owner)
-        }),
+    return yield* writer.transaction({ author: authorOf(owner), message }, () =>
+      Effect.gen(function* () {
+        const open = yield* readOpenSession(id, closed)
+        yield* attendingOwner(open.front, action)
+        return yield* body(open, owner)
+      }),
     )
   })
 

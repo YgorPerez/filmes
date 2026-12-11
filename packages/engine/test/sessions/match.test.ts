@@ -99,7 +99,6 @@ describe('the match', () => {
     )
     expect(late.output).toMatchObject({ error: { reason: 'votes_closed' } })
   })
-
 })
 
 describe('the match, alone or confirmed', () => {
@@ -127,7 +126,6 @@ describe('the match, alone or confirmed', () => {
       match: true,
     })
   })
-
 })
 
 describe('undoing the match', () => {

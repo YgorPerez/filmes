@@ -516,7 +516,9 @@ const yesRanking = (
   request: CastVotesRequest,
   cast: ReadonlyMap<string, VoteValue>,
 ): ReadonlyArray<string> => [
-  ...new Set((request.ranking ?? []).filter((film) => cast.get(film) === 'yes')),
+  ...new Set(
+    (request.ranking ?? []).filter((film) => cast.get(film) === 'yes'),
+  ),
 ]
 
 /** Records the Votos and gestures inside the write. `owner` is the
