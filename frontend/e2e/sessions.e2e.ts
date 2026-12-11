@@ -903,18 +903,20 @@ test('a guest joins, brings a Saga from her taste step and is back on the films'
       participant.getByText('IMDb, Netflix, TV Time, Simkl ou uma planilha'),
     ).toBeVisible()
     await snap(participant, info, 'participar-gosto-passo')
-    // A tap before the page hydrates is lost: tap until the saga opens.
-    const films = participant.getByRole('checkbox')
+    // A tap before the page hydrates is lost: tap until the saga's sheet
+    // opens (#1513).
+    const sheet = participant.getByRole('dialog', { name: 'Trilogia do Cais' })
     await expect(async () => {
-      if ((await films.count()) === 0)
+      if (!(await sheet.isVisible()))
         await participant
           .getByRole('button', { name: 'Trilogia do Cais, 4 filmes' })
           .click()
-      await expect(films).toHaveCount(4, { timeout: 1000 })
+      await expect(sheet).toBeVisible({ timeout: 1000 })
     }).toPass()
-    await films.last().uncheck()
+    await sheet.getByRole('button', { name: /^Cais: Origens/u }).click()
     await snap(participant, info, 'participar-gosto-saga')
-    await participant.getByRole('button', { name: 'Pronto' }).click()
+    await sheet.getByRole('button', { name: 'Próximo' }).click()
+    await sheet.getByRole('button', { name: 'Gravar sem notas' }).click()
     await expect(
       participant.getByText(
         'Pronto: 3 filmes da saga entraram como visto. A lista da noite foi refeita com o seu gosto.',

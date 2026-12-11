@@ -1,5 +1,5 @@
 // "Já vi a saga inteira" (#1490): the covers of the best-known Sagas, a
-// name search, and one saga's films to uncheck. She may not know the app.
+// name search; a tap opens the saga's sheet (#1513). She may not know the app.
 
 export const SAGA_PICKER = {
   title: 'Já vi a saga inteira',
@@ -18,20 +18,4 @@ export const SAGA_PICKER = {
   famous: 'Ver as mais conhecidas',
   loading: 'Trazendo as sagas…',
   failed: 'Não deu para trazer as sagas agora.',
-  chosenLead: (name = 'você') =>
-    `Desmarque os filmes que ${name} não viu. Se quiser, dê uma nota a algum deles.`,
-  year: (title: string, year: number | null) =>
-    year === null ? title : `${title} (${year})`,
-  seen: (name?: string) =>
-    name === undefined ? 'já está no seu gosto' : `já está no gosto de ${name}`,
-  rate: 'Dar nota',
-  rating: (film: string) => `Nota de ${film}`,
-  noRating: 'Sem nota',
-  done: 'Pronto',
-  sending: 'Guardando…',
-  nothing: 'Marque pelo menos um filme.',
-  saved: (saga: string, name?: string) =>
-    `${saga}: filmes guardados ${name === undefined ? 'no seu gosto' : `no gosto de ${name}`}.`,
-  saveFailed: 'Não deu para guardar a saga. Tente de novo.',
-  other: 'Escolher outra saga',
 } as const

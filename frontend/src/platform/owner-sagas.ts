@@ -5,7 +5,7 @@ import { isSagaId } from '#/content/sagas'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, formPoster, seeOther } from './form-post'
 import { whoseRating, type Viewer } from './gallery-rating'
-import { checkedSagaFilms, sagaChoice } from './sagas'
+import { checkedSagaFilms, sagaChoice, sagaSheetChoice } from './sagas'
 
 export async function ownerSagaChoice(
   engine: Engine,
@@ -15,7 +15,7 @@ export async function ownerSagaChoice(
 ) {
   const subject = await whoseRating(engine, owner, person)
   return subject.kind === 'ok'
-    ? sagaChoice(engine, saga, subject.progress.person)
+    ? sagaSheetChoice(engine, saga, subject.progress.person)
     : null
 }
 

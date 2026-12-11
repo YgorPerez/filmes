@@ -38,12 +38,21 @@ export const GALLERY_RATING = {
   marked: (value: number | 'seen') =>
     value === 'seen' ? 'Já vi' : `Já vi · ${ratingText(value)}`,
   /** What waits for Pronto: not written yet (#968). */
-  pending: (ratings: number, seen: number) =>
-    seen === 0
-      ? ratings === 0
-        ? 'Nenhuma nota a gravar'
-        : `${notes(ratings)} a gravar`
-      : `${notes(ratings)} · ${seen} ${seen === 1 ? 'vista' : 'vistas'} sem nota, a gravar`,
+  pending: (ratings: number, seen: number, saga = 0) => {
+    const draft =
+      seen === 0
+        ? ratings === 0
+          ? null
+          : `${notes(ratings)} a gravar`
+        : `${notes(ratings)} · ${seen} ${seen === 1 ? 'vista' : 'vistas'} sem nota, a gravar`
+    // The opened saga's films wait for its own Gravar (#1513).
+    const sagaText =
+      saga === 0
+        ? null
+        : `${saga === 1 ? '1 filme' : `${saga} filmes`} da saga a gravar`
+    if (draft === null) return sagaText ?? 'Nenhuma nota a gravar'
+    return sagaText === null ? draft : `${draft} · ${sagaText}`
+  },
   done: 'Pronto',
   /** What Pronto saved, counted as the bar counts it (#1420): the Notas,
    * and apart the films seen without one. */

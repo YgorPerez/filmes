@@ -74,6 +74,20 @@ describe('GalleryRatingScreen', () => {
     expect(pronto()).toHaveProperty('disabled', true)
   })
 
+  it('counts the opened saga’s films in the Pronto bar (#1513)', () => {
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo', sagas: 'sim' }}
+        sagaPending={22}
+      />,
+    )
+
+    expect(screen.getByText('22 filmes da saga a gravar')).toBeTruthy()
+    expect(screen.queryByText('Nenhuma nota a gravar')).toBeNull()
+  })
+
   it('rates by tap and by the digits, and Pronto posts the draft with the page’s query', async () => {
     render(
       <GalleryRatingScreen
