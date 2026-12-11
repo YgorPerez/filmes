@@ -54,7 +54,9 @@ describe('the Galeria filters in the list filters', () => {
       [...rated].sort(),
     )
   })
+})
 
+describe('the Galeria filters in the list filters, kept and refused', () => {
   test('they are stored, read back and said', async () => {
     const asked = await Effect.runPromise(
       readConstraints({

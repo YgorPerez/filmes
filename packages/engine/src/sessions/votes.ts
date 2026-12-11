@@ -241,7 +241,7 @@ export const latestRanking = (
 }
 
 /** Film → who said yes to it, by each Presente's standing Votos. */
-export const yesBy = (front: YamlMapping): ReadonlyMap<string, string[]> => {
+const yesBy = (front: YamlMapping): ReadonlyMap<string, string[]> => {
   const yes = new Map<string, string[]>()
   for (const person of new Set(sessionVotes(front).map((v) => v.person)))
     for (const [film, vote] of latestVotes(front, person))

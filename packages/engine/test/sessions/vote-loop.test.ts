@@ -115,7 +115,9 @@ describe('the voting loop', () => {
     expect(deck).not.toContain(f[0])
     expect(deck).toContain(fresh)
   })
+})
 
+describe('the voting loop, the end of a turn', () => {
   test('her turn ends with every film answered and a yes; only nãos ask for more', async () => {
     const fixture = useFixture()
     const { id, f } = await open(fixture)
@@ -147,7 +149,9 @@ describe('the voting loop', () => {
     expect(last.match?.film).toBe(f[2])
     expect(nextDeck(await frontOf(fixture, id), 'iara')).toEqual([])
   })
+})
 
+describe('the voting loop, when it ends', () => {
   test('with no match when the films run out, the most yes wins, a tie by the screen', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)
