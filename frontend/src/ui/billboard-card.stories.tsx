@@ -232,7 +232,10 @@ export const ReadOnly: Story = {
   args: { film: { ...FILM, notes: { stars: 4, comments: [] } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Por que estava na lista')).toBeVisible()
+    // The past-tense title names the list for the screen reader (#1644).
+    await expect(
+      canvas.getByRole('list', { name: 'Por que estava na lista' }),
+    ).toBeVisible()
     await expect(canvas.getByText('4 de 5')).toBeVisible()
     const hint = 'pela nota de 12 pessoas de gosto parecido'
     const name = canvas.getByRole('button', { name: `Você: ${hint}` })
