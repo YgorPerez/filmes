@@ -242,8 +242,40 @@ test('the viewer’s Veto on one of the film’s entities and her Declarado on i
       date: '2026-11-02',
       source: 'conversa',
       kind: 'said',
+      reaction: 'dislike',
     },
   ])
+})
+
+// #1542: the misto of "Quer dizer por quê?" is a Declarado with no
+// reaction: the page shows it as hers, beside the one for the film, and
+// says which way each counts.
+test('a Declarado with no reaction is hers on the page, with no side', async () => {
+  const fixture = useFixture()
+  const state = (text: string, reaction?: 'like') =>
+    fixture.ok(
+      personState({
+        person: 'bruno',
+        text,
+        target: 'tt9001801',
+        ...(reaction ? { reaction } : {}),
+        source: 'página do filme',
+        date: '2026-11-02',
+      }),
+    )
+  await state('bonito, mas longo demais')
+  await state('a trilha é ótima', 'like')
+
+  const page = await fixture.ok(filmPage({ id: 'tt9001801', viewer: 'bruno' }))
+
+  expect(
+    page.viewer?.statements.map(({ text, reaction }) => ({ text, reaction })),
+  ).toEqual(
+    expect.arrayContaining([
+      { text: 'bonito, mas longo demais', reaction: null },
+      { text: 'a trilha é ótima', reaction: 'like' },
+    ]),
+  )
 })
 
 // #473: the page takes a Veto on the film out by its fato_id, and says

@@ -26,6 +26,8 @@ import { imdbRatingLabel, votesText } from '../billboard/model.ts'
 import { formatRating } from '../data/rating.ts'
 import { LETTERBOXD_KIND } from '../imports/letterboxd.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
+import { reactionFromDb } from '../people/facts.ts'
+import type { StatementReaction } from '../people/Person.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
 import { resolvePanel } from '../recommendation/panel.ts'
@@ -115,6 +117,7 @@ const statementOf = (row: Row) => {
     id: text(row, 'fato_id'),
     text: kind === 'tag' ? said.slice(TAG_PREFIX.length) : said,
     kind,
+    reaction: reactionFromDb(row['reacao']),
     date: text(row, 'data'),
     source: text(row, 'fonte'),
   }
@@ -168,6 +171,9 @@ export interface FilmPageViewer {
       readonly id: string
       readonly text: string
       readonly kind: StatementKind
+      /** For or against the film; null on a Declarado that weighs neither
+       * way (the misto of "Quer dizer por quê?", #1542, or the Reveria). */
+      readonly reaction: StatementReaction | null
     }
   >
   /** Her Nota prevista, 1 to 10; null when her taste neighbours did not
@@ -402,7 +408,7 @@ const viewerOf = (
       id,
     )
     const statements = yield* db.all(
-      `SELECT fato_id, texto, data, fonte FROM declarados
+      `SELECT fato_id, texto, data, fonte, reacao FROM declarados
         WHERE pessoa = ? AND alvo = ? ORDER BY data, fato_id`,
       person,
       id,

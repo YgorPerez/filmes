@@ -11,6 +11,7 @@ import { FILM_PAGE } from './film-page.copy'
 import {
   FILM_PAGE_ON_MY_LIST,
   FILM_PAGE_RATED,
+  FILM_PAGE_RATED_LOW,
   FILM_PAGE_SAMPLE,
   FILM_PAGE_UNSEEN,
   SHOW_PAGE_SAMPLE,
@@ -83,16 +84,64 @@ describe('FilmActions', () => {
     ).toBe('tirar-da-lista')
   })
 
-  it('has one Veto path: the quiet Nunca mais leads to the form with its reason (#1454)', () => {
+  it('says seen with a Nota only: no Vi sem nota, no reveria, no Nunca mais (#1542)', () => {
+    render(<FilmScreen page={FILM_PAGE_UNSEEN} />)
+    const part = actions()
+    expect(part.queryByRole('button', { name: /sem nota/ })).toBeNull()
+    expect(part.queryByRole('button', { name: /reveria/ })).toBeNull()
+    expect(part.queryByRole('link', { name: FILM_ACTIONS.veto })).toBeNull()
+    expect(part.queryByRole('button', { name: FILM_ACTIONS.veto })).toBeNull()
+    // Nothing to say why before a Nota.
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+  })
+
+  it('after a low Nota asks why, "contra" first, and offers the Veto of the film (#1542)', () => {
+    render(<FilmScreen page={FILM_PAGE_RATED_LOW} notice="nota" />)
+    const sheet = screen.getByRole('dialog', {
+      name: FILM_ACTIONS.why,
+      hidden: true,
+    })
+    const ask = within(sheet)
+    expect(
+      sheet.querySelector<HTMLInputElement>('[name=lado]:checked')?.value,
+    ).toBe('contra')
+    expect(ask.getByText(FILM_ACTIONS.vetoAsk.film)).toBeTruthy()
+    const veto = ask.getByRole('button', {
+      name: FILM_ACTIONS.veto,
+      hidden: true,
+    })
+    expect(
+      veto.closest('form')?.querySelector<HTMLInputElement>('[name=acao]')
+        ?.value,
+    ).toBe('vetar')
+  })
+
+  it('with a Nota of 6 or more starts "a favor" and offers no Veto', () => {
+    render(
+      <FilmScreen
+        page={{
+          ...FILM_PAGE_RATED_LOW,
+          viewer: {
+            ...FILM_PAGE_RATED_LOW.viewer!,
+            rating: { ...FILM_PAGE_RATED_LOW.viewer!.rating!, value: 7 },
+          },
+        }}
+      />,
+    )
+    expect(
+      document.querySelector<HTMLInputElement>('[name=lado]:checked')?.value,
+    ).toBe('a-favor')
+    expect(screen.queryByText(FILM_ACTIONS.vetoAsk.film)).toBeNull()
+  })
+
+  it('shows what she said under the Nota with Editar, not twice (#1542)', () => {
     render(<FilmScreen page={FILM_PAGE_RATED} />)
     expect(
-      actions().queryByRole('button', { name: FILM_ACTIONS.veto }),
-    ).toBeNull()
-    const never = actions().getByRole('link', { name: FILM_ACTIONS.veto })
-    const target = document.getElementById(never.getAttribute('href')!.slice(1))
-    expect(target?.querySelector('button')?.textContent).toContain(
-      FILM_ACTIONS.vetoWithReason,
-    )
+      screen.getAllByText(/odiei o final/, {
+        ignore: 'script, style, textarea',
+      }),
+    ).toHaveLength(1)
+    expect(screen.getByText(FILM_ACTIONS.edit)).toBeTruthy()
   })
 
   it('does not take off a film only an import listed', () => {
@@ -103,7 +152,20 @@ describe('FilmActions', () => {
   })
 
   it('speaks of a series on a show’s page, with no Letterboxd (#930)', () => {
-    render(<FilmScreen page={SHOW_PAGE_SAMPLE} notice="vetado" />)
+    // Rated: what she says of it sits under her Nota (#1542).
+    render(
+      <FilmScreen
+        page={{
+          ...SHOW_PAGE_SAMPLE,
+          viewer: {
+            ...SHOW_PAGE_SAMPLE.viewer!,
+            rating: FILM_PAGE_RATED_LOW.viewer!.rating,
+            statements: [],
+          },
+        }}
+        notice="vetado"
+      />,
+    )
     const part = actions('show')
     expect(
       part
