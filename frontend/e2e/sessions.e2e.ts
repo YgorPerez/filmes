@@ -709,10 +709,11 @@ test('a tag the picker finds goes into the Session’s version (#588)', async ({
   await page
     .getByRole('searchbox', { name: 'Subgênero ou tag' })
     .fill('enemies')
-  await page.getByRole('button', { name: 'Pôr enemies to lovers' }).click()
+  // The picker finds the tag by its name and shows its pt-BR label.
+  await page.getByRole('button', { name: 'Pôr de inimigos a amantes' }).click()
   await snap(page, info, 'sessoes-nova-tags')
   await closeAdjust(page)
-  await expect(nightLine(page)).toContainText('enemies to lovers')
+  await expect(nightLine(page)).toContainText('de inimigos a amantes')
   await ask(page)
   await expect(page).toHaveURL(
     /\/sessoes\/2026-11-20-bruno[^/]*\?feito=aberta$/,
