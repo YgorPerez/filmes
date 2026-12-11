@@ -18,7 +18,7 @@ import {
 } from '#/content/list-filter-params'
 import { readSessionFilterCount } from '#/content/sessions'
 import type { TagAnswer } from '#/platform/catalog-search'
-import { PRESENT_CHILD } from '#/content/session-request'
+import { PRESENT_CHILD, UNSEEN_SHOWN } from '#/content/session-request'
 import { ADJUST } from './adjust.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import type { usePanel } from './dj-panel'
@@ -488,7 +488,7 @@ function summaryOf({
     )
   const fields = data
     ? [
-        durationOf(undefined, Number(data.get('duracao-min'))),
+        apart ? null : durationOf(undefined, Number(data.get('duracao-min'))),
         ...limitsOf(apart ? withoutSteps(data) : data, { withLists: false }),
         ...choicesOf(data),
       ].filter((item): item is string => Boolean(item))
@@ -515,6 +515,12 @@ const STEP_FIELDS = [
   'desde',
   'ate',
   'so-o-que-temos',
+  // Moved to their steps (#1505).
+  'sem-ja-visto',
+  UNSEEN_SHOWN,
+  'so-das-listas',
+  'duracao-min',
+  'gatilhos',
 ]
 
 function withoutSteps(data: FormData) {

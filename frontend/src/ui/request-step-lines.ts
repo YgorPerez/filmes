@@ -1,4 +1,4 @@
-import { PRESENT_CHILD } from '#/content/session-request'
+import { PRESENT_CHILD, UNSEEN_SHOWN } from '#/content/session-request'
 import type { FilterLabel } from './request-limits'
 import { durationOf } from './preset-summary'
 import { REQUEST_STEPS } from './request-steps.copy'
@@ -65,14 +65,18 @@ function whoOf(data: FormData, context: StepContext): string | null {
 }
 
 function whereOf(data: FormData, context: StepContext): string | null {
-  if (!data.has('so-o-que-temos')) return null
+  const lists = data.has('so-das-listas')
+    ? SESSIONS.form.night.watchlistOnly
+    : null
+  if (!data.has('so-o-que-temos')) return lists
   const chosen = data.getAll('servico').map(Number)
   const names =
     context.householdServices ??
     chosen.map(
       (id) => context.services.find((s) => s.id === id)?.name ?? String(id),
     )
-  return REQUEST_STEPS.where(names)
+  const where = REQUEST_STEPS.where(names)
+  return lists ? `${where} · ${lists}` : where
 }
 
 function limitsLine(data: FormData): string[] {
@@ -83,7 +87,14 @@ function limitsLine(data: FormData): string[] {
   const [since, until] = [year('desde'), year('ate')]
   const rating = text(data, 'nota-minima')
   const votes = text(data, 'votos-minimos')
+  const triggers = text(data, 'gatilhos')
+    .split(',')
+    .map((t) => t.trim())
+    .filter((t) => t !== '')
   return [
+    data.has(UNSEEN_SHOWN) && data.get('sem-ja-visto') !== 'sim'
+      ? night.seenToo
+      : null,
     data.has('sem-tristeza') ? night.noSad : null,
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-violencia') ? night.noViolence : null,
@@ -91,6 +102,7 @@ function limitsLine(data: FormData): string[] {
     rating === '' ? null : night.minRating(Number(rating)),
     votes === '' ? null : night.minVotes(Number(votes)),
     since === null && until === null ? null : night.years(since, until),
+    triggers.length > 0 ? night.triggers(triggers) : null,
   ].filter((item): item is string => item !== null)
 }
 
@@ -119,7 +131,11 @@ export function stepLines(
     tipo: SESSIONS.form.kinds[data.get('tipo') === 'serie' ? 'serie' : 'filme'],
     clima: joined(data.getAll('climas').map(String)),
     onde: whereOf(data, context),
-    tempo: durationOf(Number(data.get('duracao'))) || null,
+    tempo:
+      durationOf(
+        Number(data.get('duracao')),
+        Number(data.get('duracao-min')),
+      ) || null,
     limites: joined(limitsLine(data)),
     parecido: joined(similarLine(data, context)),
   }
@@ -134,6 +150,7 @@ const REFUSAL_STEPS: Readonly<Record<string, Step>> = {
   presentes: 'quem',
   pessoa: 'quem',
   duracao: 'tempo',
+  'duracao-min': 'tempo',
   anos: 'limites',
   crianca: 'limites',
   nota: 'limites',
@@ -151,4 +168,4 @@ export const refusalStep = (refusal: string): StepScreenId =>
 export const fineRefused = (refusal: string | undefined) =>
   refusal !== undefined &&
   refusalStep(refusal) === 'resumo' &&
-  ['de', 'quantos', 'duracao-min'].includes(refusal)
+  ['de', 'quantos'].includes(refusal)

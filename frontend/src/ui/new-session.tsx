@@ -16,6 +16,7 @@ import {
   READ_SENTENCE,
   readSessionContext,
   PRESENT_CHILD_SHOWN,
+  UNSEEN_SHOWN,
   type SessionRequestForm,
   type SessionRequestRefusal,
 } from '#/content/session-request'
@@ -55,13 +56,19 @@ import {
   Decades,
   Duration,
   FineConstraints,
+  ListsOnly,
+  MinDuration,
   Popularity,
+  Triggers,
 } from './request-fields'
 export {
   Decades,
   Duration,
   FineConstraints,
+  ListsOnly,
+  MinDuration,
   Popularity,
+  Triggers,
 } from './request-fields'
 import {
   STEPS,
@@ -92,7 +99,6 @@ import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option, OptionHint } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
 import { PresentChild } from './present-child'
-import { SessionSeenAndRating } from './session-seen-and-rating'
 import { type YoungestChild, youngestPresent } from './youngest-present'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
@@ -663,7 +669,7 @@ function RequestAdjust({
   peopleIn: HTMLElement | null
 }) {
   const { options } = form
-  const { asked, live, heard } = state
+  const { asked, heard } = state
   return (
     <Adjust
       sliders={options.sliders}
@@ -678,19 +684,6 @@ function RequestAdjust({
       onChange={heard.read}
       show={fineRefused(state.post.refused)}
       peopleIn={peopleIn}
-      seenAndRating={
-        // The child's age is the Programa's chips or the "por causa de"
-        // box, never a third control here (#1276).
-        <SessionSeenAndRating
-          asked={asked}
-          withChild={
-            youngestPresent(
-              options.people,
-              live ? heard.attendees : (asked.attendees ?? []),
-            ) !== null
-          }
-        />
-      }
       constraints={
         <>
           <FineConstraints asked={asked} />
@@ -950,6 +943,7 @@ function MiddleSteps({ form, state }: StepsProps) {
         lead={steps.onde.lead}
       >
         <OnlyOurs choice={oursOf(options, asked)} asked={asked.onlyOurs} />
+        <ListsOnly asked={asked} />
       </StepScreen>
       <StepScreen
         id="tempo"
@@ -961,6 +955,7 @@ function MiddleSteps({ form, state }: StepsProps) {
           maxDuration={asked.maxDuration}
           labelledBy="passo-tempo-titulo"
         />
+        <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
       <StepScreen
         id="limites"
@@ -974,11 +969,19 @@ function MiddleSteps({ form, state }: StepsProps) {
   )
 }
 
-/** The Limites step's first row: nada triste, lento or violento; Editar
- * o pedido's too (#1481). */
+/** The Limites step's first row: "Só filmes que ninguém viu" (on by
+ * default, and so after "Tanto faz", `data-step-on`; unchecked, the
+ * request carries `unseen: false`, #996, #1505), then nada triste, lento
+ * or violento; Editar o pedido's too (#1481). */
 export function NightNo({ asked }: { asked: Asked }) {
   return (
     <div className={pills}>
+      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+      <span data-step-on="" className="contents">
+        <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
+          {SESSIONS.form.unseen}
+        </Option>
+      </span>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {SESSIONS.form.noSad}
       </Option>
@@ -1020,6 +1023,7 @@ function Limits({
         />
       )}
       <Popularity asked={asked} />
+      <Triggers asked={asked} />
       <Decades asked={asked} />
     </>
   )

@@ -16,9 +16,12 @@ import {
   Decades,
   Duration,
   FineConstraints,
+  ListsOnly,
+  MinDuration,
   NightNo,
   Popularity,
   SeriesOrder,
+  Triggers,
   useChosenFilms,
 } from './new-session'
 import { Adjust, AdjustSection } from './adjust'
@@ -443,6 +446,7 @@ function FirstSteps({ page, flow }: { page: Page; flow: StepFlow }) {
         lead={steps.onde.lead}
       >
         <OnlyOurs choice={page.ours} asked={asked.onlyOurs} sendHousehold />
+        <ListsOnly asked={asked} />
       </StepScreen>
       <StepScreen
         id="tempo"
@@ -454,6 +458,7 @@ function FirstSteps({ page, flow }: { page: Page; flow: StepFlow }) {
           maxDuration={asked.maxDuration}
           labelledBy="passo-tempo-titulo"
         />
+        <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
     </>
   )
@@ -489,6 +494,7 @@ function LastSteps({
           off={asked.child === false}
         />
         <Popularity asked={asked} />
+        <Triggers asked={asked} />
         <Decades asked={asked} />
       </StepScreen>
       <StepScreen
@@ -588,6 +594,7 @@ function EditFields({
       seenAndRating={
         <SessionSeenAndRating
           asked={asked}
+          seen={false}
           child={{ people: page.people, attendees: page.attendees }}
         />
       }

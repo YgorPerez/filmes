@@ -120,8 +120,8 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
     // The section says what it is (#1158): there is no button to say it.
     ADJUST.title,
     DJ_PANEL.title,
-    // "Já viram?" and the rating are the Filtros' (#1294).
-    ADJUST.filters,
+    // No Filtros without list filters: "Já viram?" is the Limites step's
+    // chip (#1505), and the child's rating is that step's too.
     SESSIONS.form.constraints,
     SESSIONS.form.rule,
     SESSIONS.form.seriesOrder,
