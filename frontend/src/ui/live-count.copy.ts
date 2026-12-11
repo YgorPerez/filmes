@@ -21,7 +21,7 @@ const SHOWS: Noun = {
 
 export const nounOf = (show: boolean) => (show ? SHOWS : FILMS)
 
-/** "a duração, os serviços e o Parecido". */
+/** "os serviços, a idade da criança e o Parecido". */
 const listed = (items: readonly string[]) =>
   items.length <= 1
     ? (items[0] ?? '')
@@ -47,7 +47,6 @@ export const LIVE_COUNT = {
       ? ''
       : `, sem contar ${listed(parts.map((part) => LIVE_COUNT.parts[part]))}`,
   parts: {
-    duration: 'a duração',
     services: 'os serviços',
     child: 'a idade da criança',
     themes: 'os temas tirados',

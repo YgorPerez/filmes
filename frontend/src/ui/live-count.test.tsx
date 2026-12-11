@@ -22,7 +22,7 @@ describe('LiveCount', () => {
   it('says how many pass, and what it leaves out', () => {
     render(
       <LiveCount
-        count={counted(312, { uncounted: ['duration'] })}
+        count={counted(312, { uncounted: ['services'] })}
         stale={false}
         asked={5}
         show={false}
@@ -30,7 +30,7 @@ describe('LiveCount', () => {
     )
 
     expect(
-      screen.getByText('312 filmes passam, sem contar a duração.'),
+      screen.getByText('312 filmes passam, sem contar os serviços.'),
     ).toBeTruthy()
     expect(screen.queryByText(/Sobram/u)).toBeNull()
   })
