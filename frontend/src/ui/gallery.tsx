@@ -245,12 +245,17 @@ function CountBar({
       aria-live="polite"
       className="font-ui text-control-m text-fg tabular-nums"
     >
-      {gallery.streaming === undefined
-        ? wordsOf(search).count(gallery.total)
-        : GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')}
+      {gallery.streaming !== undefined
+        ? GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')
+        : search.ordem === 'prevista'
+          ? GALLERY.predictedCount(
+              wordsOf(search).count(gallery.total),
+              search.tipo === 'serie',
+            )
+          : wordsOf(search).count(gallery.total)}
       {search.ordem === 'prevista' && (
         <span className="block text-caption text-fg-2">
-          {GALLERY.predictedAmong}
+          {GALLERY.predictedRated}
         </span>
       )}
     </p>

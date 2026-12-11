@@ -19,6 +19,7 @@ import { filmRatingPath } from '#/content/releases-address'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { BringTaste } from './bring-taste'
+import { FoldRow } from './kit/fold-row'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
 import { GalleryShelves } from './gallery-shelves'
@@ -33,7 +34,6 @@ import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'
 import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
-import { Panel } from './ds/panel'
 import { Poster as PosterImage } from './ds/poster'
 import { useBeforeUnload } from './kit/leave-guard'
 import { FOOT, GALLERY_SIZES, SeenSeal } from './gallery-poster'
@@ -413,18 +413,21 @@ const progressOf = (view: Page, given: number) =>
 
 /** Whose taste, for another Pessoa (her own page is just "Dar notas",
  * #1558), and the count of her Notas while nothing waits for Pronto:
- * with a draft, the count goes into the bar at the foot. */
+ * with a draft, the count goes into the bar at the foot. Its line keeps
+ * its room, hidden: with the grid in the first screen (#1596) the page
+ * sits at its top, where scroll anchoring cannot hold the poster she just
+ * graded in place (#968). */
 function Whose({ view, drafting }: { view: Page; drafting: boolean }) {
   const as = GALLERY_RATING.as(view.name, view.self)
-  if (as === null && drafting) return null
   return (
     <div className="flex min-w-0 flex-col">
       {as !== null && <p className="text-title-m">{as}</p>}
-      {!drafting && (
-        <p className="text-body-m text-fg-2 tabular-nums">
-          {progressOf(view, 0)}
-        </p>
-      )}
+      <p
+        className={`text-body-m text-fg-2 tabular-nums ${drafting ? 'invisible' : ''}`}
+        aria-hidden={drafting || undefined}
+      >
+        {drafting ? '\u00a0' : progressOf(view, 0)}
+      </p>
     </div>
   )
 }
@@ -446,11 +449,12 @@ function useNotChild(person: string) {
   return [shut, shutNow] as const
 }
 
-/** "Luna é criança?" (#1222, #1278): open above the grid, so a child's
+/** "Luna é criança?" (#1222, #1278): one folded line above the grid
+ * (#1596: open, its form pushed the first poster down), so a child's
  * first look is not the adult canon. Her birth year goes on her page's
  * form (`nascimento`), which comes back here at her age's "Classificação
  * até". "Não é criança" shuts it for her in this browser; without the
- * script, it stays open. */
+ * script, it stays. */
 function AgeAsk({ view }: { view: Page }) {
   const { ageAsk } = GALLERY_RATING
   const live = useHydrated()
@@ -458,11 +462,10 @@ function AgeAsk({ view }: { view: Page }) {
   if (shut) return null
   return (
     <div className={live ? '' : 'scripting:invisible'}>
-      <Panel
-        id="idade-avaliar"
-        title={ageAsk.summary(view.name)}
-        lead={ageAsk.lead(view.name)}
-      >
+      <FoldRow id="idade-avaliar" summary={ageAsk.summary(view.name)}>
+        <p className="text-body-m text-pretty text-fg-2">
+          {ageAsk.lead(view.name)}
+        </p>
         <ActionForm
           slug={view.person}
           action="nascimento"
@@ -488,7 +491,7 @@ function AgeAsk({ view }: { view: Page }) {
             )}
           </div>
         </ActionForm>
-      </Panel>
+      </FoldRow>
     </div>
   )
 }
