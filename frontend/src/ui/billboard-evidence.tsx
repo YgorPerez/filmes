@@ -75,7 +75,8 @@ export function BillboardEvidence({
  * of "Por que": "previsto · Ana 8,3 · Iara 7,1", the numbers in the aisle
  * light's ink. Her name carries the hint of how many taste neighbours back
  * it, when the version kept it; where the page gives a loader (#651), it
- * opens "Como chegamos nisso" instead. A Presente with no Nota prevista is
+ * opens "Como chegamos nisso" instead, unless `explain` is off (the
+ * Cartaz card, #1644). A Presente with no Nota prevista is
  * left out of the line (#263), and with nobody to name there is no line
  * (#1349): "ninguém de gosto parecido viu ainda" on every card said
  * nothing. */
@@ -83,14 +84,15 @@ export function Predicted({
   ratings,
   people,
   film,
-  invite = true,
+  explain = true,
 }: {
   ratings: readonly BillboardPrediction[]
   people: readonly BillboardPerson[]
   /** The film's id, for the breakdown. */
   film?: string
-  /** Says "Toque no nome.": on the Cartaz, its first card only (#1405). */
-  invite?: boolean
+  /** The names open "Como chegamos nisso" where the page gives a loader;
+   * the Cartaz card's line is plain, its sheet explains (#1644). */
+  explain?: boolean
 }) {
   const { card } = BILLBOARD
   const load = usePredictionBreakdownLoader()
@@ -100,7 +102,7 @@ export function Predicted({
     return rating ? [{ person, rating }] : []
   })
   if (shown.length === 0) return null
-  if (load !== null && film !== undefined)
+  if (explain && load !== null && film !== undefined)
     return (
       <ExplainedPredicted
         title={card.predicted}
@@ -111,7 +113,6 @@ export function Predicted({
         }))}
         film={film}
         load={load}
-        invite={invite}
       />
     )
   return (

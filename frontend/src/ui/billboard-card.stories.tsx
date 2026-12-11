@@ -232,7 +232,10 @@ export const ReadOnly: Story = {
   args: { film: { ...FILM, notes: { stars: 4, comments: [] } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Por que estava na lista')).toBeVisible()
+    // The past-tense title names the list for the screen reader (#1644).
+    await expect(
+      canvas.getByRole('list', { name: 'Por que estava na lista' }),
+    ).toBeVisible()
     await expect(canvas.getByText('4 de 5')).toBeVisible()
     const hint = 'pela nota de 12 pessoas de gosto parecido'
     const name = canvas.getByRole('button', { name: `Você: ${hint}` })
@@ -261,7 +264,9 @@ export const NoReasonOfItsOwn: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).queryByText('Por que cada um vai gostar'),
+      within(canvasElement).queryByRole('list', {
+        name: 'Por que cada um vai gostar',
+      }),
     ).toBeNull()
   },
 }
@@ -494,11 +499,14 @@ export const ThreePresentes: Story = {
     await expect(
       canvas.getByText('Teo: sem fato sobre este filme'),
     ).toBeVisible()
-    await expect(canvas.getByText('motivo para 1 de 3')).toBeVisible()
+    // No heading nor count over the lines (#1644).
+    await expect(canvas.queryByText(/^motivo para/)).toBeNull()
+    await expect(canvas.queryByText('Por que cada um vai gostar')).toBeNull()
   },
 }
 
-/** A Presente alone (#1405): "Por que você vai gostar", with no count. */
+/** A Presente alone (#1405): the list is "Por que você vai gostar" for a
+ * screen reader, with no heading nor count on the card (#1644). */
 export const Alone: Story = {
   args: {
     people: [BRUNO!],
@@ -521,7 +529,9 @@ export const Alone: Story = {
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Por que você vai gostar')).toBeVisible()
+    await expect(
+      canvas.getByRole('list', { name: 'Por que você vai gostar' }),
+    ).toBeVisible()
     await expect(canvas.queryByText(/^motivo para/)).toBeNull()
   },
 }

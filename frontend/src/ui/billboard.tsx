@@ -10,6 +10,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
+import { lineLink, type LineLink } from '@filmes/engine/line-link'
 import { BillboardCard } from './billboard-card'
 import { BillboardEvidence } from './billboard-evidence'
 import { CardWantedForms } from './household-list-toggle'
@@ -565,7 +566,7 @@ type CardsProps = {
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
-  const card = (film: Film, shared: readonly BillboardLine[] = []) => (
+  const card = (film: Film) => (
     <BillboardCard
       key={film.id}
       film={film}
@@ -573,7 +574,6 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
       whole={byId.get(film.id) ?? film}
       people={billboard.attendees}
       first={film.id === billboard.films[0]?.id}
-      shared={shared}
       level={grouped ? 3 : 2}
       marks={replying ? marksOf(marks, film.id) : undefined}
       onChange={
@@ -596,6 +596,7 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
           <Section
             key={section.films[0]}
             section={section}
+            link={sectionLink(films)}
             shared={shared}
             without={without}
             people={billboard.attendees}
@@ -607,7 +608,6 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
                   // Said under this section's title already: not again.
                   reason.length > 0 ? [] : (reasons.get(section.title) ?? []),
                 ),
-                shared,
               ),
             )}
           </Section>
@@ -633,18 +633,22 @@ const withReason = (film: Film, reason: readonly BillboardLine[]): Film =>
  * the Motivo was above already (#966), and its cards. */
 function Section({
   section,
+  link,
   shared,
   without,
   people,
   children,
 }: {
   section: BillboardModel['sections'][number]
+  /** The one elo its films' reasons go through, for the short title. */
+  link: LineLink | null
   shared: readonly BillboardLine[]
   without: readonly string[]
   people: readonly BillboardPerson[]
   children: ReactNode
 }) {
   const id = `secao-${section.films[0]}`
+  const title = BILLBOARD.section.short(section.title, link)
   const bet = section.kind === 'bet'
   return (
     <section aria-labelledby={id} className="flex flex-col gap-lg">
@@ -652,9 +656,7 @@ function Section({
         id={id}
         className={`scroll-mt-24 text-title-l text-balance font-stretch-semi-condensed ${bet ? 'text-mark-ink' : 'text-fg'}`}
       >
-        {section.again
-          ? BILLBOARD.section.again(section.title, section.kind)
-          : section.title}
+        {section.again ? BILLBOARD.section.again(title, section.kind) : title}
       </h2>
       {(shared.length > 0 || without.length > 0) && (
         <SharedLines lines={shared} without={without} people={people} />
@@ -662,6 +664,19 @@ function Section({
       {children}
     </section>
   )
+}
+
+/** The one elo the lines for a section's films go through (#1644), the
+ * lines against them left out; null with none or more than one. */
+function sectionLink(films: readonly Film[]): LineLink | null {
+  const links = new Set(
+    films.flatMap((film) =>
+      film.lines.filter((line) => !line.against).map(lineLink),
+    ),
+  )
+  links.delete(null)
+  const [only] = links
+  return links.size === 1 && only !== undefined ? only : null
 }
 
 /** An Evidência line by what it says and whose it is. */
