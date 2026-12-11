@@ -319,6 +319,10 @@ order_weight = 0.3
 genome = 0.35
 movielens_tags = 0.25
 neighbors = 0.2
+# Palavras-chave do TMDB (#1404): só entre dois filmes sem genoma, o cosseno das
+# palavras-chave de cada um, cada palavra pela raridade dela entre os filmes com
+# palavra-chave. Pesa como as tags do MovieLens, que dizem o mesmo tipo de coisa.
+tmdb_keywords = 0.25
 genre = 0.1
 people = 0.1
 

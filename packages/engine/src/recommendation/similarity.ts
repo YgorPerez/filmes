@@ -15,6 +15,9 @@
 //   base rate reads the item-item cosine, both / sqrt(reference's base ×
 //   neighbour's base), over the strongest such one's; a MovieLens film
 //   outside its neighbours counts 0;
+// - tmdb_keywords (#1404): only between two films with no genome, the
+//   cosine of their TMDB keyword vectors, each keyword weighted by its
+//   rarity over the films with keywords (IDF: ln(films / films with it));
 // - genre: Jaccard of the IMDb genres;
 // - people: 1 if it shares the director; else how many of the first 3
 //   actors it shares, over 3.
@@ -22,7 +25,8 @@
 // A source with no data on one side stays out of the pair, and the
 // similarity is the mean of the present ones with the `[similar.weight]`
 // weights (the missing one's weight spreads over the others). Only a film
-// with genome, tags or neighbours above 0, or the same director, comes in:
+// with genome, tags, keywords or neighbours above 0, or the same director,
+// comes in:
 // genre and actors in common, alone, do not make a film similar.
 //
 // The tag means, the tag rarities and each film's vector norm are ready
@@ -44,6 +48,7 @@ export type SimilaritySource =
   | 'genome'
   | 'movielens_tags'
   | 'neighbors'
+  | 'tmdb_keywords'
   | 'genre'
   | 'people'
 
@@ -123,9 +128,10 @@ const MOVIELENS: ReadonlyArray<SimilaritySource> = [
   'genome',
   'movielens_tags',
   'neighbors',
+  'tmdb_keywords',
 ]
 
-/** Genome, tags or neighbours above 0, or the same director
+/** Genome, tags, keywords or neighbours above 0, or the same director
  * (`_tem_algo_em_comum`). */
 const hasSomethingInCommon = (pair: Pair): boolean =>
   MOVIELENS.some((source) => (pair.sources.get(source) ?? 0) > 0) ||
@@ -145,6 +151,11 @@ const WITH_DATA: ReadonlyArray<readonly [SimilaritySource, string]> = [
   [
     'neighbors',
     'SELECT DISTINCT filme_id FROM vizinhos WHERE filme_id IN (SELECT value FROM json_each(?))',
+  ],
+  [
+    'tmdb_keywords',
+    `SELECT DISTINCT filme_id FROM palavras_chave_tmdb k WHERE filme_id IN (SELECT value FROM json_each(?))
+       AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = k.filme_id)`,
   ],
   [
     'people',
@@ -199,6 +210,7 @@ export const measure = (
       ['genome', yield* genome(db, reference, config, model, limit, pairOf)],
       ['movielens_tags', yield* tags(db, reference, config, limit, pairOf)],
       ['neighbors', yield* neighbors(db, reference, limit, pairOf)],
+      ['tmdb_keywords', yield* keywords(db, reference, limit, pairOf)],
       ['people', yield* people(db, reference, limit, pairOf)],
     ])
     pairs.delete(reference)
@@ -418,6 +430,56 @@ const tags = (
         const tag = text(row, 'tag')
         setTheme(pair, tag, valueOf(vector, tag) * w, cited(row))
       }
+    }
+    return true
+  })
+
+/** The TMDB keywords (#1404): between two films with no genome, the
+ * cosine of their keyword vectors, each keyword weighted by its rarity
+ * (`palavras_tmdb_no_catalogo`), a keyword or a film's norm ready from the
+ * rebuild. A film with a genome reads the genome, as before, and stays out
+ * of this source on either side. */
+const keywords = (
+  db: Connection,
+  reference: string,
+  limit: Among,
+  pairOf: (filmId: string) => Pair,
+): Effect.Effect<boolean, SqliteError> =>
+  Effect.gen(function* () {
+    const ofReference = yield* db.all(
+      `SELECT k.palavra, r.raridade, n.norma FROM palavras_chave_tmdb k
+         JOIN palavras_tmdb_no_catalogo r ON r.palavra = k.palavra
+         JOIN normas_palavras_tmdb n ON n.filme_id = k.filme_id
+        WHERE k.filme_id = ?1 AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = ?1)
+        ORDER BY k.palavra`,
+      reference,
+    )
+    const norm = ofReference.length > 0 ? num(ofReference[0]!, 'norma') : 0
+    if (!norm) return false
+    const rarity = new Map(
+      ofReference
+        .filter((row) => num(row, 'raridade') > 0)
+        .map((row) => [text(row, 'palavra'), num(row, 'raridade')] as const),
+    )
+    for (const row of yield* db.all(
+      `SELECT k.filme_id, k.palavra, k.fonte, k.data, n.norma FROM palavras_chave_tmdb k
+         JOIN normas_palavras_tmdb n ON n.filme_id = k.filme_id
+        WHERE k.palavra IN (SELECT value FROM json_each(?))${limit.sql('k.filme_id')}
+          AND NOT EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = k.filme_id)
+        ORDER BY k.filme_id, k.palavra`,
+      jsonList(rarity.keys()),
+      ...limit.params,
+    )) {
+      const filmNorm = num(row, 'norma')
+      if (!filmNorm) continue
+      const keyword = text(row, 'palavra')
+      const w = valueOf(rarity, keyword) ** 2 / (norm * filmNorm)
+      const pair = pairOf(text(row, 'filme_id'))
+      pair.sources.set(
+        'tmdb_keywords',
+        (pair.sources.get('tmdb_keywords') ?? 0) + w,
+      )
+      setTheme(pair, keyword, w, cited(row))
     }
     return true
   })

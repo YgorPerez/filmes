@@ -98,6 +98,9 @@ hidden = true
 [africa]
 label = "África"
 
+[aftercreditsstinger]
+hidden = true
+
 [afterlife]
 label = "vida após a morte"
 
@@ -2455,6 +2458,9 @@ label = "refilmagem"
 
 [remake]
 label = "refilmagem"
+
+["repeating day"]
+label = "dia que se repete"
 
 [revenge]
 label = "vingança"

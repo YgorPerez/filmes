@@ -2,19 +2,29 @@
 // No model runs here: Claude Code subagents write the labels with the
 // rubric in `tag-labels-rubric.md`, as for the Tags do modelo (ADR 0009).
 //
-//   pnpm tag-labels list    the genome tags of the database the file lacks (JSON)
+//   pnpm tag-labels list    the genome tags and TMDB keywords the file lacks (JSON)
 //   pnpm tag-labels merge <chunk.jsonl>...   adds the subagents' lines
-//   pnpm tag-labels check   exit 1 while a genome tag has no entry
+//   pnpm tag-labels check   exit 1 while a genome tag or a keyword has no entry
 //
 // The file covers every tag of the genome, not only the 5 own tags of the
 // Candidatos a screen shows today, so a new dump or a longer list of own
-// tags needs no new batch. Only tag names and labels go into git.
+// tags needs no new batch. It covers every TMDB keyword of a Candidato too
+// (#1404, `palavras_chave_tmdb`): a database built without the dump of the
+// TMDB extras has none, and the check passes over them. An entry covers a
+// tag by the search key of its name, as the tag vocabulary joins them: the
+// keyword "feel good" needs nothing once "feel-good" has a label. Only tag
+// names and labels go into git.
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
-import { makeEngine, tagLabelsPlan, type TagLabels } from '@filmes/engine'
+import {
+  makeEngine,
+  searchKey,
+  tagLabelsPlan,
+  type TagLabels,
+} from '@filmes/engine'
 import { REPO } from './db-build.ts'
 
 const USAGE =
@@ -32,14 +42,38 @@ const HEADER = `# Rótulos em português das tags do Tag Genome (#560): \`label\
 
 type Entry = { readonly label: string } | { readonly hidden: true }
 
-/** Every tag of the genome, in order. */
-function genomeTags(database: string): string[] {
+/** Every tag of the genome, then every TMDB keyword whose name is no
+ * genome tag's, each name once by its search key, in order. A database
+ * with no keyword table (built before #1403) has no keywords. */
+function tagsToLabel(database: string): string[] {
   const db = new DatabaseSync(database, { readOnly: true })
   try {
-    return db
-      .prepare('SELECT DISTINCT tag FROM genoma ORDER BY tag')
-      .all()
-      .map((row) => String(row['tag']))
+    const names = (sql: string) =>
+      db
+        .prepare(sql)
+        .all()
+        .map((row) => String(row['tag']))
+    const genome = names('SELECT DISTINCT tag FROM genoma ORDER BY tag')
+    const hasKeywords =
+      db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE name = 'palavras_chave_tmdb'",
+        )
+        .get() !== undefined
+    const keywords = hasKeywords
+      ? names(
+          'SELECT DISTINCT palavra AS tag FROM palavras_chave_tmdb ORDER BY palavra',
+        )
+      : []
+    const seen = new Set<string>()
+    return [...genome, ...keywords]
+      .filter((tag) => {
+        const key = searchKey(tag)
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   } finally {
     db.close()
   }
@@ -84,7 +118,8 @@ function parseLine(
   }
   const { tag, label, hidden } = (value ?? {}) as Record<string, unknown>
   if (typeof tag !== 'string') return `linha ${number}: sem tag`
-  if (!tags.has(tag)) return `${tag}: não é tag do genoma`
+  if (!tags.has(tag))
+    return `${tag}: não é tag do genoma nem palavra-chave do TMDB`
   const hasLabel = typeof label === 'string' && label.trim() !== ''
   if (
     hasLabel === (hidden === true) ||
@@ -139,7 +174,8 @@ function runCommand(
     print: (text: string) => void
   },
 ): number {
-  const missing = tags.filter((tag) => !all.has(tag))
+  const covered = new Set([...all.keys()].map(searchKey))
+  const missing = tags.filter((tag) => !covered.has(searchKey(tag)))
   if (command === 'list') {
     print(JSON.stringify(missing))
     return 0
@@ -193,7 +229,7 @@ export async function runTagLabels({
       return 2
     }
     return runCommand(command, files, {
-      tags: genomeTags(database),
+      tags: tagsToLabel(database),
       all: entries(labels),
       file: join(config, 'tag_labels.toml'),
       print,

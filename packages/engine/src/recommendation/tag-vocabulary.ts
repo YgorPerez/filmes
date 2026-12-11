@@ -1,10 +1,10 @@
 // The tag vocabulary (#587): every tag or subgenre a request may name with
-// `tags` or `onlyTags`. A Tag is one name over four sources, joined by the
+// `tags` or `onlyTags`. A Tag is one name over five sources, joined by the
 // search key of the name (`searchKey`: no case, no accent, any run of
 // punctuation one space): the Tag Genome's tags, the MovieLens tags some
-// film has from `MOVIELENS_TAG_MIN_USERS` users, the Wikidata genres (P136,
-// the `genero` edges) and the IMDb genres. "feel-good" and "feel good" are
-// one Tag. Its pt-BR label comes from `config/tag_labels.toml` (#560) when
+// film has from `MOVIELENS_TAG_MIN_USERS` users, the TMDB keywords of the
+// Candidatos (#1404), the Wikidata genres (P136, the `genero` edges) and
+// the IMDb genres. "feel-good" and "feel good" are one Tag. Its pt-BR label comes from `config/tag_labels.toml` (#560) when
 // the file has one; a tag the file hides is left out.
 
 import { existsSync } from 'node:fs'
@@ -19,17 +19,19 @@ import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 
 /** Where a Tag was found. */
-export type TagSource = 'genome' | 'movielens' | 'wikidata' | 'imdb'
+export type TagSource = 'genome' | 'movielens' | 'tmdb' | 'wikidata' | 'imdb'
 
 export interface Tag {
   /** The name as a source has it: the Tag Genome's, else MovieLens's, the
-   * IMDb's or the Wikidata label. */
+   * TMDB's, the IMDb's or the Wikidata label. */
   readonly name: string
   /** The pt-BR label of `config/tag_labels.toml`, or null. */
   readonly label: string | null
   /** The tag as each source stores it. */
   readonly genome: ReadonlyArray<string>
   readonly movielens: ReadonlyArray<string>
+  /** TMDB keywords (`palavras_chave_tmdb`), in English. */
+  readonly tmdb: ReadonlyArray<string>
   /** Wikidata genre QIDs. */
   readonly genres: ReadonlyArray<string>
   readonly imdbGenres: ReadonlyArray<string>
@@ -86,11 +88,12 @@ interface Building {
   name: string
   readonly genome: string[]
   readonly movielens: string[]
+  readonly tmdb: string[]
   readonly genres: string[]
   readonly imdbGenres: string[]
 }
 
-type Field = 'genome' | 'movielens' | 'genres' | 'imdbGenres'
+type Field = 'genome' | 'movielens' | 'tmdb' | 'genres' | 'imdbGenres'
 
 /** Every Tag, in name order, read from the Catálogo once per database
  * file (`Connection.memo`, #888): a search reads it on every keystroke. */
@@ -112,6 +115,7 @@ const readVocabulary = (
         name,
         genome: [],
         movielens: [],
+        tmdb: [],
         genres: [],
         imdbGenres: [],
       }
@@ -127,6 +131,10 @@ const readVocabulary = (
       MOVIELENS_TAG_MIN_USERS,
     ))
       add(text(row, 'tag'), 'movielens', text(row, 'tag'))
+    for (const row of yield* db.all(
+      'SELECT DISTINCT palavra FROM palavras_chave_tmdb ORDER BY palavra',
+    ))
+      add(text(row, 'palavra'), 'tmdb', text(row, 'palavra'))
     for (const row of yield* db.all(
       'SELECT DISTINCT genero FROM generos_imdb ORDER BY genero',
     ))
@@ -144,6 +152,7 @@ const readVocabulary = (
 const sourcesOf = (tag: Tag): ReadonlyArray<TagSource> => [
   ...(tag.genome.length > 0 ? (['genome'] as const) : []),
   ...(tag.movielens.length > 0 ? (['movielens'] as const) : []),
+  ...(tag.tmdb.length > 0 ? (['tmdb'] as const) : []),
   ...(tag.genres.length > 0 ? (['wikidata'] as const) : []),
   ...(tag.imdbGenres.length > 0 ? (['imdb'] as const) : []),
 ]
