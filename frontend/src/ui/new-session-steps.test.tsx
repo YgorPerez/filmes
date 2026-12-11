@@ -6,7 +6,10 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { ADJUST } from './adjust.copy'
 import { ERA } from './dj-panel.fixture'
+import userEvent from '@testing-library/user-event'
 import { NewSession } from './new-session'
+import { OFFERED } from './only-ours.fixture'
+import { SESSIONS } from './sessions.copy'
 import { STEPS } from './request-step-lines'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
@@ -15,7 +18,6 @@ import {
   DRAFT,
   OPTIONS,
   posted,
-  show,
   showDraft,
 } from './new-session.fixture'
 
@@ -65,9 +67,17 @@ describe('the twelve steps (#1531)', () => {
 
 describe('the twelve steps, the filters and the Painel (#1531)', () => {
   it('asks the Galeria’s filters in their steps, and posts them as the list filters', async () => {
-    const { user, form } = show()
+    render(<NewSession options={{ ...OPTIONS, services: OFFERED }} />)
+    const form = screen.getByRole('form', {
+      name: SESSIONS.form.label,
+    }) as HTMLFormElement
+    const user = userEvent.setup({ delay: null })
     await goTo(user, 'onde')
     const onde = within(document.getElementById('passo-onde') as HTMLElement)
+    // The services and the offer types hang on Só o que temos (#1581).
+    expect(onde.queryByRole('checkbox', { name: 'Aluguel' })).toBeNull()
+    await user.click(onde.getByRole('radio', { name: 'Só o que temos' }))
+    await user.click(onde.getByRole('checkbox', { name: 'Netflix' }))
     await user.click(onde.getByRole('button', { name: /^Netflix/ }))
     await user.click(onde.getByRole('checkbox', { name: 'Aluguel' }))
     await goTo(user, 'genero')
@@ -92,6 +102,7 @@ describe('the twelve steps, the filters and the Painel (#1531)', () => {
 
     expect(posted(form)).toMatchObject({
       ok: {
+        onlyOurs: { services: [8] },
         filters: {
           include: { genres: ['Drama'], services: [8], countries: ['Q155'] },
           offerTypes: ['rent'],
@@ -102,7 +113,9 @@ describe('the twelve steps, the filters and the Painel (#1531)', () => {
     })
     await goTo(user, 'resumo')
     expect(
-      screen.getByRole('button', { name: /^Onde: Netflix · conta aluguel/ }),
+      screen.getByRole('button', {
+        name: /^Onde: só em Netflix · Netflix · conta aluguel/,
+      }),
     ).toBeTruthy()
     expect(
       screen.getByRole('button', {

@@ -124,7 +124,7 @@ export function limitsOf(
       ? night.seenToo
       : null,
     data.has('so-das-listas') ? night.watchlistOnly : null,
-    data.has('so-o-que-temos') ? night.onlyOurs : null,
+    data.get('so-o-que-temos') === 'sim' ? night.onlyOurs : null,
     ...detailLimits(data),
     ...(withLists ? filtersOf(lists, label) : []),
   ].filter((item): item is string => item !== null)
