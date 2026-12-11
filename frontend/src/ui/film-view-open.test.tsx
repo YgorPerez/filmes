@@ -16,7 +16,12 @@ import { FilmScreen, FilmScreenSkeleton } from './film-page'
 import { FILM_PAGE } from './film-page.copy'
 import { SessionFilmSheetView } from './session-film-sheet'
 import { OWNER_DECK } from './session-votes.fixture'
-import { FILM_PAGE_SAMPLE, SHOW_PAGE_SAMPLE } from './film-page.fixture'
+import {
+  FILM_PAGE_ON_MY_LIST,
+  FILM_PAGE_SAMPLE,
+  SHOW_PAGE_SAMPLE,
+} from './film-page.fixture'
+import { FILM_ACTIONS } from './film-actions.copy'
 import { fichaOf, sectionsOf } from './film-sections'
 import { WITH_LOGOS } from './watch-providers.fixture'
 
@@ -174,4 +179,41 @@ it('opened from a vote’s card, leads back to it, for a guest too (#1585)', () 
 it('opened from anywhere else, has no way back to a vote (#1585)', () => {
   render(<FilmScreen page={FILM_PAGE_SAMPLE} />)
   expect(screen.queryByRole('link', { name: FILM_PAGE.backToVote })).toBeNull()
+})
+
+it('opened from a vote’s card, her first button is the way back to it (#1648)', () => {
+  const stay = (event: Event) => event.preventDefault()
+  document.addEventListener('click', stay)
+  try {
+    render(
+      <SessionFilmSheetView
+        id={FILM_PAGE_SAMPLE.id}
+        onClose={() => {}}
+        presentes={{ people: OWNER_DECK.people, sheet: null }}
+        vote
+        state={{
+          status: 'ready',
+          data: { page: FILM_PAGE_SAMPLE, friends: null, providers: null },
+        }}
+      />,
+    )
+    fireEvent.click(
+      screen.getByRole('link', { hidden: true, name: FILM_PAGE.openPage }),
+    )
+  } finally {
+    document.removeEventListener('click', stay)
+  }
+  cleanup()
+
+  render(<FilmScreen page={FILM_PAGE_ON_MY_LIST} />)
+  const part = screen.getByRole('region', { name: FILM_PAGE.you })
+  const first = part.querySelector<HTMLElement>('a, button')!
+  expect(first.textContent).toBe(FILM_PAGE.backToVote)
+  expect(first.getAttribute('href')).toBe(
+    `${location.pathname}${location.search}`,
+  )
+  // The new Sessão, which led on a film on her list, joins the row.
+  expect(
+    within(part).getAllByRole('link', { name: FILM_ACTIONS.similar.film }),
+  ).toHaveLength(1)
 })

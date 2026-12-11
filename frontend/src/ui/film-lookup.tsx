@@ -922,7 +922,9 @@ function ChosenChip({
 
 /** The films "Parecido com" took, each with a × to let it go, over the
  * field the form posts (`name`, the ids by comma). The titles it does not
- * know yet (films that came in the URL) it looks up by id. */
+ * know yet (films that came in the URL) it looks up by id. With `shown`
+ * false, only the field: another piece shows the films (the Grade de
+ * sementes's "Sua escolha", #1646). */
 export function ChosenFilms({
   name,
   label,
@@ -930,6 +932,7 @@ export function ChosenFilms({
   films,
   onRemove,
   onLabel,
+  shown = true,
 }: {
   name: string
   label: string
@@ -937,8 +940,17 @@ export function ChosenFilms({
   films: readonly ChosenFilm[]
   onRemove: (id: string) => void
   onLabel: (id: string, label: string) => void
+  shown?: boolean
 }) {
   useFilmLabels(films, onLabel)
+  if (!shown)
+    return (
+      <input
+        type="hidden"
+        name={name}
+        value={films.map((film) => film.id).join(',')}
+      />
+    )
   return (
     <div className="flex flex-col gap-xs">
       <span className="font-display text-field-label">{label}</span>

@@ -132,7 +132,13 @@ export const Confirmed: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     // More than the suggestion without its "?" (#1359).
-    await expect(page.getByText('Confirmado')).toBeVisible()
+    const mark = page.getByText('Confirmado')
+    await expect(mark).toBeVisible()
+    // Plain text, never framed like a button (#1649): no border width (the
+    // reset gives every element a solid style of width 0) and no fill.
+    await expect(getComputedStyle(mark).borderTopWidth).toBe('0px')
+    // A fill has an alpha above 0; the transparent default ends in ", 0)".
+    await expect(getComputedStyle(mark).backgroundColor).toMatch(/, 0\)$/u)
     await expect(
       page.getByRole('link', { name: 'Contar como foi' }),
     ).toBeVisible()

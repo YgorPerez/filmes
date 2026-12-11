@@ -21,6 +21,7 @@ import { useHydrated } from './kit/fetch-form'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
 import { FILM_ACTIONS } from './film-actions.copy'
+import { FILM_PAGE } from './film-page.copy'
 import { shortDate } from './dates'
 
 // The film page's actions (#473): the logged-in Dono gives or changes her
@@ -57,6 +58,10 @@ import { shortDate } from './dates'
 // ver?" only once she answered it or said "Agora não"; a rated film has no
 // velvet first button, the Diário is one of the compact ones. Without the
 // JavaScript nothing can be dismissed, so the page shows both, as before.
+//
+// Back to the vote (#1648): opened from a vote's card, the velvet is
+// "Voltar à votação", not "Nova Sessão parecida com este", which would
+// pull her out of the vote; what would have been first joins the row.
 
 type Kind = 'film' | 'show'
 
@@ -206,10 +211,25 @@ function LeadAction({
   )
 }
 
-/** The one-tap actions under the first one, by what she already did. */
-function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer): Tap[] {
-  const lead = leadOf(viewer)
+/** "Quero ver" as one of the row's buttons, when the vote takes the
+ * first place (#1648). */
+const WANT_TAP: Tap = {
+  key: 'want',
+  kind: 'quero-ver',
+  label: FILM_ACTIONS.want,
+  icon: 'bookmark',
+}
+
+/** The one-tap actions under the first one, by what she already did;
+ * `lead` is the first button's, null when it is none of hers. */
+function tapsOf(
+  film: string,
+  kind: Kind,
+  viewer: FilmPageViewer,
+  lead: Lead,
+): Tap[] {
   return [
+    ...(lead === null && leadOf(viewer) === 'want' ? [WANT_TAP] : []),
     ...(lead === 'diary'
       ? []
       : [
@@ -297,6 +317,8 @@ type FilmActionsProps = {
   /** What the last form did: after a Nota, "Quer dizer por quê?" opens
    * (#1542). */
   notice?: FilmNotice
+  /** Opened from a vote's card (#1648): its address, the first button. */
+  vote?: string | null
 }
 
 /** What she does most with film (or show) `film`, for her: the first
@@ -310,15 +332,21 @@ export function FilmActions({
   kind = 'film',
   status,
   notice,
+  vote = null,
 }: FilmActionsProps) {
   const action = filmActionPath(film)
-  const lead = leadOf(viewer)
-  const taps = tapsOf(film, kind, viewer)
+  const lead = vote === null ? leadOf(viewer) : null
+  const taps = tapsOf(film, kind, viewer, lead)
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
       className="flex flex-col gap-3"
     >
+      {vote !== null && (
+        <a href={vote} className={buttonClass({ className: 'w-full' })}>
+          {FILM_PAGE.backToVote}
+        </a>
+      )}
       {lead && (
         <LeadAction film={film} kind={kind} lead={lead} action={action} />
       )}

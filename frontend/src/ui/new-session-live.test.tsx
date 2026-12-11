@@ -19,7 +19,6 @@ import {
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
-import { GALLERY } from './gallery.copy'
 import { SEED_GRID } from './seed-grid.copy'
 import { POST_FAILED } from './kit/status'
 import { POPULARITY } from './dj-panel.fixture'
@@ -127,7 +126,7 @@ it('searches a whole IMDb id as it is typed, and Enter there sends nothing', asy
   await user.type(box, '{Enter}')
   expect(
     screen.getByRole('button', {
-      name: CATALOG_SEARCH.remove('Maré Baixa (2015)'),
+      name: SEED_GRID.remove('Maré Baixa (2015)'),
     }),
   ).toBeTruthy()
   expect(searched).toEqual(['tt9000102'])
@@ -173,7 +172,7 @@ it('names the films that came by id, and searches nothing under 2 letters', asyn
 
   expect(
     await screen.findByRole('button', {
-      name: CATALOG_SEARCH.remove('Maré Baixa (2015)'),
+      name: SEED_GRID.remove('Maré Baixa (2015)'),
       hidden: true,
     }),
   ).toBeTruthy()
@@ -280,7 +279,7 @@ it('keeps the id of a film it cannot name', async () => {
   await waitFor(() => expect(searched).toEqual(['tt0000000']))
   expect(
     screen.getByRole('button', {
-      name: CATALOG_SEARCH.remove('tt0000000'),
+      name: SEED_GRID.remove('tt0000000'),
       hidden: true,
     }),
   ).toBeTruthy()
@@ -302,7 +301,7 @@ it('finds a film by its Brazilian title and shows it over the original', async (
 
   expect(
     screen.getByRole('button', {
-      name: CATALOG_SEARCH.remove('O Poderoso Chefão (1972)'),
+      name: SEED_GRID.remove('O Poderoso Chefão (1972)'),
     }),
   ).toBeTruthy()
 })
@@ -336,7 +335,7 @@ it('two tiles of the grid go to "Parecido com", and the Painel’s line names th
   await user.click(
     within(screen.getByRole('group', { name: SEED_GRID.seenLabel })).getByRole(
       'link',
-      { name: GALLERY.seenAny },
+      { name: SEED_GRID.seenAny },
     ),
   )
   await user.click(await screen.findByRole('button', { name: /^Maré Baixa/u }))

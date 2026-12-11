@@ -135,11 +135,12 @@ import {
   type ChosenFilm,
 } from './film-lookup'
 import { listSizeOf, withListSize } from './discovery-steps'
+import { StepCount } from './live-count'
 import { movedSteps, presetSummary } from './preset-summary'
 import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
-import { StaleSessions } from './stale-sessions'
+import { StaleLine } from './stale-line'
 import { BusyLabel } from './kit/busy-label'
 
 // --- "Em uma frase" ------------------------------------------------------------
@@ -483,13 +484,7 @@ export function NewSession(props: NewSessionProps) {
       {options === null && (
         <h1 className="text-display font-stretch-condensed">{form.title}</h1>
       )}
-      {first && (
-        <StaleSessions
-          sessions={stale.sessions}
-          today={stale.today}
-          back="/sessoes/nova"
-        />
-      )}
+      {first && <StaleLine sessions={stale.sessions} today={stale.today} />}
       {options === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
@@ -859,6 +854,7 @@ function NewSessionForm(props: NewSessionFormProps) {
       >
         <SummaryBody form={props} state={state} />
       </StepScreen>
+      <StepCount screen={flow.screen} data={heard.data} />
       <RecommendBar
         night={night}
         busy={post.busy}
@@ -1009,7 +1005,7 @@ function MiddleSteps({ form, state }: StepsProps) {
         id="clima"
         flow={flow}
         title={steps.clima.title}
-        lead={steps.clima.lead}
+        lead={REQUEST_STEPS.clima.lead(filters.state.moods)}
       >
         <MoodStep
           moods={chipMoods(options.sliders, options.moods)}
@@ -1031,16 +1027,12 @@ function MiddleSteps({ form, state }: StepsProps) {
         />
         <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
-      <StepScreen
-        id="onde"
-        flow={flow}
-        title={steps.onde.title}
-        lead={steps.onde.lead}
-      >
+      <StepScreen id="onde" flow={flow} title={steps.onde.title}>
         <OnlyOurs
           choice={oursOf(options, asked)}
           asked={asked.onlyOurs}
           open={oursOpen(filters, asked)}
+          listed={filters.services}
           onAny={() => filters.clear(['services'])}
         >
           <FilterGroups filters={filters} ids={['services']} />
@@ -1536,8 +1528,8 @@ export function useChosenFilms(similar: string | undefined) {
 }
 
 /** "Parecido com um filme?", the Parecido step's (#1157, #1480): the Catálogo
- * search, the films taken, then the Grade de sementes. `films` is null
- * before the JavaScript: a field of ids, and "Usar" a link (`pick`). */
+ * search, then the Grade de sementes, which shows the films taken
+ * (#1646). `films` is null before the JavaScript: a field of ids, and "Usar" a link (`pick`). */
 function Similar({
   search,
   similar,
@@ -1570,6 +1562,9 @@ function Similar({
           films={films.chosen}
           onRemove={films.drop}
           onLabel={films.name}
+          // The grid's "Sua escolha" shows the picks, the search's too:
+          // a pick shows once (#1646).
+          shown={false}
         />
       ) : (
         <ActionTextField

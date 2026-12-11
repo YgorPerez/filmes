@@ -172,6 +172,45 @@ describe('the Cartaz shows', () => {
     expect(within(again!).getAllByRole('article')).toEqual([cards()[1]])
   })
 
+  it("a title cut to its elo when every reason goes through it, and the engine's title otherwise (#1644)", () => {
+    const [hours] = MODEL.films
+    const line = {
+      people: ['bruno'],
+      strength: 'moderate' as const,
+      text: 'dirigido por Helena Prado, como 2 filmes a que deu nota alta',
+      source: 'Wikidata',
+      against: false,
+    }
+    render(
+      <Billboard
+        billboard={{
+          ...MODEL,
+          films: [{ ...hours!, lines: [line] }],
+          sections: [
+            {
+              kind: 'entity',
+              title: 'Porque você e Iara gostam de Helena Prado',
+              again: false,
+              films: [hours!.id],
+            },
+          ],
+        }}
+      />,
+    )
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(
+      'Por Helena Prado',
+    )
+    expect(BILLBOARD.section.short('Dirigido por Ana Ruiz', 'director')).toBe(
+      'Por Ana Ruiz',
+    )
+    expect(BILLBOARD.section.short('Com Stephen Root, de Corra!', 'cast')).toBe(
+      'Com Stephen Root',
+    )
+    expect(BILLBOARD.section.short('Parecidos com Cais', null)).toBe(
+      'Parecidos com Cais',
+    )
+  })
+
   it('"Outras escolhas" that comes back is "Mais escolhas" (#966)', () => {
     expect(BILLBOARD.section.again('Outras escolhas', 'other')).toBe(
       'Mais escolhas',
@@ -392,7 +431,9 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     expect(within(shared!).getByLabelText('Força moderada').dataset.level).toBe(
       '2',
     )
-    expect(card(1).getByText('motivo para 2 de 2')).toBeTruthy()
+    // No heading nor count over the lines (#1644).
+    expect(card(1).queryByText(/^motivo para/)).toBeNull()
+    expect(card(1).queryByText(BILLBOARD.card.why)).toBeNull()
     const [strong, without] = why(2).getAllByRole('listitem')
     expect(strong!.textContent).toBe('Você: deu 10 de 10 a Maré Baixa')
     expect(within(strong!).getByLabelText('Força forte').dataset.level).toBe(
@@ -408,7 +449,7 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
 })
 
 describe('the Cartaz shows, shared Evidence and the Nota prevista, second part', () => {
-  it('the Nota prevista of each Presente who has one, in a line under "Por que", with the neighbours in the hint of her name', () => {
+  it('the Nota prevista of each Presente who has one, in a line after the reasons, with the neighbours in the hint of her name', () => {
     const [hours] = MODEL.films
     const film = {
       ...hours!,
@@ -433,10 +474,10 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista, second part',
         name: 'Iara: pela nota de 1 pessoa de gosto parecido',
       }),
     ).toBeTruthy()
-    // The line sits right under the section's title.
+    // The line comes after the reasons (#1644).
     const why = card(1).getByRole('list', { name: BILLBOARD.card.why })
     expect(
-      line.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING,
+      line.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy()
   })
 
@@ -563,12 +604,16 @@ describe('the Cartaz shows, what was marked and the awards', () => {
     expect(card(1).getByText('na Criterion Collection')).toBeTruthy()
     expect(card(1).getByRole('img', { name: '3 de 5 estrelas' })).toBeTruthy()
     expect(card(1).getByText('3 de 5')).toBeTruthy()
-    expect(card(1).getByText(BILLBOARD.card.whyClosed)).toBeTruthy()
+    expect(
+      card(1).getByRole('list', { name: BILLBOARD.card.whyClosed }),
+    ).toBeTruthy()
     expect(card(1).getByText('lindo')).toBeTruthy()
     expect(card(2).queryByRole('img', { name: /estrelas/u })).toBeNull()
     expect(card(2).getByText('curto')).toBeTruthy()
     // No line of its own and no Nota prevista: no "Por que" block (#272).
-    expect(card(2).queryByText(BILLBOARD.card.whyClosed)).toBeNull()
+    expect(
+      card(2).queryByRole('list', { name: BILLBOARD.card.whyClosed }),
+    ).toBeNull()
     expect(card(2).queryByText(BILLBOARD.card.withoutFact('Teo'))).toBeNull()
     expect(
       card(2)
@@ -584,8 +629,11 @@ describe('the Cartaz shows, what was marked and the awards', () => {
         }}
       />,
     )
-    expect(card(1).getByText('Aposta mais exigente')).toBeTruthy()
-    expect(card(1).getByText(BILLBOARD.card.why)).toBeTruthy()
+    expect(
+      within(card(1).getByRole('list', { name: BILLBOARD.card.why })).getByText(
+        'Aposta mais exigente',
+      ),
+    ).toBeTruthy()
   })
 })
 
@@ -933,11 +981,6 @@ describe('Enviar', () => {
     expect(
       within(salt).getByRole('heading', { name: '2 Sal & Ferrugem' }),
     ).toBeTruthy()
-  })
-
-  it('"motivo para" is plain text, never a button (#1405)', () => {
-    render(<Billboard billboard={MODEL} action="/x" />)
-    expect(card(1).getByText('motivo para 2 de 2').closest('button')).toBeNull()
   })
 
   it('a poster that failed before the page came alive gives way to the title', () => {

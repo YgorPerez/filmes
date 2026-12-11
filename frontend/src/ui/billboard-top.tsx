@@ -56,7 +56,6 @@ export function LegendKey() {
       <p>
         <AgainstMark /> {BILLBOARD.againstLegend(kind)}
       </p>
-      <p>{BILLBOARD.coverageLegend(kind)}</p>
     </div>
   )
 }

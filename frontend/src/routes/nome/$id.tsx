@@ -1,0 +1,61 @@
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { TITLE_HEADERS } from '#/content/film-page'
+import { signInPath } from '#/content/login-back'
+import { readNamePage } from '#/content/name-page'
+import { NameScreen, UnknownName } from '#/ui/name-page'
+import { pendingShape } from '#/ui/page-pending'
+import { OpenShell } from '#/ui/shell'
+
+// A director's, actor's or writer's page (#474), by the Wikidata id. An id
+// out of the Catálogo is a 404. Outside `_owner` (#1633), as the film's
+// page (#1175): a guest of the Link da Sessão who taps a name in a film's
+// sheet reads the Catálogo's part in the outside shell, with no Dono data
+// and no Dono action; a Dono reads it in the app shell, as before. Never
+// indexed (`noindex`, in the head and the header).
+export const Route = createFileRoute('/nome/$id')({
+  loader: async ({ params }) => {
+    const read = await readNamePage({ data: params.id })
+    if (read === 'unknown') throw notFound()
+    return read
+  },
+  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  headers: () => TITLE_HEADERS,
+  notFoundComponent: NameNotFound,
+  component: NameRoute,
+  pendingComponent: NamePending,
+})
+
+/** The page's frame for whoever looks, at the name's own path. */
+function useFrame() {
+  const { owner } = Route.useRouteContext()
+  const path = `/nome/${encodeURIComponent(Route.useParams().id)}`
+  return { owner, path, signIn: signInPath(path) }
+}
+
+const Pending = pendingShape('list')
+
+function NamePending() {
+  return (
+    <OpenShell {...useFrame()}>
+      <Pending />
+    </OpenShell>
+  )
+}
+
+function NameNotFound() {
+  return (
+    <OpenShell {...useFrame()}>
+      <UnknownName />
+    </OpenShell>
+  )
+}
+
+function NameRoute() {
+  const { page, covers } = Route.useLoaderData()
+  const frame = useFrame()
+  return (
+    <OpenShell {...frame}>
+      <NameScreen page={page} covers={covers} visitor={!frame.owner} />
+    </OpenShell>
+  )
+}

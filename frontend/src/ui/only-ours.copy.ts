@@ -7,6 +7,8 @@ export const ONLY_OURS = {
   where: 'Onde vocês vão assistir',
   any: 'Tanto faz',
   chip: 'Só o que temos',
+  /** Over what Só o que temos holds, never with Tanto faz (#1645). */
+  lead: 'Só entram os filmes que esses serviços têm.',
   /** Under the chip, with the Casa's services: "Netflix e Max, da Casa do
    * Bruno". */
   fromHousehold: (services: readonly string[], household: string) =>

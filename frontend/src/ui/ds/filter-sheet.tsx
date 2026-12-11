@@ -8,6 +8,7 @@ import {
   clearGroup,
   cycle,
   EMPTY_FILTERS,
+  setState,
   stateOf,
   type FilterState,
   type TriState,
@@ -47,6 +48,9 @@ export type FilterGroup = {
   /** The count leaves the group out (the streaming services, asked film
    * by film): with a value on, the button says "até". */
   uncounted?: boolean
+  /** A tap only marks and unmarks: no "excluded" state, where leaving a
+   * value out means nothing (the services under Só o que temos, #1645). */
+  includeOnly?: boolean
   /** A group too large to list (people, tags): a field that finds values
    * as she types, shown as chips under it. */
   search?: {
@@ -223,6 +227,18 @@ function ValueChip({
   )
 }
 
+/** One tap on a value's chip: the seat map's next state, or, in a group
+ * that only includes, on and off. */
+const tap = (group: FilterGroup, filters: FilterState, value: string) =>
+  group.includeOnly
+    ? setState(
+        filters,
+        group.id,
+        value,
+        stateOf(filters, group.id, value) === 'none' ? 'include' : 'none',
+      )
+    : cycle(filters, group.id, value)
+
 /** The values a group shows: all of them, or, folded, the first ones and
  * any that is on, which stays in view. */
 const shownOf = (group: FilterGroup, filters: FilterState, all: boolean) =>
@@ -257,7 +273,7 @@ export function FilterGroupSection({
             group={group}
             option={option}
             state={stateOf(filters, group.id, option.value)}
-            onCycle={() => onChange(cycle(filters, group.id, option.value))}
+            onCycle={() => onChange(tap(group, filters, option.value))}
           />
         ))}
       </div>

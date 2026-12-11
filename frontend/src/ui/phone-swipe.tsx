@@ -30,6 +30,8 @@ import {
   undoneNo,
   unfinished,
   loading,
+  pass,
+  waitingAfter,
   type TurnPost,
   type Turns,
 } from './phone-turns'
@@ -273,6 +275,8 @@ function PhoneScreen({
       return (
         <Ask
           moods={state.moods}
+          next={nameOf(meta.voters, waitingAfter(turns))}
+          pass={() => setTurns(pass)}
           send={(request) => {
             if (turns.person) posts.post(bare(turns.person, request))
             setTurns(asked)
@@ -287,6 +291,12 @@ function PhoneScreen({
       return <Ended screen={turns.screen} close={close} />
   }
 }
+
+/** The name of `person` among the voters; null for nobody. */
+const nameOf = (voters: readonly LinkPerson[], person: string | null) =>
+  person === null
+    ? null
+    : (voters.find((p) => p.person === person)?.name ?? person)
 
 /** Whose turn it is: the Presente the phone is with. */
 const voterOf = ({ meta, turns }: PhoneState) =>
@@ -365,16 +375,23 @@ function CardsLoading({
   )
 }
 
-/** Nada agradou? (#1586): her deck and her batch had no sim. */
+/** Nada agradou? (#1586): her deck and her batch had no sim. While
+ * someone here waits for her turn (`next`), she passes it on (#1643);
+ * the last one asks for another list. */
 function Ask({
   moods,
+  next,
+  pass,
   send,
   close,
 }: {
   moods: readonly string[]
+  next: string | null
+  pass: () => void
   send: (request: { moods: string[]; request: string }) => void
   close: () => void
 }) {
+  if (next !== null) return <PassTurn name={next} pass={pass} close={close} />
   return (
     <PhoneDialog>
       <form
@@ -391,6 +408,35 @@ function Ask({
       >
         <VoteAsk moods={moods} />
       </form>
+      <ToCartaz close={close} />
+    </PhoneDialog>
+  )
+}
+
+/** Nada agradou? with someone still to vote: the turn goes on to her. */
+function PassTurn({
+  name,
+  pass,
+  close,
+}: {
+  name: string
+  pass: () => void
+  close: () => void
+}) {
+  const copy = PHONE_SWIPE.pass
+  return (
+    <PhoneDialog>
+      <h2 tabIndex={-1} className={HEADING}>
+        {copy.title}
+      </h2>
+      <p className="text-body-l text-balance text-fg-2">{copy.lead(name)}</p>
+      <button
+        type="button"
+        onClick={pass}
+        className={buttonVariants({ variant: 'big' })}
+      >
+        {copy.button(name)}
+      </button>
       <ToCartaz close={close} />
     </PhoneDialog>
   )
