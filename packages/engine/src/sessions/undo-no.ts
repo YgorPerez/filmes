@@ -96,15 +96,24 @@ const withoutHerNo = (
   })
   if (kept.length < votes.length) next.set('votes', kept)
   if (others) return next
-  // Where her não went, the film leaves `swapped`; a redo after it
-  // recorded it in `dropped` as swapped, which Fora da Sessão reads too.
-  const swapped = listOf(version.get('swapped')).map(pyStrValue)
-  if (kept.length < votes.length && swapped.includes(film))
+  return withoutHerSwap(next, film, kept.length < votes.length)
+}
+
+/** `next` without `film` among the Trocados her não made: where her não
+ * went (`voted`), the film leaves `swapped`; a redo after it recorded it in
+ * `dropped` as swapped, which Fora da Sessão reads too. */
+const withoutHerSwap = (
+  next: Map<string, YamlValue>,
+  film: string,
+  voted: boolean,
+): Map<string, YamlValue> => {
+  const swapped = listOf(next.get('swapped')).map(pyStrValue)
+  if (voted && swapped.includes(film))
     next.set(
       'swapped',
       swapped.filter((id) => id !== film),
     )
-  const dropped = listOf(version.get('dropped'))
+  const dropped = listOf(next.get('dropped'))
   const stays = dropped.filter(
     (item) =>
       !(
@@ -144,13 +153,15 @@ const noFromOthers = (front: YamlMapping, person: string, film: string) =>
     (other) => other !== person && latestVotes(front, other).get(film) === 'no',
   )
 
-const undo = (request: UndoNoRequest) =>
+/** Refuses unless `person`, a Presente of open Session `id`, has a
+ * standing não on `film` and the Votos are still open. */
+const checkHerNo = (
+  id: string,
+  front: YamlMapping,
+  person: string,
+  film: string,
+) =>
   Effect.gen(function* () {
-    const { session: id, person, film } = request
-    const { session, front } = yield* readOpenSession(
-      id,
-      'o Voto não vale mais',
-    )
     const confirmed = storedTonight(front)
     if (confirmed !== null)
       return yield* engineError(
@@ -169,6 +180,16 @@ const undo = (request: UndoNoRequest) =>
         `${person} não disse não a ${film} na Sessão ${id}`,
         'not_a_no',
       )
+  })
+
+const undo = (request: UndoNoRequest) =>
+  Effect.gen(function* () {
+    const { session: id, person, film } = request
+    const { session, front } = yield* readOpenSession(
+      id,
+      'o Voto não vale mais',
+    )
+    yield* checkHerNo(id, front, person, film)
     const others = noFromOthers(front, person, film)
     const replacements = replacementsOf(front, person, film)
     const top = withoutHerNo(front, person, film, others)
@@ -181,19 +202,31 @@ const undo = (request: UndoNoRequest) =>
         ),
       )
     yield* writeSession(id, top, session.body)
-    const screen = shownFilms(currentVersion(top))
-    const { keep } = leaving(top, screen)
-    const back = others || screen.some((f) => f.id === film) ? [] : [film]
-    const result: UndoNo = {
-      session: { id, file: sessionRelative(id) },
-      currentVersion: versions.length + 1,
-      regenerate: back.length > 0,
-      keep,
-      bringBack: back,
-      replacements: back.length > 0 ? replacements : [],
-    }
-    return result
+    return undoneOf(id, top, film, others, replacements)
   })
+
+/** What undoing the não on `film` in Session `id`, now `top`, asks of the
+ * screen: the film back by a redo unless `others` keep it out or it never
+ * left. */
+const undoneOf = (
+  id: string,
+  top: YamlMapping,
+  film: string,
+  others: boolean,
+  replacements: ReadonlyArray<string>,
+): UndoNo => {
+  const screen = shownFilms(currentVersion(top))
+  const { keep } = leaving(top, screen)
+  const back = others || screen.some((f) => f.id === film) ? [] : [film]
+  return {
+    session: { id, file: sessionRelative(id) },
+    currentVersion: listOf(top.get('versions')).length + 1,
+    regenerate: back.length > 0,
+    keep,
+    bringBack: back,
+    replacements: back.length > 0 ? replacements : [],
+  }
+}
 
 /** Takes back `person`'s saved não on `film` (#1586). One commit. */
 export const undoNo = (

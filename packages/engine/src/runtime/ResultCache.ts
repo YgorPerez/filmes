@@ -142,13 +142,7 @@ export const sharedRead = <A, E, R>(
   Effect.gen(function* () {
     const cache = yield* ResultCache
     const run = yield* Run
-    const version = yield* (yield* Sqlite).version
-    const access = yield* AccountAccess
-    const viewer = [
-      yield* Owner,
-      access === null ? null : [access.account, access.self],
-    ]
-    const key = JSON.stringify([name, input, version, run.today, viewer])
+    const key = yield* sharedKey(name, input)
     const running = cache.running.get(key)
     if (running !== undefined) {
       const joined = yield* Effect.exit(Deferred.await(running))
@@ -165,17 +159,40 @@ export const sharedRead = <A, E, R>(
           if ((yield* run.failedSources) === before) cache.set(key, value)
         }),
       ),
-      Effect.onExit((exit) =>
-        Effect.suspend(() => {
-          if (cache.running.get(key) === deferred) cache.running.delete(key)
-          return Deferred.done(
-            deferred,
-            Exit.isSuccess(exit)
-              ? Exit.succeed(structuredClone(exit.value) as unknown)
-              : Exit.fail('failed' as const),
-          )
-        }),
-      ),
+      Effect.onExit((exit) => settle(cache, key, deferred, exit)),
+    )
+  })
+
+/** The key of `sharedRead`: the operation, its input, the database's
+ * version, Hoje and who asks. */
+const sharedKey = (name: string, input: unknown) =>
+  Effect.gen(function* () {
+    const run = yield* Run
+    const version = yield* (yield* Sqlite).version
+    const access = yield* AccountAccess
+    const viewer = [
+      yield* Owner,
+      access === null ? null : [access.account, access.self],
+    ]
+    return JSON.stringify([name, input, version, run.today, viewer])
+  })
+
+/** Ends the computation of `key` with `exit`: the askers waiting on
+ * `deferred` get a copy of the value, or a failure that sends them to
+ * compute. */
+const settle = <A, E>(
+  cache: ResultCache['Service'],
+  key: string,
+  deferred: Deferred.Deferred<unknown, 'failed'>,
+  exit: Exit.Exit<A, E>,
+) =>
+  Effect.suspend(() => {
+    if (cache.running.get(key) === deferred) cache.running.delete(key)
+    return Deferred.done(
+      deferred,
+      Exit.isSuccess(exit)
+        ? Exit.succeed(structuredClone(exit.value) as unknown)
+        : Exit.fail('failed' as const),
     )
   })
 
