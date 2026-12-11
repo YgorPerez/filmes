@@ -83,9 +83,11 @@ const line = (
     const { base, both } = pair.neighbor
     parts.push(neighborhoodText(base, both))
   }
+  if (pair.tmdbRecommendation) parts.push('recomendado pelo TMDB')
   if (pair.director) parts.push('mesmo diretor')
   const cited = themes[0]?.[1] ??
     pair.neighbor ??
+    pair.tmdbRecommendation ??
     pair.director ?? {
       source: 'IMDb',
       date: textOrNull(reference, 'data_imdb'),

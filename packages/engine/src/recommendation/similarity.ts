@@ -15,6 +15,8 @@
 //   base rate reads the item-item cosine, both / sqrt(reference's base ×
 //   neighbour's base), over the strongest such one's; a MovieLens film
 //   outside its neighbours counts 0;
+// - tmdb_recommendations: reciprocal rank in the TMDB list, only when
+//   neither film appears in the MovieLens neighbourhood;
 // - genre: Jaccard of the IMDb genres;
 // - people: 1 if it shares the director; else how many of the first 3
 //   actors it shares, over 3.
@@ -22,8 +24,9 @@
 // A source with no data on one side stays out of the pair, and the
 // similarity is the mean of the present ones with the `[similar.weight]`
 // weights (the missing one's weight spreads over the others). Only a film
-// with genome, tags or neighbours above 0, or the same director, comes in:
-// genre and actors in common, alone, do not make a film similar.
+// with genome, tags, neighbours or a TMDB recommendation above 0, or the
+// same director, comes in: genre and actors in common, alone, do not make a
+// film similar.
 //
 // The tag means, the tag rarities and each film's vector norm are ready
 // from the rebuild (`banco/etapas/70_parecenca.py`).
@@ -44,6 +47,7 @@ export type SimilaritySource =
   | 'genome'
   | 'movielens_tags'
   | 'neighbors'
+  | 'tmdb_recommendations'
   | 'genre'
   | 'people'
 
@@ -70,6 +74,8 @@ export interface Pair {
   readonly themes: Map<string, Theme>
   /** The reference's neighbour row, if the film is one. */
   neighbor: Neighbor | null
+  /** The reference's TMDB recommendation row, if the film is one. */
+  tmdbRecommendation: ({ readonly position: number } & Cited) | null
   /** The director edge, if it shares the director. */
   director: Cited | null
 }
@@ -78,6 +84,7 @@ const newPair = (): Pair => ({
   sources: new Map(),
   themes: new Map(),
   neighbor: null,
+  tmdbRecommendation: null,
   director: null,
 })
 
@@ -119,16 +126,17 @@ const jsonList = (ids: Iterable<string>): string =>
 
 type Pairs = Map<string, Pair>
 
-const MOVIELENS: ReadonlyArray<SimilaritySource> = [
+const RECOMMENDATION_DATA: ReadonlyArray<SimilaritySource> = [
   'genome',
   'movielens_tags',
   'neighbors',
+  'tmdb_recommendations',
 ]
 
 /** Genome, tags or neighbours above 0, or the same director
  * (`_tem_algo_em_comum`). */
 const hasSomethingInCommon = (pair: Pair): boolean =>
-  MOVIELENS.some((source) => (pair.sources.get(source) ?? 0) > 0) ||
+  RECOMMENDATION_DATA.some((source) => (pair.sources.get(source) ?? 0) > 0) ||
   pair.director !== null
 
 /** The films of a list that have data in a source (`_COM_DADO`). */
@@ -145,6 +153,18 @@ const WITH_DATA: ReadonlyArray<readonly [SimilaritySource, string]> = [
   [
     'neighbors',
     'SELECT DISTINCT filme_id FROM vizinhos WHERE filme_id IN (SELECT value FROM json_each(?))',
+  ],
+  [
+    'tmdb_recommendations',
+    `SELECT DISTINCT r.recomendado_id AS filme_id
+       FROM recomendacoes_tmdb r
+      WHERE r.filme_id = ?1
+        AND NOT EXISTS (
+          SELECT 1 FROM vizinhos v
+           WHERE v.filme_id IN (r.filme_id, r.recomendado_id)
+              OR v.vizinho_id IN (r.filme_id, r.recomendado_id)
+        )
+        AND r.recomendado_id IN (SELECT value FROM json_each(?2))`,
   ],
   [
     'people',
@@ -199,6 +219,10 @@ export const measure = (
       ['genome', yield* genome(db, reference, config, model, limit, pairOf)],
       ['movielens_tags', yield* tags(db, reference, config, limit, pairOf)],
       ['neighbors', yield* neighbors(db, reference, limit, pairOf)],
+      [
+        'tmdb_recommendations',
+        yield* tmdbRecommendations(db, reference, limit, pairOf),
+      ],
       ['people', yield* people(db, reference, limit, pairOf)],
     ])
     pairs.delete(reference)
@@ -211,7 +235,9 @@ export const measure = (
       const params =
         source === 'genome'
           ? [jsonList(missing), model.min_confidence]
-          : [jsonList(missing)]
+          : source === 'tmdb_recommendations'
+            ? [reference, jsonList(missing)]
+            : [jsonList(missing)]
       for (const row of yield* db.all(sql, ...params))
         pairs.get(text(row, 'filme_id'))?.sources.set(source, 0)
     }
@@ -480,6 +506,40 @@ const neighbors = (
       }
     }
     return true
+  })
+
+/** TMDB recommendations are a rank-only fallback for pairs where neither
+ * film appears in the MovieLens neighbourhood table. */
+const tmdbRecommendations = (
+  db: Connection,
+  reference: string,
+  limit: Among,
+  pairOf: (filmId: string) => Pair,
+): Effect.Effect<boolean, SqliteError> =>
+  Effect.gen(function* () {
+    const rows = yield* db.all(
+      `SELECT r.recomendado_id, r.posicao, r.fonte, r.data
+         FROM recomendacoes_tmdb r
+        WHERE r.filme_id = ?1
+          AND NOT EXISTS (
+            SELECT 1 FROM vizinhos v
+             WHERE v.filme_id IN (r.filme_id, r.recomendado_id)
+                OR v.vizinho_id IN (r.filme_id, r.recomendado_id)
+          )${limit.sql('r.recomendado_id')}
+        ORDER BY r.posicao, r.recomendado_id`,
+      reference,
+      ...limit.params,
+    )
+    for (const row of rows) {
+      const id = text(row, 'recomendado_id')
+      const pair = pairOf(id)
+      pair.sources.set('tmdb_recommendations', 1 / num(row, 'posicao'))
+      pair.tmdbRecommendation = {
+        position: num(row, 'posicao'),
+        ...cited(row),
+      }
+    }
+    return rows.length > 0
   })
 
 const people = (

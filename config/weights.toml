@@ -319,6 +319,7 @@ order_weight = 0.3
 genome = 0.35
 movielens_tags = 0.25
 neighbors = 0.2
+tmdb_recommendations = 0.1
 genre = 0.1
 people = 0.1
 
