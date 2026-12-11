@@ -9,7 +9,7 @@ import type { SessionRequestForm } from './session-request'
 // named, so the number never claims them.
 
 /** What the count leaves out, in the order the line names them. */
-export const UNCOUNTED = [
+const UNCOUNTED = [
   'duration',
   'services',
   'child',
@@ -22,7 +22,7 @@ export type Uncounted = (typeof UNCOUNTED)[number]
 
 /** The steps whose fields the count reads, in Pedir filme's order: the
  * ones the warning of few films names to loosen. */
-export const COUNTED_STEPS = [
+const COUNTED_STEPS = [
   'clima',
   'parecido',
   'limites',

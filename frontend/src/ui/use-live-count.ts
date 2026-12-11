@@ -4,7 +4,7 @@ import type { RequestCount } from '#/content/request-count'
 // Pedir filme's live count (#1634): the form, as it is now, posted to
 // `/sessoes/nova/contar` a beat after the last tap, while a screen that
 // shows the count is open. The last answer stays while the next comes
-// (`stale`), so the line dims instead of spinning.
+// (`stale`), so the line goes italic instead of spinning.
 
 /** Where the form goes to be counted. */
 export const COUNT_PATH = '/sessoes/nova/contar'
@@ -28,17 +28,8 @@ export function countBodyOf(data: FormData): string {
 /** A failure reads as a count the engine could not give. */
 const FAILED: RequestCount = { total: null, uncounted: [], narrowing: [] }
 
-/** The server's count of `body`, asked at `path`. */
-async function askCount(
-  path: string,
-  body: string,
-  signal: AbortSignal,
-): Promise<RequestCount> {
-  const response = await fetch(path, {
-    method: 'POST',
-    body: new URLSearchParams(body),
-    signal,
-  })
+/** The server's answer as a count. */
+async function countOf(response: Response): Promise<RequestCount> {
   return response.ok ? ((await response.json()) as RequestCount) : FAILED
 }
 
@@ -59,14 +50,20 @@ export function useLiveCount(
     if (!on || key === null) return
     const stale = new AbortController()
     const timer = setTimeout(() => {
-      askCount(path, key, stale.signal).then(
-        (count) => {
-          if (!stale.signal.aborted) setAnswer({ key, count })
-        },
-        () => {
-          if (!stale.signal.aborted) setAnswer({ key, count: FAILED })
-        },
-      )
+      fetch(path, {
+        method: 'POST',
+        body: new URLSearchParams(key),
+        signal: stale.signal,
+      })
+        .then(countOf)
+        .then(
+          (count) => {
+            if (!stale.signal.aborted) setAnswer({ key, count })
+          },
+          () => {
+            if (!stale.signal.aborted) setAnswer({ key, count: FAILED })
+          },
+        )
     }, COUNT_DELAY)
     return () => {
       stale.abort()

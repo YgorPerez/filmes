@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Pedir filme's live count (#1634): the line, the warning of few, and the
-// form posted as she taps, the last count dimmed while the next comes.
+// form posted as she taps, the last count in italics while the next comes.
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { RequestCount } from '#/content/request-count'
@@ -83,7 +83,7 @@ describe('StepCount', () => {
     return data
   }
 
-  it('posts the form a beat after a change, and keeps the last count dimmed meanwhile', async () => {
+  it('posts the form a beat after a change, and keeps the last count in italics meanwhile', async () => {
     vi.useFakeTimers()
     const answers = [counted(312), counted(40)]
     const fetch = vi.fn<(path: string, init: RequestInit) => Promise<Response>>(
