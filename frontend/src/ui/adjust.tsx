@@ -148,7 +148,9 @@ export function useRequestFilters({
   // The hidden fields come with the hydration: the form's data is read
   // again once they are there, or the summary misses what a link asked.
   const changed = useRef(onChange)
-  changed.current = onChange
+  useEffect(() => {
+    changed.current = onChange
+  }, [onChange])
   useEffect(() => {
     if (live && lists && form.current !== null)
       changed.current?.(new FormData(form.current))
