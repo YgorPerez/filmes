@@ -1,0 +1,129 @@
+// `POST /sessoes/<id>/pedido/contar` (#1640): Editar o pedido's form
+// counted as its save reads it, with the Session's kind, as the Dono;
+// nothing written; another site's form or no Dono is refused.
+import type { Outcome } from '@filmes/engine'
+import { describe, expect, it, vi } from 'vite-plus/test'
+import type { RequestCount } from '#/content/request-count'
+import type { CountRun } from './session-count'
+import { sessionEditCountAction, type KindRun } from './session-edit-count'
+
+const ORIGIN = 'http://localhost'
+const ID = '2026-11-20-bruno'
+const BRUNO = {
+  person: 'bruno',
+  name: 'Bruno',
+  email: 'b@example.org',
+  admin: false,
+}
+
+const post = (fields: [string, string][], origin = ORIGIN) => {
+  const body = new FormData()
+  for (const [name, value] of fields) body.append(name, value)
+  return new Request(`${ORIGIN}/sessoes/${ID}/pedido/contar`, {
+    method: 'POST',
+    body,
+    headers: { origin },
+  })
+}
+
+const counting = (total = 42) =>
+  vi.fn<CountRun>(async () => ({ exitCode: 0, output: { total } }))
+const kindOf = (outcome: Outcome<'film' | 'show'>) =>
+  vi.fn<KindRun>(async () => outcome)
+
+describe('sessionEditCountAction', () => {
+  it('counts the edit form with the Session’s kind, as the Dono', async () => {
+    const count = counting()
+    const kind = kindOf({ exitCode: 0, output: 'show' })
+
+    const response = await sessionEditCountAction(
+      post([
+        ['presentes-campo', 'sim'],
+        ['presentes', 'bruno'],
+        ['genero', 'Drama'],
+        ['duracao', '100'],
+      ]),
+      ID,
+      BRUNO,
+      { count, kind },
+      ORIGIN,
+    )
+
+    expect(kind).toHaveBeenCalledWith(ID, 'bruno')
+    expect(count).toHaveBeenCalledWith(
+      { candidates: true, kind: 'show', include: { genres: ['Drama'] } },
+      'bruno',
+    )
+    expect(await response.json()).toEqual({
+      total: 42,
+      uncounted: ['duration'],
+      narrowing: ['genero'],
+    })
+  })
+
+  it('counts an edit its save would refuse, as far as it holds', async () => {
+    const count = counting(7)
+
+    const response = await sessionEditCountAction(
+      post([
+        ['presentes-campo', 'sim'],
+        ['genero', 'Drama'],
+      ]),
+      ID,
+      BRUNO,
+      { count, kind: kindOf({ exitCode: 0, output: 'film' }) },
+      ORIGIN,
+    )
+
+    expect(count).toHaveBeenCalledWith(
+      { candidates: true, include: { genres: ['Drama'] } },
+      'bruno',
+    )
+    expect(((await response.json()) as RequestCount).total).toBe(7)
+  })
+
+  it('counts nothing for a Session she does not see', async () => {
+    const count = counting()
+
+    const response = await sessionEditCountAction(
+      post([['genero', 'Drama']]),
+      ID,
+      BRUNO,
+      {
+        count,
+        kind: kindOf({
+          exitCode: 1,
+          output: { error: { code: 'unknown_session', message: '?' } },
+        } as Outcome<never>),
+      },
+      ORIGIN,
+    )
+
+    expect(count).not.toHaveBeenCalled()
+    expect(((await response.json()) as RequestCount).total).toBeNull()
+  })
+
+  it('refuses another site’s form, and sends no Dono to the login', async () => {
+    const count = counting()
+    const kind = kindOf({ exitCode: 0, output: 'film' })
+
+    const foreign = await sessionEditCountAction(
+      post([], 'https://outro'),
+      ID,
+      BRUNO,
+      { count, kind },
+      ORIGIN,
+    )
+    const nobody = await sessionEditCountAction(
+      post([]),
+      ID,
+      null,
+      { count, kind },
+      ORIGIN,
+    )
+
+    expect(foreign.status).toBe(403)
+    expect(nobody.headers.get('Location')).toBe('/entrar')
+    expect(count).not.toHaveBeenCalled()
+  })
+})

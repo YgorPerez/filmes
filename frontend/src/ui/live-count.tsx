@@ -99,23 +99,29 @@ export function LiveCount({
   )
 }
 
-/** The count of the form as `data` holds it, on the screens that show it. */
+/** The count of the form as `data` holds it, on the screens that show it.
+ * Editar o pedido (#1640) asks its own `path` and says the Session's kind
+ * (`show`), which its form does not post. */
 export function StepCount({
   screen,
   data,
+  path,
+  show,
 }: {
   screen: StepScreenId
   data: FormData | null
+  path?: string
+  show?: boolean
 }) {
   const on = COUNTED_SCREENS.includes(screen)
-  const { count, stale } = useLiveCount(data, on)
+  const { count, stale } = useLiveCount(data, on, path)
   if (!on) return null
   return (
     <LiveCount
       count={count}
       stale={stale}
       asked={listSizeOf(data)}
-      show={data?.get('tipo') === 'serie'}
+      show={show ?? data?.get('tipo') === 'serie'}
     />
   )
 }

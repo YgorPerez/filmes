@@ -37,6 +37,7 @@ import {
 import { TagPicker } from './tag-picker'
 import { TAG_PICKER } from './tag-picker.copy'
 import { listSizeOf, withListSize } from './discovery-steps'
+import { StepCount } from './live-count'
 import { ADJUST_IDS, presentOf, requestOf } from './request-summary'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import { MoodStep } from './mood-step'
@@ -713,6 +714,12 @@ function EditFields({
         flow={flow}
         lines={lines}
         save={<SaveProgram refusal={refusal} saved={programSaved} />}
+      />
+      <StepCount
+        screen={flow.screen}
+        data={data}
+        path={`${sessionEditPath(page.id)}/contar`}
+        show={page.kind === 'show'}
       />
       <SaveBar asked={now} base={base} redoing={redoing} flow={flow} />
     </>

@@ -140,4 +140,28 @@ describe('StepCount', () => {
       countBodyOf(form([['passo', 'onde']])),
     )
   })
+
+  it('asks Editar o pedido’s own path, and counts series for a Session of series (#1640)', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn<(path: string, init: RequestInit) => Promise<Response>>(
+      async () => Response.json(counted(3)),
+    )
+    vi.stubGlobal('fetch', fetch)
+
+    render(
+      <StepCount
+        screen="resumo"
+        data={form([['presentes', 'bruno']])}
+        path="/sessoes/s1/pedido/contar"
+        show
+      />,
+    )
+    await act(() => vi.advanceTimersByTimeAsync(300))
+
+    expect(fetch).toHaveBeenCalledWith(
+      '/sessoes/s1/pedido/contar',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(screen.getByText('3 séries passam.')).toBeTruthy()
+  })
 })

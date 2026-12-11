@@ -28,12 +28,13 @@ export function countBodyOf(data: FormData): string {
 /** A failure reads as a count the engine could not give. */
 const FAILED: RequestCount = { total: null, uncounted: [], narrowing: [] }
 
-/** The server's count of `body`. */
+/** The server's count of `body`, asked at `path`. */
 async function askCount(
+  path: string,
   body: string,
   signal: AbortSignal,
 ): Promise<RequestCount> {
-  const response = await fetch(COUNT_PATH, {
+  const response = await fetch(path, {
     method: 'POST',
     body: new URLSearchParams(body),
     signal,
@@ -41,9 +42,14 @@ async function askCount(
   return response.ok ? ((await response.json()) as RequestCount) : FAILED
 }
 
-/** The count of the form `data` while `on`: the last answer (null before
- * the first) and whether the form changed since. */
-export function useLiveCount(data: FormData | null, on: boolean) {
+/** The count of the form `data` while `on`, asked at `path` (Editar o
+ * pedido's own, #1640): the last answer (null before the first) and
+ * whether the form changed since. */
+export function useLiveCount(
+  data: FormData | null,
+  on: boolean,
+  path = COUNT_PATH,
+) {
   const [answer, setAnswer] = useState<{
     key: string
     count: RequestCount
@@ -53,7 +59,7 @@ export function useLiveCount(data: FormData | null, on: boolean) {
     if (!on || key === null) return
     const stale = new AbortController()
     const timer = setTimeout(() => {
-      askCount(key, stale.signal).then(
+      askCount(path, key, stale.signal).then(
         (count) => {
           if (!stale.signal.aborted) setAnswer({ key, count })
         },
@@ -66,7 +72,7 @@ export function useLiveCount(data: FormData | null, on: boolean) {
       stale.abort()
       clearTimeout(timer)
     }
-  }, [key, on])
+  }, [key, on, path])
   return {
     count: answer?.count ?? null,
     stale: answer !== null && answer.key !== key,
