@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   GALLERY_AGE_RATINGS,
   GALLERY_PATH,
@@ -25,6 +25,7 @@ import { cx } from './ds/cx'
 import { buttonClass } from './ds/button-class'
 import { Select } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
+import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { Icon } from './ds/icons'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
@@ -392,37 +393,46 @@ function moreOn(search: GallerySearch): number {
  * sideways (#1558), so the first posters come up; from 560px it wraps.
  * The scroller is not positioned: a chip's menu, absolute, takes the
  * outer box as its containing block, so the scroller never clips it.
- * On the phone the right edge fades into the canvas (#1594), so a chip
- * cut there reads as more to scroll, and the row's end leaves room for
- * the fade. Without the script (`wrap`), it wraps everywhere: the plain
- * form opens under its disclosure, in the row. */
-const QuickRow = ({
+ * An edge that hides more chips fades (#1594, the segmented links' mask),
+ * so a chip cut there reads as more to scroll; while a menu is open the
+ * mask comes off, since it would cut the menu too. Without the script
+ * (`wrap`), it wraps everywhere: the plain form opens under its
+ * disclosure, in the row. */
+function QuickRow({
   children,
   wrap = false,
 }: {
   children: ReactNode
   wrap?: boolean
-}) => (
-  <div className="relative">
-    <div
-      className={cx(
-        'flex items-start gap-2 py-2',
-        wrap
-          ? 'flex-wrap'
-          : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:pr-10 max-[559px]:pl-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
-      )}
-    >
-      {children}
-    </div>
-    {!wrap && (
+}) {
+  const { ref, edges } = useHiddenEdges<HTMLDivElement>(!wrap)
+  const [menu, setMenu] = useState(false)
+  useEffect(() => {
+    const row = ref.current
+    if (wrap || !row) return
+    // `toggle` does not bubble: listen in the capture phase.
+    const toggled = () => setMenu(row.querySelector('details[open]') !== null)
+    row.addEventListener('toggle', toggled, true)
+    return () => row.removeEventListener('toggle', toggled, true)
+  }, [ref, wrap])
+  return (
+    <div className="relative">
       <div
-        aria-hidden="true"
-        data-edge-fade=""
-        className="pointer-events-none absolute inset-y-0 -right-4 z-[1] w-10 bg-linear-to-l from-canvas to-transparent min-[560px]:hidden"
-      />
-    )}
-  </div>
-)
+        ref={ref}
+        data-more={edges ?? undefined}
+        style={menu ? undefined : fadeOf(edges)}
+        className={cx(
+          'flex items-start gap-2 py-2',
+          wrap
+            ? 'flex-wrap'
+            : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
 
 /** "Mais filtros": the sheet with everything the chips do not hold. */
 function MoreFilters({ on, onOpen }: { on: number; onOpen: () => void }) {

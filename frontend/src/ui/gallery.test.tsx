@@ -459,7 +459,7 @@ it('says Não vi once, in the Já vi toggle, with no chip of it, and Dar notas b
     <GalleryScreen
       gallery={GALLERY}
       search={{ visto: 'nao' }}
-      onSearch={vi.fn()}
+      onSearch={vi.fn<(next: GallerySearch) => void>()}
     />,
   )
   expect(screen.queryByRole('button', { name: 'Tirar Não vi' })).toBeNull()
