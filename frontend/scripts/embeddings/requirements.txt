@@ -1,0 +1,6 @@
+# `embeddings run` (#1412) on the GPU machine: WSL2 Ubuntu, Python 3.12,
+# an NVIDIA driver with CUDA 12 on Windows. The torch wheel PyPI serves for
+# Linux carries CUDA 12.6.
+torch==2.7.1
+transformers==4.53.2
+sentence-transformers==5.0.0

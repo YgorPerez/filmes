@@ -8,6 +8,7 @@ import { csvTables } from './csv-tables.ts'
 import { episodes } from './episodes.ts'
 import { favorites } from './favorites.ts'
 import { diary } from './diary.ts'
+import { embeddings } from './embeddings.ts'
 import { filmLists } from './film-lists.ts'
 import { filmSeries } from './film-series.ts'
 import { follows } from './follows.ts'
@@ -39,6 +40,7 @@ export const STEPS: ReadonlyArray<Step> = [
   filmSeries,
   tmdbTitles,
   tmdbExtras,
+  embeddings,
   titleKeys,
   titles,
   searchIndex,

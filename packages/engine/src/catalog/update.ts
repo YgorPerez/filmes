@@ -31,9 +31,8 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGzip, type Gzip } from 'node:zlib'
@@ -60,10 +59,12 @@ import {
   parseModelTags,
 } from './model-tags.ts'
 import { GROUPLENS_SOURCES, validateZip } from './review.ts'
+import { keptEmbeddings } from './embeddings.ts'
 import { gzipBytes } from './text-source.ts'
 import { prefetchTmdbExtras } from './tmdb-extras.ts'
 import { prefetchTmdbTitles } from './tmdb-titles.ts'
 import {
+  EMBEDDINGS,
   GENOME,
   IMDB_AKAS,
   IMDB_BASICS,
@@ -77,6 +78,7 @@ import {
   TMDB_EXTRAS,
   TMDB_TITLES,
   wikidataName,
+  writeManifest,
 } from './versions.ts'
 import {
   GROUPS,
@@ -364,32 +366,6 @@ const checkImdb = async (file: string, name: string) => {
       if (head.length >= header.length) check()
     }
   if (head.length < header.length) check()
-}
-
-/** Each key's keys sorted, as `json.dump(..., sort_keys=True)`. */
-const sortedKeys = (value: unknown): unknown =>
-  typeof value === 'object' && value !== null
-    ? Object.fromEntries(
-        Object.entries(value)
-          // Code-unit order, as Python sorts str keys.
-          .sort(([a], [b]) => Number(a > b) - Number(a < b))
-          .map(([key, inner]) => [key, sortedKeys(inner)]),
-      )
-    : value
-
-/** `versoes.gravar`: the manifest, replaced at once. */
-const writeManifest = (path: string, dumps: Record<string, PinnedDump>) => {
-  mkdirSync(dirname(path), { recursive: true })
-  const temporary = join(dirname(path), `.${basename(path)}.${process.pid}`)
-  try {
-    writeFileSync(
-      temporary,
-      `${JSON.stringify(sortedKeys({ dumps }), null, 2)}\n`,
-    )
-    renameSync(temporary, path)
-  } finally {
-    rmSync(temporary, { force: true })
-  }
 }
 
 const hasValue = (row: Binding, field: string): boolean => {
@@ -843,6 +819,10 @@ const downloadAll = (
       message: 'Buscando os títulos em português e os extras no TMDB',
     })
     yield* tmdbTitles(run)
+    // No network makes the plot embeddings (#1412): the pin `pnpm
+    // embeddings merge` wrote stays while its file is in the catalog.
+    const embeddings = keptEmbeddings(versions, run.catalog)
+    if (embeddings !== undefined) run.dumps[EMBEDDINGS] = embeddings
     yield* attempt(async () => writeManifest(versions, run.dumps))
     return run
   })

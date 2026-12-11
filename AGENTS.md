@@ -38,7 +38,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
     **/golden/             vetores de ouro (*.jsonl.gz) do Python, gravados uma vez
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz
-  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, anon-copy.ts com anonymize.ts, db-build.ts, db-rebuild.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, tag-labels.ts com a tag-labels-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh, cloudflare-wizard.sh e cloudflare.ts, a zona do Cloudflare; ADR 0006) e o login do MCP para o Claude Code (mcp-token.ts)
+  scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, anon-copy.ts com anonymize.ts, db-build.ts, db-rebuild.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, embeddings.ts com o run.py da GPU em embeddings/, tag-labels.ts com a tag-labels-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh, cloudflare-wizard.sh e cloudflare.ts, a zona do Cloudflare; ADR 0006) e o login do MCP para o Claude Code (mcp-token.ts)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), e folders.ts, que confere esta árvore no `pnpm check`
   nginx/                   vhost, TLS, os IPs do Cloudflare (cloudflare-ips.conf), formato de log sem query e rotação que o deploy instala na VPS
   Dockerfile               a imagem: só o .output do build
@@ -115,6 +115,7 @@ O motor não tem linha de comando: quem o chama é o app (`pnpm dev`, `pnpm buil
 ```sh
 pnpm catalog:update                  # baixa e fixa os dumps (FILMES_CATALOGO) no manifesto do config/
 pnpm model-tags prepare|merge --out <pasta>  # o lote das Tags do modelo, com subagentes do Claude Code entre os dois passos (ADR 0009)
+pnpm embeddings prepare|merge --out <pasta>  # os Vetores do enredo, com o run.py na GPU do WIN-6M5JNNS9AOU entre os dois passos (frontend/scripts/embeddings/README.md, ADR 0009)
 pnpm db:publish --build --dry-run    # monta o SQLite com o `rebuild` a partir do filmes-dados e mostra o plano
 pnpm db:publish --build              # monta e publica na VPS (ADR 0006)
 pnpm db:pull [--dry-run]             # baixa o banco publicado na VPS para o caminho do banco desta máquina

@@ -7,12 +7,16 @@ import { createHash } from 'node:crypto'
 import {
   closeSync,
   existsSync,
+  mkdirSync,
   openSync,
   readFileSync,
   readSync,
+  renameSync,
+  rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { Effect } from 'effect'
 import { pyIsoDate } from '../compat/parse.ts'
 import { pyReprStr } from '../compat/text.ts'
@@ -42,6 +46,10 @@ export const TMDB_TITLES = 'tmdb-titulos-pt-br.jsonl.gz'
  * backdrop, BR alternative titles), prefetched by `update` (#568). Never
  * committed, like the titles. */
 export const TMDB_EXTRAS = 'tmdb-extras.jsonl.gz'
+/** Optional: the plot embeddings, made by a local model on a GPU machine
+ * and pinned by `pnpm embeddings merge` (#1412, ADR 0009). Never
+ * committed: the texts come from TMDB. */
+export const EMBEDDINGS = 'embeddings.jsonl.gz'
 const GROUPLENS = [MOVIELENS, GENOME]
 
 /** One pinned dump. */
@@ -111,6 +119,7 @@ const checkNames = (names: ReadonlySet<string>): void => {
     MODEL_TAGS,
     TMDB_TITLES,
     TMDB_EXTRAS,
+    EMBEDDINGS,
   ])
   if (!subset(required, names))
     throw new Invalid('faltam os dumps do IMDb ou os rótulos do Wikidata')
@@ -194,3 +203,32 @@ export const readVersions = (
         ),
     })
   })
+
+/** Each key's keys sorted, as `json.dump(..., sort_keys=True)`. */
+const sortedKeys = (value: unknown): unknown =>
+  typeof value === 'object' && value !== null
+    ? Object.fromEntries(
+        Object.entries(value)
+          // Code-unit order, as Python sorts str keys.
+          .sort(([a], [b]) => Number(a > b) - Number(a < b))
+          .map(([key, inner]) => [key, sortedKeys(inner)]),
+      )
+    : value
+
+/** `versoes.gravar`: the manifest, replaced at once. */
+export const writeManifest = (
+  path: string,
+  dumps: Readonly<Record<string, unknown>>,
+) => {
+  mkdirSync(dirname(path), { recursive: true })
+  const temporary = join(dirname(path), `.${basename(path)}.${process.pid}`)
+  try {
+    writeFileSync(
+      temporary,
+      `${JSON.stringify(sortedKeys({ dumps }), null, 2)}\n`,
+    )
+    renameSync(temporary, path)
+  } finally {
+    rmSync(temporary, { force: true })
+  }
+}

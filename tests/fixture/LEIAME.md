@@ -183,6 +183,10 @@ Respostas das fontes sob demanda como a API devolve, em `<fonte>/<tconst>.json`.
 
 - `catalogo/`: trechos dos TSVs do IMDb e das respostas SPARQL JSON do QLever, coletados em 2026-11-20. Exercitam o corte de 100 votos, a exclusão de adultos, a ponte de IDs, o elenco, os créditos do `title.principals` (Schindler's List, Matrix e Miss Jerry) e o P345 de dois atores, os idiomas e os rótulos reais de classificação. `atualizar` lê essas gravações em vez de acessar a rede. O P179 de Matrix (The Matrix series, `Q1210827`) e a linha dela em `wikidata-series.json` são reais, de 2026-11-21; a variável `raiz` dessa linha (Q24856) entrou no #165, com o que a consulta nova responde para uma série que é instância direta de série de filmes. As datas P577 de Schindler's List em `wikidata-ids.json` têm um 1993-01-01, a data só com ano do Wikidata. O P179 de Schindler's List para a lista da BBC (`Q26705935`) é inventado: a lista existe, mas o filme não está nela. Serve para a aresta que a reconstrução tira.
 
+## embeddings/
+
+Os Vetores do enredo (#1412) sem modelo: `texts.jsonl` é o que o `pnpm embeddings prepare` escreveria para Two Days, Schindler's List e Matrix, com o modelo inventado `fake/tiny-embedder` e o sha256 de cada texto, e `vectors.jsonl` o que o `run.py` da GPU devolveria, vetores de 4 dimensões e norma 1 escolhidos para a quantização dar números redondos: as escalas são 1, 0,6, 0,8 e 0,5, e Matrix vira `[127, 0, 0, 0]`.
+
 ## dados/
 
 Repo de dados fictício. Cada teste trabalha numa cópia, então comandos podem escrever nele.
