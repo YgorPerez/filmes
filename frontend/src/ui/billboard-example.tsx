@@ -1,7 +1,6 @@
 import { buttonClass } from './ds/button-class'
 import { EvidenceKey, EvidenceLine, EvidenceText } from './ds/evidence-line'
 import { Poster } from './ds/poster'
-import { SiteFooter } from './kit/site-footer'
 import { BrandBar } from './outside-shell'
 import { SessionFrame } from './session-frame'
 import { PriceSticker, ShelfLabel, Sticker } from './session-marks'
@@ -198,7 +197,6 @@ export function BillboardExample({
         </section>
         <ExampleNext signedIn={signedIn} />
       </SessionFrame>
-      <SiteFooter />
     </div>
   )
 }

@@ -141,10 +141,7 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
     const bar = page.getByRole('navigation', { name: 'Principal' })
     const brand = await bar.getByText('filmes', { exact: true }).boundingBox()
     const tabs = await bar.getByRole('link').first().boundingBox()
-    const footer = await page
-      .getByRole('link', { name: 'Créditos das fontes' })
-      .boundingBox()
-    edges.add(`${brand?.x} ${tabs?.x} ${footer?.x}`)
+    edges.add(`${brand?.x} ${tabs?.x}`)
   }
   expect([...edges]).toHaveLength(1)
 })
