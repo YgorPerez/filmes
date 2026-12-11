@@ -108,24 +108,27 @@ test('Nova Sessão: Enter in the search box searches, opening nothing', async ({
   await expect(results(page).first()).toContainText('O Farol de Areia (2012)')
 })
 
-// #1038 (P1-8): before the JavaScript, the Filtros open as a plain fold and
-// the tags are checkboxes, and both reach the Sessão's request.
+// #1038 (P1-8): before the JavaScript, the list filters and the tags are a
+// plain form on their steps (#1531), and reach the Sessão's request.
 test('the Filtros and the tags of a new Sessão are a form', async ({
   page,
 }) => {
   await loginAsBruno(page)
-  // The Filtros are the summary's Ajuste fino (#1480).
-  await page.goto('/sessoes/nova?passo=resumo')
-
-  await page.getByText('Filtros', { exact: true }).last().click()
+  // The genres are Gênero e época's (#1531).
+  await page.goto('/sessoes/nova?passo=genero')
   // A group of more than 8 values is a fold of its own (#1294).
   await page.locator('summary', { hasText: 'Gênero' }).click()
   await box(page, 'Excluir Drama').click()
-  await box(page, 'escritores').click()
-  await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
-
+  await page.getByRole('button', { name: 'Recomendar já', exact: true }).click()
   await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
-  await expect(page.getByText('tag writers · sem Drama')).toBeVisible()
+  await expect(page.getByText('sem Drama').first()).toBeVisible()
+
+  // The tags, on their own step.
+  await page.goto('/sessoes/nova?passo=tags')
+  await box(page, 'escritores').click()
+  await page.getByRole('button', { name: 'Recomendar já', exact: true }).click()
+  await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
+  await expect(page.getByText('tag writers').first()).toBeVisible()
 })
 
 /** A plain form's box or way (`Excluir Drama`, a three-way radio since

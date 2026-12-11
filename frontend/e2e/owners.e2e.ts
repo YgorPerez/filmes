@@ -30,13 +30,13 @@ import {
   loginAs,
   makeBrunoAdmin,
   notice,
-  openAdjust,
   reactHydrated,
   recommendNew,
   section,
   sessionLinkOn,
   snap,
   test,
+  toStep,
 } from './support'
 
 const DONOS = [
@@ -70,7 +70,7 @@ async function openSessionWithLara(page: Page, dono: Dono) {
     page.getByRole('checkbox', { name: dono.other, exact: true }),
   ).toHaveCount(0)
   await callPresente(page, 'Lara')
-  await openAdjust(page)
+  await toStep(page, 'grupo')
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
   await recommendNew(page)
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)

@@ -217,16 +217,21 @@ export async function pastTutorial(page: Page): Promise<boolean> {
   return true
 }
 
-/** The screens of Nova Sessão, a step each (#1480): the question that
+/** The screens of Nova Sessão, a step each (#1480, twelve since #1531): the question that
  * names it and its line in the summary. */
 const STEPS = {
   quem: ['Quem vai assistir?', 'Quem'],
   tipo: ['Filme ou série?', 'Tipo'],
   clima: ['Qual o clima de hoje?', 'Clima'],
-  onde: ['Onde vocês vão assistir?', 'Onde'],
-  tempo: ['Quanto tempo vocês têm?', 'Tempo'],
-  limites: ['Algum limite?', 'Limites'],
   parecido: ['Parecido com um filme ou com alguém?', 'Parecido'],
+  tempo: ['Quanto tempo vocês têm?', 'Tempo'],
+  onde: ['Onde vocês vão assistir?', 'Onde'],
+  limites: ['Algum limite?', 'Limites'],
+  genero: ['Gênero e época', 'Gênero'],
+  origem: ['Origem e prêmios', 'Origem'],
+  tags: ['Algum subgênero ou tag?', 'Tags'],
+  painel: ['O Painel', 'Painel'],
+  grupo: ['Como o grupo escolhe', 'Grupo'],
   // Nova Sessão's summary, and Editar o pedido's (#1481).
   resumo: [/^(Resumo da noite|Editar o pedido)$/u, ''],
 } as const
@@ -256,7 +261,7 @@ export async function toStep(page: Page, step: NewSessionStep) {
   const next = page
     .locator('[data-action-bar]')
     .getByRole('button', { name: /^(Continuar|Ver o resumo)$/u })
-  for (let moves = 0; moves <= 7 && !(await summary.isVisible()); moves++) {
+  for (let moves = 0; moves <= 12 && !(await summary.isVisible()); moves++) {
     const before = page.url()
     await expect(async () => {
       await next.click({ timeout: 1000 })
@@ -269,31 +274,6 @@ export async function toStep(page: Page, step: NewSessionStep) {
       .click()
   await expect(screen).toBeVisible()
   return screen
-}
-
-/** Opens "Ajustar" (#1157), the sheet of Editar o pedido and of Nova
- * Sessão's summary (#1480) with the Painel, the filters and the rest; a
- * tap before the page hydrates finds no button, so it tries again. */
-export async function openAdjust(page: Page) {
-  const sheet = page.getByRole('dialog', { name: 'Ajustar' })
-  if (await sheet.isVisible()) return sheet
-  if (onSteps(page)) await toStep(page, 'resumo')
-  await expect(async () => {
-    await page
-      .getByRole('button', { name: 'Ajustar', exact: true })
-      .click({ timeout: 1000 })
-    await expect(sheet).toBeVisible({ timeout: 1000 })
-  }).toPass()
-  return sheet
-}
-
-/** Closes "Ajustar" by its foot's button ("Usar filtros · 9 filmes",
- * #1424), when it is open. */
-export async function closeAdjust(page: Page) {
-  const sheet = page.getByRole('dialog', { name: 'Ajustar' })
-  if (!(await sheet.isVisible())) return
-  await sheet.locator('footer').getByRole('button').click()
-  await expect(sheet).toBeHidden()
 }
 
 /** Marks `name` among the Presentes of Nova Sessão or of an edit: her
@@ -326,7 +306,6 @@ export async function pickOther(page: Page, option: Locator) {
  * A Session it opens comes with the same-phone swipe over its Cartaz
  * (#1482), which it leaves for the Cartaz unless `swipe` keeps it. */
 export async function recommendNew(page: Page, { swipe = false } = {}) {
-  await closeAdjust(page)
   const posted = page
     .waitForResponse(
       (response) =>

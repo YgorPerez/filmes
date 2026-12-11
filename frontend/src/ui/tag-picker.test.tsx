@@ -6,7 +6,6 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { parseSessionRequest } from '#/content/session-request'
-import { ADJUST } from './adjust.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { NewSession } from './new-session'
 import { goTo } from './new-session.fixture'
@@ -58,10 +57,9 @@ const field = () => screen.getByRole('searchbox', { name: TAG_PICKER.label })
 it('adds a tag the search finds, by its pt-BR label, and it pulls', async () => {
   render(<NewSession options={OPTIONS} />)
   const user = userEvent.setup()
-  // In the summary's Ajuste fino (#1480).
-  await goTo(user, 'resumo')
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
-  await user.type(field(), 'loop{Enter}')
+  // In the Tags step (#1531).
+  await goTo(user, 'tags')
+  await user.type(field(), 'loop')
   const result = await screen.findByRole('button', {
     name: TAG_PICKER.add('loop temporal'),
   })
@@ -71,6 +69,7 @@ it('adds a tag the search finds, by its pt-BR label, and it pulls', async () => 
   expect(field()).toHaveProperty('value', '')
   expect(posted()).toMatchObject({ ok: { tags: ['time loop'] } })
   expect(posted()).not.toHaveProperty('ok.onlyTags')
+  await goTo(user, 'resumo')
   expect(line()).toBe('loop temporal')
 })
 

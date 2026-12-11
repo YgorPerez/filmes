@@ -9,17 +9,9 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
-import { ADJUST } from './adjust.copy'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { POST_FAILED } from './kit/status'
 import { POPULARITY } from './dj-panel.fixture'
@@ -305,28 +297,6 @@ it('finds a film by its Brazilian title and shows it over the original', async (
       name: CATALOG_SEARCH.remove('O Poderoso Chefão (1972)'),
     }),
   ).toBeTruthy()
-})
-
-it('opens the sheet from "Ajustar", and Pronto at its foot or Esc closes it (#1157)', async () => {
-  render(<NewSession options={OPTIONS} />)
-  const user = userEvent.setup()
-  const sheet = () => screen.queryByRole('dialog', { name: ADJUST.title })
-  expect(sheet()).toBeNull()
-  // In the summary's Ajuste fino (#1480).
-  await goTo(user, 'resumo')
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
-  // Full height, as the Galeria's Filtros.
-  expect(sheet()?.dataset.size).toBe('full')
-  // Pronto says what the filters leave (#1424): the foot's one button.
-  const done = within(
-    sheet()?.querySelector('footer') as HTMLElement,
-  ).getByRole('button')
-  expect(sheet()?.querySelector('footer')?.contains(done)).toBe(true)
-  await user.click(done)
-  expect(sheet()).toBeNull()
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
-  fireEvent(sheet() as HTMLElement, new Event('cancel', { cancelable: true }))
-  expect(sheet()).toBeNull()
 })
 
 it('two tiles of the grid go to "Parecido com", and the Painel’s line names them (#499)', async () => {

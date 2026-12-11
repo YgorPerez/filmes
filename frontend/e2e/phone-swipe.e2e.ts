@@ -10,18 +10,18 @@ import {
   expect,
   loginAs,
   loginAsBruno,
-  openAdjust,
   ownOwner,
   ownPerson,
   pastTutorial,
   phoneSwipe,
   recommendNew,
   test,
+  toStep,
 } from './support'
 
 /** Sends Nova Sessão with `count` films and keeps the swipe it opens. */
 async function recommendWithSwipe(page: Page, count: string) {
-  await openAdjust(page)
+  await toStep(page, 'grupo')
   await page.getByLabel('Quantos filmes', { exact: false }).fill(count)
   await recommendNew(page, { swipe: true })
   await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
