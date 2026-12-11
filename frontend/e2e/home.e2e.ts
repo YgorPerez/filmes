@@ -174,7 +174,8 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
     expect(title?.x, path).toBe(brand?.x)
   }
-  for (const path of ['/', '/filme/tt9000101']) {
+  // A film Bruno hasn't rated: a rated one has no primary (#1592).
+  for (const path of ['/', '/filme/tt9000601']) {
     await page.goto(path)
     const widths = await page
       .locator('main a[class~="bg-brand"], main button[class~="bg-brand"]')

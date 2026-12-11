@@ -32,6 +32,14 @@ describe('the Nova Sessão form, what it posts', () => {
         name: copy.kinds.filme,
       }).checked,
     ).toBe(true)
+    // Two choices and nothing under them (#1579).
+    expect(within(kinds).getAllByRole('radio')).toHaveLength(2)
+    expect(
+      within(document.getElementById('passo-tipo') as HTMLElement).queryByRole(
+        'button',
+        { name: REQUEST_STEPS.any },
+      ),
+    ).toBeNull()
 
     await user.click(
       within(kinds).getByRole('radio', { name: copy.kinds.serie }),
@@ -41,7 +49,9 @@ describe('the Nova Sessão form, what it posts', () => {
       ok: { attendees: ['bruno'], rule: 'default', moods: [], kind: 'show' },
     })
   })
+})
 
+describe('the Nova Sessão form, what it posts, second part', () => {
   it('posts the Presentes, the Regra, the Climas and every Restrição', async () => {
     const { user, form } = show()
     await call(user, 'Iara')
@@ -54,7 +64,7 @@ describe('the Nova Sessão form, what it posts', () => {
       'iara',
     )
     await user.click(
-      screen.getByRole('checkbox', { name: 'pra rir', hidden: true }),
+      screen.getByRole('button', { name: /^pra rir/u, hidden: true }),
     )
     await user.type(screen.getByLabelText(copy.count, { exact: false }), '3')
     await user.type(
@@ -120,7 +130,9 @@ describe('the Nova Sessão form, what it posts', () => {
       },
     })
   })
+})
 
+describe('the Nova Sessão form, what it posts, third part', () => {
   it('offers the Nota mínima from 7,5 to 9,5 and says it on the bar', async () => {
     const { user } = show()
     await goTo(user, 'limites')
@@ -140,8 +152,10 @@ describe('the Nova Sessão form, what it posts', () => {
       screen.getByRole('button', { name: /^Limites: .*nota 8,5\+/ }),
     ).toBeTruthy()
   })
+})
 
-  it('takes decades in or out, the Galeria’s three-state chips, and the step’s Tanto faz (#1506, #1556)', async () => {
+describe('the Nova Sessão form, what it posts, fourth part', () => {
+  it('takes decades in or out, the Galeria’s three-state chips, and three taps back to normal (#1506, #1556, #1579)', async () => {
     const { user, form } = show()
     // In Gênero e época (#1531), out of the Limites.
     await goTo(user, 'genero')
@@ -149,10 +163,8 @@ describe('the Nova Sessão form, what it posts', () => {
     const step = within(box)
     const chip = (name: string) =>
       step.getByRole('button', { name: new RegExp(`^${name}(?![0-9])`, 'u') })
-    // One "Tanto faz" on the step: the Década has none of its own.
-    expect(
-      step.getAllByRole('button', { name: REQUEST_STEPS.any }),
-    ).toHaveLength(1)
+    // No "Tanto faz" on the step (#1579).
+    expect(step.queryByRole('button', { name: REQUEST_STEPS.any })).toBeNull()
 
     await user.click(chip('anos 80'))
     await user.click(chip('anos 90'))
@@ -192,14 +204,17 @@ describe('the Nova Sessão form, what it posts', () => {
       ok: { filters: { include: { decades: [1970] } } },
     })
 
-    // The step's Tanto faz takes the genres and decades out.
+    // Three taps bring a chip back to normal.
     await user.click(chip('Drama'))
-    await user.click(step.getByRole('button', { name: REQUEST_STEPS.any }))
+    for (const name of ['Drama', 'Drama', 'anos 70', 'anos 70'])
+      await user.click(chip(name))
     expect(
       (posted(form) as { ok: { filters?: unknown } }).ok.filters,
     ).toBeUndefined()
   })
+})
 
+describe('the Nova Sessão form, what it posts, fifth part', () => {
   it('comes open with a Nota mínima or votes asked, and keeps an odd vote count', () => {
     render(
       <NewSession

@@ -6,7 +6,7 @@ export const FILTER_SHEET = {
   title: 'Filtros',
   clearAll: 'Limpar tudo',
   clearGroup: 'Limpar',
-  hint: 'Um toque inclui, outro exclui, o terceiro tira.',
+  hint: 'Um toque inclui, outro exclui, três voltam ao normal.',
   included: 'Incluído',
   excluded: 'Excluído',
   counting: 'Contando…',

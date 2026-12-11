@@ -60,15 +60,10 @@ test.beforeAll(() => roomForOpenSessions(200))
 /** Opens a new Session from the form (`recommendNew`). */
 const ask = recommendNew
 
-/** A Clima asked, apart from the same chip under "Nada de" (#346); on its
- * step of Nova Sessão (#1480), or in the card of Editar o pedido. */
+/** A Clima that puxa on the Clima step (#1480): the chip has three states
+ * (#1580), and its puxa is the form's hidden `climas` box. */
 const mood = (page: Page, name: string) =>
-  page
-    .getByRole('region', {
-      name: /^(Qual o clima de hoje\?|(Programa, )?Clima e tempo)$/u,
-      includeHidden: true,
-    })
-    .getByRole('checkbox', { name, includeHidden: true })
+  page.locator(`#passo-clima input[name="climas"][value="${name}"]`)
 
 /** The night on the bar by Recomendar: the request's one summary
  * (#1166). */
@@ -85,7 +80,12 @@ async function maxDuration(page: Page, minutes: string) {
 
 async function checkMood(page: Page, name: string) {
   if (onSteps(page)) await toStep(page, 'clima')
-  await mood(page, name).check()
+  if (await mood(page, name).isChecked()) return
+  await page
+    .locator('#passo-clima')
+    .getByRole('button', { name: new RegExp(`^${name}`, 'u') })
+    .click()
+  await expect(mood(page, name)).toBeChecked()
 }
 
 /** Nova Sessão once it has hydrated: on a step, Continuar moves the steps
@@ -204,6 +204,8 @@ test('the Clima and Gênero steps keep only a Clima and turn a genre away (#989,
   // The Climas' Só de and Nada de are the Clima step's (#1531).
   const clima = await toStep(page, 'clima')
   await clima.getByRole('button', { name: /^leve/ }).click()
+  // One list (#1580): the Clima puxa, and "Só esses climas" keeps only it.
+  await clima.getByRole('switch', { name: 'Só esses climas' }).click()
   // The genres, a tap includes and two exclude, as in the Galeria.
   const genero = await toStep(page, 'genero')
   await genero.getByRole('button', { name: /^Drama/ }).click()
@@ -720,12 +722,26 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
     .getByRole('heading', { name: 'Filmes como o de hoje' })
     .scrollIntoViewIfNeeded()
   const grid = page.getByRole('list', { name: 'Filmes como o de hoje' })
+  // The grid opens on Já vi (#1582): the films Bruno has seen.
+  await expect(
+    page
+      .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
+      .getByRole('link', { name: 'Já vi' }),
+  ).toHaveAttribute('aria-current', 'true')
   const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
   await farol.click()
   await expect(farol).toHaveAttribute('aria-pressed', 'true')
-  // The pick opens 3 similar tiles right after it; the second is one.
-  const second = grid.getByRole('listitem').nth(1).getByRole('button')
-  await second.click()
+  // The pick opens 3 similar tiles right after it, unseen even on Já vi:
+  // the tile after it is one ("Novo pra você"). The `has` locator is
+  // looked for inside each listitem, so it starts from the page.
+  const next = grid
+    .getByRole('listitem')
+    .filter({
+      has: page.getByRole('button', { name: /^O Farol de Areia/u }),
+    })
+    .locator('xpath=following-sibling::*[1]')
+  await expect(next).toContainText('Novo pra você')
+  await next.getByRole('button').first().click()
   await expect(page.getByText('Sua escolha · 2')).toBeVisible()
   await snap(page, info, 'sessoes-nova-sementes')
   await toStep(page, 'resumo')
@@ -770,6 +786,13 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await page
     .getByRole('heading', { name: 'Séries como a de hoje' })
     .scrollIntoViewIfNeeded()
+  // Bruno has seen no show: the grid opens on Tanto faz, not on an empty
+  // Já vi (#1582).
+  await expect(
+    page
+      .getByRole('group', { name: 'Alguém de quem vai assistir já viu?' })
+      .getByRole('link', { name: 'Tanto faz' }),
+  ).toHaveAttribute('aria-current', 'true')
   const grid = page.getByRole('list', { name: 'Séries como a de hoje' })
   const vila = grid.getByRole('button', { name: /^Vila Serena/u })
   await vila.click()
@@ -1401,7 +1424,8 @@ async function voteYesNoYes(
   await snap(participant, info, 'sessao-votos-resumo')
 }
 
-/** Sends the votes; the no swaps `second` for a film to vote on. */
+/** Sends the votes; the no, saved at the swipe, swapped `second` for a
+ * film to vote on. */
 async function sendVotesSwapping(
   participant: Page,
   info: TestInfo,
@@ -1426,10 +1450,9 @@ async function sendVotesSwapping(
   } finally {
     send.resolve()
   }
-  // One não, so no "Cada não": the list names what left (pass 5 F3).
-  await expect(notice(participant)).toHaveText(
-    'Pronto, seus votos contaram e a lista da noite foi refeita.',
-  )
+  // Her não was saved and redid the Session the moment she swiped it
+  // (#1586): the send carries only her sins, so it redoes nothing.
+  await expect(notice(participant)).toHaveText('Pronto, seus votos contaram.')
   await expect(participant.locator('html')).toHaveAttribute(
     'data-vote-page',
     'original',
@@ -2189,10 +2212,12 @@ test('the Dono edits the request from the Session page and the Session is redone
     (await toStep(page, 'tipo')).getByText('para trocar, abra outra Sessão'),
   ).toBeVisible()
   await toStep(page, 'resumo')
-  // "Ano exato" is the Gênero e época step's (#1506, #1531).
+  // "Ano exato" is the Gênero e época step's (#1506, #1531); the Resumo
+  // folds the steps left untouched (#1593).
   await expect(form.locator('details > summary')).toHaveText([
     'Ano exato',
     'Salvar como Programa',
+    /^Mais \d+ sem escolha$/u,
   ])
   await snap(page, info, 'sessao-editar-pedido')
   await (
@@ -2249,12 +2274,13 @@ test('Quem vai assistir: the Casa gives the chips and opens the summary, the com
   await snap(page, info, 'sessoes-nova-quem')
 
   await pill.click()
-  await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
-  // A Casa is a shortcut: it fills the steps and stays on Quem (#1504).
+  // A Casa is a shortcut: it fills the steps and stays on Quem (#1504), in
+  // the browser (#1578), the address kept.
   await expect(
     page.getByRole('heading', { name: 'Quem vai assistir?' }),
   ).toBeVisible()
   await expect(pill).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(who.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
   // Teo is in no Casa of hers: he comes through the combobox, by name.
   await expect(who.getByRole('checkbox', { name: 'Teo' })).toHaveCount(0)

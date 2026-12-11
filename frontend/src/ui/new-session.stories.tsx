@@ -506,7 +506,7 @@ export const OnlyOursFromHousehold: Story = {
     // On its own step, "Onde" (#1480).
     await openStep(canvasElement, REQUEST_STEPS.steps.onde.line)
     await expect(
-      canvas.getByRole('checkbox', { name: 'Só o que temos' }),
+      canvas.getByRole('radio', { name: 'Só o que temos' }),
     ).toBeChecked()
     await expect(
       canvas.getByText('Netflix e Max, da Casa do Bruno'),

@@ -16,7 +16,7 @@
 // length; the least recently used result goes first. Each hit is a copy,
 // so a caller that changes it changes nothing kept.
 
-import { Context, Effect, Layer } from 'effect'
+import { Context, Deferred, Effect, Exit, Layer } from 'effect'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { AccountAccess } from './AccountAccess.ts'
@@ -40,6 +40,8 @@ export class ResultCache extends Context.Service<
     readonly get: (key: string) => { readonly value: unknown } | undefined
     /** Keeps a copy of `value` under `key`, when it fits. */
     readonly set: (key: string, value: unknown) => void
+    /** The computations of `sharedRead` still running, by key. */
+    readonly running: Map<string, Deferred.Deferred<unknown, 'failed'>>
   }
 >()('@filmes/engine/runtime/ResultCache') {
   static readonly layer: Layer.Layer<ResultCache, never, Environment> =
@@ -58,6 +60,7 @@ export class ResultCache extends Context.Service<
           used -= entry.bytes
         }
         return ResultCache.of({
+          running: new Map(),
           get: (key) => {
             const entry = entries.get(key)
             if (entry === undefined) return undefined
@@ -117,6 +120,80 @@ export const cachedRead = <A, E, R>(
     const value = yield* effect
     if ((yield* degradation(run)) === before) cache.set(key, value)
     return value
+  })
+
+/** `effect`, the operation `name` on `input` for the logged-in Pessoa and
+ * Conta, shared between requests (#1583): one that asks while another
+ * computes it waits for that one instead of starting a second, and a
+ * result computed on the same data is reused. Unlike `cachedRead`, a
+ * result with warnings is kept (they are part of it, as a Recomendação's
+ * are, a source without its key too); one computed while a source did not
+ * answer is not. A failed or
+ * interrupted computation leaves nothing: the next asker computes. */
+export const sharedRead = <A, E, R>(
+  name: string,
+  input: unknown,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<
+  A,
+  E | EngineError | SqliteError,
+  R | ResultCache | Sqlite | Run
+> =>
+  Effect.gen(function* () {
+    const cache = yield* ResultCache
+    const run = yield* Run
+    const key = yield* sharedKey(name, input)
+    const running = cache.running.get(key)
+    if (running !== undefined) {
+      const joined = yield* Effect.exit(Deferred.await(running))
+      if (Exit.isSuccess(joined)) return structuredClone(joined.value) as A
+    }
+    const kept = cache.get(key)
+    if (kept !== undefined) return kept.value as A
+    const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
+    cache.running.set(key, deferred)
+    const before = yield* run.failedSources
+    return yield* effect.pipe(
+      Effect.tap((value) =>
+        Effect.gen(function* () {
+          if ((yield* run.failedSources) === before) cache.set(key, value)
+        }),
+      ),
+      Effect.onExit((exit) => settle(cache, key, deferred, exit)),
+    )
+  })
+
+/** The key of `sharedRead`: the operation, its input, the database's
+ * version, Hoje and who asks. */
+const sharedKey = (name: string, input: unknown) =>
+  Effect.gen(function* () {
+    const run = yield* Run
+    const version = yield* (yield* Sqlite).version
+    const access = yield* AccountAccess
+    const viewer = [
+      yield* Owner,
+      access === null ? null : [access.account, access.self],
+    ]
+    return JSON.stringify([name, input, version, run.today, viewer])
+  })
+
+/** Ends the computation of `key` with `exit`: the askers waiting on
+ * `deferred` get a copy of the value, or a failure that sends them to
+ * compute. */
+const settle = <A, E>(
+  cache: ResultCache['Service'],
+  key: string,
+  deferred: Deferred.Deferred<unknown, 'failed'>,
+  exit: Exit.Exit<A, E>,
+) =>
+  Effect.suspend(() => {
+    if (cache.running.get(key) === deferred) cache.running.delete(key)
+    return Deferred.done(
+      deferred,
+      Exit.isSuccess(exit)
+        ? Exit.succeed(structuredClone(exit.value) as unknown)
+        : Exit.fail('failed' as const),
+    )
   })
 
 /** The request's warnings and switched-off sources, as one count that only

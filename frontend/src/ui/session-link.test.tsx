@@ -264,6 +264,27 @@ it('closes the Votos once a Dono confirmed tonight’s film (#398)', () => {
   expect(screen.queryByRole('link', { name: VOTES.revote })).toBeNull()
 })
 
+it('after a match, the night’s film leads, without “ainda pode mudar” nor “novo” (#1587)', () => {
+  const view = {
+    ...VOTED,
+    tonight: { ...TONIGHT_FILM, confirmed: true, match: true as const },
+  }
+  render(<LinkFilms view={view} vote={VOTE} questions="/q" />)
+  const card = screen.getByRole('region', { name: 'Deu match' })
+  const title = screen.getByRole('heading', { level: 1, name: VOTES.sent })
+  expect(
+    card.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(screen.queryByText(VOTES.after)).toBeNull()
+  expect(screen.queryByText(PARTICIPATION.arrived)).toBeNull()
+})
+
+it('before tonight’s film, a film that came in after her Votos is “novo” (#1413)', () => {
+  render(<LinkFilms view={VOTED} vote={VOTE} questions="/q" />)
+  expect(screen.getByText(VOTES.after)).toBeTruthy()
+  expect(screen.getByText(PARTICIPATION.arrived)).toBeTruthy()
+})
+
 it('names the film every Presente said yes to (#647)', () => {
   const view = { ...VOTED, allYes: ['tt9000701'] }
   render(<LinkFilms view={view} vote={VOTE} questions="/q" />)

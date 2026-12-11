@@ -17,6 +17,7 @@ import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
 import { CHOSEN_CHECKED } from './ds/chosen'
+import { useHydrated } from './kit/fetch-form'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
 import { FILM_ACTIONS } from './film-actions.copy'
@@ -49,6 +50,13 @@ import { shortDate } from './dates'
 // Declarado, its side preset from the Nota, and with a Nota from 1 to 3
 // the Veto of the film. The same field sits under the Nota, open, while
 // she has a Nota and no Declarado; with one, it shows it with Editar.
+//
+// One ask at a time (#1592): after a low Nota the page asked why, what she
+// thinks and Nunca mais at once, under "Registrar no diário" still the
+// velvet. Now "Quer dizer por quê?" comes alone, and "Nunca mais quer
+// ver?" only once she answered it or said "Agora não"; a rated film has no
+// velvet first button, the Diário is one of the compact ones. Without the
+// JavaScript nothing can be dismissed, so the page shows both, as before.
 
 type Kind = 'film' | 'show'
 
@@ -97,11 +105,18 @@ const similarPath = (film: string, kind: Kind) =>
 const diaryPath = (film: string) => `/diario?filme=${encodeURIComponent(film)}`
 
 /** The page's first button (#970): what fits a film she saw, one she
- * wants, one she has not met. */
-type Lead = 'diary' | 'want' | 'similar'
+ * wants, one she has not met; none once she rated it (#1592), where the
+ * Nota and what she says of it lead. */
+type Lead = 'diary' | 'want' | 'similar' | null
 
 const leadOf = (viewer: FilmPageViewer): Lead =>
-  viewer.seen || viewer.rating ? 'diary' : viewer.watchlist ? 'similar' : 'want'
+  viewer.rating
+    ? null
+    : viewer.seen
+      ? 'diary'
+      : viewer.watchlist
+        ? 'similar'
+        : 'want'
 
 /** Her Lista do filmes, not an import's: the page can take the film off
  * it (the engine's Fonte "filmes", or "filmes, por <slug>"). */
@@ -161,7 +176,7 @@ function LeadAction({
 }: {
   film: string
   kind: Kind
-  lead: Lead
+  lead: NonNullable<Lead>
   action: string
 }) {
   const primary = buttonClass({ className: 'w-full' })
@@ -297,18 +312,16 @@ export function FilmActions({
   notice,
 }: FilmActionsProps) {
   const action = filmActionPath(film)
+  const lead = leadOf(viewer)
   const taps = tapsOf(film, kind, viewer)
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
       className="flex flex-col gap-3"
     >
-      <LeadAction
-        film={film}
-        kind={kind}
-        lead={leadOf(viewer)}
-        action={action}
-      />
+      {lead && (
+        <LeadAction film={film} kind={kind} lead={lead} action={action} />
+      )}
       {taps.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {taps.map((tap) => (
@@ -335,7 +348,9 @@ export function FilmActions({
 
 /** Under her Nota (#1542): the Declarado she wrote, with Editar, or the
  * field to write one, open; and right after a Nota, the same in the sheet
- * "Quer dizer por quê?", which closing skips. */
+ * "Quer dizer por quê?", which closing skips. With a Nota from 1 to 3,
+ * "Nunca mais quer ver?" comes after the why, answered or skipped, never
+ * beside it (#1592). */
 function FilmWhy({
   action,
   kind,
@@ -349,79 +364,119 @@ function FilmWhy({
   rating: number
   notice?: FilmNotice
 }) {
+  const live = useHydrated()
   const declared = declaredOf(viewer)
-  const vetoed = viewer.vetoes.some((v) => v.onFilm)
-  // Each new Nota opens the sheet once; the answer that comes back from it
-  // (a Declarado, a Veto) is another notice, which closes it. Set while
-  // rendering, when what the page says changes, not in an effect.
-  const shouldAsk = notice === 'nota' && declared === null
-  const key = `${notice ?? ''}|${rating}|${declared?.id ?? ''}`
-  const [asked, setAsked] = useState(shouldAsk)
-  const [askedFor, setAskedFor] = useState(key)
-  if (askedFor !== key) {
-    setAskedFor(key)
-    setAsked(shouldAsk)
-  }
-  if (declared)
-    return <Declared action={action} kind={kind} declared={declared} />
-  const why = (
-    <WhyForms action={action} kind={kind} rating={rating} vetoed={vetoed} />
+  const vetoPending =
+    rating <= VETO_OFFER_MAX && !viewer.vetoes.some((v) => v.onFilm)
+  const { asked, setAsked, skipped, skipWhy } = useWhyAsk(
+    notice,
+    rating,
+    declared,
+    vetoPending,
   )
+  // Without the JavaScript, "Agora não" does nothing: both stay.
+  const showVeto = vetoPending && (declared !== null || skipped || !live)
+  const side = sideOfRating(rating)
   return (
     <>
-      <div className="flex flex-col gap-3">
-        <h3 className="text-title-s">{FILM_ACTIONS.why}</h3>
-        {why}
-      </div>
-      {/* Only while asked: closed, its forms would be the page's twice. */}
-      {asked && (
-        <Sheet
-          open
-          onClose={() => setAsked(false)}
-          title={FILM_ACTIONS.why}
-          description={FILM_ACTIONS.whyHint}
-        >
-          <div className="flex flex-col gap-5">
-            <WhyForms
+      {declared ? (
+        <Declared action={action} kind={kind} declared={declared} />
+      ) : (
+        (!skipped || !vetoPending) && (
+          <div className="flex flex-col gap-3">
+            <h3 className="text-title-s">{FILM_ACTIONS.why}</h3>
+            <StatementForm
               action={action}
               kind={kind}
-              rating={rating}
-              vetoed={vetoed}
-              onSkip={() => setAsked(false)}
+              side={side}
+              onSkip={live && vetoPending ? skipWhy : undefined}
             />
           </div>
-        </Sheet>
+        )
+      )}
+      {/* While the sheet asks, the page's Veto would be the same form twice. */}
+      {showVeto && asked === null && <VetoOffer action={action} kind={kind} />}
+      {/* Only while asked: closed, its forms would be the page's twice. */}
+      {asked && (
+        <WhyAskSheet
+          asked={asked}
+          action={action}
+          kind={kind}
+          side={side}
+          skipWhy={skipWhy}
+          close={() => setAsked(null)}
+        />
       )}
     </>
   )
 }
 
-/** The Declarado, and with a Nota from 1 to 3 "Nunca mais quer ver?". */
-function WhyForms({
+/** Each new Nota opens the sheet once; the answer that comes back from it
+ * (a Declarado, a Veto) is another notice, which closes it. Set while
+ * rendering, when what the page says changes, not in an effect. */
+function useWhyAsk(
+  notice: FilmNotice | undefined,
+  rating: number,
+  declared: ReturnType<typeof declaredOf>,
+  vetoPending: boolean,
+) {
+  const shouldAsk = notice === 'nota' && declared === null
+  const key = `${notice ?? ''}|${rating}|${declared?.id ?? ''}`
+  const [asked, setAsked] = useState<'why' | 'veto' | null>(
+    shouldAsk ? 'why' : null,
+  )
+  const [skipped, setSkipped] = useState(false)
+  const [askedFor, setAskedFor] = useState(key)
+  if (askedFor !== key) {
+    setAskedFor(key)
+    setAsked(shouldAsk ? 'why' : null)
+    setSkipped(false)
+  }
+  /** "Agora não" on the why: the Veto's turn, if there is one. */
+  const skipWhy = () => {
+    setSkipped(true)
+    setAsked((now) => (now === 'why' && vetoPending ? 'veto' : null))
+  }
+  return { asked, setAsked, skipped, skipWhy }
+}
+
+/** The sheet after a Nota: "Quer dizer por quê?", then the Veto's turn. */
+function WhyAskSheet({
+  asked,
   action,
   kind,
-  rating,
-  vetoed,
-  onSkip,
+  side,
+  skipWhy,
+  close,
 }: {
+  asked: 'why' | 'veto'
   action: string
   kind: Kind
-  rating: number
-  vetoed: boolean
-  onSkip?: () => void
+  side: ReturnType<typeof sideOfRating>
+  skipWhy: () => void
+  close: () => void
 }) {
+  const why = asked === 'why'
   return (
-    <>
-      <StatementForm
-        action={action}
-        kind={kind}
-        side={sideOfRating(rating)}
-        onSkip={onSkip}
-      />
-      {rating <= VETO_OFFER_MAX && !vetoed && (
-        <VetoOffer action={action} kind={kind} />
-      )}
-    </>
+    <Sheet
+      open
+      onClose={why ? skipWhy : close}
+      title={why ? FILM_ACTIONS.why : FILM_ACTIONS.vetoAsk[kind]}
+      description={why ? FILM_ACTIONS.whyHint : undefined}
+    >
+      <div className="flex flex-col gap-5">
+        {why ? (
+          <StatementForm
+            action={action}
+            kind={kind}
+            side={side}
+            onSkip={skipWhy}
+          />
+        ) : (
+          <VetoOffer action={action} kind={kind} onSkip={close} />
+        )}
+      </div>
+    </Sheet>
   )
 }
 
@@ -467,34 +522,53 @@ function Declared({
 }
 
 /** "Nunca mais quer ver?", after a Nota from 1 to 3: the Veto of the
- * film, with its reason, as the Nunca mais was (#400). */
-function VetoOffer({ action, kind }: { action: string; kind: Kind }) {
+ * film, with its reason, as the Nunca mais was (#400). In the sheet
+ * (`onSkip`), the sheet's title asks it, and "Agora não" closes. */
+function VetoOffer({
+  action,
+  kind,
+  onSkip,
+}: {
+  action: string
+  kind: Kind
+  onSkip?: () => void
+}) {
   return (
     <PostForm
       action={action}
-      className="flex flex-col gap-3 border-t border-line pt-4"
+      className={`flex flex-col gap-3${onSkip ? '' : ' border-t border-line pt-4'}`}
     >
       {(busy) => (
         <>
           <input type="hidden" name="acao" value="vetar" />
-          <p className="text-title-s">{FILM_ACTIONS.vetoAsk[kind]}</p>
+          {!onSkip && (
+            <p className="text-title-s">{FILM_ACTIONS.vetoAsk[kind]}</p>
+          )}
           <TextField
             name="texto"
             maxLength={200}
             label={FILM_ACTIONS.vetoText}
             hint={FILM_ACTIONS.vetoHint[kind]}
           />
-          <button
-            type="submit"
-            disabled={busy}
-            className={buttonClass({
-              variant: 'danger',
-              className: 'self-start',
-            })}
-          >
-            <Icon name="exclude" size={20} />
-            {FILM_ACTIONS.veto}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'danger' })}
+            >
+              <Icon name="exclude" size={20} />
+              {FILM_ACTIONS.veto}
+            </button>
+            {onSkip && (
+              <button
+                type="button"
+                onClick={onSkip}
+                className={buttonClass({ variant: 'quiet' })}
+              >
+                {FILM_ACTIONS.skip}
+              </button>
+            )}
+          </div>
         </>
       )}
     </PostForm>

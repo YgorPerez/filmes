@@ -9,6 +9,7 @@ import { PhoneLoading, PhoneSwipe } from './phone-swipe'
 import type { SavedTurns } from './phone-saved'
 import { PHONE_SWIPE } from './phone-swipe.copy'
 import { VOTES } from './session-votes.copy'
+import { VOTE_ASK } from './vote-ask.copy'
 import { OWNER_DECK } from './session-votes.fixture'
 import { PEOPLE } from './session-link.fixture'
 
@@ -106,7 +107,10 @@ export const TwoPeopleMatch: Story = {
         name: PHONE_SWIPE.handoff.title('Iara'),
       }),
     ).toBeVisible()
-    await expect(canvas.getByText(PHONE_SWIPE.handoff.task(2))).toBeVisible()
+    // Her deck loads while the phone changes hands (#1584).
+    await expect(
+      await canvas.findByText(PHONE_SWIPE.handoff.task(2)),
+    ).toBeVisible()
     await expect(canvas.queryByText('Pequenos Milagres')).toBeNull()
     await expect(args.deal).toHaveBeenLastCalledWith({
       after: 'bruno',
@@ -182,10 +186,12 @@ export const OnlyNosGoAgain: Story = {
       await canvas.findByRole('heading', { name: 'Pequenos Milagres' }),
     ).toBeVisible()
     await expect(canvas.getByText(PHONE_SWIPE.again(2))).toBeVisible()
+    // A batch of 5 at most (#1586).
     await expect(args.deal).toHaveBeenLastCalledWith({
       after: 'bruno',
       again: true,
       away: [],
+      batch: true,
     })
     await answer(
       canvas,
@@ -197,7 +203,69 @@ export const OnlyNosGoAgain: Story = {
         name: PHONE_SWIPE.handoff.title('Iara'),
       }),
     ).toBeVisible()
-    await expect(canvas.getByText(PHONE_SWIPE.handoff.task(1))).toBeVisible()
+    await expect(
+      await canvas.findByText(PHONE_SWIPE.handoff.task(1)),
+    ).toBeVisible()
+  },
+}
+
+/** Iara's deck comes only after she tapped Começar: the hand-off showed
+ * at once, and her cards load (#1584). */
+let release: () => void = () => undefined
+export const StartsBeforeHerCards: Story = {
+  args: {
+    deal: fn(async (ask: DealAsk) => {
+      if (ask.after === null) return turn('bruno', [film(0)])
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return turn('iara', [film(0, ['bruno'])])
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = page(canvasElement)
+    await answer(canvas, ['O Farol de Areia'], ['Sim'])
+    await userEvent.click(
+      await canvas.findByRole('button', {
+        name: PHONE_SWIPE.handoff.start('Iara'),
+      }),
+    )
+    await expect(
+      await canvas.findByText(PHONE_SWIPE.loading.cards.lead),
+    ).toBeVisible()
+    release()
+    await expect(
+      await canvas.findByRole('heading', { name: 'O Farol de Areia' }),
+    ).toBeVisible()
+  },
+}
+
+/** Her deck and her batch with no sim: Nada agradou? (#1586). Each não
+ * went the moment she tapped it. */
+export const NothingPleased: Story = {
+  args: {
+    deal: dealing(
+      { ...turn('bruno', [film(0)]), moods: ['leve', 'tenso'] },
+      turn('bruno', [film(1)]),
+    ),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = page(canvasElement)
+    await answer(canvas, ['O Farol de Areia'], ['Não'])
+    await answer(canvas, ['Pequenos Milagres'], ['Não'])
+    await expect(
+      await canvas.findByRole('heading', { name: VOTE_ASK.title }),
+    ).toBeVisible()
+    // Option draws the chip over a transparent checkbox: the box is there,
+    // its label is what shows.
+    const leve = canvas.getByRole('checkbox', { name: 'leve' })
+    await expect(leve).toBeEnabled()
+    await expect(leve.closest('label')).toBeVisible()
+    await waitFor(() =>
+      expect(args.send).toHaveBeenCalledWith(
+        expect.objectContaining({ person: 'bruno', no: ['tt9000601'] }),
+      ),
+    )
   },
 }
 

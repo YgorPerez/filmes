@@ -24,6 +24,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { text } from '../sqlite/row.ts'
+import { LIST_FILTER_FIELDS } from './list-filter-fields.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import {
   browseServices,
@@ -78,18 +79,7 @@ export interface ListFilter {
   readonly people?: ReadonlyArray<string>
 }
 
-export const LIST_FILTER_FIELDS = [
-  'genres',
-  'moods',
-  'tags',
-  'countries',
-  'languages',
-  'decades',
-  'services',
-  'awards',
-  'curatedLists',
-  'people',
-] as const satisfies ReadonlyArray<keyof ListFilter>
+export { LIST_FILTER_FIELDS }
 export type ListFilterField = (typeof LIST_FILTER_FIELDS)[number]
 
 export interface ListFilters {

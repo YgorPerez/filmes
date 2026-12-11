@@ -10,6 +10,7 @@ import {
 } from 'storybook/test'
 import { Button } from './button'
 import { Sheet } from './sheet'
+import { scrollSheetTo } from './sheet-scroll'
 import { dark, light } from './theme-decorators'
 
 const meta = {
@@ -126,6 +127,39 @@ export const AtMost85: Story = {
       await expect(dialog.getBoundingClientRect().height).toBeLessThanOrEqual(
         window.innerHeight * 0.85 + 1,
       )
+  },
+}
+
+/** A long title takes two lines, never cut with "…", and a section
+ * scrolled to moves the body alone: the X and the title stay on top
+ * (#1590). */
+export const LongTitleScrolled: Story = {
+  args: {
+    title:
+      'Quem já viu O Discreto Charme da Burguesia e Outras Histórias de Domingo?',
+    size: 'tall',
+    children: (
+      <>
+        <p className="h-[150dvh]">Muito texto.</p>
+        <section id="historia-alvo">Fatos de cada um</section>
+        <p className="h-[100dvh]">Mais texto.</p>
+      </>
+    ),
+  },
+  play: async () => {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
+    const heading = within(dialog).getByRole('heading', { level: 2 })
+    const lineHeight = Number.parseFloat(getComputedStyle(heading).lineHeight)
+    await expect(heading.getBoundingClientRect().height).toBeGreaterThan(
+      lineHeight * 1.5,
+    )
+    scrollSheetTo(document.getElementById('historia-alvo'))
+    await expect(dialog.scrollTop).toBe(0)
+    const close = within(dialog).getByRole('button', { name: 'Fechar' })
+    await expect(close.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      dialog.getBoundingClientRect().top,
+    )
+    await expect(close).toBeVisible()
   },
 }
 

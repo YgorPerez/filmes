@@ -158,6 +158,7 @@ export const VOTES = {
     /** The line under the list names what her não took out (pass 5 F3). */
     regerada: 'Pronto, seus votos contaram e a lista da noite foi refeita.',
     mais: 'Nenhum sim ainda: mais filmes para você.',
+    pedido: 'Pronto, a lista foi refeita com o seu pedido.',
   },
   refusals: {
     regerar: (owner: string | null) =>

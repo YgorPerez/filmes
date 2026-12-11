@@ -4,6 +4,7 @@
 // when there is no Nota; and `expandSeed`, the 3 similar films a picked
 // tile opens.
 
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   expandSeed,
@@ -128,6 +129,90 @@ describe('seedGrid', () => {
   })
 })
 
+/** The fixture's films of an IMDb genre, from its `generos_imdb.csv`. */
+const filmsOfGenre = (genre: string) =>
+  new Set(
+    readFileSync(
+      new URL(
+        '../../../../tests/fixture/catalogo/generos_imdb.csv',
+        import.meta.url,
+      ),
+      'utf8',
+    )
+      .split('\n')
+      .map((line) => line.split(','))
+      .filter((cells) => cells[2] === genre)
+      .map((cells) => cells[0]),
+  )
+
+describe('seedGrid filters (#1582)', () => {
+  test('seen keeps only films a Presente has seen, and measures nothing new', async () => {
+    const fixture = useFixture()
+    const grid = await fixture.ok(
+      seedGrid({ attendees: ['bruno', 'teo'], filters: { seen: 'seen' } }),
+    )
+    expect(grid.tiles.length).toBeGreaterThan(0)
+    for (const tile of grid.tiles) {
+      expect(tile.newToThem).toBe(false)
+      expect(BRUNO_SEEN).toContain(tile.id)
+    }
+    expect(grid.tiles.some((t) => t.origin === 'similar')).toBe(false)
+  })
+
+  test('unseen keeps only films no Presente has seen', async () => {
+    const fixture = useFixture()
+    const grid = await fixture.ok(
+      seedGrid({ attendees: ['bruno'], filters: { seen: 'unseen' } }),
+    )
+    expect(grid.tiles.length).toBeGreaterThan(0)
+    for (const tile of grid.tiles) {
+      expect(tile.newToThem).toBe(true)
+      expect(BRUNO_SEEN).not.toContain(tile.id)
+    }
+  })
+
+  test('a genre and a decade narrow the grid, together', async () => {
+    const fixture = useFixture()
+    const drama = filmsOfGenre('Drama')
+    const all = await fixture.ok(seedGrid({ attendees: ['teo'] }))
+    const dramas = await fixture.ok(
+      seedGrid({ attendees: ['teo'], filters: { genres: ['Drama'] } }),
+    )
+    expect(dramas.tiles.length).toBeGreaterThan(0)
+    expect(dramas.tiles.length).toBeLessThan(all.tiles.length)
+    for (const tile of dramas.tiles) expect(drama).toContain(tile.id)
+
+    const decade = dramas.tiles[0]?.year
+    if (decade === undefined || decade === null) throw new Error('no year')
+    const from = decade - (decade % 10)
+    const narrow = await fixture.ok(
+      seedGrid({
+        attendees: ['teo'],
+        filters: { genres: ['Drama'], decades: [from] },
+      }),
+    )
+    expect(narrow.tiles.length).toBeGreaterThan(0)
+    for (const tile of narrow.tiles) {
+      expect(drama).toContain(tile.id)
+      expect(tile.year).toBeGreaterThanOrEqual(from)
+      expect(tile.year).toBeLessThan(from + 10)
+    }
+  })
+
+  test('a picked tile leads the grid even when a filter leaves it out', async () => {
+    const fixture = useFixture()
+    const grid = await fixture.ok(
+      seedGrid({
+        attendees: ['bruno'],
+        picked: ['tt9000101'],
+        filters: { seen: 'unseen' },
+      }),
+    )
+    expect(grid.tiles[0]).toMatchObject({ id: 'tt9000101', origin: 'picked' })
+    expect(grid.tiles.slice(1).map((t) => t.id)).not.toContain('tt9000101')
+  })
+})
+
 // The fixture's Séries de TV (#507): Vila Serena (52,000 votes), O Vale
 // Calado (18,000) and Estação Norte (9,000).
 const SHOWS = ['tt9050701', 'tt9050702', 'tt9050703']
@@ -202,5 +287,19 @@ describe('expandSeed', () => {
       expect(shown).not.toContain(tile.id)
       expect(tile).toMatchObject({ origin: 'similar', seedOf: 'tt9000101' })
     }
+  })
+
+  test('opens 3 similar films after a tile of the Já vi grid (#1582)', async () => {
+    const fixture = useFixture()
+    const grid = await fixture.ok(
+      seedGrid({ attendees: ['bruno'], filters: { seen: 'seen' } }),
+    )
+    const shown = grid.tiles.map((t) => t.id)
+    expect(shown).toContain('tt9000101')
+    const opened = await fixture.ok(
+      expandSeed({ attendees: ['bruno'], filmId: 'tt9000101', shown }),
+    )
+    expect(opened).toHaveLength(3)
+    for (const tile of opened) expect(shown).not.toContain(tile.id)
   })
 })

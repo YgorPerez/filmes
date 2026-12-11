@@ -14,6 +14,7 @@ import {
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
+  draftOf,
   readSessionContext,
   PRESENT_CHILD_SHOWN,
   UNSEEN_SHOWN,
@@ -21,6 +22,7 @@ import {
   type SessionRequestRefusal,
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
+import { fillFromHousehold } from '#/content/household-fill'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { OnlyOursChoice } from '#/platform/only-ours'
 import type { FormFilled } from '#/platform/notes'
@@ -54,7 +56,8 @@ import {
   requestOf,
   type NightExtras,
 } from './request-summary'
-import { CHOICE_TITLE, Kind, MoodChips } from './request-choices'
+import { MoodStep } from './mood-step'
+import { CHOICE_TITLE, Kind } from './request-choices'
 import { chipMoods } from './dj-panel-moods'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
@@ -92,6 +95,7 @@ import {
   StepNav,
   StepScreen,
   StepSummary,
+  usePrepareOnSummary,
   useStepFlow,
   type StepFlow,
 } from './request-steps'
@@ -103,6 +107,7 @@ import { TAG_PICKER } from './tag-picker.copy'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
 import { OnlyOurs } from './only-ours'
+import { oursOpen } from './only-ours-open'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -458,9 +463,11 @@ export function NewSession(props: NewSessionProps) {
     stale = NO_STALE,
   } = props
   const { form } = SESSIONS
+  const casa = useHouseholdTap(options, draft, `${note ?? ''} ${similar ?? ''}`)
+  const shown = casa.draft
   // The films of the draft, then the ones "Usar" took since.
   const films = similarParam(
-    [...(draft?.fields.similar ?? []), similar ?? ''].join(','),
+    [...(shown?.fields.similar ?? []), similar ?? ''].join(','),
   )
   const pick = similarHref(films, search?.query, note, kind)
   const flow = useStepFlow(props.step ?? null, startOf(props))
@@ -487,12 +494,13 @@ export function NewSession(props: NewSessionProps) {
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
         <NewSessionForm
-          key={`${note ?? ''} ${films ?? ''}`}
+          key={`${note ?? ''} ${films ?? ''} ${casa.taps}`}
           options={options}
           similar={films}
           withPeople={withPeople}
           kind={kind}
-          draft={draft}
+          draft={shown}
+          onHousehold={casa.tap}
           pick={pick}
           search={search}
           note={note}
@@ -566,6 +574,64 @@ type NewSessionFormProps = {
   added?: PersonAdded
   /** The step flow (#1480): the screen shown and the way between. */
   flow: StepFlow
+  /** A Casa's chip tapped (#1578): the form filled in the browser. */
+  onHousehold?: (form: HTMLFormElement, slug: string) => void
+}
+
+/** A Casa's chip, tapped with the script (#1578): the form is filled at
+ * once from the Casa the page already has (its members and Padrões, by
+ * the server's rule), with no post, no redirect and no page read again;
+ * the form remounts on the new draft, and what follows the Presentes (the
+ * Grade de sementes) loads behind it. Without the script the chip still
+ * posts `usar-casa`. The draft filled holds until the page comes with
+ * another (`base`: a post's note, a film taken). */
+function useHouseholdTap(
+  options: RequestOptions | null,
+  draft: NewSessionDraft | null,
+  base: string,
+) {
+  const [filled, setFilled] = useState<{
+    base: string
+    draft: NewSessionDraft
+    slug: string
+    taps: number
+  } | null>(null)
+  const current = filled?.base === base ? filled : null
+  const shown = current?.draft ?? draft
+  // The pill tapped keeps the focus across the remount, or the first
+  // pill after "Sem Casa", which goes away.
+  useEffect(() => {
+    if (current === null) return
+    const pills = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        'button[name="usar-casa"]',
+      ),
+    ]
+    ;(pills.find((pill) => pill.value === current.slug) ?? pills[0])?.focus()
+  }, [current])
+  const tap = (form: HTMLFormElement, slug: string) => {
+    const now = draftOf(new FormData(form))
+    const household = options?.households?.find((h) => h.household === slug)
+    const fields =
+      slug === ''
+        ? { ...now, household: undefined }
+        : household
+          ? fillFromHousehold(now, household)
+          : now
+    setFilled({
+      base,
+      slug,
+      taps: (current?.taps ?? 0) + 1,
+      draft: {
+        fields,
+        reading: shown?.reading ?? null,
+        ...(household && {
+          filled: { by: 'household' as const, name: household.name },
+        }),
+      },
+    })
+  }
+  return { draft: shown, tap, taps: current?.taps ?? 0 }
 }
 
 /** The post in place: a refusal comes back on the form, in an alert. */
@@ -623,6 +689,10 @@ function Who({
   )
 }
 
+/** The Grade de sementes opens on Já vi: films anyone in Quem has seen
+ * (#1582). */
+const SEED_START = { seen: 'seen' } as const
+
 /** The form's state: the fields it starts with, the post in place, the
  * films of the Parecido, the night as the Dono changes it, the Sessão de
  * hoje it may continue, the Grade de sementes and the Painel. */
@@ -645,6 +715,8 @@ function useRequestForm(props: NewSessionFormProps) {
     drop: films.drop,
     loaders: seedLoaders,
     kind: heard.kind,
+    // Pedir filme opens on the films the group has seen (#1582).
+    startFilters: SEED_START,
   })
   const panel = usePanel(options.sliders, asked.panel, asked.moods, () =>
     startingTags(asked, options.popularTags),
@@ -731,6 +803,7 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, today, choice, live } = state
   useRefusedStep(post.refused, flow)
+  usePrepareOnSummary(flow.screen)
   const night =
     heard.data &&
     nightOf(heard.data, options, {
@@ -747,7 +820,19 @@ function NewSessionForm(props: NewSessionFormProps) {
       method="post"
       action="/sessoes/nova/enviar"
       aria-label={SESSIONS.form.label}
-      onSubmit={choice.onSubmit}
+      onSubmit={(event) => {
+        const { submitter } = event.nativeEvent as SubmitEvent
+        if (
+          props.onHousehold &&
+          submitter instanceof HTMLButtonElement &&
+          submitter.name === 'usar-casa'
+        ) {
+          event.preventDefault()
+          props.onHousehold(event.currentTarget, submitter.value)
+          return
+        }
+        choice.onSubmit(event)
+      }}
       onChange={heard.listen}
       onKeyDown={stepEnter(flow)}
       className={STEP_FORM}
@@ -881,7 +966,6 @@ function FirstSteps({ form, state }: StepsProps) {
         flow={flow}
         title={steps.quem.title}
         lead={steps.quem.lead}
-        any={false}
       >
         <Who
           options={options}
@@ -927,11 +1011,12 @@ function MiddleSteps({ form, state }: StepsProps) {
         title={steps.clima.title}
         lead={steps.clima.lead}
       >
-        <MoodChips
+        <MoodStep
           moods={chipMoods(options.sliders, options.moods)}
           chosen={asked.moods}
+          filters={filters.state}
+          onFilters={filters.apply}
         />
-        <FilterGroups filters={filters} ids={['moods']} />
       </StepScreen>
       <SimilarStep form={form} state={state} />
       <StepScreen
@@ -952,9 +1037,15 @@ function MiddleSteps({ form, state }: StepsProps) {
         title={steps.onde.title}
         lead={steps.onde.lead}
       >
-        <OnlyOurs choice={oursOf(options, asked)} asked={asked.onlyOurs} />
-        <FilterGroups filters={filters} ids={['services']} />
-        <OfferTypes asked={asked} />
+        <OnlyOurs
+          choice={oursOf(options, asked)}
+          asked={asked.onlyOurs}
+          open={oursOpen(filters, asked)}
+          onAny={() => filters.clear(['services'])}
+        >
+          <FilterGroups filters={filters} ids={['services']} />
+          <OfferTypes asked={asked} />
+        </OnlyOurs>
       </StepScreen>
       <StepScreen
         id="limites"
@@ -998,9 +1089,6 @@ function ListSteps({ form, state }: StepsProps) {
         flow={flow}
         title={steps.tags.title}
         lead={steps.tags.lead}
-        onAny={() => {
-          for (const chip of panel.chips.chips) panel.chips.remove(chip.name)
-        }}
       >
         <TagPicker
           popular={options.popularTags}
@@ -1017,7 +1105,7 @@ function ListSteps({ form, state }: StepsProps) {
 
 /** Gênero e época: the genres and the Década, the Galeria's three-state
  * chips (#1556: a decade in or out, as in Explorar's Mais filtros), then
- * "Ano exato"; the step's "Tanto faz" takes them all out. */
+ * "Ano exato". */
 export function GenreAndEra({
   asked,
   filters,
@@ -1071,18 +1159,15 @@ function LastSteps({ form, state }: StepsProps) {
 }
 
 /** The Limites step's first row: "Só filmes que ninguém viu" (on by
- * default, and so after "Tanto faz", `data-step-on`; unchecked, the
- * request carries `unseen: false`, #996, #1505), then nada triste, lento
+ * default; unchecked, the request carries `unseen: false`, #996, #1505), then nada triste, lento
  * or violento; Editar o pedido's too (#1481). */
 export function NightNo({ asked }: { asked: Asked }) {
   return (
     <div className={pills}>
       <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
-      <span data-step-on="" className="contents">
-        <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
-          {SESSIONS.form.unseen}
-        </Option>
-      </span>
+      <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
+        {SESSIONS.form.unseen}
+      </Option>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {SESSIONS.form.noSad}
       </Option>
@@ -1143,16 +1228,21 @@ function SimilarStep({ form, state }: StepsProps) {
       flow={flow}
       title={steps.parecido.title}
       lead={steps.parecido.lead}
-      onAny={() => {
-        for (const film of films.chosen) films.drop(film.id)
-      }}
     >
       <Similar
         search={form.search}
         similar={form.similar}
         pick={form.pick}
         films={live ? films : null}
-        seeds={live && <SeedGrid {...state.grid} chosen={films.chosen} />}
+        seeds={
+          live && (
+            <SeedGrid
+              {...state.grid}
+              chosen={films.chosen}
+              lists={form.options.lists ?? null}
+            />
+          )
+        }
       />
       <FilterGroups filters={state.filters} ids={['people']} />
     </StepScreen>
@@ -1171,14 +1261,23 @@ function SummaryBody({ form, state }: StepsProps) {
       : {},
   )
   const lines = linesOf(state.heard.data, options, state, learned)
+  // Above the pinned bar, after the steps she set (#1593).
+  const save = (
+    <SaveProgram
+      refusal={post.refused}
+      saved={form.programSaved}
+      busy={post.busy !== null}
+    />
+  )
   return (
     <>
-      {lines && <StepSummary lines={lines} onGo={flow.go} />}
-      <SaveProgram
-        refusal={post.refused}
-        saved={form.programSaved}
-        busy={post.busy !== null}
-      />
+      {lines ? (
+        <StepSummary lines={lines} onGo={flow.go}>
+          {save}
+        </StepSummary>
+      ) : (
+        save
+      )}
     </>
   )
 }

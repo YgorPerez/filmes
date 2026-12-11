@@ -63,7 +63,15 @@ import {
   joinCodeFor,
   resolveSessionLink,
 } from './session-link'
-import { swipeTutorialDoneByLink, voteAction, voteDeck } from './session-votes'
+import {
+  saveNoByLink,
+  settledWrites,
+  swipeTutorialDoneByLink,
+  undoNoByLink,
+  voteAction,
+  voteBatch,
+  voteDeck,
+} from './session-votes'
 import { sessionPage, sessionsFromEngine, type Sessions } from './sessions'
 import type { SessionItem } from './sessions'
 
@@ -392,6 +400,8 @@ export async function appCartazPage(
   viewer: string,
 ): Promise<CartazPage | 'unknown' | null> {
   const engine = appEngine()
+  // The phone's Votos still in flight land first (#1584).
+  await settledWrites(id)
   const made = await cartazPage(
     id,
     note,
@@ -474,6 +484,28 @@ export const appSwipeTutorialDone = (
     serverEnv().AUTH_DATABASE_PATH,
     viewer,
   )
+
+/** Her não saved at once (#1586), or its Desfazer, for the app. */
+export const appVoteNo = (
+  search: SessionLinkSearch,
+  film: string,
+  undo: boolean,
+  viewer: string | null,
+) =>
+  (undo ? undoNoByLink : saveNoByLink)(
+    search,
+    film,
+    appLinkEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    viewer,
+  )
+
+/** Her next batch (#1586), after the redos queued before it, for the
+ * app. */
+export const appVoteBatch = (
+  search: SessionLinkSearch,
+  viewer: string | null,
+) => voteBatch(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */

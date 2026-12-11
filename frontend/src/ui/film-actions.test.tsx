@@ -3,7 +3,13 @@
 // already did, and what the page says after a form. Since the redesign
 // (#990) what takes typing and the film elsewhere sit further down the
 // page, out of the one-tap actions' region.
-import { cleanup, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { FilmScreen } from './film-page'
 import { FILM_ACTIONS } from './film-actions.copy'
@@ -54,9 +60,23 @@ describe('FilmLead', () => {
     expect(you().queryByRole('button', { name: FILM_ACTIONS.want })).toBeNull()
   })
 
-  it('opens with the Diário on a film she saw', () => {
-    render(<FilmScreen page={FILM_PAGE_RATED} />)
+  it('opens with the Diário on a film she saw with no Nota', () => {
+    render(
+      <FilmScreen
+        page={{
+          ...FILM_PAGE_RATED,
+          viewer: { ...FILM_PAGE_RATED.viewer!, rating: null },
+        }}
+      />,
+    )
     expect(leadButton().textContent).toBe(FILM_ACTIONS.logDiary)
+    expect(you().queryByRole('button', { name: FILM_ACTIONS.want })).toBeNull()
+  })
+
+  it('has no velvet first button once she rated: the Diário is a compact one (#1592)', () => {
+    render(<FilmScreen page={FILM_PAGE_RATED} />)
+    const diary = you().getByRole('link', { name: FILM_ACTIONS.logDiary })
+    expect(diary.className).not.toContain('w-full')
     expect(you().queryByRole('button', { name: FILM_ACTIONS.want })).toBeNull()
   })
 
@@ -94,19 +114,35 @@ describe('FilmActions', () => {
     // Nothing to say why before a Nota.
     expect(screen.queryByRole('radiogroup')).toBeNull()
   })
+})
 
-  it('after a low Nota asks why, "contra" first, and offers the Veto of the film (#1542)', () => {
+describe('FilmActions, second part', () => {
+  it('after a low Nota asks why alone, "contra" first, and the Veto only after "Agora não" (#1542, #1592)', () => {
     render(<FilmScreen page={FILM_PAGE_RATED_LOW} notice="nota" />)
     const sheet = screen.getByRole('dialog', {
       name: FILM_ACTIONS.why,
       hidden: true,
     })
-    const ask = within(sheet)
     expect(
       sheet.querySelector<HTMLInputElement>('[name=lado]:checked')?.value,
     ).toBe('contra')
-    expect(ask.getByText(FILM_ACTIONS.vetoAsk.film)).toBeTruthy()
-    const veto = ask.getByRole('button', {
+    // One ask at a time: no Nunca mais beside the why, in the sheet or on
+    // the page.
+    expect(screen.queryByText(FILM_ACTIONS.vetoAsk.film)).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: FILM_ACTIONS.veto, hidden: true }),
+    ).toBeNull()
+    fireEvent.click(
+      within(sheet).getByRole('button', {
+        name: FILM_ACTIONS.skip,
+        hidden: true,
+      }),
+    )
+    const next = screen.getByRole('dialog', {
+      name: FILM_ACTIONS.vetoAsk.film,
+      hidden: true,
+    })
+    const veto = within(next).getByRole('button', {
       name: FILM_ACTIONS.veto,
       hidden: true,
     })
@@ -114,6 +150,36 @@ describe('FilmActions', () => {
       veto.closest('form')?.querySelector<HTMLInputElement>('[name=acao]')
         ?.value,
     ).toBe('vetar')
+    expect(
+      screen.getAllByRole('button', { name: FILM_ACTIONS.veto, hidden: true }),
+    ).toHaveLength(1)
+  })
+
+  it('on the page, asks why first and offers Nunca mais once she skips it (#1592)', () => {
+    render(<FilmScreen page={FILM_PAGE_RATED_LOW} />)
+    expect(screen.queryByText(FILM_ACTIONS.vetoAsk.film)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: FILM_ACTIONS.skip }))
+    expect(screen.getByText(FILM_ACTIONS.vetoAsk.film)).toBeTruthy()
+    expect(
+      screen.queryByRole('textbox', { name: /O que você acha deste filme/ }),
+    ).toBeNull()
+  })
+})
+
+describe('FilmActions, third part', () => {
+  it('offers Nunca mais under what she said, after a low Nota (#1592)', () => {
+    render(
+      <FilmScreen
+        page={{
+          ...FILM_PAGE_RATED,
+          viewer: {
+            ...FILM_PAGE_RATED.viewer!,
+            rating: { ...FILM_PAGE_RATED.viewer!.rating!, value: 2 },
+          },
+        }}
+      />,
+    )
+    expect(screen.getByText(FILM_ACTIONS.vetoAsk.film)).toBeTruthy()
   })
 
   it('with a Nota of 6 or more starts "a favor" and offers no Veto', () => {
@@ -150,7 +216,9 @@ describe('FilmActions', () => {
       actions().queryByRole('button', { name: FILM_ACTIONS.unwant }),
     ).toBeNull()
   })
+})
 
+describe('FilmActions, fourth part', () => {
   it('speaks of a series on a show’s page, with no Letterboxd (#930)', () => {
     // Rated: what she says of it sits under her Nota (#1542).
     render(

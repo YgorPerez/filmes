@@ -148,6 +148,9 @@ describe('the head’s ⋯ (#272, #1509, #1533)', () => {
       SESSIONS.session.groupStats,
     ])
     for (const row of rows) expect(row.querySelector('svg')).not.toBeNull()
+    // Each row its own icon: Chamar is no Editar Presentes (#1597).
+    const icons = rows.map((row) => row.querySelector('svg')!.innerHTML)
+    expect(new Set(icons).size).toBe(icons.length)
     // The Painel's line leads to Editar o pedido, which changes it.
     expect(
       within(menu)
@@ -172,7 +175,9 @@ describe('the head’s ⋯ (#272, #1509, #1533)', () => {
     expect(key.open).toBe(true)
     expect(within(key).getByText(BILLBOARD.legendLead)).toBeTruthy()
   })
+})
 
+describe('the head’s ⋯ (#272, #1509, #1533), second part', () => {
   it('closes on Fechar', async () => {
     const user = userEvent.setup()
     render(<SessionScreen page={PAGE} />)
@@ -372,7 +377,9 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
       within(dialog).getByRole('button', { name: 'Compartilhar' }).textContent,
     ).toContain('Copiado')
   })
+})
 
+describe('a Session’s page, the marks and the Link da Sessão, second part', () => {
   it('offers the Dono her own swipe, by the login, only when she may vote (#376)', () => {
     const voteLink = '/participar/votar?sessao=x&chave=y&presente=bruno'
     render(<SessionScreen page={{ ...PAGE, voteLink }} />)
@@ -398,9 +405,10 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     fireEvent.click(screen.getByRole('link', { name: SESSIONS.session.vote }))
     expect(opened).toHaveBeenCalledOnce()
     act(() => saveVoting(PAGE.session.id, { turns: {} }))
-    expect(
-      screen.getByRole('link', { name: SESSIONS.session.voteBack }),
-    ).toHaveProperty('href', `http://localhost:3000${voteLink}`)
+    const back = screen.getByRole('link', { name: SESSIONS.session.voteBack })
+    expect(back).toHaveProperty('href', `http://localhost:3000${voteLink}`)
+    // Secondary, not the velvet: the films lead the page (#1589).
+    expect(back.className.split(' ')).not.toContain('bg-brand')
   })
 })
 
@@ -862,7 +870,9 @@ describe('a Session’s page, an acrescentar only noted and a told Session', () 
     expect(screen.queryByText(/^Refeito:/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Fechar aviso' })).toBeNull()
   })
+})
 
+describe('a Session’s page, an acrescentar only noted and a told Session, second part', () => {
   it('opens a told Session with the tape given back, and folds the shelf', () => {
     render(
       <SessionScreen
@@ -938,7 +948,7 @@ describe('a Session’s page, a told Session', () => {
         }}
       />,
     )
-    const label = screen.getByRole('img', { name: /^Vocês dois/ })
+    const label = screen.getByRole('img', { name: /^até 2h05/ })
     const note = screen.getByText('algo leve pra ver com a vó')
     const tape = screen.getByRole('region', { name: SESSIONS.session.returned })
     for (const top of [label, note]) {
@@ -947,7 +957,7 @@ describe('a Session’s page, a told Session', () => {
         top.compareDocumentPosition(tape) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     }
-    expect(screen.getAllByRole('img', { name: /^Vocês dois/ })).toHaveLength(1)
+    expect(screen.getAllByRole('img', { name: /^até 2h05/ })).toHaveLength(1)
   })
 
   it('right after Contar, says the film told and that each Nota went in (#1358)', () => {
@@ -972,7 +982,9 @@ describe('a Session’s page, a told Session', () => {
       screen.getByText('Gravado: As Horas Lentas, com a nota de cada um.'),
     ).toBeTruthy()
   })
+})
 
+describe('a Session’s page, a told Session, second part', () => {
   it('a told Session with its Reações: each one on the tape, the rest of the shelf folded', () => {
     render(
       <SessionScreen
@@ -1020,7 +1032,9 @@ describe('a Session’s page, a told Session', () => {
       screen.queryByRole('link', { name: SESSIONS.session.diary }),
     ).toBeNull()
   })
+})
 
+describe('a Session’s page, a told Session, third part', () => {
   it('says Contar, not Corrigir, over a Feedback only Como foi wrote (#1076)', () => {
     const told = (partial: boolean) =>
       render(
@@ -1125,7 +1139,9 @@ describe('a Session’s page, the reading and refusals', () => {
     expect(href.pathname).toBe(`/sessoes/${PAGE.session.id}/pedido`)
     expect(href.searchParams.getAll('filtro')).toEqual(['nada de animação'])
   })
+})
 
+describe('a Session’s page, the reading and refusals, second part', () => {
   it('an exclusion it understood, and nothing else, applies in one tap: no Enviar assim (#1411)', () => {
     render(
       <SessionScreen
@@ -1151,7 +1167,9 @@ describe('a Session’s page, the reading and refusals', () => {
       }),
     ).toBeNull()
   })
+})
 
+describe('a Session’s page, the reading and refusals, third part', () => {
   it('the exclusion it read leaves the address and goes once she types new words (#1449)', () => {
     window.history.replaceState(
       null,

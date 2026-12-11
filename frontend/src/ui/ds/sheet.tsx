@@ -17,10 +17,14 @@ import { useBackdropClose, useDragClose, useModal } from './sheet-behaviour'
 // in the dimmed room and by dragging its top down. The house lights go
 // down behind it (the scrim fades in); with reduced motion it just shows.
 //
-// The header holds the close button, the title and one optional action
-// (Limpar tudo); the body scrolls on its own, under the header, so the X
-// stays in view; the footer stays at the foot, above the phone's safe
-// area.
+// The header holds the close button, the title (on two lines at most,
+// never cut short on one, #1590) and one optional action (Limpar tudo); the
+// body scrolls on its own, under the header, so the X and the handle stay
+// in view. The dialog itself never scrolls (`overflow-clip`): a
+// `scrollIntoView` inside the body would scroll the modal's own box too,
+// in Chrome's `overflow: auto`, and take the header off the top (#1590).
+// `scrollSheetTo` scrolls the body alone. The footer stays at the foot,
+// above the phone's safe area.
 
 type SheetSize = 'auto' | 'tall' | 'full' | 'center'
 
@@ -99,7 +103,7 @@ export function Sheet({
         onClose()
       }}
       className={cx(
-        'ds-sheet bg-raised p-0 font-ui text-fg focus-visible:outline-none',
+        'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
         bridge && 'ds-bridge',
         PLACE[size],
       )}
@@ -116,6 +120,7 @@ export function Sheet({
             takes the focus. */}
         <div
           tabIndex={0}
+          data-sheet-body=""
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
         >
           {description !== undefined && (
@@ -162,12 +167,15 @@ function SheetTop({
         aria-hidden="true"
         className="mx-auto mt-2 h-1 w-9 rounded-full bg-line-strong min-[900px]:hidden"
       />
-      <header className="flex min-h-14 items-center gap-1 px-1">
+      <header className="flex min-h-14 items-center gap-1 px-1 py-1">
         <IconButton icon="close" label="Fechar" onClick={onClose} />
         {title === undefined ? (
           <span className="flex-1" />
         ) : (
-          <h2 id={heading} className="flex-1 truncate text-title-m">
+          <h2
+            id={heading}
+            className="line-clamp-2 min-w-0 flex-1 text-title-m text-balance"
+          >
             {title}
           </h2>
         )}

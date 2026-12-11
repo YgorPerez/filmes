@@ -13,6 +13,7 @@ export const REQUEST_STEPS = {
   toSummary: 'Ver o resumo',
   /** Every step's way out: the defaults for the steps left. */
   now: 'Recomendar já',
+  /** The summary's word for a step left as it was. */
   any: 'Tanto faz',
   /** The line on the step she stays on once a chip filled the steps
    * (#1504). */
@@ -84,6 +85,19 @@ export const REQUEST_STEPS = {
       line: 'Parecido',
     },
   },
+  /** The Clima step's one list and its switch (#1580). */
+  clima: {
+    chips: 'Climas',
+    hint: 'Um toque puxa, outro é nada de, três voltam ao normal.',
+    stateOf: (mood: string, state: 'include' | 'exclude') =>
+      state === 'include' ? mood : `nada de ${mood}`,
+    only: 'Só esses climas',
+    onlyHint: (moods: readonly string[]) =>
+      `Fica só o filme de ${moods.length <= 1 ? (moods[0] ?? '') : `${moods.slice(0, -1).join(', ')} ou ${moods.at(-1)}`}.`,
+    /** The summary's line with the switch on: "só leve e pra rir". */
+    onlyLine: (moods: readonly string[]) =>
+      `só ${moods.length <= 1 ? (moods[0] ?? '') : `${moods.slice(0, -1).join(', ')} e ${moods.at(-1)}`}`,
+  },
   /** The first step's ways to fill the rest at once. */
   shortcuts: {
     title: 'Ou vá direto',
@@ -92,6 +106,9 @@ export const REQUEST_STEPS = {
   summary: {
     title: 'Resumo da noite',
     lead: 'Toque numa linha para mudar.',
+    /** The fold of the steps left as they were (#1593). */
+    more: (n: number) =>
+      n === 1 ? 'Mais 1 sem escolha' : `Mais ${n} sem escolha`,
     /** Each line's button, for the screen reader. */
     change: (step: string, value: string) => `${step}: ${value}. Mudar`,
   },

@@ -79,10 +79,12 @@ export const Filled: Story = {
     // No Ajustar (#1531), and "Salvar como Programa" (#1298).
     await expect(page.queryByRole('button', { name: /^Ajustar/u })).toBeNull()
     const folds = [...canvasElement.querySelectorAll('details > summary')]
-    // "Ano exato" is the Gênero e época step's (#1506, #1531).
+    // "Ano exato" is the Gênero e época step's (#1506, #1531); the steps
+    // left as they were fold below "Salvar como Programa" (#1593).
     await expect(folds.map((fold) => fold.textContent)).toEqual([
       'Ano exato',
       'Salvar como Programa',
+      REQUEST_STEPS.summary.more(4),
     ])
     // A line opens its step, Voltar comes back to the summary.
     await openStep(canvasElement, REQUEST_STEPS.steps.quem.line)
@@ -179,7 +181,7 @@ export const OnlyOursFromHousehold: Story = {
     const page = within(canvasElement)
     await openStep(canvasElement, REQUEST_STEPS.steps.onde.line)
     await expect(
-      page.getByRole('checkbox', { name: 'Só o que temos' }),
+      page.getByRole('radio', { name: 'Só o que temos' }),
     ).toBeChecked()
     await expect(
       page.getByText('Netflix e Max, da Casa do Bruno'),

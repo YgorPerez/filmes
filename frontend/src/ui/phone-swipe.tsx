@@ -19,19 +19,24 @@ import { openStorage } from './billboard-marks'
 import { saveVoting } from './phone-ask'
 import {
   answer,
+  asked,
+  asking,
   begin,
   dealt,
   skip,
   startTurns,
   together,
   undo,
+  undoneNo,
   unfinished,
+  loading,
   type TurnPost,
   type Turns,
 } from './phone-turns'
 import { WatchProvidersBlock } from './watch-providers'
 import type { KeptPhone, SavedTurns } from './phone-saved'
 import type { Vote } from './vote-swipe'
+import { VoteAsk } from './vote-ask'
 
 // The same-phone swipe (#1482, #1530): the Session's Votar opens it over
 // the Cartaz, and the Dono's phone goes around the sofa, one Presente at a
@@ -51,6 +56,29 @@ import type { Vote } from './vote-swipe'
 // a film's sheet leads to `/nome/<QID>`, and Back comes to the same card
 // with its sheet open (#1534).
 
+/** What the phone posts: a turn's answers, a não the moment she taps it
+ * (#1586), its Desfazer (`undo`), or her Nada agradou? (`moods`,
+ * `request`). */
+export type PhonePost = TurnPost & {
+  rewatch: string[]
+  undo?: string
+  moods?: string[]
+  request?: string
+}
+
+/** A post with nothing but `extra`, for `person`. */
+const bare = (person: string, extra: Partial<PhonePost>): PhonePost => ({
+  person,
+  deck: [],
+  yes: [],
+  no: [],
+  like: [],
+  dislike: [],
+  never: [],
+  rewatch: [],
+  ...extra,
+})
+
 type PhoneSwipeProps = {
   session: string
   /** The turns kept when the flow was left: it opens on them. */
@@ -58,7 +86,7 @@ type PhoneSwipeProps = {
   /** The next turn, after whose turn came before. */
   deal: (ask: DealAsk) => Promise<PhoneDeal | null>
   /** Sends one Presente's answers; false when they were not kept. */
-  send: (post: TurnPost & { rewatch: string[] }) => Promise<boolean>
+  send: (post: PhonePost) => Promise<boolean>
   /** Makes the match tonight's film, when the turns' Votos did not (one
    * Presente away holds the engine's match back), or the film with the
    * most sins once the films ran out. */
@@ -110,10 +138,10 @@ function useDeal(
   take: (deal: PhoneDeal | null) => void,
 ) {
   // The turn asked for: a new one asks again; null while none is asked.
-  const asked =
-    turns.screen === 'deal'
-      ? `${turns.ask.after}:${turns.ask.again}:${turns.away.join(',')}`
-      : null
+  // The hand-off shows meanwhile: nobody waits for it (#1584).
+  const key = asking(turns)
+    ? `${turns.ask.after}:${turns.ask.again}:${turns.away.join(',')}`
+    : null
   const ask = useEffectEvent((on: () => boolean) => {
     void settled()
       .then(() =>
@@ -121,6 +149,7 @@ function useDeal(
           after: turns.ask.after,
           again: turns.ask.again,
           away: turns.away,
+          ...(turns.ask.batch && { batch: true }),
         }),
       )
       .catch(() => null)
@@ -129,13 +158,13 @@ function useDeal(
       })
   })
   useEffect(() => {
-    if (asked === null) return
+    if (key === null) return
     let on = true
     ask(() => on)
     return () => {
       on = false
     }
-  }, [asked])
+  }, [key])
 }
 
 /** Keeps the turns in this browser while the voting goes on, and forgets
@@ -168,9 +197,13 @@ function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
   const [rewatch, setRewatch] = useState<ReadonlySet<string>>(
     () => new Set(resume?.rewatch),
   )
+  const [moods, setMoods] = useState<readonly string[]>([])
   const posts = usePosts(send)
-  const apply = (step: { turns: Turns<PhoneFilm>; post: TurnPost | null }) => {
+  const apply = (step: ReturnType<typeof answer<PhoneFilm>>) => {
     setTurns(step.turns)
+    // Her não, saved at once (#1586), before the turn's post.
+    if (step.no && step.turns.person)
+      posts.post(bare(step.turns.person, { no: [step.no] }))
     if (step.post) {
       const { person, yes } = step.post
       posts.post({
@@ -181,6 +214,7 @@ function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
   }
   useDeal(turns, posts.settled, deal, (next) => {
     if (next) setMeta({ people: next.people, voters: next.turns })
+    if (next?.moods) setMoods(next.moods)
     setTurns((t) =>
       dealt(
         t.people.length === 0 && next
@@ -191,7 +225,7 @@ function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
     )
   })
   useKeepTurns(session, turns, rewatch, meta)
-  return { turns, setTurns, meta, rewatch, setRewatch, posts, apply }
+  return { turns, setTurns, meta, rewatch, setRewatch, posts, apply, moods }
 }
 
 type PhoneState = ReturnType<typeof usePhoneTurns>
@@ -209,32 +243,19 @@ function PhoneScreen({
   confirm,
 }: PhoneSwipeProps & { state: PhoneState }) {
   const { turns, setTurns, posts, meta } = state
-  const person = meta.voters.find((p) => p.person === turns.person)
-  const cartaz = sessionPath(session)
   const status = posts.failed ? <Alert>{PHONE_SWIPE.failed}</Alert> : null
   switch (turns.screen) {
     case 'cards':
-      return person ? (
-        <PhoneCards
+      return (
+        <TurnCards
           session={session}
           state={state}
-          voter={person}
-          cartaz={cartaz}
           close={close}
-          status={status ?? <Again turns={turns} />}
+          status={status}
         />
-      ) : null
+      )
     case 'handoff':
-      return person ? (
-        <HandOff
-          name={person.name}
-          films={turns.deck.length}
-          voter={person}
-          start={() => setTurns(begin)}
-          away={together(turns) ? () => setTurns(skip) : null}
-          out={<ToCartaz close={close} />}
-        />
-      ) : null
+      return <TurnHandOff state={state} close={close} />
     case 'match':
     case 'most':
       return (
@@ -248,22 +269,130 @@ function PhoneScreen({
           status={status}
         />
       )
+    case 'ask':
+      return (
+        <Ask
+          moods={state.moods}
+          send={(request) => {
+            if (turns.person) posts.post(bare(turns.person, request))
+            setTurns(asked)
+          }}
+          close={close}
+        />
+      )
     case 'deal':
-      return <Dealing first={turns.person === null} close={close} />
+      return <PhoneLoading close={close} />
     case 'out':
     case 'closed':
       return <Ended screen={turns.screen} close={close} />
   }
 }
 
-/** The engine deals the turns: the first time, the loading screen; then,
- * "more films" on the way. */
-function Dealing({ first, close }: { first: boolean; close: () => void }) {
-  if (first) return <PhoneLoading close={close} />
+/** Whose turn it is: the Presente the phone is with. */
+const voterOf = ({ meta, turns }: PhoneState) =>
+  meta.voters.find((p) => p.person === turns.person)
+
+/** Her cards, or the wait for them: "Começar" before her deck came
+ * (#1584). */
+function TurnCards({
+  session,
+  state,
+  close,
+  status,
+}: {
+  session: string
+  state: PhoneState
+  close: () => void
+  status: ReactNode
+}) {
+  const person = voterOf(state)
+  if (loading(state.turns))
+    return <CardsLoading name={person?.name ?? null} close={close} />
+  if (!person) return null
   return (
-    <Between title={PHONE_SWIPE.more.title} lead={PHONE_SWIPE.more.lead} busy>
+    <PhoneCards
+      session={session}
+      state={state}
+      voter={person}
+      cartaz={sessionPath(session)}
+      close={close}
+      status={status ?? <Again turns={state.turns} />}
+    />
+  )
+}
+
+/** The phone handed to the next Presente. */
+function TurnHandOff({
+  state,
+  close,
+}: {
+  state: PhoneState
+  close: () => void
+}) {
+  const { turns, setTurns } = state
+  const person = voterOf(state)
+  if (!person) return null
+  return (
+    <HandOff
+      name={person.name}
+      films={turns.waiting === true ? null : turns.deck.length}
+      voter={person}
+      start={() => setTurns(begin)}
+      away={together(turns) ? () => setTurns(skip) : null}
+      out={<ToCartaz close={close} />}
+    />
+  )
+}
+
+/** Her cards, asked and not here yet: she tapped "Começar" before they
+ * came (#1584). */
+function CardsLoading({
+  name,
+  close,
+}: {
+  name: string | null
+  close: () => void
+}) {
+  const { cards } = PHONE_SWIPE.loading
+  return (
+    <Between
+      title={name ? cards.title(name) : PHONE_SWIPE.title}
+      lead={cards.lead}
+      busy
+    >
       <ToCartaz close={close} />
     </Between>
+  )
+}
+
+/** Nada agradou? (#1586): her deck and her batch had no sim. */
+function Ask({
+  moods,
+  send,
+  close,
+}: {
+  moods: readonly string[]
+  send: (request: { moods: string[]; request: string }) => void
+  close: () => void
+}) {
+  return (
+    <PhoneDialog>
+      <form
+        className="flex w-full flex-col gap-lg text-left"
+        action={(form) => {
+          const words = form.get('pedido')
+          send({
+            moods: form
+              .getAll('pedir-clima')
+              .filter((v): v is string => typeof v === 'string'),
+            request: typeof words === 'string' ? words : '',
+          })
+        }}
+      >
+        <VoteAsk moods={moods} />
+      </form>
+      <ToCartaz close={close} />
+    </PhoneDialog>
   )
 }
 
@@ -342,7 +471,16 @@ function PhoneCards({
       people={meta.people}
       heading={heading}
       cast={(vote: Vote) => apply(answer(turns, vote))}
-      back={at > 0 ? () => setTurns(undo) : null}
+      back={
+        at > 0
+          ? () => {
+              // Desfazer on a saved não takes it back (#1586).
+              const film = undoneNo(turns)
+              setTurns(undo)
+              if (film) state.posts.post(bare(voter.person, { undo: film }))
+            }
+          : null
+      }
       exit={cartaz}
       close={close}
       // The phone keeps her answers until the match ("Voltar à votação"),
@@ -408,8 +546,8 @@ const HEADING = 'text-display text-balance outline-none'
 
 type HandOffProps = {
   name: string
-  /** How many films her turn has. */
-  films: number
+  /** How many films her turn has; null while her deck is on the way. */
+  films: number | null
   voter: Voter
   start: () => void
   /** "Iara não está aqui", while someone else is here. */
@@ -431,7 +569,9 @@ function HandOff({ name, films, voter, start, away, out }: HandOffProps) {
       <h2 tabIndex={-1} className={HEADING}>
         {handoff.title(name)}
       </h2>
-      <p className="text-body-l text-balance">{handoff.task(films)}</p>
+      {films !== null && (
+        <p className="text-body-l text-balance">{handoff.task(films)}</p>
+      )}
       <p className="text-body-l text-fg-2">{handoff.lead}</p>
       <div className="flex w-full flex-col gap-sm">
         <button

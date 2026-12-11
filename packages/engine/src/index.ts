@@ -311,8 +311,8 @@ export {
   withProgram,
   type ProgramSaveInput,
 } from './recommendation/programs.ts'
+export { mergeReadFields } from './reading/merge-fields.ts'
 export {
-  mergeReadFields,
   readRequest,
   REQUEST_READING_MAX_LENGTH,
   type ReadAmbiguity,
@@ -479,6 +479,7 @@ export {
 } from './sessions/attendee-options.ts'
 export {
   openSessionFront,
+  prepareSession,
   recommendSession,
   redoSession,
   editSessionAttendees,
@@ -644,6 +645,7 @@ export {
   type TurnAnswers,
   type VoteValue,
 } from './sessions/votes.ts'
+export { undoNo, type UndoNo, type UndoNoRequest } from './sessions/undo-no.ts'
 export { dueNotifications } from './notifications/due.ts'
 export {
   markNotified,
@@ -1526,6 +1528,7 @@ export {
   type ExpandSeedRequest,
   type SeedGrid,
   type SeedGridRequest,
+  type SeedGridFilters,
   type SeedTileOrigin,
   type SeedTile,
   warmSeedGrids,

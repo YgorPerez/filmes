@@ -288,10 +288,10 @@ export const makeObtain: Effect.Effect<
         return cached
       // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail
       // warns, and the others that were already waiting say nothing.
-      const disable = (warning: string) =>
+      const disable = (warning: string, failed = false) =>
         Effect.gen(function* () {
           if (yield* run.isSourceDisabled(profile.id)) return
-          yield* run.disableSource(profile.id)
+          yield* run.disableSource(profile.id, failed)
           yield* run.warn(warning)
         })
 
@@ -308,6 +308,7 @@ export const makeObtain: Effect.Effect<
       if (Result.isFailure(answer)) {
         yield* disable(
           `${profile.name} não respondeu (${answer.failure.reason}); ${profile.withoutIt}`,
+          true,
         )
         return undefined
       }

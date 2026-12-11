@@ -7,7 +7,7 @@
 // films, the Regra and "de" are not read from an Acrescentar: their words
 // come back not understood.
 
-import { mergeReadFields } from './read-request.ts'
+import { mergeReadFields } from './merge-fields.ts'
 import type { ReadField, ReadFields } from './reader.ts'
 
 /** The kinds of field an Acrescentar applies (`readRequest`'s `fields`). */

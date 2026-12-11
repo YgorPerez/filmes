@@ -39,8 +39,10 @@ import { TAG_PICKER } from './tag-picker.copy'
 import { listSizeOf, withListSize } from './discovery-steps'
 import { ADJUST_IDS, presentOf, requestOf } from './request-summary'
 import { ChosenFilms, SessionFilmLookup } from './film-lookup'
-import { Kind, MoodChips } from './request-choices'
+import { MoodStep } from './mood-step'
+import { Kind } from './request-choices'
 import { OnlyOurs } from './only-ours'
+import { oursOpen } from './only-ours-open'
 import { PresentChild } from './present-child'
 import { SessionSeenAndRating } from './session-seen-and-rating'
 import { youngestPresent } from './youngest-present'
@@ -453,10 +455,10 @@ function FirstSteps({
   const { steps } = REQUEST_STEPS
   return (
     <>
-      <StepScreen id="quem" flow={flow} title={steps.quem.title} any={false}>
+      <StepScreen id="quem" flow={flow} title={steps.quem.title}>
         <AttendeeOptions people={page.people} selected={page.attendees} bare />
       </StepScreen>
-      <StepScreen id="tipo" flow={flow} title={steps.tipo.title} any={false}>
+      <StepScreen id="tipo" flow={flow} title={steps.tipo.title}>
         <Kind kind={page.kind} fixed />
       </StepScreen>
       <StepScreen
@@ -465,20 +467,18 @@ function FirstSteps({
         title={steps.clima.title}
         lead={steps.clima.lead}
       >
-        <MoodChips
+        <MoodStep
           moods={chipMoods(page.sliders, page.moods)}
           chosen={asked.moods}
+          filters={filters.state}
+          onFilters={filters.apply}
         />
-        <FilterGroups filters={filters} ids={['moods']} />
       </StepScreen>
       <StepScreen
         id="parecido"
         flow={flow}
         title={steps.parecido.title}
         lead={steps.parecido.lead}
-        onAny={() => {
-          for (const film of films.chosen) films.drop(film.id)
-        }}
       >
         <EditSimilar similar={asked.similar} films={live ? films : null} />
         <FilterGroups filters={filters} ids={['people']} />
@@ -501,9 +501,16 @@ function FirstSteps({
         title={steps.onde.title}
         lead={steps.onde.lead}
       >
-        <OnlyOurs choice={page.ours} asked={asked.onlyOurs} sendHousehold />
-        <FilterGroups filters={filters} ids={['services']} />
-        <OfferTypes asked={asked} />
+        <OnlyOurs
+          choice={page.ours}
+          asked={asked.onlyOurs}
+          open={oursOpen(filters, asked)}
+          sendHousehold
+          onAny={() => filters.clear(['services'])}
+        >
+          <FilterGroups filters={filters} ids={['services']} />
+          <OfferTypes asked={asked} />
+        </OnlyOurs>
       </StepScreen>
     </>
   )
@@ -565,9 +572,6 @@ function MiddleSteps({
         flow={flow}
         title={steps.tags.title}
         lead={steps.tags.lead}
-        onAny={() => {
-          for (const chip of panel.chips.chips) panel.chips.remove(chip.name)
-        }}
       >
         <TagPicker
           popular={page.popularTags}
@@ -622,8 +626,8 @@ function LastSteps({
   )
 }
 
-/** The summary: the line the Cartaz's words filled, a line per step, the
- * words and "Salvar como Programa". */
+/** The summary: the line the Cartaz's words filled, the steps she set,
+ * the words and "Salvar como Programa", then the steps left folded. */
 function Summary({
   page,
   flow,
@@ -635,6 +639,16 @@ function Summary({
   lines: ReturnType<typeof useLines>
   save: ReactNode
 }) {
+  // The words and "Salvar como Programa" after the steps she set, above
+  // the pinned bar (#1593).
+  const words = (
+    <ActionTextField
+      name="pedido"
+      label={SESSION_EDIT.words}
+      hint={SESSION_EDIT.wordsHint}
+      defaultValue={page.fields.request}
+    />
+  )
   return (
     <StepScreen
       id="resumo"
@@ -647,14 +661,17 @@ function Summary({
           {SESSION_EDIT.filled(page.filled.words)}
         </p>
       )}
-      {lines && <StepSummary lines={lines} onGo={flow.go} />}
-      <ActionTextField
-        name="pedido"
-        label={SESSION_EDIT.words}
-        hint={SESSION_EDIT.wordsHint}
-        defaultValue={page.fields.request}
-      />
-      {save}
+      {lines ? (
+        <StepSummary lines={lines} onGo={flow.go}>
+          {words}
+          {save}
+        </StepSummary>
+      ) : (
+        <>
+          {words}
+          {save}
+        </>
+      )}
     </StepScreen>
   )
 }

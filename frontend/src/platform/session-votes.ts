@@ -24,10 +24,12 @@
 // screen that is current when it starts.
 
 import {
+  ADDITION_FIELDS,
   billboardModel,
   castVotes,
   matchWaitsOn,
   nextDeck,
+  readRequest,
   readSession,
   recommendSession,
   sessionRedoRequest,
@@ -35,9 +37,12 @@ import {
   shownFilms,
   swipeTutorialDone,
   swipeTutorialSeen,
+  undoNo,
+  withAddition,
   type BillboardFilm,
   type BillboardPerson,
   type Engine,
+  type ErrorOutput,
 } from '@filmes/engine'
 import {
   sessionLinkPath,
@@ -88,6 +93,8 @@ export async function filmSheets(
 ): Promise<{
   people: BillboardPerson[]
   sheets: ReadonlyMap<string, FilmSheet>
+  /** The Climas, for her Nada agradou? (#1586). */
+  moods: readonly string[]
 }> {
   const made = await engine.run(
     billboardModel(
@@ -97,12 +104,13 @@ export async function filmSheets(
   )
   if (made.exitCode !== 0) {
     logEngineError(made)
-    return { people: [], sheets: new Map() }
+    return { people: [], sheets: new Map(), moods: [] }
   }
-  const { attendees, films } = made.output
+  const { attendees, films, moodChoices } = made.output
   return {
     people: attendees.filter((p) => viewer === 'all' || p.slug === viewer),
     sheets: new Map(films.map((film) => [film.id, sheetOf(film)])),
+    moods: moodChoices,
   }
 }
 
@@ -159,6 +167,8 @@ export type VoteDeck = Pick<SessionLinkView, 'version' | 'left'> & {
   /** Tonight's film is confirmed, by a match or a Dono (#1511): the Votos
    * closed, and the deck goes back to the link's list. */
   closed?: true
+  /** The Climas her Nada agradou? offers (#1586). */
+  moods?: readonly string[]
 }
 
 export async function voteDeck(
@@ -170,7 +180,7 @@ export async function voteDeck(
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected) return null
   // The Dono sees everyone's, as on the Cartaz (map #375).
-  const [{ people, sheets }, { waits, round }] = await Promise.all([
+  const [{ people, sheets, moods }, { waits, round }] = await Promise.all([
     filmSheets(
       engine,
       link.session,
@@ -196,6 +206,7 @@ export async function voteDeck(
     }),
     ...(link.tonight?.confirmed && { closed: true as const }),
     people,
+    ...(moods.length > 0 && { moods }),
     left: link.left,
     ...((await tutorialDue(engine, link.selected.person)) && {
       tutorial: true,
@@ -294,8 +305,43 @@ export function oneAtATime<A>(
   return run
 }
 
+/** The posts of each Session still in flight in this process, from the
+ * moment they arrive: the Cartaz waits for them (`settledWrites`). */
+const held = new Map<string, Set<Promise<unknown>>>()
+
+/** Holds `session` while `task` runs: a read of it waits for the task
+ * (#1584: the same-phone hand-off does not wait for the save, so a
+ * Cartaz read right after it would miss the Votos). */
+export function holding<A>(session: string, task: () => Promise<A>) {
+  const run = task()
+  const settled = run.catch(() => undefined)
+  const set = held.get(session) ?? new Set()
+  set.add(settled)
+  held.set(session, set)
+  void settled.then(() => {
+    set.delete(settled)
+    if (set.size === 0 && held.get(session) === set) held.delete(session)
+  })
+  return run
+}
+
+/** Waits for the posts of `session` in flight now. */
+export const settledWrites = async (session: string) => {
+  const set = held.get(session)
+  if (set) await Promise.all(set)
+}
+
 const filmsOf = (form: FormData, name: string) =>
   form.getAll(name).filter((v): v is string => typeof v === 'string')
+
+/** What a redo after the votes carries besides `keep` (#1586): the film
+ * whose saved não she took back, and her Nada agradou? (the Climas and the
+ * words of her request, read by the Leitura do pedido). */
+export type RedoExtras = {
+  bringBack?: readonly string[]
+  moods?: readonly string[]
+  request?: string
+}
 
 /** The Sessão redone after the votes, with `keep` kept; false when the
  * engine could not redo it. */
@@ -303,6 +349,7 @@ export async function redoKeeping(
   engine: Engine,
   session: string,
   keep: readonly string[],
+  extras: RedoExtras = {},
 ): Promise<boolean> {
   // Named apart, so `Server-Timing` tells the two calls (#1084).
   const redoRequest = () => engine.run(sessionRedoRequest(session))
@@ -313,9 +360,140 @@ export async function redoKeeping(
   }
   const redoList = (request: Parameters<typeof recommendSession>[0]) =>
     engine.run(recommendSession(request))
-  const redone = await redoList({ ...asked.output, keep: [keep.join(',')] })
+  const chosen = {
+    ...asked.output,
+    ...(extras.moods?.length && { moods: [...extras.moods] }),
+  }
+  const redone = await redoList({
+    ...(await withRequest(engine, chosen, extras.request)),
+    keep: [keep.join(',')],
+    ...(extras.bringBack?.length && { bringBack: [...extras.bringBack] }),
+  })
   if (redone.exitCode !== 0) logEngineError(redone)
   return redone.exitCode === 0
+}
+
+/** `asked` with the words of her request, as the Cartaz's acrescentar
+ * reads them (#549): a reading that fails leaves it as it was. */
+async function withRequest<R extends Parameters<typeof withAddition>[0]>(
+  engine: Engine,
+  asked: R,
+  words: string | undefined,
+) {
+  if (!words?.trim()) return asked
+  const readWords = () =>
+    engine.run(readRequest({ text: words, fields: ADDITION_FIELDS }))
+  const read = await readWords()
+  if (read.exitCode !== 0) {
+    logEngineError(read)
+    return asked
+  }
+  return withAddition(asked, read.output.request)
+}
+
+/** Her Nada agradou? in a deck's form (#1586): the Climas and the words
+ * she asked for, or null when she asked nothing. */
+export function requestOf(form: FormData): RedoExtras | null {
+  const moods = filmsOf(form, 'pedir-clima')
+  const words = form.get('pedido')
+  const request = typeof words === 'string' ? words.trim() : ''
+  if (moods.length === 0 && request === '') return null
+  return {
+    ...(moods.length > 0 && { moods }),
+    ...(request !== '' && { request }),
+  }
+}
+
+/** What a não saved at once, or its Desfazer, answers (#1586). */
+export type NoAnswer =
+  | { ok: true; replacements: readonly string[] }
+  | { ok: false; closed: boolean }
+
+/** Her não on `film`, saved the moment she taps it (#1586): her Trocado
+ * at once, and the Session redone in the background with what stays. */
+export async function saveNoByLink(
+  search: ReturnType<typeof sessionLinkSearch>,
+  film: string,
+  engine: Engine,
+  database: string,
+  viewer: string | null,
+): Promise<NoAnswer> {
+  const session = search.sessao ?? ''
+  const cast = await oneAtATime(session, async () => {
+    const link = await resolveSessionLink(search, engine, database, viewer)
+    if (!link?.selected) return null
+    return engine.run(
+      castVotes({
+        session: link.session,
+        person: link.selected.person,
+        version: link.version,
+        votes: [{ film, vote: 'no' }],
+      }),
+    )
+  })
+  if (cast === null) return { ok: false, closed: false }
+  if (cast.exitCode !== 0) return refused(cast)
+  if (cast.output.regenerate) queueRedo(engine, session, cast.output.keep, {})
+  return { ok: true, replacements: [] }
+}
+
+/** Desfazer on a não she saved (#1586): it is no longer her Trocado, and a
+ * film a redo already took out comes back in the background. */
+export async function undoNoByLink(
+  search: ReturnType<typeof sessionLinkSearch>,
+  film: string,
+  engine: Engine,
+  database: string,
+  viewer: string | null,
+): Promise<NoAnswer> {
+  const session = search.sessao ?? ''
+  const undone = await oneAtATime(session, async () => {
+    const link = await resolveSessionLink(search, engine, database, viewer)
+    if (!link?.selected) return null
+    return engine.run(
+      undoNo({ session: link.session, person: link.selected.person, film }),
+    )
+  })
+  if (undone === null) return { ok: false, closed: false }
+  if (undone.exitCode !== 0) return refused(undone)
+  const { keep, regenerate, bringBack, replacements } = undone.output
+  if (regenerate) queueRedo(engine, session, keep, { bringBack })
+  return { ok: true, replacements }
+}
+
+/** A não or a Desfazer the engine refused: closed once tonight's film is
+ * confirmed, else logged. */
+function refused(outcome: { output: ErrorOutput }): NoAnswer {
+  const closed = outcome.output.error.reason === 'votes_closed'
+  if (!closed) logEngineError(outcome)
+  return { ok: false, closed }
+}
+
+/** The redo after a não saved or taken back, queued and not waited for:
+ * the next deck waits for it in the queue, and the Cartaz through
+ * `holding`. */
+function queueRedo(
+  engine: Engine,
+  session: string,
+  keep: readonly string[],
+  extras: RedoExtras,
+) {
+  void holding(session, () =>
+    oneAtATime(session, () => redoKeeping(engine, session, keep, extras)),
+  )
+}
+
+/** Her next batch (#1586): her deck once every redo queued before it
+ * ran, so it reads the list her nãos rebuilt. */
+export function voteBatch(
+  search: ReturnType<typeof sessionLinkSearch>,
+  engine: Engine,
+  database: string,
+  viewer: string | null,
+): Promise<VoteDeck | null> {
+  return oneAtATime(search.sessao ?? '', () =>
+    voteDeck(search, engine, database, viewer),
+  )
 }
 
 /** `POST /participar/votos?sessao=…&chave=…&presente=…`: records the
@@ -402,6 +580,12 @@ export async function voteAction(
     // deck that says its round asks.
     const more = filmsOf(form, 'deck').length > 0 && !cast.output.turnDone
     const done = (feito: VoteNotice) => deck({ feito: more ? 'mais' : feito })
+    // Her Nada agradou? (#1586): the list redone with what she asked for.
+    const asked = requestOf(form)
+    if (asked !== null)
+      return (await redoKeeping(engine, link.session, cast.output.keep, asked))
+        ? deck({ feito: 'pedido' })
+        : deck({ erro: 'regerar' })
     if (!cast.output.regenerate) return done('votado')
     if (!(await redoKeeping(engine, link.session, cast.output.keep)))
       return deck({ erro: 'regerar' })

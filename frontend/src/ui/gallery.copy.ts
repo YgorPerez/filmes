@@ -141,9 +141,12 @@ export const GALLERY = {
   /** The button in the filter row (#1543): the order on, which opens the
    * choice. */
   sortBy: (order: string) => `Ordenar: ${order}`,
-  /** Under the Nota prevista order (#1543): the engine ranks only the
-   * 500 most voted (`PREDICTED_AMONG`). */
-  predictedAmong: 'Nota prevista entre os 500 mais votados com esses filtros',
+  /** Under the Nota prevista order (#1543, #1588): the count is the ranked
+   * pool, at most the 500 most voted (`PREDICTED_AMONG`), and the films
+   * she already rated stay out of it. */
+  predictedCount: (count: string, show: boolean) =>
+    `${count}, ${show ? 'as mais votadas' : 'os mais votados'} com esses filtros`,
+  predictedRated: 'Ordem pela Nota prevista, sem os que já têm Nota.',
   /** Explorar's search box (#1478). */
   search: 'Buscar no Catálogo',
   searchPlaceholder: 'Buscar um título',

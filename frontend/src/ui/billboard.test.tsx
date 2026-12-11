@@ -187,10 +187,10 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     unmount()
     render(<Billboard billboard={MODEL} justSent />)
     expect(
-      screen
-        .getByRole('img', { name: /^Vocês dois/ })
-        .getAttribute('aria-label'),
-    ).toBe('Vocês dois · até 2h05 · leve')
+      screen.getByRole('img', { name: /^até 2h05/ }).getAttribute('aria-label'),
+    ).toBe('até 2h05 · leve')
+    // Who came is the head's, never the label's (#1589).
+    expect(screen.queryByText('Vocês dois')).toBeNull()
     // Her note says only what the label does: said once (#1407).
     expect(screen.queryByText('algo leve pra hoje')).toBeNull()
     for (const level of ['forte', 'moderada', 'fraca'])
@@ -234,7 +234,9 @@ describe('the Cartaz shows, the Aposta and the shelf label', () => {
     expect(document.activeElement).not.toBe(document.body)
     expect(document.activeElement?.textContent).toMatch(/^Refeito:/)
   })
+})
 
+describe('the Cartaz shows, the Aposta and the shelf label, second part', () => {
   it('a send that made no new version says no Refeito (#1286)', () => {
     render(<Billboard billboard={MODEL} justSent since={MODEL.version} />)
     expect(screen.queryByText(/^Refeito:/)).toBeNull()
@@ -403,7 +405,9 @@ describe('the Cartaz shows, shared Evidence and the Nota prevista', () => {
     )
     expect(within(without!).queryByLabelText(/Força/)).toBeNull()
   })
+})
 
+describe('the Cartaz shows, shared Evidence and the Nota prevista, second part', () => {
   it('the Nota prevista of each Presente who has one, in a line under "Por que", with the neighbours in the hint of her name', () => {
     const [hours] = MODEL.films
     const film = {
@@ -610,11 +614,21 @@ describe('the Cartaz shows, section lines', () => {
     )
     const together = screen.getByRole('list', { name: BILLBOARD.shared })
     expect(together.textContent).toContain(shared.text)
+    // Folded behind one line that opens it (#1589).
+    expect(together.closest('details')?.open).toBe(false)
+    expect(screen.getByText(BILLBOARD.sharedCount(1))).toBeTruthy()
+    expect(screen.queryByText('Vale para todos desta seção')).toBeNull()
     expect(card(1).queryByText(shared.text)).toBeNull()
+    // The section's title gives its reason: no "motivo para" block on a
+    // card with none of its own (#1589).
+    expect(card(1).queryByText(/^motivo para/)).toBeNull()
+    expect(card(1).queryByText(BILLBOARD.card.why)).toBeNull()
     expect(card(2).getByText('deu 10 de 10 a Maré Baixa')).toBeTruthy()
     expect(card(1).queryByRole('list', { name: 'Filme escolhido' })).toBeNull()
   })
+})
 
+describe('the Cartaz shows, section lines, second part', () => {
   it('a card whose own line only weighs against repeats its Motivo’s reason (#346)', () => {
     const [hours, salt] = MODEL.films
     const shared = hours!.lines[0]!
@@ -1072,7 +1086,9 @@ describe('the marks kept in the browser', () => {
     expect(localStorage.getItem(KEY)).toBeNull()
     expect(text()).toBe('#cartaz 2026-11-20-iara v2\n')
   })
+})
 
+describe('the marks kept in the browser, second part', () => {
   it('without storage, the Cartaz works and says nothing about keeping', async () => {
     const user = userEvent.setup()
     const blocked = vi
@@ -1159,7 +1175,9 @@ describe('parseMarks', () => {
       },
     })
   })
+})
 
+describe('parseMarks, second part', () => {
   it('keeps the chosen Climas that are chips of the Cartaz, in their order', () => {
     const marks = (moods: unknown) =>
       parseMarks(store(JSON.stringify({ moods, films: {} })), MODEL).moods

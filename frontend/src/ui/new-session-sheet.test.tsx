@@ -14,6 +14,7 @@ import {
   posted,
   show,
 } from './new-session.fixture'
+import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
 
 afterEach(cleanup)
@@ -48,7 +49,9 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       ok: { withPeople: ['Q9000001'] },
     })
   })
+})
 
+describe('the Nova Sessão form, the filter sheet (#989), second part', () => {
   it('posts Só de and Nada de a Clima and the list filters, each included or excluded', async () => {
     const { user, form } = show()
     await onSheet(user, [
@@ -57,6 +60,13 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       ['tenso', 1],
       ['pra rir', 2],
     ])
+    // "Só esses climas": the Climas that puxam keep only theirs (#1580).
+    await user.click(
+      screen.getByRole('switch', {
+        name: REQUEST_STEPS.clima.only,
+        hidden: true,
+      }),
+    )
     // The decades are Gênero e época's own chips (#1506, #1531).
     await goTo(user, 'genero')
     await user.click(screen.getByRole('button', { name: 'anos 90' }))
@@ -94,7 +104,9 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       },
     })
   })
+})
 
+describe('the Nova Sessão form, the filter sheet (#989), third part', () => {
   it('starts with what a draft asked, Nada de a Clima excluded', async () => {
     render(
       <NewSession

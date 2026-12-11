@@ -110,7 +110,9 @@ describe('FilterSheet', () => {
     // Nothing left to clear: Limpar tudo is gone.
     expect(sheet().queryByRole('button', { name: 'Limpar tudo' })).toBeNull()
   })
+})
 
+describe('FilterSheet, second part', () => {
   it('folds a long group, keeps a hidden value that is on, and opens it', async () => {
     const last = `País ${GROUP_PREVIEW + 2}`
     render(
@@ -162,12 +164,14 @@ describe('FilterSheet', () => {
       sheet().getByRole('button', { name: 'Usar filtros · 100 filmes' }),
     ).toBeTruthy()
   })
+})
 
+describe('FilterSheet, third part', () => {
   it('keeps the rule of the taps by the button and gives no chip a count (#1040)', () => {
     render(<Harness />)
     const button = sheet().getByRole('button', { name: 'Ver 100 filmes' })
     expect(button.closest('footer')?.textContent).toContain(
-      'Um toque inclui, outro exclui, o terceiro tira.',
+      'Um toque inclui, outro exclui, três voltam ao normal.',
     )
     expect(sheet().getByRole('button', { name: /^Drama/ }).textContent).toBe(
       'Drama',
