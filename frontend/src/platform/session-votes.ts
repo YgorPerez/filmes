@@ -164,12 +164,14 @@ export async function voteDeck(
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected) return null
   // The Dono sees everyone's, as on the Cartaz (map #375).
-  const { people, sheets } = await filmSheets(
-    engine,
-    link.session,
-    link.selected.owner ? 'all' : link.selected.person,
-  )
-  const waits = await matchWaiting(engine, link.session, link.selected.person)
+  const [{ people, sheets }, waits] = await Promise.all([
+    filmSheets(
+      engine,
+      link.session,
+      link.selected.owner ? 'all' : link.selected.person,
+    ),
+    matchWaiting(engine, link.session, link.selected.person),
+  ])
   const deck = {
     version: link.version,
     // Her own Indicação counts as her sim (#967): it is not offered back

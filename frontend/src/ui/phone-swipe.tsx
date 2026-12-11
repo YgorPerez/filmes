@@ -400,6 +400,9 @@ function buzz() {
     navigator.vibrate([40, 60, 120])
 }
 
+/** A promise already settled: nothing waits yet. */
+const SETTLED: Promise<unknown> = Promise.resolve()
+
 /** The match is tonight's film (#1511): once every turn's Votos are
  * kept, the phone confirms it too, for the night one Presente was away and
  * the engine's match waited for her. A failure leaves the Votos as they
@@ -411,7 +414,7 @@ function useConfirmMatch(
   confirm: (film: string) => Promise<unknown>,
   close: () => void,
 ) {
-  const done = useRef<Promise<unknown>>(Promise.resolve())
+  const done = useRef<Promise<unknown>>(SETTLED)
   const send = useEffectEvent((id: string) => {
     done.current = settled()
       .then(() => confirm(id))

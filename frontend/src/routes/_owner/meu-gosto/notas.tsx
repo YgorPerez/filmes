@@ -13,6 +13,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/notas')({
     buscar: searchParam(search.buscar),
     filme: filmParam(search.filme),
   }),
+  loaderDeps: ({ search }) => ({ buscar: search.buscar, filme: search.filme }),
   // Dar notas is Explorar in rating mode (#1508): only a film to rate
   // again ("Mudar" on Meu gosto) or a search of what she rated stays here.
   beforeLoad: ({ search }) => {
@@ -23,7 +24,6 @@ export const Route = createFileRoute('/_owner/meu-gosto/notas')({
       ),
     })
   },
-  loaderDeps: ({ search }) => ({ buscar: search.buscar, filme: search.filme }),
   loader: async ({ deps }) => {
     const [queue, search, picked] = await Promise.all([
       readRatingQueue(),

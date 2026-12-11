@@ -27,19 +27,27 @@ const open = (saga: SagaChoice) => saga.films.filter((film) => !film.seen)
 const yearOf = (film: SagaFilmRow) =>
   film.year === null ? film.title : `${film.title} (${film.year})`
 
-/** The marks and the Notas of the sheet. */
-export function useSagaMarks(saga: SagaChoice) {
+/** The marks and the Notas of the sheet. `onCount` hears how many films
+ * are marked after each change, for the page's Pronto bar. */
+export function useSagaMarks(
+  saga: SagaChoice,
+  onCount?: (count: number) => void,
+) {
   const [unmarked, setUnmarked] = useState<ReadonlySet<string>>(new Set())
   const [ratings, setRatings] = useState<Readonly<Record<string, number>>>({})
   const marked = open(saga).filter((film) => !unmarked.has(film.id))
+  const change = (next: ReadonlySet<string>) => {
+    setUnmarked(next)
+    onCount?.(open(saga).filter((film) => !next.has(film.id)).length)
+  }
   const toggle = (id: string) => {
     const next = new Set(unmarked)
     if (next.has(id)) next.delete(id)
     else next.add(id)
-    setUnmarked(next)
+    change(next)
   }
   const setAll = (on: boolean) =>
-    setUnmarked(new Set(on ? [] : open(saga).map((film) => film.id)))
+    change(new Set(on ? [] : open(saga).map((film) => film.id)))
   const rate = (id: string, rating: number) =>
     setRatings({ ...ratings, [id]: rating })
   return { unmarked, marked, ratings, toggle, setAll, rate }

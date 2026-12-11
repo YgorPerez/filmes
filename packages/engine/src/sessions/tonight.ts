@@ -148,6 +148,36 @@ export interface ConfirmTonight {
   readonly title: string
 }
 
+/** Runs `body` in one commit by a Dono among the Presentes of open
+ * Session `id` (the logged-in `Owner`), on the Session read again under
+ * the write. `closed` says why a told Session refuses. */
+const byAttendingOwner = <A, E, R>(
+  id: string,
+  action: string,
+  closed: string,
+  message: string,
+  body: (
+    open: Effect.Success<ReturnType<typeof readOpenSession>>,
+    owner: Effect.Success<ReturnType<typeof attendingOwner>>,
+  ) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const owner = yield* attendingOwner(
+      (yield* readSession(id)).frontmatter,
+      action,
+    )
+    const writer = yield* DataStore
+    return yield* writer.transaction(
+      { author: authorOf(owner), message },
+      () =>
+        Effect.gen(function* () {
+          const open = yield* readOpenSession(id, closed)
+          yield* attendingOwner(open.front, action)
+          return yield* body(open, owner)
+        }),
+    )
+  })
+
 /** Confirms tonight's film, by a Dono among the Presentes (the logged-in
  * `Owner`): records it in `tonight` and closes the Votos. Confirming again
  * replaces the film. One commit, by her. */
@@ -160,23 +190,15 @@ export const confirmTonight = (
 > =>
   Effect.gen(function* () {
     const id = request.session
-    const action = 'escolher o filme de hoje para'
-    const owner = yield* attendingOwner(
-      (yield* readSession(id)).frontmatter,
-      action,
-    )
     const { today } = yield* Run
-    const writer = yield* DataStore
-    return yield* writer.transaction(
-      { author: authorOf(owner), message: `confirm tonight ${id}` },
-      () =>
+    // Read again under the write: a Voto may have changed the screen.
+    return yield* byAttendingOwner(
+      id,
+      'escolher o filme de hoje para',
+      'o filme de hoje vai no Feedback',
+      `confirm tonight ${id}`,
+      ({ session, front }, owner) =>
         Effect.gen(function* () {
-          // Read again under the write: a Voto may have changed the screen.
-          const { session, front } = yield* readOpenSession(
-            id,
-            'o filme de hoje vai no Feedback',
-          )
-          yield* attendingOwner(front, action)
           const screen = shownFilms(currentVersion(front))
           const film = screen.find((f) => f.id === request.film)
           if (
@@ -229,21 +251,13 @@ export const reopenVotes = (request: {
 > =>
   Effect.gen(function* () {
     const id = request.session
-    const action = 'reabrir os Votos da'
-    const owner = yield* attendingOwner(
-      (yield* readSession(id)).frontmatter,
-      action,
-    )
-    const writer = yield* DataStore
-    return yield* writer.transaction(
-      { author: authorOf(owner), message: `reopen votes ${id}` },
-      () =>
+    return yield* byAttendingOwner(
+      id,
+      'reabrir os Votos da',
+      'os Votos não reabrem',
+      `reopen votes ${id}`,
+      ({ session, front }) =>
         Effect.gen(function* () {
-          const { session, front } = yield* readOpenSession(
-            id,
-            'os Votos não reabrem',
-          )
-          yield* attendingOwner(front, action)
           const confirmed = storedTonight(front)
           if (confirmed === null)
             return yield* engineError(

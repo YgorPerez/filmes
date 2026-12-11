@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import type { SagaCard, SagaChoice, SagaReaders } from '#/content/sagas'
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
@@ -42,7 +42,10 @@ function useSagaList(readers: SagaReaders) {
 }
 
 /** The saga she tapped, read for her. */
-function useChosenSaga(readers: SagaReaders) {
+function useChosenSaga(
+  readers: SagaReaders,
+  onPending?: (count: number) => void,
+) {
   const [chosen, setChosen] = useState<SagaChoice | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -52,8 +55,14 @@ function useChosenSaga(readers: SagaReaders) {
     setFailed(read === null)
     setChosen(read)
     setOpening(null)
+    // Every film she has not seen starts marked.
+    onPending?.(read?.films.filter((film) => !film.seen).length ?? 0)
   }
-  return { chosen, opening, failed, open, close: () => setChosen(null) }
+  const close = () => {
+    setChosen(null)
+    onPending?.(0)
+  }
+  return { chosen, opening, failed, open, close }
 }
 
 /** One saga's cover: a button that opens its films. */
@@ -234,13 +243,9 @@ function OpenedSaga({
   onSaved: (message: string) => void
   onPending?: (count: number) => void
 }) {
-  const marks = useSagaMarks(saga)
+  const marks = useSagaMarks(saga, onPending)
   const [saveFailed, setSaveFailed] = useState(false)
   const count = marks.marked.length
-  useEffect(() => {
-    onPending?.(count)
-  }, [count, onPending])
-  useEffect(() => () => onPending?.(0), [onPending])
   const answer = sagaAnswer(stayOnPage, setSaveFailed, () => {
     onSaved(SHEET.saved(count, saga.label))
     onClose()
@@ -285,7 +290,7 @@ export function SagaPicker({
   onPending,
 }: SagaPickerProps) {
   const list = useSagaList(readers)
-  const chosen = useChosenSaga(readers)
+  const chosen = useChosenSaga(readers, onPending)
   const [saved, setSaved] = useState<string | null>(null)
   return (
     <section aria-labelledby="sagas" className="flex flex-col gap-md">
