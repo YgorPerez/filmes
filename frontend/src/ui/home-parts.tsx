@@ -464,7 +464,8 @@ function Mark({ state, n }: { state: StepState; n: number }) {
   )
 }
 
-function Skip({ step }: { step: GuideStep['step'] }) {
+/** Pular, named for the step it skips by the title the step shows (#1560). */
+function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
   const { guide } = HOME
   return (
     <PostForm action="/inicio/pular">
@@ -474,7 +475,7 @@ function Skip({ step }: { step: GuideStep['step'] }) {
           <button
             type="submit"
             aria-label={
-              skipping ? undefined : guide.skipLabel(guide.steps[step].name)
+              skipping ? undefined : guide.skipLabel(name)
             }
             disabled={skipping}
             className={buttonVariants({ variant: 'link', className: 'px-sm' })}
@@ -722,7 +723,9 @@ function StepContent({
       <BringTasteSources person={person} self orRate={BRING_TASTE.orRate} />
       <div className="flex flex-wrap items-center gap-xs">
         <RateLink fewRatings={fewRatings} lead />
-        {skip && <Skip step="taste" />}
+        {skip && (
+          <Skip step="taste" name={HOME.guide.steps.taste.bring.title} />
+        )}
       </div>
     </>
   ) : step.step === 'taste' ? (
@@ -730,7 +733,7 @@ function StepContent({
       <Counter ratings={ratings} needed={needed} />
       <div className="flex flex-wrap items-center gap-xs">
         <TasteActions person={person} fewRatings={fewRatings} />
-        {skip && <Skip step="taste" />}
+        {skip && <Skip step="taste" name={HOME.guide.steps.taste.name} />}
       </div>
     </>
   ) : (
@@ -738,7 +741,9 @@ function StepContent({
       {mcpUrl && <ConnectorBody url={mcpUrl} />}
       <div className="flex flex-wrap items-center gap-xs">
         {mcpUrl && <CopyAddress url={mcpUrl} label={HOME.guide.copyAddress} />}
-        {skip && <Skip step="connector" />}
+        {skip && (
+          <Skip step="connector" name={HOME.guide.steps.connector.name} />
+        )}
       </div>
     </>
   )
