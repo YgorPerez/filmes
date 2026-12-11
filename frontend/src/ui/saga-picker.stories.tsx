@@ -1,7 +1,7 @@
 // The Sagas picker (#1490): the best-known Sagas' covers, the name
 // search; a tap opens the saga's sheet (#1513).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import type { SagaCard, SagaChoice, SagaReaders } from '#/content/sagas'
 import { SagaPicker } from './saga-picker'
 import { SAGA_PICKER as COPY } from './saga-picker.copy'
@@ -89,6 +89,26 @@ export const Search: Story = {
     await userEvent.click(canvas.getByRole('button', { name: COPY.famous }))
     await expect(
       canvas.getByRole('button', { name: COPY.open('Universo Estelar', 2) }),
+    ).toBeVisible()
+  },
+}
+
+/** The field searches as she types, without Enter (#1653). */
+export const AsSheTypes: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const field = canvas.getByRole('searchbox', { name: /Buscar uma saga/u })
+    await userEvent.type(field, 'cais')
+    // The best known are on screen until the search answers.
+    await waitFor(() =>
+      expect(
+        canvas.queryByRole('button', {
+          name: COPY.open('Universo Estelar', 2),
+        }),
+      ).toBeNull(),
+    )
+    await expect(
+      canvas.getByRole('button', { name: COPY.open('Trilogia do Cais', 4) }),
     ).toBeVisible()
   },
 }
