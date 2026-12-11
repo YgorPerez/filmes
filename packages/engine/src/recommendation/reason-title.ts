@@ -36,6 +36,7 @@ export const withoutYear = (film: string): string =>
 export const NEUTRAL: Partial<Record<ReasonLink, (name: string) => string>> = {
   director: (name) => `Dirigido por ${name}`,
   series: (name) => `Da série ${name}`,
+  tmdbCollection: (name) => `Da coleção ${name}`,
   creator: (name) => `Criada por ${name}`,
   writer: (name) => `Escrito por ${name}`,
   cast: (name) => `Com ${name}`,
@@ -49,6 +50,7 @@ const LIKED_LINKS: ReadonlySet<ReasonLink> = new Set<ReasonLink>([
   'stated',
   'director',
   'series',
+  'tmdbCollection',
   'creator',
 ])
 
