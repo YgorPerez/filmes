@@ -28,7 +28,12 @@ import {
   phoneAsked,
   savedVoting,
 } from '#/ui/phone-ask'
-import { PhoneSwipe, savedTurnsOf, type SavedTurns } from '#/ui/phone-swipe'
+import {
+  keptPhone,
+  PhoneSwipe,
+  savedTurnsOf,
+  type SavedTurns,
+} from '#/ui/phone-swipe'
 import type { TurnPost } from '#/ui/phone-turns'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
@@ -255,7 +260,8 @@ function PhoneSwipeOver({
   )
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      if (!phoneAsked(session)) return
+      // Back from a name in a film's sheet (#1534) opens the turns again.
+      if (!phoneAsked(session) && keptPhone(session) === null) return
       forgetPhoneAsk()
       start()
     })

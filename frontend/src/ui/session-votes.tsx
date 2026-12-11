@@ -24,7 +24,8 @@ import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
 import { ContentNotesLoader } from './content-notes-loader'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { FilmSheet } from './film-sheet'
+import { SessionFilmSheet } from './session-film-sheet'
+import { takeSheet } from './film-sheet-back'
 import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
 import { REWATCH } from './billboard-rewatch.copy'
@@ -292,6 +293,9 @@ type CardStepProps = {
   /** What a screen reader hears, said inside the deck: the modal dialog
    * makes the page under it inert, its live region too (round 3). */
   said: string
+  /** What the screen keeps for Back from a name in the sheet (#1534):
+   * the same-phone swipe's turns. The Link's Votos are kept by its draft. */
+  keep?: () => unknown
   /** She saw it and would rewatch it (#401). */
   rewatch: boolean
   onRewatch: (on: boolean) => void
@@ -422,6 +426,13 @@ function useCardStep(
     },
   })
   const { sheet, setSheet, quitting, guide } = state
+  // Back from a name in the sheet (#1534) opens it again on this card.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (takeSheet(film.id)) setSheet(true)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [film.id, setSheet])
   const motion = useDeckMotion({
     film: film.id,
     cast,
@@ -450,6 +461,7 @@ export function CardStep({
   status,
   again,
   tutorial,
+  keep,
   ...top
 }: CardStepProps) {
   const { state, toss, swipe, answer } = useCardStep(
@@ -516,6 +528,7 @@ export function CardStep({
           fling={answer}
           rewatch={rewatch}
           onRewatch={onRewatch}
+          keep={keep}
         />
       )}
     </>
@@ -541,6 +554,7 @@ function CardSheet({
   fling,
   rewatch,
   onRewatch,
+  keep,
 }: {
   film: Film
   people: VoteDeck['people']
@@ -549,9 +563,11 @@ function CardSheet({
   fling: (vote: Vote) => void
   rewatch: boolean
   onRewatch: (on: boolean) => void
+  keep?: () => unknown
 }) {
   return (
     <DeckSheet
+      keep={keep}
       film={film}
       people={people}
       onClose={() => {
@@ -704,10 +720,12 @@ function DeckDialog({
   )
 }
 
-/** The card's full sheet over the deck, dark like it; at the end of its
- * scroll, her
- * Já vi, mas reveria (#401), the four buttons labelled and her Nunca mais
- * (#400). A Voto closes it. */
+/** The card's full sheet over the deck, dark like it: the film's whole
+ * page (#1534), with the night's actions at its top, her Já vi, mas
+ * reveria (#401), the four buttons labelled and her Nunca mais (#400),
+ * and "Fatos de cada um" after "Por que". The deck is not the logged-in
+ * account's own screen: only the Link's part of it shows. A Voto closes
+ * it. */
 function DeckSheet({
   film,
   people,
@@ -715,6 +733,7 @@ function DeckSheet({
   rewatch,
   onRewatch,
   cast,
+  keep,
 }: {
   film: Film
   people: VoteDeck['people']
@@ -722,33 +741,31 @@ function DeckSheet({
   rewatch: boolean
   onRewatch: (on: boolean) => void
   cast: (vote: Vote) => void
+  keep?: () => unknown
 }) {
   return (
-    <FilmSheet
-      film={{
-        id: film.id,
-        title: film.title,
-        originalTitle: film.card?.originalTitle ?? null,
-        poster: film.card?.poster ?? null,
-        details: film.card?.details ?? null,
-      }}
-      sheet={film.sheet}
-      people={people}
+    <SessionFilmSheet
+      id={film.id}
       onClose={onClose}
+      presentes={{
+        people,
+        sheet: film.sheet,
+        // A guest sees only her own lines: nothing known of her is said
+        // plainly, not as "sem fato" (#1100).
+        ...(people.length === 1 && { unknownTaste: VOTES.unknownTaste }),
+      }}
+      own={false}
       dark
-      // A guest sees only her own lines: nothing known of her is said
-      // plainly, not as "sem fato" (#1100).
-      {...(people.length === 1 && { unknownTaste: VOTES.unknownTaste })}
-    >
-      {/* At the end of the sheet's scroll, never a bar fixed over the
-          sheet (#1342). */}
-      <div className="flex flex-col gap-md border-t border-rule pt-lg">
-        <RewatchToggle on={rewatch} onChange={onRewatch} />
-        <SheetWantedToggle film={film.id} />
-        <VoteButtons labelled cast={cast} />
-        <NeverAgainButton onPress={() => cast('never')} />
-      </div>
-    </FilmSheet>
+      keep={keep}
+      actions={
+        <>
+          <RewatchToggle on={rewatch} onChange={onRewatch} />
+          <SheetWantedToggle film={film.id} />
+          <VoteButtons labelled cast={cast} />
+          <NeverAgainButton onPress={() => cast('never')} />
+        </>
+      }
+    />
   )
 }
 

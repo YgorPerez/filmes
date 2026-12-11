@@ -31,6 +31,7 @@ import {
   type Turns,
 } from './phone-turns'
 import { WatchProvidersBlock } from './watch-providers'
+import { peekSheet } from './film-sheet-back'
 import type { Vote } from './vote-swipe'
 
 // The same-phone swipe (#1482, #1530): the Session's Votar opens it over
@@ -47,7 +48,9 @@ import type { Vote } from './vote-swipe'
 // the voting ends; a Dono undoes it from the Cartaz's ⋯. Alone, the light
 // version: "Hoje é este!" with no names. With no film left and no match,
 // the film with the most sins here wins. Leaving keeps the turns in this
-// browser: "Voltar à votação" reopens them where they stopped.
+// browser: "Voltar à votação" reopens them where they stopped. A name in
+// a film's sheet leads to `/nome/<QID>`, and Back comes to the same card
+// with its sheet open (#1534).
 
 /** The turns as this browser keeps them while the flow is closed. */
 export type SavedTurns = {
@@ -129,6 +132,16 @@ function usePosts(send: PhoneSwipeProps['send']) {
     },
     settled: () => chain.current ?? Promise.resolve(),
   }
+}
+
+/** What the swipe marks for Back from a name in a film's sheet (#1534):
+ * the Session; the turns themselves are the ones this browser keeps. */
+type KeptPhone = { phone: string }
+
+/** Whether Back from a name comes to `session`'s swipe. */
+export function keptPhone(session: string): KeptPhone | null {
+  const kept = peekSheet()?.state as Partial<KeptPhone> | undefined
+  return kept?.phone === session ? { phone: session } : null
 }
 
 /** Asks for the next turn whenever the turns wait for one, once the posts
@@ -244,6 +257,7 @@ function PhoneScreen({
     case 'cards':
       return person ? (
         <PhoneCards
+          session={session}
           state={state}
           voter={person}
           cartaz={cartaz}
@@ -323,6 +337,7 @@ const hereNames = (voters: readonly LinkPerson[], turns: Turns<PhoneFilm>) => {
 }
 
 type PhoneCardsProps = {
+  session: string
   state: PhoneState
   voter: Voter & { person: string }
   cartaz: string
@@ -331,7 +346,14 @@ type PhoneCardsProps = {
 }
 
 /** Her deck: the Link's card, named for her. */
-function PhoneCards({ state, voter, cartaz, close, status }: PhoneCardsProps) {
+function PhoneCards({
+  session,
+  state,
+  voter,
+  cartaz,
+  close,
+  status,
+}: PhoneCardsProps) {
   const { turns, meta, rewatch, setRewatch, apply, setTurns } = state
   const heading = useRef<HTMLHeadingElement>(null)
   const tutorial = useDeviceTutorial()
@@ -369,6 +391,7 @@ function PhoneCards({ state, voter, cartaz, close, status }: PhoneCardsProps) {
       status={status}
       again={null}
       tutorial={tutorial}
+      keep={(): KeptPhone => ({ phone: session })}
     />
   )
 }
