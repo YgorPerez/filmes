@@ -757,6 +757,7 @@ function DeckSheet({
       own={false}
       dark
       keep={keep}
+      vote
       actions={
         <>
           <RewatchToggle on={rewatch} onChange={onRewatch} />
