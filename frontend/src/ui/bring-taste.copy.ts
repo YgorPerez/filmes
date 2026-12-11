@@ -27,6 +27,8 @@ export const BRING_TASTE = {
       csv: { name: 'Outro CSV', hint: 'uma planilha de qualquer lugar' },
     }) satisfies Record<ImportSource, { name: string; hint: string }>,
   sourcesLabel: 'De onde trazer',
+  /** On Avaliar, the folded line over the sources (#1596). */
+  fold: 'Trazer de outro site',
   /** On the home, under the sources: the rating mode is the button below. */
   orRate: 'Não usa nenhum desses? Dê nota ao que você já viu.',
   /** On Avaliar, above the grid. */
