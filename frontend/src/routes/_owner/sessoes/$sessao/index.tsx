@@ -217,9 +217,12 @@ async function sendTurn(
   ] as const
   for (const [name, films] of fields)
     for (const film of films) form.append(name, film)
+  // The hand-off does not wait for it (#1584): a reload or a link away
+  // must not drop it.
   const sent = await fetch(phoneVotesPath(session), {
     method: 'POST',
     body: form,
+    keepalive: true,
   }).catch(() => null)
   return sent?.ok ?? false
 }
