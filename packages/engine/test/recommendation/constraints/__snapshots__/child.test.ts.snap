@@ -112,7 +112,7 @@ exports[`the whole output, as recorded > child 10 with OMDb 1`] = `
       "synopsis": null,
       "title": "Cidade de Vidro",
       "utility": {
-        "bruno": 0.8569,
+        "bruno": 0.7699,
       },
       "year": 2018,
     },
@@ -204,7 +204,7 @@ exports[`the whole output, as recorded > child 10 with OMDb 1`] = `
       "synopsis": null,
       "title": "Maré Baixa",
       "utility": {
-        "bruno": 0.8304,
+        "bruno": 0.7566,
       },
       "year": 2015,
     },
@@ -295,7 +295,7 @@ exports[`the whole output, as recorded > child 10 with OMDb 1`] = `
       "synopsis": null,
       "title": "O Farol de Areia",
       "utility": {
-        "bruno": 0.8106,
+        "bruno": 0.7309,
       },
       "year": 2012,
     },
@@ -366,7 +366,7 @@ exports[`the whole output, as recorded > child 10 with OMDb 1`] = `
       "synopsis": null,
       "title": "A Volta do Mar",
       "utility": {
-        "bruno": 0.729,
+        "bruno": 0.675,
       },
       "year": 2016,
     },
@@ -435,7 +435,7 @@ exports[`the whole output, as recorded > child 10 with OMDb 1`] = `
       "synopsis": null,
       "title": "Vento Norte",
       "utility": {
-        "bruno": 0.6849,
+        "bruno": 0.6322,
       },
       "year": 2020,
     },
@@ -623,7 +623,7 @@ exports[`the whole output, as recorded > child 10 without the OMDb key 1`] = `
       "synopsis": null,
       "title": "Cidade de Vidro",
       "utility": {
-        "bruno": 0.8569,
+        "bruno": 0.7699,
       },
       "year": 2018,
     },
@@ -715,7 +715,7 @@ exports[`the whole output, as recorded > child 10 without the OMDb key 1`] = `
       "synopsis": null,
       "title": "Maré Baixa",
       "utility": {
-        "bruno": 0.8304,
+        "bruno": 0.7566,
       },
       "year": 2015,
     },
@@ -806,7 +806,7 @@ exports[`the whole output, as recorded > child 10 without the OMDb key 1`] = `
       "synopsis": null,
       "title": "O Farol de Areia",
       "utility": {
-        "bruno": 0.8106,
+        "bruno": 0.7309,
       },
       "year": 2012,
     },
@@ -877,7 +877,7 @@ exports[`the whole output, as recorded > child 10 without the OMDb key 1`] = `
       "synopsis": null,
       "title": "A Volta do Mar",
       "utility": {
-        "bruno": 0.729,
+        "bruno": 0.675,
       },
       "year": 2016,
     },
@@ -1066,7 +1066,7 @@ exports[`the whole output, as recorded > child 12, local chain only 1`] = `
       "synopsis": null,
       "title": "As Horas Lentas",
       "utility": {
-        "bruno": 0.9077,
+        "bruno": 0.8131,
       },
       "year": 2021,
     },
@@ -1158,7 +1158,7 @@ exports[`the whole output, as recorded > child 12, local chain only 1`] = `
       "synopsis": null,
       "title": "Cidade de Vidro",
       "utility": {
-        "bruno": 0.8569,
+        "bruno": 0.7699,
       },
       "year": 2018,
     },
@@ -1250,7 +1250,7 @@ exports[`the whole output, as recorded > child 12, local chain only 1`] = `
       "synopsis": null,
       "title": "Maré Baixa",
       "utility": {
-        "bruno": 0.8304,
+        "bruno": 0.7566,
       },
       "year": 2015,
     },
@@ -1341,7 +1341,7 @@ exports[`the whole output, as recorded > child 12, local chain only 1`] = `
       "synopsis": null,
       "title": "O Farol de Areia",
       "utility": {
-        "bruno": 0.8106,
+        "bruno": 0.7309,
       },
       "year": 2012,
     },
@@ -1410,7 +1410,7 @@ exports[`the whole output, as recorded > child 12, local chain only 1`] = `
       "synopsis": null,
       "title": "O Último Bonde",
       "utility": {
-        "bruno": 0.7296,
+        "bruno": 0.6959,
       },
       "year": 2019,
     },
@@ -1481,7 +1481,7 @@ exports[`the whole output, as recorded > child 12, local chain only 1`] = `
       "synopsis": null,
       "title": "A Volta do Mar",
       "utility": {
-        "bruno": 0.729,
+        "bruno": 0.675,
       },
       "year": 2016,
     },
@@ -1564,7 +1564,7 @@ exports[`the whole output, as recorded > child 12, local chain only 1`] = `
       "synopsis": null,
       "title": "Sal e Ferrugem",
       "utility": {
-        "bruno": 0.6738,
+        "bruno": 0.6131,
       },
       "year": 2023,
     },
@@ -1753,7 +1753,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "As Horas Lentas",
       "utility": {
-        "bruno": 0.9077,
+        "bruno": 0.8131,
       },
       "year": 2021,
     },
@@ -1845,7 +1845,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "Cidade de Vidro",
       "utility": {
-        "bruno": 0.8569,
+        "bruno": 0.7699,
       },
       "year": 2018,
     },
@@ -1937,7 +1937,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "Maré Baixa",
       "utility": {
-        "bruno": 0.8304,
+        "bruno": 0.7566,
       },
       "year": 2015,
     },
@@ -2006,7 +2006,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "Noite de Estreia",
       "utility": {
-        "bruno": 0.8221,
+        "bruno": 0.7348,
       },
       "year": 2022,
     },
@@ -2097,7 +2097,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "O Farol de Areia",
       "utility": {
-        "bruno": 0.8106,
+        "bruno": 0.7309,
       },
       "year": 2012,
     },
@@ -2166,7 +2166,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "O Último Bonde",
       "utility": {
-        "bruno": 0.7296,
+        "bruno": 0.6959,
       },
       "year": 2019,
     },
@@ -2237,7 +2237,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "A Volta do Mar",
       "utility": {
-        "bruno": 0.729,
+        "bruno": 0.675,
       },
       "year": 2016,
     },
@@ -2306,9 +2306,78 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "Vento Norte",
       "utility": {
-        "bruno": 0.6849,
+        "bruno": 0.6322,
       },
       "year": 2020,
+    },
+    {
+      "coverage": {
+        "attendees": 1,
+        "withFact": 1,
+        "withoutFact": [],
+      },
+      "evidence": {
+        "bruno": [
+          {
+            "contribution": 0.4217,
+            "date": "2024-05-05",
+            "factId": "notas:7ac2818d80a0",
+            "kind": "rating",
+            "person": "bruno",
+            "source": "Letterboxd do Bruno",
+            "strength": "moderate",
+            "text": "deu 8 de 10 a Jardim Suspenso (2017), também de Marta Quintal",
+          },
+          {
+            "contribution": 0.3,
+            "date": "2026-11-20",
+            "factId": "arestas:673dede8c3bf",
+            "kind": "metadata",
+            "person": "bruno",
+            "source": "Wikidata",
+            "strength": "weak",
+            "text": "dirigido por Marta Quintal, como 1 filme a que deu nota alta: Jardim Suspenso (2017)",
+          },
+          {
+            "contribution": 0,
+            "date": "2023-03-03",
+            "factId": "notas:6243a5069e4b",
+            "kind": "rating",
+            "person": "bruno",
+            "source": "Letterboxd do Bruno",
+            "strength": "strong",
+            "text": "já viu",
+          },
+        ],
+      },
+      "filmLines": [
+        {
+          "contribution": 0,
+          "date": "2026-11-20",
+          "factId": "classificacoes:0291a3fad5e8",
+          "kind": "metadata",
+          "person": null,
+          "source": "Wikidata P1657",
+          "strength": "strong",
+          "text": "classificação 14 (MPA PG-13 convertida)",
+        },
+      ],
+      "genres": [],
+      "id": "tt9000303",
+      "imdbRating": null,
+      "imdbUrl": "https://www.imdb.com/title/tt9000303/",
+      "imdbVotes": 5000,
+      "onlyGuesses": false,
+      "originalTitle": null,
+      "position": 9,
+      "poster": null,
+      "runtimeMinutes": 110,
+      "synopsis": null,
+      "title": "Rio Abaixo",
+      "utility": {
+        "bruno": 0.6217,
+      },
+      "year": 2014,
     },
     {
       "coverage": {
@@ -2383,84 +2452,15 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "imdbVotes": 15000,
       "onlyGuesses": false,
       "originalTitle": null,
-      "position": 9,
+      "position": 10,
       "poster": null,
       "runtimeMinutes": 117,
       "synopsis": null,
       "title": "Sal e Ferrugem",
       "utility": {
-        "bruno": 0.6738,
+        "bruno": 0.6131,
       },
       "year": 2023,
-    },
-    {
-      "coverage": {
-        "attendees": 1,
-        "withFact": 1,
-        "withoutFact": [],
-      },
-      "evidence": {
-        "bruno": [
-          {
-            "contribution": 0.4217,
-            "date": "2024-05-05",
-            "factId": "notas:7ac2818d80a0",
-            "kind": "rating",
-            "person": "bruno",
-            "source": "Letterboxd do Bruno",
-            "strength": "moderate",
-            "text": "deu 8 de 10 a Jardim Suspenso (2017), também de Marta Quintal",
-          },
-          {
-            "contribution": 0.3,
-            "date": "2026-11-20",
-            "factId": "arestas:673dede8c3bf",
-            "kind": "metadata",
-            "person": "bruno",
-            "source": "Wikidata",
-            "strength": "weak",
-            "text": "dirigido por Marta Quintal, como 1 filme a que deu nota alta: Jardim Suspenso (2017)",
-          },
-          {
-            "contribution": 0,
-            "date": "2023-03-03",
-            "factId": "notas:6243a5069e4b",
-            "kind": "rating",
-            "person": "bruno",
-            "source": "Letterboxd do Bruno",
-            "strength": "strong",
-            "text": "já viu",
-          },
-        ],
-      },
-      "filmLines": [
-        {
-          "contribution": 0,
-          "date": "2026-11-20",
-          "factId": "classificacoes:0291a3fad5e8",
-          "kind": "metadata",
-          "person": null,
-          "source": "Wikidata P1657",
-          "strength": "strong",
-          "text": "classificação 14 (MPA PG-13 convertida)",
-        },
-      ],
-      "genres": [],
-      "id": "tt9000303",
-      "imdbRating": null,
-      "imdbUrl": "https://www.imdb.com/title/tt9000303/",
-      "imdbVotes": 5000,
-      "onlyGuesses": false,
-      "originalTitle": null,
-      "position": 10,
-      "poster": null,
-      "runtimeMinutes": 110,
-      "synopsis": null,
-      "title": "Rio Abaixo",
-      "utility": {
-        "bruno": 0.6596,
-      },
-      "year": 2014,
     },
     {
       "coverage": {
@@ -2527,7 +2527,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "Fronteira",
       "utility": {
-        "bruno": 0.6107,
+        "bruno": 0.5859,
       },
       "year": 2008,
     },
@@ -2704,7 +2704,7 @@ exports[`the whole output, as recorded > child 17 with OMDb 1`] = `
       "synopsis": null,
       "title": "Explosão Final",
       "utility": {
-        "bruno": 0.2428,
+        "bruno": 0.2897,
       },
       "year": 2017,
     },
@@ -2833,7 +2833,7 @@ exports[`the whole output, as recorded > child no age 1`] = `
       "synopsis": null,
       "title": "Maré Baixa",
       "utility": {
-        "bruno": 0.8304,
+        "bruno": 0.7566,
       },
       "year": 2015,
     },
@@ -2924,7 +2924,7 @@ exports[`the whole output, as recorded > child no age 1`] = `
       "synopsis": null,
       "title": "O Farol de Areia",
       "utility": {
-        "bruno": 0.8106,
+        "bruno": 0.7309,
       },
       "year": 2012,
     },

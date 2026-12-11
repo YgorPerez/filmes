@@ -41,7 +41,11 @@ describe('weights', () => {
 
     const { weights } = await fixture.ok(environment)
 
-    expect(weights.utility).toEqual({ k: 1, decay: 0.8 })
+    expect(weights.utility).toEqual({
+      k: 1,
+      decay: 0.8,
+      same_link_weight: 0.25,
+    })
     expect(weights.catalog).toEqual({ min_votes: 1000, min_imdb_rating: 7 })
     expect(weights.similar.weight.genome).toBe(0.35)
   })

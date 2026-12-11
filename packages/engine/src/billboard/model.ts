@@ -60,6 +60,7 @@ import {
   type EntityLink,
 } from '../recommendation/reason-title.ts'
 import { Effect } from 'effect'
+import { linkGroupOf, type LinkDetail } from '../evidence/link-group.ts'
 import { pyFixed, pyRepr, pyRound } from '../compat/number.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
@@ -234,6 +235,9 @@ export interface BillboardLine {
   /** It weighs against the film, as a Já visto does (#272): the Cartaz
    * says so, never drawing it as a reason to like it. */
   readonly against: boolean
+  /** The Evidências of one elo, when the line groups them (#1535): "ver de
+   * onde vem", each with its Fonte. */
+  readonly details?: ReadonlyArray<LinkDetail>
 }
 
 /** A Presente's Nota prevista [predicted rating] of a film (#174), as the
@@ -1015,7 +1019,12 @@ const linesOf = (
 ): BillboardLine[] => {
   const groups = new Map<
     string,
-    { evidence: BodyEvidence; people: string[]; motivo: boolean }
+    {
+      evidence: BodyEvidence
+      details: ReadonlyArray<LinkDetail> | undefined
+      people: string[]
+      motivo: boolean
+    }
   >()
   const link = filmLink(film, reason)
   for (const [person, evidence] of Object.entries(film.evidence)) {
@@ -1025,19 +1034,26 @@ const linesOf = (
       fact?.against === true ? undefined : motivoLine(evidence, reason, link)
     const strongest = motivo ?? fact
     if (strongest === undefined) continue
+    // Her other lines through the same elo join it (#1535).
+    const elo = linkGroupOf(strongest, evidence)
+    const shown: BodyEvidence =
+      elo === null
+        ? strongest
+        : { ...strongest, text: elo.text, strength: elo.strength }
     const key = JSON.stringify([
-      strongest.text,
-      strongest.source,
-      strongest.date,
-      strongest.strength,
-      strongest.kind,
-      strongest.against,
+      shown.text,
+      elo === null ? shown.source : elo.details,
+      shown.date,
+      shown.strength,
+      shown.kind,
+      shown.against,
     ])
     const group = groups.get(key)
     if (group) group.people.push(person)
     else
       groups.set(key, {
-        evidence: strongest,
+        evidence: shown,
+        details: elo?.details,
         people: [person],
         motivo: motivo !== undefined,
       })
@@ -1055,10 +1071,18 @@ const linesOf = (
       people: g.people,
       strength: g.evidence.strength as Strength,
       text: saidInWords(agreeing(g.evidence.text, g.people.length), words),
-      source: g.evidence.source
-        ? relaying(g.people[0] ?? '', g.evidence.source)
-        : null,
+      source:
+        g.details === undefined && g.evidence.source
+          ? relaying(g.people[0] ?? '', g.evidence.source)
+          : null,
       against: g.evidence.against,
+      ...(g.details !== undefined && {
+        details: g.details.map((d) => ({
+          ...d,
+          text: saidInWords(d.text, words),
+          source: d.source ? relaying(g.people[0] ?? '', d.source) : null,
+        })),
+      }),
     }))
 }
 

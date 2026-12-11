@@ -344,6 +344,8 @@ function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
       strength={line.strength}
       against={line.against}
       source={ownSourceText(line.source)}
+      details={line.details}
+      sourceText={ownSourceText}
     >
       {line.text}
     </EvidenceLine>
