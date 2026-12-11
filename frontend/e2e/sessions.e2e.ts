@@ -1724,15 +1724,11 @@ async function swipeTwoSeen(
     participant.getByRole('heading', { name: title })
   await expect(card(first)).toBeVisible()
   // Before the deck hydrates a drag does nothing: drag again until the
-  // card answers. Up is Vi e gostei, which asks first whether she would
-  // watch it again tonight (#1100).
-  const again = participant.getByText('Veria de novo hoje?')
+  // card answers. Up is Vi e gostei, which goes at once (#1510).
   await expect(async () => {
-    if (!(await again.isVisible())) await dragCard(participant, -200)
-    await expect(again).toBeVisible({ timeout: 1000 })
+    if (await card(first).isVisible()) await dragCard(participant, -200)
+    await expect(card(second)).toBeVisible({ timeout: 1000 })
   }).toPass()
-  await snap(participant, info, 'sessao-vi-veria')
-  await participant.getByRole('button', { name: 'Não, já basta' }).click()
   await expect(card(second)).toBeVisible()
   await dragCard(participant, 200)
   await expect(card(third)).toBeVisible()
