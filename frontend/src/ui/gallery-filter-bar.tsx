@@ -395,9 +395,13 @@ function moreOn(search: GallerySearch): number {
  * outer box as its containing block, so the scroller never clips it.
  * An edge that hides more chips fades (#1594, the segmented links' mask),
  * so a chip cut there reads as more to scroll; while a menu is open the
- * mask comes off, since it would cut the menu too. Without the script
- * (`wrap`), it wraps everywhere: the plain form opens under its
- * disclosure, in the row. */
+ * mask comes off, since it would cut the menu too. Before the script
+ * (`wrap`: the server's page, and the first render) it wraps only where
+ * the browser runs no script, so the plain form opens under its
+ * disclosure, in the row; with the script on, the phone's row is one line
+ * from the first paint, and the posters under it do not jump up when the
+ * page hydrates (#1599: the wrapped row put the first poster 47px lower,
+ * below the middle of the screen). */
 function QuickRow({
   children,
   wrap = false,
@@ -424,7 +428,7 @@ function QuickRow({
         className={cx(
           'flex items-start gap-2 py-2',
           wrap
-            ? 'flex-wrap'
+            ? 'flex-wrap max-[559px]:scripting:-mx-4 max-[559px]:scripting:flex-nowrap max-[559px]:scripting:overflow-x-auto max-[559px]:scripting:px-4 max-[559px]:scripting:[scrollbar-width:none] max-[559px]:scripting:[&>*]:shrink-0'
             : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
         )}
       >

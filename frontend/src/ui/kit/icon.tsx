@@ -20,6 +20,24 @@ const PATHS = {
       <path d="M15.6 14.6c2.4-.3 4.4 1.1 4.9 3.9" />
     </>
   ),
+  // One person and a plus: Chamar, who brings someone in (#1597), apart
+  // from Editar Presentes' two people.
+  invite: (
+    <>
+      <circle cx="10" cy="8.5" r="3.2" />
+      <path d="M4 19.5c.6-3.2 3-4.9 6-4.9s5.4 1.7 6 4.9" />
+      <path d="M19 6.5v5M16.5 9h5" />
+    </>
+  ),
+  // Two sliders: the Painel's line in the Session's ⋯ (#1597), apart from
+  // Editar o pedido's tools.
+  sliders: (
+    <>
+      <path d="M4 8h16M4 16h16" />
+      <circle cx="9" cy="8" r="2.2" />
+      <circle cx="15" cy="16" r="2.2" />
+    </>
+  ),
   // Four covers, two by two: the Galeria (#556).
   gallery: (
     <>

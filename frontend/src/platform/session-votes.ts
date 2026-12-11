@@ -294,6 +294,32 @@ export function oneAtATime<A>(
   return run
 }
 
+/** The posts of each Session still in flight in this process, from the
+ * moment they arrive: the Cartaz waits for them (`settledWrites`). */
+const held = new Map<string, Set<Promise<unknown>>>()
+
+/** Holds `session` while `task` runs: a read of it waits for the task
+ * (#1584: the same-phone hand-off does not wait for the save, so a
+ * Cartaz read right after it would miss the Votos). */
+export function holding<A>(session: string, task: () => Promise<A>) {
+  const run = task()
+  const settled = run.catch(() => undefined)
+  const set = held.get(session) ?? new Set()
+  set.add(settled)
+  held.set(session, set)
+  void settled.then(() => {
+    set.delete(settled)
+    if (set.size === 0 && held.get(session) === set) held.delete(session)
+  })
+  return run
+}
+
+/** Waits for the posts of `session` in flight now. */
+export const settledWrites = async (session: string) => {
+  const set = held.get(session)
+  if (set) await Promise.all(set)
+}
+
 const filmsOf = (form: FormData, name: string) =>
   form.getAll(name).filter((v): v is string => typeof v === 'string')
 

@@ -11,7 +11,13 @@ import { tasteWeights } from '../../../packages/engine/test/recommendation/suppo
 import { sessionLinkSearch } from '#/content/session-link-address'
 import { issueSessionLink, resolveSessionLink } from './session-link'
 import { pairwiseWaiting } from './pairwise'
-import { filmSheets, voteAction, voteDeck } from './session-votes'
+import {
+  filmSheets,
+  holding,
+  settledWrites,
+  voteAction,
+  voteDeck,
+} from './session-votes'
 
 const ORIGIN = 'https://cinema.example'
 
@@ -688,4 +694,24 @@ test('her round is the engine’s deck, the others’ sins first; a round of nã
   } finally {
     await engine.dispose()
   }
+})
+
+// The same-phone hand-off does not wait for the save (#1584): a read of
+// the Session waits for the posts in flight, the failed one too.
+test('a read of the Session waits for its posts in flight, and only for its own', async () => {
+  const gate = Promise.withResolvers<void>()
+  const failing = Promise.withResolvers<void>()
+  const post = holding('s1', () => gate.promise)
+  const refused = holding('s1', () => failing.promise)
+  const read = settledWrites('s1').then(() => 'read')
+  const now = (p: Promise<string>) => Promise.race([p, Promise.resolve('now')])
+  expect(await now(read)).toBe('now')
+  await settledWrites('s2')
+  gate.resolve()
+  await post
+  expect(await now(read)).toBe('now')
+  failing.reject(new Error('refused'))
+  await expect(refused).rejects.toThrow('refused')
+  expect(await read).toBe('read')
+  await settledWrites('s1')
 })

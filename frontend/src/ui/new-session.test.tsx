@@ -62,7 +62,7 @@ describe('the Nova Sessão form, what it posts', () => {
       'iara',
     )
     await user.click(
-      screen.getByRole('checkbox', { name: 'pra rir', hidden: true }),
+      screen.getByRole('button', { name: /^pra rir/u, hidden: true }),
     )
     await user.type(screen.getByLabelText(copy.count, { exact: false }), '3')
     await user.type(
