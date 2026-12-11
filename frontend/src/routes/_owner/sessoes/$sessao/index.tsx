@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import {
   isNoteToken,
   isReplyRefusal,
@@ -20,10 +20,20 @@ import { SessionScreen } from '#/ui/sessions'
 import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'
 import type { Surprise } from '#/ui/session-surprise'
 import { pendingShape } from '#/ui/page-pending'
-import { phoneVotesPath, readPhoneDeck } from '#/content/phone-swipe'
+import { phoneVotesPath, readPhoneDeal } from '#/content/phone-swipe'
 import { sessionPath } from '#/content/session-paths'
-import { forgetPhoneAsk, phoneAsked } from '#/ui/phone-ask'
-import { keptPhone, PhoneLoading, PhoneSwipe } from '#/ui/phone-swipe'
+import {
+  forgetPhoneAsk,
+  onOpenVoting,
+  phoneAsked,
+  savedVoting,
+} from '#/ui/phone-ask'
+import {
+  keptPhone,
+  PhoneSwipe,
+  savedTurnsOf,
+  type SavedTurns,
+} from '#/ui/phone-swipe'
 import type { TurnPost } from '#/ui/phone-turns'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
@@ -192,15 +202,6 @@ function SessionRoute() {
   )
 }
 
-/** The same-phone swipe's first deck of `session` (#1482), never kept
- * for another time; each next batch is read apart. */
-const phoneDeckQuery = (session: string) => ({
-  queryKey: ['sessao', 'celular', session],
-  queryFn: () => readPhoneDeck({ data: session }),
-  staleTime: Infinity,
-  gcTime: 0,
-})
-
 /** One turn's answers to `/sessoes/<id>/escolher`, as the link's deck
  * posts them; false when they were not kept. */
 async function sendTurn(
@@ -210,6 +211,7 @@ async function sendTurn(
   const form = new FormData()
   form.set('presente', post.person)
   const fields = [
+    ['deck', post.deck],
     ['sim', post.yes],
     ['nao', post.no],
     ['gostei', post.like],
@@ -238,10 +240,12 @@ const confirmMatch = (session: string, film: string) => {
   })
 }
 
-/** Recomendar's swipe over the new Cartaz (#1482): only right after Nova
- * Sessão opened it (`phoneAsked`), for a Dono among its Presentes, while
- * tonight's film is not confirmed. Leaving it reads the Cartaz again,
- * which the turns' Votos may have redone. */
+/** The same-phone swipe over the Cartaz (#1482, #1530): right after Nova
+ * Sessão opened it (`phoneAsked`), and whenever the Session's Votar asks
+ * for it (`openVoting`), for a Dono among its Presentes, while tonight's
+ * film is not confirmed. It opens on the turns this browser kept when it
+ * was left ("Voltar à votação"), else on the first turn. Leaving it reads
+ * the Cartaz again, which the turns' Votos may have redone. */
 function PhoneSwipeOver({
   session,
   page,
@@ -249,32 +253,37 @@ function PhoneSwipeOver({
   session: string
   page: NonNullable<Exclude<SessionPageData, 'unknown'>>
 }) {
-  const [on, setOn] = useState(false)
+  const [open, setOpen] = useState<{ resume: SavedTurns | null } | null>(null)
   const router = useRouter()
-  const asked = on && !!page.voteLink && !page.billboard?.tonight?.confirmed
-  const deck = useQuery({ ...phoneDeckQuery(session), enabled: asked })
+  const start = useEffectEvent(() =>
+    setOpen({ resume: savedTurnsOf(savedVoting(session)) }),
+  )
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       // Back from a name in a film's sheet (#1534) opens the turns again.
-      const requested = phoneAsked(session) || keptPhone(session) !== null
-      setOn(requested)
-      if (requested) forgetPhoneAsk()
+      if (!phoneAsked(session) && keptPhone(session) === null) return
+      forgetPhoneAsk()
+      start()
     })
-    return () => cancelAnimationFrame(frame)
+    const stop = onOpenVoting(session, start)
+    return () => {
+      cancelAnimationFrame(frame)
+      stop()
+    }
   }, [session])
   const close = () => {
-    setOn(false)
+    setOpen(null)
     void router.invalidate()
   }
-  // Nothing to swipe after all (`null`): the Cartaz alone.
-  if (!asked || deck.data === null || deck.isError) return null
-  if (!deck.data) return <PhoneLoading close={close} />
+  if (!open || !page.voteLink || page.billboard?.tonight?.confirmed) return null
   return (
     <PhoneSwipe
-      deck={deck.data}
       session={session}
+      resume={open.resume}
+      deal={(ask) =>
+        readPhoneDeal({ data: { session, ...ask, away: [...ask.away] } })
+      }
       send={(post) => sendTurn(session, post)}
-      more={() => readPhoneDeck({ data: session })}
       confirm={(film) => confirmMatch(session, film)}
       close={close}
     />

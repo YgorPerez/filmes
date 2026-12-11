@@ -624,6 +624,7 @@ export {
 } from './households/collection.ts'
 export {
   castVotes,
+  matchAmong,
   matchWaitsOn,
   mostYes,
   nextDeck,

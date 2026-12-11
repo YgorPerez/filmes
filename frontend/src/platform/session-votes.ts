@@ -1,14 +1,15 @@
 // The group swipe on the Link da Sessão (#182). A Presente votes yes or no
 // on each film of the screen, or says she saw it and liked it or not (Vi e
 // gostei / Vi e não gostei, #378), or, from a film's sheet, Nunca mais
-// (#400: a no, and a film Veto on her at once), and puts her yes films in her Ordem
-// (#379); the deck's form posts it all (the Ordem as `ordem`, in order) to
-// `/participar/votos`. A "vi" takes the film out like a no, and her taste
+// (#400: a no, and a film Veto on her at once); the deck's form posts it
+// all to `/participar/votos`, with the films of her round (`deck`). She
+// votes round after round until a match (#1529): each round is the
+// engine's deck for her (`nextDeck`, the others' sins first), and a round
+// with no sim deals her more films. A "vi" takes the film out like a no, and her taste
 // waits for the Dono's yes (her own goes in at once). A no is a Trocar
 // from that Presente: the Session is redone with the films that stay
 // (`recommendSession` with `keep`, from the request the current version
-// asked). An Ordem can also redo the Session on its own by changing the
-// order. Votos never touch taste. Her Já vi, mas reveria from the film
+// asked). Votos never touch taste. Her Já vi, mas reveria from the film
 // sheet (`reveria`, #401) waits like a "vi", but the film stays. Server
 // only.
 // Each film of the deck carries its full sheet (#377): the public facts for
@@ -26,6 +27,7 @@ import {
   billboardModel,
   castVotes,
   matchWaitsOn,
+  nextDeck,
   readSession,
   recommendSession,
   sessionRedoRequest,
@@ -145,6 +147,10 @@ export type DeckFilm = SessionLinkView['films'][number] & {
  * older deck, while another Presente's no redid the Session; pass 4 F3). */
 export type VoteDeck = Pick<SessionLinkView, 'version' | 'left'> & {
   films: DeckFilm[]
+  /** Her next round (#1529, #1530): the engine's deck for her, the
+   * others' sins first, then the films nobody voted on, the list's size;
+   * empty once nothing is left for her now. */
+  round: DeckFilm[]
   people: BillboardPerson[]
   stale?: string[]
   /** She has not finished nor skipped the swipe's tutorial yet (#1341):
@@ -164,24 +170,30 @@ export async function voteDeck(
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected) return null
   // The Dono sees everyone's, as on the Cartaz (map #375).
-  const [{ people, sheets }, waits] = await Promise.all([
+  const [{ people, sheets }, { waits, round }] = await Promise.all([
     filmSheets(
       engine,
       link.session,
       link.selected.owner ? 'all' : link.selected.person,
     ),
-    matchWaiting(engine, link.session, link.selected.person),
+    turnOf(engine, link.session, link.selected.person),
   ])
+  // Her own Indicação counts as her sim (#967): it is not offered back
+  // to her, and her Votos send it as one.
+  const films = link.films.map((film) => ({
+    ...film,
+    mine: film.mine ?? (film.nomination?.yours ? ('yes' as const) : null),
+    sheet: sheets.get(film.id) ?? null,
+    ...(waits.has(film.id) && { match: true as const }),
+  }))
+  const byId = new Map(films.map((film) => [film.id, film]))
   const deck = {
     version: link.version,
-    // Her own Indicação counts as her sim (#967): it is not offered back
-    // to her, and her Votos send it as one, so it goes in her Ordem.
-    films: link.films.map((film) => ({
-      ...film,
-      mine: film.mine ?? (film.nomination?.yours ? ('yes' as const) : null),
-      sheet: sheets.get(film.id) ?? null,
-      ...(waits.has(film.id) && { match: true as const }),
-    })),
+    films,
+    round: round.flatMap((id) => {
+      const film = byId.get(id)
+      return film && !film.mine ? [film] : []
+    }),
     ...(link.tonight?.confirmed && { closed: true as const }),
     people,
     left: link.left,
@@ -200,16 +212,20 @@ export async function voteDeck(
   return stale.length > 0 ? { ...deck, stale } : deck
 }
 
-/** The films whose match waits only on `person`'s yes (#1511); none
- * when the Session does not read. */
-async function matchWaiting(
+/** The films whose match waits only on `person`'s yes (#1511), and her
+ * next round's films (#1529); none when the Session does not read. */
+async function turnOf(
   engine: Engine,
   session: string,
   person: string,
-): Promise<ReadonlySet<string>> {
+): Promise<{ waits: ReadonlySet<string>; round: readonly string[] }> {
   const read = await engine.run(readSession(session))
-  if (read.exitCode !== 0) return new Set()
-  return matchWaitsOn(read.output.frontmatter, person)
+  if (read.exitCode !== 0) return { waits: new Set(), round: [] }
+  const front = read.output.frontmatter
+  return {
+    waits: matchWaitsOn(front, person),
+    round: nextDeck(front, person).map((film) => film.id),
+  }
 }
 
 /** Whether the swipe's tutorial is still due for `person` (#1341). A
@@ -365,6 +381,7 @@ export async function voteAction(
         seen,
         never: filmsOf(form, 'nuncamais'),
         rewatch: filmsOf(form, 'reveria'),
+        deck: filmsOf(form, 'deck'),
       }),
     )
     // Hoje é este closed the Votos (#398): the link's film list says so.
@@ -381,11 +398,13 @@ export async function voteAction(
         await redoKeeping(engine, link.session, cast.output.keep)
       return back()
     }
-    if (!cast.output.regenerate) return deck({ feito: 'votado' })
+    // Her round had no sim (#1529): more films, in the same turn. Only a
+    // deck that says its round asks.
+    const more = filmsOf(form, 'deck').length > 0 && !cast.output.turnDone
+    const done = (feito: VoteNotice) => deck({ feito: more ? 'mais' : feito })
+    if (!cast.output.regenerate) return done('votado')
     if (!(await redoKeeping(engine, link.session, cast.output.keep)))
       return deck({ erro: 'regerar' })
-    return deck({
-      feito: cast.output.dropped.length > 0 ? 'regerada' : 'atualizada',
-    })
+    return done(cast.output.dropped.length > 0 ? 'regerada' : 'atualizada')
   })
 }

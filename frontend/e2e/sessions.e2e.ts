@@ -45,6 +45,7 @@ import {
   ownOwner,
   ownPerson,
   pastTutorial,
+  phoneSwipe,
   pickOther,
   recommendNew,
   roomForOpenSessions,
@@ -1430,8 +1431,7 @@ async function sendVotesSwapping(
   await participant.evaluate(() => {
     document.documentElement.dataset.votePage = 'original'
   })
-  // Two yes films: her Ordem comes before the send (#379); she keeps it.
-  await participant.getByRole('button', { name: 'Pôr em ordem' }).click()
+  // No Ordem before the send (#1529): Enviar votos sends them.
   try {
     await participant.getByRole('button', { name: 'Enviar votos' }).click()
     await expect(
@@ -1442,24 +1442,15 @@ async function sendVotesSwapping(
     send.resolve()
   }
   // One não, so no "Cada não": the list names what left (pass 5 F3).
-  await expect(participant.getByRole('status')).toHaveText(
+  await expect(notice(participant)).toHaveText(
     'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
   await expect(participant.locator('html')).toHaveAttribute(
     'data-vote-page',
     'original',
   )
-  // The night's list as it is now; only the film that came in is left
-  // to vote on.
-  await expect(
-    participant.getByRole('heading', { name: 'Votos enviados' }),
-  ).toBeVisible()
-  // She is done; the film that came in is an extra she may skip (#939),
-  // with no "nothing else to do" before the extras (#1288).
-  await expect(
-    participant.getByText(/^A lista ainda pode mudar/u),
-  ).toBeVisible()
-  await participant.getByRole('link', { name: 'Votar no que chegou' }).click()
+  // Her turn is done (a sim): the next round comes at once, the film that
+  // came in the only one left to vote on (#1529, #1530).
   await pastTutorial(participant)
   const newcomer = participant.getByRole('article')
   await expect(newcomer).toHaveCount(1)
@@ -1518,7 +1509,7 @@ test('without JavaScript, a Presente votes card by card and her no swaps the fil
       await expect(participant.getByText('Filme 3 de 3')).toBeVisible()
       await yes.click()
 
-      await expect(participant.getByRole('status')).toHaveText(
+      await expect(notice(participant)).toHaveText(
         'Pronto, seus votos contaram e a lista da noite foi refeita.',
       )
       await snap(participant, info, 'sessao-votos-sem-js')
@@ -1778,7 +1769,7 @@ async function swipeTwoSeen(
   ).toBeVisible()
   await snap(participant, info, 'sessao-vi-resumo')
   await participant.getByRole('button', { name: 'Enviar votos' }).click()
-  await expect(participant.getByRole('status')).toHaveText(
+  await expect(notice(participant)).toHaveText(
     'Pronto, seus votos contaram e a lista da noite foi refeita.',
   )
 }
@@ -1863,7 +1854,7 @@ async function confirmTonight(
   await snap(participant, info, 'link-hoje-sugestao')
 
   await page.goto(`/sessoes/${session}`)
-  await expect(page.getByText(/^1º na ordem do grupo/u)).toBeVisible()
+  await expect(page.getByText(/^O que teve mais sins/u)).toBeVisible()
   await snap(page, info, 'sessao-hoje-sugestao')
   await page
     .getByRole('form', { name: 'Hoje é este?' })
@@ -2051,13 +2042,15 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
   expect(tonight).toMatchObject({ film: second, confirmed: true })
 })
 
-// The Dono's own Votar (#376): from her Cartaz, the group swipe opens as
-// her, by the login, with no name to pick; the address alone does not.
-test('the Dono votes from her Cartaz by the login, and the Cartaz follows', async ({
+// The Dono's own Votar (#376): from her Cartaz, the same-phone turns open
+// (#1530), her turn first; her Votos go as hers, by the login, and leaving
+// keeps the turns as "Voltar à votação". The Link's address alone does
+// not vote as her.
+test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows', async ({
   page,
   browser,
 }, info) => {
-  const { person } = await guestOf(info)
+  const { person, name } = await guestOf(info)
   // A group no other test opens: Session ids are taken by checking the
   // folder, so two workers opening the same group at once share one.
   const opened = await openAsBruno({
@@ -2071,39 +2064,36 @@ test('the Dono votes from her Cartaz by the login, and the Cartaz follows', asyn
   const vote = page.getByRole('link', { name: 'Votar', exact: true })
   await snap(page, info, 'sessao-cartaz-votar')
   const href = new URL((await vote.getAttribute('href')) ?? '', page.url())
-  await vote.click()
-
-  await expect(page.getByText('Você entrou como')).toContainText('Bruno')
-  await expect(page.getByRole('heading', { name: 'Quem é você?' })).toHaveCount(
-    0,
-  )
+  const swipe = phoneSwipe(page)
+  await expect(async () => {
+    if ((await swipe.count()) === 0) await vote.click()
+    await expect(swipe).toBeVisible({ timeout: 2000 })
+  }).toPass()
+  await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
   await pastTutorial(page)
-  await expect(page.getByRole('heading', { name: first })).toBeVisible()
-  await firstYes(page, 3)
-  await expect(page.getByRole('heading', { name: second })).toBeVisible()
-  await page.getByRole('button', { name: 'Não', exact: true }).click()
-  await expect(page.getByRole('heading', { name: third })).toBeVisible()
-  await page.getByRole('button', { name: 'Sim', exact: true }).click()
-  await expect(page.getByText('2 sins · 1 não')).toBeVisible()
-  await snap(page, info, 'sessao-dono-votos-resumo')
-  // Two yes films: her Ordem comes first (#379); she keeps it.
-  await page.getByRole('button', { name: 'Pôr em ordem' }).click()
-  await page.getByRole('button', { name: 'Enviar votos' }).click()
-  await expect(page.getByRole('status')).toHaveText(
-    'Pronto, seus votos contaram e a lista da noite foi refeita.',
-  )
+  await expect(swipe.getByRole('heading', { name: first })).toBeVisible()
+  await swipe.getByRole('button', { name: 'Sim', exact: true }).click()
+  await expect(swipe.getByRole('heading', { name: second })).toBeVisible()
+  await swipe.getByRole('button', { name: 'Não', exact: true }).click()
+  await expect(swipe.getByRole('heading', { name: third })).toBeVisible()
+  await swipe.getByRole('button', { name: 'Sim', exact: true }).click()
+  // Her turn went: the phone passes to the next Presente.
+  await expect(
+    page.getByRole('heading', { name: `Passe o celular para ${name}` }),
+  ).toBeVisible()
+  await snap(page, info, 'sessao-dono-passa-o-celular')
 
   // Her no is a Trocar from her, through the same path as a guest's.
-  await page.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
-  await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
+  await page.reload()
+  await expect(swipe).toHaveCount(0)
   await expectSwapped(page, [first, second, third])
-  // She voted: the head's Votar is Mudar votos, over every film (#1288).
+  // The turns wait: the head's Votar is Voltar à votação (#1530).
   await expect(
     page.getByRole('link', { name: 'Votar', exact: true }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole('link', { name: 'Mudar votos', exact: true }),
-  ).toHaveAttribute('href', /mudar=true/u)
+    page.getByRole('link', { name: 'Voltar à votação' }),
+  ).toBeVisible()
   await snap(page, info, 'sessao-cartaz-depois-do-voto-do-dono')
 
   // The same address, logged out: no swipe as her, only the names.

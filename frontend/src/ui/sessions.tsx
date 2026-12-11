@@ -59,7 +59,6 @@ import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
-import { VOTES } from './session-votes.copy'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
 import {
   SessionSurprise,
@@ -72,6 +71,7 @@ import { SessionTonight } from './session-tonight'
 import { SessionFrame } from './session-frame'
 import { sessionNoteQuery } from './session-queries'
 import { SESSIONS, spoken } from './sessions.copy'
+import { openVoting, useVotingKept } from './phone-ask'
 import { FilmTitle } from './kit/film-title'
 
 /** "Contar como foi": the Session's Feedback form. */
@@ -428,9 +428,7 @@ function SessionHead({
         </h1>
         <div className="flex shrink-0 items-center gap-sm">
           {page.voteLink && voting(page) && (
-            <a href={page.voteLink} className={buttonVariants()}>
-              {page.voted ? VOTES.revote : SESSIONS.session.vote}
-            </a>
+            <VoteButton session={s.id} href={page.voteLink} />
           )}
           <SessionMenu page={page} onNominated={onNominated} />
         </div>
@@ -442,6 +440,26 @@ function SessionHead({
         <HeadInvite page={page} />
       </div>
     </header>
+  )
+}
+
+/** Votar (#1530): with the JavaScript, the same-phone turns over the
+ * Cartaz, and "Voltar à votação" while this browser keeps unfinished
+ * ones, which it reopens where they stopped; before it, her swipe on the
+ * link. */
+function VoteButton({ session, href }: { session: string; href: string }) {
+  const kept = useVotingKept(session)
+  return (
+    <a
+      href={href}
+      onClick={(event) => {
+        event.preventDefault()
+        openVoting(session)
+      }}
+      className={buttonVariants()}
+    >
+      {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
+    </a>
   )
 }
 

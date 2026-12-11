@@ -660,3 +660,32 @@ test('a guest’s Já vi, mas reveria waits for the Dono and the film stays (#40
     await engine.dispose()
   }
 })
+
+test('her round is the engine’s deck, the others’ sins first; a round of nãos asks for more (#1530)', async () => {
+  const { engine, database, link, ids, post, done } =
+    await linkedSession(useFixture())
+  const [a, b, c] = ids
+  const round = async (presente: string) =>
+    (
+      await voteDeck(
+        sessionLinkSearch({ ...link, presente }),
+        engine,
+        database,
+        null,
+      )
+    )?.round.map((f) => f.id)
+  try {
+    expect(await round('iara')).toEqual(ids)
+    expect(
+      done(
+        await post('bruno', `versao=1&deck=${a}&deck=${b}&sim=${b}&nao=${a}`),
+      ),
+    ).toBe('regerada')
+    const next = await round('iara')
+    expect(next?.[0]).toBe(b)
+    expect(next).not.toContain(a)
+    expect(done(await post('iara', `versao=2&deck=${c}&nao=${c}`))).toBe('mais')
+  } finally {
+    await engine.dispose()
+  }
+})

@@ -8,6 +8,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -17,7 +18,14 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vite-plus/test'
 import type { CartazPage } from '#/platform/billboard'
 import type { SessionItem } from '#/platform/sessions'
 import { BILLBOARD } from './billboard.copy'
@@ -25,7 +33,7 @@ import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
 import { SESSION_EDIT } from './session-edit.copy'
 import { SESSIONS } from './sessions.copy'
-import { VOTES } from './session-votes.copy'
+import { saveVoting } from './phone-ask'
 
 afterEach(() => {
   cleanup()
@@ -338,16 +346,21 @@ describe('a Session’s page, the marks and the Link da Sessão', () => {
     ).toBeNull()
   })
 
-  it('says Mudar votos in the head once she voted (#1288)', () => {
-    const voteLink = '/participar/votar?sessao=x&presente=bruno&mudar=true'
+  it('Votar opens the same-phone turns, and says Voltar à votação while this browser keeps some (#1530)', async () => {
+    const voteLink = '/participar/votar?sessao=x&chave=y&presente=bruno'
+    const opened = vi.fn<(event: Event) => void>()
+    window.addEventListener('filmes-votar', opened)
+    onTestFinished(() => {
+      window.removeEventListener('filmes-votar', opened)
+      localStorage.clear()
+    })
     render(<SessionScreen page={{ ...PAGE, voteLink, voted: true }} />)
-    expect(screen.getByRole('link', { name: VOTES.revote })).toHaveProperty(
-      'href',
-      `http://localhost:3000${voteLink}`,
-    )
+    fireEvent.click(screen.getByRole('link', { name: SESSIONS.session.vote }))
+    expect(opened).toHaveBeenCalledOnce()
+    act(() => saveVoting(PAGE.session.id, { turns: {} }))
     expect(
-      screen.queryByRole('link', { name: SESSIONS.session.vote }),
-    ).toBeNull()
+      screen.getByRole('link', { name: SESSIONS.session.voteBack }),
+    ).toHaveProperty('href', `http://localhost:3000${voteLink}`)
   })
 })
 
@@ -411,13 +424,13 @@ describe('a Session’s page, Hoje é este (#398)', () => {
     expect(film.value).toBe(first)
     expect(within(form).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
     const reason =
-      '1º na ordem do grupo · Porque você e Iara gostam de Rui Tavares'
+      'O que teve mais sins · Porque você e Iara gostam de Rui Tavares'
     expect(screen.getByText(reason)).toBeTruthy()
   })
 
   it('a film below one nobody voted on is not called the first (#1075)', () => {
     render(<SessionScreen page={withTonight({})} />)
-    expect(screen.queryByText(/1º na ordem do grupo/u)).toBeNull()
+    expect(screen.queryByText(/O que teve mais sins/u)).toBeNull()
     expect(
       screen.getByText('Porque você e Iara gostam de Rui Tavares'),
     ).toBeTruthy()

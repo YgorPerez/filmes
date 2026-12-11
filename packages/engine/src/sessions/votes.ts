@@ -407,6 +407,19 @@ export const matchWaitsOn = (
   return new Set(yesFromAll(front, others, keep))
 }
 
+/** The first film of the current screen every one of `people`'s standing
+ * Votos say yes to, but one whose match a Dono undid (#1530): on the same
+ * phone, the match of the Presentes here once someone is away; undefined
+ * without one. */
+export const matchAmong = (
+  front: YamlMapping,
+  people: ReadonlyArray<string>,
+): string | undefined => {
+  if (people.length === 0) return undefined
+  const { keep } = leaving(front, shownFilms(currentVersion(front)))
+  return yesFromAll(front, people, keep)[0]
+}
+
 /** A turn's size when the Session says nothing: the default list. */
 const DEFAULT_TURN = 5
 

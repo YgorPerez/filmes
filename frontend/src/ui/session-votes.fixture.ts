@@ -122,21 +122,28 @@ export const GUEST_FILMS = withSheets(FILMS, 'iara')
 export const GUEST_DECK: VoteDeck = {
   version: VIEW.version,
   films: GUEST_FILMS,
+  round: GUEST_FILMS.filter((f) => !f.mine),
   left: { no: [], seen: [] },
   people: IARA_SEES,
 }
 
 /** Bruno's deck: every Presente's sheet. */
+const OWNER_FILMS = withSheets(FILMS, null)
+
 export const OWNER_DECK: VoteDeck = {
   ...GUEST_DECK,
-  films: withSheets(FILMS, null),
+  films: OWNER_FILMS,
+  round: OWNER_FILMS.filter((f) => !f.mine),
   people: BRUNO_SEES,
 }
 
 /** Iara's deck after she voted. */
+const AFTER_FILMS = withSheets(VOTED.films, 'iara')
+
 export const GUEST_AFTER: VoteDeck = {
   version: VOTED.version,
-  films: withSheets(VOTED.films, 'iara'),
+  films: AFTER_FILMS,
+  round: AFTER_FILMS.filter((f) => !f.mine),
   left: VOTED.left,
   people: IARA_SEES,
 }
