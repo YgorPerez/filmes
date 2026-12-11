@@ -8,6 +8,7 @@ import {
   fireEvent,
   render as plainRender,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -1206,11 +1207,13 @@ it('“Abrir página” and Back land on the same card, with the earlier Votos (
   expect(keptVote()).toBe(`${location.pathname}${location.search}`)
   first.unmount()
 
-  // Back: the same card, its sheet open, her first Voto kept.
+  // Back: the same card, its sheet open, her first Voto kept. The deck
+  // opens the kept sheet on the next frame, after the card is up.
   render(deck())
   expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
+  const sheet = await waitFor(sheetOf)
   expect(
-    await sheetOf().findByRole('heading', { name: 'Pequenos Milagres' }),
+    await sheet.findByRole('heading', { name: 'Pequenos Milagres' }),
   ).toBeTruthy()
   await user.click(sheetOf().getByRole('button', { name: VOTES.no }))
   await user.click(screen.getByRole('button', { name: VOTES.no }))
